@@ -1,9 +1,0 @@
-package sit
-
-// Lets the compositor choose the output of a layer surface again.
-fn LayerUnsetMonitor(window IsWindow) void {
-    // SAFETY: the window is a live layer surface and null is a valid monitor.
-    unsafe {
-        nativeSitLayerSetMonitor(window.Pointer(), null<*void>())
-    }
-}

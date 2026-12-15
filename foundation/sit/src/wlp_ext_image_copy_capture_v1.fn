@@ -1,0 +1,433 @@
+package sit
+
+export c var extImageCopyCaptureV1Types [32]*const WaylandInterface as sit_wlp_ext_image_copy_capture_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extImageCopyCaptureManagerV1Requests [3]WaylandMessage as sit_wlp_ext_image_copy_capture_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_session") Signature = cString("nou") },
+    WaylandMessage { Name = cString("create_pointer_cursor_session") Signature = cString("noo") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extImageCopyCaptureManagerV1Interface WaylandInterface as sit_wlp_ext_image_copy_capture_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_image_copy_capture_manager_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var extImageCopyCaptureSessionV1Requests [2]WaylandMessage as sit_wlp_ext_image_copy_capture_session_v1_requests = [
+    WaylandMessage { Name = cString("create_frame") Signature = cString("n") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extImageCopyCaptureSessionV1Events [6]WaylandMessage as sit_wlp_ext_image_copy_capture_session_v1_events = [
+    WaylandMessage { Name = cString("buffer_size") Signature = cString("uu") },
+    WaylandMessage { Name = cString("shm_format") Signature = cString("u") },
+    WaylandMessage { Name = cString("dmabuf_device") Signature = cString("a") },
+    WaylandMessage { Name = cString("dmabuf_format") Signature = cString("ua") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("stopped") Signature = cString("") }
+]
+
+export c var extImageCopyCaptureSessionV1Interface WaylandInterface as sit_wlp_ext_image_copy_capture_session_v1_interface = WaylandInterface {
+    Name = cString("ext_image_copy_capture_session_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 6
+}
+
+export c var extImageCopyCaptureFrameV1Requests [4]WaylandMessage as sit_wlp_ext_image_copy_capture_frame_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("attach_buffer") Signature = cString("o") },
+    WaylandMessage { Name = cString("damage_buffer") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("capture") Signature = cString("") }
+]
+
+export c var extImageCopyCaptureFrameV1Events [5]WaylandMessage as sit_wlp_ext_image_copy_capture_frame_v1_events = [
+    WaylandMessage { Name = cString("transform") Signature = cString("u") },
+    WaylandMessage { Name = cString("damage") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("presentation_time") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("ready") Signature = cString("") },
+    WaylandMessage { Name = cString("failed") Signature = cString("u") }
+]
+
+export c var extImageCopyCaptureFrameV1Interface WaylandInterface as sit_wlp_ext_image_copy_capture_frame_v1_interface = WaylandInterface {
+    Name = cString("ext_image_copy_capture_frame_v1")
+    Version = 1
+    MethodCount = 4
+    EventCount = 5
+}
+
+export c var extImageCopyCaptureCursorSessionV1Requests [2]WaylandMessage as sit_wlp_ext_image_copy_capture_cursor_session_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_capture_session") Signature = cString("n") }
+]
+
+export c var extImageCopyCaptureCursorSessionV1Events [4]WaylandMessage as sit_wlp_ext_image_copy_capture_cursor_session_v1_events = [
+    WaylandMessage { Name = cString("enter") Signature = cString("") },
+    WaylandMessage { Name = cString("leave") Signature = cString("") },
+    WaylandMessage { Name = cString("position") Signature = cString("ii") },
+    WaylandMessage { Name = cString("hotspot") Signature = cString("ii") }
+]
+
+export c var extImageCopyCaptureCursorSessionV1Interface WaylandInterface as sit_wlp_ext_image_copy_capture_cursor_session_v1_interface = WaylandInterface {
+    Name = cString("ext_image_copy_capture_cursor_session_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 4
+}
+
+fn initExtImageCopyCaptureV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extImageCopyCaptureManagerV1Interface.Methods = addressOf(extImageCopyCaptureManagerV1Requests[0])
+        extImageCopyCaptureSessionV1Interface.Methods = addressOf(extImageCopyCaptureSessionV1Requests[0])
+        extImageCopyCaptureSessionV1Interface.Events = addressOf(extImageCopyCaptureSessionV1Events[0])
+        extImageCopyCaptureFrameV1Interface.Methods = addressOf(extImageCopyCaptureFrameV1Requests[0])
+        extImageCopyCaptureFrameV1Interface.Events = addressOf(extImageCopyCaptureFrameV1Events[0])
+        extImageCopyCaptureCursorSessionV1Interface.Methods = addressOf(extImageCopyCaptureCursorSessionV1Requests[0])
+        extImageCopyCaptureCursorSessionV1Interface.Events = addressOf(extImageCopyCaptureCursorSessionV1Events[0])
+        extImageCopyCaptureV1Types[0] = addressOf(extImageCopyCaptureSessionV1Interface)
+        extImageCopyCaptureV1Types[1] = addressOf(extImageCaptureSourceV1Interface)
+        extImageCopyCaptureV1Types[3] = addressOf(extImageCopyCaptureCursorSessionV1Interface)
+        extImageCopyCaptureV1Types[4] = addressOf(extImageCaptureSourceV1Interface)
+        extImageCopyCaptureV1Types[5] = addressOf(wlPointerInterface)
+        extImageCopyCaptureV1Types[6] = addressOf(extImageCopyCaptureFrameV1Interface)
+        extImageCopyCaptureV1Types[13] = addressOf(wlBufferInterface)
+        extImageCopyCaptureV1Types[27] = addressOf(extImageCopyCaptureSessionV1Interface)
+        extImageCopyCaptureManagerV1Requests[0].Types = addressOf(extImageCopyCaptureV1Types[0])
+        extImageCopyCaptureManagerV1Requests[1].Types = addressOf(extImageCopyCaptureV1Types[3])
+        extImageCopyCaptureSessionV1Requests[0].Types = addressOf(extImageCopyCaptureV1Types[6])
+        extImageCopyCaptureSessionV1Events[0].Types = addressOf(extImageCopyCaptureV1Types[7])
+        extImageCopyCaptureSessionV1Events[1].Types = addressOf(extImageCopyCaptureV1Types[9])
+        extImageCopyCaptureSessionV1Events[2].Types = addressOf(extImageCopyCaptureV1Types[10])
+        extImageCopyCaptureSessionV1Events[3].Types = addressOf(extImageCopyCaptureV1Types[11])
+        extImageCopyCaptureFrameV1Requests[1].Types = addressOf(extImageCopyCaptureV1Types[13])
+        extImageCopyCaptureFrameV1Requests[2].Types = addressOf(extImageCopyCaptureV1Types[14])
+        extImageCopyCaptureFrameV1Events[0].Types = addressOf(extImageCopyCaptureV1Types[18])
+        extImageCopyCaptureFrameV1Events[1].Types = addressOf(extImageCopyCaptureV1Types[19])
+        extImageCopyCaptureFrameV1Events[2].Types = addressOf(extImageCopyCaptureV1Types[23])
+        extImageCopyCaptureFrameV1Events[4].Types = addressOf(extImageCopyCaptureV1Types[26])
+        extImageCopyCaptureCursorSessionV1Requests[1].Types = addressOf(extImageCopyCaptureV1Types[27])
+        extImageCopyCaptureCursorSessionV1Events[2].Types = addressOf(extImageCopyCaptureV1Types[28])
+        extImageCopyCaptureCursorSessionV1Events[3].Types = addressOf(extImageCopyCaptureV1Types[30])
+    }
+}
+
+struct extImageCopyCaptureManagerV1 {
+    raw u64
+
+    fn CreateSession(self, source extImageCaptureSourceV1, options u32) extImageCopyCaptureSessionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, source.raw)
+        wlSetUint(&arguments, 2, options)
+        const created = wlMarshal(self.raw, 0, extImageCopyCaptureSessionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extImageCopyCaptureSessionV1Id())
+        extImageCopyCaptureSessionV1 { raw = created }
+    }
+
+    fn CreatePointerCursorSession(self, source extImageCaptureSourceV1, pointer wlPointer) extImageCopyCaptureCursorSessionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, source.raw)
+        wlSetObject(&arguments, 2, pointer.raw)
+        const created = wlMarshal(self.raw, 1, extImageCopyCaptureCursorSessionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extImageCopyCaptureCursorSessionV1Id())
+        extImageCopyCaptureCursorSessionV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extImageCopyCaptureManagerV1Id() u32 {
+    85
+}
+
+struct extImageCopyCaptureSessionV1 {
+    raw u64
+
+    fn CreateFrame(self) extImageCopyCaptureFrameV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 0, extImageCopyCaptureFrameV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extImageCopyCaptureFrameV1Id())
+        extImageCopyCaptureFrameV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extImageCopyCaptureSessionV1Id() u32 {
+    86
+}
+
+struct extImageCopyCaptureSessionV1BufferSizeEvent {
+    proxy u64
+    width u32
+    height u32
+}
+
+struct extImageCopyCaptureSessionV1ShmFormatEvent {
+    proxy u64
+    formatValue u32
+}
+
+struct extImageCopyCaptureSessionV1DmabufDeviceEvent {
+    proxy u64
+    device own arena<u32>
+}
+
+struct extImageCopyCaptureSessionV1DmabufFormatEvent {
+    proxy u64
+    formatValue u32
+    modifiers own arena<u32>
+}
+
+struct extImageCopyCaptureSessionV1DoneEvent {
+    proxy u64
+}
+
+struct extImageCopyCaptureSessionV1StoppedEvent {
+    proxy u64
+}
+
+fn decodeExtImageCopyCaptureSessionV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const width = wlArgumentUint(arguments, 0)
+        const height = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ExtImageCopyCaptureSessionV1BufferSize(extImageCopyCaptureSessionV1BufferSizeEvent {
+            proxy = proxy
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 1 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtImageCopyCaptureSessionV1ShmFormat(extImageCopyCaptureSessionV1ShmFormatEvent {
+            proxy = proxy
+            formatValue = formatValue
+        }))
+    }
+    if opcode == 2 {
+        var device = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ExtImageCopyCaptureSessionV1DmabufDevice(extImageCopyCaptureSessionV1DmabufDeviceEvent {
+            proxy = proxy
+            device = $device
+        }))
+    }
+    if opcode == 3 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        var modifiers = wlArgumentArray(arguments, 1)
+        return .Some(wlEvent.ExtImageCopyCaptureSessionV1DmabufFormat(extImageCopyCaptureSessionV1DmabufFormatEvent {
+            proxy = proxy
+            formatValue = formatValue
+            modifiers = $modifiers
+        }))
+    }
+    if opcode == 4 {
+        return .Some(wlEvent.ExtImageCopyCaptureSessionV1Done(extImageCopyCaptureSessionV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 5 {
+        return .Some(wlEvent.ExtImageCopyCaptureSessionV1Stopped(extImageCopyCaptureSessionV1StoppedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct extImageCopyCaptureFrameV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn AttachBuffer(self, buffer wlBuffer) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, buffer.raw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn DamageBuffer(self, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Capture(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn extImageCopyCaptureFrameV1Id() u32 {
+    87
+}
+
+struct extImageCopyCaptureFrameV1TransformEvent {
+    proxy u64
+    transform u32
+}
+
+struct extImageCopyCaptureFrameV1DamageEvent {
+    proxy u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+struct extImageCopyCaptureFrameV1PresentationTimeEvent {
+    proxy u64
+    tvSecHi u32
+    tvSecLo u32
+    tvNsec u32
+}
+
+struct extImageCopyCaptureFrameV1ReadyEvent {
+    proxy u64
+}
+
+struct extImageCopyCaptureFrameV1FailedEvent {
+    proxy u64
+    reason u32
+}
+
+fn decodeExtImageCopyCaptureFrameV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const transform = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtImageCopyCaptureFrameV1Transform(extImageCopyCaptureFrameV1TransformEvent {
+            proxy = proxy
+            transform = transform
+        }))
+    }
+    if opcode == 1 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        const width = wlArgumentInt(arguments, 2)
+        const height = wlArgumentInt(arguments, 3)
+        return .Some(wlEvent.ExtImageCopyCaptureFrameV1Damage(extImageCopyCaptureFrameV1DamageEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 2 {
+        const tvSecHi = wlArgumentUint(arguments, 0)
+        const tvSecLo = wlArgumentUint(arguments, 1)
+        const tvNsec = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ExtImageCopyCaptureFrameV1PresentationTime(extImageCopyCaptureFrameV1PresentationTimeEvent {
+            proxy = proxy
+            tvSecHi = tvSecHi
+            tvSecLo = tvSecLo
+            tvNsec = tvNsec
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ExtImageCopyCaptureFrameV1Ready(extImageCopyCaptureFrameV1ReadyEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 4 {
+        const reason = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtImageCopyCaptureFrameV1Failed(extImageCopyCaptureFrameV1FailedEvent {
+            proxy = proxy
+            reason = reason
+        }))
+    }
+    .None
+}
+
+struct extImageCopyCaptureCursorSessionV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetCaptureSession(self) extImageCopyCaptureSessionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, extImageCopyCaptureSessionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extImageCopyCaptureSessionV1Id())
+        extImageCopyCaptureSessionV1 { raw = created }
+    }
+
+}
+
+fn extImageCopyCaptureCursorSessionV1Id() u32 {
+    88
+}
+
+struct extImageCopyCaptureCursorSessionV1EnterEvent {
+    proxy u64
+}
+
+struct extImageCopyCaptureCursorSessionV1LeaveEvent {
+    proxy u64
+}
+
+struct extImageCopyCaptureCursorSessionV1PositionEvent {
+    proxy u64
+    x i32
+    y i32
+}
+
+struct extImageCopyCaptureCursorSessionV1HotspotEvent {
+    proxy u64
+    x i32
+    y i32
+}
+
+fn decodeExtImageCopyCaptureCursorSessionV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ExtImageCopyCaptureCursorSessionV1Enter(extImageCopyCaptureCursorSessionV1EnterEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ExtImageCopyCaptureCursorSessionV1Leave(extImageCopyCaptureCursorSessionV1LeaveEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ExtImageCopyCaptureCursorSessionV1Position(extImageCopyCaptureCursorSessionV1PositionEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    if opcode == 3 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ExtImageCopyCaptureCursorSessionV1Hotspot(extImageCopyCaptureCursorSessionV1HotspotEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    .None
+}

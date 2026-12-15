@@ -1,0 +1,83 @@
+package sit
+
+export c var singularityKeyHoldUnstableV1Types [2]*const WaylandInterface as sit_wlp_singularity_key_hold_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityKeyHoldManagerV1Requests [3]WaylandMessage as sit_wlp_zsingularity_key_hold_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_delay") Signature = cString("u") },
+    WaylandMessage { Name = cString("finish") Signature = cString("") }
+]
+
+export c var zsingularityKeyHoldManagerV1Events [2]WaylandMessage as sit_wlp_zsingularity_key_hold_manager_v1_events = [
+    WaylandMessage { Name = cString("hold_start") Signature = cString("") },
+    WaylandMessage { Name = cString("hold_end") Signature = cString("u") }
+]
+
+export c var zsingularityKeyHoldManagerV1Interface WaylandInterface as sit_wlp_zsingularity_key_hold_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_key_hold_manager_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 2
+}
+
+fn initSingularityKeyHoldUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityKeyHoldManagerV1Interface.Methods = addressOf(zsingularityKeyHoldManagerV1Requests[0])
+        zsingularityKeyHoldManagerV1Interface.Events = addressOf(zsingularityKeyHoldManagerV1Events[0])
+        zsingularityKeyHoldManagerV1Requests[1].Types = addressOf(singularityKeyHoldUnstableV1Types[0])
+        zsingularityKeyHoldManagerV1Events[1].Types = addressOf(singularityKeyHoldUnstableV1Types[1])
+    }
+}
+
+struct zsingularityKeyHoldManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetDelay(self, delayMs u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, delayMs)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Finish(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityKeyHoldManagerV1Id() u32 {
+    109
+}
+
+struct zsingularityKeyHoldManagerV1HoldStartEvent {
+    proxy u64
+}
+
+struct zsingularityKeyHoldManagerV1HoldEndEvent {
+    proxy u64
+    reason u32
+}
+
+fn decodeZsingularityKeyHoldManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZsingularityKeyHoldManagerV1HoldStart(zsingularityKeyHoldManagerV1HoldStartEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        const reason = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityKeyHoldManagerV1HoldEnd(zsingularityKeyHoldManagerV1HoldEndEvent {
+            proxy = proxy
+            reason = reason
+        }))
+    }
+    .None
+}

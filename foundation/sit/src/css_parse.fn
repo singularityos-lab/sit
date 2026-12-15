@@ -1,0 +1,830 @@
+package sit
+
+import std.format
+
+import std.parse
+import std.text
+
+fn cssStateBit(name String) u32 {
+    if name == "hover" return 1
+    if name == "active" return 2
+    if name == "checked" return 4
+    if name == "disabled" return 8
+    if name == "selected" return 16
+    if name == "focus" return 32
+    if name == "focus-visible" return 64
+    if name == "focus-within" return 128
+    if name == "backdrop" return 256
+    if name == "indeterminate" return 512
+    if name == "visited" return 1024
+    if name == "link" return 4096
+    0
+}
+
+fn cssDropActiveBit() u32 {
+    2048
+}
+
+struct cssNth {
+    step i32
+    offset i32
+}
+
+struct cssCompound {
+    combinator u8
+    element u32
+    id u32
+    classes own arena<u32>
+    states u32
+    firstChild bool
+    lastChild bool
+    nth Option<cssNth>
+    negations own arena<cssCompound>
+    direction u8
+    valid bool
+}
+
+struct cssSelector {
+    compounds own arena<cssCompound>
+    specificity u32
+}
+
+struct cssDeclaration {
+    propertyId u32
+    code cssProperty
+    property String
+    value own arena<cssToken>
+    important bool
+}
+
+struct cssRule {
+    selectors own arena<cssSelector>
+    declarations own arena<cssDeclaration>
+    media u8
+    order u32
+    priority u32
+}
+
+struct cssColorDefinition {
+    name String
+    value own arena<cssToken>
+}
+
+struct cssKeyframe {
+    offsets own arena<f64>
+    declarations own arena<cssDeclaration>
+}
+
+struct cssKeyframes {
+    name String
+    frames own arena<cssKeyframe>
+}
+
+struct cssSheet {
+    rules own arena<cssRule>
+    colors own arena<cssColorDefinition>
+    keyframes own arena<cssKeyframes>
+    imports own arena<String>
+    errors u32
+    invalid u32
+    reportInvalid bool
+}
+
+fn newCssSheet() cssSheet {
+    cssSheet {
+        rules = newArena<cssRule>()
+        colors = newArena<cssColorDefinition>()
+        keyframes = newArena<cssKeyframes>()
+        imports = newArena<String>()
+        errors = 0
+        invalid = 0
+        reportInvalid = false
+    }
+}
+
+fn cssMediaDark() u8 {
+    1
+}
+
+fn cssMediaLight() u8 {
+    2
+}
+
+fn cssMediaHighContrast() u8 {
+    4
+}
+
+fn cssMediaReducedMotion() u8 {
+    8
+}
+
+fn cssMediaNever() u8 {
+    128
+}
+
+fn cssKindCode(kind cssTokenKind) u8 {
+    match kind {
+        Ident: 1
+        Function: 2
+        AtKeyword: 3
+        Hash: 4
+        Text: 5
+        Number: 6
+        Percentage: 7
+        Dimension: 8
+        Whitespace: 9
+        Colon: 10
+        Semicolon: 11
+        Comma: 12
+        OpenSquare: 13
+        CloseSquare: 14
+        OpenParen: 15
+        CloseParen: 16
+        OpenCurly: 17
+        CloseCurly: 18
+        Delim: 19
+        End: 20
+    }
+}
+
+fn copyCssToken(token cssToken) cssToken {
+    cssToken {
+        kind = token.kind
+        value = text.Copy(token.value)
+        number = token.number
+        start = token.start
+    }
+}
+
+struct cssParser {
+    lexer cssLexer
+    token cssToken
+    order u32
+    priority u32
+
+    fn code(self) u8 {
+        cssKindCode(self.token.kind)
+    }
+
+    fn isDelim(self, value String) bool {
+        self.code() == 19 && self.token.value == value
+    }
+
+    fn advance(&self) void {
+        self.token = nextCssToken(&self.lexer)
+    }
+
+    fn skipSpace(&self) void {
+        while self.code() == 9 {
+            self.advance()
+        }
+    }
+}
+
+fn newCssParser(source String, order u32, priority u32) cssParser {
+    var lexer = cssLexer { source = text.Copy(source) length = text.ByteLen(source) position = 0 }
+    const first = nextCssToken(&lexer)
+    cssParser { lexer = lexer token = first order = order priority = priority }
+}
+
+fn skipCssBlock(&parser cssParser) void {
+    var depth u32 = 0
+    while parser.code() != 20 {
+        const code = parser.code()
+        if code == 17 || code == 13 || code == 15 || code == 2 {
+            depth += 1
+        }
+        if code == 18 || code == 14 || code == 16 {
+            if depth <= 1 {
+                parser.advance()
+                return
+            }
+            depth -= 1
+        }
+        if code == 11 && depth == 0 {
+            parser.advance()
+            return
+        }
+        parser.advance()
+    }
+}
+
+fn skipCssToRuleEnd(&parser cssParser) void {
+    var depth u32 = 0
+    while parser.code() != 20 {
+        const code = parser.code()
+        if code == 17 || code == 13 || code == 15 || code == 2 {
+            depth += 1
+        }
+        if code == 18 || code == 14 || code == 16 {
+            if depth == 0 return
+            depth -= 1
+            if depth == 0 && code == 18 {
+                parser.advance()
+                return
+            }
+        }
+        if code == 11 && depth == 0 {
+            parser.advance()
+            return
+        }
+        parser.advance()
+    }
+}
+
+fn parseCssNth(value String) Option<cssNth> {
+    var source = text.Copy(value)
+    var compact = text.NewBuilder()
+    var index u64 = 0
+    const length = text.ByteLen(source)
+    while index < length {
+        const byte = match text.ByteAt(source, index) {
+            Ok(byte): byte
+            Err(failure): {
+                discard failure
+                0
+            }
+        }
+        if !isCssSpace(byte) {
+            discard compact.WriteCodePoint(byte)
+        }
+        index += 1
+    }
+    source = match compact.Finish() {
+        Ok(result): result
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+    if source == "odd" return .Some(cssNth { step = 2 offset = 1 })
+    if source == "even" return .Some(cssNth { step = 2 offset = 0 })
+    const marker = match text.Find(source, "n") {
+        None: {
+            return match parse.I32(source) {
+                Ok(offset): .Some(cssNth { step = 0 offset = offset })
+                Err(failure): {
+                    discard failure
+                    .None
+                }
+            }
+        }
+        Some(found): found
+    }
+    const head = match text.Slice(source, 0, marker) {
+        Ok(part): part
+        Err(failure): {
+            discard failure
+            return .None
+        }
+    }
+    const tail = match text.Slice(source, marker + 1, text.ByteLen(source)) {
+        Ok(part): part
+        Err(failure): {
+            discard failure
+            return .None
+        }
+    }
+    var step i32 = 1
+    if head == "-" {
+        step = -1
+    }
+    if head != "" && head != "-" && head != "+" {
+        var digits = text.Copy(head)
+        if text.StartsWith(head, "+") {
+            digits = match text.Slice(head, 1, text.ByteLen(head)) {
+                Ok(part): part
+                Err(failure): {
+                    discard failure
+                    return .None
+                }
+            }
+        }
+        step = match parse.I32(digits) {
+            Ok(number): number
+            Err(failure): {
+                discard failure
+                return .None
+            }
+        }
+    }
+    var offset i32 = 0
+    if tail != "" {
+        const unsigned = match text.Slice(tail, 1, text.ByteLen(tail)) {
+            Ok(part): part
+            Err(failure): {
+                discard failure
+                return .None
+            }
+        }
+        const magnitude = match parse.I32(unsigned) {
+            Ok(number): number
+            Err(failure): {
+                discard failure
+                return .None
+            }
+        }
+        offset = if text.StartsWith(tail, "-") { 0 - magnitude } else { magnitude }
+    }
+    .Some(cssNth { step = step offset = offset })
+}
+
+fn newCssCompound(combinator u8) cssCompound {
+    cssCompound {
+        combinator = combinator
+        element = 0
+        id = 0
+        classes = newArena<u32>()
+        states = 0
+        firstChild = false
+        lastChild = false
+        nth = .None
+        negations = newArena<cssCompound>()
+        direction = 0
+        valid = true
+    }
+}
+
+fn cssFunctionText(&parser cssParser) String {
+    const start = parser.lexer.position
+    var depth u32 = 1
+    var end = start
+    while parser.code() != 20 {
+        end = parser.lexer.position
+        parser.advance()
+        const code = parser.code()
+        if code == 15 || code == 2 {
+            depth += 1
+        }
+        if code == 16 {
+            depth -= 1
+            if depth == 0 {
+                end = parser.token.start
+                parser.advance()
+                break
+            }
+        }
+    }
+    parser.lexer.slice(start, end)
+}
+
+fn parseCssPseudo(&parser cssParser, &names interner, &compound cssCompound, &specificity u32) void {
+    parser.advance()
+    const code = parser.code()
+    if code == 1 {
+        const name = text.Copy(parser.token.value)
+        parser.advance()
+        if name == "first-child" {
+            compound.firstChild = true
+            specificity += 1024
+            return
+        }
+        if name == "last-child" {
+            compound.lastChild = true
+            specificity += 1024
+            return
+        }
+        if name == "only-child" {
+            compound.firstChild = true
+            compound.lastChild = true
+            specificity += 1024
+            return
+        }
+        const bit = cssStateBit(name)
+        if bit == 0 {
+            compound.valid = false
+            return
+        }
+        compound.states = compound.states | bit
+        specificity += 1024
+        return
+    }
+    if code != 2 {
+        compound.valid = false
+        return
+    }
+    const name = text.Copy(parser.token.value)
+    if name == "not" {
+        parser.advance()
+        parser.skipSpace()
+        var negated = newCssCompound(0)
+        var ignored u32 = 0
+        parseCssCompound(&parser, &names, &negated, &ignored)
+        parser.skipSpace()
+        if parser.code() != 16 {
+            compound.valid = false
+            skipCssBlock(&parser)
+            return
+        }
+        parser.advance()
+        specificity += ignored
+        if !negated.valid {
+            compound.valid = false
+        }
+        discard compound.negations.add($negated)
+        return
+    }
+    const argument = cssFunctionText(&parser)
+    if name == "nth-child" {
+        compound.nth = parseCssNth(argument)
+        specificity += 1024
+        match compound.nth {
+            None: { compound.valid = false }
+            Some(value): { discard value }
+        }
+        return
+    }
+    if name == "dir" {
+        compound.direction = if text.Contains(argument, "rtl") { 2 } else { 1 }
+        specificity += 1024
+        return
+    }
+    if name == "drop" {
+        compound.states = compound.states | cssDropActiveBit()
+        specificity += 1024
+        return
+    }
+    compound.valid = false
+}
+
+fn parseCssCompound(&parser cssParser, &names interner, &compound cssCompound, &specificity u32) bool {
+    var any = false
+    if parser.code() == 1 {
+        compound.element = internName(&names, parser.token.value)
+        specificity += 1
+        parser.advance()
+        any = true
+    }
+    if parser.isDelim("*") {
+        parser.advance()
+        any = true
+    }
+    while true {
+        if parser.isDelim(".") {
+            parser.advance()
+            if parser.code() != 1 {
+                compound.valid = false
+                return any
+            }
+            discard compound.classes.add(internName(&names, parser.token.value))
+            specificity += 1024
+            parser.advance()
+            any = true
+            continue
+        }
+        if parser.code() == 4 {
+            compound.id = internName(&names, parser.token.value)
+            specificity += 1048576
+            parser.advance()
+            any = true
+            continue
+        }
+        if parser.code() == 10 {
+            parseCssPseudo(&parser, &names, &compound, &specificity)
+            any = true
+            continue
+        }
+        break
+    }
+    any
+}
+
+fn cssCombinator(&parser cssParser) u8 {
+    var combinator u8 = 0
+    if parser.code() == 9 {
+        combinator = 1
+        parser.skipSpace()
+    }
+    if parser.isDelim(">") {
+        combinator = 2
+    }
+    if parser.isDelim("+") {
+        combinator = 3
+    }
+    if parser.isDelim("~") {
+        combinator = 4
+    }
+    if combinator >= 2 {
+        parser.advance()
+        parser.skipSpace()
+    }
+    combinator
+}
+
+fn parseCssSelector(&parser cssParser, &names interner) Option<cssSelector> {
+    var compounds = newArena<cssCompound>()
+    var specificity u32 = 0
+    var valid = true
+    var combinator u8 = 0
+    while true {
+        var compound = newCssCompound(combinator)
+        const found = parseCssCompound(&parser, &names, &compound, &specificity)
+        if !found || !compound.valid {
+            valid = false
+        }
+        discard compounds.add($compound)
+        const code = parser.code()
+        if code == 12 || code == 17 || code == 20 break
+        combinator = cssCombinator(&parser)
+        const next = parser.code()
+        if next == 12 || next == 17 || next == 20 break
+        if combinator == 0 {
+            valid = false
+            break
+        }
+    }
+    if !valid return .None
+    .Some(cssSelector { compounds = compounds specificity = specificity })
+}
+
+fn parseCssValue(&parser cssParser, &important bool) own arena<cssToken> {
+    var value = newArena<cssToken>()
+    var depth u32 = 0
+    parser.skipSpace()
+    while parser.code() != 20 {
+        const code = parser.code()
+        if depth == 0 && (code == 11 || code == 18) break
+        if code == 15 || code == 2 || code == 13 {
+            depth += 1
+        }
+        if (code == 16 || code == 14) && depth > 0 {
+            depth -= 1
+        }
+        if depth == 0 && parser.isDelim("!") {
+            parser.advance()
+            parser.skipSpace()
+            if parser.code() == 1 && parser.token.value == "important" {
+                important = true
+                parser.advance()
+                continue
+            }
+        }
+        discard value.add(copyCssToken(parser.token))
+        parser.advance()
+    }
+    while value.len() > 0 {
+        const last = value.len() - 1
+        const trailing = visitArena<cssToken, bool>(&value, last, fn(token cssToken) bool {
+            cssKindCode(token.kind) == 9
+        })
+        if !trailing break
+        value.truncate(last)
+    }
+    value
+}
+
+fn parseCssDeclarations(&parser cssParser, &names interner, &sheet cssSheet) own arena<cssDeclaration> {
+    var declarations = newArena<cssDeclaration>()
+    while true {
+        parser.skipSpace()
+        const code = parser.code()
+        if code == 18 {
+            parser.advance()
+            break
+        }
+        if code == 20 break
+        if code == 11 {
+            parser.advance()
+            continue
+        }
+        if code != 1 {
+            sheet.errors += 1
+            skipCssToRuleEnd(&parser)
+            continue
+        }
+        const property = text.Copy(parser.token.value)
+        parser.advance()
+        parser.skipSpace()
+        if parser.code() != 10 {
+            sheet.errors += 1
+            skipCssToRuleEnd(&parser)
+            continue
+        }
+        parser.advance()
+        var important = false
+        var value = parseCssValue(&parser, &important)
+        const canonical = canonicalCssPropertyName(property)
+        const propertyCode = cssPropertyCode(canonical)
+        if !cssDeclarationValid(propertyCode, &value, &sheet.colors) {
+            if sheet.reportInvalid {
+                print("invalid " + canonical + ": " + cssTokensText(&value))
+            }
+            sheet.invalid += 1
+            continue
+        }
+        const propertyId = internName(&names, canonical)
+        discard declarations.add(cssDeclaration { propertyId = propertyId code = propertyCode property = canonical value = value important = important })
+    }
+    declarations
+}
+
+fn parseCssStyleRule(&parser cssParser, &names interner, &sheet cssSheet, media u8) void {
+    var selectors = newArena<cssSelector>()
+    var valid = true
+    while true {
+        parser.skipSpace()
+        match parseCssSelector(&parser, &names) {
+            None: { valid = false }
+            Some(selector): { discard selectors.add($selector) }
+        }
+        if parser.code() == 12 {
+            parser.advance()
+            continue
+        }
+        break
+    }
+    if parser.code() != 17 {
+        sheet.errors += 1
+        skipCssBlock(&parser)
+        return
+    }
+    parser.advance()
+    const declarations = parseCssDeclarations(&parser, &names, &sheet)
+    if !valid {
+        sheet.errors += 1
+        return
+    }
+    const order = parser.order
+    parser.order += 1
+    discard sheet.rules.add(cssRule {
+        selectors = selectors
+        declarations = declarations
+        media = media
+        order = order
+        priority = parser.priority
+    })
+}
+
+fn parseCssMediaQuery(&parser cssParser) u8 {
+    var media u8 = 0
+    var tokens = text.NewBuilder()
+    while parser.code() != 17 && parser.code() != 20 {
+        const code = parser.code()
+        if code == 1 || code == 9 {
+            discard tokens.Write(parser.token.value)
+        }
+        if code == 10 {
+            discard tokens.Write(":")
+        }
+        parser.advance()
+    }
+    const query = match tokens.Finish() {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+    if text.Contains(query, "prefers-color-scheme") {
+        media = media | if text.Contains(query, "dark") { cssMediaDark() } else { cssMediaLight() }
+    }
+    if text.Contains(query, "prefers-contrast") {
+        media = media | cssMediaHighContrast()
+    }
+    if text.Contains(query, "prefers-reduced-motion") {
+        media = media | cssMediaReducedMotion()
+    }
+    if media == 0 {
+        media = cssMediaNever()
+    }
+    media
+}
+
+fn parseCssKeyframes(&parser cssParser, &names interner, &sheet cssSheet) void {
+    parser.advance()
+    parser.skipSpace()
+    const name = text.Copy(parser.token.value)
+    while parser.code() != 17 && parser.code() != 20 {
+        parser.advance()
+    }
+    parser.advance()
+    var frames = newArena<cssKeyframe>()
+    while true {
+        parser.skipSpace()
+        const code = parser.code()
+        if code == 18 {
+            parser.advance()
+            break
+        }
+        if code == 20 break
+        var offsets = newArena<f64>()
+        while parser.code() != 17 && parser.code() != 20 {
+            const current = parser.code()
+            if current == 7 {
+                discard offsets.add(parser.token.number / 100.0)
+            }
+            if current == 1 && parser.token.value == "from" {
+                discard offsets.add(0.0)
+            }
+            if current == 1 && parser.token.value == "to" {
+                discard offsets.add(1.0)
+            }
+            parser.advance()
+        }
+        parser.advance()
+        const declarations = parseCssDeclarations(&parser, &names, &sheet)
+        discard frames.add(cssKeyframe { offsets = offsets declarations = declarations })
+    }
+    discard sheet.keyframes.add(cssKeyframes { name = name frames = frames })
+}
+
+fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet, media u8) void {
+    const name = text.Copy(parser.token.value)
+    if name == "define-color" {
+        parser.advance()
+        parser.skipSpace()
+        const color = text.Copy(parser.token.value)
+        parser.advance()
+        var important = false
+        const value = parseCssValue(&parser, &important)
+        if parser.code() == 11 {
+            parser.advance()
+        }
+        discard sheet.colors.add(cssColorDefinition { name = color value = value })
+        return
+    }
+    if name == "import" {
+        parser.advance()
+        parser.skipSpace()
+        var target = ""
+        if parser.code() == 5 {
+            target = text.Copy(parser.token.value)
+        }
+        if parser.code() == 2 && parser.token.value == "url" {
+            parser.advance()
+            parser.skipSpace()
+            target = text.Copy(parser.token.value)
+        }
+        discard sheet.imports.add($target)
+        while parser.code() != 11 && parser.code() != 20 {
+            parser.advance()
+        }
+        parser.advance()
+        return
+    }
+    if name == "keyframes" {
+        parseCssKeyframes(&parser, &names, &sheet)
+        return
+    }
+    if name == "media" {
+        parser.advance()
+        const query = parseCssMediaQuery(&parser)
+        parser.advance()
+        parseCssRules(&parser, &names, &sheet, media | query, true)
+        return
+    }
+    sheet.errors += 1
+    skipCssBlock(&parser)
+}
+
+fn parseCssRules(&parser cssParser, &names interner, &sheet cssSheet, media u8, nested bool) void {
+    while true {
+        parser.skipSpace()
+        const code = parser.code()
+        if code == 20 return
+        if code == 18 {
+            parser.advance()
+            if nested return
+            sheet.errors += 1
+            continue
+        }
+        if code == 3 {
+            parseCssAtRule(&parser, &names, &sheet, media)
+            continue
+        }
+        parseCssStyleRule(&parser, &names, &sheet, media)
+    }
+}
+
+/// Parses source into sheet at a provider priority, interning names; rule order continues across sheets.
+fn parseCssInto(source String, &sheet cssSheet, &names interner, &order u32, priority u32) void {
+    var parser = newCssParser(source, order, priority)
+    parseCssRules(&parser, &names, &sheet, 0, false)
+    order = parser.order
+}
+
+fn cssTokensText(&tokens arena<cssToken>) String {
+    var result = ""
+    var index u64 = 0
+    while index < tokens.len() {
+        const token = cssTokenAt(&tokens, index)
+        const code = cssKindCode(token.kind)
+        if code == 9 {
+            result = result + " "
+        }
+        if code == 6 || code == 7 || code == 8 {
+            result = result + format.F64(token.number)
+        }
+        if code == 7 {
+            result = result + "%"
+        }
+        if code != 9 && code != 6 && code != 7 {
+            result = result + token.value
+        }
+        if code == 2 {
+            result = result + "("
+        }
+        index += 1
+    }
+    result
+}

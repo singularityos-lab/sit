@@ -1,0 +1,389 @@
+package sit
+
+/// Everything the widgets of one UI thread share: the widget tree, its CSS tree and the theme.
+struct UiState {
+    nodes own arena<widgetNode>
+    styles own arena<cssStyle>
+    free own arena<u32>
+    names interner
+    css cssTree
+    sheet cssSheet
+    index cssIndex
+    media u8
+    initial cssStyle
+    layoutValid bool
+    drawPending bool
+    scale i32
+    windows own arena<u32>
+    layoutGeneration u32
+    measures own arena<own arena<measureEntry>>
+    faces own arena<own textFace>
+    faceKeys own arena<String>
+}
+
+fn newUiState() UiState {
+    var nodes = newArena<widgetNode>()
+    discard nodes.add(newWidgetNode(.Box, 0, noCssNode()))
+    var reserved = match nodes.take(0) {
+        None: newWidgetNode(.Box, 0, noCssNode())
+        Some(found): found
+    }
+    reserved.live = false
+    nodes.restore(0, $reserved)
+    var styles = newArena<cssStyle>()
+    discard styles.add(initialCssStyle("Inter", 14.6667))
+    var sheet = newCssSheet()
+    var measures = newArena<own arena<measureEntry>>()
+    discard measures.add(newArena<measureEntry>())
+    UiState {
+        nodes = nodes
+        styles = styles
+        free = newArena<u32>()
+        names = newInterner()
+        css = newCssTree()
+        index = buildCssIndex(&sheet)
+        sheet = sheet
+        media = cssMediaDark()
+        initial = initialCssStyle("Inter", 14.6667)
+        layoutValid = false
+        drawPending = true
+        scale = 1
+        windows = newArena<u32>()
+        layoutGeneration = 1
+        measures = measures
+        faces = newArena<own textFace>()
+        faceKeys = newArena<String>()
+    }
+}
+
+fn takeWidget(&state UiState, slot u32) widgetNode {
+    match state.nodes.take(u64.From(slot)) {
+        None: panic("widget slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreWidget(&state UiState, slot u32, $node widgetNode) void {
+    state.nodes.restore(u64.From(slot), $node)
+}
+
+/// Returns the slot of id while the widget it named is alive.
+fn liveSlot(&state UiState, id WidgetId) Option<u32> {
+    if id.Slot == noWidget() return .None
+    if u64.From(id.Slot) >= state.nodes.len() return .None
+    const node = takeWidget(&state, id.Slot)
+    const alive = node.live && node.generation == id.Generation
+    restoreWidget(&state, id.Slot, $node)
+    if !alive return .None
+    .Some(id.Slot)
+}
+
+fn widgetIdOf(&state UiState, slot u32) WidgetId {
+    const node = takeWidget(&state, slot)
+    const id = WidgetId { Slot = slot Generation = node.generation }
+    restoreWidget(&state, slot, $node)
+    id
+}
+
+fn createWidget(&state UiState, kind widgetKind) WidgetId {
+    const element = internName(&state.names, widgetCssName(kind))
+    const css = addCssNode(&state.css, element, noCssNode())
+    const count = state.free.len()
+    if count > 0 {
+        const slot = match state.free.take(count - 1) {
+            None: panic("free widget slot is empty")
+            Some(found): found
+        }
+        state.free.truncate(count - 1)
+        const old = takeWidget(&state, slot)
+        const generation = old.generation + 1
+        restoreWidget(&state, slot, $newWidgetNode(kind, generation, css))
+        state.styles.restore(u64.From(slot), $initialCssStyle("Inter", 14.6667))
+        discard state.measures.take(u64.From(slot))
+        state.measures.restore(u64.From(slot), $newArena<measureEntry>())
+        return WidgetId { Slot = slot Generation = generation }
+    }
+    const added = state.nodes.add($newWidgetNode(kind, 1, css))
+    discard state.styles.add(initialCssStyle("Inter", 14.6667))
+    discard state.measures.add(newArena<measureEntry>())
+    const slot = u32.From(added) else { panic("widget tree is full") }
+    WidgetId { Slot = slot Generation = 1 }
+}
+
+fn widgetLink(&state UiState, slot u32, field u8) u32 {
+    if slot == noWidget() return noWidget()
+    const node = takeWidget(&state, slot)
+    var result = noWidget()
+    if field == 0 {
+        result = node.parent
+    }
+    if field == 1 {
+        result = node.previous
+    }
+    if field == 2 {
+        result = node.next
+    }
+    if field == 3 {
+        result = node.firstChild
+    }
+    if field == 4 {
+        result = node.lastChild
+    }
+    restoreWidget(&state, slot, $node)
+    result
+}
+
+fn setWidgetLink(&state UiState, slot u32, field u8, target u32) void {
+    if slot == noWidget() return
+    var node = takeWidget(&state, slot)
+    if field == 0 {
+        node.parent = target
+    }
+    if field == 1 {
+        node.previous = target
+    }
+    if field == 2 {
+        node.next = target
+    }
+    if field == 3 {
+        node.firstChild = target
+    }
+    if field == 4 {
+        node.lastChild = target
+    }
+    restoreWidget(&state, slot, $node)
+}
+
+fn widgetCss(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    css
+}
+
+fn widgetKindOf(&state UiState, slot u32) widgetKind {
+    const node = takeWidget(&state, slot)
+    const kind = node.kind
+    restoreWidget(&state, slot, $node)
+    kind
+}
+
+/// Marks the style of slot and every descendant stale, and the layout of the tree.
+fn invalidateStyle(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.styleValid = false
+    const first = node.firstChild
+    restoreWidget(&state, slot, $node)
+    var child = first
+    while child != noWidget() {
+        invalidateStyle(&state, child)
+        child = widgetLink(&state, child, 2)
+    }
+    state.layoutValid = false
+}
+
+fn invalidateChildrenStyle(&state UiState, parent u32) void {
+    var child = widgetLink(&state, parent, 3)
+    while child != noWidget() {
+        invalidateStyle(&state, child)
+        child = widgetLink(&state, child, 2)
+    }
+    state.layoutValid = false
+}
+
+/// Detaches slot from its parent, keeping its own subtree.
+fn unlinkWidget(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    const previous = widgetLink(&state, slot, 1)
+    const next = widgetLink(&state, slot, 2)
+    if previous != noWidget() {
+        setWidgetLink(&state, previous, 2, next)
+    } else {
+        setWidgetLink(&state, parent, 3, next)
+    }
+    if next != noWidget() {
+        setWidgetLink(&state, next, 1, previous)
+    } else {
+        setWidgetLink(&state, parent, 4, previous)
+    }
+    setWidgetLink(&state, slot, 0, noWidget())
+    setWidgetLink(&state, slot, 1, noWidget())
+    setWidgetLink(&state, slot, 2, noWidget())
+    const css = widgetCss(&state, slot)
+    unlinkCssNode(&state.css, css)
+    invalidateChildrenStyle(&state, parent)
+    invalidateStyle(&state, slot)
+}
+
+/// Links a detached slot under parent right after previous, or first when previous is noWidget.
+fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
+    unlinkWidget(&state, slot)
+    var next = noWidget()
+    if previous == noWidget() {
+        next = widgetLink(&state, parent, 3)
+    } else {
+        next = widgetLink(&state, previous, 2)
+    }
+    setWidgetLink(&state, slot, 0, parent)
+    setWidgetLink(&state, slot, 1, previous)
+    setWidgetLink(&state, slot, 2, next)
+    if previous == noWidget() {
+        setWidgetLink(&state, parent, 3, slot)
+    } else {
+        setWidgetLink(&state, previous, 2, slot)
+    }
+    if next == noWidget() {
+        setWidgetLink(&state, parent, 4, slot)
+    } else {
+        setWidgetLink(&state, next, 1, slot)
+    }
+    var previousCss = noCssNode()
+    if previous != noWidget() {
+        previousCss = widgetCss(&state, previous)
+    }
+    const css = widgetCss(&state, slot)
+    const parentCss = widgetCss(&state, parent)
+    insertCssNodeAfter(&state.css, css, parentCss, previousCss)
+    invalidateChildrenStyle(&state, parent)
+}
+
+fn appendWidget(&state UiState, parent u32, slot u32) void {
+    const last = widgetLink(&state, parent, 4)
+    insertWidgetAfter(&state, slot, parent, last)
+}
+
+/// Destroys slot and its subtree: handles to them stop working and the slots are reused.
+fn destroyWidget(&state UiState, slot u32) void {
+    unlinkWidget(&state, slot)
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        destroyWidget(&state, child)
+        child = following
+    }
+    const css = widgetCss(&state, slot)
+    removeCssNode(&state.css, css)
+    var node = takeWidget(&state, slot)
+    node.live = false
+    node.text = ""
+    node.name = ""
+    node.tooltip = ""
+    node.iconName = ""
+    node.title = ""
+    restoreWidget(&state, slot, $node)
+    discard state.free.add(slot)
+    state.layoutValid = false
+}
+
+/// Recomputes the style of slot from its parent's when stale; parents are brought up to date first.
+fn ensureStyle(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    const valid = node.styleValid
+    const parent = node.parent
+    const css = node.css
+    node.styleValid = true
+    restoreWidget(&state, slot, $node)
+    if valid return
+    if parent != noWidget() {
+        ensureStyle(&state, parent)
+        var parentStyle = match state.styles.take(u64.From(parent)) {
+            None: panic("widget style slot is empty")
+            Some(found): found
+        }
+        const media = state.media
+        const computed = computeUiStyle(&state, css, media, &parentStyle)
+        state.styles.restore(u64.From(parent), $parentStyle)
+        discard state.styles.take(u64.From(slot))
+        state.styles.restore(u64.From(slot), $computed)
+        return
+    }
+    const media = state.media
+    var rootStyle = initialCssStyle("Inter", 14.6667)
+    const computed = computeUiStyle(&state, css, media, &rootStyle)
+    discard state.styles.take(u64.From(slot))
+    state.styles.restore(u64.From(slot), $computed)
+}
+
+/// Lends the sheet, index, tree and initial style to computeCssStyle, which needs them as separate bindings.
+fn computeUiStyle(&state UiState, css u32, media u8, &parent cssStyle) cssStyle {
+    var sheet = replace state.sheet with newCssSheet()
+    var index = replace state.index with emptyCssIndex()
+    var tree = replace state.css with newCssTree()
+    var initial = replace state.initial with initialCssStyle("Inter", 14.6667)
+    const computed = computeCssStyle(&sheet, &index, &tree, css, media, &parent, &initial)
+    state.sheet = sheet
+    state.index = index
+    state.css = tree
+    state.initial = initial
+    computed
+}
+
+/// Lends the current computed style of slot to visitor.
+fn withStyle<R>(&state UiState, slot u32, visitor fn(&cssStyle) R) R {
+    ensureStyle(&state, slot)
+    var style = match state.styles.take(u64.From(slot)) {
+        None: panic("widget style slot is empty")
+        Some(found): found
+    }
+    const result = visitor(&style)
+    state.styles.restore(u64.From(slot), $style)
+    result
+}
+
+fn setWidgetFlags(&state UiState, slot u32, flags u32) void {
+    var node = takeWidget(&state, slot)
+    const changed = node.flags != flags
+    node.flags = flags
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    if !changed return
+    setCssStates(&state.css, css, cssStatesFromFlags(flags))
+    invalidateStyle(&state, slot)
+}
+
+fn addWidgetClass(&state UiState, slot u32, name String) void {
+    const css = widgetCss(&state, slot)
+    const interned = internName(&state.names, name)
+    addCssClass(&state.css, css, interned)
+    invalidateStyle(&state, slot)
+}
+
+fn removeWidgetClass(&state UiState, slot u32, name String) void {
+    const css = widgetCss(&state, slot)
+    const interned = internName(&state.names, name)
+    removeCssClass(&state.css, css, interned)
+    invalidateStyle(&state, slot)
+}
+
+fn widgetHasClass(&state UiState, slot u32, name String) bool {
+    const css = widgetCss(&state, slot)
+    var value = takeCssNode(&state.css, css)
+    const present = cssNodeHasClass(&value, internName(&state.names, name))
+    restoreCssNode(&state.css, css, $value)
+    present
+}
+
+/// Replaces the theme with the given stylesheets, lowest priority first, and restyles every widget.
+fn loadTheme(&state UiState, sources [String], priorities [u32]) void {
+    var sheet = newCssSheet()
+    var order u32 = 0
+    var index usize = 0
+    while index < len(sources) && index < len(priorities) {
+        parseCssInto(sources[index], &sheet, &state.names, &order, priorities[index])
+        index += 1
+    }
+    state.index = buildCssIndex(&sheet)
+    state.sheet = sheet
+    var slot u64 = 1
+    while slot < state.nodes.len() {
+        var node = match state.nodes.take(slot) {
+            None: panic("widget slot is empty")
+            Some(found): found
+        }
+        node.styleValid = false
+        state.nodes.restore(slot, $node)
+        slot += 1
+    }
+    state.layoutValid = false
+}

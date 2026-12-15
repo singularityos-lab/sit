@@ -1,0 +1,614 @@
+package sit
+
+export c var xdgShellTypes [61]*const WaylandInterface as sit_wlp_xdg_shell_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var xdgWmBaseRequests [4]WaylandMessage as sit_wlp_xdg_wm_base_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("create_positioner") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_xdg_surface") Signature = cString("no") },
+    WaylandMessage { Name = cString("pong") Signature = cString("u") }
+]
+
+export c var xdgWmBaseEvents [1]WaylandMessage as sit_wlp_xdg_wm_base_events = [
+    WaylandMessage { Name = cString("ping") Signature = cString("u") }
+]
+
+export c var xdgWmBaseInterface WaylandInterface as sit_wlp_xdg_wm_base_interface = WaylandInterface {
+    Name = cString("xdg_wm_base")
+    Version = 7
+    MethodCount = 4
+    EventCount = 1
+}
+
+export c var xdgPositionerRequests [10]WaylandMessage as sit_wlp_xdg_positioner_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_size") Signature = cString("ii") },
+    WaylandMessage { Name = cString("set_anchor_rect") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("set_anchor") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_gravity") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_constraint_adjustment") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_offset") Signature = cString("ii") },
+    WaylandMessage { Name = cString("set_reactive") Signature = cString("3") },
+    WaylandMessage { Name = cString("set_parent_size") Signature = cString("3ii") },
+    WaylandMessage { Name = cString("set_parent_configure") Signature = cString("3u") }
+]
+
+export c var xdgPositionerInterface WaylandInterface as sit_wlp_xdg_positioner_interface = WaylandInterface {
+    Name = cString("xdg_positioner")
+    Version = 7
+    MethodCount = 10
+    EventCount = 0
+}
+
+export c var xdgSurfaceRequests [5]WaylandMessage as sit_wlp_xdg_surface_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_toplevel") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_popup") Signature = cString("n?oo") },
+    WaylandMessage { Name = cString("set_window_geometry") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("ack_configure") Signature = cString("u") }
+]
+
+export c var xdgSurfaceEvents [1]WaylandMessage as sit_wlp_xdg_surface_events = [
+    WaylandMessage { Name = cString("configure") Signature = cString("u") }
+]
+
+export c var xdgSurfaceInterface WaylandInterface as sit_wlp_xdg_surface_interface = WaylandInterface {
+    Name = cString("xdg_surface")
+    Version = 7
+    MethodCount = 5
+    EventCount = 1
+}
+
+export c var xdgToplevelRequests [14]WaylandMessage as sit_wlp_xdg_toplevel_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_parent") Signature = cString("?o") },
+    WaylandMessage { Name = cString("set_title") Signature = cString("s") },
+    WaylandMessage { Name = cString("set_app_id") Signature = cString("s") },
+    WaylandMessage { Name = cString("show_window_menu") Signature = cString("ouii") },
+    WaylandMessage { Name = cString("move") Signature = cString("ou") },
+    WaylandMessage { Name = cString("resize") Signature = cString("ouu") },
+    WaylandMessage { Name = cString("set_max_size") Signature = cString("ii") },
+    WaylandMessage { Name = cString("set_min_size") Signature = cString("ii") },
+    WaylandMessage { Name = cString("set_maximized") Signature = cString("") },
+    WaylandMessage { Name = cString("unset_maximized") Signature = cString("") },
+    WaylandMessage { Name = cString("set_fullscreen") Signature = cString("?o") },
+    WaylandMessage { Name = cString("unset_fullscreen") Signature = cString("") },
+    WaylandMessage { Name = cString("set_minimized") Signature = cString("") }
+]
+
+export c var xdgToplevelEvents [4]WaylandMessage as sit_wlp_xdg_toplevel_events = [
+    WaylandMessage { Name = cString("configure") Signature = cString("iia") },
+    WaylandMessage { Name = cString("close") Signature = cString("") },
+    WaylandMessage { Name = cString("configure_bounds") Signature = cString("4ii") },
+    WaylandMessage { Name = cString("wm_capabilities") Signature = cString("5a") }
+]
+
+export c var xdgToplevelInterface WaylandInterface as sit_wlp_xdg_toplevel_interface = WaylandInterface {
+    Name = cString("xdg_toplevel")
+    Version = 7
+    MethodCount = 14
+    EventCount = 4
+}
+
+export c var xdgPopupRequests [3]WaylandMessage as sit_wlp_xdg_popup_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("grab") Signature = cString("ou") },
+    WaylandMessage { Name = cString("reposition") Signature = cString("3ou") }
+]
+
+export c var xdgPopupEvents [3]WaylandMessage as sit_wlp_xdg_popup_events = [
+    WaylandMessage { Name = cString("configure") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("popup_done") Signature = cString("") },
+    WaylandMessage { Name = cString("repositioned") Signature = cString("3u") }
+]
+
+export c var xdgPopupInterface WaylandInterface as sit_wlp_xdg_popup_interface = WaylandInterface {
+    Name = cString("xdg_popup")
+    Version = 7
+    MethodCount = 3
+    EventCount = 3
+}
+
+fn initXdgShellTables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        xdgWmBaseInterface.Methods = addressOf(xdgWmBaseRequests[0])
+        xdgWmBaseInterface.Events = addressOf(xdgWmBaseEvents[0])
+        xdgPositionerInterface.Methods = addressOf(xdgPositionerRequests[0])
+        xdgSurfaceInterface.Methods = addressOf(xdgSurfaceRequests[0])
+        xdgSurfaceInterface.Events = addressOf(xdgSurfaceEvents[0])
+        xdgToplevelInterface.Methods = addressOf(xdgToplevelRequests[0])
+        xdgToplevelInterface.Events = addressOf(xdgToplevelEvents[0])
+        xdgPopupInterface.Methods = addressOf(xdgPopupRequests[0])
+        xdgPopupInterface.Events = addressOf(xdgPopupEvents[0])
+        xdgShellTypes[0] = addressOf(xdgPositionerInterface)
+        xdgShellTypes[1] = addressOf(xdgSurfaceInterface)
+        xdgShellTypes[2] = addressOf(wlSurfaceInterface)
+        xdgShellTypes[19] = addressOf(xdgToplevelInterface)
+        xdgShellTypes[20] = addressOf(xdgPopupInterface)
+        xdgShellTypes[21] = addressOf(xdgSurfaceInterface)
+        xdgShellTypes[22] = addressOf(xdgPositionerInterface)
+        xdgShellTypes[29] = addressOf(xdgToplevelInterface)
+        xdgShellTypes[32] = addressOf(wlSeatInterface)
+        xdgShellTypes[36] = addressOf(wlSeatInterface)
+        xdgShellTypes[38] = addressOf(wlSeatInterface)
+        xdgShellTypes[45] = addressOf(wlOutputInterface)
+        xdgShellTypes[52] = addressOf(wlSeatInterface)
+        xdgShellTypes[54] = addressOf(xdgPositionerInterface)
+        xdgWmBaseRequests[1].Types = addressOf(xdgShellTypes[0])
+        xdgWmBaseRequests[2].Types = addressOf(xdgShellTypes[1])
+        xdgWmBaseRequests[3].Types = addressOf(xdgShellTypes[3])
+        xdgWmBaseEvents[0].Types = addressOf(xdgShellTypes[4])
+        xdgPositionerRequests[1].Types = addressOf(xdgShellTypes[5])
+        xdgPositionerRequests[2].Types = addressOf(xdgShellTypes[7])
+        xdgPositionerRequests[3].Types = addressOf(xdgShellTypes[11])
+        xdgPositionerRequests[4].Types = addressOf(xdgShellTypes[12])
+        xdgPositionerRequests[5].Types = addressOf(xdgShellTypes[13])
+        xdgPositionerRequests[6].Types = addressOf(xdgShellTypes[14])
+        xdgPositionerRequests[8].Types = addressOf(xdgShellTypes[16])
+        xdgPositionerRequests[9].Types = addressOf(xdgShellTypes[18])
+        xdgSurfaceRequests[1].Types = addressOf(xdgShellTypes[19])
+        xdgSurfaceRequests[2].Types = addressOf(xdgShellTypes[20])
+        xdgSurfaceRequests[3].Types = addressOf(xdgShellTypes[23])
+        xdgSurfaceRequests[4].Types = addressOf(xdgShellTypes[27])
+        xdgSurfaceEvents[0].Types = addressOf(xdgShellTypes[28])
+        xdgToplevelRequests[1].Types = addressOf(xdgShellTypes[29])
+        xdgToplevelRequests[2].Types = addressOf(xdgShellTypes[30])
+        xdgToplevelRequests[3].Types = addressOf(xdgShellTypes[31])
+        xdgToplevelRequests[4].Types = addressOf(xdgShellTypes[32])
+        xdgToplevelRequests[5].Types = addressOf(xdgShellTypes[36])
+        xdgToplevelRequests[6].Types = addressOf(xdgShellTypes[38])
+        xdgToplevelRequests[7].Types = addressOf(xdgShellTypes[41])
+        xdgToplevelRequests[8].Types = addressOf(xdgShellTypes[43])
+        xdgToplevelRequests[11].Types = addressOf(xdgShellTypes[45])
+        xdgToplevelEvents[0].Types = addressOf(xdgShellTypes[46])
+        xdgToplevelEvents[2].Types = addressOf(xdgShellTypes[49])
+        xdgToplevelEvents[3].Types = addressOf(xdgShellTypes[51])
+        xdgPopupRequests[1].Types = addressOf(xdgShellTypes[52])
+        xdgPopupRequests[2].Types = addressOf(xdgShellTypes[54])
+        xdgPopupEvents[0].Types = addressOf(xdgShellTypes[56])
+        xdgPopupEvents[2].Types = addressOf(xdgShellTypes[60])
+    }
+}
+
+struct xdgWmBase {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn CreatePositioner(self) xdgPositioner {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, xdgPositionerId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgPositionerId())
+        xdgPositioner { raw = created }
+    }
+
+    fn GetXdgSurface(self, surface wlSurface) xdgSurface {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 2, xdgSurfaceId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgSurfaceId())
+        xdgSurface { raw = created }
+    }
+
+    fn Pong(self, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgWmBaseId() u32 {
+    24
+}
+
+struct xdgWmBasePingEvent {
+    proxy u64
+    serial u32
+}
+
+fn decodeXdgWmBase(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.XdgWmBasePing(xdgWmBasePingEvent {
+            proxy = proxy
+            serial = serial
+        }))
+    }
+    .None
+}
+
+struct xdgPositioner {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetSize(self, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetAnchorRect(self, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetAnchor(self, anchor u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, anchor)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetGravity(self, gravity u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, gravity)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetConstraintAdjustment(self, constraintAdjustment u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, constraintAdjustment)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetOffset(self, x i32, y i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetReactive(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetParentSize(self, parentWidth i32, parentHeight i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, parentWidth)
+        wlSetInt(&arguments, 1, parentHeight)
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetParentConfigure(self, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        discard wlMarshal(self.raw, 9, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgPositionerId() u32 {
+    25
+}
+
+struct xdgSurface {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetToplevel(self) xdgToplevel {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, xdgToplevelId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgToplevelId())
+        xdgToplevel { raw = created }
+    }
+
+    fn GetPopup(self, parent Option<xdgSurface>, positioner xdgPositioner) xdgPopup {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        var parentRaw u64 = 0
+        match parent {
+            None: {}
+            Some(found): {
+                parentRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 1, parentRaw)
+        wlSetObject(&arguments, 2, positioner.raw)
+        const created = wlMarshal(self.raw, 2, xdgPopupId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgPopupId())
+        xdgPopup { raw = created }
+    }
+
+    fn SetWindowGeometry(self, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn AckConfigure(self, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgSurfaceId() u32 {
+    26
+}
+
+struct xdgSurfaceConfigureEvent {
+    proxy u64
+    serial u32
+}
+
+fn decodeXdgSurface(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.XdgSurfaceConfigure(xdgSurfaceConfigureEvent {
+            proxy = proxy
+            serial = serial
+        }))
+    }
+    .None
+}
+
+struct xdgToplevel {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetParent(self, parent Option<xdgToplevel>) void {
+        var arguments = wlArguments()
+        var parentRaw u64 = 0
+        match parent {
+            None: {}
+            Some(found): {
+                parentRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, parentRaw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetTitle(self, title String) void {
+        var arguments = wlArguments()
+        const titleText = wlCString(title)
+        wlSetText(&arguments, 0, titleText)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetAppId(self, appId String) void {
+        var arguments = wlArguments()
+        const appIdText = wlCString(appId)
+        wlSetText(&arguments, 0, appIdText)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn ShowWindowMenu(self, seat wlSeat, serial u32, x i32, y i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        wlSetUint(&arguments, 1, serial)
+        wlSetInt(&arguments, 2, x)
+        wlSetInt(&arguments, 3, y)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Move(self, seat wlSeat, serial u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        wlSetUint(&arguments, 1, serial)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Resize(self, seat wlSeat, serial u32, edges u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        wlSetUint(&arguments, 1, serial)
+        wlSetUint(&arguments, 2, edges)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMaxSize(self, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMinSize(self, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMaximized(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 9, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetMaximized(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 10, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetFullscreen(self, output Option<wlOutput>) void {
+        var arguments = wlArguments()
+        var outputRaw u64 = 0
+        match output {
+            None: {}
+            Some(found): {
+                outputRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, outputRaw)
+        discard wlMarshal(self.raw, 11, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetFullscreen(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 12, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMinimized(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 13, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgToplevelId() u32 {
+    27
+}
+
+struct xdgToplevelConfigureEvent {
+    proxy u64
+    width i32
+    height i32
+    states own arena<u32>
+}
+
+struct xdgToplevelCloseEvent {
+    proxy u64
+}
+
+struct xdgToplevelConfigureBoundsEvent {
+    proxy u64
+    width i32
+    height i32
+}
+
+struct xdgToplevelWmCapabilitiesEvent {
+    proxy u64
+    capabilities own arena<u32>
+}
+
+fn decodeXdgToplevel(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const width = wlArgumentInt(arguments, 0)
+        const height = wlArgumentInt(arguments, 1)
+        var states = wlArgumentArray(arguments, 2)
+        return .Some(wlEvent.XdgToplevelConfigure(xdgToplevelConfigureEvent {
+            proxy = proxy
+            width = width
+            height = height
+            states = $states
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.XdgToplevelClose(xdgToplevelCloseEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        const width = wlArgumentInt(arguments, 0)
+        const height = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.XdgToplevelConfigureBounds(xdgToplevelConfigureBoundsEvent {
+            proxy = proxy
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 3 {
+        var capabilities = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.XdgToplevelWmCapabilities(xdgToplevelWmCapabilitiesEvent {
+            proxy = proxy
+            capabilities = $capabilities
+        }))
+    }
+    .None
+}
+
+struct xdgPopup {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Grab(self, seat wlSeat, serial u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        wlSetUint(&arguments, 1, serial)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Reposition(self, positioner xdgPositioner, token u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, positioner.raw)
+        wlSetUint(&arguments, 1, token)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgPopupId() u32 {
+    28
+}
+
+struct xdgPopupConfigureEvent {
+    proxy u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+struct xdgPopupPopupDoneEvent {
+    proxy u64
+}
+
+struct xdgPopupRepositionedEvent {
+    proxy u64
+    token u32
+}
+
+fn decodeXdgPopup(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        const width = wlArgumentInt(arguments, 2)
+        const height = wlArgumentInt(arguments, 3)
+        return .Some(wlEvent.XdgPopupConfigure(xdgPopupConfigureEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.XdgPopupPopupDone(xdgPopupPopupDoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        const token = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.XdgPopupRepositioned(xdgPopupRepositionedEvent {
+            proxy = proxy
+            token = token
+        }))
+    }
+    .None
+}

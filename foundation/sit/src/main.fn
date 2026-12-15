@@ -1,0 +1,261 @@
+package sit
+
+import std.format
+import std.fs
+import std.text
+
+fn main(args [String]) i32 {
+    if len(args) > 0 && args[0] == "--wayland" return wlProbe()
+    if len(args) > 0 && args[0] == "--text" return textProbe()
+    if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
+    var index usize = 0
+    var total u64 = 0
+    var errors u32 = 0
+    while index < len(args) {
+        const path = text.Copy(args[index])
+        const source = match fs.ReadTextSync(path, 16777216) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                print("cannot read " + path)
+                return 1
+            }
+        }
+        var sheet = newCssSheet()
+        var names = newInterner()
+        var order u32 = 0
+        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(path))
+        print(path + ": rules " + format.U64(sheet.rules.len()) + " colors " + format.U64(sheet.colors.len()) +
+            " keyframes " + format.U64(sheet.keyframes.len()) + " imports " + format.U64(sheet.imports.len()) +
+            " errors " + format.U32(sheet.errors))
+        total += sheet.rules.len()
+        errors += sheet.errors
+        index += 1
+    }
+    print("total rules " + format.U64(total) + " errors " + format.U32(errors))
+    internProbe()
+    const lengths = ["4px", "0 6px", "1px 2px 3px", "1px 2px 3px 4px", "50%", "1.5em 0", "calc(100% - 8px)", "calc(2 * 3px + 1em)", "-2px", "12pt", "auto"]
+    var length usize = 0
+    while length < len(lengths) {
+        print("margin " + lengths[length] + " => " + lengthProbe(lengths[length]))
+        length += 1
+    }
+    cascadeProbe(args)
+    styleProbe(args)
+    matchProbe()
+    const probes = ["#fff", "#3584e4", "#10203080", "rgba(255, 128, 0, 0.5)", "rgb(10% 20% 30% / 50%)", "hsl(210, 50%, 40%)", "alpha(@accent, 0.5)", "mix(white, black, 0.25)", "shade(#808080, 1.2)", "lighter(@base)", "@loop", "currentColor", "transparent", "rebeccapurple", "@missing"]
+    var probe usize = 0
+    while probe < len(probes) {
+        print(probes[probe] + " => " + colorProbe(probes[probe]))
+        probe += 1
+    }
+    0
+}
+
+fn colorProbe(source String) String {
+    var sheet = newCssSheet()
+    var names = newInterner()
+    var order u32 = 0
+    parseCssInto("@define-color base #102030; @define-color accent @base; @define-color loop @loop; a { color: " + source + "; }", &sheet, &names, &order, 600)
+    var result = "none"
+    var rule = match sheet.rules.take(0) {
+        None: { return "no rule" }
+        Some(value): value
+    }
+    var declaration = match rule.declarations.take(0) {
+        None: { return "no declaration" }
+        Some(value): value
+    }
+    var index u64 = 0
+    var scope = cssScope(Rgba { Red = 1.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }, false)
+    match evalCssColor(&declaration.value, &index, &sheet.colors, &scope) {
+        None: {}
+        Some(color): {
+            result = format.F64(color.Red) + " " + format.F64(color.Green) + " " + format.F64(color.Blue) + " " + format.F64(color.Alpha)
+        }
+    }
+    result
+}
+
+fn internProbe() void {
+    var table = newInterner()
+    var index u32 = 0
+    while index < 3000 {
+        discard internName(&table, "name" + format.U32(index))
+        index += 1
+    }
+    const first = internName(&table, "button")
+    const again = internName(&table, "button")
+    print("intern button " + format.U32(first) + " again " + format.U32(again) + " name7 " + format.U32(findName(&table, "name7")) + " missing " + format.U32(findName(&table, "zzz")) + " back " + nameOf(&table, first))
+}
+
+fn matchProbe() void {
+    var names = newInterner()
+    var sheet = newCssSheet()
+    var order u32 = 0
+    parseCssInto("window.background box > button.suggested-action:hover label {} button + button {} box > :first-child {} box > :nth-child(2n+1) {} button:not(.flat) {} label:last-child {} button ~ label {}", &sheet, &names, &order, 600)
+    var tree = newCssTree()
+    const window = addCssNode(&tree, internName(&names, "window"), noCssNode())
+    addCssClass(&tree, window, internName(&names, "background"))
+    const box = addCssNode(&tree, internName(&names, "box"), window)
+    const first = addCssNode(&tree, internName(&names, "button"), box)
+    const second = addCssNode(&tree, internName(&names, "button"), box)
+    addCssClass(&tree, second, internName(&names, "suggested-action"))
+    addCssClass(&tree, second, internName(&names, "flat"))
+    setCssStates(&tree, second, 1)
+    const label = addCssNode(&tree, internName(&names, "label"), second)
+    const tail = addCssNode(&tree, internName(&names, "label"), box)
+    var rule u64 = 0
+    while rule < sheet.rules.len() {
+        var current = match sheet.rules.take(rule) {
+            None: panic("rule slot is empty")
+            Some(value): value
+        }
+        var selector = match current.selectors.take(0) {
+            None: panic("selector slot is empty")
+            Some(value): value
+        }
+        var line = "rule " + format.U64(rule) + ":"
+        const nodes = [window, box, first, second, label, tail]
+        var index usize = 0
+        while index < len(nodes) {
+            if matchCssSelector(&tree, &selector, nodes[index]) {
+                line = line + " " + format.Usize(index)
+            }
+            index += 1
+        }
+        print(line)
+        current.selectors.restore(0, $selector)
+        sheet.rules.restore(rule, $current)
+        rule += 1
+    }
+}
+
+fn cascadeProbe(paths [String]) void {
+    var names = newInterner()
+    var sheet = newCssSheet()
+    sheet.reportInvalid = true
+    var order u32 = 0
+    var index usize = 0
+    while index < len(paths) {
+        const source = match fs.ReadTextSync(paths[index], 16777216) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                ""
+            }
+        }
+        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(paths[index]))
+        index += 1
+    }
+    var lookup = buildCssIndex(&sheet)
+    var tree = newCssTree()
+    const window = addCssNode(&tree, internName(&names, "window"), noCssNode())
+    addCssClass(&tree, window, internName(&names, "background"))
+    const box = addCssNode(&tree, internName(&names, "box"), window)
+    const button = addCssNode(&tree, internName(&names, "button"), box)
+    addCssClass(&tree, button, internName(&names, "suggested-action"))
+    setCssStates(&tree, button, 1)
+    const label = addCssNode(&tree, internName(&names, "label"), button)
+    const nodes = [window, button, label]
+    var node usize = 0
+    while node < len(nodes) {
+        var winners = cascadeCssNode(&sheet, &lookup, &tree, nodes[node], cssMediaDark())
+        var line = "node " + format.Usize(node) + " winners " + format.U64(winners.len()) + ":"
+        var slot u64 = 0
+        while slot < winners.len() {
+            const winner = visitArena<cssWinner, cssWinner>(&winners, slot, fn(item cssWinner) cssWinner { item })
+            const property = nameOf(&names, winner.property)
+            if property == "background-color" || property == "color" || property == "min-height" || property == "border-radius" {
+                line = line + " " + property + "@" + format.U32(winner.rule)
+            }
+            slot += 1
+        }
+        print(line)
+        node += 1
+    }
+}
+
+fn lengthProbe(source String) String {
+    var names = newInterner()
+    var sheet = newCssSheet()
+    var order u32 = 0
+    parseCssInto("a { margin: " + source + "; }", &sheet, &names, &order, 600)
+    var rule = match sheet.rules.take(0) {
+        None: { return "no rule" }
+        Some(value): value
+    }
+    var declaration = match rule.declarations.take(0) {
+        None: { return "no declaration" }
+        Some(value): value
+    }
+    match evalCssSides(&declaration.value) {
+        None: "none"
+        Some(sides): format.F64(resolveCssLength(sides.top, 10.0, 200.0)) + " " + format.F64(resolveCssLength(sides.right, 10.0, 200.0)) + " " + format.F64(resolveCssLength(sides.bottom, 10.0, 200.0)) + " " + format.F64(resolveCssLength(sides.left, 10.0, 200.0))
+    }
+}
+
+fn rgbaText(color Rgba) String {
+    format.F64(color.Red * 255.0) + "," + format.F64(color.Green * 255.0) + "," + format.F64(color.Blue * 255.0) + "," + format.F64(color.Alpha)
+}
+
+fn styleProbe(paths [String]) void {
+    var names = newInterner()
+    var sheet = newCssSheet()
+    var order u32 = 0
+    var index usize = 0
+    while index < len(paths) {
+        const source = match fs.ReadTextSync(paths[index], 16777216) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                ""
+            }
+        }
+        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(paths[index]))
+        index += 1
+    }
+    print("invalid declarations " + format.U32(sheet.invalid))
+    var lookup = buildCssIndex(&sheet)
+    var tree = newCssTree()
+    const window = addCssNode(&tree, internName(&names, "window"), noCssNode())
+    addCssClass(&tree, window, internName(&names, "background"))
+    const box = addCssNode(&tree, internName(&names, "box"), window)
+    const button = addCssNode(&tree, internName(&names, "button"), box)
+    addCssClass(&tree, button, internName(&names, "suggested-action"))
+    const label = addCssNode(&tree, internName(&names, "label"), button)
+    var initial = initialCssStyle("Inter", 14.6667)
+    var root = initialCssStyle("Inter", 14.6667)
+    var windowStyle = computeCssStyle(&sheet, &lookup, &tree, window, cssMediaDark(), &root, &initial)
+    var boxStyle = computeCssStyle(&sheet, &lookup, &tree, box, cssMediaDark(), &windowStyle, &initial)
+    var buttonStyle = computeCssStyle(&sheet, &lookup, &tree, button, cssMediaDark(), &boxStyle, &initial)
+    const labelStyle = computeCssStyle(&sheet, &lookup, &tree, label, cssMediaDark(), &buttonStyle, &initial)
+    print("window bg " + rgbaText(windowStyle.backgroundColor) + " fg " + rgbaText(windowStyle.color))
+    print("button bg " + rgbaText(buttonStyle.backgroundColor) + " fg " + rgbaText(buttonStyle.color) + " minh " + format.F64(buttonStyle.minHeight) + " pad " + format.F64(buttonStyle.padding.top) + "/" + format.F64(buttonStyle.padding.left) + " radius " + format.F64(buttonStyle.borderTopLeft.horizontal.px) + " weight " + format.U32(buttonStyle.fontWeight) + " shadows " + format.U64(buttonStyle.boxShadows.len()) + " transitions " + format.U64(buttonStyle.transitionProperties.len()) + " border " + format.F64(buttonStyle.borderWidth.top) + " " + rgbaText(buttonStyle.borderTopColor))
+    print("label fg " + rgbaText(labelStyle.color) + " font " + labelStyle.fontFamily + " " + format.F64(labelStyle.fontSize))
+    varProbe()
+}
+
+fn varProbe() void {
+    var names = newInterner()
+    var sheet = newCssSheet()
+    var order u32 = 0
+    parseCssInto("@define-color fg #ffffff; box { --gap: 6px; --tint: alpha(@fg, 0.5); color: red; } button { margin: var(--gap) calc(var(--gap) * 2); color: var(--tint); transition: background-color var(--missing) ease, color 200ms; background: linear-gradient(to bottom, red, blue) 0 0 / 10px 10px no-repeat, #00ff00; border: 2px solid; -gtk-icon-size: 24px; font: bold 12pt Cantarell, sans-serif; } button:hover { padding: var(--nope, 3px); outline: var(--undefined); }", &sheet, &names, &order, 600)
+    print("var probe invalid " + format.U32(sheet.invalid) + " errors " + format.U32(sheet.errors))
+    var lookup = buildCssIndex(&sheet)
+    var tree = newCssTree()
+    const box = addCssNode(&tree, internName(&names, "box"), noCssNode())
+    const button = addCssNode(&tree, internName(&names, "button"), box)
+    setCssStates(&tree, button, 1)
+    var initial = initialCssStyle("Inter", 16.0)
+    var root = initialCssStyle("Inter", 16.0)
+    var boxStyle = computeCssStyle(&sheet, &lookup, &tree, box, 0, &root, &initial)
+    const style = computeCssStyle(&sheet, &lookup, &tree, button, 0, &boxStyle, &initial)
+    print("var margin " + format.F64(style.margin.top) + "/" + format.F64(style.margin.right) + " color " + rgbaText(style.color) + " transitions " + format.U64(style.transitionProperties.len()) + " padding " + format.F64(style.padding.top))
+    print("var bg " + rgbaText(style.backgroundColor) + " layers " + format.U64(style.backgroundImages.len()) + " border " + format.F64(style.borderWidth.left) + " " + rgbaText(style.borderLeftColor) + " icon " + format.F64(style.iconSize) + " font " + style.fontFamily + " " + format.F64(style.fontSize) + " " + format.U32(style.fontWeight) + " outline " + format.F64(style.outlineWidth))
+}
+
+fn cssPriorityFor(path String) u32 {
+    if text.Contains(path, "/theme/") return 200
+    600
+}

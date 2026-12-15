@@ -1,0 +1,106 @@
+package sit
+
+export c var keyboardShortcutsInhibitUnstableV1Types [3]*const WaylandInterface as sit_wlp_keyboard_shortcuts_inhibit_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpKeyboardShortcutsInhibitManagerV1Requests [2]WaylandMessage as sit_wlp_zwp_keyboard_shortcuts_inhibit_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("inhibit_shortcuts") Signature = cString("noo") }
+]
+
+export c var zwpKeyboardShortcutsInhibitManagerV1Interface WaylandInterface as sit_wlp_zwp_keyboard_shortcuts_inhibit_manager_v1_interface = WaylandInterface {
+    Name = cString("zwp_keyboard_shortcuts_inhibit_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zwpKeyboardShortcutsInhibitorV1Requests [1]WaylandMessage as sit_wlp_zwp_keyboard_shortcuts_inhibitor_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpKeyboardShortcutsInhibitorV1Events [2]WaylandMessage as sit_wlp_zwp_keyboard_shortcuts_inhibitor_v1_events = [
+    WaylandMessage { Name = cString("active") Signature = cString("") },
+    WaylandMessage { Name = cString("inactive") Signature = cString("") }
+]
+
+export c var zwpKeyboardShortcutsInhibitorV1Interface WaylandInterface as sit_wlp_zwp_keyboard_shortcuts_inhibitor_v1_interface = WaylandInterface {
+    Name = cString("zwp_keyboard_shortcuts_inhibitor_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 2
+}
+
+fn initKeyboardShortcutsInhibitUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpKeyboardShortcutsInhibitManagerV1Interface.Methods = addressOf(zwpKeyboardShortcutsInhibitManagerV1Requests[0])
+        zwpKeyboardShortcutsInhibitorV1Interface.Methods = addressOf(zwpKeyboardShortcutsInhibitorV1Requests[0])
+        zwpKeyboardShortcutsInhibitorV1Interface.Events = addressOf(zwpKeyboardShortcutsInhibitorV1Events[0])
+        keyboardShortcutsInhibitUnstableV1Types[0] = addressOf(zwpKeyboardShortcutsInhibitorV1Interface)
+        keyboardShortcutsInhibitUnstableV1Types[1] = addressOf(wlSurfaceInterface)
+        keyboardShortcutsInhibitUnstableV1Types[2] = addressOf(wlSeatInterface)
+        zwpKeyboardShortcutsInhibitManagerV1Requests[1].Types = addressOf(keyboardShortcutsInhibitUnstableV1Types[0])
+    }
+}
+
+struct zwpKeyboardShortcutsInhibitManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn InhibitShortcuts(self, surface wlSurface, seat wlSeat) zwpKeyboardShortcutsInhibitorV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        wlSetObject(&arguments, 2, seat.raw)
+        const created = wlMarshal(self.raw, 1, zwpKeyboardShortcutsInhibitorV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpKeyboardShortcutsInhibitorV1Id())
+        zwpKeyboardShortcutsInhibitorV1 { raw = created }
+    }
+
+}
+
+fn zwpKeyboardShortcutsInhibitManagerV1Id() u32 {
+    66
+}
+
+struct zwpKeyboardShortcutsInhibitorV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpKeyboardShortcutsInhibitorV1Id() u32 {
+    67
+}
+
+struct zwpKeyboardShortcutsInhibitorV1ActiveEvent {
+    proxy u64
+}
+
+struct zwpKeyboardShortcutsInhibitorV1InactiveEvent {
+    proxy u64
+}
+
+fn decodeZwpKeyboardShortcutsInhibitorV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZwpKeyboardShortcutsInhibitorV1Active(zwpKeyboardShortcutsInhibitorV1ActiveEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwpKeyboardShortcutsInhibitorV1Inactive(zwpKeyboardShortcutsInhibitorV1InactiveEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

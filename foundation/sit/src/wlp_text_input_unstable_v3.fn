@@ -1,0 +1,236 @@
+package sit
+
+export c var textInputUnstableV3Types [21]*const WaylandInterface as sit_wlp_text_input_unstable_v3_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpTextInputV3Requests [8]WaylandMessage as sit_wlp_zwp_text_input_v3_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("enable") Signature = cString("") },
+    WaylandMessage { Name = cString("disable") Signature = cString("") },
+    WaylandMessage { Name = cString("set_surrounding_text") Signature = cString("sii") },
+    WaylandMessage { Name = cString("set_text_change_cause") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_content_type") Signature = cString("uu") },
+    WaylandMessage { Name = cString("set_cursor_rectangle") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("commit") Signature = cString("") }
+]
+
+export c var zwpTextInputV3Events [6]WaylandMessage as sit_wlp_zwp_text_input_v3_events = [
+    WaylandMessage { Name = cString("enter") Signature = cString("o") },
+    WaylandMessage { Name = cString("leave") Signature = cString("o") },
+    WaylandMessage { Name = cString("preedit_string") Signature = cString("?sii") },
+    WaylandMessage { Name = cString("commit_string") Signature = cString("?s") },
+    WaylandMessage { Name = cString("delete_surrounding_text") Signature = cString("uu") },
+    WaylandMessage { Name = cString("done") Signature = cString("u") }
+]
+
+export c var zwpTextInputV3Interface WaylandInterface as sit_wlp_zwp_text_input_v3_interface = WaylandInterface {
+    Name = cString("zwp_text_input_v3")
+    Version = 1
+    MethodCount = 8
+    EventCount = 6
+}
+
+export c var zwpTextInputManagerV3Requests [2]WaylandMessage as sit_wlp_zwp_text_input_manager_v3_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_text_input") Signature = cString("no") }
+]
+
+export c var zwpTextInputManagerV3Interface WaylandInterface as sit_wlp_zwp_text_input_manager_v3_interface = WaylandInterface {
+    Name = cString("zwp_text_input_manager_v3")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+fn initTextInputUnstableV3Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpTextInputV3Interface.Methods = addressOf(zwpTextInputV3Requests[0])
+        zwpTextInputV3Interface.Events = addressOf(zwpTextInputV3Events[0])
+        zwpTextInputManagerV3Interface.Methods = addressOf(zwpTextInputManagerV3Requests[0])
+        textInputUnstableV3Types[10] = addressOf(wlSurfaceInterface)
+        textInputUnstableV3Types[11] = addressOf(wlSurfaceInterface)
+        textInputUnstableV3Types[19] = addressOf(zwpTextInputV3Interface)
+        textInputUnstableV3Types[20] = addressOf(wlSeatInterface)
+        zwpTextInputV3Requests[3].Types = addressOf(textInputUnstableV3Types[0])
+        zwpTextInputV3Requests[4].Types = addressOf(textInputUnstableV3Types[3])
+        zwpTextInputV3Requests[5].Types = addressOf(textInputUnstableV3Types[4])
+        zwpTextInputV3Requests[6].Types = addressOf(textInputUnstableV3Types[6])
+        zwpTextInputV3Events[0].Types = addressOf(textInputUnstableV3Types[10])
+        zwpTextInputV3Events[1].Types = addressOf(textInputUnstableV3Types[11])
+        zwpTextInputV3Events[2].Types = addressOf(textInputUnstableV3Types[12])
+        zwpTextInputV3Events[3].Types = addressOf(textInputUnstableV3Types[15])
+        zwpTextInputV3Events[4].Types = addressOf(textInputUnstableV3Types[16])
+        zwpTextInputV3Events[5].Types = addressOf(textInputUnstableV3Types[18])
+        zwpTextInputManagerV3Requests[1].Types = addressOf(textInputUnstableV3Types[19])
+    }
+}
+
+struct zwpTextInputV3 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Enable(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Disable(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetSurroundingText(self, text String, cursor i32, anchor i32) void {
+        var arguments = wlArguments()
+        const textText = wlCString(text)
+        wlSetText(&arguments, 0, textText)
+        wlSetInt(&arguments, 1, cursor)
+        wlSetInt(&arguments, 2, anchor)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetTextChangeCause(self, cause u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, cause)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetContentType(self, hint u32, purpose u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, hint)
+        wlSetUint(&arguments, 1, purpose)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetCursorRectangle(self, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Commit(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zwpTextInputV3Id() u32 {
+    54
+}
+
+struct zwpTextInputV3EnterEvent {
+    proxy u64
+    surface u64
+}
+
+struct zwpTextInputV3LeaveEvent {
+    proxy u64
+    surface u64
+}
+
+struct zwpTextInputV3PreeditStringEvent {
+    proxy u64
+    text Option<String>
+    cursorBegin i32
+    cursorEnd i32
+}
+
+struct zwpTextInputV3CommitStringEvent {
+    proxy u64
+    text Option<String>
+}
+
+struct zwpTextInputV3DeleteSurroundingTextEvent {
+    proxy u64
+    beforeLength u32
+    afterLength u32
+}
+
+struct zwpTextInputV3DoneEvent {
+    proxy u64
+    serial u32
+}
+
+fn decodeZwpTextInputV3(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const surface = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwpTextInputV3Enter(zwpTextInputV3EnterEvent {
+            proxy = proxy
+            surface = surface
+        }))
+    }
+    if opcode == 1 {
+        const surface = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwpTextInputV3Leave(zwpTextInputV3LeaveEvent {
+            proxy = proxy
+            surface = surface
+        }))
+    }
+    if opcode == 2 {
+        const text = wlArgumentOptionalString(arguments, 0)
+        const cursorBegin = wlArgumentInt(arguments, 1)
+        const cursorEnd = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZwpTextInputV3PreeditString(zwpTextInputV3PreeditStringEvent {
+            proxy = proxy
+            text = text
+            cursorBegin = cursorBegin
+            cursorEnd = cursorEnd
+        }))
+    }
+    if opcode == 3 {
+        const text = wlArgumentOptionalString(arguments, 0)
+        return .Some(wlEvent.ZwpTextInputV3CommitString(zwpTextInputV3CommitStringEvent {
+            proxy = proxy
+            text = text
+        }))
+    }
+    if opcode == 4 {
+        const beforeLength = wlArgumentUint(arguments, 0)
+        const afterLength = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZwpTextInputV3DeleteSurroundingText(zwpTextInputV3DeleteSurroundingTextEvent {
+            proxy = proxy
+            beforeLength = beforeLength
+            afterLength = afterLength
+        }))
+    }
+    if opcode == 5 {
+        const serial = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTextInputV3Done(zwpTextInputV3DoneEvent {
+            proxy = proxy
+            serial = serial
+        }))
+    }
+    .None
+}
+
+struct zwpTextInputManagerV3 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetTextInput(self, seat wlSeat) zwpTextInputV3 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, seat.raw)
+        const created = wlMarshal(self.raw, 1, zwpTextInputV3Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpTextInputV3Id())
+        zwpTextInputV3 { raw = created }
+    }
+
+}
+
+fn zwpTextInputManagerV3Id() u32 {
+    55
+}

@@ -1,0 +1,1486 @@
+package sit
+
+import reals
+import std.format
+import std.text
+
+fn noContentNatural() i32 {
+    200
+}
+
+fn maxAllowedSize() i32 {
+    1048576
+}
+
+fn largerInt(left i32, right i32) i32 {
+    if left > right return left
+    right
+}
+
+fn smallerInt(left i32, right i32) i32 {
+    if left < right return left
+    right
+}
+
+fn oppositeOrientation(orientation Orientation) Orientation {
+    match orientation {
+        Horizontal: .Vertical
+        Vertical: .Horizontal
+    }
+}
+
+fn wholeInt(value f64) i32 {
+    const narrowed = i32.From(reals.Whole(value)) else { return 0 }
+    narrowed
+}
+
+/// get_number in sitsizerequest.c: values below one round up, others down.
+fn cssNumber(value f64) i32 {
+    if value < 1.0 return wholeInt(reals.Ceil(value))
+    wholeInt(reals.Floor(value))
+}
+
+fn cssNumberCeil(value f64) i32 {
+    wholeInt(reals.Ceil(value))
+}
+
+/// The integer CSS box of a widget: margin, border and padding as top, right, bottom, left.
+struct cssExtent {
+    margin [4]i32
+    border [4]i32
+    padding [4]i32
+    minWidth i32
+    minHeight i32
+    spacingX i32
+    spacingY i32
+}
+
+fn styleExtent(&state UiState, slot u32) cssExtent {
+    withStyle<cssExtent>(&state, slot, fn(&style cssStyle) cssExtent {
+        cssExtent {
+            margin = [cssNumber(style.margin.top), cssNumber(style.margin.right), cssNumber(style.margin.bottom), cssNumber(style.margin.left)]
+            border = [
+                cssNumber(cssEffectiveBorderWidth(style.borderStyles.top, style.borderWidth.top)),
+                cssNumber(cssEffectiveBorderWidth(style.borderStyles.right, style.borderWidth.right)),
+                cssNumber(cssEffectiveBorderWidth(style.borderStyles.bottom, style.borderWidth.bottom)),
+                cssNumber(cssEffectiveBorderWidth(style.borderStyles.left, style.borderWidth.left))
+            ]
+            padding = [cssNumber(style.padding.top), cssNumber(style.padding.right), cssNumber(style.padding.bottom), cssNumber(style.padding.left)]
+            minWidth = cssNumberCeil(style.minWidth)
+            minHeight = cssNumberCeil(style.minHeight)
+            spacingX = wholeInt(style.borderSpacingX)
+            spacingY = wholeInt(style.borderSpacingY)
+        }
+    })
+}
+
+/// One cached measurement, valid while the layout generation matches.
+struct measureEntry {
+    horizontal bool
+    forSize i32
+    generation u32
+    request sizeRequest
+}
+
+/// The scalar fields of a widget node that layout reads.
+struct nodeInfo {
+    kind widgetKind
+    firstChild u32
+    visible bool
+    halign Align
+    valign Align
+    margin [4]i32
+    widthRequest i32
+    heightRequest i32
+    orientation Orientation
+    spacing i32
+    homogeneous bool
+    wrap bool
+    wrapMode u8
+    ellipsize u8
+    widthChars i32
+    maxWidthChars i32
+    pixelSize i32
+    defaultWidth i32
+    defaultHeight i32
+    useMarkup bool
+}
+
+fn nodeOf(&state UiState, slot u32) nodeInfo {
+    const node = takeWidget(&state, slot)
+    const info = nodeInfo {
+        kind = node.kind
+        firstChild = node.firstChild
+        visible = node.visible
+        halign = node.halign
+        valign = node.valign
+        margin = node.margin
+        widthRequest = node.widthRequest
+        heightRequest = node.heightRequest
+        orientation = node.orientation
+        spacing = node.spacing
+        homogeneous = node.homogeneous
+        wrap = node.wrap
+        wrapMode = node.wrapMode
+        ellipsize = node.ellipsize
+        widthChars = node.widthChars
+        maxWidthChars = node.maxWidthChars
+        pixelSize = node.pixelSize
+        defaultWidth = node.defaultWidth
+        defaultHeight = node.defaultHeight
+        useMarkup = node.useMarkup
+    }
+    restoreWidget(&state, slot, $node)
+    info
+}
+
+fn shouldLayout(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const visible = node.visible
+    restoreWidget(&state, slot, $node)
+    visible
+}
+
+fn usesLayoutManager(kind widgetKind) bool {
+    match kind {
+        Box: true
+        Button: true
+        Window: false
+        Label: false
+        Image: false
+    }
+}
+
+/// gtk_widget_get_request_mode.
+fn requestMode(&state UiState, slot u32) SizeRequestMode {
+    const node = nodeOf(&state, slot)
+    match node.kind {
+        Label: {
+            if node.wrap return .HeightForWidth
+            .ConstantSize
+        }
+        Image: .ConstantSize
+        Box: childrenRequestMode(&state, slot)
+        Button: childrenRequestMode(&state, slot)
+        Window: childrenRequestMode(&state, slot)
+    }
+}
+
+/// gtk_layout_manager_real_get_request_mode: the majority of the children's modes.
+fn childrenRequestMode(&state UiState, slot u32) SizeRequestMode {
+    var heightForWidth = 0
+    var widthForHeight = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        match requestMode(&state, child) {
+            HeightForWidth: {
+                heightForWidth += 1
+            }
+            WidthForHeight: {
+                widthForHeight += 1
+            }
+            ConstantSize: {}
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if heightForWidth == 0 && widthForHeight == 0 return .ConstantSize
+    if widthForHeight > heightForWidth return .WidthForHeight
+    .HeightForWidth
+}
+
+fn cachedMeasure(&state UiState, slot u32, horizontal bool, forSize i32) Option<sizeRequest> {
+    const generation = state.layoutGeneration
+    var cache = match state.measures.take(u64.From(slot)) {
+        None: newArena<measureEntry>()
+        Some(found): found
+    }
+    var result Option<sizeRequest> = .None
+    var index u64 = 0
+    while index < cache.len() {
+        const entry = visitArena<measureEntry, measureEntry>(&cache, index, fn(item measureEntry) measureEntry { item })
+        if entry.generation == generation && entry.horizontal == horizontal && entry.forSize == forSize {
+            result = .Some(entry.request)
+        }
+        index += 1
+    }
+    state.measures.restore(u64.From(slot), $cache)
+    result
+}
+
+fn storeMeasure(&state UiState, slot u32, horizontal bool, forSize i32, request sizeRequest) void {
+    const generation = state.layoutGeneration
+    var cache = match state.measures.take(u64.From(slot)) {
+        None: newArena<measureEntry>()
+        Some(found): found
+    }
+    var stale = false
+    if cache.len() > 0 {
+        stale = visitArena<measureEntry, bool>(&cache, 0, fn(item measureEntry) bool capture(generation) { item.generation != generation })
+    }
+    if stale || cache.len() >= 16 {
+        cache = newArena<measureEntry>()
+    }
+    discard cache.add(measureEntry { horizontal = horizontal forSize = forSize generation = generation request = request })
+    state.measures.restore(u64.From(slot), $cache)
+}
+
+/// gtk_widget_measure, as sit_widget_query_size_for_orientation computes it.
+fn measureWidget(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
+    var forSize = requested
+    match requestMode(&state, slot) {
+        ConstantSize: {
+            forSize = -1
+        }
+        HeightForWidth: {}
+        WidthForHeight: {}
+    }
+    const horizontal = match orientation {
+        Horizontal: true
+        Vertical: false
+    }
+    match cachedMeasure(&state, slot, horizontal, forSize) {
+        None: {}
+        Some(found): {
+            return found
+        }
+    }
+    const node = nodeOf(&state, slot)
+    const extent = styleExtent(&state, slot)
+    var cssExtra = extent.margin[1] + extent.margin[3] + extent.border[1] + extent.border[3] + extent.padding[1] + extent.padding[3]
+    var cssExtraFor = extent.margin[0] + extent.margin[2] + extent.border[0] + extent.border[2] + extent.padding[0] + extent.padding[2]
+    var cssMin = extent.minWidth
+    var cssMinFor = extent.minHeight
+    var marginsFor = node.margin[0] + node.margin[2]
+    if !horizontal {
+        const swapped = cssExtra
+        cssExtra = cssExtraFor
+        cssExtraFor = swapped
+        cssMin = extent.minHeight
+        cssMinFor = extent.minWidth
+        marginsFor = node.margin[3] + node.margin[1]
+    }
+    var reported = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    if forSize < 0 {
+        reported = measureContents(&state, slot, orientation, -1)
+    } else {
+        var minimumFor = 0
+        if usesLayoutManager(node.kind) {
+            minimumFor = measureContents(&state, slot, oppositeOrientation(orientation), -1).minimum
+        } else {
+            minimumFor = measureWidget(&state, slot, oppositeOrientation(orientation), -1).minimum
+        }
+        if minimumFor < cssMinFor {
+            minimumFor = cssMinFor
+        }
+        var given = forSize
+        if given < minimumFor {
+            given = minimumFor
+        }
+        var adjusted = given - marginsFor - cssExtraFor
+        if adjusted < 0 {
+            adjusted = minimumFor
+        }
+        reported = measureContents(&state, slot, orientation, adjusted)
+    }
+    var minimum = largerInt(0, largerInt(reported.minimum, cssMin)) + cssExtra
+    var natural = largerInt(0, largerInt(reported.natural, cssMin)) + cssExtra
+    if minimum > natural {
+        natural = minimum
+    }
+    var adjustedMinimum = minimum
+    var adjustedNatural = natural
+    if horizontal && node.widthRequest > 0 {
+        adjustedMinimum = largerInt(adjustedMinimum, node.widthRequest)
+    }
+    if !horizontal && node.heightRequest > 0 {
+        adjustedMinimum = largerInt(adjustedMinimum, node.heightRequest)
+    }
+    adjustedNatural = largerInt(adjustedNatural, adjustedMinimum)
+    if horizontal {
+        adjustedMinimum += node.margin[3] + node.margin[1]
+        adjustedNatural += node.margin[3] + node.margin[1]
+    } else {
+        adjustedMinimum += node.margin[0] + node.margin[2]
+        adjustedNatural += node.margin[0] + node.margin[2]
+    }
+    if adjustedMinimum >= minimum && adjustedNatural >= natural && adjustedMinimum <= adjustedNatural {
+        minimum = adjustedMinimum
+        natural = adjustedNatural
+    }
+    var minimumBaseline = reported.minimumBaseline
+    var naturalBaseline = reported.naturalBaseline
+    if minimumBaseline != -1 || naturalBaseline != -1 {
+        var valid = !horizontal && minimumBaseline != -1 && naturalBaseline != -1
+        if valid && (minimumBaseline > reported.minimum || naturalBaseline > reported.natural || minimumBaseline < 0 || naturalBaseline < 0) {
+            valid = false
+        }
+        if !valid {
+            minimumBaseline = -1
+            naturalBaseline = -1
+        } else {
+            if cssMin > reported.minimum {
+                minimumBaseline += (cssMin - reported.minimum) / 2
+                naturalBaseline += (cssMin - reported.minimum) / 2
+            }
+            minimumBaseline += extent.margin[0] + extent.border[0] + extent.padding[0]
+            naturalBaseline += extent.margin[0] + extent.border[0] + extent.padding[0]
+            if node.heightRequest >= 0 {
+                minimumBaseline = -1
+                naturalBaseline = -1
+            } else {
+                minimumBaseline += node.margin[0]
+                naturalBaseline += node.margin[0]
+            }
+        }
+    }
+    const request = sizeRequest { minimum = minimum natural = natural minimumBaseline = minimumBaseline naturalBaseline = naturalBaseline }
+    storeMeasure(&state, slot, horizontal, forSize, request)
+    request
+}
+
+fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    match widgetKindOf(&state, slot) {
+        Box: boxMeasure(&state, slot, orientation, forSize)
+        Button: binMeasure(&state, slot, orientation, forSize)
+        Window: windowMeasure(&state, slot, orientation, forSize)
+        Label: labelMeasure(&state, slot, orientation, forSize)
+        Image: imageMeasure(&state, slot, orientation)
+    }
+}
+
+fn binMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    var result = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const measured = measureWidget(&state, child, orientation, forSize)
+            result.minimum = largerInt(result.minimum, measured.minimum)
+            result.natural = largerInt(result.natural, measured.natural)
+            if measured.minimumBaseline > -1 {
+                result.minimumBaseline = largerInt(result.minimumBaseline, measured.minimumBaseline)
+            }
+            if measured.naturalBaseline > -1 {
+                result.naturalBaseline = largerInt(result.naturalBaseline, measured.naturalBaseline)
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    result
+}
+
+fn windowMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const node = nodeOf(&state, slot)
+    const hasSizeRequest = !(node.widthRequest == -1 && node.heightRequest == -1)
+    var minimum = 0
+    var natural = 0
+    const child = node.firstChild
+    if child != noWidget() && shouldLayout(&state, child) {
+        const measured = measureWidget(&state, child, orientation, forSize)
+        minimum = measured.minimum
+        natural = measured.natural
+        if natural == 0 && !hasSizeRequest {
+            natural = noContentNatural()
+        }
+    } else {
+        if !hasSizeRequest {
+            natural = noContentNatural()
+        }
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+fn boxSpacing(&state UiState, slot u32, orientation Orientation) i32 {
+    const extent = styleExtent(&state, slot)
+    const node = nodeOf(&state, slot)
+    match orientation {
+        Horizontal: extent.spacingX + node.spacing
+        Vertical: extent.spacingY + node.spacing
+    }
+}
+
+fn boxMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const node = nodeOf(&state, slot)
+    if !sameOrientation(node.orientation, orientation) {
+        if forSize < 0 return boxOppositeSize(&state, slot, node.orientation)
+        return boxOppositeSizeForSize(&state, slot, node.orientation, node.homogeneous, forSize)
+    }
+    boxSize(&state, slot, node.orientation, node.homogeneous, forSize)
+}
+
+fn sameOrientation(left Orientation, right Orientation) bool {
+    match left {
+        Horizontal: {
+            match right {
+                Horizontal: true
+                Vertical: false
+            }
+        }
+        Vertical: {
+            match right {
+                Horizontal: false
+                Vertical: true
+            }
+        }
+    }
+}
+
+fn isVertical(orientation Orientation) bool {
+    match orientation {
+        Horizontal: false
+        Vertical: true
+    }
+}
+
+/// sit_box_layout_compute_size with no baseline child.
+fn boxSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, forSize i32) sizeRequest {
+    const spacing = boxSpacing(&state, slot, orientation)
+    var visible = 0
+    var requiredMinimum = 0
+    var requiredNatural = 0
+    var largestMinimum = 0
+    var largestNatural = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const measured = measureWidget(&state, child, orientation, forSize)
+            largestMinimum = largerInt(largestMinimum, measured.minimum)
+            largestNatural = largerInt(largestNatural, measured.natural)
+            requiredMinimum += measured.minimum
+            requiredNatural += measured.natural
+            visible += 1
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if visible > 0 {
+        if homogeneous {
+            requiredMinimum = largestMinimum * visible
+            requiredNatural = largestNatural * visible
+        }
+        requiredMinimum += (visible - 1) * spacing
+        requiredNatural += (visible - 1) * spacing
+    }
+    sizeRequest { minimum = requiredMinimum natural = requiredNatural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+fn alignsBaseline(&state UiState, child u32) bool {
+    const node = nodeOf(&state, child)
+    match node.valign {
+        BaselineFill: true
+        BaselineCenter: true
+        Baseline: true
+        Fill: false
+        Start: false
+        End: false
+        Center: false
+    }
+}
+
+/// sit_box_layout_compute_opposite_size.
+fn boxOppositeSize(&state UiState, slot u32, orientation Orientation) sizeRequest {
+    var largestMinimum = 0
+    var largestNatural = 0
+    var minimumAbove = -1
+    var minimumBelow = -1
+    var naturalAbove = -1
+    var naturalBelow = -1
+    var haveBaseline = false
+    var alignBaseline = false
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const measured = measureWidget(&state, child, oppositeOrientation(orientation), -1)
+            largestMinimum = largerInt(largestMinimum, measured.minimum)
+            largestNatural = largerInt(largestNatural, measured.natural)
+            if !isVertical(orientation) && measured.minimumBaseline > -1 {
+                haveBaseline = true
+                if alignsBaseline(&state, child) {
+                    alignBaseline = true
+                }
+                minimumAbove = largerInt(minimumAbove, measured.minimumBaseline)
+                minimumBelow = largerInt(minimumBelow, measured.minimum - measured.minimumBaseline)
+                naturalAbove = largerInt(naturalAbove, measured.naturalBaseline)
+                naturalBelow = largerInt(naturalBelow, measured.natural - measured.naturalBaseline)
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if !isVertical(orientation) && alignBaseline {
+        largestMinimum = largerInt(largestMinimum, minimumAbove + minimumBelow)
+        largestNatural = largerInt(largestNatural, naturalAbove + naturalBelow)
+    }
+    if haveBaseline {
+        return sizeRequest { minimum = largestMinimum natural = largestNatural minimumBaseline = minimumAbove naturalBaseline = naturalAbove }
+    }
+    sizeRequest { minimum = largestMinimum natural = largestNatural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// A child's request in the box orientation, as SitRequestedSize.
+struct requestedSize {
+    slot u32
+    minimum i32
+    natural i32
+}
+
+fn requestedAt(&sizes arena<requestedSize>, index u64) requestedSize {
+    visitArena<requestedSize, requestedSize>(&sizes, index, fn(item requestedSize) requestedSize { item })
+}
+
+fn setRequestedAt(&sizes arena<requestedSize>, index u64, value requestedSize) void {
+    discard sizes.take(index)
+    sizes.restore(index, value)
+}
+
+fn preferredMeasureVertical(&state UiState, child u32) bool {
+    match requestMode(&state, child) {
+        HeightForWidth: true
+        WidthForHeight: false
+        ConstantSize: true
+    }
+}
+
+fn orientationIsVertical(orientation Orientation) bool {
+    isVertical(orientation)
+}
+
+/// distribute_remaining_size from sitboxlayout.c over sizes[from, from + count).
+fn distributeRemainingSize(&state UiState, &sizes arena<requestedSize>, from u64, count u64, orientation Orientation, available i32, minimumOpposite i32) i32 {
+    var minOpposite = minimumOpposite
+    if count == 0 return minOpposite
+    const opposite = oppositeOrientation(orientation)
+    if count == 1 {
+        const only = requestedAt(&sizes, from).slot
+        if preferredMeasureVertical(&state, only) == orientationIsVertical(orientation) {
+            const measured = measureWidget(&state, only, orientation, minOpposite)
+            if measured.minimum <= available return minOpposite
+        }
+        const measured = measureWidget(&state, only, opposite, available)
+        return largerInt(minOpposite, measured.minimum)
+    }
+    var total = 0
+    var index u64 = 0
+    while index < count {
+        total += measureWidget(&state, requestedAt(&sizes, from + index).slot, orientation, minOpposite).minimum
+        index += 1
+    }
+    if total <= available return minOpposite
+    const first = requestedAt(&sizes, from).slot
+    const second = requestedAt(&sizes, from + 1).slot
+    const oppositeVertical = orientationIsVertical(opposite)
+    if count == 2 && preferredMeasureVertical(&state, first) == oppositeVertical && preferredMeasureVertical(&state, second) == oppositeVertical {
+        var low = measureWidget(&state, first, orientation, -1).minimum
+        var high = available - measureWidget(&state, second, orientation, -1).minimum + 1
+        var bestAbove = -1
+        var bestBelow = -1
+        while low < high {
+            const test = (low + high) / 2
+            const firstMinimum = measureWidget(&state, first, opposite, test).minimum
+            const secondMinimum = measureWidget(&state, second, opposite, available - test).minimum
+            if firstMinimum <= minOpposite && secondMinimum <= minOpposite return minOpposite
+            if firstMinimum == secondMinimum {
+                bestAbove = firstMinimum
+                bestBelow = firstMinimum
+                break
+            }
+            if firstMinimum >= secondMinimum {
+                bestAbove = firstMinimum
+                low = test + 1
+                continue
+            }
+            bestBelow = secondMinimum
+            high = test
+        }
+        var best = bestBelow
+        if (bestAbove <= bestBelow && bestAbove != -1) || bestBelow == -1 {
+            best = bestAbove
+        }
+        return largerInt(minOpposite, best)
+    }
+    var low = minOpposite
+    var high = maxAllowedSize()
+    while low < high || total > available {
+        if low > maxAllowedSize() return minOpposite
+        var test = (low + high) / 2
+        if high == maxAllowedSize() {
+            test = low * 2
+        }
+        total = 0
+        index = 0
+        while index < count {
+            total += measureWidget(&state, requestedAt(&sizes, from + index).slot, orientation, test).minimum
+            index += 1
+        }
+        if total > available {
+            low = test + 1
+        } else {
+            high = test
+        }
+    }
+    low
+}
+
+/// sit_distribute_natural_allocation: grows minimums toward naturals, smallest gaps first; returns what is left.
+fn distributeNaturalAllocation(extra i32, &sizes arena<requestedSize>) i32 {
+    if extra <= 0 return largerInt(extra, 0)
+    const count = sizes.len()
+    if count == 0 return extra
+    var order = newArena<u64>()
+    var index u64 = 0
+    while index < count {
+        discard order.add(index)
+        index += 1
+    }
+    var sorted = false
+    while !sorted {
+        sorted = true
+        index = 0
+        while index + 1 < count {
+            const left = visitArena<u64, u64>(&order, index, fn(item u64) u64 { item })
+            const right = visitArena<u64, u64>(&order, index + 1, fn(item u64) u64 { item })
+            if gapComesFirst(&sizes, right, left) {
+                discard order.take(index)
+                order.restore(index, right)
+                discard order.take(index + 1)
+                order.restore(index + 1, left)
+                sorted = false
+            }
+            index += 1
+        }
+    }
+    var left = extra
+    var position = count
+    while left > 0 && position > 0 {
+        position -= 1
+        const at = visitArena<u64, u64>(&order, position, fn(item u64) u64 { item })
+        var request = requestedAt(&sizes, at)
+        const remaining = i32.From(position + 1) else { return left }
+        const glue = (left + remaining - 1) / remaining
+        const gap = request.natural - request.minimum
+        const given = smallerInt(glue, gap)
+        request.minimum += given
+        setRequestedAt(&sizes, at, request)
+        left -= given
+    }
+    left
+}
+
+fn requestGap(&sizes arena<requestedSize>, index u64) i32 {
+    const request = requestedAt(&sizes, index)
+    largerInt(request.natural - request.minimum, 0)
+}
+
+/// compare_gap ordering: larger gap first, ties keep the later request first.
+fn gapComesFirst(&sizes arena<requestedSize>, first u64, second u64) bool {
+    const one = requestGap(&sizes, first)
+    const two = requestGap(&sizes, second)
+    if one != two return one > two
+    first > second
+}
+
+fn countExpand(&state UiState, slot u32, orientation Orientation) [2]i32 {
+    var visible = 0
+    var expanding = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            visible += 1
+            if computeExpand(&state, child, orientation) {
+                expanding += 1
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    [visible, expanding]
+}
+
+/// sit_box_layout_compute_opposite_size_for_size with the default centred baseline.
+fn boxOppositeSizeForSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, forSize i32) sizeRequest {
+    const counts = countExpand(&state, slot, orientation)
+    const visible = counts[0]
+    const expanding = counts[1]
+    if visible <= 0 return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const spacing = boxSpacing(&state, slot, orientation)
+    const opposite = oppositeOrientation(orientation)
+    var available = forSize - (visible - 1) * spacing
+    var computedMinimum = 0
+    var computedNatural = 0
+    var minimumAbove = 0
+    var naturalAbove = 0
+    var minimumBelow = 0
+    var naturalBelow = 0
+    var haveBaseline = false
+    var alignBaseline = false
+    if homogeneous {
+        const given = available / visible
+        var extraWidgets = available % visible
+        var child = widgetLink(&state, slot, 3)
+        while child != noWidget() {
+            if shouldLayout(&state, child) {
+                var childSize = given
+                if extraWidgets > 0 {
+                    childSize += 1
+                    extraWidgets -= 1
+                }
+                const measured = measureWidget(&state, child, opposite, childSize)
+                computedMinimum = largerInt(computedMinimum, measured.minimum)
+                computedNatural = largerInt(computedNatural, measured.natural)
+                if !isVertical(orientation) && measured.minimumBaseline > -1 {
+                    haveBaseline = true
+                    if alignsBaseline(&state, child) {
+                        alignBaseline = true
+                    }
+                    minimumBelow = largerInt(minimumBelow, measured.minimum - measured.minimumBaseline)
+                    naturalBelow = largerInt(naturalBelow, measured.natural - measured.naturalBaseline)
+                    minimumAbove = largerInt(minimumAbove, measured.minimumBaseline)
+                    naturalAbove = largerInt(naturalAbove, measured.naturalBaseline)
+                }
+            }
+            child = widgetLink(&state, child, 2)
+        }
+    } else {
+        var minSize = 0
+        var extraSpace = available
+        var constant = newArena<requestedSize>()
+        var inconstant = newArena<requestedSize>()
+        var child = widgetLink(&state, slot, 3)
+        while child != noWidget() {
+            if shouldLayout(&state, child) {
+                minSize = largerInt(minSize, measureWidget(&state, child, opposite, -1).minimum)
+                const measured = measureWidget(&state, child, orientation, -1)
+                extraSpace -= measured.minimum
+                const request = requestedSize { slot = child minimum = measured.minimum natural = measured.natural }
+                match requestMode(&state, child) {
+                    ConstantSize: {
+                        discard constant.add(request)
+                        available -= measured.minimum
+                    }
+                    HeightForWidth: {
+                        discard inconstant.add(request)
+                    }
+                    WidthForHeight: {
+                        discard inconstant.add(request)
+                    }
+                }
+            }
+            child = widgetLink(&state, child, 2)
+        }
+        var sizes = newArena<requestedSize>()
+        var index u64 = 0
+        while index < constant.len() {
+            discard sizes.add(requestedAt(&constant, index))
+            index += 1
+        }
+        index = inconstant.len()
+        while index > 0 {
+            index -= 1
+            discard sizes.add(requestedAt(&inconstant, index))
+        }
+        const inconstantCount = inconstant.len()
+        const inconstantFrom = sizes.len() - inconstantCount
+        if extraSpace == 0 {
+            index = 0
+            while index < inconstantCount {
+                const request = requestedAt(&sizes, inconstantFrom + index)
+                minSize = largerInt(minSize, measureWidget(&state, request.slot, opposite, request.minimum).minimum)
+                index += 1
+            }
+        } else {
+            minSize = distributeRemainingSize(&state, &sizes, inconstantFrom, inconstantCount, orientation, available, minSize)
+            extraSpace = distributeNaturalAllocation(extraSpace, &sizes)
+        }
+        var given = 0
+        var extraWidgets = 0
+        if expanding > 0 {
+            given = extraSpace / expanding
+            extraWidgets = extraSpace % expanding
+        }
+        child = widgetLink(&state, slot, 3)
+        while child != noWidget() {
+            if shouldLayout(&state, child) {
+                var childSize = 0
+                index = 0
+                while index < sizes.len() {
+                    const request = requestedAt(&sizes, index)
+                    if request.slot == child {
+                        childSize = request.minimum
+                    }
+                    index += 1
+                }
+                if computeExpand(&state, child, orientation) {
+                    childSize += given
+                    if extraWidgets > 0 {
+                        childSize += 1
+                        extraWidgets -= 1
+                    }
+                }
+                const measured = measureWidget(&state, child, opposite, childSize)
+                computedNatural = largerInt(computedNatural, measured.natural)
+                if !isVertical(orientation) && measured.minimumBaseline > -1 {
+                    haveBaseline = true
+                    if alignsBaseline(&state, child) {
+                        alignBaseline = true
+                    }
+                    minimumBelow = largerInt(minimumBelow, measured.minimum - measured.minimumBaseline)
+                    naturalBelow = largerInt(naturalBelow, measured.natural - measured.naturalBaseline)
+                    minimumAbove = largerInt(minimumAbove, measured.minimumBaseline)
+                    naturalAbove = largerInt(naturalAbove, measured.naturalBaseline)
+                }
+            }
+            child = widgetLink(&state, child, 2)
+        }
+        computedMinimum = minSize
+    }
+    var minimumBaseline = -1
+    var naturalBaseline = -1
+    if haveBaseline && !isVertical(orientation) {
+        if alignBaseline {
+            computedMinimum = largerInt(computedMinimum, minimumBelow + minimumAbove)
+            computedNatural = largerInt(computedNatural, naturalBelow + naturalAbove)
+        }
+        minimumBaseline = minimumAbove + largerInt((computedMinimum - (minimumAbove + minimumBelow)) / 2, 0)
+        naturalBaseline = naturalAbove + largerInt((computedNatural - (naturalAbove + naturalBelow)) / 2, 0)
+    }
+    sizeRequest { minimum = computedMinimum natural = computedNatural minimumBaseline = minimumBaseline naturalBaseline = naturalBaseline }
+}
+
+fn imageMeasure(&state UiState, slot u32, orientation Orientation) sizeRequest {
+    const node = nodeOf(&state, slot)
+    var size = node.pixelSize
+    if size < 0 {
+        size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
+    }
+    if !isVertical(orientation) return sizeRequest { minimum = size natural = size minimumBaseline = -1 naturalBaseline = -1 }
+    const align = imageBaselineAlign(&state, slot)
+    const baseline = wholeInt(reals.Truncated(f64.From(size) * align))
+    sizeRequest { minimum = size natural = size minimumBaseline = baseline naturalBaseline = baseline }
+}
+
+/// sit_image_get_baseline_align: ascent over ascent plus descent of the widget's font.
+fn imageBaselineAlign(&state UiState, slot u32) f64 {
+    const metrics = withFace<faceMetrics>(&state, slot, fn(&face textFace) faceMetrics { face.Metrics() })
+    const ascent = pangoUnits(metrics.ascent)
+    const descent = pangoUnits(metrics.descent)
+    if ascent + descent <= 0 return 0.0
+    nearestF64(reals.Of(ascent) / reals.Of(ascent + descent))
+}
+
+fn nearestF64(value f64) f64 {
+    f64.From(nearestF32(value))
+}
+
+fn labelTextOf(&state UiState, slot u32) String {
+    const node = takeWidget(&state, slot)
+    var value = text.Copy(node.text)
+    if node.useMarkup {
+        value = markupPlainText(node.text)
+    }
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn labelLayout(&state UiState, slot u32, width i64) textLayout {
+    const node = nodeOf(&state, slot)
+    const value = labelTextOf(&state, slot)
+    const wrap = node.wrap
+    const wrapMode = node.wrapMode
+    const ellipsize = node.ellipsize
+    withFace<textLayout>(&state, slot, fn(&face textFace) textLayout capture(value, width, wrap, wrapMode, ellipsize) {
+        layoutText(&face, value, width, wrap, wrapMode, ellipsize)
+    })
+}
+
+/// get_char_pixels: the larger of the approximate char and digit widths.
+fn labelCharPixels(&state UiState, slot u32) i64 {
+    withFace<i64>(&state, slot, fn(&face textFace) i64 {
+        var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        var digits = textClusters(&face, "0123456789")
+        const charWidth = fullWidth(&sample) / 52
+        const digitWidth = fullWidth(&digits) / 10
+        if charWidth > digitWidth return charWidth
+        digitWidth
+    })
+}
+
+fn labelDefaultWidths(&state UiState, slot u32) [2]i64 {
+    const node = nodeOf(&state, slot)
+    if node.widthChars < 0 && node.maxWidthChars < 0 return [-1, -1]
+    const pixels = labelCharPixels(&state, slot)
+    var minimum i64 = -1
+    var natural i64 = -1
+    if node.widthChars >= 0 {
+        minimum = pixels * i64.From(node.widthChars)
+    }
+    if node.maxWidthChars >= 0 {
+        natural = pixels * i64.From(largerInt(node.widthChars, node.maxWidthChars))
+    }
+    [minimum, natural]
+}
+
+/// sit_label_measure.
+fn labelMeasure(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
+    const node = nodeOf(&state, slot)
+    var forSize = i64.From(requested)
+    if forSize > 0 {
+        forSize = forSize * pangoScale()
+    }
+    var minimum i64 = 0
+    var natural i64 = 0
+    var minimumBaseline i64 = -1
+    var naturalBaseline i64 = -1
+    const defaults = labelDefaultWidths(&state, slot)
+    if !node.wrap {
+        var measuring i64 = -1
+        if node.ellipsize != 0 {
+            measuring = defaults[1]
+        }
+        const layout = labelLayout(&state, slot, measuring)
+        if isVertical(orientation) {
+            minimum = layout.height
+            natural = layout.height
+            minimumBaseline = layout.baseline
+            naturalBaseline = layout.baseline
+        } else {
+            natural = layout.width
+            minimum = natural
+            if node.ellipsize != 0 {
+                const shortest = labelLayout(&state, slot, 0)
+                minimum = shortest.width
+                if natural < minimum {
+                    minimum = natural
+                }
+            }
+            if defaults[0] > minimum {
+                minimum = defaults[0]
+            }
+            if minimum > natural {
+                natural = minimum
+            }
+        }
+    } else {
+        if isVertical(orientation) {
+            if forSize < 0 {
+                const widest = labelLayout(&state, slot, -1)
+                minimum = widest.height
+                minimumBaseline = widest.baseline
+                const preferred = labelLayout(&state, slot, defaults[1])
+                natural = preferred.height
+                naturalBaseline = preferred.baseline
+            } else {
+                const fitted = labelLayout(&state, slot, forSize)
+                minimum = fitted.height
+                natural = fitted.height
+                minimumBaseline = fitted.baseline
+                naturalBaseline = fitted.baseline
+            }
+        } else {
+            var narrowest i64 = 0
+            if defaults[0] > 0 {
+                narrowest = defaults[0]
+            }
+            const tight = labelLayout(&state, slot, narrowest)
+            minimum = tight.width
+            if defaults[0] > minimum {
+                minimum = defaults[0]
+            }
+            const wide = labelLayout(&state, slot, defaults[1])
+            natural = wide.width
+            if minimum > natural {
+                natural = minimum
+            }
+        }
+    }
+    var request = sizeRequest {
+        minimum = pangoPixelsCeil(minimum)
+        natural = pangoPixelsCeil(natural)
+        minimumBaseline = -1
+        naturalBaseline = -1
+    }
+    if minimumBaseline > 0 {
+        request.minimumBaseline = pangoPixelsCeil(minimumBaseline)
+    }
+    if naturalBaseline > 0 {
+        request.naturalBaseline = pangoPixelsCeil(naturalBaseline)
+    }
+    request
+}
+
+/// Lends the text face of slot's computed font to visitor, opening and caching it on first use.
+fn withFace<R>(&state UiState, slot u32, visitor fn(&textFace) R) R {
+    const key = withStyle<String>(&state, slot, fn(&style cssStyle) String {
+        primaryFamily(style.fontFamily) + "|" + format.U32(style.fontWeight) + "|" + format.U8(style.fontStyle) + "|" + reals.Shortest(style.fontSize)
+    })
+    var index u64 = 0
+    var found = false
+    while index < state.faceKeys.len() && !found {
+        const current = visitArena<String, String>(&state.faceKeys, index, fn(item String) String { text.Copy(item) })
+        if current == key {
+            found = true
+            continue
+        }
+        index += 1
+    }
+    if !found {
+        const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
+        const weight = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { f64.From(style.fontWeight) })
+        const italic = withStyle<bool>(&state, slot, fn(&style cssStyle) bool { style.fontStyle != 0 })
+        const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
+        const opened = openTextFace(family, weight, italic, size) else { panic("text: no face for " + key) }
+        discard state.faces.add($opened)
+        discard state.faceKeys.add(text.Copy(key))
+        index = state.faces.len() - 1
+    }
+    var face = match state.faces.take(index) {
+        None: panic("text face slot is empty")
+        Some(value): value
+    }
+    const result = visitor(&face)
+    state.faces.restore(index, $face)
+    result
+}
+
+/// The first family of a CSS font-family list, without quotes or surrounding spaces.
+fn primaryFamily(families String) String {
+    const total = text.ByteLen(families)
+    var end = total
+    match text.Find(families, ",") {
+        None: {}
+        Some(found): {
+            end = found
+        }
+    }
+    var start u64 = 0
+    while start < end && isFamilyPadding(families, start) {
+        start += 1
+    }
+    while end > start && isFamilyPadding(families, end - 1) {
+        end -= 1
+    }
+    const family = byteSlice(families, start, end)
+    if family == "" return "Inter"
+    family
+}
+
+fn isFamilyPadding(value String, index u64) bool {
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte == 32 || byte == 34 || byte == 39 || byte == 9
+}
+
+/// adjust_for_align: moves and shrinks an allocation along one axis.
+fn adjustForAlign(align Align, natural i32, position i32, size i32, naturalBaseline i32, baseline i32) [3]i32 {
+    match align {
+        BaselineCenter: {
+            if size > natural && naturalBaseline > -1 && baseline > -1 {
+                return [position + baseline - naturalBaseline, smallerInt(size, natural), naturalBaseline]
+            }
+            if size > natural {
+                return [position + (size - natural) / 2, smallerInt(size, natural), baseline]
+            }
+            [position, size, baseline]
+        }
+        Center: {
+            if size > natural {
+                return [position + (size - natural) / 2, smallerInt(size, natural), baseline]
+            }
+            [position, size, baseline]
+        }
+        Start: [position, smallerInt(size, natural), baseline]
+        End: {
+            if size > natural {
+                return [position + size - natural, natural, baseline]
+            }
+            [position, size, baseline]
+        }
+        Fill: [position, size, baseline]
+        BaselineFill: [position, size, baseline]
+        Baseline: [position, size, baseline]
+    }
+}
+
+fn isFillVertical(align Align) bool {
+    match align {
+        Fill: true
+        BaselineFill: true
+        Baseline: true
+        Start: false
+        End: false
+        Center: false
+        BaselineCenter: false
+    }
+}
+
+fn isFill(align Align) bool {
+    match align {
+        Fill: true
+        Start: false
+        End: false
+        Center: false
+        BaselineFill: false
+        Baseline: false
+        BaselineCenter: false
+    }
+}
+
+/// sit_widget_adjust_size_allocation: returns x, y, width, height and baseline after alignment.
+fn adjustSizeAllocation(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) [5]i32 {
+    const node = nodeOf(&state, slot)
+    if isFill(node.halign) && isFillVertical(node.valign) return [x, y, width, height, baseline]
+    const outerWidth = width + node.margin[3] + node.margin[1]
+    const outerHeight = height + node.margin[0] + node.margin[2]
+    const marginTop = node.margin[0]
+    const marginsY = node.margin[0] + node.margin[2]
+    const marginsX = node.margin[3] + node.margin[1]
+    var ax = x
+    var ay = y
+    var aw = width
+    var ah = height
+    var ab = baseline
+    if isFill(node.halign) {
+        const measured = measureWidget(&state, slot, .Vertical, outerWidth)
+        var naturalBaseline = -1
+        if measured.naturalBaseline > -1 {
+            naturalBaseline = measured.naturalBaseline - marginTop
+        }
+        const vertical = adjustForAlign(node.valign, measured.natural - marginsY, ay, ah, naturalBaseline, ab)
+        return [ax, vertical[0], aw, vertical[1], vertical[2]]
+    }
+    if isFillVertical(node.valign) {
+        const measured = measureWidget(&state, slot, .Horizontal, outerHeight)
+        const horizontal = adjustForAlign(node.halign, measured.natural - marginsX, ax, aw, -1, -1)
+        return [horizontal[0], ay, horizontal[1], ah, ab]
+    }
+    var naturalWidth = -1
+    var naturalHeight = -1
+    var naturalBaseline = -1
+    match requestMode(&state, slot) {
+        WidthForHeight: {
+            const vertical = measureWidget(&state, slot, .Vertical, -1)
+            naturalHeight = vertical.natural
+            naturalBaseline = vertical.naturalBaseline
+            if naturalHeight < outerHeight {
+                const horizontal = measureWidget(&state, slot, .Horizontal, naturalHeight)
+                naturalWidth = horizontal.natural
+                if horizontal.minimum > outerWidth {
+                    const again = measureWidget(&state, slot, .Vertical, outerWidth)
+                    naturalHeight = again.natural
+                    naturalBaseline = again.naturalBaseline
+                    naturalWidth = -1
+                }
+                var shifted = -1
+                if naturalBaseline > -1 {
+                    shifted = naturalBaseline - marginTop
+                }
+                const placed = adjustForAlign(node.valign, naturalHeight - marginsY, ay, ah, shifted, ab)
+                ay = placed[0]
+                ah = placed[1]
+                ab = placed[2]
+            }
+            if naturalWidth == -1 {
+                naturalWidth = measureWidget(&state, slot, .Horizontal, ah + marginsY).natural
+            }
+            const placed = adjustForAlign(node.halign, naturalWidth - marginsX, ax, aw, -1, -1)
+            return [placed[0], ay, placed[1], ah, ab]
+        }
+        HeightForWidth: {}
+        ConstantSize: {}
+    }
+    naturalWidth = measureWidget(&state, slot, .Horizontal, -1).natural
+    if naturalWidth < outerWidth {
+        const vertical = measureWidget(&state, slot, .Vertical, naturalWidth)
+        naturalHeight = vertical.natural
+        naturalBaseline = vertical.naturalBaseline
+        if vertical.minimum > outerHeight {
+            naturalWidth = measureWidget(&state, slot, .Horizontal, outerHeight).natural
+            naturalHeight = -1
+        }
+        const placed = adjustForAlign(node.halign, naturalWidth - marginsX, ax, aw, -1, -1)
+        ax = placed[0]
+        aw = placed[1]
+    }
+    if naturalHeight == -1 {
+        const vertical = measureWidget(&state, slot, .Vertical, aw + marginsX)
+        naturalHeight = vertical.natural
+        naturalBaseline = vertical.naturalBaseline
+    }
+    var shifted = -1
+    if naturalBaseline > -1 {
+        shifted = naturalBaseline - marginTop
+    }
+    const placed = adjustForAlign(node.valign, naturalHeight - marginsY, ay, ah, shifted, ab)
+    [ax, placed[0], aw, placed[1], placed[2]]
+}
+
+/// gtk_widget_allocate: originX and originY are the parent's content origin in window coordinates.
+fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const node = nodeOf(&state, slot)
+    if !node.visible && !kindIsWindow(node.kind) return
+    var allocationBaseline = baseline
+    if allocationBaseline >= 0 {
+        allocationBaseline -= node.margin[0]
+    }
+    const aligned = adjustSizeAllocation(&state, slot, node.margin[3], node.margin[0], width - node.margin[3] - node.margin[1], height - node.margin[0] - node.margin[2], allocationBaseline)
+    var ax = aligned[0]
+    var ay = aligned[1]
+    var aw = aligned[2]
+    var ah = aligned[3]
+    var ab = aligned[4]
+    if aw < 0 || ah < 0 {
+        aw = 0
+        ah = 0
+    }
+    const extent = styleExtent(&state, slot)
+    ax += extent.margin[3]
+    ay += extent.margin[0]
+    aw -= extent.margin[3] + extent.margin[1]
+    ah -= extent.margin[0] + extent.margin[2]
+    ax += extent.border[3] + extent.padding[3]
+    ay += extent.border[0] + extent.padding[0]
+    if ab >= 0 {
+        ab -= extent.margin[0] + extent.border[0] + extent.padding[0]
+    }
+    aw -= extent.border[3] + extent.padding[3] + extent.border[1] + extent.padding[1]
+    ah -= extent.border[0] + extent.padding[0] + extent.border[2] + extent.padding[2]
+    const contentX = originX + x + ax
+    const contentY = originY + y + ay
+    var stored = takeWidget(&state, slot)
+    stored.x = contentX
+    stored.y = contentY
+    stored.width = aw
+    stored.height = ah
+    stored.baseline = ab
+    stored.allocatedWidth = width
+    stored.allocatedHeight = height
+    restoreWidget(&state, slot, $stored)
+    match node.kind {
+        Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Window: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Label: {}
+        Image: {}
+    }
+}
+
+fn kindIsWindow(kind widgetKind) bool {
+    match kind {
+        Window: true
+        Box: false
+        Label: false
+        Button: false
+        Image: false
+    }
+}
+
+fn binAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            allocateWidget(&state, child, originX, originY, 0, 0, width, height, baseline)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// sit_box_layout_allocate with the default centred baseline.
+fn boxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, givenBaseline i32) void {
+    const node = nodeOf(&state, slot)
+    const orientation = node.orientation
+    const counts = countExpand(&state, slot, orientation)
+    const visible = counts[0]
+    const expanding = counts[1]
+    if visible <= 0 return
+    const spacing = boxSpacing(&state, slot, orientation)
+    const vertical = isVertical(orientation)
+    var extraSpace = width - (visible - 1) * spacing
+    if vertical {
+        extraSpace = height - (visible - 1) * spacing
+    }
+    var sizes = newArena<requestedSize>()
+    var expand = newArena<bool>()
+    var childrenMinimum = 0
+    var constantSameAsNatural = true
+    var inconstant = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            var request = requestedSize { slot = child minimum = 0 natural = 0 }
+            match requestMode(&state, child) {
+                ConstantSize: {
+                    const measured = measureWidget(&state, child, orientation, -1)
+                    request.minimum = measured.minimum
+                    request.natural = measured.natural
+                    childrenMinimum += measured.minimum
+                    if measured.minimum != measured.natural {
+                        constantSameAsNatural = false
+                    }
+                }
+                HeightForWidth: {
+                    inconstant += 1
+                }
+                WidthForHeight: {
+                    inconstant += 1
+                }
+            }
+            discard sizes.add(request)
+            discard expand.add(computeExpand(&state, child, orientation))
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    var index u64 = 0
+    while inconstant != 0 && index < sizes.len() {
+        var request = requestedAt(&sizes, index)
+        match requestMode(&state, request.slot) {
+            ConstantSize: {}
+            HeightForWidth: {
+                if boxSoleExpander(&state, request.slot, orientation, node.homogeneous, inconstant, expanding, constantSameAsNatural) {
+                    request.minimum = extraSpace - childrenMinimum
+                    request.natural = request.minimum
+                    childrenMinimum = extraSpace
+                    setRequestedAt(&sizes, index, request)
+                    break
+                }
+                var across = width
+                if !vertical {
+                    across = height
+                }
+                const measured = measureWidget(&state, request.slot, orientation, across)
+                request.minimum = measured.minimum
+                request.natural = measured.natural
+                childrenMinimum += measured.minimum
+                setRequestedAt(&sizes, index, request)
+            }
+            WidthForHeight: {
+                if boxSoleExpander(&state, request.slot, orientation, node.homogeneous, inconstant, expanding, constantSameAsNatural) {
+                    request.minimum = extraSpace - childrenMinimum
+                    request.natural = request.minimum
+                    childrenMinimum = extraSpace
+                    setRequestedAt(&sizes, index, request)
+                    break
+                }
+                var across = width
+                if !vertical {
+                    across = height
+                }
+                const measured = measureWidget(&state, request.slot, orientation, across)
+                request.minimum = measured.minimum
+                request.natural = measured.natural
+                childrenMinimum += measured.minimum
+                setRequestedAt(&sizes, index, request)
+            }
+        }
+        index += 1
+    }
+    boxShare(extraSpace, childrenMinimum, &sizes, &expand, node.homogeneous)
+    var haveBaseline = false
+    var minimumAbove = 0
+    var minimumBelow = 0
+    if !vertical {
+        index = 0
+        while index < sizes.len() {
+            const request = requestedAt(&sizes, index)
+            if alignsBaseline(&state, request.slot) {
+                const measured = measureWidget(&state, request.slot, .Vertical, request.natural)
+                if measured.minimumBaseline >= 0 {
+                    haveBaseline = true
+                    minimumBelow = largerInt(minimumBelow, measured.minimum - measured.minimumBaseline)
+                    minimumAbove = largerInt(minimumAbove, measured.minimumBaseline)
+                }
+            }
+            index += 1
+        }
+    }
+    var baseline = givenBaseline
+    if vertical {
+        baseline = -1
+    }
+    if baseline == -1 && haveBaseline {
+        baseline = minimumAbove + (height - (minimumAbove + minimumBelow)) / 2
+    }
+    var start = 0
+    index = 0
+    while index < sizes.len() {
+        const request = requestedAt(&sizes, index)
+        if vertical {
+            allocateWidget(&state, request.slot, originX, originY, 0, start, width, request.natural, baseline)
+        } else {
+            allocateWidget(&state, request.slot, originX, originY, start, 0, request.natural, height, baseline)
+        }
+        start += request.natural + spacing
+        index += 1
+    }
+}
+
+fn boxSoleExpander(&state UiState, child u32, orientation Orientation, homogeneous bool, inconstant i32, expanding i32, constantSameAsNatural bool) bool {
+    !homogeneous && inconstant == 1 && expanding == 1 && constantSameAsNatural && computeExpand(&state, child, orientation)
+}
+
+/// sit_layout_box_share: turns requests into final sizes, written to natural.
+fn boxShare(space i32, minimum i32, &sizes arena<requestedSize>, &expand arena<bool>, homogeneous bool) void {
+    const count = sizes.len()
+    if count == 0 return
+    const parts = i32.From(count) else { return }
+    if homogeneous {
+        settleSizes(space / parts, space % parts, &sizes, &expand, false)
+        return
+    }
+    const above = largerInt(space - minimum, 0)
+    const left = distributeNaturalAllocation(above, &sizes)
+    var takers = 0
+    var index u64 = 0
+    while index < expand.len() {
+        if visitArena<bool, bool>(&expand, index, fn(item bool) bool { item }) {
+            takers += 1
+        }
+        index += 1
+    }
+    if takers == 0 {
+        settleSizes(0, 0, &sizes, &expand, true)
+        return
+    }
+    settleSizes(left / takers, left % takers, &sizes, &expand, true)
+}
+
+fn settleSizes(share i32, extra i32, &sizes arena<requestedSize>, &expand arena<bool>, grow bool) void {
+    var left = extra
+    var index u64 = 0
+    while index < sizes.len() {
+        var request = requestedAt(&sizes, index)
+        const expands = visitArena<bool, bool>(&expand, index, fn(item bool) bool { item })
+        const taking = !grow || expands
+        var base = 0
+        if grow {
+            base = request.minimum
+        }
+        var bonus = 0
+        if taking && left > 0 {
+            bonus = 1
+        }
+        left -= bonus
+        request.natural = base
+        if taking {
+            request.natural = base + share + bonus
+        }
+        setRequestedAt(&sizes, index, request)
+        index += 1
+    }
+}
+
+/// Measures and allocates a toplevel at the given size, bumping the layout generation first.
+fn layoutWindow(&state UiState, slot u32, width i32, height i32) void {
+    state.layoutGeneration += 1
+    allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
+    state.layoutValid = true
+}
+
+/// gtk_window_compute_default_size: the default size when set, never below the minimum, else the natural size.
+fn windowDefaultSize(&state UiState, slot u32) [2]i32 {
+    const node = nodeOf(&state, slot)
+    const horizontal = measureWidget(&state, slot, .Horizontal, -1)
+    var width = horizontal.natural
+    if node.defaultWidth > 0 {
+        width = largerInt(horizontal.minimum, node.defaultWidth)
+    }
+    const vertical = measureWidget(&state, slot, .Vertical, width)
+    var height = vertical.natural
+    if node.defaultHeight > 0 {
+        height = largerInt(vertical.minimum, node.defaultHeight)
+    }
+    [width, height]
+}

@@ -1,0 +1,105 @@
+package sit
+
+export c var virtualKeyboardUnstableV1Types [12]*const WaylandInterface as sit_wlp_virtual_keyboard_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpVirtualKeyboardV1Requests [4]WaylandMessage as sit_wlp_zwp_virtual_keyboard_v1_requests = [
+    WaylandMessage { Name = cString("keymap") Signature = cString("uhu") },
+    WaylandMessage { Name = cString("key") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("modifiers") Signature = cString("uuuu") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpVirtualKeyboardV1Interface WaylandInterface as sit_wlp_zwp_virtual_keyboard_v1_interface = WaylandInterface {
+    Name = cString("zwp_virtual_keyboard_v1")
+    Version = 1
+    MethodCount = 4
+    EventCount = 0
+}
+
+export c var zwpVirtualKeyboardManagerV1Requests [1]WaylandMessage as sit_wlp_zwp_virtual_keyboard_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_virtual_keyboard") Signature = cString("on") }
+]
+
+export c var zwpVirtualKeyboardManagerV1Interface WaylandInterface as sit_wlp_zwp_virtual_keyboard_manager_v1_interface = WaylandInterface {
+    Name = cString("zwp_virtual_keyboard_manager_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 0
+}
+
+fn initVirtualKeyboardUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpVirtualKeyboardV1Interface.Methods = addressOf(zwpVirtualKeyboardV1Requests[0])
+        zwpVirtualKeyboardManagerV1Interface.Methods = addressOf(zwpVirtualKeyboardManagerV1Requests[0])
+        virtualKeyboardUnstableV1Types[10] = addressOf(wlSeatInterface)
+        virtualKeyboardUnstableV1Types[11] = addressOf(zwpVirtualKeyboardV1Interface)
+        zwpVirtualKeyboardV1Requests[0].Types = addressOf(virtualKeyboardUnstableV1Types[0])
+        zwpVirtualKeyboardV1Requests[1].Types = addressOf(virtualKeyboardUnstableV1Types[3])
+        zwpVirtualKeyboardV1Requests[2].Types = addressOf(virtualKeyboardUnstableV1Types[6])
+        zwpVirtualKeyboardManagerV1Requests[0].Types = addressOf(virtualKeyboardUnstableV1Types[10])
+    }
+}
+
+struct zwpVirtualKeyboardV1 {
+    raw u64
+
+    fn Keymap(self, formatValue u32, fd i32, size u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, formatValue)
+        wlSetInt(&arguments, 1, fd)
+        wlSetUint(&arguments, 2, size)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Key(self, time u32, key u32, stateValue u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetUint(&arguments, 1, key)
+        wlSetUint(&arguments, 2, stateValue)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Modifiers(self, modsDepressed u32, modsLatched u32, modsLocked u32, group u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, modsDepressed)
+        wlSetUint(&arguments, 1, modsLatched)
+        wlSetUint(&arguments, 2, modsLocked)
+        wlSetUint(&arguments, 3, group)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpVirtualKeyboardV1Id() u32 {
+    123
+}
+
+struct zwpVirtualKeyboardManagerV1 {
+    raw u64
+
+    fn CreateVirtualKeyboard(self, seat wlSeat) zwpVirtualKeyboardV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        wlSetObject(&arguments, 1, 0)
+        const created = wlMarshal(self.raw, 0, zwpVirtualKeyboardV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpVirtualKeyboardV1Id())
+        zwpVirtualKeyboardV1 { raw = created }
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn zwpVirtualKeyboardManagerV1Id() u32 {
+    124
+}

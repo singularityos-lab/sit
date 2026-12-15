@@ -1,0 +1,157 @@
+package sit
+
+export c var presentationTimeTypes [11]*const WaylandInterface as sit_wlp_presentation_time_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var wpPresentationRequests [2]WaylandMessage as sit_wlp_wp_presentation_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("feedback") Signature = cString("on") }
+]
+
+export c var wpPresentationEvents [1]WaylandMessage as sit_wlp_wp_presentation_events = [
+    WaylandMessage { Name = cString("clock_id") Signature = cString("u") }
+]
+
+export c var wpPresentationInterface WaylandInterface as sit_wlp_wp_presentation_interface = WaylandInterface {
+    Name = cString("wp_presentation")
+    Version = 2
+    MethodCount = 2
+    EventCount = 1
+}
+
+export c var wpPresentationFeedbackEvents [3]WaylandMessage as sit_wlp_wp_presentation_feedback_events = [
+    WaylandMessage { Name = cString("sync_output") Signature = cString("o") },
+    WaylandMessage { Name = cString("presented") Signature = cString("uuuuuuu") },
+    WaylandMessage { Name = cString("discarded") Signature = cString("") }
+]
+
+export c var wpPresentationFeedbackInterface WaylandInterface as sit_wlp_wp_presentation_feedback_interface = WaylandInterface {
+    Name = cString("wp_presentation_feedback")
+    Version = 2
+    MethodCount = 0
+    EventCount = 3
+}
+
+fn initPresentationTimeTables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        wpPresentationInterface.Methods = addressOf(wpPresentationRequests[0])
+        wpPresentationInterface.Events = addressOf(wpPresentationEvents[0])
+        wpPresentationFeedbackInterface.Events = addressOf(wpPresentationFeedbackEvents[0])
+        presentationTimeTypes[0] = addressOf(wlSurfaceInterface)
+        presentationTimeTypes[1] = addressOf(wpPresentationFeedbackInterface)
+        presentationTimeTypes[3] = addressOf(wlOutputInterface)
+        wpPresentationRequests[1].Types = addressOf(presentationTimeTypes[0])
+        wpPresentationEvents[0].Types = addressOf(presentationTimeTypes[2])
+        wpPresentationFeedbackEvents[0].Types = addressOf(presentationTimeTypes[3])
+        wpPresentationFeedbackEvents[1].Types = addressOf(presentationTimeTypes[4])
+    }
+}
+
+struct wpPresentation {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Feedback(self, surface wlSurface) wpPresentationFeedback {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        wlSetObject(&arguments, 1, 0)
+        const created = wlMarshal(self.raw, 1, wpPresentationFeedbackId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpPresentationFeedbackId())
+        wpPresentationFeedback { raw = created }
+    }
+
+}
+
+fn wpPresentationId() u32 {
+    38
+}
+
+struct wpPresentationClockIdEvent {
+    proxy u64
+    clkId u32
+}
+
+fn decodeWpPresentation(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const clkId = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpPresentationClockId(wpPresentationClockIdEvent {
+            proxy = proxy
+            clkId = clkId
+        }))
+    }
+    .None
+}
+
+struct wpPresentationFeedback {
+    raw u64
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn wpPresentationFeedbackId() u32 {
+    39
+}
+
+struct wpPresentationFeedbackSyncOutputEvent {
+    proxy u64
+    output u64
+}
+
+struct wpPresentationFeedbackPresentedEvent {
+    proxy u64
+    tvSecHi u32
+    tvSecLo u32
+    tvNsec u32
+    refresh u32
+    seqHi u32
+    seqLo u32
+    flags u32
+}
+
+struct wpPresentationFeedbackDiscardedEvent {
+    proxy u64
+}
+
+fn decodeWpPresentationFeedback(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const output = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.WpPresentationFeedbackSyncOutput(wpPresentationFeedbackSyncOutputEvent {
+            proxy = proxy
+            output = output
+        }))
+    }
+    if opcode == 1 {
+        const tvSecHi = wlArgumentUint(arguments, 0)
+        const tvSecLo = wlArgumentUint(arguments, 1)
+        const tvNsec = wlArgumentUint(arguments, 2)
+        const refresh = wlArgumentUint(arguments, 3)
+        const seqHi = wlArgumentUint(arguments, 4)
+        const seqLo = wlArgumentUint(arguments, 5)
+        const flags = wlArgumentUint(arguments, 6)
+        return .Some(wlEvent.WpPresentationFeedbackPresented(wpPresentationFeedbackPresentedEvent {
+            proxy = proxy
+            tvSecHi = tvSecHi
+            tvSecLo = tvSecLo
+            tvNsec = tvNsec
+            refresh = refresh
+            seqHi = seqHi
+            seqLo = seqLo
+            flags = flags
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.WpPresentationFeedbackDiscarded(wpPresentationFeedbackDiscardedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

@@ -1,0 +1,114 @@
+package sit
+
+export c var extBackgroundEffectV1Types [4]*const WaylandInterface as sit_wlp_ext_background_effect_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extBackgroundEffectManagerV1Requests [2]WaylandMessage as sit_wlp_ext_background_effect_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_background_effect") Signature = cString("no") }
+]
+
+export c var extBackgroundEffectManagerV1Events [1]WaylandMessage as sit_wlp_ext_background_effect_manager_v1_events = [
+    WaylandMessage { Name = cString("capabilities") Signature = cString("u") }
+]
+
+export c var extBackgroundEffectManagerV1Interface WaylandInterface as sit_wlp_ext_background_effect_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_background_effect_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+export c var extBackgroundEffectSurfaceV1Requests [2]WaylandMessage as sit_wlp_ext_background_effect_surface_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_blur_region") Signature = cString("?o") }
+]
+
+export c var extBackgroundEffectSurfaceV1Interface WaylandInterface as sit_wlp_ext_background_effect_surface_v1_interface = WaylandInterface {
+    Name = cString("ext_background_effect_surface_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+fn initExtBackgroundEffectV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extBackgroundEffectManagerV1Interface.Methods = addressOf(extBackgroundEffectManagerV1Requests[0])
+        extBackgroundEffectManagerV1Interface.Events = addressOf(extBackgroundEffectManagerV1Events[0])
+        extBackgroundEffectSurfaceV1Interface.Methods = addressOf(extBackgroundEffectSurfaceV1Requests[0])
+        extBackgroundEffectV1Types[0] = addressOf(extBackgroundEffectSurfaceV1Interface)
+        extBackgroundEffectV1Types[1] = addressOf(wlSurfaceInterface)
+        extBackgroundEffectV1Types[3] = addressOf(wlRegionInterface)
+        extBackgroundEffectManagerV1Requests[1].Types = addressOf(extBackgroundEffectV1Types[0])
+        extBackgroundEffectManagerV1Events[0].Types = addressOf(extBackgroundEffectV1Types[2])
+        extBackgroundEffectSurfaceV1Requests[1].Types = addressOf(extBackgroundEffectV1Types[3])
+    }
+}
+
+struct extBackgroundEffectManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetBackgroundEffect(self, surface wlSurface) extBackgroundEffectSurfaceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 1, extBackgroundEffectSurfaceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extBackgroundEffectSurfaceV1Id())
+        extBackgroundEffectSurfaceV1 { raw = created }
+    }
+
+}
+
+fn extBackgroundEffectManagerV1Id() u32 {
+    72
+}
+
+struct extBackgroundEffectManagerV1CapabilitiesEvent {
+    proxy u64
+    flags u32
+}
+
+fn decodeExtBackgroundEffectManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const flags = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtBackgroundEffectManagerV1Capabilities(extBackgroundEffectManagerV1CapabilitiesEvent {
+            proxy = proxy
+            flags = flags
+        }))
+    }
+    .None
+}
+
+struct extBackgroundEffectSurfaceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetBlurRegion(self, region Option<wlRegion>) void {
+        var arguments = wlArguments()
+        var regionRaw u64 = 0
+        match region {
+            None: {}
+            Some(found): {
+                regionRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, regionRaw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn extBackgroundEffectSurfaceV1Id() u32 {
+    73
+}

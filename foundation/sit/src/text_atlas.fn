@@ -1,0 +1,229 @@
+package sit
+
+import std.bytes
+
+/// Where one rasterized glyph sits in the atlas, with its bearing from the pen position.
+struct GlyphSlot {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+    Left i32
+    Top i32
+}
+
+/// Glyph coverage cache for one window, packed into RGBA shelves the renderer samples.
+struct GlyphAtlas {
+    memory u64
+    size i32
+    shelfX i32
+    shelfY i32
+    shelfHeight i32
+    version u32
+    keys own arena<u64>
+    entries own arena<u64>
+    slots own arena<GlyphSlot>
+    mask u64
+
+    fn Version(self) u32 {
+        self.version
+    }
+
+    fn Size(self) i32 {
+        self.size
+    }
+
+    /// Returns the slot for glyph of face at the quarter-pixel phase, rasterizing it on first use.
+    fn Glyph(&self, &face textFace, faceId u32, glyph u32, phaseX u32, phaseY u32) Option<GlyphSlot> {
+        const key = glyphAtlasKey(faceId, glyph, phaseX, phaseY)
+        var position = glyphAtlasHash(key) & self.mask
+        while true {
+            const stored = glyphAtlasWord(&self.keys, position)
+            if stored == 0 break
+            if stored == key {
+                const index = glyphAtlasWord(&self.entries, position)
+                return glyphAtlasSlot(&self.slots, index)
+            }
+            position = (position + 1) & self.mask
+        }
+        const rendered = face.Rasterize(glyph, phaseX, phaseY) else { return .None }
+        var bitmap = rendered
+        const width = i32.From(bitmap.width) else { return .None }
+        const height = i32.From(bitmap.rows) else { return .None }
+        const placed = self.place(width, height) else { return .None }
+        const slot = GlyphSlot { X = placed.X Y = placed.Y Width = width Height = height Left = bitmap.left Top = bitmap.top }
+        self.write(slot, &bitmap.pixels)
+        const index = self.slots.add(slot)
+        setGlyphAtlasWord(&self.keys, position, key)
+        setGlyphAtlasWord(&self.entries, position, index)
+        if (self.slots.len() + 1) * 2 > self.mask {
+            self.grow()
+        }
+        self.version += 1
+        .Some(slot)
+    }
+
+    /// Copies the whole atlas for the render thread.
+    fn Snapshot(self) own bytes.Bytes {
+        const length = atlasWide(self.size) * atlasWide(self.size) * 4
+        var copied = bytes.FromText("")
+        // SAFETY: memory holds size * size * 4 bytes owned by this atlas.
+        unsafe {
+            copied = match bytes.CopyFromRaw(pointerFromAddress<*const u8>(usize.From(self.memory)), length) {
+                Ok(found): found
+                Err(error): {
+                    discard error
+                    bytes.FromText("")
+                }
+            }
+        }
+        copied
+    }
+
+    fn place(&self, width i32, height i32) Option<GlyphSlot> {
+        if width > self.size || height > self.size return .None
+        if self.shelfX + width + 1 > self.size {
+            const shelf = self.shelfHeight
+            self.shelfY += shelf + 1
+            self.shelfX = 0
+            self.shelfHeight = 0
+        }
+        if self.shelfY + height + 1 > self.size return .None
+        const slot = GlyphSlot { X = self.shelfX Y = self.shelfY Width = width Height = height Left = 0 Top = 0 }
+        self.shelfX += width + 1
+        if height > self.shelfHeight {
+            self.shelfHeight = height
+        }
+        .Some(slot)
+    }
+
+    fn write(&self, slot GlyphSlot, &pixels bytes.Bytes) void {
+        const count = atlasWide(slot.Width) * atlasWide(slot.Height)
+        if count == 0 return
+        const staging = nativeZeroed(usize.From(count))
+        // SAFETY: staging holds count bytes; every atlas write stays inside the slot, which
+        // place kept within size * size pixels of four bytes.
+        unsafe {
+            discard pixels.CopyToRaw(pointerCast<*u8>(staging), count)
+            const source = pointerCast<*const u8>(staging)
+            const atlas = pointerFromAddress<*u8>(usize.From(self.memory))
+            var row i32 = 0
+            while row < slot.Height {
+                var column i32 = 0
+                while column < slot.Width {
+                    const from = usize.From(row * slot.Width + column) else { return }
+                    const coverage = *(source + from)
+                    const to = usize.From(((slot.Y + row) * self.size + slot.X + column) * 4) else { return }
+                    *(atlas + to) = coverage
+                    *(atlas + to + 1) = coverage
+                    *(atlas + to + 2) = coverage
+                    *(atlas + to + 3) = coverage
+                    column += 1
+                }
+                row += 1
+            }
+        }
+        nativeRelease(staging)
+    }
+
+    fn grow(&self) void {
+        const capacity = (self.mask + 1) * 2
+        var keys = newArena<u64>()
+        var entries = newArena<u64>()
+        var index u64 = 0
+        while index < capacity {
+            discard keys.add(0)
+            discard entries.add(0)
+            index += 1
+        }
+        const mask = capacity - 1
+        index = 0
+        while index <= self.mask {
+            const key = glyphAtlasWord(&self.keys, index)
+            if key != 0 {
+                var position = glyphAtlasHash(key) & mask
+                while glyphAtlasWord(&keys, position) != 0 {
+                    position = (position + 1) & mask
+                }
+                setGlyphAtlasWord(&keys, position, key)
+                setGlyphAtlasWord(&entries, position, glyphAtlasWord(&self.entries, index))
+            }
+            index += 1
+        }
+        self.keys = keys
+        self.entries = entries
+        self.mask = mask
+    }
+
+    fn drop(&self) void {
+        if self.memory != 0 {
+            // SAFETY: memory came from nativeZeroed in NewGlyphAtlas and is released once.
+            unsafe {
+                nativeRelease(pointerFromAddress<*void>(usize.From(self.memory)))
+            }
+        }
+    }
+}
+
+fn NewGlyphAtlas(size i32) own GlyphAtlas {
+    const length = atlasWide(size) * atlasWide(size) * 4
+    const memory = nativeZeroed(usize.From(length))
+    var keys = newArena<u64>()
+    var entries = newArena<u64>()
+    var index u64 = 0
+    while index < 1024 {
+        discard keys.add(0)
+        discard entries.add(0)
+        index += 1
+    }
+    own GlyphAtlas {
+        memory = u64.From(pointerAddress(memory))
+        size = size
+        shelfX = 0
+        shelfY = 0
+        shelfHeight = 0
+        version = 1
+        keys = keys
+        entries = entries
+        slots = newArena<GlyphSlot>()
+        mask = 1023
+    }
+}
+
+fn glyphAtlasKey(faceId u32, glyph u32, phaseX u32, phaseY u32) u64 {
+    ((u64.From(faceId) + 1) << 40) | (u64.From(glyph) << 4) | (u64.From(phaseX & 3) << 2) | u64.From(phaseY & 3)
+}
+
+fn glyphAtlasHash(key u64) u64 {
+    var hash = (key & 4294967295) ^ (key >> 32)
+    hash = (hash * 2654435761) & 4294967295
+    hash ^ (hash >> 16)
+}
+
+fn glyphAtlasWord(&values arena<u64>, index u64) u64 {
+    var value u64 = 0
+    match values.take(index) {
+        None: {}
+        Some(found): {
+            value = found
+        }
+    }
+    values.restore(index, value)
+    value
+}
+
+fn setGlyphAtlasWord(&values arena<u64>, index u64, value u64) void {
+    discard values.take(index)
+    values.restore(index, value)
+}
+
+fn glyphAtlasSlot(&slots arena<GlyphSlot>, index u64) Option<GlyphSlot> {
+    const slot = slots.take(index) else { return .None }
+    slots.restore(index, slot)
+    .Some(slot)
+}
+
+fn atlasWide(value i32) u64 {
+    const wide = u64.From(value) else { return 0 }
+    wide
+}

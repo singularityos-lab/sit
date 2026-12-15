@@ -1,0 +1,311 @@
+package sit
+
+export c var extDataControlV1Types [14]*const WaylandInterface as sit_wlp_ext_data_control_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extDataControlManagerV1Requests [3]WaylandMessage as sit_wlp_ext_data_control_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_data_source") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_data_device") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extDataControlManagerV1Interface WaylandInterface as sit_wlp_ext_data_control_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_data_control_manager_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var extDataControlDeviceV1Requests [3]WaylandMessage as sit_wlp_ext_data_control_device_v1_requests = [
+    WaylandMessage { Name = cString("set_selection") Signature = cString("?o") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_primary_selection") Signature = cString("?o") }
+]
+
+export c var extDataControlDeviceV1Events [4]WaylandMessage as sit_wlp_ext_data_control_device_v1_events = [
+    WaylandMessage { Name = cString("data_offer") Signature = cString("n") },
+    WaylandMessage { Name = cString("selection") Signature = cString("?o") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") },
+    WaylandMessage { Name = cString("primary_selection") Signature = cString("?o") }
+]
+
+export c var extDataControlDeviceV1Interface WaylandInterface as sit_wlp_ext_data_control_device_v1_interface = WaylandInterface {
+    Name = cString("ext_data_control_device_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 4
+}
+
+export c var extDataControlSourceV1Requests [2]WaylandMessage as sit_wlp_ext_data_control_source_v1_requests = [
+    WaylandMessage { Name = cString("offer") Signature = cString("s") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extDataControlSourceV1Events [2]WaylandMessage as sit_wlp_ext_data_control_source_v1_events = [
+    WaylandMessage { Name = cString("send") Signature = cString("sh") },
+    WaylandMessage { Name = cString("cancelled") Signature = cString("") }
+]
+
+export c var extDataControlSourceV1Interface WaylandInterface as sit_wlp_ext_data_control_source_v1_interface = WaylandInterface {
+    Name = cString("ext_data_control_source_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 2
+}
+
+export c var extDataControlOfferV1Requests [2]WaylandMessage as sit_wlp_ext_data_control_offer_v1_requests = [
+    WaylandMessage { Name = cString("receive") Signature = cString("sh") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extDataControlOfferV1Events [1]WaylandMessage as sit_wlp_ext_data_control_offer_v1_events = [
+    WaylandMessage { Name = cString("offer") Signature = cString("s") }
+]
+
+export c var extDataControlOfferV1Interface WaylandInterface as sit_wlp_ext_data_control_offer_v1_interface = WaylandInterface {
+    Name = cString("ext_data_control_offer_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+fn initExtDataControlV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extDataControlManagerV1Interface.Methods = addressOf(extDataControlManagerV1Requests[0])
+        extDataControlDeviceV1Interface.Methods = addressOf(extDataControlDeviceV1Requests[0])
+        extDataControlDeviceV1Interface.Events = addressOf(extDataControlDeviceV1Events[0])
+        extDataControlSourceV1Interface.Methods = addressOf(extDataControlSourceV1Requests[0])
+        extDataControlSourceV1Interface.Events = addressOf(extDataControlSourceV1Events[0])
+        extDataControlOfferV1Interface.Methods = addressOf(extDataControlOfferV1Requests[0])
+        extDataControlOfferV1Interface.Events = addressOf(extDataControlOfferV1Events[0])
+        extDataControlV1Types[0] = addressOf(extDataControlSourceV1Interface)
+        extDataControlV1Types[1] = addressOf(extDataControlDeviceV1Interface)
+        extDataControlV1Types[2] = addressOf(wlSeatInterface)
+        extDataControlV1Types[3] = addressOf(extDataControlSourceV1Interface)
+        extDataControlV1Types[4] = addressOf(extDataControlSourceV1Interface)
+        extDataControlV1Types[5] = addressOf(extDataControlOfferV1Interface)
+        extDataControlV1Types[6] = addressOf(extDataControlOfferV1Interface)
+        extDataControlV1Types[7] = addressOf(extDataControlOfferV1Interface)
+        extDataControlManagerV1Requests[0].Types = addressOf(extDataControlV1Types[0])
+        extDataControlManagerV1Requests[1].Types = addressOf(extDataControlV1Types[1])
+        extDataControlDeviceV1Requests[0].Types = addressOf(extDataControlV1Types[3])
+        extDataControlDeviceV1Requests[2].Types = addressOf(extDataControlV1Types[4])
+        extDataControlDeviceV1Events[0].Types = addressOf(extDataControlV1Types[5])
+        extDataControlDeviceV1Events[1].Types = addressOf(extDataControlV1Types[6])
+        extDataControlDeviceV1Events[3].Types = addressOf(extDataControlV1Types[7])
+        extDataControlSourceV1Requests[0].Types = addressOf(extDataControlV1Types[8])
+        extDataControlSourceV1Events[0].Types = addressOf(extDataControlV1Types[9])
+        extDataControlOfferV1Requests[0].Types = addressOf(extDataControlV1Types[11])
+        extDataControlOfferV1Events[0].Types = addressOf(extDataControlV1Types[13])
+    }
+}
+
+struct extDataControlManagerV1 {
+    raw u64
+
+    fn CreateDataSource(self) extDataControlSourceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 0, extDataControlSourceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extDataControlSourceV1Id())
+        extDataControlSourceV1 { raw = created }
+    }
+
+    fn GetDataDevice(self, seat wlSeat) extDataControlDeviceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, seat.raw)
+        const created = wlMarshal(self.raw, 1, extDataControlDeviceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extDataControlDeviceV1Id())
+        extDataControlDeviceV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extDataControlManagerV1Id() u32 {
+    74
+}
+
+struct extDataControlDeviceV1 {
+    raw u64
+
+    fn SetSelection(self, source Option<extDataControlSourceV1>) void {
+        var arguments = wlArguments()
+        var sourceRaw u64 = 0
+        match source {
+            None: {}
+            Some(found): {
+                sourceRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, sourceRaw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetPrimarySelection(self, source Option<extDataControlSourceV1>) void {
+        var arguments = wlArguments()
+        var sourceRaw u64 = 0
+        match source {
+            None: {}
+            Some(found): {
+                sourceRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, sourceRaw)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn extDataControlDeviceV1Id() u32 {
+    75
+}
+
+struct extDataControlDeviceV1DataOfferEvent {
+    proxy u64
+    id u64
+}
+
+struct extDataControlDeviceV1SelectionEvent {
+    proxy u64
+    id u64
+}
+
+struct extDataControlDeviceV1FinishedEvent {
+    proxy u64
+}
+
+struct extDataControlDeviceV1PrimarySelectionEvent {
+    proxy u64
+    id u64
+}
+
+fn decodeExtDataControlDeviceV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const id = wlArgumentObject(arguments, 0)
+        wlAttach(id, extDataControlOfferV1Id())
+        return .Some(wlEvent.ExtDataControlDeviceV1DataOffer(extDataControlDeviceV1DataOfferEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    if opcode == 1 {
+        const id = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ExtDataControlDeviceV1Selection(extDataControlDeviceV1SelectionEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ExtDataControlDeviceV1Finished(extDataControlDeviceV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        const id = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ExtDataControlDeviceV1PrimarySelection(extDataControlDeviceV1PrimarySelectionEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    .None
+}
+
+struct extDataControlSourceV1 {
+    raw u64
+
+    fn Offer(self, mimeType String) void {
+        var arguments = wlArguments()
+        const mimeTypeText = wlCString(mimeType)
+        wlSetText(&arguments, 0, mimeTypeText)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extDataControlSourceV1Id() u32 {
+    76
+}
+
+struct extDataControlSourceV1SendEvent {
+    proxy u64
+    mimeType String
+    fd i32
+}
+
+struct extDataControlSourceV1CancelledEvent {
+    proxy u64
+}
+
+fn decodeExtDataControlSourceV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mimeType = wlArgumentString(arguments, 0)
+        const fd = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ExtDataControlSourceV1Send(extDataControlSourceV1SendEvent {
+            proxy = proxy
+            mimeType = mimeType
+            fd = fd
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ExtDataControlSourceV1Cancelled(extDataControlSourceV1CancelledEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct extDataControlOfferV1 {
+    raw u64
+
+    fn Receive(self, mimeType String, fd i32) void {
+        var arguments = wlArguments()
+        const mimeTypeText = wlCString(mimeType)
+        wlSetText(&arguments, 0, mimeTypeText)
+        wlSetInt(&arguments, 1, fd)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extDataControlOfferV1Id() u32 {
+    77
+}
+
+struct extDataControlOfferV1OfferEvent {
+    proxy u64
+    mimeType String
+}
+
+fn decodeExtDataControlOfferV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mimeType = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ExtDataControlOfferV1Offer(extDataControlOfferV1OfferEvent {
+            proxy = proxy
+            mimeType = mimeType
+        }))
+    }
+    .None
+}

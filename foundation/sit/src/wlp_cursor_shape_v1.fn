@@ -1,0 +1,98 @@
+package sit
+
+export c var cursorShapeV1Types [6]*const WaylandInterface as sit_wlp_cursor_shape_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var wpCursorShapeManagerV1Requests [3]WaylandMessage as sit_wlp_wp_cursor_shape_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_pointer") Signature = cString("no") },
+    WaylandMessage { Name = cString("get_tablet_tool_v2") Signature = cString("no") }
+]
+
+export c var wpCursorShapeManagerV1Interface WaylandInterface as sit_wlp_wp_cursor_shape_manager_v1_interface = WaylandInterface {
+    Name = cString("wp_cursor_shape_manager_v1")
+    Version = 2
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var wpCursorShapeDeviceV1Requests [2]WaylandMessage as sit_wlp_wp_cursor_shape_device_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_shape") Signature = cString("uu") }
+]
+
+export c var wpCursorShapeDeviceV1Interface WaylandInterface as sit_wlp_wp_cursor_shape_device_v1_interface = WaylandInterface {
+    Name = cString("wp_cursor_shape_device_v1")
+    Version = 2
+    MethodCount = 2
+    EventCount = 0
+}
+
+fn initCursorShapeV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        wpCursorShapeManagerV1Interface.Methods = addressOf(wpCursorShapeManagerV1Requests[0])
+        wpCursorShapeDeviceV1Interface.Methods = addressOf(wpCursorShapeDeviceV1Requests[0])
+        cursorShapeV1Types[0] = addressOf(wpCursorShapeDeviceV1Interface)
+        cursorShapeV1Types[1] = addressOf(wlPointerInterface)
+        cursorShapeV1Types[2] = addressOf(wpCursorShapeDeviceV1Interface)
+        cursorShapeV1Types[3] = addressOf(zwpTabletToolV2Interface)
+        wpCursorShapeManagerV1Requests[1].Types = addressOf(cursorShapeV1Types[0])
+        wpCursorShapeManagerV1Requests[2].Types = addressOf(cursorShapeV1Types[2])
+        wpCursorShapeDeviceV1Requests[1].Types = addressOf(cursorShapeV1Types[4])
+    }
+}
+
+struct wpCursorShapeManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetPointer(self, pointer wlPointer) wpCursorShapeDeviceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, pointer.raw)
+        const created = wlMarshal(self.raw, 1, wpCursorShapeDeviceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpCursorShapeDeviceV1Id())
+        wpCursorShapeDeviceV1 { raw = created }
+    }
+
+    fn GetTabletToolV2(self, tabletTool zwpTabletToolV2) wpCursorShapeDeviceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, tabletTool.raw)
+        const created = wlMarshal(self.raw, 2, wpCursorShapeDeviceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpCursorShapeDeviceV1Id())
+        wpCursorShapeDeviceV1 { raw = created }
+    }
+
+}
+
+fn wpCursorShapeManagerV1Id() u32 {
+    49
+}
+
+struct wpCursorShapeDeviceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetShape(self, serial u32, shape u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        wlSetUint(&arguments, 1, shape)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn wpCursorShapeDeviceV1Id() u32 {
+    50
+}

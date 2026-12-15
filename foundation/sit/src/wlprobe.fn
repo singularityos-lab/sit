@@ -1,0 +1,313 @@
+package sit
+
+import std.bytes
+import std.format
+
+struct wlProbeGlobals {
+    compositor u32
+    compositorVersion u32
+    wmBase u32
+    wmBaseVersion u32
+    count u32
+}
+
+fn wlProbeSmaller(left u32, right u32) u32 {
+    if left < right return left
+    right
+}
+
+fn wlProbe() i32 {
+    const connection = match wlConnect() {
+        None: {
+            print("wayland: cannot connect")
+            return 1
+        }
+        Some(found): found
+    }
+    discard connection.Roundtrip()
+    var globals = wlProbeGlobals { compositor = 0 compositorVersion = 0 wmBase = 0 wmBaseVersion = 0 count = 0 }
+    while true {
+        const next = wlNextEvent()
+        match next {
+            None: {
+                    break
+                }
+            Some(event): {
+                match event {
+                    WlRegistryGlobal(global): {
+                        globals.count += 1
+                        if global.interface == "wl_compositor" {
+                            globals.compositor = global.name
+                            globals.compositorVersion = global.version
+                        }
+                        if global.interface == "xdg_wm_base" {
+                            globals.wmBase = global.name
+                            globals.wmBaseVersion = global.version
+                        }
+                    }
+                    _: {}
+                }
+            }
+        }
+    }
+    print("globals " + format.U32(globals.count))
+    if globals.compositor == 0 || globals.wmBase == 0 {
+        print("wayland: missing wl_compositor or xdg_wm_base")
+        return 1
+    }
+    const compositorObject = connection.Bind(globals.compositor, wlCompositorId(), wlProbeSmaller(globals.compositorVersion, 6))
+    const wmObject = connection.Bind(globals.wmBase, xdgWmBaseId(), wlProbeSmaller(globals.wmBaseVersion, 6))
+    const compositor = wlCompositor { raw = compositorObject.raw }
+    const wmBase = xdgWmBase { raw = wmObject.raw }
+    const surface = compositor.CreateSurface()
+    const shellSurface = wmBase.GetXdgSurface(surface)
+    const toplevel = shellSurface.GetToplevel()
+    toplevel.SetTitle("sit wayland probe")
+    toplevel.SetAppId("dev.sinty.sit.probe")
+    surface.Commit()
+    discard connection.Roundtrip()
+    var rounds u32 = 0
+    while rounds < 3 {
+        while true {
+            const next = wlNextEvent()
+            match next {
+                None: {
+                    break
+                }
+                Some(event): {
+                    match event {
+                        XdgWmBasePing(ping): {
+                            wmBase.Pong(ping.serial)
+                            print("ping " + format.U32(ping.serial))
+                        }
+                        XdgSurfaceConfigure(configure): {
+                            shellSurface.AckConfigure(configure.serial)
+                            print("xdg_surface.configure " + format.U32(configure.serial))
+                        }
+                        XdgToplevelConfigure(configure): {
+                            print("xdg_toplevel.configure " + format.I32(configure.width) + "x" + format.I32(configure.height) +
+                                " states " + format.U64(configure.states.len()))
+                        }
+                        XdgToplevelWmCapabilities(capabilities): {
+                            print("xdg_toplevel.wm_capabilities " + format.U64(capabilities.capabilities.len()))
+                        }
+                        WlSurfaceEnter(enter): {
+                            print("wl_surface.enter " + format.U64(enter.output))
+                        }
+                        _: {}
+                    }
+                }
+            }
+        }
+        discard connection.Roundtrip()
+        rounds += 1
+    }
+    toplevel.Destroy()
+    shellSurface.Destroy()
+    surface.Destroy()
+    print("wayland probe ok, error " + format.I32(connection.Error()))
+    0
+}
+
+fn textProbe() i32 {
+    const face = openTextFace("Inter", 400.0, false, 14.6667) else {
+        print("text: no face")
+        return 1
+    }
+    const metrics = face.Metrics()
+    print("ascent " + format.F64(metrics.ascent) + " descent " + format.F64(metrics.descent) + " gap " + format.F64(metrics.lineGap))
+    var glyphs = face.Shape("Singularity")
+    var width = 0.0
+    var index u64 = 0
+    var first u32 = 0
+    while index < glyphs.len() {
+        const glyph = glyphs.take(index) else { break }
+        if index == 0 {
+            first = glyph.glyph
+        }
+        width = width + glyph.advance
+        glyphs.restore(index, glyph)
+        index += 1
+    }
+    print("glyphs " + format.U64(glyphs.len()) + " width " + format.F64(width))
+    var phase u32 = 0
+    while phase < 4 {
+        const bitmap = face.Rasterize(first, phase, 0) else {
+            print("raster failed")
+            return 1
+        }
+        const size = bitmap.pixels.Len() else { return 1 }
+        print("phase " + format.U32(phase) + " " + format.U32(bitmap.width) + "x" + format.U32(bitmap.rows) + " left " +
+            format.I32(bitmap.left) + " top " + format.I32(bitmap.top) + " bytes " + format.U64(size))
+        phase += 1
+    }
+    0
+}
+
+fn vkProbeNodes(width f32, height f32) own arena<GpuNode> {
+    var nodes = newArena<GpuNode>()
+    const window = UniformBox(0.0, 0.0, width, height, 12.0)
+    discard nodes.add(ColorNode(window, cssRgb(36, 36, 36), .Unclipped))
+    discard nodes.add(BorderNode(window, [1.0, 1.0, 1.0, 1.0], Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 0.08 }, .Unclipped))
+    const card = UniformBox(24.0, 24.0, width - 48.0, height - 96.0, 12.0)
+    discard nodes.add(OutsetShadowNode(card, 0.0, 2.0, 0.0, 8.0, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.4 }, .Unclipped))
+    discard nodes.add(ColorNode(card, cssRgb(48, 48, 48), .Unclipped))
+    discard nodes.add(InsetShadowNode(card, 0.0, 0.0, 1.0, 0.0, Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 0.06 }, .Unclipped))
+    const button = UniformBox(width - 144.0, height - 56.0, 120.0, 34.0, 999.0)
+    discard nodes.add(ColorNode(button, cssRgb(53, 132, 228), .Unclipped))
+    discard nodes.add(BorderNode(button, [1.0, 1.0, 1.0, 1.0], cssRgb(53, 132, 228), .Unclipped))
+    const clip = UniformBox(24.0, 24.0, width - 48.0, height - 96.0, 12.0)
+    discard nodes.add(ColorNode(SquareBox(width - 140.0, 0.0, 200.0, 80.0), cssRgb(224, 27, 36), .Rounded(clip)))
+    nodes
+}
+
+fn cssRgb(red i32, green i32, blue i32) Rgba {
+    Rgba {
+        Red = f64.From(red) / 255.0
+        Green = f64.From(green) / 255.0
+        Blue = f64.From(blue) / 255.0
+        Alpha = 1.0
+    }
+}
+
+fn vkProbe() i32 {
+    const connection = match wlConnect() {
+        None: {
+            print("wayland: cannot connect")
+            return 1
+        }
+        Some(found): found
+    }
+    discard connection.Roundtrip()
+    var globals = wlProbeGlobals { compositor = 0 compositorVersion = 0 wmBase = 0 wmBaseVersion = 0 count = 0 }
+    while true {
+        match wlNextEvent() {
+            None: {
+                break
+            }
+            Some(event): {
+                match event {
+                    WlRegistryGlobal(global): {
+                        if global.interface == "wl_compositor" {
+                            globals.compositor = global.name
+                            globals.compositorVersion = global.version
+                        }
+                        if global.interface == "xdg_wm_base" {
+                            globals.wmBase = global.name
+                            globals.wmBaseVersion = global.version
+                        }
+                    }
+                    _: {}
+                }
+            }
+        }
+    }
+    if globals.compositor == 0 || globals.wmBase == 0 {
+        print("wayland: missing wl_compositor or xdg_wm_base")
+        return 1
+    }
+    const compositorObject = connection.Bind(globals.compositor, wlCompositorId(), wlProbeSmaller(globals.compositorVersion, 6))
+    const wmObject = connection.Bind(globals.wmBase, xdgWmBaseId(), wlProbeSmaller(globals.wmBaseVersion, 6))
+    const compositor = wlCompositor { raw = compositorObject.raw }
+    const wmBase = xdgWmBase { raw = wmObject.raw }
+    const surface = compositor.CreateSurface()
+    const shellSurface = wmBase.GetXdgSurface(surface)
+    const toplevel = shellSurface.GetToplevel()
+    toplevel.SetTitle("sit vulkan probe")
+    toplevel.SetAppId("dev.sinty.sit.probe")
+    surface.Commit()
+    var width i32 = 480
+    var height i32 = 320
+    var configured = false
+    while !configured {
+        discard connection.Roundtrip()
+        while true {
+            match wlNextEvent() {
+                None: {
+                    break
+                }
+                Some(event): {
+                    match event {
+                        XdgWmBasePing(ping): wmBase.Pong(ping.serial)
+                        XdgToplevelConfigure(configure): {
+                            if configure.width > 0 && configure.height > 0 {
+                                width = configure.width
+                                height = configure.height
+                            }
+                        }
+                        XdgSurfaceConfigure(configure): {
+                            shellSurface.AckConfigure(configure.serial)
+                            configured = true
+                        }
+                        _: {}
+                    }
+                }
+            }
+        }
+    }
+    print("configured " + format.I32(width) + "x" + format.I32(height))
+    const surfaceWidth = u32.From(width) else { return 1 }
+    const surfaceHeight = u32.From(height) else { return 1 }
+    var renderer = match OpenVulkan(connection.display, surface.raw, surfaceWidth, surfaceHeight) {
+        None: {
+            print("vulkan: cannot open")
+            return 2
+        }
+        Some(opened): opened
+    }
+    print("vulkan open")
+    const opened = openTextFace("Inter", 400.0, false, 14.6667) else {
+        print("text: no face")
+        return 4
+    }
+    var face = opened
+    var atlas = NewGlyphAtlas(AtlasSize())
+    var sentAtlas u32 = 0
+    const started = monotonicNanoseconds()
+    var frames u64 = 0
+    while monotonicNanoseconds() - started < 4000000000 {
+        const quadWidth = f32.From(width) else { return 3 }
+        const quadHeight = f32.From(height) else { return 3 }
+        var nodes = vkProbeNodes(quadWidth, quadHeight)
+        const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
+        discard TextRunNodes(&nodes, &atlas, &face, 0, "Singularity sit, Foundation on Vulkan", 40.0, 60.0, white, .Unclipped)
+        discard TextRunNodes(&nodes, &atlas, &face, 0, "Apply", f64.From(width) - 105.0, f64.From(height) - 34.0, white, .Unclipped)
+        const count = i32.From(nodes.len()) else { return 3 }
+        var atlasBytes = bytes.FromText("")
+        if atlas.Version() != sentAtlas {
+            atlasBytes = atlas.Snapshot()
+            sentAtlas = atlas.Version()
+        }
+        const frame = Frame {
+            Width = width
+            Height = height
+            Count = count
+            Scale = 1.0
+            Quads = gpuNodeBytes(&nodes)
+            AtlasVersion = sentAtlas
+            Atlas = atlasBytes
+            BuiltAt = monotonicNanoseconds()
+            Sequence = frames
+        }
+        discard DrawVulkan(&renderer, frame)
+        frames += 1
+        discard connection.DispatchPending()
+        discard connection.Flush()
+        while true {
+            match wlNextEvent() {
+                None: {
+                    break
+                }
+                Some(event): {
+                    match event {
+                        XdgWmBasePing(ping): wmBase.Pong(ping.serial)
+                        XdgSurfaceConfigure(configure): shellSurface.AckConfigure(configure.serial)
+                        _: {}
+                    }
+                }
+            }
+        }
+    }
+    print("vulkan probe ok, frames " + format.U64(frames) + ", error " + format.I32(connection.Error()))
+    0
+}

@@ -1,0 +1,54 @@
+package sit
+
+extern c fn wlDisplayConnect(name *const u8) *void as wl_display_connect
+extern c fn wlDisplayDisconnect(display *void) void as wl_display_disconnect
+extern c fn wlDisplayDispatch(display *void) i32 as wl_display_dispatch
+extern c fn wlDisplayRoundtrip(display *void) i32 as wl_display_roundtrip
+extern c fn wlDisplayFlush(display *void) i32 as wl_display_flush
+extern c fn wlProxyGetVersion(proxy *void) u32 as wl_proxy_get_version
+extern c fn wlProxyMarshalArrayFlags(
+    proxy *void,
+    opcode u32,
+    interface *const u8,
+    version u32,
+    flags u32,
+    arguments *u64
+) *void as wl_proxy_marshal_array_flags
+extern c fn wlProxyAddListener(
+    proxy *void,
+    implementation *const u8,
+    data *void
+) i32 as wl_proxy_add_listener
+
+extern c var wlRegistryInterface u8 as wl_registry_interface
+
+@layout(c)
+struct registryListener {
+    global extern c fn(*void, *void, u32, *const u8, u32) void
+    globalRemove extern c fn(*void, *void, u32) void
+}
+
+extern c fn registryGlobal(
+    data *void,
+    registry *void,
+    name u32,
+    interface *const u8,
+    version u32
+) void as sit_registry_global {
+    discard data
+    discard registry
+    discard name
+    discard interface
+    discard version
+}
+
+extern c fn registryGlobalRemove(data *void, registry *void, name u32) void as sit_registry_remove {
+    discard data
+    discard registry
+    discard name
+}
+
+export c const registryEvents registryListener as sit_registry_listener = registryListener {
+    global = registryGlobal
+    globalRemove = registryGlobalRemove
+}

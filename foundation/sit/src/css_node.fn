@@ -1,0 +1,390 @@
+package sit
+
+fn noCssNode() u32 {
+    4294967295
+}
+
+struct cssNode {
+    element u32
+    id u32
+    classes own arena<u32>
+    states u32
+    parent u32
+    firstChild u32
+    lastChild u32
+    previous u32
+    next u32
+    visible bool
+    direction u8
+    live bool
+}
+
+struct cssTree {
+    nodes own arena<cssNode>
+    free own arena<u32>
+}
+
+fn newCssTree() cssTree {
+    cssTree { nodes = newArena<cssNode>() free = newArena<u32>() }
+}
+
+fn takeCssNode(&tree cssTree, node u32) cssNode {
+    match tree.nodes.take(u64.From(node)) {
+        None: panic("css node slot is empty")
+        Some(value): value
+    }
+}
+
+fn restoreCssNode(&tree cssTree, node u32, $value cssNode) void {
+    tree.nodes.restore(u64.From(node), $value)
+}
+
+fn cssNodeLink(&tree cssTree, node u32, field u8) u32 {
+    if node == noCssNode() return noCssNode()
+    const value = takeCssNode(&tree, node)
+    var result = noCssNode()
+    if field == 0 {
+        result = value.parent
+    }
+    if field == 1 {
+        result = value.previous
+    }
+    if field == 2 {
+        result = value.next
+    }
+    if field == 3 {
+        result = value.firstChild
+    }
+    if field == 4 {
+        result = value.lastChild
+    }
+    restoreCssNode(&tree, node, $value)
+    result
+}
+
+fn cssNodeVisible(&tree cssTree, node u32) bool {
+    const value = takeCssNode(&tree, node)
+    const visible = value.visible
+    restoreCssNode(&tree, node, $value)
+    visible
+}
+
+fn visibleCssSibling(&tree cssTree, node u32, field u8) u32 {
+    var current = cssNodeLink(&tree, node, field)
+    while current != noCssNode() {
+        if cssNodeVisible(&tree, current) return current
+        current = cssNodeLink(&tree, current, field)
+    }
+    noCssNode()
+}
+
+/// Adds a node as the last child of parent, or as a root when parent is noCssNode.
+fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
+    const node = cssNode {
+        element = element
+        id = 0
+        classes = newArena<u32>()
+        states = 0
+        parent = parent
+        firstChild = noCssNode()
+        lastChild = noCssNode()
+        previous = cssNodeLink(&tree, parent, 4)
+        next = noCssNode()
+        visible = true
+        direction = 1
+        live = true
+    }
+    const previous = node.previous
+    var index u32 = 0
+    const freeCount = tree.free.len()
+    if freeCount == 0 {
+        const added = tree.nodes.add($node)
+        const narrow = u32.From(added) else { panic("css tree is full") }
+        index = narrow
+    } else {
+        const slot = match tree.free.take(freeCount - 1) {
+            None: panic("css free slot is empty")
+            Some(value): value
+        }
+        tree.free.truncate(freeCount - 1)
+        discard tree.nodes.take(u64.From(slot))
+        tree.nodes.restore(u64.From(slot), $node)
+        index = slot
+    }
+    if parent != noCssNode() {
+        var owner = takeCssNode(&tree, parent)
+        if owner.firstChild == noCssNode() {
+            owner.firstChild = index
+        }
+        owner.lastChild = index
+        restoreCssNode(&tree, parent, $owner)
+    }
+    if previous != noCssNode() {
+        var sibling = takeCssNode(&tree, previous)
+        sibling.next = index
+        restoreCssNode(&tree, previous, $sibling)
+    }
+    index
+}
+
+fn addCssClass(&tree cssTree, node u32, name u32) void {
+    var value = takeCssNode(&tree, node)
+    var index u64 = 0
+    var present = false
+    while index < value.classes.len() {
+        const current = visitArena<u32, u32>(&value.classes, index, fn(item u32) u32 { item })
+        if current == name {
+            present = true
+        }
+        index += 1
+    }
+    if !present {
+        discard value.classes.add(name)
+    }
+    restoreCssNode(&tree, node, $value)
+}
+
+fn setCssStates(&tree cssTree, node u32, states u32) void {
+    var value = takeCssNode(&tree, node)
+    value.states = states
+    restoreCssNode(&tree, node, $value)
+}
+
+fn setCssVisible(&tree cssTree, node u32, visible bool) void {
+    var value = takeCssNode(&tree, node)
+    value.visible = visible
+    restoreCssNode(&tree, node, $value)
+}
+
+fn cssNodeHasClass(&value cssNode, name u32) bool {
+    var index u64 = 0
+    while index < value.classes.len() {
+        const current = visitArena<u32, u32>(&value.classes, index, fn(item u32) u32 { item })
+        if current == name return true
+        index += 1
+    }
+    false
+}
+
+fn cssSiblingPosition(&tree cssTree, node u32) i32 {
+    var position i32 = 1
+    var current = visibleCssSibling(&tree, node, 1)
+    while current != noCssNode() {
+        position += 1
+        current = visibleCssSibling(&tree, current, 1)
+    }
+    position
+}
+
+fn cssNthMatches(nth cssNth, position i32) bool {
+    if nth.step == 0 return position == nth.offset
+    const delta = position - nth.offset
+    if delta % nth.step != 0 return false
+    delta / nth.step >= 0
+}
+
+fn matchCssCompound(&tree cssTree, &compound cssCompound, node u32) bool {
+    var value = takeCssNode(&tree, node)
+    var matches = true
+    if compound.element != 0 && compound.element != value.element {
+        matches = false
+    }
+    if matches && compound.id != 0 && compound.id != value.id {
+        matches = false
+    }
+    if matches && (value.states & compound.states) != compound.states {
+        matches = false
+    }
+    if matches && compound.direction != 0 && compound.direction != value.direction {
+        matches = false
+    }
+    var index u64 = 0
+    while matches && index < compound.classes.len() {
+        const name = visitArena<u32, u32>(&compound.classes, index, fn(item u32) u32 { item })
+        if !cssNodeHasClass(&value, name) {
+            matches = false
+        }
+        index += 1
+    }
+    restoreCssNode(&tree, node, $value)
+    if !matches return false
+    if compound.firstChild && visibleCssSibling(&tree, node, 1) != noCssNode() return false
+    if compound.lastChild && visibleCssSibling(&tree, node, 2) != noCssNode() return false
+    match compound.nth {
+        None: {}
+        Some(nth): {
+            if !cssNthMatches(nth, cssSiblingPosition(&tree, node)) return false
+        }
+    }
+    index = 0
+    while index < compound.negations.len() {
+        var negated = match compound.negations.take(index) {
+            None: panic("css negation slot is empty")
+            Some(item): item
+        }
+        const hit = matchCssCompound(&tree, &negated, node)
+        compound.negations.restore(index, $negated)
+        if hit return false
+        index += 1
+    }
+    true
+}
+
+fn matchCssFrom(&tree cssTree, &selector cssSelector, position u64, node u32) bool {
+    var compound = match selector.compounds.take(position) {
+        None: panic("css compound slot is empty")
+        Some(item): item
+    }
+    const hit = matchCssCompound(&tree, &compound, node)
+    const combinator = compound.combinator
+    selector.compounds.restore(position, $compound)
+    if !hit return false
+    if position == 0 return true
+    if combinator == 2 {
+        const parent = cssNodeLink(&tree, node, 0)
+        if parent == noCssNode() return false
+        return matchCssFrom(&tree, &selector, position - 1, parent)
+    }
+    if combinator == 3 {
+        const previous = visibleCssSibling(&tree, node, 1)
+        if previous == noCssNode() return false
+        return matchCssFrom(&tree, &selector, position - 1, previous)
+    }
+    if combinator == 4 {
+        var sibling = visibleCssSibling(&tree, node, 1)
+        while sibling != noCssNode() {
+            if matchCssFrom(&tree, &selector, position - 1, sibling) return true
+            sibling = visibleCssSibling(&tree, sibling, 1)
+        }
+        return false
+    }
+    var ancestor = cssNodeLink(&tree, node, 0)
+    while ancestor != noCssNode() {
+        if matchCssFrom(&tree, &selector, position - 1, ancestor) return true
+        ancestor = cssNodeLink(&tree, ancestor, 0)
+    }
+    false
+}
+
+/// Tells whether selector matches node.
+fn matchCssSelector(&tree cssTree, &selector cssSelector, node u32) bool {
+    const count = selector.compounds.len()
+    if count == 0 return false
+    matchCssFrom(&tree, &selector, count - 1, node)
+}
+
+fn removeCssClass(&tree cssTree, node u32, name u32) void {
+    var value = takeCssNode(&tree, node)
+    var kept = newArena<u32>()
+    var index u64 = 0
+    while index < value.classes.len() {
+        const current = visitArena<u32, u32>(&value.classes, index, fn(item u32) u32 { item })
+        if current != name {
+            discard kept.add(current)
+        }
+        index += 1
+    }
+    value.classes = kept
+    restoreCssNode(&tree, node, $value)
+}
+
+fn setCssId(&tree cssTree, node u32, id u32) void {
+    var value = takeCssNode(&tree, node)
+    value.id = id
+    restoreCssNode(&tree, node, $value)
+}
+
+fn cssNodeStates(&tree cssTree, node u32) u32 {
+    const value = takeCssNode(&tree, node)
+    const states = value.states
+    restoreCssNode(&tree, node, $value)
+    states
+}
+
+fn setCssLink(&tree cssTree, node u32, field u8, target u32) void {
+    if node == noCssNode() return
+    var value = takeCssNode(&tree, node)
+    if field == 0 {
+        value.parent = target
+    }
+    if field == 1 {
+        value.previous = target
+    }
+    if field == 2 {
+        value.next = target
+    }
+    if field == 3 {
+        value.firstChild = target
+    }
+    if field == 4 {
+        value.lastChild = target
+    }
+    restoreCssNode(&tree, node, $value)
+}
+
+/// Detaches node from its parent and siblings; its own subtree stays attached to it.
+fn unlinkCssNode(&tree cssTree, node u32) void {
+    const parent = cssNodeLink(&tree, node, 0)
+    const previous = cssNodeLink(&tree, node, 1)
+    const next = cssNodeLink(&tree, node, 2)
+    if previous != noCssNode() {
+        setCssLink(&tree, previous, 2, next)
+    }
+    if next != noCssNode() {
+        setCssLink(&tree, next, 1, previous)
+    }
+    if parent != noCssNode() {
+        if cssNodeLink(&tree, parent, 3) == node {
+            setCssLink(&tree, parent, 3, next)
+        }
+        if cssNodeLink(&tree, parent, 4) == node {
+            setCssLink(&tree, parent, 4, previous)
+        }
+    }
+    setCssLink(&tree, node, 0, noCssNode())
+    setCssLink(&tree, node, 1, noCssNode())
+    setCssLink(&tree, node, 2, noCssNode())
+}
+
+/// Links a detached node under parent right after previous, or first when previous is noCssNode.
+fn insertCssNodeAfter(&tree cssTree, node u32, parent u32, previous u32) void {
+    var next = noCssNode()
+    if previous == noCssNode() {
+        next = cssNodeLink(&tree, parent, 3)
+    } else {
+        next = cssNodeLink(&tree, previous, 2)
+    }
+    setCssLink(&tree, node, 0, parent)
+    setCssLink(&tree, node, 1, previous)
+    setCssLink(&tree, node, 2, next)
+    if previous == noCssNode() {
+        setCssLink(&tree, parent, 3, node)
+    } else {
+        setCssLink(&tree, previous, 2, node)
+    }
+    if next == noCssNode() {
+        setCssLink(&tree, parent, 4, node)
+    } else {
+        setCssLink(&tree, next, 1, node)
+    }
+}
+
+/// Unlinks node and frees it with every descendant.
+fn removeCssNode(&tree cssTree, node u32) void {
+    unlinkCssNode(&tree, node)
+    var child = cssNodeLink(&tree, node, 3)
+    while child != noCssNode() {
+        const following = cssNodeLink(&tree, child, 2)
+        setCssLink(&tree, child, 0, noCssNode())
+        setCssLink(&tree, child, 1, noCssNode())
+        removeCssNode(&tree, child)
+        child = following
+    }
+    var value = takeCssNode(&tree, node)
+    value.live = false
+    value.classes = newArena<u32>()
+    value.firstChild = noCssNode()
+    value.lastChild = noCssNode()
+    restoreCssNode(&tree, node, $value)
+    discard tree.free.add(node)
+}

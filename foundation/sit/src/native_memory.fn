@@ -1,0 +1,49 @@
+package sit
+
+import std.bytes
+import std.time
+
+extern c fn nativeCallocNative(count usize, size usize) *void as calloc
+extern c fn nativeFreeNative(memory *void) void as free
+
+/// Allocates size zeroed bytes for a C call; the caller releases them with nativeRelease.
+fn nativeZeroed(size usize) *void {
+    // SAFETY: calloc returns null or size zeroed bytes owned by the caller.
+    unsafe {
+        const memory = nativeCallocNative(1, size)
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        return memory
+    }
+}
+
+fn nativeRelease(memory *void) void {
+    // SAFETY: memory came from nativeZeroed and is released exactly once.
+    unsafe {
+        nativeFreeNative(memory)
+    }
+}
+
+fn monotonicNanoseconds() u64 {
+    time.MonotonicNow().Nanoseconds()
+}
+
+/// Decodes base64 SPIR-V into a zeroed native buffer; the caller releases it with nativeRelease.
+fn spirvWords(encoded String) Option<*const u32> {
+    const decoded = bytes.DecodeBase64(encoded) else { return .None }
+    const length = decoded.Len() else { return .None }
+    const memory = nativeZeroed(usize.From(length))
+    // SAFETY: memory holds length writable bytes, exactly what CopyToRaw writes.
+    unsafe {
+        match decoded.CopyToRaw(pointerCast<*u8>(memory), length) {
+            Err(error): {
+                discard error
+                nativeRelease(memory)
+                return .None
+            }
+            Ok: {}
+        }
+        return .Some(pointerCast<*const u32>(memory))
+    }
+}

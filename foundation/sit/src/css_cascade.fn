@@ -1,0 +1,294 @@
+package sit
+
+struct cssIndex {
+    byName own arena<own arena<u64>>
+    universal own arena<u64>
+}
+
+struct cssMatch {
+    rule u32
+    priority u32
+    specificity u32
+    order u32
+}
+
+struct cssWinner {
+    property u32
+    rule u32
+    declaration u32
+    important bool
+    sequence u32
+}
+
+fn cssSelectorKey(&selector cssSelector) u32 {
+    const count = selector.compounds.len()
+    if count == 0 return 0
+    var compound = match selector.compounds.take(count - 1) {
+        None: panic("css compound slot is empty")
+        Some(item): item
+    }
+    var key = compound.element
+    if compound.classes.len() > 0 {
+        key = visitArena<u32, u32>(&compound.classes, 0, fn(item u32) u32 { item })
+    }
+    if compound.id != 0 {
+        key = compound.id
+    }
+    selector.compounds.restore(count - 1, $compound)
+    key
+}
+
+fn addCssIndexEntry(&index cssIndex, key u32, entry u64) void {
+    if key == 0 {
+        discard index.universal.add(entry)
+        return
+    }
+    const slot = u64.From(key)
+    while index.byName.len() <= slot {
+        discard index.byName.add(newArena<u64>())
+    }
+    var bucket = match index.byName.take(slot) {
+        None: panic("css index bucket is empty")
+        Some(item): item
+    }
+    discard bucket.add(entry)
+    index.byName.restore(slot, $bucket)
+}
+
+/// Builds the lookup from the rightmost compound of each selector to its rule.
+fn emptyCssIndex() cssIndex {
+    cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() }
+}
+
+fn buildCssIndex(&sheet cssSheet) cssIndex {
+    var index = cssIndex { byName = newArena<own arena<u64>>() universal = newArena<u64>() }
+    var rule u64 = 0
+    while rule < sheet.rules.len() {
+        var current = match sheet.rules.take(rule) {
+            None: panic("css rule slot is empty")
+            Some(item): item
+        }
+        var selector u64 = 0
+        while selector < current.selectors.len() {
+            var value = match current.selectors.take(selector) {
+                None: panic("css selector slot is empty")
+                Some(item): item
+            }
+            const key = cssSelectorKey(&value)
+            current.selectors.restore(selector, $value)
+            addCssIndexEntry(&index, key, rule << 16 | selector)
+            selector += 1
+        }
+        sheet.rules.restore(rule, $current)
+        rule += 1
+    }
+    index
+}
+
+fn cssMediaApplies(required u8, active u8) bool {
+    if required == 0 return true
+    if (required & cssMediaNever()) != 0 return false
+    (required & active) == required
+}
+
+fn insertCssMatch(&matches arena<cssMatch>, found cssMatch) void {
+    var index u64 = 0
+    while index < matches.len() {
+        const current = visitArena<cssMatch, cssMatch>(&matches, index, fn(item cssMatch) cssMatch { item })
+        if current.rule == found.rule {
+            if found.specificity > current.specificity {
+                discard matches.take(index)
+                matches.restore(index, found)
+            }
+            return
+        }
+        index += 1
+    }
+    discard matches.add(found)
+}
+
+fn collectCssBucket(
+    &sheet cssSheet,
+    &tree cssTree,
+    &bucket arena<u64>,
+    node u32,
+    media u8,
+    &matches arena<cssMatch>
+) void {
+    var index u64 = 0
+    while index < bucket.len() {
+        const entry = visitArena<u64, u64>(&bucket, index, fn(item u64) u64 { item })
+        index += 1
+        const rule = entry >> 16
+        const selector = entry & 65535
+        var current = match sheet.rules.take(rule) {
+            None: panic("css rule slot is empty")
+            Some(item): item
+        }
+        if !cssMediaApplies(current.media, media) {
+            sheet.rules.restore(rule, $current)
+            continue
+        }
+        var value = match current.selectors.take(selector) {
+            None: panic("css selector slot is empty")
+            Some(item): item
+        }
+        const hit = matchCssSelector(&tree, &value, node)
+        const specificity = value.specificity
+        current.selectors.restore(selector, $value)
+        const order = current.order
+        const priority = current.priority
+        sheet.rules.restore(rule, $current)
+        if hit {
+            const narrow = u32.From(rule) else { 0 }
+            insertCssMatch(&matches, cssMatch { rule = narrow priority = priority specificity = specificity order = order })
+        }
+    }
+}
+
+fn collectCssName(
+    &sheet cssSheet,
+    &index cssIndex,
+    &tree cssTree,
+    name u32,
+    node u32,
+    media u8,
+    &matches arena<cssMatch>
+) void {
+    const slot = u64.From(name)
+    if name == 0 || slot >= index.byName.len() return
+    var bucket = match index.byName.take(slot) {
+        None: panic("css index bucket is empty")
+        Some(item): item
+    }
+    collectCssBucket(&sheet, &tree, &bucket, node, media, &matches)
+    index.byName.restore(slot, $bucket)
+}
+
+fn cssMatchBefore(first cssMatch, second cssMatch) bool {
+    if first.priority != second.priority return first.priority < second.priority
+    if first.specificity != second.specificity return first.specificity < second.specificity
+    first.order < second.order
+}
+
+fn sortCssMatches(&matches arena<cssMatch>) void {
+    var index u64 = 1
+    while index < matches.len() {
+        const current = visitArena<cssMatch, cssMatch>(&matches, index, fn(item cssMatch) cssMatch { item })
+        var position = index
+        while position > 0 {
+            const previous = visitArena<cssMatch, cssMatch>(&matches, position - 1, fn(item cssMatch) cssMatch { item })
+            if !cssMatchBefore(current, previous) break
+            discard matches.take(position)
+            matches.restore(position, previous)
+            position -= 1
+        }
+        discard matches.take(position)
+        matches.restore(position, current)
+        index += 1
+    }
+}
+
+fn setCssWinner(&winners arena<cssWinner>, winner cssWinner) void {
+    var index u64 = 0
+    while index < winners.len() {
+        const current = visitArena<cssWinner, cssWinner>(&winners, index, fn(item cssWinner) cssWinner { item })
+        if current.property == winner.property {
+            if current.important && !winner.important return
+            discard winners.take(index)
+            winners.restore(index, winner)
+            return
+        }
+        index += 1
+    }
+    discard winners.add(winner)
+}
+
+/// Returns, for each property declared on node, the rule and declaration that wins the cascade.
+fn cascadeCssNode(&sheet cssSheet, &index cssIndex, &tree cssTree, node u32, media u8) own arena<cssWinner> {
+    var matches = newArena<cssMatch>()
+    var value = takeCssNode(&tree, node)
+    const element = value.element
+    const id = value.id
+    var classes = newArena<u32>()
+    var slot u64 = 0
+    while slot < value.classes.len() {
+        discard classes.add(visitArena<u32, u32>(&value.classes, slot, fn(item u32) u32 { item }))
+        slot += 1
+    }
+    restoreCssNode(&tree, node, $value)
+    collectCssBucket(&sheet, &tree, &index.universal, node, media, &matches)
+    collectCssName(&sheet, &index, &tree, element, node, media, &matches)
+    collectCssName(&sheet, &index, &tree, id, node, media, &matches)
+    slot = 0
+    while slot < classes.len() {
+        const name = visitArena<u32, u32>(&classes, slot, fn(item u32) u32 { item })
+        collectCssName(&sheet, &index, &tree, name, node, media, &matches)
+        slot += 1
+    }
+    sortCssMatches(&matches)
+    var winners = newArena<cssWinner>()
+    var sequenceCounter u32 = 0
+    slot = 0
+    while slot < matches.len() {
+        const found = visitArena<cssMatch, cssMatch>(&matches, slot, fn(item cssMatch) cssMatch { item })
+        var rule = match sheet.rules.take(u64.From(found.rule)) {
+            None: panic("css rule slot is empty")
+            Some(item): item
+        }
+        var declaration u64 = 0
+        while declaration < rule.declarations.len() {
+            const position = u32.From(declaration) else { 0 }
+            const sequence = sequenceCounter
+            const winner = visitArena<cssDeclaration, cssWinner>(&rule.declarations, declaration, fn(item cssDeclaration) cssWinner capture(found, position, sequence) {
+                cssWinner {
+                    property = item.propertyId
+                    rule = found.rule
+                    declaration = position
+                    important = item.important
+                    sequence = sequence
+                }
+            })
+            setCssWinner(&winners, winner)
+            sequenceCounter += 1
+            declaration += 1
+        }
+        sheet.rules.restore(u64.From(found.rule), $rule)
+        slot += 1
+    }
+    winners
+}
+
+/// Returns winner slots in cascade order, so shorthands and longhands apply as declared.
+fn orderedCssWinners(&winners arena<cssWinner>) own arena<u64> {
+    var order = newArena<u64>()
+    var slot u64 = 0
+    while slot < winners.len() {
+        const sequence = visitArena<cssWinner, u32>(&winners, slot, fn(item cssWinner) u32 { item.sequence })
+        var position = order.len()
+        while position > 0 {
+            const previous = visitArena<u64, u64>(&order, position - 1, fn(item u64) u64 { item })
+            const previousSequence = visitArena<cssWinner, u32>(&winners, previous, fn(item cssWinner) u32 { item.sequence })
+            if previousSequence <= sequence break
+            position -= 1
+        }
+        if position == order.len() {
+            discard order.add(slot)
+        } else {
+            var moving = slot
+            var cursor = position
+            while cursor < order.len() {
+                const held = match order.take(cursor) {
+                    None: panic("css order slot is empty")
+                    Some(item): item
+                }
+                order.restore(cursor, moving)
+                moving = held
+                cursor += 1
+            }
+            discard order.add(moving)
+        }
+        slot += 1
+    }
+    order
+}

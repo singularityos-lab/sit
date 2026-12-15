@@ -1,0 +1,375 @@
+package sit
+
+export c var extWorkspaceV1Types [14]*const WaylandInterface as sit_wlp_ext_workspace_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extWorkspaceManagerV1Requests [2]WaylandMessage as sit_wlp_ext_workspace_manager_v1_requests = [
+    WaylandMessage { Name = cString("commit") Signature = cString("") },
+    WaylandMessage { Name = cString("stop") Signature = cString("") }
+]
+
+export c var extWorkspaceManagerV1Events [4]WaylandMessage as sit_wlp_ext_workspace_manager_v1_events = [
+    WaylandMessage { Name = cString("workspace_group") Signature = cString("n") },
+    WaylandMessage { Name = cString("workspace") Signature = cString("n") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") }
+]
+
+export c var extWorkspaceManagerV1Interface WaylandInterface as sit_wlp_ext_workspace_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_workspace_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 4
+}
+
+export c var extWorkspaceGroupHandleV1Requests [2]WaylandMessage as sit_wlp_ext_workspace_group_handle_v1_requests = [
+    WaylandMessage { Name = cString("create_workspace") Signature = cString("s") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extWorkspaceGroupHandleV1Events [6]WaylandMessage as sit_wlp_ext_workspace_group_handle_v1_events = [
+    WaylandMessage { Name = cString("capabilities") Signature = cString("u") },
+    WaylandMessage { Name = cString("output_enter") Signature = cString("o") },
+    WaylandMessage { Name = cString("output_leave") Signature = cString("o") },
+    WaylandMessage { Name = cString("workspace_enter") Signature = cString("o") },
+    WaylandMessage { Name = cString("workspace_leave") Signature = cString("o") },
+    WaylandMessage { Name = cString("removed") Signature = cString("") }
+]
+
+export c var extWorkspaceGroupHandleV1Interface WaylandInterface as sit_wlp_ext_workspace_group_handle_v1_interface = WaylandInterface {
+    Name = cString("ext_workspace_group_handle_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 6
+}
+
+export c var extWorkspaceHandleV1Requests [5]WaylandMessage as sit_wlp_ext_workspace_handle_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("activate") Signature = cString("") },
+    WaylandMessage { Name = cString("deactivate") Signature = cString("") },
+    WaylandMessage { Name = cString("assign") Signature = cString("o") },
+    WaylandMessage { Name = cString("remove") Signature = cString("") }
+]
+
+export c var extWorkspaceHandleV1Events [6]WaylandMessage as sit_wlp_ext_workspace_handle_v1_events = [
+    WaylandMessage { Name = cString("id") Signature = cString("s") },
+    WaylandMessage { Name = cString("name") Signature = cString("s") },
+    WaylandMessage { Name = cString("coordinates") Signature = cString("a") },
+    WaylandMessage { Name = cString("state") Signature = cString("u") },
+    WaylandMessage { Name = cString("capabilities") Signature = cString("u") },
+    WaylandMessage { Name = cString("removed") Signature = cString("") }
+]
+
+export c var extWorkspaceHandleV1Interface WaylandInterface as sit_wlp_ext_workspace_handle_v1_interface = WaylandInterface {
+    Name = cString("ext_workspace_handle_v1")
+    Version = 1
+    MethodCount = 5
+    EventCount = 6
+}
+
+fn initExtWorkspaceV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extWorkspaceManagerV1Interface.Methods = addressOf(extWorkspaceManagerV1Requests[0])
+        extWorkspaceManagerV1Interface.Events = addressOf(extWorkspaceManagerV1Events[0])
+        extWorkspaceGroupHandleV1Interface.Methods = addressOf(extWorkspaceGroupHandleV1Requests[0])
+        extWorkspaceGroupHandleV1Interface.Events = addressOf(extWorkspaceGroupHandleV1Events[0])
+        extWorkspaceHandleV1Interface.Methods = addressOf(extWorkspaceHandleV1Requests[0])
+        extWorkspaceHandleV1Interface.Events = addressOf(extWorkspaceHandleV1Events[0])
+        extWorkspaceV1Types[0] = addressOf(extWorkspaceGroupHandleV1Interface)
+        extWorkspaceV1Types[1] = addressOf(extWorkspaceHandleV1Interface)
+        extWorkspaceV1Types[4] = addressOf(wlOutputInterface)
+        extWorkspaceV1Types[5] = addressOf(wlOutputInterface)
+        extWorkspaceV1Types[6] = addressOf(extWorkspaceHandleV1Interface)
+        extWorkspaceV1Types[7] = addressOf(extWorkspaceHandleV1Interface)
+        extWorkspaceV1Types[8] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        extWorkspaceManagerV1Events[0].Types = addressOf(extWorkspaceV1Types[0])
+        extWorkspaceManagerV1Events[1].Types = addressOf(extWorkspaceV1Types[1])
+        extWorkspaceGroupHandleV1Requests[0].Types = addressOf(extWorkspaceV1Types[2])
+        extWorkspaceGroupHandleV1Events[0].Types = addressOf(extWorkspaceV1Types[3])
+        extWorkspaceGroupHandleV1Events[1].Types = addressOf(extWorkspaceV1Types[4])
+        extWorkspaceGroupHandleV1Events[2].Types = addressOf(extWorkspaceV1Types[5])
+        extWorkspaceGroupHandleV1Events[3].Types = addressOf(extWorkspaceV1Types[6])
+        extWorkspaceGroupHandleV1Events[4].Types = addressOf(extWorkspaceV1Types[7])
+        extWorkspaceHandleV1Requests[3].Types = addressOf(extWorkspaceV1Types[8])
+        extWorkspaceHandleV1Events[0].Types = addressOf(extWorkspaceV1Types[9])
+        extWorkspaceHandleV1Events[1].Types = addressOf(extWorkspaceV1Types[10])
+        extWorkspaceHandleV1Events[2].Types = addressOf(extWorkspaceV1Types[11])
+        extWorkspaceHandleV1Events[3].Types = addressOf(extWorkspaceV1Types[12])
+        extWorkspaceHandleV1Events[4].Types = addressOf(extWorkspaceV1Types[13])
+    }
+}
+
+struct extWorkspaceManagerV1 {
+    raw u64
+
+    fn Commit(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Stop(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn extWorkspaceManagerV1Id() u32 {
+    92
+}
+
+struct extWorkspaceManagerV1WorkspaceGroupEvent {
+    proxy u64
+    workspaceGroup u64
+}
+
+struct extWorkspaceManagerV1WorkspaceEvent {
+    proxy u64
+    workspace u64
+}
+
+struct extWorkspaceManagerV1DoneEvent {
+    proxy u64
+}
+
+struct extWorkspaceManagerV1FinishedEvent {
+    proxy u64
+}
+
+fn decodeExtWorkspaceManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const workspaceGroup = wlArgumentObject(arguments, 0)
+        wlAttach(workspaceGroup, extWorkspaceGroupHandleV1Id())
+        return .Some(wlEvent.ExtWorkspaceManagerV1WorkspaceGroup(extWorkspaceManagerV1WorkspaceGroupEvent {
+            proxy = proxy
+            workspaceGroup = workspaceGroup
+        }))
+    }
+    if opcode == 1 {
+        const workspace = wlArgumentObject(arguments, 0)
+        wlAttach(workspace, extWorkspaceHandleV1Id())
+        return .Some(wlEvent.ExtWorkspaceManagerV1Workspace(extWorkspaceManagerV1WorkspaceEvent {
+            proxy = proxy
+            workspace = workspace
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ExtWorkspaceManagerV1Done(extWorkspaceManagerV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ExtWorkspaceManagerV1Finished(extWorkspaceManagerV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct extWorkspaceGroupHandleV1 {
+    raw u64
+
+    fn CreateWorkspace(self, workspace String) void {
+        var arguments = wlArguments()
+        const workspaceText = wlCString(workspace)
+        wlSetText(&arguments, 0, workspaceText)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extWorkspaceGroupHandleV1Id() u32 {
+    93
+}
+
+struct extWorkspaceGroupHandleV1CapabilitiesEvent {
+    proxy u64
+    capabilities u32
+}
+
+struct extWorkspaceGroupHandleV1OutputEnterEvent {
+    proxy u64
+    output u64
+}
+
+struct extWorkspaceGroupHandleV1OutputLeaveEvent {
+    proxy u64
+    output u64
+}
+
+struct extWorkspaceGroupHandleV1WorkspaceEnterEvent {
+    proxy u64
+    workspace u64
+}
+
+struct extWorkspaceGroupHandleV1WorkspaceLeaveEvent {
+    proxy u64
+    workspace u64
+}
+
+struct extWorkspaceGroupHandleV1RemovedEvent {
+    proxy u64
+}
+
+fn decodeExtWorkspaceGroupHandleV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const capabilities = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceGroupHandleV1Capabilities(extWorkspaceGroupHandleV1CapabilitiesEvent {
+            proxy = proxy
+            capabilities = capabilities
+        }))
+    }
+    if opcode == 1 {
+        const output = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceGroupHandleV1OutputEnter(extWorkspaceGroupHandleV1OutputEnterEvent {
+            proxy = proxy
+            output = output
+        }))
+    }
+    if opcode == 2 {
+        const output = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceGroupHandleV1OutputLeave(extWorkspaceGroupHandleV1OutputLeaveEvent {
+            proxy = proxy
+            output = output
+        }))
+    }
+    if opcode == 3 {
+        const workspace = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceGroupHandleV1WorkspaceEnter(extWorkspaceGroupHandleV1WorkspaceEnterEvent {
+            proxy = proxy
+            workspace = workspace
+        }))
+    }
+    if opcode == 4 {
+        const workspace = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceGroupHandleV1WorkspaceLeave(extWorkspaceGroupHandleV1WorkspaceLeaveEvent {
+            proxy = proxy
+            workspace = workspace
+        }))
+    }
+    if opcode == 5 {
+        return .Some(wlEvent.ExtWorkspaceGroupHandleV1Removed(extWorkspaceGroupHandleV1RemovedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct extWorkspaceHandleV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Activate(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Deactivate(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Assign(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Remove(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn extWorkspaceHandleV1Id() u32 {
+    94
+}
+
+struct extWorkspaceHandleV1IdEvent {
+    proxy u64
+    id String
+}
+
+struct extWorkspaceHandleV1NameEvent {
+    proxy u64
+    name String
+}
+
+struct extWorkspaceHandleV1CoordinatesEvent {
+    proxy u64
+    coordinates own arena<u32>
+}
+
+struct extWorkspaceHandleV1StateEvent {
+    proxy u64
+    stateValue u32
+}
+
+struct extWorkspaceHandleV1CapabilitiesEvent {
+    proxy u64
+    capabilities u32
+}
+
+struct extWorkspaceHandleV1RemovedEvent {
+    proxy u64
+}
+
+fn decodeExtWorkspaceHandleV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const id = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceHandleV1Id(extWorkspaceHandleV1IdEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    if opcode == 1 {
+        const name = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceHandleV1Name(extWorkspaceHandleV1NameEvent {
+            proxy = proxy
+            name = name
+        }))
+    }
+    if opcode == 2 {
+        var coordinates = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceHandleV1Coordinates(extWorkspaceHandleV1CoordinatesEvent {
+            proxy = proxy
+            coordinates = $coordinates
+        }))
+    }
+    if opcode == 3 {
+        const stateValue = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceHandleV1State(extWorkspaceHandleV1StateEvent {
+            proxy = proxy
+            stateValue = stateValue
+        }))
+    }
+    if opcode == 4 {
+        const capabilities = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ExtWorkspaceHandleV1Capabilities(extWorkspaceHandleV1CapabilitiesEvent {
+            proxy = proxy
+            capabilities = capabilities
+        }))
+    }
+    if opcode == 5 {
+        return .Some(wlEvent.ExtWorkspaceHandleV1Removed(extWorkspaceHandleV1RemovedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

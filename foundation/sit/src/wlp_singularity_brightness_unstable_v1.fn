@@ -1,0 +1,65 @@
+package sit
+
+export c var singularityBrightnessUnstableV1Types [2]*const WaylandInterface as sit_wlp_singularity_brightness_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityBrightnessManagerV1Requests [2]WaylandMessage as sit_wlp_zsingularity_brightness_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_brightness") Signature = cString("ou") }
+]
+
+export c var zsingularityBrightnessManagerV1Events [1]WaylandMessage as sit_wlp_zsingularity_brightness_manager_v1_events = [
+    WaylandMessage { Name = cString("reset") Signature = cString("") }
+]
+
+export c var zsingularityBrightnessManagerV1Interface WaylandInterface as sit_wlp_zsingularity_brightness_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_brightness_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+fn initSingularityBrightnessUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityBrightnessManagerV1Interface.Methods = addressOf(zsingularityBrightnessManagerV1Requests[0])
+        zsingularityBrightnessManagerV1Interface.Events = addressOf(zsingularityBrightnessManagerV1Events[0])
+        singularityBrightnessUnstableV1Types[0] = addressOf(wlOutputInterface)
+        zsingularityBrightnessManagerV1Requests[1].Types = addressOf(singularityBrightnessUnstableV1Types[0])
+    }
+}
+
+struct zsingularityBrightnessManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetBrightness(self, output wlOutput, level u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, output.raw)
+        wlSetUint(&arguments, 1, level)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityBrightnessManagerV1Id() u32 {
+    101
+}
+
+struct zsingularityBrightnessManagerV1ResetEvent {
+    proxy u64
+}
+
+fn decodeZsingularityBrightnessManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZsingularityBrightnessManagerV1Reset(zsingularityBrightnessManagerV1ResetEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

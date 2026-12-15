@@ -1,0 +1,692 @@
+package sit
+
+import std.text
+
+/// Ties a handle to the thread that created it; the raw marker keeps handles off other threads.
+struct UiThread {
+    marker *const u8
+}
+
+fn currentUiThread() UiThread {
+    // SAFETY: the marker is never dereferenced; it only makes the handle non-transferable.
+    unsafe {
+        return UiThread { marker = null<*const u8>() }
+    }
+}
+
+/// Runs action on the live widget named by id; a destroyed widget is ignored.
+fn widgetDo(id WidgetId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        match liveSlot(&state, id) {
+            None: {}
+            Some(slot): work(&state, slot)
+        }
+    })
+}
+
+/// Changes the node of id and marks the layout stale.
+fn widgetSet(id WidgetId, change fn(&widgetNode) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        match liveSlot(&state, id) {
+            None: {}
+            Some(slot): {
+                var node = takeWidget(&state, slot)
+                change(&node)
+                restoreWidget(&state, slot, $node)
+                state.layoutValid = false
+            }
+        }
+    })
+}
+
+fn widgetBool(id WidgetId, read fn(widgetNode) bool) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, read) {
+        const slot = liveSlot(&state, id) else { return false }
+        const node = takeWidget(&state, slot)
+        const result = read(node)
+        restoreWidget(&state, slot, $node)
+        result
+    })
+}
+
+fn widgetI32(id WidgetId, read fn(widgetNode) i32) i32 {
+    ui.Edit(fn(&state UiState) i32 capture(id, read) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        const node = takeWidget(&state, slot)
+        const result = read(node)
+        restoreWidget(&state, slot, $node)
+        result
+    })
+}
+
+fn widgetF64(id WidgetId, read fn(widgetNode) f64) f64 {
+    ui.Edit(fn(&state UiState) f64 capture(id, read) {
+        const slot = liveSlot(&state, id) else { return 0.0 }
+        const node = takeWidget(&state, slot)
+        const result = read(node)
+        restoreWidget(&state, slot, $node)
+        result
+    })
+}
+
+fn widgetText(id WidgetId, read fn(widgetNode) String) String {
+    ui.Edit(fn(&state UiState) String capture(id, read) {
+        const slot = liveSlot(&state, id) else { return "" }
+        const node = takeWidget(&state, slot)
+        const result = read(node)
+        restoreWidget(&state, slot, $node)
+        result
+    })
+}
+
+fn widgetAlign(id WidgetId, vertical bool) Align {
+    ui.Edit(fn(&state UiState) Align capture(id, vertical) {
+        const slot = liveSlot(&state, id) else { return .Fill }
+        const node = takeWidget(&state, slot)
+        var result = node.halign
+        if vertical {
+            result = node.valign
+        }
+        restoreWidget(&state, slot, $node)
+        result
+    })
+}
+
+/// Returns the related widget named by field (0 parent, 1 previous, 2 next, 3 first child, 4 last child).
+fn widgetRelative(id WidgetId, field u8) Option<WidgetRef> {
+    const found = ui.Edit(fn(&state UiState) WidgetId capture(id, field) {
+        match liveSlot(&state, id) {
+            None: WidgetId { Slot = noWidget() Generation = 0 }
+            Some(slot): {
+                const other = widgetLink(&state, slot, field)
+                if other == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+                widgetIdOf(&state, other)
+            }
+        }
+    })
+    if found.Slot == noWidget() return .None
+    .Some(WidgetRef { id = found thread = currentUiThread() })
+}
+
+fn widgetMargin(id WidgetId, side usize) i32 {
+    widgetI32(id, fn(node widgetNode) i32 capture(side) { node.margin[side] })
+}
+
+fn setWidgetMargin(id WidgetId, side usize, margin i32) void {
+    widgetSet(id, fn(&node widgetNode) void capture(side, margin) {
+        node.margin[side] = margin
+    })
+}
+
+/// A handle that names no widget; every method on it does nothing.
+fn NoWidget() WidgetRef {
+    WidgetRef { id = WidgetId { Slot = noWidget() Generation = 0 } thread = currentUiThread() }
+}
+
+/// A handle to any widget, as returned by GetParent and the sibling accessors.
+struct WidgetRef implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+contract Widget {
+    fn Id(self) WidgetId
+
+    fn AddCssClass(self, cssClass String) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cssClass) {
+            addWidgetClass(&state, slot, cssClass)
+        })
+    }
+
+    fn RemoveCssClass(self, cssClass String) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cssClass) {
+            removeWidgetClass(&state, slot, cssClass)
+        })
+    }
+
+    fn HasCssClass(self, cssClass String) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id, cssClass) {
+            match liveSlot(&state, id) {
+                None: false
+                Some(slot): widgetHasClass(&state, slot, cssClass)
+            }
+        })
+    }
+
+    fn SetCssClasses(self, classes [String]) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(classes) {
+            const css = widgetCss(&state, slot)
+            var node = takeCssNode(&state.css, css)
+            node.classes = newArena<u32>()
+            restoreCssNode(&state.css, css, $node)
+            var index usize = 0
+            while index < len(classes) {
+                addWidgetClass(&state, slot, classes[index])
+                index += 1
+            }
+            invalidateStyle(&state, slot)
+        })
+    }
+
+    fn GetCssName(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String { widgetCssName(node.kind) })
+    }
+
+    fn SetVisible(self, visible bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(visible) {
+            var node = takeWidget(&state, slot)
+            const changed = node.visible != visible
+            node.visible = visible
+            const css = node.css
+            restoreWidget(&state, slot, $node)
+            if !changed return
+            setCssVisible(&state.css, css, visible)
+            const parent = widgetLink(&state, slot, 0)
+            if parent != noWidget() {
+                invalidateChildrenStyle(&state, parent)
+            }
+            state.layoutValid = false
+        })
+    }
+
+    fn GetVisible(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.visible })
+    }
+
+    fn IsVisible(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            match liveSlot(&state, id) {
+                None: false
+                Some(slot): {
+                    var current = slot
+                    while current != noWidget() {
+                        const node = takeWidget(&state, current)
+                        const shown = node.visible
+                        const parent = node.parent
+                        restoreWidget(&state, current, $node)
+                        if !shown return false
+                        current = parent
+                    }
+                    true
+                }
+            }
+        })
+    }
+
+    fn SetSensitive(self, sensitive bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(sensitive) {
+            var node = takeWidget(&state, slot)
+            node.sensitive = sensitive
+            restoreWidget(&state, slot, $node)
+            propagateInsensitive(&state, slot, false)
+        })
+    }
+
+    fn GetSensitive(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.sensitive })
+    }
+
+    fn IsSensitive(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { (node.flags & StateFlagsInsensitive()) == 0 })
+    }
+
+    fn SetStateFlags(self, flags u32, clear bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags, clear) {
+            const node = takeWidget(&state, slot)
+            var next = node.flags | flags
+            if clear {
+                next = flags
+            }
+            restoreWidget(&state, slot, $node)
+            setWidgetFlags(&state, slot, next)
+        })
+    }
+
+    fn UnsetStateFlags(self, flags u32) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags) {
+            const node = takeWidget(&state, slot)
+            const next = node.flags & ~flags
+            restoreWidget(&state, slot, $node)
+            setWidgetFlags(&state, slot, next)
+        })
+    }
+
+    fn GetStateFlags(self) u32 {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) u32 capture(id) {
+            match liveSlot(&state, id) {
+                None: 0
+                Some(slot): {
+                    const node = takeWidget(&state, slot)
+                    const flags = node.flags
+                    restoreWidget(&state, slot, $node)
+                    flags
+                }
+            }
+        })
+    }
+
+    fn SetHalign(self, align Align) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(align) { node.halign = align })
+    }
+
+    fn GetHalign(self) Align {
+        widgetAlign(self.Id(), false)
+    }
+
+    fn SetValign(self, align Align) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(align) { node.valign = align })
+    }
+
+    fn GetValign(self) Align {
+        widgetAlign(self.Id(), true)
+    }
+
+    fn SetHexpand(self, expand bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(expand) {
+            var node = takeWidget(&state, slot)
+            node.hexpand = expand
+            node.hexpandSet = true
+            restoreWidget(&state, slot, $node)
+            invalidateExpand(&state, slot)
+        })
+    }
+
+    fn GetHexpand(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.hexpand })
+    }
+
+    fn SetHexpandSet(self, set bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(set) {
+            var node = takeWidget(&state, slot)
+            node.hexpandSet = set
+            restoreWidget(&state, slot, $node)
+            invalidateExpand(&state, slot)
+        })
+    }
+
+    fn GetHexpandSet(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.hexpandSet })
+    }
+
+    fn SetVexpand(self, expand bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(expand) {
+            var node = takeWidget(&state, slot)
+            node.vexpand = expand
+            node.vexpandSet = true
+            restoreWidget(&state, slot, $node)
+            invalidateExpand(&state, slot)
+        })
+    }
+
+    fn GetVexpand(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.vexpand })
+    }
+
+    fn SetVexpandSet(self, set bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(set) {
+            var node = takeWidget(&state, slot)
+            node.vexpandSet = set
+            restoreWidget(&state, slot, $node)
+            invalidateExpand(&state, slot)
+        })
+    }
+
+    fn GetVexpandSet(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.vexpandSet })
+    }
+
+    fn ComputeExpand(self, orientation Orientation) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id, orientation) {
+            match liveSlot(&state, id) {
+                None: false
+                Some(slot): computeExpand(&state, slot, orientation)
+            }
+        })
+    }
+
+    fn SetMarginTop(self, margin i32) void {
+        setWidgetMargin(self.Id(), 0, margin)
+    }
+
+    fn SetMarginEnd(self, margin i32) void {
+        setWidgetMargin(self.Id(), 1, margin)
+    }
+
+    fn SetMarginBottom(self, margin i32) void {
+        setWidgetMargin(self.Id(), 2, margin)
+    }
+
+    fn SetMarginStart(self, margin i32) void {
+        setWidgetMargin(self.Id(), 3, margin)
+    }
+
+    fn GetMarginTop(self) i32 {
+        widgetMargin(self.Id(), 0)
+    }
+
+    fn GetMarginEnd(self) i32 {
+        widgetMargin(self.Id(), 1)
+    }
+
+    fn GetMarginBottom(self) i32 {
+        widgetMargin(self.Id(), 2)
+    }
+
+    fn GetMarginStart(self) i32 {
+        widgetMargin(self.Id(), 3)
+    }
+
+    fn SetSizeRequest(self, width i32, height i32) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(width, height) {
+            node.widthRequest = width
+            node.heightRequest = height
+        })
+    }
+
+    fn SetOpacity(self, opacity f64) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(opacity) {
+            var clamped = opacity
+            if clamped < 0.0 {
+                clamped = 0.0
+            }
+            if clamped > 1.0 {
+                clamped = 1.0
+            }
+            node.opacity = clamped
+        })
+    }
+
+    fn GetOpacity(self) f64 {
+        widgetF64(self.Id(), fn(node widgetNode) f64 { node.opacity })
+    }
+
+    fn SetOverflow(self, overflow Overflow) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(overflow) { node.overflow = overflow })
+    }
+
+    fn GetOverflow(self) Overflow {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Overflow capture(id) {
+            match liveSlot(&state, id) {
+                None: .Visible
+                Some(slot): {
+                    const node = takeWidget(&state, slot)
+                    const overflow = node.overflow
+                    restoreWidget(&state, slot, $node)
+                    overflow
+                }
+            }
+        })
+    }
+
+    fn SetName(self, name String) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(name) {
+            var node = takeWidget(&state, slot)
+            node.name = text.Copy(name)
+            const css = node.css
+            restoreWidget(&state, slot, $node)
+            const interned = internName(&state.names, name)
+            setCssId(&state.css, css, interned)
+            invalidateStyle(&state, slot)
+        })
+    }
+
+    fn GetName(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String {
+            if node.name == "" return widgetTypeName(node.kind)
+            text.Copy(node.name)
+        })
+    }
+
+    fn SetTooltipText(self, textValue String) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(textValue) { node.tooltip = text.Copy(textValue) })
+    }
+
+    fn GetTooltipText(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.tooltip) })
+    }
+
+    fn SetCanFocus(self, canFocus bool) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(canFocus) { node.canFocus = canFocus })
+    }
+
+    fn GetCanFocus(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.canFocus })
+    }
+
+    fn SetFocusable(self, focusable bool) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(focusable) { node.focusable = focusable })
+    }
+
+    fn GetFocusable(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.focusable })
+    }
+
+    fn SetCanTarget(self, canTarget bool) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(canTarget) { node.canTarget = canTarget })
+    }
+
+    fn GetCanTarget(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.canTarget })
+    }
+
+    fn SetCursorFromName(self, name String) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(name) { node.cursor = text.Copy(name) })
+    }
+
+    fn GetWidth(self) i32 {
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.width })
+    }
+
+    fn GetHeight(self) i32 {
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.height })
+    }
+
+    fn GetAllocatedWidth(self) i32 {
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.width })
+    }
+
+    fn GetBaseline(self) i32 {
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.baseline })
+    }
+
+    fn GetSize(self, orientation Orientation) i32 {
+        match orientation {
+            Horizontal: self.GetWidth()
+            Vertical: self.GetHeight()
+        }
+    }
+
+    fn GetParent(self) Option<WidgetRef> {
+        widgetRelative(self.Id(), 0)
+    }
+
+    fn GetPrevSibling(self) Option<WidgetRef> {
+        widgetRelative(self.Id(), 1)
+    }
+
+    fn GetNextSibling(self) Option<WidgetRef> {
+        widgetRelative(self.Id(), 2)
+    }
+
+    fn GetFirstChild(self) Option<WidgetRef> {
+        widgetRelative(self.Id(), 3)
+    }
+
+    fn GetLastChild(self) Option<WidgetRef> {
+        widgetRelative(self.Id(), 4)
+    }
+
+    fn Unparent(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void {
+            unlinkWidget(&state, slot)
+        })
+    }
+
+    fn InsertAfter(self, parent Widget, previousSibling Widget) void {
+        const child = self.Id()
+        const owner = parent.Id()
+        const previous = previousSibling.Id()
+        ui.Edit(fn(&state UiState) void capture(child, owner, previous) {
+            const childSlot = liveSlot(&state, child) else { return }
+            const ownerSlot = liveSlot(&state, owner) else { return }
+            var previousSlot = noWidget()
+            match liveSlot(&state, previous) {
+                None: {}
+                Some(found): {
+                    previousSlot = found
+                }
+            }
+            insertWidgetAfter(&state, childSlot, ownerSlot, previousSlot)
+        })
+    }
+
+    fn IsAncestor(self, ancestor Widget) bool {
+        const id = self.Id()
+        const other = ancestor.Id()
+        ui.Edit(fn(&state UiState) bool capture(id, other) {
+            const slot = liveSlot(&state, id) else { return false }
+            const target = liveSlot(&state, other) else { return false }
+            var current = widgetLink(&state, slot, 0)
+            while current != noWidget() {
+                if current == target return true
+                current = widgetLink(&state, current, 0)
+            }
+            false
+        })
+    }
+
+    fn QueueDraw(self) void {
+        ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    }
+
+    fn QueueResize(self) void {
+        ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+    }
+
+    fn GetRequestMode(self) SizeRequestMode {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) SizeRequestMode capture(id) {
+            match liveSlot(&state, id) {
+                None: .ConstantSize
+                Some(slot): requestMode(&state, slot)
+            }
+        })
+    }
+
+    fn GetScaleFactor(self) i32 {
+        ui.With(fn(state UiState) i32 { state.scale })
+    }
+
+    fn GetDirection(self) TextDirection {
+        .Ltr
+    }
+
+    fn GetMapped(self) bool {
+        self.IsVisible()
+    }
+
+    fn GetRealized(self) bool {
+        self.IsVisible()
+    }
+
+    fn IsDrawable(self) bool {
+        self.IsVisible()
+    }
+
+    fn InDestruction(self) bool {
+        false
+    }
+}
+
+fn widgetTypeName(kind widgetKind) String {
+    match kind {
+        Window: "SitWindow"
+        Box: "SitBox"
+        Label: "SitLabel"
+        Button: "SitButton"
+        Image: "SitImage"
+    }
+}
+
+/// Recomputes the insensitive state of slot and its subtree from their sensitive flags.
+fn propagateInsensitive(&state UiState, slot u32, parentInsensitive bool) void {
+    const node = takeWidget(&state, slot)
+    const insensitive = parentInsensitive || !node.sensitive
+    var flags = node.flags & ~StateFlagsInsensitive()
+    if insensitive {
+        flags = flags | StateFlagsInsensitive()
+    }
+    restoreWidget(&state, slot, $node)
+    setWidgetFlags(&state, slot, flags)
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        propagateInsensitive(&state, child, insensitive)
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// Marks the computed expand of slot and its ancestors stale, as gtk_widget_queue_compute_expand does.
+fn invalidateExpand(&state UiState, slot u32) void {
+    var current = slot
+    while current != noWidget() {
+        var node = takeWidget(&state, current)
+        node.expandValid = false
+        const parent = node.parent
+        restoreWidget(&state, current, $node)
+        current = parent
+    }
+    state.layoutValid = false
+}
+
+/// gtk_widget_compute_expand: an explicit setting wins, otherwise any visible child that expands.
+fn computeExpand(&state UiState, slot u32, orientation Orientation) bool {
+    const node = takeWidget(&state, slot)
+    const valid = node.expandValid
+    const horizontal = node.computedHexpand
+    const vertical = node.computedVexpand
+    restoreWidget(&state, slot, $node)
+    if !valid {
+        refreshExpand(&state, slot)
+        return computeExpand(&state, slot, orientation)
+    }
+    match orientation {
+        Horizontal: horizontal
+        Vertical: vertical
+    }
+}
+
+fn refreshExpand(&state UiState, slot u32) void {
+    var horizontal = false
+    var vertical = false
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const childNode = takeWidget(&state, child)
+        const shown = childNode.visible
+        restoreWidget(&state, child, $childNode)
+        if shown {
+            horizontal = horizontal || computeExpand(&state, child, .Horizontal)
+            vertical = vertical || computeExpand(&state, child, .Vertical)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    var node = takeWidget(&state, slot)
+    if node.hexpandSet {
+        horizontal = node.hexpand
+    }
+    if node.vexpandSet {
+        vertical = node.vexpand
+    }
+    node.computedHexpand = horizontal
+    node.computedVexpand = vertical
+    node.expandValid = true
+    restoreWidget(&state, slot, $node)
+}

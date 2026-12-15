@@ -1,0 +1,340 @@
+package sit
+
+export c var linuxDmabufV1Types [30]*const WaylandInterface as sit_wlp_linux_dmabuf_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpLinuxDmabufV1Requests [4]WaylandMessage as sit_wlp_zwp_linux_dmabuf_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("create_params") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_default_feedback") Signature = cString("4n") },
+    WaylandMessage { Name = cString("get_surface_feedback") Signature = cString("4no") }
+]
+
+export c var zwpLinuxDmabufV1Events [2]WaylandMessage as sit_wlp_zwp_linux_dmabuf_v1_events = [
+    WaylandMessage { Name = cString("format") Signature = cString("u") },
+    WaylandMessage { Name = cString("modifier") Signature = cString("3uuu") }
+]
+
+export c var zwpLinuxDmabufV1Interface WaylandInterface as sit_wlp_zwp_linux_dmabuf_v1_interface = WaylandInterface {
+    Name = cString("zwp_linux_dmabuf_v1")
+    Version = 5
+    MethodCount = 4
+    EventCount = 2
+}
+
+export c var zwpLinuxBufferParamsV1Requests [4]WaylandMessage as sit_wlp_zwp_linux_buffer_params_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("add") Signature = cString("huuuuu") },
+    WaylandMessage { Name = cString("create") Signature = cString("iiuu") },
+    WaylandMessage { Name = cString("create_immed") Signature = cString("2niiuu") }
+]
+
+export c var zwpLinuxBufferParamsV1Events [2]WaylandMessage as sit_wlp_zwp_linux_buffer_params_v1_events = [
+    WaylandMessage { Name = cString("created") Signature = cString("n") },
+    WaylandMessage { Name = cString("failed") Signature = cString("") }
+]
+
+export c var zwpLinuxBufferParamsV1Interface WaylandInterface as sit_wlp_zwp_linux_buffer_params_v1_interface = WaylandInterface {
+    Name = cString("zwp_linux_buffer_params_v1")
+    Version = 5
+    MethodCount = 4
+    EventCount = 2
+}
+
+export c var zwpLinuxDmabufFeedbackV1Requests [1]WaylandMessage as sit_wlp_zwp_linux_dmabuf_feedback_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpLinuxDmabufFeedbackV1Events [7]WaylandMessage as sit_wlp_zwp_linux_dmabuf_feedback_v1_events = [
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("format_table") Signature = cString("hu") },
+    WaylandMessage { Name = cString("main_device") Signature = cString("a") },
+    WaylandMessage { Name = cString("tranche_done") Signature = cString("") },
+    WaylandMessage { Name = cString("tranche_target_device") Signature = cString("a") },
+    WaylandMessage { Name = cString("tranche_formats") Signature = cString("a") },
+    WaylandMessage { Name = cString("tranche_flags") Signature = cString("u") }
+]
+
+export c var zwpLinuxDmabufFeedbackV1Interface WaylandInterface as sit_wlp_zwp_linux_dmabuf_feedback_v1_interface = WaylandInterface {
+    Name = cString("zwp_linux_dmabuf_feedback_v1")
+    Version = 5
+    MethodCount = 1
+    EventCount = 7
+}
+
+fn initLinuxDmabufV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpLinuxDmabufV1Interface.Methods = addressOf(zwpLinuxDmabufV1Requests[0])
+        zwpLinuxDmabufV1Interface.Events = addressOf(zwpLinuxDmabufV1Events[0])
+        zwpLinuxBufferParamsV1Interface.Methods = addressOf(zwpLinuxBufferParamsV1Requests[0])
+        zwpLinuxBufferParamsV1Interface.Events = addressOf(zwpLinuxBufferParamsV1Events[0])
+        zwpLinuxDmabufFeedbackV1Interface.Methods = addressOf(zwpLinuxDmabufFeedbackV1Requests[0])
+        zwpLinuxDmabufFeedbackV1Interface.Events = addressOf(zwpLinuxDmabufFeedbackV1Events[0])
+        linuxDmabufV1Types[0] = addressOf(zwpLinuxBufferParamsV1Interface)
+        linuxDmabufV1Types[1] = addressOf(zwpLinuxDmabufFeedbackV1Interface)
+        linuxDmabufV1Types[2] = addressOf(zwpLinuxDmabufFeedbackV1Interface)
+        linuxDmabufV1Types[3] = addressOf(wlSurfaceInterface)
+        linuxDmabufV1Types[18] = addressOf(wlBufferInterface)
+        linuxDmabufV1Types[23] = addressOf(wlBufferInterface)
+        zwpLinuxDmabufV1Requests[1].Types = addressOf(linuxDmabufV1Types[0])
+        zwpLinuxDmabufV1Requests[2].Types = addressOf(linuxDmabufV1Types[1])
+        zwpLinuxDmabufV1Requests[3].Types = addressOf(linuxDmabufV1Types[2])
+        zwpLinuxDmabufV1Events[0].Types = addressOf(linuxDmabufV1Types[4])
+        zwpLinuxDmabufV1Events[1].Types = addressOf(linuxDmabufV1Types[5])
+        zwpLinuxBufferParamsV1Requests[1].Types = addressOf(linuxDmabufV1Types[8])
+        zwpLinuxBufferParamsV1Requests[2].Types = addressOf(linuxDmabufV1Types[14])
+        zwpLinuxBufferParamsV1Requests[3].Types = addressOf(linuxDmabufV1Types[18])
+        zwpLinuxBufferParamsV1Events[0].Types = addressOf(linuxDmabufV1Types[23])
+        zwpLinuxDmabufFeedbackV1Events[1].Types = addressOf(linuxDmabufV1Types[24])
+        zwpLinuxDmabufFeedbackV1Events[2].Types = addressOf(linuxDmabufV1Types[26])
+        zwpLinuxDmabufFeedbackV1Events[4].Types = addressOf(linuxDmabufV1Types[27])
+        zwpLinuxDmabufFeedbackV1Events[5].Types = addressOf(linuxDmabufV1Types[28])
+        zwpLinuxDmabufFeedbackV1Events[6].Types = addressOf(linuxDmabufV1Types[29])
+    }
+}
+
+struct zwpLinuxDmabufV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn CreateParams(self) zwpLinuxBufferParamsV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, zwpLinuxBufferParamsV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpLinuxBufferParamsV1Id())
+        zwpLinuxBufferParamsV1 { raw = created }
+    }
+
+    fn GetDefaultFeedback(self) zwpLinuxDmabufFeedbackV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 2, zwpLinuxDmabufFeedbackV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpLinuxDmabufFeedbackV1Id())
+        zwpLinuxDmabufFeedbackV1 { raw = created }
+    }
+
+    fn GetSurfaceFeedback(self, surface wlSurface) zwpLinuxDmabufFeedbackV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 3, zwpLinuxDmabufFeedbackV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpLinuxDmabufFeedbackV1Id())
+        zwpLinuxDmabufFeedbackV1 { raw = created }
+    }
+
+}
+
+fn zwpLinuxDmabufV1Id() u32 {
+    35
+}
+
+struct zwpLinuxDmabufV1FormatEvent {
+    proxy u64
+    formatValue u32
+}
+
+struct zwpLinuxDmabufV1ModifierEvent {
+    proxy u64
+    formatValue u32
+    modifierHi u32
+    modifierLo u32
+}
+
+fn decodeZwpLinuxDmabufV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpLinuxDmabufV1Format(zwpLinuxDmabufV1FormatEvent {
+            proxy = proxy
+            formatValue = formatValue
+        }))
+    }
+    if opcode == 1 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        const modifierHi = wlArgumentUint(arguments, 1)
+        const modifierLo = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwpLinuxDmabufV1Modifier(zwpLinuxDmabufV1ModifierEvent {
+            proxy = proxy
+            formatValue = formatValue
+            modifierHi = modifierHi
+            modifierLo = modifierLo
+        }))
+    }
+    .None
+}
+
+struct zwpLinuxBufferParamsV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Add(self, fd i32, planeIdx u32, offset u32, stride u32, modifierHi u32, modifierLo u32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, fd)
+        wlSetUint(&arguments, 1, planeIdx)
+        wlSetUint(&arguments, 2, offset)
+        wlSetUint(&arguments, 3, stride)
+        wlSetUint(&arguments, 4, modifierHi)
+        wlSetUint(&arguments, 5, modifierLo)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Create(self, width i32, height i32, formatValue u32, flags u32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        wlSetUint(&arguments, 2, formatValue)
+        wlSetUint(&arguments, 3, flags)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn CreateImmed(self, width i32, height i32, formatValue u32, flags u32) wlBuffer {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetInt(&arguments, 1, width)
+        wlSetInt(&arguments, 2, height)
+        wlSetUint(&arguments, 3, formatValue)
+        wlSetUint(&arguments, 4, flags)
+        const created = wlMarshal(self.raw, 3, wlBufferId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wlBufferId())
+        wlBuffer { raw = created }
+    }
+
+}
+
+fn zwpLinuxBufferParamsV1Id() u32 {
+    36
+}
+
+struct zwpLinuxBufferParamsV1CreatedEvent {
+    proxy u64
+    buffer u64
+}
+
+struct zwpLinuxBufferParamsV1FailedEvent {
+    proxy u64
+}
+
+fn decodeZwpLinuxBufferParamsV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const buffer = wlArgumentObject(arguments, 0)
+        wlAttach(buffer, wlBufferId())
+        return .Some(wlEvent.ZwpLinuxBufferParamsV1Created(zwpLinuxBufferParamsV1CreatedEvent {
+            proxy = proxy
+            buffer = buffer
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwpLinuxBufferParamsV1Failed(zwpLinuxBufferParamsV1FailedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwpLinuxDmabufFeedbackV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpLinuxDmabufFeedbackV1Id() u32 {
+    37
+}
+
+struct zwpLinuxDmabufFeedbackV1DoneEvent {
+    proxy u64
+}
+
+struct zwpLinuxDmabufFeedbackV1FormatTableEvent {
+    proxy u64
+    fd i32
+    size u32
+}
+
+struct zwpLinuxDmabufFeedbackV1MainDeviceEvent {
+    proxy u64
+    device own arena<u32>
+}
+
+struct zwpLinuxDmabufFeedbackV1TrancheDoneEvent {
+    proxy u64
+}
+
+struct zwpLinuxDmabufFeedbackV1TrancheTargetDeviceEvent {
+    proxy u64
+    device own arena<u32>
+}
+
+struct zwpLinuxDmabufFeedbackV1TrancheFormatsEvent {
+    proxy u64
+    indices own arena<u32>
+}
+
+struct zwpLinuxDmabufFeedbackV1TrancheFlagsEvent {
+    proxy u64
+    flags u32
+}
+
+fn decodeZwpLinuxDmabufFeedbackV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1Done(zwpLinuxDmabufFeedbackV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        const fd = wlArgumentInt(arguments, 0)
+        const size = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1FormatTable(zwpLinuxDmabufFeedbackV1FormatTableEvent {
+            proxy = proxy
+            fd = fd
+            size = size
+        }))
+    }
+    if opcode == 2 {
+        var device = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1MainDevice(zwpLinuxDmabufFeedbackV1MainDeviceEvent {
+            proxy = proxy
+            device = $device
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1TrancheDone(zwpLinuxDmabufFeedbackV1TrancheDoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 4 {
+        var device = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1TrancheTargetDevice(zwpLinuxDmabufFeedbackV1TrancheTargetDeviceEvent {
+            proxy = proxy
+            device = $device
+        }))
+    }
+    if opcode == 5 {
+        var indices = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1TrancheFormats(zwpLinuxDmabufFeedbackV1TrancheFormatsEvent {
+            proxy = proxy
+            indices = $indices
+        }))
+    }
+    if opcode == 6 {
+        const flags = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpLinuxDmabufFeedbackV1TrancheFlags(zwpLinuxDmabufFeedbackV1TrancheFlagsEvent {
+            proxy = proxy
+            flags = flags
+        }))
+    }
+    .None
+}

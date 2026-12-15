@@ -1,0 +1,241 @@
+package sit
+
+export c var wlrScreencopyUnstableV1Types [27]*const WaylandInterface as sit_wlp_wlr_screencopy_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrScreencopyManagerV1Requests [3]WaylandMessage as sit_wlp_zwlr_screencopy_manager_v1_requests = [
+    WaylandMessage { Name = cString("capture_output") Signature = cString("nio") },
+    WaylandMessage { Name = cString("capture_output_region") Signature = cString("nioiiii") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrScreencopyManagerV1Interface WaylandInterface as sit_wlp_zwlr_screencopy_manager_v1_interface = WaylandInterface {
+    Name = cString("zwlr_screencopy_manager_v1")
+    Version = 3
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var zwlrScreencopyFrameV1Requests [3]WaylandMessage as sit_wlp_zwlr_screencopy_frame_v1_requests = [
+    WaylandMessage { Name = cString("copy") Signature = cString("o") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("copy_with_damage") Signature = cString("2o") }
+]
+
+export c var zwlrScreencopyFrameV1Events [7]WaylandMessage as sit_wlp_zwlr_screencopy_frame_v1_events = [
+    WaylandMessage { Name = cString("buffer") Signature = cString("uuuu") },
+    WaylandMessage { Name = cString("flags") Signature = cString("u") },
+    WaylandMessage { Name = cString("ready") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("failed") Signature = cString("") },
+    WaylandMessage { Name = cString("damage") Signature = cString("2uuuu") },
+    WaylandMessage { Name = cString("linux_dmabuf") Signature = cString("3uuu") },
+    WaylandMessage { Name = cString("buffer_done") Signature = cString("3") }
+]
+
+export c var zwlrScreencopyFrameV1Interface WaylandInterface as sit_wlp_zwlr_screencopy_frame_v1_interface = WaylandInterface {
+    Name = cString("zwlr_screencopy_frame_v1")
+    Version = 3
+    MethodCount = 3
+    EventCount = 7
+}
+
+fn initWlrScreencopyUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrScreencopyManagerV1Interface.Methods = addressOf(zwlrScreencopyManagerV1Requests[0])
+        zwlrScreencopyFrameV1Interface.Methods = addressOf(zwlrScreencopyFrameV1Requests[0])
+        zwlrScreencopyFrameV1Interface.Events = addressOf(zwlrScreencopyFrameV1Events[0])
+        wlrScreencopyUnstableV1Types[0] = addressOf(zwlrScreencopyFrameV1Interface)
+        wlrScreencopyUnstableV1Types[2] = addressOf(wlOutputInterface)
+        wlrScreencopyUnstableV1Types[3] = addressOf(zwlrScreencopyFrameV1Interface)
+        wlrScreencopyUnstableV1Types[5] = addressOf(wlOutputInterface)
+        wlrScreencopyUnstableV1Types[10] = addressOf(wlBufferInterface)
+        wlrScreencopyUnstableV1Types[11] = addressOf(wlBufferInterface)
+        zwlrScreencopyManagerV1Requests[0].Types = addressOf(wlrScreencopyUnstableV1Types[0])
+        zwlrScreencopyManagerV1Requests[1].Types = addressOf(wlrScreencopyUnstableV1Types[3])
+        zwlrScreencopyFrameV1Requests[0].Types = addressOf(wlrScreencopyUnstableV1Types[10])
+        zwlrScreencopyFrameV1Requests[2].Types = addressOf(wlrScreencopyUnstableV1Types[11])
+        zwlrScreencopyFrameV1Events[0].Types = addressOf(wlrScreencopyUnstableV1Types[12])
+        zwlrScreencopyFrameV1Events[1].Types = addressOf(wlrScreencopyUnstableV1Types[16])
+        zwlrScreencopyFrameV1Events[2].Types = addressOf(wlrScreencopyUnstableV1Types[17])
+        zwlrScreencopyFrameV1Events[4].Types = addressOf(wlrScreencopyUnstableV1Types[20])
+        zwlrScreencopyFrameV1Events[5].Types = addressOf(wlrScreencopyUnstableV1Types[24])
+    }
+}
+
+struct zwlrScreencopyManagerV1 {
+    raw u64
+
+    fn CaptureOutput(self, overlayCursor i32, output wlOutput) zwlrScreencopyFrameV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetInt(&arguments, 1, overlayCursor)
+        wlSetObject(&arguments, 2, output.raw)
+        const created = wlMarshal(self.raw, 0, zwlrScreencopyFrameV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrScreencopyFrameV1Id())
+        zwlrScreencopyFrameV1 { raw = created }
+    }
+
+    fn CaptureOutputRegion(self, overlayCursor i32, output wlOutput, x i32, y i32, width i32, height i32) zwlrScreencopyFrameV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetInt(&arguments, 1, overlayCursor)
+        wlSetObject(&arguments, 2, output.raw)
+        wlSetInt(&arguments, 3, x)
+        wlSetInt(&arguments, 4, y)
+        wlSetInt(&arguments, 5, width)
+        wlSetInt(&arguments, 6, height)
+        const created = wlMarshal(self.raw, 1, zwlrScreencopyFrameV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrScreencopyFrameV1Id())
+        zwlrScreencopyFrameV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrScreencopyManagerV1Id() u32 {
+    136
+}
+
+struct zwlrScreencopyFrameV1 {
+    raw u64
+
+    fn Copy(self, buffer wlBuffer) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, buffer.raw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn CopyWithDamage(self, buffer wlBuffer) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, buffer.raw)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zwlrScreencopyFrameV1Id() u32 {
+    137
+}
+
+struct zwlrScreencopyFrameV1BufferEvent {
+    proxy u64
+    formatValue u32
+    width u32
+    height u32
+    stride u32
+}
+
+struct zwlrScreencopyFrameV1FlagsEvent {
+    proxy u64
+    flags u32
+}
+
+struct zwlrScreencopyFrameV1ReadyEvent {
+    proxy u64
+    tvSecHi u32
+    tvSecLo u32
+    tvNsec u32
+}
+
+struct zwlrScreencopyFrameV1FailedEvent {
+    proxy u64
+}
+
+struct zwlrScreencopyFrameV1DamageEvent {
+    proxy u64
+    x u32
+    y u32
+    width u32
+    height u32
+}
+
+struct zwlrScreencopyFrameV1LinuxDmabufEvent {
+    proxy u64
+    formatValue u32
+    width u32
+    height u32
+}
+
+struct zwlrScreencopyFrameV1BufferDoneEvent {
+    proxy u64
+}
+
+fn decodeZwlrScreencopyFrameV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        const width = wlArgumentUint(arguments, 1)
+        const height = wlArgumentUint(arguments, 2)
+        const stride = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZwlrScreencopyFrameV1Buffer(zwlrScreencopyFrameV1BufferEvent {
+            proxy = proxy
+            formatValue = formatValue
+            width = width
+            height = height
+            stride = stride
+        }))
+    }
+    if opcode == 1 {
+        const flags = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwlrScreencopyFrameV1Flags(zwlrScreencopyFrameV1FlagsEvent {
+            proxy = proxy
+            flags = flags
+        }))
+    }
+    if opcode == 2 {
+        const tvSecHi = wlArgumentUint(arguments, 0)
+        const tvSecLo = wlArgumentUint(arguments, 1)
+        const tvNsec = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwlrScreencopyFrameV1Ready(zwlrScreencopyFrameV1ReadyEvent {
+            proxy = proxy
+            tvSecHi = tvSecHi
+            tvSecLo = tvSecLo
+            tvNsec = tvNsec
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZwlrScreencopyFrameV1Failed(zwlrScreencopyFrameV1FailedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 4 {
+        const x = wlArgumentUint(arguments, 0)
+        const y = wlArgumentUint(arguments, 1)
+        const width = wlArgumentUint(arguments, 2)
+        const height = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZwlrScreencopyFrameV1Damage(zwlrScreencopyFrameV1DamageEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 5 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        const width = wlArgumentUint(arguments, 1)
+        const height = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwlrScreencopyFrameV1LinuxDmabuf(zwlrScreencopyFrameV1LinuxDmabufEvent {
+            proxy = proxy
+            formatValue = formatValue
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 6 {
+        return .Some(wlEvent.ZwlrScreencopyFrameV1BufferDone(zwlrScreencopyFrameV1BufferDoneEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

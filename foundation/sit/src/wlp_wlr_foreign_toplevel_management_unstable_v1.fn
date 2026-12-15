@@ -1,0 +1,290 @@
+package sit
+
+export c var wlrForeignToplevelManagementUnstableV1Types [14]*const WaylandInterface as sit_wlp_wlr_foreign_toplevel_management_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrForeignToplevelManagerV1Requests [1]WaylandMessage as sit_wlp_zwlr_foreign_toplevel_manager_v1_requests = [
+    WaylandMessage { Name = cString("stop") Signature = cString("") }
+]
+
+export c var zwlrForeignToplevelManagerV1Events [2]WaylandMessage as sit_wlp_zwlr_foreign_toplevel_manager_v1_events = [
+    WaylandMessage { Name = cString("toplevel") Signature = cString("n") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") }
+]
+
+export c var zwlrForeignToplevelManagerV1Interface WaylandInterface as sit_wlp_zwlr_foreign_toplevel_manager_v1_interface = WaylandInterface {
+    Name = cString("zwlr_foreign_toplevel_manager_v1")
+    Version = 3
+    MethodCount = 1
+    EventCount = 2
+}
+
+export c var zwlrForeignToplevelHandleV1Requests [10]WaylandMessage as sit_wlp_zwlr_foreign_toplevel_handle_v1_requests = [
+    WaylandMessage { Name = cString("maximize") Signature = cString("") },
+    WaylandMessage { Name = cString("unset_maximize") Signature = cString("") },
+    WaylandMessage { Name = cString("minimize") Signature = cString("") },
+    WaylandMessage { Name = cString("unset_minimize") Signature = cString("") },
+    WaylandMessage { Name = cString("activate") Signature = cString("o") },
+    WaylandMessage { Name = cString("close") Signature = cString("") },
+    WaylandMessage { Name = cString("set_rectangle") Signature = cString("oiiii") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_fullscreen") Signature = cString("2?o") },
+    WaylandMessage { Name = cString("unset_fullscreen") Signature = cString("2") }
+]
+
+export c var zwlrForeignToplevelHandleV1Events [8]WaylandMessage as sit_wlp_zwlr_foreign_toplevel_handle_v1_events = [
+    WaylandMessage { Name = cString("title") Signature = cString("s") },
+    WaylandMessage { Name = cString("app_id") Signature = cString("s") },
+    WaylandMessage { Name = cString("output_enter") Signature = cString("o") },
+    WaylandMessage { Name = cString("output_leave") Signature = cString("o") },
+    WaylandMessage { Name = cString("state") Signature = cString("a") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("closed") Signature = cString("") },
+    WaylandMessage { Name = cString("parent") Signature = cString("2?o") }
+]
+
+export c var zwlrForeignToplevelHandleV1Interface WaylandInterface as sit_wlp_zwlr_foreign_toplevel_handle_v1_interface = WaylandInterface {
+    Name = cString("zwlr_foreign_toplevel_handle_v1")
+    Version = 3
+    MethodCount = 10
+    EventCount = 8
+}
+
+fn initWlrForeignToplevelManagementUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrForeignToplevelManagerV1Interface.Methods = addressOf(zwlrForeignToplevelManagerV1Requests[0])
+        zwlrForeignToplevelManagerV1Interface.Events = addressOf(zwlrForeignToplevelManagerV1Events[0])
+        zwlrForeignToplevelHandleV1Interface.Methods = addressOf(zwlrForeignToplevelHandleV1Requests[0])
+        zwlrForeignToplevelHandleV1Interface.Events = addressOf(zwlrForeignToplevelHandleV1Events[0])
+        wlrForeignToplevelManagementUnstableV1Types[0] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        wlrForeignToplevelManagementUnstableV1Types[1] = addressOf(wlSeatInterface)
+        wlrForeignToplevelManagementUnstableV1Types[2] = addressOf(wlSurfaceInterface)
+        wlrForeignToplevelManagementUnstableV1Types[7] = addressOf(wlOutputInterface)
+        wlrForeignToplevelManagementUnstableV1Types[10] = addressOf(wlOutputInterface)
+        wlrForeignToplevelManagementUnstableV1Types[11] = addressOf(wlOutputInterface)
+        wlrForeignToplevelManagementUnstableV1Types[13] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zwlrForeignToplevelManagerV1Events[0].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[0])
+        zwlrForeignToplevelHandleV1Requests[4].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[1])
+        zwlrForeignToplevelHandleV1Requests[6].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[2])
+        zwlrForeignToplevelHandleV1Requests[8].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[7])
+        zwlrForeignToplevelHandleV1Events[0].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[8])
+        zwlrForeignToplevelHandleV1Events[1].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[9])
+        zwlrForeignToplevelHandleV1Events[2].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[10])
+        zwlrForeignToplevelHandleV1Events[3].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[11])
+        zwlrForeignToplevelHandleV1Events[4].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[12])
+        zwlrForeignToplevelHandleV1Events[7].Types = addressOf(wlrForeignToplevelManagementUnstableV1Types[13])
+    }
+}
+
+struct zwlrForeignToplevelManagerV1 {
+    raw u64
+
+    fn Stop(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn zwlrForeignToplevelManagerV1Id() u32 {
+    125
+}
+
+struct zwlrForeignToplevelManagerV1ToplevelEvent {
+    proxy u64
+    toplevel u64
+}
+
+struct zwlrForeignToplevelManagerV1FinishedEvent {
+    proxy u64
+}
+
+fn decodeZwlrForeignToplevelManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        wlAttach(toplevel, zwlrForeignToplevelHandleV1Id())
+        return .Some(wlEvent.ZwlrForeignToplevelManagerV1Toplevel(zwlrForeignToplevelManagerV1ToplevelEvent {
+            proxy = proxy
+            toplevel = toplevel
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwlrForeignToplevelManagerV1Finished(zwlrForeignToplevelManagerV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwlrForeignToplevelHandleV1 {
+    raw u64
+
+    fn Maximize(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetMaximize(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Minimize(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetMinimize(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Activate(self, seat wlSeat) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Close(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetRectangle(self, surface wlSurface, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        wlSetInt(&arguments, 1, x)
+        wlSetInt(&arguments, 2, y)
+        wlSetInt(&arguments, 3, width)
+        wlSetInt(&arguments, 4, height)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetFullscreen(self, output Option<wlOutput>) void {
+        var arguments = wlArguments()
+        var outputRaw u64 = 0
+        match output {
+            None: {}
+            Some(found): {
+                outputRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, outputRaw)
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetFullscreen(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 9, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zwlrForeignToplevelHandleV1Id() u32 {
+    126
+}
+
+struct zwlrForeignToplevelHandleV1TitleEvent {
+    proxy u64
+    title String
+}
+
+struct zwlrForeignToplevelHandleV1AppIdEvent {
+    proxy u64
+    appId String
+}
+
+struct zwlrForeignToplevelHandleV1OutputEnterEvent {
+    proxy u64
+    output u64
+}
+
+struct zwlrForeignToplevelHandleV1OutputLeaveEvent {
+    proxy u64
+    output u64
+}
+
+struct zwlrForeignToplevelHandleV1StateEvent {
+    proxy u64
+    stateValue own arena<u32>
+}
+
+struct zwlrForeignToplevelHandleV1DoneEvent {
+    proxy u64
+}
+
+struct zwlrForeignToplevelHandleV1ClosedEvent {
+    proxy u64
+}
+
+struct zwlrForeignToplevelHandleV1ParentEvent {
+    proxy u64
+    parent u64
+}
+
+fn decodeZwlrForeignToplevelHandleV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const title = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1Title(zwlrForeignToplevelHandleV1TitleEvent {
+            proxy = proxy
+            title = title
+        }))
+    }
+    if opcode == 1 {
+        const appId = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1AppId(zwlrForeignToplevelHandleV1AppIdEvent {
+            proxy = proxy
+            appId = appId
+        }))
+    }
+    if opcode == 2 {
+        const output = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1OutputEnter(zwlrForeignToplevelHandleV1OutputEnterEvent {
+            proxy = proxy
+            output = output
+        }))
+    }
+    if opcode == 3 {
+        const output = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1OutputLeave(zwlrForeignToplevelHandleV1OutputLeaveEvent {
+            proxy = proxy
+            output = output
+        }))
+    }
+    if opcode == 4 {
+        var stateValue = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1State(zwlrForeignToplevelHandleV1StateEvent {
+            proxy = proxy
+            stateValue = $stateValue
+        }))
+    }
+    if opcode == 5 {
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1Done(zwlrForeignToplevelHandleV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 6 {
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1Closed(zwlrForeignToplevelHandleV1ClosedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 7 {
+        const parent = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwlrForeignToplevelHandleV1Parent(zwlrForeignToplevelHandleV1ParentEvent {
+            proxy = proxy
+            parent = parent
+        }))
+    }
+    .None
+}

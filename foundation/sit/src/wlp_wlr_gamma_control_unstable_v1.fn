@@ -1,0 +1,116 @@
+package sit
+
+export c var wlrGammaControlUnstableV1Types [4]*const WaylandInterface as sit_wlp_wlr_gamma_control_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrGammaControlManagerV1Requests [2]WaylandMessage as sit_wlp_zwlr_gamma_control_manager_v1_requests = [
+    WaylandMessage { Name = cString("get_gamma_control") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrGammaControlManagerV1Interface WaylandInterface as sit_wlp_zwlr_gamma_control_manager_v1_interface = WaylandInterface {
+    Name = cString("zwlr_gamma_control_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zwlrGammaControlV1Requests [2]WaylandMessage as sit_wlp_zwlr_gamma_control_v1_requests = [
+    WaylandMessage { Name = cString("set_gamma") Signature = cString("h") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrGammaControlV1Events [2]WaylandMessage as sit_wlp_zwlr_gamma_control_v1_events = [
+    WaylandMessage { Name = cString("gamma_size") Signature = cString("u") },
+    WaylandMessage { Name = cString("failed") Signature = cString("") }
+]
+
+export c var zwlrGammaControlV1Interface WaylandInterface as sit_wlp_zwlr_gamma_control_v1_interface = WaylandInterface {
+    Name = cString("zwlr_gamma_control_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 2
+}
+
+fn initWlrGammaControlUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrGammaControlManagerV1Interface.Methods = addressOf(zwlrGammaControlManagerV1Requests[0])
+        zwlrGammaControlV1Interface.Methods = addressOf(zwlrGammaControlV1Requests[0])
+        zwlrGammaControlV1Interface.Events = addressOf(zwlrGammaControlV1Events[0])
+        wlrGammaControlUnstableV1Types[0] = addressOf(zwlrGammaControlV1Interface)
+        wlrGammaControlUnstableV1Types[1] = addressOf(wlOutputInterface)
+        zwlrGammaControlManagerV1Requests[0].Types = addressOf(wlrGammaControlUnstableV1Types[0])
+        zwlrGammaControlV1Requests[0].Types = addressOf(wlrGammaControlUnstableV1Types[2])
+        zwlrGammaControlV1Events[0].Types = addressOf(wlrGammaControlUnstableV1Types[3])
+    }
+}
+
+struct zwlrGammaControlManagerV1 {
+    raw u64
+
+    fn GetGammaControl(self, output wlOutput) zwlrGammaControlV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, output.raw)
+        const created = wlMarshal(self.raw, 0, zwlrGammaControlV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrGammaControlV1Id())
+        zwlrGammaControlV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrGammaControlManagerV1Id() u32 {
+    127
+}
+
+struct zwlrGammaControlV1 {
+    raw u64
+
+    fn SetGamma(self, fd i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, fd)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrGammaControlV1Id() u32 {
+    128
+}
+
+struct zwlrGammaControlV1GammaSizeEvent {
+    proxy u64
+    size u32
+}
+
+struct zwlrGammaControlV1FailedEvent {
+    proxy u64
+}
+
+fn decodeZwlrGammaControlV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const size = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwlrGammaControlV1GammaSize(zwlrGammaControlV1GammaSizeEvent {
+            proxy = proxy
+            size = size
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwlrGammaControlV1Failed(zwlrGammaControlV1FailedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

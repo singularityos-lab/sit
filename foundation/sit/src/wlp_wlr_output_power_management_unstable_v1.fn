@@ -1,0 +1,116 @@
+package sit
+
+export c var wlrOutputPowerManagementUnstableV1Types [4]*const WaylandInterface as sit_wlp_wlr_output_power_management_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrOutputPowerManagerV1Requests [2]WaylandMessage as sit_wlp_zwlr_output_power_manager_v1_requests = [
+    WaylandMessage { Name = cString("get_output_power") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrOutputPowerManagerV1Interface WaylandInterface as sit_wlp_zwlr_output_power_manager_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_power_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zwlrOutputPowerV1Requests [2]WaylandMessage as sit_wlp_zwlr_output_power_v1_requests = [
+    WaylandMessage { Name = cString("set_mode") Signature = cString("u") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrOutputPowerV1Events [2]WaylandMessage as sit_wlp_zwlr_output_power_v1_events = [
+    WaylandMessage { Name = cString("mode") Signature = cString("u") },
+    WaylandMessage { Name = cString("failed") Signature = cString("") }
+]
+
+export c var zwlrOutputPowerV1Interface WaylandInterface as sit_wlp_zwlr_output_power_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_power_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 2
+}
+
+fn initWlrOutputPowerManagementUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrOutputPowerManagerV1Interface.Methods = addressOf(zwlrOutputPowerManagerV1Requests[0])
+        zwlrOutputPowerV1Interface.Methods = addressOf(zwlrOutputPowerV1Requests[0])
+        zwlrOutputPowerV1Interface.Events = addressOf(zwlrOutputPowerV1Events[0])
+        wlrOutputPowerManagementUnstableV1Types[0] = addressOf(zwlrOutputPowerV1Interface)
+        wlrOutputPowerManagementUnstableV1Types[1] = addressOf(wlOutputInterface)
+        zwlrOutputPowerManagerV1Requests[0].Types = addressOf(wlrOutputPowerManagementUnstableV1Types[0])
+        zwlrOutputPowerV1Requests[0].Types = addressOf(wlrOutputPowerManagementUnstableV1Types[2])
+        zwlrOutputPowerV1Events[0].Types = addressOf(wlrOutputPowerManagementUnstableV1Types[3])
+    }
+}
+
+struct zwlrOutputPowerManagerV1 {
+    raw u64
+
+    fn GetOutputPower(self, output wlOutput) zwlrOutputPowerV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, output.raw)
+        const created = wlMarshal(self.raw, 0, zwlrOutputPowerV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrOutputPowerV1Id())
+        zwlrOutputPowerV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrOutputPowerManagerV1Id() u32 {
+    134
+}
+
+struct zwlrOutputPowerV1 {
+    raw u64
+
+    fn SetMode(self, mode u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, mode)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrOutputPowerV1Id() u32 {
+    135
+}
+
+struct zwlrOutputPowerV1ModeEvent {
+    proxy u64
+    mode u32
+}
+
+struct zwlrOutputPowerV1FailedEvent {
+    proxy u64
+}
+
+fn decodeZwlrOutputPowerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mode = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputPowerV1Mode(zwlrOutputPowerV1ModeEvent {
+            proxy = proxy
+            mode = mode
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwlrOutputPowerV1Failed(zwlrOutputPowerV1FailedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

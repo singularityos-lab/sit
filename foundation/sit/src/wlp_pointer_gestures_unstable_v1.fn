@@ -1,0 +1,356 @@
+package sit
+
+export c var pointerGesturesUnstableV1Types [35]*const WaylandInterface as sit_wlp_pointer_gestures_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpPointerGesturesV1Requests [4]WaylandMessage as sit_wlp_zwp_pointer_gestures_v1_requests = [
+    WaylandMessage { Name = cString("get_swipe_gesture") Signature = cString("no") },
+    WaylandMessage { Name = cString("get_pinch_gesture") Signature = cString("no") },
+    WaylandMessage { Name = cString("release") Signature = cString("2") },
+    WaylandMessage { Name = cString("get_hold_gesture") Signature = cString("3no") }
+]
+
+export c var zwpPointerGesturesV1Interface WaylandInterface as sit_wlp_zwp_pointer_gestures_v1_interface = WaylandInterface {
+    Name = cString("zwp_pointer_gestures_v1")
+    Version = 3
+    MethodCount = 4
+    EventCount = 0
+}
+
+export c var zwpPointerGestureSwipeV1Requests [1]WaylandMessage as sit_wlp_zwp_pointer_gesture_swipe_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpPointerGestureSwipeV1Events [3]WaylandMessage as sit_wlp_zwp_pointer_gesture_swipe_v1_events = [
+    WaylandMessage { Name = cString("begin") Signature = cString("uuou") },
+    WaylandMessage { Name = cString("update") Signature = cString("uff") },
+    WaylandMessage { Name = cString("end") Signature = cString("uui") }
+]
+
+export c var zwpPointerGestureSwipeV1Interface WaylandInterface as sit_wlp_zwp_pointer_gesture_swipe_v1_interface = WaylandInterface {
+    Name = cString("zwp_pointer_gesture_swipe_v1")
+    Version = 2
+    MethodCount = 1
+    EventCount = 3
+}
+
+export c var zwpPointerGesturePinchV1Requests [1]WaylandMessage as sit_wlp_zwp_pointer_gesture_pinch_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpPointerGesturePinchV1Events [3]WaylandMessage as sit_wlp_zwp_pointer_gesture_pinch_v1_events = [
+    WaylandMessage { Name = cString("begin") Signature = cString("uuou") },
+    WaylandMessage { Name = cString("update") Signature = cString("uffff") },
+    WaylandMessage { Name = cString("end") Signature = cString("uui") }
+]
+
+export c var zwpPointerGesturePinchV1Interface WaylandInterface as sit_wlp_zwp_pointer_gesture_pinch_v1_interface = WaylandInterface {
+    Name = cString("zwp_pointer_gesture_pinch_v1")
+    Version = 2
+    MethodCount = 1
+    EventCount = 3
+}
+
+export c var zwpPointerGestureHoldV1Requests [1]WaylandMessage as sit_wlp_zwp_pointer_gesture_hold_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("3") }
+]
+
+export c var zwpPointerGestureHoldV1Events [2]WaylandMessage as sit_wlp_zwp_pointer_gesture_hold_v1_events = [
+    WaylandMessage { Name = cString("begin") Signature = cString("3uuou") },
+    WaylandMessage { Name = cString("end") Signature = cString("3uui") }
+]
+
+export c var zwpPointerGestureHoldV1Interface WaylandInterface as sit_wlp_zwp_pointer_gesture_hold_v1_interface = WaylandInterface {
+    Name = cString("zwp_pointer_gesture_hold_v1")
+    Version = 3
+    MethodCount = 1
+    EventCount = 2
+}
+
+fn initPointerGesturesUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpPointerGesturesV1Interface.Methods = addressOf(zwpPointerGesturesV1Requests[0])
+        zwpPointerGestureSwipeV1Interface.Methods = addressOf(zwpPointerGestureSwipeV1Requests[0])
+        zwpPointerGestureSwipeV1Interface.Events = addressOf(zwpPointerGestureSwipeV1Events[0])
+        zwpPointerGesturePinchV1Interface.Methods = addressOf(zwpPointerGesturePinchV1Requests[0])
+        zwpPointerGesturePinchV1Interface.Events = addressOf(zwpPointerGesturePinchV1Events[0])
+        zwpPointerGestureHoldV1Interface.Methods = addressOf(zwpPointerGestureHoldV1Requests[0])
+        zwpPointerGestureHoldV1Interface.Events = addressOf(zwpPointerGestureHoldV1Events[0])
+        pointerGesturesUnstableV1Types[0] = addressOf(zwpPointerGestureSwipeV1Interface)
+        pointerGesturesUnstableV1Types[1] = addressOf(wlPointerInterface)
+        pointerGesturesUnstableV1Types[2] = addressOf(zwpPointerGesturePinchV1Interface)
+        pointerGesturesUnstableV1Types[3] = addressOf(wlPointerInterface)
+        pointerGesturesUnstableV1Types[4] = addressOf(zwpPointerGestureHoldV1Interface)
+        pointerGesturesUnstableV1Types[5] = addressOf(wlPointerInterface)
+        pointerGesturesUnstableV1Types[8] = addressOf(wlSurfaceInterface)
+        pointerGesturesUnstableV1Types[18] = addressOf(wlSurfaceInterface)
+        pointerGesturesUnstableV1Types[30] = addressOf(wlSurfaceInterface)
+        zwpPointerGesturesV1Requests[0].Types = addressOf(pointerGesturesUnstableV1Types[0])
+        zwpPointerGesturesV1Requests[1].Types = addressOf(pointerGesturesUnstableV1Types[2])
+        zwpPointerGesturesV1Requests[3].Types = addressOf(pointerGesturesUnstableV1Types[4])
+        zwpPointerGestureSwipeV1Events[0].Types = addressOf(pointerGesturesUnstableV1Types[6])
+        zwpPointerGestureSwipeV1Events[1].Types = addressOf(pointerGesturesUnstableV1Types[10])
+        zwpPointerGestureSwipeV1Events[2].Types = addressOf(pointerGesturesUnstableV1Types[13])
+        zwpPointerGesturePinchV1Events[0].Types = addressOf(pointerGesturesUnstableV1Types[16])
+        zwpPointerGesturePinchV1Events[1].Types = addressOf(pointerGesturesUnstableV1Types[20])
+        zwpPointerGesturePinchV1Events[2].Types = addressOf(pointerGesturesUnstableV1Types[25])
+        zwpPointerGestureHoldV1Events[0].Types = addressOf(pointerGesturesUnstableV1Types[28])
+        zwpPointerGestureHoldV1Events[1].Types = addressOf(pointerGesturesUnstableV1Types[32])
+    }
+}
+
+struct zwpPointerGesturesV1 {
+    raw u64
+
+    fn GetSwipeGesture(self, pointer wlPointer) zwpPointerGestureSwipeV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, pointer.raw)
+        const created = wlMarshal(self.raw, 0, zwpPointerGestureSwipeV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpPointerGestureSwipeV1Id())
+        zwpPointerGestureSwipeV1 { raw = created }
+    }
+
+    fn GetPinchGesture(self, pointer wlPointer) zwpPointerGesturePinchV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, pointer.raw)
+        const created = wlMarshal(self.raw, 1, zwpPointerGesturePinchV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpPointerGesturePinchV1Id())
+        zwpPointerGesturePinchV1 { raw = created }
+    }
+
+    fn Release(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetHoldGesture(self, pointer wlPointer) zwpPointerGestureHoldV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, pointer.raw)
+        const created = wlMarshal(self.raw, 3, zwpPointerGestureHoldV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpPointerGestureHoldV1Id())
+        zwpPointerGestureHoldV1 { raw = created }
+    }
+
+}
+
+fn zwpPointerGesturesV1Id() u32 {
+    62
+}
+
+struct zwpPointerGestureSwipeV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPointerGestureSwipeV1Id() u32 {
+    63
+}
+
+struct zwpPointerGestureSwipeV1BeginEvent {
+    proxy u64
+    serial u32
+    time u32
+    surface u64
+    fingers u32
+}
+
+struct zwpPointerGestureSwipeV1UpdateEvent {
+    proxy u64
+    time u32
+    dx f64
+    dy f64
+}
+
+struct zwpPointerGestureSwipeV1EndEvent {
+    proxy u64
+    serial u32
+    time u32
+    cancelled i32
+}
+
+fn decodeZwpPointerGestureSwipeV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const surface = wlArgumentObject(arguments, 2)
+        const fingers = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZwpPointerGestureSwipeV1Begin(zwpPointerGestureSwipeV1BeginEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            surface = surface
+            fingers = fingers
+        }))
+    }
+    if opcode == 1 {
+        const time = wlArgumentUint(arguments, 0)
+        const dx = wlFixedTo(wlArgumentInt(arguments, 1))
+        const dy = wlFixedTo(wlArgumentInt(arguments, 2))
+        return .Some(wlEvent.ZwpPointerGestureSwipeV1Update(zwpPointerGestureSwipeV1UpdateEvent {
+            proxy = proxy
+            time = time
+            dx = dx
+            dy = dy
+        }))
+    }
+    if opcode == 2 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const cancelled = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZwpPointerGestureSwipeV1End(zwpPointerGestureSwipeV1EndEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            cancelled = cancelled
+        }))
+    }
+    .None
+}
+
+struct zwpPointerGesturePinchV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPointerGesturePinchV1Id() u32 {
+    64
+}
+
+struct zwpPointerGesturePinchV1BeginEvent {
+    proxy u64
+    serial u32
+    time u32
+    surface u64
+    fingers u32
+}
+
+struct zwpPointerGesturePinchV1UpdateEvent {
+    proxy u64
+    time u32
+    dx f64
+    dy f64
+    scale f64
+    rotation f64
+}
+
+struct zwpPointerGesturePinchV1EndEvent {
+    proxy u64
+    serial u32
+    time u32
+    cancelled i32
+}
+
+fn decodeZwpPointerGesturePinchV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const surface = wlArgumentObject(arguments, 2)
+        const fingers = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZwpPointerGesturePinchV1Begin(zwpPointerGesturePinchV1BeginEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            surface = surface
+            fingers = fingers
+        }))
+    }
+    if opcode == 1 {
+        const time = wlArgumentUint(arguments, 0)
+        const dx = wlFixedTo(wlArgumentInt(arguments, 1))
+        const dy = wlFixedTo(wlArgumentInt(arguments, 2))
+        const scale = wlFixedTo(wlArgumentInt(arguments, 3))
+        const rotation = wlFixedTo(wlArgumentInt(arguments, 4))
+        return .Some(wlEvent.ZwpPointerGesturePinchV1Update(zwpPointerGesturePinchV1UpdateEvent {
+            proxy = proxy
+            time = time
+            dx = dx
+            dy = dy
+            scale = scale
+            rotation = rotation
+        }))
+    }
+    if opcode == 2 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const cancelled = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZwpPointerGesturePinchV1End(zwpPointerGesturePinchV1EndEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            cancelled = cancelled
+        }))
+    }
+    .None
+}
+
+struct zwpPointerGestureHoldV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPointerGestureHoldV1Id() u32 {
+    65
+}
+
+struct zwpPointerGestureHoldV1BeginEvent {
+    proxy u64
+    serial u32
+    time u32
+    surface u64
+    fingers u32
+}
+
+struct zwpPointerGestureHoldV1EndEvent {
+    proxy u64
+    serial u32
+    time u32
+    cancelled i32
+}
+
+fn decodeZwpPointerGestureHoldV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const surface = wlArgumentObject(arguments, 2)
+        const fingers = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZwpPointerGestureHoldV1Begin(zwpPointerGestureHoldV1BeginEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            surface = surface
+            fingers = fingers
+        }))
+    }
+    if opcode == 1 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const cancelled = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZwpPointerGestureHoldV1End(zwpPointerGestureHoldV1EndEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            cancelled = cancelled
+        }))
+    }
+    .None
+}

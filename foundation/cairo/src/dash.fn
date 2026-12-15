@@ -1,8 +1,0 @@
-package sit.cairo
-
-// Sets a repeating stroke with one dash and one gap.
-fn SetDashPair(context Context, dash f64, gap f64, offset f64) void {
-    var pattern = [dash, gap]
-    // SAFETY: cairo copies both values before returning.
-    unsafe { context.SetDash(addressOf(pattern[0]), 2, offset) }
-}

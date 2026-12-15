@@ -1,0 +1,130 @@
+package sit
+
+import std.text
+
+struct interner {
+    names own arena<String>
+    slots own arena<u32>
+    mask u64
+}
+
+fn newInterner() interner {
+    var table = interner { names = newArena<String>() slots = newArena<u32>() mask = 1023 }
+    discard table.names.add("")
+    var index u64 = 0
+    while index <= table.mask {
+        discard table.slots.add(0)
+        index += 1
+    }
+    table
+}
+
+fn hashName(name String) u64 {
+    var hash u64 = 2166136261
+    var index u64 = 0
+    const length = text.ByteLen(name)
+    while index < length {
+        const byte = match text.ByteAt(name, index) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                0
+            }
+        }
+        hash = ((hash ^ byte) * 16777619) & 4294967295
+        index += 1
+    }
+    hash
+}
+
+fn internerSlot(&table interner, index u64) u32 {
+    const value = match table.slots.take(index) {
+        None: panic("interner slot is empty")
+        Some(value): value
+    }
+    table.slots.restore(index, value)
+    value
+}
+
+fn internerNameIs(&table interner, id u32, name String) bool {
+    const key = u64.From(id)
+    var stored = match table.names.take(key) {
+        None: panic("interner name is empty")
+        Some(value): value
+    }
+    const same = text.Equal(stored, name)
+    table.names.restore(key, $stored)
+    same
+}
+
+fn growInterner(&table interner) void {
+    const capacity = (table.mask + 1) * 2
+    table.slots.clear()
+    var index u64 = 0
+    while index < capacity {
+        discard table.slots.add(0)
+        index += 1
+    }
+    table.mask = capacity - 1
+    var id u64 = 1
+    while id < table.names.len() {
+        var name = match table.names.take(id) {
+            None: panic("interner name is empty")
+            Some(value): value
+        }
+        var position = hashName(name) & table.mask
+        table.names.restore(id, $name)
+        while internerSlot(&table, position) != 0 {
+            position = (position + 1) & table.mask
+        }
+        const narrow = u32.From(id) else { 0 }
+        discard table.slots.take(position)
+        table.slots.restore(position, narrow)
+        id += 1
+    }
+}
+
+/// Returns the id of name, adding it when it is new; the empty name is 0.
+fn internName(&table interner, name String) u32 {
+    if text.IsEmpty(name) return 0
+    var position = hashName(name) & table.mask
+    while true {
+        const id = internerSlot(&table, position)
+        if id == 0 break
+        if internerNameIs(&table, id, name) return id
+        position = (position + 1) & table.mask
+    }
+    const added = table.names.add(text.Copy(name))
+    const id = u32.From(added) else { 0 }
+    discard table.slots.take(position)
+    table.slots.restore(position, id)
+    if table.names.len() * 2 > table.mask {
+        growInterner(&table)
+    }
+    id
+}
+
+/// Returns the id of name without adding it, 0 when unknown.
+fn findName(&table interner, name String) u32 {
+    if text.IsEmpty(name) return 0
+    var position = hashName(name) & table.mask
+    while true {
+        const id = internerSlot(&table, position)
+        if id == 0 return 0
+        if internerNameIs(&table, id, name) return id
+        position = (position + 1) & table.mask
+    }
+    0
+}
+
+fn nameOf(&table interner, id u32) String {
+    const key = u64.From(id)
+    if key >= table.names.len() return ""
+    var stored = match table.names.take(key) {
+        None: panic("interner name is empty")
+        Some(value): value
+    }
+    const copy = text.Copy(stored)
+    table.names.restore(key, $stored)
+    copy
+}

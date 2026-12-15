@@ -1,0 +1,556 @@
+package sit
+
+import std.parse
+import std.text
+
+/// Holds a color with straight alpha, each channel from 0 to 1.
+struct Rgba {
+    Red f64
+    Green f64
+    Blue f64
+    Alpha f64
+}
+
+fn rgbaFromPacked(value u32, alpha f64) Rgba {
+    Rgba {
+        Red = f64.From(value >> 16 & 255) / 255.0
+        Green = f64.From(value >> 8 & 255) / 255.0
+        Blue = f64.From(value & 255) / 255.0
+        Alpha = alpha
+    }
+}
+
+fn clampUnit(value f64) f64 {
+    if value < 0.0 return 0.0
+    if value > 1.0 return 1.0
+    value
+}
+
+fn cssTokenAt(&tokens arena<cssToken>, index u64) cssToken {
+    if index >= tokens.len() return simpleCssToken(.End, "", 0)
+    visitArena<cssToken, cssToken>(&tokens, index, fn(token cssToken) cssToken {
+        copyCssToken(token)
+    })
+}
+
+fn cssTokenTextAt(&tokens arena<cssToken>, index u64) String {
+    if index >= tokens.len() return ""
+    visitArena<cssToken, String>(&tokens, index, fn(token cssToken) String {
+        text.Copy(token.value)
+    })
+}
+
+fn cssCodeAt(&tokens arena<cssToken>, index u64) u8 {
+    if index >= tokens.len() return 20
+    visitArena<cssToken, u8>(&tokens, index, fn(token cssToken) u8 {
+        cssKindCode(token.kind)
+    })
+}
+
+fn skipCssSpaceAt(&tokens arena<cssToken>, &index u64) void {
+    while cssCodeAt(&tokens, index) == 9 {
+        index += 1
+    }
+}
+
+fn hexDigit(byte u64) u32 {
+    var digit u64 = 16
+    if byte >= 48 && byte <= 57 {
+        digit = byte - 48
+    }
+    if byte >= 97 && byte <= 102 {
+        digit = byte - 87
+    }
+    if byte >= 65 && byte <= 70 {
+        digit = byte - 55
+    }
+    const narrow = u32.From(digit) else { 16 }
+    narrow
+}
+
+fn cssHexColor(value String) Option<Rgba> {
+    const length = text.ByteLen(value)
+    var digits [8]u32 = [0, 0, 0, 0, 0, 0, 0, 0]
+    var index u64 = 0
+    while index < length && index < 8 {
+        const byte = match text.ByteAt(value, index) {
+            Ok(byte): byte
+            Err(failure): {
+                discard failure
+                return .None
+            }
+        }
+        const digit = hexDigit(byte)
+        if digit == 16 return .None
+        const slot = usize.From(index)
+        digits[slot] = digit
+        index += 1
+    }
+    if length == 3 || length == 4 {
+        const alpha = if length == 4 { f64.From(digits[3] * 17) / 255.0 } else { 1.0 }
+        return .Some(Rgba {
+            Red = f64.From(digits[0] * 17) / 255.0
+            Green = f64.From(digits[1] * 17) / 255.0
+            Blue = f64.From(digits[2] * 17) / 255.0
+            Alpha = alpha
+        })
+    }
+    if length == 6 || length == 8 {
+        const alpha = if length == 8 { f64.From(digits[6] * 16 + digits[7]) / 255.0 } else { 1.0 }
+        return .Some(Rgba {
+            Red = f64.From(digits[0] * 16 + digits[1]) / 255.0
+            Green = f64.From(digits[2] * 16 + digits[3]) / 255.0
+            Blue = f64.From(digits[4] * 16 + digits[5]) / 255.0
+            Alpha = alpha
+        })
+    }
+    .None
+}
+
+fn hueToChannel(m1 f64, m2 f64, hue f64) f64 {
+    var h = hue
+    while h > 360.0 {
+        h -= 360.0
+    }
+    while h < 0.0 {
+        h += 360.0
+    }
+    if h < 60.0 return m1 + (m2 - m1) * h / 60.0
+    if h < 180.0 return m2
+    if h < 240.0 return m1 + (m2 - m1) * (240.0 - h) / 60.0
+    m1
+}
+
+fn rgbaFromHsl(hue f64, saturation f64, lightness f64, alpha f64) Rgba {
+    if saturation == 0.0 {
+        return Rgba { Red = lightness Green = lightness Blue = lightness Alpha = alpha }
+    }
+    const m2 = if lightness <= 0.5 { lightness * (1.0 + saturation) } else { lightness + saturation - lightness * saturation }
+    const m1 = 2.0 * lightness - m2
+    Rgba {
+        Red = hueToChannel(m1, m2, hue + 120.0)
+        Green = hueToChannel(m1, m2, hue)
+        Blue = hueToChannel(m1, m2, hue - 120.0)
+        Alpha = alpha
+    }
+}
+
+struct hls {
+    hue f64
+    lightness f64
+    saturation f64
+}
+
+fn rgbToHls(color Rgba) hls {
+    const red = color.Red
+    const green = color.Green
+    const blue = color.Blue
+    var maximum = if red > green { red } else { green }
+    var minimum = if red > green { green } else { red }
+    if blue > maximum {
+        maximum = blue
+    }
+    if blue < minimum {
+        minimum = blue
+    }
+    const lightness = (maximum + minimum) / 2.0
+    if maximum == minimum {
+        return hls { hue = 0.0 lightness = lightness saturation = 0.0 }
+    }
+    const delta = maximum - minimum
+    const saturation = if lightness <= 0.5 { delta / (maximum + minimum) } else { delta / (2.0 - maximum - minimum) }
+    var hue f64 = 0.0
+    if red == maximum {
+        hue = (green - blue) / delta
+    }
+    if green == maximum {
+        hue = 2.0 + (blue - red) / delta
+    }
+    if blue == maximum {
+        hue = 4.0 + (red - green) / delta
+    }
+    hue = hue * 60.0
+    if hue < 0.0 {
+        hue += 360.0
+    }
+    hls { hue = hue lightness = lightness saturation = saturation }
+}
+
+fn shadeRgba(color Rgba, factor f64) Rgba {
+    const value = rgbToHls(color)
+    const lightness = clampUnit(value.lightness * factor)
+    const saturation = clampUnit(value.saturation * factor)
+    rgbaFromHsl(value.hue, saturation, lightness, color.Alpha)
+}
+
+fn mixRgba(first Rgba, second Rgba, factor f64) Rgba {
+    Rgba {
+        Red = clampUnit(first.Red + (second.Red - first.Red) * factor)
+        Green = clampUnit(first.Green + (second.Green - first.Green) * factor)
+        Blue = clampUnit(first.Blue + (second.Blue - first.Blue) * factor)
+        Alpha = clampUnit(first.Alpha + (second.Alpha - first.Alpha) * factor)
+    }
+}
+
+struct cssColorScope {
+    current Rgba
+    depth u32
+    lenient bool
+}
+
+fn cssScope(current Rgba, lenient bool) cssColorScope {
+    cssColorScope { current = current depth = 0 lenient = lenient }
+}
+
+fn cssNumberArgument(&tokens arena<cssToken>, &index u64, scale f64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    if code != 6 && code != 7 && code != 8 return .None
+    const token = cssTokenAt(&tokens, index)
+    index += 1
+    const number = token.number
+    if code == 7 return .Some(number / 100.0 * scale)
+    if code == 8 && (token.value == "turn") return .Some(number * 360.0)
+    .Some(number)
+}
+
+fn cssArgumentSeparator(&tokens arena<cssToken>, &index u64) void {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    if code == 12 {
+        index += 1
+        return
+    }
+    if code == 19 {
+        const token = cssTokenAt(&tokens, index)
+        if token.value == "/" {
+            index += 1
+        }
+    }
+}
+
+fn closeCssFunction(&tokens arena<cssToken>, &index u64) bool {
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 16 return false
+    index += 1
+    true
+}
+
+fn lookupCssColor(
+    &tokens arena<cssToken>,
+    &colors arena<cssColorDefinition>,
+    name String,
+    &scope cssColorScope
+) Option<Rgba> {
+    discard tokens
+    if scope.lenient return .Some(Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 })
+    if scope.depth > 32 return .None
+    var slot = colors.len()
+    while slot > 0 {
+        slot -= 1
+        var candidate = match colors.take(slot) {
+            None: { continue }
+            Some(value): value
+        }
+        const matches = text.Equal(candidate.name, name)
+        colors.restore(slot, $candidate)
+        if !matches continue
+        var definition = match colors.take(slot) {
+            None: { return .None }
+            Some(value): value
+        }
+        scope.depth += 1
+        var start u64 = 0
+        const result = evalCssColor(&definition.value, &start, &colors, &scope)
+        scope.depth -= 1
+        colors.restore(slot, $definition)
+        return result
+    }
+    .None
+}
+
+fn evalCssColorFunction(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    &scope cssColorScope,
+    name String
+) Option<Rgba> {
+    if name == "rgb" || name == "rgba" || name == "hsl" || name == "hsla" {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) == 1 && cssTokenTextAt(&tokens, index) == "from" {
+            index += 1
+            return evalCssRelativeColor(&tokens, &index, &colors, &scope, name == "hsl" || name == "hsla")
+        }
+    }
+    if name == "rgb" || name == "rgba" {
+        const red = match cssNumberArgument(&tokens, &index, 255.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const green = match cssNumberArgument(&tokens, &index, 255.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const blue = match cssNumberArgument(&tokens, &index, 255.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        var alpha f64 = 1.0
+        match cssNumberArgument(&tokens, &index, 1.0) {
+            None: {}
+            Some(value): { alpha = value }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(Rgba {
+            Red = clampUnit(red / 255.0)
+            Green = clampUnit(green / 255.0)
+            Blue = clampUnit(blue / 255.0)
+            Alpha = clampUnit(alpha)
+        })
+    }
+    if name == "hsl" || name == "hsla" {
+        const hue = match cssNumberArgument(&tokens, &index, 360.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const saturation = match cssNumberArgument(&tokens, &index, 1.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const lightness = match cssNumberArgument(&tokens, &index, 1.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        var alpha f64 = 1.0
+        match cssNumberArgument(&tokens, &index, 1.0) {
+            None: {}
+            Some(value): { alpha = value }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(rgbaFromHsl(hue, clampUnit(saturation), clampUnit(lightness), clampUnit(alpha)))
+    }
+    if name == "alpha" || name == "shade" {
+        const color = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const factor = match cssNumberArgument(&tokens, &index, 1.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        if name == "alpha" {
+            return .Some(Rgba { Red = color.Red Green = color.Green Blue = color.Blue Alpha = clampUnit(color.Alpha * factor) })
+        }
+        return .Some(shadeRgba(color, factor))
+    }
+    if name == "lighter" || name == "darker" {
+        const color = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(shadeRgba(color, if name == "lighter" { 1.3 } else { 0.7 }))
+    }
+    if name == "mix" {
+        const first = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const second = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return .None }
+            Some(value): value
+        }
+        cssArgumentSeparator(&tokens, &index)
+        const factor = match cssNumberArgument(&tokens, &index, 1.0) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(mixRgba(first, second, factor))
+    }
+    .None
+}
+
+fn evalCssColor(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    &scope cssColorScope
+) Option<Rgba> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    if code == 20 return .None
+    const token = cssTokenAt(&tokens, index)
+    index += 1
+    if code == 4 return cssHexColor(token.value)
+    if code == 3 return lookupCssColor(&tokens, &colors, token.value, &scope)
+    if code == 2 return evalCssColorFunction(&tokens, &index, &colors, &scope, token.value)
+    if code != 1 return .None
+    const name = text.Copy(token.value)
+    if name == "transparent" return .Some(Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 })
+    if name == "currentColor" || name == "currentcolor" return .Some(scope.current)
+    match cssNamedColor(name) {
+        None: .None
+        Some(packed): .Some(rgbaFromPacked(packed, 1.0))
+    }
+}
+
+struct cssChannels {
+    names [4]String
+    values [4]f64
+}
+
+/// Reads rgb(from c r g b / alpha) or hsl(from c h s l / alpha), channels usable inside calc().
+fn evalCssRelativeColor(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    &scope cssColorScope,
+    hsl bool
+) Option<Rgba> {
+    const origin = match evalCssColor(&tokens, &index, &colors, &scope) {
+        None: { return .None }
+        Some(value): value
+    }
+    var channels = cssChannels {
+        names = ["r", "g", "b", "alpha"]
+        values = [origin.Red * 255.0, origin.Green * 255.0, origin.Blue * 255.0, origin.Alpha]
+    }
+    var scales [4]f64 = [255.0, 255.0, 255.0, 1.0]
+    if hsl {
+        const converted = rgbToHls(origin)
+        channels.names = ["h", "s", "l", "alpha"]
+        channels.values = [converted.hue, converted.saturation * 100.0, converted.lightness * 100.0, origin.Alpha]
+        scales = [360.0, 100.0, 100.0, 1.0]
+    }
+    var result [4]f64 = [0.0, 0.0, 0.0, origin.Alpha]
+    var slot usize = 0
+    while slot < 3 {
+        result[slot] = match evalCssChannelSum(&tokens, &index, &channels, scales[slot]) {
+            None: { return .None }
+            Some(value): value
+        }
+        slot += 1
+    }
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) == 19 && cssTokenTextAt(&tokens, index) == "/" {
+        index += 1
+        result[3] = match evalCssChannelSum(&tokens, &index, &channels, 1.0) {
+            None: { return .None }
+            Some(value): value
+        }
+    }
+    if !closeCssFunction(&tokens, &index) return .None
+    if hsl {
+        return .Some(rgbaFromHsl(result[0], clampUnit(result[1] / 100.0), clampUnit(result[2] / 100.0), clampUnit(result[3])))
+    }
+    .Some(Rgba {
+        Red = clampUnit(result[0] / 255.0)
+        Green = clampUnit(result[1] / 255.0)
+        Blue = clampUnit(result[2] / 255.0)
+        Alpha = clampUnit(result[3])
+    })
+}
+
+fn evalCssChannelTerm(&tokens arena<cssToken>, &index u64, &channels cssChannels, scale f64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    const token = cssTokenAt(&tokens, index)
+    if code == 6 {
+        index += 1
+        return .Some(token.number)
+    }
+    if code == 7 {
+        index += 1
+        return .Some(token.number / 100.0 * scale)
+    }
+    if code == 8 && (token.value == "deg" || token.value == "turn") {
+        index += 1
+        if token.value == "turn" return .Some(token.number * 360.0)
+        return .Some(token.number)
+    }
+    if code == 1 {
+        var slot usize = 0
+        while slot < 4 {
+            if channels.names[slot] == token.value {
+                index += 1
+                return .Some(channels.values[slot])
+            }
+            slot += 1
+        }
+        return .None
+    }
+    if (code == 2 && token.value == "calc") || code == 15 {
+        index += 1
+        const value = match evalCssChannelSum(&tokens, &index, &channels, scale) {
+            None: { return .None }
+            Some(found): found
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(value)
+    }
+    .None
+}
+
+fn evalCssChannelProduct(&tokens arena<cssToken>, &index u64, &channels cssChannels, scale f64) Option<f64> {
+    var value = match evalCssChannelTerm(&tokens, &index, &channels, scale) {
+        None: { return .None }
+        Some(found): found
+    }
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) != 19 break
+        const operator = cssTokenTextAt(&tokens, index)
+        if operator != "*" && operator != "/" break
+        index += 1
+        const right = match evalCssChannelTerm(&tokens, &index, &channels, scale) {
+            None: { return .None }
+            Some(found): found
+        }
+        if operator == "*" {
+            value = value * right
+        } else {
+            if right == 0.0 return .None
+            value = value / right
+        }
+    }
+    .Some(value)
+}
+
+fn evalCssChannelSum(&tokens arena<cssToken>, &index u64, &channels cssChannels, scale f64) Option<f64> {
+    var value = match evalCssChannelProduct(&tokens, &index, &channels, scale) {
+        None: { return .None }
+        Some(found): found
+    }
+    while true {
+        const before = index + 0
+        skipCssSpaceAt(&tokens, &index)
+        const code = cssCodeAt(&tokens, index)
+        const operator = cssTokenTextAt(&tokens, index)
+        if code != 19 || (operator != "+" && operator != "-") || before == index {
+            index = before
+            break
+        }
+        index += 1
+        const right = match evalCssChannelProduct(&tokens, &index, &channels, scale) {
+            None: { return .None }
+            Some(found): found
+        }
+        if operator == "+" {
+            value = value + right
+        } else {
+            value = value - right
+        }
+    }
+    .Some(value)
+}

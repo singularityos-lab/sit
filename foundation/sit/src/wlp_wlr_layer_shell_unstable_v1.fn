@@ -1,0 +1,195 @@
+package sit
+
+export c var wlrLayerShellUnstableV1Types [20]*const WaylandInterface as sit_wlp_wlr_layer_shell_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrLayerShellV1Requests [2]WaylandMessage as sit_wlp_zwlr_layer_shell_v1_requests = [
+    WaylandMessage { Name = cString("get_layer_surface") Signature = cString("no?ous") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("3") }
+]
+
+export c var zwlrLayerShellV1Interface WaylandInterface as sit_wlp_zwlr_layer_shell_v1_interface = WaylandInterface {
+    Name = cString("zwlr_layer_shell_v1")
+    Version = 4
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zwlrLayerSurfaceV1Requests [9]WaylandMessage as sit_wlp_zwlr_layer_surface_v1_requests = [
+    WaylandMessage { Name = cString("set_size") Signature = cString("uu") },
+    WaylandMessage { Name = cString("set_anchor") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_exclusive_zone") Signature = cString("i") },
+    WaylandMessage { Name = cString("set_margin") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("set_keyboard_interactivity") Signature = cString("u") },
+    WaylandMessage { Name = cString("get_popup") Signature = cString("o") },
+    WaylandMessage { Name = cString("ack_configure") Signature = cString("u") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_layer") Signature = cString("2u") }
+]
+
+export c var zwlrLayerSurfaceV1Events [2]WaylandMessage as sit_wlp_zwlr_layer_surface_v1_events = [
+    WaylandMessage { Name = cString("configure") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("closed") Signature = cString("") }
+]
+
+export c var zwlrLayerSurfaceV1Interface WaylandInterface as sit_wlp_zwlr_layer_surface_v1_interface = WaylandInterface {
+    Name = cString("zwlr_layer_surface_v1")
+    Version = 4
+    MethodCount = 9
+    EventCount = 2
+}
+
+fn initWlrLayerShellUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrLayerShellV1Interface.Methods = addressOf(zwlrLayerShellV1Requests[0])
+        zwlrLayerSurfaceV1Interface.Methods = addressOf(zwlrLayerSurfaceV1Requests[0])
+        zwlrLayerSurfaceV1Interface.Events = addressOf(zwlrLayerSurfaceV1Events[0])
+        wlrLayerShellUnstableV1Types[0] = addressOf(zwlrLayerSurfaceV1Interface)
+        wlrLayerShellUnstableV1Types[1] = addressOf(wlSurfaceInterface)
+        wlrLayerShellUnstableV1Types[2] = addressOf(wlOutputInterface)
+        wlrLayerShellUnstableV1Types[14] = addressOf(xdgPopupInterface)
+        zwlrLayerShellV1Requests[0].Types = addressOf(wlrLayerShellUnstableV1Types[0])
+        zwlrLayerSurfaceV1Requests[0].Types = addressOf(wlrLayerShellUnstableV1Types[5])
+        zwlrLayerSurfaceV1Requests[1].Types = addressOf(wlrLayerShellUnstableV1Types[7])
+        zwlrLayerSurfaceV1Requests[2].Types = addressOf(wlrLayerShellUnstableV1Types[8])
+        zwlrLayerSurfaceV1Requests[3].Types = addressOf(wlrLayerShellUnstableV1Types[9])
+        zwlrLayerSurfaceV1Requests[4].Types = addressOf(wlrLayerShellUnstableV1Types[13])
+        zwlrLayerSurfaceV1Requests[5].Types = addressOf(wlrLayerShellUnstableV1Types[14])
+        zwlrLayerSurfaceV1Requests[6].Types = addressOf(wlrLayerShellUnstableV1Types[15])
+        zwlrLayerSurfaceV1Requests[8].Types = addressOf(wlrLayerShellUnstableV1Types[16])
+        zwlrLayerSurfaceV1Events[0].Types = addressOf(wlrLayerShellUnstableV1Types[17])
+    }
+}
+
+struct zwlrLayerShellV1 {
+    raw u64
+
+    fn GetLayerSurface(self, surface wlSurface, output Option<wlOutput>, layer u32, namespace String) zwlrLayerSurfaceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        var outputRaw u64 = 0
+        match output {
+            None: {}
+            Some(found): {
+                outputRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 2, outputRaw)
+        wlSetUint(&arguments, 3, layer)
+        const namespaceText = wlCString(namespace)
+        wlSetText(&arguments, 4, namespaceText)
+        const created = wlMarshal(self.raw, 0, zwlrLayerSurfaceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrLayerSurfaceV1Id())
+        zwlrLayerSurfaceV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrLayerShellV1Id() u32 {
+    29
+}
+
+struct zwlrLayerSurfaceV1 {
+    raw u64
+
+    fn SetSize(self, width u32, height u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, width)
+        wlSetUint(&arguments, 1, height)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetAnchor(self, anchor u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, anchor)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetExclusiveZone(self, zone i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, zone)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMargin(self, top i32, right i32, bottom i32, left i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, top)
+        wlSetInt(&arguments, 1, right)
+        wlSetInt(&arguments, 2, bottom)
+        wlSetInt(&arguments, 3, left)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetKeyboardInteractivity(self, keyboardInteractivity u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, keyboardInteractivity)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetPopup(self, popup xdgPopup) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, popup.raw)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn AckConfigure(self, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetLayer(self, layer u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, layer)
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zwlrLayerSurfaceV1Id() u32 {
+    30
+}
+
+struct zwlrLayerSurfaceV1ConfigureEvent {
+    proxy u64
+    serial u32
+    width u32
+    height u32
+}
+
+struct zwlrLayerSurfaceV1ClosedEvent {
+    proxy u64
+}
+
+fn decodeZwlrLayerSurfaceV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        const width = wlArgumentUint(arguments, 1)
+        const height = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwlrLayerSurfaceV1Configure(zwlrLayerSurfaceV1ConfigureEvent {
+            proxy = proxy
+            serial = serial
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwlrLayerSurfaceV1Closed(zwlrLayerSurfaceV1ClosedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

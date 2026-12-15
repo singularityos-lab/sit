@@ -1,0 +1,119 @@
+package sit
+
+export c var extIdleNotifyV1Types [6]*const WaylandInterface as sit_wlp_ext_idle_notify_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extIdleNotifierV1Requests [3]WaylandMessage as sit_wlp_ext_idle_notifier_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_idle_notification") Signature = cString("nuo") },
+    WaylandMessage { Name = cString("get_input_idle_notification") Signature = cString("2nuo") }
+]
+
+export c var extIdleNotifierV1Interface WaylandInterface as sit_wlp_ext_idle_notifier_v1_interface = WaylandInterface {
+    Name = cString("ext_idle_notifier_v1")
+    Version = 2
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var extIdleNotificationV1Requests [1]WaylandMessage as sit_wlp_ext_idle_notification_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extIdleNotificationV1Events [2]WaylandMessage as sit_wlp_ext_idle_notification_v1_events = [
+    WaylandMessage { Name = cString("idled") Signature = cString("") },
+    WaylandMessage { Name = cString("resumed") Signature = cString("") }
+]
+
+export c var extIdleNotificationV1Interface WaylandInterface as sit_wlp_ext_idle_notification_v1_interface = WaylandInterface {
+    Name = cString("ext_idle_notification_v1")
+    Version = 2
+    MethodCount = 1
+    EventCount = 2
+}
+
+fn initExtIdleNotifyV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extIdleNotifierV1Interface.Methods = addressOf(extIdleNotifierV1Requests[0])
+        extIdleNotificationV1Interface.Methods = addressOf(extIdleNotificationV1Requests[0])
+        extIdleNotificationV1Interface.Events = addressOf(extIdleNotificationV1Events[0])
+        extIdleNotifyV1Types[0] = addressOf(extIdleNotificationV1Interface)
+        extIdleNotifyV1Types[2] = addressOf(wlSeatInterface)
+        extIdleNotifyV1Types[3] = addressOf(extIdleNotificationV1Interface)
+        extIdleNotifyV1Types[5] = addressOf(wlSeatInterface)
+        extIdleNotifierV1Requests[1].Types = addressOf(extIdleNotifyV1Types[0])
+        extIdleNotifierV1Requests[2].Types = addressOf(extIdleNotifyV1Types[3])
+    }
+}
+
+struct extIdleNotifierV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetIdleNotification(self, timeoutValue u32, seat wlSeat) extIdleNotificationV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetUint(&arguments, 1, timeoutValue)
+        wlSetObject(&arguments, 2, seat.raw)
+        const created = wlMarshal(self.raw, 1, extIdleNotificationV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extIdleNotificationV1Id())
+        extIdleNotificationV1 { raw = created }
+    }
+
+    fn GetInputIdleNotification(self, timeoutValue u32, seat wlSeat) extIdleNotificationV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetUint(&arguments, 1, timeoutValue)
+        wlSetObject(&arguments, 2, seat.raw)
+        const created = wlMarshal(self.raw, 2, extIdleNotificationV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extIdleNotificationV1Id())
+        extIdleNotificationV1 { raw = created }
+    }
+
+}
+
+fn extIdleNotifierV1Id() u32 {
+    80
+}
+
+struct extIdleNotificationV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extIdleNotificationV1Id() u32 {
+    81
+}
+
+struct extIdleNotificationV1IdledEvent {
+    proxy u64
+}
+
+struct extIdleNotificationV1ResumedEvent {
+    proxy u64
+}
+
+fn decodeExtIdleNotificationV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ExtIdleNotificationV1Idled(extIdleNotificationV1IdledEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ExtIdleNotificationV1Resumed(extIdleNotificationV1ResumedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

@@ -1,0 +1,188 @@
+package sit
+
+export c var wlrVirtualPointerUnstableV1Types [26]*const WaylandInterface as sit_wlp_wlr_virtual_pointer_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrVirtualPointerV1Requests [9]WaylandMessage as sit_wlp_zwlr_virtual_pointer_v1_requests = [
+    WaylandMessage { Name = cString("motion") Signature = cString("uff") },
+    WaylandMessage { Name = cString("motion_absolute") Signature = cString("uuuuu") },
+    WaylandMessage { Name = cString("button") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("axis") Signature = cString("uuf") },
+    WaylandMessage { Name = cString("frame") Signature = cString("") },
+    WaylandMessage { Name = cString("axis_source") Signature = cString("u") },
+    WaylandMessage { Name = cString("axis_stop") Signature = cString("uu") },
+    WaylandMessage { Name = cString("axis_discrete") Signature = cString("uufi") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrVirtualPointerV1Interface WaylandInterface as sit_wlp_zwlr_virtual_pointer_v1_interface = WaylandInterface {
+    Name = cString("zwlr_virtual_pointer_v1")
+    Version = 2
+    MethodCount = 9
+    EventCount = 0
+}
+
+export c var zwlrVirtualPointerManagerV1Requests [3]WaylandMessage as sit_wlp_zwlr_virtual_pointer_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_virtual_pointer") Signature = cString("?on") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("create_virtual_pointer_with_output") Signature = cString("2?o?on") }
+]
+
+export c var zwlrVirtualPointerManagerV1Interface WaylandInterface as sit_wlp_zwlr_virtual_pointer_manager_v1_interface = WaylandInterface {
+    Name = cString("zwlr_virtual_pointer_manager_v1")
+    Version = 2
+    MethodCount = 3
+    EventCount = 0
+}
+
+fn initWlrVirtualPointerUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrVirtualPointerV1Interface.Methods = addressOf(zwlrVirtualPointerV1Requests[0])
+        zwlrVirtualPointerManagerV1Interface.Methods = addressOf(zwlrVirtualPointerManagerV1Requests[0])
+        wlrVirtualPointerUnstableV1Types[21] = addressOf(wlSeatInterface)
+        wlrVirtualPointerUnstableV1Types[22] = addressOf(zwlrVirtualPointerV1Interface)
+        wlrVirtualPointerUnstableV1Types[23] = addressOf(wlSeatInterface)
+        wlrVirtualPointerUnstableV1Types[24] = addressOf(wlOutputInterface)
+        wlrVirtualPointerUnstableV1Types[25] = addressOf(zwlrVirtualPointerV1Interface)
+        zwlrVirtualPointerV1Requests[0].Types = addressOf(wlrVirtualPointerUnstableV1Types[0])
+        zwlrVirtualPointerV1Requests[1].Types = addressOf(wlrVirtualPointerUnstableV1Types[3])
+        zwlrVirtualPointerV1Requests[2].Types = addressOf(wlrVirtualPointerUnstableV1Types[8])
+        zwlrVirtualPointerV1Requests[3].Types = addressOf(wlrVirtualPointerUnstableV1Types[11])
+        zwlrVirtualPointerV1Requests[5].Types = addressOf(wlrVirtualPointerUnstableV1Types[14])
+        zwlrVirtualPointerV1Requests[6].Types = addressOf(wlrVirtualPointerUnstableV1Types[15])
+        zwlrVirtualPointerV1Requests[7].Types = addressOf(wlrVirtualPointerUnstableV1Types[17])
+        zwlrVirtualPointerManagerV1Requests[0].Types = addressOf(wlrVirtualPointerUnstableV1Types[21])
+        zwlrVirtualPointerManagerV1Requests[2].Types = addressOf(wlrVirtualPointerUnstableV1Types[23])
+    }
+}
+
+struct zwlrVirtualPointerV1 {
+    raw u64
+
+    fn Motion(self, time u32, dx f64, dy f64) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetInt(&arguments, 1, wlFixedFrom(dx))
+        wlSetInt(&arguments, 2, wlFixedFrom(dy))
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn MotionAbsolute(self, time u32, x u32, y u32, xExtent u32, yExtent u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetUint(&arguments, 1, x)
+        wlSetUint(&arguments, 2, y)
+        wlSetUint(&arguments, 3, xExtent)
+        wlSetUint(&arguments, 4, yExtent)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Button(self, time u32, button u32, stateValue u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetUint(&arguments, 1, button)
+        wlSetUint(&arguments, 2, stateValue)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Axis(self, time u32, axis u32, value f64) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetUint(&arguments, 1, axis)
+        wlSetInt(&arguments, 2, wlFixedFrom(value))
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Frame(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn AxisSource(self, axisSource u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, axisSource)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn AxisStop(self, time u32, axis u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetUint(&arguments, 1, axis)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn AxisDiscrete(self, time u32, axis u32, value f64, discrete i32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, time)
+        wlSetUint(&arguments, 1, axis)
+        wlSetInt(&arguments, 2, wlFixedFrom(value))
+        wlSetInt(&arguments, 3, discrete)
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrVirtualPointerV1Id() u32 {
+    138
+}
+
+struct zwlrVirtualPointerManagerV1 {
+    raw u64
+
+    fn CreateVirtualPointer(self, seat Option<wlSeat>) zwlrVirtualPointerV1 {
+        var arguments = wlArguments()
+        var seatRaw u64 = 0
+        match seat {
+            None: {}
+            Some(found): {
+                seatRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, seatRaw)
+        wlSetObject(&arguments, 1, 0)
+        const created = wlMarshal(self.raw, 0, zwlrVirtualPointerV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrVirtualPointerV1Id())
+        zwlrVirtualPointerV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn CreateVirtualPointerWithOutput(self, seat Option<wlSeat>, output Option<wlOutput>) zwlrVirtualPointerV1 {
+        var arguments = wlArguments()
+        var seatRaw u64 = 0
+        match seat {
+            None: {}
+            Some(found): {
+                seatRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, seatRaw)
+        var outputRaw u64 = 0
+        match output {
+            None: {}
+            Some(found): {
+                outputRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 1, outputRaw)
+        wlSetObject(&arguments, 2, 0)
+        const created = wlMarshal(self.raw, 2, zwlrVirtualPointerV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrVirtualPointerV1Id())
+        zwlrVirtualPointerV1 { raw = created }
+    }
+
+}
+
+fn zwlrVirtualPointerManagerV1Id() u32 {
+    139
+}

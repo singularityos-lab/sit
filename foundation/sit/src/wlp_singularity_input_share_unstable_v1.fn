@@ -1,0 +1,734 @@
+package sit
+
+export c var singularityInputShareUnstableV1Types [63]*const WaylandInterface as sit_wlp_singularity_input_share_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityInputShareManagerV1Requests [6]WaylandMessage as sit_wlp_zsingularity_input_share_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_edge") Signature = cString("nsuii") },
+    WaylandMessage { Name = cString("get_probe") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_window") Signature = cString("3nsi") },
+    WaylandMessage { Name = cString("get_drag") Signature = cString("4n") },
+    WaylandMessage { Name = cString("create_drag") Signature = cString("4n") }
+]
+
+export c var zsingularityInputShareManagerV1Interface WaylandInterface as sit_wlp_zsingularity_input_share_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_input_share_manager_v1")
+    Version = 5
+    MethodCount = 6
+    EventCount = 0
+}
+
+export c var zsingularityInputShareDragOfferV1Requests [3]WaylandMessage as sit_wlp_zsingularity_input_share_drag_offer_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("receive") Signature = cString("sh") },
+    WaylandMessage { Name = cString("finish") Signature = cString("u") }
+]
+
+export c var zsingularityInputShareDragOfferV1Events [2]WaylandMessage as sit_wlp_zsingularity_input_share_drag_offer_v1_events = [
+    WaylandMessage { Name = cString("mime_type") Signature = cString("s") },
+    WaylandMessage { Name = cString("done") Signature = cString("") }
+]
+
+export c var zsingularityInputShareDragOfferV1Interface WaylandInterface as sit_wlp_zsingularity_input_share_drag_offer_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_input_share_drag_offer_v1")
+    Version = 5
+    MethodCount = 3
+    EventCount = 2
+}
+
+export c var zsingularityInputShareDragV1Requests [4]WaylandMessage as sit_wlp_zsingularity_input_share_drag_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("offer") Signature = cString("s") },
+    WaylandMessage { Name = cString("start") Signature = cString("") },
+    WaylandMessage { Name = cString("cancel") Signature = cString("") }
+]
+
+export c var zsingularityInputShareDragV1Events [4]WaylandMessage as sit_wlp_zsingularity_input_share_drag_v1_events = [
+    WaylandMessage { Name = cString("send") Signature = cString("sh") },
+    WaylandMessage { Name = cString("dropped") Signature = cString("") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") },
+    WaylandMessage { Name = cString("cancelled") Signature = cString("") }
+]
+
+export c var zsingularityInputShareDragV1Interface WaylandInterface as sit_wlp_zsingularity_input_share_drag_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_input_share_drag_v1")
+    Version = 5
+    MethodCount = 4
+    EventCount = 4
+}
+
+export c var zsingularityInputShareWindowV1Requests [6]WaylandMessage as sit_wlp_zsingularity_input_share_window_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("motion") Signature = cString("ff") },
+    WaylandMessage { Name = cString("button") Signature = cString("uu") },
+    WaylandMessage { Name = cString("axis") Signature = cString("ui") },
+    WaylandMessage { Name = cString("key") Signature = cString("uu") },
+    WaylandMessage { Name = cString("set_size") Signature = cString("5ii") }
+]
+
+export c var zsingularityInputShareWindowV1Events [6]WaylandMessage as sit_wlp_zsingularity_input_share_window_v1_events = [
+    WaylandMessage { Name = cString("identifier") Signature = cString("s") },
+    WaylandMessage { Name = cString("geometry") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("closed") Signature = cString("") },
+    WaylandMessage { Name = cString("decorated") Signature = cString("5u") },
+    WaylandMessage { Name = cString("move_requested") Signature = cString("5") },
+    WaylandMessage { Name = cString("resize_requested") Signature = cString("5u") }
+]
+
+export c var zsingularityInputShareWindowV1Interface WaylandInterface as sit_wlp_zsingularity_input_share_window_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_input_share_window_v1")
+    Version = 5
+    MethodCount = 6
+    EventCount = 6
+}
+
+export c var zsingularityInputShareProbeV1Requests [1]WaylandMessage as sit_wlp_zsingularity_input_share_probe_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zsingularityInputShareProbeV1Events [1]WaylandMessage as sit_wlp_zsingularity_input_share_probe_v1_events = [
+    WaylandMessage { Name = cString("pushed") Signature = cString("suff") }
+]
+
+export c var zsingularityInputShareProbeV1Interface WaylandInterface as sit_wlp_zsingularity_input_share_probe_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_input_share_probe_v1")
+    Version = 5
+    MethodCount = 1
+    EventCount = 1
+}
+
+export c var zsingularityInputShareEdgeV1Requests [3]WaylandMessage as sit_wlp_zsingularity_input_share_edge_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("release") Signature = cString("f") },
+    WaylandMessage { Name = cString("set_resistance") Signature = cString("u") }
+]
+
+export c var zsingularityInputShareEdgeV1Events [11]WaylandMessage as sit_wlp_zsingularity_input_share_edge_v1_events = [
+    WaylandMessage { Name = cString("pressing") Signature = cString("fff") },
+    WaylandMessage { Name = cString("entered") Signature = cString("ff") },
+    WaylandMessage { Name = cString("motion") Signature = cString("ff") },
+    WaylandMessage { Name = cString("button") Signature = cString("uu") },
+    WaylandMessage { Name = cString("axis") Signature = cString("ufi") },
+    WaylandMessage { Name = cString("key") Signature = cString("uu") },
+    WaylandMessage { Name = cString("left") Signature = cString("u") },
+    WaylandMessage { Name = cString("window_entered") Signature = cString("2siff") },
+    WaylandMessage { Name = cString("window_left") Signature = cString("2") },
+    WaylandMessage { Name = cString("window_dropped") Signature = cString("2") },
+    WaylandMessage { Name = cString("nearing") Signature = cString("5fff") }
+]
+
+export c var zsingularityInputShareEdgeV1Interface WaylandInterface as sit_wlp_zsingularity_input_share_edge_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_input_share_edge_v1")
+    Version = 5
+    MethodCount = 3
+    EventCount = 11
+}
+
+fn initSingularityInputShareUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityInputShareManagerV1Interface.Methods = addressOf(zsingularityInputShareManagerV1Requests[0])
+        zsingularityInputShareDragOfferV1Interface.Methods = addressOf(zsingularityInputShareDragOfferV1Requests[0])
+        zsingularityInputShareDragOfferV1Interface.Events = addressOf(zsingularityInputShareDragOfferV1Events[0])
+        zsingularityInputShareDragV1Interface.Methods = addressOf(zsingularityInputShareDragV1Requests[0])
+        zsingularityInputShareDragV1Interface.Events = addressOf(zsingularityInputShareDragV1Events[0])
+        zsingularityInputShareWindowV1Interface.Methods = addressOf(zsingularityInputShareWindowV1Requests[0])
+        zsingularityInputShareWindowV1Interface.Events = addressOf(zsingularityInputShareWindowV1Events[0])
+        zsingularityInputShareProbeV1Interface.Methods = addressOf(zsingularityInputShareProbeV1Requests[0])
+        zsingularityInputShareProbeV1Interface.Events = addressOf(zsingularityInputShareProbeV1Events[0])
+        zsingularityInputShareEdgeV1Interface.Methods = addressOf(zsingularityInputShareEdgeV1Requests[0])
+        zsingularityInputShareEdgeV1Interface.Events = addressOf(zsingularityInputShareEdgeV1Events[0])
+        singularityInputShareUnstableV1Types[0] = addressOf(zsingularityInputShareEdgeV1Interface)
+        singularityInputShareUnstableV1Types[5] = addressOf(zsingularityInputShareProbeV1Interface)
+        singularityInputShareUnstableV1Types[6] = addressOf(zsingularityInputShareWindowV1Interface)
+        singularityInputShareUnstableV1Types[9] = addressOf(zsingularityInputShareDragOfferV1Interface)
+        singularityInputShareUnstableV1Types[10] = addressOf(zsingularityInputShareDragV1Interface)
+        zsingularityInputShareManagerV1Requests[1].Types = addressOf(singularityInputShareUnstableV1Types[0])
+        zsingularityInputShareManagerV1Requests[2].Types = addressOf(singularityInputShareUnstableV1Types[5])
+        zsingularityInputShareManagerV1Requests[3].Types = addressOf(singularityInputShareUnstableV1Types[6])
+        zsingularityInputShareManagerV1Requests[4].Types = addressOf(singularityInputShareUnstableV1Types[9])
+        zsingularityInputShareManagerV1Requests[5].Types = addressOf(singularityInputShareUnstableV1Types[10])
+        zsingularityInputShareDragOfferV1Requests[1].Types = addressOf(singularityInputShareUnstableV1Types[11])
+        zsingularityInputShareDragOfferV1Requests[2].Types = addressOf(singularityInputShareUnstableV1Types[13])
+        zsingularityInputShareDragOfferV1Events[0].Types = addressOf(singularityInputShareUnstableV1Types[14])
+        zsingularityInputShareDragV1Requests[1].Types = addressOf(singularityInputShareUnstableV1Types[15])
+        zsingularityInputShareDragV1Events[0].Types = addressOf(singularityInputShareUnstableV1Types[16])
+        zsingularityInputShareWindowV1Requests[1].Types = addressOf(singularityInputShareUnstableV1Types[18])
+        zsingularityInputShareWindowV1Requests[2].Types = addressOf(singularityInputShareUnstableV1Types[20])
+        zsingularityInputShareWindowV1Requests[3].Types = addressOf(singularityInputShareUnstableV1Types[22])
+        zsingularityInputShareWindowV1Requests[4].Types = addressOf(singularityInputShareUnstableV1Types[24])
+        zsingularityInputShareWindowV1Requests[5].Types = addressOf(singularityInputShareUnstableV1Types[26])
+        zsingularityInputShareWindowV1Events[0].Types = addressOf(singularityInputShareUnstableV1Types[28])
+        zsingularityInputShareWindowV1Events[1].Types = addressOf(singularityInputShareUnstableV1Types[29])
+        zsingularityInputShareWindowV1Events[3].Types = addressOf(singularityInputShareUnstableV1Types[33])
+        zsingularityInputShareWindowV1Events[5].Types = addressOf(singularityInputShareUnstableV1Types[34])
+        zsingularityInputShareProbeV1Events[0].Types = addressOf(singularityInputShareUnstableV1Types[35])
+        zsingularityInputShareEdgeV1Requests[1].Types = addressOf(singularityInputShareUnstableV1Types[39])
+        zsingularityInputShareEdgeV1Requests[2].Types = addressOf(singularityInputShareUnstableV1Types[40])
+        zsingularityInputShareEdgeV1Events[0].Types = addressOf(singularityInputShareUnstableV1Types[41])
+        zsingularityInputShareEdgeV1Events[1].Types = addressOf(singularityInputShareUnstableV1Types[44])
+        zsingularityInputShareEdgeV1Events[2].Types = addressOf(singularityInputShareUnstableV1Types[46])
+        zsingularityInputShareEdgeV1Events[3].Types = addressOf(singularityInputShareUnstableV1Types[48])
+        zsingularityInputShareEdgeV1Events[4].Types = addressOf(singularityInputShareUnstableV1Types[50])
+        zsingularityInputShareEdgeV1Events[5].Types = addressOf(singularityInputShareUnstableV1Types[53])
+        zsingularityInputShareEdgeV1Events[6].Types = addressOf(singularityInputShareUnstableV1Types[55])
+        zsingularityInputShareEdgeV1Events[7].Types = addressOf(singularityInputShareUnstableV1Types[56])
+        zsingularityInputShareEdgeV1Events[10].Types = addressOf(singularityInputShareUnstableV1Types[60])
+    }
+}
+
+struct zsingularityInputShareManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetEdge(self, output String, side u32, start i32, end i32) zsingularityInputShareEdgeV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const outputText = wlCString(output)
+        wlSetText(&arguments, 1, outputText)
+        wlSetUint(&arguments, 2, side)
+        wlSetInt(&arguments, 3, start)
+        wlSetInt(&arguments, 4, end)
+        const created = wlMarshal(self.raw, 1, zsingularityInputShareEdgeV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityInputShareEdgeV1Id())
+        zsingularityInputShareEdgeV1 { raw = created }
+    }
+
+    fn GetProbe(self) zsingularityInputShareProbeV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 2, zsingularityInputShareProbeV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityInputShareProbeV1Id())
+        zsingularityInputShareProbeV1 { raw = created }
+    }
+
+    fn GetWindow(self, appId String, pid i32) zsingularityInputShareWindowV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const appIdText = wlCString(appId)
+        wlSetText(&arguments, 1, appIdText)
+        wlSetInt(&arguments, 2, pid)
+        const created = wlMarshal(self.raw, 3, zsingularityInputShareWindowV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityInputShareWindowV1Id())
+        zsingularityInputShareWindowV1 { raw = created }
+    }
+
+    fn GetDrag(self) zsingularityInputShareDragOfferV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 4, zsingularityInputShareDragOfferV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityInputShareDragOfferV1Id())
+        zsingularityInputShareDragOfferV1 { raw = created }
+    }
+
+    fn CreateDrag(self) zsingularityInputShareDragV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 5, zsingularityInputShareDragV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityInputShareDragV1Id())
+        zsingularityInputShareDragV1 { raw = created }
+    }
+
+}
+
+fn zsingularityInputShareManagerV1Id() u32 {
+    103
+}
+
+struct zsingularityInputShareDragOfferV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Receive(self, mimeType String, fd i32) void {
+        var arguments = wlArguments()
+        const mimeTypeText = wlCString(mimeType)
+        wlSetText(&arguments, 0, mimeTypeText)
+        wlSetInt(&arguments, 1, fd)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Finish(self, outcome u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, outcome)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityInputShareDragOfferV1Id() u32 {
+    104
+}
+
+struct zsingularityInputShareDragOfferV1MimeTypeEvent {
+    proxy u64
+    mimeType String
+}
+
+struct zsingularityInputShareDragOfferV1DoneEvent {
+    proxy u64
+}
+
+fn decodeZsingularityInputShareDragOfferV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mimeType = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZsingularityInputShareDragOfferV1MimeType(zsingularityInputShareDragOfferV1MimeTypeEvent {
+            proxy = proxy
+            mimeType = mimeType
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZsingularityInputShareDragOfferV1Done(zsingularityInputShareDragOfferV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zsingularityInputShareDragV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Offer(self, mimeType String) void {
+        var arguments = wlArguments()
+        const mimeTypeText = wlCString(mimeType)
+        wlSetText(&arguments, 0, mimeTypeText)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Start(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Cancel(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityInputShareDragV1Id() u32 {
+    105
+}
+
+struct zsingularityInputShareDragV1SendEvent {
+    proxy u64
+    mimeType String
+    fd i32
+}
+
+struct zsingularityInputShareDragV1DroppedEvent {
+    proxy u64
+}
+
+struct zsingularityInputShareDragV1FinishedEvent {
+    proxy u64
+}
+
+struct zsingularityInputShareDragV1CancelledEvent {
+    proxy u64
+}
+
+fn decodeZsingularityInputShareDragV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mimeType = wlArgumentString(arguments, 0)
+        const fd = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZsingularityInputShareDragV1Send(zsingularityInputShareDragV1SendEvent {
+            proxy = proxy
+            mimeType = mimeType
+            fd = fd
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZsingularityInputShareDragV1Dropped(zsingularityInputShareDragV1DroppedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZsingularityInputShareDragV1Finished(zsingularityInputShareDragV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZsingularityInputShareDragV1Cancelled(zsingularityInputShareDragV1CancelledEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zsingularityInputShareWindowV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Motion(self, x f64, y f64) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, wlFixedFrom(x))
+        wlSetInt(&arguments, 1, wlFixedFrom(y))
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Button(self, button u32, stateValue u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, button)
+        wlSetUint(&arguments, 1, stateValue)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Axis(self, axis u32, steps i32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, axis)
+        wlSetInt(&arguments, 1, steps)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Key(self, key u32, stateValue u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, key)
+        wlSetUint(&arguments, 1, stateValue)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetSize(self, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityInputShareWindowV1Id() u32 {
+    106
+}
+
+struct zsingularityInputShareWindowV1IdentifierEvent {
+    proxy u64
+    identifier String
+}
+
+struct zsingularityInputShareWindowV1GeometryEvent {
+    proxy u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+struct zsingularityInputShareWindowV1ClosedEvent {
+    proxy u64
+}
+
+struct zsingularityInputShareWindowV1DecoratedEvent {
+    proxy u64
+    serverSide u32
+}
+
+struct zsingularityInputShareWindowV1MoveRequestedEvent {
+    proxy u64
+}
+
+struct zsingularityInputShareWindowV1ResizeRequestedEvent {
+    proxy u64
+    edges u32
+}
+
+fn decodeZsingularityInputShareWindowV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const identifier = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZsingularityInputShareWindowV1Identifier(zsingularityInputShareWindowV1IdentifierEvent {
+            proxy = proxy
+            identifier = identifier
+        }))
+    }
+    if opcode == 1 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        const width = wlArgumentInt(arguments, 2)
+        const height = wlArgumentInt(arguments, 3)
+        return .Some(wlEvent.ZsingularityInputShareWindowV1Geometry(zsingularityInputShareWindowV1GeometryEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZsingularityInputShareWindowV1Closed(zsingularityInputShareWindowV1ClosedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        const serverSide = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityInputShareWindowV1Decorated(zsingularityInputShareWindowV1DecoratedEvent {
+            proxy = proxy
+            serverSide = serverSide
+        }))
+    }
+    if opcode == 4 {
+        return .Some(wlEvent.ZsingularityInputShareWindowV1MoveRequested(zsingularityInputShareWindowV1MoveRequestedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 5 {
+        const edges = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityInputShareWindowV1ResizeRequested(zsingularityInputShareWindowV1ResizeRequestedEvent {
+            proxy = proxy
+            edges = edges
+        }))
+    }
+    .None
+}
+
+struct zsingularityInputShareProbeV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zsingularityInputShareProbeV1Id() u32 {
+    107
+}
+
+struct zsingularityInputShareProbeV1PushedEvent {
+    proxy u64
+    output String
+    side u32
+    position f64
+    length f64
+}
+
+fn decodeZsingularityInputShareProbeV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const output = wlArgumentString(arguments, 0)
+        const side = wlArgumentUint(arguments, 1)
+        const position = wlFixedTo(wlArgumentInt(arguments, 2))
+        const length = wlFixedTo(wlArgumentInt(arguments, 3))
+        return .Some(wlEvent.ZsingularityInputShareProbeV1Pushed(zsingularityInputShareProbeV1PushedEvent {
+            proxy = proxy
+            output = output
+            side = side
+            position = position
+            length = length
+        }))
+    }
+    .None
+}
+
+struct zsingularityInputShareEdgeV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Release(self, position f64) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, wlFixedFrom(position))
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetResistance(self, distance u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, distance)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityInputShareEdgeV1Id() u32 {
+    108
+}
+
+struct zsingularityInputShareEdgeV1PressingEvent {
+    proxy u64
+    position f64
+    fraction f64
+    progress f64
+}
+
+struct zsingularityInputShareEdgeV1EnteredEvent {
+    proxy u64
+    position f64
+    fraction f64
+}
+
+struct zsingularityInputShareEdgeV1MotionEvent {
+    proxy u64
+    dx f64
+    dy f64
+}
+
+struct zsingularityInputShareEdgeV1ButtonEvent {
+    proxy u64
+    button u32
+    pressed u32
+}
+
+struct zsingularityInputShareEdgeV1AxisEvent {
+    proxy u64
+    axis u32
+    value f64
+    discrete i32
+}
+
+struct zsingularityInputShareEdgeV1KeyEvent {
+    proxy u64
+    key u32
+    pressed u32
+}
+
+struct zsingularityInputShareEdgeV1LeftEvent {
+    proxy u64
+    reason u32
+}
+
+struct zsingularityInputShareEdgeV1WindowEnteredEvent {
+    proxy u64
+    appId String
+    pid i32
+    position f64
+    fraction f64
+}
+
+struct zsingularityInputShareEdgeV1WindowLeftEvent {
+    proxy u64
+}
+
+struct zsingularityInputShareEdgeV1WindowDroppedEvent {
+    proxy u64
+}
+
+struct zsingularityInputShareEdgeV1NearingEvent {
+    proxy u64
+    position f64
+    fraction f64
+    closeness f64
+}
+
+fn decodeZsingularityInputShareEdgeV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const position = wlFixedTo(wlArgumentInt(arguments, 0))
+        const fraction = wlFixedTo(wlArgumentInt(arguments, 1))
+        const progress = wlFixedTo(wlArgumentInt(arguments, 2))
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Pressing(zsingularityInputShareEdgeV1PressingEvent {
+            proxy = proxy
+            position = position
+            fraction = fraction
+            progress = progress
+        }))
+    }
+    if opcode == 1 {
+        const position = wlFixedTo(wlArgumentInt(arguments, 0))
+        const fraction = wlFixedTo(wlArgumentInt(arguments, 1))
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Entered(zsingularityInputShareEdgeV1EnteredEvent {
+            proxy = proxy
+            position = position
+            fraction = fraction
+        }))
+    }
+    if opcode == 2 {
+        const dx = wlFixedTo(wlArgumentInt(arguments, 0))
+        const dy = wlFixedTo(wlArgumentInt(arguments, 1))
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Motion(zsingularityInputShareEdgeV1MotionEvent {
+            proxy = proxy
+            dx = dx
+            dy = dy
+        }))
+    }
+    if opcode == 3 {
+        const button = wlArgumentUint(arguments, 0)
+        const pressed = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Button(zsingularityInputShareEdgeV1ButtonEvent {
+            proxy = proxy
+            button = button
+            pressed = pressed
+        }))
+    }
+    if opcode == 4 {
+        const axis = wlArgumentUint(arguments, 0)
+        const value = wlFixedTo(wlArgumentInt(arguments, 1))
+        const discrete = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Axis(zsingularityInputShareEdgeV1AxisEvent {
+            proxy = proxy
+            axis = axis
+            value = value
+            discrete = discrete
+        }))
+    }
+    if opcode == 5 {
+        const key = wlArgumentUint(arguments, 0)
+        const pressed = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Key(zsingularityInputShareEdgeV1KeyEvent {
+            proxy = proxy
+            key = key
+            pressed = pressed
+        }))
+    }
+    if opcode == 6 {
+        const reason = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Left(zsingularityInputShareEdgeV1LeftEvent {
+            proxy = proxy
+            reason = reason
+        }))
+    }
+    if opcode == 7 {
+        const appId = wlArgumentString(arguments, 0)
+        const pid = wlArgumentInt(arguments, 1)
+        const position = wlFixedTo(wlArgumentInt(arguments, 2))
+        const fraction = wlFixedTo(wlArgumentInt(arguments, 3))
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1WindowEntered(zsingularityInputShareEdgeV1WindowEnteredEvent {
+            proxy = proxy
+            appId = appId
+            pid = pid
+            position = position
+            fraction = fraction
+        }))
+    }
+    if opcode == 8 {
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1WindowLeft(zsingularityInputShareEdgeV1WindowLeftEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 9 {
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1WindowDropped(zsingularityInputShareEdgeV1WindowDroppedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 10 {
+        const position = wlFixedTo(wlArgumentInt(arguments, 0))
+        const fraction = wlFixedTo(wlArgumentInt(arguments, 1))
+        const closeness = wlFixedTo(wlArgumentInt(arguments, 2))
+        return .Some(wlEvent.ZsingularityInputShareEdgeV1Nearing(zsingularityInputShareEdgeV1NearingEvent {
+            proxy = proxy
+            position = position
+            fraction = fraction
+            closeness = closeness
+        }))
+    }
+    .None
+}

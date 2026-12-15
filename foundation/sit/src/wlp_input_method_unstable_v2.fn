@@ -1,0 +1,413 @@
+package sit
+
+export c var inputMethodUnstableV2Types [36]*const WaylandInterface as sit_wlp_input_method_unstable_v2_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpInputMethodV2Requests [7]WaylandMessage as sit_wlp_zwp_input_method_v2_requests = [
+    WaylandMessage { Name = cString("commit_string") Signature = cString("s") },
+    WaylandMessage { Name = cString("set_preedit_string") Signature = cString("sii") },
+    WaylandMessage { Name = cString("delete_surrounding_text") Signature = cString("uu") },
+    WaylandMessage { Name = cString("commit") Signature = cString("u") },
+    WaylandMessage { Name = cString("get_input_popup_surface") Signature = cString("no") },
+    WaylandMessage { Name = cString("grab_keyboard") Signature = cString("n") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpInputMethodV2Events [7]WaylandMessage as sit_wlp_zwp_input_method_v2_events = [
+    WaylandMessage { Name = cString("activate") Signature = cString("") },
+    WaylandMessage { Name = cString("deactivate") Signature = cString("") },
+    WaylandMessage { Name = cString("surrounding_text") Signature = cString("suu") },
+    WaylandMessage { Name = cString("text_change_cause") Signature = cString("u") },
+    WaylandMessage { Name = cString("content_type") Signature = cString("uu") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("unavailable") Signature = cString("") }
+]
+
+export c var zwpInputMethodV2Interface WaylandInterface as sit_wlp_zwp_input_method_v2_interface = WaylandInterface {
+    Name = cString("zwp_input_method_v2")
+    Version = 1
+    MethodCount = 7
+    EventCount = 7
+}
+
+export c var zwpInputPopupSurfaceV2Requests [1]WaylandMessage as sit_wlp_zwp_input_popup_surface_v2_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpInputPopupSurfaceV2Events [1]WaylandMessage as sit_wlp_zwp_input_popup_surface_v2_events = [
+    WaylandMessage { Name = cString("text_input_rectangle") Signature = cString("iiii") }
+]
+
+export c var zwpInputPopupSurfaceV2Interface WaylandInterface as sit_wlp_zwp_input_popup_surface_v2_interface = WaylandInterface {
+    Name = cString("zwp_input_popup_surface_v2")
+    Version = 1
+    MethodCount = 1
+    EventCount = 1
+}
+
+export c var zwpInputMethodKeyboardGrabV2Requests [1]WaylandMessage as sit_wlp_zwp_input_method_keyboard_grab_v2_requests = [
+    WaylandMessage { Name = cString("release") Signature = cString("") }
+]
+
+export c var zwpInputMethodKeyboardGrabV2Events [4]WaylandMessage as sit_wlp_zwp_input_method_keyboard_grab_v2_events = [
+    WaylandMessage { Name = cString("keymap") Signature = cString("uhu") },
+    WaylandMessage { Name = cString("key") Signature = cString("uuuu") },
+    WaylandMessage { Name = cString("modifiers") Signature = cString("uuuuu") },
+    WaylandMessage { Name = cString("repeat_info") Signature = cString("ii") }
+]
+
+export c var zwpInputMethodKeyboardGrabV2Interface WaylandInterface as sit_wlp_zwp_input_method_keyboard_grab_v2_interface = WaylandInterface {
+    Name = cString("zwp_input_method_keyboard_grab_v2")
+    Version = 1
+    MethodCount = 1
+    EventCount = 4
+}
+
+export c var zwpInputMethodManagerV2Requests [2]WaylandMessage as sit_wlp_zwp_input_method_manager_v2_requests = [
+    WaylandMessage { Name = cString("get_input_method") Signature = cString("on") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpInputMethodManagerV2Interface WaylandInterface as sit_wlp_zwp_input_method_manager_v2_interface = WaylandInterface {
+    Name = cString("zwp_input_method_manager_v2")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+fn initInputMethodUnstableV2Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpInputMethodV2Interface.Methods = addressOf(zwpInputMethodV2Requests[0])
+        zwpInputMethodV2Interface.Events = addressOf(zwpInputMethodV2Events[0])
+        zwpInputPopupSurfaceV2Interface.Methods = addressOf(zwpInputPopupSurfaceV2Requests[0])
+        zwpInputPopupSurfaceV2Interface.Events = addressOf(zwpInputPopupSurfaceV2Events[0])
+        zwpInputMethodKeyboardGrabV2Interface.Methods = addressOf(zwpInputMethodKeyboardGrabV2Requests[0])
+        zwpInputMethodKeyboardGrabV2Interface.Events = addressOf(zwpInputMethodKeyboardGrabV2Events[0])
+        zwpInputMethodManagerV2Interface.Methods = addressOf(zwpInputMethodManagerV2Requests[0])
+        inputMethodUnstableV2Types[7] = addressOf(zwpInputPopupSurfaceV2Interface)
+        inputMethodUnstableV2Types[8] = addressOf(wlSurfaceInterface)
+        inputMethodUnstableV2Types[9] = addressOf(zwpInputMethodKeyboardGrabV2Interface)
+        inputMethodUnstableV2Types[34] = addressOf(wlSeatInterface)
+        inputMethodUnstableV2Types[35] = addressOf(zwpInputMethodV2Interface)
+        zwpInputMethodV2Requests[0].Types = addressOf(inputMethodUnstableV2Types[0])
+        zwpInputMethodV2Requests[1].Types = addressOf(inputMethodUnstableV2Types[1])
+        zwpInputMethodV2Requests[2].Types = addressOf(inputMethodUnstableV2Types[4])
+        zwpInputMethodV2Requests[3].Types = addressOf(inputMethodUnstableV2Types[6])
+        zwpInputMethodV2Requests[4].Types = addressOf(inputMethodUnstableV2Types[7])
+        zwpInputMethodV2Requests[5].Types = addressOf(inputMethodUnstableV2Types[9])
+        zwpInputMethodV2Events[2].Types = addressOf(inputMethodUnstableV2Types[10])
+        zwpInputMethodV2Events[3].Types = addressOf(inputMethodUnstableV2Types[13])
+        zwpInputMethodV2Events[4].Types = addressOf(inputMethodUnstableV2Types[14])
+        zwpInputPopupSurfaceV2Events[0].Types = addressOf(inputMethodUnstableV2Types[16])
+        zwpInputMethodKeyboardGrabV2Events[0].Types = addressOf(inputMethodUnstableV2Types[20])
+        zwpInputMethodKeyboardGrabV2Events[1].Types = addressOf(inputMethodUnstableV2Types[23])
+        zwpInputMethodKeyboardGrabV2Events[2].Types = addressOf(inputMethodUnstableV2Types[27])
+        zwpInputMethodKeyboardGrabV2Events[3].Types = addressOf(inputMethodUnstableV2Types[32])
+        zwpInputMethodManagerV2Requests[0].Types = addressOf(inputMethodUnstableV2Types[34])
+    }
+}
+
+struct zwpInputMethodV2 {
+    raw u64
+
+    fn CommitString(self, text String) void {
+        var arguments = wlArguments()
+        const textText = wlCString(text)
+        wlSetText(&arguments, 0, textText)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetPreeditString(self, text String, cursorBegin i32, cursorEnd i32) void {
+        var arguments = wlArguments()
+        const textText = wlCString(text)
+        wlSetText(&arguments, 0, textText)
+        wlSetInt(&arguments, 1, cursorBegin)
+        wlSetInt(&arguments, 2, cursorEnd)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn DeleteSurroundingText(self, beforeLength u32, afterLength u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, beforeLength)
+        wlSetUint(&arguments, 1, afterLength)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Commit(self, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetInputPopupSurface(self, surface wlSurface) zwpInputPopupSurfaceV2 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 4, zwpInputPopupSurfaceV2Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpInputPopupSurfaceV2Id())
+        zwpInputPopupSurfaceV2 { raw = created }
+    }
+
+    fn GrabKeyboard(self) zwpInputMethodKeyboardGrabV2 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 5, zwpInputMethodKeyboardGrabV2Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpInputMethodKeyboardGrabV2Id())
+        zwpInputMethodKeyboardGrabV2 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpInputMethodV2Id() u32 {
+    95
+}
+
+struct zwpInputMethodV2ActivateEvent {
+    proxy u64
+}
+
+struct zwpInputMethodV2DeactivateEvent {
+    proxy u64
+}
+
+struct zwpInputMethodV2SurroundingTextEvent {
+    proxy u64
+    text String
+    cursor u32
+    anchor u32
+}
+
+struct zwpInputMethodV2TextChangeCauseEvent {
+    proxy u64
+    cause u32
+}
+
+struct zwpInputMethodV2ContentTypeEvent {
+    proxy u64
+    hint u32
+    purpose u32
+}
+
+struct zwpInputMethodV2DoneEvent {
+    proxy u64
+}
+
+struct zwpInputMethodV2UnavailableEvent {
+    proxy u64
+}
+
+fn decodeZwpInputMethodV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZwpInputMethodV2Activate(zwpInputMethodV2ActivateEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwpInputMethodV2Deactivate(zwpInputMethodV2DeactivateEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        const text = wlArgumentString(arguments, 0)
+        const cursor = wlArgumentUint(arguments, 1)
+        const anchor = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwpInputMethodV2SurroundingText(zwpInputMethodV2SurroundingTextEvent {
+            proxy = proxy
+            text = text
+            cursor = cursor
+            anchor = anchor
+        }))
+    }
+    if opcode == 3 {
+        const cause = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpInputMethodV2TextChangeCause(zwpInputMethodV2TextChangeCauseEvent {
+            proxy = proxy
+            cause = cause
+        }))
+    }
+    if opcode == 4 {
+        const hint = wlArgumentUint(arguments, 0)
+        const purpose = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZwpInputMethodV2ContentType(zwpInputMethodV2ContentTypeEvent {
+            proxy = proxy
+            hint = hint
+            purpose = purpose
+        }))
+    }
+    if opcode == 5 {
+        return .Some(wlEvent.ZwpInputMethodV2Done(zwpInputMethodV2DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 6 {
+        return .Some(wlEvent.ZwpInputMethodV2Unavailable(zwpInputMethodV2UnavailableEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwpInputPopupSurfaceV2 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpInputPopupSurfaceV2Id() u32 {
+    96
+}
+
+struct zwpInputPopupSurfaceV2TextInputRectangleEvent {
+    proxy u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+fn decodeZwpInputPopupSurfaceV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        const width = wlArgumentInt(arguments, 2)
+        const height = wlArgumentInt(arguments, 3)
+        return .Some(wlEvent.ZwpInputPopupSurfaceV2TextInputRectangle(zwpInputPopupSurfaceV2TextInputRectangleEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    .None
+}
+
+struct zwpInputMethodKeyboardGrabV2 {
+    raw u64
+
+    fn Release(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpInputMethodKeyboardGrabV2Id() u32 {
+    97
+}
+
+struct zwpInputMethodKeyboardGrabV2KeymapEvent {
+    proxy u64
+    formatValue u32
+    fd i32
+    size u32
+}
+
+struct zwpInputMethodKeyboardGrabV2KeyEvent {
+    proxy u64
+    serial u32
+    time u32
+    key u32
+    stateValue u32
+}
+
+struct zwpInputMethodKeyboardGrabV2ModifiersEvent {
+    proxy u64
+    serial u32
+    modsDepressed u32
+    modsLatched u32
+    modsLocked u32
+    group u32
+}
+
+struct zwpInputMethodKeyboardGrabV2RepeatInfoEvent {
+    proxy u64
+    rate i32
+    delay i32
+}
+
+fn decodeZwpInputMethodKeyboardGrabV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        const fd = wlArgumentInt(arguments, 1)
+        const size = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwpInputMethodKeyboardGrabV2Keymap(zwpInputMethodKeyboardGrabV2KeymapEvent {
+            proxy = proxy
+            formatValue = formatValue
+            fd = fd
+            size = size
+        }))
+    }
+    if opcode == 1 {
+        const serial = wlArgumentUint(arguments, 0)
+        const time = wlArgumentUint(arguments, 1)
+        const key = wlArgumentUint(arguments, 2)
+        const stateValue = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZwpInputMethodKeyboardGrabV2Key(zwpInputMethodKeyboardGrabV2KeyEvent {
+            proxy = proxy
+            serial = serial
+            time = time
+            key = key
+            stateValue = stateValue
+        }))
+    }
+    if opcode == 2 {
+        const serial = wlArgumentUint(arguments, 0)
+        const modsDepressed = wlArgumentUint(arguments, 1)
+        const modsLatched = wlArgumentUint(arguments, 2)
+        const modsLocked = wlArgumentUint(arguments, 3)
+        const group = wlArgumentUint(arguments, 4)
+        return .Some(wlEvent.ZwpInputMethodKeyboardGrabV2Modifiers(zwpInputMethodKeyboardGrabV2ModifiersEvent {
+            proxy = proxy
+            serial = serial
+            modsDepressed = modsDepressed
+            modsLatched = modsLatched
+            modsLocked = modsLocked
+            group = group
+        }))
+    }
+    if opcode == 3 {
+        const rate = wlArgumentInt(arguments, 0)
+        const delay = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZwpInputMethodKeyboardGrabV2RepeatInfo(zwpInputMethodKeyboardGrabV2RepeatInfoEvent {
+            proxy = proxy
+            rate = rate
+            delay = delay
+        }))
+    }
+    .None
+}
+
+struct zwpInputMethodManagerV2 {
+    raw u64
+
+    fn GetInputMethod(self, seat wlSeat) zwpInputMethodV2 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, seat.raw)
+        wlSetObject(&arguments, 1, 0)
+        const created = wlMarshal(self.raw, 0, zwpInputMethodV2Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpInputMethodV2Id())
+        zwpInputMethodV2 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpInputMethodManagerV2Id() u32 {
+    98
+}

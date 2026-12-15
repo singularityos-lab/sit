@@ -1,0 +1,76 @@
+package sit
+
+export c var idleInhibitUnstableV1Types [2]*const WaylandInterface as sit_wlp_idle_inhibit_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpIdleInhibitManagerV1Requests [2]WaylandMessage as sit_wlp_zwp_idle_inhibit_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("create_inhibitor") Signature = cString("no") }
+]
+
+export c var zwpIdleInhibitManagerV1Interface WaylandInterface as sit_wlp_zwp_idle_inhibit_manager_v1_interface = WaylandInterface {
+    Name = cString("zwp_idle_inhibit_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zwpIdleInhibitorV1Requests [1]WaylandMessage as sit_wlp_zwp_idle_inhibitor_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpIdleInhibitorV1Interface WaylandInterface as sit_wlp_zwp_idle_inhibitor_v1_interface = WaylandInterface {
+    Name = cString("zwp_idle_inhibitor_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 0
+}
+
+fn initIdleInhibitUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpIdleInhibitManagerV1Interface.Methods = addressOf(zwpIdleInhibitManagerV1Requests[0])
+        zwpIdleInhibitorV1Interface.Methods = addressOf(zwpIdleInhibitorV1Requests[0])
+        idleInhibitUnstableV1Types[0] = addressOf(zwpIdleInhibitorV1Interface)
+        idleInhibitUnstableV1Types[1] = addressOf(wlSurfaceInterface)
+        zwpIdleInhibitManagerV1Requests[1].Types = addressOf(idleInhibitUnstableV1Types[0])
+    }
+}
+
+struct zwpIdleInhibitManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn CreateInhibitor(self, surface wlSurface) zwpIdleInhibitorV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 1, zwpIdleInhibitorV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpIdleInhibitorV1Id())
+        zwpIdleInhibitorV1 { raw = created }
+    }
+
+}
+
+fn zwpIdleInhibitManagerV1Id() u32 {
+    68
+}
+
+struct zwpIdleInhibitorV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpIdleInhibitorV1Id() u32 {
+    69
+}

@@ -1,0 +1,621 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+@layout(c)
+struct WaylandMessage {
+    Name *const u8
+    Signature *const u8
+    Types *const *const WaylandInterface
+}
+
+@layout(c)
+struct WaylandInterface {
+    Name *const u8
+    Version i32
+    MethodCount i32
+    Methods *const WaylandMessage
+    EventCount i32
+    Events *const WaylandMessage
+}
+
+@layout(c)
+struct WaylandArray {
+    Size usize
+    Alloc usize
+    Data *void
+}
+
+@layout(c)
+union WaylandArgument {
+    I i32
+    U u32
+    S *const u8
+    O *void
+    A *WaylandArray
+}
+
+extern c fn wlDisplayConnectNative(name *const u8) *void as wl_display_connect
+extern c fn wlDisplayDisconnectNative(display *void) void as wl_display_disconnect
+extern c fn wlDisplayDispatchPendingNative(display *void) i32 as wl_display_dispatch_pending
+extern c fn wlDisplayFlushNative(display *void) i32 as wl_display_flush
+extern c fn wlDisplayRoundtripNative(display *void) i32 as wl_display_roundtrip
+extern c fn wlDisplayPrepareReadNative(display *void) i32 as wl_display_prepare_read
+extern c fn wlDisplayReadEventsNative(display *void) i32 as wl_display_read_events
+extern c fn wlDisplayCancelReadNative(display *void) void as wl_display_cancel_read
+extern c fn wlDisplayGetFdNative(display *void) i32 as wl_display_get_fd
+extern c fn wlDisplayGetErrorNative(display *void) i32 as wl_display_get_error
+extern c fn wlProxyMarshalNative(
+    proxy *void,
+    opcode u32,
+    interface *const WaylandInterface,
+    version u32,
+    flags u32,
+    arguments *WaylandArgument
+) *void as wl_proxy_marshal_array_flags
+extern c fn wlProxyAddDispatcherNative(
+    proxy *void,
+    dispatcher extern c fn(*const void, *void, u32, *const WaylandMessage, *WaylandArgument) i32,
+    data *const void,
+    user *void
+) i32 as wl_proxy_add_dispatcher
+extern c fn wlProxyGetVersionNative(proxy *void) u32 as wl_proxy_get_version
+extern c fn wlProxyDestroyNative(proxy *void) void as wl_proxy_destroy
+extern c fn wlMallocNative(size usize) *void as malloc
+extern c fn wlFreeNative(pointer *void) void as free
+
+/// A proxy created by wl_registry.bind before its interface is known to the caller.
+struct wlObject {
+    raw u64
+}
+
+/// A malloc-owned NUL-terminated copy of a String, alive for one request.
+struct wlCText {
+    address u64
+
+    fn drop(&self) void {
+        if self.address == 0 return
+        // SAFETY: address came from malloc in wlCString and is released exactly once here.
+        unsafe {
+            wlFreeNative(pointerFromAddress<*void>(usize.From(self.address)))
+        }
+    }
+}
+
+/// A malloc-owned wl_array header and payload, alive for one request.
+struct wlOwnedArray {
+    header u64
+    storage u64
+
+    fn drop(&self) void {
+        // SAFETY: header and storage came from malloc in wlArrayOf and are released once here.
+        unsafe {
+            if self.storage != 0 {
+                wlFreeNative(pointerFromAddress<*void>(usize.From(self.storage)))
+            }
+            if self.header != 0 {
+                wlFreeNative(pointerFromAddress<*void>(usize.From(self.header)))
+            }
+        }
+    }
+}
+
+struct wlClient {
+    events own arena<wlEvent>
+    head u64
+}
+
+@threadlocal
+var wlState wlClient = wlClient {
+    events = newArena<wlEvent>()
+    head = 0
+}
+
+fn wlArguments() [16]WaylandArgument {
+    [
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 },
+        WaylandArgument { U = 0 }
+    ]
+}
+
+fn wlMalloc(size u64) u64 {
+    var address usize = 0
+    // SAFETY: malloc returns null or size writable bytes that the caller releases with free.
+    unsafe {
+        address = pointerAddress(wlMallocNative(usize.From(size)))
+    }
+    if address == 0 {
+        panic("wayland: out of memory")
+    }
+    u64.From(address)
+}
+
+fn wlSetInt(&arguments [WaylandArgument], index u64, value i32) void {
+    arguments[usize.From(index)] = WaylandArgument { I = value }
+}
+
+fn wlSetUint(&arguments [WaylandArgument], index u64, value u32) void {
+    arguments[usize.From(index)] = WaylandArgument { U = value }
+}
+
+fn wlSetObject(&arguments [WaylandArgument], index u64, raw u64) void {
+    // SAFETY: raw is zero or the address of a live proxy of this connection.
+    unsafe {
+        arguments[usize.From(index)] = WaylandArgument { O = pointerFromAddress<*void>(usize.From(raw)) }
+    }
+}
+
+fn wlSetText(&arguments [WaylandArgument], index u64, value wlCText) void {
+    // SAFETY: value stays alive until the marshal call that reads this argument returns.
+    unsafe {
+        arguments[usize.From(index)] = WaylandArgument { S = pointerFromAddress<*const u8>(usize.From(value.address)) }
+    }
+}
+
+fn wlSetArray(&arguments [WaylandArgument], index u64, value wlOwnedArray) void {
+    // SAFETY: value stays alive until the marshal call that reads this argument returns.
+    unsafe {
+        arguments[usize.From(index)] = WaylandArgument { A = pointerFromAddress<*WaylandArray>(usize.From(value.header)) }
+    }
+}
+
+fn wlCString(value String) own wlCText {
+    const length = text.ByteLen(value)
+    const address = wlMalloc(length + 1)
+    const content = bytes.FromText(value)
+    var copied = false
+    // SAFETY: the allocation holds length + 1 bytes; CopyToRaw writes at most length of them.
+    unsafe {
+        const target = pointerFromAddress<*u8>(usize.From(address))
+        match content.CopyToRaw(target, length + 1) {
+            Err(error): {
+                discard error
+            }
+            Ok: {
+                copied = true
+            }
+        }
+        *(target + usize.From(length)) = 0
+    }
+    if !copied {
+        panic("wayland: string copy failed")
+    }
+    own wlCText { address = address }
+}
+
+fn wlOptionalCString(value Option<String>) own wlCText {
+    match value {
+        None: own wlCText { address = 0 }
+        Some(found): wlCString(found)
+    }
+}
+
+fn wlArrayOf(&values arena<u32>) own wlOwnedArray {
+    const count = values.len()
+    const header = wlMalloc(24)
+    var storage u64 = 0
+    if count > 0 {
+        storage = wlMalloc(count * 4)
+    }
+    var index u64 = 0
+    while index < count {
+        var value u32 = 0
+        match values.take(index) {
+            None: {}
+            Some(found): {
+                value = found
+                values.restore(index, found)
+            }
+        }
+        // SAFETY: index < count keeps the write inside the count * 4 byte allocation.
+        unsafe {
+            *(pointerFromAddress<*u32>(usize.From(storage)) + usize.From(index)) = value
+        }
+        index += 1
+    }
+    // SAFETY: header points to 24 writable bytes, the size of WaylandArray.
+    unsafe {
+        *pointerFromAddress<*WaylandArray>(usize.From(header)) = WaylandArray {
+            Size = usize.From(count * 4)
+            Alloc = usize.From(count * 4)
+            Data = pointerFromAddress<*void>(usize.From(storage))
+        }
+    }
+    own wlOwnedArray { header = header storage = storage }
+}
+
+fn wlFixedFrom(value f64) i32 {
+    const whole = i32.From(reals.Whole(reals.Rounded(value * 256.0))) else { return 0 }
+    whole
+}
+
+fn wlFixedTo(value i32) f64 {
+    f64.From(value) / 256.0
+}
+
+fn wlProxyVersionOf(raw u64) u32 {
+    var version u32 = 0
+    // SAFETY: raw is a live proxy of this connection.
+    unsafe {
+        version = wlProxyGetVersionNative(pointerFromAddress<*void>(usize.From(raw)))
+    }
+    version
+}
+
+fn wlProxyDestroyRaw(raw u64) void {
+    // SAFETY: raw is a live proxy without a destructor request that is not used again.
+    unsafe {
+        wlProxyDestroyNative(pointerFromAddress<*void>(usize.From(raw)))
+    }
+}
+
+fn wlMarshal(
+    raw u64,
+    opcode u32,
+    interfaceId u32,
+    version u32,
+    flags u32,
+    &arguments [WaylandArgument]
+) u64 {
+    var created usize = 0
+    // SAFETY: the arguments match the request signature generated from the protocol description,
+    // and the interface table entry is process-lifetime data.
+    unsafe {
+        created = pointerAddress(wlProxyMarshalNative(
+                pointerFromAddress<*void>(usize.From(raw)),
+                opcode,
+                wlInterfaceTable[usize.From(interfaceId)],
+                version,
+                flags,
+                addressOf(arguments[0])
+            ))
+    }
+    u64.From(created)
+}
+
+fn wlInterfaceName(interfaceId u32) String {
+    var name usize = 0
+    // SAFETY: the interface table entry is process-lifetime data with a static name.
+    unsafe {
+        const entry = wlInterfaceTable[usize.From(interfaceId)]
+        if isNull(entry) return ""
+        name = pointerAddress((*entry).Name)
+    }
+    wlTextAt(u64.From(name))
+}
+
+fn wlAttach(raw u64, interfaceId u32) void {
+    if raw == 0 || interfaceId == 0 return
+    // SAFETY: raw is a proxy just created on this connection that has no dispatcher yet.
+    unsafe {
+        discard wlProxyAddDispatcherNative(
+            pointerFromAddress<*void>(usize.From(raw)),
+            wlDispatch,
+            pointerFromAddress<*const void>(usize.From(interfaceId)),
+            null<*void>()
+        )
+    }
+}
+
+fn wlTextAt(address u64) String {
+    if address == 0 return ""
+    var length usize = 0
+    // SAFETY: address is a NUL-terminated string kept alive by libwayland during dispatch,
+    // so every byte up to and including the terminator is readable.
+    unsafe {
+        const start = pointerFromAddress<*const u8>(usize.From(address))
+        while *(start + length) != 0 {
+            length += 1
+        }
+    }
+    var copied = ""
+    // SAFETY: the string has length readable bytes before its terminator.
+    unsafe {
+        const content = bytes.CopyFromRaw(pointerFromAddress<*const u8>(usize.From(address)), u64.From(length)) else {
+            return ""
+        }
+        const decoded = content.Text() else { return "" }
+        copied = decoded
+    }
+    copied
+}
+
+fn wlArgumentRead(arguments u64, index u64) WaylandArgument {
+    var value = WaylandArgument { U = 0 }
+    // SAFETY: index is below the argument count of the message libwayland is dispatching.
+    unsafe {
+        value = *(pointerFromAddress<*const WaylandArgument>(usize.From(arguments)) + usize.From(index))
+    }
+    value
+}
+
+fn wlArgumentInt(arguments u64, index u64) i32 {
+    const argument = wlArgumentRead(arguments, index)
+    var value i32 = 0
+    // SAFETY: the protocol signature says this argument is an int, fd or fixed.
+    unsafe {
+        value = argument.I
+    }
+    value
+}
+
+fn wlArgumentUint(arguments u64, index u64) u32 {
+    const argument = wlArgumentRead(arguments, index)
+    var value u32 = 0
+    // SAFETY: the protocol signature says this argument is a uint.
+    unsafe {
+        value = argument.U
+    }
+    value
+}
+
+fn wlArgumentObject(arguments u64, index u64) u64 {
+    const argument = wlArgumentRead(arguments, index)
+    var value usize = 0
+    // SAFETY: the protocol signature says this argument is an object or new_id.
+    unsafe {
+        value = pointerAddress(argument.O)
+    }
+    u64.From(value)
+}
+
+fn wlArgumentString(arguments u64, index u64) String {
+    const argument = wlArgumentRead(arguments, index)
+    var address usize = 0
+    // SAFETY: the protocol signature says this argument is a string.
+    unsafe {
+        address = pointerAddress(argument.S)
+    }
+    wlTextAt(u64.From(address))
+}
+
+fn wlArgumentOptionalString(arguments u64, index u64) Option<String> {
+    const argument = wlArgumentRead(arguments, index)
+    var address usize = 0
+    // SAFETY: the protocol signature says this argument is a nullable string.
+    unsafe {
+        address = pointerAddress(argument.S)
+    }
+    if address == 0 return .None
+    .Some(wlTextAt(u64.From(address)))
+}
+
+fn wlArgumentArray(arguments u64, index u64) own arena<u32> {
+    var values = newArena<u32>()
+    const argument = wlArgumentRead(arguments, index)
+    var size usize = 0
+    var data usize = 0
+    // SAFETY: the protocol signature says this argument is an array that libwayland keeps
+    // alive for the duration of the dispatch.
+    unsafe {
+        if isNull(argument.A) return values
+        size = (*argument.A).Size
+        data = pointerAddress((*argument.A).Data)
+    }
+    var offset usize = 0
+    while offset + 4 <= size {
+        var value u32 = 0
+        // SAFETY: offset + 4 <= size keeps the read inside the array.
+        unsafe {
+            value = *pointerFromAddress<*const u32>(data + offset)
+        }
+        discard values.add(value)
+        offset += 4
+    }
+    values
+}
+
+extern c fn wlDispatch(
+    data *const void,
+    target *void,
+    opcode u32,
+    message *const WaylandMessage,
+    arguments *WaylandArgument
+) i32 as sit_wl_dispatch {
+    discard message
+    const id = u32.From(pointerAddress(data)) else { return 0 }
+    const decoded = wlDecode(id, u64.From(pointerAddress(target)), opcode, u64.From(pointerAddress(arguments)))
+    wlState.Edit(fn(&state wlClient) void capture(var $decoded) {
+        const pending = replace decoded with .None
+        match pending {
+            None: {}
+            Some(event): {
+                discard state.events.add($event)
+            }
+        }
+    })
+    0
+}
+
+fn wlNextEvent() Option<wlEvent> {
+    wlState.Edit(fn(&state wlClient) Option<wlEvent> {
+        if state.head >= state.events.len() {
+            if state.head > 0 {
+                state.events.clear()
+                state.head = 0
+            }
+            return .None
+        }
+        const found = state.events.take(state.head)
+        state.head += 1
+        found
+    })
+}
+
+/// The process connection to the compositor; dropping it disconnects.
+struct wlConnection {
+    display u64
+    registry wlRegistry
+
+    fn Fd(self) i32 {
+        var fd i32 = -1
+        // SAFETY: display is the live connection owned by this value.
+        unsafe {
+            fd = wlDisplayGetFdNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        fd
+    }
+
+    fn Flush(self) i32 {
+        var result i32 = -1
+        // SAFETY: display is the live connection owned by this value.
+        unsafe {
+            result = wlDisplayFlushNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        result
+    }
+
+    fn Roundtrip(self) i32 {
+        var result i32 = -1
+        // SAFETY: display is the live connection; the dispatcher reenters wlState only.
+        unsafe {
+            result = wlDisplayRoundtripNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        result
+    }
+
+    fn PrepareRead(self) bool {
+        var result i32 = -1
+        // SAFETY: display is the live connection; the caller dispatched pending events first.
+        unsafe {
+            result = wlDisplayPrepareReadNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        result == 0
+    }
+
+    fn ReadEvents(self) i32 {
+        var result i32 = -1
+        // SAFETY: called once after a successful PrepareRead.
+        unsafe {
+            result = wlDisplayReadEventsNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        result
+    }
+
+    fn CancelRead(self) void {
+        // SAFETY: called once after a successful PrepareRead when no read follows.
+        unsafe {
+            wlDisplayCancelReadNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+    }
+
+    fn DispatchPending(self) i32 {
+        var result i32 = -1
+        // SAFETY: display is the live connection; the dispatcher reenters wlState only.
+        unsafe {
+            result = wlDisplayDispatchPendingNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        result
+    }
+
+    fn Error(self) i32 {
+        var result i32 = 0
+        // SAFETY: display is the live connection owned by this value.
+        unsafe {
+            result = wlDisplayGetErrorNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+        result
+    }
+
+    fn Bind(self, name u32, interfaceId u32, version u32) wlObject {
+        self.registry.Bind(name, interfaceId, version)
+    }
+
+    fn drop(&self) void {
+        if self.display == 0 return
+        // SAFETY: the connection is released once and its proxies are not used afterwards.
+        unsafe {
+            wlDisplayDisconnectNative(pointerFromAddress<*void>(usize.From(self.display)))
+        }
+    }
+}
+
+fn wlConnect() Option<own wlConnection> {
+    initWlTables()
+    var display usize = 0
+    // SAFETY: a null name selects WAYLAND_DISPLAY or WAYLAND_SOCKET as libwayland documents.
+    unsafe {
+        display = pointerAddress(wlDisplayConnectNative(null<*const u8>()))
+    }
+    if display == 0 return .None
+    const root = wlDisplay { raw = u64.From(display) }
+    const registry = root.GetRegistry()
+    .Some(own wlConnection { display = u64.From(display) registry = registry })
+}
+
+@layout(c)
+struct WaylandPollFd {
+    Fd i32
+    Events i16
+    Revents i16
+}
+
+@blocking
+extern c fn wlPollNative(entries *WaylandPollFd, count u64, waitMilliseconds i32) i32 as poll
+
+/// Reads the socket off the UI task: prepares, waits for input on the blocking pool, reads into the
+/// queue, then wakes the UI task and waits until it has dispatched before preparing again.
+task wlReadLoop(display u64, $wake Sender<i32>, $resume Receiver<i32>) void {
+    const entry = nativeZeroed(8)
+    while true {
+        var prepared = false
+        var fd i32 = -1
+        // SAFETY: display stays connected until the UI task stops answering resume.
+        unsafe {
+            const handle = pointerFromAddress<*void>(usize.From(display))
+            prepared = wlDisplayPrepareReadNative(handle) == 0
+            if prepared {
+                discard wlDisplayFlushNative(handle)
+                fd = wlDisplayGetFdNative(handle)
+                const poll = pointerCast<*WaylandPollFd>(entry)
+                (*poll).Fd = fd
+                (*poll).Events = 1
+                (*poll).Revents = 0
+            }
+        }
+        if prepared {
+            var status i32 = -1
+            // SAFETY: entry holds one pollfd for the whole wait.
+            unsafe {
+                const waited = wlPollNative(pointerCast<*WaylandPollFd>(entry), 1, -1)
+                status = waited
+            }
+            // SAFETY: exactly one read or cancel follows the successful prepare.
+            unsafe {
+                const handle = pointerFromAddress<*void>(usize.From(display))
+                if status > 0 {
+                    discard wlDisplayReadEventsNative(handle)
+                } else {
+                    wlDisplayCancelReadNative(handle)
+                }
+            }
+        }
+        wake.send(1) else error {
+            discard error
+            nativeRelease(entry)
+            return
+        }
+        const answered = resume.receive() else error {
+            discard error
+            nativeRelease(entry)
+            return
+        }
+        discard answered
+    }
+}

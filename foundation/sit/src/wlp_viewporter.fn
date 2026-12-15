@@ -1,0 +1,96 @@
+package sit
+
+export c var viewporterTypes [8]*const WaylandInterface as sit_wlp_viewporter_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var wpViewporterRequests [2]WaylandMessage as sit_wlp_wp_viewporter_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_viewport") Signature = cString("no") }
+]
+
+export c var wpViewporterInterface WaylandInterface as sit_wlp_wp_viewporter_interface = WaylandInterface {
+    Name = cString("wp_viewporter")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var wpViewportRequests [3]WaylandMessage as sit_wlp_wp_viewport_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_source") Signature = cString("ffff") },
+    WaylandMessage { Name = cString("set_destination") Signature = cString("ii") }
+]
+
+export c var wpViewportInterface WaylandInterface as sit_wlp_wp_viewport_interface = WaylandInterface {
+    Name = cString("wp_viewport")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+fn initViewporterTables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        wpViewporterInterface.Methods = addressOf(wpViewporterRequests[0])
+        wpViewportInterface.Methods = addressOf(wpViewportRequests[0])
+        viewporterTypes[0] = addressOf(wpViewportInterface)
+        viewporterTypes[1] = addressOf(wlSurfaceInterface)
+        wpViewporterRequests[1].Types = addressOf(viewporterTypes[0])
+        wpViewportRequests[1].Types = addressOf(viewporterTypes[2])
+        wpViewportRequests[2].Types = addressOf(viewporterTypes[6])
+    }
+}
+
+struct wpViewporter {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetViewport(self, surface wlSurface) wpViewport {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 1, wpViewportId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpViewportId())
+        wpViewport { raw = created }
+    }
+
+}
+
+fn wpViewporterId() u32 {
+    31
+}
+
+struct wpViewport {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetSource(self, x f64, y f64, width f64, height f64) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, wlFixedFrom(x))
+        wlSetInt(&arguments, 1, wlFixedFrom(y))
+        wlSetInt(&arguments, 2, wlFixedFrom(width))
+        wlSetInt(&arguments, 3, wlFixedFrom(height))
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetDestination(self, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn wpViewportId() u32 {
+    32
+}

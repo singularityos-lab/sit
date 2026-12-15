@@ -1,0 +1,185 @@
+package sit
+
+export c var extSessionLockV1Types [8]*const WaylandInterface as sit_wlp_ext_session_lock_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extSessionLockManagerV1Requests [2]WaylandMessage as sit_wlp_ext_session_lock_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("lock") Signature = cString("n") }
+]
+
+export c var extSessionLockManagerV1Interface WaylandInterface as sit_wlp_ext_session_lock_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_session_lock_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var extSessionLockV1Requests [3]WaylandMessage as sit_wlp_ext_session_lock_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_lock_surface") Signature = cString("noo") },
+    WaylandMessage { Name = cString("unlock_and_destroy") Signature = cString("") }
+]
+
+export c var extSessionLockV1Events [2]WaylandMessage as sit_wlp_ext_session_lock_v1_events = [
+    WaylandMessage { Name = cString("locked") Signature = cString("") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") }
+]
+
+export c var extSessionLockV1Interface WaylandInterface as sit_wlp_ext_session_lock_v1_interface = WaylandInterface {
+    Name = cString("ext_session_lock_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 2
+}
+
+export c var extSessionLockSurfaceV1Requests [2]WaylandMessage as sit_wlp_ext_session_lock_surface_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("ack_configure") Signature = cString("u") }
+]
+
+export c var extSessionLockSurfaceV1Events [1]WaylandMessage as sit_wlp_ext_session_lock_surface_v1_events = [
+    WaylandMessage { Name = cString("configure") Signature = cString("uuu") }
+]
+
+export c var extSessionLockSurfaceV1Interface WaylandInterface as sit_wlp_ext_session_lock_surface_v1_interface = WaylandInterface {
+    Name = cString("ext_session_lock_surface_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+fn initExtSessionLockV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extSessionLockManagerV1Interface.Methods = addressOf(extSessionLockManagerV1Requests[0])
+        extSessionLockV1Interface.Methods = addressOf(extSessionLockV1Requests[0])
+        extSessionLockV1Interface.Events = addressOf(extSessionLockV1Events[0])
+        extSessionLockSurfaceV1Interface.Methods = addressOf(extSessionLockSurfaceV1Requests[0])
+        extSessionLockSurfaceV1Interface.Events = addressOf(extSessionLockSurfaceV1Events[0])
+        extSessionLockV1Types[0] = addressOf(extSessionLockV1Interface)
+        extSessionLockV1Types[1] = addressOf(extSessionLockSurfaceV1Interface)
+        extSessionLockV1Types[2] = addressOf(wlSurfaceInterface)
+        extSessionLockV1Types[3] = addressOf(wlOutputInterface)
+        extSessionLockManagerV1Requests[1].Types = addressOf(extSessionLockV1Types[0])
+        extSessionLockV1Requests[1].Types = addressOf(extSessionLockV1Types[1])
+        extSessionLockSurfaceV1Requests[1].Types = addressOf(extSessionLockV1Types[4])
+        extSessionLockSurfaceV1Events[0].Types = addressOf(extSessionLockV1Types[5])
+    }
+}
+
+struct extSessionLockManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Lock(self) extSessionLockV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, extSessionLockV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extSessionLockV1Id())
+        extSessionLockV1 { raw = created }
+    }
+
+}
+
+fn extSessionLockManagerV1Id() u32 {
+    89
+}
+
+struct extSessionLockV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetLockSurface(self, surface wlSurface, output wlOutput) extSessionLockSurfaceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        wlSetObject(&arguments, 2, output.raw)
+        const created = wlMarshal(self.raw, 1, extSessionLockSurfaceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extSessionLockSurfaceV1Id())
+        extSessionLockSurfaceV1 { raw = created }
+    }
+
+    fn UnlockAndDestroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extSessionLockV1Id() u32 {
+    90
+}
+
+struct extSessionLockV1LockedEvent {
+    proxy u64
+}
+
+struct extSessionLockV1FinishedEvent {
+    proxy u64
+}
+
+fn decodeExtSessionLockV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ExtSessionLockV1Locked(extSessionLockV1LockedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ExtSessionLockV1Finished(extSessionLockV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct extSessionLockSurfaceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn AckConfigure(self, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn extSessionLockSurfaceV1Id() u32 {
+    91
+}
+
+struct extSessionLockSurfaceV1ConfigureEvent {
+    proxy u64
+    serial u32
+    width u32
+    height u32
+}
+
+fn decodeExtSessionLockSurfaceV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const serial = wlArgumentUint(arguments, 0)
+        const width = wlArgumentUint(arguments, 1)
+        const height = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ExtSessionLockSurfaceV1Configure(extSessionLockSurfaceV1ConfigureEvent {
+            proxy = proxy
+            serial = serial
+            width = width
+            height = height
+        }))
+    }
+    .None
+}

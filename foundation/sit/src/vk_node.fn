@@ -1,0 +1,177 @@
+package sit
+
+/// One instance of the node shader, laid out as the vertex input of the pipeline.
+@layout(c)
+struct GpuNode {
+    Bounds [4]f32
+    Outline [4]f32
+    CornerWidths [4]f32
+    CornerHeights [4]f32
+    Edge [4]f32
+    Color [4]f32
+    Uv [4]f32
+    Params [4]f32
+    ClipRect [4]f32
+    ClipWidths [4]f32
+    ClipHeights [4]f32
+}
+
+/// A rectangle with elliptic corners in the order top-left, top-right, bottom-right, bottom-left.
+struct RoundedBox {
+    X f32
+    Y f32
+    Width f32
+    Height f32
+    Widths [4]f32
+    Heights [4]f32
+}
+
+enum NodeClip {
+    Unclipped
+    Rect(RoundedBox)
+    Rounded(RoundedBox)
+}
+
+fn gpuNodeKindColor() f32 { 0.0 }
+
+fn gpuNodeKindGlyph() f32 { 1.0 }
+
+fn gpuNodeKindTexture() f32 { 2.0 }
+
+fn gpuNodeKindBorder() f32 { 3.0 }
+
+fn gpuNodeKindOutsetShadow() f32 { 4.0 }
+
+fn gpuNodeKindInsetShadow() f32 { 5.0 }
+
+fn SquareBox(x f32, y f32, width f32, height f32) RoundedBox {
+    RoundedBox { X = x Y = y Width = width Height = height Widths = [0.0, 0.0, 0.0, 0.0] Heights = [0.0, 0.0, 0.0, 0.0] }
+}
+
+/// Uniform corner radius clamped the way CSS scales overlapping radii.
+fn UniformBox(x f32, y f32, width f32, height f32, radius f32) RoundedBox {
+    var corner = radius
+    if corner * 2.0 > width {
+        corner = width / 2.0
+    }
+    if corner * 2.0 > height {
+        corner = height / 2.0
+    }
+    RoundedBox { X = x Y = y Width = width Height = height Widths = [corner, corner, corner, corner] Heights = [corner, corner, corner, corner] }
+}
+
+fn emptyNode() GpuNode {
+    GpuNode {
+        Bounds = [0.0, 0.0, 0.0, 0.0]
+        Outline = [0.0, 0.0, 0.0, 0.0]
+        CornerWidths = [0.0, 0.0, 0.0, 0.0]
+        CornerHeights = [0.0, 0.0, 0.0, 0.0]
+        Edge = [0.0, 0.0, 0.0, 0.0]
+        Color = [0.0, 0.0, 0.0, 0.0]
+        Uv = [0.0, 0.0, 0.0, 0.0]
+        Params = [0.0, 0.0, 0.0, 0.0]
+        ClipRect = [0.0, 0.0, 0.0, 0.0]
+        ClipWidths = [0.0, 0.0, 0.0, 0.0]
+        ClipHeights = [0.0, 0.0, 0.0, 0.0]
+    }
+}
+
+fn nodeWithOutline(kind f32, box RoundedBox, color Rgba, clip NodeClip) GpuNode {
+    var node = emptyNode()
+    node.Bounds = [box.X, box.Y, box.Width, box.Height]
+    node.Outline = [box.X, box.Y, box.Width, box.Height]
+    node.CornerWidths = box.Widths
+    node.CornerHeights = box.Heights
+    node.Color = gpuPremultiplied(color)
+    node.Params = [kind, 0.0, 0.0, 0.0]
+    applyNodeClip(&node, clip)
+    node
+}
+
+fn applyNodeClip(&node GpuNode, clip NodeClip) void {
+    match clip {
+        Unclipped: {}
+        Rect(box): {
+            node.ClipRect = [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
+            node.Params[3] = 1.0
+        }
+        Rounded(box): {
+            node.ClipRect = [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
+            node.ClipWidths = box.Widths
+            node.ClipHeights = box.Heights
+            node.Params[3] = 2.0
+        }
+    }
+}
+
+/// A rounded color node: background-color under border-radius.
+fn ColorNode(box RoundedBox, color Rgba, clip NodeClip) GpuNode {
+    nodeWithOutline(gpuNodeKindColor(), box, color, clip)
+}
+
+/// A border node of one color; widths are top, right, bottom, left.
+fn BorderNode(box RoundedBox, widths [4]f32, color Rgba, clip NodeClip) GpuNode {
+    var node = nodeWithOutline(gpuNodeKindBorder(), box, color, clip)
+    node.Edge = widths
+    node.Params[1] = -1.0
+    node
+}
+
+/// Appends a border whose sides may differ in color; corners split along their diagonal as GSK does.
+fn AppendBorder(&nodes arena<GpuNode>, box RoundedBox, widths [4]f32, colors [4]Rgba, clip NodeClip) void {
+    if sameRgba(colors[0], colors[1]) && sameRgba(colors[0], colors[2]) && sameRgba(colors[0], colors[3]) {
+        if colors[0].Alpha > 0.0 {
+            discard nodes.add(BorderNode(box, widths, colors[0], clip))
+        }
+        return
+    }
+    const codes [4]f32 = [0.0, 1.0, 2.0, 3.0]
+    var side usize = 0
+    while side < 4 {
+        if colors[side].Alpha > 0.0 && widths[side] > 0.0 {
+            var node = BorderNode(box, widths, colors[side], clip)
+            node.Params[1] = codes[side]
+            discard nodes.add(node)
+        }
+        side += 1
+    }
+}
+
+fn sameRgba(first Rgba, second Rgba) bool {
+    first.Red == second.Red && first.Green == second.Green && first.Blue == second.Blue && first.Alpha == second.Alpha
+}
+
+/// An outset box-shadow cast by box.
+fn OutsetShadowNode(box RoundedBox, offsetX f32, offsetY f32, spread f32, blur f32, color Rgba, clip NodeClip) GpuNode {
+    var node = nodeWithOutline(gpuNodeKindOutsetShadow(), box, color, clip)
+    const reach = spread + blur * 1.5
+    node.Bounds = [box.X + offsetX - reach, box.Y + offsetY - reach, box.Width + reach * 2.0, box.Height + reach * 2.0]
+    node.Edge = [offsetX, offsetY, spread, blur]
+    node
+}
+
+/// An inset box-shadow drawn inside box.
+fn InsetShadowNode(box RoundedBox, offsetX f32, offsetY f32, spread f32, blur f32, color Rgba, clip NodeClip) GpuNode {
+    var node = nodeWithOutline(gpuNodeKindInsetShadow(), box, color, clip)
+    node.Edge = [offsetX, offsetY, spread, blur]
+    node
+}
+
+/// A glyph coverage mask from the atlas tinted with color.
+fn GlyphNode(x f32, y f32, width f32, height f32, uv [4]f32, color Rgba, clip NodeClip) GpuNode {
+    var node = nodeWithOutline(gpuNodeKindGlyph(), SquareBox(x, y, width, height), color, clip)
+    node.Uv = uv
+    node
+}
+
+/// A premultiplied image from the atlas at opacity.
+fn TextureNode(x f32, y f32, width f32, height f32, uv [4]f32, opacity f32, clip NodeClip) GpuNode {
+    var node = emptyNode()
+    node.Bounds = [x, y, width, height]
+    node.Outline = [x, y, width, height]
+    node.Color = [opacity, opacity, opacity, opacity]
+    node.Uv = uv
+    node.Params = [gpuNodeKindTexture(), 0.0, 0.0, 0.0]
+    applyNodeClip(&node, clip)
+    node
+}

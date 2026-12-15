@@ -1,0 +1,156 @@
+package sit
+
+export c var xdgOutputUnstableV1Types [8]*const WaylandInterface as sit_wlp_xdg_output_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zxdgOutputManagerV1Requests [2]WaylandMessage as sit_wlp_zxdg_output_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_xdg_output") Signature = cString("no") }
+]
+
+export c var zxdgOutputManagerV1Interface WaylandInterface as sit_wlp_zxdg_output_manager_v1_interface = WaylandInterface {
+    Name = cString("zxdg_output_manager_v1")
+    Version = 3
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zxdgOutputV1Requests [1]WaylandMessage as sit_wlp_zxdg_output_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zxdgOutputV1Events [5]WaylandMessage as sit_wlp_zxdg_output_v1_events = [
+    WaylandMessage { Name = cString("logical_position") Signature = cString("ii") },
+    WaylandMessage { Name = cString("logical_size") Signature = cString("ii") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("name") Signature = cString("2s") },
+    WaylandMessage { Name = cString("description") Signature = cString("2s") }
+]
+
+export c var zxdgOutputV1Interface WaylandInterface as sit_wlp_zxdg_output_v1_interface = WaylandInterface {
+    Name = cString("zxdg_output_v1")
+    Version = 3
+    MethodCount = 1
+    EventCount = 5
+}
+
+fn initXdgOutputUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zxdgOutputManagerV1Interface.Methods = addressOf(zxdgOutputManagerV1Requests[0])
+        zxdgOutputV1Interface.Methods = addressOf(zxdgOutputV1Requests[0])
+        zxdgOutputV1Interface.Events = addressOf(zxdgOutputV1Events[0])
+        xdgOutputUnstableV1Types[0] = addressOf(zxdgOutputV1Interface)
+        xdgOutputUnstableV1Types[1] = addressOf(wlOutputInterface)
+        zxdgOutputManagerV1Requests[1].Types = addressOf(xdgOutputUnstableV1Types[0])
+        zxdgOutputV1Events[0].Types = addressOf(xdgOutputUnstableV1Types[2])
+        zxdgOutputV1Events[1].Types = addressOf(xdgOutputUnstableV1Types[4])
+        zxdgOutputV1Events[3].Types = addressOf(xdgOutputUnstableV1Types[6])
+        zxdgOutputV1Events[4].Types = addressOf(xdgOutputUnstableV1Types[7])
+    }
+}
+
+struct zxdgOutputManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetXdgOutput(self, output wlOutput) zxdgOutputV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, output.raw)
+        const created = wlMarshal(self.raw, 1, zxdgOutputV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zxdgOutputV1Id())
+        zxdgOutputV1 { raw = created }
+    }
+
+}
+
+fn zxdgOutputManagerV1Id() u32 {
+    70
+}
+
+struct zxdgOutputV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zxdgOutputV1Id() u32 {
+    71
+}
+
+struct zxdgOutputV1LogicalPositionEvent {
+    proxy u64
+    x i32
+    y i32
+}
+
+struct zxdgOutputV1LogicalSizeEvent {
+    proxy u64
+    width i32
+    height i32
+}
+
+struct zxdgOutputV1DoneEvent {
+    proxy u64
+}
+
+struct zxdgOutputV1NameEvent {
+    proxy u64
+    name String
+}
+
+struct zxdgOutputV1DescriptionEvent {
+    proxy u64
+    description String
+}
+
+fn decodeZxdgOutputV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZxdgOutputV1LogicalPosition(zxdgOutputV1LogicalPositionEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    if opcode == 1 {
+        const width = wlArgumentInt(arguments, 0)
+        const height = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZxdgOutputV1LogicalSize(zxdgOutputV1LogicalSizeEvent {
+            proxy = proxy
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZxdgOutputV1Done(zxdgOutputV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        const name = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZxdgOutputV1Name(zxdgOutputV1NameEvent {
+            proxy = proxy
+            name = name
+        }))
+    }
+    if opcode == 4 {
+        const description = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZxdgOutputV1Description(zxdgOutputV1DescriptionEvent {
+            proxy = proxy
+            description = description
+        }))
+    }
+    .None
+}

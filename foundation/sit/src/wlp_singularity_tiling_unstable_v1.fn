@@ -1,0 +1,384 @@
+package sit
+
+export c var singularityTilingUnstableV1Types [65]*const WaylandInterface as sit_wlp_singularity_tiling_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityTilingManagerV1Requests [15]WaylandMessage as sit_wlp_zsingularity_tiling_manager_v1_requests = [
+    WaylandMessage { Name = cString("get_geometry") Signature = cString("o") },
+    WaylandMessage { Name = cString("set_geometry") Signature = cString("oiiii") },
+    WaylandMessage { Name = cString("set_tiled") Signature = cString("ou") },
+    WaylandMessage { Name = cString("snap_view") Signature = cString("ou") },
+    WaylandMessage { Name = cString("move_to_workspace") Signature = cString("3ou") },
+    WaylandMessage { Name = cString("get_workarea") Signature = cString("4o") },
+    WaylandMessage { Name = cString("set_scrolling_mode") Signature = cString("5u") },
+    WaylandMessage { Name = cString("detach_tiled") Signature = cString("5o") },
+    WaylandMessage { Name = cString("set_drop_preview") Signature = cString("6iiiiu") },
+    WaylandMessage { Name = cString("get_tileable") Signature = cString("7o") },
+    WaylandMessage { Name = cString("set_close_gesture_progress") Signature = cString("8of") },
+    WaylandMessage { Name = cString("get_layout_workarea") Signature = cString("9") },
+    WaylandMessage { Name = cString("get_cursor_position") Signature = cString("10") },
+    WaylandMessage { Name = cString("set_geometry_animated") Signature = cString("11oiiii") },
+    WaylandMessage { Name = cString("set_geometry_updates") Signature = cString("12u") }
+]
+
+export c var zsingularityTilingManagerV1Events [8]WaylandMessage as sit_wlp_zsingularity_tiling_manager_v1_events = [
+    WaylandMessage { Name = cString("geometry") Signature = cString("oiiiiuus") },
+    WaylandMessage { Name = cString("workarea") Signature = cString("4oiiii") },
+    WaylandMessage { Name = cString("interaction") Signature = cString("5ouuiiiiiiuu") },
+    WaylandMessage { Name = cString("tileable") Signature = cString("7ou") },
+    WaylandMessage { Name = cString("layout_workarea") Signature = cString("9iiii") },
+    WaylandMessage { Name = cString("layout_output_workarea") Signature = cString("9iiii") },
+    WaylandMessage { Name = cString("layout_workarea_done") Signature = cString("9") },
+    WaylandMessage { Name = cString("cursor_position") Signature = cString("10ii") }
+]
+
+export c var zsingularityTilingManagerV1Interface WaylandInterface as sit_wlp_zsingularity_tiling_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_tiling_manager_v1")
+    Version = 12
+    MethodCount = 15
+    EventCount = 8
+}
+
+fn initSingularityTilingUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityTilingManagerV1Interface.Methods = addressOf(zsingularityTilingManagerV1Requests[0])
+        zsingularityTilingManagerV1Interface.Events = addressOf(zsingularityTilingManagerV1Events[0])
+        singularityTilingUnstableV1Types[0] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[1] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[6] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[8] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[10] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[12] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[14] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[20] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[21] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[23] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[29] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[37] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[42] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityTilingUnstableV1Types[53] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zsingularityTilingManagerV1Requests[0].Types = addressOf(singularityTilingUnstableV1Types[0])
+        zsingularityTilingManagerV1Requests[1].Types = addressOf(singularityTilingUnstableV1Types[1])
+        zsingularityTilingManagerV1Requests[2].Types = addressOf(singularityTilingUnstableV1Types[6])
+        zsingularityTilingManagerV1Requests[3].Types = addressOf(singularityTilingUnstableV1Types[8])
+        zsingularityTilingManagerV1Requests[4].Types = addressOf(singularityTilingUnstableV1Types[10])
+        zsingularityTilingManagerV1Requests[5].Types = addressOf(singularityTilingUnstableV1Types[12])
+        zsingularityTilingManagerV1Requests[6].Types = addressOf(singularityTilingUnstableV1Types[13])
+        zsingularityTilingManagerV1Requests[7].Types = addressOf(singularityTilingUnstableV1Types[14])
+        zsingularityTilingManagerV1Requests[8].Types = addressOf(singularityTilingUnstableV1Types[15])
+        zsingularityTilingManagerV1Requests[9].Types = addressOf(singularityTilingUnstableV1Types[20])
+        zsingularityTilingManagerV1Requests[10].Types = addressOf(singularityTilingUnstableV1Types[21])
+        zsingularityTilingManagerV1Requests[13].Types = addressOf(singularityTilingUnstableV1Types[23])
+        zsingularityTilingManagerV1Requests[14].Types = addressOf(singularityTilingUnstableV1Types[28])
+        zsingularityTilingManagerV1Events[0].Types = addressOf(singularityTilingUnstableV1Types[29])
+        zsingularityTilingManagerV1Events[1].Types = addressOf(singularityTilingUnstableV1Types[37])
+        zsingularityTilingManagerV1Events[2].Types = addressOf(singularityTilingUnstableV1Types[42])
+        zsingularityTilingManagerV1Events[3].Types = addressOf(singularityTilingUnstableV1Types[53])
+        zsingularityTilingManagerV1Events[4].Types = addressOf(singularityTilingUnstableV1Types[55])
+        zsingularityTilingManagerV1Events[5].Types = addressOf(singularityTilingUnstableV1Types[59])
+        zsingularityTilingManagerV1Events[7].Types = addressOf(singularityTilingUnstableV1Types[63])
+    }
+}
+
+struct zsingularityTilingManagerV1 {
+    raw u64
+
+    fn GetGeometry(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetGeometry(self, toplevel zwlrForeignToplevelHandleV1, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetInt(&arguments, 1, x)
+        wlSetInt(&arguments, 2, y)
+        wlSetInt(&arguments, 3, width)
+        wlSetInt(&arguments, 4, height)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetTiled(self, toplevel zwlrForeignToplevelHandleV1, tiled u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetUint(&arguments, 1, tiled)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SnapView(self, toplevel zwlrForeignToplevelHandleV1, direction u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetUint(&arguments, 1, direction)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn MoveToWorkspace(self, toplevel zwlrForeignToplevelHandleV1, workspace u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetUint(&arguments, 1, workspace)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetWorkarea(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetScrollingMode(self, enabled u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, enabled)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn DetachTiled(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetDropPreview(self, x i32, y i32, width i32, height i32, visible u32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        wlSetUint(&arguments, 4, visible)
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetTileable(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 9, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetCloseGestureProgress(self, toplevel zwlrForeignToplevelHandleV1, progress f64) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetInt(&arguments, 1, wlFixedFrom(progress))
+        discard wlMarshal(self.raw, 10, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetLayoutWorkarea(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 11, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetCursorPosition(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 12, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetGeometryAnimated(self, toplevel zwlrForeignToplevelHandleV1, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetInt(&arguments, 1, x)
+        wlSetInt(&arguments, 2, y)
+        wlSetInt(&arguments, 3, width)
+        wlSetInt(&arguments, 4, height)
+        discard wlMarshal(self.raw, 13, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetGeometryUpdates(self, enabled u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, enabled)
+        discard wlMarshal(self.raw, 14, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn zsingularityTilingManagerV1Id() u32 {
+    122
+}
+
+struct zsingularityTilingManagerV1GeometryEvent {
+    proxy u64
+    toplevel u64
+    x i32
+    y i32
+    width i32
+    height i32
+    maximized u32
+    fullscreen u32
+    output String
+}
+
+struct zsingularityTilingManagerV1WorkareaEvent {
+    proxy u64
+    toplevel u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+struct zsingularityTilingManagerV1InteractionEvent {
+    proxy u64
+    toplevel u64
+    phase u32
+    kind u32
+    x i32
+    y i32
+    width i32
+    height i32
+    cursorX i32
+    cursorY i32
+    edges u32
+    floatCandidate u32
+}
+
+struct zsingularityTilingManagerV1TileableEvent {
+    proxy u64
+    toplevel u64
+    tileable u32
+}
+
+struct zsingularityTilingManagerV1LayoutWorkareaEvent {
+    proxy u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+struct zsingularityTilingManagerV1LayoutOutputWorkareaEvent {
+    proxy u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+struct zsingularityTilingManagerV1LayoutWorkareaDoneEvent {
+    proxy u64
+}
+
+struct zsingularityTilingManagerV1CursorPositionEvent {
+    proxy u64
+    x i32
+    y i32
+}
+
+fn decodeZsingularityTilingManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const x = wlArgumentInt(arguments, 1)
+        const y = wlArgumentInt(arguments, 2)
+        const width = wlArgumentInt(arguments, 3)
+        const height = wlArgumentInt(arguments, 4)
+        const maximized = wlArgumentUint(arguments, 5)
+        const fullscreen = wlArgumentUint(arguments, 6)
+        const output = wlArgumentString(arguments, 7)
+        return .Some(wlEvent.ZsingularityTilingManagerV1Geometry(zsingularityTilingManagerV1GeometryEvent {
+            proxy = proxy
+            toplevel = toplevel
+            x = x
+            y = y
+            width = width
+            height = height
+            maximized = maximized
+            fullscreen = fullscreen
+            output = output
+        }))
+    }
+    if opcode == 1 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const x = wlArgumentInt(arguments, 1)
+        const y = wlArgumentInt(arguments, 2)
+        const width = wlArgumentInt(arguments, 3)
+        const height = wlArgumentInt(arguments, 4)
+        return .Some(wlEvent.ZsingularityTilingManagerV1Workarea(zsingularityTilingManagerV1WorkareaEvent {
+            proxy = proxy
+            toplevel = toplevel
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 2 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const phase = wlArgumentUint(arguments, 1)
+        const kind = wlArgumentUint(arguments, 2)
+        const x = wlArgumentInt(arguments, 3)
+        const y = wlArgumentInt(arguments, 4)
+        const width = wlArgumentInt(arguments, 5)
+        const height = wlArgumentInt(arguments, 6)
+        const cursorX = wlArgumentInt(arguments, 7)
+        const cursorY = wlArgumentInt(arguments, 8)
+        const edges = wlArgumentUint(arguments, 9)
+        const floatCandidate = wlArgumentUint(arguments, 10)
+        return .Some(wlEvent.ZsingularityTilingManagerV1Interaction(zsingularityTilingManagerV1InteractionEvent {
+            proxy = proxy
+            toplevel = toplevel
+            phase = phase
+            kind = kind
+            x = x
+            y = y
+            width = width
+            height = height
+            cursorX = cursorX
+            cursorY = cursorY
+            edges = edges
+            floatCandidate = floatCandidate
+        }))
+    }
+    if opcode == 3 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const tileable = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZsingularityTilingManagerV1Tileable(zsingularityTilingManagerV1TileableEvent {
+            proxy = proxy
+            toplevel = toplevel
+            tileable = tileable
+        }))
+    }
+    if opcode == 4 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        const width = wlArgumentInt(arguments, 2)
+        const height = wlArgumentInt(arguments, 3)
+        return .Some(wlEvent.ZsingularityTilingManagerV1LayoutWorkarea(zsingularityTilingManagerV1LayoutWorkareaEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 5 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        const width = wlArgumentInt(arguments, 2)
+        const height = wlArgumentInt(arguments, 3)
+        return .Some(wlEvent.ZsingularityTilingManagerV1LayoutOutputWorkarea(zsingularityTilingManagerV1LayoutOutputWorkareaEvent {
+            proxy = proxy
+            x = x
+            y = y
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 6 {
+        return .Some(wlEvent.ZsingularityTilingManagerV1LayoutWorkareaDone(zsingularityTilingManagerV1LayoutWorkareaDoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 7 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZsingularityTilingManagerV1CursorPosition(zsingularityTilingManagerV1CursorPositionEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    .None
+}

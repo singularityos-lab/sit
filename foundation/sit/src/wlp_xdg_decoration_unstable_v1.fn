@@ -1,0 +1,112 @@
+package sit
+
+export c var xdgDecorationUnstableV1Types [4]*const WaylandInterface as sit_wlp_xdg_decoration_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zxdgDecorationManagerV1Requests [2]WaylandMessage as sit_wlp_zxdg_decoration_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_toplevel_decoration") Signature = cString("no") }
+]
+
+export c var zxdgDecorationManagerV1Interface WaylandInterface as sit_wlp_zxdg_decoration_manager_v1_interface = WaylandInterface {
+    Name = cString("zxdg_decoration_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zxdgToplevelDecorationV1Requests [3]WaylandMessage as sit_wlp_zxdg_toplevel_decoration_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_mode") Signature = cString("u") },
+    WaylandMessage { Name = cString("unset_mode") Signature = cString("") }
+]
+
+export c var zxdgToplevelDecorationV1Events [1]WaylandMessage as sit_wlp_zxdg_toplevel_decoration_v1_events = [
+    WaylandMessage { Name = cString("configure") Signature = cString("u") }
+]
+
+export c var zxdgToplevelDecorationV1Interface WaylandInterface as sit_wlp_zxdg_toplevel_decoration_v1_interface = WaylandInterface {
+    Name = cString("zxdg_toplevel_decoration_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 1
+}
+
+fn initXdgDecorationUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zxdgDecorationManagerV1Interface.Methods = addressOf(zxdgDecorationManagerV1Requests[0])
+        zxdgToplevelDecorationV1Interface.Methods = addressOf(zxdgToplevelDecorationV1Requests[0])
+        zxdgToplevelDecorationV1Interface.Events = addressOf(zxdgToplevelDecorationV1Events[0])
+        xdgDecorationUnstableV1Types[0] = addressOf(zxdgToplevelDecorationV1Interface)
+        xdgDecorationUnstableV1Types[1] = addressOf(xdgToplevelInterface)
+        zxdgDecorationManagerV1Requests[1].Types = addressOf(xdgDecorationUnstableV1Types[0])
+        zxdgToplevelDecorationV1Requests[1].Types = addressOf(xdgDecorationUnstableV1Types[2])
+        zxdgToplevelDecorationV1Events[0].Types = addressOf(xdgDecorationUnstableV1Types[3])
+    }
+}
+
+struct zxdgDecorationManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetToplevelDecoration(self, toplevel xdgToplevel) zxdgToplevelDecorationV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevel.raw)
+        const created = wlMarshal(self.raw, 1, zxdgToplevelDecorationV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zxdgToplevelDecorationV1Id())
+        zxdgToplevelDecorationV1 { raw = created }
+    }
+
+}
+
+fn zxdgDecorationManagerV1Id() u32 {
+    56
+}
+
+struct zxdgToplevelDecorationV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetMode(self, mode u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, mode)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetMode(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zxdgToplevelDecorationV1Id() u32 {
+    57
+}
+
+struct zxdgToplevelDecorationV1ConfigureEvent {
+    proxy u64
+    mode u32
+}
+
+fn decodeZxdgToplevelDecorationV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mode = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZxdgToplevelDecorationV1Configure(zxdgToplevelDecorationV1ConfigureEvent {
+            proxy = proxy
+            mode = mode
+        }))
+    }
+    .None
+}

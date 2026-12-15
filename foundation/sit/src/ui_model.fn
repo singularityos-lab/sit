@@ -1,0 +1,286 @@
+package sit
+
+/// Identifies one widget slot in the UI thread's tree; a stale generation names a destroyed widget.
+struct WidgetId {
+    Slot u32
+    Generation u32
+}
+
+enum Orientation {
+    Horizontal
+    Vertical
+}
+
+enum Align {
+    Fill
+    Start
+    End
+    Center
+    BaselineFill
+    Baseline
+    BaselineCenter
+}
+
+enum SizeRequestMode {
+    HeightForWidth
+    WidthForHeight
+    ConstantSize
+}
+
+enum TextDirection {
+    None
+    Ltr
+    Rtl
+}
+
+enum Overflow {
+    Visible
+    Hidden
+}
+
+enum widgetKind {
+    Window
+    Box
+    Label
+    Button
+    Image
+}
+
+fn StateFlagsNormal() u32 { 0 }
+
+fn StateFlagsActive() u32 { 1 }
+
+fn StateFlagsPrelight() u32 { 2 }
+
+fn StateFlagsSelected() u32 { 4 }
+
+fn StateFlagsInsensitive() u32 { 8 }
+
+fn StateFlagsInconsistent() u32 { 16 }
+
+fn StateFlagsFocused() u32 { 32 }
+
+fn StateFlagsBackdrop() u32 { 64 }
+
+fn StateFlagsDirLtr() u32 { 128 }
+
+fn StateFlagsDirRtl() u32 { 256 }
+
+fn StateFlagsLink() u32 { 512 }
+
+fn StateFlagsVisited() u32 { 1024 }
+
+fn StateFlagsChecked() u32 { 2048 }
+
+fn StateFlagsDropActive() u32 { 4096 }
+
+fn StateFlagsFocusVisible() u32 { 8192 }
+
+fn StateFlagsFocusWithin() u32 { 16384 }
+
+fn cssStatesFromFlags(flags u32) u32 {
+    var states u32 = 0
+    if (flags & 1) != 0 {
+        states = states | 2
+    }
+    if (flags & 2) != 0 {
+        states = states | 1
+    }
+    if (flags & 4) != 0 {
+        states = states | 16
+    }
+    if (flags & 8) != 0 {
+        states = states | 8
+    }
+    if (flags & 16) != 0 {
+        states = states | 512
+    }
+    if (flags & 32) != 0 {
+        states = states | 32
+    }
+    if (flags & 64) != 0 {
+        states = states | 256
+    }
+    if (flags & 512) != 0 {
+        states = states | 4096
+    }
+    if (flags & 1024) != 0 {
+        states = states | 1024
+    }
+    if (flags & 2048) != 0 {
+        states = states | 4
+    }
+    if (flags & 8192) != 0 {
+        states = states | 64
+    }
+    if (flags & 16384) != 0 {
+        states = states | 128
+    }
+    states
+}
+
+fn noWidget() u32 {
+    0
+}
+
+/// One measured size along an orientation, as gtk_widget_measure reports it.
+struct sizeRequest {
+    minimum i32
+    natural i32
+    minimumBaseline i32
+    naturalBaseline i32
+}
+
+struct widgetNode {
+    generation u32
+    live bool
+    kind widgetKind
+    parent u32
+    firstChild u32
+    lastChild u32
+    previous u32
+    next u32
+    css u32
+    styleValid bool
+    flags u32
+    visible bool
+    sensitive bool
+    canFocus bool
+    focusable bool
+    canTarget bool
+    halign Align
+    valign Align
+    hexpand bool
+    hexpandSet bool
+    vexpand bool
+    vexpandSet bool
+    computedHexpand bool
+    computedVexpand bool
+    expandValid bool
+    margin [4]i32
+    widthRequest i32
+    heightRequest i32
+    opacity f64
+    overflow Overflow
+    name String
+    tooltip String
+    cursor String
+    x i32
+    y i32
+    width i32
+    height i32
+    baseline i32
+    allocatedWidth i32
+    allocatedHeight i32
+    orientation Orientation
+    spacing i32
+    homogeneous bool
+    text String
+    useMarkup bool
+    xalign f32
+    yalign f32
+    iconName String
+    pixelSize i32
+    title String
+    defaultWidth i32
+    defaultHeight i32
+    childType u8
+    useUnderline bool
+    canShrink bool
+    wrap bool
+    wrapMode u8
+    ellipsize u8
+    widthChars i32
+    maxWidthChars i32
+    justify u8
+    lines i32
+    selectable bool
+    singleLineMode bool
+    decorated bool
+    resizable bool
+    modal bool
+    presented bool
+}
+
+fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
+    widgetNode {
+        generation = generation
+        live = true
+        kind = kind
+        parent = noWidget()
+        firstChild = noWidget()
+        lastChild = noWidget()
+        previous = noWidget()
+        next = noWidget()
+        css = css
+        styleValid = false
+        flags = 0
+        visible = true
+        sensitive = true
+        canFocus = true
+        focusable = false
+        canTarget = true
+        halign = .Fill
+        valign = .Fill
+        hexpand = false
+        hexpandSet = false
+        vexpand = false
+        vexpandSet = false
+        computedHexpand = false
+        computedVexpand = false
+        expandValid = false
+        margin = [0, 0, 0, 0]
+        widthRequest = -1
+        heightRequest = -1
+        opacity = 1.0
+        overflow = .Visible
+        name = ""
+        tooltip = ""
+        cursor = ""
+        x = 0
+        y = 0
+        width = 0
+        height = 0
+        baseline = -1
+        allocatedWidth = 0
+        allocatedHeight = 0
+        orientation = .Horizontal
+        spacing = 0
+        homogeneous = false
+        text = ""
+        useMarkup = false
+        xalign = 0.5
+        yalign = 0.5
+        iconName = ""
+        pixelSize = -1
+        title = ""
+        defaultWidth = 0
+        defaultHeight = 0
+        childType = 0
+        useUnderline = false
+        canShrink = false
+        wrap = false
+        wrapMode = 0
+        ellipsize = 0
+        widthChars = -1
+        maxWidthChars = -1
+        justify = 0
+        lines = -1
+        selectable = false
+        singleLineMode = false
+        decorated = true
+        resizable = true
+        modal = false
+        presented = false
+    }
+}
+
+fn widgetCssName(kind widgetKind) String {
+    match kind {
+        Window: "window"
+        Box: "box"
+        Label: "label"
+        Button: "button"
+        Image: "image"
+    }
+}

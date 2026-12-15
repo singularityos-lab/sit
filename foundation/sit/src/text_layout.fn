@@ -1,0 +1,297 @@
+package sit
+
+import reals
+import std.text
+
+fn pangoScale() i64 {
+    1024
+}
+
+fn pangoUnits(value f64) i64 {
+    reals.Whole(reals.Rounded(value * 1024.0))
+}
+
+/// PANGO_PIXELS_CEIL.
+fn pangoPixelsCeil(units i64) i32 {
+    const pixels = (units + 1023) / 1024
+    const narrowed = i32.From(pixels) else { return 0 }
+    if units < 0 {
+        const floor = i32.From(units / 1024) else { return 0 }
+        return floor
+    }
+    narrowed
+}
+
+/// One shaped cluster: the bytes it covers and its advance in pango units.
+struct textCluster {
+    start u32
+    end u32
+    advance i64
+    space bool
+    breakAfter bool
+}
+
+/// A laid out line: bytes [start, end), with [gapStart, gapEnd) replaced by an ellipsis when ellipsized.
+struct textLine {
+    start u32
+    end u32
+    gapStart u32
+    gapEnd u32
+    width i64
+    ellipsized bool
+}
+
+/// The result of laying out a paragraph at one width, in pango units.
+struct textLayout {
+    lines own arena<textLine>
+    width i64
+    height i64
+    baseline i64
+    lineHeight i64
+}
+
+fn wrapWord() u8 {
+    0
+}
+
+fn wrapChar() u8 {
+    1
+}
+
+fn wrapWordChar() u8 {
+    2
+}
+
+/// Splits value into clusters with their pango advances, using the glyph clusters HarfBuzz reports.
+fn textClusters(&face textFace, value String) own arena<textCluster> {
+    var clusters = newArena<textCluster>()
+    const total = text.ByteLen(value)
+    if total == 0 return clusters
+    var glyphs = face.Shape(value)
+    var index u64 = 0
+    var currentStart u32 = 0
+    var currentAdvance f64 = 0.0
+    var started = false
+    while index < glyphs.len() {
+        const glyph = glyphs.take(index) else { break }
+        glyphs.restore(index, glyph)
+        index += 1
+        if !started {
+            currentStart = glyph.cluster
+            currentAdvance = glyph.advance
+            started = true
+            continue
+        }
+        if glyph.cluster == currentStart {
+            currentAdvance = currentAdvance + glyph.advance
+            continue
+        }
+        discard clusters.add(textCluster { start = currentStart end = glyph.cluster advance = pangoUnits(currentAdvance) space = false breakAfter = false })
+        currentStart = glyph.cluster
+        currentAdvance = glyph.advance
+    }
+    if started {
+        const end = u32.From(total) else { return clusters }
+        discard clusters.add(textCluster { start = currentStart end = end advance = pangoUnits(currentAdvance) space = false breakAfter = false })
+    }
+    markClusterBreaks(&clusters, value)
+    clusters
+}
+
+/// Marks whitespace clusters and the word-break opportunity after each run of them or a hyphen.
+fn markClusterBreaks(&clusters arena<textCluster>, value String) void {
+    var index u64 = 0
+    while index < clusters.len() {
+        const taken = clusters.take(index) else { break }
+        var cluster = taken
+        const first = text.ByteAt(value, u64.From(cluster.start)) else { 0 }
+        cluster.space = first == 32 || first == 9
+        cluster.breakAfter = first == 45
+        clusters.restore(index, cluster)
+        index += 1
+    }
+    index = 0
+    while index + 1 < clusters.len() {
+        const taken = clusters.take(index) else { break }
+        var cluster = taken
+        const next = visitArena<textCluster, bool>(&clusters, index + 1, fn(item textCluster) bool { item.space })
+        if cluster.space && !next {
+            cluster.breakAfter = true
+        }
+        clusters.restore(index, cluster)
+        index += 1
+    }
+}
+
+fn clusterAt(&clusters arena<textCluster>, index u64) textCluster {
+    visitArena<textCluster, textCluster>(&clusters, index, fn(item textCluster) textCluster { item })
+}
+
+/// Width of clusters [from, to) without the trailing whitespace, as pango measures a wrapped line.
+fn clusterRunWidth(&clusters arena<textCluster>, from u64, to u64) i64 {
+    var end = to
+    while end > from && clusterAt(&clusters, end - 1).space {
+        end -= 1
+    }
+    var width i64 = 0
+    var index = from
+    while index < end {
+        width += clusterAt(&clusters, index).advance
+        index += 1
+    }
+    width
+}
+
+fn lineFrom(&clusters arena<textCluster>, from u64, to u64, value String) textLine {
+    var start u32 = 0
+    var end u32 = 0
+    if to > from {
+        start = clusterAt(&clusters, from).start
+        end = clusterAt(&clusters, to - 1).end
+    }
+    discard value
+    textLine { start = start end = end gapStart = end gapEnd = end width = clusterRunWidth(&clusters, from, to) ellipsized = false }
+}
+
+/// Lays out value at width (pango units, -1 for unlimited) with the given wrap and ellipsize modes.
+fn layoutText(&face textFace, value String, width i64, wrap bool, wrapMode u8, ellipsize u8) textLayout {
+    const metrics = face.Metrics()
+    const ascent = pangoUnits(metrics.ascent)
+    const lineHeight = ascent + pangoUnits(metrics.descent)
+    var clusters = textClusters(&face, value)
+    var lines = newArena<textLine>()
+    const count = clusters.len()
+    if count == 0 {
+        discard lines.add(textLine { start = 0 end = 0 gapStart = 0 gapEnd = 0 width = 0 ellipsized = false })
+        return textLayout { lines = lines width = 0 height = lineHeight baseline = ascent lineHeight = lineHeight }
+    }
+    if !wrap || width < 0 {
+        var line = lineFrom(&clusters, 0, count, value)
+        line.width = fullWidth(&clusters)
+        if ellipsize != 0 && width >= 0 && line.width > width {
+            line = ellipsizeLine(&face, &clusters, 0, count, width, ellipsize)
+        }
+        const widest = line.width
+        discard lines.add(line)
+        return textLayout { lines = lines width = widest height = lineHeight baseline = ascent lineHeight = lineHeight }
+    }
+    var start u64 = 0
+    var widest i64 = 0
+    while start < count {
+        const end = wrapLineEnd(&clusters, start, width, wrapMode)
+        const line = lineFrom(&clusters, start, end, value)
+        if line.width > widest {
+            widest = line.width
+        }
+        discard lines.add(line)
+        start = end
+    }
+    const lineCount = i64.From(lines.len()) else { 1 }
+    const total = lineCount * lineHeight
+    textLayout { lines = lines width = widest height = total baseline = ascent lineHeight = lineHeight }
+}
+
+fn fullWidth(&clusters arena<textCluster>) i64 {
+    var width i64 = 0
+    var index u64 = 0
+    while index < clusters.len() {
+        width += clusterAt(&clusters, index).advance
+        index += 1
+    }
+    width
+}
+
+/// The cluster index where a line starting at start must end to fit width.
+fn wrapLineEnd(&clusters arena<textCluster>, start u64, width i64, wrapMode u8) u64 {
+    const count = clusters.len()
+    var used i64 = 0
+    var lastBreak = start
+    var index = start
+    while index < count {
+        const cluster = clusterAt(&clusters, index)
+        if !cluster.space && used + cluster.advance > width && index > start {
+            if wrapMode != wrapChar() && lastBreak > start return lastBreak
+            if wrapMode == wrapWord() {
+                var next = index
+                while next < count && !clusterAt(&clusters, next - 1).breakAfter {
+                    next += 1
+                }
+                return next
+            }
+            return index
+        }
+        used += cluster.advance
+        index += 1
+        if cluster.breakAfter {
+            lastBreak = index
+        }
+    }
+    count
+}
+
+fn ellipsizeStart() u8 {
+    1
+}
+
+fn ellipsizeMiddle() u8 {
+    2
+}
+
+/// Replaces a span of clusters [from, to) with an ellipsis until the line fits width, as pango_layout_line ellipsizes:
+/// the gap starts at the line start, middle or end and grows one cluster at a time, keeping the middle gap centred.
+fn ellipsizeLine(&face textFace, &clusters arena<textCluster>, from u64, to u64, width i64, ellipsize u8) textLine {
+    var dots = textClusters(&face, "…")
+    const dotsWidth = fullWidth(&dots)
+    var total i64 = 0
+    var index = from
+    while index < to {
+        total += clusterAt(&clusters, index).advance
+        index += 1
+    }
+    var center = total
+    if ellipsize == ellipsizeStart() {
+        center = 0
+    }
+    if ellipsize == ellipsizeMiddle() {
+        center = total / 2
+    }
+    var gapStart = from
+    var startX i64 = 0
+    while gapStart + 1 < to && startX + clusterAt(&clusters, gapStart).advance <= center {
+        startX += clusterAt(&clusters, gapStart).advance
+        gapStart += 1
+    }
+    var gapEnd = gapStart + 1
+    var endX = startX + clusterAt(&clusters, gapStart).advance
+    var removed = endX - startX
+    while total - removed + dotsWidth > width && (gapStart > from || gapEnd < to) {
+        var growEnd = gapStart == from
+        if !growEnd && gapEnd < to {
+            growEnd = endX - center < center - startX
+        }
+        if gapEnd >= to {
+            growEnd = false
+        }
+        if growEnd {
+            const advance = clusterAt(&clusters, gapEnd).advance
+            endX += advance
+            removed += advance
+            gapEnd += 1
+            continue
+        }
+        gapStart -= 1
+        const advance = clusterAt(&clusters, gapStart).advance
+        startX -= advance
+        removed += advance
+    }
+    const lineStart = clusterAt(&clusters, from).start
+    const lineEnd = clusterAt(&clusters, to - 1).end
+    textLine {
+        start = lineStart
+        end = lineEnd
+        gapStart = clusterAt(&clusters, gapStart).start
+        gapEnd = clusterAt(&clusters, gapEnd - 1).end
+        width = total - removed + dotsWidth
+        ellipsized = true
+    }
+}

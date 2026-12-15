@@ -1,9 +1,0 @@
-package sit.gio
-
-extern c fn nativeCancellableReset(cancel *void) void as g_cancellable_reset
-
-// Resets the cancellation state when no operation is using the token.
-fn ResetCancellable(cancel Cancellable) void {
-    // SAFETY: the token holds its native reference until the call returns.
-    unsafe { nativeCancellableReset(cancel.Pointer()) }
-}

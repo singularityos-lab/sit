@@ -1,0 +1,11 @@
+package sit
+
+/// Rounds value to the nearest binary32 number; out of range values become 0.
+/// Veltkamp splitting with 2^29 + 1 keeps the 24 significant bits binary32 holds, so the
+/// conversion that follows is exact.
+fn nearestF32(value f64) f32 {
+    const split = value * 536870913.0
+    const rounded = split - (split - value)
+    const narrowed = f32.From(rounded) else { return 0.0 }
+    narrowed
+}

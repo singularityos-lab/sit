@@ -1,0 +1,99 @@
+package sit
+
+export c var singularityStageUnstableV1Types [12]*const WaylandInterface as sit_wlp_singularity_stage_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityStageManagerV1Requests [4]WaylandMessage as sit_wlp_zsingularity_stage_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_hidden") Signature = cString("ouiiii") },
+    WaylandMessage { Name = cString("set_group") Signature = cString("2ou") },
+    WaylandMessage { Name = cString("get_group") Signature = cString("2o") }
+]
+
+export c var zsingularityStageManagerV1Events [1]WaylandMessage as sit_wlp_zsingularity_stage_manager_v1_events = [
+    WaylandMessage { Name = cString("group") Signature = cString("2ouu") }
+]
+
+export c var zsingularityStageManagerV1Interface WaylandInterface as sit_wlp_zsingularity_stage_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_stage_manager_v1")
+    Version = 2
+    MethodCount = 4
+    EventCount = 1
+}
+
+fn initSingularityStageUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityStageManagerV1Interface.Methods = addressOf(zsingularityStageManagerV1Requests[0])
+        zsingularityStageManagerV1Interface.Events = addressOf(zsingularityStageManagerV1Events[0])
+        singularityStageUnstableV1Types[0] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityStageUnstableV1Types[6] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityStageUnstableV1Types[8] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityStageUnstableV1Types[9] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zsingularityStageManagerV1Requests[1].Types = addressOf(singularityStageUnstableV1Types[0])
+        zsingularityStageManagerV1Requests[2].Types = addressOf(singularityStageUnstableV1Types[6])
+        zsingularityStageManagerV1Requests[3].Types = addressOf(singularityStageUnstableV1Types[8])
+        zsingularityStageManagerV1Events[0].Types = addressOf(singularityStageUnstableV1Types[9])
+    }
+}
+
+struct zsingularityStageManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetHidden(self, toplevel zwlrForeignToplevelHandleV1, hidden u32, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetUint(&arguments, 1, hidden)
+        wlSetInt(&arguments, 2, x)
+        wlSetInt(&arguments, 3, y)
+        wlSetInt(&arguments, 4, width)
+        wlSetInt(&arguments, 5, height)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetGroup(self, toplevel zwlrForeignToplevelHandleV1, group u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetUint(&arguments, 1, group)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetGroup(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityStageManagerV1Id() u32 {
+    121
+}
+
+struct zsingularityStageManagerV1GroupEvent {
+    proxy u64
+    toplevel u64
+    group u32
+    hidden u32
+}
+
+fn decodeZsingularityStageManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const group = wlArgumentUint(arguments, 1)
+        const hidden = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZsingularityStageManagerV1Group(zsingularityStageManagerV1GroupEvent {
+            proxy = proxy
+            toplevel = toplevel
+            group = group
+            hidden = hidden
+        }))
+    }
+    .None
+}

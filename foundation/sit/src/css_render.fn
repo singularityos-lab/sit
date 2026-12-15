@@ -1,0 +1,177 @@
+package sit
+
+/// Border, padding and content boxes of one CSS node with its normalized border radii.
+struct cssBoxes {
+    border RoundedBox
+    padding RoundedBox
+    content RoundedBox
+    widths [4]f32
+}
+
+fn cssEffectiveBorderWidth(style u8, width f64) f64 {
+    if style == 0 || style == 4 return 0.0
+    width
+}
+
+fn cssBorderWidths(&style cssStyle) [4]f32 {
+    [
+        gpuReal(cssEffectiveBorderWidth(style.borderStyles.top, style.borderWidth.top)),
+        gpuReal(cssEffectiveBorderWidth(style.borderStyles.right, style.borderWidth.right)),
+        gpuReal(cssEffectiveBorderWidth(style.borderStyles.bottom, style.borderWidth.bottom)),
+        gpuReal(cssEffectiveBorderWidth(style.borderStyles.left, style.borderWidth.left))
+    ]
+}
+
+fn cssCornerSize(corner cssCorner, fontSize f64, width f64, height f64) [2]f32 {
+    const horizontal = resolveCssLength(corner.horizontal, fontSize, width)
+    const vertical = resolveCssLength(corner.vertical, fontSize, height)
+    if horizontal <= 0.0 || vertical <= 0.0 return [0.0, 0.0]
+    [gpuReal(horizontal), gpuReal(vertical)]
+}
+
+fn smallerReal(first f32, second f32) f32 {
+    if first < second return first
+    second
+}
+
+fn largerReal(first f32, second f32) f32 {
+    if first > second return first
+    second
+}
+
+/// Scales every radius down by one factor when adjacent radii overlap, as gsk_rounded_rect_normalize does.
+fn normalizeRoundedBox(box RoundedBox) RoundedBox {
+    var factor f32 = 1.0
+    const top = box.Widths[0] + box.Widths[1]
+    const bottom = box.Widths[3] + box.Widths[2]
+    const left = box.Heights[0] + box.Heights[3]
+    const right = box.Heights[1] + box.Heights[2]
+    if top > box.Width {
+        factor = smallerReal(factor, box.Width / top)
+    }
+    if bottom > box.Width {
+        factor = smallerReal(factor, box.Width / bottom)
+    }
+    if left > box.Height {
+        factor = smallerReal(factor, box.Height / left)
+    }
+    if right > box.Height {
+        factor = smallerReal(factor, box.Height / right)
+    }
+    if factor >= 1.0 return box
+    var scaled = box
+    var index usize = 0
+    while index < 4 {
+        scaled.Widths[index] = box.Widths[index] * factor
+        scaled.Heights[index] = box.Heights[index] * factor
+        index += 1
+    }
+    scaled
+}
+
+/// Moves each edge inward by amount (top, right, bottom, left); radii shrink with the edges they touch.
+fn shrinkRoundedBox(box RoundedBox, amount [4]f32) RoundedBox {
+    var result = box
+    result.X = box.X + amount[3]
+    result.Y = box.Y + amount[0]
+    result.Width = largerReal(box.Width - amount[1] - amount[3], 0.0)
+    result.Height = largerReal(box.Height - amount[0] - amount[2], 0.0)
+    const horizontal [4]f32 = [amount[3], amount[1], amount[1], amount[3]]
+    const vertical [4]f32 = [amount[0], amount[0], amount[2], amount[2]]
+    var index usize = 0
+    while index < 4 {
+        if box.Widths[index] > 0.0 {
+            result.Widths[index] = largerReal(box.Widths[index] - horizontal[index], 0.0)
+        }
+        if box.Heights[index] > 0.0 {
+            result.Heights[index] = largerReal(box.Heights[index] - vertical[index], 0.0)
+        }
+        index += 1
+    }
+    result
+}
+
+fn growRoundedBox(box RoundedBox, amount f32) RoundedBox {
+    shrinkRoundedBox(box, [-amount, -amount, -amount, -amount])
+}
+
+fn cssNodeBoxes(&style cssStyle, x f64, y f64, width f64, height f64) cssBoxes {
+    const fontSize = style.fontSize
+    const topLeft = cssCornerSize(style.borderTopLeft, fontSize, width, height)
+    const topRight = cssCornerSize(style.borderTopRight, fontSize, width, height)
+    const bottomRight = cssCornerSize(style.borderBottomRight, fontSize, width, height)
+    const bottomLeft = cssCornerSize(style.borderBottomLeft, fontSize, width, height)
+    const border = normalizeRoundedBox(RoundedBox {
+        X = gpuReal(x)
+        Y = gpuReal(y)
+        Width = gpuReal(width)
+        Height = gpuReal(height)
+        Widths = [topLeft[0], topRight[0], bottomRight[0], bottomLeft[0]]
+        Heights = [topLeft[1], topRight[1], bottomRight[1], bottomLeft[1]]
+    })
+    const widths = cssBorderWidths(&style)
+    const padding = shrinkRoundedBox(border, widths)
+    const inner [4]f32 = [
+        gpuReal(style.padding.top),
+        gpuReal(style.padding.right),
+        gpuReal(style.padding.bottom),
+        gpuReal(style.padding.left)
+    ]
+    const content = shrinkRoundedBox(padding, inner)
+    cssBoxes { border = border padding = padding content = content widths = widths }
+}
+
+fn cssBoxFor(&boxes cssBoxes, code u8) RoundedBox {
+    if code == 1 return boxes.padding
+    if code == 2 return boxes.content
+    boxes.border
+}
+
+fn cssLastU8(&values arena<u8>) u8 {
+    const count = values.len()
+    if count == 0 return 0
+    const last = values.take(count - 1) else { return 0 }
+    values.restore(count - 1, last)
+    last
+}
+
+/// Outset shadows, background color and inset shadows of a node, in the order GTK snapshots them.
+fn AppendCssBackground(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+    var index = style.boxShadows.len()
+    while index > 0 {
+        index -= 1
+        const shadow = style.boxShadows.take(index) else { continue }
+        style.boxShadows.restore(index, shadow)
+        if shadow.inset || shadow.color.Alpha <= 0.0 continue
+        discard nodes.add(OutsetShadowNode(boxes.border, gpuReal(shadow.x), gpuReal(shadow.y), gpuReal(shadow.spread), gpuReal(shadow.blur), shadow.color, clip))
+    }
+    if style.backgroundColor.Alpha > 0.0 {
+        const area = cssBoxFor(&boxes, cssLastU8(&style.backgroundClips))
+        discard nodes.add(ColorNode(area, style.backgroundColor, clip))
+    }
+    index = style.boxShadows.len()
+    while index > 0 {
+        index -= 1
+        const shadow = style.boxShadows.take(index) else { continue }
+        style.boxShadows.restore(index, shadow)
+        if !shadow.inset || shadow.color.Alpha <= 0.0 continue
+        discard nodes.add(InsetShadowNode(boxes.padding, gpuReal(shadow.x), gpuReal(shadow.y), gpuReal(shadow.spread), gpuReal(shadow.blur), shadow.color, clip))
+    }
+}
+
+/// The solid border of a node; one instance per distinct side color.
+fn AppendCssBorder(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+    const widths = boxes.widths
+    if widths[0] <= 0.0 && widths[1] <= 0.0 && widths[2] <= 0.0 && widths[3] <= 0.0 return
+    const colors [4]Rgba = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]
+    AppendBorder(&nodes, boxes.border, widths, colors, clip)
+}
+
+/// The outline drawn outside the border box at outline-offset.
+fn AppendCssOutline(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+    if style.outlineStyle == 0 || style.outlineStyle == 4 return
+    if style.outlineWidth <= 0.0 || style.outlineColor.Alpha <= 0.0 return
+    const width = gpuReal(style.outlineWidth)
+    const box = growRoundedBox(boxes.border, gpuReal(style.outlineOffset) + width)
+    AppendBorder(&nodes, box, [width, width, width, width], [style.outlineColor, style.outlineColor, style.outlineColor, style.outlineColor], clip)
+}

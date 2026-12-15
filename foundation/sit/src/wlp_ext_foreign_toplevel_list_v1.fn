@@ -1,0 +1,173 @@
+package sit
+
+export c var extForeignToplevelListV1Types [4]*const WaylandInterface as sit_wlp_ext_foreign_toplevel_list_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extForeignToplevelListV1Requests [2]WaylandMessage as sit_wlp_ext_foreign_toplevel_list_v1_requests = [
+    WaylandMessage { Name = cString("stop") Signature = cString("") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extForeignToplevelListV1Events [2]WaylandMessage as sit_wlp_ext_foreign_toplevel_list_v1_events = [
+    WaylandMessage { Name = cString("toplevel") Signature = cString("n") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") }
+]
+
+export c var extForeignToplevelListV1Interface WaylandInterface as sit_wlp_ext_foreign_toplevel_list_v1_interface = WaylandInterface {
+    Name = cString("ext_foreign_toplevel_list_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 2
+}
+
+export c var extForeignToplevelHandleV1Requests [1]WaylandMessage as sit_wlp_ext_foreign_toplevel_handle_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extForeignToplevelHandleV1Events [5]WaylandMessage as sit_wlp_ext_foreign_toplevel_handle_v1_events = [
+    WaylandMessage { Name = cString("closed") Signature = cString("") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("title") Signature = cString("s") },
+    WaylandMessage { Name = cString("app_id") Signature = cString("s") },
+    WaylandMessage { Name = cString("identifier") Signature = cString("s") }
+]
+
+export c var extForeignToplevelHandleV1Interface WaylandInterface as sit_wlp_ext_foreign_toplevel_handle_v1_interface = WaylandInterface {
+    Name = cString("ext_foreign_toplevel_handle_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 5
+}
+
+fn initExtForeignToplevelListV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extForeignToplevelListV1Interface.Methods = addressOf(extForeignToplevelListV1Requests[0])
+        extForeignToplevelListV1Interface.Events = addressOf(extForeignToplevelListV1Events[0])
+        extForeignToplevelHandleV1Interface.Methods = addressOf(extForeignToplevelHandleV1Requests[0])
+        extForeignToplevelHandleV1Interface.Events = addressOf(extForeignToplevelHandleV1Events[0])
+        extForeignToplevelListV1Types[0] = addressOf(extForeignToplevelHandleV1Interface)
+        extForeignToplevelListV1Events[0].Types = addressOf(extForeignToplevelListV1Types[0])
+        extForeignToplevelHandleV1Events[2].Types = addressOf(extForeignToplevelListV1Types[1])
+        extForeignToplevelHandleV1Events[3].Types = addressOf(extForeignToplevelListV1Types[2])
+        extForeignToplevelHandleV1Events[4].Types = addressOf(extForeignToplevelListV1Types[3])
+    }
+}
+
+struct extForeignToplevelListV1 {
+    raw u64
+
+    fn Stop(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extForeignToplevelListV1Id() u32 {
+    78
+}
+
+struct extForeignToplevelListV1ToplevelEvent {
+    proxy u64
+    toplevel u64
+}
+
+struct extForeignToplevelListV1FinishedEvent {
+    proxy u64
+}
+
+fn decodeExtForeignToplevelListV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        wlAttach(toplevel, extForeignToplevelHandleV1Id())
+        return .Some(wlEvent.ExtForeignToplevelListV1Toplevel(extForeignToplevelListV1ToplevelEvent {
+            proxy = proxy
+            toplevel = toplevel
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ExtForeignToplevelListV1Finished(extForeignToplevelListV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct extForeignToplevelHandleV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extForeignToplevelHandleV1Id() u32 {
+    79
+}
+
+struct extForeignToplevelHandleV1ClosedEvent {
+    proxy u64
+}
+
+struct extForeignToplevelHandleV1DoneEvent {
+    proxy u64
+}
+
+struct extForeignToplevelHandleV1TitleEvent {
+    proxy u64
+    title String
+}
+
+struct extForeignToplevelHandleV1AppIdEvent {
+    proxy u64
+    appId String
+}
+
+struct extForeignToplevelHandleV1IdentifierEvent {
+    proxy u64
+    identifier String
+}
+
+fn decodeExtForeignToplevelHandleV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ExtForeignToplevelHandleV1Closed(extForeignToplevelHandleV1ClosedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ExtForeignToplevelHandleV1Done(extForeignToplevelHandleV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        const title = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ExtForeignToplevelHandleV1Title(extForeignToplevelHandleV1TitleEvent {
+            proxy = proxy
+            title = title
+        }))
+    }
+    if opcode == 3 {
+        const appId = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ExtForeignToplevelHandleV1AppId(extForeignToplevelHandleV1AppIdEvent {
+            proxy = proxy
+            appId = appId
+        }))
+    }
+    if opcode == 4 {
+        const identifier = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ExtForeignToplevelHandleV1Identifier(extForeignToplevelHandleV1IdentifierEvent {
+            proxy = proxy
+            identifier = identifier
+        }))
+    }
+    .None
+}

@@ -1,0 +1,699 @@
+package sit
+
+import std.text
+
+fn createHandleId(kind widgetKind) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(kind) {
+        createWidget(&state, kind)
+    })
+}
+
+fn setOrientationClass(&state UiState, slot u32, orientation Orientation) void {
+    match orientation {
+        Horizontal: {
+            addWidgetClass(&state, slot, "horizontal")
+            removeWidgetClass(&state, slot, "vertical")
+        }
+        Vertical: {
+            addWidgetClass(&state, slot, "vertical")
+            removeWidgetClass(&state, slot, "horizontal")
+        }
+    }
+}
+
+/// Appends child to the end of parent's children, moving it out of any previous parent.
+fn appendChild(parent WidgetId, child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(parent, child) {
+        const parentSlot = liveSlot(&state, parent) else { return }
+        const childSlot = liveSlot(&state, child) else { return }
+        appendWidget(&state, parentSlot, childSlot)
+    })
+}
+
+fn prependChild(parent WidgetId, child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(parent, child) {
+        const parentSlot = liveSlot(&state, parent) else { return }
+        const childSlot = liveSlot(&state, child) else { return }
+        insertWidgetAfter(&state, childSlot, parentSlot, noWidget())
+    })
+}
+
+fn removeChild(parent WidgetId, child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(parent, child) {
+        const parentSlot = liveSlot(&state, parent) else { return }
+        const childSlot = liveSlot(&state, child) else { return }
+        if widgetLink(&state, childSlot, 0) != parentSlot return
+        unlinkWidget(&state, childSlot)
+    })
+}
+
+/// Moves child after sibling under parent, or first when sibling names no live widget.
+fn insertChildAfter(parent WidgetId, child WidgetId, sibling WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(parent, child, sibling) {
+        const parentSlot = liveSlot(&state, parent) else { return }
+        const childSlot = liveSlot(&state, child) else { return }
+        var previous = noWidget()
+        match liveSlot(&state, sibling) {
+            None: {}
+            Some(found): {
+                if widgetLink(&state, found, 0) != parentSlot return
+                previous = found
+            }
+        }
+        if previous == childSlot return
+        insertWidgetAfter(&state, childSlot, parentSlot, previous)
+    })
+}
+
+/// Replaces the single child of parent with child, or clears it when child names no live widget.
+fn setSingleChild(parent WidgetId, child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(parent, child) {
+        const parentSlot = liveSlot(&state, parent) else { return }
+        var replacement = noWidget()
+        match liveSlot(&state, child) {
+            None: {}
+            Some(found): {
+                replacement = found
+            }
+        }
+        const current = widgetLink(&state, parentSlot, 3)
+        if current == replacement && current != noWidget() return
+        if current != noWidget() {
+            unlinkWidget(&state, current)
+        }
+        if replacement != noWidget() {
+            appendWidget(&state, parentSlot, replacement)
+        }
+    })
+}
+
+fn singleChild(parent WidgetId) Option<WidgetRef> {
+    widgetRelative(parent, 3)
+}
+
+struct Box implements Widget, Orientable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn Append(self, child Widget) void {
+        appendChild(self.id, child.Id())
+    }
+
+    fn Prepend(self, child Widget) void {
+        prependChild(self.id, child.Id())
+    }
+
+    fn Remove(self, child Widget) void {
+        removeChild(self.id, child.Id())
+    }
+
+    fn InsertChildAfter(self, child Widget, sibling Widget) void {
+        insertChildAfter(self.id, child.Id(), sibling.Id())
+    }
+
+    fn ReorderChildAfter(self, child Widget, sibling Widget) void {
+        insertChildAfter(self.id, child.Id(), sibling.Id())
+    }
+
+    fn SetSpacing(self, spacing i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(spacing) { node.spacing = spacing })
+    }
+
+    fn GetSpacing(self) i32 {
+        widgetI32(self.id, fn(node widgetNode) i32 { node.spacing })
+    }
+
+    fn SetHomogeneous(self, homogeneous bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.homogeneous = homogeneous })
+    }
+
+    fn GetHomogeneous(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.homogeneous })
+    }
+}
+
+contract Orientable {
+    fn Id(self) WidgetId
+
+    fn SetOrientation(self, orientation Orientation) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(orientation) {
+            var node = takeWidget(&state, slot)
+            node.orientation = orientation
+            restoreWidget(&state, slot, $node)
+            setOrientationClass(&state, slot, orientation)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetOrientation(self) Orientation {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Orientation capture(id) {
+            match liveSlot(&state, id) {
+                None: .Horizontal
+                Some(slot): {
+                    const node = takeWidget(&state, slot)
+                    const orientation = node.orientation
+                    restoreWidget(&state, slot, $node)
+                    orientation
+                }
+            }
+        })
+    }
+}
+
+fn NewBox(orientation Orientation, spacing i32) Box {
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(orientation, spacing) {
+        const created = createWidget(&state, .Box)
+        var node = takeWidget(&state, created.Slot)
+        node.orientation = orientation
+        node.spacing = spacing
+        restoreWidget(&state, created.Slot, $node)
+        setOrientationClass(&state, created.Slot, orientation)
+        created
+    })
+    Box { id = id thread = currentUiThread() }
+}
+
+struct Label implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetLabel(self, value String) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(value) { node.text = text.Copy(value) })
+    }
+
+    fn GetLabel(self) String {
+        widgetText(self.id, fn(node widgetNode) String { text.Copy(node.text) })
+    }
+
+    fn SetText(self, value String) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(value) {
+            node.text = text.Copy(value)
+            node.useMarkup = false
+            node.useUnderline = false
+        })
+    }
+
+    fn GetText(self) String {
+        widgetText(self.id, fn(node widgetNode) String {
+            if node.useMarkup return markupPlainText(node.text)
+            text.Copy(node.text)
+        })
+    }
+
+    fn SetMarkup(self, markup String) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(markup) {
+            node.text = text.Copy(markup)
+            node.useMarkup = true
+            node.useUnderline = false
+        })
+    }
+
+    fn SetUseMarkup(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.useMarkup = setting })
+    }
+
+    fn GetUseMarkup(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.useMarkup })
+    }
+
+    fn SetUseUnderline(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.useUnderline = setting })
+    }
+
+    fn SetXalign(self, xalign f32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(xalign) { node.xalign = xalign })
+    }
+
+    fn GetXalign(self) f32 {
+        const value = widgetF64(self.id, fn(node widgetNode) f64 { f64.From(node.xalign) })
+        nearestF32(value)
+    }
+
+    fn SetYalign(self, yalign f32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(yalign) { node.yalign = yalign })
+    }
+
+    fn GetYalign(self) f32 {
+        const value = widgetF64(self.id, fn(node widgetNode) f64 { f64.From(node.yalign) })
+        nearestF32(value)
+    }
+
+    fn SetWrap(self, wrap bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(wrap) { node.wrap = wrap })
+    }
+
+    fn GetWrap(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.wrap })
+    }
+
+    fn SetEllipsize(self, mode EllipsizeMode) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(mode) { node.ellipsize = ellipsizeCode(mode) })
+    }
+
+    fn SetWidthChars(self, chars i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(chars) { node.widthChars = chars })
+    }
+
+    fn SetMaxWidthChars(self, chars i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(chars) { node.maxWidthChars = chars })
+    }
+
+    fn SetJustify(self, justify Justification) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(justify) { node.justify = justificationCode(justify) })
+    }
+
+    fn SetLines(self, lines i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(lines) { node.lines = lines })
+    }
+
+    fn SetSelectable(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.selectable = setting })
+    }
+
+    fn SetSingleLineMode(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.singleLineMode = setting })
+    }
+}
+
+enum EllipsizeMode {
+    None
+    Start
+    Middle
+    End
+}
+
+fn ellipsizeCode(mode EllipsizeMode) u8 {
+    match mode {
+        None: 0
+        Start: 1
+        Middle: 2
+        End: 3
+    }
+}
+
+enum Justification {
+    Left
+    Right
+    Center
+    Fill
+}
+
+fn justificationCode(justify Justification) u8 {
+    match justify {
+        Left: 0
+        Right: 1
+        Center: 2
+        Fill: 3
+    }
+}
+
+fn NewLabel(value String) Label {
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(value) {
+        const created = createWidget(&state, .Label)
+        var node = takeWidget(&state, created.Slot)
+        node.text = text.Copy(value)
+        restoreWidget(&state, created.Slot, $node)
+        created
+    })
+    Label { id = id thread = currentUiThread() }
+}
+
+/// Strips Pango markup tags and decodes the five XML entities.
+fn markupPlainText(markup String) String {
+    var result = ""
+    const total = text.ByteLen(markup)
+    var index u64 = 0
+    var segment u64 = 0
+    while index < total {
+        const byte = text.ByteAt(markup, index) else { 0 }
+        if byte == 60 {
+            result = result + byteSlice(markup, segment, index)
+            const close = closingAngle(markup, index)
+            index = close + 1
+            segment = index
+            continue
+        }
+        if byte == 38 {
+            const entity = decodeEntity(markup, index)
+            if entity.length > 0 {
+                result = result + byteSlice(markup, segment, index) + entity.value
+                index += entity.length
+                segment = index
+                continue
+            }
+        }
+        index += 1
+    }
+    result + byteSlice(markup, segment, total)
+}
+
+fn byteSlice(value String, start u64, end u64) String {
+    const part = text.Slice(value, start, end) else { return "" }
+    part
+}
+
+fn closingAngle(value String, from u64) u64 {
+    const total = text.ByteLen(value)
+    var index = from
+    while index < total {
+        const byte = text.ByteAt(value, index) else { 0 }
+        if byte == 62 return index
+        index += 1
+    }
+    total
+}
+
+struct markupEntity {
+    value String
+    length u64
+}
+
+fn decodeEntity(value String, at u64) markupEntity {
+    const names = ["&lt;", "&gt;", "&amp;", "&quot;", "&apos;"]
+    const decoded = ["<", ">", "&", "\"", "'"]
+    var index usize = 0
+    while index < len(names) {
+        const length = text.ByteLen(names[index])
+        if byteSlice(value, at, at + length) == names[index] {
+            return markupEntity { value = text.Copy(decoded[index]) length = length }
+        }
+        index += 1
+    }
+    markupEntity { value = "" length = 0 }
+}
+
+struct Image implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetFromIconName(self, iconName String) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(iconName) { node.iconName = text.Copy(iconName) })
+    }
+
+    fn GetIconName(self) String {
+        widgetText(self.id, fn(node widgetNode) String { text.Copy(node.iconName) })
+    }
+
+    fn SetPixelSize(self, pixelSize i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(pixelSize) { node.pixelSize = pixelSize })
+    }
+
+    fn GetPixelSize(self) i32 {
+        widgetI32(self.id, fn(node widgetNode) i32 { node.pixelSize })
+    }
+
+    fn Clear(self) void {
+        widgetSet(self.id, fn(&node widgetNode) void { node.iconName = "" })
+    }
+}
+
+fn NewImage() Image {
+    Image { id = createHandleId(.Image) thread = currentUiThread() }
+}
+
+fn NewImageFromIconName(iconName String) Image {
+    const image = NewImage()
+    image.SetFromIconName(iconName)
+    image
+}
+
+struct Button implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetLabel(self, value String) void {
+        const id = self.id
+        const childType = widgetI32(id, fn(node widgetNode) i32 { i32.From(node.childType) })
+        var label = Label { id = WidgetId { Slot = noWidget() Generation = 0 } thread = currentUiThread() }
+        match singleChild(id) {
+            None: {}
+            Some(child): {
+                label = Label { id = child.id thread = currentUiThread() }
+            }
+        }
+        if childType != 1 || label.id.Slot == noWidget() {
+            label = NewLabel("")
+            setSingleChild(id, label.id)
+            const underline = widgetBool(id, fn(node widgetNode) bool { node.useUnderline })
+            label.SetUseUnderline(underline)
+        }
+        label.SetLabel(value)
+        const canShrink = widgetBool(id, fn(node widgetNode) bool { node.canShrink })
+        if canShrink {
+            label.SetEllipsize(.End)
+        } else {
+            label.SetEllipsize(.None)
+        }
+        setButtonChildType(id, 1)
+    }
+
+    fn GetLabel(self) String {
+        const childType = widgetI32(self.id, fn(node widgetNode) i32 { i32.From(node.childType) })
+        if childType != 1 return ""
+        match singleChild(self.id) {
+            None: ""
+            Some(child): Label { id = child.id thread = currentUiThread() }.GetLabel()
+        }
+    }
+
+    fn SetIconName(self, iconName String) void {
+        const id = self.id
+        const childType = widgetI32(id, fn(node widgetNode) i32 { i32.From(node.childType) })
+        var image = Image { id = WidgetId { Slot = noWidget() Generation = 0 } thread = currentUiThread() }
+        match singleChild(id) {
+            None: {}
+            Some(child): {
+                image = Image { id = child.id thread = currentUiThread() }
+            }
+        }
+        if childType != 2 || image.id.Slot == noWidget() {
+            image = NewImageFromIconName(iconName)
+            setSingleChild(id, image.id)
+        } else {
+            image.SetFromIconName(iconName)
+        }
+        setButtonChildType(id, 2)
+    }
+
+    fn GetIconName(self) String {
+        const childType = widgetI32(self.id, fn(node widgetNode) i32 { i32.From(node.childType) })
+        if childType != 2 return ""
+        match singleChild(self.id) {
+            None: ""
+            Some(child): Image { id = child.id thread = currentUiThread() }.GetIconName()
+        }
+    }
+
+    fn SetChild(self, child Widget) void {
+        setSingleChild(self.id, child.Id())
+        setButtonChildType(self.id, 3)
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        singleChild(self.id)
+    }
+
+    fn SetHasFrame(self, hasFrame bool) void {
+        if hasFrame {
+            self.RemoveCssClass("flat")
+            return
+        }
+        self.AddCssClass("flat")
+    }
+
+    fn GetHasFrame(self) bool {
+        !self.HasCssClass("flat")
+    }
+
+    fn SetUseUnderline(self, useUnderline bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(useUnderline) { node.useUnderline = useUnderline })
+        const childType = widgetI32(self.id, fn(node widgetNode) i32 { i32.From(node.childType) })
+        if childType != 1 return
+        match singleChild(self.id) {
+            None: {}
+            Some(child): Label { id = child.id thread = currentUiThread() }.SetUseUnderline(useUnderline)
+        }
+    }
+
+    fn GetUseUnderline(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.useUnderline })
+    }
+
+    fn SetCanShrink(self, canShrink bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(canShrink) { node.canShrink = canShrink })
+        const childType = widgetI32(self.id, fn(node widgetNode) i32 { i32.From(node.childType) })
+        if childType != 1 return
+        match singleChild(self.id) {
+            None: {}
+            Some(child): {
+                const label = Label { id = child.id thread = currentUiThread() }
+                if canShrink {
+                    label.SetEllipsize(.End)
+                } else {
+                    label.SetEllipsize(.None)
+                }
+            }
+        }
+    }
+
+    fn OnClicked(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventClicked(), $handler)
+    }
+}
+
+/// Records what a button shows and keeps the text-button and image-button classes in step.
+fn setButtonChildType(id WidgetId, childType u8) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(childType) {
+        var node = takeWidget(&state, slot)
+        node.childType = childType
+        restoreWidget(&state, slot, $node)
+        if childType == 1 {
+            addWidgetClass(&state, slot, "text-button")
+        } else {
+            removeWidgetClass(&state, slot, "text-button")
+        }
+        if childType == 2 {
+            addWidgetClass(&state, slot, "image-button")
+        } else {
+            removeWidgetClass(&state, slot, "image-button")
+        }
+    })
+}
+
+fn NewButton() Button {
+    const button = Button { id = createHandleId(.Button) thread = currentUiThread() }
+    widgetSet(button.id, fn(&node widgetNode) void { node.focusable = true })
+    button
+}
+
+fn NewButtonWithLabel(label String) Button {
+    const button = NewButton()
+    button.SetLabel(label)
+    button
+}
+
+fn NewButtonWithMnemonic(label String) Button {
+    const button = NewButton()
+    button.SetUseUnderline(true)
+    button.SetLabel(label)
+    button
+}
+
+fn NewButtonFromIconName(iconName String) Button {
+    const button = NewButton()
+    button.SetIconName(iconName)
+    button
+}
+
+struct Window implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetTitle(self, title String) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
+    }
+
+    fn GetTitle(self) String {
+        widgetText(self.id, fn(node widgetNode) String { text.Copy(node.title) })
+    }
+
+    fn SetDefaultSize(self, width i32, height i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(width, height) {
+            node.defaultWidth = width
+            node.defaultHeight = height
+        })
+    }
+
+    fn GetDefaultWidth(self) i32 {
+        widgetI32(self.id, fn(node widgetNode) i32 { node.defaultWidth })
+    }
+
+    fn GetDefaultHeight(self) i32 {
+        widgetI32(self.id, fn(node widgetNode) i32 { node.defaultHeight })
+    }
+
+    fn SetChild(self, child Widget) void {
+        setSingleChild(self.id, child.Id())
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        singleChild(self.id)
+    }
+
+    fn SetDecorated(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.decorated = setting })
+    }
+
+    fn GetDecorated(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.decorated })
+    }
+
+    fn SetResizable(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.resizable = setting })
+    }
+
+    fn GetResizable(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.resizable })
+    }
+
+    fn SetModal(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.modal = setting })
+    }
+
+    fn GetModal(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.modal })
+    }
+
+    fn Present(self) void {
+        self.SetVisible(true)
+        requestWindowSurface(self.id)
+    }
+
+    fn Close(self) void {
+        self.SetVisible(false)
+        releaseWindowSurface(self.id)
+    }
+
+    fn Destroy(self) void {
+        releaseWindowSurface(self.id)
+        widgetDo(self.id, fn(&state UiState, slot u32) void {
+            destroyWidget(&state, slot)
+        })
+    }
+}
+
+fn NewWindow() Window {
+    const id = ui.Edit(fn(&state UiState) WidgetId {
+        const created = createWidget(&state, .Window)
+        var node = takeWidget(&state, created.Slot)
+        node.visible = false
+        restoreWidget(&state, created.Slot, $node)
+        const css = widgetCss(&state, created.Slot)
+        setCssVisible(&state.css, css, false)
+        addWidgetClass(&state, created.Slot, "background")
+        discard state.windows.add(created.Slot)
+        created
+    })
+    Window { id = id thread = currentUiThread() }
+}

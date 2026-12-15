@@ -1,0 +1,129 @@
+package sit
+
+export c var singularityGestureUnstableV1Types [12]*const WaylandInterface as sit_wlp_singularity_gesture_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityGestureManagerV1Requests [5]WaylandMessage as sit_wlp_zsingularity_gesture_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("toggle_desktop_reveal") Signature = cString("2") },
+    WaylandMessage { Name = cString("begin_control") Signature = cString("3uu") },
+    WaylandMessage { Name = cString("update_control") Signature = cString("3ff") },
+    WaylandMessage { Name = cString("end_control") Signature = cString("3uu") }
+]
+
+export c var zsingularityGestureManagerV1Events [3]WaylandMessage as sit_wlp_zsingularity_gesture_manager_v1_events = [
+    WaylandMessage { Name = cString("begin") Signature = cString("uu") },
+    WaylandMessage { Name = cString("update") Signature = cString("ff") },
+    WaylandMessage { Name = cString("end") Signature = cString("uu") }
+]
+
+export c var zsingularityGestureManagerV1Interface WaylandInterface as sit_wlp_zsingularity_gesture_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_gesture_manager_v1")
+    Version = 3
+    MethodCount = 5
+    EventCount = 3
+}
+
+fn initSingularityGestureUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityGestureManagerV1Interface.Methods = addressOf(zsingularityGestureManagerV1Requests[0])
+        zsingularityGestureManagerV1Interface.Events = addressOf(zsingularityGestureManagerV1Events[0])
+        zsingularityGestureManagerV1Requests[2].Types = addressOf(singularityGestureUnstableV1Types[0])
+        zsingularityGestureManagerV1Requests[3].Types = addressOf(singularityGestureUnstableV1Types[2])
+        zsingularityGestureManagerV1Requests[4].Types = addressOf(singularityGestureUnstableV1Types[4])
+        zsingularityGestureManagerV1Events[0].Types = addressOf(singularityGestureUnstableV1Types[6])
+        zsingularityGestureManagerV1Events[1].Types = addressOf(singularityGestureUnstableV1Types[8])
+        zsingularityGestureManagerV1Events[2].Types = addressOf(singularityGestureUnstableV1Types[10])
+    }
+}
+
+struct zsingularityGestureManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn ToggleDesktopReveal(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn BeginControl(self, fingers u32, direction u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, fingers)
+        wlSetUint(&arguments, 1, direction)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UpdateControl(self, dx f64, dy f64) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, wlFixedFrom(dx))
+        wlSetInt(&arguments, 1, wlFixedFrom(dy))
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn EndControl(self, cancelled u32, committed u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, cancelled)
+        wlSetUint(&arguments, 1, committed)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityGestureManagerV1Id() u32 {
+    102
+}
+
+struct zsingularityGestureManagerV1BeginEvent {
+    proxy u64
+    fingers u32
+    direction u32
+}
+
+struct zsingularityGestureManagerV1UpdateEvent {
+    proxy u64
+    dx f64
+    dy f64
+}
+
+struct zsingularityGestureManagerV1EndEvent {
+    proxy u64
+    cancelled u32
+    committed u32
+}
+
+fn decodeZsingularityGestureManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const fingers = wlArgumentUint(arguments, 0)
+        const direction = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZsingularityGestureManagerV1Begin(zsingularityGestureManagerV1BeginEvent {
+            proxy = proxy
+            fingers = fingers
+            direction = direction
+        }))
+    }
+    if opcode == 1 {
+        const dx = wlFixedTo(wlArgumentInt(arguments, 0))
+        const dy = wlFixedTo(wlArgumentInt(arguments, 1))
+        return .Some(wlEvent.ZsingularityGestureManagerV1Update(zsingularityGestureManagerV1UpdateEvent {
+            proxy = proxy
+            dx = dx
+            dy = dy
+        }))
+    }
+    if opcode == 2 {
+        const cancelled = wlArgumentUint(arguments, 0)
+        const committed = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZsingularityGestureManagerV1End(zsingularityGestureManagerV1EndEvent {
+            proxy = proxy
+            cancelled = cancelled
+            committed = committed
+        }))
+    }
+    .None
+}

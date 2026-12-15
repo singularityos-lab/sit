@@ -1,0 +1,182 @@
+package sit
+
+/// Holds a length as px + em * font size + percent * reference.
+struct cssLength {
+    px f64
+    em f64
+    percent f64
+}
+
+fn zeroCssLength() cssLength {
+    cssLength { px = 0.0 em = 0.0 percent = 0.0 }
+}
+
+fn resolveCssLength(length cssLength, fontSize f64, reference f64) f64 {
+    length.px + length.em * fontSize + length.percent * reference / 100.0
+}
+
+fn scaleCssLength(length cssLength, factor f64) cssLength {
+    cssLength { px = length.px * factor em = length.em * factor percent = length.percent * factor }
+}
+
+fn addCssLength(first cssLength, second cssLength, sign f64) cssLength {
+    cssLength {
+        px = first.px + second.px * sign
+        em = first.em + second.em * sign
+        percent = first.percent + second.percent * sign
+    }
+}
+
+fn cssUnitLength(number f64, unit String) Option<cssLength> {
+    if unit == "px" return .Some(cssLength { px = number em = 0.0 percent = 0.0 })
+    if unit == "em" || unit == "rem" return .Some(cssLength { px = 0.0 em = number percent = 0.0 })
+    if unit == "pt" return .Some(cssLength { px = number * 4.0 / 3.0 em = 0.0 percent = 0.0 })
+    if unit == "ex" return .Some(cssLength { px = 0.0 em = number / 2.0 percent = 0.0 })
+    .None
+}
+
+fn evalCssCalcTerm(&tokens arena<cssToken>, &index u64) Option<cssLength> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    if code == 15 || (code == 2 && cssTokenTextAt(&tokens, index) == "calc") {
+        index += 1
+        const inner = match evalCssCalcSum(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(inner)
+    }
+    if code == 6 {
+        const token = cssTokenAt(&tokens, index)
+        index += 1
+        return .Some(cssLength { px = token.number em = 0.0 percent = 0.0 })
+    }
+    evalCssLength(&tokens, &index)
+}
+
+fn evalCssCalcProduct(&tokens arena<cssToken>, &index u64) Option<cssLength> {
+    var value = match evalCssCalcTerm(&tokens, &index) {
+        None: { return .None }
+        Some(found): found
+    }
+    while true {
+        var probe = index + 0
+        skipCssSpaceAt(&tokens, &probe)
+        if cssCodeAt(&tokens, probe) != 19 break
+        const operator = cssTokenTextAt(&tokens, probe)
+        if operator != "*" && operator != "/" break
+        probe += 1
+        index = probe
+        const factor = match evalCssCalcTerm(&tokens, &index) {
+            None: { return .None }
+            Some(found): found
+        }
+        if operator == "*" {
+            value = scaleCssLength(value, factor.px)
+            continue
+        }
+        if factor.px == 0.0 return .None
+        value = scaleCssLength(value, 1.0 / factor.px)
+    }
+    .Some(value)
+}
+
+fn evalCssCalcSum(&tokens arena<cssToken>, &index u64) Option<cssLength> {
+    var value = match evalCssCalcProduct(&tokens, &index) {
+        None: { return .None }
+        Some(found): found
+    }
+    while true {
+        var probe = index + 0
+        skipCssSpaceAt(&tokens, &probe)
+        const code = cssCodeAt(&tokens, probe)
+        if code == 6 || code == 8 || code == 7 {
+            const token = cssTokenAt(&tokens, probe)
+            if token.number >= 0.0 break
+            index = probe
+            const term = match evalCssCalcProduct(&tokens, &index) {
+                None: { return .None }
+                Some(found): found
+            }
+            value = addCssLength(value, term, 1.0)
+            continue
+        }
+        if code != 19 break
+        const operator = cssTokenTextAt(&tokens, probe)
+        if operator != "+" && operator != "-" break
+        index = probe + 1
+        const term = match evalCssCalcProduct(&tokens, &index) {
+            None: { return .None }
+            Some(found): found
+        }
+        value = addCssLength(value, term, if operator == "+" { 1.0 } else { -1.0 })
+    }
+    .Some(value)
+}
+
+/// Reads one length: a number 0, a dimension, a percentage or calc().
+fn evalCssLength(&tokens arena<cssToken>, &index u64) Option<cssLength> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    if code == 2 {
+        const name = cssTokenTextAt(&tokens, index)
+        if name != "calc" return .None
+        index += 1
+        const value = match evalCssCalcSum(&tokens, &index) {
+            None: { return .None }
+            Some(found): found
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(value)
+    }
+    const token = cssTokenAt(&tokens, index)
+    if code == 6 && token.number == 0.0 {
+        index += 1
+        return .Some(zeroCssLength())
+    }
+    if code == 7 {
+        index += 1
+        return .Some(cssLength { px = 0.0 em = 0.0 percent = token.number })
+    }
+    if code == 8 {
+        const found = cssUnitLength(token.number, token.value)
+        match found {
+            None: {}
+            Some(value): {
+                index += 1
+                return .Some(value)
+            }
+        }
+    }
+    .None
+}
+
+struct cssSides {
+    top cssLength
+    right cssLength
+    bottom cssLength
+    left cssLength
+}
+
+/// Reads one to four lengths with the CSS shorthand rule for sides.
+fn evalCssSides(&tokens arena<cssToken>) Option<cssSides> {
+    var index u64 = 0
+    var values [4]cssLength = [zeroCssLength(), zeroCssLength(), zeroCssLength(), zeroCssLength()]
+    var count usize = 0
+    while count < 4 {
+        match evalCssLength(&tokens, &index) {
+            None: { break }
+            Some(value): {
+                values[count] = value
+                count += 1
+            }
+        }
+    }
+    skipCssSpaceAt(&tokens, &index)
+    if count == 0 || index < tokens.len() return .None
+    if count == 1 return .Some(cssSides { top = values[0] right = values[0] bottom = values[0] left = values[0] })
+    if count == 2 return .Some(cssSides { top = values[0] right = values[1] bottom = values[0] left = values[1] })
+    if count == 3 return .Some(cssSides { top = values[0] right = values[1] bottom = values[2] left = values[1] })
+    .Some(cssSides { top = values[0] right = values[1] bottom = values[2] left = values[3] })
+}

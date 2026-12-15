@@ -1,0 +1,271 @@
+package sit
+
+export c var wpPrimarySelectionUnstableV1Types [13]*const WaylandInterface as sit_wlp_wp_primary_selection_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpPrimarySelectionDeviceManagerV1Requests [3]WaylandMessage as sit_wlp_zwp_primary_selection_device_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_source") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_device") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpPrimarySelectionDeviceManagerV1Interface WaylandInterface as sit_wlp_zwp_primary_selection_device_manager_v1_interface = WaylandInterface {
+    Name = cString("zwp_primary_selection_device_manager_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var zwpPrimarySelectionDeviceV1Requests [2]WaylandMessage as sit_wlp_zwp_primary_selection_device_v1_requests = [
+    WaylandMessage { Name = cString("set_selection") Signature = cString("?ou") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpPrimarySelectionDeviceV1Events [2]WaylandMessage as sit_wlp_zwp_primary_selection_device_v1_events = [
+    WaylandMessage { Name = cString("data_offer") Signature = cString("n") },
+    WaylandMessage { Name = cString("selection") Signature = cString("?o") }
+]
+
+export c var zwpPrimarySelectionDeviceV1Interface WaylandInterface as sit_wlp_zwp_primary_selection_device_v1_interface = WaylandInterface {
+    Name = cString("zwp_primary_selection_device_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 2
+}
+
+export c var zwpPrimarySelectionOfferV1Requests [2]WaylandMessage as sit_wlp_zwp_primary_selection_offer_v1_requests = [
+    WaylandMessage { Name = cString("receive") Signature = cString("sh") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpPrimarySelectionOfferV1Events [1]WaylandMessage as sit_wlp_zwp_primary_selection_offer_v1_events = [
+    WaylandMessage { Name = cString("offer") Signature = cString("s") }
+]
+
+export c var zwpPrimarySelectionOfferV1Interface WaylandInterface as sit_wlp_zwp_primary_selection_offer_v1_interface = WaylandInterface {
+    Name = cString("zwp_primary_selection_offer_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+export c var zwpPrimarySelectionSourceV1Requests [2]WaylandMessage as sit_wlp_zwp_primary_selection_source_v1_requests = [
+    WaylandMessage { Name = cString("offer") Signature = cString("s") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpPrimarySelectionSourceV1Events [2]WaylandMessage as sit_wlp_zwp_primary_selection_source_v1_events = [
+    WaylandMessage { Name = cString("send") Signature = cString("sh") },
+    WaylandMessage { Name = cString("cancelled") Signature = cString("") }
+]
+
+export c var zwpPrimarySelectionSourceV1Interface WaylandInterface as sit_wlp_zwp_primary_selection_source_v1_interface = WaylandInterface {
+    Name = cString("zwp_primary_selection_source_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 2
+}
+
+fn initWpPrimarySelectionUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpPrimarySelectionDeviceManagerV1Interface.Methods = addressOf(zwpPrimarySelectionDeviceManagerV1Requests[0])
+        zwpPrimarySelectionDeviceV1Interface.Methods = addressOf(zwpPrimarySelectionDeviceV1Requests[0])
+        zwpPrimarySelectionDeviceV1Interface.Events = addressOf(zwpPrimarySelectionDeviceV1Events[0])
+        zwpPrimarySelectionOfferV1Interface.Methods = addressOf(zwpPrimarySelectionOfferV1Requests[0])
+        zwpPrimarySelectionOfferV1Interface.Events = addressOf(zwpPrimarySelectionOfferV1Events[0])
+        zwpPrimarySelectionSourceV1Interface.Methods = addressOf(zwpPrimarySelectionSourceV1Requests[0])
+        zwpPrimarySelectionSourceV1Interface.Events = addressOf(zwpPrimarySelectionSourceV1Events[0])
+        wpPrimarySelectionUnstableV1Types[0] = addressOf(zwpPrimarySelectionSourceV1Interface)
+        wpPrimarySelectionUnstableV1Types[1] = addressOf(zwpPrimarySelectionDeviceV1Interface)
+        wpPrimarySelectionUnstableV1Types[2] = addressOf(wlSeatInterface)
+        wpPrimarySelectionUnstableV1Types[3] = addressOf(zwpPrimarySelectionSourceV1Interface)
+        wpPrimarySelectionUnstableV1Types[5] = addressOf(zwpPrimarySelectionOfferV1Interface)
+        wpPrimarySelectionUnstableV1Types[6] = addressOf(zwpPrimarySelectionOfferV1Interface)
+        zwpPrimarySelectionDeviceManagerV1Requests[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[0])
+        zwpPrimarySelectionDeviceManagerV1Requests[1].Types = addressOf(wpPrimarySelectionUnstableV1Types[1])
+        zwpPrimarySelectionDeviceV1Requests[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[3])
+        zwpPrimarySelectionDeviceV1Events[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[5])
+        zwpPrimarySelectionDeviceV1Events[1].Types = addressOf(wpPrimarySelectionUnstableV1Types[6])
+        zwpPrimarySelectionOfferV1Requests[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[7])
+        zwpPrimarySelectionOfferV1Events[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[9])
+        zwpPrimarySelectionSourceV1Requests[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[10])
+        zwpPrimarySelectionSourceV1Events[0].Types = addressOf(wpPrimarySelectionUnstableV1Types[11])
+    }
+}
+
+struct zwpPrimarySelectionDeviceManagerV1 {
+    raw u64
+
+    fn CreateSource(self) zwpPrimarySelectionSourceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 0, zwpPrimarySelectionSourceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpPrimarySelectionSourceV1Id())
+        zwpPrimarySelectionSourceV1 { raw = created }
+    }
+
+    fn GetDevice(self, seat wlSeat) zwpPrimarySelectionDeviceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, seat.raw)
+        const created = wlMarshal(self.raw, 1, zwpPrimarySelectionDeviceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpPrimarySelectionDeviceV1Id())
+        zwpPrimarySelectionDeviceV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPrimarySelectionDeviceManagerV1Id() u32 {
+    58
+}
+
+struct zwpPrimarySelectionDeviceV1 {
+    raw u64
+
+    fn SetSelection(self, source Option<zwpPrimarySelectionSourceV1>, serial u32) void {
+        var arguments = wlArguments()
+        var sourceRaw u64 = 0
+        match source {
+            None: {}
+            Some(found): {
+                sourceRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, sourceRaw)
+        wlSetUint(&arguments, 1, serial)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPrimarySelectionDeviceV1Id() u32 {
+    59
+}
+
+struct zwpPrimarySelectionDeviceV1DataOfferEvent {
+    proxy u64
+    offer u64
+}
+
+struct zwpPrimarySelectionDeviceV1SelectionEvent {
+    proxy u64
+    id u64
+}
+
+fn decodeZwpPrimarySelectionDeviceV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const offer = wlArgumentObject(arguments, 0)
+        wlAttach(offer, zwpPrimarySelectionOfferV1Id())
+        return .Some(wlEvent.ZwpPrimarySelectionDeviceV1DataOffer(zwpPrimarySelectionDeviceV1DataOfferEvent {
+            proxy = proxy
+            offer = offer
+        }))
+    }
+    if opcode == 1 {
+        const id = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwpPrimarySelectionDeviceV1Selection(zwpPrimarySelectionDeviceV1SelectionEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    .None
+}
+
+struct zwpPrimarySelectionOfferV1 {
+    raw u64
+
+    fn Receive(self, mimeType String, fd i32) void {
+        var arguments = wlArguments()
+        const mimeTypeText = wlCString(mimeType)
+        wlSetText(&arguments, 0, mimeTypeText)
+        wlSetInt(&arguments, 1, fd)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPrimarySelectionOfferV1Id() u32 {
+    60
+}
+
+struct zwpPrimarySelectionOfferV1OfferEvent {
+    proxy u64
+    mimeType String
+}
+
+fn decodeZwpPrimarySelectionOfferV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mimeType = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwpPrimarySelectionOfferV1Offer(zwpPrimarySelectionOfferV1OfferEvent {
+            proxy = proxy
+            mimeType = mimeType
+        }))
+    }
+    .None
+}
+
+struct zwpPrimarySelectionSourceV1 {
+    raw u64
+
+    fn Offer(self, mimeType String) void {
+        var arguments = wlArguments()
+        const mimeTypeText = wlCString(mimeType)
+        wlSetText(&arguments, 0, mimeTypeText)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpPrimarySelectionSourceV1Id() u32 {
+    61
+}
+
+struct zwpPrimarySelectionSourceV1SendEvent {
+    proxy u64
+    mimeType String
+    fd i32
+}
+
+struct zwpPrimarySelectionSourceV1CancelledEvent {
+    proxy u64
+}
+
+fn decodeZwpPrimarySelectionSourceV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mimeType = wlArgumentString(arguments, 0)
+        const fd = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZwpPrimarySelectionSourceV1Send(zwpPrimarySelectionSourceV1SendEvent {
+            proxy = proxy
+            mimeType = mimeType
+            fd = fd
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwpPrimarySelectionSourceV1Cancelled(zwpPrimarySelectionSourceV1CancelledEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

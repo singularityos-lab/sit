@@ -1,0 +1,2641 @@
+package sit
+
+import std.format
+import std.text
+
+struct cssBoxSides {
+    top f64
+    right f64
+    bottom f64
+    left f64
+}
+
+struct cssBorderStyles {
+    top u8
+    right u8
+    bottom u8
+    left u8
+}
+
+struct cssCorner {
+    horizontal cssLength
+    vertical cssLength
+}
+
+struct cssShadow {
+    x f64
+    y f64
+    blur f64
+    spread f64
+    color Rgba
+    inset bool
+}
+
+struct cssCustomProperty {
+    name String
+    value own arena<cssToken>
+}
+
+enum cssProperty {
+    Unknown
+    Custom
+    All
+    Color
+    BackgroundColor
+    Background
+    BackgroundImage
+    BackgroundPosition
+    BackgroundSize
+    BackgroundRepeat
+    BackgroundClip
+    BackgroundOrigin
+    Border
+    BorderSide(u8)
+    BorderWidth
+    BorderSideWidth(u8)
+    BorderStyle
+    BorderSideStyle(u8)
+    BorderColor
+    BorderSideColor(u8)
+    BorderRadius
+    BorderCornerRadius(u8)
+    BorderSpacing
+    Margin
+    MarginSide(u8)
+    Padding
+    PaddingSide(u8)
+    MinWidth
+    MinHeight
+    Outline
+    OutlineWidth
+    OutlineStyle
+    OutlineColor
+    OutlineOffset
+    BoxShadow
+    Opacity
+    Filter
+    Transform
+    Font
+    FontFamily
+    FontSize
+    FontStyle
+    FontWeight
+    FontFeatureSettings
+    LetterSpacing
+    TextDecoration
+    TextDecorationLine
+    TextDecorationColor
+    TextDecorationStyle
+    TextShadow
+    TextTransform
+    CaretColor
+    IconSize
+    IconSource
+    IconFilter
+    IconShadow
+    IconTransform
+    Transition
+    TransitionProperty
+    TransitionDuration
+    TransitionDelay
+    TransitionTimingFunction
+    Animation
+    AnimationName
+    AnimationDuration
+    AnimationDelay
+    AnimationTimingFunction
+    AnimationIterationCount
+    AnimationDirection
+    AnimationFillMode
+    AnimationPlayState
+}
+
+struct cssStyle {
+    color Rgba
+    backgroundColor Rgba
+    backgroundImages own arena<cssImage>
+    backgroundPositions own arena<cssPosition>
+    backgroundSizes own arena<cssBackgroundSize>
+    backgroundRepeats own arena<u8>
+    backgroundClips own arena<u8>
+    backgroundOrigins own arena<u8>
+    borderTopColor Rgba
+    borderRightColor Rgba
+    borderBottomColor Rgba
+    borderLeftColor Rgba
+    borderColorCurrent [4]bool
+    borderWidth cssBoxSides
+    borderStyles cssBorderStyles
+    borderTopLeft cssCorner
+    borderTopRight cssCorner
+    borderBottomRight cssCorner
+    borderBottomLeft cssCorner
+    borderSpacingX f64
+    borderSpacingY f64
+    margin cssBoxSides
+    padding cssBoxSides
+    minWidth f64
+    minHeight f64
+    outlineWidth f64
+    outlineStyle u8
+    outlineColor Rgba
+    outlineColorCurrent bool
+    outlineOffset f64
+    boxShadows own arena<cssShadow>
+    opacity f64
+    filters own arena<cssFilterOp>
+    transforms own arena<cssTransformOp>
+    fontFamily String
+    fontSize f64
+    fontStyle u8
+    fontWeight u32
+    fontFeatures String
+    letterSpacing f64
+    textDecorationLine u8
+    textDecorationColor Rgba
+    textDecorationCurrent bool
+    textDecorationStyle u8
+    textShadows own arena<cssShadow>
+    textTransform u8
+    caretColor Rgba
+    caretCurrent bool
+    iconSize f64
+    iconSource cssImage
+    iconBuiltin bool
+    iconFilters own arena<cssFilterOp>
+    iconShadows own arena<cssShadow>
+    iconTransforms own arena<cssTransformOp>
+    transitionProperties own arena<String>
+    transitionDurations own arena<f64>
+    transitionDelays own arena<f64>
+    transitionTimings own arena<cssTiming>
+    animationNames own arena<String>
+    animationDurations own arena<f64>
+    animationDelays own arena<f64>
+    animationTimings own arena<cssTiming>
+    animationIterations own arena<f64>
+    animationDirections own arena<u8>
+    animationFills own arena<u8>
+    animationPlayStates own arena<u8>
+    customs own arena<cssCustomProperty>
+}
+
+fn transparentRgba() Rgba {
+    Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+}
+
+fn blackRgba() Rgba {
+    Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+}
+
+fn zeroCssBoxSides() cssBoxSides {
+    cssBoxSides { top = 0.0 right = 0.0 bottom = 0.0 left = 0.0 }
+}
+
+fn zeroCssCorner() cssCorner {
+    cssCorner { horizontal = zeroCssLength() vertical = zeroCssLength() }
+}
+
+fn singleCssList<T>($value T) own arena<T> {
+    var list = newArena<T>()
+    discard list.add($value)
+    list
+}
+
+fn singleCssImages() own arena<cssImage> {
+    var list = newArena<cssImage>()
+    discard list.add(emptyCssImage(0))
+    list
+}
+
+/// Returns the CSS initial value of every property, with the font from settings.
+fn initialCssStyle(fontFamily String, fontSize f64) cssStyle {
+    cssStyle {
+        color = blackRgba()
+        backgroundColor = transparentRgba()
+        backgroundImages = singleCssImages()
+        backgroundPositions = singleCssList<cssPosition>(originCssPosition())
+        backgroundSizes = singleCssList<cssBackgroundSize>(autoCssBackgroundSize())
+        backgroundRepeats = singleCssList<u8>(0)
+        backgroundClips = singleCssList<u8>(0)
+        backgroundOrigins = singleCssList<u8>(1)
+        borderTopColor = blackRgba()
+        borderRightColor = blackRgba()
+        borderBottomColor = blackRgba()
+        borderLeftColor = blackRgba()
+        borderColorCurrent = [true, true, true, true]
+        borderWidth = zeroCssBoxSides()
+        borderStyles = cssBorderStyles { top = 0 right = 0 bottom = 0 left = 0 }
+        borderTopLeft = zeroCssCorner()
+        borderTopRight = zeroCssCorner()
+        borderBottomRight = zeroCssCorner()
+        borderBottomLeft = zeroCssCorner()
+        borderSpacingX = 0.0
+        borderSpacingY = 0.0
+        margin = zeroCssBoxSides()
+        padding = zeroCssBoxSides()
+        minWidth = 0.0
+        minHeight = 0.0
+        outlineWidth = 3.0
+        outlineStyle = 0
+        outlineColor = blackRgba()
+        outlineColorCurrent = true
+        outlineOffset = 0.0
+        boxShadows = newArena<cssShadow>()
+        opacity = 1.0
+        filters = newArena<cssFilterOp>()
+        transforms = newArena<cssTransformOp>()
+        fontFamily = text.Copy(fontFamily)
+        fontSize = fontSize
+        fontStyle = 0
+        fontWeight = 400
+        fontFeatures = ""
+        letterSpacing = 0.0
+        textDecorationLine = 0
+        textDecorationColor = blackRgba()
+        textDecorationCurrent = true
+        textDecorationStyle = 0
+        textShadows = newArena<cssShadow>()
+        textTransform = 0
+        caretColor = blackRgba()
+        caretCurrent = true
+        iconSize = 16.0
+        iconSource = emptyCssImage(0)
+        iconBuiltin = true
+        iconFilters = newArena<cssFilterOp>()
+        iconShadows = newArena<cssShadow>()
+        iconTransforms = newArena<cssTransformOp>()
+        transitionProperties = singleCssList<String>("all")
+        transitionDurations = singleCssList<f64>(0.0)
+        transitionDelays = singleCssList<f64>(0.0)
+        transitionTimings = singleCssList<cssTiming>(easeCssTiming())
+        animationNames = singleCssList<String>("none")
+        animationDurations = singleCssList<f64>(0.0)
+        animationDelays = singleCssList<f64>(0.0)
+        animationTimings = singleCssList<cssTiming>(easeCssTiming())
+        animationIterations = singleCssList<f64>(1.0)
+        animationDirections = singleCssList<u8>(0)
+        animationFills = singleCssList<u8>(0)
+        animationPlayStates = singleCssList<u8>(0)
+        customs = newArena<cssCustomProperty>()
+    }
+}
+
+
+fn copyCssCustoms(&customs arena<cssCustomProperty>) own arena<cssCustomProperty> {
+    var copy = newArena<cssCustomProperty>()
+    var slot u64 = 0
+    while slot < customs.len() {
+        var custom = match customs.take(slot) {
+            None: panic("css custom property slot is empty")
+            Some(item): item
+        }
+        discard copy.add(cssCustomProperty { name = text.Copy(custom.name) value = copyCssTokens(&custom.value) })
+        customs.restore(slot, $custom)
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssTokens(&tokens arena<cssToken>) own arena<cssToken> {
+    var copy = newArena<cssToken>()
+    var slot u64 = 0
+    while slot < tokens.len() {
+        discard copy.add(visitArena<cssToken, cssToken>(&tokens, slot, fn(item cssToken) cssToken { copyCssToken(item) }))
+        slot += 1
+    }
+    copy
+}
+
+/// Copies one property (longhands of a shorthand included) from source into style.
+fn copyCssProperty(&style cssStyle, &source cssStyle, property cssProperty) void {
+    match property {
+        Color: { style.color = source.color }
+        BackgroundColor: { style.backgroundColor = source.backgroundColor }
+        BackgroundImage: { style.backgroundImages = copyCssImages(&source.backgroundImages) }
+        BackgroundPosition: { style.backgroundPositions = copyCssPositions(&source.backgroundPositions) }
+        BackgroundSize: { style.backgroundSizes = copyCssSizes(&source.backgroundSizes) }
+        BackgroundRepeat: { style.backgroundRepeats = copyCssU8s(&source.backgroundRepeats) }
+        BackgroundClip: { style.backgroundClips = copyCssU8s(&source.backgroundClips) }
+        BackgroundOrigin: { style.backgroundOrigins = copyCssU8s(&source.backgroundOrigins) }
+        Background: {
+            copyCssProperty(&style, &source, .BackgroundColor)
+            copyCssProperty(&style, &source, .BackgroundImage)
+            copyCssProperty(&style, &source, .BackgroundPosition)
+            copyCssProperty(&style, &source, .BackgroundSize)
+            copyCssProperty(&style, &source, .BackgroundRepeat)
+            copyCssProperty(&style, &source, .BackgroundClip)
+            copyCssProperty(&style, &source, .BackgroundOrigin)
+        }
+        BorderSideWidth(side): { setCssSide(&style.borderWidth, side, cssSideOf(&source.borderWidth, side)) }
+        BorderSideStyle(side): { setCssBorderStyle(&style.borderStyles, side, cssBorderStyleOf(&source.borderStyles, side)) }
+        BorderSideColor(side): {
+            setCssBorderColor(&style, side, cssBorderColorOf(&source, side))
+            style.borderColorCurrent[usize.From(side)] = source.borderColorCurrent[usize.From(side)]
+        }
+        BorderWidth: { style.borderWidth = source.borderWidth }
+        BorderStyle: { style.borderStyles = source.borderStyles }
+        BorderColor: {
+            var side u8 = 0
+            while side < 4 {
+                copyCssProperty(&style, &source, .BorderSideColor(side))
+                side += 1
+            }
+        }
+        BorderSide(side): {
+            copyCssProperty(&style, &source, .BorderSideWidth(side))
+            copyCssProperty(&style, &source, .BorderSideStyle(side))
+            copyCssProperty(&style, &source, .BorderSideColor(side))
+        }
+        Border: {
+            copyCssProperty(&style, &source, .BorderWidth)
+            copyCssProperty(&style, &source, .BorderStyle)
+            copyCssProperty(&style, &source, .BorderColor)
+        }
+        BorderCornerRadius(corner): { setCssCorner(&style, corner, cssCornerOf(&source, corner)) }
+        BorderRadius: {
+            style.borderTopLeft = source.borderTopLeft
+            style.borderTopRight = source.borderTopRight
+            style.borderBottomRight = source.borderBottomRight
+            style.borderBottomLeft = source.borderBottomLeft
+        }
+        BorderSpacing: {
+            style.borderSpacingX = source.borderSpacingX
+            style.borderSpacingY = source.borderSpacingY
+        }
+        Margin: { style.margin = source.margin }
+        MarginSide(side): { setCssSide(&style.margin, side, cssSideOf(&source.margin, side)) }
+        Padding: { style.padding = source.padding }
+        PaddingSide(side): { setCssSide(&style.padding, side, cssSideOf(&source.padding, side)) }
+        MinWidth: { style.minWidth = source.minWidth }
+        MinHeight: { style.minHeight = source.minHeight }
+        OutlineWidth: { style.outlineWidth = source.outlineWidth }
+        OutlineStyle: { style.outlineStyle = source.outlineStyle }
+        OutlineColor: {
+            style.outlineColor = source.outlineColor
+            style.outlineColorCurrent = source.outlineColorCurrent
+        }
+        OutlineOffset: { style.outlineOffset = source.outlineOffset }
+        Outline: {
+            copyCssProperty(&style, &source, .OutlineWidth)
+            copyCssProperty(&style, &source, .OutlineStyle)
+            copyCssProperty(&style, &source, .OutlineColor)
+        }
+        BoxShadow: { style.boxShadows = copyCssShadows(&source.boxShadows) }
+        Opacity: { style.opacity = source.opacity }
+        Filter: { style.filters = copyCssFilters(&source.filters) }
+        Transform: { style.transforms = copyCssTransforms(&source.transforms) }
+        FontFamily: { style.fontFamily = text.Copy(source.fontFamily) }
+        FontSize: { style.fontSize = source.fontSize }
+        FontStyle: { style.fontStyle = source.fontStyle }
+        FontWeight: { style.fontWeight = source.fontWeight }
+        FontFeatureSettings: { style.fontFeatures = text.Copy(source.fontFeatures) }
+        Font: {
+            copyCssProperty(&style, &source, .FontFamily)
+            copyCssProperty(&style, &source, .FontSize)
+            copyCssProperty(&style, &source, .FontStyle)
+            copyCssProperty(&style, &source, .FontWeight)
+        }
+        LetterSpacing: { style.letterSpacing = source.letterSpacing }
+        TextDecorationLine: { style.textDecorationLine = source.textDecorationLine }
+        TextDecorationColor: {
+            style.textDecorationColor = source.textDecorationColor
+            style.textDecorationCurrent = source.textDecorationCurrent
+        }
+        TextDecorationStyle: { style.textDecorationStyle = source.textDecorationStyle }
+        TextDecoration: {
+            copyCssProperty(&style, &source, .TextDecorationLine)
+            copyCssProperty(&style, &source, .TextDecorationColor)
+            copyCssProperty(&style, &source, .TextDecorationStyle)
+        }
+        TextShadow: { style.textShadows = copyCssShadows(&source.textShadows) }
+        TextTransform: { style.textTransform = source.textTransform }
+        CaretColor: {
+            style.caretColor = source.caretColor
+            style.caretCurrent = source.caretCurrent
+        }
+        IconSize: { style.iconSize = source.iconSize }
+        IconSource: {
+            style.iconSource = copyCssImage(&source.iconSource)
+            style.iconBuiltin = source.iconBuiltin
+        }
+        IconFilter: { style.iconFilters = copyCssFilters(&source.iconFilters) }
+        IconShadow: { style.iconShadows = copyCssShadows(&source.iconShadows) }
+        IconTransform: { style.iconTransforms = copyCssTransforms(&source.iconTransforms) }
+        TransitionProperty: { style.transitionProperties = copyCssStrings(&source.transitionProperties) }
+        TransitionDuration: { style.transitionDurations = copyCssF64s(&source.transitionDurations) }
+        TransitionDelay: { style.transitionDelays = copyCssF64s(&source.transitionDelays) }
+        TransitionTimingFunction: { style.transitionTimings = copyCssTimings(&source.transitionTimings) }
+        Transition: {
+            copyCssProperty(&style, &source, .TransitionProperty)
+            copyCssProperty(&style, &source, .TransitionDuration)
+            copyCssProperty(&style, &source, .TransitionDelay)
+            copyCssProperty(&style, &source, .TransitionTimingFunction)
+        }
+        AnimationName: { style.animationNames = copyCssStrings(&source.animationNames) }
+        AnimationDuration: { style.animationDurations = copyCssF64s(&source.animationDurations) }
+        AnimationDelay: { style.animationDelays = copyCssF64s(&source.animationDelays) }
+        AnimationTimingFunction: { style.animationTimings = copyCssTimings(&source.animationTimings) }
+        AnimationIterationCount: { style.animationIterations = copyCssF64s(&source.animationIterations) }
+        AnimationDirection: { style.animationDirections = copyCssU8s(&source.animationDirections) }
+        AnimationFillMode: { style.animationFills = copyCssU8s(&source.animationFills) }
+        AnimationPlayState: { style.animationPlayStates = copyCssU8s(&source.animationPlayStates) }
+        Animation: {
+            copyCssProperty(&style, &source, .AnimationName)
+            copyCssProperty(&style, &source, .AnimationDuration)
+            copyCssProperty(&style, &source, .AnimationDelay)
+            copyCssProperty(&style, &source, .AnimationTimingFunction)
+            copyCssProperty(&style, &source, .AnimationIterationCount)
+            copyCssProperty(&style, &source, .AnimationDirection)
+            copyCssProperty(&style, &source, .AnimationFillMode)
+            copyCssProperty(&style, &source, .AnimationPlayState)
+        }
+        _: {}
+    }
+}
+
+/// True for the properties GTK inherits from the parent node.
+fn cssPropertyInherited(property cssProperty) bool {
+    match property {
+        Color: true
+        Font: true
+        FontFamily: true
+        FontSize: true
+        FontStyle: true
+        FontWeight: true
+        FontFeatureSettings: true
+        LetterSpacing: true
+        TextShadow: true
+        TextTransform: true
+        CaretColor: true
+        IconSize: true
+        IconShadow: true
+        _: false
+    }
+}
+
+fn cssInheritedProperties() own arena<cssProperty> {
+    var list = newArena<cssProperty>()
+    discard list.add(.Color)
+    discard list.add(.Font)
+    discard list.add(.FontFeatureSettings)
+    discard list.add(.LetterSpacing)
+    discard list.add(.TextShadow)
+    discard list.add(.TextTransform)
+    discard list.add(.CaretColor)
+    discard list.add(.IconSize)
+    discard list.add(.IconShadow)
+    list
+}
+
+fn cssAllProperties() own arena<cssProperty> {
+    var list = cssInheritedProperties()
+    discard list.add(.Background)
+    discard list.add(.Border)
+    discard list.add(.BorderRadius)
+    discard list.add(.BorderSpacing)
+    discard list.add(.Margin)
+    discard list.add(.Padding)
+    discard list.add(.MinWidth)
+    discard list.add(.MinHeight)
+    discard list.add(.Outline)
+    discard list.add(.OutlineOffset)
+    discard list.add(.BoxShadow)
+    discard list.add(.Opacity)
+    discard list.add(.Filter)
+    discard list.add(.Transform)
+    discard list.add(.TextDecoration)
+    discard list.add(.IconSource)
+    discard list.add(.IconFilter)
+    discard list.add(.IconTransform)
+    discard list.add(.Transition)
+    discard list.add(.Animation)
+    list
+}
+
+/// Starts a child style: inherited properties come from parent, the rest take initial values.
+fn inheritCssStyle(&parent cssStyle) cssStyle {
+    var style = initialCssStyle(parent.fontFamily, parent.fontSize)
+    var inherited = cssInheritedProperties()
+    var slot u64 = 0
+    while slot < inherited.len() {
+        const property = visitArena<cssProperty, cssProperty>(&inherited, slot, fn(item cssProperty) cssProperty { item })
+        copyCssProperty(&style, &parent, property)
+        slot += 1
+    }
+    style.customs = copyCssCustoms(&parent.customs)
+    style
+}
+
+/// Applies inherit, initial or unset to property; unset inherits only inherited properties.
+fn resetCssProperty(&style cssStyle, &parent cssStyle, &initial cssStyle, property cssProperty, keyword String) void {
+    match property {
+        All: {
+            var all = cssAllProperties()
+            var slot u64 = 0
+            while slot < all.len() {
+                const item = visitArena<cssProperty, cssProperty>(&all, slot, fn(value cssProperty) cssProperty { value })
+                resetCssProperty(&style, &parent, &initial, item, keyword)
+                slot += 1
+            }
+            return
+        }
+        _: {}
+    }
+    var inherit = keyword == "inherit"
+    if keyword == "unset" {
+        inherit = cssPropertyInherited(property)
+    }
+    if inherit {
+        copyCssProperty(&style, &parent, property)
+        return
+    }
+    copyCssProperty(&style, &initial, property)
+}
+
+/// Maps a property name to its code; -gtk- names are the same properties as -sit- names.
+fn cssPropertyCode(name String) cssProperty {
+    if text.StartsWith(name, "--") return .Custom
+    if name == "all" return .All
+    if name == "color" return .Color
+    if name == "background-color" return .BackgroundColor
+    if name == "background" return .Background
+    if name == "background-image" return .BackgroundImage
+    if name == "background-position" return .BackgroundPosition
+    if name == "background-size" return .BackgroundSize
+    if name == "background-repeat" return .BackgroundRepeat
+    if name == "background-clip" return .BackgroundClip
+    if name == "background-origin" return .BackgroundOrigin
+    if name == "border" return .Border
+    if name == "border-width" return .BorderWidth
+    if name == "border-style" return .BorderStyle
+    if name == "border-color" return .BorderColor
+    if name == "border-radius" return .BorderRadius
+    if name == "border-spacing" return .BorderSpacing
+    if name == "border-top-left-radius" return .BorderCornerRadius(0)
+    if name == "border-top-right-radius" return .BorderCornerRadius(1)
+    if name == "border-bottom-right-radius" return .BorderCornerRadius(2)
+    if name == "border-bottom-left-radius" return .BorderCornerRadius(3)
+    if text.StartsWith(name, "border-") {
+        const rest = cssSlice(name, 7, text.ByteLen(name))
+        const side = cssSideCode(rest)
+        if side < 4 {
+            const suffix = cssSlice(rest, text.ByteLen(cssSideName(side)), text.ByteLen(rest))
+            if suffix == "" return .BorderSide(side)
+            if suffix == "-width" return .BorderSideWidth(side)
+            if suffix == "-style" return .BorderSideStyle(side)
+            if suffix == "-color" return .BorderSideColor(side)
+        }
+        return .Unknown
+    }
+    if name == "margin" return .Margin
+    if name == "padding" return .Padding
+    if text.StartsWith(name, "margin-") {
+        const side = cssSideCode(cssSlice(name, 7, text.ByteLen(name)))
+        if side < 4 && text.ByteLen(name) == 7 + text.ByteLen(cssSideName(side)) return .MarginSide(side)
+        return .Unknown
+    }
+    if text.StartsWith(name, "padding-") {
+        const side = cssSideCode(cssSlice(name, 8, text.ByteLen(name)))
+        if side < 4 && text.ByteLen(name) == 8 + text.ByteLen(cssSideName(side)) return .PaddingSide(side)
+        return .Unknown
+    }
+    if name == "min-width" return .MinWidth
+    if name == "min-height" return .MinHeight
+    if name == "outline" return .Outline
+    if name == "outline-width" return .OutlineWidth
+    if name == "outline-style" return .OutlineStyle
+    if name == "outline-color" return .OutlineColor
+    if name == "outline-offset" return .OutlineOffset
+    if name == "box-shadow" return .BoxShadow
+    if name == "opacity" return .Opacity
+    if name == "filter" return .Filter
+    if name == "transform" return .Transform
+    if name == "font" return .Font
+    if name == "font-family" return .FontFamily
+    if name == "font-size" return .FontSize
+    if name == "font-style" return .FontStyle
+    if name == "font-weight" return .FontWeight
+    if name == "font-feature-settings" return .FontFeatureSettings
+    if name == "letter-spacing" return .LetterSpacing
+    if name == "text-decoration" return .TextDecoration
+    if name == "text-decoration-line" return .TextDecorationLine
+    if name == "text-decoration-color" return .TextDecorationColor
+    if name == "text-decoration-style" return .TextDecorationStyle
+    if name == "text-shadow" return .TextShadow
+    if name == "text-transform" return .TextTransform
+    if name == "caret-color" return .CaretColor
+    if name == "-sit-icon-size" || name == "-gtk-icon-size" return .IconSize
+    if name == "-sit-icon-source" || name == "-gtk-icon-source" return .IconSource
+    if name == "-sit-icon-filter" || name == "-gtk-icon-filter" return .IconFilter
+    if name == "-sit-icon-shadow" || name == "-gtk-icon-shadow" return .IconShadow
+    if name == "-sit-icon-transform" || name == "-gtk-icon-transform" return .IconTransform
+    if name == "transition" return .Transition
+    if name == "transition-property" return .TransitionProperty
+    if name == "transition-duration" return .TransitionDuration
+    if name == "transition-delay" return .TransitionDelay
+    if name == "transition-timing-function" return .TransitionTimingFunction
+    if name == "animation" return .Animation
+    if name == "animation-name" return .AnimationName
+    if name == "animation-duration" return .AnimationDuration
+    if name == "animation-delay" return .AnimationDelay
+    if name == "animation-timing-function" return .AnimationTimingFunction
+    if name == "animation-iteration-count" return .AnimationIterationCount
+    if name == "animation-direction" return .AnimationDirection
+    if name == "animation-fill-mode" return .AnimationFillMode
+    if name == "animation-play-state" return .AnimationPlayState
+    .Unknown
+}
+
+/// Returns the name the cascade keys on: -gtk- prefixed names become their -sit- twin.
+fn canonicalCssPropertyName(name String) String {
+    if text.StartsWith(name, "-gtk-") return "-sit-" + cssSlice(name, 5, text.ByteLen(name))
+    text.Copy(name)
+}
+
+fn cssSideCode(rest String) u8 {
+    if text.StartsWith(rest, "top") return 0
+    if text.StartsWith(rest, "right") return 1
+    if text.StartsWith(rest, "bottom") return 2
+    if text.StartsWith(rest, "left") return 3
+    4
+}
+
+fn cssSideName(side u8) String {
+    if side == 0 return "top"
+    if side == 1 return "right"
+    if side == 2 return "bottom"
+    "left"
+}
+
+fn cssSideOf(&sides cssBoxSides, side u8) f64 {
+    if side == 0 return sides.top
+    if side == 1 return sides.right
+    if side == 2 return sides.bottom
+    sides.left
+}
+
+fn setCssSide(&sides cssBoxSides, side u8, value f64) void {
+    if side == 0 {
+        sides.top = value
+        return
+    }
+    if side == 1 {
+        sides.right = value
+        return
+    }
+    if side == 2 {
+        sides.bottom = value
+        return
+    }
+    sides.left = value
+}
+
+fn cssBorderStyleOf(&styles cssBorderStyles, side u8) u8 {
+    if side == 0 return styles.top
+    if side == 1 return styles.right
+    if side == 2 return styles.bottom
+    styles.left
+}
+
+fn setCssBorderStyle(&styles cssBorderStyles, side u8, value u8) void {
+    if side == 0 {
+        styles.top = value
+        return
+    }
+    if side == 1 {
+        styles.right = value
+        return
+    }
+    if side == 2 {
+        styles.bottom = value
+        return
+    }
+    styles.left = value
+}
+
+fn cssBorderColorOf(&style cssStyle, side u8) Rgba {
+    if side == 0 return style.borderTopColor
+    if side == 1 return style.borderRightColor
+    if side == 2 return style.borderBottomColor
+    style.borderLeftColor
+}
+
+fn setCssBorderColor(&style cssStyle, side u8, color Rgba) void {
+    if side == 0 {
+        style.borderTopColor = color
+        return
+    }
+    if side == 1 {
+        style.borderRightColor = color
+        return
+    }
+    if side == 2 {
+        style.borderBottomColor = color
+        return
+    }
+    style.borderLeftColor = color
+}
+
+fn cssCornerOf(&style cssStyle, corner u8) cssCorner {
+    if corner == 0 return style.borderTopLeft
+    if corner == 1 return style.borderTopRight
+    if corner == 2 return style.borderBottomRight
+    style.borderBottomLeft
+}
+
+fn setCssCorner(&style cssStyle, corner u8, value cssCorner) void {
+    if corner == 0 {
+        style.borderTopLeft = value
+        return
+    }
+    if corner == 1 {
+        style.borderTopRight = value
+        return
+    }
+    if corner == 2 {
+        style.borderBottomRight = value
+        return
+    }
+    style.borderBottomLeft = value
+}
+
+fn resolveCssSides(sides cssSides, fontSize f64) cssBoxSides {
+    cssBoxSides {
+        top = resolveCssLength(sides.top, fontSize, 0.0)
+        right = resolveCssLength(sides.right, fontSize, 0.0)
+        bottom = resolveCssLength(sides.bottom, fontSize, 0.0)
+        left = resolveCssLength(sides.left, fontSize, 0.0)
+    }
+}
+
+fn cssKeywordAt(&tokens arena<cssToken>) String {
+    var index u64 = 0
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 1 return ""
+    const keyword = cssTokenTextAt(&tokens, index)
+    index += 1
+    skipCssSpaceAt(&tokens, &index)
+    if index < tokens.len() return ""
+    keyword
+}
+
+fn cssSingleLength(&tokens arena<cssToken>, fontSize f64) Option<f64> {
+    var index u64 = 0
+    const length = match evalCssLength(&tokens, &index) {
+        None: { return .None }
+        Some(value): value
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(resolveCssLength(length, fontSize, 0.0))
+}
+
+fn cssSingleNumber(&tokens arena<cssToken>) Option<f64> {
+    var index u64 = 0
+    const value = match evalCssNumberOrPercent(&tokens, &index) {
+        None: { return .None }
+        Some(found): found
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(value)
+}
+
+fn cssWholeColor(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, current Rgba, lenient bool) Option<Rgba> {
+    var index u64 = 0
+    var scope = cssScope(current, lenient)
+    const color = match evalCssColor(&tokens, &index, &colors, &scope) {
+        None: { return .None }
+        Some(value): value
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(color)
+}
+
+fn cssCurrentColorAt(&tokens arena<cssToken>) bool {
+    const keyword = cssKeywordAt(&tokens)
+    keyword == "currentColor" || keyword == "currentcolor"
+}
+
+fn cssFontSizeAt(&tokens arena<cssToken>, &index u64, parentSize f64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) == 1 {
+        const keyword = cssTokenTextAt(&tokens, index)
+        const size = match cssFontSizeKeyword(keyword, parentSize) {
+            None: { return .None }
+            Some(value): value
+        }
+        index += 1
+        return .Some(size)
+    }
+    const length = match evalCssLength(&tokens, &index) {
+        None: { return .None }
+        Some(value): value
+    }
+    .Some(length.px + length.em * parentSize + length.percent * parentSize / 100.0)
+}
+
+fn cssFontSizeKeyword(keyword String, parentSize f64) Option<f64> {
+    if keyword == "smaller" return .Some(parentSize / 1.2)
+    if keyword == "larger" return .Some(parentSize * 1.2)
+    if keyword == "xx-small" return .Some(16.0 * 3.0 / 5.0)
+    if keyword == "x-small" return .Some(16.0 * 3.0 / 4.0)
+    if keyword == "small" return .Some(16.0 * 8.0 / 9.0)
+    if keyword == "medium" return .Some(16.0)
+    if keyword == "large" return .Some(16.0 * 6.0 / 5.0)
+    if keyword == "x-large" return .Some(16.0 * 3.0 / 2.0)
+    if keyword == "xx-large" return .Some(16.0 * 2.0)
+    .None
+}
+
+fn cssFontWeightAt(&tokens arena<cssToken>, &index u64, parentWeight u32) Option<u32> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    const keyword = cssTokenTextAt(&tokens, index)
+    if code == 1 {
+        var weight u32 = 0
+        if keyword == "normal" {
+            weight = 400
+        }
+        if keyword == "bold" {
+            weight = 700
+        }
+        if keyword == "bolder" {
+            weight = bolderCssWeight(parentWeight)
+        }
+        if keyword == "lighter" {
+            weight = lighterCssWeight(parentWeight)
+        }
+        if weight == 0 return .None
+        index += 1
+        return .Some(weight)
+    }
+    if code != 6 return .None
+    const number = cssTokenAt(&tokens, index).number
+    if number < 1.0 || number > 1000.0 return .None
+    const weight = u32.From(number) else { return .None }
+    index += 1
+    .Some(weight)
+}
+
+fn bolderCssWeight(parent u32) u32 {
+    if parent < 400 return 400
+    if parent < 600 return 700
+    900
+}
+
+fn lighterCssWeight(parent u32) u32 {
+    if parent < 600 return 100
+    if parent < 800 return 400
+    700
+}
+
+fn cssFontStyleCode(keyword String) Option<u8> {
+    if keyword == "normal" return .Some(0)
+    if keyword == "italic" return .Some(1)
+    if keyword == "oblique" return .Some(2)
+    .None
+}
+
+/// Reads a comma separated family list, keeping the names in order joined by commas.
+fn cssFontFamilyAt(&tokens arena<cssToken>, &index u64) Option<String> {
+    var families = ""
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        const code = cssCodeAt(&tokens, index)
+        var name = ""
+        if code == 5 {
+            name = cssTokenTextAt(&tokens, index)
+            index += 1
+        } else {
+            if code != 1 return .None
+            while cssCodeAt(&tokens, index) == 1 {
+                if name != "" {
+                    name = name + " "
+                }
+                name = name + cssTokenTextAt(&tokens, index)
+                index += 1
+                skipCssSpaceAt(&tokens, &index)
+            }
+        }
+        if families != "" {
+            families = families + ","
+        }
+        families = families + name
+        if !skipCssComma(&tokens, &index) break
+    }
+    .Some(families)
+}
+
+fn cssCornerValue(&tokens arena<cssToken>) Option<cssCorner> {
+    var index u64 = 0
+    const horizontal = match evalCssLength(&tokens, &index) {
+        None: { return .None }
+        Some(value): value
+    }
+    var vertical = horizontal
+    match evalCssLength(&tokens, &index) {
+        None: {}
+        Some(value): { vertical = value }
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(cssCorner { horizontal = horizontal vertical = vertical })
+}
+
+fn cssBorderStyleCode(keyword String) Option<u8> {
+    if keyword == "none" return .Some(0)
+    if keyword == "solid" return .Some(1)
+    if keyword == "inset" return .Some(2)
+    if keyword == "outset" return .Some(3)
+    if keyword == "hidden" return .Some(4)
+    if keyword == "dotted" return .Some(5)
+    if keyword == "dashed" return .Some(6)
+    if keyword == "double" return .Some(7)
+    if keyword == "groove" return .Some(8)
+    if keyword == "ridge" return .Some(9)
+    .None
+}
+
+fn cssBorderWidthAt(&tokens arena<cssToken>, &index u64, fontSize f64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    if cssIdentIs(&tokens, index, "thin") {
+        index += 1
+        return .Some(1.0)
+    }
+    if cssIdentIs(&tokens, index, "medium") {
+        index += 1
+        return .Some(3.0)
+    }
+    if cssIdentIs(&tokens, index, "thick") {
+        index += 1
+        return .Some(5.0)
+    }
+    const start = index + 0
+    match evalCssLength(&tokens, &index) {
+        None: {
+            index = start
+            .None
+        }
+        Some(value): .Some(resolveCssLength(value, fontSize, 0.0))
+    }
+}
+
+struct cssLineValue {
+    width f64
+    hasWidth bool
+    style u8
+    hasStyle bool
+    color Rgba
+    hasColor bool
+}
+
+/// Reads the width, style and color of border and outline shorthands in any order.
+fn evalCssLine(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, current Rgba, lenient bool, fontSize f64) Option<cssLineValue> {
+    var line = cssLineValue { width = 3.0 hasWidth = false style = 0 hasStyle = false color = current hasColor = false }
+    var index u64 = 0
+    while !cssAtEnd(&tokens, &index) {
+        if !line.hasWidth {
+            match cssBorderWidthAt(&tokens, &index, fontSize) {
+                None: {}
+                Some(value): {
+                    line.width = value
+                    line.hasWidth = true
+                    continue
+                }
+            }
+        }
+        if !line.hasStyle && cssCodeAt(&tokens, index) == 1 {
+            match cssBorderStyleCode(cssTokenTextAt(&tokens, index)) {
+                None: {}
+                Some(code): {
+                    line.style = code
+                    line.hasStyle = true
+                    index += 1
+                    continue
+                }
+            }
+        }
+        if line.hasColor return .None
+        var scope = cssScope(current, lenient)
+        line.color = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return .None }
+            Some(value): value
+        }
+        line.hasColor = true
+    }
+    if !line.hasWidth && !line.hasStyle && !line.hasColor return .None
+    .Some(line)
+}
+
+fn parseCssShadows(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, current Rgba, lenient bool, fontSize f64, allowSpread bool) Option<own arena<cssShadow>> {
+    var shadows = newArena<cssShadow>()
+    if cssKeywordAt(&tokens) == "none" return .Some(shadows)
+    var index u64 = 0
+    while true {
+        var lengths [4]f64 = [0.0, 0.0, 0.0, 0.0]
+        var count usize = 0
+        var inset = false
+        var color = current
+        var hasColor = false
+        while !cssAtListEnd(&tokens, &index) {
+            if cssIdentIs(&tokens, index, "inset") && allowSpread {
+                inset = true
+                index += 1
+                continue
+            }
+            const start = index + 0
+            match evalCssLength(&tokens, &index) {
+                None: { index = start }
+                Some(value): {
+                    if count == 4 return .None
+                    lengths[count] = resolveCssLength(value, fontSize, 0.0)
+                    count += 1
+                    continue
+                }
+            }
+            if hasColor return .None
+            var scope = cssScope(current, lenient)
+            color = match evalCssColor(&tokens, &index, &colors, &scope) {
+                None: { return .None }
+                Some(value): value
+            }
+            hasColor = true
+        }
+        if count < 2 return .None
+        if count == 4 && !allowSpread return .None
+        discard shadows.add(cssShadow { x = lengths[0] y = lengths[1] blur = lengths[2] spread = lengths[3] color = color inset = inset })
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(shadows)
+}
+
+struct cssBackgroundLayers {
+    images own arena<cssImage>
+    positions own arena<cssPosition>
+    sizes own arena<cssBackgroundSize>
+    repeats own arena<u8>
+    clips own arena<u8>
+    origins own arena<u8>
+    color Rgba
+    hasColor bool
+}
+
+/// Reads the background shorthand: comma separated layers, the color only in the last one.
+fn evalCssBackground(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, current Rgba, lenient bool) Option<cssBackgroundLayers> {
+    var layers = cssBackgroundLayers {
+        images = newArena<cssImage>()
+        positions = newArena<cssPosition>()
+        sizes = newArena<cssBackgroundSize>()
+        repeats = newArena<u8>()
+        clips = newArena<u8>()
+        origins = newArena<u8>()
+        color = transparentRgba()
+        hasColor = false
+    }
+    var index u64 = 0
+    while true {
+        var image = emptyCssImage(0)
+        var hasImage = false
+        var position = originCssPosition()
+        var hasPosition = false
+        var size = autoCssBackgroundSize()
+        var repeat u8 = 0
+        var hasRepeat = false
+        var boxes [2]u8 = [0, 1]
+        var boxCount usize = 0
+        while !cssAtListEnd(&tokens, &index) {
+            if !hasImage {
+                const start = index + 0
+                match evalCssImage(&tokens, &index, &colors, current, lenient) {
+                    None: { index = start }
+                    Some(value): {
+                        image = value
+                        hasImage = true
+                        continue
+                    }
+                }
+            }
+            if !hasPosition {
+                const start = index + 0
+                match evalCssPosition(&tokens, &index) {
+                    None: { index = start }
+                    Some(value): {
+                        position = value
+                        hasPosition = true
+                        skipCssSpaceAt(&tokens, &index)
+                        if cssCodeAt(&tokens, index) == 19 && cssTokenTextAt(&tokens, index) == "/" {
+                            index += 1
+                            size = match evalCssBackgroundSize(&tokens, &index) {
+                                None: { return .None }
+                                Some(found): found
+                            }
+                        }
+                        continue
+                    }
+                }
+            }
+            if !hasRepeat {
+                const start = index + 0
+                match evalCssRepeat(&tokens, &index) {
+                    None: { index = start }
+                    Some(value): {
+                        repeat = value
+                        hasRepeat = true
+                        continue
+                    }
+                }
+            }
+            if boxCount < 2 && cssCodeAt(&tokens, index) == 1 {
+                match cssBoxCode(cssTokenTextAt(&tokens, index)) {
+                    None: {}
+                    Some(value): {
+                        boxes[boxCount] = value
+                        boxCount += 1
+                        index += 1
+                        continue
+                    }
+                }
+            }
+            if layers.hasColor return .None
+            var scope = cssScope(current, lenient)
+            layers.color = match evalCssColor(&tokens, &index, &colors, &scope) {
+                None: { return .None }
+                Some(value): value
+            }
+            layers.hasColor = true
+        }
+        if boxCount == 1 {
+            boxes[1] = boxes[0]
+        }
+        discard layers.images.add($image)
+        discard layers.positions.add(position)
+        discard layers.sizes.add(size)
+        discard layers.repeats.add(repeat)
+        discard layers.origins.add(if boxCount == 0 { 1 } else { boxes[0] })
+        discard layers.clips.add(if boxCount == 0 { 0 } else { boxes[1] })
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(layers)
+}
+
+fn evalCssImageList(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, current Rgba, lenient bool) Option<own arena<cssImage>> {
+    var images = newArena<cssImage>()
+    var index u64 = 0
+    while true {
+        const image = match evalCssImage(&tokens, &index, &colors, current, lenient) {
+            None: { return .None }
+            Some(value): value
+        }
+        discard images.add($image)
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(images)
+}
+
+fn evalCssPositionList(&tokens arena<cssToken>) Option<own arena<cssPosition>> {
+    var list = newArena<cssPosition>()
+    var index u64 = 0
+    while true {
+        match evalCssPosition(&tokens, &index) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssSizeList(&tokens arena<cssToken>) Option<own arena<cssBackgroundSize>> {
+    var list = newArena<cssBackgroundSize>()
+    var index u64 = 0
+    while true {
+        match evalCssBackgroundSize(&tokens, &index) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssRepeatList(&tokens arena<cssToken>) Option<own arena<u8>> {
+    var list = newArena<u8>()
+    var index u64 = 0
+    while true {
+        match evalCssRepeat(&tokens, &index) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssBoxList(&tokens arena<cssToken>) Option<own arena<u8>> {
+    var list = newArena<u8>()
+    var index u64 = 0
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) != 1 return .None
+        match cssBoxCode(cssTokenTextAt(&tokens, index)) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        index += 1
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssTimeList(&tokens arena<cssToken>) Option<own arena<f64>> {
+    var list = newArena<f64>()
+    var index u64 = 0
+    while true {
+        match evalCssTime(&tokens, &index) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssTimingList(&tokens arena<cssToken>) Option<own arena<cssTiming>> {
+    var list = newArena<cssTiming>()
+    var index u64 = 0
+    while true {
+        match evalCssTiming(&tokens, &index) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssIdentList(&tokens arena<cssToken>) Option<own arena<String>> {
+    var list = newArena<String>()
+    var index u64 = 0
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) != 1 return .None
+        discard list.add(cssTokenTextAt(&tokens, index))
+        index += 1
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn cssKeywordCode(keyword String, first String, second String, third String, fourth String) Option<u8> {
+    if keyword == first return .Some(0)
+    if keyword == second return .Some(1)
+    if third != "" && keyword == third return .Some(2)
+    if fourth != "" && keyword == fourth return .Some(3)
+    .None
+}
+
+fn cssKeywordList(&tokens arena<cssToken>, first String, second String, third String, fourth String) Option<own arena<u8>> {
+    var list = newArena<u8>()
+    var index u64 = 0
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) != 1 return .None
+        match cssKeywordCode(cssTokenTextAt(&tokens, index), first, second, third, fourth) {
+            None: { return .None }
+            Some(value): { discard list.add(value) }
+        }
+        index += 1
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+fn evalCssIterationList(&tokens arena<cssToken>) Option<own arena<f64>> {
+    var list = newArena<f64>()
+    var index u64 = 0
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssIdentIs(&tokens, index, "infinite") {
+            discard list.add(-1.0)
+            index += 1
+        } else {
+            match evalCssPlainNumber(&tokens, &index) {
+                None: { return .None }
+                Some(value): {
+                    if value < 0.0 return .None
+                    discard list.add(value)
+                }
+            }
+        }
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return .None
+    .Some(list)
+}
+
+/// Reads the transition shorthand into the four longhand lists of style.
+fn applyCssTransition(&style cssStyle, &tokens arena<cssToken>) bool {
+    var properties = newArena<String>()
+    var durations = newArena<f64>()
+    var delays = newArena<f64>()
+    var timings = newArena<cssTiming>()
+    var index u64 = 0
+    while true {
+        var property = "all"
+        var hasProperty = false
+        var times u8 = 0
+        var duration = 0.0
+        var delay = 0.0
+        var timing = easeCssTiming()
+        var hasTiming = false
+        while !cssAtListEnd(&tokens, &index) {
+            match evalCssTime(&tokens, &index) {
+                None: {}
+                Some(value): {
+                    if times == 2 return false
+                    if times == 0 {
+                        duration = value
+                    } else {
+                        delay = value
+                    }
+                    times += 1
+                    continue
+                }
+            }
+            if !hasTiming {
+                const start = index + 0
+                match evalCssTiming(&tokens, &index) {
+                    None: { index = start }
+                    Some(value): {
+                        timing = value
+                        hasTiming = true
+                        continue
+                    }
+                }
+            }
+            if hasProperty || cssCodeAt(&tokens, index) != 1 return false
+            property = cssTokenTextAt(&tokens, index)
+            hasProperty = true
+            index += 1
+        }
+        discard properties.add(canonicalCssPropertyName(property))
+        discard durations.add(duration)
+        discard delays.add(delay)
+        discard timings.add(timing)
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return false
+    style.transitionProperties = properties
+    style.transitionDurations = durations
+    style.transitionDelays = delays
+    style.transitionTimings = timings
+    true
+}
+
+/// Reads the animation shorthand into the eight longhand lists of style.
+fn applyCssAnimation(&style cssStyle, &tokens arena<cssToken>) bool {
+    var names = newArena<String>()
+    var durations = newArena<f64>()
+    var delays = newArena<f64>()
+    var timings = newArena<cssTiming>()
+    var iterations = newArena<f64>()
+    var directions = newArena<u8>()
+    var fills = newArena<u8>()
+    var states = newArena<u8>()
+    var index u64 = 0
+    while true {
+        var name = "none"
+        var hasName = false
+        var times u8 = 0
+        var duration = 0.0
+        var delay = 0.0
+        var timing = easeCssTiming()
+        var hasTiming = false
+        var iteration = 1.0
+        var direction u8 = 0
+        var fill u8 = 0
+        var state u8 = 0
+        while !cssAtListEnd(&tokens, &index) {
+            match evalCssTime(&tokens, &index) {
+                None: {}
+                Some(value): {
+                    if times == 2 return false
+                    if times == 0 {
+                        duration = value
+                    } else {
+                        delay = value
+                    }
+                    times += 1
+                    continue
+                }
+            }
+            if !hasTiming {
+                const start = index + 0
+                match evalCssTiming(&tokens, &index) {
+                    None: { index = start }
+                    Some(value): {
+                        timing = value
+                        hasTiming = true
+                        continue
+                    }
+                }
+            }
+            const code = cssCodeAt(&tokens, index)
+            if code == 6 {
+                iteration = cssTokenAt(&tokens, index).number
+                index += 1
+                continue
+            }
+            if code != 1 return false
+            const word = cssTokenTextAt(&tokens, index)
+            index += 1
+            if word == "infinite" {
+                iteration = -1.0
+                continue
+            }
+            match cssKeywordCode(word, "normal", "reverse", "alternate", "alternate-reverse") {
+                None: {}
+                Some(value): {
+                    direction = value
+                    continue
+                }
+            }
+            match cssKeywordCode(word, "none", "forwards", "backwards", "both") {
+                None: {}
+                Some(value): {
+                    if value != 0 || hasName {
+                        fill = value
+                        continue
+                    }
+                }
+            }
+            match cssKeywordCode(word, "running", "paused", "", "") {
+                None: {}
+                Some(value): {
+                    state = value
+                    continue
+                }
+            }
+            if hasName return false
+            name = word
+            hasName = true
+        }
+        discard names.add($name)
+        discard durations.add(duration)
+        discard delays.add(delay)
+        discard timings.add(timing)
+        discard iterations.add(iteration)
+        discard directions.add(direction)
+        discard fills.add(fill)
+        discard states.add(state)
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return false
+    style.animationNames = names
+    style.animationDurations = durations
+    style.animationDelays = delays
+    style.animationTimings = timings
+    style.animationIterations = iterations
+    style.animationDirections = directions
+    style.animationFills = fills
+    style.animationPlayStates = states
+    true
+}
+
+/// Reads the font shorthand: [style] [weight] size [/ line-height] family.
+fn applyCssFont(&style cssStyle, &parent cssStyle, &tokens arena<cssToken>) bool {
+    var index u64 = 0
+    var fontStyle u8 = 0
+    var weight u32 = 400
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) == 1 {
+            match cssFontStyleCode(cssTokenTextAt(&tokens, index)) {
+                None: {}
+                Some(value): {
+                    fontStyle = value
+                    index += 1
+                    continue
+                }
+            }
+        }
+        const start = index + 0
+        match cssFontWeightAt(&tokens, &index, parent.fontWeight) {
+            None: { index = start }
+            Some(value): {
+                weight = value
+                continue
+            }
+        }
+        break
+    }
+    const size = match cssFontSizeAt(&tokens, &index, parent.fontSize) {
+        None: { return false }
+        Some(value): value
+    }
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) == 19 && cssTokenTextAt(&tokens, index) == "/" {
+        index += 1
+        skipCssSpaceAt(&tokens, &index)
+        index += 1
+    }
+    const family = match cssFontFamilyAt(&tokens, &index) {
+        None: { return false }
+        Some(value): value
+    }
+    if !cssAtEnd(&tokens, &index) return false
+    style.fontStyle = fontStyle
+    style.fontWeight = weight
+    style.fontSize = size
+    style.fontFamily = family
+    true
+}
+
+fn cssDecorationBit(word String) u8 {
+    if word == "underline" return 1
+    if word == "overline" return 2
+    if word == "line-through" return 4
+    0
+}
+
+fn applyCssDecorationLine(&style cssStyle, &tokens arena<cssToken>) bool {
+    var index u64 = 0
+    var line u8 = 0
+    while !cssAtEnd(&tokens, &index) {
+        if cssCodeAt(&tokens, index) != 1 return false
+        const word = cssTokenTextAt(&tokens, index)
+        const bit = cssDecorationBit(word)
+        if word != "none" && bit == 0 return false
+        line = line | bit
+        index += 1
+    }
+    style.textDecorationLine = line
+    true
+}
+
+fn applyCssDecoration(&style cssStyle, &tokens arena<cssToken>, &colors arena<cssColorDefinition>, lenient bool) bool {
+    var index u64 = 0
+    var line u8 = 0
+    var decorationStyle u8 = 0
+    var color = style.color
+    var current = true
+    while !cssAtEnd(&tokens, &index) {
+        if cssCodeAt(&tokens, index) == 1 {
+            const word = cssTokenTextAt(&tokens, index)
+            const bit = cssDecorationBit(word)
+            if bit != 0 || word == "none" {
+                line = line | bit
+                index += 1
+                continue
+            }
+            match cssKeywordCode(word, "solid", "double", "wavy", "") {
+                None: {}
+                Some(value): {
+                    decorationStyle = value
+                    index += 1
+                    continue
+                }
+            }
+        }
+        var scope = cssScope(style.color, lenient)
+        color = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return false }
+            Some(value): value
+        }
+        current = false
+    }
+    style.textDecorationLine = line
+    style.textDecorationStyle = decorationStyle
+    style.textDecorationColor = color
+    style.textDecorationCurrent = current
+    true
+}
+
+fn cssSidesValue(&tokens arena<cssToken>, fontSize f64) Option<cssBoxSides> {
+    match evalCssSides(&tokens) {
+        None: .None
+        Some(sides): .Some(resolveCssSides(sides, fontSize))
+    }
+}
+
+fn cssNumberText(number f64) String {
+    const whole = i64.From(number) else { 0 }
+    format.I64(whole)
+}
+
+fn cssSideSource(side u8, count usize) usize {
+    const index = usize.From(side)
+    if count == 1 return 0
+    if count == 2 return index % 2
+    if count == 3 && index == 3 return 1
+    index
+}
+
+fn expandCssSides(values [4]f64, count usize) cssBoxSides {
+    cssBoxSides {
+        top = values[cssSideSource(0, count)]
+        right = values[cssSideSource(1, count)]
+        bottom = values[cssSideSource(2, count)]
+        left = values[cssSideSource(3, count)]
+    }
+}
+
+/// Applies the border shorthand (side 4) or one border side shorthand.
+fn applyCssBorderLine(&style cssStyle, &tokens arena<cssToken>, &colors arena<cssColorDefinition>, lenient bool, side u8) bool {
+    const line = match evalCssLine(&tokens, &colors, style.color, lenient, style.fontSize) {
+        None: { return false }
+        Some(value): value
+    }
+    var current u8 = 0
+    while current < 4 {
+        if side == 4 || side == current {
+            setCssSide(&style.borderWidth, current, if line.hasWidth { line.width } else { 3.0 })
+            setCssBorderStyle(&style.borderStyles, current, line.style)
+            setCssBorderColor(&style, current, line.color)
+            style.borderColorCurrent[usize.From(current)] = !line.hasColor
+        }
+        current += 1
+    }
+    true
+}
+
+fn applyCssBorderWidths(&style cssStyle, &tokens arena<cssToken>) bool {
+    var index u64 = 0
+    var values [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var count usize = 0
+    while count < 4 {
+        match cssBorderWidthAt(&tokens, &index, style.fontSize) {
+            None: { break }
+            Some(value): {
+                values[count] = value
+                count += 1
+            }
+        }
+    }
+    if count == 0 || !cssAtEnd(&tokens, &index) return false
+    style.borderWidth = expandCssSides(values, count)
+    true
+}
+
+fn applyCssBorderStyles(&style cssStyle, &tokens arena<cssToken>) bool {
+    var index u64 = 0
+    var values [4]u8 = [0, 0, 0, 0]
+    var count usize = 0
+    while count < 4 && !cssAtEnd(&tokens, &index) {
+        if cssCodeAt(&tokens, index) != 1 return false
+        values[count] = match cssBorderStyleCode(cssTokenTextAt(&tokens, index)) {
+            None: { return false }
+            Some(value): value
+        }
+        count += 1
+        index += 1
+    }
+    if count == 0 || !cssAtEnd(&tokens, &index) return false
+    style.borderStyles = cssBorderStyles {
+        top = values[cssSideSource(0, count)]
+        right = values[cssSideSource(1, count)]
+        bottom = values[cssSideSource(2, count)]
+        left = values[cssSideSource(3, count)]
+    }
+    true
+}
+
+fn applyCssBorderColors(&style cssStyle, &tokens arena<cssToken>, &colors arena<cssColorDefinition>, lenient bool) bool {
+    var index u64 = 0
+    var found [4]Rgba = [style.color, style.color, style.color, style.color]
+    var currents [4]bool = [true, true, true, true]
+    var count usize = 0
+    while count < 4 && !cssAtEnd(&tokens, &index) {
+        currents[count] = cssIdentIs(&tokens, index, "currentColor") || cssIdentIs(&tokens, index, "currentcolor")
+        var scope = cssScope(style.color, lenient)
+        found[count] = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return false }
+            Some(value): value
+        }
+        count += 1
+    }
+    if count == 0 || !cssAtEnd(&tokens, &index) return false
+    var side u8 = 0
+    while side < 4 {
+        const source = cssSideSource(side, count)
+        setCssBorderColor(&style, side, found[source])
+        style.borderColorCurrent[usize.From(side)] = currents[source]
+        side += 1
+    }
+    true
+}
+
+fn applyCssFeatures(&style cssStyle, &tokens arena<cssToken>) bool {
+    if cssKeywordAt(&tokens) == "normal" {
+        style.fontFeatures = ""
+        return true
+    }
+    var index u64 = 0
+    var features = ""
+    while true {
+        const tag = match evalCssStringArgument(&tokens, &index) {
+            None: { return false }
+            Some(value): value
+        }
+        var setting = "1"
+        skipCssSpaceAt(&tokens, &index)
+        if cssIdentIs(&tokens, index, "on") {
+            index += 1
+        }
+        if cssIdentIs(&tokens, index, "off") {
+            setting = "0"
+            index += 1
+        }
+        if cssCodeAt(&tokens, index) == 6 {
+            setting = cssNumberText(cssTokenAt(&tokens, index).number)
+            index += 1
+        }
+        if features != "" {
+            features = features + ","
+        }
+        features = features + tag + "=" + setting
+        if !skipCssComma(&tokens, &index) break
+    }
+    if !cssAtEnd(&tokens, &index) return false
+    style.fontFeatures = features
+    true
+}
+
+fn applyCssIconSource(&style cssStyle, &tokens arena<cssToken>, &colors arena<cssColorDefinition>, lenient bool) bool {
+    if cssKeywordAt(&tokens) == "builtin" {
+        style.iconSource = emptyCssImage(0)
+        style.iconBuiltin = true
+        return true
+    }
+    var index u64 = 0
+    const image = match evalCssImage(&tokens, &index, &colors, style.color, lenient) {
+        None: { return false }
+        Some(value): value
+    }
+    if !cssAtEnd(&tokens, &index) return false
+    style.iconSource = image
+    style.iconBuiltin = false
+    true
+}
+
+fn applyCssTransitionNames(&style cssStyle, &tokens arena<cssToken>) bool {
+    var names = match evalCssIdentList(&tokens) {
+        None: { return false }
+        Some(value): value
+    }
+    var canonical = newArena<String>()
+    var slot u64 = 0
+    while slot < names.len() {
+        discard canonical.add(visitArena<String, String>(&names, slot, fn(item String) String { canonicalCssPropertyName(item) }))
+        slot += 1
+    }
+    style.transitionProperties = canonical
+    true
+}
+
+/// Applies one declared value; returns false when the value is not valid for the property.
+fn applyCssDeclaration(
+    &style cssStyle,
+    &parent cssStyle,
+    property cssProperty,
+    &tokens arena<cssToken>,
+    &colors arena<cssColorDefinition>,
+    lenient bool
+) bool {
+    const fontSize = style.fontSize
+    match property {
+        Color: {
+            match cssWholeColor(&tokens, &colors, parent.color, lenient) {
+                None: false
+                Some(value): {
+                    style.color = value
+                    true
+                }
+            }
+        }
+        BackgroundColor: {
+            match cssWholeColor(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(value): {
+                    style.backgroundColor = value
+                    true
+                }
+            }
+        }
+        Background: {
+            match evalCssBackground(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(layers): {
+                    const cssBackgroundLayers { images positions sizes repeats clips origins color hasColor } = layers
+                    discard hasColor
+                    style.backgroundImages = images
+                    style.backgroundPositions = positions
+                    style.backgroundSizes = sizes
+                    style.backgroundRepeats = repeats
+                    style.backgroundClips = clips
+                    style.backgroundOrigins = origins
+                    style.backgroundColor = color
+                    true
+                }
+            }
+        }
+        BackgroundImage: {
+            match evalCssImageList(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(value): {
+                    style.backgroundImages = value
+                    true
+                }
+            }
+        }
+        BackgroundPosition: {
+            match evalCssPositionList(&tokens) {
+                None: false
+                Some(value): {
+                    style.backgroundPositions = value
+                    true
+                }
+            }
+        }
+        BackgroundSize: {
+            match evalCssSizeList(&tokens) {
+                None: false
+                Some(value): {
+                    style.backgroundSizes = value
+                    true
+                }
+            }
+        }
+        BackgroundRepeat: {
+            match evalCssRepeatList(&tokens) {
+                None: false
+                Some(value): {
+                    style.backgroundRepeats = value
+                    true
+                }
+            }
+        }
+        BackgroundClip: {
+            match evalCssBoxList(&tokens) {
+                None: false
+                Some(value): {
+                    style.backgroundClips = value
+                    true
+                }
+            }
+        }
+        BackgroundOrigin: {
+            match evalCssBoxList(&tokens) {
+                None: false
+                Some(value): {
+                    style.backgroundOrigins = value
+                    true
+                }
+            }
+        }
+        Border: applyCssBorderLine(&style, &tokens, &colors, lenient, 4)
+        BorderSide(side): applyCssBorderLine(&style, &tokens, &colors, lenient, side)
+        BorderWidth: applyCssBorderWidths(&style, &tokens)
+        BorderSideWidth(side): {
+            var index u64 = 0
+            match cssBorderWidthAt(&tokens, &index, fontSize) {
+                None: false
+                Some(value): {
+                    if !cssAtEnd(&tokens, &index) return false
+                    setCssSide(&style.borderWidth, side, value)
+                    true
+                }
+            }
+        }
+        BorderStyle: applyCssBorderStyles(&style, &tokens)
+        BorderSideStyle(side): {
+            match cssBorderStyleCode(cssKeywordAt(&tokens)) {
+                None: false
+                Some(value): {
+                    setCssBorderStyle(&style.borderStyles, side, value)
+                    true
+                }
+            }
+        }
+        BorderColor: applyCssBorderColors(&style, &tokens, &colors, lenient)
+        BorderSideColor(side): {
+            match cssWholeColor(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(value): {
+                    setCssBorderColor(&style, side, value)
+                    style.borderColorCurrent[usize.From(side)] = cssCurrentColorAt(&tokens)
+                    true
+                }
+            }
+        }
+        BorderRadius: {
+            match evalCssSides(&tokens) {
+                None: false
+                Some(sides): {
+                    style.borderTopLeft = cssCorner { horizontal = sides.top vertical = sides.top }
+                    style.borderTopRight = cssCorner { horizontal = sides.right vertical = sides.right }
+                    style.borderBottomRight = cssCorner { horizontal = sides.bottom vertical = sides.bottom }
+                    style.borderBottomLeft = cssCorner { horizontal = sides.left vertical = sides.left }
+                    true
+                }
+            }
+        }
+        BorderCornerRadius(corner): {
+            match cssCornerValue(&tokens) {
+                None: false
+                Some(value): {
+                    setCssCorner(&style, corner, value)
+                    true
+                }
+            }
+        }
+        BorderSpacing: {
+            var index u64 = 0
+            const first = match evalCssLength(&tokens, &index) {
+                None: { return false }
+                Some(value): resolveCssLength(value, fontSize, 0.0)
+            }
+            var second = first
+            match evalCssLength(&tokens, &index) {
+                None: {}
+                Some(value): { second = resolveCssLength(value, fontSize, 0.0) }
+            }
+            if !cssAtEnd(&tokens, &index) return false
+            style.borderSpacingX = first
+            style.borderSpacingY = second
+            true
+        }
+        Margin: {
+            match cssSidesValue(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.margin = value
+                    true
+                }
+            }
+        }
+        Padding: {
+            match cssSidesValue(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.padding = value
+                    true
+                }
+            }
+        }
+        MarginSide(side): {
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    setCssSide(&style.margin, side, value)
+                    true
+                }
+            }
+        }
+        PaddingSide(side): {
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    setCssSide(&style.padding, side, value)
+                    true
+                }
+            }
+        }
+        MinWidth: {
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.minWidth = value
+                    true
+                }
+            }
+        }
+        MinHeight: {
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.minHeight = value
+                    true
+                }
+            }
+        }
+        Outline: {
+            match evalCssLine(&tokens, &colors, style.color, lenient, fontSize) {
+                None: false
+                Some(line): {
+                    style.outlineWidth = if line.hasWidth { line.width } else { 3.0 }
+                    style.outlineStyle = line.style
+                    style.outlineColor = line.color
+                    style.outlineColorCurrent = !line.hasColor
+                    true
+                }
+            }
+        }
+        OutlineWidth: {
+            var index u64 = 0
+            match cssBorderWidthAt(&tokens, &index, fontSize) {
+                None: false
+                Some(value): {
+                    if !cssAtEnd(&tokens, &index) return false
+                    style.outlineWidth = value
+                    true
+                }
+            }
+        }
+        OutlineStyle: {
+            match cssBorderStyleCode(cssKeywordAt(&tokens)) {
+                None: false
+                Some(value): {
+                    style.outlineStyle = value
+                    true
+                }
+            }
+        }
+        OutlineColor: {
+            match cssWholeColor(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(value): {
+                    style.outlineColor = value
+                    style.outlineColorCurrent = cssCurrentColorAt(&tokens)
+                    true
+                }
+            }
+        }
+        OutlineOffset: {
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.outlineOffset = value
+                    true
+                }
+            }
+        }
+        BoxShadow: {
+            match parseCssShadows(&tokens, &colors, style.color, lenient, fontSize, true) {
+                None: false
+                Some(value): {
+                    style.boxShadows = value
+                    true
+                }
+            }
+        }
+        Opacity: {
+            match cssSingleNumber(&tokens) {
+                None: false
+                Some(value): {
+                    style.opacity = clampUnit(value)
+                    true
+                }
+            }
+        }
+        Filter: {
+            match evalCssFilter(&tokens, &colors, style.color, lenient, fontSize) {
+                None: false
+                Some(value): {
+                    style.filters = value
+                    true
+                }
+            }
+        }
+        Transform: {
+            match evalCssTransform(&tokens) {
+                None: false
+                Some(value): {
+                    style.transforms = value
+                    true
+                }
+            }
+        }
+        Font: applyCssFont(&style, &parent, &tokens)
+        FontFamily: {
+            var index u64 = 0
+            match cssFontFamilyAt(&tokens, &index) {
+                None: false
+                Some(value): {
+                    if !cssAtEnd(&tokens, &index) return false
+                    style.fontFamily = value
+                    true
+                }
+            }
+        }
+        FontSize: {
+            var index u64 = 0
+            match cssFontSizeAt(&tokens, &index, parent.fontSize) {
+                None: false
+                Some(value): {
+                    if !cssAtEnd(&tokens, &index) return false
+                    style.fontSize = value
+                    true
+                }
+            }
+        }
+        FontStyle: {
+            match cssFontStyleCode(cssKeywordAt(&tokens)) {
+                None: false
+                Some(value): {
+                    style.fontStyle = value
+                    true
+                }
+            }
+        }
+        FontWeight: {
+            var index u64 = 0
+            match cssFontWeightAt(&tokens, &index, parent.fontWeight) {
+                None: false
+                Some(value): {
+                    if !cssAtEnd(&tokens, &index) return false
+                    style.fontWeight = value
+                    true
+                }
+            }
+        }
+        FontFeatureSettings: applyCssFeatures(&style, &tokens)
+        LetterSpacing: {
+            if cssKeywordAt(&tokens) == "normal" {
+                style.letterSpacing = 0.0
+                return true
+            }
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.letterSpacing = value
+                    true
+                }
+            }
+        }
+        TextDecoration: applyCssDecoration(&style, &tokens, &colors, lenient)
+        TextDecorationLine: applyCssDecorationLine(&style, &tokens)
+        TextDecorationColor: {
+            match cssWholeColor(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(value): {
+                    style.textDecorationColor = value
+                    style.textDecorationCurrent = cssCurrentColorAt(&tokens)
+                    true
+                }
+            }
+        }
+        TextDecorationStyle: {
+            match cssKeywordCode(cssKeywordAt(&tokens), "solid", "double", "wavy", "") {
+                None: false
+                Some(value): {
+                    style.textDecorationStyle = value
+                    true
+                }
+            }
+        }
+        TextShadow: {
+            match parseCssShadows(&tokens, &colors, style.color, lenient, fontSize, false) {
+                None: false
+                Some(value): {
+                    style.textShadows = value
+                    true
+                }
+            }
+        }
+        TextTransform: {
+            match cssKeywordCode(cssKeywordAt(&tokens), "none", "lowercase", "uppercase", "capitalize") {
+                None: false
+                Some(value): {
+                    style.textTransform = value
+                    true
+                }
+            }
+        }
+        CaretColor: {
+            if cssKeywordAt(&tokens) == "auto" {
+                style.caretCurrent = true
+                return true
+            }
+            match cssWholeColor(&tokens, &colors, style.color, lenient) {
+                None: false
+                Some(value): {
+                    style.caretColor = value
+                    style.caretCurrent = cssCurrentColorAt(&tokens)
+                    true
+                }
+            }
+        }
+        IconSize: {
+            match cssSingleLength(&tokens, fontSize) {
+                None: false
+                Some(value): {
+                    style.iconSize = value
+                    true
+                }
+            }
+        }
+        IconSource: applyCssIconSource(&style, &tokens, &colors, lenient)
+        IconFilter: {
+            match evalCssFilter(&tokens, &colors, style.color, lenient, fontSize) {
+                None: false
+                Some(value): {
+                    style.iconFilters = value
+                    true
+                }
+            }
+        }
+        IconShadow: {
+            match parseCssShadows(&tokens, &colors, style.color, lenient, fontSize, false) {
+                None: false
+                Some(value): {
+                    style.iconShadows = value
+                    true
+                }
+            }
+        }
+        IconTransform: {
+            match evalCssTransform(&tokens) {
+                None: false
+                Some(value): {
+                    style.iconTransforms = value
+                    true
+                }
+            }
+        }
+        Transition: applyCssTransition(&style, &tokens)
+        TransitionProperty: applyCssTransitionNames(&style, &tokens)
+        TransitionDuration: {
+            match evalCssTimeList(&tokens) {
+                None: false
+                Some(value): {
+                    style.transitionDurations = value
+                    true
+                }
+            }
+        }
+        TransitionDelay: {
+            match evalCssTimeList(&tokens) {
+                None: false
+                Some(value): {
+                    style.transitionDelays = value
+                    true
+                }
+            }
+        }
+        TransitionTimingFunction: {
+            match evalCssTimingList(&tokens) {
+                None: false
+                Some(value): {
+                    style.transitionTimings = value
+                    true
+                }
+            }
+        }
+        Animation: applyCssAnimation(&style, &tokens)
+        AnimationName: {
+            match evalCssIdentList(&tokens) {
+                None: false
+                Some(value): {
+                    style.animationNames = value
+                    true
+                }
+            }
+        }
+        AnimationDuration: {
+            match evalCssTimeList(&tokens) {
+                None: false
+                Some(value): {
+                    style.animationDurations = value
+                    true
+                }
+            }
+        }
+        AnimationDelay: {
+            match evalCssTimeList(&tokens) {
+                None: false
+                Some(value): {
+                    style.animationDelays = value
+                    true
+                }
+            }
+        }
+        AnimationTimingFunction: {
+            match evalCssTimingList(&tokens) {
+                None: false
+                Some(value): {
+                    style.animationTimings = value
+                    true
+                }
+            }
+        }
+        AnimationIterationCount: {
+            match evalCssIterationList(&tokens) {
+                None: false
+                Some(value): {
+                    style.animationIterations = value
+                    true
+                }
+            }
+        }
+        AnimationDirection: {
+            match cssKeywordList(&tokens, "normal", "reverse", "alternate", "alternate-reverse") {
+                None: false
+                Some(value): {
+                    style.animationDirections = value
+                    true
+                }
+            }
+        }
+        AnimationFillMode: {
+            match cssKeywordList(&tokens, "none", "forwards", "backwards", "both") {
+                None: false
+                Some(value): {
+                    style.animationFills = value
+                    true
+                }
+            }
+        }
+        AnimationPlayState: {
+            match cssKeywordList(&tokens, "running", "paused", "", "") {
+                None: false
+                Some(value): {
+                    style.animationPlayStates = value
+                    true
+                }
+            }
+        }
+        _: false
+    }
+}
+
+/// Replaces var() references with custom property values; None means invalid at computed-value time.
+fn substituteCssVars(&tokens arena<cssToken>, &customs arena<cssCustomProperty>, depth u32) Option<own arena<cssToken>> {
+    if depth > 16 return .None
+    var result = newArena<cssToken>()
+    var index u64 = 0
+    while index < tokens.len() {
+        if cssCodeAt(&tokens, index) != 2 || cssTokenTextAt(&tokens, index) != "var" {
+            discard result.add(visitArena<cssToken, cssToken>(&tokens, index, fn(item cssToken) cssToken { copyCssToken(item) }))
+            index += 1
+            continue
+        }
+        index += 1
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) != 1 return .None
+        const name = cssTokenTextAt(&tokens, index)
+        index += 1
+        skipCssSpaceAt(&tokens, &index)
+        var fallback = newArena<cssToken>()
+        var hasFallback = false
+        if cssCodeAt(&tokens, index) == 12 {
+            hasFallback = true
+            index += 1
+            var nesting u32 = 0
+            while index < tokens.len() {
+                const inner = cssCodeAt(&tokens, index)
+                if inner == 16 && nesting == 0 break
+                if inner == 2 || inner == 15 {
+                    nesting += 1
+                }
+                if inner == 16 {
+                    nesting -= 1
+                }
+                discard fallback.add(visitArena<cssToken, cssToken>(&tokens, index, fn(item cssToken) cssToken { copyCssToken(item) }))
+                index += 1
+            }
+        }
+        if cssCodeAt(&tokens, index) != 16 return .None
+        index += 1
+        const slot = findCssCustom(&customs, name)
+        if slot < customs.len() {
+            var custom = match customs.take(slot) {
+                None: panic("css custom property slot is empty")
+                Some(item): item
+            }
+            const expanded = substituteCssVars(&custom.value, &customs, depth + 1)
+            customs.restore(slot, $custom)
+            var value = match expanded {
+                None: { return .None }
+                Some(item): item
+            }
+            appendCssTokens(&result, &value)
+            continue
+        }
+        if !hasFallback return .None
+        var value = match substituteCssVars(&fallback, &customs, depth + 1) {
+            None: { return .None }
+            Some(item): item
+        }
+        appendCssTokens(&result, &value)
+    }
+    .Some(result)
+}
+
+fn findCssCustom(&customs arena<cssCustomProperty>, name String) u64 {
+    var slot u64 = 0
+    while slot < customs.len() {
+        var custom = match customs.take(slot) {
+            None: panic("css custom property slot is empty")
+            Some(item): item
+        }
+        const matches = text.Equal(custom.name, name) && custom.value.len() > 0
+        customs.restore(slot, $custom)
+        if matches return slot
+        slot += 1
+    }
+    customs.len()
+}
+
+fn appendCssTokens(&target arena<cssToken>, &source arena<cssToken>) void {
+    var slot u64 = 0
+    while slot < source.len() {
+        discard target.add(visitArena<cssToken, cssToken>(&source, slot, fn(item cssToken) cssToken { copyCssToken(item) }))
+        slot += 1
+    }
+}
+
+fn cssHasVar(&tokens arena<cssToken>) bool {
+    var index u64 = 0
+    while index < tokens.len() {
+        if cssCodeAt(&tokens, index) == 2 && cssTokenTextAt(&tokens, index) == "var" return true
+        index += 1
+    }
+    false
+}
+
+fn setCssCustom(&style cssStyle, name String, $value own arena<cssToken>) void {
+    var slot u64 = 0
+    while slot < style.customs.len() {
+        var custom = match style.customs.take(slot) {
+            None: panic("css custom property slot is empty")
+            Some(item): item
+        }
+        if text.Equal(custom.name, name) {
+            custom.value = value
+            style.customs.restore(slot, $custom)
+            return
+        }
+        style.customs.restore(slot, $custom)
+        slot += 1
+    }
+    discard style.customs.add(cssCustomProperty { name = text.Copy(name) value = value })
+}
+
+/// Checks a declaration at parse time, the way GTK drops invalid declarations before the cascade.
+fn cssDeclarationValid(property cssProperty, &tokens arena<cssToken>, &colors arena<cssColorDefinition>) bool {
+    match property {
+        Unknown: { return false }
+        Custom: { return true }
+        _: {}
+    }
+    if cssHasVar(&tokens) return true
+    const keyword = cssKeywordAt(&tokens)
+    if keyword == "inherit" || keyword == "initial" || keyword == "unset" return true
+    match property {
+        All: { return false }
+        _: {}
+    }
+    var scratch = initialCssStyle("", 16.0)
+    var parent = initialCssStyle("", 16.0)
+    applyCssDeclaration(&scratch, &parent, property, &tokens, &colors, true)
+}
+
+fn cssPass(property cssProperty) u8 {
+    match property {
+        Custom: 0
+        All: 1
+        Font: 2
+        FontSize: 2
+        Color: 3
+        _: 4
+    }
+}
+
+/// Computes the style of node from the cascade winners, the parent style and the initial values.
+fn computeCssStyle(
+    &sheet cssSheet,
+    &index cssIndex,
+    &tree cssTree,
+    node u32,
+    media u8,
+    &parent cssStyle,
+    &initial cssStyle
+) cssStyle {
+    var style = inheritCssStyle(&parent)
+    var winners = cascadeCssNode(&sheet, &index, &tree, node, media)
+    var order = orderedCssWinners(&winners)
+    var pass u8 = 0
+    while pass < 10 {
+        const important = pass >= 5
+        const stage = if important { pass - 5 } else { pass }
+        var position u64 = 0
+        while position < order.len() {
+            const slot = visitArena<u64, u64>(&order, position, fn(item u64) u64 { item })
+            position += 1
+            const winner = visitArena<cssWinner, cssWinner>(&winners, slot, fn(item cssWinner) cssWinner { item })
+            if winner.important != important continue
+            applyCssWinner(&sheet, &style, &parent, &initial, winner, stage)
+        }
+        pass += 1
+    }
+    resolveCssCurrentColors(&style)
+    style
+}
+
+fn applyCssWinner(&sheet cssSheet, &style cssStyle, &parent cssStyle, &initial cssStyle, winner cssWinner, stage u8) void {
+    var rule = match sheet.rules.take(u64.From(winner.rule)) {
+        None: panic("css rule slot is empty")
+        Some(item): item
+    }
+    var declaration = match rule.declarations.take(u64.From(winner.declaration)) {
+        None: panic("css declaration slot is empty")
+        Some(item): item
+    }
+    const property = declaration.code
+    if cssPass(property) == stage {
+        applyCssValue(&sheet.colors, &style, &parent, &initial, property, &declaration)
+    }
+    rule.declarations.restore(u64.From(winner.declaration), $declaration)
+    sheet.rules.restore(u64.From(winner.rule), $rule)
+}
+
+fn applyCssValue(
+    &colors arena<cssColorDefinition>,
+    &style cssStyle,
+    &parent cssStyle,
+    &initial cssStyle,
+    property cssProperty,
+    &declaration cssDeclaration
+) void {
+    const hasVar = cssHasVar(&declaration.value)
+    var substituted Option<own arena<cssToken>> = .None
+    if hasVar {
+        substituted = substituteCssVars(&declaration.value, &style.customs, 0)
+    }
+    match property {
+        Custom: {
+            var value = match substituted {
+                None: {
+                    if hasVar {
+                        newArena<cssToken>()
+                    } else {
+                        copyCssTokens(&declaration.value)
+                    }
+                }
+                Some(found): found
+            }
+            setCssCustom(&style, declaration.property, $value)
+            return
+        }
+        _: {}
+    }
+    var tokens = match substituted {
+        None: {
+            if hasVar {
+                resetCssProperty(&style, &parent, &initial, property, "unset")
+                return
+            }
+            copyCssTokens(&declaration.value)
+        }
+        Some(value): value
+    }
+    const keyword = cssKeywordAt(&tokens)
+    if keyword == "inherit" || keyword == "initial" || keyword == "unset" {
+        resetCssProperty(&style, &parent, &initial, property, keyword)
+        return
+    }
+    if applyCssDeclaration(&style, &parent, property, &tokens, &colors, false) return
+    resetCssProperty(&style, &parent, &initial, property, "unset")
+}
+
+/// Gives currentColor dependents the final color of the node.
+fn resolveCssCurrentColors(&style cssStyle) void {
+    var side u8 = 0
+    while side < 4 {
+        if style.borderColorCurrent[usize.From(side)] {
+            const color = style.color
+            setCssBorderColor(&style, side, color)
+        }
+        side += 1
+    }
+    if style.outlineColorCurrent {
+        style.outlineColor = style.color
+    }
+    if style.textDecorationCurrent {
+        style.textDecorationColor = style.color
+    }
+    if style.caretCurrent {
+        style.caretColor = style.color
+    }
+}
+
+fn cssSlice(value String, start u64, end u64) String {
+    match text.Slice(value, start, end) {
+        Ok(found): found
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+}

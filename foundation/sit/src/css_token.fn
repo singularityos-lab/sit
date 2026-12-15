@@ -1,0 +1,295 @@
+package sit
+
+import std.parse
+import std.text
+
+enum cssTokenKind {
+    Ident
+    Function
+    AtKeyword
+    Hash
+    Text
+    Number
+    Percentage
+    Dimension
+    Whitespace
+    Colon
+    Semicolon
+    Comma
+    OpenSquare
+    CloseSquare
+    OpenParen
+    CloseParen
+    OpenCurly
+    CloseCurly
+    Delim
+    End
+}
+
+struct cssToken {
+    kind cssTokenKind
+    value String
+    number f64
+    start u64
+}
+
+struct cssLexer {
+    source String
+    length u64
+    position u64
+
+    fn at(self, offset u64) u64 {
+        const index = self.position + offset
+        if index >= self.length return 0
+        match text.ByteAt(self.source, index) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                0
+            }
+        }
+    }
+
+    fn slice(self, start u64, end u64) String {
+        match text.Slice(self.source, start, end) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                ""
+            }
+        }
+    }
+}
+
+fn isCssNameStart(byte u64) bool {
+    (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || byte == 95 || byte >= 128
+}
+
+fn isCssDigit(byte u64) bool {
+    byte >= 48 && byte <= 57
+}
+
+fn isCssName(byte u64) bool {
+    isCssNameStart(byte) || isCssDigit(byte) || byte == 45
+}
+
+fn isCssSpace(byte u64) bool {
+    byte == 32 || byte == 9 || byte == 10 || byte == 13 || byte == 12
+}
+
+fn startsCssIdent(first u64, second u64, third u64) bool {
+    if first == 45 {
+        return isCssNameStart(second) || second == 45 || (second == 92 && third != 10)
+    }
+    if first == 92 return second != 10
+    isCssNameStart(first)
+}
+
+fn startsCssNumber(first u64, second u64, third u64) bool {
+    if first == 43 || first == 45 {
+        return isCssDigit(second) || (second == 46 && isCssDigit(third))
+    }
+    if first == 46 return isCssDigit(second)
+    isCssDigit(first)
+}
+
+fn simpleCssToken(kind cssTokenKind, value String, start u64) cssToken {
+    cssToken { kind = kind value = text.Copy(value) number = 0.0 start = start }
+}
+
+fn lexCssName(&lexer cssLexer) String {
+    var builder = text.NewBuilder()
+    var run = lexer.position
+    while lexer.position < lexer.length {
+        const byte = lexer.at(0)
+        if byte == 92 && lexer.at(1) != 10 {
+            discard builder.Write(lexer.slice(run, lexer.position))
+            lexer.position += 1
+            discard builder.Write(lexer.slice(lexer.position, lexer.position + 1))
+            lexer.position += 1
+            run = lexer.position
+            continue
+        }
+        if !isCssName(byte) break
+        lexer.position += 1
+    }
+    discard builder.Write(lexer.slice(run, lexer.position))
+    match builder.Finish() {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+}
+
+fn lexCssNumber(&lexer cssLexer) f64 {
+    const start = lexer.position
+    if lexer.at(0) == 43 || lexer.at(0) == 45 {
+        lexer.position += 1
+    }
+    while isCssDigit(lexer.at(0)) {
+        lexer.position += 1
+    }
+    if lexer.at(0) == 46 && isCssDigit(lexer.at(1)) {
+        lexer.position += 2
+        while isCssDigit(lexer.at(0)) {
+            lexer.position += 1
+        }
+    }
+    const exponent = lexer.at(0)
+    if exponent == 101 || exponent == 69 {
+        const sign = lexer.at(1)
+        if isCssDigit(sign) {
+            lexer.position += 1
+        }
+        if (sign == 43 || sign == 45) && isCssDigit(lexer.at(2)) {
+            lexer.position += 2
+        }
+        while isCssDigit(lexer.at(0)) {
+            lexer.position += 1
+        }
+    }
+    var digits = lexer.slice(start, lexer.position)
+    if text.StartsWith(digits, "+") {
+        digits = lexer.slice(start + 1, lexer.position)
+    }
+    match parse.F64(digits) {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            0.0
+        }
+    }
+}
+
+fn lexCssString(&lexer cssLexer, quote u64) String {
+    lexer.position += 1
+    var builder = text.NewBuilder()
+    var run = lexer.position
+    while lexer.position < lexer.length {
+        const byte = lexer.at(0)
+        if byte == quote {
+            discard builder.Write(lexer.slice(run, lexer.position))
+            lexer.position += 1
+            return match builder.Finish() {
+                Ok(value): value
+                Err(failure): {
+                    discard failure
+                    ""
+                }
+            }
+        }
+        if byte == 92 {
+            discard builder.Write(lexer.slice(run, lexer.position))
+            lexer.position += 1
+            if lexer.at(0) != 10 {
+                discard builder.Write(lexer.slice(lexer.position, lexer.position + 1))
+            }
+            lexer.position += 1
+            run = lexer.position
+            continue
+        }
+        if byte == 10 break
+        lexer.position += 1
+    }
+    discard builder.Write(lexer.slice(run, lexer.position))
+    match builder.Finish() {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+}
+
+fn skipCssComment(&lexer cssLexer) bool {
+    if lexer.at(0) != 47 || lexer.at(1) != 42 return false
+    lexer.position += 2
+    while lexer.position < lexer.length {
+        if lexer.at(0) == 42 && lexer.at(1) == 47 {
+            lexer.position += 2
+            return true
+        }
+        lexer.position += 1
+    }
+    true
+}
+
+fn punctuationCssToken(byte u64) Option<cssTokenKind> {
+    if byte == 58 return .Some(.Colon)
+    if byte == 59 return .Some(.Semicolon)
+    if byte == 44 return .Some(.Comma)
+    if byte == 91 return .Some(.OpenSquare)
+    if byte == 93 return .Some(.CloseSquare)
+    if byte == 40 return .Some(.OpenParen)
+    if byte == 41 return .Some(.CloseParen)
+    if byte == 123 return .Some(.OpenCurly)
+    if byte == 125 return .Some(.CloseCurly)
+    .None
+}
+
+fn nextCssToken(&lexer cssLexer) cssToken {
+    while skipCssComment(&lexer) {}
+    const start = lexer.position
+    if lexer.position >= lexer.length return simpleCssToken(.End, "", start)
+    const byte = lexer.at(0)
+    if isCssSpace(byte) {
+        while isCssSpace(lexer.at(0)) || skipCssComment(&lexer) {
+            if isCssSpace(lexer.at(0)) {
+                lexer.position += 1
+            }
+        }
+        return simpleCssToken(.Whitespace, " ", start)
+    }
+    if byte == 34 || byte == 39 {
+        return simpleCssToken(.Text, lexCssString(&lexer, byte), start)
+    }
+    if startsCssNumber(byte, lexer.at(1), lexer.at(2)) {
+        const number = lexCssNumber(&lexer)
+        if lexer.at(0) == 37 {
+            lexer.position += 1
+            return cssToken { kind = .Percentage value = "%" number = number start = start }
+        }
+        if startsCssIdent(lexer.at(0), lexer.at(1), lexer.at(2)) {
+            return cssToken { kind = .Dimension value = lexCssName(&lexer) number = number start = start }
+        }
+        return cssToken { kind = .Number value = "" number = number start = start }
+    }
+    if startsCssIdent(byte, lexer.at(1), lexer.at(2)) {
+        const name = lexCssName(&lexer)
+        if lexer.at(0) == 40 {
+            lexer.position += 1
+            return simpleCssToken(.Function, name, start)
+        }
+        return simpleCssToken(.Ident, name, start)
+    }
+    if byte == 64 && startsCssIdent(lexer.at(1), lexer.at(2), lexer.at(3)) {
+        lexer.position += 1
+        return simpleCssToken(.AtKeyword, lexCssName(&lexer), start)
+    }
+    if byte == 35 && isCssName(lexer.at(1)) {
+        lexer.position += 1
+        return simpleCssToken(.Hash, lexCssName(&lexer), start)
+    }
+    lexer.position += 1
+    match punctuationCssToken(byte) {
+        Some(kind): simpleCssToken(kind, "", start)
+        None: simpleCssToken(.Delim, lexer.slice(start, lexer.position), start)
+    }
+}
+
+fn tokenizeCss(source String) own arena<cssToken> {
+    var lexer = cssLexer { source = text.Copy(source) length = text.ByteLen(source) position = 0 }
+    var tokens = newArena<cssToken>()
+    while true {
+        const token = nextCssToken(&lexer)
+        const done = match token.kind {
+            End: true
+            _: false
+        }
+        discard tokens.add($token)
+        if done break
+    }
+    tokens
+}

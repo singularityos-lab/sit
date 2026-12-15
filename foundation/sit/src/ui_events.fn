@@ -1,0 +1,187 @@
+package sit
+
+fn eventClicked() u8 {
+    1
+}
+
+fn eventDestroy() u8 {
+    2
+}
+
+fn eventMap() u8 {
+    3
+}
+
+fn eventUnmap() u8 {
+    4
+}
+
+struct eventHandler {
+    widget WidgetId
+    kind u8
+    generation u32
+    live bool
+    callback fn() void
+}
+
+struct eventTable {
+    handlers own arena<eventHandler>
+    free own arena<u32>
+}
+
+fn newEventTable() eventTable {
+    eventTable { handlers = newArena<eventHandler>() free = newArena<u32>() }
+}
+
+/// Detaches an event handler before its widget is destroyed.
+struct Subscription {
+    slot u32
+    generation u32
+    thread UiThread
+
+    fn Cancel(self) void {
+        const slot = self.slot
+        const generation = self.generation
+        events.Edit(fn(&table eventTable) void capture(slot, generation) {
+            cancelHandler(&table, slot, generation)
+        })
+    }
+}
+
+fn noopHandler() void {}
+
+fn cancelHandler(&table eventTable, slot u32, generation u32) void {
+    const index = u64.From(slot)
+    if index >= table.handlers.len() return
+    const found = table.handlers.take(index) else { return }
+    var handler = found
+    const matches = handler.live && handler.generation == generation
+    if matches {
+        handler.live = false
+        handler.callback = noopHandler
+        handler.generation = handler.generation + 1
+    }
+    table.handlers.restore(index, $handler)
+    if matches {
+        discard table.free.add(slot)
+    }
+}
+
+fn invokeHandler(callback fn() void) void {
+    callback()
+}
+
+fn subscribe(widget WidgetId, kind u8, $callback fn() void) Subscription {
+    var pending Option<fn() void> = .Some(callback)
+    const created = events.Edit(fn(&table eventTable) Subscription capture(widget, kind, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const count = table.free.len()
+        if count > 0 {
+            const slot = match table.free.take(count - 1) {
+                None: panic("free handler slot is empty")
+                Some(found): found
+            }
+            table.free.truncate(count - 1)
+            const index = u64.From(slot)
+            const previous = match table.handlers.take(index) {
+                None: panic("handler slot is empty")
+                Some(found): found
+            }
+            const generation = previous.generation
+            table.handlers.restore(index, eventHandler {
+                widget = widget
+                kind = kind
+                generation = generation
+                live = true
+                callback = handler
+            })
+            return Subscription { slot = slot generation = generation thread = currentUiThread() }
+        }
+        const added = table.handlers.add(eventHandler {
+            widget = widget
+            kind = kind
+            generation = 1
+            live = true
+            callback = handler
+        })
+        const slot = u32.From(added) else { panic("handler table is full") }
+        Subscription { slot = slot generation = 1 thread = currentUiThread() }
+    })
+    created
+}
+
+fn handlerMatches(&table eventTable, index u64, widget WidgetId, kind u8) bool {
+    const handler = table.handlers.take(index) else { return false }
+    const matches = handler.live && handler.kind == kind && handler.widget.Slot == widget.Slot && handler.widget.Generation == widget.Generation
+    table.handlers.restore(index, $handler)
+    matches
+}
+
+/// Lists the live handlers of widget for kind, in subscription order.
+fn handlersFor(widget WidgetId, kind u8) own arena<u32> {
+    events.Edit(fn(&table eventTable) own arena<u32> capture(widget, kind) {
+        var found = newArena<u32>()
+        var index u64 = 0
+        while index < table.handlers.len() {
+            if handlerMatches(&table, index, widget, kind) {
+                const slot = u32.From(index) else { panic("handler table is full") }
+                discard found.add(slot)
+            }
+            index += 1
+        }
+        found
+    })
+}
+
+/// Calls every handler of widget for kind; handlers run outside any UI borrow and may change widgets.
+fn emitEvent(widget WidgetId, kind u8) void {
+    var slots = handlersFor(widget, kind)
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u32, u32>(&slots, index, fn(value u32) u32 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<eventHandler> capture(slot) {
+            table.handlers.take(u64.From(slot))
+        })
+        match replace taken with .None {
+            None: {}
+            Some(handler): {
+                if handler.live {
+                    invokeHandler(handler.callback)
+                }
+                var back Option<eventHandler> = .Some(handler)
+                events.Edit(fn(&table eventTable) void capture(slot, &back) {
+                    match replace back with .None {
+                        None: {}
+                        Some(restored): table.handlers.restore(u64.From(slot), $restored)
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// Drops every handler of a destroyed widget.
+fn dropHandlersOf(widget WidgetId) void {
+    events.Edit(fn(&table eventTable) void capture(widget) {
+        var index u64 = 0
+        while index < table.handlers.len() {
+            const handler = match table.handlers.take(index) {
+                None: {
+                    index += 1
+                    continue
+                }
+                Some(found): found
+            }
+            const owned = handler.live && handler.widget.Slot == widget.Slot && handler.widget.Generation == widget.Generation
+            const generation = handler.generation
+            table.handlers.restore(index, $handler)
+            if owned {
+                const slot = u32.From(index) else { panic("handler table is full") }
+                cancelHandler(&table, slot, generation)
+            }
+            index += 1
+        }
+    })
+}

@@ -1,0 +1,163 @@
+package sit
+
+export c var singularityMotionUnstableV1Types [25]*const WaylandInterface as sit_wlp_singularity_motion_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityMotionManagerV1Requests [6]WaylandMessage as sit_wlp_zsingularity_motion_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_icon_rect") Signature = cString("osiiii") },
+    WaylandMessage { Name = cString("clear_icon_rects") Signature = cString("o") },
+    WaylandMessage { Name = cString("launch") Signature = cString("s") },
+    WaylandMessage { Name = cString("get_card") Signature = cString("2no") },
+    WaylandMessage { Name = cString("fade_windows") Signature = cString("3uu") }
+]
+
+export c var zsingularityMotionManagerV1Interface WaylandInterface as sit_wlp_zsingularity_motion_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_motion_manager_v1")
+    Version = 3
+    MethodCount = 6
+    EventCount = 0
+}
+
+export c var zsingularityMotionCardV1Requests [3]WaylandMessage as sit_wlp_zsingularity_motion_card_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_rect") Signature = cString("iiiii") },
+    WaylandMessage { Name = cString("release") Signature = cString("uiiiiiii") }
+]
+
+export c var zsingularityMotionCardV1Events [1]WaylandMessage as sit_wlp_zsingularity_motion_card_v1_events = [
+    WaylandMessage { Name = cString("done") Signature = cString("") }
+]
+
+export c var zsingularityMotionCardV1Interface WaylandInterface as sit_wlp_zsingularity_motion_card_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_motion_card_v1")
+    Version = 3
+    MethodCount = 3
+    EventCount = 1
+}
+
+fn initSingularityMotionUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityMotionManagerV1Interface.Methods = addressOf(zsingularityMotionManagerV1Requests[0])
+        zsingularityMotionCardV1Interface.Methods = addressOf(zsingularityMotionCardV1Requests[0])
+        zsingularityMotionCardV1Interface.Events = addressOf(zsingularityMotionCardV1Events[0])
+        singularityMotionUnstableV1Types[0] = addressOf(wlSurfaceInterface)
+        singularityMotionUnstableV1Types[6] = addressOf(wlSurfaceInterface)
+        singularityMotionUnstableV1Types[8] = addressOf(zsingularityMotionCardV1Interface)
+        singularityMotionUnstableV1Types[9] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zsingularityMotionManagerV1Requests[1].Types = addressOf(singularityMotionUnstableV1Types[0])
+        zsingularityMotionManagerV1Requests[2].Types = addressOf(singularityMotionUnstableV1Types[6])
+        zsingularityMotionManagerV1Requests[3].Types = addressOf(singularityMotionUnstableV1Types[7])
+        zsingularityMotionManagerV1Requests[4].Types = addressOf(singularityMotionUnstableV1Types[8])
+        zsingularityMotionManagerV1Requests[5].Types = addressOf(singularityMotionUnstableV1Types[10])
+        zsingularityMotionCardV1Requests[1].Types = addressOf(singularityMotionUnstableV1Types[12])
+        zsingularityMotionCardV1Requests[2].Types = addressOf(singularityMotionUnstableV1Types[17])
+    }
+}
+
+struct zsingularityMotionManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetIconRect(self, surface wlSurface, appId String, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        const appIdText = wlCString(appId)
+        wlSetText(&arguments, 1, appIdText)
+        wlSetInt(&arguments, 2, x)
+        wlSetInt(&arguments, 3, y)
+        wlSetInt(&arguments, 4, width)
+        wlSetInt(&arguments, 5, height)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn ClearIconRects(self, surface wlSurface) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Launch(self, appId String) void {
+        var arguments = wlArguments()
+        const appIdText = wlCString(appId)
+        wlSetText(&arguments, 0, appIdText)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn GetCard(self, toplevel zwlrForeignToplevelHandleV1) zsingularityMotionCardV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevel.raw)
+        const created = wlMarshal(self.raw, 4, zsingularityMotionCardV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityMotionCardV1Id())
+        zsingularityMotionCardV1 { raw = created }
+    }
+
+    fn FadeWindows(self, faded u32, duration u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, faded)
+        wlSetUint(&arguments, 1, duration)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityMotionManagerV1Id() u32 {
+    110
+}
+
+struct zsingularityMotionCardV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetRect(self, x i32, y i32, width i32, height i32, radius i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        wlSetInt(&arguments, 4, radius)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self, actionValue u32, x i32, y i32, width i32, height i32, radius i32, velocityX i32, velocityY i32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, actionValue)
+        wlSetInt(&arguments, 1, x)
+        wlSetInt(&arguments, 2, y)
+        wlSetInt(&arguments, 3, width)
+        wlSetInt(&arguments, 4, height)
+        wlSetInt(&arguments, 5, radius)
+        wlSetInt(&arguments, 6, velocityX)
+        wlSetInt(&arguments, 7, velocityY)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityMotionCardV1Id() u32 {
+    111
+}
+
+struct zsingularityMotionCardV1DoneEvent {
+    proxy u64
+}
+
+fn decodeZsingularityMotionCardV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZsingularityMotionCardV1Done(zsingularityMotionCardV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

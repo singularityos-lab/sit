@@ -1,0 +1,1150 @@
+package sit
+
+export c var tabletV2Types [74]*const WaylandInterface as sit_wlp_tablet_v2_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwpTabletManagerV2Requests [2]WaylandMessage as sit_wlp_zwp_tablet_manager_v2_requests = [
+    WaylandMessage { Name = cString("get_tablet_seat") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletManagerV2Interface WaylandInterface as sit_wlp_zwp_tablet_manager_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_manager_v2")
+    Version = 2
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zwpTabletSeatV2Requests [1]WaylandMessage as sit_wlp_zwp_tablet_seat_v2_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletSeatV2Events [3]WaylandMessage as sit_wlp_zwp_tablet_seat_v2_events = [
+    WaylandMessage { Name = cString("tablet_added") Signature = cString("n") },
+    WaylandMessage { Name = cString("tool_added") Signature = cString("n") },
+    WaylandMessage { Name = cString("pad_added") Signature = cString("n") }
+]
+
+export c var zwpTabletSeatV2Interface WaylandInterface as sit_wlp_zwp_tablet_seat_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_seat_v2")
+    Version = 2
+    MethodCount = 1
+    EventCount = 3
+}
+
+export c var zwpTabletToolV2Requests [2]WaylandMessage as sit_wlp_zwp_tablet_tool_v2_requests = [
+    WaylandMessage { Name = cString("set_cursor") Signature = cString("u?oii") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletToolV2Events [19]WaylandMessage as sit_wlp_zwp_tablet_tool_v2_events = [
+    WaylandMessage { Name = cString("type") Signature = cString("u") },
+    WaylandMessage { Name = cString("hardware_serial") Signature = cString("uu") },
+    WaylandMessage { Name = cString("hardware_id_wacom") Signature = cString("uu") },
+    WaylandMessage { Name = cString("capability") Signature = cString("u") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("removed") Signature = cString("") },
+    WaylandMessage { Name = cString("proximity_in") Signature = cString("uoo") },
+    WaylandMessage { Name = cString("proximity_out") Signature = cString("") },
+    WaylandMessage { Name = cString("down") Signature = cString("u") },
+    WaylandMessage { Name = cString("up") Signature = cString("") },
+    WaylandMessage { Name = cString("motion") Signature = cString("ff") },
+    WaylandMessage { Name = cString("pressure") Signature = cString("u") },
+    WaylandMessage { Name = cString("distance") Signature = cString("u") },
+    WaylandMessage { Name = cString("tilt") Signature = cString("ff") },
+    WaylandMessage { Name = cString("rotation") Signature = cString("f") },
+    WaylandMessage { Name = cString("slider") Signature = cString("i") },
+    WaylandMessage { Name = cString("wheel") Signature = cString("fi") },
+    WaylandMessage { Name = cString("button") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("frame") Signature = cString("u") }
+]
+
+export c var zwpTabletToolV2Interface WaylandInterface as sit_wlp_zwp_tablet_tool_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_tool_v2")
+    Version = 2
+    MethodCount = 2
+    EventCount = 19
+}
+
+export c var zwpTabletV2Requests [1]WaylandMessage as sit_wlp_zwp_tablet_v2_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletV2Events [6]WaylandMessage as sit_wlp_zwp_tablet_v2_events = [
+    WaylandMessage { Name = cString("name") Signature = cString("s") },
+    WaylandMessage { Name = cString("id") Signature = cString("uu") },
+    WaylandMessage { Name = cString("path") Signature = cString("s") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("removed") Signature = cString("") },
+    WaylandMessage { Name = cString("bustype") Signature = cString("2u") }
+]
+
+export c var zwpTabletV2Interface WaylandInterface as sit_wlp_zwp_tablet_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_v2")
+    Version = 2
+    MethodCount = 1
+    EventCount = 6
+}
+
+export c var zwpTabletPadRingV2Requests [2]WaylandMessage as sit_wlp_zwp_tablet_pad_ring_v2_requests = [
+    WaylandMessage { Name = cString("set_feedback") Signature = cString("su") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletPadRingV2Events [4]WaylandMessage as sit_wlp_zwp_tablet_pad_ring_v2_events = [
+    WaylandMessage { Name = cString("source") Signature = cString("u") },
+    WaylandMessage { Name = cString("angle") Signature = cString("f") },
+    WaylandMessage { Name = cString("stop") Signature = cString("") },
+    WaylandMessage { Name = cString("frame") Signature = cString("u") }
+]
+
+export c var zwpTabletPadRingV2Interface WaylandInterface as sit_wlp_zwp_tablet_pad_ring_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_pad_ring_v2")
+    Version = 2
+    MethodCount = 2
+    EventCount = 4
+}
+
+export c var zwpTabletPadStripV2Requests [2]WaylandMessage as sit_wlp_zwp_tablet_pad_strip_v2_requests = [
+    WaylandMessage { Name = cString("set_feedback") Signature = cString("su") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletPadStripV2Events [4]WaylandMessage as sit_wlp_zwp_tablet_pad_strip_v2_events = [
+    WaylandMessage { Name = cString("source") Signature = cString("u") },
+    WaylandMessage { Name = cString("position") Signature = cString("u") },
+    WaylandMessage { Name = cString("stop") Signature = cString("") },
+    WaylandMessage { Name = cString("frame") Signature = cString("u") }
+]
+
+export c var zwpTabletPadStripV2Interface WaylandInterface as sit_wlp_zwp_tablet_pad_strip_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_pad_strip_v2")
+    Version = 2
+    MethodCount = 2
+    EventCount = 4
+}
+
+export c var zwpTabletPadGroupV2Requests [1]WaylandMessage as sit_wlp_zwp_tablet_pad_group_v2_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletPadGroupV2Events [7]WaylandMessage as sit_wlp_zwp_tablet_pad_group_v2_events = [
+    WaylandMessage { Name = cString("buttons") Signature = cString("a") },
+    WaylandMessage { Name = cString("ring") Signature = cString("n") },
+    WaylandMessage { Name = cString("strip") Signature = cString("n") },
+    WaylandMessage { Name = cString("modes") Signature = cString("u") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("mode_switch") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("dial") Signature = cString("2n") }
+]
+
+export c var zwpTabletPadGroupV2Interface WaylandInterface as sit_wlp_zwp_tablet_pad_group_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_pad_group_v2")
+    Version = 2
+    MethodCount = 1
+    EventCount = 7
+}
+
+export c var zwpTabletPadV2Requests [2]WaylandMessage as sit_wlp_zwp_tablet_pad_v2_requests = [
+    WaylandMessage { Name = cString("set_feedback") Signature = cString("usu") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletPadV2Events [8]WaylandMessage as sit_wlp_zwp_tablet_pad_v2_events = [
+    WaylandMessage { Name = cString("group") Signature = cString("n") },
+    WaylandMessage { Name = cString("path") Signature = cString("s") },
+    WaylandMessage { Name = cString("buttons") Signature = cString("u") },
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("button") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("enter") Signature = cString("uoo") },
+    WaylandMessage { Name = cString("leave") Signature = cString("uo") },
+    WaylandMessage { Name = cString("removed") Signature = cString("") }
+]
+
+export c var zwpTabletPadV2Interface WaylandInterface as sit_wlp_zwp_tablet_pad_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_pad_v2")
+    Version = 2
+    MethodCount = 2
+    EventCount = 8
+}
+
+export c var zwpTabletPadDialV2Requests [2]WaylandMessage as sit_wlp_zwp_tablet_pad_dial_v2_requests = [
+    WaylandMessage { Name = cString("set_feedback") Signature = cString("su") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwpTabletPadDialV2Events [2]WaylandMessage as sit_wlp_zwp_tablet_pad_dial_v2_events = [
+    WaylandMessage { Name = cString("delta") Signature = cString("i") },
+    WaylandMessage { Name = cString("frame") Signature = cString("u") }
+]
+
+export c var zwpTabletPadDialV2Interface WaylandInterface as sit_wlp_zwp_tablet_pad_dial_v2_interface = WaylandInterface {
+    Name = cString("zwp_tablet_pad_dial_v2")
+    Version = 2
+    MethodCount = 2
+    EventCount = 2
+}
+
+fn initTabletV2Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwpTabletManagerV2Interface.Methods = addressOf(zwpTabletManagerV2Requests[0])
+        zwpTabletSeatV2Interface.Methods = addressOf(zwpTabletSeatV2Requests[0])
+        zwpTabletSeatV2Interface.Events = addressOf(zwpTabletSeatV2Events[0])
+        zwpTabletToolV2Interface.Methods = addressOf(zwpTabletToolV2Requests[0])
+        zwpTabletToolV2Interface.Events = addressOf(zwpTabletToolV2Events[0])
+        zwpTabletV2Interface.Methods = addressOf(zwpTabletV2Requests[0])
+        zwpTabletV2Interface.Events = addressOf(zwpTabletV2Events[0])
+        zwpTabletPadRingV2Interface.Methods = addressOf(zwpTabletPadRingV2Requests[0])
+        zwpTabletPadRingV2Interface.Events = addressOf(zwpTabletPadRingV2Events[0])
+        zwpTabletPadStripV2Interface.Methods = addressOf(zwpTabletPadStripV2Requests[0])
+        zwpTabletPadStripV2Interface.Events = addressOf(zwpTabletPadStripV2Events[0])
+        zwpTabletPadGroupV2Interface.Methods = addressOf(zwpTabletPadGroupV2Requests[0])
+        zwpTabletPadGroupV2Interface.Events = addressOf(zwpTabletPadGroupV2Events[0])
+        zwpTabletPadV2Interface.Methods = addressOf(zwpTabletPadV2Requests[0])
+        zwpTabletPadV2Interface.Events = addressOf(zwpTabletPadV2Events[0])
+        zwpTabletPadDialV2Interface.Methods = addressOf(zwpTabletPadDialV2Requests[0])
+        zwpTabletPadDialV2Interface.Events = addressOf(zwpTabletPadDialV2Events[0])
+        tabletV2Types[0] = addressOf(zwpTabletSeatV2Interface)
+        tabletV2Types[1] = addressOf(wlSeatInterface)
+        tabletV2Types[2] = addressOf(zwpTabletV2Interface)
+        tabletV2Types[3] = addressOf(zwpTabletToolV2Interface)
+        tabletV2Types[4] = addressOf(zwpTabletPadV2Interface)
+        tabletV2Types[6] = addressOf(wlSurfaceInterface)
+        tabletV2Types[16] = addressOf(zwpTabletV2Interface)
+        tabletV2Types[17] = addressOf(wlSurfaceInterface)
+        tabletV2Types[49] = addressOf(zwpTabletPadRingV2Interface)
+        tabletV2Types[50] = addressOf(zwpTabletPadStripV2Interface)
+        tabletV2Types[55] = addressOf(zwpTabletPadDialV2Interface)
+        tabletV2Types[59] = addressOf(zwpTabletPadGroupV2Interface)
+        tabletV2Types[66] = addressOf(zwpTabletV2Interface)
+        tabletV2Types[67] = addressOf(wlSurfaceInterface)
+        tabletV2Types[69] = addressOf(wlSurfaceInterface)
+        zwpTabletManagerV2Requests[0].Types = addressOf(tabletV2Types[0])
+        zwpTabletSeatV2Events[0].Types = addressOf(tabletV2Types[2])
+        zwpTabletSeatV2Events[1].Types = addressOf(tabletV2Types[3])
+        zwpTabletSeatV2Events[2].Types = addressOf(tabletV2Types[4])
+        zwpTabletToolV2Requests[0].Types = addressOf(tabletV2Types[5])
+        zwpTabletToolV2Events[0].Types = addressOf(tabletV2Types[9])
+        zwpTabletToolV2Events[1].Types = addressOf(tabletV2Types[10])
+        zwpTabletToolV2Events[2].Types = addressOf(tabletV2Types[12])
+        zwpTabletToolV2Events[3].Types = addressOf(tabletV2Types[14])
+        zwpTabletToolV2Events[6].Types = addressOf(tabletV2Types[15])
+        zwpTabletToolV2Events[8].Types = addressOf(tabletV2Types[18])
+        zwpTabletToolV2Events[10].Types = addressOf(tabletV2Types[19])
+        zwpTabletToolV2Events[11].Types = addressOf(tabletV2Types[21])
+        zwpTabletToolV2Events[12].Types = addressOf(tabletV2Types[22])
+        zwpTabletToolV2Events[13].Types = addressOf(tabletV2Types[23])
+        zwpTabletToolV2Events[14].Types = addressOf(tabletV2Types[25])
+        zwpTabletToolV2Events[15].Types = addressOf(tabletV2Types[26])
+        zwpTabletToolV2Events[16].Types = addressOf(tabletV2Types[27])
+        zwpTabletToolV2Events[17].Types = addressOf(tabletV2Types[29])
+        zwpTabletToolV2Events[18].Types = addressOf(tabletV2Types[32])
+        zwpTabletV2Events[0].Types = addressOf(tabletV2Types[33])
+        zwpTabletV2Events[1].Types = addressOf(tabletV2Types[34])
+        zwpTabletV2Events[2].Types = addressOf(tabletV2Types[36])
+        zwpTabletV2Events[5].Types = addressOf(tabletV2Types[37])
+        zwpTabletPadRingV2Requests[0].Types = addressOf(tabletV2Types[38])
+        zwpTabletPadRingV2Events[0].Types = addressOf(tabletV2Types[40])
+        zwpTabletPadRingV2Events[1].Types = addressOf(tabletV2Types[41])
+        zwpTabletPadRingV2Events[3].Types = addressOf(tabletV2Types[42])
+        zwpTabletPadStripV2Requests[0].Types = addressOf(tabletV2Types[43])
+        zwpTabletPadStripV2Events[0].Types = addressOf(tabletV2Types[45])
+        zwpTabletPadStripV2Events[1].Types = addressOf(tabletV2Types[46])
+        zwpTabletPadStripV2Events[3].Types = addressOf(tabletV2Types[47])
+        zwpTabletPadGroupV2Events[0].Types = addressOf(tabletV2Types[48])
+        zwpTabletPadGroupV2Events[1].Types = addressOf(tabletV2Types[49])
+        zwpTabletPadGroupV2Events[2].Types = addressOf(tabletV2Types[50])
+        zwpTabletPadGroupV2Events[3].Types = addressOf(tabletV2Types[51])
+        zwpTabletPadGroupV2Events[5].Types = addressOf(tabletV2Types[52])
+        zwpTabletPadGroupV2Events[6].Types = addressOf(tabletV2Types[55])
+        zwpTabletPadV2Requests[0].Types = addressOf(tabletV2Types[56])
+        zwpTabletPadV2Events[0].Types = addressOf(tabletV2Types[59])
+        zwpTabletPadV2Events[1].Types = addressOf(tabletV2Types[60])
+        zwpTabletPadV2Events[2].Types = addressOf(tabletV2Types[61])
+        zwpTabletPadV2Events[4].Types = addressOf(tabletV2Types[62])
+        zwpTabletPadV2Events[5].Types = addressOf(tabletV2Types[65])
+        zwpTabletPadV2Events[6].Types = addressOf(tabletV2Types[68])
+        zwpTabletPadDialV2Requests[0].Types = addressOf(tabletV2Types[70])
+        zwpTabletPadDialV2Events[0].Types = addressOf(tabletV2Types[72])
+        zwpTabletPadDialV2Events[1].Types = addressOf(tabletV2Types[73])
+    }
+}
+
+struct zwpTabletManagerV2 {
+    raw u64
+
+    fn GetTabletSeat(self, seat wlSeat) zwpTabletSeatV2 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, seat.raw)
+        const created = wlMarshal(self.raw, 0, zwpTabletSeatV2Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwpTabletSeatV2Id())
+        zwpTabletSeatV2 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletManagerV2Id() u32 {
+    40
+}
+
+struct zwpTabletSeatV2 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletSeatV2Id() u32 {
+    41
+}
+
+struct zwpTabletSeatV2TabletAddedEvent {
+    proxy u64
+    id u64
+}
+
+struct zwpTabletSeatV2ToolAddedEvent {
+    proxy u64
+    id u64
+}
+
+struct zwpTabletSeatV2PadAddedEvent {
+    proxy u64
+    id u64
+}
+
+fn decodeZwpTabletSeatV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const id = wlArgumentObject(arguments, 0)
+        wlAttach(id, zwpTabletV2Id())
+        return .Some(wlEvent.ZwpTabletSeatV2TabletAdded(zwpTabletSeatV2TabletAddedEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    if opcode == 1 {
+        const id = wlArgumentObject(arguments, 0)
+        wlAttach(id, zwpTabletToolV2Id())
+        return .Some(wlEvent.ZwpTabletSeatV2ToolAdded(zwpTabletSeatV2ToolAddedEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    if opcode == 2 {
+        const id = wlArgumentObject(arguments, 0)
+        wlAttach(id, zwpTabletPadV2Id())
+        return .Some(wlEvent.ZwpTabletSeatV2PadAdded(zwpTabletSeatV2PadAddedEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    .None
+}
+
+struct zwpTabletToolV2 {
+    raw u64
+
+    fn SetCursor(self, serial u32, surface Option<wlSurface>, hotspotX i32, hotspotY i32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        var surfaceRaw u64 = 0
+        match surface {
+            None: {}
+            Some(found): {
+                surfaceRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 1, surfaceRaw)
+        wlSetInt(&arguments, 2, hotspotX)
+        wlSetInt(&arguments, 3, hotspotY)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletToolV2Id() u32 {
+    42
+}
+
+struct zwpTabletToolV2TypeEvent {
+    proxy u64
+    toolType u32
+}
+
+struct zwpTabletToolV2HardwareSerialEvent {
+    proxy u64
+    hardwareSerialHi u32
+    hardwareSerialLo u32
+}
+
+struct zwpTabletToolV2HardwareIdWacomEvent {
+    proxy u64
+    hardwareIdHi u32
+    hardwareIdLo u32
+}
+
+struct zwpTabletToolV2CapabilityEvent {
+    proxy u64
+    capability u32
+}
+
+struct zwpTabletToolV2DoneEvent {
+    proxy u64
+}
+
+struct zwpTabletToolV2RemovedEvent {
+    proxy u64
+}
+
+struct zwpTabletToolV2ProximityInEvent {
+    proxy u64
+    serial u32
+    tablet u64
+    surface u64
+}
+
+struct zwpTabletToolV2ProximityOutEvent {
+    proxy u64
+}
+
+struct zwpTabletToolV2DownEvent {
+    proxy u64
+    serial u32
+}
+
+struct zwpTabletToolV2UpEvent {
+    proxy u64
+}
+
+struct zwpTabletToolV2MotionEvent {
+    proxy u64
+    x f64
+    y f64
+}
+
+struct zwpTabletToolV2PressureEvent {
+    proxy u64
+    pressure u32
+}
+
+struct zwpTabletToolV2DistanceEvent {
+    proxy u64
+    distance u32
+}
+
+struct zwpTabletToolV2TiltEvent {
+    proxy u64
+    tiltX f64
+    tiltY f64
+}
+
+struct zwpTabletToolV2RotationEvent {
+    proxy u64
+    degrees f64
+}
+
+struct zwpTabletToolV2SliderEvent {
+    proxy u64
+    position i32
+}
+
+struct zwpTabletToolV2WheelEvent {
+    proxy u64
+    degrees f64
+    clicks i32
+}
+
+struct zwpTabletToolV2ButtonEvent {
+    proxy u64
+    serial u32
+    button u32
+    stateValue u32
+}
+
+struct zwpTabletToolV2FrameEvent {
+    proxy u64
+    time u32
+}
+
+fn decodeZwpTabletToolV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toolType = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Type(zwpTabletToolV2TypeEvent {
+            proxy = proxy
+            toolType = toolType
+        }))
+    }
+    if opcode == 1 {
+        const hardwareSerialHi = wlArgumentUint(arguments, 0)
+        const hardwareSerialLo = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZwpTabletToolV2HardwareSerial(zwpTabletToolV2HardwareSerialEvent {
+            proxy = proxy
+            hardwareSerialHi = hardwareSerialHi
+            hardwareSerialLo = hardwareSerialLo
+        }))
+    }
+    if opcode == 2 {
+        const hardwareIdHi = wlArgumentUint(arguments, 0)
+        const hardwareIdLo = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZwpTabletToolV2HardwareIdWacom(zwpTabletToolV2HardwareIdWacomEvent {
+            proxy = proxy
+            hardwareIdHi = hardwareIdHi
+            hardwareIdLo = hardwareIdLo
+        }))
+    }
+    if opcode == 3 {
+        const capability = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Capability(zwpTabletToolV2CapabilityEvent {
+            proxy = proxy
+            capability = capability
+        }))
+    }
+    if opcode == 4 {
+        return .Some(wlEvent.ZwpTabletToolV2Done(zwpTabletToolV2DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 5 {
+        return .Some(wlEvent.ZwpTabletToolV2Removed(zwpTabletToolV2RemovedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 6 {
+        const serial = wlArgumentUint(arguments, 0)
+        const tablet = wlArgumentObject(arguments, 1)
+        const surface = wlArgumentObject(arguments, 2)
+        return .Some(wlEvent.ZwpTabletToolV2ProximityIn(zwpTabletToolV2ProximityInEvent {
+            proxy = proxy
+            serial = serial
+            tablet = tablet
+            surface = surface
+        }))
+    }
+    if opcode == 7 {
+        return .Some(wlEvent.ZwpTabletToolV2ProximityOut(zwpTabletToolV2ProximityOutEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 8 {
+        const serial = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Down(zwpTabletToolV2DownEvent {
+            proxy = proxy
+            serial = serial
+        }))
+    }
+    if opcode == 9 {
+        return .Some(wlEvent.ZwpTabletToolV2Up(zwpTabletToolV2UpEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 10 {
+        const x = wlFixedTo(wlArgumentInt(arguments, 0))
+        const y = wlFixedTo(wlArgumentInt(arguments, 1))
+        return .Some(wlEvent.ZwpTabletToolV2Motion(zwpTabletToolV2MotionEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    if opcode == 11 {
+        const pressure = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Pressure(zwpTabletToolV2PressureEvent {
+            proxy = proxy
+            pressure = pressure
+        }))
+    }
+    if opcode == 12 {
+        const distance = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Distance(zwpTabletToolV2DistanceEvent {
+            proxy = proxy
+            distance = distance
+        }))
+    }
+    if opcode == 13 {
+        const tiltX = wlFixedTo(wlArgumentInt(arguments, 0))
+        const tiltY = wlFixedTo(wlArgumentInt(arguments, 1))
+        return .Some(wlEvent.ZwpTabletToolV2Tilt(zwpTabletToolV2TiltEvent {
+            proxy = proxy
+            tiltX = tiltX
+            tiltY = tiltY
+        }))
+    }
+    if opcode == 14 {
+        const degrees = wlFixedTo(wlArgumentInt(arguments, 0))
+        return .Some(wlEvent.ZwpTabletToolV2Rotation(zwpTabletToolV2RotationEvent {
+            proxy = proxy
+            degrees = degrees
+        }))
+    }
+    if opcode == 15 {
+        const position = wlArgumentInt(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Slider(zwpTabletToolV2SliderEvent {
+            proxy = proxy
+            position = position
+        }))
+    }
+    if opcode == 16 {
+        const degrees = wlFixedTo(wlArgumentInt(arguments, 0))
+        const clicks = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZwpTabletToolV2Wheel(zwpTabletToolV2WheelEvent {
+            proxy = proxy
+            degrees = degrees
+            clicks = clicks
+        }))
+    }
+    if opcode == 17 {
+        const serial = wlArgumentUint(arguments, 0)
+        const button = wlArgumentUint(arguments, 1)
+        const stateValue = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwpTabletToolV2Button(zwpTabletToolV2ButtonEvent {
+            proxy = proxy
+            serial = serial
+            button = button
+            stateValue = stateValue
+        }))
+    }
+    if opcode == 18 {
+        const time = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletToolV2Frame(zwpTabletToolV2FrameEvent {
+            proxy = proxy
+            time = time
+        }))
+    }
+    .None
+}
+
+struct zwpTabletV2 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletV2Id() u32 {
+    43
+}
+
+struct zwpTabletV2NameEvent {
+    proxy u64
+    name String
+}
+
+struct zwpTabletV2IdEvent {
+    proxy u64
+    vid u32
+    pid u32
+}
+
+struct zwpTabletV2PathEvent {
+    proxy u64
+    path String
+}
+
+struct zwpTabletV2DoneEvent {
+    proxy u64
+}
+
+struct zwpTabletV2RemovedEvent {
+    proxy u64
+}
+
+struct zwpTabletV2BustypeEvent {
+    proxy u64
+    bustype u32
+}
+
+fn decodeZwpTabletV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const name = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwpTabletV2Name(zwpTabletV2NameEvent {
+            proxy = proxy
+            name = name
+        }))
+    }
+    if opcode == 1 {
+        const vid = wlArgumentUint(arguments, 0)
+        const pid = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZwpTabletV2Id(zwpTabletV2IdEvent {
+            proxy = proxy
+            vid = vid
+            pid = pid
+        }))
+    }
+    if opcode == 2 {
+        const path = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwpTabletV2Path(zwpTabletV2PathEvent {
+            proxy = proxy
+            path = path
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZwpTabletV2Done(zwpTabletV2DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 4 {
+        return .Some(wlEvent.ZwpTabletV2Removed(zwpTabletV2RemovedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 5 {
+        const bustype = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletV2Bustype(zwpTabletV2BustypeEvent {
+            proxy = proxy
+            bustype = bustype
+        }))
+    }
+    .None
+}
+
+struct zwpTabletPadRingV2 {
+    raw u64
+
+    fn SetFeedback(self, description String, serial u32) void {
+        var arguments = wlArguments()
+        const descriptionText = wlCString(description)
+        wlSetText(&arguments, 0, descriptionText)
+        wlSetUint(&arguments, 1, serial)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletPadRingV2Id() u32 {
+    44
+}
+
+struct zwpTabletPadRingV2SourceEvent {
+    proxy u64
+    source u32
+}
+
+struct zwpTabletPadRingV2AngleEvent {
+    proxy u64
+    degrees f64
+}
+
+struct zwpTabletPadRingV2StopEvent {
+    proxy u64
+}
+
+struct zwpTabletPadRingV2FrameEvent {
+    proxy u64
+    time u32
+}
+
+fn decodeZwpTabletPadRingV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const source = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadRingV2Source(zwpTabletPadRingV2SourceEvent {
+            proxy = proxy
+            source = source
+        }))
+    }
+    if opcode == 1 {
+        const degrees = wlFixedTo(wlArgumentInt(arguments, 0))
+        return .Some(wlEvent.ZwpTabletPadRingV2Angle(zwpTabletPadRingV2AngleEvent {
+            proxy = proxy
+            degrees = degrees
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZwpTabletPadRingV2Stop(zwpTabletPadRingV2StopEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        const time = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadRingV2Frame(zwpTabletPadRingV2FrameEvent {
+            proxy = proxy
+            time = time
+        }))
+    }
+    .None
+}
+
+struct zwpTabletPadStripV2 {
+    raw u64
+
+    fn SetFeedback(self, description String, serial u32) void {
+        var arguments = wlArguments()
+        const descriptionText = wlCString(description)
+        wlSetText(&arguments, 0, descriptionText)
+        wlSetUint(&arguments, 1, serial)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletPadStripV2Id() u32 {
+    45
+}
+
+struct zwpTabletPadStripV2SourceEvent {
+    proxy u64
+    source u32
+}
+
+struct zwpTabletPadStripV2PositionEvent {
+    proxy u64
+    position u32
+}
+
+struct zwpTabletPadStripV2StopEvent {
+    proxy u64
+}
+
+struct zwpTabletPadStripV2FrameEvent {
+    proxy u64
+    time u32
+}
+
+fn decodeZwpTabletPadStripV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const source = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadStripV2Source(zwpTabletPadStripV2SourceEvent {
+            proxy = proxy
+            source = source
+        }))
+    }
+    if opcode == 1 {
+        const position = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadStripV2Position(zwpTabletPadStripV2PositionEvent {
+            proxy = proxy
+            position = position
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZwpTabletPadStripV2Stop(zwpTabletPadStripV2StopEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        const time = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadStripV2Frame(zwpTabletPadStripV2FrameEvent {
+            proxy = proxy
+            time = time
+        }))
+    }
+    .None
+}
+
+struct zwpTabletPadGroupV2 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletPadGroupV2Id() u32 {
+    46
+}
+
+struct zwpTabletPadGroupV2ButtonsEvent {
+    proxy u64
+    buttons own arena<u32>
+}
+
+struct zwpTabletPadGroupV2RingEvent {
+    proxy u64
+    ring u64
+}
+
+struct zwpTabletPadGroupV2StripEvent {
+    proxy u64
+    strip u64
+}
+
+struct zwpTabletPadGroupV2ModesEvent {
+    proxy u64
+    modes u32
+}
+
+struct zwpTabletPadGroupV2DoneEvent {
+    proxy u64
+}
+
+struct zwpTabletPadGroupV2ModeSwitchEvent {
+    proxy u64
+    time u32
+    serial u32
+    mode u32
+}
+
+struct zwpTabletPadGroupV2DialEvent {
+    proxy u64
+    dial u64
+}
+
+fn decodeZwpTabletPadGroupV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        var buttons = wlArgumentArray(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadGroupV2Buttons(zwpTabletPadGroupV2ButtonsEvent {
+            proxy = proxy
+            buttons = $buttons
+        }))
+    }
+    if opcode == 1 {
+        const ring = wlArgumentObject(arguments, 0)
+        wlAttach(ring, zwpTabletPadRingV2Id())
+        return .Some(wlEvent.ZwpTabletPadGroupV2Ring(zwpTabletPadGroupV2RingEvent {
+            proxy = proxy
+            ring = ring
+        }))
+    }
+    if opcode == 2 {
+        const strip = wlArgumentObject(arguments, 0)
+        wlAttach(strip, zwpTabletPadStripV2Id())
+        return .Some(wlEvent.ZwpTabletPadGroupV2Strip(zwpTabletPadGroupV2StripEvent {
+            proxy = proxy
+            strip = strip
+        }))
+    }
+    if opcode == 3 {
+        const modes = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadGroupV2Modes(zwpTabletPadGroupV2ModesEvent {
+            proxy = proxy
+            modes = modes
+        }))
+    }
+    if opcode == 4 {
+        return .Some(wlEvent.ZwpTabletPadGroupV2Done(zwpTabletPadGroupV2DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 5 {
+        const time = wlArgumentUint(arguments, 0)
+        const serial = wlArgumentUint(arguments, 1)
+        const mode = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwpTabletPadGroupV2ModeSwitch(zwpTabletPadGroupV2ModeSwitchEvent {
+            proxy = proxy
+            time = time
+            serial = serial
+            mode = mode
+        }))
+    }
+    if opcode == 6 {
+        const dial = wlArgumentObject(arguments, 0)
+        wlAttach(dial, zwpTabletPadDialV2Id())
+        return .Some(wlEvent.ZwpTabletPadGroupV2Dial(zwpTabletPadGroupV2DialEvent {
+            proxy = proxy
+            dial = dial
+        }))
+    }
+    .None
+}
+
+struct zwpTabletPadV2 {
+    raw u64
+
+    fn SetFeedback(self, button u32, description String, serial u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, button)
+        const descriptionText = wlCString(description)
+        wlSetText(&arguments, 1, descriptionText)
+        wlSetUint(&arguments, 2, serial)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletPadV2Id() u32 {
+    47
+}
+
+struct zwpTabletPadV2GroupEvent {
+    proxy u64
+    padGroup u64
+}
+
+struct zwpTabletPadV2PathEvent {
+    proxy u64
+    path String
+}
+
+struct zwpTabletPadV2ButtonsEvent {
+    proxy u64
+    buttons u32
+}
+
+struct zwpTabletPadV2DoneEvent {
+    proxy u64
+}
+
+struct zwpTabletPadV2ButtonEvent {
+    proxy u64
+    time u32
+    button u32
+    stateValue u32
+}
+
+struct zwpTabletPadV2EnterEvent {
+    proxy u64
+    serial u32
+    tablet u64
+    surface u64
+}
+
+struct zwpTabletPadV2LeaveEvent {
+    proxy u64
+    serial u32
+    surface u64
+}
+
+struct zwpTabletPadV2RemovedEvent {
+    proxy u64
+}
+
+fn decodeZwpTabletPadV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const padGroup = wlArgumentObject(arguments, 0)
+        wlAttach(padGroup, zwpTabletPadGroupV2Id())
+        return .Some(wlEvent.ZwpTabletPadV2Group(zwpTabletPadV2GroupEvent {
+            proxy = proxy
+            padGroup = padGroup
+        }))
+    }
+    if opcode == 1 {
+        const path = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadV2Path(zwpTabletPadV2PathEvent {
+            proxy = proxy
+            path = path
+        }))
+    }
+    if opcode == 2 {
+        const buttons = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadV2Buttons(zwpTabletPadV2ButtonsEvent {
+            proxy = proxy
+            buttons = buttons
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZwpTabletPadV2Done(zwpTabletPadV2DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 4 {
+        const time = wlArgumentUint(arguments, 0)
+        const button = wlArgumentUint(arguments, 1)
+        const stateValue = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZwpTabletPadV2Button(zwpTabletPadV2ButtonEvent {
+            proxy = proxy
+            time = time
+            button = button
+            stateValue = stateValue
+        }))
+    }
+    if opcode == 5 {
+        const serial = wlArgumentUint(arguments, 0)
+        const tablet = wlArgumentObject(arguments, 1)
+        const surface = wlArgumentObject(arguments, 2)
+        return .Some(wlEvent.ZwpTabletPadV2Enter(zwpTabletPadV2EnterEvent {
+            proxy = proxy
+            serial = serial
+            tablet = tablet
+            surface = surface
+        }))
+    }
+    if opcode == 6 {
+        const serial = wlArgumentUint(arguments, 0)
+        const surface = wlArgumentObject(arguments, 1)
+        return .Some(wlEvent.ZwpTabletPadV2Leave(zwpTabletPadV2LeaveEvent {
+            proxy = proxy
+            serial = serial
+            surface = surface
+        }))
+    }
+    if opcode == 7 {
+        return .Some(wlEvent.ZwpTabletPadV2Removed(zwpTabletPadV2RemovedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwpTabletPadDialV2 {
+    raw u64
+
+    fn SetFeedback(self, description String, serial u32) void {
+        var arguments = wlArguments()
+        const descriptionText = wlCString(description)
+        wlSetText(&arguments, 0, descriptionText)
+        wlSetUint(&arguments, 1, serial)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwpTabletPadDialV2Id() u32 {
+    48
+}
+
+struct zwpTabletPadDialV2DeltaEvent {
+    proxy u64
+    value120 i32
+}
+
+struct zwpTabletPadDialV2FrameEvent {
+    proxy u64
+    time u32
+}
+
+fn decodeZwpTabletPadDialV2(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const value120 = wlArgumentInt(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadDialV2Delta(zwpTabletPadDialV2DeltaEvent {
+            proxy = proxy
+            value120 = value120
+        }))
+    }
+    if opcode == 1 {
+        const time = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwpTabletPadDialV2Frame(zwpTabletPadDialV2FrameEvent {
+            proxy = proxy
+            time = time
+        }))
+    }
+    .None
+}

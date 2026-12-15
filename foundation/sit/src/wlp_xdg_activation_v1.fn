@@ -1,0 +1,141 @@
+package sit
+
+export c var xdgActivationV1Types [8]*const WaylandInterface as sit_wlp_xdg_activation_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var xdgActivationV1Requests [3]WaylandMessage as sit_wlp_xdg_activation_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_activation_token") Signature = cString("n") },
+    WaylandMessage { Name = cString("activate") Signature = cString("so") }
+]
+
+export c var xdgActivationV1Interface WaylandInterface as sit_wlp_xdg_activation_v1_interface = WaylandInterface {
+    Name = cString("xdg_activation_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var xdgActivationTokenV1Requests [5]WaylandMessage as sit_wlp_xdg_activation_token_v1_requests = [
+    WaylandMessage { Name = cString("set_serial") Signature = cString("uo") },
+    WaylandMessage { Name = cString("set_app_id") Signature = cString("s") },
+    WaylandMessage { Name = cString("set_surface") Signature = cString("o") },
+    WaylandMessage { Name = cString("commit") Signature = cString("") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var xdgActivationTokenV1Events [1]WaylandMessage as sit_wlp_xdg_activation_token_v1_events = [
+    WaylandMessage { Name = cString("done") Signature = cString("s") }
+]
+
+export c var xdgActivationTokenV1Interface WaylandInterface as sit_wlp_xdg_activation_token_v1_interface = WaylandInterface {
+    Name = cString("xdg_activation_token_v1")
+    Version = 1
+    MethodCount = 5
+    EventCount = 1
+}
+
+fn initXdgActivationV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        xdgActivationV1Interface.Methods = addressOf(xdgActivationV1Requests[0])
+        xdgActivationTokenV1Interface.Methods = addressOf(xdgActivationTokenV1Requests[0])
+        xdgActivationTokenV1Interface.Events = addressOf(xdgActivationTokenV1Events[0])
+        xdgActivationV1Types[0] = addressOf(xdgActivationTokenV1Interface)
+        xdgActivationV1Types[2] = addressOf(wlSurfaceInterface)
+        xdgActivationV1Types[4] = addressOf(wlSeatInterface)
+        xdgActivationV1Types[6] = addressOf(wlSurfaceInterface)
+        xdgActivationV1Requests[1].Types = addressOf(xdgActivationV1Types[0])
+        xdgActivationV1Requests[2].Types = addressOf(xdgActivationV1Types[1])
+        xdgActivationTokenV1Requests[0].Types = addressOf(xdgActivationV1Types[3])
+        xdgActivationTokenV1Requests[1].Types = addressOf(xdgActivationV1Types[5])
+        xdgActivationTokenV1Requests[2].Types = addressOf(xdgActivationV1Types[6])
+        xdgActivationTokenV1Events[0].Types = addressOf(xdgActivationV1Types[7])
+    }
+}
+
+struct xdgActivationV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetActivationToken(self) xdgActivationTokenV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, xdgActivationTokenV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgActivationTokenV1Id())
+        xdgActivationTokenV1 { raw = created }
+    }
+
+    fn Activate(self, token String, surface wlSurface) void {
+        var arguments = wlArguments()
+        const tokenText = wlCString(token)
+        wlSetText(&arguments, 0, tokenText)
+        wlSetObject(&arguments, 1, surface.raw)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgActivationV1Id() u32 {
+    51
+}
+
+struct xdgActivationTokenV1 {
+    raw u64
+
+    fn SetSerial(self, serial u32, seat wlSeat) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, serial)
+        wlSetObject(&arguments, 1, seat.raw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetAppId(self, appId String) void {
+        var arguments = wlArguments()
+        const appIdText = wlCString(appId)
+        wlSetText(&arguments, 0, appIdText)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetSurface(self, surface wlSurface) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Commit(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn xdgActivationTokenV1Id() u32 {
+    52
+}
+
+struct xdgActivationTokenV1DoneEvent {
+    proxy u64
+    token String
+}
+
+fn decodeXdgActivationTokenV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const token = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.XdgActivationTokenV1Done(xdgActivationTokenV1DoneEvent {
+            proxy = proxy
+            token = token
+        }))
+    }
+    .None
+}

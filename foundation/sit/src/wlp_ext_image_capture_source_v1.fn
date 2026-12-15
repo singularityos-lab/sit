@@ -1,0 +1,115 @@
+package sit
+
+export c var extImageCaptureSourceV1Types [4]*const WaylandInterface as sit_wlp_ext_image_capture_source_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var extImageCaptureSourceV1Requests [1]WaylandMessage as sit_wlp_ext_image_capture_source_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extImageCaptureSourceV1Interface WaylandInterface as sit_wlp_ext_image_capture_source_v1_interface = WaylandInterface {
+    Name = cString("ext_image_capture_source_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 0
+}
+
+export c var extOutputImageCaptureSourceManagerV1Requests [2]WaylandMessage as sit_wlp_ext_output_image_capture_source_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_source") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extOutputImageCaptureSourceManagerV1Interface WaylandInterface as sit_wlp_ext_output_image_capture_source_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_output_image_capture_source_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var extForeignToplevelImageCaptureSourceManagerV1Requests [2]WaylandMessage as sit_wlp_ext_foreign_toplevel_image_capture_source_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_source") Signature = cString("no") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var extForeignToplevelImageCaptureSourceManagerV1Interface WaylandInterface as sit_wlp_ext_foreign_toplevel_image_capture_source_manager_v1_interface = WaylandInterface {
+    Name = cString("ext_foreign_toplevel_image_capture_source_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+fn initExtImageCaptureSourceV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        extImageCaptureSourceV1Interface.Methods = addressOf(extImageCaptureSourceV1Requests[0])
+        extOutputImageCaptureSourceManagerV1Interface.Methods = addressOf(extOutputImageCaptureSourceManagerV1Requests[0])
+        extForeignToplevelImageCaptureSourceManagerV1Interface.Methods = addressOf(extForeignToplevelImageCaptureSourceManagerV1Requests[0])
+        extImageCaptureSourceV1Types[0] = addressOf(extImageCaptureSourceV1Interface)
+        extImageCaptureSourceV1Types[1] = addressOf(wlOutputInterface)
+        extImageCaptureSourceV1Types[2] = addressOf(extImageCaptureSourceV1Interface)
+        extImageCaptureSourceV1Types[3] = addressOf(extForeignToplevelHandleV1Interface)
+        extOutputImageCaptureSourceManagerV1Requests[0].Types = addressOf(extImageCaptureSourceV1Types[0])
+        extForeignToplevelImageCaptureSourceManagerV1Requests[0].Types = addressOf(extImageCaptureSourceV1Types[2])
+    }
+}
+
+struct extImageCaptureSourceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extImageCaptureSourceV1Id() u32 {
+    82
+}
+
+struct extOutputImageCaptureSourceManagerV1 {
+    raw u64
+
+    fn CreateSource(self, output wlOutput) extImageCaptureSourceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, output.raw)
+        const created = wlMarshal(self.raw, 0, extImageCaptureSourceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extImageCaptureSourceV1Id())
+        extImageCaptureSourceV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extOutputImageCaptureSourceManagerV1Id() u32 {
+    83
+}
+
+struct extForeignToplevelImageCaptureSourceManagerV1 {
+    raw u64
+
+    fn CreateSource(self, toplevelHandle extForeignToplevelHandleV1) extImageCaptureSourceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevelHandle.raw)
+        const created = wlMarshal(self.raw, 0, extImageCaptureSourceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, extImageCaptureSourceV1Id())
+        extImageCaptureSourceV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn extForeignToplevelImageCaptureSourceManagerV1Id() u32 {
+    84
+}

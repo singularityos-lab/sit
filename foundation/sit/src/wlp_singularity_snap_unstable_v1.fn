@@ -1,0 +1,205 @@
+package sit
+
+export c var singularitySnapUnstableV1Types [39]*const WaylandInterface as sit_wlp_singularity_snap_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularitySnapManagerV1Requests [6]WaylandMessage as sit_wlp_zsingularity_snap_manager_v1_requests = [
+    WaylandMessage { Name = cString("set_enabled") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_picker_area") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("set_zone_preview") Signature = cString("iiiiu") },
+    WaylandMessage { Name = cString("snap_to_zone") Signature = cString("oiiuuuu") },
+    WaylandMessage { Name = cString("button_enter") Signature = cString("2oiiii") },
+    WaylandMessage { Name = cString("button_leave") Signature = cString("2o") }
+]
+
+export c var zsingularitySnapManagerV1Events [4]WaylandMessage as sit_wlp_zsingularity_snap_manager_v1_events = [
+    WaylandMessage { Name = cString("picker_show") Signature = cString("?ouiiiiiiii") },
+    WaylandMessage { Name = cString("picker_motion") Signature = cString("ii") },
+    WaylandMessage { Name = cString("picker_hide") Signature = cString("u") },
+    WaylandMessage { Name = cString("picker_drop") Signature = cString("?oii") }
+]
+
+export c var zsingularitySnapManagerV1Interface WaylandInterface as sit_wlp_zsingularity_snap_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_snap_manager_v1")
+    Version = 2
+    MethodCount = 6
+    EventCount = 4
+}
+
+fn initSingularitySnapUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularitySnapManagerV1Interface.Methods = addressOf(zsingularitySnapManagerV1Requests[0])
+        zsingularitySnapManagerV1Interface.Events = addressOf(zsingularitySnapManagerV1Events[0])
+        singularitySnapUnstableV1Types[10] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularitySnapUnstableV1Types[17] = addressOf(wlSurfaceInterface)
+        singularitySnapUnstableV1Types[22] = addressOf(wlSurfaceInterface)
+        singularitySnapUnstableV1Types[23] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularitySnapUnstableV1Types[36] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zsingularitySnapManagerV1Requests[0].Types = addressOf(singularitySnapUnstableV1Types[0])
+        zsingularitySnapManagerV1Requests[1].Types = addressOf(singularitySnapUnstableV1Types[1])
+        zsingularitySnapManagerV1Requests[2].Types = addressOf(singularitySnapUnstableV1Types[5])
+        zsingularitySnapManagerV1Requests[3].Types = addressOf(singularitySnapUnstableV1Types[10])
+        zsingularitySnapManagerV1Requests[4].Types = addressOf(singularitySnapUnstableV1Types[17])
+        zsingularitySnapManagerV1Requests[5].Types = addressOf(singularitySnapUnstableV1Types[22])
+        zsingularitySnapManagerV1Events[0].Types = addressOf(singularitySnapUnstableV1Types[23])
+        zsingularitySnapManagerV1Events[1].Types = addressOf(singularitySnapUnstableV1Types[33])
+        zsingularitySnapManagerV1Events[2].Types = addressOf(singularitySnapUnstableV1Types[35])
+        zsingularitySnapManagerV1Events[3].Types = addressOf(singularitySnapUnstableV1Types[36])
+    }
+}
+
+struct zsingularitySnapManagerV1 {
+    raw u64
+
+    fn SetEnabled(self, enabled u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, enabled)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetPickerArea(self, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetZonePreview(self, x i32, y i32, width i32, height i32, visible u32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        wlSetUint(&arguments, 4, visible)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SnapToZone(self, toplevel zwlrForeignToplevelHandleV1, refX i32, refY i32, x u32, y u32, width u32, height u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        wlSetInt(&arguments, 1, refX)
+        wlSetInt(&arguments, 2, refY)
+        wlSetUint(&arguments, 3, x)
+        wlSetUint(&arguments, 4, y)
+        wlSetUint(&arguments, 5, width)
+        wlSetUint(&arguments, 6, height)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn ButtonEnter(self, surface wlSurface, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        wlSetInt(&arguments, 1, x)
+        wlSetInt(&arguments, 2, y)
+        wlSetInt(&arguments, 3, width)
+        wlSetInt(&arguments, 4, height)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn ButtonLeave(self, surface wlSurface) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn zsingularitySnapManagerV1Id() u32 {
+    120
+}
+
+struct zsingularitySnapManagerV1PickerShowEvent {
+    proxy u64
+    toplevel u64
+    source u32
+    anchorX i32
+    anchorY i32
+    anchorWidth i32
+    anchorHeight i32
+    areaX i32
+    areaY i32
+    areaWidth i32
+    areaHeight i32
+}
+
+struct zsingularitySnapManagerV1PickerMotionEvent {
+    proxy u64
+    x i32
+    y i32
+}
+
+struct zsingularitySnapManagerV1PickerHideEvent {
+    proxy u64
+    source u32
+}
+
+struct zsingularitySnapManagerV1PickerDropEvent {
+    proxy u64
+    toplevel u64
+    x i32
+    y i32
+}
+
+fn decodeZsingularitySnapManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const source = wlArgumentUint(arguments, 1)
+        const anchorX = wlArgumentInt(arguments, 2)
+        const anchorY = wlArgumentInt(arguments, 3)
+        const anchorWidth = wlArgumentInt(arguments, 4)
+        const anchorHeight = wlArgumentInt(arguments, 5)
+        const areaX = wlArgumentInt(arguments, 6)
+        const areaY = wlArgumentInt(arguments, 7)
+        const areaWidth = wlArgumentInt(arguments, 8)
+        const areaHeight = wlArgumentInt(arguments, 9)
+        return .Some(wlEvent.ZsingularitySnapManagerV1PickerShow(zsingularitySnapManagerV1PickerShowEvent {
+            proxy = proxy
+            toplevel = toplevel
+            source = source
+            anchorX = anchorX
+            anchorY = anchorY
+            anchorWidth = anchorWidth
+            anchorHeight = anchorHeight
+            areaX = areaX
+            areaY = areaY
+            areaWidth = areaWidth
+            areaHeight = areaHeight
+        }))
+    }
+    if opcode == 1 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZsingularitySnapManagerV1PickerMotion(zsingularitySnapManagerV1PickerMotionEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    if opcode == 2 {
+        const source = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularitySnapManagerV1PickerHide(zsingularitySnapManagerV1PickerHideEvent {
+            proxy = proxy
+            source = source
+        }))
+    }
+    if opcode == 3 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const x = wlArgumentInt(arguments, 1)
+        const y = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZsingularitySnapManagerV1PickerDrop(zsingularitySnapManagerV1PickerDropEvent {
+            proxy = proxy
+            toplevel = toplevel
+            x = x
+            y = y
+        }))
+    }
+    .None
+}

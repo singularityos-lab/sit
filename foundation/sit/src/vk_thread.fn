@@ -1,0 +1,101 @@
+package sit
+
+import std.format as fmt
+
+fn PanelClear() VkClearValue {
+    VkClearValue { Color = VkClearColorValue { Float32 = [0.0, 0.0, 0.0, 0.0] } }
+}
+
+/// Frame timings gathered on the render thread and printed every 300 frames.
+struct FrameStats {
+    frames u64
+    started u64
+    waitTotal u64
+    waitMost u64
+    workTotal u64
+    workMost u64
+    latencyTotal u64
+    latencyMost u64
+}
+
+fn newStats() FrameStats {
+    FrameStats {
+        frames = 0
+        started = monotonicNanoseconds()
+        waitTotal = 0
+        waitMost = 0
+        workTotal = 0
+        workMost = 0
+        latencyTotal = 0
+        latencyMost = 0
+    }
+}
+
+fn larger(left u64, right u64) u64 {
+    if left > right return left
+    right
+}
+
+fn microseconds(value u64) String {
+    fmt.U64(value) + " us"
+}
+
+fn recordFrame(&stats FrameStats, name String, builtAt u64, drawStart u64, waited u64) void {
+    const now = monotonicNanoseconds()
+    const work = (now - drawStart) / 1000 - waited
+    const latency = (now - builtAt) / 1000
+    stats.frames += 1
+    stats.waitTotal += waited
+    stats.waitMost = larger(stats.waitMost, waited)
+    stats.workTotal += work
+    stats.workMost = larger(stats.workMost, work)
+    stats.latencyTotal += latency
+    stats.latencyMost = larger(stats.latencyMost, latency)
+    if stats.frames < 300 return
+    const elapsed = (now - stats.started) / 1000000
+    const rate = if elapsed > 0 { stats.frames * 1000 / elapsed } else { 0 }
+    LogLine(name + ": " + fmt.U64(rate) + " fps, render cpu avg " + microseconds(stats.workTotal / stats.frames) + " max " + microseconds(stats.workMost) + ", swapchain wait avg " + microseconds(stats.waitTotal / stats.frames) + " max " + microseconds(stats.waitMost) + ", ui to present avg " + microseconds(stats.latencyTotal / stats.frames) + " max " + microseconds(stats.latencyMost))
+    stats = newStats()
+}
+
+task vulkanLoop(display u64, surface u64, $frames Receiver<Frame>, $ready Sender<i32>) void {
+    ready.send(1) else error {
+        discard error
+        return
+    }
+    const first = frames.receive() else error {
+        discard error
+        return
+    }
+    const width = u32.From(first.Width) else { return }
+    const height = u32.From(first.Height) else { return }
+    var renderer = match OpenVulkan(display, surface, width, height) {
+        Some(opened): opened
+        None: {
+            return
+        }
+    }
+    var stats = newStats()
+    var drawStart = monotonicNanoseconds()
+    var waited = DrawVulkan(&renderer, first)
+    recordFrame(&stats, "vulkan", first.BuiltAt, drawStart, waited)
+    while true {
+        ready.send(1) else error {
+            discard error
+            return
+        }
+        const frame = frames.receive() else error {
+            discard error
+            return
+        }
+        drawStart = monotonicNanoseconds()
+        waited = DrawVulkan(&renderer, frame)
+        recordFrame(&stats, "vulkan", frame.BuiltAt, drawStart, waited)
+    }
+}
+
+/// The render thread: asks the UI thread for a frame whenever the GPU can take one.
+task RenderLoop(display u64, surface u64, $frames Receiver<Frame>, $ready Sender<i32>) void {
+    const running = spawn vulkanLoop(display, surface, $frames, $ready)
+    $running.wait()
+}

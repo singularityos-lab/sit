@@ -1,0 +1,95 @@
+package sit
+
+export c var singularityPipUnstableV1Types [6]*const WaylandInterface as sit_wlp_singularity_pip_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityPipManagerV1Requests [4]WaylandMessage as sit_wlp_zsingularity_pip_manager_v1_requests = [
+    WaylandMessage { Name = cString("show_toplevel") Signature = cString("o") },
+    WaylandMessage { Name = cString("show_region") Signature = cString("iiii") },
+    WaylandMessage { Name = cString("close") Signature = cString("") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zsingularityPipManagerV1Events [2]WaylandMessage as sit_wlp_zsingularity_pip_manager_v1_events = [
+    WaylandMessage { Name = cString("shown") Signature = cString("") },
+    WaylandMessage { Name = cString("failed") Signature = cString("u") }
+]
+
+export c var zsingularityPipManagerV1Interface WaylandInterface as sit_wlp_zsingularity_pip_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_pip_manager_v1")
+    Version = 1
+    MethodCount = 4
+    EventCount = 2
+}
+
+fn initSingularityPipUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityPipManagerV1Interface.Methods = addressOf(zsingularityPipManagerV1Requests[0])
+        zsingularityPipManagerV1Interface.Events = addressOf(zsingularityPipManagerV1Events[0])
+        singularityPipUnstableV1Types[0] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zsingularityPipManagerV1Requests[0].Types = addressOf(singularityPipUnstableV1Types[0])
+        zsingularityPipManagerV1Requests[1].Types = addressOf(singularityPipUnstableV1Types[1])
+        zsingularityPipManagerV1Events[1].Types = addressOf(singularityPipUnstableV1Types[5])
+    }
+}
+
+struct zsingularityPipManagerV1 {
+    raw u64
+
+    fn ShowToplevel(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn ShowRegion(self, x i32, y i32, width i32, height i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Close(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zsingularityPipManagerV1Id() u32 {
+    113
+}
+
+struct zsingularityPipManagerV1ShownEvent {
+    proxy u64
+}
+
+struct zsingularityPipManagerV1FailedEvent {
+    proxy u64
+    reason u32
+}
+
+fn decodeZsingularityPipManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZsingularityPipManagerV1Shown(zsingularityPipManagerV1ShownEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        const reason = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityPipManagerV1Failed(zsingularityPipManagerV1FailedEvent {
+            proxy = proxy
+            reason = reason
+        }))
+    }
+    .None
+}

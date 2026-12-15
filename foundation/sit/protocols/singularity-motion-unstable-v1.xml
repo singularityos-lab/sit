@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="singularity_motion_unstable_v1">
+  <copyright>
+    Copyright © 2026 Singularity Desktop
+  </copyright>
+
+  <interface name="zsingularity_motion_manager_v1" version="3">
+    <description summary="motion hints for window animations">
+      Lets a shell tell the compositor where the launcher icon of each
+      application is, so windows can open from it, close into it and
+      minimize into it. Rectangles are in the surface-local coordinates of
+      the surface that shows the icon, usually a dock. The compositor
+      ignores rectangles of surfaces that are not mapped or not visible.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        Destroys the manager. Rectangles set through it are removed.
+      </description>
+    </request>
+
+    <request name="set_icon_rect">
+      <description summary="set the icon rectangle of an application">
+        Sets the rectangle of the icon that represents app_id on the given
+        surface. A width or height of zero removes it. app_id is the
+        desktop file id or the window app_id; the compositor matches it
+        against window app_ids ignoring case and a .desktop suffix.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="app_id" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="clear_icon_rects">
+      <description summary="remove every icon rectangle of a surface">
+        Removes all rectangles set for the surface, for example when the
+        dock hides.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+
+    <request name="launch">
+      <description summary="announce an application launch">
+        Announces that the user launched app_id from its icon. The next
+        window of that application opens from the icon rectangle. The
+        announcement expires after a few seconds.
+      </description>
+      <arg name="app_id" type="string"/>
+    </request>
+
+    <request name="get_card" since="2">
+      <description summary="hold a window by hand">
+        Creates a card for the toplevel: a picture of the window that the
+        shell moves while a finger drags it, for example when the user
+        swipes up from the bottom edge to go home. While the card exists
+        the window itself is not drawn; its focus and state do not change.
+        A minimized window can have a card too, so the shell can bring in
+        the next window of a horizontal swipe. Only one card per window
+        exists at a time; asking again replaces the previous one.
+      </description>
+      <arg name="id" type="new_id" interface="zsingularity_motion_card_v1"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+    </request>
+    <request name="fade_windows" since="3">
+      <description summary="fade every window out or back in">
+        Fades all windows, with their popups and decorations, out
+        (faded = 1) or back in (faded = 0) over duration milliseconds, for
+        example while the shell shows an overview above the wallpaper.
+        Faded windows are not drawn; their focus and state do not change.
+        The windows come back when the manager that faded them is
+        destroyed.
+      </description>
+      <arg name="faded" type="uint"/>
+      <arg name="duration" type="uint" summary="milliseconds"/>
+    </request>
+  </interface>
+
+  <interface name="zsingularity_motion_card_v1" version="3">
+    <description summary="a window held by the shell">
+      Rectangles are in output layout coordinates. The card starts where
+      the window is, or, for a minimized window, hidden until the first
+      set_rect.
+    </description>
+
+    <enum name="release_action">
+      <entry name="show" value="0" summary="the window is shown, raised and focused"/>
+      <entry name="minimize" value="1" summary="the window is minimized"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="drop the card">
+        Drops the card at once. A card that was never released leaves the
+        window as it was before the card existed.
+      </description>
+    </request>
+
+    <request name="set_rect">
+      <description summary="place the card">
+        Draws the card at the rectangle with rounded corners of the given
+        radius. Calls are applied on the next frame of the output.
+      </description>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="radius" type="int"/>
+    </request>
+
+    <request name="release">
+      <description summary="let the card go">
+        Moves the card from where it is to the rectangle with the system
+        spring, starting at the given velocity in layout pixels per
+        second, then applies the action and sends done. A rectangle with
+        zero width or height means the place of the window for show, and
+        the application icon for minimize. Later set_rect requests are
+        ignored.
+      </description>
+      <arg name="action" type="uint" enum="release_action"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="radius" type="int"/>
+      <arg name="velocity_x" type="int"/>
+      <arg name="velocity_y" type="int"/>
+    </request>
+
+    <event name="done">
+      <description summary="the card has landed">
+        Sent once the release finished and the action was applied, or when
+        the window went away. The card has no further effect; the client
+        destroys it.
+      </description>
+    </event>
+  </interface>
+</protocol>

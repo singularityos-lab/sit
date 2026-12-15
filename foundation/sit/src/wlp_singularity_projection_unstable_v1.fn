@@ -1,0 +1,168 @@
+package sit
+
+export c var singularityProjectionUnstableV1Types [20]*const WaylandInterface as sit_wlp_singularity_projection_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityProjectionManagerV1Requests [2]WaylandMessage as sit_wlp_zsingularity_projection_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_output") Signature = cString("nsiiis") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zsingularityProjectionManagerV1Interface WaylandInterface as sit_wlp_zsingularity_projection_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_projection_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zsingularityProjectionOutputV1Requests [6]WaylandMessage as sit_wlp_zsingularity_projection_output_v1_requests = [
+    WaylandMessage { Name = cString("map_touch") Signature = cString("s") },
+    WaylandMessage { Name = cString("set_mode") Signature = cString("iii") },
+    WaylandMessage { Name = cString("touch") Signature = cString("uiii") },
+    WaylandMessage { Name = cString("touch_frame") Signature = cString("") },
+    WaylandMessage { Name = cString("key") Signature = cString("uu") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zsingularityProjectionOutputV1Events [2]WaylandMessage as sit_wlp_zsingularity_projection_output_v1_events = [
+    WaylandMessage { Name = cString("ready") Signature = cString("sii") },
+    WaylandMessage { Name = cString("failed") Signature = cString("u") }
+]
+
+export c var zsingularityProjectionOutputV1Interface WaylandInterface as sit_wlp_zsingularity_projection_output_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_projection_output_v1")
+    Version = 1
+    MethodCount = 6
+    EventCount = 2
+}
+
+fn initSingularityProjectionUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityProjectionManagerV1Interface.Methods = addressOf(zsingularityProjectionManagerV1Requests[0])
+        zsingularityProjectionOutputV1Interface.Methods = addressOf(zsingularityProjectionOutputV1Requests[0])
+        zsingularityProjectionOutputV1Interface.Events = addressOf(zsingularityProjectionOutputV1Events[0])
+        singularityProjectionUnstableV1Types[0] = addressOf(zsingularityProjectionOutputV1Interface)
+        zsingularityProjectionManagerV1Requests[0].Types = addressOf(singularityProjectionUnstableV1Types[0])
+        zsingularityProjectionOutputV1Requests[0].Types = addressOf(singularityProjectionUnstableV1Types[6])
+        zsingularityProjectionOutputV1Requests[1].Types = addressOf(singularityProjectionUnstableV1Types[7])
+        zsingularityProjectionOutputV1Requests[2].Types = addressOf(singularityProjectionUnstableV1Types[10])
+        zsingularityProjectionOutputV1Requests[4].Types = addressOf(singularityProjectionUnstableV1Types[14])
+        zsingularityProjectionOutputV1Events[0].Types = addressOf(singularityProjectionUnstableV1Types[16])
+        zsingularityProjectionOutputV1Events[1].Types = addressOf(singularityProjectionUnstableV1Types[19])
+    }
+}
+
+struct zsingularityProjectionManagerV1 {
+    raw u64
+
+    fn CreateOutput(self, name String, width i32, height i32, refresh i32, formFactor String) zsingularityProjectionOutputV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const nameText = wlCString(name)
+        wlSetText(&arguments, 1, nameText)
+        wlSetInt(&arguments, 2, width)
+        wlSetInt(&arguments, 3, height)
+        wlSetInt(&arguments, 4, refresh)
+        const formFactorText = wlCString(formFactor)
+        wlSetText(&arguments, 5, formFactorText)
+        const created = wlMarshal(self.raw, 0, zsingularityProjectionOutputV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityProjectionOutputV1Id())
+        zsingularityProjectionOutputV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zsingularityProjectionManagerV1Id() u32 {
+    117
+}
+
+struct zsingularityProjectionOutputV1 {
+    raw u64
+
+    fn MapTouch(self, deviceName String) void {
+        var arguments = wlArguments()
+        const deviceNameText = wlCString(deviceName)
+        wlSetText(&arguments, 0, deviceNameText)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMode(self, width i32, height i32, refresh i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        wlSetInt(&arguments, 2, refresh)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Touch(self, actionValue u32, id i32, x i32, y i32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, actionValue)
+        wlSetInt(&arguments, 1, id)
+        wlSetInt(&arguments, 2, x)
+        wlSetInt(&arguments, 3, y)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn TouchFrame(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Key(self, key u32, pressed u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, key)
+        wlSetUint(&arguments, 1, pressed)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zsingularityProjectionOutputV1Id() u32 {
+    118
+}
+
+struct zsingularityProjectionOutputV1ReadyEvent {
+    proxy u64
+    name String
+    width i32
+    height i32
+}
+
+struct zsingularityProjectionOutputV1FailedEvent {
+    proxy u64
+    reason u32
+}
+
+fn decodeZsingularityProjectionOutputV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const name = wlArgumentString(arguments, 0)
+        const width = wlArgumentInt(arguments, 1)
+        const height = wlArgumentInt(arguments, 2)
+        return .Some(wlEvent.ZsingularityProjectionOutputV1Ready(zsingularityProjectionOutputV1ReadyEvent {
+            proxy = proxy
+            name = name
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 1 {
+        const reason = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityProjectionOutputV1Failed(zsingularityProjectionOutputV1FailedEvent {
+            proxy = proxy
+            reason = reason
+        }))
+    }
+    .None
+}

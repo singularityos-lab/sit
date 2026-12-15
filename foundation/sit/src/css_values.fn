@@ -1,0 +1,1061 @@
+package sit
+
+import std.text
+
+struct cssTiming {
+    kind u8
+    x1 f64
+    y1 f64
+    x2 f64
+    y2 f64
+    steps u32
+    jumpStart bool
+}
+
+struct cssColorStop {
+    color Rgba
+    position cssLength
+    hasPosition bool
+}
+
+struct cssPosition {
+    x cssLength
+    y cssLength
+}
+
+struct cssImage {
+    kind u8
+    path String
+    angle f64
+    sideX u8
+    sideY u8
+    repeating bool
+    circle bool
+    extent u8
+    radiusX cssLength
+    radiusY cssLength
+    center cssPosition
+    color Rgba
+    stops own arena<cssColorStop>
+    parts own arena<cssImage>
+    weights own arena<f64>
+}
+
+struct cssBackgroundSize {
+    kind u8
+    width cssLength
+    height cssLength
+    autoWidth bool
+    autoHeight bool
+}
+
+struct cssTransformOp {
+    kind u8
+    x cssLength
+    y cssLength
+    a f64
+    b f64
+    c f64
+    d f64
+    e f64
+    f f64
+}
+
+struct cssFilterOp {
+    kind u8
+    amount f64
+    shadow cssShadow
+}
+
+fn linearCssTiming() cssTiming {
+    cssTiming { kind = 0 x1 = 0.0 y1 = 0.0 x2 = 1.0 y2 = 1.0 steps = 0 jumpStart = false }
+}
+
+fn bezierCssTiming(x1 f64, y1 f64, x2 f64, y2 f64) cssTiming {
+    cssTiming { kind = 1 x1 = x1 y1 = y1 x2 = x2 y2 = y2 steps = 0 jumpStart = false }
+}
+
+fn easeCssTiming() cssTiming {
+    bezierCssTiming(0.25, 0.1, 0.25, 1.0)
+}
+
+fn centerCssPosition() cssPosition {
+    cssPosition {
+        x = cssLength { px = 0.0 em = 0.0 percent = 50.0 }
+        y = cssLength { px = 0.0 em = 0.0 percent = 50.0 }
+    }
+}
+
+fn originCssPosition() cssPosition {
+    cssPosition { x = zeroCssLength() y = zeroCssLength() }
+}
+
+fn emptyCssImage(kind u8) cssImage {
+    cssImage {
+        kind = kind
+        path = ""
+        angle = 180.0
+        sideX = 0
+        sideY = 0
+        repeating = false
+        circle = false
+        extent = 0
+        radiusX = zeroCssLength()
+        radiusY = zeroCssLength()
+        center = centerCssPosition()
+        color = transparentRgba()
+        stops = newArena<cssColorStop>()
+        parts = newArena<cssImage>()
+        weights = newArena<f64>()
+    }
+}
+
+fn autoCssBackgroundSize() cssBackgroundSize {
+    cssBackgroundSize { kind = 0 width = zeroCssLength() height = zeroCssLength() autoWidth = true autoHeight = true }
+}
+
+fn copyCssImage(&image cssImage) cssImage {
+    var copy = emptyCssImage(image.kind)
+    copy.path = text.Copy(image.path)
+    copy.angle = image.angle
+    copy.sideX = image.sideX
+    copy.sideY = image.sideY
+    copy.repeating = image.repeating
+    copy.circle = image.circle
+    copy.extent = image.extent
+    copy.radiusX = image.radiusX
+    copy.radiusY = image.radiusY
+    copy.center = image.center
+    copy.color = image.color
+    var slot u64 = 0
+    while slot < image.stops.len() {
+        discard copy.stops.add(visitArena<cssColorStop, cssColorStop>(&image.stops, slot, fn(item cssColorStop) cssColorStop { item }))
+        slot += 1
+    }
+    slot = 0
+    while slot < image.weights.len() {
+        discard copy.weights.add(visitArena<f64, f64>(&image.weights, slot, fn(item f64) f64 { item }))
+        slot += 1
+    }
+    slot = 0
+    while slot < image.parts.len() {
+        var part = match image.parts.take(slot) {
+            None: panic("css image part slot is empty")
+            Some(item): item
+        }
+        discard copy.parts.add(copyCssImage(&part))
+        image.parts.restore(slot, $part)
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssImages(&images arena<cssImage>) own arena<cssImage> {
+    var copy = newArena<cssImage>()
+    var slot u64 = 0
+    while slot < images.len() {
+        var image = match images.take(slot) {
+            None: panic("css image slot is empty")
+            Some(item): item
+        }
+        discard copy.add(copyCssImage(&image))
+        images.restore(slot, $image)
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssU8s(&values arena<u8>) own arena<u8> {
+    var copy = newArena<u8>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<u8, u8>(&values, slot, fn(item u8) u8 { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssF64s(&values arena<f64>) own arena<f64> {
+    var copy = newArena<f64>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<f64, f64>(&values, slot, fn(item f64) f64 { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssPositions(&values arena<cssPosition>) own arena<cssPosition> {
+    var copy = newArena<cssPosition>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<cssPosition, cssPosition>(&values, slot, fn(item cssPosition) cssPosition { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssSizes(&values arena<cssBackgroundSize>) own arena<cssBackgroundSize> {
+    var copy = newArena<cssBackgroundSize>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<cssBackgroundSize, cssBackgroundSize>(&values, slot, fn(item cssBackgroundSize) cssBackgroundSize { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssTimings(&values arena<cssTiming>) own arena<cssTiming> {
+    var copy = newArena<cssTiming>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<cssTiming, cssTiming>(&values, slot, fn(item cssTiming) cssTiming { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssShadows(&values arena<cssShadow>) own arena<cssShadow> {
+    var copy = newArena<cssShadow>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<cssShadow, cssShadow>(&values, slot, fn(item cssShadow) cssShadow { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssFilters(&values arena<cssFilterOp>) own arena<cssFilterOp> {
+    var copy = newArena<cssFilterOp>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<cssFilterOp, cssFilterOp>(&values, slot, fn(item cssFilterOp) cssFilterOp { item }))
+        slot += 1
+    }
+    copy
+}
+
+fn copyCssTransforms(&values arena<cssTransformOp>) own arena<cssTransformOp> {
+    var copy = newArena<cssTransformOp>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<cssTransformOp, cssTransformOp>(&values, slot, fn(item cssTransformOp) cssTransformOp { item }))
+        slot += 1
+    }
+    copy
+}
+
+
+fn copyCssStrings(&values arena<String>) own arena<String> {
+    var copy = newArena<String>()
+    var slot u64 = 0
+    while slot < values.len() {
+        discard copy.add(visitArena<String, String>(&values, slot, fn(item String) String { text.Copy(item) }))
+        slot += 1
+    }
+    copy
+}
+
+fn cssIdentIs(&tokens arena<cssToken>, index u64, name String) bool {
+    cssCodeAt(&tokens, index) == 1 && cssTokenTextAt(&tokens, index) == name
+}
+
+fn cssAtEnd(&tokens arena<cssToken>, &index u64) bool {
+    skipCssSpaceAt(&tokens, &index)
+    index >= tokens.len()
+}
+
+fn cssAtListEnd(&tokens arena<cssToken>, &index u64) bool {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    code == 12 || code == 20
+}
+
+fn skipCssComma(&tokens arena<cssToken>, &index u64) bool {
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 12 return false
+    index += 1
+    true
+}
+
+/// Reads an angle in degrees: deg, turn, rad, grad or a bare zero.
+fn evalCssAngle(&tokens arena<cssToken>, &index u64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    const token = cssTokenAt(&tokens, index)
+    if code == 6 && token.number == 0.0 {
+        index += 1
+        return .Some(0.0)
+    }
+    if code != 8 return .None
+    var degrees = token.number
+    if token.value == "turn" {
+        degrees = token.number * 360.0
+    }
+    if token.value == "rad" {
+        degrees = token.number * 57.29577951308232
+    }
+    if token.value == "grad" {
+        degrees = token.number * 0.9
+    }
+    if token.value != "deg" && token.value != "turn" && token.value != "rad" && token.value != "grad" return .None
+    index += 1
+    .Some(degrees)
+}
+
+/// Reads a time in milliseconds.
+fn evalCssTime(&tokens arena<cssToken>, &index u64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 8 return .None
+    const token = cssTokenAt(&tokens, index)
+    if token.value == "ms" {
+        index += 1
+        return .Some(token.number)
+    }
+    if token.value == "s" {
+        index += 1
+        return .Some(token.number * 1000.0)
+    }
+    .None
+}
+
+fn evalCssPlainNumber(&tokens arena<cssToken>, &index u64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 6 return .None
+    const token = cssTokenAt(&tokens, index)
+    index += 1
+    .Some(token.number)
+}
+
+fn evalCssNumberOrPercent(&tokens arena<cssToken>, &index u64) Option<f64> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    const token = cssTokenAt(&tokens, index)
+    if code == 6 {
+        index += 1
+        return .Some(token.number)
+    }
+    if code == 7 {
+        index += 1
+        return .Some(token.number / 100.0)
+    }
+    .None
+}
+
+/// Reads a timing function keyword, cubic-bezier() or steps().
+fn evalCssTiming(&tokens arena<cssToken>, &index u64) Option<cssTiming> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    const name = cssTokenTextAt(&tokens, index)
+    if code == 1 {
+        const found = cssTimingKeyword(name)
+        match found {
+            None: { return .None }
+            Some(value): {
+                index += 1
+                return .Some(value)
+            }
+        }
+    }
+    if code != 2 return .None
+    if name == "cubic-bezier" {
+        index += 1
+        var values [4]f64 = [0.0, 0.0, 0.0, 0.0]
+        var count usize = 0
+        while count < 4 {
+            match evalCssPlainNumber(&tokens, &index) {
+                None: { return .None }
+                Some(value): { values[count] = value }
+            }
+            count += 1
+            if count < 4 && !skipCssComma(&tokens, &index) return .None
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        if values[0] < 0.0 || values[0] > 1.0 || values[2] < 0.0 || values[2] > 1.0 return .None
+        return .Some(bezierCssTiming(values[0], values[1], values[2], values[3]))
+    }
+    if name == "steps" {
+        index += 1
+        const count = match evalCssPlainNumber(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        var jumpStart = false
+        if skipCssComma(&tokens, &index) {
+            skipCssSpaceAt(&tokens, &index)
+            const position = cssTokenTextAt(&tokens, index)
+            jumpStart = position == "start" || position == "jump-start"
+            index += 1
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        const steps = u32.From(count) else { return .None }
+        if steps == 0 return .None
+        return .Some(cssTiming { kind = 2 x1 = 0.0 y1 = 0.0 x2 = 1.0 y2 = 1.0 steps = steps jumpStart = jumpStart })
+    }
+    .None
+}
+
+fn cssTimingKeyword(name String) Option<cssTiming> {
+    if name == "linear" return .Some(linearCssTiming())
+    if name == "ease" return .Some(easeCssTiming())
+    if name == "ease-in" return .Some(bezierCssTiming(0.42, 0.0, 1.0, 1.0))
+    if name == "ease-out" return .Some(bezierCssTiming(0.0, 0.0, 0.58, 1.0))
+    if name == "ease-in-out" return .Some(bezierCssTiming(0.42, 0.0, 0.58, 1.0))
+    if name == "step-start" return .Some(cssTiming { kind = 2 x1 = 0.0 y1 = 0.0 x2 = 1.0 y2 = 1.0 steps = 1 jumpStart = true })
+    if name == "step-end" return .Some(cssTiming { kind = 2 x1 = 0.0 y1 = 0.0 x2 = 1.0 y2 = 1.0 steps = 1 jumpStart = false })
+    .None
+}
+
+fn cssPositionKeyword(name String, horizontal bool) Option<cssLength> {
+    if name == "center" return .Some(cssLength { px = 0.0 em = 0.0 percent = 50.0 })
+    if horizontal && name == "left" return .Some(zeroCssLength())
+    if horizontal && name == "right" return .Some(cssLength { px = 0.0 em = 0.0 percent = 100.0 })
+    if !horizontal && name == "top" return .Some(zeroCssLength())
+    if !horizontal && name == "bottom" return .Some(cssLength { px = 0.0 em = 0.0 percent = 100.0 })
+    .None
+}
+
+/// Reads a one or two value background position (keywords, lengths, percentages).
+fn evalCssPosition(&tokens arena<cssToken>, &index u64) Option<cssPosition> {
+    var position = centerCssPosition()
+    var values [2]cssLength = [zeroCssLength(), zeroCssLength()]
+    var axes [2]u8 = [0, 0]
+    var count usize = 0
+    while count < 2 {
+        skipCssSpaceAt(&tokens, &index)
+        if cssCodeAt(&tokens, index) == 1 {
+            const name = cssTokenTextAt(&tokens, index)
+            var axis u8 = 0
+            if name == "left" || name == "right" {
+                axis = 1
+            }
+            if name == "top" || name == "bottom" {
+                axis = 2
+            }
+            if axis == 0 && name != "center" break
+            const value = match cssPositionKeyword(name, axis != 2) {
+                None: zeroCssLength()
+                Some(found): found
+            }
+            values[count] = value
+            axes[count] = axis
+            index += 1
+            count += 1
+            continue
+        }
+        const start = index + 0
+        match evalCssLength(&tokens, &index) {
+            None: {
+                index = start
+                break
+            }
+            Some(value): {
+                values[count] = value
+                axes[count] = 0
+                count += 1
+            }
+        }
+    }
+    if count == 0 return .None
+    if count == 1 {
+        if axes[0] == 2 {
+            position.y = values[0]
+        } else {
+            position.x = values[0]
+        }
+        return .Some(position)
+    }
+    if axes[0] == 2 || axes[1] == 1 {
+        position.x = values[1]
+        position.y = values[0]
+        return .Some(position)
+    }
+    position.x = values[0]
+    position.y = values[1]
+    .Some(position)
+}
+
+fn evalCssColorStops(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    current Rgba,
+    lenient bool,
+    &stops arena<cssColorStop>
+) bool {
+    while true {
+        var scope = cssScope(current, lenient)
+        const color = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return false }
+            Some(value): value
+        }
+        var stop = cssColorStop { color = color position = zeroCssLength() hasPosition = false }
+        match evalCssLength(&tokens, &index) {
+            None: {}
+            Some(value): {
+                stop.position = value
+                stop.hasPosition = true
+            }
+        }
+        discard stops.add(stop)
+        if !skipCssComma(&tokens, &index) break
+    }
+    stops.len() >= 2
+}
+
+fn evalCssLinearGradient(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    current Rgba,
+    lenient bool,
+    repeating bool
+) Option<cssImage> {
+    var image = emptyCssImage(2)
+    image.repeating = repeating
+    skipCssSpaceAt(&tokens, &index)
+    if cssIdentIs(&tokens, index, "to") {
+        index += 1
+        var sides u8 = 0
+        while sides < 2 {
+            skipCssSpaceAt(&tokens, &index)
+            const side = cssTokenTextAt(&tokens, index)
+            if cssCodeAt(&tokens, index) != 1 break
+            if side == "left" {
+                image.sideX = 1
+            }
+            if side == "right" {
+                image.sideX = 2
+            }
+            if side == "top" {
+                image.sideY = 1
+            }
+            if side == "bottom" {
+                image.sideY = 2
+            }
+            if side != "left" && side != "right" && side != "top" && side != "bottom" return .None
+            index += 1
+            sides += 1
+        }
+        if sides == 0 return .None
+        image.angle = cssSideAngle(image.sideX, image.sideY)
+        if !skipCssComma(&tokens, &index) return .None
+    } else {
+        const start = index + 0
+        match evalCssAngle(&tokens, &index) {
+            None: { index = start }
+            Some(value): {
+                image.angle = value
+                if !skipCssComma(&tokens, &index) return .None
+            }
+        }
+    }
+    if !evalCssColorStops(&tokens, &index, &colors, current, lenient, &image.stops) return .None
+    if !closeCssFunction(&tokens, &index) return .None
+    .Some(image)
+}
+
+fn cssSideAngle(sideX u8, sideY u8) f64 {
+    if sideX == 0 && sideY == 1 return 0.0
+    if sideX == 2 && sideY == 0 return 90.0
+    if sideX == 0 && sideY == 2 return 180.0
+    if sideX == 1 && sideY == 0 return 270.0
+    if sideX == 2 && sideY == 1 return 45.0
+    if sideX == 2 && sideY == 2 return 135.0
+    if sideX == 1 && sideY == 2 return 225.0
+    315.0
+}
+
+fn cssRadialExtent(name String) Option<u8> {
+    if name == "farthest-corner" return .Some(0)
+    if name == "closest-side" return .Some(1)
+    if name == "closest-corner" return .Some(2)
+    if name == "farthest-side" return .Some(3)
+    .None
+}
+
+fn evalCssRadialGradient(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    current Rgba,
+    lenient bool,
+    repeating bool
+) Option<cssImage> {
+    var image = emptyCssImage(3)
+    image.repeating = repeating
+    var header = false
+    var lengths u8 = 0
+    while true {
+        skipCssSpaceAt(&tokens, &index)
+        if cssIdentIs(&tokens, index, "circle") {
+            image.circle = true
+            header = true
+            index += 1
+            continue
+        }
+        if cssIdentIs(&tokens, index, "ellipse") {
+            header = true
+            index += 1
+            continue
+        }
+        if cssIdentIs(&tokens, index, "at") {
+            index += 1
+            image.center = match evalCssPosition(&tokens, &index) {
+                None: { return .None }
+                Some(value): value
+            }
+            header = true
+            continue
+        }
+        if cssCodeAt(&tokens, index) == 1 {
+            match cssRadialExtent(cssTokenTextAt(&tokens, index)) {
+                None: {}
+                Some(value): {
+                    image.extent = value
+                    header = true
+                    index += 1
+                    continue
+                }
+            }
+        }
+        if lengths < 2 {
+            const start = index + 0
+            match evalCssLength(&tokens, &index) {
+                None: { index = start }
+                Some(value): {
+                    if lengths == 0 {
+                        image.radiusX = value
+                        image.radiusY = value
+                    } else {
+                        image.radiusY = value
+                    }
+                    image.extent = 4
+                    lengths += 1
+                    header = true
+                    continue
+                }
+            }
+        }
+        break
+    }
+    if header && !skipCssComma(&tokens, &index) return .None
+    if !evalCssColorStops(&tokens, &index, &colors, current, lenient, &image.stops) return .None
+    if !closeCssFunction(&tokens, &index) return .None
+    .Some(image)
+}
+
+fn evalCssStringArgument(&tokens arena<cssToken>, &index u64) Option<String> {
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 5 return .None
+    const value = cssTokenTextAt(&tokens, index)
+    index += 1
+    .Some(value)
+}
+
+/// Reads one image value: none, url(), gradients, image(), cross-fade(), -sit-icontheme(), -sit-recolor(), -sit-scaled().
+fn evalCssImage(
+    &tokens arena<cssToken>,
+    &index u64,
+    &colors arena<cssColorDefinition>,
+    current Rgba,
+    lenient bool
+) Option<cssImage> {
+    skipCssSpaceAt(&tokens, &index)
+    const code = cssCodeAt(&tokens, index)
+    const name = cssTokenTextAt(&tokens, index)
+    if code == 1 && name == "none" {
+        index += 1
+        return .Some(emptyCssImage(0))
+    }
+    if code != 2 return .None
+    index += 1
+    if name == "url" {
+        var image = emptyCssImage(1)
+        image.path = match evalCssStringArgument(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(image)
+    }
+    if name == "linear-gradient" return evalCssLinearGradient(&tokens, &index, &colors, current, lenient, false)
+    if name == "repeating-linear-gradient" return evalCssLinearGradient(&tokens, &index, &colors, current, lenient, true)
+    if name == "radial-gradient" return evalCssRadialGradient(&tokens, &index, &colors, current, lenient, false)
+    if name == "repeating-radial-gradient" return evalCssRadialGradient(&tokens, &index, &colors, current, lenient, true)
+    if name == "-sit-icontheme" || name == "-gtk-icontheme" {
+        var image = emptyCssImage(4)
+        image.path = match evalCssStringArgument(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(image)
+    }
+    if name == "image" {
+        var image = emptyCssImage(5)
+        var scope = cssScope(current, lenient)
+        image.color = match evalCssColor(&tokens, &index, &colors, &scope) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(image)
+    }
+    if name == "cross-fade" {
+        var image = emptyCssImage(6)
+        while true {
+            var weight = -1.0
+            skipCssSpaceAt(&tokens, &index)
+            if cssCodeAt(&tokens, index) == 7 {
+                weight = cssTokenAt(&tokens, index).number / 100.0
+                index += 1
+            }
+            const part = match evalCssImage(&tokens, &index, &colors, current, lenient) {
+                None: { return .None }
+                Some(value): value
+            }
+            skipCssSpaceAt(&tokens, &index)
+            if weight < 0.0 && cssCodeAt(&tokens, index) == 7 {
+                weight = cssTokenAt(&tokens, index).number / 100.0
+                index += 1
+            }
+            discard image.parts.add($part)
+            discard image.weights.add(weight)
+            if !skipCssComma(&tokens, &index) break
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(image)
+    }
+    if name == "-sit-recolor" || name == "-gtk-recolor" {
+        var image = emptyCssImage(7)
+        const part = match evalCssImage(&tokens, &index, &colors, current, lenient) {
+            None: { return .None }
+            Some(value): value
+        }
+        discard image.parts.add($part)
+        if skipCssComma(&tokens, &index) {
+            while !cssAtListEnd(&tokens, &index) && cssCodeAt(&tokens, index) != 16 {
+                index += 1
+            }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(image)
+    }
+    if name == "-sit-scaled" || name == "-gtk-scaled" {
+        var image = emptyCssImage(8)
+        var scale = 1.0
+        while true {
+            const part = match evalCssImage(&tokens, &index, &colors, current, lenient) {
+                None: { return .None }
+                Some(value): value
+            }
+            var factor = scale
+            match evalCssPlainNumber(&tokens, &index) {
+                None: {}
+                Some(value): { factor = value }
+            }
+            discard image.parts.add($part)
+            discard image.weights.add(factor)
+            scale = factor + 1.0
+            if !skipCssComma(&tokens, &index) break
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(image)
+    }
+    .None
+}
+
+fn cssRepeatCode(name String) Option<u8> {
+    if name == "repeat" return .Some(0)
+    if name == "no-repeat" return .Some(1)
+    if name == "space" return .Some(2)
+    if name == "round" return .Some(3)
+    .None
+}
+
+/// Reads background-repeat for one layer as horizontal * 4 + vertical.
+fn evalCssRepeat(&tokens arena<cssToken>, &index u64) Option<u8> {
+    skipCssSpaceAt(&tokens, &index)
+    const first = cssTokenTextAt(&tokens, index)
+    if cssCodeAt(&tokens, index) != 1 return .None
+    if first == "repeat-x" {
+        index += 1
+        return .Some(1)
+    }
+    if first == "repeat-y" {
+        index += 1
+        return .Some(4)
+    }
+    const horizontal = match cssRepeatCode(first) {
+        None: { return .None }
+        Some(value): value
+    }
+    index += 1
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) == 1 {
+        match cssRepeatCode(cssTokenTextAt(&tokens, index)) {
+            None: {}
+            Some(vertical): {
+                index += 1
+                return .Some(horizontal * 4 + vertical)
+            }
+        }
+    }
+    .Some(horizontal * 5)
+}
+
+fn evalCssBackgroundSize(&tokens arena<cssToken>, &index u64) Option<cssBackgroundSize> {
+    skipCssSpaceAt(&tokens, &index)
+    var size = autoCssBackgroundSize()
+    if cssIdentIs(&tokens, index, "cover") {
+        index += 1
+        size.kind = 1
+        return .Some(size)
+    }
+    if cssIdentIs(&tokens, index, "contain") {
+        index += 1
+        size.kind = 2
+        return .Some(size)
+    }
+    var count u8 = 0
+    while count < 2 {
+        skipCssSpaceAt(&tokens, &index)
+        if cssIdentIs(&tokens, index, "auto") {
+            index += 1
+            count += 1
+            continue
+        }
+        const start = index + 0
+        match evalCssLength(&tokens, &index) {
+            None: {
+                index = start
+                break
+            }
+            Some(value): {
+                if count == 0 {
+                    size.width = value
+                    size.autoWidth = false
+                } else {
+                    size.height = value
+                    size.autoHeight = false
+                }
+                count += 1
+            }
+        }
+    }
+    if count == 0 return .None
+    size.kind = 3
+    .Some(size)
+}
+
+fn cssBoxCode(name String) Option<u8> {
+    if name == "border-box" return .Some(0)
+    if name == "padding-box" return .Some(1)
+    if name == "content-box" return .Some(2)
+    .None
+}
+
+fn evalCssTransformFunction(&tokens arena<cssToken>, &index u64, name String) Option<cssTransformOp> {
+    var op = cssTransformOp { kind = 0 x = zeroCssLength() y = zeroCssLength() a = 1.0 b = 0.0 c = 0.0 d = 1.0 e = 0.0 f = 0.0 }
+    if name == "translate" || name == "translateX" || name == "translateY" {
+        op.kind = 1
+        const first = match evalCssLength(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        if name == "translateY" {
+            op.y = first
+        } else {
+            op.x = first
+        }
+        if name == "translate" && skipCssComma(&tokens, &index) {
+            op.y = match evalCssLength(&tokens, &index) {
+                None: { return .None }
+                Some(value): value
+            }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(op)
+    }
+    if name == "scale" || name == "scaleX" || name == "scaleY" {
+        op.kind = 2
+        const first = match evalCssNumberOrPercent(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        op.a = if name == "scaleY" { 1.0 } else { first }
+        op.d = if name == "scaleX" { 1.0 } else { first }
+        if name == "scale" && skipCssComma(&tokens, &index) {
+            op.d = match evalCssNumberOrPercent(&tokens, &index) {
+                None: { return .None }
+                Some(value): value
+            }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(op)
+    }
+    if name == "rotate" || name == "rotateZ" {
+        op.kind = 3
+        op.a = match evalCssAngle(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(op)
+    }
+    if name == "skew" || name == "skewX" || name == "skewY" {
+        op.kind = 4
+        op.a = 0.0
+        op.d = 0.0
+        const first = match evalCssAngle(&tokens, &index) {
+            None: { return .None }
+            Some(value): value
+        }
+        if name == "skewY" {
+            op.d = first
+        } else {
+            op.a = first
+        }
+        if name == "skew" && skipCssComma(&tokens, &index) {
+            op.d = match evalCssAngle(&tokens, &index) {
+                None: { return .None }
+                Some(value): value
+            }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(op)
+    }
+    if name == "matrix" {
+        op.kind = 5
+        var values [6]f64 = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        var count usize = 0
+        while count < 6 {
+            values[count] = match evalCssPlainNumber(&tokens, &index) {
+                None: { return .None }
+                Some(value): value
+            }
+            count += 1
+            if count < 6 && !skipCssComma(&tokens, &index) return .None
+        }
+        op.a = values[0]
+        op.b = values[1]
+        op.c = values[2]
+        op.d = values[3]
+        op.e = values[4]
+        op.f = values[5]
+        if !closeCssFunction(&tokens, &index) return .None
+        return .Some(op)
+    }
+    .None
+}
+
+/// Reads a transform list; none gives an empty list.
+fn evalCssTransform(&tokens arena<cssToken>) Option<own arena<cssTransformOp>> {
+    var ops = newArena<cssTransformOp>()
+    var index u64 = 0
+    skipCssSpaceAt(&tokens, &index)
+    if cssIdentIs(&tokens, index, "none") {
+        index += 1
+        if !cssAtEnd(&tokens, &index) return .None
+        return .Some(ops)
+    }
+    while !cssAtEnd(&tokens, &index) {
+        if cssCodeAt(&tokens, index) != 2 return .None
+        const name = cssTokenTextAt(&tokens, index)
+        index += 1
+        match evalCssTransformFunction(&tokens, &index, name) {
+            None: { return .None }
+            Some(op): { discard ops.add(op) }
+        }
+    }
+    if ops.len() == 0 return .None
+    .Some(ops)
+}
+
+fn cssFilterKind(name String) u8 {
+    if name == "blur" return 1
+    if name == "brightness" return 2
+    if name == "contrast" return 3
+    if name == "grayscale" return 4
+    if name == "hue-rotate" return 5
+    if name == "invert" return 6
+    if name == "opacity" return 7
+    if name == "saturate" return 8
+    if name == "sepia" return 9
+    if name == "drop-shadow" return 10
+    0
+}
+
+/// Reads a filter list; none gives an empty list.
+fn evalCssFilter(&tokens arena<cssToken>, &colors arena<cssColorDefinition>, current Rgba, lenient bool, fontSize f64) Option<own arena<cssFilterOp>> {
+    var ops = newArena<cssFilterOp>()
+    var index u64 = 0
+    skipCssSpaceAt(&tokens, &index)
+    if cssIdentIs(&tokens, index, "none") {
+        index += 1
+        if !cssAtEnd(&tokens, &index) return .None
+        return .Some(ops)
+    }
+    while !cssAtEnd(&tokens, &index) {
+        if cssCodeAt(&tokens, index) != 2 return .None
+        const kind = cssFilterKind(cssTokenTextAt(&tokens, index))
+        if kind == 0 return .None
+        index += 1
+        var op = cssFilterOp {
+            kind = kind
+            amount = 1.0
+            shadow = cssShadow { x = 0.0 y = 0.0 blur = 0.0 spread = 0.0 color = current inset = false }
+        }
+        if kind == 1 {
+            op.amount = match evalCssLength(&tokens, &index) {
+                None: 0.0
+                Some(value): resolveCssLength(value, fontSize, 0.0)
+            }
+        }
+        if kind == 5 {
+            op.amount = match evalCssAngle(&tokens, &index) {
+                None: 0.0
+                Some(value): value
+            }
+        }
+        if kind == 10 {
+            var lengths [3]f64 = [0.0, 0.0, 0.0]
+            var count usize = 0
+            while count < 3 {
+                const start = index + 0
+                match evalCssLength(&tokens, &index) {
+                    None: {
+                        index = start
+                        break
+                    }
+                    Some(value): {
+                        lengths[count] = resolveCssLength(value, fontSize, 0.0)
+                        count += 1
+                    }
+                }
+            }
+            if count < 2 return .None
+            op.shadow.x = lengths[0]
+            op.shadow.y = lengths[1]
+            op.shadow.blur = lengths[2]
+            skipCssSpaceAt(&tokens, &index)
+            if cssCodeAt(&tokens, index) != 16 {
+                var scope = cssScope(current, lenient)
+                op.shadow.color = match evalCssColor(&tokens, &index, &colors, &scope) {
+                    None: { return .None }
+                    Some(value): value
+                }
+            }
+        }
+        if kind != 1 && kind != 5 && kind != 10 {
+            match evalCssNumberOrPercent(&tokens, &index) {
+                None: {}
+                Some(value): { op.amount = value }
+            }
+        }
+        if !closeCssFunction(&tokens, &index) return .None
+        discard ops.add(op)
+    }
+    .Some(ops)
+}

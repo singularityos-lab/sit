@@ -1,0 +1,138 @@
+package sit
+
+export c var singularityBlurUnstableV1Types [8]*const WaylandInterface as sit_wlp_singularity_blur_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityBlurManagerV1Requests [2]WaylandMessage as sit_wlp_zsingularity_blur_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_blur") Signature = cString("no") }
+]
+
+export c var zsingularityBlurManagerV1Interface WaylandInterface as sit_wlp_zsingularity_blur_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_blur_manager_v1")
+    Version = 5
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zsingularityBlurV1Requests [8]WaylandMessage as sit_wlp_zsingularity_blur_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_radius") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_noise") Signature = cString("u") },
+    WaylandMessage { Name = cString("commit") Signature = cString("") },
+    WaylandMessage { Name = cString("set_mode") Signature = cString("2u") },
+    WaylandMessage { Name = cString("set_region") Signature = cString("2?o") },
+    WaylandMessage { Name = cString("set_strength") Signature = cString("3u") },
+    WaylandMessage { Name = cString("set_corner_radius") Signature = cString("5u") }
+]
+
+export c var zsingularityBlurV1Interface WaylandInterface as sit_wlp_zsingularity_blur_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_blur_v1")
+    Version = 5
+    MethodCount = 8
+    EventCount = 0
+}
+
+fn initSingularityBlurUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityBlurManagerV1Interface.Methods = addressOf(zsingularityBlurManagerV1Requests[0])
+        zsingularityBlurV1Interface.Methods = addressOf(zsingularityBlurV1Requests[0])
+        singularityBlurUnstableV1Types[0] = addressOf(zsingularityBlurV1Interface)
+        singularityBlurUnstableV1Types[1] = addressOf(wlSurfaceInterface)
+        singularityBlurUnstableV1Types[5] = addressOf(wlRegionInterface)
+        zsingularityBlurManagerV1Requests[1].Types = addressOf(singularityBlurUnstableV1Types[0])
+        zsingularityBlurV1Requests[1].Types = addressOf(singularityBlurUnstableV1Types[2])
+        zsingularityBlurV1Requests[2].Types = addressOf(singularityBlurUnstableV1Types[3])
+        zsingularityBlurV1Requests[4].Types = addressOf(singularityBlurUnstableV1Types[4])
+        zsingularityBlurV1Requests[5].Types = addressOf(singularityBlurUnstableV1Types[5])
+        zsingularityBlurV1Requests[6].Types = addressOf(singularityBlurUnstableV1Types[6])
+        zsingularityBlurV1Requests[7].Types = addressOf(singularityBlurUnstableV1Types[7])
+    }
+}
+
+struct zsingularityBlurManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetBlur(self, surface wlSurface) zsingularityBlurV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 1, zsingularityBlurV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityBlurV1Id())
+        zsingularityBlurV1 { raw = created }
+    }
+
+}
+
+fn zsingularityBlurManagerV1Id() u32 {
+    99
+}
+
+struct zsingularityBlurV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetRadius(self, radius u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, radius)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetNoise(self, noise u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, noise)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Commit(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMode(self, mode u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, mode)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetRegion(self, region Option<wlRegion>) void {
+        var arguments = wlArguments()
+        var regionRaw u64 = 0
+        match region {
+            None: {}
+            Some(found): {
+                regionRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, regionRaw)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetStrength(self, strength u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, strength)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetCornerRadius(self, radius u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, radius)
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityBlurV1Id() u32 {
+    100
+}

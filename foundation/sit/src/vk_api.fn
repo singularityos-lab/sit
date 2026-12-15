@@ -1,0 +1,1026 @@
+package sit
+
+@layout(c)
+struct VkPhysicalDeviceDynamicRenderingFeatures {
+    SType u32
+    PNext *void
+    DynamicRendering u32
+}
+
+@layout(c)
+struct VkPipelineRenderingCreateInfo {
+    SType u32
+    PNext *const void
+    ViewMask u32
+    ColorAttachmentCount u32
+    PColorAttachmentFormats *const u32
+    DepthAttachmentFormat u32
+    StencilAttachmentFormat u32
+}
+
+@layout(c)
+struct VkApplicationInfo {
+    SType u32
+    PNext *const void
+    PApplicationName *const u8
+    ApplicationVersion u32
+    PEngineName *const u8
+    EngineVersion u32
+    ApiVersion u32
+}
+
+@layout(c)
+struct VkInstanceCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    PApplicationInfo *const VkApplicationInfo
+    EnabledLayerCount u32
+    PpEnabledLayerNames *const *const u8
+    EnabledExtensionCount u32
+    PpEnabledExtensionNames *const *const u8
+}
+
+@layout(c)
+struct VkAllocationCallbacks {
+    PUserData *void
+    PfnAllocation *void
+    PfnReallocation *void
+    PfnFree *void
+    PfnInternalAllocation *void
+    PfnInternalFree *void
+}
+
+@layout(c)
+struct VkExtent3D {
+    Width u32
+    Height u32
+    Depth u32
+}
+
+@layout(c)
+struct VkQueueFamilyProperties {
+    QueueFlags u32
+    QueueCount u32
+    TimestampValidBits u32
+    MinImageTransferGranularity VkExtent3D
+}
+
+@layout(c)
+struct VkMemoryType {
+    PropertyFlags u32
+    HeapIndex u32
+}
+
+@layout(c)
+struct VkMemoryHeap {
+    Size u64
+    Flags u32
+}
+
+@layout(c)
+struct VkPhysicalDeviceMemoryProperties {
+    MemoryTypeCount u32
+    MemoryTypes [32]VkMemoryType
+    MemoryHeapCount u32
+    MemoryHeaps [16]VkMemoryHeap
+}
+
+@layout(c)
+struct VkPhysicalDeviceLimits {
+    MaxImageDimension1D u32
+    MaxImageDimension2D u32
+    MaxImageDimension3D u32
+    MaxImageDimensionCube u32
+    MaxImageArrayLayers u32
+    MaxTexelBufferElements u32
+    MaxUniformBufferRange u32
+    MaxStorageBufferRange u32
+    MaxPushConstantsSize u32
+    MaxMemoryAllocationCount u32
+    MaxSamplerAllocationCount u32
+    BufferImageGranularity u64
+    SparseAddressSpaceSize u64
+    MaxBoundDescriptorSets u32
+    MaxPerStageDescriptorSamplers u32
+    MaxPerStageDescriptorUniformBuffers u32
+    MaxPerStageDescriptorStorageBuffers u32
+    MaxPerStageDescriptorSampledImages u32
+    MaxPerStageDescriptorStorageImages u32
+    MaxPerStageDescriptorInputAttachments u32
+    MaxPerStageResources u32
+    MaxDescriptorSetSamplers u32
+    MaxDescriptorSetUniformBuffers u32
+    MaxDescriptorSetUniformBuffersDynamic u32
+    MaxDescriptorSetStorageBuffers u32
+    MaxDescriptorSetStorageBuffersDynamic u32
+    MaxDescriptorSetSampledImages u32
+    MaxDescriptorSetStorageImages u32
+    MaxDescriptorSetInputAttachments u32
+    MaxVertexInputAttributes u32
+    MaxVertexInputBindings u32
+    MaxVertexInputAttributeOffset u32
+    MaxVertexInputBindingStride u32
+    MaxVertexOutputComponents u32
+    MaxTessellationGenerationLevel u32
+    MaxTessellationPatchSize u32
+    MaxTessellationControlPerVertexInputComponents u32
+    MaxTessellationControlPerVertexOutputComponents u32
+    MaxTessellationControlPerPatchOutputComponents u32
+    MaxTessellationControlTotalOutputComponents u32
+    MaxTessellationEvaluationInputComponents u32
+    MaxTessellationEvaluationOutputComponents u32
+    MaxGeometryShaderInvocations u32
+    MaxGeometryInputComponents u32
+    MaxGeometryOutputComponents u32
+    MaxGeometryOutputVertices u32
+    MaxGeometryTotalOutputComponents u32
+    MaxFragmentInputComponents u32
+    MaxFragmentOutputAttachments u32
+    MaxFragmentDualSrcAttachments u32
+    MaxFragmentCombinedOutputResources u32
+    MaxComputeSharedMemorySize u32
+    MaxComputeWorkGroupCount [3]u32
+    MaxComputeWorkGroupInvocations u32
+    MaxComputeWorkGroupSize [3]u32
+    SubPixelPrecisionBits u32
+    SubTexelPrecisionBits u32
+    MipmapPrecisionBits u32
+    MaxDrawIndexedIndexValue u32
+    MaxDrawIndirectCount u32
+    MaxSamplerLodBias f32
+    MaxSamplerAnisotropy f32
+    MaxViewports u32
+    MaxViewportDimensions [2]u32
+    ViewportBoundsRange [2]f32
+    ViewportSubPixelBits u32
+    MinMemoryMapAlignment usize
+    MinTexelBufferOffsetAlignment u64
+    MinUniformBufferOffsetAlignment u64
+    MinStorageBufferOffsetAlignment u64
+    MinTexelOffset i32
+    MaxTexelOffset u32
+    MinTexelGatherOffset i32
+    MaxTexelGatherOffset u32
+    MinInterpolationOffset f32
+    MaxInterpolationOffset f32
+    SubPixelInterpolationOffsetBits u32
+    MaxFramebufferWidth u32
+    MaxFramebufferHeight u32
+    MaxFramebufferLayers u32
+    FramebufferColorSampleCounts u32
+    FramebufferDepthSampleCounts u32
+    FramebufferStencilSampleCounts u32
+    FramebufferNoAttachmentsSampleCounts u32
+    MaxColorAttachments u32
+    SampledImageColorSampleCounts u32
+    SampledImageIntegerSampleCounts u32
+    SampledImageDepthSampleCounts u32
+    SampledImageStencilSampleCounts u32
+    StorageImageSampleCounts u32
+    MaxSampleMaskWords u32
+    TimestampComputeAndGraphics u32
+    TimestampPeriod f32
+    MaxClipDistances u32
+    MaxCullDistances u32
+    MaxCombinedClipAndCullDistances u32
+    DiscreteQueuePriorities u32
+    PointSizeRange [2]f32
+    LineWidthRange [2]f32
+    PointSizeGranularity f32
+    LineWidthGranularity f32
+    StrictLines u32
+    StandardSampleLocations u32
+    OptimalBufferCopyOffsetAlignment u64
+    OptimalBufferCopyRowPitchAlignment u64
+    NonCoherentAtomSize u64
+}
+
+@layout(c)
+struct VkPhysicalDeviceSparseProperties {
+    ResidencyStandard2DBlockShape u32
+    ResidencyStandard2DMultisampleBlockShape u32
+    ResidencyStandard3DBlockShape u32
+    ResidencyAlignedMipSize u32
+    ResidencyNonResidentStrict u32
+}
+
+@layout(c)
+struct VkPhysicalDeviceProperties {
+    ApiVersion u32
+    DriverVersion u32
+    VendorID u32
+    DeviceID u32
+    DeviceType u32
+    DeviceName [256]u8
+    PipelineCacheUUID [16]u8
+    Limits VkPhysicalDeviceLimits
+    SparseProperties VkPhysicalDeviceSparseProperties
+}
+
+@layout(c)
+struct VkDeviceQueueCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    QueueFamilyIndex u32
+    QueueCount u32
+    PQueuePriorities *const f32
+}
+
+@layout(c)
+struct VkPhysicalDeviceFeatures {
+    RobustBufferAccess u32
+    FullDrawIndexUint32 u32
+    ImageCubeArray u32
+    IndependentBlend u32
+    GeometryShader u32
+    TessellationShader u32
+    SampleRateShading u32
+    DualSrcBlend u32
+    LogicOp u32
+    MultiDrawIndirect u32
+    DrawIndirectFirstInstance u32
+    DepthClamp u32
+    DepthBiasClamp u32
+    FillModeNonSolid u32
+    DepthBounds u32
+    WideLines u32
+    LargePoints u32
+    AlphaToOne u32
+    MultiViewport u32
+    SamplerAnisotropy u32
+    TextureCompressionETC2 u32
+    TextureCompressionASTC_LDR u32
+    TextureCompressionBC u32
+    OcclusionQueryPrecise u32
+    PipelineStatisticsQuery u32
+    VertexPipelineStoresAndAtomics u32
+    FragmentStoresAndAtomics u32
+    ShaderTessellationAndGeometryPointSize u32
+    ShaderImageGatherExtended u32
+    ShaderStorageImageExtendedFormats u32
+    ShaderStorageImageMultisample u32
+    ShaderStorageImageReadWithoutFormat u32
+    ShaderStorageImageWriteWithoutFormat u32
+    ShaderUniformBufferArrayDynamicIndexing u32
+    ShaderSampledImageArrayDynamicIndexing u32
+    ShaderStorageBufferArrayDynamicIndexing u32
+    ShaderStorageImageArrayDynamicIndexing u32
+    ShaderClipDistance u32
+    ShaderCullDistance u32
+    ShaderFloat64 u32
+    ShaderInt64 u32
+    ShaderInt16 u32
+    ShaderResourceResidency u32
+    ShaderResourceMinLod u32
+    SparseBinding u32
+    SparseResidencyBuffer u32
+    SparseResidencyImage2D u32
+    SparseResidencyImage3D u32
+    SparseResidency2Samples u32
+    SparseResidency4Samples u32
+    SparseResidency8Samples u32
+    SparseResidency16Samples u32
+    SparseResidencyAliased u32
+    VariableMultisampleRate u32
+    InheritedQueries u32
+}
+
+@layout(c)
+struct VkDeviceCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    QueueCreateInfoCount u32
+    PQueueCreateInfos *const VkDeviceQueueCreateInfo
+    EnabledLayerCount u32
+    PpEnabledLayerNames *const *const u8
+    EnabledExtensionCount u32
+    PpEnabledExtensionNames *const *const u8
+    PEnabledFeatures *const VkPhysicalDeviceFeatures
+}
+
+@layout(c)
+struct VkWaylandSurfaceCreateInfoKHR {
+    SType u32
+    PNext *const void
+    Flags u32
+    Display *void
+    Surface *void
+}
+
+@layout(c)
+struct VkExtent2D {
+    Width u32
+    Height u32
+}
+
+@layout(c)
+struct VkSurfaceCapabilitiesKHR {
+    MinImageCount u32
+    MaxImageCount u32
+    CurrentExtent VkExtent2D
+    MinImageExtent VkExtent2D
+    MaxImageExtent VkExtent2D
+    MaxImageArrayLayers u32
+    SupportedTransforms u32
+    CurrentTransform u32
+    SupportedCompositeAlpha u32
+    SupportedUsageFlags u32
+}
+
+@layout(c)
+struct VkSurfaceFormatKHR {
+    Format u32
+    ColorSpace u32
+}
+
+@layout(c)
+struct VkSwapchainCreateInfoKHR {
+    SType u32
+    PNext *const void
+    Flags u32
+    Surface u64
+    MinImageCount u32
+    ImageFormat u32
+    ImageColorSpace u32
+    ImageExtent VkExtent2D
+    ImageArrayLayers u32
+    ImageUsage u32
+    ImageSharingMode u32
+    QueueFamilyIndexCount u32
+    PQueueFamilyIndices *const u32
+    PreTransform u32
+    CompositeAlpha u32
+    PresentMode u32
+    Clipped u32
+    OldSwapchain u64
+}
+
+@layout(c)
+struct VkPresentInfoKHR {
+    SType u32
+    PNext *const void
+    WaitSemaphoreCount u32
+    PWaitSemaphores *const u64
+    SwapchainCount u32
+    PSwapchains *const u64
+    PImageIndices *const u32
+    PResults *u32
+}
+
+@layout(c)
+struct VkComponentMapping {
+    R u32
+    G u32
+    B u32
+    A u32
+}
+
+@layout(c)
+struct VkImageSubresourceRange {
+    AspectMask u32
+    BaseMipLevel u32
+    LevelCount u32
+    BaseArrayLayer u32
+    LayerCount u32
+}
+
+@layout(c)
+struct VkImageViewCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    Image u64
+    ViewType u32
+    Format u32
+    Components VkComponentMapping
+    SubresourceRange VkImageSubresourceRange
+}
+
+@layout(c)
+struct VkShaderModuleCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    CodeSize usize
+    PCode *const u32
+}
+
+@layout(c)
+struct VkDescriptorSetLayoutBinding {
+    Binding u32
+    DescriptorType u32
+    DescriptorCount u32
+    StageFlags u32
+    PImmutableSamplers *const u64
+}
+
+@layout(c)
+struct VkDescriptorSetLayoutCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    BindingCount u32
+    PBindings *const VkDescriptorSetLayoutBinding
+}
+
+@layout(c)
+struct VkPushConstantRange {
+    StageFlags u32
+    Offset u32
+    Size u32
+}
+
+@layout(c)
+struct VkPipelineLayoutCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    SetLayoutCount u32
+    PSetLayouts *const u64
+    PushConstantRangeCount u32
+    PPushConstantRanges *const VkPushConstantRange
+}
+
+@layout(c)
+struct VkSpecializationMapEntry {
+    ConstantID u32
+    Offset u32
+    Size usize
+}
+
+@layout(c)
+struct VkSpecializationInfo {
+    MapEntryCount u32
+    PMapEntries *const VkSpecializationMapEntry
+    DataSize usize
+    PData *const void
+}
+
+@layout(c)
+struct VkPipelineShaderStageCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    Stage u32
+    Module u64
+    PName *const u8
+    PSpecializationInfo *const VkSpecializationInfo
+}
+
+@layout(c)
+struct VkVertexInputBindingDescription {
+    Binding u32
+    Stride u32
+    InputRate u32
+}
+
+@layout(c)
+struct VkVertexInputAttributeDescription {
+    Location u32
+    Binding u32
+    Format u32
+    Offset u32
+}
+
+@layout(c)
+struct VkPipelineVertexInputStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    VertexBindingDescriptionCount u32
+    PVertexBindingDescriptions *const VkVertexInputBindingDescription
+    VertexAttributeDescriptionCount u32
+    PVertexAttributeDescriptions *const VkVertexInputAttributeDescription
+}
+
+@layout(c)
+struct VkPipelineInputAssemblyStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    Topology u32
+    PrimitiveRestartEnable u32
+}
+
+@layout(c)
+struct VkPipelineTessellationStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    PatchControlPoints u32
+}
+
+@layout(c)
+struct VkViewport {
+    X f32
+    Y f32
+    Width f32
+    Height f32
+    MinDepth f32
+    MaxDepth f32
+}
+
+@layout(c)
+struct VkOffset2D {
+    X i32
+    Y i32
+}
+
+@layout(c)
+struct VkRect2D {
+    Offset VkOffset2D
+    Extent VkExtent2D
+}
+
+@layout(c)
+struct VkPipelineViewportStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    ViewportCount u32
+    PViewports *const VkViewport
+    ScissorCount u32
+    PScissors *const VkRect2D
+}
+
+@layout(c)
+struct VkPipelineRasterizationStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    DepthClampEnable u32
+    RasterizerDiscardEnable u32
+    PolygonMode u32
+    CullMode u32
+    FrontFace u32
+    DepthBiasEnable u32
+    DepthBiasConstantFactor f32
+    DepthBiasClamp f32
+    DepthBiasSlopeFactor f32
+    LineWidth f32
+}
+
+@layout(c)
+struct VkPipelineMultisampleStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    RasterizationSamples u32
+    SampleShadingEnable u32
+    MinSampleShading f32
+    PSampleMask *const u32
+    AlphaToCoverageEnable u32
+    AlphaToOneEnable u32
+}
+
+@layout(c)
+struct VkStencilOpState {
+    FailOp u32
+    PassOp u32
+    DepthFailOp u32
+    CompareOp u32
+    CompareMask u32
+    WriteMask u32
+    Reference u32
+}
+
+@layout(c)
+struct VkPipelineDepthStencilStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    DepthTestEnable u32
+    DepthWriteEnable u32
+    DepthCompareOp u32
+    DepthBoundsTestEnable u32
+    StencilTestEnable u32
+    Front VkStencilOpState
+    Back VkStencilOpState
+    MinDepthBounds f32
+    MaxDepthBounds f32
+}
+
+@layout(c)
+struct VkPipelineColorBlendAttachmentState {
+    BlendEnable u32
+    SrcColorBlendFactor u32
+    DstColorBlendFactor u32
+    ColorBlendOp u32
+    SrcAlphaBlendFactor u32
+    DstAlphaBlendFactor u32
+    AlphaBlendOp u32
+    ColorWriteMask u32
+}
+
+@layout(c)
+struct VkPipelineColorBlendStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    LogicOpEnable u32
+    LogicOp u32
+    AttachmentCount u32
+    PAttachments *const VkPipelineColorBlendAttachmentState
+    BlendConstants [4]f32
+}
+
+@layout(c)
+struct VkPipelineDynamicStateCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    DynamicStateCount u32
+    PDynamicStates *const u32
+}
+
+@layout(c)
+struct VkGraphicsPipelineCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    StageCount u32
+    PStages *const VkPipelineShaderStageCreateInfo
+    PVertexInputState *const VkPipelineVertexInputStateCreateInfo
+    PInputAssemblyState *const VkPipelineInputAssemblyStateCreateInfo
+    PTessellationState *const VkPipelineTessellationStateCreateInfo
+    PViewportState *const VkPipelineViewportStateCreateInfo
+    PRasterizationState *const VkPipelineRasterizationStateCreateInfo
+    PMultisampleState *const VkPipelineMultisampleStateCreateInfo
+    PDepthStencilState *const VkPipelineDepthStencilStateCreateInfo
+    PColorBlendState *const VkPipelineColorBlendStateCreateInfo
+    PDynamicState *const VkPipelineDynamicStateCreateInfo
+    Layout u64
+    RenderPass u64
+    Subpass u32
+    BasePipelineHandle u64
+    BasePipelineIndex i32
+}
+
+@layout(c)
+struct VkBufferCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    Size u64
+    Usage u32
+    SharingMode u32
+    QueueFamilyIndexCount u32
+    PQueueFamilyIndices *const u32
+}
+
+@layout(c)
+struct VkMemoryRequirements {
+    Size u64
+    Alignment u64
+    MemoryTypeBits u32
+}
+
+@layout(c)
+struct VkMemoryAllocateInfo {
+    SType u32
+    PNext *const void
+    AllocationSize u64
+    MemoryTypeIndex u32
+}
+
+@layout(c)
+struct VkImageCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    ImageType u32
+    Format u32
+    Extent VkExtent3D
+    MipLevels u32
+    ArrayLayers u32
+    Samples u32
+    Tiling u32
+    Usage u32
+    SharingMode u32
+    QueueFamilyIndexCount u32
+    PQueueFamilyIndices *const u32
+    InitialLayout u32
+}
+
+@layout(c)
+struct VkSamplerCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    MagFilter u32
+    MinFilter u32
+    MipmapMode u32
+    AddressModeU u32
+    AddressModeV u32
+    AddressModeW u32
+    MipLodBias f32
+    AnisotropyEnable u32
+    MaxAnisotropy f32
+    CompareEnable u32
+    CompareOp u32
+    MinLod f32
+    MaxLod f32
+    BorderColor u32
+    UnnormalizedCoordinates u32
+}
+
+@layout(c)
+struct VkDescriptorPoolSize {
+    Type u32
+    DescriptorCount u32
+}
+
+@layout(c)
+struct VkDescriptorPoolCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    MaxSets u32
+    PoolSizeCount u32
+    PPoolSizes *const VkDescriptorPoolSize
+}
+
+@layout(c)
+struct VkDescriptorSetAllocateInfo {
+    SType u32
+    PNext *const void
+    DescriptorPool u64
+    DescriptorSetCount u32
+    PSetLayouts *const u64
+}
+
+@layout(c)
+struct VkDescriptorImageInfo {
+    Sampler u64
+    ImageView u64
+    ImageLayout u32
+}
+
+@layout(c)
+struct VkDescriptorBufferInfo {
+    Buffer u64
+    Offset u64
+    Range u64
+}
+
+@layout(c)
+struct VkWriteDescriptorSet {
+    SType u32
+    PNext *const void
+    DstSet u64
+    DstBinding u32
+    DstArrayElement u32
+    DescriptorCount u32
+    DescriptorType u32
+    PImageInfo *const VkDescriptorImageInfo
+    PBufferInfo *const VkDescriptorBufferInfo
+    PTexelBufferView *const u64
+}
+
+@layout(c)
+struct VkCopyDescriptorSet {
+    SType u32
+    PNext *const void
+    SrcSet u64
+    SrcBinding u32
+    SrcArrayElement u32
+    DstSet u64
+    DstBinding u32
+    DstArrayElement u32
+    DescriptorCount u32
+}
+
+@layout(c)
+struct VkCommandPoolCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    QueueFamilyIndex u32
+}
+
+@layout(c)
+struct VkCommandBufferAllocateInfo {
+    SType u32
+    PNext *const void
+    CommandPool u64
+    Level u32
+    CommandBufferCount u32
+}
+
+@layout(c)
+struct VkCommandBufferInheritanceInfo {
+    SType u32
+    PNext *const void
+    RenderPass u64
+    Subpass u32
+    Framebuffer u64
+    OcclusionQueryEnable u32
+    QueryFlags u32
+    PipelineStatistics u32
+}
+
+@layout(c)
+struct VkCommandBufferBeginInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    PInheritanceInfo *const VkCommandBufferInheritanceInfo
+}
+
+@layout(c)
+struct VkSemaphoreCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+}
+
+@layout(c)
+struct VkFenceCreateInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+}
+
+@layout(c)
+struct VkSubmitInfo {
+    SType u32
+    PNext *const void
+    WaitSemaphoreCount u32
+    PWaitSemaphores *const u64
+    PWaitDstStageMask *const u32
+    CommandBufferCount u32
+    PCommandBuffers *const *void
+    SignalSemaphoreCount u32
+    PSignalSemaphores *const u64
+}
+
+@layout(c)
+struct VkMemoryBarrier {
+    SType u32
+    PNext *const void
+    SrcAccessMask u32
+    DstAccessMask u32
+}
+
+@layout(c)
+struct VkBufferMemoryBarrier {
+    SType u32
+    PNext *const void
+    SrcAccessMask u32
+    DstAccessMask u32
+    SrcQueueFamilyIndex u32
+    DstQueueFamilyIndex u32
+    Buffer u64
+    Offset u64
+    Size u64
+}
+
+@layout(c)
+struct VkImageMemoryBarrier {
+    SType u32
+    PNext *const void
+    SrcAccessMask u32
+    DstAccessMask u32
+    OldLayout u32
+    NewLayout u32
+    SrcQueueFamilyIndex u32
+    DstQueueFamilyIndex u32
+    Image u64
+    SubresourceRange VkImageSubresourceRange
+}
+
+@layout(c)
+struct VkImageSubresourceLayers {
+    AspectMask u32
+    MipLevel u32
+    BaseArrayLayer u32
+    LayerCount u32
+}
+
+@layout(c)
+struct VkOffset3D {
+    X i32
+    Y i32
+    Z i32
+}
+
+@layout(c)
+struct VkBufferImageCopy {
+    BufferOffset u64
+    BufferRowLength u32
+    BufferImageHeight u32
+    ImageSubresource VkImageSubresourceLayers
+    ImageOffset VkOffset3D
+    ImageExtent VkExtent3D
+}
+
+@layout(c)
+union VkClearColorValue {
+    Float32 [4]f32
+    Int32 [4]i32
+    Uint32 [4]u32
+}
+
+@layout(c)
+struct VkClearDepthStencilValue {
+    Depth f32
+    Stencil u32
+}
+
+@layout(c)
+union VkClearValue {
+    Color VkClearColorValue
+    DepthStencil VkClearDepthStencilValue
+}
+
+@layout(c)
+struct VkRenderingAttachmentInfo {
+    SType u32
+    PNext *const void
+    ImageView u64
+    ImageLayout u32
+    ResolveMode u32
+    ResolveImageView u64
+    ResolveImageLayout u32
+    LoadOp u32
+    StoreOp u32
+    ClearValue VkClearValue
+}
+
+@layout(c)
+struct VkRenderingInfo {
+    SType u32
+    PNext *const void
+    Flags u32
+    RenderArea VkRect2D
+    LayerCount u32
+    ViewMask u32
+    ColorAttachmentCount u32
+    PColorAttachments *const VkRenderingAttachmentInfo
+    PDepthAttachment *const VkRenderingAttachmentInfo
+    PStencilAttachment *const VkRenderingAttachmentInfo
+}
+
+extern c fn vkCreateInstance(p0 *const VkInstanceCreateInfo, p1 *const VkAllocationCallbacks, p2 **void) i32 as vkCreateInstance
+extern c fn vkDestroyInstance(p0 *void, p1 *const VkAllocationCallbacks) void as vkDestroyInstance
+extern c fn vkEnumeratePhysicalDevices(p0 *void, p1 *u32, p2 **void) i32 as vkEnumeratePhysicalDevices
+extern c fn vkGetPhysicalDeviceQueueFamilyProperties(p0 *void, p1 *u32, p2 *VkQueueFamilyProperties) void as vkGetPhysicalDeviceQueueFamilyProperties
+extern c fn vkGetPhysicalDeviceMemoryProperties(p0 *void, p1 *VkPhysicalDeviceMemoryProperties) void as vkGetPhysicalDeviceMemoryProperties
+extern c fn vkGetPhysicalDeviceProperties(p0 *void, p1 *VkPhysicalDeviceProperties) void as vkGetPhysicalDeviceProperties
+extern c fn vkCreateDevice(p0 *void, p1 *const VkDeviceCreateInfo, p2 *const VkAllocationCallbacks, p3 **void) i32 as vkCreateDevice
+extern c fn vkDestroyDevice(p0 *void, p1 *const VkAllocationCallbacks) void as vkDestroyDevice
+extern c fn vkGetDeviceQueue(p0 *void, p1 u32, p2 u32, p3 **void) void as vkGetDeviceQueue
+extern c fn vkCreateWaylandSurfaceKHR(p0 *void, p1 *const VkWaylandSurfaceCreateInfoKHR, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateWaylandSurfaceKHR
+extern c fn vkDestroySurfaceKHR(p0 *void, p1 u64, p2 *const VkAllocationCallbacks) void as vkDestroySurfaceKHR
+extern c fn vkGetPhysicalDeviceSurfaceSupportKHR(p0 *void, p1 u32, p2 u64, p3 *u32) i32 as vkGetPhysicalDeviceSurfaceSupportKHR
+extern c fn vkGetPhysicalDeviceSurfaceCapabilitiesKHR(p0 *void, p1 u64, p2 *VkSurfaceCapabilitiesKHR) i32 as vkGetPhysicalDeviceSurfaceCapabilitiesKHR
+extern c fn vkGetPhysicalDeviceSurfaceFormatsKHR(p0 *void, p1 u64, p2 *u32, p3 *VkSurfaceFormatKHR) i32 as vkGetPhysicalDeviceSurfaceFormatsKHR
+extern c fn vkCreateSwapchainKHR(p0 *void, p1 *const VkSwapchainCreateInfoKHR, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateSwapchainKHR
+extern c fn vkDestroySwapchainKHR(p0 *void, p1 u64, p2 *const VkAllocationCallbacks) void as vkDestroySwapchainKHR
+extern c fn vkGetSwapchainImagesKHR(p0 *void, p1 u64, p2 *u32, p3 *u64) i32 as vkGetSwapchainImagesKHR
+extern c fn vkAcquireNextImageKHR(p0 *void, p1 u64, p2 u64, p3 u64, p4 u64, p5 *u32) i32 as vkAcquireNextImageKHR
+extern c fn vkQueuePresentKHR(p0 *void, p1 *const VkPresentInfoKHR) i32 as vkQueuePresentKHR
+extern c fn vkCreateImageView(p0 *void, p1 *const VkImageViewCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateImageView
+extern c fn vkDestroyImageView(p0 *void, p1 u64, p2 *const VkAllocationCallbacks) void as vkDestroyImageView
+extern c fn vkCreateShaderModule(p0 *void, p1 *const VkShaderModuleCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateShaderModule
+extern c fn vkDestroyShaderModule(p0 *void, p1 u64, p2 *const VkAllocationCallbacks) void as vkDestroyShaderModule
+extern c fn vkCreateDescriptorSetLayout(p0 *void, p1 *const VkDescriptorSetLayoutCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateDescriptorSetLayout
+extern c fn vkCreatePipelineLayout(p0 *void, p1 *const VkPipelineLayoutCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreatePipelineLayout
+extern c fn vkCreateGraphicsPipelines(p0 *void, p1 u64, p2 u32, p3 *const VkGraphicsPipelineCreateInfo, p4 *const VkAllocationCallbacks, p5 *u64) i32 as vkCreateGraphicsPipelines
+extern c fn vkCreateBuffer(p0 *void, p1 *const VkBufferCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateBuffer
+extern c fn vkGetBufferMemoryRequirements(p0 *void, p1 u64, p2 *VkMemoryRequirements) void as vkGetBufferMemoryRequirements
+extern c fn vkAllocateMemory(p0 *void, p1 *const VkMemoryAllocateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkAllocateMemory
+extern c fn vkBindBufferMemory(p0 *void, p1 u64, p2 u64, p3 u64) i32 as vkBindBufferMemory
+extern c fn vkMapMemory(p0 *void, p1 u64, p2 u64, p3 u64, p4 u32, p5 **void) i32 as vkMapMemory
+extern c fn vkCreateImage(p0 *void, p1 *const VkImageCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateImage
+extern c fn vkGetImageMemoryRequirements(p0 *void, p1 u64, p2 *VkMemoryRequirements) void as vkGetImageMemoryRequirements
+extern c fn vkBindImageMemory(p0 *void, p1 u64, p2 u64, p3 u64) i32 as vkBindImageMemory
+extern c fn vkCreateSampler(p0 *void, p1 *const VkSamplerCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateSampler
+extern c fn vkCreateDescriptorPool(p0 *void, p1 *const VkDescriptorPoolCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateDescriptorPool
+extern c fn vkAllocateDescriptorSets(p0 *void, p1 *const VkDescriptorSetAllocateInfo, p2 *u64) i32 as vkAllocateDescriptorSets
+extern c fn vkUpdateDescriptorSets(p0 *void, p1 u32, p2 *const VkWriteDescriptorSet, p3 u32, p4 *const VkCopyDescriptorSet) void as vkUpdateDescriptorSets
+extern c fn vkCreateCommandPool(p0 *void, p1 *const VkCommandPoolCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateCommandPool
+extern c fn vkAllocateCommandBuffers(p0 *void, p1 *const VkCommandBufferAllocateInfo, p2 **void) i32 as vkAllocateCommandBuffers
+extern c fn vkBeginCommandBuffer(p0 *void, p1 *const VkCommandBufferBeginInfo) i32 as vkBeginCommandBuffer
+extern c fn vkEndCommandBuffer(p0 *void) i32 as vkEndCommandBuffer
+extern c fn vkResetCommandBuffer(p0 *void, p1 u32) i32 as vkResetCommandBuffer
+extern c fn vkCreateSemaphore(p0 *void, p1 *const VkSemaphoreCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateSemaphore
+extern c fn vkCreateFence(p0 *void, p1 *const VkFenceCreateInfo, p2 *const VkAllocationCallbacks, p3 *u64) i32 as vkCreateFence
+extern c fn vkWaitForFences(p0 *void, p1 u32, p2 *const u64, p3 u32, p4 u64) i32 as vkWaitForFences
+extern c fn vkResetFences(p0 *void, p1 u32, p2 *const u64) i32 as vkResetFences
+extern c fn vkQueueSubmit(p0 *void, p1 u32, p2 *const VkSubmitInfo, p3 u64) i32 as vkQueueSubmit
+extern c fn vkDeviceWaitIdle(p0 *void) i32 as vkDeviceWaitIdle
+extern c fn vkCmdPipelineBarrier(p0 *void, p1 u32, p2 u32, p3 u32, p4 u32, p5 *const VkMemoryBarrier, p6 u32, p7 *const VkBufferMemoryBarrier, p8 u32, p9 *const VkImageMemoryBarrier) void as vkCmdPipelineBarrier
+extern c fn vkCmdCopyBufferToImage(p0 *void, p1 u64, p2 u64, p3 u32, p4 u32, p5 *const VkBufferImageCopy) void as vkCmdCopyBufferToImage
+extern c fn vkCmdBeginRendering(p0 *void, p1 *const VkRenderingInfo) void as vkCmdBeginRendering
+extern c fn vkCmdEndRendering(p0 *void) void as vkCmdEndRendering
+extern c fn vkCmdBindPipeline(p0 *void, p1 u32, p2 u64) void as vkCmdBindPipeline
+extern c fn vkCmdSetViewport(p0 *void, p1 u32, p2 u32, p3 *const VkViewport) void as vkCmdSetViewport
+extern c fn vkCmdSetScissor(p0 *void, p1 u32, p2 u32, p3 *const VkRect2D) void as vkCmdSetScissor
+extern c fn vkCmdBindDescriptorSets(p0 *void, p1 u32, p2 u64, p3 u32, p4 u32, p5 *const u64, p6 u32, p7 *const u32) void as vkCmdBindDescriptorSets
+extern c fn vkCmdBindVertexBuffers(p0 *void, p1 u32, p2 u32, p3 *const u64, p4 *const u64) void as vkCmdBindVertexBuffers
+extern c fn vkCmdPushConstants(p0 *void, p1 u64, p2 u32, p3 u32, p4 u32, p5 *const void) void as vkCmdPushConstants
+extern c fn vkCmdDraw(p0 *void, p1 u32, p2 u32, p3 u32, p4 u32) void as vkCmdDraw

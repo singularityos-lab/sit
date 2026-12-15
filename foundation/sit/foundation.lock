@@ -1,36 +1,5 @@
 format foundation.lock/v1
-root sit 0.1.18
+root sit 1.0.0
 target linux
-native c sit - sha256:093dd40cd6ee3e23629ebe9b41df6ca7c67371f4f922ce653ab36ad139632efb
-package sit.cairo 0.1.4 sha256:df61371f389bfdb86563e1cd02b9ad58ba439cc5d456ab20329d0c56afe86c14 registry foundation
-package sit.display 0.1.10 sha256:f0b68ed358bf912c4118b46733cfcf9d947f6f5d57a57f479d31ee007c08fc90 registry foundation
-package sit.gio 0.1.21 sha256:9a68a561ff1595baff328eb90d0d16347742d050486df6f69d40c0de566c275f registry foundation
-package sit.glib 0.1.18 sha256:e29d3cd0dbca3ffbefb05885ba12e85ca0a880a9d28b9ea2beff51fd36a422a2 registry foundation
-package sit.gobject 0.1.10 sha256:c3f414005c9208f8a83c2671124ca4637b25c8c68d4a5a5d1f971ed3d592407a registry foundation
-package sit.pango 0.1.4 sha256:621d91296bb2d2f96800a76d4cb3cbe068d2ae119522b750cab93b5ebd62cce6 registry foundation
-package sit.render 0.1.3 sha256:4a21bb35db842461de390bdaf0d04d818d0da6113b15a1babccb63b45f3a9fd7 registry foundation
-edge sit sit.cairo
-edge sit sit.display
-edge sit sit.gio
-edge sit sit.glib
-edge sit sit.gobject
-edge sit sit.pango
-edge sit sit.render
-edge sit.cairo sit.glib
-edge sit.display sit.cairo
-edge sit.display sit.gio
-edge sit.display sit.glib
-edge sit.display sit.gobject
-edge sit.display sit.pango
-edge sit.gio sit.glib
-edge sit.gio sit.gobject
-edge sit.gobject sit.glib
-edge sit.pango sit.cairo
-edge sit.pango sit.glib
-edge sit.pango sit.gobject
-edge sit.render sit.cairo
-edge sit.render sit.display
-edge sit.render sit.gio
-edge sit.render sit.glib
-edge sit.render sit.gobject
-edge sit.render sit.pango
+package reals 0.1.5 sha256:d3367b4b3f477dd2f021b2acf5dca46ae6a6b8dfa79ae07d300cbed926de5551 registry foundation
+edge sit reals

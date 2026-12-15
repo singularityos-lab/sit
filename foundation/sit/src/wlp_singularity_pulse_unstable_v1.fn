@@ -1,0 +1,117 @@
+package sit
+
+export c var singularityPulseUnstableV1Types [8]*const WaylandInterface as sit_wlp_singularity_pulse_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityPulseManagerV1Requests [4]WaylandMessage as sit_wlp_zsingularity_pulse_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_enabled") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_sources") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_trigger") Signature = cString("u") }
+]
+
+export c var zsingularityPulseManagerV1Events [3]WaylandMessage as sit_wlp_zsingularity_pulse_manager_v1_events = [
+    WaylandMessage { Name = cString("begin") Signature = cString("uu") },
+    WaylandMessage { Name = cString("motion") Signature = cString("ff") },
+    WaylandMessage { Name = cString("end") Signature = cString("u") }
+]
+
+export c var zsingularityPulseManagerV1Interface WaylandInterface as sit_wlp_zsingularity_pulse_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_pulse_manager_v1")
+    Version = 1
+    MethodCount = 4
+    EventCount = 3
+}
+
+fn initSingularityPulseUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityPulseManagerV1Interface.Methods = addressOf(zsingularityPulseManagerV1Requests[0])
+        zsingularityPulseManagerV1Interface.Events = addressOf(zsingularityPulseManagerV1Events[0])
+        zsingularityPulseManagerV1Requests[1].Types = addressOf(singularityPulseUnstableV1Types[0])
+        zsingularityPulseManagerV1Requests[2].Types = addressOf(singularityPulseUnstableV1Types[1])
+        zsingularityPulseManagerV1Requests[3].Types = addressOf(singularityPulseUnstableV1Types[2])
+        zsingularityPulseManagerV1Events[0].Types = addressOf(singularityPulseUnstableV1Types[3])
+        zsingularityPulseManagerV1Events[1].Types = addressOf(singularityPulseUnstableV1Types[5])
+        zsingularityPulseManagerV1Events[2].Types = addressOf(singularityPulseUnstableV1Types[7])
+    }
+}
+
+struct zsingularityPulseManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetEnabled(self, enabled u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, enabled)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetSources(self, sources u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, sources)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetTrigger(self, trigger u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, trigger)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityPulseManagerV1Id() u32 {
+    119
+}
+
+struct zsingularityPulseManagerV1BeginEvent {
+    proxy u64
+    source u32
+    liftReported u32
+}
+
+struct zsingularityPulseManagerV1MotionEvent {
+    proxy u64
+    dx f64
+    dy f64
+}
+
+struct zsingularityPulseManagerV1EndEvent {
+    proxy u64
+    reason u32
+}
+
+fn decodeZsingularityPulseManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const source = wlArgumentUint(arguments, 0)
+        const liftReported = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.ZsingularityPulseManagerV1Begin(zsingularityPulseManagerV1BeginEvent {
+            proxy = proxy
+            source = source
+            liftReported = liftReported
+        }))
+    }
+    if opcode == 1 {
+        const dx = wlFixedTo(wlArgumentInt(arguments, 0))
+        const dy = wlFixedTo(wlArgumentInt(arguments, 1))
+        return .Some(wlEvent.ZsingularityPulseManagerV1Motion(zsingularityPulseManagerV1MotionEvent {
+            proxy = proxy
+            dx = dx
+            dy = dy
+        }))
+    }
+    if opcode == 2 {
+        const reason = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityPulseManagerV1End(zsingularityPulseManagerV1EndEvent {
+            proxy = proxy
+            reason = reason
+        }))
+    }
+    .None
+}

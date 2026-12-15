@@ -1,0 +1,215 @@
+package sit
+
+import std.text
+
+fn cssNamedColor(name String) Option<u32> {
+    if text.StartsWith(name, "a") {
+        if name == "aliceblue" return .Some(15792383)
+        if name == "antiquewhite" return .Some(16444375)
+        if name == "aqua" return .Some(65535)
+        if name == "aquamarine" return .Some(8388564)
+        if name == "azure" return .Some(15794175)
+        return .None
+    }
+    if text.StartsWith(name, "b") {
+        if name == "beige" return .Some(16119260)
+        if name == "bisque" return .Some(16770244)
+        if name == "black" return .Some(0)
+        if name == "blanchedalmond" return .Some(16772045)
+        if name == "blue" return .Some(255)
+        if name == "blueviolet" return .Some(9055202)
+        if name == "brown" return .Some(10824234)
+        if name == "burlywood" return .Some(14596231)
+        return .None
+    }
+    if text.StartsWith(name, "c") {
+        if name == "cadetblue" return .Some(6266528)
+        if name == "chartreuse" return .Some(8388352)
+        if name == "chocolate" return .Some(13789470)
+        if name == "coral" return .Some(16744272)
+        if name == "cornflowerblue" return .Some(6591981)
+        if name == "cornsilk" return .Some(16775388)
+        if name == "crimson" return .Some(14423100)
+        if name == "cyan" return .Some(65535)
+        return .None
+    }
+    if text.StartsWith(name, "d") {
+        if name == "darkblue" return .Some(139)
+        if name == "darkcyan" return .Some(35723)
+        if name == "darkgoldenrod" return .Some(12092939)
+        if name == "darkgray" return .Some(11119017)
+        if name == "darkgreen" return .Some(25600)
+        if name == "darkgrey" return .Some(11119017)
+        if name == "darkkhaki" return .Some(12433259)
+        if name == "darkmagenta" return .Some(9109643)
+        if name == "darkolivegreen" return .Some(5597999)
+        if name == "darkorange" return .Some(16747520)
+        if name == "darkorchid" return .Some(10040012)
+        if name == "darkred" return .Some(9109504)
+        if name == "darksalmon" return .Some(15308410)
+        if name == "darkseagreen" return .Some(9419919)
+        if name == "darkslateblue" return .Some(4734347)
+        if name == "darkslategray" return .Some(3100495)
+        if name == "darkslategrey" return .Some(3100495)
+        if name == "darkturquoise" return .Some(52945)
+        if name == "darkviolet" return .Some(9699539)
+        if name == "deeppink" return .Some(16716947)
+        if name == "deepskyblue" return .Some(49151)
+        if name == "dimgray" return .Some(6908265)
+        if name == "dimgrey" return .Some(6908265)
+        if name == "dodgerblue" return .Some(2003199)
+        return .None
+    }
+    if text.StartsWith(name, "f") {
+        if name == "firebrick" return .Some(11674146)
+        if name == "floralwhite" return .Some(16775920)
+        if name == "forestgreen" return .Some(2263842)
+        if name == "fuchsia" return .Some(16711935)
+        return .None
+    }
+    if text.StartsWith(name, "g") {
+        if name == "gainsboro" return .Some(14474460)
+        if name == "ghostwhite" return .Some(16316671)
+        if name == "gold" return .Some(16766720)
+        if name == "goldenrod" return .Some(14329120)
+        if name == "gray" return .Some(8421504)
+        if name == "green" return .Some(32768)
+        if name == "greenyellow" return .Some(11403055)
+        if name == "grey" return .Some(8421504)
+        return .None
+    }
+    if text.StartsWith(name, "h") {
+        if name == "honeydew" return .Some(15794160)
+        if name == "hotpink" return .Some(16738740)
+        return .None
+    }
+    if text.StartsWith(name, "i") {
+        if name == "indianred" return .Some(13458524)
+        if name == "indigo" return .Some(4915330)
+        if name == "ivory" return .Some(16777200)
+        return .None
+    }
+    if text.StartsWith(name, "k") {
+        if name == "khaki" return .Some(15787660)
+        return .None
+    }
+    if text.StartsWith(name, "l") {
+        if name == "lavender" return .Some(15132410)
+        if name == "lavenderblush" return .Some(16773365)
+        if name == "lawngreen" return .Some(8190976)
+        if name == "lemonchiffon" return .Some(16775885)
+        if name == "lightblue" return .Some(11393254)
+        if name == "lightcoral" return .Some(15761536)
+        if name == "lightcyan" return .Some(14745599)
+        if name == "lightgoldenrodyellow" return .Some(16448210)
+        if name == "lightgray" return .Some(13882323)
+        if name == "lightgreen" return .Some(9498256)
+        if name == "lightgrey" return .Some(13882323)
+        if name == "lightpink" return .Some(16758465)
+        if name == "lightsalmon" return .Some(16752762)
+        if name == "lightseagreen" return .Some(2142890)
+        if name == "lightskyblue" return .Some(8900346)
+        if name == "lightslategray" return .Some(7833753)
+        if name == "lightslategrey" return .Some(7833753)
+        if name == "lightsteelblue" return .Some(11584734)
+        if name == "lightyellow" return .Some(16777184)
+        if name == "lime" return .Some(65280)
+        if name == "limegreen" return .Some(3329330)
+        if name == "linen" return .Some(16445670)
+        return .None
+    }
+    if text.StartsWith(name, "m") {
+        if name == "magenta" return .Some(16711935)
+        if name == "maroon" return .Some(8388608)
+        if name == "mediumaquamarine" return .Some(6737322)
+        if name == "mediumblue" return .Some(205)
+        if name == "mediumorchid" return .Some(12211667)
+        if name == "mediumpurple" return .Some(9662683)
+        if name == "mediumseagreen" return .Some(3978097)
+        if name == "mediumslateblue" return .Some(8087790)
+        if name == "mediumspringgreen" return .Some(64154)
+        if name == "mediumturquoise" return .Some(4772300)
+        if name == "mediumvioletred" return .Some(13047173)
+        if name == "midnightblue" return .Some(1644912)
+        if name == "mintcream" return .Some(16121850)
+        if name == "mistyrose" return .Some(16770273)
+        if name == "moccasin" return .Some(16770229)
+        return .None
+    }
+    if text.StartsWith(name, "n") {
+        if name == "navajowhite" return .Some(16768685)
+        if name == "navy" return .Some(128)
+        return .None
+    }
+    if text.StartsWith(name, "o") {
+        if name == "oldlace" return .Some(16643558)
+        if name == "olive" return .Some(8421376)
+        if name == "olivedrab" return .Some(7048739)
+        if name == "orange" return .Some(16753920)
+        if name == "orangered" return .Some(16729344)
+        if name == "orchid" return .Some(14315734)
+        return .None
+    }
+    if text.StartsWith(name, "p") {
+        if name == "palegoldenrod" return .Some(15657130)
+        if name == "palegreen" return .Some(10025880)
+        if name == "paleturquoise" return .Some(11529966)
+        if name == "palevioletred" return .Some(14381203)
+        if name == "papayawhip" return .Some(16773077)
+        if name == "peachpuff" return .Some(16767673)
+        if name == "peru" return .Some(13468991)
+        if name == "pink" return .Some(16761035)
+        if name == "plum" return .Some(14524637)
+        if name == "powderblue" return .Some(11591910)
+        if name == "purple" return .Some(8388736)
+        return .None
+    }
+    if text.StartsWith(name, "r") {
+        if name == "rebeccapurple" return .Some(6697881)
+        if name == "red" return .Some(16711680)
+        if name == "rosybrown" return .Some(12357519)
+        if name == "royalblue" return .Some(4286945)
+        return .None
+    }
+    if text.StartsWith(name, "s") {
+        if name == "saddlebrown" return .Some(9127187)
+        if name == "salmon" return .Some(16416882)
+        if name == "sandybrown" return .Some(16032864)
+        if name == "seagreen" return .Some(3050327)
+        if name == "seashell" return .Some(16774638)
+        if name == "sienna" return .Some(10506797)
+        if name == "silver" return .Some(12632256)
+        if name == "skyblue" return .Some(8900331)
+        if name == "slateblue" return .Some(6970061)
+        if name == "slategray" return .Some(7372944)
+        if name == "slategrey" return .Some(7372944)
+        if name == "snow" return .Some(16775930)
+        if name == "springgreen" return .Some(65407)
+        if name == "steelblue" return .Some(4620980)
+        return .None
+    }
+    if text.StartsWith(name, "t") {
+        if name == "tan" return .Some(13808780)
+        if name == "teal" return .Some(32896)
+        if name == "thistle" return .Some(14204888)
+        if name == "tomato" return .Some(16737095)
+        if name == "turquoise" return .Some(4251856)
+        return .None
+    }
+    if text.StartsWith(name, "v") {
+        if name == "violet" return .Some(15631086)
+        return .None
+    }
+    if text.StartsWith(name, "w") {
+        if name == "wheat" return .Some(16113331)
+        if name == "white" return .Some(16777215)
+        if name == "whitesmoke" return .Some(16119285)
+        return .None
+    }
+    if text.StartsWith(name, "y") {
+        if name == "yellow" return .Some(16776960)
+        if name == "yellowgreen" return .Some(10145074)
+        return .None
+    }
+    .None
+}

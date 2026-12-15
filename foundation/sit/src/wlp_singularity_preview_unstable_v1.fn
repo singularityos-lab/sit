@@ -1,0 +1,151 @@
+package sit
+
+export c var singularityPreviewUnstableV1Types [9]*const WaylandInterface as sit_wlp_singularity_preview_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityPreviewManagerV1Requests [2]WaylandMessage as sit_wlp_zsingularity_preview_manager_v1_requests = [
+    WaylandMessage { Name = cString("capture_toplevel") Signature = cString("noi") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zsingularityPreviewManagerV1Interface WaylandInterface as sit_wlp_zsingularity_preview_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_preview_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zsingularityPreviewFrameV1Requests [2]WaylandMessage as sit_wlp_zsingularity_preview_frame_v1_requests = [
+    WaylandMessage { Name = cString("copy") Signature = cString("o") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zsingularityPreviewFrameV1Events [4]WaylandMessage as sit_wlp_zsingularity_preview_frame_v1_events = [
+    WaylandMessage { Name = cString("buffer") Signature = cString("uuuu") },
+    WaylandMessage { Name = cString("flags") Signature = cString("u") },
+    WaylandMessage { Name = cString("ready") Signature = cString("") },
+    WaylandMessage { Name = cString("failed") Signature = cString("") }
+]
+
+export c var zsingularityPreviewFrameV1Interface WaylandInterface as sit_wlp_zsingularity_preview_frame_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_preview_frame_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 4
+}
+
+fn initSingularityPreviewUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityPreviewManagerV1Interface.Methods = addressOf(zsingularityPreviewManagerV1Requests[0])
+        zsingularityPreviewFrameV1Interface.Methods = addressOf(zsingularityPreviewFrameV1Requests[0])
+        zsingularityPreviewFrameV1Interface.Events = addressOf(zsingularityPreviewFrameV1Events[0])
+        singularityPreviewUnstableV1Types[0] = addressOf(zsingularityPreviewFrameV1Interface)
+        singularityPreviewUnstableV1Types[1] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityPreviewUnstableV1Types[3] = addressOf(wlBufferInterface)
+        zsingularityPreviewManagerV1Requests[0].Types = addressOf(singularityPreviewUnstableV1Types[0])
+        zsingularityPreviewFrameV1Requests[0].Types = addressOf(singularityPreviewUnstableV1Types[3])
+        zsingularityPreviewFrameV1Events[0].Types = addressOf(singularityPreviewUnstableV1Types[4])
+        zsingularityPreviewFrameV1Events[1].Types = addressOf(singularityPreviewUnstableV1Types[8])
+    }
+}
+
+struct zsingularityPreviewManagerV1 {
+    raw u64
+
+    fn CaptureToplevel(self, toplevel zwlrForeignToplevelHandleV1, overlayCursor i32) zsingularityPreviewFrameV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevel.raw)
+        wlSetInt(&arguments, 2, overlayCursor)
+        const created = wlMarshal(self.raw, 0, zsingularityPreviewFrameV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zsingularityPreviewFrameV1Id())
+        zsingularityPreviewFrameV1 { raw = created }
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zsingularityPreviewManagerV1Id() u32 {
+    114
+}
+
+struct zsingularityPreviewFrameV1 {
+    raw u64
+
+    fn Copy(self, buffer wlBuffer) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, buffer.raw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zsingularityPreviewFrameV1Id() u32 {
+    115
+}
+
+struct zsingularityPreviewFrameV1BufferEvent {
+    proxy u64
+    formatValue u32
+    width u32
+    height u32
+    stride u32
+}
+
+struct zsingularityPreviewFrameV1FlagsEvent {
+    proxy u64
+    flags u32
+}
+
+struct zsingularityPreviewFrameV1ReadyEvent {
+    proxy u64
+}
+
+struct zsingularityPreviewFrameV1FailedEvent {
+    proxy u64
+}
+
+fn decodeZsingularityPreviewFrameV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const formatValue = wlArgumentUint(arguments, 0)
+        const width = wlArgumentUint(arguments, 1)
+        const height = wlArgumentUint(arguments, 2)
+        const stride = wlArgumentUint(arguments, 3)
+        return .Some(wlEvent.ZsingularityPreviewFrameV1Buffer(zsingularityPreviewFrameV1BufferEvent {
+            proxy = proxy
+            formatValue = formatValue
+            width = width
+            height = height
+            stride = stride
+        }))
+    }
+    if opcode == 1 {
+        const flags = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZsingularityPreviewFrameV1Flags(zsingularityPreviewFrameV1FlagsEvent {
+            proxy = proxy
+            flags = flags
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZsingularityPreviewFrameV1Ready(zsingularityPreviewFrameV1ReadyEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZsingularityPreviewFrameV1Failed(zsingularityPreviewFrameV1FailedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

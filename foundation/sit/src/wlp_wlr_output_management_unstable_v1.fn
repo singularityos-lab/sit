@@ -1,0 +1,595 @@
+package sit
+
+export c var wlrOutputManagementUnstableV1Types [34]*const WaylandInterface as sit_wlp_wlr_output_management_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zwlrOutputManagerV1Requests [2]WaylandMessage as sit_wlp_zwlr_output_manager_v1_requests = [
+    WaylandMessage { Name = cString("create_configuration") Signature = cString("nu") },
+    WaylandMessage { Name = cString("stop") Signature = cString("") }
+]
+
+export c var zwlrOutputManagerV1Events [3]WaylandMessage as sit_wlp_zwlr_output_manager_v1_events = [
+    WaylandMessage { Name = cString("head") Signature = cString("n") },
+    WaylandMessage { Name = cString("done") Signature = cString("u") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") }
+]
+
+export c var zwlrOutputManagerV1Interface WaylandInterface as sit_wlp_zwlr_output_manager_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_manager_v1")
+    Version = 4
+    MethodCount = 2
+    EventCount = 3
+}
+
+export c var zwlrOutputHeadV1Requests [1]WaylandMessage as sit_wlp_zwlr_output_head_v1_requests = [
+    WaylandMessage { Name = cString("release") Signature = cString("3") }
+]
+
+export c var zwlrOutputHeadV1Events [14]WaylandMessage as sit_wlp_zwlr_output_head_v1_events = [
+    WaylandMessage { Name = cString("name") Signature = cString("s") },
+    WaylandMessage { Name = cString("description") Signature = cString("s") },
+    WaylandMessage { Name = cString("physical_size") Signature = cString("ii") },
+    WaylandMessage { Name = cString("mode") Signature = cString("n") },
+    WaylandMessage { Name = cString("enabled") Signature = cString("i") },
+    WaylandMessage { Name = cString("current_mode") Signature = cString("o") },
+    WaylandMessage { Name = cString("position") Signature = cString("ii") },
+    WaylandMessage { Name = cString("transform") Signature = cString("i") },
+    WaylandMessage { Name = cString("scale") Signature = cString("f") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") },
+    WaylandMessage { Name = cString("make") Signature = cString("2s") },
+    WaylandMessage { Name = cString("model") Signature = cString("2s") },
+    WaylandMessage { Name = cString("serial_number") Signature = cString("2s") },
+    WaylandMessage { Name = cString("adaptive_sync") Signature = cString("4u") }
+]
+
+export c var zwlrOutputHeadV1Interface WaylandInterface as sit_wlp_zwlr_output_head_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_head_v1")
+    Version = 4
+    MethodCount = 1
+    EventCount = 14
+}
+
+export c var zwlrOutputModeV1Requests [1]WaylandMessage as sit_wlp_zwlr_output_mode_v1_requests = [
+    WaylandMessage { Name = cString("release") Signature = cString("3") }
+]
+
+export c var zwlrOutputModeV1Events [4]WaylandMessage as sit_wlp_zwlr_output_mode_v1_events = [
+    WaylandMessage { Name = cString("size") Signature = cString("ii") },
+    WaylandMessage { Name = cString("refresh") Signature = cString("i") },
+    WaylandMessage { Name = cString("preferred") Signature = cString("") },
+    WaylandMessage { Name = cString("finished") Signature = cString("") }
+]
+
+export c var zwlrOutputModeV1Interface WaylandInterface as sit_wlp_zwlr_output_mode_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_mode_v1")
+    Version = 3
+    MethodCount = 1
+    EventCount = 4
+}
+
+export c var zwlrOutputConfigurationV1Requests [5]WaylandMessage as sit_wlp_zwlr_output_configuration_v1_requests = [
+    WaylandMessage { Name = cString("enable_head") Signature = cString("no") },
+    WaylandMessage { Name = cString("disable_head") Signature = cString("o") },
+    WaylandMessage { Name = cString("apply") Signature = cString("") },
+    WaylandMessage { Name = cString("test") Signature = cString("") },
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zwlrOutputConfigurationV1Events [3]WaylandMessage as sit_wlp_zwlr_output_configuration_v1_events = [
+    WaylandMessage { Name = cString("succeeded") Signature = cString("") },
+    WaylandMessage { Name = cString("failed") Signature = cString("") },
+    WaylandMessage { Name = cString("cancelled") Signature = cString("") }
+]
+
+export c var zwlrOutputConfigurationV1Interface WaylandInterface as sit_wlp_zwlr_output_configuration_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_configuration_v1")
+    Version = 4
+    MethodCount = 5
+    EventCount = 3
+}
+
+export c var zwlrOutputConfigurationHeadV1Requests [6]WaylandMessage as sit_wlp_zwlr_output_configuration_head_v1_requests = [
+    WaylandMessage { Name = cString("set_mode") Signature = cString("o") },
+    WaylandMessage { Name = cString("set_custom_mode") Signature = cString("iii") },
+    WaylandMessage { Name = cString("set_position") Signature = cString("ii") },
+    WaylandMessage { Name = cString("set_transform") Signature = cString("i") },
+    WaylandMessage { Name = cString("set_scale") Signature = cString("f") },
+    WaylandMessage { Name = cString("set_adaptive_sync") Signature = cString("4u") }
+]
+
+export c var zwlrOutputConfigurationHeadV1Interface WaylandInterface as sit_wlp_zwlr_output_configuration_head_v1_interface = WaylandInterface {
+    Name = cString("zwlr_output_configuration_head_v1")
+    Version = 4
+    MethodCount = 6
+    EventCount = 0
+}
+
+fn initWlrOutputManagementUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zwlrOutputManagerV1Interface.Methods = addressOf(zwlrOutputManagerV1Requests[0])
+        zwlrOutputManagerV1Interface.Events = addressOf(zwlrOutputManagerV1Events[0])
+        zwlrOutputHeadV1Interface.Methods = addressOf(zwlrOutputHeadV1Requests[0])
+        zwlrOutputHeadV1Interface.Events = addressOf(zwlrOutputHeadV1Events[0])
+        zwlrOutputModeV1Interface.Methods = addressOf(zwlrOutputModeV1Requests[0])
+        zwlrOutputModeV1Interface.Events = addressOf(zwlrOutputModeV1Events[0])
+        zwlrOutputConfigurationV1Interface.Methods = addressOf(zwlrOutputConfigurationV1Requests[0])
+        zwlrOutputConfigurationV1Interface.Events = addressOf(zwlrOutputConfigurationV1Events[0])
+        zwlrOutputConfigurationHeadV1Interface.Methods = addressOf(zwlrOutputConfigurationHeadV1Requests[0])
+        wlrOutputManagementUnstableV1Types[0] = addressOf(zwlrOutputConfigurationV1Interface)
+        wlrOutputManagementUnstableV1Types[2] = addressOf(zwlrOutputHeadV1Interface)
+        wlrOutputManagementUnstableV1Types[8] = addressOf(zwlrOutputModeV1Interface)
+        wlrOutputManagementUnstableV1Types[10] = addressOf(zwlrOutputModeV1Interface)
+        wlrOutputManagementUnstableV1Types[22] = addressOf(zwlrOutputConfigurationHeadV1Interface)
+        wlrOutputManagementUnstableV1Types[23] = addressOf(zwlrOutputHeadV1Interface)
+        wlrOutputManagementUnstableV1Types[24] = addressOf(zwlrOutputHeadV1Interface)
+        wlrOutputManagementUnstableV1Types[25] = addressOf(zwlrOutputModeV1Interface)
+        zwlrOutputManagerV1Requests[0].Types = addressOf(wlrOutputManagementUnstableV1Types[0])
+        zwlrOutputManagerV1Events[0].Types = addressOf(wlrOutputManagementUnstableV1Types[2])
+        zwlrOutputManagerV1Events[1].Types = addressOf(wlrOutputManagementUnstableV1Types[3])
+        zwlrOutputHeadV1Events[0].Types = addressOf(wlrOutputManagementUnstableV1Types[4])
+        zwlrOutputHeadV1Events[1].Types = addressOf(wlrOutputManagementUnstableV1Types[5])
+        zwlrOutputHeadV1Events[2].Types = addressOf(wlrOutputManagementUnstableV1Types[6])
+        zwlrOutputHeadV1Events[3].Types = addressOf(wlrOutputManagementUnstableV1Types[8])
+        zwlrOutputHeadV1Events[4].Types = addressOf(wlrOutputManagementUnstableV1Types[9])
+        zwlrOutputHeadV1Events[5].Types = addressOf(wlrOutputManagementUnstableV1Types[10])
+        zwlrOutputHeadV1Events[6].Types = addressOf(wlrOutputManagementUnstableV1Types[11])
+        zwlrOutputHeadV1Events[7].Types = addressOf(wlrOutputManagementUnstableV1Types[13])
+        zwlrOutputHeadV1Events[8].Types = addressOf(wlrOutputManagementUnstableV1Types[14])
+        zwlrOutputHeadV1Events[10].Types = addressOf(wlrOutputManagementUnstableV1Types[15])
+        zwlrOutputHeadV1Events[11].Types = addressOf(wlrOutputManagementUnstableV1Types[16])
+        zwlrOutputHeadV1Events[12].Types = addressOf(wlrOutputManagementUnstableV1Types[17])
+        zwlrOutputHeadV1Events[13].Types = addressOf(wlrOutputManagementUnstableV1Types[18])
+        zwlrOutputModeV1Events[0].Types = addressOf(wlrOutputManagementUnstableV1Types[19])
+        zwlrOutputModeV1Events[1].Types = addressOf(wlrOutputManagementUnstableV1Types[21])
+        zwlrOutputConfigurationV1Requests[0].Types = addressOf(wlrOutputManagementUnstableV1Types[22])
+        zwlrOutputConfigurationV1Requests[1].Types = addressOf(wlrOutputManagementUnstableV1Types[24])
+        zwlrOutputConfigurationHeadV1Requests[0].Types = addressOf(wlrOutputManagementUnstableV1Types[25])
+        zwlrOutputConfigurationHeadV1Requests[1].Types = addressOf(wlrOutputManagementUnstableV1Types[26])
+        zwlrOutputConfigurationHeadV1Requests[2].Types = addressOf(wlrOutputManagementUnstableV1Types[29])
+        zwlrOutputConfigurationHeadV1Requests[3].Types = addressOf(wlrOutputManagementUnstableV1Types[31])
+        zwlrOutputConfigurationHeadV1Requests[4].Types = addressOf(wlrOutputManagementUnstableV1Types[32])
+        zwlrOutputConfigurationHeadV1Requests[5].Types = addressOf(wlrOutputManagementUnstableV1Types[33])
+    }
+}
+
+struct zwlrOutputManagerV1 {
+    raw u64
+
+    fn CreateConfiguration(self, serial u32) zwlrOutputConfigurationV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetUint(&arguments, 1, serial)
+        const created = wlMarshal(self.raw, 0, zwlrOutputConfigurationV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrOutputConfigurationV1Id())
+        zwlrOutputConfigurationV1 { raw = created }
+    }
+
+    fn Stop(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn zwlrOutputManagerV1Id() u32 {
+    129
+}
+
+struct zwlrOutputManagerV1HeadEvent {
+    proxy u64
+    head u64
+}
+
+struct zwlrOutputManagerV1DoneEvent {
+    proxy u64
+    serial u32
+}
+
+struct zwlrOutputManagerV1FinishedEvent {
+    proxy u64
+}
+
+fn decodeZwlrOutputManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const head = wlArgumentObject(arguments, 0)
+        wlAttach(head, zwlrOutputHeadV1Id())
+        return .Some(wlEvent.ZwlrOutputManagerV1Head(zwlrOutputManagerV1HeadEvent {
+            proxy = proxy
+            head = head
+        }))
+    }
+    if opcode == 1 {
+        const serial = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputManagerV1Done(zwlrOutputManagerV1DoneEvent {
+            proxy = proxy
+            serial = serial
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZwlrOutputManagerV1Finished(zwlrOutputManagerV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwlrOutputHeadV1 {
+    raw u64
+
+    fn Release(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrOutputHeadV1Id() u32 {
+    130
+}
+
+struct zwlrOutputHeadV1NameEvent {
+    proxy u64
+    name String
+}
+
+struct zwlrOutputHeadV1DescriptionEvent {
+    proxy u64
+    description String
+}
+
+struct zwlrOutputHeadV1PhysicalSizeEvent {
+    proxy u64
+    width i32
+    height i32
+}
+
+struct zwlrOutputHeadV1ModeEvent {
+    proxy u64
+    mode u64
+}
+
+struct zwlrOutputHeadV1EnabledEvent {
+    proxy u64
+    enabled i32
+}
+
+struct zwlrOutputHeadV1CurrentModeEvent {
+    proxy u64
+    mode u64
+}
+
+struct zwlrOutputHeadV1PositionEvent {
+    proxy u64
+    x i32
+    y i32
+}
+
+struct zwlrOutputHeadV1TransformEvent {
+    proxy u64
+    transform i32
+}
+
+struct zwlrOutputHeadV1ScaleEvent {
+    proxy u64
+    scale f64
+}
+
+struct zwlrOutputHeadV1FinishedEvent {
+    proxy u64
+}
+
+struct zwlrOutputHeadV1MakeEvent {
+    proxy u64
+    make String
+}
+
+struct zwlrOutputHeadV1ModelEvent {
+    proxy u64
+    model String
+}
+
+struct zwlrOutputHeadV1SerialNumberEvent {
+    proxy u64
+    serialNumber String
+}
+
+struct zwlrOutputHeadV1AdaptiveSyncEvent {
+    proxy u64
+    stateValue u32
+}
+
+fn decodeZwlrOutputHeadV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const name = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1Name(zwlrOutputHeadV1NameEvent {
+            proxy = proxy
+            name = name
+        }))
+    }
+    if opcode == 1 {
+        const description = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1Description(zwlrOutputHeadV1DescriptionEvent {
+            proxy = proxy
+            description = description
+        }))
+    }
+    if opcode == 2 {
+        const width = wlArgumentInt(arguments, 0)
+        const height = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZwlrOutputHeadV1PhysicalSize(zwlrOutputHeadV1PhysicalSizeEvent {
+            proxy = proxy
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 3 {
+        const mode = wlArgumentObject(arguments, 0)
+        wlAttach(mode, zwlrOutputModeV1Id())
+        return .Some(wlEvent.ZwlrOutputHeadV1Mode(zwlrOutputHeadV1ModeEvent {
+            proxy = proxy
+            mode = mode
+        }))
+    }
+    if opcode == 4 {
+        const enabled = wlArgumentInt(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1Enabled(zwlrOutputHeadV1EnabledEvent {
+            proxy = proxy
+            enabled = enabled
+        }))
+    }
+    if opcode == 5 {
+        const mode = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1CurrentMode(zwlrOutputHeadV1CurrentModeEvent {
+            proxy = proxy
+            mode = mode
+        }))
+    }
+    if opcode == 6 {
+        const x = wlArgumentInt(arguments, 0)
+        const y = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZwlrOutputHeadV1Position(zwlrOutputHeadV1PositionEvent {
+            proxy = proxy
+            x = x
+            y = y
+        }))
+    }
+    if opcode == 7 {
+        const transform = wlArgumentInt(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1Transform(zwlrOutputHeadV1TransformEvent {
+            proxy = proxy
+            transform = transform
+        }))
+    }
+    if opcode == 8 {
+        const scale = wlFixedTo(wlArgumentInt(arguments, 0))
+        return .Some(wlEvent.ZwlrOutputHeadV1Scale(zwlrOutputHeadV1ScaleEvent {
+            proxy = proxy
+            scale = scale
+        }))
+    }
+    if opcode == 9 {
+        return .Some(wlEvent.ZwlrOutputHeadV1Finished(zwlrOutputHeadV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 10 {
+        const make = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1Make(zwlrOutputHeadV1MakeEvent {
+            proxy = proxy
+            make = make
+        }))
+    }
+    if opcode == 11 {
+        const model = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1Model(zwlrOutputHeadV1ModelEvent {
+            proxy = proxy
+            model = model
+        }))
+    }
+    if opcode == 12 {
+        const serialNumber = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1SerialNumber(zwlrOutputHeadV1SerialNumberEvent {
+            proxy = proxy
+            serialNumber = serialNumber
+        }))
+    }
+    if opcode == 13 {
+        const stateValue = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputHeadV1AdaptiveSync(zwlrOutputHeadV1AdaptiveSyncEvent {
+            proxy = proxy
+            stateValue = stateValue
+        }))
+    }
+    .None
+}
+
+struct zwlrOutputModeV1 {
+    raw u64
+
+    fn Release(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrOutputModeV1Id() u32 {
+    131
+}
+
+struct zwlrOutputModeV1SizeEvent {
+    proxy u64
+    width i32
+    height i32
+}
+
+struct zwlrOutputModeV1RefreshEvent {
+    proxy u64
+    refresh i32
+}
+
+struct zwlrOutputModeV1PreferredEvent {
+    proxy u64
+}
+
+struct zwlrOutputModeV1FinishedEvent {
+    proxy u64
+}
+
+fn decodeZwlrOutputModeV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const width = wlArgumentInt(arguments, 0)
+        const height = wlArgumentInt(arguments, 1)
+        return .Some(wlEvent.ZwlrOutputModeV1Size(zwlrOutputModeV1SizeEvent {
+            proxy = proxy
+            width = width
+            height = height
+        }))
+    }
+    if opcode == 1 {
+        const refresh = wlArgumentInt(arguments, 0)
+        return .Some(wlEvent.ZwlrOutputModeV1Refresh(zwlrOutputModeV1RefreshEvent {
+            proxy = proxy
+            refresh = refresh
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZwlrOutputModeV1Preferred(zwlrOutputModeV1PreferredEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 3 {
+        return .Some(wlEvent.ZwlrOutputModeV1Finished(zwlrOutputModeV1FinishedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwlrOutputConfigurationV1 {
+    raw u64
+
+    fn EnableHead(self, head zwlrOutputHeadV1) zwlrOutputConfigurationHeadV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, head.raw)
+        const created = wlMarshal(self.raw, 0, zwlrOutputConfigurationHeadV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zwlrOutputConfigurationHeadV1Id())
+        zwlrOutputConfigurationHeadV1 { raw = created }
+    }
+
+    fn DisableHead(self, head zwlrOutputHeadV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, head.raw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Apply(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Test(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zwlrOutputConfigurationV1Id() u32 {
+    132
+}
+
+struct zwlrOutputConfigurationV1SucceededEvent {
+    proxy u64
+}
+
+struct zwlrOutputConfigurationV1FailedEvent {
+    proxy u64
+}
+
+struct zwlrOutputConfigurationV1CancelledEvent {
+    proxy u64
+}
+
+fn decodeZwlrOutputConfigurationV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZwlrOutputConfigurationV1Succeeded(zwlrOutputConfigurationV1SucceededEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.ZwlrOutputConfigurationV1Failed(zwlrOutputConfigurationV1FailedEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.ZwlrOutputConfigurationV1Cancelled(zwlrOutputConfigurationV1CancelledEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct zwlrOutputConfigurationHeadV1 {
+    raw u64
+
+    fn SetMode(self, mode zwlrOutputModeV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, mode.raw)
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetCustomMode(self, width i32, height i32, refresh i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, width)
+        wlSetInt(&arguments, 1, height)
+        wlSetInt(&arguments, 2, refresh)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetPosition(self, x i32, y i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, x)
+        wlSetInt(&arguments, 1, y)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetTransform(self, transform i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, transform)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetScale(self, scale f64) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, wlFixedFrom(scale))
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetAdaptiveSync(self, stateValue u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, stateValue)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn zwlrOutputConfigurationHeadV1Id() u32 {
+    133
+}

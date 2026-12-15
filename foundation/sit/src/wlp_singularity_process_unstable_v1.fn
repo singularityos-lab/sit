@@ -1,0 +1,90 @@
+package sit
+
+export c var singularityProcessUnstableV1Types [5]*const WaylandInterface as sit_wlp_singularity_process_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zsingularityProcessManagerV1Requests [2]WaylandMessage as sit_wlp_zsingularity_process_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_pid") Signature = cString("o") }
+]
+
+export c var zsingularityProcessManagerV1Events [2]WaylandMessage as sit_wlp_zsingularity_process_manager_v1_events = [
+    WaylandMessage { Name = cString("pid") Signature = cString("oiu") },
+    WaylandMessage { Name = cString("resume_requested") Signature = cString("2o") }
+]
+
+export c var zsingularityProcessManagerV1Interface WaylandInterface as sit_wlp_zsingularity_process_manager_v1_interface = WaylandInterface {
+    Name = cString("zsingularity_process_manager_v1")
+    Version = 2
+    MethodCount = 2
+    EventCount = 2
+}
+
+fn initSingularityProcessUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zsingularityProcessManagerV1Interface.Methods = addressOf(zsingularityProcessManagerV1Requests[0])
+        zsingularityProcessManagerV1Interface.Events = addressOf(zsingularityProcessManagerV1Events[0])
+        singularityProcessUnstableV1Types[0] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityProcessUnstableV1Types[1] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        singularityProcessUnstableV1Types[4] = addressOf(zwlrForeignToplevelHandleV1Interface)
+        zsingularityProcessManagerV1Requests[1].Types = addressOf(singularityProcessUnstableV1Types[0])
+        zsingularityProcessManagerV1Events[0].Types = addressOf(singularityProcessUnstableV1Types[1])
+        zsingularityProcessManagerV1Events[1].Types = addressOf(singularityProcessUnstableV1Types[4])
+    }
+}
+
+struct zsingularityProcessManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetPid(self, toplevel zwlrForeignToplevelHandleV1) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zsingularityProcessManagerV1Id() u32 {
+    116
+}
+
+struct zsingularityProcessManagerV1PidEvent {
+    proxy u64
+    toplevel u64
+    pid i32
+    source u32
+}
+
+struct zsingularityProcessManagerV1ResumeRequestedEvent {
+    proxy u64
+    toplevel u64
+}
+
+fn decodeZsingularityProcessManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        const pid = wlArgumentInt(arguments, 1)
+        const source = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.ZsingularityProcessManagerV1Pid(zsingularityProcessManagerV1PidEvent {
+            proxy = proxy
+            toplevel = toplevel
+            pid = pid
+            source = source
+        }))
+    }
+    if opcode == 1 {
+        const toplevel = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.ZsingularityProcessManagerV1ResumeRequested(zsingularityProcessManagerV1ResumeRequestedEvent {
+            proxy = proxy
+            toplevel = toplevel
+        }))
+    }
+    .None
+}
