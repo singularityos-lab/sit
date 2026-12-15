@@ -1,0 +1,756 @@
+package sit
+
+import reals
+import std.text
+
+/// An affine transform [a c e; b d f; 0 0 1] as SVG writes it.
+struct svgMatrix {
+    a f64
+    b f64
+    c f64
+    d f64
+    e f64
+    f f64
+}
+
+fn identityMatrix() svgMatrix {
+    svgMatrix { a = 1.0 b = 0.0 c = 0.0 d = 1.0 e = 0.0 f = 0.0 }
+}
+
+/// The transform that applies inner first, then outer.
+fn multiplyMatrix(outer svgMatrix, inner svgMatrix) svgMatrix {
+    svgMatrix {
+        a = outer.a * inner.a + outer.c * inner.b
+        b = outer.b * inner.a + outer.d * inner.b
+        c = outer.a * inner.c + outer.c * inner.d
+        d = outer.b * inner.c + outer.d * inner.d
+        e = outer.a * inner.e + outer.c * inner.f + outer.e
+        f = outer.b * inner.e + outer.d * inner.f + outer.f
+    }
+}
+
+fn applyMatrix(matrix svgMatrix, x f64, y f64) [2]f64 {
+    [matrix.a * x + matrix.c * y + matrix.e, matrix.b * x + matrix.d * y + matrix.f]
+}
+
+fn invertMatrix(matrix svgMatrix) Option<svgMatrix> {
+    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
+    if determinant == 0.0 return .None
+    .Some(svgMatrix {
+        a = matrix.d / determinant
+        b = 0.0 - matrix.b / determinant
+        c = 0.0 - matrix.c / determinant
+        d = matrix.a / determinant
+        e = (matrix.c * matrix.f - matrix.d * matrix.e) / determinant
+        f = (matrix.b * matrix.e - matrix.a * matrix.f) / determinant
+    })
+}
+
+fn translateMatrix(x f64, y f64) svgMatrix {
+    svgMatrix { a = 1.0 b = 0.0 c = 0.0 d = 1.0 e = x f = y }
+}
+
+fn scaleMatrix(x f64, y f64) svgMatrix {
+    svgMatrix { a = x b = 0.0 c = 0.0 d = y e = 0.0 f = 0.0 }
+}
+
+fn rotateMatrix(degrees f64) svgMatrix {
+    const angle = degrees * piValue() / 180.0
+    const cos = cosine(angle)
+    const sin = sine(angle)
+    svgMatrix { a = cos b = sin c = 0.0 - sin d = cos e = 0.0 f = 0.0 }
+}
+
+/// A cursor over a string of SVG numbers, separated by spaces and commas.
+struct svgScanner {
+    source String
+    index u64
+    total u64
+}
+
+fn newSvgScanner(source String) svgScanner {
+    svgScanner { source = text.Copy(source) index = 0 total = text.ByteLen(source) }
+}
+
+fn svgByteAt(&scanner svgScanner, index u64) u64 {
+    xmlByte(scanner.source, index)
+}
+
+fn skipSvgSeparators(&scanner svgScanner) void {
+    while scanner.index < scanner.total {
+        const byte = svgByteAt(&scanner, scanner.index)
+        if byte == 32 || byte == 9 || byte == 10 || byte == 13 || byte == 44 {
+            scanner.index += 1
+            continue
+        }
+        return
+    }
+}
+
+fn isSvgDigit(byte u64) bool {
+    byte >= 48 && byte <= 57
+}
+
+/// Reads one number with the SVG grammar: sign, digits, fraction and exponent; "1.5.5" yields 1.5 then .5.
+fn scanSvgNumber(&scanner svgScanner) Option<f64> {
+    skipSvgSeparators(&scanner)
+    const start = scanner.index
+    var cursor = start
+    const first = svgByteAt(&scanner, cursor)
+    if first == 43 || first == 45 {
+        cursor += 1
+    }
+    var digits = 0
+    while cursor < scanner.total && isSvgDigit(svgByteAt(&scanner, cursor)) {
+        cursor += 1
+        digits += 1
+    }
+    if svgByteAt(&scanner, cursor) == 46 {
+        cursor += 1
+        while cursor < scanner.total && isSvgDigit(svgByteAt(&scanner, cursor)) {
+            cursor += 1
+            digits += 1
+        }
+    }
+    if digits == 0 return .None
+    const exponent = svgByteAt(&scanner, cursor)
+    if exponent == 101 || exponent == 69 {
+        var probe = cursor + 1
+        const sign = svgByteAt(&scanner, probe)
+        if sign == 43 || sign == 45 {
+            probe += 1
+        }
+        if isSvgDigit(svgByteAt(&scanner, probe)) {
+            cursor = probe
+            while cursor < scanner.total && isSvgDigit(svgByteAt(&scanner, cursor)) {
+                cursor += 1
+            }
+        }
+    }
+    const literal = text.Slice(scanner.source, start, cursor) else { return .None }
+    const value = parseSvgFloat(literal) else { return .None }
+    scanner.index = cursor
+    .Some(value)
+}
+
+fn parseSvgFloat(literal String) Option<f64> {
+    var cleaned = literal
+    if text.StartsWith(cleaned, "+") {
+        cleaned = byteSlice(cleaned, 1, text.ByteLen(cleaned))
+    }
+    if text.StartsWith(cleaned, ".") {
+        cleaned = "0" + cleaned
+    }
+    if text.StartsWith(cleaned, "-.") {
+        cleaned = "-0" + byteSlice(cleaned, 1, text.ByteLen(cleaned))
+    }
+    if text.EndsWith(cleaned, ".") {
+        cleaned = cleaned + "0"
+    }
+    match reals.Scan(cleaned) {
+        Number(value): .Some(value)
+        _: .None
+    }
+}
+
+/// Reads a single arc flag, which may be written without a separator before the next number.
+fn scanSvgFlag(&scanner svgScanner) Option<bool> {
+    skipSvgSeparators(&scanner)
+    const byte = svgByteAt(&scanner, scanner.index)
+    if byte == 48 {
+        scanner.index += 1
+        return .Some(false)
+    }
+    if byte == 49 {
+        scanner.index += 1
+        return .Some(true)
+    }
+    .None
+}
+
+/// Every number in value, in order.
+fn svgNumbers(value String) own arena<f64> {
+    var numbers = newArena<f64>()
+    var scanner = newSvgScanner(value)
+    while true {
+        const number = scanSvgNumber(&scanner) else { break }
+        discard numbers.add(number)
+    }
+    numbers
+}
+
+fn numberAt(&numbers arena<f64>, index u64) f64 {
+    if index >= numbers.len() return 0.0
+    visitArena<f64, f64>(&numbers, index, fn(value f64) f64 { value })
+}
+
+/// Parses a transform list such as "translate(1 2) rotate(45 8 8) matrix(...)".
+fn parseSvgTransform(value String) svgMatrix {
+    var result = identityMatrix()
+    var rest = text.Copy(value)
+    while true {
+        const open = text.Find(rest, "(") else { break }
+        const close = text.Find(rest, ")") else { break }
+        if close < open break
+        const name = trimSvg(byteSlice(rest, 0, open))
+        var numbers = svgNumbers(byteSlice(rest, open + 1, close))
+        const count = numbers.len()
+        var step = identityMatrix()
+        if name == "matrix" && count >= 6 {
+            step = svgMatrix { a = numberAt(&numbers, 0) b = numberAt(&numbers, 1) c = numberAt(&numbers, 2) d = numberAt(&numbers, 3) e = numberAt(&numbers, 4) f = numberAt(&numbers, 5) }
+        }
+        if name == "translate" && count >= 1 {
+            step = translateMatrix(numberAt(&numbers, 0), numberAt(&numbers, 1))
+        }
+        if name == "scale" && count >= 1 {
+            var y = numberAt(&numbers, 0)
+            if count >= 2 {
+                y = numberAt(&numbers, 1)
+            }
+            step = scaleMatrix(numberAt(&numbers, 0), y)
+        }
+        if name == "rotate" && count >= 1 {
+            step = rotateMatrix(numberAt(&numbers, 0))
+            if count >= 3 {
+                const cx = numberAt(&numbers, 1)
+                const cy = numberAt(&numbers, 2)
+                step = multiplyMatrix(translateMatrix(cx, cy), multiplyMatrix(step, translateMatrix(0.0 - cx, 0.0 - cy)))
+            }
+        }
+        if name == "skewX" && count >= 1 {
+            step = svgMatrix { a = 1.0 b = 0.0 c = tangent(numberAt(&numbers, 0) * piValue() / 180.0) d = 1.0 e = 0.0 f = 0.0 }
+        }
+        if name == "skewY" && count >= 1 {
+            step = svgMatrix { a = 1.0 b = tangent(numberAt(&numbers, 0) * piValue() / 180.0) c = 0.0 d = 1.0 e = 0.0 f = 0.0 }
+        }
+        result = multiplyMatrix(result, step)
+        rest = byteSlice(rest, close + 1, text.ByteLen(rest))
+        rest = trimSeparators(rest)
+    }
+    result
+}
+
+fn trimSvg(value String) String {
+    const total = text.ByteLen(value)
+    var start u64 = 0
+    var end = total
+    while start < end && isSvgSpace(xmlByte(value, start)) {
+        start += 1
+    }
+    while end > start && isSvgSpace(xmlByte(value, end - 1)) {
+        end -= 1
+    }
+    byteSlice(value, start, end)
+}
+
+fn trimSeparators(value String) String {
+    const total = text.ByteLen(value)
+    var start u64 = 0
+    while start < total {
+        const byte = xmlByte(value, start)
+        if !(isSvgSpace(byte) || byte == 44) break
+        start += 1
+    }
+    byteSlice(value, start, total)
+}
+
+fn isSvgSpace(byte u64) bool {
+    byte == 32 || byte == 9 || byte == 10 || byte == 13
+}
+
+/// One drawing command in user space, already absolute; quadratics and arcs become cubics.
+enum svgSegment {
+    Move([2]f64)
+    Line([2]f64)
+    Cubic([6]f64)
+    Close
+}
+
+/// A path in user space.
+struct svgPath {
+    segments own arena<svgSegment>
+}
+
+fn newSvgPath() svgPath {
+    svgPath { segments = newArena<svgSegment>() }
+}
+
+fn segmentAt(&path svgPath, index u64) svgSegment {
+    visitArena<svgSegment, svgSegment>(&path.segments, index, fn(value svgSegment) svgSegment { value })
+}
+
+fn isSvgCommand(byte u64) bool {
+    if byte >= 65 && byte <= 90 return byte != 69
+    byte >= 97 && byte <= 122 && byte != 101
+}
+
+/// Parses path data; an error stops parsing and keeps what was read, as the SVG error rules say.
+fn parseSvgPathData(data String) svgPath {
+    var path = newSvgPath()
+    var scanner = newSvgScanner(data)
+    var command u64 = 0
+    var x = 0.0
+    var y = 0.0
+    var startX = 0.0
+    var startY = 0.0
+    var controlX = 0.0
+    var controlY = 0.0
+    var previous u64 = 0
+    while true {
+        skipSvgSeparators(&scanner)
+        if scanner.index >= scanner.total break
+        const byte = svgByteAt(&scanner, scanner.index)
+        if isSvgCommand(byte) {
+            command = byte
+            scanner.index += 1
+        } else {
+            if command == 0 break
+            if command == 77 {
+                command = 76
+            }
+            if command == 109 {
+                command = 108
+            }
+        }
+        const relative = command >= 97
+        var upper = command
+        if relative {
+            upper = command - 32
+        }
+        var baseX = 0.0
+        var baseY = 0.0
+        if relative {
+            baseX = x
+            baseY = y
+        }
+        if upper == 90 {
+            discard path.segments.add(.Close)
+            x = startX
+            y = startY
+            previous = upper
+            command = 0
+            continue
+        }
+        if upper == 77 {
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            x = baseX + px
+            y = baseY + py
+            startX = x
+            startY = y
+            discard path.segments.add(.Move([x, y]))
+            previous = upper
+            continue
+        }
+        if upper == 76 {
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            x = baseX + px
+            y = baseY + py
+            discard path.segments.add(.Line([x, y]))
+            previous = upper
+            continue
+        }
+        if upper == 72 {
+            const px = scanSvgNumber(&scanner) else { break }
+            x = baseX + px
+            discard path.segments.add(.Line([x, y]))
+            previous = upper
+            continue
+        }
+        if upper == 86 {
+            const py = scanSvgNumber(&scanner) else { break }
+            y = baseY + py
+            discard path.segments.add(.Line([x, y]))
+            previous = upper
+            continue
+        }
+        if upper == 67 {
+            const x1 = scanSvgNumber(&scanner) else { break }
+            const y1 = scanSvgNumber(&scanner) else { break }
+            const x2 = scanSvgNumber(&scanner) else { break }
+            const y2 = scanSvgNumber(&scanner) else { break }
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            controlX = baseX + x2
+            controlY = baseY + y2
+            x = baseX + px
+            y = baseY + py
+            discard path.segments.add(.Cubic([baseX + x1, baseY + y1, controlX, controlY, x, y]))
+            previous = upper
+            continue
+        }
+        if upper == 83 {
+            const x2 = scanSvgNumber(&scanner) else { break }
+            const y2 = scanSvgNumber(&scanner) else { break }
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            var x1 = x
+            var y1 = y
+            if previous == 67 || previous == 83 {
+                x1 = 2.0 * x - controlX
+                y1 = 2.0 * y - controlY
+            }
+            controlX = baseX + x2
+            controlY = baseY + y2
+            x = baseX + px
+            y = baseY + py
+            discard path.segments.add(.Cubic([x1, y1, controlX, controlY, x, y]))
+            previous = upper
+            continue
+        }
+        if upper == 81 {
+            const qx = scanSvgNumber(&scanner) else { break }
+            const qy = scanSvgNumber(&scanner) else { break }
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            controlX = baseX + qx
+            controlY = baseY + qy
+            const endX = baseX + px
+            const endY = baseY + py
+            discard path.segments.add(.Cubic(quadraticToCubic(x, y, controlX, controlY, endX, endY)))
+            x = endX
+            y = endY
+            previous = upper
+            continue
+        }
+        if upper == 84 {
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            var qx = x
+            var qy = y
+            if previous == 81 || previous == 84 {
+                qx = 2.0 * x - controlX
+                qy = 2.0 * y - controlY
+            }
+            controlX = qx
+            controlY = qy
+            const endX = baseX + px
+            const endY = baseY + py
+            discard path.segments.add(.Cubic(quadraticToCubic(x, y, qx, qy, endX, endY)))
+            x = endX
+            y = endY
+            previous = upper
+            continue
+        }
+        if upper == 65 {
+            const rx = scanSvgNumber(&scanner) else { break }
+            const ry = scanSvgNumber(&scanner) else { break }
+            const rotation = scanSvgNumber(&scanner) else { break }
+            const large = scanSvgFlag(&scanner) else { break }
+            const sweep = scanSvgFlag(&scanner) else { break }
+            const px = scanSvgNumber(&scanner) else { break }
+            const py = scanSvgNumber(&scanner) else { break }
+            const endX = baseX + px
+            const endY = baseY + py
+            appendSvgArc(&path, x, y, rx, ry, rotation, large, sweep, endX, endY)
+            x = endX
+            y = endY
+            previous = upper
+            continue
+        }
+        break
+    }
+    path
+}
+
+fn quadraticToCubic(x0 f64, y0 f64, qx f64, qy f64, x f64, y f64) [6]f64 {
+    [x0 + 2.0 / 3.0 * (qx - x0), y0 + 2.0 / 3.0 * (qy - y0), x + 2.0 / 3.0 * (qx - x), y + 2.0 / 3.0 * (qy - y), x, y]
+}
+
+/// Appends an elliptical arc as cubics, using the endpoint to center conversion of SVG 1.1 F.6.
+fn appendSvgArc(&path svgPath, x1 f64, y1 f64, radiusX f64, radiusY f64, rotation f64, large bool, sweep bool, x2 f64, y2 f64) void {
+    if x1 == x2 && y1 == y2 return
+    var rx = reals.Abs(radiusX)
+    var ry = reals.Abs(radiusY)
+    if rx == 0.0 || ry == 0.0 {
+        discard path.segments.add(.Line([x2, y2]))
+        return
+    }
+    const phi = rotation * piValue() / 180.0
+    const cosPhi = cosine(phi)
+    const sinPhi = sine(phi)
+    const dx = (x1 - x2) / 2.0
+    const dy = (y1 - y2) / 2.0
+    const x1p = cosPhi * dx + sinPhi * dy
+    const y1p = 0.0 - sinPhi * dx + cosPhi * dy
+    const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+    if lambda > 1.0 {
+        const grow = reals.Sqrt(lambda)
+        rx = rx * grow
+        ry = ry * grow
+    }
+    const numerator = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p
+    const denominator = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+    var factor = 0.0
+    if denominator > 0.0 && numerator > 0.0 {
+        factor = reals.Sqrt(numerator / denominator)
+    }
+    if large == sweep {
+        factor = 0.0 - factor
+    }
+    const cxp = factor * rx * y1p / ry
+    const cyp = 0.0 - factor * ry * x1p / rx
+    const cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2.0
+    const cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2.0
+    const startAngle = arcTangent2((y1p - cyp) / ry, (x1p - cxp) / rx)
+    var delta = arcTangent2((0.0 - y1p - cyp) / ry, (0.0 - x1p - cxp) / rx) - startAngle
+    if sweep && delta < 0.0 {
+        delta = delta + 2.0 * piValue()
+    }
+    if !sweep && delta > 0.0 {
+        delta = delta - 2.0 * piValue()
+    }
+    const pieces = reals.Whole(reals.Ceil(reals.Abs(delta) / (piValue() / 2.0) - 0.001))
+    var count = pieces
+    if count < 1 {
+        count = 1
+    }
+    const step = delta / reals.Of(count)
+    const handle = 4.0 / 3.0 * tangent(step / 4.0)
+    var angle = startAngle
+    var index i64 = 0
+    while index < count {
+        const next = angle + step
+        const cos1 = cosine(angle)
+        const sin1 = sine(angle)
+        const cos2 = cosine(next)
+        const sin2 = sine(next)
+        const p1 = arcPoint(cx, cy, rx, ry, cosPhi, sinPhi, cos1 - handle * sin1, sin1 + handle * cos1)
+        const p2 = arcPoint(cx, cy, rx, ry, cosPhi, sinPhi, cos2 + handle * sin2, sin2 - handle * cos2)
+        var p3 = arcPoint(cx, cy, rx, ry, cosPhi, sinPhi, cos2, sin2)
+        if index == count - 1 {
+            p3 = [x2, y2]
+        }
+        discard path.segments.add(.Cubic([p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]]))
+        angle = next
+        index += 1
+    }
+}
+
+fn arcPoint(cx f64, cy f64, rx f64, ry f64, cosPhi f64, sinPhi f64, unitX f64, unitY f64) [2]f64 {
+    const x = rx * unitX
+    const y = ry * unitY
+    [cx + cosPhi * x - sinPhi * y, cy + sinPhi * x + cosPhi * y]
+}
+
+/// The kappa constant cairo and librsvg use to draw quarter ellipses with one cubic each.
+fn arcKappa() f64 {
+    0.5522847498307936
+}
+
+fn ellipsePath(cx f64, cy f64, rx f64, ry f64) svgPath {
+    var path = newSvgPath()
+    const kx = rx * arcKappa()
+    const ky = ry * arcKappa()
+    discard path.segments.add(.Move([cx + rx, cy]))
+    discard path.segments.add(.Cubic([cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry]))
+    discard path.segments.add(.Cubic([cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy]))
+    discard path.segments.add(.Cubic([cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry]))
+    discard path.segments.add(.Cubic([cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy]))
+    discard path.segments.add(.Close)
+    path
+}
+
+/// A rect with optional rounded corners, following the SVG rx and ry defaulting rules.
+fn rectPath(x f64, y f64, width f64, height f64, radiusX f64, radiusY f64) svgPath {
+    var path = newSvgPath()
+    var rx = radiusX
+    var ry = radiusY
+    if rx < 0.0 && ry < 0.0 {
+        rx = 0.0
+        ry = 0.0
+    }
+    if rx < 0.0 {
+        rx = ry
+    }
+    if ry < 0.0 {
+        ry = rx
+    }
+    rx = reals.Smaller(rx, width / 2.0)
+    ry = reals.Smaller(ry, height / 2.0)
+    if rx <= 0.0 || ry <= 0.0 {
+        discard path.segments.add(.Move([x, y]))
+        discard path.segments.add(.Line([x + width, y]))
+        discard path.segments.add(.Line([x + width, y + height]))
+        discard path.segments.add(.Line([x, y + height]))
+        discard path.segments.add(.Close)
+        return path
+    }
+    const kx = rx * arcKappa()
+    const ky = ry * arcKappa()
+    const right = x + width
+    const bottom = y + height
+    discard path.segments.add(.Move([x + rx, y]))
+    discard path.segments.add(.Line([right - rx, y]))
+    discard path.segments.add(.Cubic([right - rx + kx, y, right, y + ry - ky, right, y + ry]))
+    discard path.segments.add(.Line([right, bottom - ry]))
+    discard path.segments.add(.Cubic([right, bottom - ry + ky, right - rx + kx, bottom, right - rx, bottom]))
+    discard path.segments.add(.Line([x + rx, bottom]))
+    discard path.segments.add(.Cubic([x + rx - kx, bottom, x, bottom - ry + ky, x, bottom - ry]))
+    discard path.segments.add(.Line([x, y + ry]))
+    discard path.segments.add(.Cubic([x, y + ry - ky, x + rx - kx, y, x + rx, y]))
+    discard path.segments.add(.Close)
+    path
+}
+
+fn polylinePath(points String, closed bool) svgPath {
+    var path = newSvgPath()
+    var numbers = svgNumbers(points)
+    var index u64 = 0
+    while index + 1 < numbers.len() {
+        const point = [numberAt(&numbers, index), numberAt(&numbers, index + 1)]
+        if index == 0 {
+            discard path.segments.add(.Move(point))
+        } else {
+            discard path.segments.add(.Line(point))
+        }
+        index += 2
+    }
+    if closed && numbers.len() >= 2 {
+        discard path.segments.add(.Close)
+    }
+    path
+}
+
+/// One closed or open polyline in device space.
+struct flatContour {
+    points own arena<[2]f64>
+    closed bool
+}
+
+fn pointAt(&contour flatContour, index u64) [2]f64 {
+    visitArena<[2]f64, [2]f64>(&contour.points, index, fn(value [2]f64) [2]f64 { value })
+}
+
+/// cairo's default tolerance, in device pixels.
+fn flattenTolerance() f64 {
+    0.1
+}
+
+/// _cairo_spline_error_squared: the larger squared distance of the two control points from the chord.
+fn splineErrorSquared(points [8]f64) f64 {
+    var bx = points[2] - points[0]
+    var by = points[3] - points[1]
+    var cx = points[4] - points[0]
+    var cy = points[5] - points[1]
+    const dx = points[6] - points[0]
+    const dy = points[7] - points[1]
+    const length = dx * dx + dy * dy
+    if length > 0.0 {
+        var u = bx * dx + by * dy
+        if u <= 0.0 {
+            u = 0.0
+        }
+        if u >= length {
+            bx = bx - dx
+            by = by - dy
+        }
+        if u > 0.0 && u < length {
+            bx = bx - u / length * dx
+            by = by - u / length * dy
+        }
+        var v = cx * dx + cy * dy
+        if v <= 0.0 {
+            v = 0.0
+        }
+        if v >= length {
+            cx = cx - dx
+            cy = cy - dy
+        }
+        if v > 0.0 && v < length {
+            cx = cx - v / length * dx
+            cy = cy - v / length * dy
+        }
+    }
+    const berr = bx * bx + by * by
+    const cerr = cx * cx + cy * cy
+    reals.Larger(berr, cerr)
+}
+
+/// _cairo_spline_decompose_into: halves the curve until it is flat within tolerance, then adds its end.
+fn decomposeSpline(&contour flatContour, points [8]f64, toleranceSquared f64, depth i32) void {
+    if depth >= 24 || splineErrorSquared(points) < toleranceSquared {
+        discard contour.points.add([points[6], points[7]])
+        return
+    }
+    const abX = (points[0] + points[2]) / 2.0
+    const abY = (points[1] + points[3]) / 2.0
+    const bcX = (points[2] + points[4]) / 2.0
+    const bcY = (points[3] + points[5]) / 2.0
+    const cdX = (points[4] + points[6]) / 2.0
+    const cdY = (points[5] + points[7]) / 2.0
+    const abbcX = (abX + bcX) / 2.0
+    const abbcY = (abY + bcY) / 2.0
+    const bccdX = (bcX + cdX) / 2.0
+    const bccdY = (bcY + cdY) / 2.0
+    const midX = (abbcX + bccdX) / 2.0
+    const midY = (abbcY + bccdY) / 2.0
+    decomposeSpline(&contour, [points[0], points[1], abX, abY, abbcX, abbcY, midX, midY], toleranceSquared, depth + 1)
+    decomposeSpline(&contour, [midX, midY, bccdX, bccdY, cdX, cdY, points[6], points[7]], toleranceSquared, depth + 1)
+}
+
+fn newContour() flatContour {
+    flatContour { points = newArena<[2]f64>() closed = false }
+}
+
+/// Transforms path to device space and flattens its curves; every subpath becomes one contour.
+fn flattenSvgPath(&path svgPath, matrix svgMatrix) own arena<flatContour> {
+    var contours = newArena<flatContour>()
+    var current = newContour()
+    var have = false
+    var startX = 0.0
+    var startY = 0.0
+    var last = [0.0, 0.0]
+    const toleranceSquared = flattenTolerance() * flattenTolerance()
+    var index u64 = 0
+    while index < path.segments.len() {
+        const segment = segmentAt(&path, index)
+        index += 1
+        match segment {
+            Move(point): {
+                if have && current.points.len() > 0 {
+                    discard contours.add(replace current with newContour())
+                }
+                const device = applyMatrix(matrix, point[0], point[1])
+                discard current.points.add(device)
+                have = true
+                startX = point[0]
+                startY = point[1]
+                last = point
+            }
+            Line(point): {
+                if !have {
+                    discard current.points.add(applyMatrix(matrix, last[0], last[1]))
+                    have = true
+                }
+                discard current.points.add(applyMatrix(matrix, point[0], point[1]))
+                last = point
+            }
+            Cubic(values): {
+                if !have {
+                    discard current.points.add(applyMatrix(matrix, last[0], last[1]))
+                    have = true
+                }
+                const a = applyMatrix(matrix, last[0], last[1])
+                const b = applyMatrix(matrix, values[0], values[1])
+                const c = applyMatrix(matrix, values[2], values[3])
+                const d = applyMatrix(matrix, values[4], values[5])
+                decomposeSpline(&current, [a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], toleranceSquared, 0)
+                last = [values[4], values[5]]
+            }
+            Close: {
+                if have {
+                    current.closed = true
+                    discard contours.add(replace current with newContour())
+                    have = false
+                }
+                last = [startX, startY]
+            }
+        }
+    }
+    if have && current.points.len() > 0 {
+        discard contours.add(current)
+    }
+    contours
+}

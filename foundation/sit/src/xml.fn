@@ -1,0 +1,355 @@
+package sit
+
+import std.text
+
+/// One attribute of an element, with entities already decoded.
+struct xmlAttribute {
+    name String
+    value String
+}
+
+/// One element: its local name (prefix kept), attributes and child elements by index.
+struct xmlElement {
+    name String
+    attributes own arena<xmlAttribute>
+    children own arena<u32>
+    parent u32
+    text String
+}
+
+/// A parsed document; element 0 is the root.
+struct xmlDocument {
+    elements own arena<xmlElement>
+
+    fn Count(self) u64 {
+        self.elements.len()
+    }
+
+    fn Name(&self, element u32) String {
+        const found = self.elements.take(u64.From(element)) else { return "" }
+        const name = text.Copy(found.name)
+        self.elements.restore(u64.From(element), $found)
+        name
+    }
+
+    fn Attribute(&self, element u32, name String) Option<String> {
+        const found = self.elements.take(u64.From(element)) else { return .None }
+        var result Option<String> = .None
+        var index u64 = 0
+        while index < found.attributes.len() {
+            const entry = visitArena<xmlAttribute, xmlAttribute>(&found.attributes, index, fn(item xmlAttribute) xmlAttribute {
+                xmlAttribute { name = text.Copy(item.name) value = text.Copy(item.value) }
+            })
+            if entry.name == name {
+                result = .Some(entry.value)
+            }
+            index += 1
+        }
+        self.elements.restore(u64.From(element), $found)
+        result
+    }
+
+    fn Children(&self, element u32) own arena<u32> {
+        var list = newArena<u32>()
+        const found = self.elements.take(u64.From(element)) else { return list }
+        var index u64 = 0
+        while index < found.children.len() {
+            discard list.add(visitArena<u32, u32>(&found.children, index, fn(item u32) u32 { item }))
+            index += 1
+        }
+        self.elements.restore(u64.From(element), $found)
+        list
+    }
+
+    fn Parent(&self, element u32) u32 {
+        const found = self.elements.take(u64.From(element)) else { return 0 }
+        const parent = found.parent
+        self.elements.restore(u64.From(element), $found)
+        parent
+    }
+
+    fn Text(&self, element u32) String {
+        const found = self.elements.take(u64.From(element)) else { return "" }
+        const value = text.Copy(found.text)
+        self.elements.restore(u64.From(element), $found)
+        value
+    }
+}
+
+fn xmlByte(source String, index u64) u64 {
+    const byte = text.ByteAt(source, index) else { 0 }
+    byte
+}
+
+fn xmlIsSpace(byte u64) bool {
+    byte == 32 || byte == 9 || byte == 10 || byte == 13
+}
+
+fn xmlIsNameByte(byte u64) bool {
+    if byte >= 97 && byte <= 122 return true
+    if byte >= 65 && byte <= 90 return true
+    if byte >= 48 && byte <= 57 return true
+    byte == 58 || byte == 95 || byte == 45 || byte == 46 || byte >= 128
+}
+
+fn xmlSlice(source String, start u64, end u64) String {
+    const part = text.Slice(source, start, end) else { return "" }
+    part
+}
+
+fn xmlSkipTo(source String, from u64, marker String) u64 {
+    const rest = xmlSlice(source, from, text.ByteLen(source))
+    match text.Find(rest, marker) {
+        None: text.ByteLen(source)
+        Some(offset): from + offset + text.ByteLen(marker)
+    }
+}
+
+/// Decodes the five predefined entities and decimal or hexadecimal character references.
+fn xmlDecode(value String) String {
+    if !text.Contains(value, "&") return text.Copy(value)
+    var result = ""
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    var segment u64 = 0
+    while index < total {
+        if xmlByte(value, index) != 38 {
+            index += 1
+            continue
+        }
+        const end = match text.Find(xmlSlice(value, index, total), ";") {
+            None: total
+            Some(offset): index + offset
+        }
+        if end >= total {
+            index += 1
+            continue
+        }
+        const entity = xmlSlice(value, index + 1, end)
+        var decoded = xmlNamedEntity(entity)
+        var known = decoded != ""
+        if !known && text.StartsWith(entity, "#") {
+            const scalar = xmlCharacterReference(entity)
+            if scalar > 0 {
+                decoded = xmlEncodeScalar(scalar)
+                known = true
+            }
+        }
+        if !known {
+            index += 1
+            continue
+        }
+        result = result + xmlSlice(value, segment, index) + decoded
+        index = end + 1
+        segment = index
+    }
+    result + xmlSlice(value, segment, total)
+}
+
+fn xmlCharacterReference(entity String) u32 {
+    const total = text.ByteLen(entity)
+    var index u64 = 1
+    var base u32 = 10
+    if total > 1 && (xmlByte(entity, 1) == 120 || xmlByte(entity, 1) == 88) {
+        base = 16
+        index = 2
+    }
+    var value u32 = 0
+    while index < total {
+        const byte = xmlByte(entity, index)
+        const digit = xmlDigit(byte)
+        if digit >= base return 0
+        if value > 1114111 return 0
+        value = value * base + digit
+        index += 1
+    }
+    value
+}
+
+fn xmlDigit(byte u64) u32 {
+    var value u64 = 99
+    if byte >= 48 && byte <= 57 {
+        value = byte - 48
+    }
+    if byte >= 97 && byte <= 102 {
+        value = byte - 87
+    }
+    if byte >= 65 && byte <= 70 {
+        value = byte - 55
+    }
+    const digit = u32.From(value) else { 99 }
+    digit
+}
+
+fn xmlNamedEntity(entity String) String {
+    const names = ["lt", "gt", "amp", "quot", "apos"]
+    const values = ["<", ">", "&", "\"", "'"]
+    var index usize = 0
+    while index < len(names) {
+        if names[index] == entity return text.Copy(values[index])
+        index += 1
+    }
+    ""
+}
+
+fn xmlEncodeScalar(scalar u32) String {
+    var builder = text.NewBuilder()
+    const written = builder.WriteCodePoint(u64.From(scalar)) else error {
+        discard error
+        return ""
+    }
+    discard written
+    const built = builder.Finish() else error {
+        discard error
+        return ""
+    }
+    built
+}
+
+/// Parses well-formed XML into elements; comments, processing instructions and doctypes are skipped, CDATA is text.
+fn parseXml(source String) Option<own xmlDocument> {
+    var elements = newArena<xmlElement>()
+    var stack = newArena<u32>()
+    const total = text.ByteLen(source)
+    var index u64 = 0
+    var haveRoot = false
+    while index < total {
+        const byte = xmlByte(source, index)
+        if byte != 60 {
+            const next = match text.Find(xmlSlice(source, index, total), "<") {
+                None: total
+                Some(offset): index + offset
+            }
+            if stack.len() > 0 {
+                const owner = visitArena<u32, u32>(&stack, stack.len() - 1, fn(item u32) u32 { item })
+                appendXmlText(&elements, owner, xmlDecode(xmlSlice(source, index, next)))
+            }
+            index = next
+            continue
+        }
+        if text.StartsWith(xmlSlice(source, index, index + 4), "<!--") {
+            index = xmlSkipTo(source, index + 4, "-->")
+            continue
+        }
+        if text.StartsWith(xmlSlice(source, index, index + 9), "<![CDATA[") {
+            const end = match text.Find(xmlSlice(source, index + 9, total), "]]>") {
+                None: total
+                Some(offset): index + 9 + offset
+            }
+            if stack.len() > 0 {
+                const owner = visitArena<u32, u32>(&stack, stack.len() - 1, fn(item u32) u32 { item })
+                appendXmlText(&elements, owner, xmlSlice(source, index + 9, end))
+            }
+            index = end + 3
+            continue
+        }
+        if xmlByte(source, index + 1) == 63 {
+            index = xmlSkipTo(source, index + 2, "?>")
+            continue
+        }
+        if xmlByte(source, index + 1) == 33 {
+            index = xmlSkipDeclaration(source, index + 2)
+            continue
+        }
+        if xmlByte(source, index + 1) == 47 {
+            index = xmlSkipTo(source, index + 2, ">")
+            if stack.len() == 0 return .None
+            stack.truncate(stack.len() - 1)
+            continue
+        }
+        var cursor = index + 1
+        const nameStart = cursor
+        while cursor < total && xmlIsNameByte(xmlByte(source, cursor)) {
+            cursor += 1
+        }
+        if cursor == nameStart return .None
+        const name = xmlSlice(source, nameStart, cursor)
+        var attributes = newArena<xmlAttribute>()
+        var selfClosing = false
+        while cursor < total {
+            while cursor < total && xmlIsSpace(xmlByte(source, cursor)) {
+                cursor += 1
+            }
+            const current = xmlByte(source, cursor)
+            if current == 62 {
+                cursor += 1
+                break
+            }
+            if current == 47 {
+                selfClosing = true
+                cursor = xmlSkipTo(source, cursor, ">")
+                break
+            }
+            const attributeStart = cursor
+            while cursor < total && xmlIsNameByte(xmlByte(source, cursor)) {
+                cursor += 1
+            }
+            if cursor == attributeStart return .None
+            const attributeName = xmlSlice(source, attributeStart, cursor)
+            while cursor < total && xmlIsSpace(xmlByte(source, cursor)) {
+                cursor += 1
+            }
+            if xmlByte(source, cursor) != 61 return .None
+            cursor += 1
+            while cursor < total && xmlIsSpace(xmlByte(source, cursor)) {
+                cursor += 1
+            }
+            const quote = xmlByte(source, cursor)
+            if quote != 34 && quote != 39 return .None
+            cursor += 1
+            const valueStart = cursor
+            while cursor < total && xmlByte(source, cursor) != quote {
+                cursor += 1
+            }
+            const value = xmlDecode(xmlSlice(source, valueStart, cursor))
+            cursor += 1
+            discard attributes.add(xmlAttribute { name = attributeName value = value })
+        }
+        var parent u32 = 0
+        if stack.len() > 0 {
+            parent = visitArena<u32, u32>(&stack, stack.len() - 1, fn(item u32) u32 { item })
+        }
+        if stack.len() == 0 && haveRoot return .None
+        const added = elements.add(xmlElement { name = name attributes = attributes children = newArena<u32>() parent = parent text = "" })
+        const slot = u32.From(added) else { return .None }
+        if stack.len() > 0 {
+            const takenOwner = elements.take(u64.From(parent)) else { return .None }
+            var owner = takenOwner
+            discard owner.children.add(slot)
+            elements.restore(u64.From(parent), $owner)
+        }
+        haveRoot = true
+        if !selfClosing {
+            discard stack.add(slot)
+        }
+        index = cursor
+    }
+    if !haveRoot return .None
+    .Some(xmlDocument { elements = elements })
+}
+
+fn appendXmlText(&elements arena<xmlElement>, owner u32, value String) void {
+    const taken = elements.take(u64.From(owner)) else { return }
+    var element = taken
+    element.text = element.text + value
+    elements.restore(u64.From(owner), $element)
+}
+
+/// Skips a <!DOCTYPE ...> or other declaration, including a bracketed internal subset.
+fn xmlSkipDeclaration(source String, from u64) u64 {
+    const total = text.ByteLen(source)
+    var cursor = from
+    var depth = 0
+    while cursor < total {
+        const byte = xmlByte(source, cursor)
+        if byte == 91 {
+            depth += 1
+        }
+        if byte == 93 {
+            depth -= 1
+        }
+        if byte == 62 && depth <= 0 return cursor + 1
+        cursor += 1
+    }
+    total
+}

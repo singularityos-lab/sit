@@ -1,0 +1,734 @@
+package sit
+
+import foundation.worker
+import std.bytes
+import std.text
+
+fn eventActivate() u8 {
+    5
+}
+
+/// The handle under which application-level handlers are registered.
+fn applicationHandle() WidgetId {
+    WidgetId { Slot = noWidget() Generation = 1 }
+}
+
+/// The process-wide application: owns the main loop and the toplevel surfaces.
+struct Application {
+    identifier String
+    flags u32
+
+    fn GetApplicationId(self) String {
+        text.Copy(self.identifier)
+    }
+
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(applicationHandle(), eventActivate(), $handler)
+    }
+
+    /// Runs the main loop until Quit is called or the last presented window closes.
+    fn Run(self, args [String]) i32 {
+        discard args
+        const identifier = text.Copy(self.identifier)
+        const running = spawn uiLoop($identifier)
+        $running.wait()
+    }
+
+    fn Quit(self) void {
+        ui.Edit(fn(&state UiState) void {
+            state.quitRequested = true
+        })
+    }
+}
+
+fn NewApplication(identifier String, flags u32) Application {
+    Application { identifier = text.Copy(identifier) flags = flags }
+}
+
+/// The Wayland globals the loop binds once.
+struct platformGlobals {
+    compositor wlCompositor
+    wmBase xdgWmBase
+    seat Option<wlSeat>
+    pointer Option<wlPointer>
+}
+
+/// One presented toplevel: its surfaces, render thread and frame bookkeeping.
+struct windowRecord {
+    slot u32
+    generation u32
+    key i32
+    surface wlSurface
+    shell xdgSurface
+    toplevel xdgToplevel
+    configured bool
+    width i32
+    height i32
+    renderReady bool
+    dirty bool
+    sentAtlas u32
+    sequence u64
+    frames Sender<Frame>
+    pool own worker.Pool
+}
+
+fn smallerVersion(left u32, right u32) u32 {
+    if left < right return left
+    right
+}
+
+/// Binds wl_compositor, xdg_wm_base and wl_seat from the registry announced by the first roundtrip.
+fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
+    discard connection.Roundtrip()
+    var compositorName u32 = 0
+    var compositorVersion u32 = 0
+    var wmName u32 = 0
+    var wmVersion u32 = 0
+    var seatName u32 = 0
+    var seatVersion u32 = 0
+    while true {
+        const event = wlNextEvent() else { break }
+        match event {
+            WlRegistryGlobal(global): {
+                if global.interface == "wl_compositor" {
+                    compositorName = global.name
+                    compositorVersion = global.version
+                }
+                if global.interface == "xdg_wm_base" {
+                    wmName = global.name
+                    wmVersion = global.version
+                }
+                if global.interface == "wl_seat" && seatName == 0 {
+                    seatName = global.name
+                    seatVersion = global.version
+                }
+            }
+            _: {}
+        }
+    }
+    if compositorName == 0 || wmName == 0 return .None
+    const compositor = connection.Bind(compositorName, wlCompositorId(), smallerVersion(compositorVersion, 6))
+    const wmBase = connection.Bind(wmName, xdgWmBaseId(), smallerVersion(wmVersion, 6))
+    var seat Option<wlSeat> = .None
+    if seatName != 0 {
+        const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
+        seat = .Some(wlSeat { raw = bound.raw })
+    }
+    .Some(platformGlobals {
+        compositor = wlCompositor { raw = compositor.raw }
+        wmBase = xdgWmBase { raw = wmBase.raw }
+        seat = seat
+        pointer = .None
+    })
+}
+
+/// The live toplevels marked presented, as slot and generation pairs.
+fn presentedWindows() own arena<WidgetId> {
+    ui.Edit(fn(&state UiState) own arena<WidgetId> {
+        var found = newArena<WidgetId>()
+        var index u64 = 0
+        while index < state.windows.len() {
+            const slot = visitArena<u32, u32>(&state.windows, index, fn(value u32) u32 { value })
+            index += 1
+            const node = takeWidget(&state, slot)
+            const wanted = node.live && node.presented
+            const generation = node.generation
+            restoreWidget(&state, slot, $node)
+            if wanted {
+                discard found.add(WidgetId { Slot = slot Generation = generation })
+            }
+        }
+        found
+    })
+}
+
+fn windowTitleOf(id WidgetId) String {
+    widgetText(id, fn(node widgetNode) String { text.Copy(node.title) })
+}
+
+fn recordIndexOf(&records arena<windowRecord>, id WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.slot == id.Slot && record.generation == id.Generation
+        records.restore(index, $record)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn recordIndexOfSurface(&records arena<windowRecord>, raw u64) Option<u64> {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.surface.raw == raw || record.shell.raw == raw || record.toplevel.raw == raw
+        records.restore(index, $record)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn recordIndexOfKey(&records arena<windowRecord>, key i32) Option<u64> {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.key == key
+        records.restore(index, $record)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// Creates the xdg toplevel and the render thread of a newly presented window.
+fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
+    const surface = globals.compositor.CreateSurface()
+    const shell = globals.wmBase.GetXdgSurface(surface)
+    const toplevel = shell.GetToplevel()
+    toplevel.SetTitle(windowTitleOf(id))
+    toplevel.SetAppId(identifier)
+    surface.Commit()
+    const Channel { sender receiver } = channel<Frame>(1)
+    const pool = worker.NewPool(1)
+    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
+    windowRecord {
+        slot = id.Slot
+        generation = id.Generation
+        key = key
+        surface = surface
+        shell = shell
+        toplevel = toplevel
+        configured = false
+        width = 0
+        height = 0
+        renderReady = false
+        dirty = true
+        sentAtlas = 0
+        sequence = 0
+        frames = sender
+        pool = pool
+    }
+}
+
+/// Lays out and snapshots one window into a frame for its render thread.
+fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Frame {
+    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, sent) {
+        layoutWindow(&state, slot, width, height)
+        var nodes = newArena<GpuNode>()
+        snapshotWindow(&state, slot, &nodes)
+        var atlasBytes = bytes.FromText("")
+        const version = state.atlas.Version()
+        if version != sent {
+            atlasBytes = state.atlas.Snapshot()
+        }
+        const count = i32.From(nodes.len()) else { 0 }
+        builtFrame { quads = gpuNodeBytes(&nodes) atlas = atlasBytes version = version count = count }
+    })
+    const builtFrame { quads atlas version count } = built
+    Frame {
+        Width = width
+        Height = height
+        Count = count
+        Scale = 1.0
+        Quads = quads
+        AtlasVersion = version
+        Atlas = atlas
+        BuiltAt = monotonicNanoseconds()
+        Sequence = sequence
+    }
+}
+
+struct builtFrame {
+    quads own bytes.Bytes
+    atlas own bytes.Bytes
+    version u32
+    count i32
+}
+
+/// The size a toplevel gets when the compositor leaves the choice to the client.
+fn initialWindowSize(slot u32) [2]i32 {
+    ui.Edit(fn(&state UiState) [2]i32 capture(slot) {
+        windowDefaultSize(&state, slot)
+    })
+}
+
+fn markAllDirty(&records arena<windowRecord>) void {
+    var index u64 = 0
+    while index < records.len() {
+        const taken = records.take(index) else {
+            index += 1
+            continue
+        }
+        var record = taken
+        record.dirty = true
+        records.restore(index, $record)
+        index += 1
+    }
+}
+
+/// Takes the pending draw request of the UI state, clearing it.
+fn takeDrawRequest() bool {
+    ui.Edit(fn(&state UiState) bool {
+        const pending = state.drawPending || !state.layoutValid
+        state.drawPending = false
+        pending
+    })
+}
+
+fn quitRequested() bool {
+    ui.Edit(fn(&state UiState) bool { state.quitRequested })
+}
+
+/// Sets or clears flag on slot and every ancestor, as GTK propagates prelight up the tree.
+fn setChainFlag(&state UiState, slot u32, flag u32, enabled bool) void {
+    var current = slot
+    while current != noWidget() {
+        const node = takeWidget(&state, current)
+        const flags = node.flags
+        const parent = node.parent
+        const live = node.live
+        restoreWidget(&state, current, $node)
+        if !live return
+        var next = flags & (4294967295 - flag)
+        if enabled {
+            next = flags | flag
+        }
+        setWidgetFlags(&state, current, next)
+        current = parent
+    }
+}
+
+fn setOwnFlag(&state UiState, slot u32, flag u32, enabled bool) void {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    const live = node.live
+    restoreWidget(&state, slot, $node)
+    if !live return
+    var next = flags & (4294967295 - flag)
+    if enabled {
+        next = flags | flag
+    }
+    setWidgetFlags(&state, slot, next)
+}
+
+/// The nearest Button at or above slot, which owns the click gesture.
+fn clickTarget(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        match widgetKindOf(&state, current) {
+            Button: {
+                return current
+            }
+            Window: {}
+            Box: {}
+            Label: {}
+            Image: {}
+        }
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+fn isAncestorOrSelf(&state UiState, ancestor u32, slot u32) bool {
+    var current = slot
+    while current != noWidget() {
+        if current == ancestor return true
+        current = widgetLink(&state, current, 0)
+    }
+    false
+}
+
+/// Moves the hover to the widget under x, y in window and keeps a pressed button active only while hovered.
+fn pointerMoved(window u32, x f64, y f64) void {
+    ui.Edit(fn(&state UiState) void capture(window, x, y) {
+        const target = pickWidget(&state, window, x, y)
+        const hovered = state.hovered
+        const pressed = state.pressed
+        if target != hovered {
+            if hovered != noWidget() {
+                setChainFlag(&state, hovered, StateFlagsPrelight(), false)
+            }
+            if target != noWidget() {
+                setChainFlag(&state, target, StateFlagsPrelight(), true)
+            }
+            state.hovered = target
+            state.drawPending = true
+        }
+        if pressed != noWidget() {
+            const inside = isAncestorOrSelf(&state, pressed, target)
+            setOwnFlag(&state, pressed, StateFlagsActive(), inside)
+            state.drawPending = true
+        }
+    })
+}
+
+fn pointerLeft() void {
+    ui.Edit(fn(&state UiState) void {
+        const hovered = state.hovered
+        const pressed = state.pressed
+        if hovered != noWidget() {
+            setChainFlag(&state, hovered, StateFlagsPrelight(), false)
+            state.hovered = noWidget()
+            state.drawPending = true
+        }
+        if pressed != noWidget() {
+            setOwnFlag(&state, pressed, StateFlagsActive(), false)
+            state.drawPending = true
+        }
+    })
+}
+
+/// Handles the primary button; returns the button to emit clicked on, or noWidget.
+fn pointerButton(pressed bool) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(pressed) {
+        const none = WidgetId { Slot = noWidget() Generation = 0 }
+        const hovered = state.hovered
+        if pressed {
+            const target = clickTarget(&state, hovered)
+            state.pressed = target
+            if target != noWidget() {
+                setOwnFlag(&state, target, StateFlagsActive(), true)
+                state.drawPending = true
+            }
+            return none
+        }
+        const released = state.pressed
+        state.pressed = noWidget()
+        if released == noWidget() return none
+        setOwnFlag(&state, released, StateFlagsActive(), false)
+        state.drawPending = true
+        if !isAncestorOrSelf(&state, released, hovered) return none
+        widgetIdOf(&state, released)
+    })
+}
+
+fn primaryButton() u32 {
+    272
+}
+
+/// The channels between the UI task, its socket reader and the render threads.
+struct loopLinks {
+    wakeSender Sender<i32>
+    wakeReceiver Receiver<i32>
+    resumeSender Sender<i32>
+    resumeReceiver Receiver<i32>
+    readySender Sender<i32>
+    readyReceiver Receiver<i32>
+}
+
+fn openLoopLinks() loopLinks {
+    const Channel { sender receiver } = channel<i32>(1)
+    withWake($sender, $receiver)
+}
+
+fn withWake($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>) loopLinks {
+    const Channel { sender receiver } = channel<i32>(1)
+    withResume($wakeSender, $wakeReceiver, $sender, $receiver)
+}
+
+fn withResume($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>, $resumeSender Sender<i32>, $resumeReceiver Receiver<i32>) loopLinks {
+    const Channel { sender receiver } = channel<i32>(8)
+    loopLinks {
+        wakeSender = wakeSender
+        wakeReceiver = wakeReceiver
+        resumeSender = resumeSender
+        resumeReceiver = resumeReceiver
+        readySender = sender
+        readyReceiver = receiver
+    }
+}
+
+/// The UI thread: dispatches Wayland, keeps toplevels in step with the widget tree and feeds render threads.
+task uiLoop($identifier String) i32 {
+    var connection = match wlConnect() {
+        None: {
+            print("sit: cannot connect to the Wayland display")
+            return 1
+        }
+        Some(found): found
+    }
+    var globals = match bindGlobals(&connection) {
+        None: {
+            print("sit: the compositor lacks wl_compositor or xdg_wm_base")
+            return 1
+        }
+        Some(found): found
+    }
+    emitEvent(applicationHandle(), eventActivate())
+    const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
+    const reader = spawn wlReadLoop(connection.display, $wakeSender, $resumeReceiver)
+    var records = newArena<windowRecord>()
+    var nextKey i32 = 1
+    var everPresented = false
+    var openCount = 0
+    var pointerWindow Option<u64> = .None
+    while true {
+        discard connection.DispatchPending()
+        while true {
+            const event = wlNextEvent() else { break }
+            match event {
+                XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
+                WlSeatCapabilities(capabilities): {
+                    match globals.pointer {
+                        None: {
+                            if (capabilities.capabilities & 1) != 0 {
+                                match globals.seat {
+                                    None: {}
+                                    Some(seat): {
+                                        globals.pointer = .Some(seat.GetPointer())
+                                    }
+                                }
+                            }
+                        }
+                        Some(existing): {
+                            discard existing
+                        }
+                    }
+                }
+                XdgToplevelConfigure(configure): {
+                    match recordIndexOfSurface(&records, configure.proxy) {
+                        None: {}
+                        Some(index): {
+                            const taken = records.take(index) else { continue }
+                            var record = taken
+                            var width = configure.width
+                            var height = configure.height
+                            if width <= 0 || height <= 0 {
+                                const size = initialWindowSize(record.slot)
+                                if width <= 0 {
+                                    width = size[0]
+                                }
+                                if height <= 0 {
+                                    height = size[1]
+                                }
+                            }
+                            if width != record.width || height != record.height {
+                                record.dirty = true
+                            }
+                            record.width = width
+                            record.height = height
+                            records.restore(index, $record)
+                        }
+                    }
+                }
+                XdgSurfaceConfigure(configure): {
+                    match recordIndexOfSurface(&records, configure.proxy) {
+                        None: {}
+                        Some(index): {
+                            const taken = records.take(index) else { continue }
+                            var record = taken
+                            record.shell.AckConfigure(configure.serial)
+                            record.configured = true
+                            record.dirty = true
+                            records.restore(index, $record)
+                        }
+                    }
+                }
+                XdgToplevelClose(close): {
+                    match recordIndexOfSurface(&records, close.proxy) {
+                        None: {}
+                        Some(index): {
+                            const record = records.take(index) else { continue }
+                            const id = WidgetId { Slot = record.slot Generation = record.generation }
+                            records.restore(index, $record)
+                            releaseWindowSurface(id)
+                        }
+                    }
+                }
+                WlPointerEnter(enter): {
+                    pointerWindow = recordIndexOfSurface(&records, enter.surface)
+                    match pointerWindow {
+                        None: {}
+                        Some(index): {
+                            const record = records.take(index) else { continue }
+                            const slot = record.slot
+                            records.restore(index, $record)
+                            pointerMoved(slot, enter.surfaceX, enter.surfaceY)
+                        }
+                    }
+                }
+                WlPointerMotion(motion): {
+                    match pointerWindow {
+                        None: {}
+                        Some(index): {
+                            const record = records.take(index) else { continue }
+                            const slot = record.slot
+                            records.restore(index, $record)
+                            pointerMoved(slot, motion.surfaceX, motion.surfaceY)
+                        }
+                    }
+                }
+                WlPointerLeave(leave): {
+                    discard leave
+                    pointerWindow = .None
+                    pointerLeft()
+                }
+                WlPointerButton(button): {
+                    if button.button == primaryButton() {
+                        const clicked = pointerButton(button.stateValue == 1)
+                        if clicked.Slot != noWidget() {
+                            emitEvent(clicked, eventClicked())
+                        }
+                    }
+                }
+                _: {}
+            }
+        }
+        var wanted = presentedWindows()
+        var index u64 = 0
+        while index < wanted.len() {
+            const id = visitArena<WidgetId, WidgetId>(&wanted, index, fn(value WidgetId) WidgetId { value })
+            index += 1
+            match recordIndexOf(&records, id) {
+                Some(existing): {
+                    discard existing
+                }
+                None: {
+                    const ready = readySender.clone()
+                    discard records.add(openWindowRecord(&connection, &globals, id, nextKey, identifier, $ready))
+                    nextKey += 1
+                    openCount += 1
+                    everPresented = true
+                }
+            }
+        }
+        index = 0
+        while index < records.len() {
+            const record = records.take(index) else {
+                index += 1
+                continue
+            }
+            const id = WidgetId { Slot = record.slot Generation = record.generation }
+            var keep = false
+            var probe u64 = 0
+            while probe < wanted.len() {
+                const other = visitArena<WidgetId, WidgetId>(&wanted, probe, fn(value WidgetId) WidgetId { value })
+                if other.Slot == id.Slot && other.Generation == id.Generation {
+                    keep = true
+                }
+                probe += 1
+            }
+            if keep {
+                records.restore(index, $record)
+                index += 1
+                continue
+            }
+            closeWindowRecord($record)
+            pointerWindow = .None
+            openCount -= 1
+            index += 1
+        }
+        if takeDrawRequest() {
+            markAllDirty(&records)
+        }
+        index = 0
+        while index < records.len() {
+            const taken = records.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if !(record.configured && record.renderReady && record.dirty && record.width > 0 && record.height > 0) {
+                records.restore(index, $record)
+                index += 1
+                continue
+            }
+            const frame = buildWindowFrame(record.slot, record.width, record.height, record.sentAtlas, record.sequence)
+            const atlasVersion = frame.AtlasVersion
+            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool } = record
+            discard renderReady
+            discard dirty
+            discard sentAtlas
+            discard frames.send(frame)
+            records.restore(index, windowRecord {
+                slot = slot
+                generation = generation
+                key = key
+                surface = surface
+                shell = shell
+                toplevel = toplevel
+                configured = configured
+                width = width
+                height = height
+                renderReady = false
+                dirty = false
+                sentAtlas = atlasVersion
+                sequence = sequence + 1
+                frames = frames
+                pool = pool
+            })
+            index += 1
+        }
+        discard connection.Flush()
+        if quitRequested() break
+        if everPresented && openCount == 0 break
+        select {
+            const woken = wakeReceiver.receive(): {
+                discard woken
+                discard connection.DispatchPending()
+                resumeSender.send(1) else error {
+                    discard error
+                    break
+                }
+            }
+            const key = readyReceiver.receive(): {
+                match recordIndexOfKey(&records, key) {
+                    None: {}
+                    Some(found): {
+                        const taken = records.take(found) else { continue }
+                        var record = taken
+                        record.renderReady = true
+                        records.restore(found, $record)
+                    }
+                }
+            }
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    var remaining u64 = 0
+    while remaining < records.len() {
+        const record = records.take(remaining) else {
+            remaining += 1
+            continue
+        }
+        closeWindowRecord($record)
+        remaining += 1
+    }
+    discard connection.Flush()
+    discard reader
+    0
+}
+
+/// Stops a window's render thread and destroys its surfaces.
+fn closeWindowRecord($record windowRecord) void {
+    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool } = record
+    discard slot
+    discard generation
+    discard key
+    discard configured
+    discard width
+    discard height
+    discard renderReady
+    discard dirty
+    discard sentAtlas
+    discard sequence
+    discard frames
+    pool.Cancel()
+    toplevel.Destroy()
+    shell.Destroy()
+    surface.Destroy()
+}

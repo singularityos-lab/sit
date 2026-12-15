@@ -1003,35 +1003,38 @@ fn labelMeasure(&state UiState, slot u32, orientation Orientation, requested i32
     request
 }
 
-/// Lends the text face of slot's computed font to visitor, opening and caching it on first use.
-fn withFace<R>(&state UiState, slot u32, visitor fn(&textFace) R) R {
+/// The index in state.faces of slot's computed font, opening and caching the face on first use.
+fn faceIndexFor(&state UiState, slot u32) u64 {
     const key = withStyle<String>(&state, slot, fn(&style cssStyle) String {
         primaryFamily(style.fontFamily) + "|" + format.U32(style.fontWeight) + "|" + format.U8(style.fontStyle) + "|" + reals.Shortest(style.fontSize)
     })
     var index u64 = 0
-    var found = false
-    while index < state.faceKeys.len() && !found {
+    while index < state.faceKeys.len() {
         const current = visitArena<String, String>(&state.faceKeys, index, fn(item String) String { text.Copy(item) })
-        if current == key {
-            found = true
-            continue
-        }
+        if current == key return index
         index += 1
     }
-    if !found {
-        const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
-        const weight = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { f64.From(style.fontWeight) })
-        const italic = withStyle<bool>(&state, slot, fn(&style cssStyle) bool { style.fontStyle != 0 })
-        const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
-        const opened = openTextFace(family, weight, italic, size) else { panic("text: no face for " + key) }
-        discard state.faces.add($opened)
-        discard state.faceKeys.add(text.Copy(key))
-        index = state.faces.len() - 1
-    }
-    var face = match state.faces.take(index) {
+    const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
+    const weight = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { f64.From(style.fontWeight) })
+    const italic = withStyle<bool>(&state, slot, fn(&style cssStyle) bool { style.fontStyle != 0 })
+    const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
+    const opened = openTextFace(family, weight, italic, size) else { panic("text: no face for " + key) }
+    discard state.faces.add($opened)
+    discard state.faceKeys.add(text.Copy(key))
+    state.faces.len() - 1
+}
+
+fn takeFace(&state UiState, index u64) own textFace {
+    match state.faces.take(index) {
         None: panic("text face slot is empty")
         Some(value): value
     }
+}
+
+/// Lends the text face of slot's computed font to visitor.
+fn withFace<R>(&state UiState, slot u32, visitor fn(&textFace) R) R {
+    const index = faceIndexFor(&state, slot)
+    var face = takeFace(&state, index)
     const result = visitor(&face)
     state.faces.restore(index, $face)
     result

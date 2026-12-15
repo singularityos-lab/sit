@@ -1,0 +1,65 @@
+package sit
+
+import std.format
+import std.fs
+import std.text
+
+/// A small window built only through the public API, themed from the composed theme at path.
+fn appProbe(path String) i32 {
+    const source = match fs.ReadTextSync(path, 16777216) {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            print("cannot read " + path)
+            return 1
+        }
+    }
+    ui.Edit(fn(&state UiState) void capture(source) {
+        const priority u32 = 200
+        loadTheme(&state, [text.Copy(source)], [priority])
+    })
+    const app = NewApplication("dev.sinty.sit.probe", 0)
+    discard app.OnActivate(fn() void {
+        const window = NewWindow()
+        window.SetTitle("sit")
+        window.SetDefaultSize(420, 260)
+        const column = NewBox(.Vertical, 12)
+        column.SetMarginTop(24)
+        column.SetMarginBottom(24)
+        column.SetMarginStart(24)
+        column.SetMarginEnd(24)
+        const title = NewLabel("Singularity sit")
+        title.AddCssClass("title-2")
+        title.SetXalign(0.0)
+        column.Append(title)
+        const body = NewLabel("Foundation, Wayland and Vulkan, without GObject.")
+        body.SetXalign(0.0)
+        body.SetWrap(true)
+        body.AddCssClass("dim-label")
+        column.Append(body)
+        const counter = NewLabel("Clicked 0 times")
+        counter.SetVexpand(true)
+        counter.SetValign(.End)
+        counter.SetXalign(0.0)
+        column.Append(counter)
+        const row = NewBox(.Horizontal, 6)
+        row.SetHalign(.End)
+        const quit = NewButtonWithLabel("Close")
+        row.Append(quit)
+        const apply = NewButtonWithLabel("Apply")
+        apply.AddCssClass("suggested-action")
+        row.Append(apply)
+        column.Append(row)
+        window.SetChild(column)
+        const clicks = 0
+        discard apply.OnClicked(fn() void capture(counter, var clicks) {
+            clicks += 1
+            counter.SetLabel("Clicked " + format.I32(clicks) + " times")
+        })
+        discard quit.OnClicked(fn() void capture(window) {
+            window.Close()
+        })
+        window.Present()
+    })
+    app.Run([])
+}

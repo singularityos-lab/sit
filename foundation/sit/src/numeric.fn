@@ -9,3 +9,48 @@ fn nearestF32(value f64) f32 {
     const narrowed = f32.From(rounded) else { return 0.0 }
     narrowed
 }
+
+extern c fn sinNative(value f64) f64 as sin
+extern c fn cosNative(value f64) f64 as cos
+extern c fn tanNative(value f64) f64 as tan
+extern c fn atan2Native(y f64, x f64) f64 as atan2
+extern c fn powNative(base f64, power f64) f64 as pow
+
+fn sine(value f64) f64 {
+    // SAFETY: sin is pure and defined for every finite and non-finite input.
+    unsafe {
+        return sinNative(value)
+    }
+}
+
+fn cosine(value f64) f64 {
+    // SAFETY: cos is pure and defined for every input.
+    unsafe {
+        return cosNative(value)
+    }
+}
+
+fn tangent(value f64) f64 {
+    // SAFETY: tan is pure and defined for every input.
+    unsafe {
+        return tanNative(value)
+    }
+}
+
+fn arcTangent2(y f64, x f64) f64 {
+    // SAFETY: atan2 is pure and defined for every input pair.
+    unsafe {
+        return atan2Native(y, x)
+    }
+}
+
+fn power(base f64, exponent f64) f64 {
+    // SAFETY: pow is pure and defined for every input pair.
+    unsafe {
+        return powNative(base, exponent)
+    }
+}
+
+fn piValue() f64 {
+    3.141592653589793
+}

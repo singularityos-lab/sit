@@ -8,6 +8,7 @@ fn main(args [String]) i32 {
     if len(args) > 0 && args[0] == "--wayland" return wlProbe()
     if len(args) > 0 && args[0] == "--text" return textProbe()
     if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
+    if len(args) > 1 && args[0] == "--app" return appProbe(args[1])
     var index usize = 0
     var total u64 = 0
     var errors u32 = 0

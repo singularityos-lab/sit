@@ -1,0 +1,194 @@
+package sit
+
+import reals
+import std.text
+
+fn takeStyle(&state UiState, slot u32) cssStyle {
+    ensureStyle(&state, slot)
+    match state.styles.take(u64.From(slot)) {
+        None: panic("widget style slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreStyle(&state UiState, slot u32, $style cssStyle) void {
+    state.styles.restore(u64.From(slot), $style)
+}
+
+fn realOf(value i32) f64 {
+    reals.Of(i64.From(value))
+}
+
+/// The CSS boxes of slot from its content allocation, grown by its fractional padding and border as gtk_css_boxes_init does.
+fn widgetBoxes(&style cssStyle, x i32, y i32, width i32, height i32) cssBoxes {
+    const left = style.padding.left + cssEffectiveBorderWidth(style.borderStyles.left, style.borderWidth.left)
+    const top = style.padding.top + cssEffectiveBorderWidth(style.borderStyles.top, style.borderWidth.top)
+    const right = style.padding.right + cssEffectiveBorderWidth(style.borderStyles.right, style.borderWidth.right)
+    const bottom = style.padding.bottom + cssEffectiveBorderWidth(style.borderStyles.bottom, style.borderWidth.bottom)
+    cssNodeBoxes(&style, realOf(x) - left, realOf(y) - top, realOf(width) + left + right, realOf(height) + top + bottom)
+}
+
+/// Snapshots a toplevel and everything under it into nodes, in window coordinates.
+fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>) void {
+    snapshotWidget(&state, slot, &nodes, .Unclipped)
+}
+
+fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip) void {
+    const node = nodeOf(&state, slot)
+    if !node.visible return
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    if style.opacity <= 0.0 {
+        restoreStyle(&state, slot, $style)
+        return
+    }
+    var boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    AppendCssBackground(&nodes, &style, &boxes, clip)
+    AppendCssBorder(&nodes, &style, &boxes, clip)
+    const color = style.color
+    restoreStyle(&state, slot, $style)
+    match node.kind {
+        Label: snapshotLabel(&state, slot, &nodes, clip, color, geometry)
+        Image: {}
+        Box: {}
+        Button: {}
+        Window: {}
+    }
+    var childClip = clip
+    if hidesOverflow(&state, slot) {
+        childClip = .Rounded(boxes.padding)
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        snapshotWidget(&state, child, &nodes, childClip)
+        child = widgetLink(&state, child, 2)
+    }
+    var outlineStyle = takeStyle(&state, slot)
+    AppendCssOutline(&nodes, &outlineStyle, &boxes, clip)
+    restoreStyle(&state, slot, $outlineStyle)
+}
+
+fn hidesOverflow(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const hidden = match node.overflow {
+        Hidden: true
+        Visible: false
+    }
+    restoreWidget(&state, slot, $node)
+    hidden
+}
+
+/// Content x, y, width, height and baseline of slot as its last allocation left them.
+fn widgetGeometry(&state UiState, slot u32) [5]i32 {
+    const node = takeWidget(&state, slot)
+    const geometry = [node.x, node.y, node.width, node.height, node.baseline]
+    restoreWidget(&state, slot, $node)
+    geometry
+}
+
+fn widgetAlignment(&state UiState, slot u32) [3]f64 {
+    const node = takeWidget(&state, slot)
+    const values [3]f64 = [f64.From(node.xalign), f64.From(node.yalign), f64.From(node.justify)]
+    restoreWidget(&state, slot, $node)
+    values
+}
+
+/// The offset of line inside a layout of layoutWidth, as pango aligns it for justify.
+fn lineOffset(justify u8, layoutWidth i64, lineWidth i64) i64 {
+    if justify == 1 return layoutWidth - lineWidth
+    if justify == 2 return (layoutWidth - lineWidth) / 2
+    0
+}
+
+fn lineText(value String, line textLine) String {
+    if !line.ellipsized return byteSlice(value, u64.From(line.start), u64.From(line.end))
+    byteSlice(value, u64.From(line.start), u64.From(line.gapStart)) + "…" + byteSlice(value, u64.From(line.gapEnd), u64.From(line.end))
+}
+
+/// pango_extents_to_pixels with nearest rounding for a logical span.
+fn nearestPixels(start i64, length i64) [2]i64 {
+    const first = (start + 512) / 1024
+    const last = (start + length + 512) / 1024
+    [first, last - first]
+}
+
+/// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
+fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, color Rgba, geometry [5]i32) void {
+    const value = labelTextOf(&state, slot)
+    if value == "" return
+    const node = nodeOf(&state, slot)
+    const alignment = widgetAlignment(&state, slot)
+    const justify = u8.From(reals.Whole(alignment[2])) else { 0 }
+    var layoutWidth i64 = -1
+    if node.wrap || node.ellipsize != 0 {
+        layoutWidth = i64.From(geometry[2]) * pangoScale()
+    }
+    var layout = labelLayout(&state, slot, layoutWidth)
+    var alignWidth = layout.width
+    if layoutWidth >= 0 {
+        alignWidth = layoutWidth
+    }
+    var logicalStart i64 = 0
+    var index u64 = 0
+    var first = true
+    while index < layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+        const offset = lineOffset(justify, alignWidth, line.width)
+        if first || offset < logicalStart {
+            logicalStart = offset
+            first = false
+        }
+        index += 1
+    }
+    const logical = nearestPixels(logicalStart, layout.width)
+    const logicalHeight = nearestPixels(0, layout.height)[1]
+    const x = reals.Floor(alignment[0] * (realOf(geometry[2]) - reals.Of(logical[1])) - reals.Of(logical[0]))
+    var y = reals.Floor((realOf(geometry[3]) - reals.Of(logicalHeight)) * alignment[1])
+    if geometry[4] != -1 {
+        y = realOf(geometry[4]) - reals.Of(layout.baseline / pangoScale())
+    }
+    const faceIndex = faceIndexFor(&state, slot)
+    var face = takeFace(&state, faceIndex)
+    const faceId = u32.From(faceIndex) else { 0 }
+    index = 0
+    while index < layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+        const lineIndex = i64.From(index) else { 0 }
+        const offset = lineOffset(justify, alignWidth, line.width)
+        const penX = realOf(geometry[0]) + x + reals.Of(offset) / 1024.0
+        const baseline = realOf(geometry[1]) + y + reals.Of(lineIndex * layout.lineHeight + layout.baseline) / 1024.0
+        discard TextRunNodes(&nodes, &state.atlas, &face, faceId, lineText(value, line), penX, baseline, color, clip)
+        index += 1
+    }
+    state.faces.restore(faceIndex, $face)
+}
+
+/// The deepest visible, targetable widget under x, y in window coordinates, or noWidget.
+fn pickWidget(&state UiState, slot u32, x f64, y f64) u32 {
+    const node = takeWidget(&state, slot)
+    const visible = node.visible && node.canTarget && node.sensitive
+    const firstChild = node.firstChild
+    const lastChild = node.lastChild
+    restoreWidget(&state, slot, $node)
+    if !visible return noWidget()
+    discard firstChild
+    var child = lastChild
+    while child != noWidget() {
+        const found = pickWidget(&state, child, x, y)
+        if found != noWidget() return found
+        child = widgetLink(&state, child, 1)
+    }
+    if widgetContains(&state, slot, x, y) return slot
+    noWidget()
+}
+
+fn widgetContains(&state UiState, slot u32, x f64, y f64) bool {
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    const box = boxes.border
+    const left = f64.From(box.X)
+    const top = f64.From(box.Y)
+    x >= left && y >= top && x < left + f64.From(box.Width) && y < top + f64.From(box.Height)
+}

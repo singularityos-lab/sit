@@ -107,12 +107,6 @@ struct wlClient {
     head u64
 }
 
-@threadlocal
-var wlState wlClient = wlClient {
-    events = newArena<wlEvent>()
-    head = 0
-}
-
 fn wlArguments() [16]WaylandArgument {
     [
         WaylandArgument { U = 0 },

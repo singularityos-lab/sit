@@ -19,6 +19,10 @@ struct UiState {
     measures own arena<own arena<measureEntry>>
     faces own arena<own textFace>
     faceKeys own arena<String>
+    atlas own GlyphAtlas
+    quitRequested bool
+    hovered u32
+    pressed u32
 }
 
 fn newUiState() UiState {
@@ -53,6 +57,10 @@ fn newUiState() UiState {
         measures = measures
         faces = newArena<own textFace>()
         faceKeys = newArena<String>()
+        atlas = NewGlyphAtlas(AtlasSize())
+        quitRequested = false
+        hovered = 0
+        pressed = 0
     }
 }
 
