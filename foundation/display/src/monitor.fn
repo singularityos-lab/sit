@@ -102,3 +102,11 @@ fn ConnectMonitorConnector(monitor IsMonitor, $handler fn() void) u64 {
         pointerAddress(native.Destroy)
     )
 }
+
+// Returns another handle to the same monitor, or none.
+fn MonitorCopy(monitor Option<Monitor>) Option<Monitor> {
+    match monitor {
+        Some(found): .Some(MonitorFrom(found.Pointer(), false))
+        None: .None
+    }
+}
