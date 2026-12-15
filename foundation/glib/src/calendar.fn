@@ -292,3 +292,173 @@ fn UnixFromIso8601(value String) Option<i64> {
         return .Some(seconds)
     }
 }
+
+extern c fn nativeDateNewUtc(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) *void as g_date_time_new_utc
+
+extern c fn nativeDateToUtc(moment *void) *void as g_date_time_to_utc
+
+extern c fn nativeDateFormatIso8601(moment *void) *u8 as g_date_time_format_iso8601
+
+extern c fn nativeDateAddMonths(moment *void, months i32) *void as g_date_time_add_months
+
+extern c fn nativeDateAddYears(moment *void, years i32) *void as g_date_time_add_years
+
+extern c fn nativeTimeZoneLocal() *void as g_time_zone_new_local
+
+extern c fn nativeDaysInMonth(month i32, year u16) u8 as g_date_get_days_in_month
+
+// Returns the moment given in UTC, read in the local time zone.
+fn UtcTimeOf(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    second i32
+) Option<LocalTime> {
+    const seconds = f64.From(second)
+    // SAFETY: the UTC moment is converted, then released once.
+    unsafe {
+        const utc = nativeDateNewUtc(year, month, day, hour, minute, seconds)
+        if isNull(utc) return .None
+        const local = nativeDateToLocal(utc)
+        nativeDateUnref(utc)
+        return localTimeFrom(local)
+    }
+}
+
+// Reads an ISO 8601 date and time in the local time zone; a time without
+// an offset is taken as local. None when the text is not ISO 8601.
+fn LocalFromIso8601(value String) Option<LocalTime> {
+    const native = NewCText(value)
+    // SAFETY: the text outlives the call; every native is released here.
+    unsafe {
+        const zone = nativeTimeZoneLocal()
+        const moment = nativeDateFromIso8601(native.Pointer(), zone)
+        nativeTimeZoneRelease(zone)
+        if isNull(moment) return .None
+        const local = nativeDateToLocal(moment)
+        nativeDateUnref(moment)
+        return localTimeFrom(local)
+    }
+}
+
+// Writes a moment as ISO 8601 with its local offset.
+fn FormatIso8601(moment LocalTime) String {
+    // SAFETY: the local moment is formatted, then released once.
+    unsafe {
+        const local = nativeDateFromUnixLocal(moment.UnixSeconds)
+        if isNull(local) return ""
+        const written = nativeDateFormatIso8601(local)
+        nativeDateUnref(local)
+        if isNull(written) return ""
+        return TextFromFull(written)
+    }
+}
+
+// Formats a moment in UTC with a strftime-like pattern.
+fn FormatUtcTime(moment LocalTime, pattern String) String {
+    const nativePattern = NewCText(pattern)
+    // SAFETY: both moments are released once; the text is owned.
+    unsafe {
+        const local = nativeDateFromUnixLocal(moment.UnixSeconds)
+        if isNull(local) return ""
+        const utc = nativeDateToUtc(local)
+        nativeDateUnref(local)
+        if isNull(utc) return ""
+        const written = nativeDateFormat(utc, nativePattern.Pointer())
+        nativeDateUnref(utc)
+        if isNull(written) return ""
+        return TextFromFull(written)
+    }
+}
+
+fn localShifted(moment LocalTime, months i32, years i32) LocalTime {
+    const seconds = f64.From(moment.Second)
+    // SAFETY: each GDateTime made here is released once.
+    unsafe {
+        const base = nativeDateNewLocal(moment.Year, moment.Month, moment.Day, moment.Hour, moment.Minute, seconds)
+        if isNull(base) return moment
+        var moved = base
+        if months != 0 {
+            moved = nativeDateAddMonths(base, months)
+        }
+        if years != 0 {
+            moved = nativeDateAddYears(base, years)
+        }
+        if moved != base {
+            nativeDateUnref(base)
+        }
+        match localTimeFrom(moved) {
+            Some(found): {
+                return found
+            }
+            None: {
+                return moment
+            }
+        }
+    }
+}
+
+// Moves a local moment by whole months, clamping the day to the month.
+fn LocalAddMonths(moment LocalTime, months i32) LocalTime { localShifted(moment, months, 0) }
+
+// Moves a local moment by whole years, clamping the day to the month.
+fn LocalAddYears(moment LocalTime, years i32) LocalTime { localShifted(moment, 0, years) }
+
+// Returns how many days a month of a year has.
+fn DaysInMonth(year i32, month i32) i32 {
+    if month < 1 || month > 12 || year < 1 || year > 65535 return 0
+    const narrowYear = u16.From(year) else { return 0 }
+    // SAFETY: the month and year were checked to be valid.
+    unsafe {
+        return i32.From(nativeDaysInMonth(month, narrowYear))
+    }
+}
+
+extern c fn nativeTimeZoneIdentifier(identifier *const u8) *void as g_time_zone_new_identifier
+
+extern c fn nativeDateNewZoned(
+    zone *void,
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) *void as g_date_time_new
+
+// Returns the moment given in a named time zone, read in the local time
+// zone; an unknown zone name is taken as the local zone.
+fn ZonedTimeOf(
+    zoneName String,
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    second i32
+) Option<LocalTime> {
+    const native = NewCText(zoneName)
+    const seconds = f64.From(second)
+    // SAFETY: the zone and both moments are released once here.
+    unsafe {
+        var zone = nativeTimeZoneIdentifier(native.Pointer())
+        if isNull(zone) {
+            zone = nativeTimeZoneLocal()
+        }
+        const moment = nativeDateNewZoned(zone, year, month, day, hour, minute, seconds)
+        nativeTimeZoneRelease(zone)
+        if isNull(moment) return .None
+        const local = nativeDateToLocal(moment)
+        nativeDateUnref(moment)
+        return localTimeFrom(local)
+    }
+}
