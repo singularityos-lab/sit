@@ -36966,6 +36966,106 @@ fn ShortcutControllerType() usize {
     }
 }
 
+// `SitShortcutLabel` displays a single keyboard shortcut or gesture.
+contract IsShortcutLabel extends IsWidget, IsAccessible, IsBuildable {
+
+    // Retrieves the current accelerator of @self.
+    fn GetAccelerator(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitShortcutLabelGetAccelerator(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Retrieves the text that is displayed when no accelerator is set.
+    fn GetDisabledText(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitShortcutLabelGetDisabledText(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Sets the accelerator to be displayed by @self.
+    fn SetAccelerator(self, accelerator String) void {
+        const acceleratorText = glib.NewCText(accelerator)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitShortcutLabelSetAccelerator(
+                self.Pointer(),
+                acceleratorText.Pointer()
+            )
+        }
+    }
+
+    // Sets the text to be displayed by @self when no accelerator is set.
+    fn SetDisabledText(self, disabledText String) void {
+        const disabledTextText = glib.NewCText(disabledText)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitShortcutLabelSetDisabledText(
+                self.Pointer(),
+                disabledTextText.Pointer()
+            )
+        }
+    }
+}
+
+// Holds one reference to a native ShortcutLabel.
+struct ShortcutLabel implements IsShortcutLabel {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ShortcutLabel, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ShortcutLabel instance.
+fn ShortcutLabelFrom(pointer *void, full bool) ShortcutLabel {
+    ShortcutLabel { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ShortcutLabel that may be null.
+//
+// SAFETY: the pointer must be null or a live ShortcutLabel.
+fn ShortcutLabelFromOptional(pointer *void, full bool) Option<ShortcutLabel> {
+    if isNull(pointer) return .None
+    .Some(ShortcutLabelFrom(pointer, full))
+}
+
+// Wraps a borrowed native ShortcutLabel that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ShortcutLabel.
+fn ShortcutLabelFromNullable(pointer *void) ShortcutLabel {
+    if isNull(pointer) return ShortcutLabel { handle = pointer }
+    ShortcutLabelFrom(pointer, false)
+}
+
+// Returns the registered type of ShortcutLabel.
+fn ShortcutLabelType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfShortcutLabel()
+    }
+}
+
 // An interface that is used to implement shortcut scopes.
 contract IsShortcutManager extends gobject.IsObject {
 }
@@ -49710,6 +49810,16 @@ fn NewShortcutControllerForModel(model gio.IsListModel) ShortcutController {
     }
 }
 
+// Creates a new `SitShortcutLabel` with @accelerator set.
+fn NewShortcutLabel(accelerator String) ShortcutLabel {
+    const acceleratorText = glib.NewCText(accelerator)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitShortcutLabelNew(acceleratorText.Pointer())
+        return ShortcutLabelFrom(raw, false)
+    }
+}
+
 // Tries to parse the given string into a trigger.
 fn NewShortcutTriggerParseString(string String) ShortcutTrigger {
     const stringText = glib.NewCText(string)
@@ -59036,6 +59146,26 @@ extern c fn nativeSitShortcutControllerSetScope(
 extern c fn nativeTypeOfShortcutController(
 ) usize as sit_shortcut_controller_get_type
 
+extern c fn nativeSitShortcutLabelGetAccelerator(
+    p0 *void
+) *const u8 as sit_shortcut_label_get_accelerator
+
+extern c fn nativeSitShortcutLabelGetDisabledText(
+    p0 *void
+) *const u8 as sit_shortcut_label_get_disabled_text
+
+extern c fn nativeSitShortcutLabelSetAccelerator(
+    p0 *void,
+    p1 *const u8
+) void as sit_shortcut_label_set_accelerator
+
+extern c fn nativeSitShortcutLabelSetDisabledText(
+    p0 *void,
+    p1 *const u8
+) void as sit_shortcut_label_set_disabled_text
+
+extern c fn nativeTypeOfShortcutLabel() usize as sit_shortcut_label_get_type
+
 extern c fn nativeTypeOfShortcutManager() usize as sit_shortcut_manager_get_type
 
 extern c fn nativeSitShortcutTriggerCompare(
@@ -62021,6 +62151,10 @@ extern c fn nativeSitShortcutControllerNew(
 extern c fn nativeSitShortcutControllerNewForModel(
     p0 *void
 ) *void as sit_shortcut_controller_new_for_model
+
+extern c fn nativeSitShortcutLabelNew(
+    p0 *const u8
+) *void as sit_shortcut_label_new
 
 extern c fn nativeSitShortcutTriggerParseString(
     p0 *const u8

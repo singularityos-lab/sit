@@ -242,6 +242,7 @@ type PrintOperationPreview
 type Scrollable
 type SectionModel
 type SelectionModel
+type ShortcutLabel
 type ShortcutManager
 type AccessibleAnnouncementPriority
 type AccessibleAutocomplete
@@ -2222,6 +2223,11 @@ call sit_shortcut_action_parse_string
 call sit_shortcut_action_activate
 call sit_shortcut_action_print
 call sit_shortcut_action_to_string
+call sit_shortcut_label_new
+call sit_shortcut_label_get_accelerator
+call sit_shortcut_label_get_disabled_text
+call sit_shortcut_label_set_accelerator
+call sit_shortcut_label_set_disabled_text
 call sit_shortcut_controller_new
 call sit_shortcut_controller_new_for_model
 call sit_shortcut_controller_add_shortcut

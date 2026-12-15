@@ -1,0 +1,33 @@
+package sit
+
+import sit.glib
+
+extern c fn nativeSitScaleSetFormatValueFunc(
+    p0 *void,
+    p1 extern c fn(*void, f64, *void) *u8,
+    p2 *void,
+    p3 extern c fn(*void) void
+) void as sit_scale_set_format_value_func
+
+// Shows the value of a scale as the formatter writes it.
+fn ScaleSetFormatValueFunc(scale IsScale, $formatter fn(f64) String) void {
+    const callback = cCallback<
+        extern c fn(*void, f64, *void) *u8
+    >(
+        fn(instance *void, value f64) *u8 capture($formatter) {
+            const shown = glib.NewCText(formatter(value))
+            glib.DuplicateText(shown.Pointer())
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    // SAFETY: the scale is alive and GTK frees each returned text.
+    unsafe {
+        nativeSitScaleSetFormatValueFunc(
+            scale.Pointer(),
+            native.Function,
+            native.Data,
+            native.Destroy
+        )
+    }
+}
