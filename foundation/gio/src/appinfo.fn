@@ -27,6 +27,15 @@ extern c fn nativeAppInfoLaunchFiles(
     error **void
 ) i32 as g_app_info_launch
 
+extern c fn nativeAppInfoLaunchUris(
+    info *void,
+    uris *void,
+    context *void,
+    error **void
+) i32 as g_app_info_launch_uris
+
+extern c fn nativeListAppend(list *void, data *void) *void as g_list_append
+
 extern c fn nativeAppInfoCreateFromCommandline(
     commandline *const u8,
     name *const u8,
@@ -73,6 +82,37 @@ fn AppInfoLaunch(
             context.Pointer(),
             addressOf(error)
         )
+        if !isNull(error) {
+            return .Err(glib.ErrorFrom(error))
+        }
+        return .Ok(launched != 0)
+    }
+}
+
+// Starts an application to open the given URIs, in a launch context.
+fn AppInfoLaunchUris(
+    info IsAppInfo,
+    uris [String],
+    context IsAppLaunchContext
+) Result<bool, glib.Error> {
+    const values = glib.NewCTextList(uris)
+    const count = usize.From(len(uris))
+    // SAFETY: the texts outlive the call, the list cells are freed here and the error is taken once.
+    unsafe {
+        var list = null<*void>()
+        var index usize = 0
+        while index < count {
+            list = nativeListAppend(list, pointerCast<*void>(*(values.Pointer() + index)))
+            index = index + 1
+        }
+        var error = null<*void>()
+        const launched = nativeAppInfoLaunchUris(
+            info.Pointer(),
+            list,
+            context.Pointer(),
+            addressOf(error)
+        )
+        nativeListFree(list)
         if !isNull(error) {
             return .Err(glib.ErrorFrom(error))
         }
