@@ -56,6 +56,9 @@ fn packetWouldBlock() i32 { 27 }
 struct UnixPacketSocket {
     object gobject.Object
 
+    // Returns the GSocket.
+    fn Pointer(self) *void { self.object.Pointer() }
+
     // Retains a reference to the same connection.
     fn Clone(self) UnixPacketSocket {
         UnixPacketSocket {
@@ -153,6 +156,13 @@ struct UnixPacketSocket {
             return .Some($packet)
         }
     }
+}
+
+// Wraps a socket, taking ownership of the reference when full.
+//
+// SAFETY: pointer must be a live GSocket.
+fn UnixPacketSocketFrom(pointer *void, full bool) UnixPacketSocket {
+    UnixPacketSocket { object = gobject.ObjectFrom(pointer, full) }
 }
 
 // Opens a Unix sequenced-packet connection with a timeout in seconds.
