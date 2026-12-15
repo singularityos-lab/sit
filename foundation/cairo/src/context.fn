@@ -98,6 +98,10 @@ extern c fn cairoPaintWithAlpha(
     alpha f64
 ) void as cairo_paint_with_alpha
 
+extern c fn cairoPushGroup(cairo *void) void as cairo_push_group
+
+extern c fn cairoPopGroupToSource(cairo *void) void as cairo_pop_group_to_source
+
 extern c fn cairoClip(cairo *void) void as cairo_clip
 
 extern c fn cairoClipPreserve(cairo *void) void as cairo_clip_preserve
@@ -493,6 +497,22 @@ struct Context {
         // SAFETY: the context stays alive for the lifetime of this value.
         unsafe {
             cairoPaintWithAlpha(self.handle, alpha)
+        }
+    }
+
+    // Redirects drawing to an intermediate group until PopGroupToSource.
+    fn PushGroup(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoPushGroup(self.handle)
+        }
+    }
+
+    // Ends the group started by PushGroup and makes it the source.
+    fn PopGroupToSource(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoPopGroupToSource(self.handle)
         }
     }
 
