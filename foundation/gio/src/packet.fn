@@ -28,6 +28,9 @@ extern c fn packetSend(
     cancel *void,
     error **void
 ) isize as g_socket_send
+extern c fn packetClose(socket *void, error **void) i32 as g_socket_close
+extern c fn packetIsClosed(socket *void) i32 as g_socket_is_closed
+extern c fn packetIoErrorQuark() u32 as g_io_error_quark
 extern c fn packetRead(
     socket *void,
     data *u8,
@@ -39,6 +42,15 @@ extern c fn packetContents(
     value *void,
     size *usize
 ) *const u8 as g_bytes_get_data
+
+// How a packet send ended.
+enum PacketSend {
+    Sent
+    WouldBlock
+    Failed
+}
+
+fn packetWouldBlock() i32 { 27 }
 
 // A connected Unix socket that preserves packet boundaries.
 struct UnixPacketSocket {
@@ -70,6 +82,49 @@ struct UnixPacketSocket {
                 null<*void>(), null<**void>())
             const count = usize.From(sent) else { return false }
             return count == size
+        }
+    }
+
+    // Sends a single packet and tells whether it went out, the buffer was
+    // full on a socket that does not wait, or the connection failed.
+    fn SendPacket(self, data bytes.Bytes) PacketSend {
+        const value = glib.NewNativeBytes(data) else { return .Failed }
+        var size usize = 0
+        // SAFETY: value owns the span until the synchronous send returns and the error is taken here.
+        unsafe {
+            const buffer = packetContents(value.Pointer(), addressOf(size))
+            var problem = null<*void>()
+            const sent = packetSend(self.object.Pointer(), buffer, size, null<*void>(), addressOf(problem))
+            if !isNull(problem) {
+                const failure = glib.ErrorFrom(problem)
+                if failure.Domain == packetIoErrorQuark() && failure.Code == packetWouldBlock() return .WouldBlock
+                return .Failed
+            }
+            const count = usize.From(sent) else { return .Failed }
+            if count != size return .Failed
+            return .Sent
+        }
+    }
+
+    // Sets how many seconds blocking calls wait; 0 waits without limit.
+    fn SetTimeout(self, seconds u32) void {
+        // SAFETY: the socket remains live while its timeout is changed.
+        unsafe { packetTimeout(self.object.Pointer(), seconds) }
+    }
+
+    // Tells whether the socket was closed.
+    fn IsClosed(self) bool {
+        // SAFETY: the socket remains live while it is queried.
+        unsafe { return packetIsClosed(self.object.Pointer()) != 0 }
+    }
+
+    // Closes the connection.
+    fn Close(self) void {
+        // SAFETY: the socket remains live; a close error is dropped.
+        unsafe {
+            var problem = null<*void>()
+            discard packetClose(self.object.Pointer(), addressOf(problem))
+            if !isNull(problem) { discard glib.ErrorFrom(problem) }
         }
     }
 
