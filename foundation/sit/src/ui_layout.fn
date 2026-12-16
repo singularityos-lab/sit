@@ -104,6 +104,8 @@ struct nodeInfo {
     defaultWidth i32
     defaultHeight i32
     useMarkup bool
+    decorated bool
+    fullscreen bool
 }
 
 fn nodeOf(&state UiState, slot u32) nodeInfo {
@@ -129,6 +131,8 @@ fn nodeOf(&state UiState, slot u32) nodeInfo {
         defaultWidth = node.defaultWidth
         defaultHeight = node.defaultHeight
         useMarkup = node.useMarkup
+        decorated = node.decorated
+        fullscreen = node.fullscreen
     }
     restoreWidget(&state, slot, $node)
     info
@@ -376,14 +380,36 @@ fn binMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) si
     result
 }
 
+/// sit_window_measure: the titlebar sits above the content, both share the width.
 fn windowMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
     const node = nodeOf(&state, slot)
     const hasSizeRequest = !(node.widthRequest == -1 && node.heightRequest == -1)
+    const child = windowContent(&state, slot)
+    const childShown = child != noWidget() && shouldLayout(&state, child)
+    var titleForSize = forSize
+    var childForSize = forSize
+    var titleMinimum = 0
+    var titleNatural = 0
+    const title = shownTitlebar(&state, slot)
+    if title != noWidget() {
+        if !isVertical(orientation) && forSize >= 0 && childShown {
+            const titleHeight = measureWidget(&state, title, .Vertical, -1)
+            const childHeight = measureWidget(&state, child, .Vertical, -1)
+            var sizes = newArena<requestedSize>()
+            discard sizes.add(requestedSize { slot = title minimum = titleHeight.minimum natural = titleHeight.natural })
+            discard sizes.add(requestedSize { slot = child minimum = childHeight.minimum natural = childHeight.natural })
+            const remaining = distributeNaturalAllocation(forSize - titleHeight.minimum - childHeight.minimum, &sizes)
+            titleForSize = requestedAt(&sizes, 0).minimum
+            childForSize = requestedAt(&sizes, 1).minimum + remaining
+        }
+        const measured = measureWidget(&state, title, orientation, titleForSize)
+        titleMinimum = measured.minimum
+        titleNatural = measured.natural
+    }
     var minimum = 0
     var natural = 0
-    const child = node.firstChild
-    if child != noWidget() && shouldLayout(&state, child) {
-        const measured = measureWidget(&state, child, orientation, forSize)
+    if childShown {
+        const measured = measureWidget(&state, child, orientation, childForSize)
         minimum = measured.minimum
         natural = measured.natural
         if natural == 0 && !hasSizeRequest {
@@ -394,7 +420,36 @@ fn windowMeasure(&state UiState, slot u32, orientation Orientation, forSize i32)
             natural = noContentNatural()
         }
     }
-    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+    if isVertical(orientation) {
+        return sizeRequest { minimum = titleMinimum + minimum natural = titleNatural + natural minimumBaseline = -1 naturalBaseline = -1 }
+    }
+    sizeRequest { minimum = largerInt(titleMinimum, minimum) natural = largerInt(titleNatural, natural) minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// The titlebar the window lays out: decorated, not fullscreen, and visible.
+fn shownTitlebar(&state UiState, window u32) u32 {
+    const node = nodeOf(&state, window)
+    if !node.decorated || node.fullscreen return noWidget()
+    const title = windowTitlebar(&state, window)
+    if title == noWidget() || !shouldLayout(&state, title) return noWidget()
+    title
+}
+
+/// _sit_window_set_allocation: the titlebar takes its natural height for the width at the top,
+/// the content gets the rest.
+fn windowAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    var childY = originY
+    var childHeight = height
+    const title = shownTitlebar(&state, slot)
+    if title != noWidget() {
+        const titleHeight = measureWidget(&state, title, .Vertical, width).natural
+        allocateWidget(&state, title, originX, originY, 0, 0, width, titleHeight, -1)
+        childY = originY + titleHeight
+        childHeight = height - titleHeight
+    }
+    const child = windowContent(&state, slot)
+    if child == noWidget() || !shouldLayout(&state, child) return
+    allocateWidget(&state, child, originX, childY, 0, 0, width, childHeight, -1)
 }
 
 fn boxSpacing(&state UiState, slot u32, orientation Orientation) i32 {
@@ -1205,7 +1260,7 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     match node.kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
-        Window: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
         Label: {}
         Image: {}
     }
@@ -1371,8 +1426,13 @@ fn boxSoleExpander(&state UiState, child u32, orientation Orientation, homogeneo
 
 /// Measures and allocates a toplevel at the given size, bumping the layout generation first.
 fn layoutWindow(&state UiState, slot u32, width i32, height i32) void {
+    layoutWindowAt(&state, slot, 0, 0, width, height)
+}
+
+/// sit_window_native_layout: the window takes the surface minus its shadow, offset by the shadow.
+fn layoutWindowAt(&state UiState, slot u32, x i32, y i32, width i32, height i32) void {
     state.layoutGeneration += 1
-    allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
+    allocateWidget(&state, slot, 0, 0, x, y, width, height, -1)
     state.layoutValid = true
 }
 

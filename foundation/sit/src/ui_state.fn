@@ -313,6 +313,7 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     const parentCss = widgetCss(&state, parent)
     insertCssNodeAfter(&state.css, css, parentCss, previousCss)
     invalidateChildrenStyle(&state, parent)
+    inheritParentState(&state, slot)
 }
 
 fn appendWidget(&state UiState, parent u32, slot u32) void {

@@ -641,6 +641,81 @@ struct Window implements Widget {
         singleChild(self.id)
     }
 
+    fn SetTitlebar(self, titlebar Widget) void {
+        const window = self.id
+        const bar = titlebar.Id()
+        ui.Edit(fn(&state UiState) void capture(window, bar) {
+            const slot = liveSlot(&state, window) else { return }
+            const titleSlot = liveSlot(&state, bar) else { return }
+            setWindowTitlebar(&state, slot, titleSlot)
+        })
+    }
+
+    fn GetTitlebar(self) Option<WidgetRef> {
+        const window = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(window) {
+            const none = WidgetId { Slot = noWidget() Generation = 0 }
+            const slot = liveSlot(&state, window) else { return none }
+            const titlebar = windowTitlebar(&state, slot)
+            if titlebar == noWidget() return none
+            widgetIdOf(&state, titlebar)
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    fn UnsetTitlebar(self) void {
+        const window = self.id
+        ui.Edit(fn(&state UiState) void capture(window) {
+            const slot = liveSlot(&state, window) else { return }
+            setWindowTitlebar(&state, slot, noWidget())
+        })
+    }
+
+    /// _sit_window_set_border_widget: the widget whose border box is the visible frame, for the
+    /// resize edges and the input region.
+    fn SetBorderWidget(self, widget Widget) bool {
+        const window = self.id
+        const border = widget.Id()
+        ui.Edit(fn(&state UiState) bool capture(window, border) {
+            const slot = liveSlot(&state, window) else { return false }
+            const borderSlot = liveSlot(&state, border) else { return false }
+            var node = takeWidget(&state, slot)
+            node.borderWidget = borderSlot
+            restoreWidget(&state, slot, $node)
+            state.drawPending = true
+            true
+        })
+    }
+
+    fn UnsetBorderWidget(self) bool {
+        const window = self.id
+        ui.Edit(fn(&state UiState) bool capture(window) {
+            const slot = liveSlot(&state, window) else { return false }
+            var node = takeWidget(&state, slot)
+            node.borderWidget = noWidget()
+            restoreWidget(&state, slot, $node)
+            state.drawPending = true
+            true
+        })
+    }
+
+    fn IsMaximized(self) bool {
+        windowStateHas(self.id, toplevelStateMaximized())
+    }
+
+    fn IsFullscreen(self) bool {
+        windowStateHas(self.id, toplevelStateFullscreen())
+    }
+
+    fn IsActive(self) bool {
+        windowStateHas(self.id, toplevelStateFocused())
+    }
+
+    fn IsSuspended(self) bool {
+        windowStateHas(self.id, toplevelStateSuspended())
+    }
+
     fn SetDecorated(self, setting bool) void {
         widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.decorated = setting })
     }

@@ -1,0 +1,207 @@
+package sit
+
+/// SIT_STATE_FLAGS_DO_SET_PROPAGATE.
+fn stateFlagsSetPropagate() u32 {
+    StateFlagsInsensitive() | StateFlagsBackdrop()
+}
+
+/// SIT_STATE_FLAGS_DO_UNSET_PROPAGATE.
+fn stateFlagsUnsetPropagate() u32 {
+    StateFlagsInsensitive() | StateFlagsBackdrop() | StateFlagsPrelight() | StateFlagsActive()
+}
+
+/// sit_widget_update_state_flags.
+fn updateStateFlags(&state UiState, slot u32, toSet u32, toUnset u32) void {
+    propagateState(&state, slot, toSet, toUnset)
+}
+
+/// sit_widget_propagate_state: insensitivity cannot be overridden, the focus leaves an insensitive
+/// widget, and only the inheritable states reach the children.
+fn propagateState(&state UiState, slot u32, toSet u32, toUnset u32) void {
+    const node = takeWidget(&state, slot)
+    const old = node.flags
+    const sensitive = node.sensitive
+    restoreWidget(&state, slot, $node)
+    var flags = (old | toSet) & ~toUnset
+    if !sensitive {
+        flags = flags | StateFlagsInsensitive()
+    }
+    if (flags & StateFlagsInsensitive()) != 0 {
+        dropInsensitiveFocus(&state, slot)
+    }
+    if flags == old return
+    setWidgetFlags(&state, slot, flags)
+    const childSet = toSet & stateFlagsSetPropagate()
+    const childUnset = toUnset & stateFlagsUnsetPropagate()
+    if childSet == 0 && childUnset == 0 return
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        propagateState(&state, child, childSet, childUnset)
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// sit_widget_set_parent: a new child takes the inheritable states of its parent.
+fn inheritParentState(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    const node = takeWidget(&state, parent)
+    const flags = node.flags
+    restoreWidget(&state, parent, $node)
+    propagateState(&state, slot, flags & stateFlagsSetPropagate(), 0)
+}
+
+fn toplevelStateMaximized() u32 { 2 }
+fn toplevelStateFullscreen() u32 { 8 }
+fn toplevelStateFocused() u32 { 64 }
+fn toplevelStateTiled() u32 { 128 }
+fn toplevelStateTopTiled() u32 { 256 }
+fn toplevelStateTopResizable() u32 { 512 }
+fn toplevelStateRightTiled() u32 { 1024 }
+fn toplevelStateRightResizable() u32 { 2048 }
+fn toplevelStateBottomTiled() u32 { 4096 }
+fn toplevelStateBottomResizable() u32 { 8192 }
+fn toplevelStateLeftTiled() u32 { 16384 }
+fn toplevelStateLeftResizable() u32 { 32768 }
+fn toplevelStateSuspended() u32 { 65536 }
+
+fn toplevelResizableEdges() u32 {
+    toplevelStateTopResizable() | toplevelStateRightResizable() | toplevelStateBottomResizable() | toplevelStateLeftResizable()
+}
+
+fn toplevelTiledEdges() u32 {
+    toplevelStateTopTiled() | toplevelStateRightTiled() | toplevelStateBottomTiled() | toplevelStateLeftTiled()
+}
+
+/// XDG_TOPLEVEL_STATE_CONSTRAINED_LEFT_SINCE_VERSION.
+fn xdgConstrainedSince() u32 {
+    7
+}
+
+/// xdg_toplevel_configure: the xdg states become toplevel states; a compositor older than the
+/// constrained states gets them inferred from the tiling, as handle_configure does.
+fn toplevelStateFromXdg(&states arena<u32>, version u32) u32 {
+    var result u32 = 0
+    var constraints = toplevelResizableEdges()
+    var index u64 = 0
+    while index < states.len() {
+        const value = visitArena<u32, u32>(&states, index, fn(item u32) u32 { item })
+        index += 1
+        result = result | xdgStateFlag(value)
+        constraints = constraints ^ xdgConstraintFlag(value)
+    }
+    if version >= xdgConstrainedSince() {
+        return result | constraints
+    }
+    inferEdgeConstraints(result)
+}
+
+fn xdgStateFlag(value u32) u32 {
+    if value == 1 return toplevelStateMaximized()
+    if value == 2 return toplevelStateFullscreen()
+    if value == 4 return toplevelStateFocused()
+    if value == 5 return toplevelStateTiled() | toplevelStateLeftTiled()
+    if value == 6 return toplevelStateTiled() | toplevelStateRightTiled()
+    if value == 7 return toplevelStateTiled() | toplevelStateTopTiled()
+    if value == 8 return toplevelStateTiled() | toplevelStateBottomTiled()
+    if value == 9 return toplevelStateSuspended()
+    0
+}
+
+fn xdgConstraintFlag(value u32) u32 {
+    if value == 10 return toplevelStateLeftResizable()
+    if value == 11 return toplevelStateRightResizable()
+    if value == 12 return toplevelStateTopResizable()
+    if value == 13 return toplevelStateBottomResizable()
+    0
+}
+
+/// infer_edge_constraints.
+fn inferEdgeConstraints(state u32) u32 {
+    if (state & (toplevelStateMaximized() | toplevelStateFullscreen())) != 0 return state
+    if (state & toplevelStateTiled()) == 0 || (state & toplevelTiledEdges()) == 0 {
+        return state | toplevelResizableEdges()
+    }
+    var result = state
+    if (state & toplevelStateTopTiled()) == 0 {
+        result = result | toplevelStateTopResizable()
+    }
+    if (state & toplevelStateRightTiled()) == 0 {
+        result = result | toplevelStateRightResizable()
+    }
+    if (state & toplevelStateBottomTiled()) == 0 {
+        result = result | toplevelStateBottomResizable()
+    }
+    if (state & toplevelStateLeftTiled()) == 0 {
+        result = result | toplevelStateLeftResizable()
+    }
+    result
+}
+
+fn setWidgetClassIf(&state UiState, slot u32, enabled bool, name String) void {
+    if enabled {
+        addWidgetClass(&state, slot, name)
+        return
+    }
+    removeWidgetClass(&state, slot, name)
+}
+
+/// surface_state_changed: backdrop follows the focus, the window records maximized, fullscreen
+/// and the edge constraints, and its style classes follow.
+fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
+    var node = takeWidget(&state, window)
+    const changed = node.toplevelState ^ toplevel
+    node.toplevelState = toplevel
+    node.maximized = (toplevel & toplevelStateMaximized()) != 0
+    node.fullscreen = (toplevel & toplevelStateFullscreen()) != 0
+    restoreWidget(&state, window, $node)
+    if (changed & toplevelStateFocused()) != 0 {
+        if (toplevel & toplevelStateFocused()) == 0 {
+            updateStateFlags(&state, window, StateFlagsBackdrop(), 0)
+        } else {
+            updateStateFlags(&state, window, 0, StateFlagsBackdrop())
+        }
+    }
+    const layoutStates = toplevelStateFullscreen() | toplevelStateMaximized() | toplevelStateTiled() | toplevelTiledEdges()
+    if (changed & layoutStates) == 0 return
+    updateWindowStyleClasses(&state, window)
+    state.layoutValid = false
+    state.drawPending = true
+}
+
+/// update_window_style_classes.
+fn updateWindowStyleClasses(&state UiState, window u32) void {
+    const node = takeWidget(&state, window)
+    const toplevel = node.toplevelState
+    restoreWidget(&state, window, $node)
+    const constraints = toplevel & (toplevelTiledEdges() | toplevelResizableEdges())
+    if constraints == 0 {
+        removeWidgetClass(&state, window, "tiled-top")
+        removeWidgetClass(&state, window, "tiled-right")
+        removeWidgetClass(&state, window, "tiled-bottom")
+        removeWidgetClass(&state, window, "tiled-left")
+        setWidgetClassIf(&state, window, (toplevel & toplevelStateTiled()) != 0, "tiled")
+    } else {
+        removeWidgetClass(&state, window, "tiled")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateTopTiled()) != 0, "tiled-top")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateRightTiled()) != 0, "tiled-right")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateBottomTiled()) != 0, "tiled-bottom")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateLeftTiled()) != 0, "tiled-left")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateTopResizable()) != 0, "resizable-top")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateRightResizable()) != 0, "resizable-right")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateBottomResizable()) != 0, "resizable-bottom")
+        setWidgetClassIf(&state, window, (constraints & toplevelStateLeftResizable()) != 0, "resizable-left")
+    }
+    setWidgetClassIf(&state, window, (toplevel & toplevelStateMaximized()) != 0, "maximized")
+    setWidgetClassIf(&state, window, (toplevel & toplevelStateFullscreen()) != 0, "fullscreen")
+}
+
+fn windowStateHas(window WidgetId, flag u32) bool {
+    ui.Edit(fn(&state UiState) bool capture(window, flag) {
+        const slot = liveSlot(&state, window) else { return false }
+        const node = takeWidget(&state, slot)
+        const toplevel = node.toplevelState
+        restoreWidget(&state, slot, $node)
+        (toplevel & flag) != 0
+    })
+}

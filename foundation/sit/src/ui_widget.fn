@@ -225,11 +225,15 @@ contract Widget {
     fn SetSensitive(self, sensitive bool) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(sensitive) {
             var node = takeWidget(&state, slot)
+            const unchanged = node.sensitive == sensitive
             node.sensitive = sensitive
             restoreWidget(&state, slot, $node)
-            const inherited = parentInsensitive(&state, slot)
-            propagateInsensitive(&state, slot, inherited)
-            dropInsensitiveFocus(&state, slot)
+            if unchanged || parentInsensitive(&state, slot) return
+            if sensitive {
+                updateStateFlags(&state, slot, 0, StateFlagsInsensitive())
+                return
+            }
+            updateStateFlags(&state, slot, StateFlagsInsensitive(), StateFlagsPrelight() | StateFlagsActive())
         })
     }
 
@@ -490,6 +494,14 @@ contract Widget {
 
     fn GetCanFocus(self) bool {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.canFocus })
+    }
+
+    fn SetFocusOnClick(self, focusOnClick bool) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(focusOnClick) { node.focusOnClick = focusOnClick })
+    }
+
+    fn GetFocusOnClick(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.focusOnClick })
     }
 
     fn SetFocusable(self, focusable bool) void {

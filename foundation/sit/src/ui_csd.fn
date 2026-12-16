@@ -1,0 +1,109 @@
+package sit
+
+import reals
+
+/// RESIZE_HANDLE_SIZE of SitWindow: the width of the resize borders.
+fn resizeHandleSize() i32 {
+    12
+}
+
+/// A SitBorder in whole pixels.
+struct windowBorder {
+    top i32
+    right i32
+    bottom i32
+    left i32
+}
+
+fn noWindowBorder() windowBorder {
+    windowBorder { top = 0 right = 0 bottom = 0 left = 0 }
+}
+
+/// sit_cairo_blur_compute_pixels.
+fn blurComputePixels(radius f64) f64 {
+    const factor = 3.0 * reals.Sqrt(2.0 * 3.141592653589793) / 4.0
+    reals.Floor(radius * factor * 1.5 + 0.5)
+}
+
+fn largerBorder(current i32, value f64) i32 {
+    const whole = i32.From(reals.Whole(reals.Ceil(value))) else { 0 }
+    if whole > current return whole
+    current
+}
+
+/// sit_css_shadow_value_get_extents for a box-shadow value.
+fn boxShadowExtents(&shadows arena<cssShadow>) windowBorder {
+    var border = noWindowBorder()
+    var index u64 = 0
+    while index < shadows.len() {
+        const shadow = visitArena<cssShadow, cssShadow>(&shadows, index, fn(item cssShadow) cssShadow { item })
+        index += 1
+        const clip = blurComputePixels(shadow.blur / 2.0)
+        border.top = largerBorder(border.top, clip + shadow.spread - shadow.y)
+        border.right = largerBorder(border.right, clip + shadow.spread + shadow.x)
+        border.bottom = largerBorder(border.bottom, clip + shadow.spread + shadow.y)
+        border.left = largerBorder(border.left, clip + shadow.spread - shadow.x)
+    }
+    border
+}
+
+/// get_shadow_width: the margin a client-decorated window keeps around its frame for the shadow
+/// and the resize handles.
+fn windowShadowWidth(&state UiState, window u32) windowBorder {
+    const node = takeWidget(&state, window)
+    const applies = node.decorated && node.clientDecorated && node.useClientShadow && !node.maximized && !node.fullscreen
+    restoreWidget(&state, window, $node)
+    if !applies return noWindowBorder()
+    var border = withStyle<windowBorder>(&state, window, fn(&style cssStyle) windowBorder { boxShadowExtents(&style.boxShadows) })
+    const handle = resizeHandleSize()
+    if border.left < handle {
+        border.left = handle
+    }
+    if border.top < handle {
+        border.top = handle
+    }
+    if border.bottom < handle {
+        border.bottom = handle
+    }
+    if border.right < handle {
+        border.right = handle
+    }
+    border
+}
+
+/// sit_window_enable_csd: Wayland always composites, so the window wears .csd.
+fn enableClientDecorations(&state UiState, window u32) void {
+    var node = takeWidget(&state, window)
+    node.clientDecorated = true
+    node.useClientShadow = true
+    restoreWidget(&state, window, $node)
+    addWidgetClass(&state, window, "csd")
+}
+
+/// sit_window_set_titlebar: a titlebar makes the window client-decorated and becomes its first
+/// child; no titlebar returns the decorations to the compositor.
+fn setWindowTitlebar(&state UiState, window u32, titlebar u32) void {
+    const previous = windowTitlebar(&state, window)
+    if previous == titlebar return
+    if previous != noWidget() {
+        detachWidget(&state, previous)
+    }
+    var node = takeWidget(&state, window)
+    node.titlebar = titlebar
+    if titlebar == noWidget() {
+        node.clientDecorated = false
+    }
+    restoreWidget(&state, window, $node)
+    if titlebar == noWidget() {
+        removeWidgetClass(&state, window, "csd")
+        removeWidgetClass(&state, window, "solid-csd")
+        state.layoutValid = false
+        state.drawPending = true
+        return
+    }
+    enableClientDecorations(&state, window)
+    appendWidget(&state, window, titlebar)
+    addWidgetClass(&state, titlebar, "titlebar")
+    state.layoutValid = false
+    state.drawPending = true
+}

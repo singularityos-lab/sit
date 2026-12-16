@@ -64,6 +64,11 @@ fn appProbe(path String) i32 {
         apply.AddCssClass("suggested-action")
         row.Append(apply)
         column.Append(row)
+        if environmentValue("SIT_PROBE_CSD") == "1" {
+            const hidden = NewBox(.Vertical, 0)
+            hidden.SetVisible(false)
+            window.SetTitlebar(hidden)
+        }
         window.SetChild(column)
         const clicks = 0
         discard apply.OnClicked(fn() void capture(counter, var clicks) {

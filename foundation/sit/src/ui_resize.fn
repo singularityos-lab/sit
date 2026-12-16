@@ -1,0 +1,340 @@
+package sit
+
+import reals
+import std.text
+
+/// RESIZE_HANDLE_CORNER_SIZE: how far the resize corners extend along the edges.
+fn resizeHandleCornerSize() f64 {
+    24.0
+}
+
+fn noEdge() i32 {
+    -1
+}
+
+/// constraints_for_edge, with the edges numbered as SitSurfaceEdge from north-west to south-east.
+fn constraintsForEdge(edge u32) u32 {
+    if edge == 0 return toplevelStateLeftResizable() | toplevelStateTopResizable()
+    if edge == 1 return toplevelStateTopResizable()
+    if edge == 2 return toplevelStateRightResizable() | toplevelStateTopResizable()
+    if edge == 3 return toplevelStateLeftResizable()
+    if edge == 4 return toplevelStateRightResizable()
+    if edge == 5 return toplevelStateLeftResizable() | toplevelStateBottomResizable()
+    if edge == 6 return toplevelStateBottomResizable()
+    toplevelStateRightResizable() | toplevelStateBottomResizable()
+}
+
+fn edgeBit(edge u32) u32 {
+    var bit u32 = 1
+    var index u32 = 0
+    while index < edge {
+        bit = bit * 2
+        index += 1
+    }
+    bit
+}
+
+/// get_resize_edges: the edges the pointer may resize from; Wayland always reports the edge
+/// constraints.
+fn windowResizeEdges(&state UiState, window u32) u32 {
+    const node = takeWidget(&state, window)
+    const allowed = node.clientDecorated && node.resizable && !node.fullscreen && !node.maximized
+    const toplevel = node.toplevelState
+    restoreWidget(&state, window, $node)
+    if !allowed return 0
+    var edges u32 = 0
+    var edge u32 = 0
+    while edge < 8 {
+        const needed = constraintsForEdge(edge)
+        if (toplevel & needed) == needed {
+            edges = edges | edgeBit(edge)
+        }
+        edge += 1
+    }
+    edges
+}
+
+fn wholeOf(value f64) i32 {
+    const whole = i32.From(reals.Whole(value)) else { return 0 }
+    whole
+}
+
+/// get_resize_handle: border and padding of the window, plus its shadow.
+fn windowResizeHandle(&state UiState, window u32) windowBorder {
+    var handle = withStyle<windowBorder>(&state, window, fn(&style cssStyle) windowBorder {
+        windowBorder {
+            top = wholeOf(style.borderWidth.top) + wholeOf(style.padding.top)
+            right = wholeOf(style.borderWidth.right) + wholeOf(style.padding.right)
+            bottom = wholeOf(style.borderWidth.bottom) + wholeOf(style.padding.bottom)
+            left = wholeOf(style.borderWidth.left) + wholeOf(style.padding.left)
+        }
+    })
+    const node = takeWidget(&state, window)
+    const shadowed = node.useClientShadow
+    restoreWidget(&state, window, $node)
+    if !shadowed return handle
+    const shadow = windowShadowWidth(&state, window)
+    handle.left += shadow.left
+    handle.top += shadow.top
+    handle.right += shadow.right
+    handle.bottom += shadow.bottom
+    handle
+}
+
+fn edgeIfAllowed(edges u32, edge u32) i32 {
+    if (edges & edgeBit(edge)) == 0 return noEdge()
+    const value = i32.From(edge) else { return noEdge() }
+    value
+}
+
+fn wide(value f32) f64 {
+    f64.From(value)
+}
+
+/// ellipsis_contains_point.
+fn ellipsisContains(width f64, height f64, x f64, y f64) bool {
+    (x * x) / (width * width) + (y * y) / (height * height) <= 1.0
+}
+
+/// sit_rounded_rect_contains_point.
+fn roundedContains(box RoundedBox, x f64, y f64) bool {
+    const left = wide(box.X)
+    const top = wide(box.Y)
+    const right = left + wide(box.Width)
+    const bottom = top + wide(box.Height)
+    if x < left || y < top || x > right || y > bottom return false
+    var px = left + wide(box.Widths[0]) - x
+    var py = top + wide(box.Heights[0]) - y
+    if px > 0.0 && py > 0.0 && !ellipsisContains(wide(box.Widths[0]), wide(box.Heights[0]), px, py) return false
+    px = right - wide(box.Widths[1]) - x
+    py = top + wide(box.Heights[1]) - y
+    if px < 0.0 && py > 0.0 && !ellipsisContains(wide(box.Widths[1]), wide(box.Heights[1]), px, py) return false
+    px = left + wide(box.Widths[3]) - x
+    py = bottom - wide(box.Heights[3]) - y
+    if px > 0.0 && py < 0.0 && !ellipsisContains(wide(box.Widths[3]), wide(box.Heights[3]), px, py) return false
+    px = right - wide(box.Widths[2]) - x
+    py = bottom - wide(box.Heights[2]) - y
+    if px < 0.0 && py < 0.0 && !ellipsisContains(wide(box.Widths[2]), wide(box.Heights[2]), px, py) return false
+    true
+}
+
+/// sit_rounded_rect_corner_box_contains_point, corners ordered top-left, top-right,
+/// bottom-right, bottom-left.
+fn cornerBoxContains(box RoundedBox, corner usize, x f64, y f64) bool {
+    const width = wide(box.Widths[corner])
+    const height = wide(box.Heights[corner])
+    var originX = wide(box.X)
+    var originY = wide(box.Y)
+    if corner == 1 || corner == 2 {
+        originX = wide(box.X) + wide(box.Width) - width
+    }
+    if corner == 2 || corner == 3 {
+        originY = wide(box.Y) + wide(box.Height) - height
+    }
+    x >= originX && y >= originY && x <= originX + width && y <= originY + height
+}
+
+/// MAX into the integer resize_handle_size of edge_for_border.
+fn largerHandle(current f64, value f32) f64 {
+    const candidate = wide(value)
+    if candidate > current return f64.From(wholeOf(candidate))
+    current
+}
+
+/// edge_for_border: the resize edge under (x, y), or -1.
+fn edgeForBorder(border RoundedBox, handle windowBorder, edges u32, x f64, y f64) i32 {
+    var size = resizeHandleCornerSize()
+    var corner usize = 0
+    while corner < 4 {
+        size = largerHandle(size, border.Widths[corner])
+        size = largerHandle(size, border.Heights[corner])
+        corner += 1
+    }
+    const left = wide(border.X)
+    const top = wide(border.Y)
+    const width = wide(border.Width)
+    const height = wide(border.Height)
+    const handleLeft = f64.From(handle.left)
+    const handleTop = f64.From(handle.top)
+    const handleRight = f64.From(handle.right)
+    const handleBottom = f64.From(handle.bottom)
+    if x < left && x >= left - handleLeft {
+        if y < top + size && y >= top - handleTop return edgeIfAllowed(edges, 0)
+        if y > top + height - size && y <= top + height + handleBottom return edgeIfAllowed(edges, 5)
+        return edgeIfAllowed(edges, 3)
+    }
+    if x > left + width && x <= left + width + handleRight {
+        if y < top + size && y >= top - handleTop return edgeIfAllowed(edges, 2)
+        if y > top + height - size && y <= top + height + handleBottom return edgeIfAllowed(edges, 7)
+        return edgeIfAllowed(edges, 4)
+    }
+    if y < top && y >= top - handleTop {
+        if x < left + size && x >= left - handleLeft return edgeIfAllowed(edges, 0)
+        if x > left + width - size && x <= left + width + handleRight return edgeIfAllowed(edges, 2)
+        return edgeIfAllowed(edges, 1)
+    }
+    if y > top + height && y <= top + height + handleBottom {
+        if x < left + size && x >= left - handleLeft return edgeIfAllowed(edges, 5)
+        if x > left + width - size && x <= left + width + handleRight return edgeIfAllowed(edges, 7)
+        return edgeIfAllowed(edges, 6)
+    }
+    if !roundedContains(border, x, y) {
+        if cornerBoxContains(border, 0, x, y) return edgeIfAllowed(edges, 0)
+        if cornerBoxContains(border, 1, x, y) return edgeIfAllowed(edges, 2)
+        if cornerBoxContains(border, 2, x, y) return edgeIfAllowed(edges, 7)
+        if cornerBoxContains(border, 3, x, y) return edgeIfAllowed(edges, 5)
+    }
+    noEdge()
+}
+
+/// The content box of slot, rounded like its CSS boxes.
+fn widgetContentBox(&state UiState, slot u32) RoundedBox {
+    const geometry = widgetGeometry(&state, slot)
+    withStyle<RoundedBox>(&state, slot, fn(&style cssStyle) RoundedBox capture(geometry) {
+        widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3]).content
+    })
+}
+
+fn widgetBorderBox(&state UiState, slot u32) RoundedBox {
+    const geometry = widgetGeometry(&state, slot)
+    withStyle<RoundedBox>(&state, slot, fn(&style cssStyle) RoundedBox capture(geometry) {
+        widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3]).border
+    })
+}
+
+/// _sit_window_get_border_box: the border box of the mapped border widget, when it has an area.
+fn windowBorderBox(&state UiState, window u32) Option<RoundedBox> {
+    const node = takeWidget(&state, window)
+    const border = node.borderWidget
+    restoreWidget(&state, window, $node)
+    if border == noWidget() || !widgetMappedIn(&state, border, window) return .None
+    const box = widgetBorderBox(&state, border)
+    if box.Width <= 0.0 || box.Height <= 0.0 return .None
+    .Some(box)
+}
+
+fn widgetMappedIn(&state UiState, slot u32, window u32) bool {
+    var current = slot
+    while current != noWidget() {
+        if !shouldLayout(&state, current) return false
+        if current == window return true
+        current = widgetLink(&state, current, 0)
+    }
+    false
+}
+
+/// get_edge_for_coordinates: (x, y) in surface coordinates.
+fn windowEdgeAt(&state UiState, window u32, x f64, y f64) i32 {
+    const edges = windowResizeEdges(&state, window)
+    if edges == 0 return noEdge()
+    const border = windowBorderBox(&state, window) else { widgetContentBox(&state, window) }
+    edgeForBorder(border, windowResizeHandle(&state, window), edges, x, y)
+}
+
+/// sit_wayland_toplevel_begin_resize: SitSurfaceEdge to xdg_toplevel resize_edge.
+fn xdgResizeEdge(edge i32) u32 {
+    if edge == 0 return 5
+    if edge == 1 return 1
+    if edge == 2 return 9
+    if edge == 3 return 4
+    if edge == 4 return 8
+    if edge == 5 return 6
+    if edge == 6 return 2
+    10
+}
+
+/// The cursor names sit_window_capture_motion shows over each edge.
+fn resizeCursorName(edge i32) String {
+    if edge == 0 return "nw-resize"
+    if edge == 1 return "n-resize"
+    if edge == 2 return "ne-resize"
+    if edge == 3 return "w-resize"
+    if edge == 4 return "e-resize"
+    if edge == 5 return "sw-resize"
+    if edge == 6 return "s-resize"
+    "se-resize"
+}
+
+/// The wp_cursor_shape_device_v1 shape of a cursor name, 0 when the protocol has none.
+fn cursorShapeOf(name String) u32 {
+    if name == "default" return 1
+    if name == "context-menu" return 2
+    if name == "help" return 3
+    if name == "pointer" return 4
+    if name == "progress" return 5
+    if name == "wait" return 6
+    if name == "cell" return 7
+    if name == "crosshair" return 8
+    if name == "text" return 9
+    if name == "vertical-text" return 10
+    if name == "alias" return 11
+    if name == "copy" return 12
+    if name == "move" || name == "dnd-move" return 13
+    if name == "no-drop" return 14
+    if name == "not-allowed" return 15
+    if name == "grab" return 16
+    if name == "grabbing" return 17
+    if name == "e-resize" return 18
+    if name == "n-resize" return 19
+    if name == "ne-resize" return 20
+    if name == "nw-resize" return 21
+    if name == "s-resize" return 22
+    if name == "se-resize" return 23
+    if name == "sw-resize" return 24
+    if name == "w-resize" return 25
+    if name == "ew-resize" return 26
+    if name == "ns-resize" return 27
+    if name == "nesw-resize" return 28
+    if name == "nwse-resize" return 29
+    if name == "col-resize" return 30
+    if name == "row-resize" return 31
+    if name == "all-scroll" return 32
+    if name == "zoom-in" return 33
+    if name == "zoom-out" return 34
+    0
+}
+
+/// The shapes that need version 2 of the protocol, with the version 1 fallback.
+fn cursorShapeFor(name String, version u32) u32 {
+    if name == "dnd-ask" {
+        if version >= 2 return 35
+        return 2
+    }
+    if name == "all-resize" {
+        if version >= 2 return 36
+        return 13
+    }
+    cursorShapeOf(name)
+}
+
+/// sit_window_update_cursor: the resize cursor over an edge, otherwise the cursor of the nearest
+/// widget under the pointer that has one, otherwise the default arrow.
+fn cursorNameAt(&state UiState, window u32, target u32, x f64, y f64) String {
+    const edge = windowEdgeAt(&state, window, x, y)
+    if edge != noEdge() return resizeCursorName(edge)
+    var current = target
+    while current != noWidget() {
+        const node = takeWidget(&state, current)
+        const name = text.Copy(node.cursor)
+        restoreWidget(&state, current, $node)
+        if name != "" return name
+        current = widgetLink(&state, current, 0)
+    }
+    "default"
+}
+
+/// update_realized_window_properties without a border widget: a client-decorated window with a
+/// shadow takes input on its border box and the resize handles around it; an empty box clears
+/// the region.
+fn windowInputBox(slot u32) [4]i32 {
+    ui.Edit(fn(&state UiState) [4]i32 capture(slot) {
+        const node = takeWidget(&state, slot)
+        const shaped = node.clientDecorated && node.useClientShadow
+        const border = node.borderWidget
+        restoreWidget(&state, slot, $node)
+        if !shaped || border != noWidget() return [0, 0, 0, 0]
+        const box = widgetBorderBox(&state, slot)
+        const handle = resizeHandleSize()
+        [wholeOf(f64.From(box.X)) - handle, wholeOf(f64.From(box.Y)) - handle, wholeOf(f64.From(box.Width)) + 2 * handle, wholeOf(f64.From(box.Height)) + 2 * handle]
+    })
+}

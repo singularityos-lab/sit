@@ -156,6 +156,9 @@ struct widgetNode {
     visible bool
     sensitive bool
     canFocus bool
+    focusOnClick bool
+    toplevelState u32
+    borderWidget u32
     focusable bool
     canTarget bool
     halign Align
@@ -208,6 +211,10 @@ struct widgetNode {
     selectable bool
     singleLineMode bool
     decorated bool
+    clientDecorated bool
+    useClientShadow bool
+    maximized bool
+    fullscreen bool
     resizable bool
     modal bool
     presented bool
@@ -238,6 +245,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         visible = true
         sensitive = true
         canFocus = true
+        focusOnClick = true
+        toplevelState = 0
+        borderWidget = noWidget()
         focusable = false
         canTarget = true
         halign = .Fill
@@ -302,6 +312,10 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         moveFocusGeneration = 0
         focusVisibleDeadline = 0
         keyPressFocus = noWidget()
+        clientDecorated = false
+        useClientShadow = false
+        maximized = false
+        fullscreen = false
     }
 }
 
