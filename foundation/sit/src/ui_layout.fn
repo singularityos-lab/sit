@@ -1441,18 +1441,83 @@ fn layoutWindowAt(&state UiState, slot u32, x i32, y i32, width i32, height i32)
     state.layoutValid = true
 }
 
-/// gtk_window_compute_default_size: the default size when set, never below the minimum, else the natural size.
+/// sit_window_compute_min_size: the smallest size along orientation and across it that keeps the
+/// current aspect, found by a binary search between the overall minimum and the current size.
+fn windowMinimumSize(&state UiState, slot u32, orientation Orientation, current i32, currentAcross i32) [2]i32 {
+    const across = oppositeOrientation(orientation)
+    const currentRatio = realOf(current) / realOf(currentAcross)
+    var start = measureWidget(&state, slot, orientation, -1).minimum
+    var startAcross = measureWidget(&state, slot, across, start).minimum
+    var end = current
+    var endAcross = measureWidget(&state, slot, across, current).minimum
+    if endAcross == currentAcross {
+        return [measureWidget(&state, slot, orientation, currentAcross).minimum, currentAcross]
+    }
+    while startAcross > endAcross && start + 1 < end {
+        const middle = (start + end) / 2
+        const middleAcross = measureWidget(&state, slot, across, middle).minimum
+        const middleRatio = realOf(middle) / realOf(middleAcross)
+        if middleRatio == currentRatio return [middle, middleAcross]
+        if middleRatio < currentRatio {
+            start = middle
+            startAcross = middleAcross
+            continue
+        }
+        end = middle
+        endAcross = middleAcross
+    }
+    if startAcross > endAcross return [end, endAcross]
+    [measureWidget(&state, slot, orientation, endAcross).minimum, endAcross]
+}
+
+fn windowSizeWithin(minimum i32, natural i32, bound i32, wanted i32) i32 {
+    var current = wanted
+    if current <= 0 {
+        current = natural
+    }
+    largerInt(minimum, smallerInt(bound, current))
+}
+
+/// sit_window_compute_default_size: the minimum width and height, then the size, from the wanted
+/// size (natural when unset) kept within the bounds.
+fn windowComputeDefaultSize(&state UiState, slot u32, wantedWidth i32, wantedHeight i32, boundWidth i32, boundHeight i32) [4]i32 {
+    const mode = requestMode(&state, slot)
+    const widthForHeight = match mode {
+        WidthForHeight: true
+        HeightForWidth: false
+        ConstantSize: false
+    }
+    if widthForHeight {
+        const vertical = measureWidget(&state, slot, .Vertical, -1)
+        const height = windowSizeWithin(vertical.minimum, vertical.natural, boundHeight, wantedHeight)
+        const horizontal = measureWidget(&state, slot, .Horizontal, height)
+        const width = windowSizeWithin(horizontal.minimum, horizontal.natural, boundWidth, wantedWidth)
+        const smallest = windowMinimumSize(&state, slot, .Vertical, height, width)
+        return [smallest[1], smallest[0], width, height]
+    }
+    const horizontal = measureWidget(&state, slot, .Horizontal, -1)
+    const width = windowSizeWithin(horizontal.minimum, horizontal.natural, boundWidth, wantedWidth)
+    const vertical = measureWidget(&state, slot, .Vertical, width)
+    const height = windowSizeWithin(vertical.minimum, vertical.natural, boundHeight, wantedHeight)
+    const constant = match mode {
+        WidthForHeight: false
+        HeightForWidth: false
+        ConstantSize: true
+    }
+    if constant return [horizontal.minimum, vertical.minimum, width, height]
+    const smallest = windowMinimumSize(&state, slot, .Horizontal, width, height)
+    [smallest[0], smallest[1], width, height]
+}
+
+/// toplevel_compute_size: the minimum and the size of the window content, the size never below the minimum.
+fn windowComputeSize(&state UiState, slot u32, wantedWidth i32, wantedHeight i32, boundWidth i32, boundHeight i32) [4]i32 {
+    const computed = windowComputeDefaultSize(&state, slot, wantedWidth, wantedHeight, boundWidth, boundHeight)
+    [computed[0], computed[1], largerInt(computed[2], computed[0]), largerInt(computed[3], computed[1])]
+}
+
+/// The size a toplevel takes when the compositor leaves the choice to the client: its default size, else its natural size.
 fn windowDefaultSize(&state UiState, slot u32) [2]i32 {
     const node = nodeOf(&state, slot)
-    const horizontal = measureWidget(&state, slot, .Horizontal, -1)
-    var width = horizontal.natural
-    if node.defaultWidth > 0 {
-        width = largerInt(horizontal.minimum, node.defaultWidth)
-    }
-    const vertical = measureWidget(&state, slot, .Vertical, width)
-    var height = vertical.natural
-    if node.defaultHeight > 0 {
-        height = largerInt(vertical.minimum, node.defaultHeight)
-    }
-    [width, height]
+    const computed = windowComputeSize(&state, slot, node.defaultWidth, node.defaultHeight, 1073741823, 1073741823)
+    [computed[2], computed[3]]
 }

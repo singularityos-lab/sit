@@ -45,9 +45,8 @@ fn shadowGaussianFactor() f64 {
     3.0 * reals.Sqrt(2.0 * piValue()) / 4.0
 }
 
-/// sit_cairo_blur_compute_pixels.
 fn shadowClipPixels(radius f64) i32 {
-    wholeOf(reals.Floor(radius * shadowGaussianFactor() * 1.5 + 0.5))
+    wholeOf(blurComputePixels(radius))
 }
 
 fn shadowFilterSize(radius i32) i32 {

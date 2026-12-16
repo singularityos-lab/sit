@@ -205,3 +205,75 @@ fn windowStateHas(window WidgetId, flag u32) bool {
         (toplevel & flag) != 0
     })
 }
+
+/// The states in which the compositor fixes the window size, so it is neither constrained nor remembered.
+fn windowFixedSizeStates() u32 {
+    toplevelStateFullscreen() | toplevelStateMaximized() | toplevelStateTiled() | toplevelTiledEdges()
+}
+
+/// should_remember_size.
+fn windowShouldRememberSize(&state UiState, window u32) bool {
+    const node = takeWidget(&state, window)
+    const resizable = node.resizable
+    const toplevel = node.toplevelState
+    restoreWidget(&state, window, $node)
+    resizable && (toplevel & windowFixedSizeStates()) == 0
+}
+
+/// surface_size_changed: a resizable window in a free state keeps its new size as its default size.
+fn windowSizeChanged(&state UiState, window u32, width i32, height i32) void {
+    if !windowShouldRememberSize(&state, window) return
+    var node = takeWidget(&state, window)
+    node.defaultWidth = width
+    node.defaultHeight = height
+    restoreWidget(&state, window, $node)
+}
+
+fn windowBound(bound i32) i32 {
+    if bound <= 0 return 1073741823
+    bound
+}
+
+/// The default size of a window kept within the bounds the compositor announced.
+fn windowBoundedDefaultSize(&state UiState, window u32, bounds [2]i32) [2]i32 {
+    const node = nodeOf(&state, window)
+    const computed = windowComputeSize(&state, window, node.defaultWidth, node.defaultHeight, windowBound(bounds[0]), windowBound(bounds[1]))
+    [computed[2], computed[3]]
+}
+
+/// sit_window_update_csd_size on a hint, then the shadow taken back off as the Wayland toplevel does.
+fn windowHintSize(content i32, shadow i32, framed bool) i32 {
+    var size = content
+    if framed {
+        size = largerInt(content + shadow, 1) - shadow
+    }
+    largerInt(size, 0)
+}
+
+/// toplevel_compute_size through sit_wayland_toplevel_set_geometry_hints: the xdg_toplevel minimum
+/// width and height, then the maximum, 0 where there is none.
+fn windowSizeHints(&state UiState, window u32, bounds [2]i32) [4]i32 {
+    const node = takeWidget(&state, window)
+    const resizable = node.resizable
+    const framed = node.decorated && !node.fullscreen
+    const wantedWidth = node.defaultWidth
+    const wantedHeight = node.defaultHeight
+    restoreWidget(&state, window, $node)
+    const computed = windowComputeSize(&state, window, wantedWidth, wantedHeight, windowBound(bounds[0]), windowBound(bounds[1]))
+    const shadow = windowShadowWidth(&state, window)
+    const across = shadow.left + shadow.right
+    const down = shadow.top + shadow.bottom
+    if resizable return [windowHintSize(computed[0], across, framed), windowHintSize(computed[1], down, framed), 0, 0]
+    const width = windowHintSize(computed[2], across, framed)
+    const height = windowHintSize(computed[3], down, framed)
+    [width, height, width, height]
+}
+
+/// sit_surface_constrain_size on one axis: at least minimum, at most maximum when there is one.
+fn constrainedWindowSize(size i32, minimum i32, maximum i32) i32 {
+    var constrained = largerInt(size, minimum)
+    if maximum > 0 {
+        constrained = smallerInt(constrained, maximum)
+    }
+    constrained
+}

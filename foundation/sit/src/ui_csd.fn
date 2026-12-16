@@ -21,8 +21,7 @@ fn noWindowBorder() windowBorder {
 
 /// sit_cairo_blur_compute_pixels.
 fn blurComputePixels(radius f64) f64 {
-    const factor = 3.0 * reals.Sqrt(2.0 * 3.141592653589793) / 4.0
-    reals.Floor(radius * factor * 1.5 + 0.5)
+    reals.Floor(radius * shadowGaussianFactor() * 1.5 + 0.5)
 }
 
 fn largerBorder(current i32, value f64) i32 {
