@@ -693,6 +693,8 @@ fn widgetTypeName(kind widgetKind) String {
     match kind {
         Window: "SitWindow"
         Box: "SitBox"
+        Grid: "SitGrid"
+        Overlay: "SitOverlay"
         Label: "SitLabel"
         Button: "SitButton"
         Image: "SitImage"
@@ -743,10 +745,12 @@ fn invalidateExpand(&state UiState, slot u32) void {
 /// gtk_widget_compute_expand: an explicit setting wins, otherwise any visible child that expands.
 fn computeExpand(&state UiState, slot u32, orientation Orientation) bool {
     const node = takeWidget(&state, slot)
+    const shown = node.visible
     const valid = node.expandValid
     const horizontal = node.computedHexpand
     const vertical = node.computedVexpand
     restoreWidget(&state, slot, $node)
+    if !shown return false
     if !valid {
         refreshExpand(&state, slot)
         return computeExpand(&state, slot, orientation)
@@ -761,6 +765,14 @@ fn refreshExpand(&state UiState, slot u32) void {
     var horizontal = false
     var vertical = false
     var child = widgetLink(&state, slot, 3)
+    if kindIsOverlay(widgetKindOf(&state, slot)) {
+        const main = overlayMain(&state, slot)
+        if main != noWidget() {
+            horizontal = computeExpand(&state, main, .Horizontal)
+            vertical = computeExpand(&state, main, .Vertical)
+        }
+        child = noWidget()
+    }
     while child != noWidget() {
         const childNode = takeWidget(&state, child)
         const shown = childNode.visible

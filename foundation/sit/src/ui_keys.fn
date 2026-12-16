@@ -234,6 +234,8 @@ fn captureKey(&state UiState, widget u32, &event KeyEvent) bool {
             false
         }
         Box: false
+        Grid: false
+        Overlay: false
         Label: false
         Button: false
         Image: false
@@ -251,6 +253,8 @@ fn bubbleKey(&state UiState, widget u32, target u32, &event KeyEvent, &outcome k
         }
         Window: classShortcuts(&state, widget, &event, &outcome)
         Box: false
+        Grid: false
+        Overlay: false
         Label: false
         Image: false
         WindowHandle: false
@@ -396,6 +400,8 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
             addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
         }
         Box: {}
+        Grid: {}
+        Overlay: {}
         Label: {}
         Image: {}
         WindowHandle: {}
@@ -479,6 +485,8 @@ fn activateWidget(&state UiState, widget u32, &outcome keyOutcome) void {
         }
         Window: {}
         Box: {}
+        Grid: {}
+        Overlay: {}
         Label: {}
         Image: {}
         WindowHandle: {}

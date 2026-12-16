@@ -53,6 +53,8 @@ fn focusRoot(&state UiState, slot u32) u32 {
     match focusKind(&state, current) {
         Window: current
         Box: noWidget()
+        Grid: noWidget()
+        Overlay: noWidget()
         Label: noWidget()
         Button: noWidget()
         Image: noWidget()
@@ -513,6 +515,8 @@ fn focusSort(&state UiState, widget u32, direction DirectionType) own arena<u32>
 fn focusUsesBoxLayout(&state UiState, slot u32) bool {
     match focusKind(&state, slot) {
         Box: true
+        Grid: false
+        Overlay: false
         Window: false
         Label: false
         Button: false
@@ -560,6 +564,8 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
     match focusKind(&state, slot) {
         Window: windowFocusHandler(&state, slot, direction)
         Box: focusMove(&state, slot, direction)
+        Grid: focusMove(&state, slot, direction)
+        Overlay: focusMove(&state, slot, direction)
         Label: labelFocusHandler(&state, slot, direction)
         Button: realFocusHandler(&state, slot, direction)
         Image: realFocusHandler(&state, slot, direction)

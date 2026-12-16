@@ -55,6 +55,21 @@ enum widgetKind {
     Button
     Image
     WindowHandle
+    Grid
+    Overlay
+}
+
+enum BaselinePosition {
+    Top
+    Center
+    Bottom
+}
+
+enum PositionType {
+    Left
+    Right
+    Top
+    Bottom
 }
 
 fn StateFlagsNormal() u32 { 0 }
@@ -228,6 +243,13 @@ struct widgetNode {
     moveFocusGeneration u32
     focusVisibleDeadline u64
     keyPressFocus u32
+    gridAttach [4]i32
+    gridSpacing [2]i32
+    gridHomogeneous [2]bool
+    baselineRow i32
+    overlayChild WidgetId
+    overlayMeasure bool
+    overlayClip bool
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -317,6 +339,13 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         useClientShadow = false
         maximized = false
         fullscreen = false
+        gridAttach = [0, 1, 0, 1]
+        gridSpacing = [0, 0]
+        gridHomogeneous = [false, false]
+        baselineRow = 0
+        overlayChild = WidgetId { Slot = noWidget() Generation = 0 }
+        overlayMeasure = false
+        overlayClip = false
     }
 }
 
@@ -324,6 +353,8 @@ fn widgetCssName(kind widgetKind) String {
     match kind {
         Window: "window"
         Box: "box"
+        Grid: "grid"
+        Overlay: "overlay"
         Label: "label"
         Button: "button"
         Image: "image"

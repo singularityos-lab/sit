@@ -44,6 +44,7 @@ struct UiState {
     handleClick handleClick
     handleDrag handleDrag
     windowRequests own arena<windowRequest>
+    rowBaselines own arena<gridRowBaseline>
 }
 
 fn newUiState() UiState {
@@ -103,6 +104,7 @@ fn newUiState() UiState {
         handleClick = noHandleClick()
         handleDrag = noHandleDrag()
         windowRequests = newArena<windowRequest>()
+        rowBaselines = newArena<gridRowBaseline>()
     }
 }
 
@@ -254,6 +256,7 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
 fn detachWidget(&state UiState, slot u32) void {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return
+    resetLayoutChild(&state, slot)
     unsetFocusFor(&state, slot)
     if focusChildOf(&state, parent) == slot {
         setFocusChildOf(&state, parent, noWidget())
@@ -346,6 +349,7 @@ fn destroyWidget(&state UiState, slot u32) void {
     node.iconName = ""
     node.title = ""
     restoreWidget(&state, slot, $node)
+    dropRowBaselines(&state, slot)
     discard state.free.add(slot)
     state.layoutValid = false
 }
@@ -489,4 +493,13 @@ fn applyDirection(&state UiState, slot u32) void {
     const resolved = widgetDirection(&state, slot)
     setWidgetFlags(&state, slot, kept | directionFlag(resolved))
     state.layoutValid = false
+}
+
+/// The layout child a layout manager keeps for a child goes when the child leaves its parent.
+fn resetLayoutChild(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.gridAttach = [0, 1, 0, 1]
+    node.overlayMeasure = false
+    node.overlayClip = false
+    restoreWidget(&state, slot, $node)
 }

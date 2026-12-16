@@ -1,0 +1,1113 @@
+package sit
+
+import sit.layout as layout
+
+/// The lines of one orientation of a grid during a size request, kept in native memory for sit.layout.
+struct gridLines {
+    memory *void
+    min i32
+    max i32
+}
+
+/// GridRequest of sitgridlayout.c: the grid widget and its columns and rows.
+struct gridRequest {
+    slot u32
+    columns gridLines
+    rows gridLines
+}
+
+/// The baseline position one grid gives one of its rows, as GridRowProperties keeps it.
+struct gridRowBaseline {
+    grid u32
+    row i32
+    position BaselinePosition
+}
+
+/// The cell, size and span of a grid child, as sit_grid_query_child reports them.
+struct GridQueryChildResult {
+    Column i32
+    Row i32
+    Width i32
+    Height i32
+}
+
+fn gridIntMax() i32 {
+    2147483647
+}
+
+fn gridIntMin() i32 {
+    const low i32 = -2147483647
+    low - 1
+}
+
+fn orientationIndex(orientation Orientation) i32 {
+    match orientation {
+        Horizontal: 0
+        Vertical: 1
+    }
+}
+
+fn indexOrientation(index i32) Orientation {
+    if index == 0 return .Horizontal
+    .Vertical
+}
+
+fn attachPos(attach [4]i32, orientation i32) i32 {
+    if orientation == 0 return attach[0]
+    attach[2]
+}
+
+fn attachSpan(attach [4]i32, orientation i32) i32 {
+    if orientation == 0 return attach[1]
+    attach[3]
+}
+
+/// The column, column span, row and row span of a grid child.
+fn gridAttachOf(&state UiState, child u32) [4]i32 {
+    const node = takeWidget(&state, child)
+    const attach = node.gridAttach
+    restoreWidget(&state, child, $node)
+    attach
+}
+
+fn setGridAttach(&state UiState, child u32, attach [4]i32) void {
+    var node = takeWidget(&state, child)
+    node.gridAttach = attach
+    restoreWidget(&state, child, $node)
+    state.layoutValid = false
+}
+
+fn gridLineOffset(index i32) usize {
+    const offset = usize.From(index) else { return 0 }
+    offset
+}
+
+fn emptyGridLine() layout.GridLine {
+    layout.GridLine {
+        Minimum = 0
+        Natural = 0
+        MinimumAbove = 0
+        MinimumBelow = 0
+        NaturalAbove = 0
+        NaturalBelow = 0
+        Position = 0
+        Allocation = 0
+        AllocatedBaseline = 0
+        NeedExpand = 0
+        Expand = 0
+        Empty = 0
+    }
+}
+
+fn gridLineAt(lines gridLines, index i32) layout.GridLine {
+    var line = emptyGridLine()
+    // SAFETY: lines holds max - min lines and index lies below that count.
+    unsafe {
+        line = *(pointerCast<*layout.GridLine>(lines.memory) + gridLineOffset(index))
+    }
+    line
+}
+
+fn setGridLine(lines gridLines, index i32, line layout.GridLine) void {
+    // SAFETY: lines holds max - min lines and index lies below that count.
+    unsafe {
+        *(pointerCast<*layout.GridLine>(lines.memory) + gridLineOffset(index)) = line
+    }
+}
+
+fn newGridLines(min i32, max i32) gridLines {
+    const count = largerInt(max - min, 1)
+    gridLines {
+        memory = nativeZeroed(gridLineOffset(count) * sizeOf<layout.GridLine>())
+        min = min
+        max = max
+    }
+}
+
+fn linesOf(&request gridRequest, orientation i32) gridLines {
+    if orientation == 0 return request.columns
+    request.rows
+}
+
+/// get_spacing: the CSS border-spacing plus the grid's own spacing for orientation.
+fn gridSpacing(&state UiState, slot u32, orientation i32) i32 {
+    const extent = styleExtent(&state, slot)
+    const node = takeWidget(&state, slot)
+    const configured = node.gridSpacing
+    restoreWidget(&state, slot, $node)
+    if orientation == 0 return extent.spacingX + configured[0]
+    extent.spacingY + configured[1]
+}
+
+fn gridHomogeneous(&state UiState, slot u32, orientation i32) bool {
+    const node = takeWidget(&state, slot)
+    const homogeneous = node.gridHomogeneous
+    restoreWidget(&state, slot, $node)
+    if orientation == 0 return homogeneous[0]
+    homogeneous[1]
+}
+
+fn gridBaselineRow(&state UiState, slot u32) i32 {
+    const node = takeWidget(&state, slot)
+    const row = node.baselineRow
+    restoreWidget(&state, slot, $node)
+    row
+}
+
+/// sit_grid_layout_get_row_baseline_position: center unless the row was given a position.
+fn rowBaselinePosition(&state UiState, slot u32, row i32) BaselinePosition {
+    var position BaselinePosition = .Center
+    var index u64 = 0
+    while index < state.rowBaselines.len() {
+        const entry = visitArena<gridRowBaseline, gridRowBaseline>(&state.rowBaselines, index, fn(item gridRowBaseline) gridRowBaseline { item })
+        if entry.grid == slot && entry.row == row {
+            position = entry.position
+        }
+        index += 1
+    }
+    position
+}
+
+fn setRowBaselinePosition(&state UiState, slot u32, row i32, position BaselinePosition) void {
+    var index u64 = 0
+    while index < state.rowBaselines.len() {
+        const entry = visitArena<gridRowBaseline, gridRowBaseline>(&state.rowBaselines, index, fn(item gridRowBaseline) gridRowBaseline { item })
+        if entry.grid == slot && entry.row == row {
+            discard state.rowBaselines.take(index)
+            state.rowBaselines.restore(index, gridRowBaseline { grid = slot row = row position = position })
+            state.layoutValid = false
+            return
+        }
+        index += 1
+    }
+    discard state.rowBaselines.add(gridRowBaseline { grid = slot row = row position = position })
+    state.layoutValid = false
+}
+
+/// The row properties of a destroyed grid go with it.
+fn dropRowBaselines(&state UiState, slot u32) void {
+    var kept = newArena<gridRowBaseline>()
+    var dropped = false
+    var index u64 = 0
+    while index < state.rowBaselines.len() {
+        const entry = visitArena<gridRowBaseline, gridRowBaseline>(&state.rowBaselines, index, fn(item gridRowBaseline) gridRowBaseline { item })
+        if entry.grid == slot {
+            dropped = true
+        } else {
+            discard kept.add(entry)
+        }
+        index += 1
+    }
+    if dropped {
+        state.rowBaselines = kept
+    }
+}
+
+/// sit_widget_get_baseline: the allocated baseline less the top margin, border and padding.
+fn gridWidgetBaseline(&state UiState, slot u32) i32 {
+    const node = takeWidget(&state, slot)
+    const baseline = node.baseline
+    restoreWidget(&state, slot, $node)
+    if baseline == -1 return -1
+    const extent = styleExtent(&state, slot)
+    baseline - extent.margin[0] - extent.border[0] - extent.padding[0]
+}
+
+/// grid_request_count_lines: the first and past-last column and row over all children.
+fn newGridRequest(&state UiState, slot u32) gridRequest {
+    var columnMin = gridIntMax()
+    var columnMax = gridIntMin()
+    var rowMin = gridIntMax()
+    var rowMax = gridIntMin()
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const attach = gridAttachOf(&state, child)
+        columnMin = smallerInt(columnMin, attach[0])
+        columnMax = largerInt(columnMax, attach[0] + attach[1])
+        rowMin = smallerInt(rowMin, attach[2])
+        rowMax = largerInt(rowMax, attach[2] + attach[3])
+        child = widgetLink(&state, child, 2)
+    }
+    gridRequest {
+        slot = slot
+        columns = newGridLines(columnMin, columnMax)
+        rows = newGridLines(rowMin, rowMax)
+    }
+}
+
+fn releaseGridRequest(&request gridRequest) void {
+    nativeRelease(request.columns.memory)
+    nativeRelease(request.rows.memory)
+}
+
+/// grid_request_init: lines start empty, and a line expands with a non-spanning expanding child.
+fn gridRequestInit(&state UiState, &request gridRequest, orientation i32) void {
+    const lines = linesOf(&request, orientation)
+    var index = 0
+    while index < lines.max - lines.min {
+        var line = gridLineAt(lines, index)
+        line.Minimum = 0
+        line.Natural = 0
+        line.MinimumAbove = -1
+        line.MinimumBelow = -1
+        line.NaturalAbove = -1
+        line.NaturalBelow = -1
+        line.Expand = 0
+        line.Empty = 1
+        setGridLine(lines, index, line)
+        index += 1
+    }
+    var child = widgetLink(&state, request.slot, 3)
+    while child != noWidget() {
+        const attach = gridAttachOf(&state, child)
+        if attachSpan(attach, orientation) == 1 && computeExpand(&state, child, indexOrientation(orientation)) {
+            const at = attachPos(attach, orientation) - lines.min
+            var line = gridLineAt(lines, at)
+            line.Expand = 1
+            setGridLine(lines, at, line)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// compute_allocation_for_child: the lines the child spans and the spacing between them.
+fn gridAllocationForChild(&state UiState, &request gridRequest, child u32, orientation i32) i32 {
+    const lines = linesOf(&request, orientation)
+    const attach = gridAttachOf(&state, child)
+    const span = attachSpan(attach, orientation)
+    var size = (span - 1) * gridSpacing(&state, request.slot, orientation)
+    var index = 0
+    while index < span {
+        size += gridLineAt(lines, attachPos(attach, orientation) - lines.min + index).Allocation
+        index += 1
+    }
+    size
+}
+
+/// compute_request_for_child: contextual requests measure for the lines allocated across.
+fn gridChildRequest(&state UiState, &request gridRequest, child u32, orientation i32, contextual bool) sizeRequest {
+    var forSize = -1
+    if contextual {
+        forSize = gridAllocationForChild(&state, &request, child, 1 - orientation)
+    }
+    measureWidget(&state, child, indexOrientation(orientation), forSize)
+}
+
+/// Splits the room a row leaves around its baseline as the row's baseline position asks.
+fn placeRowBaseline(line layout.GridLine, position BaselinePosition) layout.GridLine {
+    var placed = line
+    var minimumAbove = line.MinimumAbove
+    var minimumBelow = line.MinimumBelow
+    var naturalAbove = line.NaturalAbove
+    var naturalBelow = line.NaturalBelow
+    match position {
+        Top: {
+            minimumBelow = minimumBelow + line.Minimum - (minimumAbove + minimumBelow)
+            naturalBelow = naturalBelow + line.Natural - (naturalAbove + naturalBelow)
+        }
+        Center: {
+            minimumAbove = minimumAbove + (line.Minimum - (minimumAbove + minimumBelow)) / 2
+            minimumBelow = minimumBelow + (line.Minimum - (minimumAbove + minimumBelow)) / 2
+            naturalAbove = naturalAbove + (line.Natural - (naturalAbove + naturalBelow)) / 2
+            naturalBelow = naturalBelow + (line.Natural - (naturalAbove + naturalBelow)) / 2
+        }
+        Bottom: {
+            minimumAbove = minimumAbove + line.Minimum - (minimumAbove + minimumBelow)
+            naturalAbove = naturalAbove + line.Natural - (naturalAbove + naturalBelow)
+        }
+    }
+    placed.MinimumAbove = minimumAbove
+    placed.MinimumBelow = minimumBelow
+    placed.NaturalAbove = naturalAbove
+    placed.NaturalBelow = naturalBelow
+    placed
+}
+
+/// grid_request_non_spanning: each line takes the largest request of its non-spanning children.
+fn gridRequestNonSpanning(&state UiState, &request gridRequest, orientation i32, contextual bool) void {
+    const lines = linesOf(&request, orientation)
+    var child = widgetLink(&state, request.slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        const attach = gridAttachOf(&state, child)
+        if !shouldLayout(&state, child) || attachSpan(attach, orientation) != 1 {
+            child = following
+            continue
+        }
+        const measured = gridChildRequest(&state, &request, child, orientation, contextual)
+        const at = attachPos(attach, orientation) - lines.min
+        var line = gridLineAt(lines, at)
+        if measured.minimumBaseline != -1 {
+            line.MinimumAbove = largerInt(line.MinimumAbove, measured.minimumBaseline)
+            line.MinimumBelow = largerInt(line.MinimumBelow, measured.minimum - measured.minimumBaseline)
+            line.NaturalAbove = largerInt(line.NaturalAbove, measured.naturalBaseline)
+            line.NaturalBelow = largerInt(line.NaturalBelow, measured.natural - measured.naturalBaseline)
+        } else {
+            line.Minimum = largerInt(line.Minimum, measured.minimum)
+            line.Natural = largerInt(line.Natural, measured.natural)
+        }
+        setGridLine(lines, at, line)
+        child = following
+    }
+    var index = 0
+    while index < lines.max - lines.min {
+        var line = gridLineAt(lines, index)
+        if line.MinimumAbove != -1 {
+            line.Minimum = largerInt(line.Minimum, line.MinimumAbove + line.MinimumBelow)
+            line.Natural = largerInt(line.Natural, line.NaturalAbove + line.NaturalBelow)
+            line = placeRowBaseline(line, rowBaselinePosition(&state, request.slot, index + lines.min))
+            setGridLine(lines, index, line)
+        }
+        index += 1
+    }
+}
+
+/// grid_request_homogeneous: every line of a homogeneous orientation takes the largest request.
+fn gridRequestHomogeneous(&state UiState, &request gridRequest, orientation i32) void {
+    if !gridHomogeneous(&state, request.slot, orientation) return
+    const lines = linesOf(&request, orientation)
+    var minimum = 0
+    var natural = 0
+    var index = 0
+    while index < lines.max - lines.min {
+        const line = gridLineAt(lines, index)
+        minimum = largerInt(minimum, line.Minimum)
+        natural = largerInt(natural, line.Natural)
+        index += 1
+    }
+    index = 0
+    while index < lines.max - lines.min {
+        var line = gridLineAt(lines, index)
+        line.Minimum = minimum
+        line.Natural = natural
+        setGridLine(lines, index, line)
+        index += 1
+    }
+}
+
+/// Raises the lines a spanning child covers to fit wanted, evenly when homogeneous, else
+/// over the expanding lines (all of them when none expands).
+fn growSpannedLines(lines gridLines, attach [4]i32, orientation i32, spacing i32, wanted i32, current i32, expanding i32, forced bool, homogeneous bool, natural bool) void {
+    if current >= wanted return
+    const span = attachSpan(attach, orientation)
+    const first = attachPos(attach, orientation) - lines.min
+    if homogeneous {
+        const total = wanted - (span - 1) * spacing
+        const rounded = if total % span != 0 { 1 } else { 0 }
+        const share = total / span + rounded
+        var index = 0
+        while index < span {
+            var line = gridLineAt(lines, first + index)
+            if natural {
+                line.Natural = largerInt(line.Natural, share)
+            } else {
+                line.Minimum = largerInt(line.Minimum, share)
+            }
+            setGridLine(lines, first + index, line)
+            index += 1
+        }
+        return
+    }
+    var extra = wanted - current
+    var expand = expanding
+    var index = 0
+    while index < span {
+        var line = gridLineAt(lines, first + index)
+        if forced || line.Expand != 0 {
+            const lineExtra = extra / expand
+            if natural {
+                line.Natural += lineExtra
+            } else {
+                line.Minimum += lineExtra
+            }
+            extra -= lineExtra
+            expand -= 1
+            setGridLine(lines, first + index, line)
+        }
+        index += 1
+    }
+}
+
+/// grid_request_spanning: spanning children grow the lines they cover when those fall short.
+fn gridRequestSpanning(&state UiState, &request gridRequest, orientation i32, contextual bool) void {
+    const lines = linesOf(&request, orientation)
+    const homogeneous = gridHomogeneous(&state, request.slot, orientation)
+    const spacing = gridSpacing(&state, request.slot, orientation)
+    var child = widgetLink(&state, request.slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        const attach = gridAttachOf(&state, child)
+        const span = attachSpan(attach, orientation)
+        if !shouldLayout(&state, child) || span == 1 {
+            child = following
+            continue
+        }
+        const measured = gridChildRequest(&state, &request, child, orientation, contextual)
+        var spanMinimum = (span - 1) * spacing
+        var spanNatural = (span - 1) * spacing
+        var spanExpand = 0
+        var index = 0
+        while index < span {
+            const line = gridLineAt(lines, attachPos(attach, orientation) - lines.min + index)
+            spanMinimum += line.Minimum
+            spanNatural += line.Natural
+            if line.Expand != 0 {
+                spanExpand += 1
+            }
+            index += 1
+        }
+        var forced = false
+        if spanExpand == 0 {
+            spanExpand = span
+            forced = true
+        }
+        growSpannedLines(lines, attach, orientation, spacing, measured.minimum, spanMinimum, spanExpand, forced, homogeneous, false)
+        growSpannedLines(lines, attach, orientation, spacing, measured.natural, spanNatural, spanExpand, forced, homogeneous, true)
+        child = following
+    }
+}
+
+/// grid_request_compute_expand: marks empty and expanding lines in [min, max) and returns the
+/// count of occupied and of expanding lines.
+fn gridComputeExpand(&state UiState, &request gridRequest, orientation i32, from i32, to i32) [2]i32 {
+    const lines = linesOf(&request, orientation)
+    const min = largerInt(from, lines.min)
+    const max = smallerInt(to, lines.max)
+    var index = min - lines.min
+    while index < max - lines.min {
+        var line = gridLineAt(lines, index)
+        line.NeedExpand = 0
+        line.Expand = 0
+        line.Empty = 1
+        setGridLine(lines, index, line)
+        index += 1
+    }
+    var child = widgetLink(&state, request.slot, 3)
+    while child != noWidget() {
+        const attach = gridAttachOf(&state, child)
+        const pos = attachPos(attach, orientation)
+        if shouldLayout(&state, child) && attachSpan(attach, orientation) == 1 && pos < max && pos >= min {
+            var line = gridLineAt(lines, pos - lines.min)
+            line.Empty = 0
+            if computeExpand(&state, child, indexOrientation(orientation)) {
+                line.Expand = 1
+            }
+            setGridLine(lines, pos - lines.min, line)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    child = widgetLink(&state, request.slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        const attach = gridAttachOf(&state, child)
+        const pos = attachPos(attach, orientation)
+        const span = attachSpan(attach, orientation)
+        if !shouldLayout(&state, child) || span == 1 {
+            child = following
+            continue
+        }
+        var hasExpand = false
+        var step = 0
+        while step < span {
+            var line = gridLineAt(lines, pos - lines.min + step)
+            if line.Expand != 0 {
+                hasExpand = true
+            }
+            if !(pos + step >= max || pos + 1 < min) {
+                line.Empty = 0
+                setGridLine(lines, pos - lines.min + step, line)
+            }
+            step += 1
+        }
+        if !hasExpand && computeExpand(&state, child, indexOrientation(orientation)) {
+            step = 0
+            while step < span {
+                if !(pos + step >= max || pos + 1 < min) {
+                    var line = gridLineAt(lines, pos - lines.min + step)
+                    line.NeedExpand = 1
+                    setGridLine(lines, pos - lines.min + step, line)
+                }
+                step += 1
+            }
+        }
+        child = following
+    }
+    var empty = 0
+    var expand = 0
+    index = min - lines.min
+    while index < max - lines.min {
+        var line = gridLineAt(lines, index)
+        if line.NeedExpand != 0 {
+            line.Expand = 1
+            setGridLine(lines, index, line)
+        }
+        if line.Empty != 0 {
+            empty += 1
+        }
+        if line.Expand != 0 {
+            expand += 1
+        }
+        index += 1
+    }
+    [max - min - empty, expand]
+}
+
+fn lineCount(lines gridLines) u32 {
+    const count = u32.From(lines.max - lines.min) else { return 0 }
+    count
+}
+
+fn wordCount(value i32) u32 {
+    const count = u32.From(value) else { return 0 }
+    count
+}
+
+/// grid_request_sum: the summed lines and spacing, with the baseline of the baseline row.
+fn gridRequestSum(&state UiState, &request gridRequest, orientation i32) sizeRequest {
+    const counts = gridComputeExpand(&state, &request, orientation, gridIntMin(), gridIntMax())
+    const lines = linesOf(&request, orientation)
+    const spacing = gridSpacing(&state, request.slot, orientation)
+    var baseline = -1
+    if orientation == 1 {
+        baseline = gridBaselineRow(&state, request.slot) - lines.min
+    }
+    const memory = nativeZeroed(sizeOf<layout.GridTotals>())
+    var result = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    // SAFETY: lines holds its count of lines and memory one totals value.
+    unsafe {
+        const totals = pointerCast<*layout.GridTotals>(memory)
+        layout.GridSum(pointerCast<*layout.GridLine>(lines.memory), lineCount(lines), spacing, wordCount(counts[0]), baseline, totals)
+        const summed = *totals
+        result.minimum = summed.Minimum
+        result.natural = summed.Natural
+        if summed.HasBaseline != 0 {
+            result.minimumBaseline = summed.MinimumBaseline
+            result.naturalBaseline = summed.NaturalBaseline
+        }
+    }
+    nativeRelease(memory)
+    result
+}
+
+/// grid_request_run: the line requests of one orientation.
+fn gridRequestRun(&state UiState, &request gridRequest, orientation i32, contextual bool) void {
+    gridRequestInit(&state, &request, orientation)
+    gridRequestNonSpanning(&state, &request, orientation, contextual)
+    gridRequestHomogeneous(&state, &request, orientation)
+    gridRequestSpanning(&state, &request, orientation, contextual)
+    gridRequestHomogeneous(&state, &request, orientation)
+}
+
+/// grid_distribute_non_homogeneous over the lines in [from, to).
+fn gridDistribute(lines gridLines, nonempty i32, expand i32, size i32, from i32, to i32) void {
+    if nonempty == 0 return
+    const slots = gridLineOffset(nonempty)
+    const sizes = nativeZeroed(slots * sizeOf<layout.RequestedSize>())
+    const order = nativeZeroed(slots * 2 * sizeOf<u32>())
+    // SAFETY: lines holds its count of lines, sizes nonempty requests and order twice nonempty words.
+    unsafe {
+        const words = pointerCast<*u32>(order)
+        layout.GridShare(pointerCast<*layout.GridLine>(lines.memory), wordCount(from - lines.min), wordCount(to - lines.min), wordCount(nonempty), expand, size, pointerCast<*layout.RequestedSize>(sizes), words, words + slots)
+    }
+    nativeRelease(sizes)
+    nativeRelease(order)
+}
+
+/// grid_request_allocate: shares total among the lines, split at the baseline row when the
+/// grid has a baseline, and places each row's baseline.
+fn gridRequestAllocate(&state UiState, &request gridRequest, orientation i32, total i32) void {
+    const lines = linesOf(&request, orientation)
+    const spacing = gridSpacing(&state, request.slot, orientation)
+    const baseline = gridWidgetBaseline(&state, request.slot)
+    const baselineRow = gridBaselineRow(&state, request.slot)
+    var first = [0, 0]
+    var second = [0, 0]
+    var split = lines.max
+    var size1 = 0
+    var size2 = 0
+    var splitByBaseline = orientation == 1 && baseline != -1 && baselineRow >= lines.min && baselineRow < lines.max
+    if splitByBaseline {
+        splitByBaseline = gridLineAt(lines, baselineRow - lines.min).MinimumAbove != -1
+    }
+    if splitByBaseline {
+        split = baselineRow
+        const splitPos = baseline - gridLineAt(lines, baselineRow - lines.min).MinimumAbove
+        first = gridComputeExpand(&state, &request, orientation, lines.min, split)
+        second = gridComputeExpand(&state, &request, orientation, split, lines.max)
+        if second[0] > 0 {
+            size1 = splitPos - first[0] * spacing
+            size2 = (total - splitPos) - (second[0] - 1) * spacing
+        } else {
+            size1 = total - (first[0] - 1) * spacing
+            size2 = 0
+        }
+    } else {
+        first = gridComputeExpand(&state, &request, orientation, lines.min, lines.max)
+        size1 = total - (first[0] - 1) * spacing
+        size2 = 0
+    }
+    if first[0] == 0 && second[0] == 0 return
+    if gridHomogeneous(&state, request.slot, orientation) {
+        // SAFETY: lines holds its count of lines.
+        unsafe {
+            layout.GridSpread(pointerCast<*layout.GridLine>(lines.memory), lineCount(lines), wordCount(first[0]), size1, wordCount(second[0]), size2)
+        }
+    } else {
+        gridDistribute(lines, first[0], first[1], size1, lines.min, split)
+        gridDistribute(lines, second[0], second[1], size2, split, lines.max)
+    }
+    var index = 0
+    while index < lines.max - lines.min {
+        var line = gridLineAt(lines, index)
+        if line.Empty != 0 {
+            index += 1
+            continue
+        }
+        if line.MinimumAbove != -1 {
+            match rowBaselinePosition(&state, request.slot, index + lines.min) {
+                Top: {
+                    line.AllocatedBaseline = line.MinimumAbove
+                }
+                Center: {
+                    line.AllocatedBaseline = line.MinimumAbove + (line.Allocation - (line.MinimumAbove + line.MinimumBelow)) / 2
+                }
+                Bottom: {
+                    line.AllocatedBaseline = line.Allocation - line.MinimumBelow
+                }
+            }
+        } else {
+            line.AllocatedBaseline = -1
+        }
+        setGridLine(lines, index, line)
+        index += 1
+    }
+}
+
+/// grid_request_position: the start of each line from the allocations and the spacing.
+fn gridRequestPosition(&state UiState, &request gridRequest, orientation i32) void {
+    const lines = linesOf(&request, orientation)
+    const spacing = gridSpacing(&state, request.slot, orientation)
+    const allocated = gridWidgetBaseline(&state, request.slot)
+    var baseline = -1
+    if orientation == 1 {
+        baseline = gridBaselineRow(&state, request.slot) - lines.min
+    }
+    // SAFETY: lines holds its count of lines.
+    unsafe {
+        layout.GridPosition(pointerCast<*layout.GridLine>(lines.memory), lineCount(lines), spacing, baseline, allocated)
+    }
+}
+
+fn emptyRequest() sizeRequest {
+    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+fn modeIs(mode SizeRequestMode, wanted SizeRequestMode) bool {
+    match mode {
+        ConstantSize: match wanted {
+            ConstantSize: true
+            HeightForWidth: false
+            WidthForHeight: false
+        }
+        HeightForWidth: match wanted {
+            ConstantSize: false
+            HeightForWidth: true
+            WidthForHeight: false
+        }
+        WidthForHeight: match wanted {
+            ConstantSize: false
+            HeightForWidth: false
+            WidthForHeight: true
+        }
+    }
+}
+
+/// sit_grid_layout_measure: contextual requests first allocate the opposite orientation.
+fn gridMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    if widgetLink(&state, slot, 3) == noWidget() return emptyRequest()
+    const index = orientationIndex(orientation)
+    const mode = requestMode(&state, slot)
+    const contextual = (index == 0 && modeIs(mode, .WidthForHeight)) || (index == 1 && modeIs(mode, .HeightForWidth))
+    var request = newGridRequest(&state, slot)
+    var result = emptyRequest()
+    if contextual {
+        gridRequestRun(&state, &request, 1 - index, false)
+        const across = gridRequestSum(&state, &request, 1 - index)
+        gridRequestAllocate(&state, &request, 1 - index, largerInt(forSize, across.minimum))
+        gridRequestRun(&state, &request, index, true)
+        result = gridRequestSum(&state, &request, index)
+    } else {
+        gridRequestRun(&state, &request, index, false)
+        result = gridRequestSum(&state, &request, index)
+    }
+    releaseGridRequest(&request)
+    result
+}
+
+/// allocate_child: where the child's lines start, their summed size and the row baseline.
+fn gridChildPlacement(&state UiState, &request gridRequest, child u32, orientation i32) [3]i32 {
+    const lines = linesOf(&request, orientation)
+    const attach = gridAttachOf(&state, child)
+    const pos = attachPos(attach, orientation)
+    const span = attachSpan(attach, orientation)
+    const position = gridLineAt(lines, pos - lines.min).Position
+    var baseline = -1
+    if span == 1 {
+        match nodeOf(&state, child).valign {
+            BaselineCenter: {
+                baseline = gridLineAt(lines, pos - lines.min).AllocatedBaseline
+            }
+            BaselineFill: {
+                baseline = gridLineAt(lines, pos - lines.min).AllocatedBaseline
+            }
+            Fill: {}
+            Start: {}
+            End: {}
+            Center: {}
+            Baseline: {}
+        }
+    }
+    var size = (span - 1) * gridSpacing(&state, request.slot, orientation)
+    var index = 0
+    while index < span {
+        size += gridLineAt(lines, pos - lines.min + index).Allocation
+        index += 1
+    }
+    [position, size, baseline]
+}
+
+/// sit_grid_layout_allocate: the opposite orientation of the request mode goes first.
+fn gridAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    if widgetLink(&state, slot, 3) == noWidget() return
+    var request = newGridRequest(&state, slot)
+    const index = if modeIs(requestMode(&state, slot), .WidthForHeight) { 0 } else { 1 }
+    const across = 1 - index
+    const acrossSize = if across == 0 { width } else { height }
+    const alongSize = if index == 0 { width } else { height }
+    gridRequestRun(&state, &request, across, false)
+    gridRequestAllocate(&state, &request, across, acrossSize)
+    gridRequestRun(&state, &request, index, true)
+    gridRequestAllocate(&state, &request, index, alongSize)
+    gridRequestPosition(&state, &request, 0)
+    gridRequestPosition(&state, &request, 1)
+    const rtl = widgetIsRtl(&state, slot)
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const horizontal = gridChildPlacement(&state, &request, child, 0)
+            const vertical = gridChildPlacement(&state, &request, child, 1)
+            var x = horizontal[0]
+            if rtl {
+                x = width - x - horizontal[1]
+            }
+            allocateWidget(&state, child, originX, originY, x, vertical[0], horizontal[1], vertical[1], vertical[2])
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    releaseGridRequest(&request)
+}
+
+/// find_attach_position: the line touching the children that overlap [opPos, opPos + opSpan],
+/// approached from the end when last is set.
+fn findAttachPosition(&state UiState, slot u32, orientation i32, opPos i32, opSpan i32, last bool) i32 {
+    var pos = if last { -gridIntMax() } else { gridIntMax() }
+    var hit = false
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const attach = gridAttachOf(&state, child)
+        const attachAt = attachPos(attach, orientation)
+        const attachLength = attachSpan(attach, orientation)
+        const oppositeAt = attachPos(attach, 1 - orientation)
+        const oppositeLength = attachSpan(attach, 1 - orientation)
+        if oppositeAt <= opPos + opSpan && opPos <= oppositeAt + oppositeLength {
+            hit = true
+            if last {
+                pos = largerInt(pos, attachAt + attachLength)
+            } else {
+                pos = smallerInt(pos, attachAt)
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if !hit return 0
+    pos
+}
+
+fn gridAttach(&state UiState, slot u32, child u32, column i32, row i32, width i32, height i32) void {
+    appendWidget(&state, slot, child)
+    setGridAttach(&state, child, [column, width, row, height])
+}
+
+fn gridChildIsFree(&state UiState, child u32) bool {
+    widgetLink(&state, child, 0) == noWidget()
+}
+
+/// sit_grid_insert_row and sit_grid_insert_column: children at or past position move by one,
+/// children across it grow by one.
+fn gridInsertLine(&state UiState, slot u32, orientation i32, position i32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        var attach = gridAttachOf(&state, child)
+        const start = attachPos(attach, orientation)
+        const span = attachSpan(attach, orientation)
+        if start >= position {
+            if orientation == 0 {
+                attach[0] = start + 1
+            } else {
+                attach[2] = start + 1
+            }
+            setGridAttach(&state, child, attach)
+        } else {
+            if start + span > position {
+                if orientation == 0 {
+                    attach[1] = span + 1
+                } else {
+                    attach[3] = span + 1
+                }
+                setGridAttach(&state, child, attach)
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// sit_grid_remove_row and sit_grid_remove_column: children on the line shrink, later ones move
+/// back, and children left without a line leave the grid.
+fn gridRemoveLine(&state UiState, slot u32, orientation i32, position i32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        var attach = gridAttachOf(&state, child)
+        var start = attachPos(attach, orientation)
+        var span = attachSpan(attach, orientation)
+        if start <= position && start + span > position {
+            span -= 1
+        }
+        if start > position {
+            start -= 1
+        }
+        if span <= 0 {
+            detachWidget(&state, child)
+            state.layoutValid = false
+        } else {
+            if orientation == 0 {
+                attach[0] = start
+                attach[1] = span
+            } else {
+                attach[2] = start
+                attach[3] = span
+            }
+            setGridAttach(&state, child, attach)
+        }
+        child = following
+    }
+}
+
+/// SitGrid: children placed in cells of rows and columns, spanning any number of them.
+struct Grid implements Widget, Orientable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn Attach(self, child Widget, column i32, row i32, width i32, height i32) void {
+        const grid = self.id
+        const added = child.Id()
+        ui.Edit(fn(&state UiState) void capture(grid, added, column, row, width, height) {
+            const slot = liveSlot(&state, grid) else { return }
+            const childSlot = liveSlot(&state, added) else { return }
+            if !gridChildIsFree(&state, childSlot) || width <= 0 || height <= 0 return
+            gridAttach(&state, slot, childSlot, column, row, width, height)
+        })
+    }
+
+    fn AttachNextTo(self, child Widget, sibling Widget, side PositionType, width i32, height i32) void {
+        const grid = self.id
+        const added = child.Id()
+        const next = sibling.Id()
+        ui.Edit(fn(&state UiState) void capture(grid, added, next, side, width, height) {
+            const slot = liveSlot(&state, grid) else { return }
+            const childSlot = liveSlot(&state, added) else { return }
+            if !gridChildIsFree(&state, childSlot) || width <= 0 || height <= 0 return
+            match liveSlot(&state, next) {
+                Some(neighbour): {
+                    if widgetLink(&state, neighbour, 0) != slot return
+                    const attach = gridAttachOf(&state, neighbour)
+                    match side {
+                        Left: gridAttach(&state, slot, childSlot, attach[0] - width, attach[2], width, height)
+                        Right: gridAttach(&state, slot, childSlot, attach[0] + attach[1], attach[2], width, height)
+                        Top: gridAttach(&state, slot, childSlot, attach[0], attach[2] - height, width, height)
+                        Bottom: gridAttach(&state, slot, childSlot, attach[0], attach[2] + attach[3], width, height)
+                    }
+                }
+                None: {
+                    match side {
+                        Left: {
+                            const left = findAttachPosition(&state, slot, 0, 0, height, false) - width
+                            gridAttach(&state, slot, childSlot, left, 0, width, height)
+                        }
+                        Right: {
+                            const left = findAttachPosition(&state, slot, 0, 0, height, true)
+                            gridAttach(&state, slot, childSlot, left, 0, width, height)
+                        }
+                        Top: {
+                            const top = findAttachPosition(&state, slot, 1, 0, width, false) - height
+                            gridAttach(&state, slot, childSlot, 0, top, width, height)
+                        }
+                        Bottom: {
+                            const top = findAttachPosition(&state, slot, 1, 0, width, true)
+                            gridAttach(&state, slot, childSlot, 0, top, width, height)
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    fn GetChildAt(self, column i32, row i32) Option<WidgetRef> {
+        const grid = self.id
+        const found = ui.Edit(fn(&state UiState) Option<WidgetId> capture(grid, column, row) {
+            const slot = liveSlot(&state, grid) else { return .None }
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                const attach = gridAttachOf(&state, child)
+                if attach[0] <= column && attach[0] + attach[1] > column && attach[2] <= row && attach[2] + attach[3] > row {
+                    return .Some(widgetIdOf(&state, child))
+                }
+                child = widgetLink(&state, child, 2)
+            }
+            .None
+        })
+        match found {
+            None: .None
+            Some(id): .Some(WidgetRef { id = id thread = currentUiThread() })
+        }
+    }
+
+    fn Remove(self, child Widget) void {
+        removeChild(self.id, child.Id())
+    }
+
+    fn InsertRow(self, position i32) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            gridInsertLine(&state, slot, 1, position)
+        })
+    }
+
+    fn InsertColumn(self, position i32) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            gridInsertLine(&state, slot, 0, position)
+        })
+    }
+
+    fn RemoveRow(self, position i32) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            gridRemoveLine(&state, slot, 1, position)
+        })
+    }
+
+    fn RemoveColumn(self, position i32) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            gridRemoveLine(&state, slot, 0, position)
+        })
+    }
+
+    fn InsertNextTo(self, sibling Widget, side PositionType) void {
+        const grid = self.id
+        const next = sibling.Id()
+        ui.Edit(fn(&state UiState) void capture(grid, next, side) {
+            const slot = liveSlot(&state, grid) else { return }
+            const neighbour = liveSlot(&state, next) else { return }
+            if widgetLink(&state, neighbour, 0) != slot return
+            const attach = gridAttachOf(&state, neighbour)
+            match side {
+                Left: gridInsertLine(&state, slot, 0, attach[0])
+                Right: gridInsertLine(&state, slot, 0, attach[0] + attach[1])
+                Top: gridInsertLine(&state, slot, 1, attach[2])
+                Bottom: gridInsertLine(&state, slot, 1, attach[2] + attach[3])
+            }
+        })
+    }
+
+    fn QueryChild(self, child Widget) GridQueryChildResult {
+        const grid = self.id
+        const queried = child.Id()
+        ui.Edit(fn(&state UiState) GridQueryChildResult capture(grid, queried) {
+            const none = GridQueryChildResult { Column = 0 Row = 0 Width = 0 Height = 0 }
+            const slot = liveSlot(&state, grid) else { return none }
+            const childSlot = liveSlot(&state, queried) else { return none }
+            if widgetLink(&state, childSlot, 0) != slot return none
+            const attach = gridAttachOf(&state, childSlot)
+            GridQueryChildResult { Column = attach[0] Row = attach[2] Width = attach[1] Height = attach[3] }
+        })
+    }
+
+    fn SetRowHomogeneous(self, homogeneous bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.gridHomogeneous[1] = homogeneous })
+    }
+
+    fn GetRowHomogeneous(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.gridHomogeneous[1] })
+    }
+
+    fn SetColumnHomogeneous(self, homogeneous bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(homogeneous) { node.gridHomogeneous[0] = homogeneous })
+    }
+
+    fn GetColumnHomogeneous(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.gridHomogeneous[0] })
+    }
+
+    fn SetRowSpacing(self, spacing u32) void {
+        const value = i32.From(spacing) else { return }
+        if value > 32767 return
+        widgetSet(self.id, fn(&node widgetNode) void capture(value) { node.gridSpacing[1] = value })
+    }
+
+    fn GetRowSpacing(self) u32 {
+        wordCount(widgetI32(self.id, fn(node widgetNode) i32 { node.gridSpacing[1] }))
+    }
+
+    fn SetColumnSpacing(self, spacing u32) void {
+        const value = i32.From(spacing) else { return }
+        if value > 32767 return
+        widgetSet(self.id, fn(&node widgetNode) void capture(value) { node.gridSpacing[0] = value })
+    }
+
+    fn GetColumnSpacing(self) u32 {
+        wordCount(widgetI32(self.id, fn(node widgetNode) i32 { node.gridSpacing[0] }))
+    }
+
+    fn SetBaselineRow(self, row i32) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(row) { node.baselineRow = row })
+    }
+
+    fn GetBaselineRow(self) i32 {
+        widgetI32(self.id, fn(node widgetNode) i32 { node.baselineRow })
+    }
+
+    fn SetRowBaselinePosition(self, row i32, position BaselinePosition) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(row, position) {
+            setRowBaselinePosition(&state, slot, row, position)
+        })
+    }
+
+    fn GetRowBaselinePosition(self, row i32) BaselinePosition {
+        const grid = self.id
+        ui.Edit(fn(&state UiState) BaselinePosition capture(grid, row) {
+            const slot = liveSlot(&state, grid) else { return .Center }
+            rowBaselinePosition(&state, slot, row)
+        })
+    }
+}
+
+fn NewGrid() Grid {
+    const id = ui.Edit(fn(&state UiState) WidgetId {
+        const created = createWidget(&state, .Grid)
+        setOrientationClass(&state, created.Slot, .Horizontal)
+        created
+    })
+    Grid { id = id thread = currentUiThread() }
+}

@@ -85,6 +85,8 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
     match kind {
         Window: windowBorderBox(&state, slot)
         Box: .None
+        Grid: .None
+        Overlay: .None
         Label: .None
         Button: .None
         Image: .None
@@ -110,6 +112,8 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         Label: snapshotLabel(&state, slot, &nodes, clip, color, geometry)
         Image: snapshotImage(&state, slot, &nodes, clip, color, geometry)
         Box: {}
+        Grid: {}
+        Overlay: {}
         Button: {}
         WindowHandle: {}
         Window: {}
@@ -120,7 +124,8 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     }
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
-        snapshotWidget(&state, child, &nodes, &scene, childClip)
+        const placedClip = overlayChildClip(&state, slot, child, childClip)
+        snapshotWidget(&state, child, &nodes, &scene, placedClip)
         child = widgetLink(&state, child, 2)
     }
     var outlineStyle = takeStyle(&state, slot)
@@ -321,4 +326,63 @@ fn widgetContains(&state UiState, slot u32, x f64, y f64) bool {
     const left = f64.From(box.X)
     const top = f64.From(box.Y)
     x >= left && y >= top && x < left + f64.From(box.Width) && y < top + f64.From(box.Height)
+}
+
+fn rectBox(x f32, y f32, width f32, height f32) RoundedBox {
+    RoundedBox { X = x Y = y Width = width Height = height Widths = [0.0, 0.0, 0.0, 0.0] Heights = [0.0, 0.0, 0.0, 0.0] }
+}
+
+fn smallerF32(first f32, second f32) f32 {
+    if first < second return first
+    second
+}
+
+fn largerF32(first f32, second f32) f32 {
+    if first > second return first
+    second
+}
+
+/// The clip that keeps both clip and the rectangle; a rounded clip keeps the corners the rectangle
+/// leaves in place and loses those it cuts through.
+fn intersectClipRect(clip NodeClip, x f32, y f32, width f32, height f32) NodeClip {
+    match clip {
+        Unclipped: .Rect(rectBox(x, y, width, height))
+        Rect(box): .Rect(rectIntersection(box, x, y, width, height))
+        Rounded(box): {
+            var cut = rectIntersection(box, x, y, width, height)
+            const keepLeft = cut.X == box.X
+            const keepTop = cut.Y == box.Y
+            const keepRight = cut.X + cut.Width == box.X + box.Width
+            const keepBottom = cut.Y + cut.Height == box.Y + box.Height
+            var widths = box.Widths
+            var heights = box.Heights
+            if !(keepLeft && keepTop) {
+                widths[0] = 0.0
+                heights[0] = 0.0
+            }
+            if !(keepRight && keepTop) {
+                widths[1] = 0.0
+                heights[1] = 0.0
+            }
+            if !(keepRight && keepBottom) {
+                widths[2] = 0.0
+                heights[2] = 0.0
+            }
+            if !(keepLeft && keepBottom) {
+                widths[3] = 0.0
+                heights[3] = 0.0
+            }
+            cut.Widths = widths
+            cut.Heights = heights
+            .Rounded(cut)
+        }
+    }
+}
+
+fn rectIntersection(box RoundedBox, x f32, y f32, width f32, height f32) RoundedBox {
+    const left = largerF32(box.X, x)
+    const top = largerF32(box.Y, y)
+    const right = smallerF32(box.X + box.Width, x + width)
+    const bottom = smallerF32(box.Y + box.Height, y + height)
+    rectBox(left, top, largerF32(right - left, 0.0), largerF32(bottom - top, 0.0))
 }

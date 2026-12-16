@@ -148,12 +148,36 @@ fn shouldLayout(&state UiState, slot u32) bool {
 fn usesLayoutManager(kind widgetKind) bool {
     match kind {
         Box: true
+        Grid: true
+        Overlay: true
         Button: true
         WindowHandle: true
         Window: false
         Label: false
         Image: false
     }
+}
+
+/// sit_widget_get_preferred_size: minimum width, minimum height, natural width, natural height,
+/// the dependent dimension measured for the other's minimum and natural.
+fn widgetPreferredSize(&state UiState, slot u32) [4]i32 {
+    match requestMode(&state, slot) {
+        HeightForWidth: {
+            const width = measureWidget(&state, slot, .Horizontal, -1)
+            const shortest = measureWidget(&state, slot, .Vertical, width.minimum).minimum
+            const natural = measureWidget(&state, slot, .Vertical, width.natural).natural
+            [width.minimum, shortest, width.natural, natural]
+        }
+        WidthForHeight: preferredSizeFromHeight(&state, slot)
+        ConstantSize: preferredSizeFromHeight(&state, slot)
+    }
+}
+
+fn preferredSizeFromHeight(&state UiState, slot u32) [4]i32 {
+    const height = measureWidget(&state, slot, .Vertical, -1)
+    const narrowest = measureWidget(&state, slot, .Horizontal, height.minimum).minimum
+    const natural = measureWidget(&state, slot, .Horizontal, height.natural).natural
+    [narrowest, height.minimum, natural, height.natural]
 }
 
 /// gtk_widget_get_request_mode.
@@ -166,6 +190,8 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         }
         Image: .ConstantSize
         Box: childrenRequestMode(&state, slot)
+        Grid: childrenRequestMode(&state, slot)
+        Overlay: childrenRequestMode(&state, slot)
         Button: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
         Window: childrenRequestMode(&state, slot)
@@ -355,6 +381,8 @@ fn measureWidget(&state UiState, slot u32, orientation Orientation, requested i3
 fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
     match widgetKindOf(&state, slot) {
         Box: boxMeasure(&state, slot, orientation, forSize)
+        Grid: gridMeasure(&state, slot, orientation, forSize)
+        Overlay: overlayMeasure(&state, slot, orientation, forSize)
         Button: binMeasure(&state, slot, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
         Window: windowMeasure(&state, slot, orientation, forSize)
@@ -1262,6 +1290,8 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     restoreWidget(&state, slot, $stored)
     match node.kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Grid: gridAllocate(&state, slot, contentX, contentY, aw, ah)
+        Overlay: overlayAllocate(&state, slot, contentX, contentY, aw, ah)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
@@ -1274,6 +1304,8 @@ fn kindIsWindow(kind widgetKind) bool {
     match kind {
         Window: true
         Box: false
+        Grid: false
+        Overlay: false
         Label: false
         Button: false
         Image: false

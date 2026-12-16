@@ -4,6 +4,55 @@ import std.format
 import std.fs
 import std.text
 
+/// The containers scene: a grid with spans and homogeneous columns, and an overlay over a card.
+fn containerScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const grid = NewGrid()
+    grid.SetColumnSpacing(6)
+    grid.SetRowSpacing(6)
+    grid.SetColumnHomogeneous(true)
+    grid.Attach(NewLabel("One"), 0, 0, 1, 1)
+    grid.Attach(NewButtonWithLabel("Two"), 1, 0, 1, 1)
+    grid.Attach(NewLabel("Three"), 2, 0, 1, 1)
+    grid.Attach(NewButtonWithLabel("Wide across two"), 0, 1, 2, 1)
+    grid.Attach(NewButtonWithLabel("Tall"), 2, 1, 1, 2)
+    const third = NewLabel("Row three")
+    third.SetXalign(0.0)
+    grid.Attach(third, 0, 2, 2, 1)
+    column.Append(grid)
+    const overlay = NewOverlay()
+    overlay.SetVexpand(true)
+    const mainChild = NewBox(.Vertical, 6)
+    mainChild.AddCssClass("card")
+    const caption = NewLabel("Overlay main child")
+    caption.SetMarginTop(24)
+    caption.SetMarginBottom(24)
+    mainChild.Append(caption)
+    overlay.SetChild(mainChild)
+    const badge = NewLabel("badge")
+    badge.SetHalign(.End)
+    badge.SetValign(.Start)
+    overlay.AddOverlay(badge)
+    const actionButton = NewButtonWithLabel("Action")
+    actionButton.SetHalign(.Center)
+    actionButton.SetValign(.End)
+    actionButton.SetMarginBottom(6)
+    overlay.AddOverlay(actionButton)
+    overlay.SetMeasureOverlay(actionButton, true)
+    const corner = NewImageFromIconName("emblem-ok-symbolic")
+    corner.SetHalign(.Start)
+    corner.SetValign(.End)
+    corner.SetMarginStart(-6)
+    overlay.AddOverlay(corner)
+    overlay.SetClipOverlay(corner, true)
+    column.Append(overlay)
+    column
+}
+
 /// A small window built only through the public API, with the stylesheet at path added at the
 /// theme priority.
 fn appProbe(path String) i32 {
@@ -75,7 +124,11 @@ fn appProbe(path String) i32 {
             hidden.SetVisible(false)
             window.SetTitlebar(hidden)
         }
-        window.SetChild(column)
+        if environmentValue("SIT_PROBE_SCENE") == "containers" {
+            window.SetChild(containerScene())
+        } else {
+            window.SetChild(column)
+        }
         if environmentValue("SIT_PROBE_CSD") == "3" {
             discard window.SetBorderWidget(column)
         }
@@ -174,6 +227,8 @@ fn widgetKindName(kind widgetKind) String {
     match kind {
         Window: "SitWindow"
         Box: "SitBox"
+        Grid: "SitGrid"
+        Overlay: "SitOverlay"
         Label: "SitLabel"
         Button: "SitButton"
         Image: "SitImage"
