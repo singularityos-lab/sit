@@ -1,0 +1,536 @@
+package sit
+
+fn ModifierTypeShiftMask() u32 { 1 }
+
+fn ModifierTypeLockMask() u32 { 2 }
+
+fn ModifierTypeControlMask() u32 { 4 }
+
+fn ModifierTypeAltMask() u32 { 8 }
+
+fn ModifierTypeButton1Mask() u32 { 256 }
+
+fn ModifierTypeButton2Mask() u32 { 512 }
+
+fn ModifierTypeButton3Mask() u32 { 1024 }
+
+fn ModifierTypeButton4Mask() u32 { 2048 }
+
+fn ModifierTypeButton5Mask() u32 { 4096 }
+
+fn ModifierTypeSuperMask() u32 { 67108864 }
+
+fn ModifierTypeHyperMask() u32 { 134217728 }
+
+fn ModifierTypeMetaMask() u32 { 268435456 }
+
+/// The modifiers sit_key_event_matches compares: Control, Shift, Alt, Super, Hyper and Meta.
+fn acceleratorMatchMask() u32 {
+    ModifierTypeControlMask() | ModifierTypeShiftMask() | ModifierTypeAltMask() | ModifierTypeSuperMask() | ModifierTypeHyperMask() | ModifierTypeMetaMask()
+}
+
+fn keyvalTab() u32 { 65289 }
+
+fn keyvalIsoLeftTab() u32 { 65056 }
+
+fn keyvalKpTab() u32 { 65417 }
+
+fn keyvalSpace() u32 { 32 }
+
+fn keyvalKpSpace() u32 { 65408 }
+
+fn keyvalReturn() u32 { 65293 }
+
+fn keyvalIsoEnter() u32 { 65076 }
+
+fn keyvalKpEnter() u32 { 65421 }
+
+fn keyvalLeft() u32 { 65361 }
+
+fn keyvalUp() u32 { 65362 }
+
+fn keyvalRight() u32 { 65363 }
+
+fn keyvalDown() u32 { 65364 }
+
+fn keyvalKpLeft() u32 { 65430 }
+
+fn keyvalAltL() u32 { 65513 }
+
+fn keyvalAltR() u32 { 65514 }
+
+/// sit_keyval_convert_case for the upper-case side.
+fn keyvalToUpper(symbol u32) u32 {
+    if (symbol & 4278190080) == 16777216 {
+        var upper u32 = 0
+        // SAFETY: xkb_keysym_to_upper is a pure lookup on the keysym value.
+        unsafe {
+            upper = xkbKeysymToUpperNative(symbol)
+        }
+        return upper
+    }
+    const block = symbol >> 8
+    if block == 0 {
+        if symbol >= 97 && symbol <= 122 return symbol - 32
+        if symbol >= 224 && symbol <= 246 return symbol - 32
+        if symbol >= 248 && symbol <= 254 return symbol - 32
+        return symbol
+    }
+    if block == 1 {
+        if symbol == 433 return 417
+        if symbol >= 435 && symbol <= 438 return symbol - 16
+        if symbol >= 441 && symbol <= 444 return symbol - 16
+        if symbol >= 446 && symbol <= 447 return symbol - 16
+        if symbol >= 480 && symbol <= 510 return symbol - 32
+        return symbol
+    }
+    if block == 2 {
+        if symbol >= 689 && symbol <= 694 return symbol - 16
+        if symbol >= 699 && symbol <= 700 return symbol - 16
+        if symbol >= 741 && symbol <= 766 return symbol - 32
+        return symbol
+    }
+    if block == 3 {
+        if symbol >= 947 && symbol <= 956 return symbol - 16
+        if symbol == 959 return 957
+        if symbol >= 992 && symbol <= 1022 return symbol - 32
+        return symbol
+    }
+    if block == 6 {
+        if symbol >= 1697 && symbol <= 1711 return symbol + 16
+        if symbol >= 1728 && symbol <= 1759 return symbol + 32
+        return symbol
+    }
+    if block == 7 {
+        if symbol >= 1969 && symbol <= 1979 && symbol != 1974 && symbol != 1978 return symbol - 16
+        if symbol == 2035 return 2002
+        if symbol >= 2017 && symbol <= 2041 return symbol - 32
+        return symbol
+    }
+    symbol
+}
+
+/// A key press or release as sit_key_event_new builds it from the seat.
+struct KeyEvent {
+    Press bool
+    Keycode u32
+    State u32
+    IsModifier bool
+    Translated TranslatedKey
+    NoLock TranslatedKey
+    Keymap u64
+}
+
+fn keyMatchNone() u8 { 0 }
+
+fn keyMatchPartial() u8 { 1 }
+
+fn keyMatchExact() u8 { 2 }
+
+/// sit_key_event_matches.
+fn keyEventMatches(&event KeyEvent, keyval u32, modifiers u32) u8 {
+    const mask = acceleratorMatchMask()
+    const state = event.State & ~ModifierTypeLockMask()
+    const eventKeyval = event.NoLock.Keyval
+    const layout = event.NoLock.Layout
+    const level = event.NoLock.Level
+    const ignored = event.NoLock.Consumed & state
+    if (modifiers & ~ignored & mask) != (state & ~ignored & mask) return keyMatchNone()
+    var key = keyval
+    if (modifiers & ModifierTypeShiftMask()) != 0 {
+        key = keyvalToUpper(key)
+        if keyval == keyvalTab() {
+            key = keyvalIsoLeftTab()
+        }
+    }
+    if eventKeyval == key return keyMatchExact()
+    var entries = xkbEntriesForKeyval(event.Keymap, keyval)
+    var inGroup = false
+    var index u64 = 0
+    while index < entries.len() {
+        const entry = visitArena<KeymapKey, KeymapKey>(&entries, index, fn(item KeymapKey) KeymapKey { item })
+        if entry.Group == layout {
+            inGroup = true
+        }
+        index += 1
+    }
+    index = 0
+    while index < entries.len() {
+        const entry = visitArena<KeymapKey, KeymapKey>(&entries, index, fn(item KeymapKey) KeymapKey { item })
+        index += 1
+        if entry.Keycode == event.Keycode && entry.Level == level && (entry.Group == layout || !inGroup) return keyMatchPartial()
+    }
+    keyMatchNone()
+}
+
+/// ACTIVATE_TIMEOUT of SitButton: how long a keyboard activation shows before clicked.
+fn buttonActivateMilliseconds() u64 {
+    250
+}
+
+/// A button in sit_real_button_activate's window: its timeout and the class it wears meanwhile.
+struct buttonActivation {
+    widget WidgetId
+    deadline u64
+}
+
+/// A key a widget's key controller handled on press, so its release is handled too.
+struct keyPressRecord {
+    widget WidgetId
+    keyval u32
+}
+
+/// What a key event asks the app loop to do once the UI edit is over.
+struct keyOutcome {
+    clicked own arena<WidgetId>
+}
+
+fn newKeyOutcome() own keyOutcome {
+    own keyOutcome { clicked = newArena<WidgetId>() }
+}
+
+/// sit_main_do_event for a key event in window: the focus widget is the target, the event is
+/// captured from the window down to it and bubbles back up while nobody handles it.
+fn dispatchKeyEvent(&state UiState, window u32, &event KeyEvent) own keyOutcome {
+    var outcome = newKeyOutcome()
+    var target = windowFocusWidget(&state, window)
+    if target == noWidget() {
+        target = window
+    }
+    var chain = newArena<u32>()
+    var current = target
+    while current != noWidget() {
+        discard chain.add(current)
+        current = widgetLink(&state, current, 0)
+    }
+    var handled = false
+    var index = chain.len()
+    while index > 0 {
+        index -= 1
+        const widget = visitArena<u32, u32>(&chain, index, fn(found u32) u32 { found })
+        if !focusSensitive(&state, widget) {
+            handled = true
+            break
+        }
+        handled = captureKey(&state, widget, &event)
+        if handled break
+    }
+    if handled return outcome
+    index = 0
+    while index < chain.len() {
+        const widget = visitArena<u32, u32>(&chain, index, fn(found u32) u32 { found })
+        index += 1
+        if !focusSensitive(&state, widget) return outcome
+        if bubbleKey(&state, widget, target, &event, &outcome) return outcome
+    }
+    outcome
+}
+
+/// The capture-phase controllers of widget, newest first.
+fn captureKey(&state UiState, widget u32, &event KeyEvent) bool {
+    match widgetKindOf(&state, widget) {
+        Window: {
+            windowVisibleFocusKey(&state, widget, &event)
+            false
+        }
+        Box: false
+        Label: false
+        Button: false
+        Image: false
+    }
+}
+
+/// The target and bubble-phase controllers of widget, newest first.
+fn bubbleKey(&state UiState, widget u32, target u32, &event KeyEvent, &outcome keyOutcome) bool {
+    discard target
+    match widgetKindOf(&state, widget) {
+        Button: {
+            if buttonKeyController(&state, widget, &event, &outcome) return true
+            classShortcuts(&state, widget, &event, &outcome)
+        }
+        Window: classShortcuts(&state, widget, &event, &outcome)
+        Box: false
+        Label: false
+        Image: false
+    }
+}
+
+/// sit_window_key_pressed and sit_window_key_released through _sit_window_update_focus_visible.
+fn windowVisibleFocusKey(&state UiState, window u32, &event KeyEvent) void {
+    const keyval = event.Translated.Keyval
+    const altOnly = (keyval == keyvalAltL() || keyval == keyvalAltR()) && (event.State & acceleratorMatchMask() & ~ModifierTypeAltMask()) == 0
+    var node = takeWidget(&state, window)
+    const visible = node.focusVisible
+    const focus = node.focusWidget
+    const remembered = node.keyPressFocus
+    if event.Press {
+        node.keyPressFocus = focus
+        if visible {
+            node.keyPressFocus = noWidget()
+        }
+        restoreWidget(&state, window, $node)
+        if altOnly {
+            setWindowFocusVisible(&state, window, true)
+        }
+        return
+    }
+    node.keyPressFocus = noWidget()
+    restoreWidget(&state, window, $node)
+    setWindowFocusVisible(&state, window, remembered != focus)
+}
+
+/// SitButton's key controller: a press is swallowed while a keyboard activation runs, and the
+/// release finishes it.
+fn buttonKeyController(&state UiState, button u32, &event KeyEvent, &outcome keyOutcome) bool {
+    const id = widgetIdOf(&state, button)
+    const keyval = event.Translated.Keyval
+    if event.Press {
+        const handled = activationIndex(&state, id) != noActivation()
+        if handled {
+            discard state.keyPresses.add(keyPressRecord { widget = id keyval = keyval })
+        }
+        return handled
+    }
+    if activationIndex(&state, id) != noActivation() {
+        finishActivate(&state, id, true, &outcome)
+    }
+    takeKeyPress(&state, id, keyval)
+}
+
+fn takeKeyPress(&state UiState, id WidgetId, keyval u32) bool {
+    var found = false
+    var index u64 = 0
+    while index < state.keyPresses.len() {
+        const record = visitArena<keyPressRecord, keyPressRecord>(&state.keyPresses, index, fn(item keyPressRecord) keyPressRecord { item })
+        if record.widget.Slot == id.Slot && record.widget.Generation == id.Generation && record.keyval == keyval {
+            found = true
+            discard state.keyPresses.take(index)
+            const last = state.keyPresses.len() - 1
+            if index < last {
+                const moved = state.keyPresses.take(last) else { return found }
+                state.keyPresses.restore(index, moved)
+            }
+            state.keyPresses.truncate(last)
+            return found
+        }
+        index += 1
+    }
+    found
+}
+
+fn noActivation() u64 {
+    18446744073709551615
+}
+
+fn activationIndex(&state UiState, id WidgetId) u64 {
+    var index u64 = 0
+    while index < state.activations.len() {
+        const entry = visitArena<buttonActivation, buttonActivation>(&state.activations, index, fn(item buttonActivation) buttonActivation { item })
+        if entry.widget.Slot == id.Slot && entry.widget.Generation == id.Generation return index
+        index += 1
+    }
+    noActivation()
+}
+
+/// A class shortcut of SitWindow or SitButton.
+struct classShortcut {
+    keyval u32
+    modifiers u32
+    effect u8
+    direction DirectionType
+}
+
+fn shortcutMoveFocus() u8 { 0 }
+
+fn shortcutActivateFocus() u8 { 1 }
+
+fn shortcutActivateDefault() u8 { 2 }
+
+fn shortcutActivate() u8 { 3 }
+
+fn addClassShortcut(&list arena<classShortcut>, keyval u32, modifiers u32, effect u8, direction DirectionType) void {
+    discard list.add(classShortcut { keyval = keyval modifiers = modifiers effect = effect direction = direction })
+}
+
+/// add_arrow_bindings.
+fn addArrowShortcuts(&list arena<classShortcut>, keyval u32, direction DirectionType) void {
+    const keypad = keyval - keyvalLeft() + keyvalKpLeft()
+    addClassShortcut(&list, keyval, 0, shortcutMoveFocus(), direction)
+    addClassShortcut(&list, keyval, ModifierTypeControlMask(), shortcutMoveFocus(), direction)
+    addClassShortcut(&list, keypad, 0, shortcutMoveFocus(), direction)
+    addClassShortcut(&list, keypad, ModifierTypeControlMask(), shortcutMoveFocus(), direction)
+}
+
+/// add_tab_bindings: each Tab shortcut fires on Tab or KP_Tab.
+fn addTabShortcuts(&list arena<classShortcut>, modifiers u32, direction DirectionType) void {
+    addClassShortcut(&list, keyvalTab(), modifiers, shortcutMoveFocus(), direction)
+    addClassShortcut(&list, keyvalKpTab(), modifiers, shortcutMoveFocus(), direction)
+}
+
+/// The shortcuts sit_window_class_init and sit_button_class_init add, in their order.
+fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
+    var list = newArena<classShortcut>()
+    match kind {
+        Window: {
+            addClassShortcut(&list, keyvalSpace(), 0, shortcutActivateFocus(), .TabForward)
+            addClassShortcut(&list, keyvalKpSpace(), 0, shortcutActivateFocus(), .TabForward)
+            addClassShortcut(&list, keyvalReturn(), 0, shortcutActivateDefault(), .TabForward)
+            addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivateDefault(), .TabForward)
+            addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivateDefault(), .TabForward)
+            addArrowShortcuts(&list, keyvalUp(), .Up)
+            addArrowShortcuts(&list, keyvalDown(), .Down)
+            addArrowShortcuts(&list, keyvalLeft(), .Left)
+            addArrowShortcuts(&list, keyvalRight(), .Right)
+            addTabShortcuts(&list, 0, .TabForward)
+            addTabShortcuts(&list, ModifierTypeControlMask(), .TabForward)
+            addTabShortcuts(&list, ModifierTypeShiftMask(), .TabBackward)
+            addTabShortcuts(&list, ModifierTypeControlMask() | ModifierTypeShiftMask(), .TabBackward)
+        }
+        Button: {
+            addClassShortcut(&list, keyvalSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalReturn(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
+        }
+        Box: {}
+        Label: {}
+        Image: {}
+    }
+    list
+}
+
+/// sit_shortcut_controller_run_controllers over a widget's class shortcuts: exact matches win over
+/// partial ones and the first one whose action runs handles the event.
+fn classShortcuts(&state UiState, widget u32, &event KeyEvent, &outcome keyOutcome) bool {
+    if !event.Press return false
+    if !focusSensitive(&state, widget) || !focusMapped(&state, widget) return false
+    var list = classShortcutsOf(widgetKindOf(&state, widget))
+    var chosen = newArena<u64>()
+    var exact = false
+    var index u64 = 0
+    while index < list.len() {
+        const entry = visitArena<classShortcut, classShortcut>(&list, index, fn(item classShortcut) classShortcut { item })
+        index += 1
+        if entry.keyval == keyvalKpTab() continue
+        var result = keyEventMatches(&event, entry.keyval, entry.modifiers)
+        if entry.keyval == keyvalTab() {
+            const alternative = keyEventMatches(&event, keyvalKpTab(), entry.modifiers)
+            if alternative > result {
+                result = alternative
+            }
+        }
+        if result == keyMatchNone() continue
+        if result == keyMatchPartial() && exact continue
+        if result == keyMatchExact() && !exact {
+            chosen.truncate(0)
+            exact = true
+        }
+        discard chosen.add(index - 1)
+    }
+    index = 0
+    while index < chosen.len() {
+        const at = visitArena<u64, u64>(&chosen, index, fn(found u64) u64 { found })
+        const entry = visitArena<classShortcut, classShortcut>(&list, at, fn(item classShortcut) classShortcut { item })
+        index += 1
+        if runClassShortcut(&state, widget, entry, &outcome) return true
+    }
+    false
+}
+
+fn runClassShortcut(&state UiState, widget u32, entry classShortcut, &outcome keyOutcome) bool {
+    if entry.effect == shortcutMoveFocus() {
+        windowMoveFocus(&state, widget, entry.direction)
+        return true
+    }
+    if entry.effect == shortcutActivateFocus() {
+        const focus = windowFocusWidget(&state, widget)
+        if focus != noWidget() && focusSensitive(&state, focus) {
+            activateWidget(&state, focus, &outcome)
+        }
+        return true
+    }
+    if entry.effect == shortcutActivateDefault() {
+        const focus = windowFocusWidget(&state, widget)
+        if focus != noWidget() && focusSensitive(&state, focus) {
+            activateWidget(&state, focus, &outcome)
+        }
+        return true
+    }
+    activateWidget(&state, widget, &outcome)
+    true
+}
+
+/// sit_widget_activate: emits the class activate signal; for SitButton that is
+/// sit_real_button_activate.
+fn activateWidget(&state UiState, widget u32, &outcome keyOutcome) void {
+    discard outcome
+    match widgetKindOf(&state, widget) {
+        Button: {
+            const id = widgetIdOf(&state, widget)
+            if activationIndex(&state, id) != noActivation() return
+            if !focusMapped(&state, widget) return
+            discard state.activations.add(buttonActivation { widget = id deadline = monotonicNanoseconds() + buttonActivateMilliseconds() * 1000000 })
+            addWidgetClass(&state, widget, "keyboard-activating")
+            state.drawPending = true
+        }
+        Window: {}
+        Box: {}
+        Label: {}
+        Image: {}
+    }
+}
+
+/// sit_button_finish_activate.
+fn finishActivate(&state UiState, id WidgetId, emit bool, &outcome keyOutcome) void {
+    const index = activationIndex(&state, id)
+    if index == noActivation() return
+    discard state.activations.take(index)
+    const last = state.activations.len() - 1
+    if index < last {
+        const moved = state.activations.take(last) else { return }
+        state.activations.restore(index, moved)
+    }
+    state.activations.truncate(last)
+    const slot = liveSlot(&state, id) else { return }
+    removeWidgetClass(&state, slot, "keyboard-activating")
+    state.drawPending = true
+    if emit {
+        discard outcome.clicked.add(id)
+    }
+}
+
+/// button_activate_timeout for every activation whose time ran out.
+fn expireActivations(&state UiState) own keyOutcome {
+    var outcome = newKeyOutcome()
+    const now = monotonicNanoseconds()
+    var due = newArena<WidgetId>()
+    var index u64 = 0
+    while index < state.activations.len() {
+        const entry = visitArena<buttonActivation, buttonActivation>(&state.activations, index, fn(item buttonActivation) buttonActivation { item })
+        if entry.deadline <= now {
+            discard due.add(entry.widget)
+        }
+        index += 1
+    }
+    index = 0
+    while index < due.len() {
+        const id = visitArena<WidgetId, WidgetId>(&due, index, fn(item WidgetId) WidgetId { item })
+        finishActivate(&state, id, true, &outcome)
+        index += 1
+    }
+    outcome
+}
+
+fn nextActivationDeadline(&state UiState) u64 {
+    var earliest u64 = 0
+    var index u64 = 0
+    while index < state.activations.len() {
+        const entry = visitArena<buttonActivation, buttonActivation>(&state.activations, index, fn(item buttonActivation) buttonActivation { item })
+        if earliest == 0 || entry.deadline < earliest {
+            earliest = entry.deadline
+        }
+        index += 1
+    }
+    earliest
+}

@@ -1,0 +1,144 @@
+package sit
+
+/// The wl_keyboard side of SitWaylandSeat: keymap and modifier state, the focused surface and
+/// the client-side key repeat.
+struct keyboardSeat {
+    xkb xkbKeyboard
+    focus u64
+    modifiers u32
+    haveServerRepeat bool
+    repeatRate i32
+    repeatDelay i32
+    repeatKey u32
+    repeatCount u32
+    repeatDeadline u64
+    repeatArmed bool
+    repeatCallback u64
+}
+
+fn newKeyboardSeat() keyboardSeat {
+    keyboardSeat {
+        xkb = newXkbKeyboard()
+        focus = 0
+        modifiers = 0
+        haveServerRepeat = false
+        repeatRate = 0
+        repeatDelay = 0
+        repeatKey = 0
+        repeatCount = 0
+        repeatDeadline = 0
+        repeatArmed = false
+        repeatCallback = 0
+    }
+}
+
+/// get_key_repeat: the compositor's rate and delay, or 400 ms and 80 ms without repeat_info.
+struct keyRepeatTiming {
+    repeats bool
+    delay u64
+    interval u64
+}
+
+fn keyRepeatTimingOf(&seat keyboardSeat) keyRepeatTiming {
+    if !seat.haveServerRepeat return keyRepeatTiming { repeats = true delay = 400 interval = 80 }
+    if seat.repeatRate <= 0 return keyRepeatTiming { repeats = false delay = 0 interval = 0 }
+    const delay = u64.From(seat.repeatDelay) else { 0 }
+    const rate = u64.From(seat.repeatRate) else { 1 }
+    keyRepeatTiming { repeats = true delay = delay interval = 1000 / rate }
+}
+
+/// stop_key_repeat.
+fn stopKeyRepeat(&seat keyboardSeat) void {
+    seat.repeatArmed = false
+    if seat.repeatCallback != 0 {
+        wlProxyDestroyRaw(seat.repeatCallback)
+        seat.repeatCallback = 0
+    }
+}
+
+/// keyboard_handle_leave.
+fn keyboardLeft(&seat keyboardSeat) void {
+    if seat.focus == 0 return
+    stopKeyRepeat(&seat)
+    seat.focus = 0
+    seat.repeatKey = 0
+    seat.modifiers = 0
+}
+
+/// keyboard_handle_modifiers.
+fn keyboardModifiers(&seat keyboardSeat, depressed u32, latched u32, locked u32, group u32) void {
+    updateXkbModifiers(&seat.xkb, depressed, latched, locked, group)
+    seat.modifiers = xkbModifierState(&seat.xkb)
+}
+
+/// deliver_key_event: hands the translated key to the window, then arms or stops the repeat.
+fn deliverKey(&seat keyboardSeat, window u32, key u32, press bool, fromRepeat bool) own keyOutcome {
+    const begin = monotonicNanoseconds()
+    const translated = translateXkbKey(&seat.xkb, key)
+    const noLock = translateXkbKeyNoLock(&seat.xkb, key, translated)
+    const event = KeyEvent {
+        Press = press
+        Keycode = key
+        State = seat.modifiers
+        IsModifier = xkbKeyIsModifier(&seat.xkb, key)
+        Translated = translated
+        NoLock = noLock
+        Keymap = seat.xkb.keymap
+    }
+    var outcome = ui.Edit(fn(&state UiState) own keyOutcome capture(event, window) {
+        var delivered = event
+        dispatchKeyEvent(&state, window, &delivered)
+    })
+    armKeyRepeat(&seat, key, press, fromRepeat, begin)
+    outcome
+}
+
+fn armKeyRepeat(&seat keyboardSeat, key u32, press bool, fromRepeat bool, begin u64) void {
+    if !xkbKeyRepeats(&seat.xkb, key) return
+    const timing = keyRepeatTimingOf(&seat)
+    if !timing.repeats {
+        stopKeyRepeat(&seat)
+        return
+    }
+    if !fromRepeat {
+        if press {
+            seat.repeatKey = key
+            seat.repeatCount = 0
+        } else {
+            if seat.repeatKey != key return
+            stopKeyRepeat(&seat)
+            seat.repeatKey = 0
+        }
+    }
+    if seat.repeatKey == 0 return
+    stopKeyRepeat(&seat)
+    seat.repeatCount += 1
+    const interval = timing.interval * 1000000
+    const now = monotonicNanoseconds()
+    seat.repeatArmed = true
+    if seat.repeatCount == 1 {
+        seat.repeatDeadline = begin + timing.delay * 1000000
+        return
+    }
+    if seat.repeatDeadline + interval > now {
+        seat.repeatDeadline = seat.repeatDeadline + interval
+        return
+    }
+    seat.repeatDeadline = now
+}
+
+/// Nanoseconds until the armed repeat fires, or the longest wait.
+fn keyRepeatWait(&seat keyboardSeat) u64 {
+    if !seat.repeatArmed return 18446744073709551615
+    const now = monotonicNanoseconds()
+    if seat.repeatDeadline <= now return 0
+    seat.repeatDeadline - now
+}
+
+/// keyboard_repeat: once the deadline passes, pings the compositor so a tardy release is seen
+/// before the repeat is delivered.
+fn keyRepeatDue(&seat keyboardSeat, display wlDisplay) void {
+    if !seat.repeatArmed || seat.repeatDeadline > monotonicNanoseconds() return
+    seat.repeatArmed = false
+    seat.repeatCallback = display.Sync().raw
+}

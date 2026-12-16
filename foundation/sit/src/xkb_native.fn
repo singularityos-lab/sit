@@ -1,0 +1,320 @@
+package sit
+
+extern c fn xkbContextNewNative(flags u32) *void as xkb_context_new
+extern c fn xkbContextUnrefNative(context *void) void as xkb_context_unref
+extern c fn xkbKeymapNewFromStringNative(context *void, source *const u8, format u32, flags u32) *void as xkb_keymap_new_from_string
+extern c fn xkbKeymapUnrefNative(keymap *void) void as xkb_keymap_unref
+extern c fn xkbKeymapModGetIndexNative(keymap *void, name *const u8) u32 as xkb_keymap_mod_get_index
+extern c fn xkbKeymapKeyRepeatsNative(keymap *void, key u32) i32 as xkb_keymap_key_repeats
+extern c fn xkbKeymapMinKeycodeNative(keymap *void) u32 as xkb_keymap_min_keycode
+extern c fn xkbKeymapMaxKeycodeNative(keymap *void) u32 as xkb_keymap_max_keycode
+extern c fn xkbKeymapNumLayoutsForKeyNative(keymap *void, key u32) u32 as xkb_keymap_num_layouts_for_key
+extern c fn xkbKeymapNumLevelsForKeyNative(keymap *void, key u32, layout u32) u32 as xkb_keymap_num_levels_for_key
+extern c fn xkbKeymapKeyGetSymsByLevelNative(keymap *void, key u32, layout u32, level u32, syms **const u32) i32 as xkb_keymap_key_get_syms_by_level
+extern c fn xkbStateNewNative(keymap *void) *void as xkb_state_new
+extern c fn xkbStateUnrefNative(state *void) void as xkb_state_unref
+extern c fn xkbStateUpdateMaskNative(state *void, depressed u32, latched u32, locked u32, depressedLayout u32, latchedLayout u32, lockedLayout u32) u32 as xkb_state_update_mask
+extern c fn xkbStateUpdateKeyNative(state *void, key u32, direction u32) u32 as xkb_state_update_key
+extern c fn xkbStateKeyGetOneSymNative(state *void, key u32) u32 as xkb_state_key_get_one_sym
+extern c fn xkbStateSerializeModsNative(state *void, components u32) u32 as xkb_state_serialize_mods
+extern c fn xkbStateSerializeLayoutNative(state *void, components u32) u32 as xkb_state_serialize_layout
+extern c fn xkbStateKeyGetConsumedMods2Native(state *void, key u32, mode u32) u32 as xkb_state_key_get_consumed_mods2
+extern c fn xkbStateModMaskRemoveConsumedNative(state *void, key u32, mask u32) u32 as xkb_state_mod_mask_remove_consumed
+extern c fn xkbStateKeyGetLayoutNative(state *void, key u32) u32 as xkb_state_key_get_layout
+extern c fn xkbStateKeyGetLevelNative(state *void, key u32, layout u32) u32 as xkb_state_key_get_level
+extern c fn xkbKeysymToUtf32Native(keysym u32) u32 as xkb_keysym_to_utf32
+extern c fn xkbUtf32ToKeysymNative(codepoint u32) u32 as xkb_utf32_to_keysym
+extern c fn xkbKeysymToUpperNative(keysym u32) u32 as xkb_keysym_to_upper
+extern c fn xkbKeysymToLowerNative(keysym u32) u32 as xkb_keysym_to_lower
+extern c fn xkbMmapNative(address *void, length usize, protection i32, flags i32, fd i32, offset i64) *void as mmap
+extern c fn xkbMunmapNative(address *void, length usize) i32 as munmap
+extern c fn xkbCloseNative(fd i32) i32 as close
+
+fn xkbStateModsEffective() u32 {
+    8
+}
+
+fn xkbStateLayoutEffective() u32 {
+    128
+}
+
+fn xkbConsumedModeGtk() u32 {
+    1
+}
+
+fn xkbKeymapFormatTextV1() u32 {
+    1
+}
+
+fn xkbKeyDown() u32 {
+    1
+}
+
+fn xkbInvalidIndex() u32 {
+    4294967295
+}
+
+/// The keymap of the seat and the xkb state the compositor's modifier events keep current.
+struct xkbKeyboard {
+    context u64
+    keymap u64
+    state u64
+}
+
+fn newXkbKeyboard() xkbKeyboard {
+    var context u64 = 0
+    // SAFETY: xkb_context_new has no preconditions; the context is released by releaseXkbKeyboard.
+    unsafe {
+        context = u64.From(pointerAddress(xkbContextNewNative(0)))
+    }
+    xkbKeyboard { context = context keymap = 0 state = 0 }
+}
+
+fn xkbPointer(address u64) *void {
+    // SAFETY: address is zero or a live xkb object owned by an xkbKeyboard.
+    unsafe {
+        return pointerFromAddress<*void>(usize.From(address))
+    }
+}
+
+fn releaseXkbKeymap(&keyboard xkbKeyboard) void {
+    // SAFETY: the state and keymap are owned by keyboard and unused after this point.
+    unsafe {
+        if keyboard.state != 0 {
+            xkbStateUnrefNative(xkbPointer(keyboard.state))
+        }
+        if keyboard.keymap != 0 {
+            xkbKeymapUnrefNative(xkbPointer(keyboard.keymap))
+        }
+    }
+    keyboard.state = 0
+    keyboard.keymap = 0
+}
+
+fn releaseXkbKeyboard(&keyboard xkbKeyboard) void {
+    releaseXkbKeymap(&keyboard)
+    if keyboard.context == 0 return
+    // SAFETY: the context is owned by keyboard and unused after this point.
+    unsafe {
+        xkbContextUnrefNative(xkbPointer(keyboard.context))
+    }
+    keyboard.context = 0
+}
+
+/// keyboard_handle_keymap: maps the compositor's keymap file and replaces the keymap and state;
+/// the descriptor is always closed.
+fn loadXkbKeymap(&keyboard xkbKeyboard, format u32, fd i32, size u32) bool {
+    var loaded = false
+    // SAFETY: fd is the keymap descriptor the compositor sent, mapped read-only for size bytes and
+    // unmapped before returning; xkb copies what it needs from the NUL-terminated text.
+    unsafe {
+        if format == xkbKeymapFormatTextV1() && keyboard.context != 0 && size > 0 {
+            const length = usize.From(size)
+            const mapped = xkbMmapNative(null<*void>(), length, 1, 2, fd, 0)
+            const address = u64.From(pointerAddress(mapped))
+            const failed u64 = 18446744073709551615
+            if address != 0 && address != failed {
+                const keymap = xkbKeymapNewFromStringNative(xkbPointer(keyboard.context), pointerFromAddress<*const u8>(usize.From(address)), xkbKeymapFormatTextV1(), 0)
+                discard xkbMunmapNative(mapped, length)
+                const keymapAddress = u64.From(pointerAddress(keymap))
+                if keymapAddress != 0 {
+                    releaseXkbKeymap(&keyboard)
+                    keyboard.keymap = keymapAddress
+                    keyboard.state = u64.From(pointerAddress(xkbStateNewNative(keymap)))
+                    loaded = true
+                }
+            }
+        }
+        discard xkbCloseNative(fd)
+    }
+    loaded
+}
+
+/// keyboard_handle_modifiers.
+fn updateXkbModifiers(&keyboard xkbKeyboard, depressed u32, latched u32, locked u32, group u32) void {
+    if keyboard.state == 0 return
+    // SAFETY: the state belongs to keyboard.
+    unsafe {
+        discard xkbStateUpdateMaskNative(xkbPointer(keyboard.state), depressed, latched, locked, 0, 0, group)
+    }
+}
+
+fn xkbModIndex(&keyboard xkbKeyboard, name String) u32 {
+    if keyboard.keymap == 0 return xkbInvalidIndex()
+    var index = xkbInvalidIndex()
+    const label = wlCString(name)
+    // SAFETY: the keymap belongs to keyboard and label is NUL-terminated for the call.
+    unsafe {
+        index = xkbKeymapModGetIndexNative(xkbPointer(keyboard.keymap), pointerFromAddress<*const u8>(usize.From(label.address)))
+    }
+    index
+}
+
+fn xkbModBit(&keyboard xkbKeyboard, name String) u32 {
+    const index = xkbModIndex(&keyboard, name)
+    if index >= 32 return 0
+    1 << index
+}
+
+/// get_sit_modifiers: xkb modifier bits as sit modifier masks.
+fn sitModifiersOf(&keyboard xkbKeyboard, mods u32) u32 {
+    var state u32 = 0
+    if (mods & xkbModBit(&keyboard, "Shift")) != 0 {
+        state = state | ModifierTypeShiftMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Lock")) != 0 {
+        state = state | ModifierTypeLockMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Control")) != 0 {
+        state = state | ModifierTypeControlMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Mod1")) != 0 {
+        state = state | ModifierTypeAltMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Mod4")) != 0 {
+        state = state | ModifierTypeSuperMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Super")) != 0 {
+        state = state | ModifierTypeSuperMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Hyper")) != 0 {
+        state = state | ModifierTypeHyperMask()
+    }
+    if (mods & xkbModBit(&keyboard, "Meta")) != 0 && (state & ModifierTypeAltMask()) == 0 {
+        state = state | ModifierTypeMetaMask()
+    }
+    state
+}
+
+/// sit_keymap_get_modifier_state.
+fn xkbModifierState(&keyboard xkbKeyboard) u32 {
+    if keyboard.state == 0 return 0
+    var mods u32 = 0
+    // SAFETY: the state belongs to keyboard.
+    unsafe {
+        mods = xkbStateSerializeModsNative(xkbPointer(keyboard.state), xkbStateModsEffective())
+    }
+    sitModifiersOf(&keyboard, mods)
+}
+
+/// A key translated with one modifier state: keyval, consumed sit modifiers, layout and level.
+struct TranslatedKey {
+    Keyval u32
+    Consumed u32
+    Layout u32
+    Level u32
+}
+
+/// The translation deliver_key_event makes with the live state.
+fn translateXkbKey(&keyboard xkbKeyboard, key u32) TranslatedKey {
+    var translated = TranslatedKey { Keyval = 0 Consumed = 0 Layout = 0 Level = 0 }
+    if keyboard.state == 0 return translated
+    var consumed u32 = 0
+    // SAFETY: the state belongs to keyboard.
+    unsafe {
+        const state = xkbPointer(keyboard.state)
+        translated.Keyval = xkbStateKeyGetOneSymNative(state, key)
+        const modifiers = xkbStateSerializeModsNative(state, xkbStateModsEffective())
+        consumed = modifiers & xkbStateKeyGetConsumedMods2Native(state, key, xkbConsumedModeGtk())
+        translated.Layout = xkbStateKeyGetLayoutNative(state, key)
+        translated.Level = xkbStateKeyGetLevelNative(state, key, translated.Layout)
+    }
+    translated.Consumed = sitModifiersOf(&keyboard, consumed)
+    translated
+}
+
+/// The translation deliver_key_event makes with Caps Lock taken out, or the live one when it is off.
+fn translateXkbKeyNoLock(&keyboard xkbKeyboard, key u32, translated TranslatedKey) TranslatedKey {
+    if keyboard.state == 0 return translated
+    var modifiers u32 = 0
+    var layout u32 = 0
+    // SAFETY: the state belongs to keyboard.
+    unsafe {
+        modifiers = xkbStateSerializeModsNative(xkbPointer(keyboard.state), xkbStateModsEffective())
+        layout = xkbStateSerializeLayoutNative(xkbPointer(keyboard.state), xkbStateLayoutEffective())
+    }
+    const caps = xkbModBit(&keyboard, "Lock")
+    if (modifiers & caps) == 0 return translated
+    const unlocked = modifiers & ~caps
+    var result = TranslatedKey { Keyval = 0 Consumed = 0 Layout = 0 Level = 0 }
+    var consumed u32 = 0
+    // SAFETY: the temporary state is created from keyboard's keymap and released before returning.
+    unsafe {
+        const temporary = xkbStateNewNative(xkbPointer(keyboard.keymap))
+        discard xkbStateUpdateMaskNative(temporary, unlocked, 0, 0, layout, 0, 0)
+        result.Keyval = xkbStateKeyGetOneSymNative(temporary, key)
+        consumed = unlocked & ~xkbStateModMaskRemoveConsumedNative(temporary, key, unlocked)
+        result.Layout = xkbStateKeyGetLayoutNative(temporary, key)
+        result.Level = xkbStateKeyGetLevelNative(temporary, key, result.Layout)
+        xkbStateUnrefNative(temporary)
+    }
+    result.Consumed = sitModifiersOf(&keyboard, consumed)
+    result
+}
+
+/// _sit_wayland_keymap_key_is_modifier.
+fn xkbKeyIsModifier(&keyboard xkbKeyboard, key u32) bool {
+    if keyboard.keymap == 0 return false
+    var changed u32 = 0
+    // SAFETY: the temporary state is created from keyboard's keymap and released before returning.
+    unsafe {
+        const temporary = xkbStateNewNative(xkbPointer(keyboard.keymap))
+        changed = xkbStateUpdateKeyNative(temporary, key, xkbKeyDown())
+        xkbStateUnrefNative(temporary)
+    }
+    (changed & xkbStateModsEffective()) != 0
+}
+
+fn xkbKeyRepeats(&keyboard xkbKeyboard, key u32) bool {
+    if keyboard.keymap == 0 return false
+    var repeats i32 = 0
+    // SAFETY: the keymap belongs to keyboard.
+    unsafe {
+        repeats = xkbKeymapKeyRepeatsNative(xkbPointer(keyboard.keymap), key)
+    }
+    repeats != 0
+}
+
+/// One place a keyval sits in the keymap, as sit_keymap_get_cached_entries_for_keyval lists them.
+struct KeymapKey {
+    Keycode u32
+    Group u32
+    Level u32
+}
+
+/// Every keycode, layout and level of the keymap that produces keyval.
+fn xkbEntriesForKeyval(keymap u64, keyval u32) own arena<KeymapKey> {
+    var found = newArena<KeymapKey>()
+    if keymap == 0 return found
+    // SAFETY: keymap is the live keymap of the seat; syms points into keymap-owned memory read
+    // within the call that returned it.
+    unsafe {
+        const map = xkbPointer(keymap)
+        var keycode = xkbKeymapMinKeycodeNative(map)
+        const last = xkbKeymapMaxKeycodeNative(map)
+        while keycode <= last {
+            const layouts = xkbKeymapNumLayoutsForKeyNative(map, keycode)
+            var layout u32 = 0
+            while layout < layouts {
+                const levels = xkbKeymapNumLevelsForKeyNative(map, keycode, layout)
+                var level u32 = 0
+                while level < levels {
+                    var syms = null<*const u32>()
+                    const count = xkbKeymapKeyGetSymsByLevelNative(map, keycode, layout, level, addressOf(syms))
+                    var index usize = 0
+                    const total = usize.From(count) else { 0 }
+                    while index < total {
+                        if *(syms + index) == keyval {
+                            discard found.add(KeymapKey { Keycode = keycode Group = layout Level = level })
+                        }
+                        index += 1
+                    }
+                    level += 1
+                }
+                layout += 1
+            }
+            keycode += 1
+        }
+    }
+    found
+}

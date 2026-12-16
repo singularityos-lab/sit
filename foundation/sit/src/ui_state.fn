@@ -39,6 +39,8 @@ struct UiState {
     themeEdgeDeadline u64
     themeChanged bool
     pendingNotify own arena<u64>
+    activations own arena<buttonActivation>
+    keyPresses own arena<keyPressRecord>
 }
 
 fn newUiState() UiState {
@@ -93,6 +95,8 @@ fn newUiState() UiState {
         themeEdgeDeadline = 0
         themeChanged = false
         pendingNotify = newArena<u64>()
+        activations = newArena<buttonActivation>()
+        keyPresses = newArena<keyPressRecord>()
     }
 }
 

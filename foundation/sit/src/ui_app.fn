@@ -52,6 +52,7 @@ struct platformGlobals {
     wmBase xdgWmBase
     seat Option<wlSeat>
     pointer Option<wlPointer>
+    keyboard Option<wlKeyboard>
     decorationManager Option<orgKdeKwinServerDecorationManager>
     decorationMode u32
 }
@@ -137,10 +138,6 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     const compositor = connection.Bind(compositorName, wlCompositorId(), smallerVersion(compositorVersion, 6))
     const wmBase = connection.Bind(wmName, xdgWmBaseId(), smallerVersion(wmVersion, 6))
     var seat Option<wlSeat> = .None
-    if seatName != 0 {
-        const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
-        seat = .Some(wlSeat { raw = bound.raw })
-    }
     var decorationManager Option<orgKdeKwinServerDecorationManager> = .None
     var decorationMode = serverDecorationModeClient()
     if decorationName != 0 {
@@ -153,15 +150,21 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 OrgKdeKwinServerDecorationManagerDefaultMode(announced): {
                     decorationMode = announced.mode
                 }
+                XdgWmBasePing(ping): xdgWmBase { raw = wmBase.raw }.Pong(ping.serial)
                 _: {}
             }
         }
+    }
+    if seatName != 0 {
+        const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
+        seat = .Some(wlSeat { raw = bound.raw })
     }
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
         seat = seat
         pointer = .None
+        keyboard = .None
         decorationManager = decorationManager
         decorationMode = decorationMode
     })
@@ -557,6 +560,24 @@ fn pointerButton(pressed bool) WidgetId {
     })
 }
 
+/// Emits clicked for every button a key event or an expired activation finished.
+fn emitKeyOutcome(&outcome keyOutcome) void {
+    var index u64 = 0
+    while index < outcome.clicked.len() {
+        const id = visitArena<WidgetId, WidgetId>(&outcome.clicked, index, fn(item WidgetId) WidgetId { item })
+        emitEvent(id, eventClicked())
+        index += 1
+    }
+}
+
+fn recordSlotOfSurface(&records arena<windowRecord>, surface u64) Option<u32> {
+    const index = recordIndexOfSurface(&records, surface) else { return .None }
+    const record = records.take(index) else { return .None }
+    const slot = record.slot
+    records.restore(index, $record)
+    .Some(slot)
+}
+
 fn primaryButton() u32 {
     272
 }
@@ -633,6 +654,7 @@ task uiLoop($identifier String) i32 {
     var everPresented = false
     var openCount = 0
     var pointerWindow Option<u64> = .None
+    var keyboard = newKeyboardSeat()
     while true {
         discard connection.DispatchPending()
         while true {
@@ -640,6 +662,21 @@ task uiLoop($identifier String) i32 {
             match event {
                 XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
                 WlSeatCapabilities(capabilities): {
+                    if (capabilities.capabilities & 2) != 0 {
+                        match globals.keyboard {
+                            None: {
+                                match globals.seat {
+                                    None: {}
+                                    Some(seat): {
+                                        globals.keyboard = .Some(seat.GetKeyboard())
+                                    }
+                                }
+                            }
+                            Some(existing): {
+                                discard existing
+                            }
+                        }
+                    }
                     match globals.pointer {
                         None: {
                             if (capabilities.capabilities & 1) != 0 {
@@ -733,6 +770,47 @@ task uiLoop($identifier String) i32 {
                     discard leave
                     pointerWindow = .None
                     pointerLeft()
+                }
+                WlKeyboardKeymap(keymap): {
+                    discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
+                }
+                WlKeyboardEnter(enter): {
+                    match recordIndexOfSurface(&records, enter.surface) {
+                        None: {}
+                        Some(found): {
+                            discard found
+                            keyboard.focus = enter.surface
+                            keyboard.repeatKey = 0
+                        }
+                    }
+                }
+                WlKeyboardLeave(leave): {
+                    discard leave
+                    keyboardLeft(&keyboard)
+                }
+                WlKeyboardModifiers(modifiers): {
+                    keyboardModifiers(&keyboard, modifiers.modsDepressed, modifiers.modsLatched, modifiers.modsLocked, modifiers.group)
+                }
+                WlKeyboardRepeatInfo(info): {
+                    keyboard.haveServerRepeat = true
+                    keyboard.repeatRate = info.rate
+                    keyboard.repeatDelay = info.delay
+                }
+                WlKeyboardKey(key): {
+                    if keyboard.focus == 0 continue
+                    const window = recordSlotOfSurface(&records, keyboard.focus) else { continue }
+                    var outcome = deliverKey(&keyboard, window, key.key + 8, key.stateValue == 1 || key.stateValue == 2, false)
+                    emitKeyOutcome(&outcome)
+                }
+                WlCallbackDone(done): {
+                    if done.proxy != keyboard.repeatCallback || keyboard.repeatCallback == 0 continue
+                    wlProxyDestroyRaw(keyboard.repeatCallback)
+                    keyboard.repeatCallback = 0
+                    if keyboard.focus == 0 || keyboard.repeatKey == 0 continue
+                    const window = recordSlotOfSurface(&records, keyboard.focus) else { continue }
+                    const repeated = keyboard.repeatKey
+                    var outcome = deliverKey(&keyboard, window, repeated, true, true)
+                    emitKeyOutcome(&outcome)
                 }
                 WlPointerButton(button): {
                     if button.button == primaryButton() {
@@ -834,7 +912,11 @@ task uiLoop($identifier String) i32 {
         discard connection.Flush()
         if quitRequested() break
         if everPresented && openCount == 0 break
-        const lookWait = uiDeadlineWait()
+        var lookWait = uiDeadlineWait()
+        const repeatWait = keyRepeatWait(&keyboard)
+        if repeatWait < lookWait {
+            lookWait = repeatWait
+        }
         select {
             const woken = wakeReceiver.receive(): {
                 discard woken
@@ -862,6 +944,9 @@ task uiLoop($identifier String) i32 {
             timeout lookWait: {
                 lookEdgeReached()
                 expireFocusRings()
+                var expired = ui.Edit(fn(&state UiState) own keyOutcome { expireActivations(&state) })
+                emitKeyOutcome(&expired)
+                keyRepeatDue(&keyboard, wlDisplay { raw = connection.display })
                 markWindowsDirty(&records)
             }
             else error: {

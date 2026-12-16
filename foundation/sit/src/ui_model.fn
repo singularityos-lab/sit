@@ -219,6 +219,7 @@ struct widgetNode {
     moveFocusWidget u32
     moveFocusGeneration u32
     focusVisibleDeadline u64
+    keyPressFocus u32
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -300,6 +301,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         moveFocusWidget = noWidget()
         moveFocusGeneration = 0
         focusVisibleDeadline = 0
+        keyPressFocus = noWidget()
     }
 }
 
