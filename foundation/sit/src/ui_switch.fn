@@ -1,0 +1,487 @@
+package sit
+
+import reals
+
+fn eventStateSet() u8 {
+    16
+}
+
+fn eventSwitchActive() u8 {
+    17
+}
+
+fn eventSwitchState() u8 {
+    18
+}
+
+fn eventSwitchActivate() u8 {
+    19
+}
+
+/// ANIMATION_DURATION of SitSwitch, in milliseconds.
+fn switchAnimationMilliseconds() u64 {
+    100
+}
+
+struct switchState {
+    handlePos f64
+    tick u32
+    state bool
+    isActive bool
+    tracker progressTracker
+    click u32
+    pan u32
+    onImage u32
+    offImage u32
+    slider u32
+}
+
+fn newSwitchState() switchState {
+    switchState {
+        handlePos = 0.0
+        tick = 0
+        state = false
+        isActive = false
+        tracker = newProgressTracker()
+        click = noController()
+        pan = noController()
+        onImage = noWidget()
+        offImage = noWidget()
+        slider = noWidget()
+    }
+}
+
+fn switchOf(&state UiState, slot u32) switchState {
+    const node = takeWidget(&state, slot)
+    const value = node.toggle
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeSwitch(&state UiState, slot u32, value switchState) void {
+    var node = takeWidget(&state, slot)
+    node.toggle = value
+    restoreWidget(&state, slot, $node)
+}
+
+fn switchValue(id WidgetId) switchState {
+    ui.Edit(fn(&state UiState) switchState capture(id) {
+        const slot = liveSlot(&state, id) else { return newSwitchState() }
+        switchOf(&state, slot)
+    })
+}
+
+/// is_right_side.
+fn switchIsRightSide(&state UiState, slot u32, active bool) bool {
+    if !widgetIsRtl(&state, slot) return active
+    !active
+}
+
+/// gtk_switch_end_toggle_animation.
+fn switchEndToggleAnimation(id WidgetId) void {
+    const tick = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = switchOf(&state, slot)
+        const old = value.tick
+        value.tick = 0
+        storeSwitch(&state, slot, value)
+        old
+    })
+    if tick != 0 {
+        removeTickCallback(tick)
+    }
+}
+
+/// gtk_switch_on_frame_clock_update: eases the handle across, then flips the switch.
+fn switchTick(id WidgetId, clock FrameClock) bool {
+    const frameTime = clock.GetFrameTime()
+    var flip = false
+    var active = false
+    const alive = ui.Edit(fn(&state UiState) bool capture(id, frameTime, &flip, &active) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = switchOf(&state, slot)
+        const time = u64.From(frameTime) else { 0 }
+        progressAdvanceFrame(&value.tracker, time)
+        if progressState(value.tracker) != .After {
+            const progress = progressEaseOutCubic(value.tracker, false)
+            if switchIsRightSide(&state, slot, value.isActive) {
+                value.handlePos = 1.0 - progress
+            } else {
+                value.handlePos = progress
+            }
+        } else {
+            flip = true
+            active = !value.isActive
+            value.tick = 0
+        }
+        storeSwitch(&state, slot, value)
+        state.layoutValid = false
+        true
+    })
+    if !alive return false
+    if flip {
+        switchSetActive(id, active)
+        return false
+    }
+    true
+}
+
+/// gtk_switch_begin_toggle_animation.
+fn switchBeginToggleAnimation(id WidgetId) void {
+    var needsTick = false
+    var animate = false
+    var active = false
+    ui.Edit(fn(&state UiState) void capture(id, &needsTick, &animate, &active) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = switchOf(&state, slot)
+        active = value.isActive
+        if !animationsEnabled(&state) return
+        animate = true
+        progressStart(&value.tracker, 1000 * switchAnimationMilliseconds(), 0, 1.0)
+        needsTick = value.tick == 0
+        storeSwitch(&state, slot, value)
+    })
+    if !animate {
+        switchSetActive(id, !active)
+        return
+    }
+    if !needsTick return
+    const tick = addTickCallback(id, fn(clock FrameClock) bool capture(id) { switchTick(id, clock) })
+    ui.Edit(fn(&state UiState) void capture(id, tick) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = switchOf(&state, slot)
+        value.tick = tick
+        storeSwitch(&state, slot, value)
+    })
+}
+
+/// gtk_switch_set_active: moves the handle, then ::state-set and notify::active.
+fn switchSetActive(id WidgetId, isActive bool) void {
+    switchEndToggleAnimation(id)
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, isActive) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = switchOf(&state, slot)
+        if value.isActive == isActive return false
+        value.isActive = isActive
+        if switchIsRightSide(&state, slot, isActive) {
+            value.handlePos = 1.0
+        } else {
+            value.handlePos = 0.0
+        }
+        storeSwitch(&state, slot, value)
+        state.layoutValid = false
+        true
+    })
+    if !changed return
+    if !emitToggle(id, eventStateSet(), isActive) {
+        switchSetState(id, isActive)
+    }
+    emitEvent(id, eventSwitchActive())
+}
+
+/// gtk_switch_set_state: the underlying state, shown by the :checked state flag.
+fn switchSetState(id WidgetId, value bool) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, value) {
+        const slot = liveSlot(&state, id) else { return false }
+        var toggle = switchOf(&state, slot)
+        if toggle.state == value return false
+        toggle.state = value
+        storeSwitch(&state, slot, toggle)
+        if value {
+            widgetUpdateStateFlags(&state, slot, StateFlagsChecked(), 0)
+        } else {
+            widgetUpdateStateFlags(&state, slot, 0, StateFlagsChecked())
+        }
+        true
+    })
+    flushStateChanges()
+    if changed {
+        emitEvent(id, eventSwitchState())
+    }
+}
+
+/// ::activate: the handlers, then gtk_switch_activate.
+fn switchActivate(id WidgetId) void {
+    emitEvent(id, eventSwitchActivate())
+    switchBeginToggleAnimation(id)
+}
+
+/// gtk_switch_click_gesture_pressed: a press outside the handle denies the pan, so it toggles on release.
+fn switchClickPressed(id WidgetId, x f64) void {
+    const pan = ui.Edit(fn(&state UiState) u32 capture(id, x) {
+        const slot = liveSlot(&state, id) else { return noController() }
+        const value = switchOf(&state, slot)
+        const bounds = focusBoundsIn(&state, slot, slot)
+        const half = bounds.width / 2.0
+        if (value.isActive && x <= half) || (!value.isActive && x > half) return value.pan
+        noController()
+    })
+    if pan == noController() return
+    discard gestureSetState(pan, .Denied)
+}
+
+/// gtk_switch_click_gesture_released.
+fn switchClickReleased(id WidgetId, click u32, x f64, y f64) void {
+    const inside = ui.Edit(fn(&state UiState) bool capture(id, click, x, y) {
+        const slot = liveSlot(&state, id) else { return false }
+        const sequence = singleCurrentSequence(&state, click)
+        widgetContainsLocal(&state, slot, x, y) && gestureHandlesSequence(&state, click, sequence)
+    })
+    if !inside return
+    discard gestureSetState(click, .Claimed)
+    switchBeginToggleAnimation(id)
+}
+
+/// gtk_switch_pan_gesture_pan: the handle follows the pointer, clamped to the trough.
+fn switchPan(id WidgetId, pan u32, direction PanDirection, distance f64) void {
+    discard gestureSetState(pan, .Claimed)
+    ui.Edit(fn(&state UiState) void capture(id, direction, distance) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = switchOf(&state, slot)
+        const width = widgetGeometry(&state, slot)[2]
+        const half = realOf(width / 2)
+        var offset = distance
+        if panDirectionCode(direction) == panDirectionCode(.Left) {
+            offset = -offset
+        }
+        if switchIsRightSide(&state, slot, value.isActive) {
+            offset += half
+        }
+        offset /= half
+        value.handlePos = reals.Clamped(offset, 0.0, 1.0)
+        storeSwitch(&state, slot, value)
+        state.layoutValid = false
+    })
+}
+
+/// gtk_switch_pan_gesture_drag_end: past the middle the switch turns on.
+fn switchPanEnd(id WidgetId, pan u32) void {
+    var apply = false
+    const active = ui.Edit(fn(&state UiState) bool capture(id, pan, &apply) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = switchOf(&state, slot)
+        const sequence = singleCurrentSequence(&state, pan)
+        var result = value.isActive
+        if sequenceStateCode(gestureSequenceState(&state, pan, sequence)) == sequenceStateCode(.Claimed) {
+            if widgetIsRtl(&state, slot) {
+                result = value.handlePos <= 0.5
+            } else {
+                result = value.handlePos >= 0.5
+            }
+        } else {
+            if gestureHandlesSequence(&state, value.click, sequence) return false
+        }
+        apply = true
+        if switchIsRightSide(&state, slot, result) {
+            value.handlePos = 1.0
+        } else {
+            value.handlePos = 0.0
+        }
+        storeSwitch(&state, slot, value)
+        result
+    })
+    if !apply return
+    switchSetActive(id, active)
+    ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+}
+
+/// gtk_switch_direction_changed: the handle keeps its side relative to the reading direction.
+fn switchDirectionChanged(&state UiState, slot u32) void {
+    var value = switchOf(&state, slot)
+    value.handlePos = 1.0 - value.handlePos
+    storeSwitch(&state, slot, value)
+}
+
+/// gtk_switch_measure: twice the wider of the slider and the icons across, the taller of them down.
+fn switchMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const value = switchOf(&state, slot)
+    const slider = measureWidget(&state, value.slider, orientation, -1)
+    const on = measureWidget(&state, value.onImage, orientation, forSize)
+    const off = measureWidget(&state, value.offImage, orientation, forSize)
+    const text = largerInt(on.natural, off.natural)
+    match orientation {
+        Horizontal: {
+            return sizeRequest {
+                minimum = 2 * largerInt(slider.minimum, text)
+                natural = 2 * largerInt(slider.natural, text)
+                minimumBaseline = -1
+                naturalBaseline = -1
+            }
+        }
+        Vertical: {}
+    }
+    const baseline = largerInt(on.naturalBaseline, off.naturalBaseline)
+    sizeRequest {
+        minimum = largerInt(slider.minimum, text)
+        natural = largerInt(slider.natural, text)
+        minimumBaseline = baseline + largerInt((slider.minimum - text) / 2, 0)
+        naturalBaseline = baseline + largerInt((slider.natural - text) / 2, 0)
+    }
+}
+
+/// gtk_switch_allocate: the slider covers the half the handle sits on, each icon is centred in its half.
+fn switchAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    const value = switchOf(&state, slot)
+    const half = width / 2
+    const sliderX = clampedInt(reals.Rounded(value.handlePos * realOf(half)))
+    allocateWidget(&state, value.slider, originX, originY, sliderX, 0, half, height, -1)
+    const onRight = switchIsRightSide(&state, slot, false)
+    const offRight = switchIsRightSide(&state, slot, true)
+    switchAllocateIcon(&state, value.onImage, originX, originY, width, height, onRight)
+    switchAllocateIcon(&state, value.offImage, originX, originY, width, height, offRight)
+}
+
+fn switchAllocateIcon(&state UiState, image u32, originX i32, originY i32, width i32, height i32, right bool) void {
+    const half = width / 2
+    const across = measureWidget(&state, image, .Horizontal, -1).minimum
+    var x = (half - across) / 2
+    if right {
+        x += half
+    }
+    const down = measureWidget(&state, image, .Vertical, across).minimum
+    allocateWidget(&state, image, originX, originY, x, (height - down) / 2, across, down, -1)
+}
+
+/// translate_switch_shapes_to_opacity: the on and off icons show only with sit-show-status-shapes.
+fn bindStatusShapes(image Image) void {
+    const settings = SettingsGetDefault() else { return }
+    image.SetOpacity(if settings.GetBool("sit-show-status-shapes") { 1.0 } else { 0.0 })
+    const binding = settings.OnNotify("sit-show-status-shapes", fn() void capture(image) {
+        const current = SettingsGetDefault() else { return }
+        image.SetOpacity(if current.GetBool("sit-show-status-shapes") { 1.0 } else { 0.0 })
+    })
+    discard subscribe(image.id, eventDestroy(), fn() void capture(binding) { binding.Cancel() })
+}
+
+/// SitSwitch: a two-state control with a handle that slides or is clicked across.
+struct Switch implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetActive(self, isActive bool) void {
+        switchSetActive(self.id, isActive)
+    }
+
+    fn GetActive(self) bool {
+        switchValue(self.id).isActive
+    }
+
+    fn SetState(self, value bool) void {
+        switchSetState(self.id, value)
+    }
+
+    fn GetState(self) bool {
+        switchValue(self.id).state
+    }
+
+    /// ::state-set: a handler returning true keeps the default handler from setting the state.
+    fn OnStateSet(self, $handler fn(bool) bool) Subscription {
+        subscribeToggle(self.id, eventStateSet(), $handler)
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSwitchActivate(), $handler)
+    }
+
+    /// notify::active.
+    fn OnActive(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSwitchActive(), $handler)
+    }
+
+    /// notify::state.
+    fn OnState(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSwitchState(), $handler)
+    }
+}
+
+/// gtk_switch_init.
+fn NewSwitch() Switch {
+    const toggle = Switch { id = createHandleId(.Switch) thread = currentUiThread() }
+    const id = toggle.id
+    widgetSet(id, fn(&node widgetNode) void { node.focusable = true })
+    const click = createController(.Click)
+    const clickSlot = click.Slot
+    ui.Edit(fn(&state UiState) void capture(clickSlot) {
+        const record = takeController(&state, clickSlot) else { return }
+        var updated = record
+        updated.touchOnly = false
+        updated.exclusive = true
+        updated.phase = .Bubble
+        restoreController(&state, clickSlot, $updated)
+    })
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id) {
+        discard presses
+        discard y
+        switchClickPressed(id, x)
+    })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(id, clickSlot) {
+        discard presses
+        switchClickReleased(id, clickSlot, x, y)
+    })
+    ui.Edit(fn(&state UiState) void capture(id, clickSlot) {
+        const slot = liveSlot(&state, id) else { return }
+        attachController(&state, slot, clickSlot)
+    })
+    const pan = NewGesturePan(.Horizontal)
+    const panSlot = pan.id.Slot
+    ui.Edit(fn(&state UiState) void capture(panSlot) {
+        const record = takeController(&state, panSlot) else { return }
+        var updated = record
+        updated.touchOnly = false
+        updated.exclusive = true
+        updated.phase = .Capture
+        restoreController(&state, panSlot, $updated)
+    })
+    discard connectPan(panSlot, signalPan(), fn(direction PanDirection, offset f64) void capture(id, panSlot) {
+        switchPan(id, panSlot, direction, offset)
+    })
+    discard connectPoint(panSlot, signalDragEnd(), fn(x f64, y f64) void capture(id, panSlot) {
+        discard x
+        discard y
+        switchPanEnd(id, panSlot)
+    })
+    ui.Edit(fn(&state UiState) void capture(id, panSlot) {
+        const slot = liveSlot(&state, id) else { return }
+        attachController(&state, slot, panSlot)
+    })
+    const onImage = NewImageFromIconName("switch-on-symbolic")
+    appendChild(id, onImage.id)
+    bindStatusShapes(onImage)
+    const offImage = NewImageFromIconName("switch-off-symbolic")
+    appendChild(id, offImage.id)
+    bindStatusShapes(offImage)
+    const slider = createGizmo("slider")
+    appendChild(id, slider)
+    ui.Edit(fn(&state UiState) void capture(id, clickSlot, panSlot, onImage, offImage, slider) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = switchOf(&state, slot)
+        value.click = clickSlot
+        value.pan = panSlot
+        value.onImage = onImage.id.Slot
+        value.offImage = offImage.id.Slot
+        value.slider = slider.Slot
+        if switchIsRightSide(&state, slot, false) {
+            value.handlePos = 1.0
+        } else {
+            value.handlePos = 0.0
+        }
+        storeSwitch(&state, slot, value)
+    })
+    toggle
+}
+
+/// sit_gizmo_new: an internal node that only draws its CSS, named name.
+fn createGizmo(name String) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(name) {
+        const created = createWidget(&state, .Gizmo)
+        const css = widgetCss(&state, created.Slot)
+        const element = internName(&state.names, name)
+        setCssName(&state.css, css, element)
+        created
+    })
+}

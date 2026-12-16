@@ -154,6 +154,8 @@ fn usesLayoutManager(kind widgetKind) bool {
         Stack: false
         Button: true
         WindowHandle: true
+        Switch: true
+        Gizmo: false
         Window: false
         Label: false
         Image: false
@@ -198,6 +200,8 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         Stack: stackRequestMode(&state, slot)
         Button: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
+        Switch: .ConstantSize
+        Gizmo: .ConstantSize
         Window: childrenRequestMode(&state, slot)
     }
 }
@@ -391,6 +395,8 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         Stack: stackMeasure(&state, slot, orientation, forSize)
         Button: binMeasure(&state, slot, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
+        Switch: switchMeasure(&state, slot, orientation, forSize)
+        Gizmo: sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
         Window: windowMeasure(&state, slot, orientation, forSize)
         Label: labelMeasure(&state, slot, orientation, forSize)
         Image: imageMeasure(&state, slot, orientation)
@@ -1303,6 +1309,8 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
         Stack: stackAllocate(&state, slot, contentX, contentY, aw, ah)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Switch: switchAllocate(&state, slot, contentX, contentY, aw, ah)
+        Gizmo: {}
         Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
         Label: {}
         Image: {}
@@ -1321,6 +1329,8 @@ fn kindIsWindow(kind widgetKind) bool {
         Button: false
         Image: false
         WindowHandle: false
+        Switch: false
+        Gizmo: false
     }
 }
 

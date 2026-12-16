@@ -153,6 +153,51 @@ fn stackScene() Box {
     column
 }
 
+/// The switch scene: switches off, on, one whose state-set handler keeps the state, one disabled.
+fn switchScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const status = NewLabel("No change")
+    status.SetXalign(0.0)
+    const names = ["Wi-Fi", "Bluetooth", "Delayed", "Disabled"]
+    var index usize = 0
+    while index < 4 {
+        const row = NewBox(.Horizontal, 12)
+        const caption = NewLabel(names[index])
+        caption.SetHexpand(true)
+        caption.SetXalign(0.0)
+        row.Append(caption)
+        const toggle = NewSwitch()
+        toggle.SetValign(.Center)
+        if index == 1 || index == 3 {
+            toggle.SetActive(true)
+        }
+        if index == 2 {
+            discard toggle.OnStateSet(fn(value bool) bool {
+                discard value
+                true
+            })
+        }
+        if index == 3 {
+            toggle.SetSensitive(false)
+        }
+        const name = text.Copy(names[index])
+        const watched = Switch { id = toggle.id thread = toggle.thread }
+        discard toggle.OnActive(fn() void capture(status, watched, $name) {
+            const suffix = if watched.GetActive() { " on" } else { " off" }
+            status.SetLabel(name + suffix)
+        })
+        row.Append(toggle)
+        column.Append(row)
+        index += 1
+    }
+    column.Append(status)
+    column
+}
+
 /// A small window built only through the public API, with the stylesheet at path added at the
 /// theme priority.
 fn appProbe(path String) i32 {
@@ -237,7 +282,11 @@ fn appProbe(path String) i32 {
                 if environmentValue("SIT_PROBE_SCENE") == "stack" {
                     window.SetChild(stackScene())
                 } else {
-                    window.SetChild(column)
+                    if environmentValue("SIT_PROBE_SCENE") == "switch" {
+                        window.SetChild(switchScene())
+                    } else {
+                        window.SetChild(column)
+                    }
                 }
             }
         }
@@ -347,6 +396,8 @@ fn widgetKindName(kind widgetKind) String {
         Button: "SitButton"
         Image: "SitImage"
         WindowHandle: "SitWindowHandle"
+        Switch: "SitSwitch"
+        Gizmo: "SitGizmo"
     }
 }
 

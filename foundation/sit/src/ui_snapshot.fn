@@ -106,6 +106,8 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
         Button: .None
         Image: .None
         WindowHandle: .None
+        Switch: .None
+        Gizmo: .None
     }
 }
 
@@ -133,6 +135,8 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         Stack: {}
         Button: {}
         WindowHandle: {}
+        Switch: {}
+        Gizmo: {}
         Window: {}
     }
     var childClip = clip

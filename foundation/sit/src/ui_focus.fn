@@ -61,6 +61,8 @@ fn focusRoot(&state UiState, slot u32) u32 {
         Button: noWidget()
         Image: noWidget()
         WindowHandle: noWidget()
+        Switch: noWidget()
+        Gizmo: noWidget()
     }
 }
 
@@ -526,6 +528,8 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         Button: false
         Image: false
         WindowHandle: false
+        Switch: false
+        Gizmo: false
     }
 }
 
@@ -576,6 +580,8 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         Button: realFocusHandler(&state, slot, direction)
         Image: realFocusHandler(&state, slot, direction)
         WindowHandle: realFocusHandler(&state, slot, direction)
+        Switch: realFocusHandler(&state, slot, direction)
+        Gizmo: false
     }
 }
 

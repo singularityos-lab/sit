@@ -46,6 +46,8 @@ struct UiState {
     deadControllers own arena<u32>
     stateChanges own arena<stateChange>
     focusCrossings own arena<queuedCrossing>
+    destroyed own arena<WidgetId>
+    activations own arena<WidgetId>
 }
 
 fn newUiState() UiState {
@@ -107,6 +109,8 @@ fn newUiState() UiState {
         deadControllers = newArena<u32>()
         stateChanges = newArena<stateChange>()
         focusCrossings = newArena<queuedCrossing>()
+        destroyed = newArena<WidgetId>()
+        activations = newArena<WidgetId>()
     }
 }
 
@@ -341,6 +345,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 
 /// Destroys slot and its subtree: handles to them stop working and the slots are reused.
 fn destroyWidget(&state UiState, slot u32) void {
+    discard state.destroyed.add(widgetIdOf(&state, slot))
     forgetWidgetInput(&state, slot)
     detachWidget(&state, slot)
     var child = widgetLink(&state, slot, 3)
@@ -501,8 +506,21 @@ fn applyDirection(&state UiState, slot u32) void {
     restoreWidget(&state, slot, $node)
     const kept = flags & (~(StateFlagsDirLtr() | StateFlagsDirRtl()))
     const resolved = widgetDirection(&state, slot)
+    const wasRtl = (flags & StateFlagsDirRtl()) != 0
+    const hadDirection = (flags & (StateFlagsDirLtr() | StateFlagsDirRtl())) != 0
     setWidgetFlags(&state, slot, kept | directionFlag(resolved))
+    if hadDirection && wasRtl != widgetIsRtl(&state, slot) {
+        widgetDirectionChanged(&state, slot)
+    }
     state.layoutValid = false
+}
+
+/// The class direction_changed handlers.
+fn widgetDirectionChanged(&state UiState, slot u32) void {
+    match widgetKindOf(&state, slot) {
+        Switch: { switchDirectionChanged(&state, slot) }
+        _: {}
+    }
 }
 
 /// The layout child a layout manager keeps for a child goes when the child leaves its parent.

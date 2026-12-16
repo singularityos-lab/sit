@@ -59,6 +59,8 @@ enum widgetKind {
     Overlay
     Revealer
     Stack
+    Switch
+    Gizmo
 }
 
 enum BaselinePosition {
@@ -257,6 +259,7 @@ struct widgetNode {
     projection [16]f64
     projectionOrigin [2]i32
     revealer revealerState
+    toggle switchState
     stack stackState
     page stackPageInfo
     activeCount u32
@@ -370,6 +373,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         projection = transformIdentity()
         projectionOrigin = [0, 0]
         revealer = newRevealerState()
+        toggle = newSwitchState()
         stack = newStackState()
         page = newStackPageInfo()
     }
@@ -383,6 +387,8 @@ fn widgetCssName(kind widgetKind) String {
         Overlay: "overlay"
         Revealer: "revealer"
         Stack: "stack"
+        Switch: "switch"
+        Gizmo: "gizmo"
         Label: "label"
         Button: "button"
         Image: "image"

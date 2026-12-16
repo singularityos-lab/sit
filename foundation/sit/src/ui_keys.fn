@@ -260,6 +260,8 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
         Label: {}
         Image: {}
         WindowHandle: {}
+        Switch: {}
+        Gizmo: {}
     }
     list
 }
@@ -330,6 +332,8 @@ fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
 fn activateWidget(&state UiState, widget u32) void {
     match widgetKindOf(&state, widget) {
         Button: { buttonActivate(&state, widget) }
+        Switch: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        Gizmo: {}
         Window: {}
         Box: {}
         Grid: {}

@@ -16,12 +16,18 @@ fn eventUnmap() u8 {
     4
 }
 
+/// The handler shapes widget signals use: plain notifications and boolean-accumulated signals.
+enum eventCallback {
+    Plain(fn() void)
+    Toggle(fn(bool) bool)
+}
+
 struct eventHandler {
     widget WidgetId
     kind u8
     generation u32
     live bool
-    callback fn() void
+    callback eventCallback
 }
 
 struct eventTable {
@@ -75,7 +81,7 @@ fn cancelHandler(&table eventTable, slot u32, generation u32) void {
     const matches = handler.live && handler.generation == generation
     if matches {
         handler.live = false
-        handler.callback = noopHandler
+        handler.callback = .Plain(noopHandler)
         handler.generation = handler.generation + 1
     }
     table.handlers.restore(index, $handler)
@@ -88,8 +94,20 @@ fn invokeHandler(callback fn() void) void {
     callback()
 }
 
+fn invokeToggle(callback fn(bool) bool, value bool) bool {
+    callback(value)
+}
+
 fn subscribe(widget WidgetId, kind u8, $callback fn() void) Subscription {
-    var pending Option<fn() void> = .Some(callback)
+    subscribeCallback(widget, kind, .Plain(callback))
+}
+
+fn subscribeToggle(widget WidgetId, kind u8, $callback fn(bool) bool) Subscription {
+    subscribeCallback(widget, kind, .Toggle(callback))
+}
+
+fn subscribeCallback(widget WidgetId, kind u8, $callback eventCallback) Subscription {
+    var pending Option<eventCallback> = .Some(callback)
     const created = events.Edit(fn(&table eventTable) Subscription capture(widget, kind, &pending) {
         const moved = replace pending with .None
         const handler = moved else { panic("handler was already stored") }
@@ -164,10 +182,20 @@ fn emitEvent(widget WidgetId, kind u8) void {
         match replace taken with .None {
             None: {}
             Some(handler): {
-                if handler.live {
-                    invokeHandler(handler.callback)
+                var running = handler
+                if running.live {
+                    match replace running.callback with .Plain(noopHandler) {
+                        Plain(callback): {
+                            invokeHandler(callback)
+                            running.callback = .Plain(callback)
+                        }
+                        Toggle(callback): {
+                            discard invokeToggle(callback, false)
+                            running.callback = .Toggle(callback)
+                        }
+                    }
                 }
-                var back Option<eventHandler> = .Some(handler)
+                var back Option<eventHandler> = .Some(running)
                 events.Edit(fn(&table eventTable) void capture(slot, &back) {
                     match replace back with .None {
                         None: {}
@@ -177,6 +205,47 @@ fn emitEvent(widget WidgetId, kind u8) void {
             }
         }
     }
+}
+
+/// Calls the handlers of widget for kind with value until one returns true, as
+/// g_signal_accumulator_true_handled stops an emission; reports whether one did.
+fn emitToggle(widget WidgetId, kind u8, value bool) bool {
+    var slots = handlersFor(widget, kind)
+    var handled = false
+    var index u64 = 0
+    while index < slots.len() && !handled {
+        const slot = visitArena<u32, u32>(&slots, index, fn(entry u32) u32 { entry })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<eventHandler> capture(slot) {
+            table.handlers.take(u64.From(slot))
+        })
+        match replace taken with .None {
+            None: {}
+            Some(handler): {
+                var running = handler
+                if running.live {
+                    match replace running.callback with .Plain(noopHandler) {
+                        Plain(callback): {
+                            invokeHandler(callback)
+                            running.callback = .Plain(callback)
+                        }
+                        Toggle(callback): {
+                            handled = invokeToggle(callback, value)
+                            running.callback = .Toggle(callback)
+                        }
+                    }
+                }
+                var back Option<eventHandler> = .Some(running)
+                events.Edit(fn(&table eventTable) void capture(slot, &back) {
+                    match replace back with .None {
+                        None: {}
+                        Some(restored): table.handlers.restore(u64.From(slot), $restored)
+                    }
+                })
+            }
+        }
+    }
+    handled
 }
 
 /// Drops every handler of a destroyed widget.

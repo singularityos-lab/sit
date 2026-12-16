@@ -339,6 +339,8 @@ fn kindIsButton(kind widgetKind) bool {
 /// widget, then gtk_widget_reset_controllers when it became insensitive.
 fn flushStateChanges() void {
     flushFocusCrossings()
+    flushActivations()
+    flushDestroyedWidgets()
     var changes = ui.Edit(fn(&state UiState) own arena<stateChange> {
         var taken = newArena<stateChange>()
         var index u64 = 0
@@ -405,4 +407,59 @@ fn fociOnWidget(&state UiState, slot u32) own arena<[2]f64> {
         }
     }
     found
+}
+
+/// ::destroy for the widgets destroyed while the UI state was borrowed, then their handlers go.
+fn flushDestroyedWidgets() void {
+    var gone = ui.Edit(fn(&state UiState) own arena<WidgetId> {
+        var taken = newArena<WidgetId>()
+        var index u64 = 0
+        while index < state.destroyed.len() {
+            const id = visitArena<WidgetId, WidgetId>(&state.destroyed, index, fn(item WidgetId) WidgetId { item })
+            discard taken.add(id)
+            index += 1
+        }
+        state.destroyed.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < gone.len() {
+        const id = visitArena<WidgetId, WidgetId>(&gone, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        emitEvent(id, eventDestroy())
+        dropHandlersOf(id)
+    }
+}
+
+/// The class activate signals gtk_widget_activate emitted while the UI state was borrowed.
+fn flushActivations() void {
+    var pending = ui.Edit(fn(&state UiState) own arena<WidgetId> {
+        var taken = newArena<WidgetId>()
+        var index u64 = 0
+        while index < state.activations.len() {
+            const id = visitArena<WidgetId, WidgetId>(&state.activations, index, fn(item WidgetId) WidgetId { item })
+            discard taken.add(id)
+            index += 1
+        }
+        state.activations.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const id = visitArena<WidgetId, WidgetId>(&pending, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        const kind = ui.Edit(fn(&state UiState) Option<widgetKind> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            .Some(widgetKindOf(&state, slot))
+        })
+        match kind {
+            Some(found): {
+                match found {
+                    Switch: { switchActivate(id) }
+                    _: {}
+                }
+            }
+            None: {}
+        }
+    }
 }

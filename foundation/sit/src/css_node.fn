@@ -388,3 +388,10 @@ fn removeCssNode(&tree cssTree, node u32) void {
     restoreCssNode(&tree, node, $value)
     discard tree.free.add(node)
 }
+
+/// gtk_css_node_set_name.
+fn setCssName(&tree cssTree, node u32, element u32) void {
+    var value = takeCssNode(&tree, node)
+    value.element = element
+    restoreCssNode(&tree, node, $value)
+}
