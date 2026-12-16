@@ -16,6 +16,8 @@ struct cssColorStop {
     color Rgba
     position cssLength
     hasPosition bool
+    hint cssLength
+    hasHint bool
 }
 
 struct cssPosition {
@@ -484,12 +486,23 @@ fn evalCssColorStops(
     &stops arena<cssColorStop>
 ) bool {
     while true {
+        var hint = zeroCssLength()
+        var hasHint = false
+        const before = index + 0
+        match evalCssLength(&tokens, &index) {
+            None: { index = before }
+            Some(value): {
+                if !skipCssComma(&tokens, &index) return false
+                hint = value
+                hasHint = true
+            }
+        }
         var scope = cssScope(current, lenient)
         const color = match evalCssColor(&tokens, &index, &colors, &scope) {
             None: { return false }
             Some(value): value
         }
-        var stop = cssColorStop { color = color position = zeroCssLength() hasPosition = false }
+        var stop = cssColorStop { color = color position = zeroCssLength() hasPosition = false hint = hint hasHint = hasHint }
         match evalCssLength(&tokens, &index) {
             None: {}
             Some(value): {

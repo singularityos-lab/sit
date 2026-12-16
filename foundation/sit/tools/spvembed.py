@@ -11,11 +11,17 @@ def main():
         if len(data) % 4 != 0:
             sys.exit(f"{path}: SPIR-V size is not a multiple of 4")
         encoded = base64.b64encode(data).decode("ascii")
-        lines.append(f"fn {name}Spirv() String {{")
         chunks = [encoded[i:i + 96] for i in range(0, len(encoded), 96)]
-        lines.append("    \"" + "\" +\n        \"".join(chunks) + "\"")
+        parts = [chunks[i:i + 192] for i in range(0, len(chunks), 192)]
+        lines.append(f"fn {name}Spirv() String {{")
+        lines.append("    " + " + ".join(f"{name}Part{index}()" for index in range(len(parts))))
         lines.append("}")
         lines.append("")
+        for index, part in enumerate(parts):
+            lines.append(f"fn {name}Part{index}() String {{")
+            lines.append("    \"" + "\" +\n        \"".join(part) + "\"")
+            lines.append("}")
+            lines.append("")
     open(output, "w").write("\n".join(lines).rstrip() + "\n")
 
 

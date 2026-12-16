@@ -53,19 +53,10 @@ fn newStyleProvider(followsSettings bool) styleProvider {
     }
 }
 
-fn themeProviderSlot() u32 {
-    0
-}
-
-fn userProviderSlot() u32 {
-    1
-}
-
-/// settings_init_style: the theme provider and the provider of $XDG_CONFIG_HOME/sit-1/sit.css,
-/// both following the interface preferences of the settings.
+/// settings_init_style: the provider of $XDG_CONFIG_HOME/sit-1/sit.css at the user priority,
+/// then the layers of the Singularity look, each attached at its own priority in that order.
 fn newStyleProviders() own arena<styleProvider> {
     var providers = newArena<styleProvider>()
-    discard providers.add(newStyleProvider(true))
     var user = newStyleProvider(true)
     user.attached = true
     user.priority = StyleProviderPriorityUser()
@@ -81,6 +72,15 @@ fn newStyleProviders() own arena<styleProvider> {
         }
     }
     discard providers.add($user)
+    var slot u32 = lookBaseSlot()
+    while slot <= lookLayerCount() {
+        var layer = newStyleProvider(false)
+        layer.attached = true
+        layer.priority = lookLayerPriority(slot)
+        layer.sequence = u64.From(slot) + 1
+        discard providers.add($layer)
+        slot += 1
+    }
     providers
 }
 
@@ -187,162 +187,6 @@ fn followInterfacePreferences(&state UiState) bool {
         index += 1
     }
     changed
-}
-
-struct themeChoice {
-    name String
-    variant String
-}
-
-/// get_theme_name: SIT_THEME as name[:variant], else sit-theme-name with a variant from
-/// sit-application-prefer-dark-theme and the theme provider's contrast.
-fn chooseTheme(&state UiState) themeChoice {
-    const forced = environmentValue("SIT_THEME")
-    if forced != "" {
-        const colon = lastColon(forced) else { return themeChoice { name = forced variant = "" } }
-        const name = text.Slice(forced, 0, colon) else { "" }
-        const variant = text.Slice(forced, colon + 1, text.ByteLen(forced)) else { "" }
-        return themeChoice { name = name variant = variant }
-    }
-    var name = propertyText(&state, "sit-theme-name")
-    const preferDark = propertyNumber(&state, "sit-application-prefer-dark-theme") != 0
-    var variant = ""
-    if propertyNumber(&state, "sit-interface-contrast") == interfaceContrastMore() {
-        variant = if preferDark { "hc-dark" } else { "hc" }
-    } else {
-        if preferDark {
-            variant = "dark"
-        }
-    }
-    if name == "" {
-        name = "Singularity"
-    }
-    themeChoice { name = name variant = variant }
-}
-
-fn lastColon(value String) Option<u64> {
-    var index = text.ByteLen(value)
-    while index > 0 {
-        index -= 1
-        const byte = text.ByteAt(value, index) else { return .None }
-        if byte == 58 return .Some(index)
-    }
-    .None
-}
-
-/// settings_update_theme: loads the chosen theme into the theme provider, which settings_init_style
-/// attaches at the settings priority.
-fn updateTheme(&state UiState) void {
-    const choice = chooseTheme(&state)
-    const loaded = loadNamedTheme(choice.name, choice.variant)
-    const scheme = propertyNumber(&state, "sit-interface-color-scheme")
-    const contrast = propertyNumber(&state, "sit-interface-contrast")
-    const motion = propertyNumber(&state, "sit-interface-reduced-motion")
-    const variant = text.Copy(choice.variant)
-    editProvider(&state, themeProviderSlot(), fn(&provider styleProvider) void capture(loaded, variant, scheme, contrast, motion) {
-        provider.source = text.Copy(loaded.source)
-        provider.base = text.Copy(loaded.base)
-        provider.attached = true
-        provider.priority = StyleProviderPrioritySettings()
-        provider.motion = motion
-        if variant == "" {
-            provider.colorScheme = scheme
-            provider.contrast = contrast
-            return
-        }
-        provider.colorScheme = if text.Contains(variant, "dark") { interfaceColorSchemeDark() } else { interfaceColorSchemeLight() }
-        provider.contrast = if text.Contains(variant, "hc") { interfaceContrastMore() } else { interfaceContrastNoPreference() }
-    })
-}
-
-struct loadedTheme {
-    source String
-    base String
-}
-
-/// sit_css_provider_load_named: a built-in resource theme, then the theme directories, then the
-/// Default theme under the aliases HighContrast, HighContrastInverse and Adwaita-dark.
-fn loadNamedTheme(name String, variant String) loadedTheme {
-    var file = "sit.css"
-    if variant != "" {
-        file = "sit-" + variant + ".css"
-    }
-    const resource = "/org/sinty/sit/theme/" + name + "/" + file
-    match themeResource(resource) {
-        None: {}
-        Some(source): {
-            return loadedTheme { source = source base = "resource:///org/sinty/sit/theme/" + name }
-        }
-    }
-    match findThemeFile(name, file) {
-        None: {}
-        Some(path): {
-            match fs.ReadTextSync(path, 16777216) {
-                Ok(source): {
-                    return loadedTheme { source = source base = cssUrlDirectory(path) }
-                }
-                Err(failure): {
-            discard failure
-        }
-            }
-        }
-    }
-    if name == "HighContrast" {
-        if variant == "dark" return loadNamedTheme("Default", "hc-dark")
-        return loadNamedTheme("Default", "hc")
-    }
-    if name == "HighContrastInverse" return loadNamedTheme("Default", "hc-dark")
-    if name == "Adwaita-dark" return loadNamedTheme("Default", "dark")
-    if name != "Default" return loadNamedTheme("Default", variant)
-    if variant != "" return loadNamedTheme("Default", "")
-    loadedTheme { source = "" base = "" }
-}
-
-/// _sit_css_find_theme: $XDG_DATA_HOME/themes, ~/.themes, every system data directory, then the
-/// toolkit's own share/themes, each searched from sit-4.22 down to sit-4.0.
-fn findThemeFile(name String, file String) Option<String> {
-    var roots = newArena<String>()
-    discard roots.add(joinPath(userDataDirectory(), "themes"))
-    discard roots.add(joinPath(homeDirectory(), ".themes"))
-    var systems = systemDataDirectories()
-    var system u64 = 0
-    while system < systems.len() {
-        const directory = systems.take(system) else { break }
-        discard roots.add(joinPath(directory, "themes"))
-        systems.restore(system, $directory)
-        system += 1
-    }
-    var prefix = environmentValue("SIT_DATA_PREFIX")
-    if prefix == "" {
-        prefix = "/usr"
-    }
-    discard roots.add(joinPath(prefix, "share/themes"))
-    var root u64 = 0
-    while root < roots.len() {
-        const directory = roots.take(root) else { break }
-        const base = directory + "/" + name
-        roots.restore(root, $directory)
-        var minor = 22
-        while minor >= 0 {
-            const path = base + "/sit-4." + decimalOf(minor) + "/" + file
-            const present = fs.Exists(path) else { false }
-            if present return .Some(path)
-            minor -= 2
-        }
-        root += 1
-    }
-    .None
-}
-
-fn decimalOf(value i32) String {
-    if value < 10 return text.Copy(digitText(value))
-    decimalOf(value / 10) + digitText(value % 10)
-}
-
-fn digitText(value i32) String {
-    const digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
-    const index = usize.From(value) else { 0 }
-    text.Copy(digits[index])
 }
 
 /// The display of the UI thread: the Wayland connection the application runs on.

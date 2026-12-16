@@ -1,0 +1,88 @@
+package sit
+
+export c var xdgDialogV1Types [2]*const WaylandInterface as sit_wlp_xdg_dialog_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var xdgWmDialogV1Requests [2]WaylandMessage as sit_wlp_xdg_wm_dialog_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_xdg_dialog") Signature = cString("no") }
+]
+
+export c var xdgWmDialogV1Interface WaylandInterface as sit_wlp_xdg_wm_dialog_v1_interface = WaylandInterface {
+    Name = cString("xdg_wm_dialog_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var xdgDialogV1Requests [3]WaylandMessage as sit_wlp_xdg_dialog_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_modal") Signature = cString("") },
+    WaylandMessage { Name = cString("unset_modal") Signature = cString("") }
+]
+
+export c var xdgDialogV1Interface WaylandInterface as sit_wlp_xdg_dialog_v1_interface = WaylandInterface {
+    Name = cString("xdg_dialog_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+fn initXdgDialogV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        xdgWmDialogV1Interface.Methods = addressOf(xdgWmDialogV1Requests[0])
+        xdgDialogV1Interface.Methods = addressOf(xdgDialogV1Requests[0])
+        xdgDialogV1Types[0] = addressOf(xdgDialogV1Interface)
+        xdgDialogV1Types[1] = addressOf(xdgToplevelInterface)
+        xdgWmDialogV1Requests[1].Types = addressOf(xdgDialogV1Types[0])
+    }
+}
+
+struct xdgWmDialogV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetXdgDialog(self, toplevel xdgToplevel) xdgDialogV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevel.raw)
+        const created = wlMarshal(self.raw, 1, xdgDialogV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgDialogV1Id())
+        xdgDialogV1 { raw = created }
+    }
+
+}
+
+fn xdgWmDialogV1Id() u32 {
+    77
+}
+
+struct xdgDialogV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetModal(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetModal(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgDialogV1Id() u32 {
+    78
+}

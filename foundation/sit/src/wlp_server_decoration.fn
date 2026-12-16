@@ -1,0 +1,126 @@
+package sit
+
+export c var serverDecorationTypes [5]*const WaylandInterface as sit_wlp_server_decoration_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var orgKdeKwinServerDecorationManagerRequests [1]WaylandMessage as sit_wlp_org_kde_kwin_server_decoration_manager_requests = [
+    WaylandMessage { Name = cString("create") Signature = cString("no") }
+]
+
+export c var orgKdeKwinServerDecorationManagerEvents [1]WaylandMessage as sit_wlp_org_kde_kwin_server_decoration_manager_events = [
+    WaylandMessage { Name = cString("default_mode") Signature = cString("u") }
+]
+
+export c var orgKdeKwinServerDecorationManagerInterface WaylandInterface as sit_wlp_org_kde_kwin_server_decoration_manager_interface = WaylandInterface {
+    Name = cString("org_kde_kwin_server_decoration_manager")
+    Version = 1
+    MethodCount = 1
+    EventCount = 1
+}
+
+export c var orgKdeKwinServerDecorationRequests [2]WaylandMessage as sit_wlp_org_kde_kwin_server_decoration_requests = [
+    WaylandMessage { Name = cString("release") Signature = cString("") },
+    WaylandMessage { Name = cString("request_mode") Signature = cString("u") }
+]
+
+export c var orgKdeKwinServerDecorationEvents [1]WaylandMessage as sit_wlp_org_kde_kwin_server_decoration_events = [
+    WaylandMessage { Name = cString("mode") Signature = cString("u") }
+]
+
+export c var orgKdeKwinServerDecorationInterface WaylandInterface as sit_wlp_org_kde_kwin_server_decoration_interface = WaylandInterface {
+    Name = cString("org_kde_kwin_server_decoration")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+fn initServerDecorationTables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        orgKdeKwinServerDecorationManagerInterface.Methods = addressOf(orgKdeKwinServerDecorationManagerRequests[0])
+        orgKdeKwinServerDecorationManagerInterface.Events = addressOf(orgKdeKwinServerDecorationManagerEvents[0])
+        orgKdeKwinServerDecorationInterface.Methods = addressOf(orgKdeKwinServerDecorationRequests[0])
+        orgKdeKwinServerDecorationInterface.Events = addressOf(orgKdeKwinServerDecorationEvents[0])
+        serverDecorationTypes[0] = addressOf(orgKdeKwinServerDecorationInterface)
+        serverDecorationTypes[1] = addressOf(wlSurfaceInterface)
+        orgKdeKwinServerDecorationManagerRequests[0].Types = addressOf(serverDecorationTypes[0])
+        orgKdeKwinServerDecorationManagerEvents[0].Types = addressOf(serverDecorationTypes[2])
+        orgKdeKwinServerDecorationRequests[1].Types = addressOf(serverDecorationTypes[3])
+        orgKdeKwinServerDecorationEvents[0].Types = addressOf(serverDecorationTypes[4])
+    }
+}
+
+struct orgKdeKwinServerDecorationManager {
+    raw u64
+
+    fn Create(self, surface wlSurface) orgKdeKwinServerDecoration {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 0, orgKdeKwinServerDecorationId(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, orgKdeKwinServerDecorationId())
+        orgKdeKwinServerDecoration { raw = created }
+    }
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn orgKdeKwinServerDecorationManagerId() u32 {
+    72
+}
+
+struct orgKdeKwinServerDecorationManagerDefaultModeEvent {
+    proxy u64
+    mode u32
+}
+
+fn decodeOrgKdeKwinServerDecorationManager(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mode = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.OrgKdeKwinServerDecorationManagerDefaultMode(orgKdeKwinServerDecorationManagerDefaultModeEvent {
+            proxy = proxy
+            mode = mode
+        }))
+    }
+    .None
+}
+
+struct orgKdeKwinServerDecoration {
+    raw u64
+
+    fn Release(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn RequestMode(self, mode u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, mode)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn orgKdeKwinServerDecorationId() u32 {
+    73
+}
+
+struct orgKdeKwinServerDecorationModeEvent {
+    proxy u64
+    mode u32
+}
+
+fn decodeOrgKdeKwinServerDecoration(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const mode = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.OrgKdeKwinServerDecorationMode(orgKdeKwinServerDecorationModeEvent {
+            proxy = proxy
+            mode = mode
+        }))
+    }
+    .None
+}

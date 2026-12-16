@@ -62,6 +62,9 @@ struct VulkanRenderer {
     instances u64
     instanceMemory u64
     instanceMap *void
+    stops u64
+    stopMemory u64
+    stopMap *void
     groupSampler u64
     targets own arena<groupTarget>
     setPools own arena<u64>
@@ -470,6 +473,11 @@ fn createAtlas(&renderer VulkanRenderer) bool {
         renderer.instances = instances.Handle
         renderer.instanceMemory = instances.Memory
         renderer.instanceMap = instances.Map
+        const stopBytes = u64.From(MaxStops() * StopStride()) else { return false }
+        const stops = createBuffer(renderer.device, renderer.physical, stopBytes, 32)
+        renderer.stops = stops.Handle
+        renderer.stopMemory = stops.Memory
+        renderer.stopMap = stops.Map
         return true
     }
 }
@@ -495,11 +503,12 @@ fn instanceAttribute(location u32) VkVertexInputAttributeDescription {
 fn createPipeline(&renderer VulkanRenderer) bool {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
-        var bindings [2]VkDescriptorSetLayoutBinding = [
+        var bindings [3]VkDescriptorSetLayoutBinding = [
             VkDescriptorSetLayoutBinding { Binding = 0 DescriptorType = 1 DescriptorCount = 1 StageFlags = 16 PImmutableSamplers = null<*const u64>() },
-            VkDescriptorSetLayoutBinding { Binding = 1 DescriptorType = 1 DescriptorCount = 1 StageFlags = 16 PImmutableSamplers = null<*const u64>() }
+            VkDescriptorSetLayoutBinding { Binding = 1 DescriptorType = 1 DescriptorCount = 1 StageFlags = 16 PImmutableSamplers = null<*const u64>() },
+            VkDescriptorSetLayoutBinding { Binding = 2 DescriptorType = 7 DescriptorCount = 1 StageFlags = 16 PImmutableSamplers = null<*const u64>() }
         ]
-        const setInfo = VkDescriptorSetLayoutCreateInfo { SType = 32 PNext = null<*const void>() Flags = 0 BindingCount = 2 PBindings = addressOf(bindings[0]) }
+        const setInfo = VkDescriptorSetLayoutCreateInfo { SType = 32 PNext = null<*const void>() Flags = 0 BindingCount = 3 PBindings = addressOf(bindings[0]) }
         var setLayout u64 = 0
         discard vkOk(vkCreateDescriptorSetLayout(renderer.device, addressOf(setInfo), null<*const VkAllocationCallbacks>(), addressOf(setLayout)), "set layout")
         renderer.setLayout = setLayout
@@ -648,7 +657,7 @@ fn createPipeline(&renderer VulkanRenderer) bool {
         const set = allocateSet(&renderer)
         if set == 0 return false
         renderer.descriptorSet = set
-        writeSet(renderer.device, set, renderer.sampler, renderer.atlasView, renderer.groupSampler, renderer.atlasView)
+        writeSet(renderer.device, set, renderer.sampler, renderer.atlasView, renderer.groupSampler, renderer.atlasView, renderer.stops)
         return true
     }
 }
@@ -717,6 +726,9 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         instances = 0
         instanceMemory = 0
         instanceMap = instance
+        stops = 0
+        stopMemory = 0
+        stopMap = instance
         groupSampler = 0
         targets = newArena<groupTarget>()
         setPools = newArena<u64>()
@@ -807,8 +819,8 @@ fn allocateSet(&renderer VulkanRenderer) u64 {
     }
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
-        const size = VkDescriptorPoolSize { Type = 1 DescriptorCount = 64 }
-        const poolInfo = VkDescriptorPoolCreateInfo { SType = 33 PNext = null<*const void>() Flags = 0 MaxSets = 32 PoolSizeCount = 1 PPoolSizes = addressOf(size) }
+        var sizes [2]VkDescriptorPoolSize = [VkDescriptorPoolSize { Type = 1 DescriptorCount = 64 }, VkDescriptorPoolSize { Type = 7 DescriptorCount = 32 }]
+        const poolInfo = VkDescriptorPoolCreateInfo { SType = 33 PNext = null<*const void>() Flags = 0 MaxSets = 32 PoolSizeCount = 2 PPoolSizes = addressOf(sizes[0]) }
         var pool u64 = 0
         if !vkOk(vkCreateDescriptorPool(renderer.device, addressOf(poolInfo), null<*const VkAllocationCallbacks>(), addressOf(pool)), "descriptor pool") {
             return 0
@@ -832,13 +844,15 @@ fn allocateFrom(device *void, pool u64, layout u64) u64 {
     }
 }
 
-/// Points binding 0 at the atlas and binding 1 at a group offscreen.
-fn writeSet(device *void, set u64, atlasSampler u64, atlasView u64, groupSampler u64, groupView u64) void {
+/// Points binding 0 at the atlas, binding 1 at a group offscreen and binding 2 at the gradient stops.
+fn writeSet(device *void, set u64, atlasSampler u64, atlasView u64, groupSampler u64, groupView u64, stops u64) void {
     // SAFETY: the image infos and writes are locals that outlive the call.
     unsafe {
         const atlas = VkDescriptorImageInfo { Sampler = atlasSampler ImageView = atlasView ImageLayout = 5 }
         const group = VkDescriptorImageInfo { Sampler = groupSampler ImageView = groupView ImageLayout = 5 }
-        var writes [2]VkWriteDescriptorSet = [
+        const stopRange = u64.From(MaxStops() * StopStride()) else { 0 }
+        const stopBuffer = VkDescriptorBufferInfo { Buffer = stops Offset = 0 Range = stopRange }
+        var writes [3]VkWriteDescriptorSet = [
             VkWriteDescriptorSet {
                 SType = 35
                 PNext = null<*const void>()
@@ -862,9 +876,21 @@ fn writeSet(device *void, set u64, atlasSampler u64, atlasView u64, groupSampler
                 PImageInfo = addressOf(group)
                 PBufferInfo = null<*const VkDescriptorBufferInfo>()
                 PTexelBufferView = null<*const u64>()
+            },
+            VkWriteDescriptorSet {
+                SType = 35
+                PNext = null<*const void>()
+                DstSet = set
+                DstBinding = 2
+                DstArrayElement = 0
+                DescriptorCount = 1
+                DescriptorType = 7
+                PImageInfo = null<*const VkDescriptorImageInfo>()
+                PBufferInfo = addressOf(stopBuffer)
+                PTexelBufferView = null<*const u64>()
             }
         ]
-        vkUpdateDescriptorSets(device, 2, addressOf(writes[0]), 0, null<*const VkCopyDescriptorSet>())
+        vkUpdateDescriptorSets(device, 3, addressOf(writes[0]), 0, null<*const VkCopyDescriptorSet>())
     }
 }
 
@@ -901,7 +927,7 @@ fn ensureTarget(&renderer VulkanRenderer, index u64, width i32, height i32) u64 
             grownHeight = target.height
         }
         createTargetImage(&renderer, &target, grownWidth, grownHeight)
-        writeSet(renderer.device, target.set, renderer.sampler, renderer.atlasView, renderer.groupSampler, target.imageView)
+        writeSet(renderer.device, target.set, renderer.sampler, renderer.atlasView, renderer.groupSampler, target.imageView, renderer.stops)
     }
     const set = target.set
     const ready = target.image != 0
@@ -1102,6 +1128,8 @@ fn DrawVulkan(&renderer VulkanRenderer, frame Frame) u64 {
         discard vkResetFences(renderer.device, 1, addressOf(renderer.fence))
         const quadCapacity = u64.From(MaxNodes() * NodeStride()) else { return waited }
         discard frame.Quads.CopyToRaw(pointerCast<*u8>(renderer.instanceMap), quadCapacity)
+        const stopCapacity = u64.From(MaxStops() * StopStride()) else { return waited }
+        discard frame.Stops.CopyToRaw(pointerCast<*u8>(renderer.stopMap), stopCapacity)
         const atlasLength = frame.Atlas.Len() else { return 0 }
         const uploadAtlas = atlasLength > 0
         if uploadAtlas {

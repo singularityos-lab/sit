@@ -52,6 +52,27 @@ struct platformGlobals {
     wmBase xdgWmBase
     seat Option<wlSeat>
     pointer Option<wlPointer>
+    decorationManager Option<orgKdeKwinServerDecorationManager>
+    decorationMode u32
+}
+
+fn serverDecorationModeServer() u32 {
+    2
+}
+
+fn serverDecorationModeClient() u32 {
+    1
+}
+
+/// sit_wayland_display_prefers_ssd: the compositor announced server-side decorations as its default.
+fn prefersServerDecorations(&globals platformGlobals) bool {
+    match globals.decorationManager {
+        None: false
+        Some(manager): {
+            discard manager
+            globals.decorationMode == serverDecorationModeServer()
+        }
+    }
 }
 
 /// One presented toplevel: its surfaces, render thread and frame bookkeeping.
@@ -71,6 +92,7 @@ struct windowRecord {
     sequence u64
     frames Sender<Frame>
     pool own worker.Pool
+    decoration Option<orgKdeKwinServerDecoration>
 }
 
 fn smallerVersion(left u32, right u32) u32 {
@@ -87,6 +109,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var wmVersion u32 = 0
     var seatName u32 = 0
     var seatVersion u32 = 0
+    var decorationName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -103,6 +126,9 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                     seatName = global.name
                     seatVersion = global.version
                 }
+                if global.interface == "org_kde_kwin_server_decoration_manager" {
+                    decorationName = global.name
+                }
             }
             _: {}
         }
@@ -115,11 +141,29 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
         seat = .Some(wlSeat { raw = bound.raw })
     }
+    var decorationManager Option<orgKdeKwinServerDecorationManager> = .None
+    var decorationMode = serverDecorationModeClient()
+    if decorationName != 0 {
+        const bound = connection.Bind(decorationName, orgKdeKwinServerDecorationManagerId(), 1)
+        decorationManager = .Some(orgKdeKwinServerDecorationManager { raw = bound.raw })
+        discard connection.Roundtrip()
+        while true {
+            const event = wlNextEvent() else { break }
+            match event {
+                OrgKdeKwinServerDecorationManagerDefaultMode(announced): {
+                    decorationMode = announced.mode
+                }
+                _: {}
+            }
+        }
+    }
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
         seat = seat
         pointer = .None
+        decorationManager = decorationManager
+        decorationMode = decorationMode
     })
 }
 
@@ -192,6 +236,16 @@ fn recordIndexOfKey(&records arena<windowRecord>, key i32) Option<u64> {
     .None
 }
 
+fn windowDecoratedOf(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        const node = takeWidget(&state, slot)
+        const decorated = node.decorated
+        restoreWidget(&state, slot, $node)
+        decorated
+    })
+}
+
 /// Creates the xdg toplevel and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
     const surface = globals.compositor.CreateSurface()
@@ -199,6 +253,17 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     const toplevel = shell.GetToplevel()
     toplevel.SetTitle(windowTitleOf(id))
     toplevel.SetAppId(identifier)
+    var decoration Option<orgKdeKwinServerDecoration> = .None
+    if windowDecoratedOf(id) && prefersServerDecorations(&globals) {
+        match globals.decorationManager {
+            None: {}
+            Some(manager): {
+                const created = manager.Create(surface)
+                created.RequestMode(serverDecorationModeServer())
+                decoration = .Some(created)
+            }
+        }
+    }
     surface.Commit()
     const Channel { sender receiver } = channel<Frame>(1)
     const pool = worker.NewPool(1)
@@ -219,6 +284,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         sequence = 0
         frames = sender
         pool = pool
+        decoration = decoration
     }
 }
 
@@ -229,6 +295,7 @@ fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Fra
         var nodes = newArena<GpuNode>()
         var scene = newSnapshotScene(width, height, 1.0)
         snapshotWindow(&state, slot, &nodes, &scene)
+        settleMovedFocus(&state, slot)
         var atlasBytes = bytes.FromText("")
         const version = state.atlas.Version()
         if version != sent {
@@ -238,6 +305,7 @@ fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Fra
         const count = i32.From(passes.nodes.len()) else { 0 }
         builtFrame {
             quads = gpuNodeBytes(&passes.nodes)
+            stops = gpuStopBytes(&scene.stops)
             groups = gpuGroupBytes(&passes.groups)
             draws = gpuDrawBytes(&passes.draws)
             atlas = atlasBytes
@@ -245,13 +313,14 @@ fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Fra
             count = count
         }
     })
-    const builtFrame { quads groups draws atlas version count } = built
+    const builtFrame { quads stops groups draws atlas version count } = built
     Frame {
         Width = width
         Height = height
         Count = count
         Scale = 1.0
         Quads = quads
+        Stops = stops
         Groups = groups
         Draws = draws
         AtlasVersion = version
@@ -263,6 +332,7 @@ fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Fra
 
 struct builtFrame {
     quads own bytes.Bytes
+    stops own bytes.Bytes
     groups own bytes.Bytes
     draws own bytes.Bytes
     atlas own bytes.Bytes
@@ -551,9 +621,10 @@ task uiLoop($identifier String) i32 {
         refreshIconTheme(&state)
         refreshDefaultFont(&state)
         discard followInterfacePreferences(&state)
-        updateTheme(&state)
+        refreshLook(&state)
         rebuildCascade(&state)
     })
+    flushLookNotifications()
     emitEvent(applicationHandle(), eventActivate())
     const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
     const reader = spawn wlReadLoop(connection.display, $wakeSender, $resumeReceiver)
@@ -735,7 +806,7 @@ task uiLoop($identifier String) i32 {
             }
             const frame = buildWindowFrame(record.slot, record.width, record.height, record.sentAtlas, record.sequence)
             const atlasVersion = frame.AtlasVersion
-            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool } = record
+            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration } = record
             discard renderReady
             discard dirty
             discard sentAtlas
@@ -756,12 +827,14 @@ task uiLoop($identifier String) i32 {
                 sequence = sequence + 1
                 frames = frames
                 pool = pool
+                decoration = decoration
             })
             index += 1
         }
         discard connection.Flush()
         if quitRequested() break
         if everPresented && openCount == 0 break
+        const lookWait = uiDeadlineWait()
         select {
             const woken = wakeReceiver.receive(): {
                 discard woken
@@ -785,6 +858,11 @@ task uiLoop($identifier String) i32 {
                         records.restore(found, $record)
                     }
                 }
+            }
+            timeout lookWait: {
+                lookEdgeReached()
+                expireFocusRings()
+                markWindowsDirty(&records)
             }
             else error: {
                 discard error
@@ -817,6 +895,7 @@ fn applySettingsBytes(value bytes.Bytes) void {
         emitEvent(settingsHandle(), settingsNotifyKind(property))
         index += 1
     }
+    flushLookNotifications()
 }
 
 fn markWindowsDirty(&records arena<windowRecord>) void {
@@ -835,7 +914,7 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
-    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool } = record
+    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration } = record
     discard slot
     discard generation
     discard key
@@ -848,6 +927,10 @@ fn closeWindowRecord($record windowRecord) void {
     discard sequence
     discard frames
     pool.Cancel()
+    match decoration {
+        None: {}
+        Some(found): found.Release()
+    }
     toplevel.Destroy()
     shell.Destroy()
     surface.Destroy()

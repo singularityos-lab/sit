@@ -1,0 +1,509 @@
+package sit
+
+import reals
+import std.fs
+import std.text
+
+extern c fn themeClockNative(seconds *i64) i64 as time
+extern c fn themeCivilNative(seconds *const i64, civil *void) *void as localtime_r
+
+/// The local wall clock: minutes since midnight and seconds into the minute.
+struct themeClock {
+    Minutes i32
+    Seconds i32
+}
+
+fn themeLocalClock() themeClock {
+    const stamp = nativeZeroed(8)
+    const civil = nativeZeroed(64)
+    var minutes = 0
+    var seconds = 0
+    // SAFETY: stamp holds one time_t and civil a struct tm, both alive until released below.
+    unsafe {
+        discard themeClockNative(pointerCast<*i64>(stamp))
+        discard themeCivilNative(pointerCast<*const i64>(stamp), civil)
+        const fields = pointerCast<*i32>(civil)
+        seconds = *fields
+        minutes = *(fields + 2) * 60 + *(fields + 1)
+    }
+    nativeRelease(stamp)
+    nativeRelease(civil)
+    themeClock { Minutes = minutes Seconds = seconds }
+}
+
+/// How an application picks between the light and dark look.
+enum ThemeColorMode {
+    Dual
+    Light
+    Dark
+}
+
+struct lookMaterial {
+    transparency i32
+    tint f64
+    cardTransparency i32
+    shellTint bool
+}
+
+/// Everything the Singularity look depends on at one moment.
+struct themeLook {
+    dark bool
+    accent String
+    named String
+    contrast bool
+    scale f64
+    theme String
+    icons String
+    material lookMaterial
+    density String
+}
+
+struct lookRgb {
+    red f64
+    green f64
+    blue f64
+}
+
+fn lookText(&state UiState, key String) String {
+    propertyText(&state, "sinty-" + key)
+}
+
+fn lookFlag(&state UiState, key String) bool {
+    propertyNumber(&state, "sinty-" + key) != 0
+}
+
+fn lookInt(&state UiState, key String) i32 {
+    const value = i32.From(propertyNumber(&state, "sinty-" + key)) else { 0 }
+    value
+}
+
+/// Whether the desktop settings reached the application, as the desktop schema being installed.
+fn desktopPresent(&state UiState) bool {
+    SettingDelivered(&state.display, "sinty-theme-mode")
+}
+
+fn lookSlice(value String, start u64, end u64) String {
+    const length = text.ByteLen(value)
+    var finish = end
+    if finish > length {
+        finish = length
+    }
+    if start >= finish return ""
+    const part = text.Slice(value, start, finish) else { "" }
+    part
+}
+
+fn lookByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte
+}
+
+fn lookSpace(byte u64) bool {
+    byte == 32 || byte == 9 || byte == 10 || byte == 13 || byte == 12 || byte == 11
+}
+
+fn lookTrim(value String) String {
+    var start u64 = 0
+    var end = text.ByteLen(value)
+    while start < end && lookSpace(lookByte(value, start)) {
+        start += 1
+    }
+    while end > start && lookSpace(lookByte(value, end - 1)) {
+        end -= 1
+    }
+    lookSlice(value, start, end)
+}
+
+fn lookLower(value String) String {
+    var out = ""
+    var index u64 = 0
+    const length = text.ByteLen(value)
+    while index < length {
+        const byte = lookByte(value, index)
+        if byte >= 65 && byte <= 90 {
+            out = out + lookSlice("abcdefghijklmnopqrstuvwxyz", byte - 65, byte - 64)
+        } else {
+            out = out + lookSlice(value, index, index + 1)
+        }
+        index += 1
+    }
+    out
+}
+
+fn lookDecimal(value u64) String {
+    if value < 10 return lookSlice("0123456789", value, value + 1)
+    lookDecimal(value / 10) + lookSlice("0123456789", value % 10, value % 10 + 1)
+}
+
+fn lookIntText(value i32) String {
+    const unsigned = u64.From(value) else { return "0" }
+    lookDecimal(unsigned)
+}
+
+fn lookHexDigit(byte u64) u64 {
+    if byte >= 48 && byte <= 57 return byte - 48
+    if byte >= 97 && byte <= 102 return byte - 87
+    if byte >= 65 && byte <= 70 return byte - 55
+    0
+}
+
+fn lookHexByte(value f64) String {
+    const whole = reals.Whole(reals.Clamped(value + 0.5, 0.0, 255.0))
+    const unsigned = u64.From(whole) else { return "00" }
+    const digits = "0123456789abcdef"
+    lookSlice(digits, unsigned / 16, unsigned / 16 + 1) + lookSlice(digits, unsigned % 16, unsigned % 16 + 1)
+}
+
+fn lookChannel(hex String, offset u64) f64 {
+    reals.OfUnsigned(lookHexDigit(lookByte(hex, offset)) * 16 + lookHexDigit(lookByte(hex, offset + 1)))
+}
+
+fn parseLookHex(hex String) lookRgb {
+    lookRgb { red = lookChannel(hex, 1) green = lookChannel(hex, 3) blue = lookChannel(hex, 5) }
+}
+
+fn lookHexOf(color lookRgb) String {
+    "#" + lookHexByte(color.red) + lookHexByte(color.green) + lookHexByte(color.blue)
+}
+
+fn lookColorValue(hex String) u32 {
+    if text.ByteLen(hex) < 7 return 0
+    var value u64 = 0
+    var index u64 = 1
+    while index < 7 {
+        value = value * 16 + lookHexDigit(lookByte(hex, index))
+        index += 1
+    }
+    const converted = u32.From(value) else { return 0 }
+    converted
+}
+
+fn accentNames() own arena<String> {
+    var names = newArena<String>()
+    discard names.add("blue")
+    discard names.add("teal")
+    discard names.add("green")
+    discard names.add("yellow")
+    discard names.add("orange")
+    discard names.add("red")
+    discard names.add("pink")
+    discard names.add("purple")
+    discard names.add("slate")
+    names
+}
+
+fn accentHexes() own arena<String> {
+    var hexes = newArena<String>()
+    discard hexes.add("#3584e4")
+    discard hexes.add("#2190a4")
+    discard hexes.add("#3a944a")
+    discard hexes.add("#e5a50a")
+    discard hexes.add("#e66100")
+    discard hexes.add("#e01b24")
+    discard hexes.add("#d56199")
+    discard hexes.add("#9141ac")
+    discard hexes.add("#787878")
+    hexes
+}
+
+fn lookAt(&values arena<String>, index u64) String {
+    const found = values.take(index) else { return "" }
+    const copy = text.Copy(found)
+    values.restore(index, $found)
+    copy
+}
+
+fn lookFind(&values arena<String>, wanted String) Option<u64> {
+    var index u64 = 0
+    while index < values.len() {
+        if lookAt(&values, index) == wanted return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn namedAccentHex(name String) String {
+    var names = accentNames()
+    var hexes = accentHexes()
+    const position = lookFind(&names, name) else { return "#3584e4" }
+    lookAt(&hexes, position)
+}
+
+fn isAccentHex(value String) bool {
+    text.StartsWith(value, "#") && text.ByteLen(value) >= 7
+}
+
+fn nearestAccent(hex String) String {
+    const color = parseLookHex(hex)
+    var names = accentNames()
+    var hexes = accentHexes()
+    var best = "blue"
+    var distance = 1000000.0
+    var index u64 = 0
+    while index < names.len() {
+        const candidate = parseLookHex(lookAt(&hexes, index))
+        const red = color.red - candidate.red
+        const green = color.green - candidate.green
+        const blue = color.blue - candidate.blue
+        const total = red * red + green * green + blue * blue
+        if total < distance {
+            distance = total
+            best = lookAt(&names, index)
+        }
+        index += 1
+    }
+    best
+}
+
+fn parseLookMinutes(value String, fallback i32) i32 {
+    const colon = text.Find(value, ":") else { return fallback }
+    const rest = lookSlice(value, colon + 1, text.ByteLen(value))
+    if text.Contains(rest, ":") return fallback
+    const hour = parseLookUnsigned(lookTrim(lookSlice(value, 0, colon))) else { return fallback }
+    const minute = parseLookUnsigned(lookTrim(rest)) else { return fallback }
+    if hour > 23 || minute > 59 return fallback
+    const total = i32.From(hour * 60 + minute) else { return fallback }
+    total
+}
+
+fn parseLookUnsigned(value String) Option<u64> {
+    const length = text.ByteLen(value)
+    if length == 0 return .None
+    var result u64 = 0
+    var index u64 = 0
+    while index < length {
+        const byte = lookByte(value, index)
+        if byte < 48 || byte > 57 return .None
+        result = result * 10 + byte - 48
+        if result > 255 return .None
+        index += 1
+    }
+    .Some(result)
+}
+
+fn lookInWindow(&state UiState, fromKey String, toKey String, now i32) bool {
+    const start = parseLookMinutes(lookText(&state, fromKey), 19 * 60)
+    const finish = parseLookMinutes(lookText(&state, toKey), 7 * 60)
+    if start == finish return false
+    if start < finish return now >= start && now < finish
+    now >= start || now < finish
+}
+
+fn lookMinutesToEdge(&state UiState, fromKey String, toKey String, now i32) i32 {
+    const start = parseLookMinutes(lookText(&state, fromKey), 19 * 60)
+    const finish = parseLookMinutes(lookText(&state, toKey), 7 * 60)
+    var toStart = (start - now + 1440) % 1440
+    var toFinish = (finish - now + 1440) % 1440
+    if toStart == 0 {
+        toStart = 1440
+    }
+    if toFinish == 0 {
+        toFinish = 1440
+    }
+    if toStart < toFinish return toStart
+    toFinish
+}
+
+fn followsNightLight(&state UiState) bool {
+    lookFlag(&state, "night-light-dark-theme") && lookFlag(&state, "night-light-enabled") && lookFlag(&state, "night-light-adaptive")
+}
+
+fn followsSun(&state UiState) bool {
+    lookText(&state, "night-light-schedule") == "sunset-sunrise"
+}
+
+fn nightFromKey(&state UiState) String {
+    if followsSun(&state) return "night-light-sun-from"
+    "night-light-adaptive-from"
+}
+
+fn nightToKey(&state UiState) String {
+    if followsSun(&state) return "night-light-sun-to"
+    "night-light-adaptive-to"
+}
+
+fn modeOfToken(token String) ThemeColorMode {
+    if token == "light" return .Light
+    if token == "dark" return .Dark
+    .Dual
+}
+
+fn systemPrefersDark(&state UiState) bool {
+    if propertyNumber(&state, "sit-interface-color-scheme") == interfaceColorSchemeDark() return true
+    propertyNumber(&state, "sit-application-prefer-dark-theme") != 0
+}
+
+fn standaloneMode(&state UiState) ThemeColorMode {
+    if state.themeModeOverride == 1 return .Dual
+    if state.themeModeOverride == 2 return .Light
+    if state.themeModeOverride == 3 return .Dark
+    if systemPrefersDark(&state) return .Dark
+    .Light
+}
+
+/// The colour mode the user picked, before any schedule.
+fn themeBaseMode(&state UiState) ThemeColorMode {
+    if !desktopPresent(&state) return standaloneMode(&state)
+    modeOfToken(lookText(&state, "theme-mode"))
+}
+
+/// The colour mode in effect now, after the adaptive and night light schedules.
+fn themeEffectiveMode(&state UiState) ThemeColorMode {
+    const base = themeBaseMode(&state)
+    if !desktopPresent(&state) return base
+    match base {
+        Dark: {
+            return .Dark
+        }
+        Dual: {}
+        Light: {}
+    }
+    const now = themeLocalClock().Minutes
+    const adaptive = lookFlag(&state, "theme-adaptive") && lookInWindow(&state, "theme-adaptive-from", "theme-adaptive-to", now)
+    if adaptive return .Dark
+    const fromKey = nightFromKey(&state)
+    const toKey = nightToKey(&state)
+    if followsNightLight(&state) && lookInWindow(&state, fromKey, toKey, now) return .Dark
+    base
+}
+
+fn themeShellDark(&state UiState) bool {
+    match themeEffectiveMode(&state) {
+        Light: false
+        Dual: true
+        Dark: true
+    }
+}
+
+fn lookAppDark(&state UiState) bool {
+    if !desktopPresent(&state) return propertyNumber(&state, "sit-interface-color-scheme") == interfaceColorSchemeDark()
+    match themeEffectiveMode(&state) {
+        Dark: true
+        Dual: false
+        Light: false
+    }
+}
+
+/// Seconds until the adaptive or night light schedule next flips the look, or zero.
+fn nextLookEdgeSeconds(&state UiState) u32 {
+    if !desktopPresent(&state) return 0
+    if lookText(&state, "theme-mode") == "dark" return 0
+    const adaptive = lookFlag(&state, "theme-adaptive")
+    const night = followsNightLight(&state)
+    if !adaptive && !night return 0
+    const clock = themeLocalClock()
+    var wait = 1440
+    if adaptive {
+        wait = lookMinutesToEdge(&state, "theme-adaptive-from", "theme-adaptive-to", clock.Minutes)
+    }
+    if night {
+        const fromKey = nightFromKey(&state)
+        const toKey = nightToKey(&state)
+        const edge = lookMinutesToEdge(&state, fromKey, toKey, clock.Minutes)
+        if edge < wait {
+            wait = edge
+        }
+    }
+    const seconds = u32.From(wait * 60 - clock.Seconds + 2) else { return 60 }
+    seconds
+}
+
+fn configuredAccent(&state UiState) String {
+    if !desktopPresent(&state) return propertyText(&state, "sinty-interface-accent-color")
+    const name = lookText(&state, "accent-color")
+    if name != "custom" && name != "wallpaper" return name
+    const custom = lookText(&state, "custom-accent-color")
+    if isAccentHex(custom) return custom
+    "#3584e4"
+}
+
+fn accentHexOf(configured String) String {
+    if isAccentHex(configured) return lookSlice(configured, 0, 7)
+    namedAccentHex(configured)
+}
+
+fn forcedAccentHex(value u32) String {
+    const packed = value & 16777215
+    const color = lookRgb {
+        red = reals.OfUnsigned(u64.From((packed >> 16) & 255))
+        green = reals.OfUnsigned(u64.From((packed >> 8) & 255))
+        blue = reals.OfUnsigned(u64.From(packed & 255))
+    }
+    lookHexOf(color)
+}
+
+fn lookTextScale(&state UiState) f64 {
+    var factor = SettingTextScale(&state.display)
+    if lookFlag(&state, "large-text") && factor < 1.4 {
+        factor = 1.4
+    }
+    if factor < 0.5 return 0.5
+    if factor > 3.0 return 3.0
+    factor
+}
+
+fn clampLook(value i32, low i32, high i32) i32 {
+    if value < low return low
+    if value > high return high
+    value
+}
+
+fn currentMaterial(&state UiState) lookMaterial {
+    const transparency = clampLook(lookInt(&state, "window-transparency"), 0, 90)
+    lookMaterial {
+        transparency = transparency
+        tint = f64.From(clampLook(lookInt(&state, "glass-tint"), 0, 40)) / 100.0
+        cardTransparency = clampLook(lookInt(&state, "card-transparency"), 0, 90)
+        shellTint = lookFlag(&state, "shell-accent-tint")
+    }
+}
+
+/// The name of the sit theme laid over the Singularity look: SIT_THEME, else the desktop's choice.
+fn chosenSitTheme(&state UiState) String {
+    const forced = environmentValue("SIT_THEME")
+    if forced != "" return forced
+    lookText(&state, "singularity-theme")
+}
+
+fn currentLook(&state UiState) themeLook {
+    var configured = configuredAccent(&state)
+    if state.themeForcedAccent != 0 {
+        configured = forcedAccentHex(state.themeForcedAccent)
+    }
+    const hex = accentHexOf(configured)
+    var named = text.Copy(configured)
+    var names = accentNames()
+    match lookFind(&names, configured) {
+        None: {
+            named = nearestAccent(hex)
+        }
+        Some(found): {
+            discard found
+        }
+    }
+    var icons = lookText(&state, "icon-theme")
+    if icons == "" {
+        icons = "Singularity"
+    }
+    var dark = lookAppDark(&state)
+    if state.themeScheme == 1 || state.themeScheme == 2 {
+        dark = state.themeScheme == 2
+    }
+    if state.themeScheme == 3 {
+        dark = themeShellDark(&state)
+    }
+    if state.themeDarkHolds > 0 {
+        dark = true
+    }
+    themeLook {
+        dark = dark
+        accent = hex
+        named = named
+        contrast = propertyNumber(&state, "sit-interface-contrast") == interfaceContrastMore() || lookFlag(&state, "high-contrast")
+        scale = lookTextScale(&state)
+        theme = chosenSitTheme(&state)
+        icons = icons
+        material = currentMaterial(&state)
+        density = lookText(&state, "interface-density")
+    }
+}

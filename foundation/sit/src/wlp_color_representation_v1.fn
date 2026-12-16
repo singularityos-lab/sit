@@ -1,0 +1,150 @@
+package sit
+
+export c var colorRepresentationV1Types [9]*const WaylandInterface as sit_wlp_color_representation_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var wpColorRepresentationManagerV1Requests [2]WaylandMessage as sit_wlp_wp_color_representation_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_surface") Signature = cString("no") }
+]
+
+export c var wpColorRepresentationManagerV1Events [3]WaylandMessage as sit_wlp_wp_color_representation_manager_v1_events = [
+    WaylandMessage { Name = cString("supported_alpha_mode") Signature = cString("u") },
+    WaylandMessage { Name = cString("supported_coefficients_and_ranges") Signature = cString("uu") },
+    WaylandMessage { Name = cString("done") Signature = cString("") }
+]
+
+export c var wpColorRepresentationManagerV1Interface WaylandInterface as sit_wlp_wp_color_representation_manager_v1_interface = WaylandInterface {
+    Name = cString("wp_color_representation_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 3
+}
+
+export c var wpColorRepresentationSurfaceV1Requests [4]WaylandMessage as sit_wlp_wp_color_representation_surface_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_alpha_mode") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_coefficients_and_range") Signature = cString("uu") },
+    WaylandMessage { Name = cString("set_chroma_location") Signature = cString("u") }
+]
+
+export c var wpColorRepresentationSurfaceV1Interface WaylandInterface as sit_wlp_wp_color_representation_surface_v1_interface = WaylandInterface {
+    Name = cString("wp_color_representation_surface_v1")
+    Version = 1
+    MethodCount = 4
+    EventCount = 0
+}
+
+fn initColorRepresentationV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        wpColorRepresentationManagerV1Interface.Methods = addressOf(wpColorRepresentationManagerV1Requests[0])
+        wpColorRepresentationManagerV1Interface.Events = addressOf(wpColorRepresentationManagerV1Events[0])
+        wpColorRepresentationSurfaceV1Interface.Methods = addressOf(wpColorRepresentationSurfaceV1Requests[0])
+        colorRepresentationV1Types[0] = addressOf(wpColorRepresentationSurfaceV1Interface)
+        colorRepresentationV1Types[1] = addressOf(wlSurfaceInterface)
+        wpColorRepresentationManagerV1Requests[1].Types = addressOf(colorRepresentationV1Types[0])
+        wpColorRepresentationManagerV1Events[0].Types = addressOf(colorRepresentationV1Types[2])
+        wpColorRepresentationManagerV1Events[1].Types = addressOf(colorRepresentationV1Types[3])
+        wpColorRepresentationSurfaceV1Requests[1].Types = addressOf(colorRepresentationV1Types[5])
+        wpColorRepresentationSurfaceV1Requests[2].Types = addressOf(colorRepresentationV1Types[6])
+        wpColorRepresentationSurfaceV1Requests[3].Types = addressOf(colorRepresentationV1Types[8])
+    }
+}
+
+struct wpColorRepresentationManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetSurface(self, surface wlSurface) wpColorRepresentationSurfaceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 1, wpColorRepresentationSurfaceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpColorRepresentationSurfaceV1Id())
+        wpColorRepresentationSurfaceV1 { raw = created }
+    }
+
+}
+
+fn wpColorRepresentationManagerV1Id() u32 {
+    88
+}
+
+struct wpColorRepresentationManagerV1SupportedAlphaModeEvent {
+    proxy u64
+    alphaMode u32
+}
+
+struct wpColorRepresentationManagerV1SupportedCoefficientsAndRangesEvent {
+    proxy u64
+    coefficients u32
+    range u32
+}
+
+struct wpColorRepresentationManagerV1DoneEvent {
+    proxy u64
+}
+
+fn decodeWpColorRepresentationManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const alphaMode = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpColorRepresentationManagerV1SupportedAlphaMode(wpColorRepresentationManagerV1SupportedAlphaModeEvent {
+            proxy = proxy
+            alphaMode = alphaMode
+        }))
+    }
+    if opcode == 1 {
+        const coefficients = wlArgumentUint(arguments, 0)
+        const range = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.WpColorRepresentationManagerV1SupportedCoefficientsAndRanges(wpColorRepresentationManagerV1SupportedCoefficientsAndRangesEvent {
+            proxy = proxy
+            coefficients = coefficients
+            range = range
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.WpColorRepresentationManagerV1Done(wpColorRepresentationManagerV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct wpColorRepresentationSurfaceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetAlphaMode(self, alphaMode u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, alphaMode)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetCoefficientsAndRange(self, coefficients u32, range u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, coefficients)
+        wlSetUint(&arguments, 1, range)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetChromaLocation(self, chromaLocation u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, chromaLocation)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn wpColorRepresentationSurfaceV1Id() u32 {
+    89
+}

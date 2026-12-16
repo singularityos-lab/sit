@@ -1,0 +1,143 @@
+package sit
+
+export c var xdgToplevelIconV1Types [7]*const WaylandInterface as sit_wlp_xdg_toplevel_icon_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var xdgToplevelIconManagerV1Requests [3]WaylandMessage as sit_wlp_xdg_toplevel_icon_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("create_icon") Signature = cString("n") },
+    WaylandMessage { Name = cString("set_icon") Signature = cString("o?o") }
+]
+
+export c var xdgToplevelIconManagerV1Events [2]WaylandMessage as sit_wlp_xdg_toplevel_icon_manager_v1_events = [
+    WaylandMessage { Name = cString("icon_size") Signature = cString("i") },
+    WaylandMessage { Name = cString("done") Signature = cString("") }
+]
+
+export c var xdgToplevelIconManagerV1Interface WaylandInterface as sit_wlp_xdg_toplevel_icon_manager_v1_interface = WaylandInterface {
+    Name = cString("xdg_toplevel_icon_manager_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 2
+}
+
+export c var xdgToplevelIconV1Requests [3]WaylandMessage as sit_wlp_xdg_toplevel_icon_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_name") Signature = cString("s") },
+    WaylandMessage { Name = cString("add_buffer") Signature = cString("oi") }
+]
+
+export c var xdgToplevelIconV1Interface WaylandInterface as sit_wlp_xdg_toplevel_icon_v1_interface = WaylandInterface {
+    Name = cString("xdg_toplevel_icon_v1")
+    Version = 1
+    MethodCount = 3
+    EventCount = 0
+}
+
+fn initXdgToplevelIconV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        xdgToplevelIconManagerV1Interface.Methods = addressOf(xdgToplevelIconManagerV1Requests[0])
+        xdgToplevelIconManagerV1Interface.Events = addressOf(xdgToplevelIconManagerV1Events[0])
+        xdgToplevelIconV1Interface.Methods = addressOf(xdgToplevelIconV1Requests[0])
+        xdgToplevelIconV1Types[0] = addressOf(xdgToplevelIconV1Interface)
+        xdgToplevelIconV1Types[1] = addressOf(xdgToplevelInterface)
+        xdgToplevelIconV1Types[2] = addressOf(xdgToplevelIconV1Interface)
+        xdgToplevelIconV1Types[5] = addressOf(wlBufferInterface)
+        xdgToplevelIconManagerV1Requests[1].Types = addressOf(xdgToplevelIconV1Types[0])
+        xdgToplevelIconManagerV1Requests[2].Types = addressOf(xdgToplevelIconV1Types[1])
+        xdgToplevelIconManagerV1Events[0].Types = addressOf(xdgToplevelIconV1Types[3])
+        xdgToplevelIconV1Requests[1].Types = addressOf(xdgToplevelIconV1Types[4])
+        xdgToplevelIconV1Requests[2].Types = addressOf(xdgToplevelIconV1Types[5])
+    }
+}
+
+struct xdgToplevelIconManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn CreateIcon(self) xdgToplevelIconV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, xdgToplevelIconV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xdgToplevelIconV1Id())
+        xdgToplevelIconV1 { raw = created }
+    }
+
+    fn SetIcon(self, toplevel xdgToplevel, icon Option<xdgToplevelIconV1>) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, toplevel.raw)
+        var iconRaw u64 = 0
+        match icon {
+            None: {}
+            Some(found): {
+                iconRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 1, iconRaw)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgToplevelIconManagerV1Id() u32 {
+    91
+}
+
+struct xdgToplevelIconManagerV1IconSizeEvent {
+    proxy u64
+    size i32
+}
+
+struct xdgToplevelIconManagerV1DoneEvent {
+    proxy u64
+}
+
+fn decodeXdgToplevelIconManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const size = wlArgumentInt(arguments, 0)
+        return .Some(wlEvent.XdgToplevelIconManagerV1IconSize(xdgToplevelIconManagerV1IconSizeEvent {
+            proxy = proxy
+            size = size
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.XdgToplevelIconManagerV1Done(xdgToplevelIconManagerV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct xdgToplevelIconV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetName(self, iconName String) void {
+        var arguments = wlArguments()
+        const iconNameText = wlCString(iconName)
+        wlSetText(&arguments, 0, iconNameText)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn AddBuffer(self, buffer wlBuffer, scale i32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, buffer.raw)
+        wlSetInt(&arguments, 1, scale)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgToplevelIconV1Id() u32 {
+    92
+}

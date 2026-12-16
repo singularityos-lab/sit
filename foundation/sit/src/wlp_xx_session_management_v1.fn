@@ -1,0 +1,210 @@
+package sit
+
+export c var xxSessionManagementV1Types [11]*const WaylandInterface as sit_wlp_xx_session_management_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var xxSessionManagerV1Requests [2]WaylandMessage as sit_wlp_xx_session_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_session") Signature = cString("nu?s") }
+]
+
+export c var xxSessionManagerV1Interface WaylandInterface as sit_wlp_xx_session_manager_v1_interface = WaylandInterface {
+    Name = cString("xx_session_manager_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var xxSessionV1Requests [4]WaylandMessage as sit_wlp_xx_session_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("remove") Signature = cString("") },
+    WaylandMessage { Name = cString("add_toplevel") Signature = cString("nos") },
+    WaylandMessage { Name = cString("restore_toplevel") Signature = cString("nos") }
+]
+
+export c var xxSessionV1Events [3]WaylandMessage as sit_wlp_xx_session_v1_events = [
+    WaylandMessage { Name = cString("created") Signature = cString("s") },
+    WaylandMessage { Name = cString("restored") Signature = cString("") },
+    WaylandMessage { Name = cString("replaced") Signature = cString("") }
+]
+
+export c var xxSessionV1Interface WaylandInterface as sit_wlp_xx_session_v1_interface = WaylandInterface {
+    Name = cString("xx_session_v1")
+    Version = 1
+    MethodCount = 4
+    EventCount = 3
+}
+
+export c var xxToplevelSessionV1Requests [2]WaylandMessage as sit_wlp_xx_toplevel_session_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("remove") Signature = cString("") }
+]
+
+export c var xxToplevelSessionV1Events [1]WaylandMessage as sit_wlp_xx_toplevel_session_v1_events = [
+    WaylandMessage { Name = cString("restored") Signature = cString("o") }
+]
+
+export c var xxToplevelSessionV1Interface WaylandInterface as sit_wlp_xx_toplevel_session_v1_interface = WaylandInterface {
+    Name = cString("xx_toplevel_session_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+fn initXxSessionManagementV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        xxSessionManagerV1Interface.Methods = addressOf(xxSessionManagerV1Requests[0])
+        xxSessionV1Interface.Methods = addressOf(xxSessionV1Requests[0])
+        xxSessionV1Interface.Events = addressOf(xxSessionV1Events[0])
+        xxToplevelSessionV1Interface.Methods = addressOf(xxToplevelSessionV1Requests[0])
+        xxToplevelSessionV1Interface.Events = addressOf(xxToplevelSessionV1Events[0])
+        xxSessionManagementV1Types[0] = addressOf(xxSessionV1Interface)
+        xxSessionManagementV1Types[3] = addressOf(xxToplevelSessionV1Interface)
+        xxSessionManagementV1Types[4] = addressOf(xdgToplevelInterface)
+        xxSessionManagementV1Types[6] = addressOf(xxToplevelSessionV1Interface)
+        xxSessionManagementV1Types[7] = addressOf(xdgToplevelInterface)
+        xxSessionManagementV1Types[10] = addressOf(xdgToplevelInterface)
+        xxSessionManagerV1Requests[1].Types = addressOf(xxSessionManagementV1Types[0])
+        xxSessionV1Requests[2].Types = addressOf(xxSessionManagementV1Types[3])
+        xxSessionV1Requests[3].Types = addressOf(xxSessionManagementV1Types[6])
+        xxSessionV1Events[0].Types = addressOf(xxSessionManagementV1Types[9])
+        xxToplevelSessionV1Events[0].Types = addressOf(xxSessionManagementV1Types[10])
+    }
+}
+
+struct xxSessionManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetSession(self, reason u32, session Option<String>) xxSessionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetUint(&arguments, 1, reason)
+        const sessionText = wlOptionalCString(session)
+        wlSetText(&arguments, 2, sessionText)
+        const created = wlMarshal(self.raw, 1, xxSessionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xxSessionV1Id())
+        xxSessionV1 { raw = created }
+    }
+
+}
+
+fn xxSessionManagerV1Id() u32 {
+    74
+}
+
+struct xxSessionV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Remove(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn AddToplevel(self, toplevel xdgToplevel, name String) xxToplevelSessionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevel.raw)
+        const nameText = wlCString(name)
+        wlSetText(&arguments, 2, nameText)
+        const created = wlMarshal(self.raw, 2, xxToplevelSessionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xxToplevelSessionV1Id())
+        xxToplevelSessionV1 { raw = created }
+    }
+
+    fn RestoreToplevel(self, toplevel xdgToplevel, name String) xxToplevelSessionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, toplevel.raw)
+        const nameText = wlCString(name)
+        wlSetText(&arguments, 2, nameText)
+        const created = wlMarshal(self.raw, 3, xxToplevelSessionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, xxToplevelSessionV1Id())
+        xxToplevelSessionV1 { raw = created }
+    }
+
+}
+
+fn xxSessionV1Id() u32 {
+    75
+}
+
+struct xxSessionV1CreatedEvent {
+    proxy u64
+    id String
+}
+
+struct xxSessionV1RestoredEvent {
+    proxy u64
+}
+
+struct xxSessionV1ReplacedEvent {
+    proxy u64
+}
+
+fn decodeXxSessionV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const id = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.XxSessionV1Created(xxSessionV1CreatedEvent {
+            proxy = proxy
+            id = id
+        }))
+    }
+    if opcode == 1 {
+        return .Some(wlEvent.XxSessionV1Restored(xxSessionV1RestoredEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 2 {
+        return .Some(wlEvent.XxSessionV1Replaced(xxSessionV1ReplacedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct xxToplevelSessionV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Remove(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn xxToplevelSessionV1Id() u32 {
+    76
+}
+
+struct xxToplevelSessionV1RestoredEvent {
+    proxy u64
+    surface u64
+}
+
+fn decodeXxToplevelSessionV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const surface = wlArgumentObject(arguments, 0)
+        return .Some(wlEvent.XxToplevelSessionV1Restored(xxToplevelSessionV1RestoredEvent {
+            proxy = proxy
+            surface = surface
+        }))
+    }
+    .None
+}

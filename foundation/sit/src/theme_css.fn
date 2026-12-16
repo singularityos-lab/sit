@@ -1,0 +1,457 @@
+package sit
+
+import reals
+import std.text
+
+fn lookLinear(value f64) f64 {
+    const scaled = value / 255.0
+    if scaled <= 0.04045 return scaled / 12.92
+    reals.Exp(2.4 * reals.Log((scaled + 0.055) / 1.055))
+}
+
+fn lookLuminance(color lookRgb) f64 {
+    0.2126 * lookLinear(color.red) + 0.7152 * lookLinear(color.green) + 0.0722 * lookLinear(color.blue)
+}
+
+fn lookContrast(left lookRgb, right lookRgb) f64 {
+    const a = lookLuminance(left)
+    const b = lookLuminance(right)
+    (reals.Larger(a, b) + 0.05) / (reals.Smaller(a, b) + 0.05)
+}
+
+fn lookMixed(left lookRgb, right lookRgb, factor f64) lookRgb {
+    lookRgb {
+        red = (1.0 - factor) * left.red + factor * right.red
+        green = (1.0 - factor) * left.green + factor * right.green
+        blue = (1.0 - factor) * left.blue + factor * right.blue
+    }
+}
+
+/// The accent shaded towards the text colour until it reaches 3:1 against the window.
+fn readableAccent(hex String, dark bool) String {
+    const color = parseLookHex(hex)
+    var surface = parseLookHex("#f6f5f4")
+    var target = parseLookHex("#000000")
+    if dark {
+        surface = parseLookHex("#242424")
+        target = parseLookHex("#ffffff")
+    }
+    var step = 0
+    while step <= 20 {
+        const shade = lookMixed(color, target, reals.Of(i64.From(step)) / 20.0)
+        if lookContrast(shade, surface) >= 3.0 {
+            if step == 0 return text.Copy(hex)
+            return lookHexOf(shade)
+        }
+        step += 1
+    }
+    if dark return "#ffffff"
+    "#000000"
+}
+
+fn accentForeground(hex String) String {
+    const background = parseLookHex(hex)
+    const onWhite = lookContrast(background, parseLookHex("#ffffff"))
+    if onWhite >= 3.0 return "#ffffff"
+    if lookContrast(background, parseLookHex("#1c1c1c")) > onWhite return "#1c1c1c"
+    "#ffffff"
+}
+
+fn lookByteDecimal(value f64) String {
+    const whole = u64.From(reals.Whole(value)) else { return "0" }
+    lookDecimal(whole)
+}
+
+fn lookAlphaOf(hex String, alpha String) String {
+    const color = parseLookHex(hex)
+    "rgba(" + lookByteDecimal(color.red) + ", " + lookByteDecimal(color.green) + ", " + lookByteDecimal(color.blue) + ", " + alpha + ")"
+}
+
+fn accentCss(hex String, dark bool) String {
+    const foreground = accentForeground(hex)
+    var base = parseLookHex("#f6f5f4")
+    var toolbarBase = parseLookHex("#e8e8e8")
+    var toolbarAlpha = 0.85
+    if dark {
+        base = parseLookHex("#242424")
+        toolbarBase = parseLookHex("#1a1a1a")
+        toolbarAlpha = 0.75
+    }
+    const tint = lookHexOf(lookMixed(base, parseLookHex(hex), 0.08))
+    const tinted = lookMixed(toolbarBase, parseLookHex(hex), 0.05)
+    const toolbar = lookHexOf(lookMixed(base, tinted, toolbarAlpha))
+    accentColors(hex, foreground, tint, toolbar) + accentRules(hex)
+}
+
+fn accentColors(hex String, foreground String, tint String, toolbar String) String {
+    "@define-color accent_color " + hex + ";\n" +
+        "@define-color accent_bg @accent_color;\n" +
+        "@define-color accent_bg_color @accent_color;\n" +
+        "@define-color accent_fg " + foreground + ";\n" +
+        "@define-color accent_fg_color " + foreground + ";\n" +
+        "@define-color window_tint " + tint + ";\n" +
+        "@define-color overview_bg @window_tint;\n" +
+        "@define-color toolbar_bg " + toolbar + ";\n" +
+        "@define-color headerbar_bg_color @toolbar_bg;\n" +
+        "@define-color theme_selected_bg_color @accent_color;\n" +
+        "@define-color theme_selected_fg_color @accent_fg;\n" +
+        "@define-color selected_bg_color @accent_color;\n" +
+        "@define-color selected_fg_color @accent_fg;\n" +
+        "@define-color theme_fg_color @text_color;\n" +
+        "@define-color theme_text_color @text_color;\n" +
+        "@define-color theme_bg_color @window_bg;\n" +
+        "@define-color theme_base_color @window_bg;\n" +
+        "selection { background-color: @accent_color; color: @accent_fg; }\n" +
+        ":selected { background-color: @accent_color; color: @accent_fg; }\n" +
+        ":focus { border-color: @accent_color; }\n"
+}
+
+fn accentRules(hex String) String {
+    ".osd-pill { background-color: @surface_overlay; border: 1px solid alpha(@text_color, 0.12); border-radius: 999px; padding: 8px 16px; box-shadow: 0 4px 12px alpha(@shadow_color, 0.3); min-width: 200px; }\n" +
+        ".singularity-blur .osd-pill { background-color: rgba(30, 30, 30, 0.6); }\n" +
+        "levelbar block.filled { background-color: @accent_color; }\n" +
+        "progressbar trough { background-color: alpha(@text_color, 0.1); border-radius: 99px; min-height: 6px; border: none; }\n" +
+        "progressbar progress { background-color: @accent_color; background-image: none; border-radius: 99px; min-height: 6px; border: none; }\n" +
+        "progress { background-color: @accent_color; background-image: none; }\n" +
+        "highlight { background-color: @accent_color; }\n" +
+        "slider { background-color: @accent_color; }\n" +
+        ".workspace-preview.active .workspace-clipper { border-color: " + lookAlphaOf(hex, "0.40") + "; box-shadow: 0 0 0 1px " + lookAlphaOf(hex, "0.20") + ", 0 8px 32px rgba(0, 0, 0, 0.4); }\n" +
+        ".workspace-preview.selected .workspace-clipper { border-color: " + hex + "; border-width: 2px; box-shadow: 0 0 0 1px " + hex + ", 0 0 15px " + lookAlphaOf(hex, "0.40") + ", 0 8px 32px rgba(0, 0, 0, 0.6); }\n" +
+        tokenRules(hex)
+}
+
+fn tokenRules(hex String) String {
+    ".workspace-button { color: " + hex + "; }\n" +
+        ".workspace-button:hover { background-color: " + lookAlphaOf(hex, "0.20") + "; }\n" +
+        ".search-result-row:active { background-color: " + lookAlphaOf(hex, "0.20") + "; }\n" +
+        ".app-switcher-item.selected { background-color: " + lookAlphaOf(hex, "0.28") + "; }\n" +
+        ".quick-setting-tile.state-partial { background-color: " + lookAlphaOf(hex, "0.25") + "; }\n" +
+        ".quick-setting-tile.state-partial:hover { background-color: " + lookAlphaOf(hex, "0.35") + "; }\n" +
+        ".quick-setting-group .quick-setting-tile.state-partial { background-color: " + lookAlphaOf(hex, "0.25") + "; }\n" +
+        ".quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn { background-color: " + lookAlphaOf(hex, "0.15") + "; }\n" +
+        ".media-player-card .accent-button:hover { background-color: " + lookAlphaOf(hex, "0.80") + "; }\n" +
+        ".boxed-list > row:selected { background-color: " + lookAlphaOf(hex, "0.20") + "; }\n" +
+        "columnview row:selected { background-color: " + lookAlphaOf(hex, "0.20") + "; }\n" +
+        ".greeter-password-entry:focus { border-color: " + lookAlphaOf(hex, "0.80") + "; box-shadow: 0 0 0 2px " + lookAlphaOf(hex, "0.28") + "; }\n"
+}
+
+fn switchCss(hex String) String {
+    "switch:checked { background-color: " + hex + "; border-color: " + hex + "; }\n" +
+        ".singularity switch:checked { background-color: " + hex + "; border-color: " + hex + "; }\n" +
+        ".navigation-sidebar switch:checked { background-color: " + hex + "; }\n" +
+        ".singularity listbox row:selected, .singularity .boxed-list > row:selected { background-color: " + lookAlphaOf(hex, "0.20") + "; }\n"
+}
+
+fn avatarCss() String {
+    ".singularity-avatar { border-radius: 9999px; color: #ffffff; font-weight: 800; font-size: 13px; }\n" +
+        ".singularity-avatar-large { font-size: 42px; }\n" +
+        ".singularity-avatar-0 { background-color: #3584e4; }\n" +
+        ".singularity-avatar-1 { background-color: #2190a4; }\n" +
+        ".singularity-avatar-2 { background-color: #3a944a; }\n" +
+        ".singularity-avatar-3 { background-color: #c88800; }\n" +
+        ".singularity-avatar-4 { background-color: #ed5b00; }\n" +
+        ".singularity-avatar-5 { background-color: #e62d42; }\n" +
+        ".singularity-avatar-6 { background-color: #d56199; }\n" +
+        ".singularity-avatar-7 { background-color: #9141ac; }\n" +
+        ".singularity-avatar-8 { background-color: #6f8396; }\n" +
+        ".singularity-avatar-9 { background-color: #986a44; }\n"
+}
+
+struct materialRgb {
+    red i32
+    green i32
+    blue i32
+}
+
+fn roundLookInt(value f64) i32 {
+    const whole = reals.Whole(reals.Rounded(reals.Clamped(value, -2147483648.0, 2147483647.0)))
+    const narrow = i32.From(whole) else { return 0 }
+    narrow
+}
+
+fn materialChannel(hex String, start u64) i32 {
+    const parsed = parseLookHexPair(lookSlice(hex, start, start + 2)) else { return 0 }
+    parsed
+}
+
+fn parseLookHexPair(value String) Option<i32> {
+    if text.ByteLen(value) != 2 return .None
+    const high = lookByte(value, 0)
+    const low = lookByte(value, 1)
+    if !isLookHexByte(high) || !isLookHexByte(low) return .None
+    const combined = i32.From(lookHexDigit(high) * 16 + lookHexDigit(low)) else { return .None }
+    .Some(combined)
+}
+
+fn isLookHexByte(byte u64) bool {
+    (byte >= 48 && byte <= 57) || (byte >= 97 && byte <= 102) || (byte >= 65 && byte <= 70)
+}
+
+fn parseMaterialRgb(hex String) materialRgb {
+    if text.ByteLen(hex) < 7 return materialRgb { red = 0 green = 0 blue = 0 }
+    materialRgb { red = materialChannel(hex, 1) green = materialChannel(hex, 3) blue = materialChannel(hex, 5) }
+}
+
+fn mixMaterialChannel(from i32, to i32, factor f64) i32 {
+    roundLookInt(reals.Floor((1.0 - factor) * f64.From(from) + factor * f64.From(to) + 0.5))
+}
+
+fn mixMaterial(first String, second String, factor f64) materialRgb {
+    const a = parseMaterialRgb(first)
+    const b = parseMaterialRgb(second)
+    materialRgb {
+        red = mixMaterialChannel(a.red, b.red, factor)
+        green = mixMaterialChannel(a.green, b.green, factor)
+        blue = mixMaterialChannel(a.blue, b.blue, factor)
+    }
+}
+
+fn materialDigits(value i32) String {
+    if value < 10 return "0" + lookIntText(value)
+    lookIntText(value)
+}
+
+fn rgbaPercent(color materialRgb, percent i32) String {
+    "rgba(" + lookIntText(color.red) + ", " + lookIntText(color.green) + ", " + lookIntText(color.blue) + ", " + lookIntText(percent / 100) + "." + materialDigits(percent % 100) + ")"
+}
+
+fn rgbaAlpha(color materialRgb, alpha f64) String {
+    const whole = roundLookInt(reals.Floor(alpha))
+    const part = roundLookInt(reals.Floor((alpha - f64.From(whole)) * 100.0))
+    rgbaPercent(color, whole * 100 + part)
+}
+
+fn pickLook(dark bool, whenDark String, whenLight String) String {
+    if dark return text.Copy(whenDark)
+    text.Copy(whenLight)
+}
+
+fn pickLookNumber(dark bool, whenDark f64, whenLight f64) f64 {
+    if dark return whenDark
+    whenLight
+}
+
+fn smallerLookInt(left i32, right i32) i32 {
+    if left < right return left
+    right
+}
+
+/// The glass and transparency of windows, cards, panel and dock.
+fn materialCss(state lookMaterial, dark bool, accent String) String {
+    const base = mixMaterial(pickLook(dark, "#242424", "#f6f5f4"), accent, state.tint)
+    var shellMix = 0.0
+    if state.shellTint {
+        shellMix = state.tint * 1.25
+    }
+    const black = pickLook(dark, "#000000", "#f8f8f8")
+    const panelGlass = rgbaAlpha(mixMaterial(black, accent, shellMix), 0.14)
+    const panelBlur = rgbaAlpha(mixMaterial(black, accent, shellMix), 0.26)
+    const dockBg = rgbaAlpha(mixMaterial(pickLook(dark, "#1e1e1e", "#e0e0e0"), accent, shellMix), pickLookNumber(dark, 0.70, 0.80))
+    const deep = pickLook(dark, "#141414", "#d8d8d8")
+    const dockBlur = rgbaAlpha(mixMaterial(deep, accent, shellMix), pickLookNumber(dark, 0.45, 0.60))
+    const dockGlass = rgbaAlpha(mixMaterial(deep, accent, shellMix), pickLookNumber(dark, 0.30, 0.38))
+    const opacity = 100 - state.transparency
+    const background = rgbaPercent(base, opacity)
+    const liquid = rgbaPercent(base, smallerLookInt(opacity, 65))
+    const cardOpacity = 100 - state.cardTransparency
+    const card = rgbaPercent(base, cardOpacity)
+    const cardLiquid = rgbaPercent(base, smallerLookInt(cardOpacity, 65))
+    materialFrames(background, liquid, card, cardLiquid) + materialShell(card, cardLiquid, panelGlass, panelBlur, dockBg, dockBlur, dockGlass)
+}
+
+fn materialFrames(background String, liquid String, card String, cardLiquid String) String {
+    ".singularity-blur .singularity-app-frame,\n.singularity-glass .singularity-app-frame { background-color: " + background + "; }\n" +
+        ".singularity-liquid .singularity-app-frame { background-color: " + liquid + "; }\n" +
+        ".singularity-blur .dialog-card,\n.singularity-glass .dialog-card,\n.singularity-blur.dialog-overlay .dialog-content,\n.singularity-glass.dialog-overlay .dialog-content { background-color: " + card + "; }\n" +
+        ".singularity-liquid .dialog-card,\n.singularity-liquid.dialog-overlay .dialog-content { background-color: " + cardLiquid + "; }\n"
+}
+
+fn materialShell(card String, cardLiquid String, panelGlass String, panelBlur String, dockBg String, dockBlur String, dockGlass String) String {
+    ".singularity-blur .osd-pill,\n.singularity-blur .notification-bubble,\n.singularity-blur .app-menu-card,\n.singularity-blur .clipboard-popup,\n.singularity-blur .snap-picker,\n.singularity-blur .shortcut-cheatsheet { background-color: " + card + "; }\n" +
+        ".singularity-glass .osd-pill,\n.singularity-glass .notification-bubble,\n.singularity-glass .app-menu-card,\n.singularity-glass .clipboard-popup,\n.singularity-glass .snap-picker,\n.singularity-glass .shortcut-cheatsheet { background-color: " + cardLiquid + "; }\n" +
+        "popover.menu.singularity-blur > contents,\npopover.context-menu.singularity-blur > contents,\npopover.global-menu-popover.singularity-blur { background-color: " + card + "; }\n" +
+        "popover.menu.singularity-glass > contents,\npopover.context-menu.singularity-glass > contents,\npopover.global-menu-popover.singularity-glass { background-color: " + cardLiquid + "; border-color: alpha(white, 0.18); }\n" +
+        "window.singularity-glass:not(.flat-panel) .panel,\n.singularity-glass:not(.flat-panel) .panel { background-color: " + panelGlass + "; }\n" +
+        "window.singularity-blur:not(.flat-panel) .panel,\n.singularity-blur:not(.flat-panel) .panel { background-color: " + panelBlur + "; }\n" +
+        ".dock-box { background-color: " + dockBg + "; }\n" +
+        "window.singularity-blur .dock-box,\n.singularity-blur .dock-box,\nwindow.singularity-blur .dock-window:backdrop .dock-box,\n.singularity-blur .dock-window:backdrop .dock-box { background-color: " + dockBlur + "; }\n" +
+        "window.singularity-glass .dock-box,\n.singularity-glass .dock-box,\nwindow.singularity-glass .dock-window:backdrop .dock-box,\n.singularity-glass .dock-window:backdrop .dock-box { background-color: " + dockGlass + "; }\n"
+}
+
+/// The row, control and spacing sizes of the medium and large interface densities.
+fn densityCss(density String) String {
+    if density == "medium" return densityMedium()
+    if density == "large" return densityLarge()
+    ""
+}
+
+fn densityMedium() String {
+    ".singularity .preferences-row { min-height: 44px; }\n" +
+        ".singularity .preferences-row .row-content { padding: 8px 14px; }\n" +
+        ".singularity .preferences-row .title { font-size: 14px; }\n" +
+        ".singularity .preferences-row .subtitle { font-size: 12px; }\n" +
+        ".singularity .preferences-row .row-icon { -sit-icon-size: 20px; margin-right: 12px; }\n" +
+        ".singularity .preferences-group { margin-bottom: 16px; }\n" +
+        ".singularity .preferences-group .heading { font-size: 15px; }\n" +
+        ".singularity .preferences-group .group-description { font-size: 12px; }\n" +
+        ".singularity .preferences-group .group-header { padding: 10px 14px 4px; }\n" +
+        ".preferences-page-margins { margin: 24px 40px; }\n" +
+        ".singularity .preferences-row switch { min-width: 44px; min-height: 24px; }\n" +
+        ".singularity .preferences-row switch slider { min-width: 20px; min-height: 20px; }\n" +
+        ".singularity .preferences-row button { min-height: 28px; }\n" +
+        ".singularity .preferences-row button.image-button,\n.singularity .preferences-row button.circular-button { min-width: 28px; min-height: 28px; }\n" +
+        ".welcome-card-content { padding: 14px 16px; }\n" +
+        ".singularity-sidebar-row { padding: 6px 12px; min-height: 28px; }\n" +
+        ".singularity-sidebar-row > box > image { -sit-icon-size: 20px; }\n" +
+        ".sidebar-section-label label { font-size: 12px; }\n" +
+        ".singularity popover.context-menu .menu-row { min-height: 28px; padding: 2px 10px; }\n" +
+        ".singularity popover.context-menu .menu-row label { font-size: 14px; }\n" +
+        ".bubble-switcher button.bubble-switcher-item { min-height: 28px; padding: 3px 14px; }\n" +
+        ".segmented-inner, .segmented-button { min-height: 26px; }\n" +
+        ".singularity entry.search { padding: 5px 12px; min-height: 26px; }\n" +
+        ".singularity-toast { padding: 6px 6px 6px 16px; }\n" +
+        ".singularity-toast label { font-size: 14px; }\n" +
+        ".singularity .singularity-toast button { min-height: 26px; }\n" +
+        ".status-page .status-page-icon { -sit-icon-size: 80px; }\n" +
+        ".status-page:not(.compact) .status-page-title { font-size: 24px; }\n" +
+        ".dialog-card button.pill { min-height: 26px; padding: 5px 18px; }\n"
+}
+
+fn densityLarge() String {
+    ".singularity .preferences-row { min-height: 52px; }\n" +
+        ".singularity .preferences-row .row-content { padding: 10px 16px; }\n" +
+        ".singularity .preferences-row .title { font-size: 15px; }\n" +
+        ".singularity .preferences-row .subtitle { font-size: 13px; }\n" +
+        ".singularity .preferences-row .row-icon { -sit-icon-size: 24px; margin-right: 12px; }\n" +
+        ".singularity .preferences-group { margin-bottom: 20px; }\n" +
+        ".singularity .preferences-group .heading { font-size: 17px; }\n" +
+        ".singularity .preferences-group .group-description { font-size: 13px; }\n" +
+        ".singularity .preferences-group .group-header { padding: 12px 16px 6px; }\n" +
+        ".preferences-page-margins { margin: 28px 48px; }\n" +
+        ".singularity .preferences-row switch { min-width: 48px; min-height: 26px; }\n" +
+        ".singularity .preferences-row switch slider { min-width: 22px; min-height: 22px; }\n" +
+        ".singularity .preferences-row button { min-height: 32px; }\n" +
+        ".singularity .preferences-row button.image-button,\n.singularity .preferences-row button.circular-button { min-width: 32px; min-height: 32px; }\n" +
+        ".welcome-card-content { padding: 16px 18px; }\n" +
+        ".singularity-sidebar-row { padding: 8px 14px; min-height: 32px; }\n" +
+        ".singularity-sidebar-row > box > image { -sit-icon-size: 24px; }\n" +
+        ".sidebar-section-label label { font-size: 13px; }\n" +
+        ".singularity popover.context-menu .menu-row { min-height: 34px; padding: 3px 12px; }\n" +
+        ".singularity popover.context-menu .menu-row label { font-size: 15px; }\n" +
+        ".bubble-switcher button.bubble-switcher-item { min-height: 34px; padding: 4px 16px; }\n" +
+        ".segmented-inner, .segmented-button { min-height: 32px; }\n" +
+        ".singularity entry.search { padding: 6px 14px; min-height: 30px; }\n" +
+        ".singularity-toast { padding: 8px 8px 8px 18px; }\n" +
+        ".singularity-toast label { font-size: 15px; }\n" +
+        ".singularity .singularity-toast button { min-height: 32px; }\n" +
+        ".status-page .status-page-icon { -sit-icon-size: 96px; }\n" +
+        ".status-page:not(.compact) .status-page-title { font-size: 28px; }\n" +
+        ".dialog-card button.pill { min-height: 32px; padding: 6px 20px; }\n"
+}
+
+fn fontSizeIn(body String) f64 {
+    const marker = "font-size:"
+    const found = text.Find(body, marker) else { return -1.0 }
+    var index = found + text.ByteLen(marker)
+    const length = text.ByteLen(body)
+    while index < length && lookSpace(lookByte(body, index)) {
+        index += 1
+    }
+    const first = index
+    while index < length && isLookNumberByte(lookByte(body, index)) {
+        index += 1
+    }
+    if index == first return -1.0
+    if lookSlice(body, index, index + 2) != "px" return -1.0
+    parseLookDecimal(lookSlice(body, first, index))
+}
+
+fn isLookNumberByte(byte u64) bool {
+    (byte >= 48 && byte <= 57) || byte == 46
+}
+
+fn parseLookDecimal(value String) f64 {
+    var whole = 0.0
+    var fraction = 0.0
+    var scale = 1.0
+    var afterPoint = false
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const byte = lookByte(value, index)
+        index += 1
+        if byte == 46 {
+            afterPoint = true
+            continue
+        }
+        const digit = reals.OfUnsigned(byte - 48)
+        if afterPoint {
+            scale = scale / 10.0
+            fraction = fraction + digit * scale
+            continue
+        }
+        whole = whole * 10.0 + digit
+    }
+    whole + fraction
+}
+
+fn selectorBefore(css String, start u64, end u64) String {
+    var selector = lookTrim(lookSlice(css, start, end))
+    while true {
+        const cut = text.Find(selector, "*/") else { return selector }
+        selector = lookTrim(lookSlice(selector, cut + 2, text.ByteLen(selector)))
+    }
+    selector
+}
+
+fn closingBrace(css String, from u64) u64 {
+    var index = from
+    const length = text.ByteLen(css)
+    while index < length {
+        if lookByte(css, index) == 125 return index
+        index += 1
+    }
+    length
+}
+
+fn scaledRule(selector String, size f64, factor f64) String {
+    const scaled = u64.From(reals.Whole(size * factor + 0.5)) else { return "" }
+    selector + " { font-size: " + lookDecimal(scaled) + "px; }\n"
+}
+
+fn scaledRuleAt(css String, brace u64, blockStart u64, factor f64) String {
+    const selector = selectorBefore(css, blockStart, brace)
+    if text.StartsWith(selector, "@") return ""
+    const end = closingBrace(css, brace)
+    const size = fontSizeIn(lookSlice(css, brace + 1, end))
+    if size < 0.0 return ""
+    scaledRule(selector, size, factor)
+}
+
+/// Every top-level rule of css that sets a pixel font size, again with the size scaled by factor.
+fn scaledFontCss(css String, factor f64) String {
+    if factor > 0.99 && factor < 1.01 return ""
+    var rules = text.NewBuilder()
+    var depth = 0
+    var blockStart u64 = 0
+    var index u64 = 0
+    const length = text.ByteLen(css)
+    while index < length {
+        const byte = lookByte(css, index)
+        if byte == 123 && depth == 0 {
+            discard rules.Write(scaledRuleAt(css, index, blockStart, factor))
+            blockStart = index + 1
+        }
+        if byte == 123 {
+            depth += 1
+        }
+        if byte == 125 {
+            depth -= 1
+        }
+        if byte == 125 && depth == 0 {
+            blockStart = index + 1
+        }
+        index += 1
+    }
+    const built = rules.Finish() else { "" }
+    built
+}

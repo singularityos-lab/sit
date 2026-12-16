@@ -48,6 +48,27 @@ fn gpuNodeKindInsetShadow() f32 { 5.0 }
 
 fn gpuNodeKindGroup() f32 { 6.0 }
 
+fn gpuNodeKindLinearGradient() f32 { 7.0 }
+
+fn gpuNodeKindRadialGradient() f32 { 8.0 }
+
+/// One gradient stop as the fragment shader reads it: the unpremultiplied color, then the offset.
+@layout(c)
+struct GpuStop {
+    Color [4]f32
+    Data [4]f32
+}
+
+/// Where a gradient image sits: its origin, size and, per axis, the tile period (0 for one copy).
+struct GradientPlacement {
+    X f32
+    Y f32
+    Width f32
+    Height f32
+    PeriodX f32
+    PeriodY f32
+}
+
 fn SquareBox(x f32, y f32, width f32, height f32) RoundedBox {
     RoundedBox { X = x Y = y Width = width Height = height Widths = [0.0, 0.0, 0.0, 0.0] Heights = [0.0, 0.0, 0.0, 0.0] }
 }
@@ -188,5 +209,20 @@ fn GroupNode(x f32, y f32, width f32, height f32, pixelWidth f32, pixelHeight f3
     node.Color = [opacity, opacity, opacity, opacity]
     node.Uv = [0.0, 0.0, pixelWidth, pixelHeight]
     node.Params = [gpuNodeKindGroup(), gpuReal(reals.OfUnsigned(group)), 0.0, 0.0]
+    node
+}
+
+/// A gradient image cut to area: geometry is start and end points for linear, center and radii for radial, in image space.
+fn GradientNode(kind f32, bounds [4]f32, area RoundedBox, place GradientPlacement, geometry [4]f32, repeating bool, aspect f32, first u64, count u64, clip NodeClip) GpuNode {
+    var node = emptyNode()
+    node.Bounds = bounds
+    node.Outline = [area.X, area.Y, area.Width, area.Height]
+    node.CornerWidths = area.Widths
+    node.CornerHeights = area.Heights
+    node.Edge = geometry
+    node.Uv = [place.X, place.Y, place.PeriodX, place.PeriodY]
+    node.Color = [place.Width, place.Height, if repeating { 1.0 } else { 0.0 }, aspect]
+    node.Params = [kind, gpuReal(reals.OfUnsigned(first)), gpuReal(reals.OfUnsigned(count)), 0.0]
+    applyNodeClip(&node, clip)
     node
 }

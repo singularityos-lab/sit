@@ -111,6 +111,31 @@ fn newTranslations() own arena<translationEntry> {
     discard entries.add(intEntry("org.freedesktop.appearance", "contrast", "sit-interface-contrast", settingEnum(), 0))
     discard entries.add(intEntry("org.freedesktop.appearance", "reduced-motion", "sit-interface-reduced-motion", settingEnum(), 0))
     discard entries.add(intEntry("org.gnome.fontconfig", "serial", "sit-fontconfig-timestamp", settingDerived(), 0))
+    discard entries.add(stringEntry(interface, "accent-color", "sinty-interface-accent-color", "blue"))
+    const desktop = "dev.sinty.desktop"
+    discard entries.add(stringEntry(desktop, "theme-mode", "sinty-theme-mode", "dual"))
+    discard entries.add(boolEntry(desktop, "theme-adaptive", "sinty-theme-adaptive", false))
+    discard entries.add(stringEntry(desktop, "theme-adaptive-from", "sinty-theme-adaptive-from", "19:00"))
+    discard entries.add(stringEntry(desktop, "theme-adaptive-to", "sinty-theme-adaptive-to", "07:00"))
+    discard entries.add(boolEntry(desktop, "night-light-enabled", "sinty-night-light-enabled", false))
+    discard entries.add(boolEntry(desktop, "night-light-adaptive", "sinty-night-light-adaptive", false))
+    discard entries.add(stringEntry(desktop, "night-light-adaptive-from", "sinty-night-light-adaptive-from", "19:00"))
+    discard entries.add(stringEntry(desktop, "night-light-adaptive-to", "sinty-night-light-adaptive-to", "07:00"))
+    discard entries.add(boolEntry(desktop, "night-light-dark-theme", "sinty-night-light-dark-theme", false))
+    discard entries.add(stringEntry(desktop, "night-light-schedule", "sinty-night-light-schedule", "manual"))
+    discard entries.add(stringEntry(desktop, "night-light-sun-from", "sinty-night-light-sun-from", "19:00"))
+    discard entries.add(stringEntry(desktop, "night-light-sun-to", "sinty-night-light-sun-to", "07:00"))
+    discard entries.add(stringEntry(desktop, "accent-color", "sinty-accent-color", "blue"))
+    discard entries.add(stringEntry(desktop, "custom-accent-color", "sinty-custom-accent-color", "#3584e4"))
+    discard entries.add(stringEntry(desktop, "singularity-theme", "sinty-singularity-theme", ""))
+    discard entries.add(stringEntry(desktop, "icon-theme", "sinty-icon-theme", "Singularity"))
+    discard entries.add(boolEntry(desktop, "high-contrast", "sinty-high-contrast", false))
+    discard entries.add(boolEntry(desktop, "large-text", "sinty-large-text", false))
+    discard entries.add(intEntry(desktop, "window-transparency", "sinty-window-transparency", settingInt(), 12))
+    discard entries.add(intEntry(desktop, "glass-tint", "sinty-glass-tint", settingInt(), 8))
+    discard entries.add(intEntry(desktop, "card-transparency", "sinty-card-transparency", settingInt(), 12))
+    discard entries.add(boolEntry(desktop, "shell-accent-tint", "sinty-shell-accent-tint", false))
+    discard entries.add(stringEntry(desktop, "interface-density", "sinty-interface-density", "compact"))
     entries
 }
 
@@ -406,6 +431,7 @@ fn portalReadAll() own dbus.Message {
     call.BeginArray(4)
     call.WriteString("org.gnome.*")
     call.WriteString("org.freedesktop.appearance")
+    call.WriteString("dev.sinty.desktop")
     call.EndArray()
     call
 }
@@ -434,4 +460,18 @@ fn rgbaOrderName(order i32) String {
     if order == 3 return "vrgb"
     if order == 4 return "vbgr"
     "rgb"
+}
+
+/// Whether the portal delivered the setting, rather than its fallback standing in.
+fn SettingDelivered(&settings displaySettings, setting String) bool {
+    if !settings.portal return false
+    const index = settingIndex(&settings, setting) else { return false }
+    visitArena<translationEntry, bool>(&settings.entries, index, fn(entry translationEntry) bool { entry.valid })
+}
+
+/// org.gnome.desktop.interface text-scaling-factor, or 1 when the portal gave none.
+fn SettingTextScale(&settings displaySettings) f64 {
+    const interface = "org.gnome.desktop.interface"
+    if !settings.portal || !entryValid(&settings, interface, "text-scaling-factor") return 1.0
+    realOf(entryNumber(&settings, interface, "text-scaling-factor")) / 65536.0
 }

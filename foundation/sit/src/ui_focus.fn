@@ -1,0 +1,863 @@
+package sit
+
+import reals
+
+struct focusBounds {
+    x f64
+    y f64
+    width f64
+    height f64
+}
+
+fn isForward(direction DirectionType) bool {
+    match direction {
+        TabForward: true
+        Down: true
+        Right: true
+        TabBackward: false
+        Up: false
+        Left: false
+    }
+}
+
+fn isTabDirection(direction DirectionType) bool {
+    match direction {
+        TabForward: true
+        TabBackward: true
+        Up: false
+        Down: false
+        Left: false
+        Right: false
+    }
+}
+
+fn focusParent(&state UiState, slot u32) u32 {
+    widgetLink(&state, slot, 0)
+}
+
+fn focusKind(&state UiState, slot u32) widgetKind {
+    const node = takeWidget(&state, slot)
+    const kind = node.kind
+    restoreWidget(&state, slot, $node)
+    kind
+}
+
+/// _sit_widget_get_root: the topmost ancestor, when it is a window.
+fn focusRoot(&state UiState, slot u32) u32 {
+    var current = slot
+    while true {
+        const parent = focusParent(&state, current)
+        if parent == noWidget() break
+        current = parent
+    }
+    match focusKind(&state, current) {
+        Window: current
+        Box: noWidget()
+        Label: noWidget()
+        Button: noWidget()
+        Image: noWidget()
+    }
+}
+
+fn focusVisibleFlag(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const visible = node.visible
+    restoreWidget(&state, slot, $node)
+    visible
+}
+
+/// _sit_widget_get_mapped: visible up to a window that is itself shown.
+fn focusMapped(&state UiState, slot u32) bool {
+    var current = slot
+    while current != noWidget() {
+        if !focusVisibleFlag(&state, current) return false
+        const parent = focusParent(&state, current)
+        if parent == noWidget() {
+            return focusRoot(&state, current) == current
+        }
+        current = parent
+    }
+    false
+}
+
+/// sit_widget_is_sensitive: neither the widget nor an ancestor is insensitive.
+fn focusSensitive(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    restoreWidget(&state, slot, $node)
+    (flags & StateFlagsInsensitive()) == 0
+}
+
+fn focusOwnSensitive(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const sensitive = node.sensitive
+    restoreWidget(&state, slot, $node)
+    sensitive
+}
+
+fn focusCanFocus(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const can = node.canFocus
+    restoreWidget(&state, slot, $node)
+    can
+}
+
+/// get_effective_can_focus: the widget and every ancestor can take focus.
+fn focusEffectiveCanFocus(&state UiState, slot u32) bool {
+    var current = slot
+    while current != noWidget() {
+        if !focusCanFocus(&state, current) return false
+        current = focusParent(&state, current)
+    }
+    true
+}
+
+fn focusFocusable(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const focusable = node.focusable
+    restoreWidget(&state, slot, $node)
+    focusable
+}
+
+fn focusChildOf(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const child = node.focusChild
+    restoreWidget(&state, slot, $node)
+    child
+}
+
+fn setFocusChildOf(&state UiState, slot u32, child u32) void {
+    var node = takeWidget(&state, slot)
+    node.focusChild = child
+    restoreWidget(&state, slot, $node)
+}
+
+fn windowFocusWidget(&state UiState, window u32) u32 {
+    if window == noWidget() return noWidget()
+    const node = takeWidget(&state, window)
+    const focus = node.focusWidget
+    restoreWidget(&state, window, $node)
+    focus
+}
+
+fn windowFocusVisible(&state UiState, window u32) bool {
+    const node = takeWidget(&state, window)
+    const visible = node.focusVisible
+    restoreWidget(&state, window, $node)
+    visible
+}
+
+fn windowTitlebar(&state UiState, window u32) u32 {
+    const node = takeWidget(&state, window)
+    const titlebar = node.titlebar
+    restoreWidget(&state, window, $node)
+    titlebar
+}
+
+/// The window's content child, the one child that is not its titlebar.
+fn windowContent(&state UiState, window u32) u32 {
+    const titlebar = windowTitlebar(&state, window)
+    var child = widgetLink(&state, window, 3)
+    while child != noWidget() {
+        if child != titlebar return child
+        child = widgetLink(&state, child, 2)
+    }
+    noWidget()
+}
+
+/// sit_widget_is_ancestor: ancestor is a strict ancestor of slot.
+fn focusIsAncestor(&state UiState, slot u32, ancestor u32) bool {
+    var current = focusParent(&state, slot)
+    while current != noWidget() {
+        if current == ancestor return true
+        current = focusParent(&state, current)
+    }
+    false
+}
+
+/// sit_widget_is_focus: slot is its window's focus widget.
+fn focusIsFocus(&state UiState, slot u32) bool {
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return false
+    windowFocusWidget(&state, root) == slot
+}
+
+fn focusCommonAncestor(&state UiState, first u32, second u32) u32 {
+    var left = first
+    while left != noWidget() {
+        if left == second || focusIsAncestor(&state, second, left) return left
+        left = focusParent(&state, left)
+    }
+    noWidget()
+}
+
+fn focusBorderBox(&state UiState, slot u32) focusBounds {
+    const extent = styleExtent(&state, slot)
+    const node = takeWidget(&state, slot)
+    const bounds = focusBounds {
+        x = f64.From(node.x - extent.border[3] - extent.padding[3])
+        y = f64.From(node.y - extent.border[0] - extent.padding[0])
+        width = f64.From(node.width + extent.border[1] + extent.padding[1] + extent.border[3] + extent.padding[3])
+        height = f64.From(node.height + extent.border[0] + extent.padding[0] + extent.border[2] + extent.padding[2])
+    }
+    restoreWidget(&state, slot, $node)
+    bounds
+}
+
+/// sit_widget_compute_bounds: the border box of slot in the coordinates of target, whose
+/// origin is the top left corner of its content box.
+fn focusBoundsIn(&state UiState, slot u32, target u32) focusBounds {
+    const box = focusBorderBox(&state, slot)
+    const node = takeWidget(&state, target)
+    const originX = f64.From(node.x)
+    const originY = f64.From(node.y)
+    restoreWidget(&state, target, $node)
+    focusBounds { x = box.x - originX y = box.y - originY width = box.width height = box.height }
+}
+
+fn truncateFocus(value f64) i32 {
+    const whole = i32.From(reals.Whole(reals.Clamped(value, -2147483648.0, 2147483647.0))) else { return 0 }
+    whole
+}
+
+fn focusAxisStart(bounds focusBounds, horizontal bool) i32 {
+    if horizontal return truncateFocus(bounds.x)
+    truncateFocus(bounds.y)
+}
+
+fn focusAxisEnd(bounds focusBounds, horizontal bool) i32 {
+    if horizontal return truncateFocus(bounds.width)
+    truncateFocus(bounds.height)
+}
+
+struct focusCompare {
+    widget u32
+    horizontal bool
+    reverse bool
+    x f64
+    y f64
+}
+
+/// axis_compare: centres along the axis, then distance from the reference on the other axis.
+fn focusAxisCompare(&state UiState, first u32, second u32, info focusCompare) i32 {
+    const bounds1 = focusBoundsIn(&state, first, info.widget)
+    const bounds2 = focusBoundsIn(&state, second, info.widget)
+    const start1 = focusAxisStart(bounds1, info.horizontal) + focusAxisEnd(bounds1, info.horizontal) / 2
+    const start2 = focusAxisStart(bounds2, info.horizontal) + focusAxisEnd(bounds2, info.horizontal) / 2
+    if start1 != start2 {
+        if start1 < start2 return -1
+        return 1
+    }
+    const other = !info.horizontal
+    const near1 = truncateFocus(focusAbs(f64.From(focusAxisStart(bounds1, other) + focusAxisEnd(bounds1, other) / 2) - info.x))
+    const near2 = truncateFocus(focusAbs(f64.From(focusAxisStart(bounds2, other) + focusAxisEnd(bounds2, other) / 2) - info.x))
+    if info.reverse {
+        if near1 < near2 return 1
+        if near1 == near2 return 0
+        return -1
+    }
+    if near1 < near2 return -1
+    if near1 == near2 return 0
+    1
+}
+
+fn focusAbs(value f64) f64 {
+    if value < 0.0 return -value
+    value
+}
+
+/// tab_sort_func: rows by vertical centre, then by horizontal centre in reading order.
+fn focusTabCompare(&state UiState, first u32, second u32, rtl bool) i32 {
+    const parent1 = focusParent(&state, first)
+    const parent2 = focusParent(&state, second)
+    const bounds1 = focusBoundsIn(&state, first, parent1)
+    const bounds2 = focusBoundsIn(&state, second, parent2)
+    const y1 = bounds1.y + bounds1.height / 2.0
+    const y2 = bounds2.y + bounds2.height / 2.0
+    if y1 != y2 {
+        if y1 < y2 return -1
+        return 1
+    }
+    const x1 = bounds1.x + bounds1.width / 2.0
+    const x2 = bounds2.x + bounds2.width / 2.0
+    if x1 == x2 return 0
+    if rtl {
+        if x1 < x2 return 1
+        return -1
+    }
+    if x1 < x2 return -1
+    1
+}
+
+/// A stable insertion sort, as g_ptr_array_sort_with_data keeps equal elements in order.
+fn sortFocusOrder(&state UiState, &order arena<u32>, compare fn(&UiState, u32, u32) i32) void {
+    var index u64 = 1
+    while index < order.len() {
+        const current = focusAt(&order, index)
+        var hole = index
+        while hole > 0 && compare(&state, focusAt(&order, hole - 1), current) > 0 {
+            const shifted = focusAt(&order, hole - 1)
+            focusPut(&order, hole, shifted)
+            hole -= 1
+        }
+        focusPut(&order, hole, current)
+        index += 1
+    }
+}
+
+fn focusAt(&order arena<u32>, index u64) u32 {
+    visitArena<u32, u32>(&order, index, fn(found u32) u32 { found })
+}
+
+fn focusPut(&order arena<u32>, index u64, value u32) void {
+    discard order.take(index)
+    order.restore(index, value)
+}
+
+fn reverseFocusOrder(&order arena<u32>) void {
+    const count = order.len()
+    var index u64 = 0
+    while index < count / 2 {
+        const first = focusAt(&order, index)
+        const last = focusAt(&order, count - 1 - index)
+        focusPut(&order, index, last)
+        focusPut(&order, count - 1 - index, first)
+        index += 1
+    }
+}
+
+fn removeFocusAt(&order arena<u32>, index u64) void {
+    var at = index
+    while at + 1 < order.len() {
+        const following = focusAt(&order, at + 1)
+        focusPut(&order, at, following)
+        at += 1
+    }
+    order.truncate(order.len() - 1)
+}
+
+/// find_old_focus: a child of widget on the chain of focus children down to the focus.
+fn findOldFocus(&state UiState, widget u32, &order arena<u32>) u32 {
+    var index u64 = 0
+    while index < order.len() {
+        const child = focusAt(&order, index)
+        index += 1
+        var current = child
+        var onChain = true
+        while current != noWidget() && current != widget {
+            const parent = focusParent(&state, current)
+            if parent != noWidget() && focusChildOf(&state, parent) != current {
+                onChain = false
+                break
+            }
+            current = parent
+        }
+        if onChain return child
+    }
+    noWidget()
+}
+
+/// The reference point when no child of widget had focus: the old focus, else the edge of
+/// widget in its parent's coordinates.
+fn focusStartPoint(&state UiState, widget u32, horizontal bool, forward bool) focusCompare {
+    const parent = focusParent(&state, widget)
+    var reference = widget
+    if parent != noWidget() {
+        reference = parent
+    }
+    const bounds = focusBoundsIn(&state, widget, reference)
+    const native = focusRoot(&state, widget) == widget
+    var info = focusCompare { widget = widget horizontal = horizontal reverse = !forward x = 0.0 y = 0.0 }
+    const root = focusRoot(&state, widget)
+    const old = windowFocusWidget(&state, root)
+    if horizontal {
+        if old != noWidget() && root != noWidget() {
+            const oldBounds = focusBoundsIn(&state, old, widget)
+            info.y = oldBounds.y + oldBounds.height / 2.0
+        } else {
+            info.y = if native { bounds.height / 2.0 } else { bounds.y + bounds.height }
+        }
+        if native {
+            info.x = if forward { 0.0 } else { bounds.width }
+        } else {
+            info.x = if forward { bounds.x } else { bounds.x + bounds.width }
+        }
+        return info
+    }
+    if old != noWidget() && root != noWidget() {
+        const oldBounds = focusBoundsIn(&state, old, widget)
+        info.x = oldBounds.x + oldBounds.width / 2.0
+    } else {
+        info.x = if native { bounds.width / 2.0 } else { bounds.x + bounds.width / 2.0 }
+    }
+    if native {
+        info.y = if forward { 0.0 } else { bounds.height }
+    } else {
+        info.y = if forward { bounds.y } else { bounds.y + bounds.height }
+    }
+    info
+}
+
+/// focus_sort_left_right and focus_sort_up_down: keeps the children on the far side of the old
+/// focus that overlap it across the axis, ordered by distance along it.
+fn focusSortAxis(&state UiState, widget u32, horizontal bool, forward bool, &order arena<u32>) void {
+    var old = focusChildOf(&state, widget)
+    if old == noWidget() {
+        old = findOldFocus(&state, widget, &order)
+    }
+    var info = focusCompare { widget = widget horizontal = horizontal reverse = !forward x = 0.0 y = 0.0 }
+    if old != noWidget() {
+        const oldBounds = focusBoundsIn(&state, old, widget)
+        const across1 = if horizontal { oldBounds.y } else { oldBounds.x }
+        const across2 = if horizontal { oldBounds.y + oldBounds.height } else { oldBounds.x + oldBounds.width }
+        const along = focusEdge(oldBounds, horizontal, forward)
+        var index u64 = 0
+        while index < order.len() {
+            const child = focusAt(&order, index)
+            if child == old {
+                index += 1
+                continue
+            }
+            const bounds = focusBoundsIn(&state, child, widget)
+            const child1 = if horizontal { bounds.y } else { bounds.x }
+            const child2 = if horizontal { bounds.y + bounds.height } else { bounds.x + bounds.width }
+            const childStart = if horizontal { bounds.x } else { bounds.y }
+            const childSize = if horizontal { bounds.width } else { bounds.height }
+            const apart = child2 <= across1 || child1 >= across2
+            const behind = if forward { childStart + childSize < along } else { childStart > along }
+            if apart || behind {
+                removeFocusAt(&order, index)
+                continue
+            }
+            index += 1
+        }
+        if horizontal {
+            info.y = (across1 + across2) / 2.0
+            info.x = oldBounds.x + oldBounds.width / 2.0
+        } else {
+            info.x = (across1 + across2) / 2.0
+            info.y = oldBounds.y + oldBounds.height / 2.0
+        }
+    } else {
+        info = focusStartPoint(&state, widget, horizontal, forward)
+    }
+    const compareInfo = info
+    sortFocusOrder(&state, &order, fn(&inner UiState, first u32, second u32) i32 capture(compareInfo) {
+        focusAxisCompare(&inner, first, second, compareInfo)
+    })
+    if info.reverse {
+        reverseFocusOrder(&order)
+    }
+}
+
+fn focusEdge(bounds focusBounds, horizontal bool, forward bool) f64 {
+    if horizontal {
+        if forward return bounds.x + bounds.width
+        return bounds.x
+    }
+    if forward return bounds.y + bounds.height
+    bounds.y
+}
+
+fn focusDirection(&state UiState, slot u32) TextDirection {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    restoreWidget(&state, slot, $node)
+    if (flags & StateFlagsDirRtl()) != 0 return .Rtl
+    .Ltr
+}
+
+/// sit_widget_focus_sort: the mapped, sensitive children of widget in the order focus visits them.
+fn focusSort(&state UiState, widget u32, direction DirectionType) own arena<u32> {
+    var order = newArena<u32>()
+    var child = widgetLink(&state, widget, 3)
+    while child != noWidget() {
+        if focusMapped(&state, child) && focusOwnSensitive(&state, child) {
+            discard order.add(child)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if isTabDirection(direction) {
+        const forward = isForward(direction)
+        if focusUsesBoxLayout(&state, widget) {
+            const horizontal = focusHorizontal(&state, widget)
+            focusSortAxis(&state, widget, horizontal, forward, &order)
+            return order
+        }
+        const rtl = match focusDirection(&state, widget) {
+            Rtl: true
+            Ltr: false
+            None: false
+        }
+        sortFocusOrder(&state, &order, fn(&inner UiState, first u32, second u32) i32 capture(rtl) {
+            focusTabCompare(&inner, first, second, rtl)
+        })
+        if !forward {
+            reverseFocusOrder(&order)
+        }
+        return order
+    }
+    const horizontal = match direction {
+        Left: true
+        Right: true
+        Up: false
+        Down: false
+        TabForward: false
+        TabBackward: false
+    }
+    focusSortAxis(&state, widget, horizontal, isForward(direction), &order)
+    order
+}
+
+fn focusUsesBoxLayout(&state UiState, slot u32) bool {
+    match focusKind(&state, slot) {
+        Box: true
+        Window: false
+        Label: false
+        Button: false
+        Image: false
+    }
+}
+
+fn focusHorizontal(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const horizontal = match node.orientation {
+        Horizontal: true
+        Vertical: false
+    }
+    restoreWidget(&state, slot, $node)
+    horizontal
+}
+
+/// sit_widget_focus_move: offers focus to the children in focus order, starting after the
+/// current focus child.
+fn focusMove(&state UiState, widget u32, direction DirectionType) bool {
+    var order = focusSort(&state, widget, direction)
+    var focusChild = focusChildOf(&state, widget)
+    var index u64 = 0
+    while index < order.len() {
+        const child = focusAt(&order, index)
+        index += 1
+        if focusChild != noWidget() {
+            if focusChild == child {
+                focusChild = noWidget()
+                if childFocus(&state, child, direction) return true
+            }
+            continue
+        }
+        if focusMapped(&state, child) && focusIsAncestor(&state, child, widget) {
+            if childFocus(&state, child, direction) return true
+        }
+    }
+    false
+}
+
+/// sit_widget_child_focus: lets the widget's focus handler move focus into it.
+fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
+    if !focusVisibleFlag(&state, slot) || !focusSensitive(&state, slot) || !focusCanFocus(&state, slot) return false
+    match focusKind(&state, slot) {
+        Window: windowFocusHandler(&state, slot, direction)
+        Box: focusMove(&state, slot, direction)
+        Label: labelFocusHandler(&state, slot, direction)
+        Button: realFocusHandler(&state, slot, direction)
+        Image: realFocusHandler(&state, slot, direction)
+    }
+}
+
+/// sit_widget_real_focus: a focusable widget takes focus before its children.
+fn realFocusHandler(&state UiState, slot u32, direction DirectionType) bool {
+    if focusIsFocus(&state, slot) {
+        if isForward(direction) && focusMove(&state, slot, direction) return true
+        return false
+    }
+    const root = focusRoot(&state, slot)
+    const focus = windowFocusWidget(&state, root)
+    if focus != noWidget() && focusIsAncestor(&state, focus, slot) {
+        if focusMove(&state, slot, direction) return true
+        if isForward(direction) return false
+        return grabFocus(&state, slot)
+    }
+    if !isForward(direction) {
+        if focusMove(&state, slot, direction) return true
+        return grabFocus(&state, slot)
+    }
+    if grabFocus(&state, slot) return true
+    focusMove(&state, slot, direction)
+}
+
+/// sit_label_focus for a label without links: only a selectable label takes focus.
+fn labelFocusHandler(&state UiState, slot u32, direction DirectionType) bool {
+    const focusChild = focusChildOf(&state, slot)
+    if focusChild != noWidget() && childFocus(&state, focusChild, direction) return true
+    if focusIsFocus(&state, slot) return false
+    if !labelSelectable(&state, slot) return false
+    discard grabFocus(&state, slot)
+    true
+}
+
+fn labelSelectable(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const selectable = node.selectable
+    restoreWidget(&state, slot, $node)
+    selectable
+}
+
+/// sit_window_focus: the titlebar joins the chain, and leaving its end clears the focus.
+fn windowFocusHandler(&state UiState, window u32, direction DirectionType) bool {
+    const oldFocusChild = focusChildOf(&state, window)
+    if oldFocusChild != noWidget() && childFocus(&state, oldFocusChild, direction) return true
+    const focus = windowFocusWidget(&state, window)
+    if focus != noWidget() {
+        if !isTabDirection(direction) return false
+        var parent = focusParent(&state, focus)
+        while parent != noWidget() {
+            setFocusChildOf(&state, parent, noWidget())
+            parent = focusParent(&state, parent)
+        }
+        setRootFocus(&state, window, noWidget())
+    }
+    const titlebar = windowTitlebar(&state, window)
+    const content = windowContent(&state, window)
+    var child = content
+    if titlebar != noWidget() && oldFocusChild != noWidget() && titlebar != oldFocusChild {
+        child = titlebar
+    }
+    if child == noWidget() return false
+    if childFocus(&state, child, direction) return true
+    if titlebar != noWidget() && titlebar != child && childFocus(&state, titlebar, direction) return true
+    if titlebar == child && content != noWidget() && childFocus(&state, content, direction) return true
+    false
+}
+
+/// sit_widget_grab_focus: a sensitive widget that may take focus becomes the focus of its window.
+fn grabFocus(&state UiState, slot u32) bool {
+    if !focusSensitive(&state, slot) || !focusEffectiveCanFocus(&state, slot) return false
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return false
+    if !focusFocusable(&state, slot) return false
+    setRootFocus(&state, root, slot)
+    true
+}
+
+/// sit_window_root_set_focus: moves the window's focus and the focus states along the chain.
+fn setRootFocus(&state UiState, window u32, focus u32) void {
+    if focus != noWidget() && !focusSensitive(&state, focus) return
+    var node = takeWidget(&state, window)
+    const old = node.focusWidget
+    if focus == old {
+        if node.moveFocus && focus != noWidget() && focusVisibleFlag(&state, focus) {
+            node.moveFocus = false
+            node.moveFocusWidget = noWidget()
+        }
+        restoreWidget(&state, window, $node)
+        return
+    }
+    node.focusWidget = noWidget()
+    restoreWidget(&state, window, $node)
+    changeFocusStates(&state, window, old, focus)
+    state.drawPending = true
+    var updated = takeWidget(&state, window)
+    updated.focusWidget = focus
+    if updated.moveFocus && focus != noWidget() && focusVisibleFlag(&state, focus) {
+        updated.moveFocus = false
+        updated.moveFocusWidget = noWidget()
+    }
+    restoreWidget(&state, window, $updated)
+}
+
+/// synthesize_focus_change_events: clears focused and focus-within up the old chain and sets them
+/// down the new one, keeping each parent's focus child.
+fn changeFocusStates(&state UiState, window u32, old u32, focus u32) void {
+    var flags = StateFlagsFocused() | StateFlagsFocusWithin()
+    const visible = windowFocusVisible(&state, window)
+    if visible {
+        flags = flags | StateFlagsFocusVisible()
+    }
+    var current = old
+    while current != noWidget() {
+        const node = takeWidget(&state, current)
+        const next = node.flags & ~flags
+        restoreWidget(&state, current, $node)
+        setWidgetFlags(&state, current, next)
+        setFocusChildOf(&state, current, noWidget())
+        current = focusParent(&state, current)
+        flags = flags & ~StateFlagsFocused()
+    }
+    var chain = newArena<u32>()
+    current = focus
+    while current != noWidget() {
+        discard chain.add(current)
+        current = focusParent(&state, current)
+    }
+    var within = StateFlagsFocusWithin()
+    if visible {
+        within = within | StateFlagsFocusVisible()
+    }
+    var index = chain.len()
+    while index > 0 {
+        index -= 1
+        const widget = focusAt(&chain, index)
+        var child = noWidget()
+        var added = within
+        if index > 0 {
+            child = focusAt(&chain, index - 1)
+        } else {
+            added = added | StateFlagsFocused()
+        }
+        const node = takeWidget(&state, widget)
+        const next = node.flags | added
+        restoreWidget(&state, widget, $node)
+        setWidgetFlags(&state, widget, next)
+        setFocusChildOf(&state, widget, child)
+    }
+}
+
+/// sit_window_move_focus: focus enters the window, or leaves it empty.
+fn windowMoveFocus(&state UiState, window u32, direction DirectionType) void {
+    discard childFocus(&state, window, direction)
+    if focusChildOf(&state, window) == noWidget() {
+        setRootFocus(&state, window, noWidget())
+    }
+}
+
+fn focusVisibleSeconds() u64 {
+    3
+}
+
+/// sit_window_set_focus_visible: shows or hides the focus ring along the focus chain; a shown ring
+/// hides again after a few seconds.
+fn setWindowFocusVisible(&state UiState, window u32, setting bool) void {
+    var node = takeWidget(&state, window)
+    const changed = node.focusVisible != setting
+    node.focusVisible = setting
+    node.focusVisibleDeadline = 0
+    if setting {
+        node.focusVisibleDeadline = monotonicNanoseconds() + focusVisibleSeconds() * 1000000000
+    }
+    const focus = node.focusWidget
+    restoreWidget(&state, window, $node)
+    if !changed return
+    state.drawPending = true
+    var current = focus
+    while current != noWidget() {
+        const widget = takeWidget(&state, current)
+        var flags = widget.flags & ~StateFlagsFocusVisible()
+        if setting {
+            flags = widget.flags | StateFlagsFocusVisible()
+        }
+        restoreWidget(&state, current, $widget)
+        setWidgetFlags(&state, current, flags)
+        current = focusParent(&state, current)
+    }
+}
+
+/// Hides the focus rings whose time ran out; returns whether any did.
+fn expireFocusVisible(&state UiState) bool {
+    const now = monotonicNanoseconds()
+    var expired = false
+    var index u64 = 0
+    while index < state.windows.len() {
+        const window = visitArena<u32, u32>(&state.windows, index, fn(found u32) u32 { found })
+        index += 1
+        const node = takeWidget(&state, window)
+        const deadline = node.focusVisibleDeadline
+        const live = node.live
+        restoreWidget(&state, window, $node)
+        if !live || deadline == 0 || deadline > now continue
+        setWindowFocusVisible(&state, window, false)
+        expired = true
+    }
+    expired
+}
+
+/// The earliest focus ring deadline, or 0 when none is pending.
+fn nextFocusVisibleDeadline(&state UiState) u64 {
+    var earliest u64 = 0
+    var index u64 = 0
+    while index < state.windows.len() {
+        const window = visitArena<u32, u32>(&state.windows, index, fn(found u32) u32 { found })
+        index += 1
+        const node = takeWidget(&state, window)
+        const deadline = node.focusVisibleDeadline
+        const live = node.live
+        restoreWidget(&state, window, $node)
+        if !live || deadline == 0 continue
+        if earliest == 0 || deadline < earliest {
+            earliest = deadline
+        }
+    }
+    earliest
+}
+
+/// sit_window_show: a window shown without focus gives it to its first widget, with the focus
+/// ring hidden unless it inherits it from a transient parent.
+fn windowShownFocus(&state UiState, window u32) void {
+    setWindowFocusVisible(&state, window, false)
+    if windowFocusWidget(&state, window) == noWidget() {
+        windowMoveFocus(&state, window, .TabForward)
+    }
+}
+
+/// _sit_window_unset_focus_and_default: a hidden or removed widget that holds the focus hands it
+/// on after the next frame.
+fn unsetFocusFor(&state UiState, widget u32) void {
+    const root = focusRoot(&state, widget)
+    if root == noWidget() || root == widget return
+    const focus = windowFocusWidget(&state, root)
+    if focus == noWidget() return
+    if focus != widget && !focusIsAncestor(&state, focus, widget) return
+    const node = takeWidget(&state, widget)
+    const generation = node.generation
+    restoreWidget(&state, widget, $node)
+    var window = takeWidget(&state, root)
+    window.moveFocus = true
+    window.moveFocusWidget = widget
+    window.moveFocusGeneration = generation
+    restoreWidget(&state, root, $window)
+}
+
+/// maybe_unset_focus_and_default: after a frame, focus goes to the nearest visible ancestor that
+/// takes it, else back into the window.
+fn settleMovedFocus(&state UiState, window u32) void {
+    var node = takeWidget(&state, window)
+    const pending = node.moveFocus
+    const moved = node.moveFocusWidget
+    const generation = node.moveFocusGeneration
+    node.moveFocus = false
+    node.moveFocusWidget = noWidget()
+    restoreWidget(&state, window, $node)
+    if !pending return
+    var parent = noWidget()
+    const current = takeWidget(&state, moved)
+    const alive = current.live && current.generation == generation
+    restoreWidget(&state, moved, $current)
+    if alive {
+        parent = focusParent(&state, moved)
+    }
+    while parent != noWidget() {
+        if focusVisibleFlag(&state, parent) && grabFocus(&state, parent) return
+        parent = focusParent(&state, parent)
+    }
+    discard childFocus(&state, window, .TabForward)
+}
+
+/// sit_widget_propagate_state: an insensitive focus widget loses the focus.
+fn dropInsensitiveFocus(&state UiState, slot u32) void {
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return
+    const focus = windowFocusWidget(&state, root)
+    if focus == noWidget() || focusSensitive(&state, focus) return
+    if focus != slot && !focusIsAncestor(&state, focus, slot) return
+    setRootFocus(&state, root, noWidget())
+}
+
+
+/// has_focus: the focus widget of a window that is not in the backdrop.
+fn focusHasFocus(&state UiState, slot u32) bool {
+    if !focusIsFocus(&state, slot) return false
+    const root = focusRoot(&state, slot)
+    const node = takeWidget(&state, root)
+    const flags = node.flags
+    restoreWidget(&state, root, $node)
+    (flags & StateFlagsBackdrop()) == 0
+}

@@ -43,7 +43,7 @@ fn removeChild(parent WidgetId, child WidgetId) void {
         const parentSlot = liveSlot(&state, parent) else { return }
         const childSlot = liveSlot(&state, child) else { return }
         if widgetLink(&state, childSlot, 0) != parentSlot return
-        unlinkWidget(&state, childSlot)
+        detachWidget(&state, childSlot)
     })
 }
 
@@ -79,7 +79,7 @@ fn setSingleChild(parent WidgetId, child WidgetId) void {
         const current = widgetLink(&state, parentSlot, 3)
         if current == replacement && current != noWidget() return
         if current != noWidget() {
-            unlinkWidget(&state, current)
+            detachWidget(&state, current)
         }
         if replacement != noWidget() {
             appendWidget(&state, parentSlot, replacement)
@@ -666,8 +666,55 @@ struct Window implements Widget {
     }
 
     fn Present(self) void {
+        const shown = self.GetVisible()
         self.SetVisible(true)
+        if !shown {
+            widgetDo(self.id, fn(&state UiState, slot u32) void { windowShownFocus(&state, slot) })
+        }
         requestWindowSurface(self.id)
+    }
+
+    fn GetFocusVisible(self) bool {
+        focusQuery(self.id, fn(&state UiState, slot u32) bool { windowFocusVisible(&state, slot) })
+    }
+
+    fn SetFocusVisible(self, setting bool) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(setting) { setWindowFocusVisible(&state, slot, setting) })
+    }
+
+    /// The widget that has the window's focus.
+    fn GetFocus(self) Option<WidgetRef> {
+        focusRelative(self.id, fn(&state UiState, slot u32) u32 { windowFocusWidget(&state, slot) })
+    }
+
+    /// Gives focus to focus, as GrabFocus does.
+    fn SetFocus(self, focus Widget) void {
+        const target = focus.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const found = liveSlot(&state, target) else { return }
+            discard grabFocus(&state, found)
+        })
+    }
+
+    fn UnsetFocus(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void { setRootFocus(&state, slot, noWidget()) })
+    }
+
+    fn RootGetFocus(self) Option<WidgetRef> {
+        self.GetFocus()
+    }
+
+    fn RootSetFocus(self, focus Widget) void {
+        const target = focus.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const found = liveSlot(&state, target) else { return }
+            if focusRoot(&state, found) != slot return
+            setRootFocus(&state, slot, found)
+        })
+    }
+
+    fn UnsetRootFocus(self) void {
+        self.UnsetFocus()
     }
 
     fn Close(self) void {
@@ -696,4 +743,9 @@ fn NewWindow() Window {
         created
     })
     Window { id = id thread = currentUiThread() }
+}
+
+/// The widget that has the focus of window.
+fn WindowFocus(window Window) Option<WidgetRef> {
+    window.GetFocus()
 }

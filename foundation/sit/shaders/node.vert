@@ -29,6 +29,7 @@ layout(location = 7) flat out vec4 outParams;
 layout(location = 8) flat out vec4 outClipRect;
 layout(location = 9) flat out vec4 outClipWidths;
 layout(location = 10) flat out vec4 outClipHeights;
+layout(location = 11) flat out vec4 outPlacement;
 
 void main() {
     vec2 corners[6] = vec2[](vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 0), vec2(1, 1), vec2(0, 1));
@@ -41,6 +42,10 @@ void main() {
     outCornerHeights = cornerHeights * s;
     outEdge = edge * s;
     outColor = color;
+    if (params.x > 6.5) {
+        outColor = vec4(color.xy * s, color.zw);
+    }
+    outPlacement = vec4(uv.xy * s + viewport.offset, uv.zw * s);
     outUv = mix(uv.xy, uv.zw, corner);
     outParams = params;
     outClipRect = clipRect * s + viewport.offset.xyxy;

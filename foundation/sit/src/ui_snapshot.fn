@@ -40,13 +40,14 @@ struct nodeGroup {
 /// The offscreens a window snapshot collects, innermost first, and the device bounds that clip them.
 struct snapshotScene {
     groups own arena<nodeGroup>
+    stops own arena<GpuStop>
     width f64
     height f64
     scale f64
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
-    snapshotScene { groups = newArena<nodeGroup>() width = realOf(width) height = realOf(height) scale = scale }
+    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() width = realOf(width) height = realOf(height) scale = scale }
 }
 
 /// Snapshots a toplevel and everything under it into nodes, in window coordinates.
@@ -84,7 +85,7 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     const geometry = widgetGeometry(&state, slot)
     var style = takeStyle(&state, slot)
     var boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
-    AppendCssBackground(&nodes, &style, &boxes, clip)
+    AppendCssBackground(&nodes, &scene.stops, &style, &boxes, clip)
     AppendCssBorder(&nodes, &style, &boxes, clip)
     const color = style.color
     restoreStyle(&state, slot, $style)
@@ -211,11 +212,16 @@ fn lineText(value String, line textLine) String {
     byteSlice(value, u64.From(line.start), u64.From(line.gapStart)) + "…" + byteSlice(value, u64.From(line.gapEnd), u64.From(line.end))
 }
 
-/// pango_extents_to_pixels with nearest rounding for a logical span.
-fn nearestPixels(start i64, length i64) [2]i64 {
-    const first = (start + 512) / 1024
-    const last = (start + length + 512) / 1024
+/// pango_extents_to_pixels for an inclusive span, as pango_layout_get_pixel_extents rounds the logical rectangle.
+fn inclusivePixels(start i64, length i64) [2]i64 {
+    const first = floorPangoPixels(start)
+    const last = -floorPangoPixels(-(start + length))
     [first, last - first]
+}
+
+fn floorPangoPixels(value i64) i64 {
+    if value >= 0 return value / 1024
+    -((-value + 1023) / 1024)
 }
 
 /// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
@@ -246,8 +252,8 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip,
         }
         index += 1
     }
-    const logical = nearestPixels(logicalStart, layout.width)
-    const logicalHeight = nearestPixels(0, layout.height)[1]
+    const logical = inclusivePixels(logicalStart, layout.width)
+    const logicalHeight = inclusivePixels(0, layout.height)[1]
     const x = reals.Floor(alignment[0] * (realOf(geometry[2]) - reals.Of(logical[1])) - reals.Of(logical[0]))
     var y = reals.Floor((realOf(geometry[3]) - reals.Of(logicalHeight)) * alignment[1])
     if geometry[4] != -1 {

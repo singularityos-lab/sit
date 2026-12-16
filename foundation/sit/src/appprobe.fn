@@ -10,11 +10,13 @@ fn appProbe(path String) i32 {
     const app = NewApplication("dev.sinty.sit.probe", 0)
     const stylesheet = text.Copy(path)
     discard app.OnActivate(fn() void capture($stylesheet) {
-        const provider = NewCssProvider()
-        provider.LoadFromPath(stylesheet)
-        match DisplayGetDefault() {
-            None: {}
-            Some(display): StyleContextAddProviderForDisplay(display, provider, 200)
+        if stylesheet != "none" {
+            const provider = NewCssProvider()
+            provider.LoadFromPath(stylesheet)
+            match DisplayGetDefault() {
+                None: {}
+                Some(display): StyleContextAddProviderForDisplay(display, provider, 200)
+            }
         }
         const window = NewWindow()
         window.SetTitle("sit")
@@ -72,6 +74,89 @@ fn appProbe(path String) i32 {
             window.Close()
         })
         window.Present()
+        const dumpTo = environmentValue("SIT_LOOK_DUMP")
+        if dumpTo != "" {
+            dumpLook(dumpTo)
+            dumpGeometry(dumpTo, window)
+        }
     })
     app.Run([])
+}
+
+/// Writes every layer of the look as <slot>-<priority>.css and the toolkit values it set as
+/// settings.txt, so another toolkit can stack the same cascade.
+fn dumpLook(directory String) void {
+    ui.Edit(fn(&state UiState) void capture(directory) {
+        var slot u32 = lookBaseSlot()
+        while slot <= lookLayerCount() {
+            const taken = state.providers.take(u64.From(slot)) else { break }
+            const source = text.Copy(taken.source)
+            state.providers.restore(u64.From(slot), $taken)
+            const name = lookDecimal(u64.From(slot)) + "-" + lookDecimal(u64.From(lookLayerPriority(slot))) + ".css"
+            discard fs.WriteTextAtomic(joinPath(directory, name), source, 16777216)
+            slot += 1
+        }
+        const settings = "sit-font-name=" + propertyText(&state, "sit-font-name") + "\n" +
+            "sit-icon-theme-name=" + propertyText(&state, "sit-icon-theme-name") + "\n" +
+            "sit-application-prefer-dark-theme=" + lookFlagText(propertyNumber(&state, "sit-application-prefer-dark-theme")) + "\n" +
+            "sit-icon-dark=" + lookFlagText(propertyNumber(&state, "sit-icon-dark")) + "\n" +
+            "sit-icon-accent=" + propertyText(&state, "sit-icon-accent") + "\n" +
+            "sit-xft-dpi=" + lookSignedText(propertyNumber(&state, "sit-xft-dpi")) + "\n"
+        discard fs.WriteTextAtomic(joinPath(directory, "settings.txt"), settings, 65536)
+    })
+}
+
+/// Lays the window out at its default size and writes each widget's content box and baseline,
+/// relative to the window's content box, as geometry.txt.
+fn dumpGeometry(directory String, window Window) void {
+    const root = window.id.Slot
+    ui.Edit(fn(&state UiState) void capture(directory, root) {
+        const size = windowDefaultSize(&state, root)
+        layoutWindow(&state, root, size[0], size[1])
+        const base = widgetGeometry(&state, root)
+        const lines = geometryLines(&state, root, base[0], base[1], 0)
+        discard fs.WriteTextAtomic(joinPath(directory, "geometry.txt"), lines, 1048576)
+    })
+}
+
+fn geometryLines(&state UiState, slot u32, originX i32, originY i32, depth u64) String {
+    const node = nodeOf(&state, slot)
+    const box = widgetGeometry(&state, slot)
+    var indent = ""
+    var level u64 = 0
+    while level < depth {
+        indent = indent + "  "
+        level += 1
+    }
+    var lines = indent + widgetKindName(node.kind) + " x=" + lookSignedText(i64.From(box[0] - originX)) + " y=" + lookSignedText(i64.From(box[1] - originY)) + " w=" + lookSignedText(i64.From(box[2])) + " h=" + lookSignedText(i64.From(box[3])) + " baseline=" + lookSignedText(i64.From(box[4])) + "\n"
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        lines = lines + geometryLines(&state, child, originX, originY, depth + 1)
+        child = widgetLink(&state, child, 2)
+    }
+    lines
+}
+
+fn widgetKindName(kind widgetKind) String {
+    match kind {
+        Window: "SitWindow"
+        Box: "SitBox"
+        Label: "SitLabel"
+        Button: "SitButton"
+        Image: "SitImage"
+    }
+}
+
+fn lookFlagText(value i64) String {
+    if value != 0 return "1"
+    "0"
+}
+
+fn lookSignedText(value i64) String {
+    if value < 0 {
+        const magnitude = u64.From(-value) else { return "-" }
+        return "-" + lookDecimal(magnitude)
+    }
+    const whole = u64.From(value) else { return "0" }
+    lookDecimal(whole)
 }

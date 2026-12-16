@@ -1,0 +1,53 @@
+package sit
+
+export c var xdgSystemBellV1Types [1]*const WaylandInterface as sit_wlp_xdg_system_bell_v1_types = [
+    null<*const WaylandInterface>()
+]
+
+export c var xdgSystemBellV1Requests [2]WaylandMessage as sit_wlp_xdg_system_bell_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("ring") Signature = cString("?o") }
+]
+
+export c var xdgSystemBellV1Interface WaylandInterface as sit_wlp_xdg_system_bell_v1_interface = WaylandInterface {
+    Name = cString("xdg_system_bell_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+fn initXdgSystemBellV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        xdgSystemBellV1Interface.Methods = addressOf(xdgSystemBellV1Requests[0])
+        xdgSystemBellV1Types[0] = addressOf(wlSurfaceInterface)
+        xdgSystemBellV1Requests[1].Types = addressOf(xdgSystemBellV1Types[0])
+    }
+}
+
+struct xdgSystemBellV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Ring(self, surface Option<wlSurface>) void {
+        var arguments = wlArguments()
+        var surfaceRaw u64 = 0
+        match surface {
+            None: {}
+            Some(found): {
+                surfaceRaw = found.raw
+            }
+        }
+        wlSetObject(&arguments, 0, surfaceRaw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn xdgSystemBellV1Id() u32 {
+    90
+}

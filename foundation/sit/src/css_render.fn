@@ -127,16 +127,7 @@ fn cssBoxFor(&boxes cssBoxes, code u8) RoundedBox {
     boxes.border
 }
 
-fn cssLastU8(&values arena<u8>) u8 {
-    const count = values.len()
-    if count == 0 return 0
-    const last = values.take(count - 1) else { return 0 }
-    values.restore(count - 1, last)
-    last
-}
-
-/// Outset shadows, background color and inset shadows of a node, in the order GTK snapshots them.
-fn AppendCssBackground(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn appendOutsetShadows(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     var index = style.boxShadows.len()
     while index > 0 {
         index -= 1
@@ -145,11 +136,10 @@ fn AppendCssBackground(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, 
         if shadow.inset || shadow.color.Alpha <= 0.0 continue
         discard nodes.add(OutsetShadowNode(boxes.border, gpuReal(shadow.x), gpuReal(shadow.y), gpuReal(shadow.spread), gpuReal(shadow.blur), shadow.color, clip))
     }
-    if style.backgroundColor.Alpha > 0.0 {
-        const area = cssBoxFor(&boxes, cssLastU8(&style.backgroundClips))
-        discard nodes.add(ColorNode(area, style.backgroundColor, clip))
-    }
-    index = style.boxShadows.len()
+}
+
+fn appendInsetShadows(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+    var index = style.boxShadows.len()
     while index > 0 {
         index -= 1
         const shadow = style.boxShadows.take(index) else { continue }

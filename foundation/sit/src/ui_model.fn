@@ -38,6 +38,16 @@ enum Overflow {
     Hidden
 }
 
+/// The directions keyboard focus moves in.
+enum DirectionType {
+    TabForward
+    TabBackward
+    Up
+    Down
+    Left
+    Right
+}
+
 enum widgetKind {
     Window
     Box
@@ -201,6 +211,14 @@ struct widgetNode {
     resizable bool
     modal bool
     presented bool
+    focusChild u32
+    focusWidget u32
+    focusVisible bool
+    titlebar u32
+    moveFocus bool
+    moveFocusWidget u32
+    moveFocusGeneration u32
+    focusVisibleDeadline u64
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -274,6 +292,14 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         resizable = true
         modal = false
         presented = false
+        focusChild = noWidget()
+        focusWidget = noWidget()
+        focusVisible = true
+        titlebar = noWidget()
+        moveFocus = false
+        moveFocusWidget = noWidget()
+        moveFocusGeneration = 0
+        focusVisibleDeadline = 0
     }
 }
 

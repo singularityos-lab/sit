@@ -32,6 +32,13 @@ struct UiState {
     iconCache own arena<resolvedIcon>
     iconClock u64
     defaultDirection TextDirection
+    themeScheme u32
+    themeForcedAccent u32
+    themeDarkHolds i32
+    themeModeOverride u32
+    themeEdgeDeadline u64
+    themeChanged bool
+    pendingNotify own arena<u64>
 }
 
 fn newUiState() UiState {
@@ -75,10 +82,17 @@ fn newUiState() UiState {
         iconAccent = noIconAccent()
         properties = newSettingsProperties()
         providers = newStyleProviders()
-        providerSequence = 1
+        providerSequence = u64.From(lookLayerCount()) + 1
         iconCache = newArena<resolvedIcon>()
         iconClock = 0
         defaultDirection = .Ltr
+        themeScheme = 0
+        themeForcedAccent = 0
+        themeDarkHolds = 0
+        themeModeOverride = 0
+        themeEdgeDeadline = 0
+        themeChanged = false
+        pendingNotify = newArena<u64>()
     }
 }
 
@@ -226,6 +240,17 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
 }
 
 /// Detaches slot from its parent, keeping its own subtree.
+/// sit_widget_unparent: the focus leaves a removed widget before it is unlinked.
+fn detachWidget(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    unsetFocusFor(&state, slot)
+    if focusChildOf(&state, parent) == slot {
+        setFocusChildOf(&state, parent, noWidget())
+    }
+    unlinkWidget(&state, slot)
+}
+
 fn unlinkWidget(&state UiState, slot u32) void {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return
@@ -252,6 +277,10 @@ fn unlinkWidget(&state UiState, slot u32) void {
 
 /// Links a detached slot under parent right after previous, or first when previous is noWidget.
 fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
+    const current = widgetLink(&state, slot, 0)
+    if current != noWidget() && current != parent {
+        detachWidget(&state, slot)
+    }
     unlinkWidget(&state, slot)
     var next = noWidget()
     if previous == noWidget() {
@@ -289,7 +318,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 
 /// Destroys slot and its subtree: handles to them stop working and the slots are reused.
 fn destroyWidget(&state UiState, slot u32) void {
-    unlinkWidget(&state, slot)
+    detachWidget(&state, slot)
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
         const following = widgetLink(&state, child, 2)
@@ -331,7 +360,7 @@ fn ensureStyle(&state UiState, slot u32) void {
         state.styles.restore(u64.From(slot), $computed)
         return
     }
-    var rootStyle = initialCssStyle("Inter", 14.6667)
+    var rootStyle = initialCssStyle(state.initial.fontFamily, state.initial.fontSize)
     const computed = computeUiStyle(&state, css, &rootStyle)
     discard state.styles.take(u64.From(slot))
     state.styles.restore(u64.From(slot), $computed)

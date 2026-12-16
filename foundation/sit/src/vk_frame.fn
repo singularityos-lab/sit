@@ -6,6 +6,10 @@ fn MaxNodes() i32 { 16384 }
 
 fn NodeStride() i32 { 176 }
 
+fn MaxStops() i32 { 8192 }
+
+fn StopStride() i32 { 32 }
+
 fn AtlasSize() i32 { 512 }
 
 fn AtlasBytes() i32 { AtlasSize() * AtlasSize() * 4 }
@@ -35,6 +39,7 @@ struct Frame {
     Count i32
     Scale f32
     Quads own bytes.Bytes
+    Stops own bytes.Bytes
     Groups own bytes.Bytes
     Draws own bytes.Bytes
     AtlasVersion u32
@@ -111,6 +116,30 @@ fn gpuNodeBytes(&quads arena<GpuNode>) own bytes.Bytes {
                     copyMemory(recordSlot(memory, index, stride), pointerCast<*const u8>(addressOf(record)), usize.From(stride))
                 }
                 quads.restore(index, $record)
+            }
+        }
+        index += 1
+    }
+    packedBytes(memory, count * stride)
+}
+
+/// Packs the gradient stops of a frame.
+fn gpuStopBytes(&stops arena<GpuStop>) own bytes.Bytes {
+    const count = stops.len()
+    if count == 0 return bytes.FromText("")
+    const stride = u64.From(sizeOf<GpuStop>())
+    const memory = nativeZeroed(usize.From(count * stride))
+    var index u64 = 0
+    while index < count {
+        match stops.take(index) {
+            None: {}
+            Some(found): {
+                var record = found
+                // SAFETY: memory holds count records; the copy writes the index-th one from a live local.
+                unsafe {
+                    copyMemory(recordSlot(memory, index, stride), pointerCast<*const u8>(addressOf(record)), usize.From(stride))
+                }
+                stops.restore(index, $record)
             }
         }
         index += 1

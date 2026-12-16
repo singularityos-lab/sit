@@ -1,0 +1,651 @@
+package sit
+
+import reals
+
+/// A color stop after positioning: its offset on the gradient line and the transition hint toward it.
+struct placedStop {
+    offset f64
+    hint f64
+    color Rgba
+}
+
+/// gtk_css_style_snapshot_background: outset shadows, the color under the image layers drawn last to first, inset shadows.
+fn AppendCssBackground(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+    const layers = style.backgroundImages.len()
+    const hasColor = style.backgroundColor.Alpha > 0.0
+    const hasImage = layers > 0 && cssLayerKind(&style.backgroundImages, 0) != 0
+    const hasShadow = style.boxShadows.len() > 0
+    if !hasColor && !hasImage && !hasShadow return
+    appendOutsetShadows(&nodes, &style, &boxes, clip)
+    if hasColor {
+        var last u64 = 0
+        if layers > 0 {
+            last = layers - 1
+        }
+        const area = cssBoxFor(&boxes, cssLayerU8(&style.backgroundClips, last))
+        discard nodes.add(ColorNode(area, style.backgroundColor, clip))
+    }
+    if hasImage {
+        var index = layers
+        while index > 0 {
+            index -= 1
+            appendBackgroundLayer(&nodes, &stops, &style, &boxes, index, clip)
+        }
+    }
+    appendInsetShadows(&nodes, &style, &boxes, clip)
+}
+
+fn cssLayerKind(&images arena<cssImage>, index u64) u8 {
+    const image = images.take(index) else { return 0 }
+    const kind = image.kind
+    images.restore(index, $image)
+    kind
+}
+
+/// The value a layer uses from a list shorter than the layer count, repeating the list as _gtk_css_array_value_get_nth does.
+fn cssLayerU8(&values arena<u8>, index u64) u8 {
+    const count = values.len()
+    if count == 0 return 0
+    const at = index % count
+    const value = values.take(at) else { return 0 }
+    values.restore(at, value)
+    value
+}
+
+fn cssLayerPosition(&values arena<cssPosition>, index u64) cssPosition {
+    const count = values.len()
+    if count == 0 return originCssPosition()
+    const at = index % count
+    const value = values.take(at) else { return originCssPosition() }
+    values.restore(at, value)
+    value
+}
+
+fn cssLayerSize(&values arena<cssBackgroundSize>, index u64) cssBackgroundSize {
+    const count = values.len()
+    if count == 0 return autoCssBackgroundSize()
+    const at = index % count
+    const value = values.take(at) else { return autoCssBackgroundSize() }
+    values.restore(at, value)
+    value
+}
+
+fn wideOf(value f32) f64 {
+    f64.From(value)
+}
+
+fn appendBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssStyle, &boxes cssBoxes, index u64, clip NodeClip) void {
+    const image = style.backgroundImages.take(index) else { return }
+    var held = image
+    drawBackgroundLayer(&nodes, &stops, &style, &boxes, index, &held, clip)
+    style.backgroundImages.restore(index, $held)
+}
+
+/// gtk_theming_background_snapshot_layer: sizes, positions and tiles one image inside its clip box.
+fn drawBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssStyle, &boxes cssBoxes, index u64, &image cssImage, clip NodeClip) void {
+    if image.kind == 0 return
+    const fontSize = style.fontSize
+    const position = cssLayerPosition(&style.backgroundPositions, index)
+    const repeat = cssLayerU8(&style.backgroundRepeats, index)
+    const origin = cssBoxFor(&boxes, cssLayerU8(&style.backgroundOrigins, index))
+    const width = wideOf(origin.Width)
+    const height = wideOf(origin.Height)
+    if width <= 0.0 || height <= 0.0 return
+    const area = cssBoxFor(&boxes, cssLayerU8(&style.backgroundClips, index))
+    const size = cssLayerSize(&style.backgroundSizes, index)
+    const concrete = backgroundConcreteSize(size, &image, width, height, fontSize)
+    var imageWidth = concrete[0]
+    var imageHeight = concrete[1]
+    if imageWidth <= 0.0 || imageHeight <= 0.0 return
+    var horizontal = repeat / 4
+    var vertical = repeat % 4
+    if imageWidth == width {
+        horizontal = 1
+    }
+    if imageHeight == height {
+        vertical = 1
+    }
+    const x = resolveCssLength(position.x, fontSize, width - imageWidth) + wideOf(origin.X)
+    const y = resolveCssLength(position.y, fontSize, height - imageHeight) + wideOf(origin.Y)
+    if horizontal == 1 && vertical == 1 {
+        const place = GradientPlacement { X = gpuReal(x) Y = gpuReal(y) Width = gpuReal(imageWidth) Height = gpuReal(imageHeight) PeriodX = 0.0 PeriodY = 0.0 }
+        const bounds = layerBounds([x - 1.0, y - 1.0, imageWidth + 2.0, imageHeight + 2.0], area)
+        appendLayerImage(&nodes, &stops, &image, area, place, bounds, fontSize, clip)
+        return
+    }
+    if horizontal == 3 {
+        const count = reals.Larger(1.0, reals.Rounded(width / imageWidth))
+        if vertical != 3 {
+            imageHeight = imageHeight * (width / (imageWidth * count))
+        }
+        imageWidth = width / count
+    }
+    if vertical == 3 {
+        const count = reals.Larger(1.0, reals.Rounded(height / imageHeight))
+        if horizontal != 3 {
+            imageWidth = imageWidth * (height / (imageHeight * count))
+        }
+        imageHeight = height / count
+    }
+    var repeatWidth = reals.Rounded(imageWidth)
+    if horizontal == 2 {
+        const count = reals.Floor(width / imageWidth)
+        repeatWidth = 0.0
+        if count != 0.0 {
+            repeatWidth = reals.Rounded(width / count)
+        }
+    }
+    var repeatHeight = reals.Rounded(imageHeight)
+    if vertical == 2 {
+        const count = reals.Floor(height / imageHeight)
+        repeatHeight = 0.0
+        if count != 0.0 {
+            repeatHeight = reals.Rounded(height / count)
+        }
+    }
+    if repeatWidth <= 0.0 || repeatHeight <= 0.0 return
+    var fill = [wideOf(area.X), wideOf(area.Y), wideOf(area.Width), wideOf(area.Height)]
+    if horizontal == 1 {
+        fill[0] = wideOf(boxes.content.X) + resolveCssLength(position.x, fontSize, width - imageWidth)
+        fill[2] = imageWidth
+    }
+    if vertical == 1 {
+        fill[1] = wideOf(boxes.content.Y) + resolveCssLength(position.y, fontSize, height - imageHeight)
+        fill[3] = imageHeight
+    }
+    const place = GradientPlacement { X = gpuReal(x) Y = gpuReal(y) Width = gpuReal(imageWidth) Height = gpuReal(imageHeight) PeriodX = gpuReal(repeatWidth) PeriodY = gpuReal(repeatHeight) }
+    appendLayerImage(&nodes, &stops, &image, area, place, layerBounds(fill, area), fontSize, clip)
+}
+
+/// The rectangle a layer instance rasterizes: rect cut to the clip box grown by a pixel for its antialiased edge.
+fn layerBounds(rect [4]f64, area RoundedBox) [4]f32 {
+    const left = reals.Larger(rect[0], wideOf(area.X) - 1.0)
+    const top = reals.Larger(rect[1], wideOf(area.Y) - 1.0)
+    const right = reals.Smaller(rect[0] + rect[2], wideOf(area.X) + wideOf(area.Width) + 1.0)
+    const bottom = reals.Smaller(rect[1] + rect[3], wideOf(area.Y) + wideOf(area.Height) + 1.0)
+    if right <= left || bottom <= top return [0.0, 0.0, 0.0, 0.0]
+    [gpuReal(left), gpuReal(top), gpuReal(right - left), gpuReal(bottom - top)]
+}
+
+/// _gtk_css_bg_size_value_compute_size for the images a layer can hold.
+fn backgroundConcreteSize(size cssBackgroundSize, &image cssImage, width f64, height f64, fontSize f64) [2]f64 {
+    const intrinsic = cssImageIntrinsic(&image)
+    if size.kind != 0 {
+        const aspect = intrinsic[2]
+        if aspect == 0.0 return [width, height]
+        const cover = size.kind == 1
+        const ratio = width / height
+        if (ratio >= aspect && cover) || (ratio < aspect && !cover) return [width, width / aspect]
+        return [height * aspect, height]
+    }
+    var specifiedWidth = 0.0
+    var specifiedHeight = 0.0
+    if !size.autoWidth {
+        specifiedWidth = resolveCssLength(size.width, fontSize, width)
+        if specifiedWidth <= 0.0 return [0.0, 0.0]
+    }
+    if !size.autoHeight {
+        specifiedHeight = resolveCssLength(size.height, fontSize, height)
+        if specifiedHeight <= 0.0 return [0.0, 0.0]
+    }
+    concreteImageSize(intrinsic, specifiedWidth, specifiedHeight, width, height)
+}
+
+/// _gtk_css_image_get_concrete_size from the intrinsic width, height and aspect ratio.
+fn concreteImageSize(intrinsic [3]f64, specifiedWidth f64, specifiedHeight f64, defaultWidth f64, defaultHeight f64) [2]f64 {
+    if specifiedWidth != 0.0 && specifiedHeight != 0.0 return [specifiedWidth, specifiedHeight]
+    const imageWidth = intrinsic[0]
+    const imageHeight = intrinsic[1]
+    const aspect = intrinsic[2]
+    if specifiedWidth == 0.0 && specifiedHeight == 0.0 {
+        if aspect > 0.0 && imageWidth == 0.0 && imageHeight == 0.0 {
+            if aspect * defaultHeight > defaultWidth return [defaultWidth, defaultWidth / aspect]
+            return [defaultHeight * aspect, defaultHeight]
+        }
+        var concreteWidth = defaultWidth
+        if imageWidth != 0.0 {
+            concreteWidth = imageWidth
+        } else {
+            if aspect != 0.0 {
+                concreteWidth = imageHeight * aspect
+            }
+        }
+        var concreteHeight = defaultHeight
+        if imageHeight != 0.0 {
+            concreteHeight = imageHeight
+        } else {
+            if aspect != 0.0 {
+                concreteHeight = imageWidth / aspect
+            }
+        }
+        return [concreteWidth, concreteHeight]
+    }
+    if specifiedWidth != 0.0 {
+        if aspect != 0.0 return [specifiedWidth, specifiedWidth / aspect]
+        if imageHeight != 0.0 return [specifiedWidth, imageHeight]
+        return [specifiedWidth, defaultHeight]
+    }
+    if aspect != 0.0 return [specifiedHeight * aspect, specifiedHeight]
+    if imageWidth != 0.0 return [imageWidth, specifiedHeight]
+    [defaultWidth, specifiedHeight]
+}
+
+/// Intrinsic width, height and aspect ratio of an image; gradients and colors have none.
+fn cssImageIntrinsic(&image cssImage) [3]f64 {
+    if image.kind == 4 return [0.0, 0.0, 1.0]
+    [0.0, 0.0, 0.0]
+}
+
+/// gtk_css_image_snapshot for the image kinds drawn by the gradient pipeline.
+fn appendLayerImage(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+    if bounds[2] <= 0.0 || bounds[3] <= 0.0 return
+    if image.kind == 2 {
+        appendLinearGradient(&nodes, &stops, &image, area, place, bounds, fontSize, clip)
+        return
+    }
+    if image.kind == 3 {
+        appendRadialGradient(&nodes, &stops, &image, area, place, bounds, fontSize, clip)
+        return
+    }
+    if image.kind == 5 {
+        if image.color.Alpha <= 0.0 return
+        appendSolidLayer(&nodes, &stops, image.color, area, place, bounds, clip)
+    }
+}
+
+/// A layer of one color, drawn as a single-stop gradient so it tiles and clips like any other image.
+fn appendSolidLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, color Rgba, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
+    const first = stops.len()
+    const limit = u64.From(MaxStops()) else { 0 }
+    if first + 1 > limit return
+    discard stops.add(gpuStop(0.0, color))
+    discard nodes.add(GradientNode(gpuNodeKindLinearGradient(), bounds, area, place, [0.0, 0.0, 1.0, 0.0], false, 1.0, first, 1, clip))
+}
+
+fn gpuStop(offset f64, color Rgba) GpuStop {
+    GpuStop {
+        Color = [gpuReal(color.Red), gpuReal(color.Green), gpuReal(color.Blue), gpuReal(color.Alpha)]
+        Data = [gpuReal(offset), 0.0, 0.0, 0.0]
+    }
+}
+
+fn stopAt(&values arena<cssColorStop>, index u64) cssColorStop {
+    const stop = values.take(index) else { panic("gradient stop slot is empty") }
+    values.restore(index, stop)
+    stop
+}
+
+fn placedAt(&values arena<placedStop>, index u64) placedStop {
+    const stop = values.take(index) else { panic("placed stop slot is empty") }
+    values.restore(index, stop)
+    stop
+}
+
+fn setPlacedAt(&values arena<placedStop>, index u64, stop placedStop) void {
+    discard values.take(index)
+    values.restore(index, stop)
+}
+
+/// The first and last offsets of a repeating gradient on its line, as gtk_css_image_*_get_repeating_start_end computes them.
+fn repeatingRange(&values arena<cssColorStop>, length f64, fontSize f64) [2]f64 {
+    const count = values.len()
+    var stop = stopAt(&values, 0)
+    var start = 0.0
+    if stop.hasPosition {
+        start = resolveCssLength(stop.position, fontSize, length) / length
+    }
+    var end = start
+    var index u64 = 0
+    while index < count {
+        stop = stopAt(&values, index)
+        index += 1
+        if !stop.hasPosition continue
+        end = reals.Larger(resolveCssLength(stop.position, fontSize, length) / length, end)
+    }
+    if !stop.hasPosition {
+        end = reals.Larger(end, 1.0)
+    }
+    [start, end]
+}
+
+/// Spreads unpositioned stops evenly and maps every offset onto start..end, with the hint toward each stop.
+fn placeStops(&values arena<cssColorStop>, length f64, fontSize f64, start f64, end f64, clampBelow bool) own arena<placedStop> {
+    const count = values.len()
+    var placed = newArena<placedStop>()
+    var index u64 = 0
+    while index < count {
+        discard placed.add(placedStop { offset = 0.0 hint = 0.5 color = transparentRgba() })
+        index += 1
+    }
+    var offset = start
+    var hint = start
+    var last i64 = -1
+    index = 0
+    while index < count {
+        const stop = stopAt(&values, index)
+        var position = 0.0
+        if !stop.hasPosition {
+            if stop.hasHint {
+                hint = reals.Larger(hint, resolveCssLength(stop.hint, fontSize, length) / length)
+                hint = reals.Clamped(hint, 0.0, 1.0)
+            }
+            if index != 0 && index + 1 != count {
+                index += 1
+                continue
+            }
+            if index + 1 == count && index != 0 {
+                position = 1.0
+            }
+        } else {
+            position = reals.Smaller(1.0, resolveCssLength(stop.position, fontSize, length) / length)
+            if clampBelow {
+                position = reals.Larger(position, 0.0)
+            }
+        }
+        position = reals.Larger(position, hint)
+        position = reals.Larger(position, offset)
+        const current = i64.From(index) else { 0 }
+        const step = (position - offset) / reals.Of(current - last)
+        var walk = last + 1
+        while walk <= current {
+            const slot = u64.From(walk) else { 0 }
+            const source = stopAt(&values, slot)
+            offset = offset + step
+            var entry = placedStop { offset = (offset - start) / (end - start) hint = 0.5 color = source.color }
+            if walk > 0 && source.hasHint {
+                hint = reals.Clamped(resolveCssLength(source.hint, fontSize, length) / length, 0.0, 1.0)
+                const previous = placedAt(&placed, slot - 1)
+                entry.hint = (hint - previous.offset) / (entry.offset - previous.offset)
+            }
+            setPlacedAt(&placed, slot, entry)
+            walk += 1
+        }
+        offset = position
+        last = current
+        index += 1
+    }
+    placed
+}
+
+/// cairo_pattern_add_color_stop_rgba: offsets clamp to 0..1 and a stop goes after the ones at its offset.
+fn addCairoStop(&sorted arena<placedStop>, offset f64, color Rgba) void {
+    const clamped = reals.Clamped(offset, 0.0, 1.0)
+    var position = sorted.len()
+    while position > 0 && placedAt(&sorted, position - 1).offset > clamped {
+        position -= 1
+    }
+    discard sorted.add(placedStop { offset = clamped hint = 0.5 color = color })
+    var index = sorted.len() - 1
+    while index > position {
+        const moved = placedAt(&sorted, index - 1)
+        setPlacedAt(&sorted, index, moved)
+        index -= 1
+    }
+    setPlacedAt(&sorted, position, placedStop { offset = clamped hint = 0.5 color = color })
+}
+
+fn mixReal(t f64, first f64, second f64) f64 {
+    first + t * (second - first)
+}
+
+/// gsk_cairo_interpolate_color_stops in sRGB: six stops bending the ramp between two stops toward the hint.
+fn addHintStops(&sorted arena<placedStop>, offset1 f64, color1 Rgba, offset2 f64, color2 Rgba, hint f64) void {
+    var exponent = 1.0
+    if hint > 0.0 && hint < 1.0 && hint != 0.5 {
+        exponent = 0.0 - reals.Log(2.0) / reals.Log(hint)
+    }
+    var step = 1
+    while step < 7 {
+        const f = reals.Of(i64.From(step)) / 7.0
+        var weight = f
+        if hint <= 0.0 {
+            weight = 1.0
+        }
+        if hint >= 1.0 {
+            weight = 0.0
+        }
+        if hint > 0.0 && hint < 1.0 && hint != 0.5 {
+            weight = power(f, exponent)
+        }
+        const color = Rgba {
+            Red = mixReal(weight, color1.Red, color2.Red)
+            Green = mixReal(weight, color1.Green, color2.Green)
+            Blue = mixReal(weight, color1.Blue, color2.Blue)
+            Alpha = mixReal(weight, color1.Alpha, color2.Alpha)
+        }
+        addCairoStop(&sorted, mixReal(f, offset1, offset2), color)
+        step += 1
+    }
+}
+
+/// The stops the cairo renderer hands to pixman: padded to 0 and 1, hints expanded when the gradient honors them.
+fn cairoStops(&placed arena<placedStop>, hints bool) own arena<placedStop> {
+    var sorted = newArena<placedStop>()
+    const count = placed.len()
+    const first = placedAt(&placed, 0)
+    if first.offset > 0.0 {
+        addCairoStop(&sorted, 0.0, first.color)
+    }
+    var index u64 = 0
+    while index < count {
+        const stop = placedAt(&placed, index)
+        if hints && index > 0 && stop.hint != 0.5 {
+            const previous = placedAt(&placed, index - 1)
+            addHintStops(&sorted, previous.offset, previous.color, stop.offset, stop.color, stop.hint)
+        }
+        addCairoStop(&sorted, stop.offset, stop.color)
+        index += 1
+    }
+    const final = placedAt(&placed, count - 1)
+    if final.offset < 1.0 {
+        addCairoStop(&sorted, 1.0, final.color)
+    }
+    sorted
+}
+
+/// gsk_gradient_get_average_color: the integral of the piecewise linear ramp over 0..1.
+fn averageStopColor(&sorted arena<placedStop>) Rgba {
+    const count = sorted.len()
+    var sum = [0.0, 0.0, 0.0, 0.0]
+    var index u64 = 1
+    while index < count {
+        const previous = placedAt(&sorted, index - 1)
+        const stop = placedAt(&sorted, index)
+        const span = stop.offset - previous.offset
+        sum[0] = sum[0] + span * (previous.color.Red + stop.color.Red) / 2.0
+        sum[1] = sum[1] + span * (previous.color.Green + stop.color.Green) / 2.0
+        sum[2] = sum[2] + span * (previous.color.Blue + stop.color.Blue) / 2.0
+        sum[3] = sum[3] + span * (previous.color.Alpha + stop.color.Alpha) / 2.0
+        index += 1
+    }
+    Rgba { Red = sum[0] Green = sum[1] Blue = sum[2] Alpha = sum[3] }
+}
+
+/// Moves sorted stops into the frame table; returns the first index, or none when the table is full.
+fn commitStops(&stops arena<GpuStop>, &sorted arena<placedStop>) Option<u64> {
+    const first = stops.len()
+    const limit = u64.From(MaxStops()) else { 0 }
+    if first + sorted.len() > limit return .None
+    var index u64 = 0
+    while index < sorted.len() {
+        const stop = placedAt(&sorted, index)
+        discard stops.add(gpuStop(stop.offset, stop.color))
+        index += 1
+    }
+    .Some(first)
+}
+
+/// gtk_css_image_linear_compute_start_point: the half diagonal of the gradient line and its length.
+fn linearStartPoint(angleDegrees f64, width f64, height f64) [3]f64 {
+    var angle = angleDegrees - 360.0 * reals.Truncated(angleDegrees / 360.0)
+    if angle < 0.0 {
+        angle = angle + 360.0
+    }
+    if angle == 0.0 return [0.0, 0.0 - height, height]
+    if angle == 90.0 return [width, 0.0, width]
+    if angle == 180.0 return [0.0, height, height]
+    if angle == 270.0 return [0.0 - width, 0.0, width]
+    const perpendicular = tangent(angle * piValue() / 180.0)
+    const slope = -1.0 / perpendicular
+    var signedWidth = width
+    var signedHeight = height
+    if angle > 180.0 {
+        signedWidth = 0.0 - width
+    }
+    if angle < 90.0 || angle > 270.0 {
+        signedHeight = 0.0 - height
+    }
+    const c = signedHeight - perpendicular * signedWidth
+    const x = c / (slope - perpendicular)
+    const y = perpendicular * x + c
+    [x, y, reals.Sqrt(x * x + y * y)]
+}
+
+fn linearAngle(&image cssImage, width f64, height f64) f64 {
+    if image.sideX == 0 || image.sideY == 0 return image.angle
+    var along = width
+    if image.sideY == 1 {
+        along = 0.0 - width
+    }
+    var across = height
+    if image.sideX == 1 {
+        across = 0.0 - height
+    }
+    180.0 * arcTangent2(along, across) / piValue() + 90.0
+}
+
+/// gtk_css_image_linear_snapshot drawn by the cairo renderer.
+fn appendLinearGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+    const width = wideOf(place.Width)
+    const height = wideOf(place.Height)
+    const line = linearStartPoint(linearAngle(&image, width, height), width, height)
+    const length = line[2]
+    var start = 0.0
+    var end = 1.0
+    if image.repeating {
+        const range = repeatingRange(&image.stops, length, fontSize)
+        start = range[0]
+        end = range[1]
+        if start == end {
+            const lastIndex = image.stops.len() - 1
+            const final = stopAt(&image.stops, lastIndex)
+            appendSolidLayer(&nodes, &stops, final.color, area, place, bounds, clip)
+            return
+        }
+    }
+    var placed = placeStops(&image.stops, length, fontSize, start, end, true)
+    var sorted = cairoStops(&placed, true)
+    const startX = width / 2.0 + line[0] * (start - 0.5)
+    const startY = height / 2.0 + line[1] * (start - 0.5)
+    const endX = width / 2.0 + line[0] * (end - 0.5)
+    const endY = height / 2.0 + line[1] * (end - 0.5)
+    if startX == endX && startY == endY {
+        appendDegenerateGradient(&nodes, &stops, &sorted, image.repeating, area, place, bounds, clip)
+        return
+    }
+    const first = commitStops(&stops, &sorted) else { return }
+    const geometry = [gpuReal(startX), gpuReal(startY), gpuReal(endX), gpuReal(endY)]
+    discard nodes.add(GradientNode(gpuNodeKindLinearGradient(), bounds, area, place, geometry, image.repeating, 1.0, first, sorted.len(), clip))
+}
+
+/// A zero length gradient: the average of its ends when padded, of the whole ramp when repeated.
+fn appendDegenerateGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &sorted arena<placedStop>, repeating bool, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
+    if repeating {
+        appendSolidLayer(&nodes, &stops, averageStopColor(&sorted), area, place, bounds, clip)
+        return
+    }
+    const first = placedAt(&sorted, 0).color
+    const lastIndex = sorted.len() - 1
+    const last = placedAt(&sorted, lastIndex).color
+    const color = Rgba {
+        Red = (first.Red + last.Red) / 2.0
+        Green = (first.Green + last.Green) / 2.0
+        Blue = (first.Blue + last.Blue) / 2.0
+        Alpha = (first.Alpha + last.Alpha) / 2.0
+    }
+    appendSolidLayer(&nodes, &stops, color, area, place, bounds, clip)
+}
+
+/// The horizontal and vertical radius of a radial gradient for its shape and extent keyword.
+fn radialRadii(&image cssImage, x f64, y f64, width f64, height f64, fontSize f64) [2]f64 {
+    if image.circle {
+        var radius = 0.0
+        if image.extent == 4 {
+            radius = resolveCssLength(image.radiusX, fontSize, width)
+        }
+        if image.extent == 1 {
+            radius = reals.Smaller(reals.Smaller(x, width - x), reals.Smaller(y, height - y))
+        }
+        if image.extent == 3 {
+            radius = reals.Larger(reals.Larger(x, width - x), reals.Larger(y, height - y))
+        }
+        if image.extent == 0 || image.extent == 2 {
+            const r1 = x * x + y * y
+            const r2 = x * x + (height - y) * (height - y)
+            const r3 = (width - x) * (width - x) + y * y
+            const r4 = (width - x) * (width - x) + (height - y) * (height - y)
+            var squared = reals.Larger(reals.Larger(r1, r2), reals.Larger(r3, r4))
+            if image.extent == 2 {
+                squared = reals.Smaller(reals.Smaller(r1, r2), reals.Smaller(r3, r4))
+            }
+            radius = reals.Sqrt(squared)
+        }
+        radius = reals.Larger(1.0, radius)
+        return [radius, radius]
+    }
+    var horizontal = 0.0
+    var vertical = 0.0
+    const root2 = reals.Sqrt(2.0)
+    if image.extent == 4 {
+        horizontal = resolveCssLength(image.radiusX, fontSize, width)
+        vertical = resolveCssLength(image.radiusY, fontSize, height)
+    }
+    if image.extent == 1 {
+        horizontal = reals.Smaller(x, width - x)
+        vertical = reals.Smaller(y, height - y)
+    }
+    if image.extent == 3 {
+        horizontal = reals.Larger(x, width - x)
+        vertical = reals.Larger(y, height - y)
+    }
+    if image.extent == 2 {
+        horizontal = root2 * reals.Smaller(x, width - x)
+        vertical = root2 * reals.Smaller(y, height - y)
+    }
+    if image.extent == 0 {
+        horizontal = root2 * reals.Larger(x, width - x)
+        vertical = root2 * reals.Larger(y, height - y)
+    }
+    [reals.Larger(1.0, horizontal), reals.Larger(1.0, vertical)]
+}
+
+/// gtk_css_image_radial_snapshot drawn by the cairo renderer.
+fn appendRadialGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+    const width = wideOf(place.Width)
+    const height = wideOf(place.Height)
+    const x = resolveCssLength(image.center.x, fontSize, width)
+    const y = resolveCssLength(image.center.y, fontSize, height)
+    const radii = radialRadii(&image, x, y, width, height, fontSize)
+    const radius = radii[0]
+    var start = 0.0
+    var end = 1.0
+    if image.repeating {
+        const range = repeatingRange(&image.stops, radius, fontSize)
+        start = range[0]
+        end = range[1]
+    }
+    var placed = placeStops(&image.stops, radius, fontSize, start, end, false)
+    var sorted = cairoStops(&placed, false)
+    const inner = radius * start
+    var outer = radius * end
+    if inner == outer {
+        if image.repeating {
+            appendSolidLayer(&nodes, &stops, averageStopColor(&sorted), area, place, bounds, clip)
+            return
+        }
+        outer = inner + 0.0001
+    }
+    const first = commitStops(&stops, &sorted) else { return }
+    const geometry = [gpuReal(x), gpuReal(y), gpuReal(inner), gpuReal(outer)]
+    discard nodes.add(GradientNode(gpuNodeKindRadialGradient(), bounds, area, place, geometry, image.repeating, gpuReal(radius / radii[1]), first, sorted.len(), clip))
+}

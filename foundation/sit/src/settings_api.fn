@@ -157,6 +157,30 @@ fn newSettingsProperties() own arena<settingsProperty> {
     discard all.add(numberProperty("sit-interface-reduced-motion", propertyEnum(), 0, 1, 0))
     discard all.add(flagProperty("sit-icon-dark", false))
     discard all.add(textProperty("sit-icon-accent", ""))
+    discard all.add(textProperty("sinty-interface-accent-color", "blue"))
+    discard all.add(textProperty("sinty-theme-mode", "dual"))
+    discard all.add(flagProperty("sinty-theme-adaptive", false))
+    discard all.add(textProperty("sinty-theme-adaptive-from", "19:00"))
+    discard all.add(textProperty("sinty-theme-adaptive-to", "07:00"))
+    discard all.add(flagProperty("sinty-night-light-enabled", false))
+    discard all.add(flagProperty("sinty-night-light-adaptive", false))
+    discard all.add(textProperty("sinty-night-light-adaptive-from", "19:00"))
+    discard all.add(textProperty("sinty-night-light-adaptive-to", "07:00"))
+    discard all.add(flagProperty("sinty-night-light-dark-theme", false))
+    discard all.add(textProperty("sinty-night-light-schedule", "manual"))
+    discard all.add(textProperty("sinty-night-light-sun-from", "19:00"))
+    discard all.add(textProperty("sinty-night-light-sun-to", "07:00"))
+    discard all.add(textProperty("sinty-accent-color", "blue"))
+    discard all.add(textProperty("sinty-custom-accent-color", "#3584e4"))
+    discard all.add(textProperty("sinty-singularity-theme", ""))
+    discard all.add(textProperty("sinty-icon-theme", "Singularity"))
+    discard all.add(flagProperty("sinty-high-contrast", false))
+    discard all.add(flagProperty("sinty-large-text", false))
+    discard all.add(numberProperty("sinty-window-transparency", propertyInt(), -2147483648, most, 12))
+    discard all.add(numberProperty("sinty-glass-tint", propertyInt(), -2147483648, most, 8))
+    discard all.add(numberProperty("sinty-card-transparency", propertyInt(), -2147483648, most, 12))
+    discard all.add(flagProperty("sinty-shell-accent-tint", false))
+    discard all.add(textProperty("sinty-interface-density", "compact"))
     all
 }
 
@@ -408,17 +432,21 @@ fn reactToProperty(&state UiState, name String) void {
         refreshIconTheme(&state)
         return
     }
-    if name == "sit-font-name" || name == "sit-xft-dpi" {
+    if name == "sit-font-name" {
         refreshDefaultFont(&state)
         return
     }
-    if name == "sit-theme-name" || name == "sit-application-prefer-dark-theme" || name == "sit-interface-contrast" {
-        discard followInterfacePreferences(&state)
-        updateTheme(&state)
-        rebuildCascade(&state)
+    if name == "sit-xft-dpi" {
+        refreshDefaultFont(&state)
+        refreshLook(&state)
         return
     }
-    if name == "sit-interface-color-scheme" || name == "sit-interface-reduced-motion" {
+    if text.StartsWith(name, "sinty-") || name == "sit-interface-color-scheme" || name == "sit-interface-contrast" {
+        discard followInterfacePreferences(&state)
+        refreshLook(&state)
+        return
+    }
+    if name == "sit-interface-reduced-motion" {
         if followInterfacePreferences(&state) {
             rebuildCascade(&state)
         }

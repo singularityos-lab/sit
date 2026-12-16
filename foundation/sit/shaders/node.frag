@@ -2,6 +2,9 @@
 
 layout(set = 0, binding = 0) uniform sampler2D atlas;
 layout(set = 0, binding = 1) uniform sampler2D group;
+layout(std430, set = 0, binding = 2) readonly buffer GradientStops {
+    vec4 stops[];
+};
 
 layout(location = 0) in vec2 position;
 layout(location = 1) flat in vec4 outline;
@@ -14,6 +17,7 @@ layout(location = 7) flat in vec4 params;
 layout(location = 8) flat in vec4 clipRect;
 layout(location = 9) flat in vec4 clipWidths;
 layout(location = 10) flat in vec4 clipHeights;
+layout(location = 11) flat in vec4 placement;
 
 layout(location = 0) out vec4 result;
 
@@ -194,6 +198,45 @@ float clipCoverage(vec2 p) {
     return roundedRectCoverage(RoundedRect(clipRect, clipWidths, clipHeights), p);
 }
 
+vec4 premultiply(vec4 value) {
+    return vec4(value.rgb * value.a, value.a);
+}
+
+vec4 gradientAt(float t) {
+    int first = int(params.y + 0.5);
+    int count = int(params.z + 0.5);
+    if (color.z > 0.5) {
+        t = t - floor(t);
+    }
+    vec4 previous = stops[2 * first];
+    float previousOffset = stops[2 * first + 1].x;
+    if (t < previousOffset) {
+        return premultiply(previous);
+    }
+    for (int i = 1; i < count; i++) {
+        vec4 next = stops[2 * (first + i)];
+        float nextOffset = stops[2 * (first + i) + 1].x;
+        if (t < nextOffset) {
+            return premultiply(mix(previous, next, (t - previousOffset) / (nextOffset - previousOffset)));
+        }
+        previous = next;
+        previousOffset = nextOffset;
+    }
+    return premultiply(previous);
+}
+
+float spanCoverage(float local, float size, float width) {
+    return clamp((min(local + 0.5 * width, size) - max(local - 0.5 * width, 0.0)) / width, 0.0, 1.0);
+}
+
+float tileAxis(inout float local, float period, float size, float width) {
+    if (period <= 0.0) {
+        return spanCoverage(local, size, width);
+    }
+    local = mod(local, period) - 0.5 * (period - size);
+    return (local >= 0.0 && local < size) ? 1.0 : 0.0;
+}
+
 void main() {
     RoundedRect shape = RoundedRect(outline, cornerWidths, cornerHeights);
     float kind = params.x;
@@ -211,6 +254,22 @@ void main() {
         if (params.y >= 0.0 && borderSide(shape, edge, position) != int(params.y + 0.5)) {
             alpha = 0.0;
         }
+    } else if (kind > 6.5) {
+        vec2 local = position - placement.xy;
+        vec2 fw = fwidth(position);
+        float cover = tileAxis(local.x, placement.z, color.x, fw.x);
+        cover *= tileAxis(local.y, placement.w, color.y, fw.y);
+        float t = 0.0;
+        if (kind < 7.5) {
+            vec2 direction = edge.zw - edge.xy;
+            t = dot(local - edge.xy, direction) / dot(direction, direction);
+        } else {
+            vec2 q = local - edge.xy;
+            q.y *= color.w;
+            t = (length(q) - edge.z) / (edge.w - edge.z);
+        }
+        color0 = gradientAt(t);
+        alpha = cover * roundedRectCoverage(shape, position);
     } else if (kind > 5.5) {
         color0 = textureLod(group, uv, 0.0) * color.a;
     } else if (kind < 4.5) {

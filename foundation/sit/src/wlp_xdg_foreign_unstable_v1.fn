@@ -1,0 +1,190 @@
+package sit
+
+export c var xdgForeignUnstableV1Types [6]*const WaylandInterface as sit_wlp_xdg_foreign_unstable_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var zxdgExporterV1Requests [2]WaylandMessage as sit_wlp_zxdg_exporter_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("export") Signature = cString("no") }
+]
+
+export c var zxdgExporterV1Interface WaylandInterface as sit_wlp_zxdg_exporter_v1_interface = WaylandInterface {
+    Name = cString("zxdg_exporter_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zxdgImporterV1Requests [2]WaylandMessage as sit_wlp_zxdg_importer_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("import") Signature = cString("ns") }
+]
+
+export c var zxdgImporterV1Interface WaylandInterface as sit_wlp_zxdg_importer_v1_interface = WaylandInterface {
+    Name = cString("zxdg_importer_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var zxdgExportedV1Requests [1]WaylandMessage as sit_wlp_zxdg_exported_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var zxdgExportedV1Events [1]WaylandMessage as sit_wlp_zxdg_exported_v1_events = [
+    WaylandMessage { Name = cString("handle") Signature = cString("s") }
+]
+
+export c var zxdgExportedV1Interface WaylandInterface as sit_wlp_zxdg_exported_v1_interface = WaylandInterface {
+    Name = cString("zxdg_exported_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 1
+}
+
+export c var zxdgImportedV1Requests [2]WaylandMessage as sit_wlp_zxdg_imported_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_parent_of") Signature = cString("o") }
+]
+
+export c var zxdgImportedV1Events [1]WaylandMessage as sit_wlp_zxdg_imported_v1_events = [
+    WaylandMessage { Name = cString("destroyed") Signature = cString("") }
+]
+
+export c var zxdgImportedV1Interface WaylandInterface as sit_wlp_zxdg_imported_v1_interface = WaylandInterface {
+    Name = cString("zxdg_imported_v1")
+    Version = 1
+    MethodCount = 2
+    EventCount = 1
+}
+
+fn initXdgForeignUnstableV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        zxdgExporterV1Interface.Methods = addressOf(zxdgExporterV1Requests[0])
+        zxdgImporterV1Interface.Methods = addressOf(zxdgImporterV1Requests[0])
+        zxdgExportedV1Interface.Methods = addressOf(zxdgExportedV1Requests[0])
+        zxdgExportedV1Interface.Events = addressOf(zxdgExportedV1Events[0])
+        zxdgImportedV1Interface.Methods = addressOf(zxdgImportedV1Requests[0])
+        zxdgImportedV1Interface.Events = addressOf(zxdgImportedV1Events[0])
+        xdgForeignUnstableV1Types[0] = addressOf(zxdgExportedV1Interface)
+        xdgForeignUnstableV1Types[1] = addressOf(wlSurfaceInterface)
+        xdgForeignUnstableV1Types[2] = addressOf(zxdgImportedV1Interface)
+        xdgForeignUnstableV1Types[5] = addressOf(wlSurfaceInterface)
+        zxdgExporterV1Requests[1].Types = addressOf(xdgForeignUnstableV1Types[0])
+        zxdgImporterV1Requests[1].Types = addressOf(xdgForeignUnstableV1Types[2])
+        zxdgExportedV1Events[0].Types = addressOf(xdgForeignUnstableV1Types[4])
+        zxdgImportedV1Requests[1].Types = addressOf(xdgForeignUnstableV1Types[5])
+    }
+}
+
+struct zxdgExporterV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Export(self, surface wlSurface) zxdgExportedV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 1, zxdgExportedV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zxdgExportedV1Id())
+        zxdgExportedV1 { raw = created }
+    }
+
+}
+
+fn zxdgExporterV1Id() u32 {
+    93
+}
+
+struct zxdgImporterV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn Import(self, handle String) zxdgImportedV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const handleText = wlCString(handle)
+        wlSetText(&arguments, 1, handleText)
+        const created = wlMarshal(self.raw, 1, zxdgImportedV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, zxdgImportedV1Id())
+        zxdgImportedV1 { raw = created }
+    }
+
+}
+
+fn zxdgImporterV1Id() u32 {
+    94
+}
+
+struct zxdgExportedV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn zxdgExportedV1Id() u32 {
+    95
+}
+
+struct zxdgExportedV1HandleEvent {
+    proxy u64
+    handle String
+}
+
+fn decodeZxdgExportedV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const handle = wlArgumentString(arguments, 0)
+        return .Some(wlEvent.ZxdgExportedV1Handle(zxdgExportedV1HandleEvent {
+            proxy = proxy
+            handle = handle
+        }))
+    }
+    .None
+}
+
+struct zxdgImportedV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetParentOf(self, surface wlSurface) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, surface.raw)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn zxdgImportedV1Id() u32 {
+    96
+}
+
+struct zxdgImportedV1DestroyedEvent {
+    proxy u64
+}
+
+fn decodeZxdgImportedV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.ZxdgImportedV1Destroyed(zxdgImportedV1DestroyedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}

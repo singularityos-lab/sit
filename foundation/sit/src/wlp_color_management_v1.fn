@@ -1,0 +1,892 @@
+package sit
+
+export c var colorManagementV1Types [88]*const WaylandInterface as sit_wlp_color_management_v1_types = [
+    null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>(), null<*const WaylandInterface>()
+]
+
+export c var wpColorManagerV1Requests [8]WaylandMessage as sit_wlp_wp_color_manager_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_output") Signature = cString("no") },
+    WaylandMessage { Name = cString("get_surface") Signature = cString("no") },
+    WaylandMessage { Name = cString("get_surface_feedback") Signature = cString("no") },
+    WaylandMessage { Name = cString("create_icc_creator") Signature = cString("n") },
+    WaylandMessage { Name = cString("create_parametric_creator") Signature = cString("n") },
+    WaylandMessage { Name = cString("create_windows_scrgb") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_image_description") Signature = cString("2no") }
+]
+
+export c var wpColorManagerV1Events [5]WaylandMessage as sit_wlp_wp_color_manager_v1_events = [
+    WaylandMessage { Name = cString("supported_intent") Signature = cString("u") },
+    WaylandMessage { Name = cString("supported_feature") Signature = cString("u") },
+    WaylandMessage { Name = cString("supported_tf_named") Signature = cString("u") },
+    WaylandMessage { Name = cString("supported_primaries_named") Signature = cString("u") },
+    WaylandMessage { Name = cString("done") Signature = cString("") }
+]
+
+export c var wpColorManagerV1Interface WaylandInterface as sit_wlp_wp_color_manager_v1_interface = WaylandInterface {
+    Name = cString("wp_color_manager_v1")
+    Version = 2
+    MethodCount = 8
+    EventCount = 5
+}
+
+export c var wpColorManagementOutputV1Requests [2]WaylandMessage as sit_wlp_wp_color_management_output_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_image_description") Signature = cString("n") }
+]
+
+export c var wpColorManagementOutputV1Events [1]WaylandMessage as sit_wlp_wp_color_management_output_v1_events = [
+    WaylandMessage { Name = cString("image_description_changed") Signature = cString("") }
+]
+
+export c var wpColorManagementOutputV1Interface WaylandInterface as sit_wlp_wp_color_management_output_v1_interface = WaylandInterface {
+    Name = cString("wp_color_management_output_v1")
+    Version = 2
+    MethodCount = 2
+    EventCount = 1
+}
+
+export c var wpColorManagementSurfaceV1Requests [3]WaylandMessage as sit_wlp_wp_color_management_surface_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("set_image_description") Signature = cString("ou") },
+    WaylandMessage { Name = cString("unset_image_description") Signature = cString("") }
+]
+
+export c var wpColorManagementSurfaceV1Interface WaylandInterface as sit_wlp_wp_color_management_surface_v1_interface = WaylandInterface {
+    Name = cString("wp_color_management_surface_v1")
+    Version = 2
+    MethodCount = 3
+    EventCount = 0
+}
+
+export c var wpColorManagementSurfaceFeedbackV1Requests [3]WaylandMessage as sit_wlp_wp_color_management_surface_feedback_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_preferred") Signature = cString("n") },
+    WaylandMessage { Name = cString("get_preferred_parametric") Signature = cString("n") }
+]
+
+export c var wpColorManagementSurfaceFeedbackV1Events [2]WaylandMessage as sit_wlp_wp_color_management_surface_feedback_v1_events = [
+    WaylandMessage { Name = cString("preferred_changed") Signature = cString("u") },
+    WaylandMessage { Name = cString("preferred_changed2") Signature = cString("2uu") }
+]
+
+export c var wpColorManagementSurfaceFeedbackV1Interface WaylandInterface as sit_wlp_wp_color_management_surface_feedback_v1_interface = WaylandInterface {
+    Name = cString("wp_color_management_surface_feedback_v1")
+    Version = 2
+    MethodCount = 3
+    EventCount = 2
+}
+
+export c var wpImageDescriptionCreatorIccV1Requests [2]WaylandMessage as sit_wlp_wp_image_description_creator_icc_v1_requests = [
+    WaylandMessage { Name = cString("create") Signature = cString("n") },
+    WaylandMessage { Name = cString("set_icc_file") Signature = cString("huu") }
+]
+
+export c var wpImageDescriptionCreatorIccV1Interface WaylandInterface as sit_wlp_wp_image_description_creator_icc_v1_interface = WaylandInterface {
+    Name = cString("wp_image_description_creator_icc_v1")
+    Version = 2
+    MethodCount = 2
+    EventCount = 0
+}
+
+export c var wpImageDescriptionCreatorParamsV1Requests [10]WaylandMessage as sit_wlp_wp_image_description_creator_params_v1_requests = [
+    WaylandMessage { Name = cString("create") Signature = cString("n") },
+    WaylandMessage { Name = cString("set_tf_named") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_tf_power") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_primaries_named") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_primaries") Signature = cString("iiiiiiii") },
+    WaylandMessage { Name = cString("set_luminances") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("set_mastering_display_primaries") Signature = cString("iiiiiiii") },
+    WaylandMessage { Name = cString("set_mastering_luminance") Signature = cString("uu") },
+    WaylandMessage { Name = cString("set_max_cll") Signature = cString("u") },
+    WaylandMessage { Name = cString("set_max_fall") Signature = cString("u") }
+]
+
+export c var wpImageDescriptionCreatorParamsV1Interface WaylandInterface as sit_wlp_wp_image_description_creator_params_v1_interface = WaylandInterface {
+    Name = cString("wp_image_description_creator_params_v1")
+    Version = 2
+    MethodCount = 10
+    EventCount = 0
+}
+
+export c var wpImageDescriptionV1Requests [2]WaylandMessage as sit_wlp_wp_image_description_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") },
+    WaylandMessage { Name = cString("get_information") Signature = cString("n") }
+]
+
+export c var wpImageDescriptionV1Events [3]WaylandMessage as sit_wlp_wp_image_description_v1_events = [
+    WaylandMessage { Name = cString("failed") Signature = cString("us") },
+    WaylandMessage { Name = cString("ready") Signature = cString("u") },
+    WaylandMessage { Name = cString("ready2") Signature = cString("2uu") }
+]
+
+export c var wpImageDescriptionV1Interface WaylandInterface as sit_wlp_wp_image_description_v1_interface = WaylandInterface {
+    Name = cString("wp_image_description_v1")
+    Version = 2
+    MethodCount = 2
+    EventCount = 3
+}
+
+export c var wpImageDescriptionInfoV1Events [11]WaylandMessage as sit_wlp_wp_image_description_info_v1_events = [
+    WaylandMessage { Name = cString("done") Signature = cString("") },
+    WaylandMessage { Name = cString("icc_file") Signature = cString("hu") },
+    WaylandMessage { Name = cString("primaries") Signature = cString("iiiiiiii") },
+    WaylandMessage { Name = cString("primaries_named") Signature = cString("u") },
+    WaylandMessage { Name = cString("tf_power") Signature = cString("u") },
+    WaylandMessage { Name = cString("tf_named") Signature = cString("u") },
+    WaylandMessage { Name = cString("luminances") Signature = cString("uuu") },
+    WaylandMessage { Name = cString("target_primaries") Signature = cString("iiiiiiii") },
+    WaylandMessage { Name = cString("target_luminance") Signature = cString("uu") },
+    WaylandMessage { Name = cString("target_max_cll") Signature = cString("u") },
+    WaylandMessage { Name = cString("target_max_fall") Signature = cString("u") }
+]
+
+export c var wpImageDescriptionInfoV1Interface WaylandInterface as sit_wlp_wp_image_description_info_v1_interface = WaylandInterface {
+    Name = cString("wp_image_description_info_v1")
+    Version = 2
+    MethodCount = 0
+    EventCount = 11
+}
+
+export c var wpImageDescriptionReferenceV1Requests [1]WaylandMessage as sit_wlp_wp_image_description_reference_v1_requests = [
+    WaylandMessage { Name = cString("destroy") Signature = cString("") }
+]
+
+export c var wpImageDescriptionReferenceV1Interface WaylandInterface as sit_wlp_wp_image_description_reference_v1_interface = WaylandInterface {
+    Name = cString("wp_image_description_reference_v1")
+    Version = 1
+    MethodCount = 1
+    EventCount = 0
+}
+
+fn initColorManagementV1Tables() void {
+    // SAFETY: runs once on the UI thread before any proxy of this protocol exists.
+    unsafe {
+        wpColorManagerV1Interface.Methods = addressOf(wpColorManagerV1Requests[0])
+        wpColorManagerV1Interface.Events = addressOf(wpColorManagerV1Events[0])
+        wpColorManagementOutputV1Interface.Methods = addressOf(wpColorManagementOutputV1Requests[0])
+        wpColorManagementOutputV1Interface.Events = addressOf(wpColorManagementOutputV1Events[0])
+        wpColorManagementSurfaceV1Interface.Methods = addressOf(wpColorManagementSurfaceV1Requests[0])
+        wpColorManagementSurfaceFeedbackV1Interface.Methods = addressOf(wpColorManagementSurfaceFeedbackV1Requests[0])
+        wpColorManagementSurfaceFeedbackV1Interface.Events = addressOf(wpColorManagementSurfaceFeedbackV1Events[0])
+        wpImageDescriptionCreatorIccV1Interface.Methods = addressOf(wpImageDescriptionCreatorIccV1Requests[0])
+        wpImageDescriptionCreatorParamsV1Interface.Methods = addressOf(wpImageDescriptionCreatorParamsV1Requests[0])
+        wpImageDescriptionV1Interface.Methods = addressOf(wpImageDescriptionV1Requests[0])
+        wpImageDescriptionV1Interface.Events = addressOf(wpImageDescriptionV1Events[0])
+        wpImageDescriptionInfoV1Interface.Events = addressOf(wpImageDescriptionInfoV1Events[0])
+        wpImageDescriptionReferenceV1Interface.Methods = addressOf(wpImageDescriptionReferenceV1Requests[0])
+        colorManagementV1Types[0] = addressOf(wpColorManagementOutputV1Interface)
+        colorManagementV1Types[1] = addressOf(wlOutputInterface)
+        colorManagementV1Types[2] = addressOf(wpColorManagementSurfaceV1Interface)
+        colorManagementV1Types[3] = addressOf(wlSurfaceInterface)
+        colorManagementV1Types[4] = addressOf(wpColorManagementSurfaceFeedbackV1Interface)
+        colorManagementV1Types[5] = addressOf(wlSurfaceInterface)
+        colorManagementV1Types[6] = addressOf(wpImageDescriptionCreatorIccV1Interface)
+        colorManagementV1Types[7] = addressOf(wpImageDescriptionCreatorParamsV1Interface)
+        colorManagementV1Types[8] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[9] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[10] = addressOf(wpImageDescriptionReferenceV1Interface)
+        colorManagementV1Types[15] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[16] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[18] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[19] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[23] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[27] = addressOf(wpImageDescriptionV1Interface)
+        colorManagementV1Types[54] = addressOf(wpImageDescriptionInfoV1Interface)
+        wpColorManagerV1Requests[1].Types = addressOf(colorManagementV1Types[0])
+        wpColorManagerV1Requests[2].Types = addressOf(colorManagementV1Types[2])
+        wpColorManagerV1Requests[3].Types = addressOf(colorManagementV1Types[4])
+        wpColorManagerV1Requests[4].Types = addressOf(colorManagementV1Types[6])
+        wpColorManagerV1Requests[5].Types = addressOf(colorManagementV1Types[7])
+        wpColorManagerV1Requests[6].Types = addressOf(colorManagementV1Types[8])
+        wpColorManagerV1Requests[7].Types = addressOf(colorManagementV1Types[9])
+        wpColorManagerV1Events[0].Types = addressOf(colorManagementV1Types[11])
+        wpColorManagerV1Events[1].Types = addressOf(colorManagementV1Types[12])
+        wpColorManagerV1Events[2].Types = addressOf(colorManagementV1Types[13])
+        wpColorManagerV1Events[3].Types = addressOf(colorManagementV1Types[14])
+        wpColorManagementOutputV1Requests[1].Types = addressOf(colorManagementV1Types[15])
+        wpColorManagementSurfaceV1Requests[1].Types = addressOf(colorManagementV1Types[16])
+        wpColorManagementSurfaceFeedbackV1Requests[1].Types = addressOf(colorManagementV1Types[18])
+        wpColorManagementSurfaceFeedbackV1Requests[2].Types = addressOf(colorManagementV1Types[19])
+        wpColorManagementSurfaceFeedbackV1Events[0].Types = addressOf(colorManagementV1Types[20])
+        wpColorManagementSurfaceFeedbackV1Events[1].Types = addressOf(colorManagementV1Types[21])
+        wpImageDescriptionCreatorIccV1Requests[0].Types = addressOf(colorManagementV1Types[23])
+        wpImageDescriptionCreatorIccV1Requests[1].Types = addressOf(colorManagementV1Types[24])
+        wpImageDescriptionCreatorParamsV1Requests[0].Types = addressOf(colorManagementV1Types[27])
+        wpImageDescriptionCreatorParamsV1Requests[1].Types = addressOf(colorManagementV1Types[28])
+        wpImageDescriptionCreatorParamsV1Requests[2].Types = addressOf(colorManagementV1Types[29])
+        wpImageDescriptionCreatorParamsV1Requests[3].Types = addressOf(colorManagementV1Types[30])
+        wpImageDescriptionCreatorParamsV1Requests[4].Types = addressOf(colorManagementV1Types[31])
+        wpImageDescriptionCreatorParamsV1Requests[5].Types = addressOf(colorManagementV1Types[39])
+        wpImageDescriptionCreatorParamsV1Requests[6].Types = addressOf(colorManagementV1Types[42])
+        wpImageDescriptionCreatorParamsV1Requests[7].Types = addressOf(colorManagementV1Types[50])
+        wpImageDescriptionCreatorParamsV1Requests[8].Types = addressOf(colorManagementV1Types[52])
+        wpImageDescriptionCreatorParamsV1Requests[9].Types = addressOf(colorManagementV1Types[53])
+        wpImageDescriptionV1Requests[1].Types = addressOf(colorManagementV1Types[54])
+        wpImageDescriptionV1Events[0].Types = addressOf(colorManagementV1Types[55])
+        wpImageDescriptionV1Events[1].Types = addressOf(colorManagementV1Types[57])
+        wpImageDescriptionV1Events[2].Types = addressOf(colorManagementV1Types[58])
+        wpImageDescriptionInfoV1Events[1].Types = addressOf(colorManagementV1Types[60])
+        wpImageDescriptionInfoV1Events[2].Types = addressOf(colorManagementV1Types[62])
+        wpImageDescriptionInfoV1Events[3].Types = addressOf(colorManagementV1Types[70])
+        wpImageDescriptionInfoV1Events[4].Types = addressOf(colorManagementV1Types[71])
+        wpImageDescriptionInfoV1Events[5].Types = addressOf(colorManagementV1Types[72])
+        wpImageDescriptionInfoV1Events[6].Types = addressOf(colorManagementV1Types[73])
+        wpImageDescriptionInfoV1Events[7].Types = addressOf(colorManagementV1Types[76])
+        wpImageDescriptionInfoV1Events[8].Types = addressOf(colorManagementV1Types[84])
+        wpImageDescriptionInfoV1Events[9].Types = addressOf(colorManagementV1Types[86])
+        wpImageDescriptionInfoV1Events[10].Types = addressOf(colorManagementV1Types[87])
+    }
+}
+
+struct wpColorManagerV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetOutput(self, output wlOutput) wpColorManagementOutputV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, output.raw)
+        const created = wlMarshal(self.raw, 1, wpColorManagementOutputV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpColorManagementOutputV1Id())
+        wpColorManagementOutputV1 { raw = created }
+    }
+
+    fn GetSurface(self, surface wlSurface) wpColorManagementSurfaceV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 2, wpColorManagementSurfaceV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpColorManagementSurfaceV1Id())
+        wpColorManagementSurfaceV1 { raw = created }
+    }
+
+    fn GetSurfaceFeedback(self, surface wlSurface) wpColorManagementSurfaceFeedbackV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, surface.raw)
+        const created = wlMarshal(self.raw, 3, wpColorManagementSurfaceFeedbackV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpColorManagementSurfaceFeedbackV1Id())
+        wpColorManagementSurfaceFeedbackV1 { raw = created }
+    }
+
+    fn CreateIccCreator(self) wpImageDescriptionCreatorIccV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 4, wpImageDescriptionCreatorIccV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionCreatorIccV1Id())
+        wpImageDescriptionCreatorIccV1 { raw = created }
+    }
+
+    fn CreateParametricCreator(self) wpImageDescriptionCreatorParamsV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 5, wpImageDescriptionCreatorParamsV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionCreatorParamsV1Id())
+        wpImageDescriptionCreatorParamsV1 { raw = created }
+    }
+
+    fn CreateWindowsScrgb(self) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 6, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+    fn GetImageDescription(self, reference wpImageDescriptionReferenceV1) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        wlSetObject(&arguments, 1, reference.raw)
+        const created = wlMarshal(self.raw, 7, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+}
+
+fn wpColorManagerV1Id() u32 {
+    79
+}
+
+struct wpColorManagerV1SupportedIntentEvent {
+    proxy u64
+    renderIntent u32
+}
+
+struct wpColorManagerV1SupportedFeatureEvent {
+    proxy u64
+    feature u32
+}
+
+struct wpColorManagerV1SupportedTfNamedEvent {
+    proxy u64
+    tf u32
+}
+
+struct wpColorManagerV1SupportedPrimariesNamedEvent {
+    proxy u64
+    primaries u32
+}
+
+struct wpColorManagerV1DoneEvent {
+    proxy u64
+}
+
+fn decodeWpColorManagerV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const renderIntent = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpColorManagerV1SupportedIntent(wpColorManagerV1SupportedIntentEvent {
+            proxy = proxy
+            renderIntent = renderIntent
+        }))
+    }
+    if opcode == 1 {
+        const feature = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpColorManagerV1SupportedFeature(wpColorManagerV1SupportedFeatureEvent {
+            proxy = proxy
+            feature = feature
+        }))
+    }
+    if opcode == 2 {
+        const tf = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpColorManagerV1SupportedTfNamed(wpColorManagerV1SupportedTfNamedEvent {
+            proxy = proxy
+            tf = tf
+        }))
+    }
+    if opcode == 3 {
+        const primaries = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpColorManagerV1SupportedPrimariesNamed(wpColorManagerV1SupportedPrimariesNamedEvent {
+            proxy = proxy
+            primaries = primaries
+        }))
+    }
+    if opcode == 4 {
+        return .Some(wlEvent.WpColorManagerV1Done(wpColorManagerV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct wpColorManagementOutputV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetImageDescription(self) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+}
+
+fn wpColorManagementOutputV1Id() u32 {
+    80
+}
+
+struct wpColorManagementOutputV1ImageDescriptionChangedEvent {
+    proxy u64
+}
+
+fn decodeWpColorManagementOutputV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.WpColorManagementOutputV1ImageDescriptionChanged(wpColorManagementOutputV1ImageDescriptionChangedEvent {
+            proxy = proxy
+        }))
+    }
+    .None
+}
+
+struct wpColorManagementSurfaceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn SetImageDescription(self, imageDescription wpImageDescriptionV1, renderIntent u32) void {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, imageDescription.raw)
+        wlSetUint(&arguments, 1, renderIntent)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn UnsetImageDescription(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn wpColorManagementSurfaceV1Id() u32 {
+    81
+}
+
+struct wpColorManagementSurfaceFeedbackV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetPreferred(self) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+    fn GetPreferredParametric(self) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 2, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+}
+
+fn wpColorManagementSurfaceFeedbackV1Id() u32 {
+    82
+}
+
+struct wpColorManagementSurfaceFeedbackV1PreferredChangedEvent {
+    proxy u64
+    identity u32
+}
+
+struct wpColorManagementSurfaceFeedbackV1PreferredChanged2Event {
+    proxy u64
+    identityHi u32
+    identityLo u32
+}
+
+fn decodeWpColorManagementSurfaceFeedbackV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const identity = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpColorManagementSurfaceFeedbackV1PreferredChanged(wpColorManagementSurfaceFeedbackV1PreferredChangedEvent {
+            proxy = proxy
+            identity = identity
+        }))
+    }
+    if opcode == 1 {
+        const identityHi = wlArgumentUint(arguments, 0)
+        const identityLo = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.WpColorManagementSurfaceFeedbackV1PreferredChanged2(wpColorManagementSurfaceFeedbackV1PreferredChanged2Event {
+            proxy = proxy
+            identityHi = identityHi
+            identityLo = identityLo
+        }))
+    }
+    .None
+}
+
+struct wpImageDescriptionCreatorIccV1 {
+    raw u64
+
+    fn Create(self) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 0, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 1, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+    fn SetIccFile(self, iccProfile i32, offset u32, length u32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, iccProfile)
+        wlSetUint(&arguments, 1, offset)
+        wlSetUint(&arguments, 2, length)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn wpImageDescriptionCreatorIccV1Id() u32 {
+    83
+}
+
+struct wpImageDescriptionCreatorParamsV1 {
+    raw u64
+
+    fn Create(self) wpImageDescriptionV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 0, wpImageDescriptionV1Id(), wlProxyVersionOf(self.raw), 1, &arguments)
+        wlAttach(created, wpImageDescriptionV1Id())
+        wpImageDescriptionV1 { raw = created }
+    }
+
+    fn SetTfNamed(self, tf u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, tf)
+        discard wlMarshal(self.raw, 1, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetTfPower(self, eexp u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, eexp)
+        discard wlMarshal(self.raw, 2, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetPrimariesNamed(self, primaries u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, primaries)
+        discard wlMarshal(self.raw, 3, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetPrimaries(self, rX i32, rY i32, gX i32, gY i32, bX i32, bY i32, wX i32, wY i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, rX)
+        wlSetInt(&arguments, 1, rY)
+        wlSetInt(&arguments, 2, gX)
+        wlSetInt(&arguments, 3, gY)
+        wlSetInt(&arguments, 4, bX)
+        wlSetInt(&arguments, 5, bY)
+        wlSetInt(&arguments, 6, wX)
+        wlSetInt(&arguments, 7, wY)
+        discard wlMarshal(self.raw, 4, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetLuminances(self, minLum u32, maxLum u32, referenceLum u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, minLum)
+        wlSetUint(&arguments, 1, maxLum)
+        wlSetUint(&arguments, 2, referenceLum)
+        discard wlMarshal(self.raw, 5, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMasteringDisplayPrimaries(self, rX i32, rY i32, gX i32, gY i32, bX i32, bY i32, wX i32, wY i32) void {
+        var arguments = wlArguments()
+        wlSetInt(&arguments, 0, rX)
+        wlSetInt(&arguments, 1, rY)
+        wlSetInt(&arguments, 2, gX)
+        wlSetInt(&arguments, 3, gY)
+        wlSetInt(&arguments, 4, bX)
+        wlSetInt(&arguments, 5, bY)
+        wlSetInt(&arguments, 6, wX)
+        wlSetInt(&arguments, 7, wY)
+        discard wlMarshal(self.raw, 6, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMasteringLuminance(self, minLum u32, maxLum u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, minLum)
+        wlSetUint(&arguments, 1, maxLum)
+        discard wlMarshal(self.raw, 7, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMaxCll(self, maxCll u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, maxCll)
+        discard wlMarshal(self.raw, 8, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+    fn SetMaxFall(self, maxFall u32) void {
+        var arguments = wlArguments()
+        wlSetUint(&arguments, 0, maxFall)
+        discard wlMarshal(self.raw, 9, 0, wlProxyVersionOf(self.raw), 0, &arguments)
+    }
+
+}
+
+fn wpImageDescriptionCreatorParamsV1Id() u32 {
+    84
+}
+
+struct wpImageDescriptionV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+    fn GetInformation(self) wpImageDescriptionInfoV1 {
+        var arguments = wlArguments()
+        wlSetObject(&arguments, 0, 0)
+        const created = wlMarshal(self.raw, 1, wpImageDescriptionInfoV1Id(), wlProxyVersionOf(self.raw), 0, &arguments)
+        wlAttach(created, wpImageDescriptionInfoV1Id())
+        wpImageDescriptionInfoV1 { raw = created }
+    }
+
+}
+
+fn wpImageDescriptionV1Id() u32 {
+    85
+}
+
+struct wpImageDescriptionV1FailedEvent {
+    proxy u64
+    cause u32
+    msg String
+}
+
+struct wpImageDescriptionV1ReadyEvent {
+    proxy u64
+    identity u32
+}
+
+struct wpImageDescriptionV1Ready2Event {
+    proxy u64
+    identityHi u32
+    identityLo u32
+}
+
+fn decodeWpImageDescriptionV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        const cause = wlArgumentUint(arguments, 0)
+        const msg = wlArgumentString(arguments, 1)
+        return .Some(wlEvent.WpImageDescriptionV1Failed(wpImageDescriptionV1FailedEvent {
+            proxy = proxy
+            cause = cause
+            msg = msg
+        }))
+    }
+    if opcode == 1 {
+        const identity = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpImageDescriptionV1Ready(wpImageDescriptionV1ReadyEvent {
+            proxy = proxy
+            identity = identity
+        }))
+    }
+    if opcode == 2 {
+        const identityHi = wlArgumentUint(arguments, 0)
+        const identityLo = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.WpImageDescriptionV1Ready2(wpImageDescriptionV1Ready2Event {
+            proxy = proxy
+            identityHi = identityHi
+            identityLo = identityLo
+        }))
+    }
+    .None
+}
+
+struct wpImageDescriptionInfoV1 {
+    raw u64
+
+    fn Release(self) void {
+        wlProxyDestroyRaw(self.raw)
+    }
+
+}
+
+fn wpImageDescriptionInfoV1Id() u32 {
+    86
+}
+
+struct wpImageDescriptionInfoV1DoneEvent {
+    proxy u64
+}
+
+struct wpImageDescriptionInfoV1IccFileEvent {
+    proxy u64
+    icc i32
+    iccSize u32
+}
+
+struct wpImageDescriptionInfoV1PrimariesEvent {
+    proxy u64
+    rX i32
+    rY i32
+    gX i32
+    gY i32
+    bX i32
+    bY i32
+    wX i32
+    wY i32
+}
+
+struct wpImageDescriptionInfoV1PrimariesNamedEvent {
+    proxy u64
+    primaries u32
+}
+
+struct wpImageDescriptionInfoV1TfPowerEvent {
+    proxy u64
+    eexp u32
+}
+
+struct wpImageDescriptionInfoV1TfNamedEvent {
+    proxy u64
+    tf u32
+}
+
+struct wpImageDescriptionInfoV1LuminancesEvent {
+    proxy u64
+    minLum u32
+    maxLum u32
+    referenceLum u32
+}
+
+struct wpImageDescriptionInfoV1TargetPrimariesEvent {
+    proxy u64
+    rX i32
+    rY i32
+    gX i32
+    gY i32
+    bX i32
+    bY i32
+    wX i32
+    wY i32
+}
+
+struct wpImageDescriptionInfoV1TargetLuminanceEvent {
+    proxy u64
+    minLum u32
+    maxLum u32
+}
+
+struct wpImageDescriptionInfoV1TargetMaxCllEvent {
+    proxy u64
+    maxCll u32
+}
+
+struct wpImageDescriptionInfoV1TargetMaxFallEvent {
+    proxy u64
+    maxFall u32
+}
+
+fn decodeWpImageDescriptionInfoV1(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
+    if opcode == 0 {
+        return .Some(wlEvent.WpImageDescriptionInfoV1Done(wpImageDescriptionInfoV1DoneEvent {
+            proxy = proxy
+        }))
+    }
+    if opcode == 1 {
+        const icc = wlArgumentInt(arguments, 0)
+        const iccSize = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.WpImageDescriptionInfoV1IccFile(wpImageDescriptionInfoV1IccFileEvent {
+            proxy = proxy
+            icc = icc
+            iccSize = iccSize
+        }))
+    }
+    if opcode == 2 {
+        const rX = wlArgumentInt(arguments, 0)
+        const rY = wlArgumentInt(arguments, 1)
+        const gX = wlArgumentInt(arguments, 2)
+        const gY = wlArgumentInt(arguments, 3)
+        const bX = wlArgumentInt(arguments, 4)
+        const bY = wlArgumentInt(arguments, 5)
+        const wX = wlArgumentInt(arguments, 6)
+        const wY = wlArgumentInt(arguments, 7)
+        return .Some(wlEvent.WpImageDescriptionInfoV1Primaries(wpImageDescriptionInfoV1PrimariesEvent {
+            proxy = proxy
+            rX = rX
+            rY = rY
+            gX = gX
+            gY = gY
+            bX = bX
+            bY = bY
+            wX = wX
+            wY = wY
+        }))
+    }
+    if opcode == 3 {
+        const primaries = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpImageDescriptionInfoV1PrimariesNamed(wpImageDescriptionInfoV1PrimariesNamedEvent {
+            proxy = proxy
+            primaries = primaries
+        }))
+    }
+    if opcode == 4 {
+        const eexp = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpImageDescriptionInfoV1TfPower(wpImageDescriptionInfoV1TfPowerEvent {
+            proxy = proxy
+            eexp = eexp
+        }))
+    }
+    if opcode == 5 {
+        const tf = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpImageDescriptionInfoV1TfNamed(wpImageDescriptionInfoV1TfNamedEvent {
+            proxy = proxy
+            tf = tf
+        }))
+    }
+    if opcode == 6 {
+        const minLum = wlArgumentUint(arguments, 0)
+        const maxLum = wlArgumentUint(arguments, 1)
+        const referenceLum = wlArgumentUint(arguments, 2)
+        return .Some(wlEvent.WpImageDescriptionInfoV1Luminances(wpImageDescriptionInfoV1LuminancesEvent {
+            proxy = proxy
+            minLum = minLum
+            maxLum = maxLum
+            referenceLum = referenceLum
+        }))
+    }
+    if opcode == 7 {
+        const rX = wlArgumentInt(arguments, 0)
+        const rY = wlArgumentInt(arguments, 1)
+        const gX = wlArgumentInt(arguments, 2)
+        const gY = wlArgumentInt(arguments, 3)
+        const bX = wlArgumentInt(arguments, 4)
+        const bY = wlArgumentInt(arguments, 5)
+        const wX = wlArgumentInt(arguments, 6)
+        const wY = wlArgumentInt(arguments, 7)
+        return .Some(wlEvent.WpImageDescriptionInfoV1TargetPrimaries(wpImageDescriptionInfoV1TargetPrimariesEvent {
+            proxy = proxy
+            rX = rX
+            rY = rY
+            gX = gX
+            gY = gY
+            bX = bX
+            bY = bY
+            wX = wX
+            wY = wY
+        }))
+    }
+    if opcode == 8 {
+        const minLum = wlArgumentUint(arguments, 0)
+        const maxLum = wlArgumentUint(arguments, 1)
+        return .Some(wlEvent.WpImageDescriptionInfoV1TargetLuminance(wpImageDescriptionInfoV1TargetLuminanceEvent {
+            proxy = proxy
+            minLum = minLum
+            maxLum = maxLum
+        }))
+    }
+    if opcode == 9 {
+        const maxCll = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpImageDescriptionInfoV1TargetMaxCll(wpImageDescriptionInfoV1TargetMaxCllEvent {
+            proxy = proxy
+            maxCll = maxCll
+        }))
+    }
+    if opcode == 10 {
+        const maxFall = wlArgumentUint(arguments, 0)
+        return .Some(wlEvent.WpImageDescriptionInfoV1TargetMaxFall(wpImageDescriptionInfoV1TargetMaxFallEvent {
+            proxy = proxy
+            maxFall = maxFall
+        }))
+    }
+    .None
+}
+
+struct wpImageDescriptionReferenceV1 {
+    raw u64
+
+    fn Destroy(self) void {
+        var arguments = wlArguments()
+        discard wlMarshal(self.raw, 0, 0, wlProxyVersionOf(self.raw), 1, &arguments)
+    }
+
+}
+
+fn wpImageDescriptionReferenceV1Id() u32 {
+    87
+}

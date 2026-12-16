@@ -185,6 +185,9 @@ contract Widget {
             const css = node.css
             restoreWidget(&state, slot, $node)
             if !changed return
+            if !visible {
+                unsetFocusFor(&state, slot)
+            }
             setCssVisible(&state.css, css, visible)
             const parent = widgetLink(&state, slot, 0)
             if parent != noWidget() {
@@ -224,7 +227,9 @@ contract Widget {
             var node = takeWidget(&state, slot)
             node.sensitive = sensitive
             restoreWidget(&state, slot, $node)
-            propagateInsensitive(&state, slot, false)
+            const inherited = parentInsensitive(&state, slot)
+            propagateInsensitive(&state, slot, inherited)
+            dropInsensitiveFocus(&state, slot)
         })
     }
 
@@ -495,6 +500,50 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.focusable })
     }
 
+    /// Makes the widget the focus of its window; false when it cannot take focus.
+    fn GrabFocus(self) bool {
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool { grabFocus(&state, slot) })
+    }
+
+    fn IsFocus(self) bool {
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool { focusIsFocus(&state, slot) })
+    }
+
+    /// Whether the widget is the focus of an active window.
+    fn HasFocus(self) bool {
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool { focusHasFocus(&state, slot) })
+    }
+
+    fn HasVisibleFocus(self) bool {
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool {
+            if !focusHasFocus(&state, slot) return false
+            const root = focusRoot(&state, slot)
+            windowFocusVisible(&state, root)
+        })
+    }
+
+    /// Moves focus into or within the widget in direction; false when it stays out.
+    fn ChildFocus(self, direction DirectionType) bool {
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool capture(direction) { childFocus(&state, slot, direction) })
+    }
+
+    fn GetFocusChild(self) Option<WidgetRef> {
+        focusRelative(self.Id(), fn(&state UiState, slot u32) u32 { focusChildOf(&state, slot) })
+    }
+
+    fn SetFocusChild(self, child Widget) void {
+        const childId = child.Id()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(childId) {
+            const found = liveSlot(&state, childId) else { return }
+            if widgetLink(&state, found, 0) != slot return
+            setFocusChildOf(&state, slot, found)
+        })
+    }
+
+    fn UnsetFocusChild(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { setFocusChildOf(&state, slot, noWidget()) })
+    }
+
     fn SetCanTarget(self, canTarget bool) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(canTarget) { node.canTarget = canTarget })
     }
@@ -552,7 +601,7 @@ contract Widget {
 
     fn Unparent(self) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void {
-            unlinkWidget(&state, slot)
+            detachWidget(&state, slot)
         })
     }
 
@@ -639,6 +688,16 @@ fn widgetTypeName(kind widgetKind) String {
 }
 
 /// Recomputes the insensitive state of slot and its subtree from their sensitive flags.
+/// Whether the parent of slot is insensitive, itself or through an ancestor.
+fn parentInsensitive(&state UiState, slot u32) bool {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return false
+    const node = takeWidget(&state, parent)
+    const flags = node.flags
+    restoreWidget(&state, parent, $node)
+    (flags & StateFlagsInsensitive()) != 0
+}
+
 fn propagateInsensitive(&state UiState, slot u32, parentInsensitive bool) void {
     const node = takeWidget(&state, slot)
     const insensitive = parentInsensitive || !node.sensitive
@@ -710,4 +769,28 @@ fn refreshExpand(&state UiState, slot u32) void {
     node.computedVexpand = vertical
     node.expandValid = true
     restoreWidget(&state, slot, $node)
+}
+
+fn focusQuery(id WidgetId, query fn(&UiState, u32) bool) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, query) {
+        match liveSlot(&state, id) {
+            None: false
+            Some(slot): query(&state, slot)
+        }
+    })
+}
+
+fn focusRelative(id WidgetId, pick fn(&UiState, u32) u32) Option<WidgetRef> {
+    const found = ui.Edit(fn(&state UiState) WidgetId capture(id, pick) {
+        match liveSlot(&state, id) {
+            None: WidgetId { Slot = noWidget() Generation = 0 }
+            Some(slot): {
+                const other = pick(&state, slot)
+                if other == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+                widgetIdOf(&state, other)
+            }
+        }
+    })
+    if found.Slot == noWidget() return .None
+    .Some(WidgetRef { id = found thread = currentUiThread() })
 }
