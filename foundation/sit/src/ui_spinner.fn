@@ -1,0 +1,84 @@
+package sit
+
+/// gtk_spinner_measure: both sizes are the CSS -gtk-icon-size.
+fn spinnerMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    discard orientation
+    discard forSize
+    builtinIconMeasure(&state, slot)
+}
+
+/// update_state_flags: a spinning spinner that is mapped is :checked, which runs its CSS animation.
+fn spinnerUpdateStateFlags(&state UiState, slot u32) void {
+    if meterOf(&state, slot).spinning && widgetIsMapped(&state, slot) {
+        widgetUpdateStateFlags(&state, slot, StateFlagsChecked(), 0)
+        return
+    }
+    widgetUpdateStateFlags(&state, slot, 0, StateFlagsChecked())
+}
+
+fn spinnerRefresh(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        spinnerUpdateStateFlags(&state, slot)
+    })
+    flushStateChanges()
+}
+
+/// gtk_spinner_new, with gtk_spinner_map and gtk_spinner_unmap as the first handlers of map and unmap.
+fn NewSpinner() Spinner {
+    const id = createHandleId(.Spinner)
+    discard subscribe(id, eventMap(), fn() void capture(id) { spinnerRefresh(id) })
+    discard subscribe(id, eventUnmap(), fn() void capture(id) { spinnerRefresh(id) })
+    Spinner { id = id thread = currentUiThread() }
+}
+
+/// The GtkSpinner methods.
+contract IsSpinner {
+    fn Id(self) WidgetId
+
+    fn GetSpinning(self) bool {
+        meterValue(self.Id()).spinning
+    }
+
+    /// gtk_spinner_set_spinning.
+    fn SetSpinning(self, spinning bool) void {
+        const id = self.Id()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, spinning) {
+            const slot = liveSlot(&state, id) else { return false }
+            var value = meterOf(&state, slot)
+            if value.spinning == spinning return false
+            value.spinning = spinning
+            storeMeter(&state, slot, value)
+            spinnerUpdateStateFlags(&state, slot)
+            true
+        })
+        if changed {
+            flushStateChanges()
+        }
+    }
+
+    /// gtk_spinner_start.
+    fn Start(self) void {
+        self.SetSpinning(true)
+    }
+
+    /// gtk_spinner_stop.
+    fn Stop(self) void {
+        self.SetSpinning(false)
+    }
+}
+
+/// GtkSpinner.
+struct Spinner implements Widget, IsSpinner {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// The type code of GtkSpinner, for consumers that test a widget's type.
+fn SpinnerType() usize {
+    146
+}

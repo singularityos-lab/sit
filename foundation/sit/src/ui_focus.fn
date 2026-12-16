@@ -63,6 +63,7 @@ fn focusRoot(&state UiState, slot u32) u32 {
         WindowHandle: noWidget()
         Switch: noWidget()
         Gizmo: noWidget()
+        _: noWidget()
     }
 }
 
@@ -134,6 +135,12 @@ fn focusChildOf(&state UiState, slot u32) u32 {
 }
 
 fn setFocusChildOf(&state UiState, slot u32, child u32) void {
+    if widgetKindOf(&state, slot) == .Paned {
+        panedSetFocusChild(&state, slot, child)
+    }
+    if widgetKindOf(&state, slot) == .Notebook {
+        notebookSetFocusChild(&state, slot, child)
+    }
     var node = takeWidget(&state, slot)
     node.focusChild = child
     restoreWidget(&state, slot, $node)
@@ -530,6 +537,12 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         WindowHandle: false
         Switch: false
         Gizmo: false
+        Scrollbar: true
+        ColorChooserWidget: true
+        ColorEditor: true
+        PopoverMenuBar: true
+        Expander: true
+        _: false
     }
 }
 
@@ -581,7 +594,38 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         Image: realFocusHandler(&state, slot, direction)
         WindowHandle: realFocusHandler(&state, slot, direction)
         Switch: realFocusHandler(&state, slot, direction)
-        Gizmo: false
+        Gizmo: gizmoFocus(&state, slot, direction)
+        Popover: popoverFocus(&state, slot, direction)
+        PopoverMenu: popoverMenuFocus(&state, slot, direction)
+        ScrolledWindow: scrolledFocus(&state, slot, direction)
+        ModelButton: modelButtonFocus(&state, slot, direction)
+        MenuButton: menuButtonFocus(&state, slot, direction)
+        PopoverMenuBar: menuBarFocus(&state, slot, direction)
+        PopoverMenuBarItem: realFocusHandler(&state, slot, direction)
+        Paned: panedFocus(&state, slot, direction)
+        Expander: expanderFocus(&state, slot, direction)
+        Calendar: realFocusHandler(&state, slot, direction)
+        Notebook: notebookFocus(&state, slot, direction)
+        ListBox: listBoxFocus(&state, slot, direction)
+        ListBoxRow: listBoxRowFocus(&state, slot, direction)
+        FlowBox: flowBoxFocus(&state, slot, direction)
+        FlowBoxChild: flowBoxChildFocus(&state, slot, direction)
+        ListView: listBaseFocus(&state, slot, direction)
+        GridView: listBaseFocus(&state, slot, direction)
+        ListItemWidget: realFocusHandler(&state, slot, direction)
+        Range: realFocusHandler(&state, slot, direction)
+        Scale: focusSelfHandler(&state, slot)
+        ScaleButton: focusMove(&state, slot, direction)
+        ProgressBar: realFocusHandler(&state, slot, direction)
+        LevelBar: realFocusHandler(&state, slot, direction)
+        Spinner: realFocusHandler(&state, slot, direction)
+        Picture: realFocusHandler(&state, slot, direction)
+        Video: focusMove(&state, slot, direction)
+        MediaControls: focusMove(&state, slot, direction)
+        GraphicsOffload: focusMove(&state, slot, direction)
+        Text: realFocusHandler(&state, slot, direction)
+        TextView: realFocusHandler(&state, slot, direction)
+        _: focusMove(&state, slot, direction)
     }
 }
 
@@ -650,11 +694,26 @@ fn windowFocusHandler(&state UiState, window u32, direction DirectionType) bool 
     false
 }
 
-/// sit_widget_grab_focus: a sensitive widget that may take focus becomes the focus of its window.
+/// gtk_widget_grab_focus: the grab_focus vfunc of the widget's class, else gtk_widget_grab_focus_self.
 fn grabFocus(&state UiState, slot u32) bool {
+    if widgetKindOf(&state, slot) == .ColorEditor return colorEditorGrabFocusIn(&state, slot)
+    match listGrabFocusOverride(&state, slot) {
+        Some(result): { return result }
+        None: {}
+    }
+    match grabFocusOverride(&state, slot) {
+        Some(result): result
+        None: grabFocusSelf(&state, slot)
+    }
+}
+
+/// gtk_widget_grab_focus_self and the grab_focus vfuncs of the containers that pass focus on.
+fn grabFocusSelf(&state UiState, slot u32) bool {
     if !focusSensitive(&state, slot) || !focusEffectiveCanFocus(&state, slot) return false
     const root = focusRoot(&state, slot)
     if root == noWidget() return false
+    if widgetGrabsFocusChild(&state, slot) return grabFocusChild(&state, slot)
+    if isMenuButtonSlot(&state, slot) return grabFocus(&state, menuButtonOf(&state, slot).button)
     if !focusFocusable(&state, slot) return false
     setRootFocus(&state, root, slot)
     true
@@ -691,6 +750,7 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
         updated.moveFocusWidget = noWidget()
     }
     restoreWidget(&state, window, $updated)
+    viewportsFocusChanged(&state, window, focus)
 }
 
 /// gtk_widget_set_has_focus.
@@ -803,6 +863,7 @@ fn changeFocusStates(&state UiState, window u32, old u32, focus u32, kind Crossi
         restoreWidget(&state, widget, $node)
         setWidgetFlags(&state, widget, next)
         setFocusChildOf(&state, widget, child)
+        listBaseFocusChildChanged(&state, widget, child)
     }
 }
 

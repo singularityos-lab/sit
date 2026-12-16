@@ -1,0 +1,1180 @@
+package sit
+
+import std.text
+
+fn eventCalendarDaySelected() u8 {
+    125
+}
+
+fn eventCalendarPrevMonth() u8 {
+    126
+}
+
+fn eventCalendarNextMonth() u8 {
+    127
+}
+
+fn eventCalendarPrevYear() u8 {
+    128
+}
+
+fn eventCalendarNextYear() u8 {
+    129
+}
+
+/// g_object_notify for the notebook, drop-down, calendar and dialog widgets: the handler gets the property name.
+fn eventPropertyNotify() u8 {
+    139
+}
+
+fn notifyProperty(id WidgetId, property String) void {
+    emitName(id, eventPropertyNotify(), property)
+}
+
+/// g_signal_connect on notify::property.
+fn subscribeNotify(id WidgetId, property String, $handler fn() void) Subscription {
+    subscribeCallback(id, eventPropertyNotify(), .Name(fn(name String) void capture(property, handler) {
+        if name == property {
+            invokeHandler(handler)
+        }
+    }))
+}
+
+fn calendarYearMin() i32 {
+    1
+}
+
+fn calendarYearMax() i32 {
+    9999
+}
+
+fn calendarMonthPrev() i32 {
+    0
+}
+
+fn calendarMonthCurrent() i32 {
+    1
+}
+
+fn calendarMonthNext() i32 {
+    2
+}
+
+/// A local calendar date, as the GDateTime of GtkCalendar holds it at midnight.
+struct calendarDate {
+    year i32
+    month i32
+    day i32
+}
+
+/// The fields of GtkCalendar.
+struct calendarState {
+    showWeekNumbers bool
+    showHeading bool
+    showDayNames bool
+    yearBefore bool
+    headerBox WidgetId
+    yearLabel WidgetId
+    monthNameStack WidgetId
+    arrowWidgets [4]WidgetId
+    grid WidgetId
+    dayNameLabels [7]WidgetId
+    weekNumberLabels [6]WidgetId
+    dayNumberLabels [42]WidgetId
+    date calendarDate
+    dayMonth [42]i32
+    day [42]i32
+    numMarkedDates i32
+    markedDate [31]bool
+    focusRow i32
+    focusCol i32
+    weekStart i32
+}
+
+fn calendarOf(&state UiState, slot u32) calendarState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Calendar(value): {
+            const copy = value
+            var back extraData = .Calendar(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a calendar")
+    }
+}
+
+fn storeCalendar(&state UiState, slot u32, value calendarState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Calendar(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn calendarValue(id WidgetId) Option<calendarState> {
+    ui.Edit(fn(&state UiState) Option<calendarState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if widgetKindOf(&state, slot) != .Calendar return .None
+        .Some(calendarOf(&state, slot))
+    })
+}
+
+fn calendarEdit(id WidgetId, change fn(&calendarState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = calendarOf(&state, slot)
+        change(&value)
+        storeCalendar(&state, slot, value)
+    })
+}
+
+/// leap.
+fn calendarLeap(year i32) bool {
+    ((year % 4) == 0 && (year % 100) != 0) || (year % 400) == 0
+}
+
+/// month_length.
+fn calendarMonthLength(leapYear bool, month i32) i32 {
+    if month == 2 {
+        if leapYear return 29
+        return 28
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 return 30
+    31
+}
+
+/// The days from 0001-01-01 of the proleptic Gregorian calendar GDateTime uses.
+fn calendarDayNumber(year i32, month i32, day i32) i64 {
+    const previous = i64.From(year - 1)
+    var days = previous * 365 + previous / 4 - previous / 100 + previous / 400
+    var index = 1
+    while index < month {
+        days += i64.From(calendarMonthLength(calendarLeap(year), index))
+        index += 1
+    }
+    days + i64.From(day - 1)
+}
+
+/// day_of_week: g_date_time_get_day_of_week, 1 for Monday to 7 for Sunday.
+fn calendarDayOfWeek(year i32, month i32, day i32) i32 {
+    const weekday = i32.From(calendarDayNumber(year, month, day) % 7) else { 0 }
+    weekday + 1
+}
+
+fn calendarDayOfYear(year i32, month i32, day i32) i32 {
+    const ordinal = i32.From(calendarDayNumber(year, month, day) - calendarDayNumber(year, 1, 1)) else { 0 }
+    ordinal + 1
+}
+
+/// The ISO 8601 weeks of year: 53 when it starts on a Thursday, or on a Wednesday in a leap year.
+fn calendarIsoWeeks(year i32) i32 {
+    const first = calendarDayOfWeek(year, 1, 1)
+    if first == 4 || (first == 3 && calendarLeap(year)) return 53
+    52
+}
+
+/// week_of_year: g_date_time_get_week_of_year, the ISO 8601 week number.
+fn calendarWeekOfYear(year i32, month i32, day i32) i32 {
+    const weekday = calendarDayOfWeek(year, month, day)
+    const week = (calendarDayOfYear(year, month, day) - weekday + 10) / 7
+    if week < 1 return calendarIsoWeeks(year - 1)
+    if week > calendarIsoWeeks(year) return 1
+    week
+}
+
+/// g_date_time_new_local for midnight: nothing when the date does not exist.
+fn calendarNewDate(year i32, month i32, day i32) Option<calendarDate> {
+    if year < calendarYearMin() || year > calendarYearMax() return .None
+    if month < 1 || month > 12 return .None
+    if day < 1 || day > calendarMonthLength(calendarLeap(year), month) return .None
+    .Some(calendarDate { year = year month = month day = day })
+}
+
+/// g_date_time_add_months: the day clamps to the length of the new month.
+fn calendarAddMonths(date calendarDate, months i32) Option<calendarDate> {
+    const total = date.year * 12 + (date.month - 1) + months
+    const year = total / 12
+    const month = total % 12 + 1
+    if year < calendarYearMin() || year > calendarYearMax() return .None
+    var day = date.day
+    const last = calendarMonthLength(calendarLeap(year), month)
+    if day > last {
+        day = last
+    }
+    .Some(calendarDate { year = year month = month day = day })
+}
+
+/// g_date_time_add_years: February 29 becomes February 28 outside leap years.
+fn calendarAddYears(date calendarDate, years i32) Option<calendarDate> {
+    calendarAddMonths(date, years * 12)
+}
+
+extern c fn calendarClockNative(seconds *i64) i64 as time
+extern c fn calendarCivilNative(seconds *const i64, civil *void) *void as localtime_r
+
+/// g_date_time_new_now_local, kept to its date.
+fn calendarToday() calendarDate {
+    const stamp = nativeZeroed(8)
+    const civil = nativeZeroed(64)
+    var year = 1970
+    var month = 1
+    var day = 1
+    // SAFETY: stamp holds one time_t and civil a struct tm, both alive until released below.
+    unsafe {
+        discard calendarClockNative(pointerCast<*i64>(stamp))
+        discard calendarCivilNative(pointerCast<*const i64>(stamp), civil)
+        const fields = pointerCast<*i32>(civil)
+        day = *(fields + 3)
+        month = *(fields + 4) + 1
+        year = *(fields + 5) + 1900
+    }
+    nativeRelease(stamp)
+    nativeRelease(civil)
+    calendarDate { year = year month = month day = day }
+}
+
+/// default_monthname: strftime "%OB", then "%B", in the C locale the toolkit runs in.
+fn calendarMonthName(index i32) String {
+    const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    if index < 0 || index > 11 return ""
+    const at = u64.From(index) else { 0 }
+    text.Copy(names[at])
+}
+
+/// default_abbreviated_dayname: strftime "%a" of day i + 3 after the epoch, Sunday first.
+fn calendarDayName(index i32) String {
+    const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    if index < 0 || index > 6 return ""
+    const at = u64.From(index) else { 0 }
+    text.Copy(names[at])
+}
+
+fn calendarZeroCells() [42]i32 {
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+fn calendarNoLabels() [42]WidgetId {
+    [noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId()]
+}
+
+fn calendarNoMarks() [31]bool {
+    [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
+}
+
+fn calendarCell(row i32, col i32) u64 {
+    const at = u64.From(row * 7 + col) else { 0 }
+    at
+}
+
+/// calendar_compute_days.
+fn calendarComputeDays(&value calendarState) void {
+    const month = value.date.month
+    const year = value.date.year
+    const ndaysInMonth = calendarMonthLength(calendarLeap(year), month)
+    var firstDay = calendarDayOfWeek(year, month, 1)
+    firstDay = (firstDay + 7 - value.weekStart) % 7
+    if firstDay == 0 {
+        firstDay = 7
+    }
+    var ndaysInPrevMonth = 0
+    if month > 1 {
+        ndaysInPrevMonth = calendarMonthLength(calendarLeap(year), month - 1)
+    } else {
+        ndaysInPrevMonth = calendarMonthLength(calendarLeap(year - 1), 12)
+    }
+    var day = ndaysInPrevMonth - firstDay + 1
+    var col = 0
+    while col < firstDay {
+        value.day[calendarCell(0, col)] = day
+        value.dayMonth[calendarCell(0, col)] = calendarMonthPrev()
+        day += 1
+        col += 1
+    }
+    var row = firstDay / 7
+    col = firstDay % 7
+    day = 1
+    while day <= ndaysInMonth {
+        value.day[calendarCell(row, col)] = day
+        value.dayMonth[calendarCell(row, col)] = calendarMonthCurrent()
+        col += 1
+        if col == 7 {
+            row += 1
+            col = 0
+        }
+        day += 1
+    }
+    day = 1
+    while row <= 5 {
+        while col <= 6 {
+            value.day[calendarCell(row, col)] = day
+            value.dayMonth[calendarCell(row, col)] = calendarMonthNext()
+            day += 1
+            col += 1
+        }
+        col = 0
+        row += 1
+    }
+}
+
+/// gtk_widget_set_state_flags or gtk_widget_unset_state_flags on a child named by id, inside a borrow.
+fn calendarChildFlags(&state UiState, id WidgetId, flags u32, set bool) void {
+    const slot = slotOrNone(&state, id)
+    if slot == noWidget() return
+    if set {
+        widgetUpdateStateFlags(&state, slot, flags, 0)
+        return
+    }
+    widgetUpdateStateFlags(&state, slot, 0, flags)
+}
+
+fn calendarChildClass(&state UiState, id WidgetId, name String, add bool) void {
+    const slot = slotOrNone(&state, id)
+    if slot == noWidget() return
+    if add {
+        addWidgetClass(&state, slot, name)
+        return
+    }
+    removeWidgetClass(&state, slot, name)
+}
+
+fn calendarChildLabel(&state UiState, id WidgetId, value String) void {
+    const slot = slotOrNone(&state, id)
+    if slot == noWidget() return
+    setLabelTextIn(&state, slot, value)
+}
+
+fn calendarChildSensitive(&state UiState, id WidgetId, sensitive bool) void {
+    const slot = slotOrNone(&state, id)
+    if slot == noWidget() return
+    setWidgetSensitive(&state, slot, sensitive)
+}
+
+fn calendarChildIsSensitive(&state UiState, id WidgetId) bool {
+    const slot = slotOrNone(&state, id)
+    if slot == noWidget() return false
+    focusSensitive(&state, slot)
+}
+
+/// calendar_update_day_labels.
+fn calendarUpdateDayLabels(&state UiState, value calendarState) void {
+    var todayDay = -1
+    const today = calendarToday()
+    if value.date.year == today.year && value.date.month == today.month {
+        todayDay = today.day
+    }
+    const selectedDay = value.date.day
+    const lowerLimitReached = value.date.year == calendarYearMin() && value.date.month == 1
+    const upperLimitReached = value.date.year == calendarYearMax() && value.date.month == 12
+    var row = 0
+    while row < 6 {
+        var col = 0
+        while col < 7 {
+            const cell = calendarCell(row, col)
+            const day = value.day[cell]
+            const label = value.dayNumberLabels[cell]
+            col += 1
+            calendarChildLabel(&state, label, decimalSigned(i64.From(day)))
+            calendarChildClass(&state, label, "other-month", false)
+            calendarChildClass(&state, label, "today", false)
+            calendarChildFlags(&state, label, StateFlagsChecked(), false)
+            calendarChildFlags(&state, label, StateFlagsFocused(), false)
+            calendarChildFlags(&state, label, StateFlagsSelected(), false)
+            calendarChildSensitive(&state, label, true)
+            if value.focusRow == row && value.focusCol == col - 1 {
+                calendarChildFlags(&state, label, StateFlagsFocused(), true)
+            }
+            const month = value.dayMonth[cell]
+            if month == calendarMonthPrev() {
+                calendarChildClass(&state, label, "other-month", true)
+                if lowerLimitReached {
+                    calendarChildLabel(&state, label, "")
+                    calendarChildSensitive(&state, label, false)
+                }
+                continue
+            }
+            if month == calendarMonthCurrent() {
+                if day == selectedDay {
+                    calendarChildFlags(&state, label, StateFlagsSelected(), true)
+                }
+                if day == todayDay {
+                    calendarChildClass(&state, label, "today", true)
+                }
+                const marked = u64.From(day - 1) else { 0 }
+                if value.markedDate[marked] {
+                    calendarChildFlags(&state, label, StateFlagsChecked(), true)
+                }
+                continue
+            }
+            calendarChildClass(&state, label, "other-month", true)
+            if upperLimitReached {
+                calendarChildLabel(&state, label, "")
+                calendarChildSensitive(&state, label, false)
+            }
+        }
+        row += 1
+    }
+}
+
+/// calendar_update_navigation_buttons.
+fn calendarUpdateNavigationButtons(&state UiState, value calendarState) void {
+    var index u64 = 0
+    while index < 4 {
+        calendarChildSensitive(&state, value.arrowWidgets[index], true)
+        index += 1
+    }
+    if value.date.year == calendarYearMin() {
+        calendarChildSensitive(&state, value.arrowWidgets[2], false)
+        if value.date.month == 1 {
+            calendarChildSensitive(&state, value.arrowWidgets[0], false)
+        }
+        return
+    }
+    if value.date.year == calendarYearMax() {
+        calendarChildSensitive(&state, value.arrowWidgets[3], false)
+        if value.date.month == 12 {
+            calendarChildSensitive(&state, value.arrowWidgets[1], false)
+        }
+    }
+}
+
+/// calendar_select_day_internal: moves the date, refreshes the labels, then the notifications.
+fn calendarSelectDayInternal(id WidgetId, date calendarDate, emitDaySignal bool) void {
+    var changes [3]bool = [false, false, false]
+    var stack = noWidgetId()
+    const applied = ui.Edit(fn(&state UiState) bool capture(id, date, &changes, &stack) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = calendarOf(&state, slot)
+        changes[0] = value.date.day != date.day
+        changes[1] = value.date.month != date.month
+        changes[2] = value.date.year != date.year
+        if !changes[0] && !changes[1] && !changes[2] return false
+        value.date = date
+        calendarChildLabel(&state, value.yearLabel, decimalSigned(i64.From(date.year)))
+        calendarComputeDays(&value)
+        storeCalendar(&state, slot, value)
+        stack = value.monthNameStack
+        calendarUpdateNavigationButtons(&state, value)
+        calendarUpdateDayLabels(&state, value)
+        var index = 0
+        while index < 6 {
+            var year = date.year
+            var month = date.month + value.dayMonth[calendarCell(index, 6)] - calendarMonthCurrent()
+            if month < 1 {
+                month += 12
+                year -= 1
+            } else {
+                if month > 12 {
+                    month -= 12
+                    year += 1
+                }
+            }
+            const week = calendarWeekOfYear(year, month, value.day[calendarCell(index, 6)])
+            const at = u64.From(index) else { 0 }
+            calendarChildLabel(&state, value.weekNumberLabels[at], decimalSigned(i64.From(week)))
+            index += 1
+        }
+        true
+    })
+    if !applied return
+    Stack { id = stack thread = currentUiThread() }.SetVisibleChildName(calendarMonthName(date.month - 1))
+    if changes[0] {
+        notifyProperty(id, "day")
+        if emitDaySignal {
+            emitEvent(id, eventCalendarDaySelected())
+        }
+    }
+    if changes[1] {
+        notifyProperty(id, "month")
+    }
+    if changes[2] {
+        notifyProperty(id, "year")
+    }
+    notifyProperty(id, "date")
+}
+
+fn calendarDateOf(id WidgetId) Option<calendarDate> {
+    const value = calendarValue(id) else { return .None }
+    .Some(value.date)
+}
+
+/// calendar_set_month_prev.
+fn calendarSetMonthPrev(id WidgetId) void {
+    const date = calendarDateOf(id) else { return }
+    const moved = calendarAddMonths(date, -1) else { return }
+    calendarSelectDayInternal(id, moved, false)
+    emitEvent(id, eventCalendarPrevMonth())
+}
+
+/// calendar_set_month_next.
+fn calendarSetMonthNext(id WidgetId) void {
+    const date = calendarDateOf(id) else { return }
+    const moved = calendarAddMonths(date, 1) else { return }
+    calendarSelectDayInternal(id, moved, false)
+    emitEvent(id, eventCalendarNextMonth())
+}
+
+/// calendar_set_year_prev.
+fn calendarSetYearPrev(id WidgetId) void {
+    const date = calendarDateOf(id) else { return }
+    const moved = calendarAddYears(date, -1) else { return }
+    calendarSelectDayInternal(id, moved, false)
+    emitEvent(id, eventCalendarPrevYear())
+}
+
+/// calendar_set_year_next.
+fn calendarSetYearNext(id WidgetId) void {
+    const date = calendarDateOf(id) else { return }
+    const moved = calendarAddYears(date, 1) else { return }
+    calendarSelectDayInternal(id, moved, false)
+    emitEvent(id, eventCalendarNextYear())
+}
+
+/// calendar_select_and_focus_day.
+fn calendarSelectAndFocusDay(id WidgetId, day i32) void {
+    var target Option<calendarDate> = .None
+    calendarEdit(id, fn(&value calendarState) void capture(day, &target) {
+        var row = 0
+        while row < 6 {
+            var col = 0
+            while col < 7 {
+                const cell = calendarCell(row, col)
+                if value.dayMonth[cell] == calendarMonthCurrent() && value.day[cell] == day {
+                    value.focusRow = row
+                    value.focusCol = col
+                    break
+                }
+                col += 1
+            }
+            row += 1
+        }
+        target = calendarNewDate(value.date.year, value.date.month, day)
+    })
+    const date = target else { return }
+    calendarSelectDayInternal(id, date, true)
+}
+
+/// calendar_queue_refresh.
+fn calendarQueueRefresh(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void { forgetMeasures(&state, slot) })
+}
+
+/// gtk_calendar_button_press: a press on a day label of another month turns the page first.
+fn calendarButtonPress(id WidgetId, x f64, y f64) void {
+    var cell = -1
+    var dayMonth = 0
+    var day = 0
+    var focused = true
+    ui.Edit(fn(&state UiState) void capture(id, x, y, &cell, &dayMonth, &day, &focused) {
+        const slot = liveSlot(&state, id) else { return }
+        const value = calendarOf(&state, slot)
+        const geometry = widgetGeometry(&state, slot)
+        const label = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+        var index = 0
+        while index < 42 {
+            const at = u64.From(index) else { 0 }
+            if label != noWidget() && slotOrNone(&state, value.dayNumberLabels[at]) == label {
+                cell = index
+            }
+            index += 1
+        }
+        if cell < 0 return
+        const at = u64.From(cell) else { 0 }
+        dayMonth = value.dayMonth[at]
+        day = value.day[at]
+        focused = focusHasFocus(&state, slot)
+    })
+    if cell < 0 return
+    if dayMonth == calendarMonthPrev() {
+        calendarSetMonthPrev(id)
+    } else {
+        if dayMonth == calendarMonthNext() {
+            calendarSetMonthNext(id)
+        }
+    }
+    if !focused {
+        widgetDo(id, fn(&state UiState, slot u32) void { discard grabFocus(&state, slot) })
+    }
+    calendarSelectAndFocusDay(id, day)
+}
+
+/// gtk_calendar_scroll_controller_scroll.
+fn calendarScroll(id WidgetId, dy f64) bool {
+    const focused = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return true }
+        focusHasFocus(&state, slot)
+    })
+    if !focused {
+        widgetDo(id, fn(&state UiState, slot u32) void { discard grabFocus(&state, slot) })
+    }
+    if dy < 0.0 {
+        calendarSetMonthPrev(id)
+    } else {
+        if dy > 0.0 {
+            calendarSetMonthNext(id)
+        }
+    }
+    true
+}
+
+/// move_focus.
+fn calendarMoveFocus(id WidgetId, direction i32, updown i32) void {
+    ui.Edit(fn(&state UiState) void capture(id, direction, updown) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = calendarOf(&state, slot)
+        const rtl = widgetIsRtl(&state, slot)
+        var focusRow = value.focusRow
+        var focusCol = value.focusCol
+        if updown == 1 {
+            if focusRow > 0 {
+                focusRow -= 1
+            }
+            if focusRow < 0 {
+                focusRow = 5
+            }
+            if focusCol < 0 {
+                focusCol = 6
+            }
+        } else {
+            if updown == -1 {
+                if focusRow < 5 {
+                    focusRow += 1
+                }
+                if focusCol < 0 {
+                    focusCol = 0
+                }
+            } else {
+                if (!rtl && direction == -1) || (rtl && direction == 1) {
+                    if focusCol > 0 {
+                        focusCol -= 1
+                    } else {
+                        if focusRow > 0 {
+                            focusCol = 6
+                            focusRow -= 1
+                        }
+                    }
+                    if focusCol < 0 {
+                        focusCol = 6
+                    }
+                    if focusRow < 0 {
+                        focusRow = 5
+                    }
+                } else {
+                    if focusCol < 6 {
+                        focusCol += 1
+                    } else {
+                        if focusRow < 5 {
+                            focusCol = 0
+                            focusRow += 1
+                        }
+                    }
+                    if focusCol < 0 {
+                        focusCol = 0
+                    }
+                    if focusRow < 0 {
+                        focusRow = 0
+                    }
+                }
+            }
+        }
+        if !calendarChildIsSensitive(&state, value.dayNumberLabels[calendarCell(focusRow, focusCol)]) return
+        if value.focusRow >= 0 && value.focusCol >= 0 {
+            calendarChildFlags(&state, value.dayNumberLabels[calendarCell(value.focusRow, value.focusCol)], StateFlagsFocused(), false)
+        }
+        value.focusRow = focusRow
+        value.focusCol = focusCol
+        storeCalendar(&state, slot, value)
+        calendarChildFlags(&state, value.dayNumberLabels[calendarCell(focusRow, focusCol)], StateFlagsFocused(), true)
+        state.drawPending = true
+    })
+    flushStateChanges()
+}
+
+/// Whether the navigation arrow index is sensitive.
+fn calendarArrowSensitive(id WidgetId, index u64) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, index) {
+        const slot = liveSlot(&state, id) else { return false }
+        const value = calendarOf(&state, slot)
+        calendarChildIsSensitive(&state, value.arrowWidgets[index])
+    })
+}
+
+/// gtk_calendar_key_controller_key_pressed.
+fn calendarKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
+    const modifier = ModifierTypeControlMask()
+    const control = (modifiers & modifier) != 0
+    if keyval == keyvalKpLeft() || keyval == keyvalLeft() {
+        if control {
+            if !calendarArrowSensitive(id, 0) return true
+            calendarSetMonthPrev(id)
+            return true
+        }
+        calendarMoveFocus(id, -1, 0)
+        return true
+    }
+    if keyval == keyvalKpRight() || keyval == keyvalRight() {
+        if control {
+            if !calendarArrowSensitive(id, 1) return true
+            calendarSetMonthNext(id)
+            return true
+        }
+        calendarMoveFocus(id, 1, 0)
+        return true
+    }
+    if keyval == keyvalKpUp() || keyval == keyvalUp() {
+        if control {
+            if !calendarArrowSensitive(id, 2) return true
+            calendarSetYearPrev(id)
+            return true
+        }
+        calendarMoveFocus(id, 0, 1)
+        return true
+    }
+    if keyval == keyvalKpDown() || keyval == keyvalDown() {
+        if control {
+            if !calendarArrowSensitive(id, 3) return true
+            calendarSetYearNext(id)
+            return true
+        }
+        calendarMoveFocus(id, 0, -1)
+        return true
+    }
+    if keyval == keyvalKpSpace() || keyval == keyvalSpace() {
+        const value = calendarValue(id) else { return false }
+        const row = value.focusRow
+        const col = value.focusCol
+        if row > -1 && col > -1 {
+            const cell = calendarCell(row, col)
+            const day = value.day[cell]
+            if value.dayMonth[cell] == calendarMonthPrev() {
+                calendarSetMonthPrev(id)
+            } else {
+                if value.dayMonth[cell] == calendarMonthNext() {
+                    calendarSetMonthNext(id)
+                }
+            }
+            calendarSelectAndFocusDay(id, day)
+            return true
+        }
+    }
+    false
+}
+
+/// update_mark_state.
+fn calendarUpdateMarkState(&state UiState, value calendarState, day i32, mark bool) void {
+    var index u64 = 0
+    while index < 42 {
+        const label = value.dayNumberLabels[index]
+        const cellDay = value.day[index]
+        const cellMonth = value.dayMonth[index]
+        index += 1
+        if day != cellDay continue
+        const marked = u64.From(day - 1) else { 0 }
+        if mark && value.markedDate[marked] && cellMonth == calendarMonthCurrent() {
+            calendarChildFlags(&state, label, StateFlagsChecked(), true)
+        } else {
+            calendarChildFlags(&state, label, StateFlagsChecked(), false)
+        }
+    }
+}
+
+fn calendarSetChildrenVisible($ids own arena<WidgetId>, visible bool) void {
+    var index u64 = 0
+    while index < ids.len() {
+        const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        setWidgetVisible(id, visible)
+    }
+}
+
+/// GtkCalendar.
+struct Calendar implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_calendar_clear_marks.
+    fn ClearMarks(self) void {
+        calendarEdit(self.id, fn(&value calendarState) void {
+            var index u64 = 0
+            while index < 31 {
+                value.markedDate[index] = false
+                index += 1
+            }
+            value.numMarkedDates = 0
+        })
+        widgetDo(self.id, fn(&state UiState, slot u32) void {
+            const value = calendarOf(&state, slot)
+            var index u64 = 0
+            while index < 42 {
+                calendarChildFlags(&state, value.dayNumberLabels[index], StateFlagsChecked(), false)
+                index += 1
+            }
+            forgetMeasures(&state, slot)
+        })
+    }
+
+    /// gtk_calendar_mark_day.
+    fn MarkDay(self, day u32) void {
+        if day < 1 || day > 31 return
+        const at = u64.From(day - 1)
+        const whole = i32.From(day) else { return }
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(at, whole) {
+            var value = calendarOf(&state, slot)
+            if value.markedDate[at] return
+            value.markedDate[at] = true
+            value.numMarkedDates += 1
+            storeCalendar(&state, slot, value)
+            calendarUpdateMarkState(&state, value, whole, true)
+            state.drawPending = true
+        })
+    }
+
+    /// gtk_calendar_unmark_day.
+    fn UnmarkDay(self, day u32) void {
+        if day < 1 || day > 31 return
+        const at = u64.From(day - 1)
+        const whole = i32.From(day) else { return }
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(at, whole) {
+            var value = calendarOf(&state, slot)
+            if !value.markedDate[at] return
+            value.markedDate[at] = false
+            value.numMarkedDates -= 1
+            storeCalendar(&state, slot, value)
+            calendarUpdateMarkState(&state, value, whole, false)
+            state.drawPending = true
+        })
+    }
+
+    /// gtk_calendar_get_day_is_marked.
+    fn GetDayIsMarked(self, day u32) bool {
+        if day < 1 || day > 31 return false
+        const value = calendarValue(self.id) else { return false }
+        value.markedDate[u64.From(day - 1)]
+    }
+
+    /// gtk_calendar_set_show_week_numbers.
+    fn SetShowWeekNumbers(self, valueValue bool) void {
+        var labels = newArena<WidgetId>()
+        var changed = false
+        calendarEdit(self.id, fn(&value calendarState) void capture(valueValue, &labels, &changed) {
+            if value.showWeekNumbers == valueValue return
+            value.showWeekNumbers = valueValue
+            changed = true
+            var index u64 = 0
+            while index < 6 {
+                discard labels.add(value.weekNumberLabels[index])
+                index += 1
+            }
+        })
+        if !changed return
+        calendarSetChildrenVisible($labels, valueValue)
+        notifyProperty(self.id, "show-week-numbers")
+    }
+
+    fn GetShowWeekNumbers(self) bool {
+        const value = calendarValue(self.id) else { return false }
+        value.showWeekNumbers
+    }
+
+    /// gtk_calendar_set_show_heading.
+    fn SetShowHeading(self, valueValue bool) void {
+        var header = noWidgetId()
+        calendarEdit(self.id, fn(&value calendarState) void capture(valueValue, &header) {
+            if value.showHeading == valueValue return
+            value.showHeading = valueValue
+            header = value.headerBox
+        })
+        if header.Slot == noWidget() return
+        setWidgetVisible(header, valueValue)
+        notifyProperty(self.id, "show-heading")
+    }
+
+    fn GetShowHeading(self) bool {
+        const value = calendarValue(self.id) else { return true }
+        value.showHeading
+    }
+
+    /// gtk_calendar_set_show_day_names.
+    fn SetShowDayNames(self, valueValue bool) void {
+        var labels = newArena<WidgetId>()
+        var changed = false
+        calendarEdit(self.id, fn(&value calendarState) void capture(valueValue, &labels, &changed) {
+            if value.showDayNames == valueValue return
+            value.showDayNames = valueValue
+            changed = true
+            var index u64 = 0
+            while index < 7 {
+                discard labels.add(value.dayNameLabels[index])
+                index += 1
+            }
+        })
+        if !changed return
+        calendarSetChildrenVisible($labels, valueValue)
+        notifyProperty(self.id, "show-day-names")
+    }
+
+    fn GetShowDayNames(self) bool {
+        const value = calendarValue(self.id) else { return true }
+        value.showDayNames
+    }
+
+    /// gtk_calendar_set_day.
+    fn SetDay(self, day i32) void {
+        const date = calendarDateOf(self.id) else { return }
+        if day == date.day return
+        const target = calendarNewDate(date.year, date.month, day) else { return }
+        calendarSelectDayInternal(self.id, target, true)
+        notifyProperty(self.id, "day")
+    }
+
+    fn GetDay(self) i32 {
+        const date = calendarDateOf(self.id) else { return 1 }
+        date.day
+    }
+
+    /// gtk_calendar_set_month: month counts from 0.
+    fn SetMonth(self, month i32) void {
+        const date = calendarDateOf(self.id) else { return }
+        if month == date.month - 1 return
+        const target = calendarNewDate(date.year, month + 1, date.day) else { return }
+        calendarSelectDayInternal(self.id, target, true)
+        notifyProperty(self.id, "month")
+    }
+
+    fn GetMonth(self) i32 {
+        const date = calendarDateOf(self.id) else { return 0 }
+        date.month - 1
+    }
+
+    /// gtk_calendar_set_year.
+    fn SetYear(self, year i32) void {
+        const date = calendarDateOf(self.id) else { return }
+        if year == date.year return
+        const target = calendarNewDate(year, date.month, date.day) else { return }
+        calendarSelectDayInternal(self.id, target, true)
+        notifyProperty(self.id, "year")
+    }
+
+    fn GetYear(self) i32 {
+        const date = calendarDateOf(self.id) else { return 1 }
+        date.year
+    }
+
+    /// gtk_calendar_select_day and gtk_calendar_set_date with the year, the month from 1 and the day.
+    fn SelectDay(self, year i32, month i32, day i32) void {
+        const target = calendarNewDate(year, month, day) else { return }
+        calendarSelectDayInternal(self.id, target, true)
+    }
+
+    /// ::day-selected.
+    fn OnDaySelected(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventCalendarDaySelected(), $handler)
+    }
+
+    /// ::prev-month.
+    fn OnPrevMonth(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventCalendarPrevMonth(), $handler)
+    }
+
+    /// ::next-month.
+    fn OnNextMonth(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventCalendarNextMonth(), $handler)
+    }
+
+    /// ::prev-year.
+    fn OnPrevYear(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventCalendarPrevYear(), $handler)
+    }
+
+    /// ::next-year.
+    fn OnNextYear(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventCalendarNextYear(), $handler)
+    }
+
+    /// notify::property for day, month, year, date, show-heading, show-day-names and show-week-numbers.
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        subscribeNotify(self.id, property, $handler)
+    }
+}
+
+fn calendarArrow(iconName String, tooltip String) Button {
+    const arrow = NewButtonFromIconName(iconName)
+    arrow.SetTooltipText(tooltip)
+    arrow
+}
+
+/// gtk_calendar_init: the header with the month stack, the year label and the four arrows, the grid
+/// of day names, week numbers and day numbers, and the click, scroll, key and focus controllers.
+fn calendarInit(id WidgetId) void {
+    widgetSet(id, fn(&node widgetNode) void {
+        node.focusable = true
+        node.orientation = .Vertical
+    })
+    const calendar = Calendar { id = id thread = currentUiThread() }
+    calendar.AddCssClass("view")
+    const headerBox = NewBox(.Horizontal, 0)
+    ui.Edit(fn(&state UiState) void capture(headerBox) {
+        const slot = liveSlot(&state, headerBox.id) else { return }
+        setWidgetCssName(&state, slot, "header")
+    })
+    const yearLabel = NewLabel("")
+    yearLabel.AddCssClass("year")
+    const monthNameStack = NewStack()
+    monthNameStack.AddCssClass("month")
+    const prevMonth = calendarArrow("pan-start-symbolic", "Previous Month")
+    discard prevMonth.OnClicked(fn() void capture(id) { calendarSetMonthPrev(id) })
+    const nextMonth = calendarArrow("pan-end-symbolic", "Next Month")
+    discard nextMonth.OnClicked(fn() void capture(id) { calendarSetMonthNext(id) })
+    nextMonth.SetHexpand(true)
+    nextMonth.SetHalign(.Start)
+    const prevYear = calendarArrow("pan-start-symbolic", "Previous Year")
+    discard prevYear.OnClicked(fn() void capture(id) { calendarSetYearPrev(id) })
+    const nextYear = calendarArrow("pan-end-symbolic", "Next Year")
+    discard nextYear.OnClicked(fn() void capture(id) { calendarSetYearNext(id) })
+    headerBox.Append(prevMonth)
+    headerBox.Append(monthNameStack)
+    headerBox.Append(nextMonth)
+    headerBox.Append(prevYear)
+    headerBox.Append(yearLabel)
+    headerBox.Append(nextYear)
+    appendChild(id, headerBox.id)
+    const gesture = NewGestureClick()
+    discard gesture.OnPressed(fn(presses i32, x f64, y f64) void capture(id) {
+        discard presses
+        calendarButtonPress(id, x, y)
+    })
+    calendar.AddController(gesture)
+    const scroll = NewEventControllerScroll(scrollFlagVertical() | scrollFlagDiscrete())
+    discard scroll.OnScroll(fn(dx f64, dy f64) bool capture(id) {
+        discard dx
+        calendarScroll(id, dy)
+    })
+    calendar.AddController(scroll)
+    const keys = NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
+        discard keycode
+        calendarKeyPressed(id, keyval, modifiers)
+    })
+    calendar.AddController(keys)
+    const focus = NewEventControllerFocus()
+    discard focus.OnEnter(fn() void capture(id) { calendarQueueRefresh(id) })
+    discard focus.OnLeave(fn() void capture(id) { calendarQueueRefresh(id) })
+    calendar.AddController(focus)
+    const weekStart = 0
+    var index = 0
+    while index < 12 {
+        const name = calendarMonthName(index)
+        discard monthNameStack.AddNamed(NewLabel(name), name)
+        index += 1
+    }
+    const grid = NewGrid()
+    grid.SetRowHomogeneous(true)
+    grid.SetColumnHomogeneous(true)
+    var dayNames [7]WidgetId = [noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId()]
+    index = 0
+    while index < 7 {
+        const day = (index + weekStart) % 7
+        const label = NewLabel(calendarDayName(day))
+        label.SetHexpand(true)
+        label.SetVexpand(true)
+        label.AddCssClass("day-name")
+        grid.Attach(label, 1 + index, 0, 1, 1)
+        const at = u64.From(index) else { 0 }
+        dayNames[at] = label.id
+        index += 1
+    }
+    var weekNumbers [6]WidgetId = [noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId()]
+    index = 0
+    while index < 6 {
+        const label = NewLabel("")
+        label.SetHexpand(true)
+        label.SetVexpand(true)
+        label.AddCssClass("week-number")
+        grid.Attach(label, 0, 1 + index, 1, 1)
+        const at = u64.From(index) else { 0 }
+        weekNumbers[at] = label.id
+        label.SetVisible(false)
+        index += 1
+    }
+    var dayNumbers = newArena<WidgetId>()
+    var y = 0
+    while y < 6 {
+        var x = 0
+        while x < 7 {
+            const label = NewLabel("")
+            label.SetHexpand(true)
+            label.SetVexpand(true)
+            label.AddCssClass("day-number")
+            grid.Attach(label, 1 + x, 1 + y, 1, 1)
+            discard dayNumbers.add(label.id)
+            x += 1
+        }
+        y += 1
+    }
+    grid.SetHexpand(true)
+    grid.SetVexpand(true)
+    appendChild(id, grid.id)
+    var numbers = calendarNoLabels()
+    var cell u64 = 0
+    while cell < 42 {
+        numbers[cell] = visitArena<WidgetId, WidgetId>(&dayNumbers, cell, fn(item WidgetId) WidgetId { item })
+        cell += 1
+    }
+    const arrows [4]WidgetId = [prevMonth.id, nextMonth.id, prevYear.id, nextYear.id]
+    ui.Edit(fn(&state UiState) void capture(id, headerBox, yearLabel, monthNameStack, arrows, grid, dayNames, weekNumbers, numbers, weekStart) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .Calendar(calendarState {
+            showWeekNumbers = false
+            showHeading = true
+            showDayNames = true
+            yearBefore = false
+            headerBox = headerBox.id
+            yearLabel = yearLabel.id
+            monthNameStack = monthNameStack.id
+            arrowWidgets = arrows
+            grid = grid.id
+            dayNameLabels = dayNames
+            weekNumberLabels = weekNumbers
+            dayNumberLabels = numbers
+            date = calendarDate { year = 1970 month = 1 day = 1 }
+            dayMonth = calendarZeroCells()
+            day = calendarZeroCells()
+            numMarkedDates = 0
+            markedDate = calendarNoMarks()
+            focusRow = -1
+            focusCol = -1
+            weekStart = weekStart
+        })
+        attachExtra(&state, slot, $data)
+    })
+    calendarSelectDayInternal(id, calendarToday(), false)
+    ui.Edit(fn(&state UiState) void capture(yearLabel) {
+        const slot = liveSlot(&state, yearLabel.id) else { return }
+        const minYearWidth = measureWidget(&state, slot, .Horizontal, -1).minimum
+        setSizeRequestIn(&state, slot, minYearWidth + 10, -1)
+    })
+}
+
+/// gtk_calendar_new.
+fn NewCalendar() Calendar {
+    const created = Calendar { id = createHandleId(.Calendar) thread = currentUiThread() }
+    calendarInit(created.id)
+    created
+}
+
+/// GTK_CALENDAR: the calendar behind a widget handle, when it is one.
+fn CalendarOf(widget Widget) Option<Calendar> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Calendar
+    })
+    if !matches return .None
+    .Some(Calendar { id = id thread = currentUiThread() })
+}
+
+fn CalendarType() usize {
+    115
+}

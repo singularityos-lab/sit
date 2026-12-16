@@ -1,0 +1,132 @@
+package sit
+
+/// The create_widget_func a list box or flow box keeps for its bound model.
+fn eventBoundCreate() u8 { 190 }
+
+/// The bound model of a list box or flow box: gtk_list_box_bind_model and gtk_flow_box_bind_model.
+struct boundModelRecord {
+    live bool
+    box WidgetId
+    model WidgetId
+    items Subscription
+    create Subscription
+}
+
+fn boundModelIndexIn(&state UiState, box WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < state.listModels.bindings.len() {
+        const matches = editArena<boundModelRecord, bool>(&state.listModels.bindings, index, fn(&record boundModelRecord) bool capture(box) {
+            record.live && record.box.Slot == box.Slot && record.box.Generation == box.Generation
+        })
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// Forgets the bound model of box, returning the handlers to cancel.
+fn boundModelForget(box WidgetId) [2]Subscription {
+    ui.Edit(fn(&state UiState) [2]Subscription capture(box) {
+        const index = boundModelIndexIn(&state, box) else { return [noSubscription(), noSubscription()] }
+        editArena<boundModelRecord, [2]Subscription>(&state.listModels.bindings, index, fn(&record boundModelRecord) [2]Subscription {
+            record.live = false
+            [record.items, record.create]
+        })
+    })
+}
+
+fn boundModelOf(box WidgetId) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(box) {
+        const index = boundModelIndexIn(&state, box) else { return .None }
+        .Some(editArena<boundModelRecord, WidgetId>(&state.listModels.bindings, index, fn(&record boundModelRecord) WidgetId { record.model }))
+    })
+}
+
+/// Runs the create_widget_func of box for item.
+fn boundCreateWidget(box WidgetId, item ModelItem) WidgetId {
+    var result = noWidgetId()
+    discard emitEach(box, eventBoundCreate(), fn(&callback eventCallback) bool capture(item, &result) {
+        match callback {
+            ItemWidget(call): { result = callItemWidget(call, item) }
+            _: {}
+        }
+        true
+    })
+    result
+}
+
+fn callItemWidget(call fn(ModelItem) WidgetId, item ModelItem) WidgetId {
+    call(item)
+}
+
+/// gtk_list_box_bound_model_changed and gtk_flow_box_bound_model_changed.
+fn boundModelChanged(box WidgetId, flow bool, position u32, removed u32, added u32) void {
+    const model = boundModelOf(box) else { return }
+    var left = removed
+    while left > 0 {
+        left -= 1
+        const narrowed = i32.From(position) else { return }
+        if flow {
+            const child = FlowBox { id = box thread = currentUiThread() }.GetChildAtIndex(narrowed) else { continue }
+            flowBoxRemove(box, child.id)
+        } else {
+            const row = listBoxRowIdAt(box, i64.From(position))
+            if row.Slot != noWidget() {
+                listBoxRemove(box, row)
+            }
+        }
+    }
+    var index u32 = 0
+    while index < added {
+        const at = position + index
+        index += 1
+        const item = ListModel { handle = model }.GetItem(at) else { continue }
+        const widget = boundCreateWidget(box, item)
+        if widget.Slot == noWidget() continue
+        const narrowed = i32.From(at) else { continue }
+        if flow {
+            widgetSet(widget, fn(&node widgetNode) void { node.visible = true })
+            flowBoxInsert(box, widget, narrowed)
+        } else {
+            listBoxInsert(box, widget, narrowed)
+        }
+    }
+}
+
+/// gtk_list_box_bind_model and gtk_flow_box_bind_model: the old children go, the model's items
+/// come in through create_widget_func and follow ::items-changed.
+fn bindModel(box WidgetId, flow bool, model Option<WidgetId>, $createWidget Option<fn(ModelItem) WidgetId>) void {
+    const old = boundModelForget(box)
+    old[0].Cancel()
+    old[1].Cancel()
+    while true {
+        var first = noWidgetId()
+        if flow {
+            match (FlowBox { id = box thread = currentUiThread() }).GetChildAtIndex(0) {
+                Some(child): { first = child.id }
+                None: {}
+            }
+        } else {
+            first = listBoxRowIdAt(box, 0)
+        }
+        if first.Slot == noWidget() break
+        if flow {
+            flowBoxRemove(box, first)
+        } else {
+            listBoxRemove(box, first)
+        }
+    }
+    const handle = model else { return }
+    var pending Option<fn(ModelItem) WidgetId> = createWidget
+    const call = replace pending with .None
+    const create = call else { return }
+    const created = subscribeCallback(box, eventBoundCreate(), .ItemWidget(create))
+    const items = subscribeValues(handle, eventItemsChanged(), fn(position i64, removed i64, added i64) void capture(box, flow) {
+        boundModelChanged(box, flow, valuesToU32(position), valuesToU32(removed), valuesToU32(added))
+    })
+    ui.Edit(fn(&state UiState) void capture(box, handle, items, created) {
+        discard state.listModels.bindings.add(boundModelRecord { live = true box = box model = handle items = items create = created })
+    })
+    const count = ListModel { handle = handle }.GetNItems()
+    boundModelChanged(box, flow, 0, 0, count)
+}

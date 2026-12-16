@@ -458,7 +458,7 @@ fn NewImageFromIconName(iconName String) Image {
     image
 }
 
-struct Button implements Widget {
+struct Button implements Widget, IsActionable {
     id WidgetId
     thread UiThread
 
@@ -890,6 +890,7 @@ fn NewWindow() Window {
         discard state.windows.add(created.Slot)
         created
     })
+    attachShortcutManager(id)
     attachClassShortcuts(id)
     attachWindowKeyController(id)
     attachWindowGestures(id)

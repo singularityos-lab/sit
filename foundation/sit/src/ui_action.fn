@@ -1,0 +1,909 @@
+package sit
+
+import std.text
+
+/// GSimpleAction::activate.
+fn eventActionActivate() u8 { 150 }
+
+/// GSimpleAction::change-state.
+fn eventActionChangeState() u8 { 151 }
+
+/// GSimpleAction notify::enabled.
+fn eventActionNotifyEnabled() u8 { 152 }
+
+/// GSimpleAction notify::state.
+fn eventActionNotifyState() u8 { 153 }
+
+/// GActionGroup::action-added.
+fn eventGroupActionAdded() u8 { 154 }
+
+/// GActionGroup::action-removed.
+fn eventGroupActionRemoved() u8 { 155 }
+
+/// GActionGroup::action-enabled-changed.
+fn eventGroupActionEnabledChanged() u8 { 156 }
+
+/// GActionGroup::action-state-changed.
+fn eventGroupActionStateChanged() u8 { 157 }
+
+fn actionHandleBase() u32 { 2415919104 }
+
+fn groupHandleBase() u32 { 2684354560 }
+
+/// How many handles one object family spans above its base.
+fn objectHandleSpan() u32 { 16777216 }
+
+/// One GSimpleAction.
+struct actionRecord {
+    live bool
+    generation u32
+    name String
+    hasParameter bool
+    parameterType String
+    state Option<Variant>
+    stateHint Option<Variant>
+    enabled bool
+    groups own arena<u32>
+}
+
+/// One GSimpleActionGroup, with the muxers it is inserted in under a prefix.
+struct groupRecord {
+    live bool
+    generation u32
+    names own arena<String>
+    actions own arena<u32>
+    insertions own arena<muxerGroup>
+}
+
+/// A muxer that holds a group under a prefix, as gtk_action_muxer_insert connects them.
+struct muxerGroup {
+    muxer u32
+    prefix String
+    group u32
+}
+
+/// A group or action signal raised inside the state borrow, emitted to user handlers after it.
+struct actionNote {
+    handle WidgetId
+    kind u8
+    name String
+    flag bool
+    value Option<Variant>
+    helper u32
+    role u8
+}
+
+fn newActionRecord(name String, hasParameter bool, parameterType String, initial Option<Variant>) actionRecord {
+    actionRecord {
+        live = true
+        generation = 1
+        name = text.Copy(name)
+        hasParameter = hasParameter
+        parameterType = text.Copy(parameterType)
+        state = initial
+        stateHint = .None
+        enabled = true
+        groups = newArena<u32>()
+    }
+}
+
+fn newGroupRecord() groupRecord {
+    groupRecord { live = true generation = 1 names = newArena<String>() actions = newArena<u32>() insertions = newArena<muxerGroup>() }
+}
+
+fn actionHandleOf(&state UiState, index u32) WidgetId {
+    const generation = editArena<actionRecord, u32>(&state.objects.actions, u64.From(index), fn(&record actionRecord) u32 { record.generation })
+    WidgetId { Slot = actionHandleBase() + index Generation = generation }
+}
+
+fn groupHandleOf(&state UiState, index u32) WidgetId {
+    const generation = editArena<groupRecord, u32>(&state.objects.groups, u64.From(index), fn(&record groupRecord) u32 { record.generation })
+    WidgetId { Slot = groupHandleBase() + index Generation = generation }
+}
+
+/// The action record behind a handle, when it is still alive.
+fn liveAction(&state UiState, id WidgetId) Option<u32> {
+    if id.Slot < actionHandleBase() || id.Slot >= actionHandleBase() + objectHandleSpan() return .None
+    const index = id.Slot - actionHandleBase()
+    if u64.From(index) >= state.objects.actions.len() return .None
+    const alive = editArena<actionRecord, bool>(&state.objects.actions, u64.From(index), fn(&record actionRecord) bool capture(id) { record.live && record.generation == id.Generation })
+    if !alive return .None
+    .Some(index)
+}
+
+fn liveGroup(&state UiState, id WidgetId) Option<u32> {
+    if id.Slot < groupHandleBase() || id.Slot >= groupHandleBase() + objectHandleSpan() return .None
+    const index = id.Slot - groupHandleBase()
+    if u64.From(index) >= state.objects.groups.len() return .None
+    const alive = editArena<groupRecord, bool>(&state.objects.groups, u64.From(index), fn(&record groupRecord) bool capture(id) { record.live && record.generation == id.Generation })
+    if !alive return .None
+    .Some(index)
+}
+
+fn allocateAction(&state UiState, $record actionRecord) u32 {
+    const added = state.objects.actions.add($record)
+    const index = u32.From(added) else { panic("action table is full") }
+    index
+}
+
+fn allocateGroup(&state UiState) u32 {
+    const count = state.objects.groupFree.len()
+    if count > 0 {
+        const reused = state.objects.groupFree.take(count - 1) else { panic("free group slot is empty") }
+        state.objects.groupFree.truncate(count - 1)
+        const previous = state.objects.groups.take(u64.From(reused)) else { panic("group slot is empty") }
+        var fresh = newGroupRecord()
+        fresh.generation = previous.generation + 1
+        state.objects.groups.restore(u64.From(reused), $fresh)
+        return reused
+    }
+    const added = state.objects.groups.add(newGroupRecord())
+    const index = u32.From(added) else { panic("group table is full") }
+    index
+}
+
+fn actionName(&state UiState, index u32) String {
+    editArena<actionRecord, String>(&state.objects.actions, u64.From(index), fn(&record actionRecord) String { text.Copy(record.name) })
+}
+
+fn actionEnabled(&state UiState, index u32) bool {
+    editArena<actionRecord, bool>(&state.objects.actions, u64.From(index), fn(&record actionRecord) bool { record.enabled })
+}
+
+fn actionState(&state UiState, index u32) Option<Variant> {
+    editArena<actionRecord, Option<Variant>>(&state.objects.actions, u64.From(index), fn(&record actionRecord) Option<Variant> { variantOptionCopy(record.state) })
+}
+
+fn actionStateHint(&state UiState, index u32) Option<Variant> {
+    editArena<actionRecord, Option<Variant>>(&state.objects.actions, u64.From(index), fn(&record actionRecord) Option<Variant> { variantOptionCopy(record.stateHint) })
+}
+
+/// g_action_get_parameter_type: the type string, or nothing for an action without a parameter.
+fn actionParameterType(&state UiState, index u32) Option<String> {
+    editArena<actionRecord, Option<String>>(&state.objects.actions, u64.From(index), fn(&record actionRecord) Option<String> {
+        if !record.hasParameter return .None
+        .Some(text.Copy(record.parameterType))
+    })
+}
+
+/// g_action_get_state_type: the type of the state, or nothing for a stateless action.
+fn actionStateType(&state UiState, index u32) Option<String> {
+    match actionState(&state, index) {
+        None: .None
+        Some(value): .Some(variantTypeString(value))
+    }
+}
+
+fn queueActionNote(&state UiState, handle WidgetId, kind u8, name String, flag bool, value Option<Variant>) void {
+    discard state.objects.actionNotes.add(actionNote { handle = handle kind = kind name = text.Copy(name) flag = flag value = value helper = 0 role = 0 })
+}
+
+/// Emits the queued action signals, then the state changes they caused.
+fn flushActionNotes() void {
+    flushStateChanges()
+}
+
+/// Emits the queued group and action signals to their user handlers, in the order they were raised.
+fn drainActionNotes() void {
+    while true {
+        var notes = ui.Edit(fn(&state UiState) own arena<actionNote> {
+            var taken = replace state.objects.actionNotes with newArena<actionNote>()
+            taken
+        })
+        if notes.len() == 0 break
+        var index u64 = 0
+        while index < notes.len() {
+            const note = notes.take(index) else {
+                index += 1
+                continue
+            }
+            index += 1
+            emitActionNote(note)
+        }
+    }
+}
+
+fn emitActionNote(note actionNote) void {
+    const kind = note.kind
+    if kind == noteHelperActive() || kind == noteHelperRole() {
+        applyHelperReport(note)
+        return
+    }
+    if kind == eventApplicationWindowRemoved() {
+        emitWindowRemovedNote(note)
+        return
+    }
+    if kind == eventGroupActionAdded() || kind == eventGroupActionRemoved() {
+        emitName(note.handle, kind, note.name)
+        return
+    }
+    if kind == eventGroupActionEnabledChanged() {
+        emitNamedFlag(note.handle, kind, note.name, note.flag)
+        return
+    }
+    if kind == eventGroupActionStateChanged() {
+        match note.value {
+            None: {}
+            Some(value): emitNamedVariant(note.handle, kind, note.name, value)
+        }
+        return
+    }
+    emitEvent(note.handle, kind)
+}
+
+/// Calls every handler of a signal that carries an action name and a flag.
+fn emitNamedFlag(widget WidgetId, kind u8, name String, flag bool) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(name, flag) {
+        match callback {
+            NamedFlag(handler): { callNamedFlag(handler, text.Copy(name), flag) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Calls every handler of a signal that carries an action name and a state.
+fn emitNamedVariant(widget WidgetId, kind u8, name String, value Variant) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(name, value) {
+        match callback {
+            NamedVariant(handler): { callNamedVariant(handler, text.Copy(name), variantCopy(value)) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// The position of name in a group, or the group's length when it is not there.
+fn groupFind(&state UiState, group u32, name String) u64 {
+    editArena<groupRecord, u64>(&state.objects.groups, u64.From(group), fn(&record groupRecord) u64 capture(name) {
+        var index u64 = 0
+        while index < record.names.len() {
+            const matches = visitArena<String, bool>(&record.names, index, fn(item String) bool capture(name) { text.Equal(item, name) })
+            if matches return index
+            index += 1
+        }
+        record.names.len()
+    })
+}
+
+/// g_action_map_lookup_action on a simple group.
+fn groupLookup(&state UiState, group u32, name String) Option<u32> {
+    const position = groupFind(&state, group, name)
+    editArena<groupRecord, Option<u32>>(&state.objects.groups, u64.From(group), fn(&record groupRecord) Option<u32> capture(position) {
+        if position >= record.actions.len() return .None
+        .Some(visitArena<u32, u32>(&record.actions, position, fn(item u32) u32 { item }))
+    })
+}
+
+/// g_action_group_list_actions on a simple group.
+fn groupNames(&state UiState, group u32) own arena<String> {
+    var names = newArena<String>()
+    const record = state.objects.groups.take(u64.From(group)) else { return names }
+    var index u64 = 0
+    while index < record.names.len() {
+        discard names.add(visitArena<String, String>(&record.names, index, fn(item String) String { text.Copy(item) }))
+        index += 1
+    }
+    state.objects.groups.restore(u64.From(group), $record)
+    names
+}
+
+fn groupInsertions(&state UiState, group u32) own arena<muxerGroup> {
+    var copies = newArena<muxerGroup>()
+    const record = state.objects.groups.take(u64.From(group)) else { return copies }
+    var index u64 = 0
+    while index < record.insertions.len() {
+        discard copies.add(visitArena<muxerGroup, muxerGroup>(&record.insertions, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } }))
+        index += 1
+    }
+    state.objects.groups.restore(u64.From(group), $record)
+    copies
+}
+
+/// g_action_group_action_added: the muxers holding the group first, then the user handlers.
+fn groupActionAdded(&state UiState, group u32, name String) void {
+    var insertions = groupInsertions(&state, group)
+    var index u64 = 0
+    while index < insertions.len() {
+        const entry = visitArena<muxerGroup, muxerGroup>(&insertions, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+        index += 1
+        muxerActionAddedToGroup(&state, entry, name)
+    }
+    const handle = groupHandleOf(&state, group)
+    queueActionNote(&state, handle, eventGroupActionAdded(), name, false, .None)
+}
+
+fn groupActionRemoved(&state UiState, group u32, name String) void {
+    var insertions = groupInsertions(&state, group)
+    var index u64 = 0
+    while index < insertions.len() {
+        const entry = visitArena<muxerGroup, muxerGroup>(&insertions, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+        index += 1
+        muxerActionRemovedFromGroup(&state, entry, name)
+    }
+    const handle = groupHandleOf(&state, group)
+    queueActionNote(&state, handle, eventGroupActionRemoved(), name, false, .None)
+}
+
+fn groupActionEnabledChanged(&state UiState, group u32, name String, enabled bool) void {
+    var insertions = groupInsertions(&state, group)
+    var index u64 = 0
+    while index < insertions.len() {
+        const entry = visitArena<muxerGroup, muxerGroup>(&insertions, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+        index += 1
+        muxerActionEnabledChanged(&state, entry.muxer, entry.prefix + "." + name, enabled)
+    }
+    const handle = groupHandleOf(&state, group)
+    queueActionNote(&state, handle, eventGroupActionEnabledChanged(), name, enabled, .None)
+}
+
+fn groupActionStateChanged(&state UiState, group u32, name String, value Variant) void {
+    var insertions = groupInsertions(&state, group)
+    var index u64 = 0
+    while index < insertions.len() {
+        const entry = visitArena<muxerGroup, muxerGroup>(&insertions, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+        index += 1
+        muxerActionStateChanged(&state, entry.muxer, entry.prefix + "." + name, value)
+    }
+    const handle = groupHandleOf(&state, group)
+    queueActionNote(&state, handle, eventGroupActionStateChanged(), name, false, .Some(variantCopy(value)))
+}
+
+fn actionGroups(&state UiState, index u32) own arena<u32> {
+    var copies = newArena<u32>()
+    const record = state.objects.actions.take(u64.From(index)) else { return copies }
+    var at u64 = 0
+    while at < record.groups.len() {
+        discard copies.add(visitArena<u32, u32>(&record.groups, at, fn(item u32) u32 { item }))
+        at += 1
+    }
+    state.objects.actions.restore(u64.From(index), $record)
+    copies
+}
+
+/// g_simple_action_set_enabled: notify::enabled reaches every group holding the action.
+fn actionSetEnabledIn(&state UiState, index u32, enabled bool) void {
+    const changed = editArena<actionRecord, bool>(&state.objects.actions, u64.From(index), fn(&record actionRecord) bool capture(enabled) {
+        if record.enabled == enabled return false
+        record.enabled = enabled
+        true
+    })
+    if !changed return
+    const handle = actionHandleOf(&state, index)
+    queueActionNote(&state, handle, eventActionNotifyEnabled(), "", false, .None)
+    const name = actionName(&state, index)
+    var groups = actionGroups(&state, index)
+    var at u64 = 0
+    while at < groups.len() {
+        const group = visitArena<u32, u32>(&groups, at, fn(item u32) u32 { item })
+        at += 1
+        groupActionEnabledChanged(&state, group, name, enabled)
+    }
+}
+
+/// g_simple_action_set_state: a value of the state's type that differs replaces it and is notified.
+fn actionSetStateIn(&state UiState, index u32, value Variant) void {
+    const changed = editArena<actionRecord, bool>(&state.objects.actions, u64.From(index), fn(&record actionRecord) bool capture(value) {
+        match record.state {
+            None: false
+            Some(current): {
+                if !text.Equal(variantTypeString(current), variantTypeString(value)) return false
+                if variantEqual(current, value) return false
+                record.state = .Some(variantCopy(value))
+                true
+            }
+        }
+    })
+    if !changed return
+    const handle = actionHandleOf(&state, index)
+    queueActionNote(&state, handle, eventActionNotifyState(), "", false, .None)
+    const name = actionName(&state, index)
+    var groups = actionGroups(&state, index)
+    var at u64 = 0
+    while at < groups.len() {
+        const group = visitArena<u32, u32>(&groups, at, fn(item u32) u32 { item })
+        at += 1
+        groupActionStateChanged(&state, group, name, value)
+    }
+}
+
+/// g_simple_action_group_add_action: a different action under the same name is removed first.
+fn groupAddActionIn(&state UiState, group u32, actionIndex u32) void {
+    const name = actionName(&state, actionIndex)
+    if !actionNameIsValid(name) return
+    const old = groupLookup(&state, group, name)
+    match old {
+        None: {}
+        Some(found): {
+            if found == actionIndex return
+            groupActionRemoved(&state, group, name)
+            groupDetachAction(&state, group, found)
+            const position = groupFind(&state, group, name)
+            editArena<groupRecord, void>(&state.objects.groups, u64.From(group), fn(&record groupRecord) void capture(position, actionIndex) {
+                discard record.actions.take(position)
+                record.actions.restore(position, actionIndex)
+            })
+            groupAttachAction(&state, group, actionIndex)
+            groupActionAdded(&state, group, name)
+            return
+        }
+    }
+    editArena<groupRecord, void>(&state.objects.groups, u64.From(group), fn(&record groupRecord) void capture(name, actionIndex) {
+        discard record.names.add(text.Copy(name))
+        discard record.actions.add(actionIndex)
+    })
+    groupAttachAction(&state, group, actionIndex)
+    groupActionAdded(&state, group, name)
+}
+
+fn groupAttachAction(&state UiState, group u32, actionIndex u32) void {
+    editArena<actionRecord, void>(&state.objects.actions, u64.From(actionIndex), fn(&record actionRecord) void capture(group) {
+        discard record.groups.add(group)
+    })
+}
+
+fn groupDetachAction(&state UiState, group u32, actionIndex u32) void {
+    editArena<actionRecord, void>(&state.objects.actions, u64.From(actionIndex), fn(&record actionRecord) void capture(group) {
+        var kept = newArena<u32>()
+        var removed = false
+        var index u64 = 0
+        while index < record.groups.len() {
+            const item = visitArena<u32, u32>(&record.groups, index, fn(value u32) u32 { value })
+            index += 1
+            if !removed && item == group {
+                removed = true
+                continue
+            }
+            discard kept.add(item)
+        }
+        record.groups = kept
+    })
+}
+
+/// g_simple_action_group_remove_action.
+fn groupRemoveActionIn(&state UiState, group u32, name String) void {
+    const found = groupLookup(&state, group, name) else { return }
+    groupActionRemoved(&state, group, name)
+    groupDetachAction(&state, group, found)
+    const position = groupFind(&state, group, name)
+    editArena<groupRecord, void>(&state.objects.groups, u64.From(group), fn(&record groupRecord) void capture(position) {
+        var names = newArena<String>()
+        var actions = newArena<u32>()
+        var index u64 = 0
+        while index < record.names.len() {
+            if index != position {
+                discard names.add(visitArena<String, String>(&record.names, index, fn(item String) String { text.Copy(item) }))
+                discard actions.add(visitArena<u32, u32>(&record.actions, index, fn(item u32) u32 { item }))
+            }
+            index += 1
+        }
+        record.names = names
+        record.actions = actions
+    })
+}
+
+/// What g_simple_action_activate decides inside the borrow.
+struct activationPlan {
+    valid bool
+    enabled bool
+    stateful bool
+    toggle bool
+    sameType bool
+    current Option<Variant>
+}
+
+fn planActivation(&state UiState, actionIndex u32, parameter Option<Variant>) activationPlan {
+    editArena<actionRecord, activationPlan>(&state.objects.actions, u64.From(actionIndex), fn(&record actionRecord) activationPlan capture(parameter) {
+        var valid = true
+        match parameter {
+            None: {
+                valid = !record.hasParameter
+            }
+            Some(value): {
+                valid = record.hasParameter && variantIsOfType(value, record.parameterType)
+            }
+        }
+        var plan = activationPlan { valid = valid enabled = record.enabled stateful = false toggle = false sameType = false current = .None }
+        match record.state {
+            None: {}
+            Some(current): {
+                plan.stateful = true
+                plan.current = .Some(variantCopy(current))
+                match parameter {
+                    None: {
+                        plan.toggle = variantIsOfType(current, "b")
+                    }
+                    Some(value): {
+                        plan.sameType = text.Equal(variantTypeString(current), variantTypeString(value))
+                    }
+                }
+            }
+        }
+        plan
+    })
+}
+
+/// g_simple_action_activate: the activate handlers when connected, else a boolean toggle or a change-state with a parameter of the state's type.
+fn simpleActionActivate(handle WidgetId, parameter Option<Variant>) void {
+    const plan = ui.Edit(fn(&state UiState) activationPlan capture(handle, parameter) {
+        const index = liveAction(&state, handle) else { return activationPlan { valid = false enabled = false stateful = false toggle = false sameType = false current = .None } }
+        planActivation(&state, index, parameter)
+    })
+    if !plan.valid || !plan.enabled return
+    if handlersFor(handle, eventActionActivate()).len() > 0 {
+        emitParameter(handle, eventActionActivate(), parameter)
+        flushActionNotes()
+        return
+    }
+    if !plan.stateful return
+    if plan.toggle {
+        const current = plan.current else { return }
+        simpleActionChangeState(handle, .Boolean(!variantBoolean(current)))
+        return
+    }
+    if plan.sameType {
+        match parameter {
+            None: {}
+            Some(value): simpleActionChangeState(handle, value)
+        }
+    }
+}
+
+/// g_simple_action_change_state: the change-state handlers when connected, else set_state.
+fn simpleActionChangeState(handle WidgetId, value Variant) void {
+    if handlersFor(handle, eventActionChangeState()).len() > 0 {
+        emitParameter(handle, eventActionChangeState(), .Some(value))
+        flushActionNotes()
+        return
+    }
+    ui.Edit(fn(&state UiState) void capture(handle, value) {
+        const index = liveAction(&state, handle) else { return }
+        actionSetStateIn(&state, index, value)
+    })
+    flushActionNotes()
+}
+
+/// g_action_group_activate_action on a simple group.
+fn groupActivateAction(group WidgetId, name String, parameter Option<Variant>) void {
+    const target = ui.Edit(fn(&state UiState) Option<WidgetId> capture(group, name) {
+        const index = liveGroup(&state, group) else { return .None }
+        const actionIndex = groupLookup(&state, index, name) else { return .None }
+        .Some(actionHandleOf(&state, actionIndex))
+    })
+    match target {
+        None: {}
+        Some(handle): simpleActionActivate(handle, parameter)
+    }
+}
+
+/// g_action_group_change_action_state on a simple group.
+fn groupChangeActionState(group WidgetId, name String, value Variant) void {
+    const target = ui.Edit(fn(&state UiState) Option<WidgetId> capture(group, name) {
+        const index = liveGroup(&state, group) else { return .None }
+        const actionIndex = groupLookup(&state, index, name) else { return .None }
+        .Some(actionHandleOf(&state, actionIndex))
+    })
+    match target {
+        None: {}
+        Some(handle): simpleActionChangeState(handle, value)
+    }
+}
+
+/// GSimpleAction.
+struct SimpleAction {
+    handle WidgetId
+
+    fn Handle(self) WidgetId {
+        self.handle
+    }
+
+    /// g_action_get_name.
+    fn GetName(self) String {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) String capture(handle) {
+            const index = liveAction(&state, handle) else { return "" }
+            actionName(&state, index)
+        })
+    }
+
+    /// g_action_get_parameter_type.
+    fn GetParameterType(self) Option<String> {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) Option<String> capture(handle) {
+            const index = liveAction(&state, handle) else { return .None }
+            actionParameterType(&state, index)
+        })
+    }
+
+    /// g_action_get_state_type.
+    fn GetStateType(self) Option<String> {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) Option<String> capture(handle) {
+            const index = liveAction(&state, handle) else { return .None }
+            actionStateType(&state, index)
+        })
+    }
+
+    /// g_action_get_state.
+    fn GetState(self) Option<Variant> {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) Option<Variant> capture(handle) {
+            const index = liveAction(&state, handle) else { return .None }
+            actionState(&state, index)
+        })
+    }
+
+    /// g_action_get_state_hint.
+    fn GetStateHint(self) Option<Variant> {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) Option<Variant> capture(handle) {
+            const index = liveAction(&state, handle) else { return .None }
+            actionStateHint(&state, index)
+        })
+    }
+
+    /// g_simple_action_set_state_hint.
+    fn SetStateHint(self, hint Option<Variant>) void {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) void capture(handle, hint) {
+            const index = liveAction(&state, handle) else { return }
+            editArena<actionRecord, void>(&state.objects.actions, u64.From(index), fn(&record actionRecord) void capture(hint) {
+                record.stateHint = variantOptionCopy(hint)
+            })
+        })
+    }
+
+    /// g_action_get_enabled.
+    fn GetEnabled(self) bool {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) bool capture(handle) {
+            const index = liveAction(&state, handle) else { return false }
+            actionEnabled(&state, index)
+        })
+    }
+
+    /// g_simple_action_set_enabled.
+    fn SetEnabled(self, enabled bool) void {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) void capture(handle, enabled) {
+            const index = liveAction(&state, handle) else { return }
+            actionSetEnabledIn(&state, index, enabled)
+        })
+        flushActionNotes()
+    }
+
+    /// g_simple_action_set_state.
+    fn SetState(self, value Variant) void {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) void capture(handle, value) {
+            const index = liveAction(&state, handle) else { return }
+            actionSetStateIn(&state, index, value)
+        })
+        flushActionNotes()
+    }
+
+    /// g_action_change_state.
+    fn ChangeState(self, value Variant) void {
+        simpleActionChangeState(self.handle, value)
+    }
+
+    /// g_action_activate.
+    fn Activate(self, parameter Option<Variant>) void {
+        simpleActionActivate(self.handle, parameter)
+    }
+
+    /// GSimpleAction::activate.
+    fn OnActivate(self, $handler fn(Option<Variant>) void) Subscription {
+        subscribeCallback(self.handle, eventActionActivate(), .Parameter(handler))
+    }
+
+    /// GSimpleAction::change-state, with the requested state.
+    fn OnChangeState(self, $handler fn(Option<Variant>) void) Subscription {
+        subscribeCallback(self.handle, eventActionChangeState(), .Parameter(handler))
+    }
+
+    /// notify::enabled.
+    fn OnEnabledNotify(self, $handler fn() void) Subscription {
+        subscribe(self.handle, eventActionNotifyEnabled(), $handler)
+    }
+
+    /// notify::state.
+    fn OnStateNotify(self, $handler fn() void) Subscription {
+        subscribe(self.handle, eventActionNotifyState(), $handler)
+    }
+}
+
+/// g_simple_action_new: parameterType is a basic GVariant type string such as "s", or nothing.
+fn NewSimpleAction(name String, parameterType Option<String>) SimpleAction {
+    newSimpleActionWith(name, parameterType, .None)
+}
+
+/// g_simple_action_new_stateful.
+fn NewSimpleActionStateful(name String, parameterType Option<String>, initial Variant) SimpleAction {
+    newSimpleActionWith(name, parameterType, .Some(initial))
+}
+
+fn newSimpleActionWith(name String, parameterType Option<String>, initial Option<Variant>) SimpleAction {
+    const handle = ui.Edit(fn(&state UiState) WidgetId capture(name, parameterType, initial) {
+        var hasParameter = false
+        var spelled = ""
+        match parameterType {
+            None: {}
+            Some(found): {
+                hasParameter = true
+                spelled = text.Copy(found)
+            }
+        }
+        const index = allocateAction(&state, newActionRecord(name, hasParameter, spelled, variantOptionCopy(initial)))
+        actionHandleOf(&state, index)
+    })
+    SimpleAction { handle = handle }
+}
+
+fn simpleActionAt(&state UiState, index u32) SimpleAction {
+    SimpleAction { handle = actionHandleOf(&state, index) }
+}
+
+/// The GActionGroup and GActionMap methods, shared by ActionGroup, Application and ApplicationWindow.
+contract IsActionGroup {
+    fn GroupHandle(self) WidgetId
+
+    /// g_action_map_add_action.
+    fn AddAction(self, item SimpleAction) void {
+        const group = self.GroupHandle()
+        const handle = item.handle
+        ui.Edit(fn(&state UiState) void capture(group, handle) {
+            const index = liveGroup(&state, group) else { return }
+            const found = liveAction(&state, handle) else { return }
+            groupAddActionIn(&state, index, found)
+        })
+        flushActionNotes()
+    }
+
+    /// g_action_map_remove_action.
+    fn RemoveAction(self, name String) void {
+        const group = self.GroupHandle()
+        ui.Edit(fn(&state UiState) void capture(group, name) {
+            const index = liveGroup(&state, group) else { return }
+            groupRemoveActionIn(&state, index, name)
+        })
+        flushActionNotes()
+    }
+
+    /// g_action_map_lookup_action.
+    fn LookupAction(self, name String) Option<SimpleAction> {
+        const group = self.GroupHandle()
+        ui.Edit(fn(&state UiState) Option<SimpleAction> capture(group, name) {
+            const index = liveGroup(&state, group) else { return .None }
+            const found = groupLookup(&state, index, name) else { return .None }
+            .Some(simpleActionAt(&state, found))
+        })
+    }
+
+    /// g_action_group_has_action.
+    fn HasAction(self, name String) bool {
+        match self.LookupAction(name) {
+            None: false
+            Some(found): {
+                discard found
+                true
+            }
+        }
+    }
+
+    /// g_action_group_list_actions.
+    fn ListActions(self) own arena<String> {
+        const group = self.GroupHandle()
+        ui.Edit(fn(&state UiState) own arena<String> capture(group) {
+            const index = liveGroup(&state, group) else { return newArena<String>() }
+            groupNames(&state, index)
+        })
+    }
+
+    /// g_action_group_get_action_enabled.
+    fn GetActionEnabled(self, name String) bool {
+        match self.LookupAction(name) {
+            None: false
+            Some(found): found.GetEnabled()
+        }
+    }
+
+    /// g_action_group_get_action_parameter_type.
+    fn GetActionParameterType(self, name String) Option<String> {
+        match self.LookupAction(name) {
+            None: .None
+            Some(found): found.GetParameterType()
+        }
+    }
+
+    /// g_action_group_get_action_state_type.
+    fn GetActionStateType(self, name String) Option<String> {
+        match self.LookupAction(name) {
+            None: .None
+            Some(found): found.GetStateType()
+        }
+    }
+
+    /// g_action_group_get_action_state.
+    fn GetActionState(self, name String) Option<Variant> {
+        match self.LookupAction(name) {
+            None: .None
+            Some(found): found.GetState()
+        }
+    }
+
+    /// g_action_group_get_action_state_hint.
+    fn GetActionStateHint(self, name String) Option<Variant> {
+        match self.LookupAction(name) {
+            None: .None
+            Some(found): found.GetStateHint()
+        }
+    }
+
+    /// g_action_group_activate_action.
+    fn ActivateAction(self, name String, parameter Option<Variant>) void {
+        groupActivateAction(self.GroupHandle(), name, parameter)
+    }
+
+    /// g_action_group_change_action_state.
+    fn ChangeActionState(self, name String, value Variant) void {
+        groupChangeActionState(self.GroupHandle(), name, value)
+    }
+
+    /// GActionGroup::action-added.
+    fn OnActionAdded(self, $handler fn(String) void) Subscription {
+        subscribeCallback(self.GroupHandle(), eventGroupActionAdded(), .Name(handler))
+    }
+
+    /// GActionGroup::action-removed.
+    fn OnActionRemoved(self, $handler fn(String) void) Subscription {
+        subscribeCallback(self.GroupHandle(), eventGroupActionRemoved(), .Name(handler))
+    }
+
+    /// GActionGroup::action-enabled-changed.
+    fn OnActionEnabledChanged(self, $handler fn(String, bool) void) Subscription {
+        subscribeCallback(self.GroupHandle(), eventGroupActionEnabledChanged(), .NamedFlag(handler))
+    }
+
+    /// GActionGroup::action-state-changed.
+    fn OnActionStateChanged(self, $handler fn(String, Variant) void) Subscription {
+        subscribeCallback(self.GroupHandle(), eventGroupActionStateChanged(), .NamedVariant(handler))
+    }
+}
+
+/// GSimpleActionGroup, the sit.ActionGroup of the contract.
+struct ActionGroup implements IsActionGroup {
+    handle WidgetId
+
+    fn GroupHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// g_simple_action_group_new.
+fn NewActionGroup() ActionGroup {
+    const handle = ui.Edit(fn(&state UiState) WidgetId {
+        const index = allocateGroup(&state)
+        groupHandleOf(&state, index)
+    })
+    ActionGroup { handle = handle }
+}
+
+/// Frees a group once nothing holds it: its actions forget it and the slot is reused.
+fn releaseGroupIn(&state UiState, group u32) void {
+    var names = groupNames(&state, group)
+    var index u64 = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        const found = groupLookup(&state, group, name) else { continue }
+        groupDetachAction(&state, group, found)
+    }
+    editArena<groupRecord, void>(&state.objects.groups, u64.From(group), fn(&record groupRecord) void {
+        record.live = false
+        record.names = newArena<String>()
+        record.actions = newArena<u32>()
+        record.insertions = newArena<muxerGroup>()
+    })
+    discard state.objects.groupFree.add(group)
+}

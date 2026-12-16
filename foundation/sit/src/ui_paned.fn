@@ -1,0 +1,1140 @@
+package sit
+
+import reals
+
+/// The fields of GtkPaned; the weak pointers are ids so a destroyed widget reads as unset.
+struct panedState {
+    startChild u32
+    endChild u32
+    handle u32
+    firstPaned WidgetId
+    lastStartChildFocus WidgetId
+    lastEndChildFocus WidgetId
+    savedFocus WidgetId
+    panGesture u32
+    dragGesture u32
+    startChildSize i32
+    dragPos i32
+    lastAllocation i32
+    maxPosition i32
+    minPosition i32
+    originalPosition i32
+    inRecursion bool
+    resizeStartChild bool
+    shrinkStartChild bool
+    resizeEndChild bool
+    shrinkEndChild bool
+    positionSet bool
+    panning bool
+}
+
+fn handleExtraSize() i32 {
+    6
+}
+
+/// GtkPanedHandle: a separator gizmo drawing its -gtk-icon-source, picked HANDLE_EXTRA_SIZE beyond its border box.
+fn gizmoRolePanedHandle() u8 {
+    93
+}
+
+fn panedOf(&state UiState, slot u32) panedState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Paned(value): {
+            const copy = value
+            var back extraData = .Paned(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a paned")
+    }
+}
+
+fn storePaned(&state UiState, slot u32, value panedState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Paned(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn panedValue(id WidgetId) Option<panedState> {
+    ui.Edit(fn(&state UiState) Option<panedState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(panedOf(&state, slot))
+    })
+}
+
+/// The orientation property of GtkPaned.
+fn panedOrientation(&state UiState, slot u32) Orientation {
+    nodeOf(&state, slot).orientation
+}
+
+fn panedWideHandle(&state UiState, paned panedState) bool {
+    widgetHasClass(&state, paned.handle, "wide")
+}
+
+/// gtk_paned_handle_contains.
+fn panedHandleContains(&state UiState, slot u32, x f64, y f64) bool {
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    var area = [f64.From(boxes.border.X), f64.From(boxes.border.Y), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
+    const paned = widgetLink(&state, slot, 0)
+    if paned != noWidget() && widgetKindOf(&state, paned) == .Paned && !panedWideHandle(&state, panedOf(&state, paned)) {
+        area = insetRect(area, 0.0 - realOf(handleExtraSize()))
+    }
+    rectContainsPoint(area, x, y)
+}
+
+/// graphene_rect_inset.
+fn insetRect(area [4]f64, amount f64) [4]f64 {
+    [area[0] + amount, area[1] + amount, area[2] - 2.0 * amount, area[3] - 2.0 * amount]
+}
+
+/// graphene_rect_contains_point: both edges included.
+fn rectContainsPoint(area [4]f64, x f64, y f64) bool {
+    x >= area[0] && y >= area[1] && x <= area[0] + area[2] && y <= area[1] + area[3]
+}
+
+/// get_handle_area.
+fn panedHandleArea(&state UiState, slot u32, paned panedState) [4]f64 {
+    const area = boundsIn(&state, paned.handle, slot)
+    if panedWideHandle(&state, paned) return area
+    insetRect(area, 0.0 - realOf(handleExtraSize()))
+}
+
+/// gtk_paned_compute_expand.
+fn panedComputeExpand(&state UiState, slot u32) [2]bool {
+    const paned = panedOf(&state, slot)
+    var horizontal = false
+    var vertical = false
+    if paned.startChild != noWidget() {
+        horizontal = horizontal || computeExpand(&state, paned.startChild, .Horizontal)
+        vertical = vertical || computeExpand(&state, paned.startChild, .Vertical)
+    }
+    if paned.endChild != noWidget() {
+        horizontal = horizontal || computeExpand(&state, paned.endChild, .Horizontal)
+        vertical = vertical || computeExpand(&state, paned.endChild, .Vertical)
+    }
+    [horizontal, vertical]
+}
+
+/// gtk_paned_get_request_mode.
+fn panedRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const paned = panedOf(&state, slot)
+    var heightForWidth = 0
+    var widthForHeight = 0
+    const children = [paned.startChild, paned.endChild]
+    var index usize = 0
+    while index < 2 {
+        if children[index] != noWidget() {
+            match requestMode(&state, children[index]) {
+                HeightForWidth: {
+                    heightForWidth += 1
+                }
+                WidthForHeight: {
+                    widthForHeight += 1
+                }
+                ConstantSize: {}
+            }
+        }
+        index += 1
+    }
+    if heightForWidth == 0 && widthForHeight == 0 return .ConstantSize
+    if widthForHeight > heightForWidth return .WidthForHeight
+    .HeightForWidth
+}
+
+/// gtk_paned_compute_position: min, max and position.
+fn panedComputePosition(paned panedState, allocation i32, startReq i32, endReq i32) [3]i32 {
+    var min = 0
+    if !paned.shrinkStartChild {
+        min = startReq
+    }
+    var max = allocation
+    if !paned.shrinkEndChild {
+        max = largerInt(1, max - endReq)
+    }
+    max = largerInt(min, max)
+    var pos = 0
+    if !paned.positionSet {
+        if paned.resizeStartChild && !paned.resizeEndChild {
+            pos = largerInt(0, allocation - endReq)
+        } else {
+            if !paned.resizeStartChild && paned.resizeEndChild {
+                pos = startReq
+            } else {
+                if startReq + endReq != 0 {
+                    pos = wholeInt(reals.Truncated(realOf(allocation) * (realOf(startReq) / realOf(startReq + endReq)) + 0.5))
+                } else {
+                    pos = wholeInt(reals.Truncated(realOf(allocation) * 0.5 + 0.5))
+                }
+            }
+        }
+    } else {
+        if paned.lastAllocation > 0 {
+            if paned.resizeStartChild && !paned.resizeEndChild {
+                pos = paned.startChildSize + allocation - paned.lastAllocation
+            } else {
+                if !(!paned.resizeStartChild && paned.resizeEndChild) {
+                    pos = wholeInt(reals.Truncated(realOf(allocation) * (realOf(paned.startChildSize) / realOf(paned.lastAllocation)) + 0.5))
+                } else {
+                    pos = paned.startChildSize
+                }
+            }
+        } else {
+            pos = paned.startChildSize
+        }
+    }
+    [min, max, clampInt(pos, min, max)]
+}
+
+fn panedBothShown(&state UiState, paned panedState) bool {
+    paned.startChild != noWidget() && widgetVisibleIn(&state, paned.startChild) && paned.endChild != noWidget() && widgetVisibleIn(&state, paned.endChild)
+}
+
+fn panedHandleSize(&state UiState, paned panedState, orientation Orientation) i32 {
+    measureWidget(&state, paned.handle, orientation, -1).natural
+}
+
+/// gtk_paned_get_preferred_size_for_orientation.
+fn panedSizeForOrientation(&state UiState, paned panedState, orientation Orientation, size i32) sizeRequest {
+    var minimum = 0
+    var natural = 0
+    if paned.startChild != noWidget() && widgetVisibleIn(&state, paned.startChild) {
+        const measured = measureWidget(&state, paned.startChild, orientation, size)
+        if !paned.shrinkStartChild {
+            minimum = measured.minimum
+        }
+        natural = measured.natural
+    }
+    if paned.endChild != noWidget() && widgetVisibleIn(&state, paned.endChild) {
+        const measured = measureWidget(&state, paned.endChild, orientation, size)
+        if !paned.shrinkEndChild {
+            minimum += measured.minimum
+        }
+        natural += measured.natural
+    }
+    if panedBothShown(&state, paned) {
+        const handle = panedHandleSize(&state, paned, orientation)
+        minimum += handle
+        natural += handle
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_paned_get_preferred_size_for_opposite_orientation.
+fn panedSizeForOpposite(&state UiState, paned panedState, orientation Orientation, size i32) sizeRequest {
+    var forStart = size
+    var forEnd = size
+    var forHandle = -1
+    if size > -1 && panedBothShown(&state, paned) {
+        forHandle = panedHandleSize(&state, paned, orientation)
+        const startReq = measureWidget(&state, paned.startChild, orientation, -1).minimum
+        const endReq = measureWidget(&state, paned.endChild, orientation, -1).minimum
+        forStart = panedComputePosition(paned, size - forHandle, startReq, endReq)[2]
+        forEnd = size - forStart - forHandle
+        if paned.shrinkStartChild {
+            forStart = largerInt(startReq, forStart)
+        }
+        if paned.shrinkEndChild {
+            forEnd = largerInt(endReq, forEnd)
+        }
+    }
+    const opposite = oppositeOrientation(orientation)
+    var minimum = 0
+    var natural = 0
+    if paned.startChild != noWidget() && widgetVisibleIn(&state, paned.startChild) {
+        const measured = measureWidget(&state, paned.startChild, opposite, forStart)
+        minimum = measured.minimum
+        natural = measured.natural
+    }
+    if paned.endChild != noWidget() && widgetVisibleIn(&state, paned.endChild) {
+        const measured = measureWidget(&state, paned.endChild, opposite, forEnd)
+        minimum = largerInt(minimum, measured.minimum)
+        natural = largerInt(natural, measured.natural)
+    }
+    if panedBothShown(&state, paned) {
+        const measured = measureWidget(&state, paned.handle, opposite, forHandle)
+        minimum = largerInt(minimum, measured.minimum)
+        natural = largerInt(natural, measured.natural)
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_paned_measure.
+fn panedMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const paned = panedOf(&state, slot)
+    const layoutOrientation = panedOrientation(&state, slot)
+    if orientation == layoutOrientation return panedSizeForOrientation(&state, paned, layoutOrientation, forSize)
+    panedSizeForOpposite(&state, paned, layoutOrientation, forSize)
+}
+
+/// gtk_paned_calc_position.
+fn panedCalcPosition(&state UiState, slot u32, allocation i32, startReq i32, endReq i32) void {
+    var paned = panedOf(&state, slot)
+    const computed = panedComputePosition(paned, allocation, startReq, endReq)
+    paned.minPosition = computed[0]
+    paned.maxPosition = computed[1]
+    paned.startChildSize = computed[2]
+    paned.lastAllocation = allocation
+    storePaned(&state, slot, paned)
+    setChildVisibleIn(&state, paned.startChild, paned.startChildSize != 0)
+    setChildVisibleIn(&state, paned.endChild, paned.startChildSize != allocation)
+}
+
+/// flip_child: x, y, width, height mirrored inside width.
+fn flipChild(width i32, rect [4]i32) [4]i32 {
+    [width - rect[0] - rect[2], rect[1], rect[2], rect[3]]
+}
+
+/// gtk_paned_size_allocate.
+fn panedAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    const before = panedOf(&state, slot)
+    const orientation = panedOrientation(&state, slot)
+    if panedBothShown(&state, before) {
+        const handleSize = panedHandleSize(&state, before, orientation)
+        var handleRect = [0, 0, 0, 0]
+        var startRect = [0, 0, 0, 0]
+        var endRect = [0, 0, 0, 0]
+        if orientation == .Horizontal {
+            const startWidth = measureWidget(&state, before.startChild, .Horizontal, height).minimum
+            const endWidth = measureWidget(&state, before.endChild, .Horizontal, height).minimum
+            panedCalcPosition(&state, slot, largerInt(1, width - handleSize), startWidth, endWidth)
+            const size = panedOf(&state, slot).startChildSize
+            handleRect = [size, 0, handleSize, height]
+            startRect = [0, 0, largerInt(1, size), height]
+            endRect = [size + handleSize, 0, largerInt(1, width - size - handleSize), height]
+            const rtl = widgetIsRtl(&state, slot)
+            if rtl {
+                endRect = flipChild(width, endRect)
+                startRect = flipChild(width, startRect)
+                handleRect = flipChild(width, handleRect)
+            }
+            if startWidth > startRect[2] {
+                if !rtl {
+                    startRect[0] -= startWidth - startRect[2]
+                }
+                startRect[2] = startWidth
+            }
+            if endWidth > endRect[2] {
+                if rtl {
+                    endRect[0] -= endWidth - endRect[2]
+                }
+                endRect[2] = endWidth
+            }
+        } else {
+            const startHeight = measureWidget(&state, before.startChild, .Vertical, width).minimum
+            const endHeight = measureWidget(&state, before.endChild, .Vertical, width).minimum
+            panedCalcPosition(&state, slot, largerInt(1, height - handleSize), startHeight, endHeight)
+            const size = panedOf(&state, slot).startChildSize
+            handleRect = [0, size, width, handleSize]
+            startRect = [0, 0, width, largerInt(1, size)]
+            endRect = [0, size + handleSize, width, 0]
+            endRect[3] = largerInt(1, height - endRect[1])
+            if startHeight > startRect[3] {
+                startRect[1] -= startHeight - startRect[3]
+                startRect[3] = startHeight
+            }
+            if endHeight > endRect[3] {
+                endRect[3] = endHeight
+            }
+        }
+        setChildVisibleIn(&state, before.handle, true)
+        allocateWidget(&state, before.handle, originX, originY, handleRect[0], handleRect[1], handleRect[2], handleRect[3], -1)
+        allocateWidget(&state, before.startChild, originX, originY, startRect[0], startRect[1], startRect[2], startRect[3], -1)
+        allocateWidget(&state, before.endChild, originX, originY, endRect[0], endRect[1], endRect[2], endRect[3], -1)
+        return
+    }
+    if before.startChild != noWidget() && widgetVisibleIn(&state, before.startChild) {
+        setChildVisibleIn(&state, before.startChild, true)
+        allocateWidget(&state, before.startChild, originX, originY, 0, 0, width, height, -1)
+    } else {
+        if before.endChild != noWidget() && widgetVisibleIn(&state, before.endChild) {
+            setChildVisibleIn(&state, before.endChild, true)
+            allocateWidget(&state, before.endChild, originX, originY, 0, 0, width, height, -1)
+        }
+    }
+    setChildVisibleIn(&state, before.handle, false)
+}
+
+/// gtk_paned_set_position.
+fn panedSetPositionIn(&state UiState, slot u32, position i32) void {
+    var paned = panedOf(&state, slot)
+    if position >= 0 {
+        if paned.startChildSize != position {
+            state.layoutValid = false
+        }
+        paned.startChildSize = position
+        paned.positionSet = true
+    } else {
+        paned.positionSet = false
+    }
+    storePaned(&state, slot, paned)
+}
+
+/// is_rtl of gtkpaned.c.
+fn panedIsRtl(&state UiState, slot u32) bool {
+    panedOrientation(&state, slot) == .Horizontal && widgetIsRtl(&state, slot)
+}
+
+/// update_drag.
+fn panedUpdateDrag(&state UiState, slot u32, xpos i32, ypos i32) void {
+    const paned = panedOf(&state, slot)
+    var pos = ypos
+    if panedOrientation(&state, slot) == .Horizontal {
+        pos = xpos
+    }
+    pos -= paned.dragPos
+    var size = pos
+    if panedIsRtl(&state, slot) {
+        const handleSize = panedHandleSize(&state, paned, .Horizontal)
+        size = widgetWidthIn(&state, slot) - pos - handleSize
+    }
+    size = clampInt(size, paned.minPosition, paned.maxPosition)
+    if size != paned.startChildSize {
+        panedSetPositionIn(&state, slot, size)
+    }
+}
+
+/// initiates_touch_drag.
+fn panedInitiatesTouchDrag(&state UiState, slot u32, paned panedState, startX f64, startY f64) bool {
+    const area = panedHandleArea(&state, slot, paned)
+    var handlePos = wholeInt(reals.Truncated(area[1]))
+    var dragPos = wholeInt(reals.Truncated(startY))
+    var handleSize = wholeInt(reals.Truncated(area[3]))
+    if panedOrientation(&state, slot) == .Horizontal {
+        handlePos = wholeInt(reals.Truncated(area[0]))
+        dragPos = wholeInt(reals.Truncated(startX))
+        handleSize = wholeInt(reals.Truncated(area[2]))
+    }
+    !(dragPos < handlePos - 50 || dragPos > handlePos + handleSize + 50)
+}
+
+/// gesture_drag_begin_cb.
+fn panedDragBegin(id WidgetId, gesture u32, startX f64, startY f64) void {
+    const claim = ui.Edit(fn(&state UiState) Option<bool> capture(id, gesture, startX, startY) {
+        const slot = liveSlot(&state, id) else { return .None }
+        var paned = panedOf(&state, slot)
+        if !nodeChildVisible(&state, paned.handle) return .Some(false)
+        const sequence = singleCurrentSequence(&state, gesture)
+        var isTouch = false
+        match pointOf(&state, gesture, sequence) {
+            None: {}
+            Some(point): {
+                isTouch = point.event.kind == .TouchBegin || point.event.source == .Touchscreen
+            }
+        }
+        paned.panning = false
+        storePaned(&state, slot, paned)
+        const area = panedHandleArea(&state, slot, paned)
+        if (isTouch && gesture == paned.dragGesture) || (!isTouch && gesture == paned.panGesture) return .Some(false)
+        if rectContainsPoint(area, startX, startY) || (isTouch && panedInitiatesTouchDrag(&state, slot, paned, startX, startY)) {
+            if panedOrientation(&state, slot) == .Horizontal {
+                paned.dragPos = wholeInt(reals.Truncated(startX - area[0]))
+            } else {
+                paned.dragPos = wholeInt(reals.Truncated(startY - area[1]))
+            }
+            if !panedWideHandle(&state, paned) {
+                paned.dragPos -= handleExtraSize()
+            }
+            paned.panning = true
+            storePaned(&state, slot, paned)
+            return .Some(true)
+        }
+        .Some(false)
+    })
+    match claim {
+        None: {}
+        Some(claimed): {
+            if claimed {
+                discard gestureSetState(gesture, .Claimed)
+            } else {
+                discard gestureSetState(gesture, .Denied)
+            }
+        }
+    }
+}
+
+/// gesture_drag_update_cb.
+fn panedDragUpdate(id WidgetId, gesture u32, offsetX f64, offsetY f64) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(gesture, offsetX, offsetY) {
+        const start = dragStartPoint(&state, gesture) else { return }
+        panedUpdateDrag(&state, slot, wholeInt(reals.Truncated(start[0] + offsetX)), wholeInt(reals.Truncated(start[1] + offsetY)))
+    })
+}
+
+/// gesture_drag_end_cb.
+fn panedDragEnd(id WidgetId, gesture u32) void {
+    const panning = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return true }
+        var paned = panedOf(&state, slot)
+        const was = paned.panning
+        paned.panning = false
+        storePaned(&state, slot, paned)
+        was
+    })
+    if !panning {
+        discard gestureSetState(gesture, .Denied)
+    }
+}
+
+/// gtk_paned_set_focus_child, before the parent class records the new focus child.
+fn panedSetFocusChild(&state UiState, slot u32, child u32) void {
+    if child != noWidget() return
+    const root = focusRoot(&state, slot)
+    if root == noWidget() || widgetKindOf(&state, root) != .Window return
+    var lastFocus = windowFocusWidget(&state, root)
+    if lastFocus == noWidget() return
+    var current = lastFocus
+    while current != noWidget() && current != slot {
+        if widgetKindOf(&state, current) == .Paned {
+            lastFocus = current
+        }
+        current = widgetLink(&state, current, 0)
+    }
+    if current == noWidget() return
+    var paned = panedOf(&state, slot)
+    const focusChild = focusChildOf(&state, slot)
+    if focusChild == paned.startChild {
+        paned.lastStartChildFocus = widgetIdOf(&state, lastFocus)
+    } else {
+        if focusChild == paned.endChild {
+            paned.lastEndChildFocus = widgetIdOf(&state, lastFocus)
+        }
+    }
+    storePaned(&state, slot, paned)
+}
+
+/// The nearest GtkPaned strictly above slot.
+fn panedAncestor(&state UiState, slot u32) u32 {
+    var current = widgetLink(&state, slot, 0)
+    while current != noWidget() {
+        if widgetKindOf(&state, current) == .Paned return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// gtk_paned_get_cycle_chain.
+fn panedCycleChain(&state UiState, slot u32, direction DirectionType, &chain arena<u32>) void {
+    var paned = panedOf(&state, slot)
+    if paned.inRecursion return
+    const lastStart = slotOrNone(&state, paned.lastStartChildFocus)
+    if lastStart != noWidget() && !isAncestorIn(&state, lastStart, slot) {
+        paned.lastStartChildFocus = noWidgetId()
+    }
+    const lastEnd = slotOrNone(&state, paned.lastEndChildFocus)
+    if lastEnd != noWidget() && !isAncestorIn(&state, lastEnd, slot) {
+        paned.lastEndChildFocus = noWidgetId()
+    }
+    storePaned(&state, slot, paned)
+    const ancestor = panedAncestor(&state, slot)
+    const startFocus = slotOrNone(&state, paned.lastStartChildFocus)
+    const endFocus = slotOrNone(&state, paned.lastEndChildFocus)
+    const focusChild = focusChildOf(&state, slot)
+    var order [5]u32 = [noWidget(), noWidget(), noWidget(), noWidget(), noWidget()]
+    if direction == .TabForward {
+        if focusChild == paned.startChild {
+            order = [endFocus, paned.endChild, ancestor, noWidget(), noWidget()]
+        } else {
+            if focusChild == paned.endChild {
+                order = [ancestor, startFocus, paned.startChild, noWidget(), noWidget()]
+            } else {
+                order = [startFocus, paned.startChild, endFocus, paned.endChild, ancestor]
+            }
+        }
+    } else {
+        if focusChild == paned.startChild {
+            order = [ancestor, endFocus, paned.endChild, noWidget(), noWidget()]
+        } else {
+            if focusChild == paned.endChild {
+                order = [startFocus, paned.startChild, ancestor, noWidget(), noWidget()]
+            } else {
+                order = [endFocus, paned.endChild, startFocus, paned.startChild, ancestor]
+            }
+        }
+    }
+    var index usize = 0
+    while index < 5 {
+        const widget = order[index]
+        if widget != noWidget() {
+            if widgetKindOf(&state, widget) == .Paned {
+                var marked = panedOf(&state, slot)
+                marked.inRecursion = true
+                storePaned(&state, slot, marked)
+                panedCycleChain(&state, widget, direction, &chain)
+                var cleared = panedOf(&state, slot)
+                cleared.inRecursion = false
+                storePaned(&state, slot, cleared)
+            } else {
+                discard chain.add(widget)
+            }
+        }
+        index += 1
+    }
+}
+
+/// gtk_paned_cycle_child_focus.
+fn panedCycleChildFocus(&state UiState, slot u32, reversed bool) bool {
+    var direction DirectionType = .TabForward
+    if reversed {
+        direction = .TabBackward
+    }
+    if focusIsFocus(&state, slot) return true
+    var chain = newArena<u32>()
+    panedCycleChain(&state, slot, direction, &chain)
+    var index u64 = 0
+    while index < chain.len() {
+        const widget = visitArena<u32, u32>(&chain, index, fn(item u32) u32 { item })
+        if childFocus(&state, widget, direction) return true
+        index += 1
+    }
+    true
+}
+
+/// get_child_panes: the realized panes under widget, in order.
+fn panedChildPanes(&state UiState, widget u32, &panes arena<u32>) void {
+    if widget == noWidget() || !widgetMapped(&state, widget) return
+    if widgetKindOf(&state, widget) == .Paned {
+        const paned = panedOf(&state, widget)
+        panedChildPanes(&state, paned.startChild, &panes)
+        discard panes.add(widget)
+        panedChildPanes(&state, paned.endChild, &panes)
+        return
+    }
+    var child = widgetLink(&state, widget, 3)
+    while child != noWidget() {
+        panedChildPanes(&state, child, &panes)
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// gtk_paned_find_neighbours: next and previous pane around slot, wrapping.
+fn panedFindNeighbours(&state UiState, slot u32) [2]u32 {
+    var topmost = noWidget()
+    var current = slot
+    while current != noWidget() {
+        if widgetKindOf(&state, current) == .Paned {
+            topmost = current
+        }
+        current = widgetLink(&state, current, 0)
+    }
+    var panes = newArena<u32>()
+    panedChildPanes(&state, topmost, &panes)
+    const count = panes.len()
+    if count == 0 return [slot, slot]
+    var position u64 = 0
+    var index u64 = 0
+    while index < count {
+        if visitArena<u32, u32>(&panes, index, fn(item u32) u32 { item }) == slot {
+            position = index
+        }
+        index += 1
+    }
+    var next = position + 1
+    if next >= count {
+        next = 0
+    }
+    var previous = count - 1
+    if position > 0 {
+        previous = position - 1
+    }
+    [visitArena<u32, u32>(&panes, next, fn(item u32) u32 { item }), visitArena<u32, u32>(&panes, previous, fn(item u32) u32 { item })]
+}
+
+/// gtk_paned_move_handle.
+fn panedMoveHandle(&state UiState, slot u32, scroll ScrollType) bool {
+    if !focusIsFocus(&state, slot) return false
+    const paned = panedOf(&state, slot)
+    const oldPosition = paned.startChildSize
+    var newPosition = oldPosition
+    var increment = 0
+    match scroll {
+        StepLeft: { increment = -1 }
+        StepUp: { increment = -1 }
+        StepBackward: { increment = -1 }
+        StepRight: { increment = 1 }
+        StepDown: { increment = 1 }
+        StepForward: { increment = 1 }
+        PageLeft: { increment = -75 }
+        PageUp: { increment = -75 }
+        PageBackward: { increment = -75 }
+        PageRight: { increment = 75 }
+        PageDown: { increment = 75 }
+        PageForward: { increment = 75 }
+        Start: { newPosition = paned.minPosition }
+        End: { newPosition = paned.maxPosition }
+        None: {}
+        Jump: {}
+    }
+    if increment != 0 {
+        if panedIsRtl(&state, slot) {
+            increment = 0 - increment
+        }
+        newPosition = oldPosition + increment
+    }
+    newPosition = clampInt(newPosition, paned.minPosition, paned.maxPosition)
+    if oldPosition != newPosition {
+        panedSetPositionIn(&state, slot, newPosition)
+    }
+    true
+}
+
+/// gtk_paned_restore_focus.
+fn panedRestoreFocus(&state UiState, slot u32) void {
+    if !focusIsFocus(&state, slot) return
+    var paned = panedOf(&state, slot)
+    const saved = slotOrNone(&state, paned.savedFocus)
+    if saved != noWidget() && focusOwnSensitive(&state, saved) {
+        discard grabFocus(&state, saved)
+    } else {
+        if !childFocus(&state, slot, .TabForward) {
+            const root = focusRoot(&state, slot)
+            if root != noWidget() {
+                setRootFocus(&state, root, noWidget())
+            }
+        }
+    }
+    paned = panedOf(&state, slot)
+    paned.savedFocus = noWidgetId()
+    paned.firstPaned = noWidgetId()
+    storePaned(&state, slot, paned)
+}
+
+/// gtk_paned_accept_position.
+fn panedAcceptPosition(&state UiState, slot u32) bool {
+    if !focusIsFocus(&state, slot) return false
+    var paned = panedOf(&state, slot)
+    paned.originalPosition = -1
+    storePaned(&state, slot, paned)
+    panedRestoreFocus(&state, slot)
+    true
+}
+
+/// gtk_paned_cancel_position.
+fn panedCancelPosition(&state UiState, slot u32) bool {
+    if !focusIsFocus(&state, slot) return false
+    var paned = panedOf(&state, slot)
+    if paned.originalPosition != -1 {
+        panedSetPositionIn(&state, slot, paned.originalPosition)
+        paned = panedOf(&state, slot)
+        paned.originalPosition = -1
+        storePaned(&state, slot, paned)
+    }
+    panedRestoreFocus(&state, slot)
+    true
+}
+
+fn panedSetSavedAndFirst(&state UiState, slot u32, saved WidgetId, first WidgetId) void {
+    var paned = panedOf(&state, slot)
+    paned.savedFocus = saved
+    paned.firstPaned = first
+    storePaned(&state, slot, paned)
+}
+
+/// gtk_paned_cycle_handle_focus.
+fn panedCycleHandleFocus(&state UiState, slot u32, reversed bool) bool {
+    const current = widgetIdOf(&state, slot)
+    if focusIsFocus(&state, slot) {
+        var paned = panedOf(&state, slot)
+        if slotOrNone(&state, paned.firstPaned) == noWidget() {
+            paned.firstPaned = current
+            storePaned(&state, slot, paned)
+        }
+        const neighbours = panedFindNeighbours(&state, slot)
+        const next = neighbours[0]
+        const prev = neighbours[1]
+        const first = slotOrNone(&state, paned.firstPaned)
+        var focus = noWidget()
+        if reversed && prev != noWidget() && prev != slot && slot != first {
+            focus = prev
+        } else {
+            if !reversed && next != noWidget() && next != slot && next != first {
+                focus = next
+            } else {
+                discard panedAcceptPosition(&state, slot)
+                return true
+            }
+        }
+        panedSetSavedAndFirst(&state, focus, paned.savedFocus, paned.firstPaned)
+        panedSetSavedAndFirst(&state, slot, noWidgetId(), noWidgetId())
+        discard grabFocus(&state, focus)
+        if !focusIsFocus(&state, slot) {
+            var mine = panedOf(&state, slot)
+            mine.originalPosition = -1
+            mine.originalPosition = panedOf(&state, focus).startChildSize
+            storePaned(&state, slot, mine)
+        }
+        return true
+    }
+    const paned = panedOf(&state, slot)
+    const neighbours = panedFindNeighbours(&state, slot)
+    const next = neighbours[0]
+    const prev = neighbours[1]
+    const focusChild = focusChildOf(&state, slot)
+    var focus = slot
+    var first = slot
+    if focusChild == paned.startChild {
+        if reversed {
+            focus = prev
+        }
+    } else {
+        if focusChild == paned.endChild {
+            if reversed {
+                first = next
+            } else {
+                focus = next
+                first = next
+            }
+        } else {
+            if !reversed {
+                first = next
+            }
+        }
+    }
+    const root = focusRoot(&state, slot)
+    panedSetSavedAndFirst(&state, focus, widgetIdOf(&state, windowFocusWidget(&state, root)), widgetIdOf(&state, first))
+    var mine = panedOf(&state, slot)
+    mine.originalPosition = panedOf(&state, focus).startChildSize
+    storePaned(&state, slot, mine)
+    discard grabFocus(&state, focus)
+    true
+}
+
+/// gtk_paned_toggle_handle_focus.
+fn panedToggleHandleFocus(&state UiState, slot u32) bool {
+    if focusIsFocus(&state, slot) {
+        discard panedAcceptPosition(&state, slot)
+    }
+    false
+}
+
+fn panedEffectCycleChild() u8 { 100 }
+fn panedEffectCycleHandle() u8 { 102 }
+fn panedEffectToggleHandle() u8 { 104 }
+fn panedEffectCancel() u8 { 105 }
+fn panedEffectAccept() u8 { 106 }
+fn panedEffectMove() u8 { 110 }
+
+fn addPanedMove(&list arena<classShortcut>, keyval u32, mask u32, scroll ScrollType) void {
+    addClassShortcut(&list, keyval, mask, panedEffectMove() + scrollTypeCode(scroll), .TabForward)
+}
+
+fn addPanedTab(&list arena<classShortcut>, mask u32) void {
+    addClassShortcut(&list, keyvalTab(), mask, panedEffectToggleHandle(), .TabForward)
+    addClassShortcut(&list, keyvalKpTab(), mask, panedEffectToggleHandle(), .TabForward)
+}
+
+/// The keybindings of gtk_paned_class_init.
+fn panedClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    const shift = ModifierTypeShiftMask()
+    addClassShortcut(&list, 65475, 0, panedEffectCycleChild(), .TabForward)
+    addClassShortcut(&list, 65475, shift, panedEffectCycleChild() + 1, .TabForward)
+    addClassShortcut(&list, 65477, 0, panedEffectCycleHandle(), .TabForward)
+    addClassShortcut(&list, 65477, shift, panedEffectCycleHandle() + 1, .TabForward)
+    addPanedTab(&list, 0)
+    addPanedTab(&list, control)
+    addPanedTab(&list, shift)
+    addPanedTab(&list, control | shift)
+    addClassShortcut(&list, keyvalEscape(), 0, panedEffectCancel(), .TabForward)
+    addClassShortcut(&list, keyvalReturn(), 0, panedEffectAccept(), .TabForward)
+    addClassShortcut(&list, keyvalIsoEnter(), 0, panedEffectAccept(), .TabForward)
+    addClassShortcut(&list, keyvalKpEnter(), 0, panedEffectAccept(), .TabForward)
+    addClassShortcut(&list, keyvalSpace(), 0, panedEffectAccept(), .TabForward)
+    addClassShortcut(&list, keyvalKpSpace(), 0, panedEffectAccept(), .TabForward)
+    addPanedMove(&list, keyvalLeft(), 0, .StepLeft)
+    addPanedMove(&list, keyvalKpLeft(), 0, .StepLeft)
+    addPanedMove(&list, keyvalLeft(), control, .PageLeft)
+    addPanedMove(&list, keyvalKpLeft(), control, .PageLeft)
+    addPanedMove(&list, keyvalRight(), 0, .StepRight)
+    addPanedMove(&list, keyvalRight(), control, .PageRight)
+    addPanedMove(&list, keyvalKpRight(), 0, .StepRight)
+    addPanedMove(&list, keyvalKpRight(), control, .PageRight)
+    addPanedMove(&list, keyvalUp(), 0, .StepUp)
+    addPanedMove(&list, keyvalUp(), control, .PageUp)
+    addPanedMove(&list, keyvalKpUp(), 0, .StepUp)
+    addPanedMove(&list, keyvalKpUp(), control, .PageUp)
+    addPanedMove(&list, keysymPageUp(), 0, .PageUp)
+    addPanedMove(&list, keyvalKpPageUp(), 0, .PageUp)
+    addPanedMove(&list, keyvalDown(), 0, .StepDown)
+    addPanedMove(&list, keyvalDown(), control, .PageDown)
+    addPanedMove(&list, keyvalKpDown(), 0, .StepDown)
+    addPanedMove(&list, keyvalKpDown(), control, .PageDown)
+    addPanedMove(&list, keysymPageDown(), 0, .PageRight)
+    addPanedMove(&list, keyvalKpPageDown(), 0, .PageRight)
+    addPanedMove(&list, keysymHome(), 0, .Start)
+    addPanedMove(&list, keyvalKpHome(), 0, .Start)
+    addPanedMove(&list, keysymEnd(), 0, .End)
+    addPanedMove(&list, keyvalKpEnd(), 0, .End)
+}
+
+/// Emits a paned binding signal; its boolean return says whether the key was handled.
+fn panedRunShortcut(&state UiState, slot u32, effect u8) bool {
+    if effect >= panedEffectMove() return panedMoveHandle(&state, slot, scrollTypeFromCode(effect - panedEffectMove()))
+    if effect == panedEffectCycleChild() return panedCycleChildFocus(&state, slot, false)
+    if effect == panedEffectCycleChild() + 1 return panedCycleChildFocus(&state, slot, true)
+    if effect == panedEffectCycleHandle() return panedCycleHandleFocus(&state, slot, false)
+    if effect == panedEffectCycleHandle() + 1 return panedCycleHandleFocus(&state, slot, true)
+    if effect == panedEffectToggleHandle() return panedToggleHandleFocus(&state, slot)
+    if effect == panedEffectCancel() return panedCancelPosition(&state, slot)
+    if effect == panedEffectAccept() return panedAcceptPosition(&state, slot)
+    false
+}
+
+/// gtk_widget_focus_child, the focus vfunc of GtkPaned.
+fn panedFocus(&state UiState, slot u32, direction DirectionType) bool {
+    focusMove(&state, slot, direction)
+}
+
+/// gtk_paned_set_start_child.
+fn panedSetStartChildIn(&state UiState, slot u32, child u32) void {
+    var paned = panedOf(&state, slot)
+    if paned.startChild == child return
+    const old = paned.startChild
+    paned.startChild = noWidget()
+    storePaned(&state, slot, paned)
+    unparentIn(&state, old)
+    if child == noWidget() return
+    paned.startChild = child
+    storePaned(&state, slot, paned)
+    insertWidgetAfter(&state, child, slot, widgetLink(&state, paned.handle, 1))
+}
+
+/// gtk_paned_set_end_child.
+fn panedSetEndChildIn(&state UiState, slot u32, child u32) void {
+    var paned = panedOf(&state, slot)
+    if paned.endChild == child return
+    const old = paned.endChild
+    paned.endChild = noWidget()
+    storePaned(&state, slot, paned)
+    unparentIn(&state, old)
+    if child == noWidget() return
+    paned.endChild = child
+    storePaned(&state, slot, paned)
+    insertWidgetAfter(&state, child, slot, paned.handle)
+}
+
+fn panedChildRemoved(&state UiState, slot u32, child u32) void {
+    var paned = panedOf(&state, slot)
+    if paned.startChild == child {
+        paned.startChild = noWidget()
+    }
+    if paned.endChild == child {
+        paned.endChild = noWidget()
+    }
+    if paned.handle == child {
+        paned.handle = noWidget()
+    }
+    storePaned(&state, slot, paned)
+}
+
+fn panedEdit(id WidgetId, change fn(&panedState) void) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(change) {
+        var paned = panedOf(&state, slot)
+        change(&paned)
+        storePaned(&state, slot, paned)
+    })
+}
+
+/// GtkPaned.
+struct Paned implements Widget, Orientable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_paned_set_orientation: classes, the handle cursor and the pan gesture follow.
+    fn SetOrientation(self, orientation Orientation) void {
+        const pan = ui.Edit(fn(&state UiState) u32 capture(self, orientation) {
+            const slot = liveSlot(&state, self.id) else { return noWidget() }
+            if panedOrientation(&state, slot) == orientation return noWidget()
+            var node = takeWidget(&state, slot)
+            node.orientation = orientation
+            restoreWidget(&state, slot, $node)
+            setOrientationClass(&state, slot, orientation)
+            const paned = panedOf(&state, slot)
+            var handle = takeWidget(&state, paned.handle)
+            match orientation {
+                Horizontal: { handle.cursor = "col-resize" }
+                Vertical: { handle.cursor = "row-resize" }
+            }
+            restoreWidget(&state, paned.handle, $handle)
+            setControllerOrientation(&state, paned.panGesture, orientation)
+            state.layoutValid = false
+            paned.panGesture
+        })
+        discard pan
+    }
+
+    fn SetStartChild(self, child Widget) void {
+        const target = child.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { panedSetStartChildIn(&state, slot, slotOrNone(&state, target)) })
+    }
+
+    fn UnsetStartChild(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void { panedSetStartChildIn(&state, slot, noWidget()) })
+    }
+
+    fn GetStartChild(self) Option<WidgetRef> {
+        const paned = panedValue(self.id) else { return .None }
+        widgetRefOfSlot(paned.startChild)
+    }
+
+    fn SetEndChild(self, child Widget) void {
+        const target = child.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { panedSetEndChildIn(&state, slot, slotOrNone(&state, target)) })
+    }
+
+    fn UnsetEndChild(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void { panedSetEndChildIn(&state, slot, noWidget()) })
+    }
+
+    fn GetEndChild(self) Option<WidgetRef> {
+        const paned = panedValue(self.id) else { return .None }
+        widgetRefOfSlot(paned.endChild)
+    }
+
+    fn SetResizeStartChild(self, resize bool) void {
+        panedEdit(self.id, fn(&paned panedState) void capture(resize) { paned.resizeStartChild = resize })
+    }
+
+    fn GetResizeStartChild(self) bool {
+        const paned = panedValue(self.id) else { return true }
+        paned.resizeStartChild
+    }
+
+    fn SetShrinkStartChild(self, resize bool) void {
+        panedEdit(self.id, fn(&paned panedState) void capture(resize) { paned.shrinkStartChild = resize })
+    }
+
+    fn GetShrinkStartChild(self) bool {
+        const paned = panedValue(self.id) else { return true }
+        paned.shrinkStartChild
+    }
+
+    fn SetResizeEndChild(self, resize bool) void {
+        panedEdit(self.id, fn(&paned panedState) void capture(resize) { paned.resizeEndChild = resize })
+    }
+
+    fn GetResizeEndChild(self) bool {
+        const paned = panedValue(self.id) else { return true }
+        paned.resizeEndChild
+    }
+
+    fn SetShrinkEndChild(self, resize bool) void {
+        panedEdit(self.id, fn(&paned panedState) void capture(resize) { paned.shrinkEndChild = resize })
+    }
+
+    fn GetShrinkEndChild(self) bool {
+        const paned = panedValue(self.id) else { return true }
+        paned.shrinkEndChild
+    }
+
+    fn SetPosition(self, position i32) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) { panedSetPositionIn(&state, slot, position) })
+    }
+
+    fn GetPosition(self) i32 {
+        const paned = panedValue(self.id) else { return 0 }
+        paned.startChildSize
+    }
+
+    /// gtk_paned_set_wide_handle.
+    fn SetWideHandle(self, wide bool) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(wide) {
+            const paned = panedOf(&state, slot)
+            if panedWideHandle(&state, paned) == wide return
+            if wide {
+                addWidgetClass(&state, paned.handle, "wide")
+            } else {
+                removeWidgetClass(&state, paned.handle, "wide")
+            }
+        })
+    }
+
+    fn GetWideHandle(self) bool {
+        ui.Edit(fn(&state UiState) bool capture(self) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            panedWideHandle(&state, panedOf(&state, slot))
+        })
+    }
+}
+
+/// gtk_paned_init.
+fn panedInit(id WidgetId) void {
+    const pan = NewGesturePan(.Horizontal)
+    const drag = NewGestureDrag()
+    ui.Edit(fn(&state UiState) void capture(id, pan, drag) {
+        const slot = liveSlot(&state, id) else { return }
+        setFocusableIn(&state, slot, true)
+        setOverflowIn(&state, slot, .Hidden)
+        setOrientationClass(&state, slot, .Horizontal)
+        const handle = createGizmoIn(&state, "separator", gizmoRolePanedHandle())
+        setParentIn(&state, handle, slot)
+        var handleNode = takeWidget(&state, handle)
+        handleNode.cursor = "col-resize"
+        restoreWidget(&state, handle, $handleNode)
+        var data extraData = .Paned(panedState {
+            startChild = noWidget()
+            endChild = noWidget()
+            handle = handle
+            firstPaned = noWidgetId()
+            lastStartChildFocus = noWidgetId()
+            lastEndChildFocus = noWidgetId()
+            savedFocus = noWidgetId()
+            panGesture = pan.ControllerId().Slot
+            dragGesture = drag.ControllerId().Slot
+            startChildSize = 0
+            dragPos = 0
+            lastAllocation = -1
+            maxPosition = 2147483647
+            minPosition = 0
+            originalPosition = -1
+            inRecursion = false
+            resizeStartChild = true
+            shrinkStartChild = true
+            resizeEndChild = true
+            shrinkEndChild = true
+            positionSet = false
+            panning = false
+        })
+        attachExtra(&state, slot, $data)
+    })
+    const panId = pan.ControllerId().Slot
+    discard pan.OnDragBegin(fn(x f64, y f64) void capture(id, panId) { panedDragBegin(id, panId, x, y) })
+    discard pan.OnDragUpdate(fn(x f64, y f64) void capture(id, panId) { panedDragUpdate(id, panId, x, y) })
+    discard pan.OnDragEnd(fn(x f64, y f64) void capture(id, panId) {
+        discard x
+        discard y
+        panedDragEnd(id, panId)
+    })
+    pan.SetTouchOnly(true)
+    pan.SetPropagationPhase(.Capture)
+    addWidgetController(id, pan.ControllerId())
+    const dragId = drag.ControllerId().Slot
+    drag.SetPropagationPhase(.Capture)
+    discard drag.OnDragBegin(fn(x f64, y f64) void capture(id, dragId) { panedDragBegin(id, dragId, x, y) })
+    discard drag.OnDragUpdate(fn(x f64, y f64) void capture(id, dragId) { panedDragUpdate(id, dragId, x, y) })
+    discard drag.OnDragEnd(fn(x f64, y f64) void capture(id, dragId) {
+        discard x
+        discard y
+        panedDragEnd(id, dragId)
+    })
+    addWidgetController(id, drag.ControllerId())
+}
+
+/// gtk_paned_new.
+fn NewPaned(orientation Orientation) Paned {
+    const created = Paned { id = createHandleId(.Paned) thread = currentUiThread() }
+    panedInit(created.id)
+    created.SetOrientation(orientation)
+    created
+}
+
+fn PanedType() usize {
+    99
+}

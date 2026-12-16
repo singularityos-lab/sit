@@ -1,0 +1,693 @@
+package sit
+
+/// The largest value a GtkBitset holds, G_MAXUINT.
+fn bitsetLimit() u64 {
+    4294967295
+}
+
+/// The sorted, disjoint, non-adjacent closed ranges of a GtkBitset; the roaring bitmap's set semantics.
+struct rangeSet {
+    ranges own arena<[2]u64>
+}
+
+fn newRangeSet() rangeSet {
+    rangeSet { ranges = newArena<[2]u64>() }
+}
+
+fn rangeAt(&set rangeSet, index u64) [2]u64 {
+    visitArena<[2]u64, [2]u64>(&set.ranges, index, fn(value [2]u64) [2]u64 { value })
+}
+
+/// gtk_bitset_copy.
+fn rangeSetCopy(&set rangeSet) rangeSet {
+    var copy = newRangeSet()
+    var index u64 = 0
+    while index < set.ranges.len() {
+        discard copy.ranges.add(rangeAt(&set, index))
+        index += 1
+    }
+    copy
+}
+
+/// roaring_bitmap_add_range_closed.
+fn rangeSetInsert(&set rangeSet, first u64, last u64) void {
+    if first > last return
+    var out = newArena<[2]u64>()
+    var low = first
+    var high = last
+    var placed = false
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        index += 1
+        if range[1] + 1 < low {
+            discard out.add(range)
+            continue
+        }
+        if range[0] > high + 1 {
+            if !placed {
+                discard out.add([low, high])
+                placed = true
+            }
+            discard out.add(range)
+            continue
+        }
+        if range[0] < low {
+            low = range[0]
+        }
+        if range[1] > high {
+            high = range[1]
+        }
+    }
+    if !placed {
+        discard out.add([low, high])
+    }
+    set.ranges = out
+}
+
+/// roaring_bitmap_remove_range_closed.
+fn rangeSetErase(&set rangeSet, first u64, last u64) void {
+    if first > last return
+    var out = newArena<[2]u64>()
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        index += 1
+        if range[1] < first || range[0] > last {
+            discard out.add(range)
+            continue
+        }
+        if range[0] < first {
+            discard out.add([range[0], first - 1])
+        }
+        if range[1] > last {
+            discard out.add([last + 1, range[1]])
+        }
+    }
+    set.ranges = out
+}
+
+/// roaring_bitmap_contains.
+fn rangeSetContains(&set rangeSet, value u64) bool {
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        if value < range[0] return false
+        if value <= range[1] return true
+        index += 1
+    }
+    false
+}
+
+/// roaring_bitmap_get_cardinality.
+fn rangeSetSize(&set rangeSet) u64 {
+    var total u64 = 0
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        total += range[1] - range[0] + 1
+        index += 1
+    }
+    total
+}
+
+/// roaring_bitmap_range_cardinality over the closed range first..last.
+fn rangeSetSizeIn(&set rangeSet, first u64, last u64) u64 {
+    var total u64 = 0
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        index += 1
+        if range[1] < first || range[0] > last continue
+        var low = range[0]
+        var high = range[1]
+        if low < first {
+            low = first
+        }
+        if high > last {
+            high = last
+        }
+        total += high - low + 1
+    }
+    total
+}
+
+/// roaring_bitmap_minimum: G_MAXUINT when empty.
+fn rangeSetMinimum(&set rangeSet) u64 {
+    if set.ranges.len() == 0 return bitsetLimit()
+    rangeAt(&set, 0)[0]
+}
+
+/// roaring_bitmap_maximum: 0 when empty.
+fn rangeSetMaximum(&set rangeSet) u64 {
+    const count = set.ranges.len()
+    if count == 0 return 0
+    rangeAt(&set, count - 1)[1]
+}
+
+/// roaring_bitmap_select: the nth smallest value; found is false past the end.
+fn rangeSetNth(&set rangeSet, nth u64) Option<u64> {
+    var remaining = nth
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        const size = range[1] - range[0] + 1
+        if remaining < size return .Some(range[0] + remaining)
+        remaining -= size
+        index += 1
+    }
+    .None
+}
+
+/// The smallest value at or after start, as gtk_bitset_iter_init_at finds it.
+fn rangeSetNextFrom(&set rangeSet, start u64) Option<u64> {
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        index += 1
+        if range[1] < start continue
+        if range[0] >= start return .Some(range[0])
+        return .Some(start)
+    }
+    .None
+}
+
+/// The largest value at or before start, as gtk_bitset_iter_previous walks back.
+fn rangeSetPreviousFrom(&set rangeSet, start u64) Option<u64> {
+    var index = set.ranges.len()
+    while index > 0 {
+        index -= 1
+        const range = rangeAt(&set, index)
+        if range[0] > start continue
+        if range[1] <= start return .Some(range[1])
+        return .Some(start)
+    }
+    .None
+}
+
+/// roaring_bitmap_or_inplace.
+fn rangeSetUnion(&set rangeSet, &other rangeSet) void {
+    var index u64 = 0
+    while index < other.ranges.len() {
+        const range = rangeAt(&other, index)
+        rangeSetInsert(&set, range[0], range[1])
+        index += 1
+    }
+}
+
+/// roaring_bitmap_and_inplace.
+fn rangeSetIntersect(&set rangeSet, &other rangeSet) void {
+    var out = newArena<[2]u64>()
+    var left u64 = 0
+    var right u64 = 0
+    while left < set.ranges.len() && right < other.ranges.len() {
+        const a = rangeAt(&set, left)
+        const b = rangeAt(&other, right)
+        var low = a[0]
+        if b[0] > low {
+            low = b[0]
+        }
+        var high = a[1]
+        if b[1] < high {
+            high = b[1]
+        }
+        if low <= high {
+            discard out.add([low, high])
+        }
+        if a[1] < b[1] {
+            left += 1
+        } else {
+            right += 1
+        }
+    }
+    set.ranges = out
+}
+
+/// roaring_bitmap_andnot_inplace.
+fn rangeSetSubtract(&set rangeSet, &other rangeSet) void {
+    var index u64 = 0
+    while index < other.ranges.len() {
+        const range = rangeAt(&other, index)
+        rangeSetErase(&set, range[0], range[1])
+        index += 1
+    }
+}
+
+/// roaring_bitmap_xor_inplace.
+fn rangeSetDifference(&set rangeSet, &other rangeSet) void {
+    var common = rangeSetCopy(&set)
+    rangeSetIntersect(&common, &other)
+    rangeSetUnion(&set, &other)
+    rangeSetSubtract(&set, &common)
+}
+
+/// roaring_bitmap_equals.
+fn rangeSetEquals(&set rangeSet, &other rangeSet) bool {
+    if set.ranges.len() != other.ranges.len() return false
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const a = rangeAt(&set, index)
+        const b = rangeAt(&other, index)
+        if a[0] != b[0] || a[1] != b[1] return false
+        index += 1
+    }
+    true
+}
+
+/// roaring_bitmap_add_offset with a positive offset: values pushed past G_MAXUINT are dropped.
+fn rangeSetShiftRight(&set rangeSet, amount u64) void {
+    var out = newArena<[2]u64>()
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        index += 1
+        if range[0] + amount > bitsetLimit() continue
+        var high = range[1] + amount
+        if high > bitsetLimit() {
+            high = bitsetLimit()
+        }
+        discard out.add([range[0] + amount, high])
+    }
+    set.ranges = out
+}
+
+/// roaring_bitmap_add_offset with a negative offset: values pushed below 0 are dropped.
+fn rangeSetShiftLeft(&set rangeSet, amount u64) void {
+    var out = newArena<[2]u64>()
+    var index u64 = 0
+    while index < set.ranges.len() {
+        const range = rangeAt(&set, index)
+        index += 1
+        if range[1] < amount continue
+        var low u64 = 0
+        if range[0] >= amount {
+            low = range[0] - amount
+        }
+        discard out.add([low, range[1] - amount])
+    }
+    set.ranges = out
+}
+
+/// gtk_bitset_splice.
+fn rangeSetSplice(&set rangeSet, position u64, removed u64, added u64) void {
+    if removed > 0 {
+        rangeSetErase(&set, position, position + removed - 1)
+    }
+    if removed == added return
+    var shift = rangeSetCopy(&set)
+    if position > 0 {
+        rangeSetErase(&shift, 0, position - 1)
+    }
+    rangeSetErase(&set, position, bitsetLimit())
+    if added > removed {
+        rangeSetShiftRight(&shift, added - removed)
+    } else {
+        rangeSetShiftLeft(&shift, removed - added)
+    }
+    rangeSetUnion(&set, &shift)
+}
+
+/// gtk_bitset_add_rectangle and gtk_bitset_remove_rectangle.
+fn rangeSetRectangle(&set rangeSet, start u64, width u64, height u64, stride u64, add bool) void {
+    if width == 0 || height == 0 || stride == 0 return
+    if (start % stride) + width > stride return
+    var row u64 = 0
+    while row < height {
+        const first = start + row * stride
+        if add {
+            rangeSetInsert(&set, first, first + width - 1)
+        } else {
+            rangeSetErase(&set, first, first + width - 1)
+        }
+        row += 1
+    }
+}
+
+/// One live GtkBitset of a UI thread.
+struct bitsetRecord {
+    generation u32
+    live bool
+    set rangeSet
+}
+
+fn takeBitset(&state UiState, index u32, generation u32) Option<bitsetRecord> {
+    const position = u64.From(index)
+    if position >= state.listModels.bitsets.len() return .None
+    const found = state.listModels.bitsets.take(position) else { return .None }
+    if !found.live || found.generation != generation {
+        state.listModels.bitsets.restore(position, $found)
+        return .None
+    }
+    .Some(found)
+}
+
+fn restoreBitset(&state UiState, index u32, $record bitsetRecord) void {
+    state.listModels.bitsets.restore(u64.From(index), $record)
+}
+
+/// A copy of the values of a live bitset, empty once it is gone.
+fn bitsetValuesIn(&state UiState, index u32, generation u32) rangeSet {
+    const found = takeBitset(&state, index, generation) else { return newRangeSet() }
+    var record = found
+    const copy = rangeSetCopy(&record.set)
+    restoreBitset(&state, index, $record)
+    copy
+}
+
+/// gtk_bitset_new_empty inside the UI borrow, holding values.
+fn createBitsetIn(&state UiState, $values rangeSet) Bitset {
+    var index u64 = 0
+    while index < state.listModels.bitsets.len() {
+        const found = state.listModels.bitsets.take(index) else {
+            index += 1
+            continue
+        }
+        if !found.live {
+            const generation = found.generation + 1
+            discard found
+            state.listModels.bitsets.restore(index, bitsetRecord { generation = generation live = true set = values })
+            const slot = u32.From(index) else { 0 }
+            return Bitset { index = slot generation = generation thread = currentUiThread() }
+        }
+        state.listModels.bitsets.restore(index, $found)
+        index += 1
+    }
+    const added = state.listModels.bitsets.add(bitsetRecord { generation = 1 live = true set = values })
+    const slot = u32.From(added) else { panic("bitset table is full") }
+    Bitset { index = slot generation = 1 thread = currentUiThread() }
+}
+
+fn createBitset($values rangeSet) Bitset {
+    var pending Option<rangeSet> = .Some(values)
+    ui.Edit(fn(&state UiState) Bitset capture(&pending) {
+        const moved = replace pending with .None
+        const set = moved else { panic("bitset values were already taken") }
+        createBitsetIn(&state, $set)
+    })
+}
+
+/// Runs change on the values of a live bitset inside the UI borrow.
+fn bitsetEdit(index u32, generation u32, fallback u64, change fn(&rangeSet) u64) u64 {
+    ui.Edit(fn(&state UiState) u64 capture(index, generation, fallback, change) {
+        const found = takeBitset(&state, index, generation) else { return fallback }
+        var record = found
+        const result = change(&record.set)
+        restoreBitset(&state, index, $record)
+        result
+    })
+}
+
+/// Runs change on a live bitset with a copy of other's values, taken first so other may be the same set.
+fn bitsetCombine(index u32, generation u32, otherIndex u32, otherGeneration u32, change fn(&rangeSet, &rangeSet) void) void {
+    ui.Edit(fn(&state UiState) void capture(index, generation, otherIndex, otherGeneration, change) {
+        var other = bitsetValuesIn(&state, otherIndex, otherGeneration)
+        const found = takeBitset(&state, index, generation) else { return }
+        var record = found
+        change(&record.set, &other)
+        restoreBitset(&state, index, $record)
+    })
+}
+
+/// The GtkBitset methods.
+contract IsBitset {
+    fn BitsetHandle(self) [2]u32
+
+    /// gtk_bitset_add.
+    fn Add(self, valueValue u32) bool {
+        const handle = self.BitsetHandle()
+        const value = u64.From(valueValue)
+        bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(value) {
+            if rangeSetContains(&set, value) return 0
+            rangeSetInsert(&set, value, value)
+            1
+        }) == 1
+    }
+
+    /// gtk_bitset_add_range.
+    fn AddRange(self, start u32, nItems u32) void {
+        if nItems == 0 return
+        const handle = self.BitsetHandle()
+        const first = u64.From(start)
+        const last = first + u64.From(nItems) - 1
+        if last > bitsetLimit() return
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(first, last) {
+            rangeSetInsert(&set, first, last)
+            0
+        })
+    }
+
+    /// gtk_bitset_add_range_closed.
+    fn AddRangeClosed(self, first u32, last u32) void {
+        if first > last return
+        const handle = self.BitsetHandle()
+        const low = u64.From(first)
+        const high = u64.From(last)
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(low, high) {
+            rangeSetInsert(&set, low, high)
+            0
+        })
+    }
+
+    /// gtk_bitset_add_rectangle.
+    fn AddRectangle(self, start u32, width u32, height u32, stride u32) void {
+        const handle = self.BitsetHandle()
+        const values = [u64.From(start), u64.From(width), u64.From(height), u64.From(stride)]
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(values) {
+            rangeSetRectangle(&set, values[0], values[1], values[2], values[3], true)
+            0
+        })
+    }
+
+    /// gtk_bitset_contains.
+    fn Contains(self, valueValue u32) bool {
+        const handle = self.BitsetHandle()
+        const value = u64.From(valueValue)
+        bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(value) { if rangeSetContains(&set, value) { 1 } else { 0 } }) == 1
+    }
+
+    /// gtk_bitset_difference: the symmetric difference.
+    fn Difference(self, other IsBitset) void {
+        const handle = self.BitsetHandle()
+        const second = other.BitsetHandle()
+        bitsetCombine(handle[0], handle[1], second[0], second[1], fn(&set rangeSet, &values rangeSet) void { rangeSetDifference(&set, &values) })
+    }
+
+    /// gtk_bitset_equals.
+    fn Equals(self, other IsBitset) bool {
+        const handle = self.BitsetHandle()
+        const second = other.BitsetHandle()
+        if handle[0] == second[0] && handle[1] == second[1] return true
+        ui.Edit(fn(&state UiState) bool capture(handle, second) {
+            var first = bitsetValuesIn(&state, handle[0], handle[1])
+            var values = bitsetValuesIn(&state, second[0], second[1])
+            rangeSetEquals(&first, &values)
+        })
+    }
+
+    /// gtk_bitset_get_maximum.
+    fn GetMaximum(self) u32 {
+        const handle = self.BitsetHandle()
+        const value = bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 { rangeSetMaximum(&set) })
+        u32.From(value) else { 0 }
+    }
+
+    /// gtk_bitset_get_minimum.
+    fn GetMinimum(self) u32 {
+        const handle = self.BitsetHandle()
+        const value = bitsetEdit(handle[0], handle[1], bitsetLimit(), fn(&set rangeSet) u64 { rangeSetMinimum(&set) })
+        u32.From(value) else { 4294967295 }
+    }
+
+    /// gtk_bitset_get_nth: 0 past the end.
+    fn GetNth(self, nth u32) u32 {
+        const handle = self.BitsetHandle()
+        const wanted = u64.From(nth)
+        const value = bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(wanted) {
+            match rangeSetNth(&set, wanted) {
+                None: 0
+                Some(found): found
+            }
+        })
+        u32.From(value) else { 0 }
+    }
+
+    /// gtk_bitset_get_size.
+    fn GetSize(self) u64 {
+        const handle = self.BitsetHandle()
+        bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 { rangeSetSize(&set) })
+    }
+
+    /// gtk_bitset_get_size_in_range.
+    fn GetSizeInRange(self, first u32, last u32) u64 {
+        if last < first return 0
+        const handle = self.BitsetHandle()
+        const low = u64.From(first)
+        const high = u64.From(last)
+        bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(low, high) { rangeSetSizeIn(&set, low, high) })
+    }
+
+    /// gtk_bitset_intersect.
+    fn Intersect(self, other IsBitset) void {
+        const handle = self.BitsetHandle()
+        const second = other.BitsetHandle()
+        bitsetCombine(handle[0], handle[1], second[0], second[1], fn(&set rangeSet, &values rangeSet) void { rangeSetIntersect(&set, &values) })
+    }
+
+    /// gtk_bitset_is_empty.
+    fn IsEmpty(self) bool {
+        const handle = self.BitsetHandle()
+        bitsetEdit(handle[0], handle[1], 1, fn(&set rangeSet) u64 { if set.ranges.len() == 0 { 1 } else { 0 } }) == 1
+    }
+
+    /// gtk_bitset_remove.
+    fn Remove(self, valueValue u32) bool {
+        const handle = self.BitsetHandle()
+        const value = u64.From(valueValue)
+        bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(value) {
+            if !rangeSetContains(&set, value) return 0
+            rangeSetErase(&set, value, value)
+            1
+        }) == 1
+    }
+
+    /// gtk_bitset_remove_all.
+    fn RemoveAll(self) void {
+        const handle = self.BitsetHandle()
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 {
+            set.ranges.truncate(0)
+            0
+        })
+    }
+
+    /// gtk_bitset_remove_range.
+    fn RemoveRange(self, start u32, nItems u32) void {
+        if nItems == 0 return
+        const handle = self.BitsetHandle()
+        const first = u64.From(start)
+        const last = first + u64.From(nItems) - 1
+        if last > bitsetLimit() return
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(first, last) {
+            rangeSetErase(&set, first, last)
+            0
+        })
+    }
+
+    /// gtk_bitset_remove_range_closed.
+    fn RemoveRangeClosed(self, first u32, last u32) void {
+        if first > last return
+        const handle = self.BitsetHandle()
+        const low = u64.From(first)
+        const high = u64.From(last)
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(low, high) {
+            rangeSetErase(&set, low, high)
+            0
+        })
+    }
+
+    /// gtk_bitset_remove_rectangle.
+    fn RemoveRectangle(self, start u32, width u32, height u32, stride u32) void {
+        const handle = self.BitsetHandle()
+        const values = [u64.From(start), u64.From(width), u64.From(height), u64.From(stride)]
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(values) {
+            rangeSetRectangle(&set, values[0], values[1], values[2], values[3], false)
+            0
+        })
+    }
+
+    /// gtk_bitset_shift_left.
+    fn ShiftLeft(self, amount u32) void {
+        const handle = self.BitsetHandle()
+        const by = u64.From(amount)
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(by) {
+            rangeSetShiftLeft(&set, by)
+            0
+        })
+    }
+
+    /// gtk_bitset_shift_right.
+    fn ShiftRight(self, amount u32) void {
+        const handle = self.BitsetHandle()
+        const by = u64.From(amount)
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(by) {
+            rangeSetShiftRight(&set, by)
+            0
+        })
+    }
+
+    /// gtk_bitset_splice.
+    fn Splice(self, position u32, removed u32, added u32) void {
+        const handle = self.BitsetHandle()
+        const values = [u64.From(position), u64.From(removed), u64.From(added)]
+        discard bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 capture(values) {
+            rangeSetSplice(&set, values[0], values[1], values[2])
+            0
+        })
+    }
+
+    /// gtk_bitset_subtract.
+    fn Subtract(self, other IsBitset) void {
+        const handle = self.BitsetHandle()
+        const second = other.BitsetHandle()
+        bitsetCombine(handle[0], handle[1], second[0], second[1], fn(&set rangeSet, &values rangeSet) void { rangeSetSubtract(&set, &values) })
+    }
+
+    /// gtk_bitset_union.
+    fn Union(self, other IsBitset) void {
+        const handle = self.BitsetHandle()
+        const second = other.BitsetHandle()
+        bitsetCombine(handle[0], handle[1], second[0], second[1], fn(&set rangeSet, &values rangeSet) void { rangeSetUnion(&set, &values) })
+    }
+
+    /// gtk_bitset_copy.
+    fn Copy(self) Bitset {
+        const handle = self.BitsetHandle()
+        ui.Edit(fn(&state UiState) Bitset capture(handle) {
+            var values = bitsetValuesIn(&state, handle[0], handle[1])
+            createBitsetIn(&state, $values)
+        })
+    }
+}
+
+/// GtkBitset: a set of unsigned positions; dropping the handle releases it, as gtk_bitset_unref.
+struct Bitset implements IsBitset {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn BitsetHandle(self) [2]u32 {
+        [self.index, self.generation]
+    }
+
+    fn drop(&self) void {
+        const index = self.index
+        const generation = self.generation
+        self.generation = 0
+        if generation == 0 return
+        ui.Edit(fn(&state UiState) void capture(index, generation) {
+            const found = takeBitset(&state, index, generation) else { return }
+            var record = found
+            record.live = false
+            record.set.ranges.truncate(0)
+            restoreBitset(&state, index, $record)
+        })
+    }
+}
+
+/// gtk_bitset_new_empty.
+fn NewBitsetEmpty() Bitset {
+    var values = newRangeSet()
+    createBitset($values)
+}
+
+/// gtk_bitset_new_range.
+fn NewBitsetRange(start u32, nItems u32) Bitset {
+    var values = newRangeSet()
+    if nItems > 0 {
+        const first = u64.From(start)
+        const last = first + u64.From(nItems) - 1
+        if last <= bitsetLimit() {
+            rangeSetInsert(&values, first, last)
+        }
+    }
+    createBitset($values)
+}

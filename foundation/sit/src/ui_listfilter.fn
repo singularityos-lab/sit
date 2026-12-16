@@ -1,0 +1,777 @@
+package sit
+
+import std.text
+
+fn eventItemTest() u8 { 182 }
+fn eventItemOrder() u8 { 183 }
+fn eventItemText() u8 { 184 }
+
+/// GtkOrdering.
+enum Ordering {
+    Smaller
+    Equal
+    Larger
+}
+
+/// gtk_ordering_from_cmpfunc.
+fn orderingFromCompare(value i32) Ordering {
+    if value < 0 return .Smaller
+    if value > 0 return .Larger
+    .Equal
+}
+
+fn orderingValue(order Ordering) i32 {
+    match order {
+        Smaller: -1
+        Equal: 0
+        Larger: 1
+    }
+}
+
+/// GtkFilterMatch.
+enum FilterMatch {
+    Some
+    None
+    All
+}
+
+/// GtkFilterChange.
+enum FilterChange {
+    Different
+    LessStrict
+    MoreStrict
+    DifferentRewatch
+    LessStrictRewatch
+    MoreStrictRewatch
+}
+
+/// GtkSorterOrder.
+enum SorterOrder {
+    Partial
+    None
+    Total
+}
+
+/// GtkSorterChange.
+enum SorterChange {
+    Different
+    Inverted
+    LessStrict
+    MoreStrict
+}
+
+/// GtkSortType.
+enum SortType {
+    Ascending
+    Descending
+}
+
+/// GtkStringFilterMatchMode.
+enum StringFilterMatchMode {
+    Exact
+    Substring
+    Prefix
+}
+
+fn filterChangeCode(change FilterChange) i64 {
+    match change {
+        Different: 0
+        LessStrict: 1
+        MoreStrict: 2
+        DifferentRewatch: 3
+        LessStrictRewatch: 4
+        MoreStrictRewatch: 5
+    }
+}
+
+fn filterChangeOf(code i64) FilterChange {
+    if code == 1 return .LessStrict
+    if code == 2 return .MoreStrict
+    if code == 3 return .DifferentRewatch
+    if code == 4 return .LessStrictRewatch
+    if code == 5 return .MoreStrictRewatch
+    .Different
+}
+
+fn sorterChangeCode(change SorterChange) i64 {
+    match change {
+        Different: 0
+        Inverted: 1
+        LessStrict: 2
+        MoreStrict: 3
+    }
+}
+
+fn sorterChangeOf(code i64) SorterChange {
+    if code == 1 return .Inverted
+    if code == 2 return .LessStrict
+    if code == 3 return .MoreStrict
+    .Different
+}
+
+fn filterKindCustom() u8 { 1 }
+fn filterKindString() u8 { 2 }
+
+fn sorterKindCustom() u8 { 1 }
+fn sorterKindColumnView() u8 { 2 }
+
+/// The expression an item is read through: none, the string of a GtkStringObject, or a closure.
+fn expressionNone() u8 { 0 }
+fn expressionItemString() u8 { 1 }
+fn expressionClosure() u8 { 2 }
+
+/// One GtkFilter: GtkCustomFilter or GtkStringFilter.
+struct filterRecord {
+    generation u32
+    live bool
+    kind u8
+    hasFunc bool
+    func Subscription
+    search String
+    searchPrepared String
+    hasSearch bool
+    ignoreCase bool
+    matchMode StringFilterMatchMode
+    expression u8
+    label Subscription
+}
+
+/// One GtkSorter: GtkCustomSorter or GtkColumnViewSorter.
+struct sorterRecord {
+    generation u32
+    live bool
+    kind u8
+    hasFunc bool
+    func Subscription
+    columns own arena<[2]u32>
+    owner WidgetId
+}
+
+fn filterHandleId(index u32, generation u32) WidgetId {
+    objectEventId(objectFilter(), index, generation)
+}
+
+fn sorterHandleId(index u32, generation u32) WidgetId {
+    objectEventId(objectSorter(), index, generation)
+}
+
+fn objectIndexOf(family u32, handle WidgetId) Option<u32> {
+    const base = 2147483648 | (family << 24)
+    if handle.Slot < base || handle.Slot >= base + objectHandleSpan() return .None
+    .Some(handle.Slot - base)
+}
+
+fn liveFilter(&state UiState, handle WidgetId) Option<u32> {
+    const index = objectIndexOf(objectFilter(), handle) else { return .None }
+    const position = u64.From(index)
+    if position >= state.listModels.filters.len() return .None
+    const alive = editArena<filterRecord, bool>(&state.listModels.filters, position, fn(&record filterRecord) bool capture(handle) {
+        record.live && record.generation == handle.Generation
+    })
+    if !alive return .None
+    .Some(index)
+}
+
+fn liveSorter(&state UiState, handle WidgetId) Option<u32> {
+    const index = objectIndexOf(objectSorter(), handle) else { return .None }
+    const position = u64.From(index)
+    if position >= state.listModels.sorters.len() return .None
+    const alive = editArena<sorterRecord, bool>(&state.listModels.sorters, position, fn(&record sorterRecord) bool capture(handle) {
+        record.live && record.generation == handle.Generation
+    })
+    if !alive return .None
+    .Some(index)
+}
+
+fn newFilterRecord(generation u32, kind u8) filterRecord {
+    filterRecord {
+        generation = generation
+        live = true
+        kind = kind
+        hasFunc = false
+        func = noSubscription()
+        search = ""
+        searchPrepared = ""
+        hasSearch = false
+        ignoreCase = true
+        matchMode = .Substring
+        expression = expressionNone()
+        label = noSubscription()
+    }
+}
+
+fn newSorterRecord(generation u32, kind u8) sorterRecord {
+    sorterRecord {
+        generation = generation
+        live = true
+        kind = kind
+        hasFunc = false
+        func = noSubscription()
+        columns = newArena<[2]u32>()
+        owner = noWidgetId()
+    }
+}
+
+fn createFilterIn(&state UiState, kind u8) WidgetId {
+    const added = state.listModels.filters.add(newFilterRecord(1, kind))
+    const index = u32.From(added) else { panic("filter table is full") }
+    filterHandleId(index, 1)
+}
+
+fn createSorterIn(&state UiState, kind u8) WidgetId {
+    const added = state.listModels.sorters.add(newSorterRecord(1, kind))
+    const index = u32.From(added) else { panic("sorter table is full") }
+    sorterHandleId(index, 1)
+}
+
+fn editFilter<R>(&state UiState, index u32, visitor fn(&filterRecord) R) R {
+    editArena<filterRecord, R>(&state.listModels.filters, u64.From(index), visitor)
+}
+
+fn editSorter<R>(&state UiState, index u32, visitor fn(&sorterRecord) R) R {
+    editArena<sorterRecord, R>(&state.listModels.sorters, u64.From(index), visitor)
+}
+
+fn callItemTest(call fn(ModelItem) bool, item ModelItem) bool {
+    call(item)
+}
+
+fn callItemOrder(call fn(ModelItem, ModelItem) Ordering, first ModelItem, second ModelItem) Ordering {
+    call(first, second)
+}
+
+fn callItemText(call fn(ModelItem) String, item ModelItem) String {
+    call(item)
+}
+
+/// Runs the item test closure filed under handle; none when there is none.
+fn runItemTest(handle WidgetId, item ModelItem) Option<bool> {
+    var result Option<bool> = .None
+    discard emitEach(handle, eventItemTest(), fn(&callback eventCallback) bool capture(item, &result) {
+        match callback {
+            ItemTest(call): { result = .Some(callItemTest(call, item)) }
+            _: {}
+        }
+        true
+    })
+    result
+}
+
+/// Runs the compare closure filed under handle; Equal when there is none.
+fn runItemOrder(handle WidgetId, first ModelItem, second ModelItem) Ordering {
+    var result Ordering = .Equal
+    discard emitEach(handle, eventItemOrder(), fn(&callback eventCallback) bool capture(first, second, &result) {
+        match callback {
+            ItemOrder(call): { result = callItemOrder(call, first, second) }
+            _: {}
+        }
+        true
+    })
+    result
+}
+
+/// Runs the string expression closure filed under handle; none when there is none.
+fn runItemText(handle WidgetId, item ModelItem) Option<String> {
+    var result Option<String> = .None
+    discard emitEach(handle, eventItemText(), fn(&callback eventCallback) bool capture(item, &result) {
+        match callback {
+            ItemText(call): { result = .Some(callItemText(call, item)) }
+            _: {}
+        }
+        true
+    })
+    result
+}
+
+/// gtk_expression_evaluate of a string expression on item: none when it does not evaluate.
+fn evaluateItemString(handle WidgetId, expression u8, item ModelItem) Option<String> {
+    if expression == expressionNone() return .None
+    if expression == expressionClosure() return runItemText(handle, item)
+    match item {
+        Text(value): .Some(text.Copy(value))
+        _: .None
+    }
+}
+
+/// The ASCII part of g_utf8_casefold.
+fn asciiCasefold(value String) String {
+    var out = ""
+    const length = text.ByteLen(value)
+    var start u64 = 0
+    var index u64 = 0
+    while index < length {
+        const byte = utf8Byte(value, index)
+        if byte >= 65 && byte <= 90 {
+            if index > start {
+                const part = text.Slice(value, start, index) else { "" }
+                out = out + part
+            }
+            const lowered = u32.From(byte + 32) else { 0 }
+            out = out + utf8Encode(lowered)
+            start = index + 1
+        }
+        index += 1
+    }
+    if start == 0 return text.Copy(value)
+    if start < length {
+        const rest = text.Slice(value, start, length) else { "" }
+        out = out + rest
+    }
+    out
+}
+
+/// gtk_string_filter_prepare: the normalized and, when ignoring case, folded string.
+fn stringFilterPrepare(value String, ignoreCase bool) String {
+    if value == "" return ""
+    const normalized = textDecomposeCluster(value)
+    if !ignoreCase return normalized
+    asciiCasefold(normalized)
+}
+
+/// gtk_string_filter_match_string.
+fn stringFilterMatchString(record filterRecord, value String) bool {
+    if !record.hasSearch return true
+    const prepared = stringFilterPrepare(value, record.ignoreCase)
+    if prepared == "" return false
+    match record.matchMode {
+        Exact: prepared == record.searchPrepared
+        Substring: text.Contains(prepared, record.searchPrepared)
+        Prefix: text.StartsWith(prepared, record.searchPrepared)
+    }
+}
+
+/// A copy of the facts of a live filter.
+fn filterFacts(handle WidgetId) Option<filterRecord> {
+    ui.Edit(fn(&state UiState) Option<filterRecord> capture(handle) {
+        const index = liveFilter(&state, handle) else { return .None }
+        .Some(editFilter<filterRecord>(&state, index, fn(&record filterRecord) filterRecord {
+            filterRecord {
+                generation = record.generation
+                live = record.live
+                kind = record.kind
+                hasFunc = record.hasFunc
+                func = record.func
+                search = text.Copy(record.search)
+                searchPrepared = text.Copy(record.searchPrepared)
+                hasSearch = record.hasSearch
+                ignoreCase = record.ignoreCase
+                matchMode = record.matchMode
+                expression = record.expression
+                label = record.label
+            }
+        }))
+    })
+}
+
+/// gtk_filter_get_strictness through the class vfuncs.
+fn filterStrictness(handle WidgetId) FilterMatch {
+    const record = filterFacts(handle) else { return .All }
+    if record.kind == filterKindCustom() {
+        if !record.hasFunc return .All
+        return .Some
+    }
+    if !record.hasSearch return .All
+    if record.expression == expressionNone() return .None
+    .Some
+}
+
+/// gtk_filter_match through the class vfuncs; runs user code outside the UI borrow.
+fn filterMatch(handle WidgetId, item ModelItem) bool {
+    const record = filterFacts(handle) else { return true }
+    if record.kind == filterKindCustom() {
+        if !record.hasFunc return true
+        const result = runItemTest(handle, item) else { return true }
+        return result
+    }
+    if !record.hasSearch return true
+    const value = evaluateItemString(handle, record.expression, item) else { return false }
+    stringFilterMatchString(record, value)
+}
+
+/// gtk_filter_changed: emits ::changed.
+fn filterEmitChanged(handle WidgetId, change FilterChange) void {
+    emitValues(handle, eventFilterChanged(), filterChangeCode(change), 0, 0)
+}
+
+fn sorterEmitChanged(handle WidgetId, change SorterChange) void {
+    emitValues(handle, eventSorterChanged(), sorterChangeCode(change), 0, 0)
+}
+
+/// gtk_sorter_get_order through the class vfuncs.
+fn sorterOrder(handle WidgetId) SorterOrder {
+    const kind = ui.Edit(fn(&state UiState) [2]u8 capture(handle) {
+        const index = liveSorter(&state, handle) else { return [0, 0] }
+        editSorter<[2]u8>(&state, index, fn(&record sorterRecord) [2]u8 {
+            const flag u8 = if record.hasFunc { 1 } else { 0 }
+            if record.kind == sorterKindCustom() return [record.kind, flag]
+            [record.kind, 0]
+        })
+    })
+    if kind[0] == sorterKindCustom() {
+        if kind[1] == 1 return .Partial
+        return .None
+    }
+    if kind[0] == sorterKindColumnView() return columnViewSorterOrder(handle)
+    .None
+}
+
+/// gtk_sorter_compare through the class vfuncs; runs user code outside the UI borrow.
+fn sorterCompare(handle WidgetId, first ModelItem, second ModelItem) Ordering {
+    const kind = ui.Edit(fn(&state UiState) [2]u8 capture(handle) {
+        const index = liveSorter(&state, handle) else { return [0, 0] }
+        editSorter<[2]u8>(&state, index, fn(&record sorterRecord) [2]u8 {
+            const flag u8 = if record.hasFunc { 1 } else { 0 }
+            [record.kind, flag]
+        })
+    })
+    if kind[0] == sorterKindCustom() {
+        if kind[1] == 0 return .Equal
+        return runItemOrder(handle, first, second)
+    }
+    if kind[0] == sorterKindColumnView() return columnViewSorterCompare(handle, first, second)
+    .Equal
+}
+
+/// The GtkFilter methods.
+contract IsFilter {
+    fn FilterHandle(self) WidgetId
+
+    /// gtk_filter_changed.
+    fn Changed(self, change FilterChange) void {
+        filterEmitChanged(self.FilterHandle(), change)
+    }
+
+    /// gtk_filter_get_strictness.
+    fn GetStrictness(self) FilterMatch {
+        filterStrictness(self.FilterHandle())
+    }
+
+    /// gtk_filter_match.
+    fn Match(self, item ModelItem) bool {
+        filterMatch(self.FilterHandle(), item)
+    }
+
+    /// GtkFilter::changed.
+    fn OnChanged(self, $handler fn(FilterChange) void) Subscription {
+        subscribeValues(self.FilterHandle(), eventFilterChanged(), fn(code i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(filterChangeOf(code))
+        })
+    }
+}
+
+/// A GtkFilter.
+struct Filter implements IsFilter {
+    handle WidgetId
+
+    fn FilterHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// GtkCustomFilter.
+struct CustomFilter implements IsFilter {
+    handle WidgetId
+
+    fn FilterHandle(self) WidgetId {
+        self.handle
+    }
+
+    /// gtk_custom_filter_set_filter_func: none unsets it; ::changed follows as GTK_FILTER_CHANGE_DIFFERENT.
+    fn SetFilterFunc(self, $matchFunc fn(ModelItem) bool) void {
+        const handle = self.handle
+        const subscription = subscribeCallback(handle, eventItemTest(), .ItemTest(matchFunc))
+        const old = ui.Edit(fn(&state UiState) Subscription capture(handle, subscription) {
+            const index = liveFilter(&state, handle) else { return subscription }
+            editFilter<Subscription>(&state, index, fn(&record filterRecord) Subscription capture(subscription) {
+                const previous = if record.hasFunc { record.func } else { noSubscription() }
+                record.func = subscription
+                record.hasFunc = true
+                previous
+            })
+        })
+        old.Cancel()
+        filterEmitChanged(handle, .Different)
+    }
+
+    /// gtk_custom_filter_set_filter_func with NULL.
+    fn UnsetFilterFunc(self) void {
+        const handle = self.handle
+        const old = ui.Edit(fn(&state UiState) Subscription capture(handle) {
+            const index = liveFilter(&state, handle) else { return noSubscription() }
+            editFilter<Subscription>(&state, index, fn(&record filterRecord) Subscription {
+                const previous = if record.hasFunc { record.func } else { noSubscription() }
+                record.func = noSubscription()
+                record.hasFunc = false
+                previous
+            })
+        })
+        old.Cancel()
+        filterEmitChanged(handle, .Different)
+    }
+
+    fn AsFilter(self) Filter {
+        Filter { handle = self.handle }
+    }
+}
+
+/// gtk_custom_filter_new.
+fn NewCustomFilter($matchFunc fn(ModelItem) bool) CustomFilter {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createFilterIn(&state, filterKindCustom()) })
+    const subscription = subscribeCallback(handle, eventItemTest(), .ItemTest(matchFunc))
+    ui.Edit(fn(&state UiState) void capture(handle, subscription) {
+        const index = liveFilter(&state, handle) else { return }
+        editFilter<void>(&state, index, fn(&record filterRecord) void capture(subscription) {
+            record.func = subscription
+            record.hasFunc = true
+        })
+    })
+    CustomFilter { handle = handle }
+}
+
+/// GtkStringFilter.
+struct StringFilter implements IsFilter {
+    handle WidgetId
+
+    fn FilterHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn AsFilter(self) Filter {
+        Filter { handle = self.handle }
+    }
+
+    fn GetSearch(self) String {
+        const record = filterFacts(self.handle) else { return "" }
+        text.Copy(record.search)
+    }
+
+    /// gtk_string_filter_set_search.
+    fn SetSearch(self, search String) void {
+        const handle = self.handle
+        const record = filterFacts(handle) else { return }
+        if record.search == search return
+        var change FilterChange = .Different
+        if search == "" {
+            change = .LessStrict
+        } else {
+            if !record.hasSearch {
+                change = .MoreStrict
+            } else {
+                if text.StartsWith(search, record.search) {
+                    change = .MoreStrict
+                } else {
+                    if text.StartsWith(record.search, search) {
+                        change = .LessStrict
+                    }
+                }
+            }
+        }
+        const prepared = stringFilterPrepare(search, record.ignoreCase)
+        ui.Edit(fn(&state UiState) void capture(handle, search, prepared) {
+            const index = liveFilter(&state, handle) else { return }
+            editFilter<void>(&state, index, fn(&record filterRecord) void capture(search, prepared) {
+                record.search = text.Copy(search)
+                record.searchPrepared = text.Copy(prepared)
+                record.hasSearch = prepared != ""
+            })
+        })
+        filterEmitChanged(handle, change)
+    }
+
+    fn GetIgnoreCase(self) bool {
+        const record = filterFacts(self.handle) else { return true }
+        record.ignoreCase
+    }
+
+    /// gtk_string_filter_set_ignore_case.
+    fn SetIgnoreCase(self, ignoreCase bool) void {
+        const handle = self.handle
+        const record = filterFacts(handle) else { return }
+        if record.ignoreCase == ignoreCase return
+        const prepared = stringFilterPrepare(record.search, ignoreCase)
+        const searching = record.search != ""
+        ui.Edit(fn(&state UiState) void capture(handle, ignoreCase, prepared, searching) {
+            const index = liveFilter(&state, handle) else { return }
+            editFilter<void>(&state, index, fn(&record filterRecord) void capture(ignoreCase, prepared, searching) {
+                record.ignoreCase = ignoreCase
+                if searching {
+                    record.searchPrepared = text.Copy(prepared)
+                    record.hasSearch = prepared != ""
+                }
+            })
+        })
+        if searching {
+            const change FilterChange = if ignoreCase { .LessStrict } else { .MoreStrict }
+            filterEmitChanged(handle, change)
+        }
+    }
+
+    fn GetMatchMode(self) StringFilterMatchMode {
+        const record = filterFacts(self.handle) else { return .Substring }
+        record.matchMode
+    }
+
+    /// gtk_string_filter_set_match_mode.
+    fn SetMatchMode(self, mode StringFilterMatchMode) void {
+        const handle = self.handle
+        const record = filterFacts(handle) else { return }
+        if record.matchMode == mode return
+        const oldMode = record.matchMode
+        ui.Edit(fn(&state UiState) void capture(handle, mode) {
+            const index = liveFilter(&state, handle) else { return }
+            editFilter<void>(&state, index, fn(&record filterRecord) void capture(mode) { record.matchMode = mode })
+        })
+        if !(record.hasSearch && record.expression != expressionNone()) return
+        match oldMode {
+            Exact: filterEmitChanged(handle, .LessStrict)
+            Substring: filterEmitChanged(handle, .MoreStrict)
+            Prefix: {
+                const change FilterChange = if mode == .Substring { .LessStrict } else { .MoreStrict }
+                filterEmitChanged(handle, change)
+            }
+        }
+    }
+
+    /// gtk_string_filter_set_expression with the string of a GtkStringObject item.
+    fn SetItemStringExpression(self) void {
+        stringFilterSetExpression(self.handle, expressionItemString(), .None)
+    }
+
+    /// gtk_string_filter_set_expression with a closure expression.
+    fn SetExpression(self, $expression fn(ModelItem) String) void {
+        stringFilterSetExpression(self.handle, expressionClosure(), .Some(expression))
+    }
+
+    /// gtk_string_filter_set_expression with NULL.
+    fn UnsetExpression(self) void {
+        stringFilterSetExpression(self.handle, expressionNone(), .None)
+    }
+}
+
+fn stringFilterSetExpression(handle WidgetId, kind u8, $closure Option<fn(ModelItem) String>) void {
+    var subscription = noSubscription()
+    match closure {
+        None: {}
+        Some(call): { subscription = subscribeCallback(handle, eventItemText(), .ItemText(call)) }
+    }
+    const old = ui.Edit(fn(&state UiState) Subscription capture(handle, kind, subscription) {
+        const index = liveFilter(&state, handle) else { return subscription }
+        editFilter<Subscription>(&state, index, fn(&record filterRecord) Subscription capture(kind, subscription) {
+            const previous = record.label
+            record.label = subscription
+            record.expression = kind
+            previous
+        })
+    })
+    old.Cancel()
+    const record = filterFacts(handle) else { return }
+    if record.hasSearch {
+        filterEmitChanged(handle, .DifferentRewatch)
+    }
+}
+
+/// gtk_string_filter_new with the string of a GtkStringObject item as expression.
+fn NewStringFilter() StringFilter {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createFilterIn(&state, filterKindString()) })
+    StringFilter { handle = handle }
+}
+
+/// The GtkSorter methods.
+contract IsSorter {
+    fn SorterHandle(self) WidgetId
+
+    /// gtk_sorter_changed.
+    fn Changed(self, change SorterChange) void {
+        sorterEmitChanged(self.SorterHandle(), change)
+    }
+
+    /// gtk_sorter_compare.
+    fn Compare(self, item1 ModelItem, item2 ModelItem) Ordering {
+        sorterCompare(self.SorterHandle(), item1, item2)
+    }
+
+    /// gtk_sorter_get_order.
+    fn GetOrder(self) SorterOrder {
+        sorterOrder(self.SorterHandle())
+    }
+
+    /// GtkSorter::changed.
+    fn OnChanged(self, $handler fn(SorterChange) void) Subscription {
+        subscribeValues(self.SorterHandle(), eventSorterChanged(), fn(code i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(sorterChangeOf(code))
+        })
+    }
+}
+
+/// A GtkSorter.
+struct Sorter implements IsSorter {
+    handle WidgetId
+
+    fn SorterHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// GtkCustomSorter.
+struct CustomSorter implements IsSorter {
+    handle WidgetId
+
+    fn SorterHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn AsSorter(self) Sorter {
+        Sorter { handle = self.handle }
+    }
+
+    /// gtk_custom_sorter_set_sort_func: ::changed follows as GTK_SORTER_CHANGE_DIFFERENT.
+    fn SetSortFunc(self, $sortFunc fn(ModelItem, ModelItem) Ordering) void {
+        const handle = self.handle
+        const subscription = subscribeCallback(handle, eventItemOrder(), .ItemOrder(sortFunc))
+        const old = ui.Edit(fn(&state UiState) Subscription capture(handle, subscription) {
+            const index = liveSorter(&state, handle) else { return subscription }
+            editSorter<Subscription>(&state, index, fn(&record sorterRecord) Subscription capture(subscription) {
+                const previous = if record.hasFunc { record.func } else { noSubscription() }
+                record.func = subscription
+                record.hasFunc = true
+                previous
+            })
+        })
+        old.Cancel()
+        sorterEmitChanged(handle, .Different)
+    }
+
+    /// gtk_custom_sorter_set_sort_func with NULL.
+    fn UnsetSortFunc(self) void {
+        const handle = self.handle
+        const old = ui.Edit(fn(&state UiState) Subscription capture(handle) {
+            const index = liveSorter(&state, handle) else { return noSubscription() }
+            editSorter<Subscription>(&state, index, fn(&record sorterRecord) Subscription {
+                const previous = if record.hasFunc { record.func } else { noSubscription() }
+                record.func = noSubscription()
+                record.hasFunc = false
+                previous
+            })
+        })
+        old.Cancel()
+        sorterEmitChanged(handle, .Different)
+    }
+}
+
+/// gtk_custom_sorter_new.
+fn NewCustomSorter($sortFunc fn(ModelItem, ModelItem) Ordering) CustomSorter {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createSorterIn(&state, sorterKindCustom()) })
+    const subscription = subscribeCallback(handle, eventItemOrder(), .ItemOrder(sortFunc))
+    ui.Edit(fn(&state UiState) void capture(handle, subscription) {
+        const index = liveSorter(&state, handle) else { return }
+        editSorter<void>(&state, index, fn(&record sorterRecord) void capture(subscription) {
+            record.func = subscription
+            record.hasFunc = true
+        })
+    })
+    CustomSorter { handle = handle }
+}

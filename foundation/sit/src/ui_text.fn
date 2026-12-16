@@ -1,0 +1,1142 @@
+package sit
+
+import reals
+import std.text
+
+fn textNaturalWidth() i32 { 150 }
+fn textUndershootSize() i32 { 20 }
+fn textDefaultMaxUndo() u32 { 200 }
+fn textCursorOnMultiplier() i64 { 2 }
+fn textCursorOffMultiplier() i64 { 1 }
+fn textCursorPendMultiplier() i64 { 3 }
+fn textCursorDivider() i64 { 3 }
+
+fn movementLogicalPositions() u32 { 0 }
+fn movementVisualPositions() u32 { 1 }
+fn movementWords() u32 { 2 }
+fn movementDisplayLines() u32 { 3 }
+fn movementDisplayLineEnds() u32 { 4 }
+fn movementParagraphs() u32 { 5 }
+fn movementParagraphEnds() u32 { 6 }
+fn movementPages() u32 { 7 }
+fn movementBufferEnds() u32 { 8 }
+fn movementHorizontalPages() u32 { 9 }
+
+fn deleteChars() u32 { 0 }
+fn deleteWordEnds() u32 { 1 }
+fn deleteWords() u32 { 2 }
+fn deleteDisplayLines() u32 { 3 }
+fn deleteDisplayLineEnds() u32 { 4 }
+fn deleteParagraphEnds() u32 { 5 }
+fn deleteParagraphs() u32 { 6 }
+fn deleteWhitespace() u32 { 7 }
+
+/// GtkInputPurpose.
+enum InputPurpose {
+    FreeForm
+    Alpha
+    Digits
+    Number
+    Phone
+    Url
+    Email
+    Name
+    Password
+    Pin
+    Terminal
+}
+
+fn InputHintsNone() u32 { 0 }
+fn InputHintsSpellcheck() u32 { 1 }
+fn InputHintsNoSpellcheck() u32 { 2 }
+fn InputHintsWordCompletion() u32 { 4 }
+fn InputHintsLowercase() u32 { 8 }
+fn InputHintsUppercaseChars() u32 { 16 }
+fn InputHintsUppercaseWords() u32 { 32 }
+fn InputHintsUppercaseSentences() u32 { 64 }
+fn InputHintsInhibitOsk() u32 { 128 }
+fn InputHintsVerticalWriting() u32 { 256 }
+fn InputHintsEmoji() u32 { 512 }
+fn InputHintsNoEmoji() u32 { 1024 }
+fn InputHintsPrivate() u32 { 2048 }
+
+/// The private data of a GtkText, kept in its node.
+struct textState {
+    bufferIndex u32
+    bufferGeneration u32
+    history u32
+    currentPos i32
+    selectionBound i32
+    insertPos i32
+    dndPosition i32
+    editable bool
+    textVisible bool
+    invisibleChar u32
+    invisibleCharSet bool
+    overwriteMode bool
+    activatesDefault bool
+    truncateMultiline bool
+    propagateTextWidth bool
+    enableUndo bool
+    enableEmojiCompletion bool
+    widthChars i32
+    maxWidthChars i32
+    xalign f32
+    scrollOffset i32
+    textBaseline i32
+    ascent i64
+    descent i64
+    cursorAlpha f64
+    blinkTick u32
+    blinkStartTime i64
+    blinkDataStart i64
+    blinkDataEnd i64
+    changeCount u32
+    realChanged bool
+    inDrag bool
+    inClick bool
+    inActivate bool
+    dragStartX i32
+    dragStartY i32
+    selectWords bool
+    selectLines bool
+    placeholder u32
+    selectionNode u32
+    hasSelectionNode bool
+    blockCursorNode u32
+    hasBlockCursorNode bool
+    undershoot [2]u32
+    click u32
+    drag u32
+    key u32
+    focus u32
+    motion u32
+    passwordHintPosition i32
+    passwordHintSource u32
+    inputPurpose InputPurpose
+    inputHints u32
+    preeditLength i32
+    preeditCursor i32
+    needImReset bool
+    mouseCursorObscured bool
+    resolvedRtl bool
+    owner WidgetId
+}
+
+fn newTextState() textState {
+    textState {
+        bufferIndex = 0
+        bufferGeneration = 0
+        history = 0
+        currentPos = 0
+        selectionBound = 0
+        insertPos = -1
+        dndPosition = -1
+        editable = true
+        textVisible = true
+        invisibleChar = 0
+        invisibleCharSet = false
+        overwriteMode = false
+        activatesDefault = false
+        truncateMultiline = false
+        propagateTextWidth = false
+        enableUndo = true
+        enableEmojiCompletion = false
+        widthChars = -1
+        maxWidthChars = -1
+        xalign = 0.0
+        scrollOffset = 0
+        textBaseline = -1
+        ascent = 0
+        descent = 0
+        cursorAlpha = 1.0
+        blinkTick = 0
+        blinkStartTime = 0
+        blinkDataStart = 0
+        blinkDataEnd = 0
+        changeCount = 0
+        realChanged = false
+        inDrag = false
+        inClick = false
+        inActivate = false
+        dragStartX = 0
+        dragStartY = 0
+        selectWords = false
+        selectLines = false
+        placeholder = noWidget()
+        selectionNode = 0
+        hasSelectionNode = false
+        blockCursorNode = 0
+        hasBlockCursorNode = false
+        undershoot = [0, 0]
+        click = noController()
+        drag = noController()
+        key = noController()
+        focus = noController()
+        motion = noController()
+        passwordHintPosition = -1
+        passwordHintSource = 0
+        inputPurpose = .FreeForm
+        inputHints = 0
+        preeditLength = 0
+        preeditCursor = 0
+        needImReset = false
+        mouseCursorObscured = false
+        resolvedRtl = false
+        owner = noWidgetId()
+    }
+}
+
+fn textOf(&state UiState, slot u32) textState {
+    const node = takeWidget(&state, slot)
+    const value = node.textEdit
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeTextState(&state UiState, slot u32, value textState) void {
+    var node = takeWidget(&state, slot)
+    node.textEdit = value
+    restoreWidget(&state, slot, $node)
+}
+
+fn textBufferHandle(value textState) EntryBuffer {
+    EntryBuffer { index = value.bufferIndex generation = value.bufferGeneration thread = currentUiThread() }
+}
+
+fn textBufferOf(&state UiState, slot u32) EntryBuffer {
+    textBufferHandle(textOf(&state, slot))
+}
+
+fn textBufferText(&state UiState, slot u32) String {
+    entryBufferText(&state, textBufferOf(&state, slot))
+}
+
+fn textBufferLength(&state UiState, slot u32) i32 {
+    entryBufferLength(&state, textBufferOf(&state, slot))
+}
+
+fn takeTextHistory(&state UiState, index u32) textHistory {
+    match state.texts.histories.take(u64.From(index)) {
+        None: panic("text history slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreTextHistory(&state UiState, index u32, $history textHistory) void {
+    state.texts.histories.restore(u64.From(index), $history)
+}
+
+/// gtk_text_history_new: a fresh undo history, reusing a released one when free.
+fn createTextHistory(&state UiState) u32 {
+    if state.texts.freeHistories.len() > 0 {
+        const last = state.texts.freeHistories.len() - 1
+        const reused = visitArena<u32, u32>(&state.texts.freeHistories, last, fn(value u32) u32 { value })
+        state.texts.freeHistories.truncate(last)
+        discard takeTextHistory(&state, reused)
+        restoreTextHistory(&state, reused, $newTextHistory())
+        return reused
+    }
+    const added = state.texts.histories.add(newTextHistory())
+    u32.From(added) else { panic("text history table is full") }
+}
+
+fn releaseTextHistory(&state UiState, index u32) void {
+    discard takeTextHistory(&state, index)
+    restoreTextHistory(&state, index, $newTextHistory())
+    discard state.texts.freeHistories.add(index)
+}
+
+/// Runs a history operation of slot inside the borrow, discarding the owner callbacks a GtkText ignores.
+fn textHistoryDo(&state UiState, slot u32, work fn(&textHistory, &arena<historyOp>) void) void {
+    const index = textOf(&state, slot).history
+    var history = takeTextHistory(&state, index)
+    var ops = newArena<historyOp>()
+    work(&history, &ops)
+    restoreTextHistory(&state, index, $history)
+}
+
+/// gtk_text_get_display_mode: 0 normal, 1 invisible, 2 blank.
+fn textDisplayMode(value textState) u8 {
+    if value.textVisible return 0
+    if value.invisibleChar == 0 && value.invisibleCharSet return 2
+    1
+}
+
+/// gtk_text_get_display_text.
+fn textDisplayText(&state UiState, slot u32, startPos i32, endPos i32) String {
+    const value = textOf(&state, slot)
+    const content = textBufferText(&state, slot)
+    const length = utf8Length(content)
+    var last = endPos
+    var first = startPos
+    if last < 0 || last > length {
+        last = length
+    }
+    if first > length {
+        first = length
+    }
+    if last <= first return ""
+    if value.textVisible return utf8Substring(content, first, last)
+    var shown = value.invisibleChar
+    if shown == 0 {
+        shown = if value.invisibleCharSet { 32 } else { 42 }
+    }
+    const symbol = utf8Encode(shown)
+    var builder = text.NewBuilder()
+    var index = first
+    while index < last {
+        if index == value.passwordHintPosition {
+            discard builder.WriteCodePoint(u64.From(utf8CharAt(content, index)))
+        } else {
+            discard builder.Write(symbol)
+        }
+        index += 1
+    }
+    builder.Finish() else { "" }
+}
+
+/// The shaped single paragraph a GtkText lays out: its text, clusters and logical width in pango units.
+struct textRun {
+    display String
+    clusters own arena<textCluster>
+    width i64
+    ascent i64
+    descent i64
+}
+
+/// gtk_text_ensure_layout: the display text shaped with the widget font, in single paragraph mode.
+fn textRunOf(&state UiState, slot u32) textRun {
+    const display = textDisplayText(&state, slot, 0, -1)
+    withFace<textRun>(&state, slot, fn(&face textFace) textRun capture(display) {
+        var clusters = textClusters(&face, display)
+        const width = fullWidth(&clusters)
+        const metrics = face.Metrics()
+        textRun { display = text.Copy(display) clusters = clusters width = width ascent = pangoUnits(metrics.ascent) descent = pangoUnits(metrics.descent) }
+    })
+}
+
+/// The x of byte index inside the line, in pango units; inside a cluster the advance is shared out per character.
+fn textRunIndexX(&run textRun, index u64) i64 {
+    var x i64 = 0
+    var position u64 = 0
+    while position < run.clusters.len() {
+        const cluster = clusterAt(&run.clusters, position)
+        position += 1
+        const start = u64.From(cluster.start)
+        const end = u64.From(cluster.end)
+        if index <= start return x
+        if index < end {
+            const total = utf8OffsetOfByte(byteSlice(run.display, start, end), end - start)
+            const before = utf8OffsetOfByte(byteSlice(run.display, start, end), index - start)
+            if total <= 0 return x
+            return x + cluster.advance * i64.From(before) / i64.From(total)
+        }
+        x += cluster.advance
+    }
+    x
+}
+
+/// pango_layout_line_x_to_index: the byte index under x (pango units) and whether x is on its trailing half.
+fn textRunXToIndex(&run textRun, x i64) [2]u64 {
+    if run.clusters.len() == 0 return [0, 0]
+    if x < 0 return [0, 0]
+    var left i64 = 0
+    var position u64 = 0
+    while position < run.clusters.len() {
+        const cluster = clusterAt(&run.clusters, position)
+        position += 1
+        const right = left + cluster.advance
+        if x < right {
+            const start = u64.From(cluster.start)
+            const end = u64.From(cluster.end)
+            const piece = byteSlice(run.display, start, end)
+            const chars = utf8Length(piece)
+            var count = chars
+            if count < 1 {
+                count = 1
+            }
+            const width = cluster.advance
+            var charIndex i32 = 0
+            while charIndex < count {
+                const charLeft = left + width * i64.From(charIndex) / i64.From(count)
+                const charRight = left + width * i64.From(charIndex + 1) / i64.From(count)
+                if x < charRight || charIndex == count - 1 {
+                    const byte = start + utf8ByteIndex(piece, charIndex)
+                    const trailing = if x * 2 >= charLeft + charRight { 1 } else { 0 }
+                    return [byte, trailing]
+                }
+                charIndex += 1
+            }
+            return [start, 0]
+        }
+        left = right
+    }
+    const last = clusterAt(&run.clusters, run.clusters.len() - 1)
+    const lastStart = u64.From(last.start)
+    const piece = byteSlice(run.display, lastStart, u64.From(last.end))
+    const tail = u64.From(utf8Length(piece)) else { 1 }
+    const start = lastStart + utf8ByteIndex(piece, utf8Length(piece) - 1)
+    discard tail
+    [start, 1]
+}
+
+fn floorPixels(units i64) i32 {
+    i32.From(floorPangoPixels(units)) else { 0 }
+}
+
+/// PANGO_PIXELS: rounds pango units to the nearest pixel.
+fn roundPixels(units i64) i32 {
+    const value = (units + 512) >> 10
+    i32.From(value) else { 0 }
+}
+
+fn textRunPixelWidth(&run textRun) i32 {
+    const span = inclusivePixels(0, run.width)
+    i32.From(span[1]) else { 0 }
+}
+
+/// pango_layout_get_pixel_size height for one line: ascent plus descent, rounded outwards.
+fn textRunPixelHeight(&run textRun) i32 {
+    const span = inclusivePixels(0, run.ascent + run.descent)
+    i32.From(span[1]) else { 0 }
+}
+
+/// pango_layout_get_cursor_pos then pango_extents_to_pixels for the strong cursor at char offset pos: x and width.
+fn textCaretPixels(&run textRun, pos i32) [2]i32 {
+    const index = utf8ByteIndex(run.display, pos)
+    const x = textRunIndexX(&run, index)
+    const left = floorPangoPixels(x)
+    const right = -floorPangoPixels(-x)
+    const first = i32.From(left) else { 0 }
+    const width = i32.From(right - left) else { 0 }
+    [first, width]
+}
+
+/// The widget-relative x of the cursor at pos: strong_pos.x / PANGO_SCALE.
+fn textCursorX(&run textRun, pos i32) i32 {
+    const index = utf8ByteIndex(run.display, pos)
+    const x = textRunIndexX(&run, index)
+    i32.From(x / 1024) else { 0 }
+}
+
+/// gtk_text_find_position.
+fn textFindPosition(&state UiState, slot u32, x i32) i32 {
+    var run = textRunOf(&state, slot)
+    const found = textRunXToIndex(&run, i64.From(x) * 1024)
+    const position = utf8OffsetOfByte(run.display, found[0])
+    const trailing = i32.From(found[1]) else { 0 }
+    position + trailing
+}
+
+/// gtk_text_get_scroll_limits.
+fn textScrollLimits(&state UiState, slot u32, &run textRun) [2]i32 {
+    const value = textOf(&state, slot)
+    var xalign = f64.From(value.xalign)
+    if value.resolvedRtl {
+        xalign = 1.0 - xalign
+    }
+    const textWidth = roundPixels(run.width)
+    const width = widgetGeometry(&state, slot)[2]
+    if textWidth > width return [0, textWidth - width]
+    const minimum = clampedInt(reals.Whole(realOf(textWidth - width) * xalign))
+    [minimum, minimum]
+}
+
+/// gtk_text_adjust_scroll.
+fn textAdjustScroll(&state UiState, slot u32) void {
+    if !widgetMapped(&state, slot) return
+    var run = textRunOf(&state, slot)
+    const limits = textScrollLimits(&state, slot, &run)
+    var value = textOf(&state, slot)
+    const width = widgetGeometry(&state, slot)[2]
+    var offset = value.scrollOffset
+    if offset < limits[0] {
+        offset = limits[0]
+    }
+    if offset > limits[1] {
+        offset = limits[1]
+    }
+    var strong = [0, 0]
+    if textDisplayMode(value) != 2 {
+        strong = textCaretPixels(&run, value.currentPos + value.preeditCursor)
+    }
+    const weak = strong
+    if strong[0] - offset < 0 {
+        offset = strong[0]
+    } else {
+        if strong[0] + strong[1] - offset > width {
+            offset = strong[0] + strong[1] - width
+        }
+    }
+    if weak[0] - offset < 0 && strong[0] + strong[1] - weak[0] <= width {
+        offset = weak[0]
+    } else {
+        if weak[0] + weak[1] - offset > width && weak[0] + weak[1] - strong[0] <= width {
+            offset = weak[0] + weak[1] - width
+        }
+    }
+    value.scrollOffset = offset
+    storeTextState(&state, slot, value)
+}
+
+/// get_layout_position: x is the negated scroll offset, y centres the line or follows the baseline.
+fn textLayoutPosition(&state UiState, slot u32, &run textRun) [2]i32 {
+    const value = textOf(&state, slot)
+    const height = widgetGeometry(&state, slot)[3]
+    const areaHeight = i64.From(height) * 1024
+    const lineHeight = run.ascent + run.descent
+    var y i64 = 0
+    if value.textBaseline < 0 {
+        y = (areaHeight - value.ascent - value.descent) / 2 + value.ascent - run.ascent
+    } else {
+        y = i64.From(value.textBaseline) * 1024 - run.ascent
+    }
+    if lineHeight > areaHeight {
+        y = (areaHeight - lineHeight) / 2
+    } else {
+        if y < 0 {
+            y = 0
+        } else {
+            if y + lineHeight > areaHeight {
+                y = areaHeight - lineHeight
+            }
+        }
+    }
+    const pixels = i32.From(y / 1024) else { 0 }
+    [-value.scrollOffset, pixels]
+}
+
+/// gtk_text_set_positions: moves the cursor and bound, keeps the selection node in step and recomputes.
+fn textSetPositions(&state UiState, slot u32, currentPos i32, selectionBound i32) void {
+    var value = textOf(&state, slot)
+    var changed = false
+    if currentPos != -1 && value.currentPos != currentPos {
+        value.currentPos = currentPos
+        changed = true
+    }
+    if selectionBound != -1 && value.selectionBound != selectionBound {
+        value.selectionBound = selectionBound
+        changed = true
+    }
+    if value.currentPos != value.selectionBound {
+        if !value.hasSelectionNode {
+            value.selectionNode = addTextCssNode(&state, slot, "selection")
+            value.hasSelectionNode = true
+        }
+    } else {
+        if value.hasSelectionNode {
+            removeCssNode(&state.css, value.selectionNode)
+            value.hasSelectionNode = false
+        }
+    }
+    storeTextState(&state, slot, value)
+    if changed {
+        textRecompute(&state, slot)
+        textUpdatePrimarySelection(&state, slot)
+    }
+}
+
+/// A CSS node that is not a widget, under the node of slot, with its state.
+fn addTextCssNode(&state UiState, slot u32, name String) u32 {
+    const element = internName(&state.names, name)
+    const css = addCssNode(&state.css, element, widgetCss(&state, slot))
+    setCssStates(&state.css, css, cssNodeStates(&state.css, widgetCss(&state, slot)))
+    css
+}
+
+/// gtk_text_recompute.
+fn textRecompute(&state UiState, slot u32) void {
+    state.drawPending = true
+    if !widgetMapped(&state, slot) return
+    textCheckCursorBlink(&state, slot)
+    textAdjustScroll(&state, slot)
+}
+
+/// gtk_text_set_selection_bounds.
+fn textSetSelectionBounds(&state UiState, slot u32, start i32, end i32) void {
+    const length = textBufferLength(&state, slot)
+    var first = start
+    var last = end
+    if first < 0 {
+        first = length
+    }
+    if last < 0 {
+        last = length
+    }
+    textResetImContext(&state, slot)
+    const current = if last < length { last } else { length }
+    const bound = if first < length { first } else { length }
+    textSetPositions(&state, slot, current, bound)
+}
+
+/// gtk_text_reset_im_context: the simple input method keeps no preedit, so only the flag clears.
+fn textResetImContext(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    if !value.needImReset return
+    value.needImReset = false
+    storeTextState(&state, slot, value)
+}
+
+/// gtk_text_update_primary_selection.
+fn textUpdatePrimarySelection(&state UiState, slot u32) void {
+    if !widgetMapped(&state, slot) return
+    if !focusHasFocus(&state, slot) return
+    const value = textOf(&state, slot)
+    const id = widgetIdOf(&state, slot)
+    if value.selectionBound != value.currentPos {
+        clipboardClaimPrimary(&state, id)
+        return
+    }
+    clipboardReleasePrimary(&state, id)
+}
+
+/// update_placeholder_visibility.
+fn textUpdatePlaceholderVisibility(&state UiState, slot u32) void {
+    const value = textOf(&state, slot)
+    if value.placeholder == noWidget() return
+    const visible = value.preeditLength == 0 && textBufferLength(&state, slot) == 0
+    setChildVisible(&state, value.placeholder, visible)
+    state.layoutValid = false
+}
+
+fn textSettingNumber(&state UiState, name String) i64 {
+    propertyNumber(&state, name)
+}
+
+fn textSettingReal(&state UiState, name String) f64 {
+    const index = propertyIndex(&state, name) else { return 0.0 }
+    discard updateFromDisplay(&state, index, false)
+    const taken = state.properties.take(index) else { return 0.0 }
+    const value = taken.real
+    state.properties.restore(index, $taken)
+    value
+}
+
+/// cursor_blinks.
+fn textCursorBlinks(&state UiState, slot u32) bool {
+    const value = textOf(&state, slot)
+    if !widgetMapped(&state, slot) return false
+    const root = rootWindowOf(&state, slot)
+    if root == noWidget() return false
+    const window = takeWidget(&state, root)
+    const active = window.isActive
+    restoreWidget(&state, root, $window)
+    if !active return false
+    if !focusIsFocus(&state, slot) return false
+    if !value.editable || value.selectionBound != value.currentPos return false
+    textSettingNumber(&state, "sit-cursor-blink") != 0
+}
+
+/// add_blink_timeout: a tick callback that fades the cursor through blink_alpha.
+fn textAddBlinkTimeout(&state UiState, slot u32, delay bool) void {
+    var value = textOf(&state, slot)
+    const now = nowMicroseconds()
+    const blinkTime = textSettingNumber(&state, "sit-cursor-blink-time")
+    value.blinkStartTime = now
+    value.cursorAlpha = 1.0
+    value.blinkDataStart = now
+    if delay {
+        value.blinkDataStart += blinkTime * 1000 / 2
+    }
+    value.blinkDataEnd = value.blinkDataStart + blinkTime * 1000
+    const id = widgetIdOf(&state, slot)
+    value.blinkTick = addTickCallbackIn(&state, id, fn(clock FrameClock) bool capture(id) {
+        discard clock
+        textBlinkTick(id)
+    })
+    storeTextState(&state, slot, value)
+}
+
+/// remove_blink_timeout.
+fn textRemoveBlinkTimeout(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    if value.blinkTick == 0 return
+    removeTickCallback(value.blinkTick)
+    value.blinkTick = 0
+    storeTextState(&state, slot, value)
+}
+
+/// blink_alpha.
+fn textBlinkAlpha(phase f64) f64 {
+    if phase < 0.25 return 1.0
+    if phase < 0.5 return 1.0 - 4.0 * (phase - 0.25)
+    if phase < 0.75 return 0.0
+    4.0 * (phase - 0.75)
+}
+
+/// blink_cb.
+fn textBlinkTick(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = textOf(&state, slot)
+        if !focusHasFocus(&state, slot) || value.selectionBound != value.currentPos {
+            value.blinkTick = 0
+            storeTextState(&state, slot, value)
+            textCheckCursorBlink(&state, slot)
+            return false
+        }
+        const blinkTimeout = textSettingNumber(&state, "sit-cursor-blink-timeout")
+        const blinkTime = textSettingNumber(&state, "sit-cursor-blink-time")
+        const now = nowMicroseconds()
+        if now > value.blinkStartTime + blinkTimeout * 1000000 {
+            value.cursorAlpha = 1.0
+            value.blinkTick = 0
+            storeTextState(&state, slot, value)
+            state.drawPending = true
+            return false
+        }
+        const span = value.blinkDataEnd - value.blinkDataStart
+        var phase = 0.0
+        if span != 0 {
+            phase = reals.Of(now - value.blinkDataStart) / reals.Of(span)
+        }
+        if now >= value.blinkDataEnd {
+            value.blinkDataStart = value.blinkDataEnd
+            value.blinkDataEnd = value.blinkDataStart + blinkTime * 1000
+        }
+        const alpha = gpuRealRound(textBlinkAlpha(gpuRealRound(phase)))
+        if value.cursorAlpha != alpha {
+            value.cursorAlpha = alpha
+            state.drawPending = true
+        }
+        storeTextState(&state, slot, value)
+        true
+    })
+}
+
+/// The float rounding blink_cb applies, as phase and alpha are floats there.
+fn gpuRealRound(value f64) f64 {
+    f64.From(gpuReal(value))
+}
+
+/// gtk_text_check_cursor_blink.
+fn textCheckCursorBlink(&state UiState, slot u32) void {
+    if textCursorBlinks(&state, slot) {
+        if textOf(&state, slot).blinkTick == 0 {
+            textAddBlinkTimeout(&state, slot, false)
+        }
+        return
+    }
+    textRemoveBlinkTimeout(&state, slot)
+}
+
+/// gtk_text_pend_cursor_blink.
+fn textPendCursorBlink(&state UiState, slot u32) void {
+    if !textCursorBlinks(&state, slot) return
+    textRemoveBlinkTimeout(&state, slot)
+    textAddBlinkTimeout(&state, slot, true)
+}
+
+/// gtk_text_reset_blink_time.
+fn textResetBlinkTime(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    value.blinkStartTime = nowMicroseconds()
+    storeTextState(&state, slot, value)
+}
+
+/// gtk_text_measure.
+fn textMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    discard forSize
+    var value = textOf(&state, slot)
+    var run = textRunOf(&state, slot)
+    match orientation {
+        Horizontal: {
+            const charPixels = i32.From((labelCharPixels(&state, slot) + 1023) / 1024) else { 0 }
+            var minimum = 0
+            if value.widthChars >= 0 {
+                minimum = charPixels * value.widthChars
+            }
+            var natural = textNaturalWidth()
+            if value.maxWidthChars >= 0 {
+                natural = charPixels * value.maxWidthChars
+            }
+            if value.propagateTextWidth {
+                const actual = textRunPixelWidth(&run)
+                natural = smallerInt(actual, natural)
+            }
+            natural = largerInt(minimum, natural)
+            if value.placeholder != noWidget() {
+                const placeholder = measureWidget(&state, value.placeholder, .Horizontal, -1)
+                minimum = largerInt(minimum, placeholder.minimum)
+                natural = largerInt(natural, placeholder.natural)
+            }
+            return sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+        }
+        Vertical: {}
+    }
+    value.ascent = run.ascent
+    value.descent = run.descent
+    storeTextState(&state, slot, value)
+    var height = textRunPixelHeight(&run)
+    height = largerInt(height, roundPixels(value.ascent + value.descent))
+    const baseline = i32.From(run.ascent / 1024) else { 0 }
+    var minimum = height
+    var natural = height
+    if value.placeholder != noWidget() {
+        const placeholder = measureWidget(&state, value.placeholder, .Vertical, -1)
+        minimum = largerInt(minimum, placeholder.minimum)
+        natural = largerInt(natural, placeholder.natural)
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = baseline naturalBaseline = baseline }
+}
+
+/// gtk_text_size_allocate.
+fn textAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    var value = textOf(&state, slot)
+    value.textBaseline = baseline
+    storeTextState(&state, slot, value)
+    if value.placeholder != noWidget() {
+        allocateWidget(&state, value.placeholder, originX, originY, 0, 0, width, height, -1)
+    }
+    textAdjustScroll(&state, slot)
+    textCheckCursorBlink(&state, slot)
+}
+
+/// The rectangle x, y, width, height cut to the bounds of clip.
+fn textClipRect(clip NodeClip, x f64, y f64, width f64, height f64) NodeClip {
+    var left = x
+    var top = y
+    var right = x + width
+    var bottom = y + height
+    match clip {
+        Unclipped: {}
+        Rect(box): {
+            left = largerWide(left, f64.From(box.X))
+            top = largerWide(top, f64.From(box.Y))
+            right = smallerWide(right, f64.From(box.X) + f64.From(box.Width))
+            bottom = smallerWide(bottom, f64.From(box.Y) + f64.From(box.Height))
+        }
+        Rounded(box): {
+            left = largerWide(left, f64.From(box.X))
+            top = largerWide(top, f64.From(box.Y))
+            right = smallerWide(right, f64.From(box.X) + f64.From(box.Width))
+            bottom = smallerWide(bottom, f64.From(box.Y) + f64.From(box.Height))
+        }
+    }
+    if right < left {
+        right = left
+    }
+    if bottom < top {
+        bottom = top
+    }
+    .Rect(SquareBox(gpuReal(left), gpuReal(top), gpuReal(right - left), gpuReal(bottom - top)))
+}
+
+/// The style of a bare CSS node of slot, computed under the widget's style with the widget's state.
+fn textNodeStyle(&state UiState, slot u32, css u32) cssStyle {
+    ensureStyle(&state, slot)
+    var parentStyle = takeStyle(&state, slot)
+    const flags = widgetFlagsOf(&state, slot) & (4294967295 - StateFlagsDropActive())
+    setCssStates(&state.css, css, cssStatesFromFlags(flags))
+    const computed = computeUiStyle(&state, css, &parentStyle)
+    restoreStyle(&state, slot, $parentStyle)
+    computed
+}
+
+fn widgetFlagsOf(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    restoreWidget(&state, slot, $node)
+    flags
+}
+
+/// gtk_css_style_snapshot_layout for the single line of run at x, y in the given color.
+fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip) void {
+    if run.display == "" return
+    const faceIndex = faceIndexFor(&state, slot)
+    var face = takeFace(&state, faceIndex)
+    const faceId = u32.From(faceIndex) else { 0 }
+    discard TextRunNodes(&nodes, &state.atlas, &face, faceId, run.display, x, y + reals.Of(run.ascent) / 1024.0, color, clip)
+    state.faces.restore(faceIndex, $face)
+}
+
+/// gtk_text_snapshot inside the overflow clip: the placeholder, the text with its selection, the cursor at
+/// its blink alpha, the undershoots.
+fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, inner NodeClip) void {
+    const geometry = widgetGeometry(&state, slot)
+    const color = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
+    var value = textOf(&state, slot)
+    if value.placeholder != noWidget() {
+        snapshotWidget(&state, value.placeholder, &nodes, &scene, inner)
+    }
+    var run = textRunOf(&state, slot)
+    const position = textLayoutPosition(&state, slot, &run)
+    const originX = realOf(geometry[0])
+    const originY = realOf(geometry[1])
+    const mode = textDisplayMode(value)
+    if mode != 2 {
+        textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), color, inner)
+        if value.selectionBound != value.currentPos && value.hasSelectionNode {
+            const startIndex = utf8ByteIndex(run.display, smallerInt(value.selectionBound, value.currentPos))
+            const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
+            const left = roundPixels(textRunIndexX(&run, startIndex))
+            const right = roundPixels(textRunIndexX(&run, endIndex))
+            const top = position[1] + i32.From(run.ascent / 1024) else { 0 }
+            const yOff = roundPixels(run.ascent)
+            const rectHeight = roundPixels(run.ascent + run.descent)
+            const rectX = originX + realOf(position[0] + left)
+            const rectY = originY + realOf(top - yOff)
+            const selectionClip = textClipRect(inner, rectX, rectY, realOf(right - left), realOf(rectHeight))
+            var selectionStyle = textNodeStyle(&state, slot, value.selectionNode)
+            var boxes = cssNodeBoxes(&selectionStyle, originX, originY, realOf(geometry[2]), realOf(geometry[3]))
+            AppendCssBackground(&nodes, &scene.stops, &state.atlas, &selectionStyle, &boxes, selectionClip)
+            const selectionColor = selectionStyle.color
+            textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip)
+        }
+    }
+    if mode != 2 && focusHasFocus(&state, slot) && value.selectionBound == value.currentPos {
+        var cursor = newArena<GpuNode>()
+        textDrawCursor(&state, slot, &cursor, &scene, &run, position, geometry, inner)
+        if value.cursorAlpha >= 1.0 {
+            var index u64 = 0
+            while index < cursor.len() {
+                const taken = cursor.take(index) else { break }
+                discard nodes.add(taken)
+                index += 1
+            }
+        } else {
+            appendOpacityGroup(&nodes, &scene, $cursor, value.cursorAlpha)
+        }
+    }
+    textDrawUndershoot(&state, slot, &nodes, &scene, &run, geometry, inner)
+}
+
+/// gtk_text_draw_cursor: a caret stem, or the block cursor in overwrite mode.
+fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, &run textRun, position [2]i32, geometry [5]i32, clip NodeClip) void {
+    const value = textOf(&state, slot)
+    const offset = value.currentPos + value.preeditCursor
+    const originX = realOf(geometry[0] + position[0])
+    const originY = realOf(geometry[1] + position[1])
+    const length = utf8Length(run.display)
+    if value.overwriteMode && value.hasBlockCursorNode && offset < length {
+        const startIndex = utf8ByteIndex(run.display, offset)
+        const endIndex = utf8ByteIndex(run.display, offset + 1)
+        const left = textRunIndexX(&run, startIndex)
+        const right = textRunIndexX(&run, endIndex)
+        const bounds = textClipRect(clip, originX + realOf(roundPixels(left)), originY, realOf(roundPixels(right - left)), realOf(roundPixels(run.ascent + run.descent)))
+        var blockStyle = textNodeStyle(&state, slot, value.blockCursorNode)
+        var boxes = cssNodeBoxes(&blockStyle, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]))
+        AppendCssBackground(&nodes, &scene.stops, &state.atlas, &blockStyle, &boxes, bounds)
+        const blockColor = blockStyle.color
+        textDrawRun(&state, slot, &nodes, &run, originX, originY, blockColor, bounds)
+        return
+    }
+    const caret = textCaretPixels(&run, offset)
+    const height = textRunPixelHeight(&run)
+    const aspect = textSettingReal(&state, "sit-cursor-aspect-ratio")
+    const stem = clampedInt(reals.Whole(realOf(height) * aspect + 1.0))
+    var shift = stem / 2
+    if value.resolvedRtl {
+        shift = stem - stem / 2
+    }
+    const caretColor = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.caretColor })
+    const x = originX + realOf(caret[0] - shift)
+    discard nodes.add(ColorNode(SquareBox(gpuReal(x), gpuReal(originY), gpuReal(realOf(stem)), gpuReal(realOf(height))), caretColor, clip))
+}
+
+/// gtk_text_draw_undershoot.
+fn textDrawUndershoot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, &run textRun, geometry [5]i32, clip NodeClip) void {
+    const value = textOf(&state, slot)
+    const limits = textScrollLimits(&state, slot, &run)
+    const size = textUndershootSize()
+    if value.scrollOffset > limits[0] {
+        var style = textNodeStyle(&state, slot, value.undershoot[0])
+        var boxes = cssNodeBoxes(&style, realOf(geometry[0]), realOf(geometry[1]), realOf(size), realOf(geometry[3]))
+        AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+        AppendCssBorder(&nodes, &style, &boxes, clip)
+    }
+    if value.scrollOffset < limits[1] {
+        var style = textNodeStyle(&state, slot, value.undershoot[1])
+        var boxes = cssNodeBoxes(&style, realOf(geometry[0] + geometry[2] - size), realOf(geometry[1]), realOf(size), realOf(geometry[3]))
+        AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+        AppendCssBorder(&nodes, &style, &boxes, clip)
+    }
+}
+
+/// gtk_text_direction_changed.
+fn textDirectionChanged(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    value.resolvedRtl = widgetIsRtl(&state, slot)
+    storeTextState(&state, slot, value)
+    textRecompute(&state, slot)
+}
+
+/// gtk_text_state_flags_changed: an insensitive text drops its selection and stops blinking.
+fn textStateFlagsChanged(&state UiState, slot u32, flags u32) void {
+    var value = textOf(&state, slot)
+    value.mouseCursorObscured = false
+    storeTextState(&state, slot, value)
+    if (flags & StateFlagsInsensitive()) != 0 {
+        textSetSelectionBounds(&state, slot, value.currentPos, value.currentPos)
+        textRemoveBlinkTimeout(&state, slot)
+    }
+    textUpdateCachedStyleValues(&state, slot)
+    state.drawPending = true
+}
+
+/// find_invisible_char: the first of the bullet characters the font has a glyph for.
+fn textFindInvisibleChar(&state UiState, slot u32) u32 {
+    const candidates [4]u32 = [9679, 8226, 10033, 10042]
+    var index usize = 0
+    while index < 4 {
+        const candidate = candidates[index]
+        const sample = utf8Encode(candidate)
+        const covered = withFace<bool>(&state, slot, fn(&face textFace) bool capture(sample) {
+            var glyphs = face.Shape(sample)
+            var known = true
+            var position u64 = 0
+            while position < glyphs.len() {
+                const glyph = glyphs.take(position) else { break }
+                if glyph.glyph == 0 {
+                    known = false
+                }
+                glyphs.restore(position, glyph)
+                position += 1
+            }
+            known && glyphs.len() > 0
+        })
+        if covered return candidate
+        index += 1
+    }
+    42
+}
+
+/// gtk_text_update_cached_style_values.
+fn textUpdateCachedStyleValues(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    if value.textVisible || value.invisibleCharSet return
+    const found = textFindInvisibleChar(&state, slot)
+    if value.invisibleChar == found return
+    value.invisibleChar = found
+    storeTextState(&state, slot, value)
+}
+
+/// gtk_text_get_pixel_ranges then in_selection: whether layout x lies in the selection.
+fn textInSelection(&state UiState, slot u32, x i32) bool {
+    const value = textOf(&state, slot)
+    if value.selectionBound == value.currentPos return false
+    var run = textRunOf(&state, slot)
+    const startIndex = utf8ByteIndex(run.display, smallerInt(value.selectionBound, value.currentPos))
+    const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
+    const left = textRunIndexX(&run, startIndex)
+    const right = textRunIndexX(&run, endIndex)
+    const first = i32.From(left / 1024) else { 0 }
+    const span = i32.From((right - left) / 1024) else { 0 }
+    x >= first && x < first + span
+}
+
+/// _gtk_text_get_selected_text.
+fn textSelectedTextIn(&state UiState, slot u32) String {
+    const value = textOf(&state, slot)
+    if value.selectionBound == value.currentPos return ""
+    const content = textBufferText(&state, slot)
+    utf8Substring(content, smallerInt(value.selectionBound, value.currentPos), largerInt(value.selectionBound, value.currentPos))
+}
+
+/// The selection of the text widget id, as its primary selection content provides it.
+fn textSelectedText(id WidgetId) String {
+    ui.Edit(fn(&state UiState) String capture(id) {
+        const slot = liveSlot(&state, id) else { return "" }
+        textSelectedTextIn(&state, slot)
+    })
+}
+
+/// The is_cursor_position log attribute: no position falls before a combining mark.
+fn textIsCursorPosition(content String, position i32) bool {
+    if position <= 0 || position >= utf8Length(content) return true
+    !unicharIsMark(utf8CharAt(content, position))
+}
+
+/// gtk_text_move_logically.
+fn textMoveLogically(&state UiState, slot u32, start i32, count i32) i32 {
+    const value = textOf(&state, slot)
+    const length = textBufferLength(&state, slot)
+    if textDisplayMode(value) != 0 {
+        var moved = start + count
+        if moved < 0 {
+            moved = 0
+        }
+        if moved > length {
+            moved = length
+        }
+        return moved
+    }
+    const content = textBufferText(&state, slot)
+    var position = start
+    var remaining = count
+    while remaining > 0 && position < length {
+        position += 1
+        while position < length && !textIsCursorPosition(content, position) {
+            position += 1
+        }
+        remaining -= 1
+    }
+    while remaining < 0 && position > 0 {
+        position -= 1
+        while position > 0 && !textIsCursorPosition(content, position) {
+            position -= 1
+        }
+        remaining += 1
+    }
+    position
+}
+
+/// gtk_text_move_visually: in a left-to-right line a visual step is a logical one.
+fn textMoveVisually(&state UiState, slot u32, start i32, count i32) i32 {
+    const value = textOf(&state, slot)
+    if value.resolvedRtl return textMoveLogically(&state, slot, start, -count)
+    textMoveLogically(&state, slot, start, count)
+}
+
+/// gtk_text_move_forward_word.
+fn textMoveForwardWord(&state UiState, slot u32, start i32, allowWhitespace bool) i32 {
+    const value = textOf(&state, slot)
+    const length = textBufferLength(&state, slot)
+    if textDisplayMode(value) != 0 return length
+    if start >= length return start
+    const content = textBufferText(&state, slot)
+    var attrs = computeWordAttrs(content)
+    const count = utf8Length(content) + 1
+    var position = start + 1
+    while position < count - 1 && !(attrAt(&attrs.ends, position) || (attrAt(&attrs.starts, position) && allowWhitespace)) {
+        position += 1
+    }
+    position
+}
+
+/// gtk_text_move_backward_word.
+fn textMoveBackwardWord(&state UiState, slot u32, start i32, allowWhitespace bool) i32 {
+    const value = textOf(&state, slot)
+    if textDisplayMode(value) != 0 return 0
+    if start <= 0 return start
+    const content = textBufferText(&state, slot)
+    var attrs = computeWordAttrs(content)
+    var position = start - 1
+    while position > 0 && !(attrAt(&attrs.starts, position) || (attrAt(&attrs.ends, position) && allowWhitespace)) {
+        position -= 1
+    }
+    position
+}
+
+/// get_better_cursor_x.
+fn textBetterCursorX(&state UiState, slot u32, offset i32) i32 {
+    var run = textRunOf(&state, slot)
+    textCursorX(&run, offset)
+}
+
+/// gtk_text_update_history.
+fn textUpdateHistory(&state UiState, slot u32) void {
+    const value = textOf(&state, slot)
+    const enabled = value.enableUndo && value.textVisible && value.editable
+    textHistoryDo(&state, slot, fn(&history textHistory, &ops arena<historyOp>) void capture(enabled) {
+        historySetEnabled(&history, enabled, &ops)
+    })
+}
+
+/// set_text_cursor.
+fn textSetTextCursor(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.cursor = "text"
+    restoreWidget(&state, slot, $node)
+}

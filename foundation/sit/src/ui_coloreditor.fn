@@ -1,0 +1,514 @@
+package sit
+
+import reals
+import std.text
+
+/// The GtkColorEditor fields, keyed by the editor widget.
+struct colorEditorRecord {
+    widget WidgetId
+    overlay WidgetId
+    grid WidgetId
+    swatch WidgetId
+    entry WidgetId
+    hSlider WidgetId
+    hPopup WidgetId
+    hEntry WidgetId
+    aSlider WidgetId
+    aPopup WidgetId
+    aEntry WidgetId
+    svPlane WidgetId
+    svPopup WidgetId
+    sEntry WidgetId
+    vEntry WidgetId
+    currentPopup WidgetId
+    popdownFocus WidgetId
+    hAdj Adjustment
+    sAdj Adjustment
+    vAdj Adjustment
+    aAdj Adjustment
+    pickerButton WidgetId
+    popupPosition i32
+    textChanged bool
+    useAlpha bool
+    syncing bool
+    picking bool
+}
+
+fn colorEditorIndex(&state UiState, editor WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < state.objects.colorEditors.len() {
+        const widget = visitArena<colorEditorRecord, WidgetId>(&state.objects.colorEditors, index, fn(entry colorEditorRecord) WidgetId { entry.widget })
+        if widget.Slot == editor.Slot && widget.Generation == editor.Generation return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn colorEditorValue(editor WidgetId) Option<colorEditorRecord> {
+    ui.Edit(fn(&state UiState) Option<colorEditorRecord> capture(editor) {
+        const index = colorEditorIndex(&state, editor) else { return .None }
+        .Some(visitArena<colorEditorRecord, colorEditorRecord>(&state.objects.colorEditors, index, fn(entry colorEditorRecord) colorEditorRecord { entry }))
+    })
+}
+
+fn editColorEditor(editor WidgetId, work fn(&colorEditorRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(editor, work) {
+        const index = colorEditorIndex(&state, editor) else { return }
+        editArena<colorEditorRecord, void>(&state.objects.colorEditors, index, work)
+    })
+}
+
+/// The editor whose record names widget in the given role, found from a child.
+fn colorEditorAncestor(widget WidgetId) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(widget) {
+        const start = liveSlot(&state, widget) else { return .None }
+        var current = start
+        while current != noWidget() {
+            if widgetKindOf(&state, current) == .ColorEditor return .Some(widgetIdOf(&state, current))
+            current = widgetLink(&state, current, 0)
+        }
+        .None
+    })
+}
+
+fn emptyColorEditorRecord() colorEditorRecord {
+    const none = noAdjustment()
+    colorEditorRecord { widget = noWidgetId() overlay = noWidgetId() grid = noWidgetId() swatch = noWidgetId() entry = noWidgetId() hSlider = noWidgetId() hPopup = noWidgetId() hEntry = noWidgetId() aSlider = noWidgetId() aPopup = noWidgetId() aEntry = noWidgetId() svPlane = noWidgetId() svPopup = noWidgetId() sEntry = noWidgetId() vEntry = noWidgetId() currentPopup = noWidgetId() popdownFocus = noWidgetId() hAdj = none sAdj = none vAdj = none aAdj = none pickerButton = noWidgetId() popupPosition = 0 textChanged = false useAlpha = true syncing = false picking = false }
+}
+
+/// scale_round.
+fn scaleRound(value f64, scale f64) u32 {
+    var rounded = reals.Floor(value * scale + 0.5)
+    rounded = reals.Larger(rounded, 0.0)
+    rounded = reals.Smaller(rounded, scale)
+    const narrowed = u32.From(clampedInt(rounded)) else { return 0 }
+    narrowed
+}
+
+fn hexByte(value u32) String {
+    const digits = "0123456789ABCDEF"
+    const high = u64.From(value / 16)
+    const low = u64.From(value % 16)
+    byteSlice(digits, high, high + 1) + byteSlice(digits, low, low + 1)
+}
+
+/// entry_set_rgba: "#RRGGBB" in the entry, the text no longer changed by the user.
+fn colorEditorEntrySetRgba(editor colorEditorRecord, color Rgba) void {
+    const formatted = "#" + hexByte(scaleRound(color.Red, 255.0)) + hexByte(scaleRound(color.Green, 255.0)) + hexByte(scaleRound(color.Blue, 255.0))
+    const entryWidget = Entry { id = editor.entry thread = currentUiThread() }
+    entryWidget.SetText(formatted)
+    const widget = editor.widget
+    editColorEditor(widget, fn(&record colorEditorRecord) void { record.textChanged = false })
+}
+
+/// entry_apply: a parsable entry text becomes the color, keeping the alpha.
+fn colorEditorEntryApply(widget WidgetId) void {
+    const editor = colorEditorValue(widget) else { return }
+    if !editor.textChanged return
+    const entryWidget = Entry { id = editor.entry thread = currentUiThread() }
+    const entered = entryWidget.GetChars(0, -1)
+    match rgbaParse(entered) {
+        None: {}
+        Some(parsed): {
+            var color = parsed
+            color.Alpha = editor.aAdj.GetValue()
+            colorEditorSetRgba(widget, color)
+        }
+    }
+    editColorEditor(widget, fn(&record colorEditorRecord) void { record.textChanged = false })
+}
+
+/// update_color: the sample swatch, the alpha scale and the entry follow the color.
+fn colorEditorUpdateColor(editor colorEditorRecord, color Rgba) void {
+    colorSwatchSetRgba(editor.swatch, color)
+    colorScaleSetRgba(editor.aSlider, color)
+    colorEditorEntrySetRgba(editor, color)
+}
+
+/// hsv_changed.
+fn colorEditorHsvChanged(widget WidgetId) void {
+    const editor = colorEditorValue(widget) else { return }
+    const h = editor.hAdj.GetValue()
+    const s = editor.sAdj.GetValue()
+    const v = editor.vAdj.GetValue()
+    const a = editor.aAdj.GetValue()
+    const rgb = hsvToRgb(floatOf(h), floatOf(s), floatOf(v))
+    colorEditorUpdateColor(editor, Rgba { Red = rgb.first Green = rgb.second Blue = rgb.third Alpha = floatOf(a) })
+    notifyProperty(widget, "rgba")
+}
+
+/// dismiss_current_popup: the open popup hides and the focus goes back where it was.
+fn colorEditorDismissPopup(widget WidgetId) void {
+    const editor = colorEditorValue(widget) else { return }
+    const popup = liveWidget(editor.currentPopup) else { return }
+    popup.SetVisible(false)
+    editColorEditor(widget, fn(&record colorEditorRecord) void {
+        record.currentPopup = noWidgetId()
+        record.popupPosition = 0
+        record.popdownFocus = noWidgetId()
+    })
+    const focus = liveWidget(editor.popdownFocus) else { return }
+    if focus.IsVisible() {
+        discard focus.GrabFocus()
+    }
+}
+
+/// The middle of the slider of a color scale along its trough.
+fn colorScaleSliderMiddle(scale WidgetId) i32 {
+    const widget = Scale { id = scale thread = currentUiThread() }
+    const range = widget.GetSliderRange()
+    (range.SliderStart + range.SliderEnd) / 2
+}
+
+/// popup_edit: the color.edit action opens the popup of "sv", "h" or "a", or closes it when open.
+fn colorEditorPopupEdit(widget WidgetId, parameter Option<Variant>) void {
+    const editor = colorEditorValue(widget) else { return }
+    var name = ""
+    match parameter {
+        None: {}
+        Some(value): {
+            name = variantString(value)
+        }
+    }
+    var popup = noWidgetId()
+    var focus = noWidgetId()
+    var position = 0
+    if name == "sv" {
+        popup = editor.svPopup
+        focus = editor.sEntry
+        position = 0
+    }
+    if name == "h" {
+        popup = editor.hPopup
+        focus = editor.hEntry
+        position = colorScaleSliderMiddle(editor.hSlider)
+    }
+    if name == "a" {
+        popup = editor.aPopup
+        focus = editor.aEntry
+        position = colorScaleSliderMiddle(editor.aSlider)
+    }
+    if name != "sv" && name != "h" && name != "a" {
+        print("unsupported popup_edit parameter " + name)
+    }
+    if popup.Slot == editor.currentPopup.Slot && popup.Generation == editor.currentPopup.Generation {
+        colorEditorDismissPopup(widget)
+        return
+    }
+    if popup.Slot == noWidget() return
+    colorEditorDismissPopup(widget)
+    const rootFocus = ui.Edit(fn(&state UiState) WidgetId capture(widget) {
+        const slot = liveSlot(&state, widget) else { return noWidgetId() }
+        const found = rootFocusOf(&state, slot)
+        if found == noWidget() return noWidgetId()
+        widgetIdOf(&state, found)
+    })
+    editColorEditor(widget, fn(&record colorEditorRecord) void capture(rootFocus, popup, position) {
+        record.popdownFocus = rootFocus
+        record.currentPopup = popup
+        record.popupPosition = position
+    })
+    WidgetRef { id = popup thread = currentUiThread() }.SetVisible(true)
+    discard WidgetRef { id = focus thread = currentUiThread() }.GrabFocus()
+}
+
+/// popup_key_pressed: Escape closes the popup.
+fn colorEditorPopupKeyPressed(widget WidgetId, keyval u32) bool {
+    if keyval == keyvalEscape() {
+        colorEditorDismissPopup(widget)
+        return true
+    }
+    false
+}
+
+/// get_child_position: where the popups of the overlay sit next to the plane and the scales.
+fn colorEditorChildPosition(&state UiState, overlay u32, child u32) Option<[4]i32> {
+    var index u64 = 0
+    var found = false
+    var editor = emptyColorEditorRecord()
+    const overlayId = widgetIdOf(&state, overlay)
+    while index < state.objects.colorEditors.len() {
+        const entry = visitArena<colorEditorRecord, colorEditorRecord>(&state.objects.colorEditors, index, fn(item colorEditorRecord) colorEditorRecord { item })
+        if entry.overlay.Slot == overlayId.Slot && entry.overlay.Generation == overlayId.Generation {
+            editor = entry
+            found = true
+            break
+        }
+        index += 1
+    }
+    if !found return .None
+    const sizes = widgetPreferredSize(&state, child)
+    const reqWidth = sizes[0]
+    const reqHeight = sizes[1]
+    const childId = widgetIdOf(&state, child)
+    const gridSlot = liveSlot(&state, editor.grid) else { return .None }
+    const gridParent = widgetLink(&state, gridSlot, 0)
+    const overlayGeometry = widgetGeometry(&state, overlay)
+    const rtl = widgetIsRtl(&state, overlay)
+    var px = 0.0
+    var py = 0.0
+    if childId.Slot == editor.svPopup.Slot {
+        const plane = liveSlot(&state, editor.svPlane) else { return .None }
+        const point = computePoint(&state, plane, gridParent, 0.0, -6.0)
+        py = point[1]
+        if rtl {
+            px = 0.0
+        } else {
+            px = realOf(overlayGeometry[2] - reqWidth)
+        }
+    } else {
+        if childId.Slot == editor.hPopup.Slot {
+            const slider = liveSlot(&state, editor.hSlider) else { return .None }
+            const sliderWidth = widgetGeometry(&state, slider)[2]
+            var pointX = realOf(sliderWidth + 6)
+            if rtl {
+                pointX = realOf(0 - reqWidth - 6)
+            }
+            const point = computePoint(&state, slider, gridParent, pointX, realOf(editor.popupPosition - reqHeight / 2))
+            px = point[0]
+            py = point[1]
+        } else {
+            if childId.Slot != editor.aPopup.Slot return .None
+            const slider = liveSlot(&state, editor.aSlider) else { return .None }
+            const point = computePoint(&state, slider, gridParent, realOf(editor.popupPosition - reqWidth / 2), realOf(0 - reqHeight - 6))
+            px = point[0]
+            py = point[1]
+        }
+    }
+    const x = clampedInt(reals.Clamped(px, 0.0, realOf(overlayGeometry[2] - reqWidth)))
+    const y = clampedInt(reals.Clamped(py, 0.0, realOf(overlayGeometry[3] - reqHeight)))
+    .Some([x, y, reqWidth, reqHeight])
+}
+
+/// scaled_adjustment: a twin adjustment scaled by scale, each following the other.
+fn colorEditorScaledAdjustment(widget WidgetId, base Adjustment, scale f64) Adjustment {
+    const scaled = NewAdjustment(base.GetValue() * scale, base.GetLower() * scale, base.GetUpper() * scale, base.GetStepIncrement() * scale, base.GetPageIncrement() * scale, base.GetPageSize() * scale)
+    discard base.OnValueChanged(fn() void capture(widget, base, scaled) { colorEditorFollow(widget, base, scaled) })
+    discard scaled.OnValueChanged(fn() void capture(widget, base, scaled) { colorEditorFollow(widget, scaled, base) })
+    scaled
+}
+
+/// value_changed with the handler of the other direction blocked while it runs.
+fn colorEditorFollow(widget WidgetId, source Adjustment, target Adjustment) void {
+    const editor = colorEditorValue(widget) else { return }
+    if editor.syncing return
+    const factor = target.GetUpper() / source.GetUpper()
+    editColorEditor(widget, fn(&record colorEditorRecord) void { record.syncing = true })
+    target.SetValue(source.GetValue() * factor)
+    editColorEditor(widget, fn(&record colorEditorRecord) void { record.syncing = false })
+}
+
+/// One popup of the editor: a box with the popover and osd classes around a grid.
+fn colorEditorPopup(rowSpacing u32) [2]WidgetId {
+    const popup = NewBox(.Horizontal, 0)
+    popup.SetVisible(false)
+    popup.AddCssClass("popover")
+    popup.AddCssClass("osd")
+    const grid = NewGrid()
+    grid.SetMarginStart(12)
+    grid.SetMarginEnd(12)
+    grid.SetMarginTop(12)
+    grid.SetMarginBottom(12)
+    grid.SetRowSpacing(rowSpacing)
+    grid.SetColumnSpacing(6)
+    popup.Append(grid)
+    [popup.id, grid.id]
+}
+
+fn colorEditorSpin(widget WidgetId, adjustment Adjustment) SpinButton {
+    const spin = NewSpinButton(adjustment, 1.0, 0)
+    spin.SetWidthChars(2)
+    spin.SetMaxWidthChars(2)
+    const keys = NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(keyval u32, keycode u32, modifiers u32) bool capture(widget) {
+        discard keycode
+        discard modifiers
+        colorEditorPopupKeyPressed(widget, keyval)
+    })
+    spin.AddController(keys)
+    spin
+}
+
+fn colorEditorAdjustment(widget WidgetId) Adjustment {
+    const adjustment = NewAdjustment(0.0, 0.0, 1.0, 0.01, 0.1, 0.0)
+    discard adjustment.OnValueChanged(fn() void capture(widget) { colorEditorHsvChanged(widget) })
+    adjustment
+}
+
+/// gtk_color_editor_init with gtkcoloreditor.ui.
+fn newColorEditor() WidgetId {
+    const widget = createHandleId(.ColorEditor)
+    const editorBox = WidgetRef { id = widget thread = currentUiThread() }
+    const aAdj = colorEditorAdjustment(widget)
+    const hAdj = colorEditorAdjustment(widget)
+    const sAdj = colorEditorAdjustment(widget)
+    const vAdj = colorEditorAdjustment(widget)
+    discard subscribe(widget, eventUnmap(), fn() void capture(widget) { colorEditorDismissPopup(widget) })
+    const overlay = NewOverlay()
+    const grid = NewGrid()
+    grid.SetMarginStart(30)
+    grid.SetMarginEnd(30)
+    grid.SetRowSpacing(12)
+    grid.SetColumnSpacing(12)
+    const picker = NewButtonFromIconName("color-select-symbolic")
+    picker.SetHalign(.Center)
+    picker.SetValign(.Center)
+    picker.SetTooltipText("Pick a color from the screen")
+    discard picker.OnClicked(fn() void capture(widget) { colorEditorPickColor(widget) })
+    picker.AddCssClass("circular")
+    grid.Attach(picker, 0, 0, 1, 1)
+    const swatch = newColorSwatch()
+    const swatchRef = WidgetRef { id = swatch thread = currentUiThread() }
+    swatchRef.SetName("editor-color-sample")
+    colorSwatchSetRgba(swatch, Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 })
+    colorSwatchSetSelectable(swatch, false)
+    colorSwatchSetHasMenu(swatch, false)
+    swatchRef.SetCanFocus(false)
+    grid.Attach(swatchRef, 1, 0, 1, 1)
+    const entry = NewEntry()
+    discard entry.OnActivate(fn() void capture(widget) { colorEditorEntryApply(widget) })
+    const entryFocus = NewEventControllerFocus()
+    discard entryFocus.OnLeave(fn() void capture(widget) { colorEditorEntryApply(widget) })
+    entry.AddController(entryFocus)
+    discard entry.OnChanged(fn() void capture(widget) {
+        editColorEditor(widget, fn(&record colorEditorRecord) void { record.textChanged = true })
+    })
+    grid.Attach(entry, 2, 0, 1, 1)
+    const hSlider = newColorScale(hAdj, colorScaleHue(), .Vertical)
+    hSlider.SetName("h")
+    hSlider.SetHasOrigin(false)
+    grid.Attach(hSlider, 0, 1, 1, 1)
+    const aSlider = newColorScale(aAdj, colorScaleAlpha(), .Horizontal)
+    aSlider.SetName("a")
+    aSlider.SetHasOrigin(false)
+    grid.Attach(aSlider, 1, 2, 2, 1)
+    const plane = newColorPlane(hAdj, sAdj, vAdj)
+    const planeRef = WidgetRef { id = plane thread = currentUiThread() }
+    planeRef.SetName("sv")
+    planeRef.SetSizeRequest(300, 300)
+    grid.Attach(planeRef, 1, 1, 2, 1)
+    overlay.SetChild(grid)
+    overlay.SetParent(editorBox)
+    const aParts = colorEditorPopup(0)
+    const aGrid = Grid { id = aParts[1] thread = currentUiThread() }
+    aGrid.Attach(NewLabel("A"), 0, 0, 1, 1)
+    const aEntry = colorEditorSpin(widget, colorEditorScaledAdjustment(widget, aAdj, 100.0))
+    aGrid.Attach(aEntry, 1, 0, 1, 1)
+    const hParts = colorEditorPopup(0)
+    const hGrid = Grid { id = hParts[1] thread = currentUiThread() }
+    hGrid.Attach(NewLabel("H"), 0, 0, 1, 1)
+    const hEntry = colorEditorSpin(widget, colorEditorScaledAdjustment(widget, hAdj, 360.0))
+    hGrid.Attach(hEntry, 1, 0, 1, 1)
+    const svParts = colorEditorPopup(6)
+    const svGrid = Grid { id = svParts[1] thread = currentUiThread() }
+    svGrid.Attach(NewLabel("S"), 0, 0, 1, 1)
+    svGrid.Attach(NewLabel("V"), 0, 1, 1, 1)
+    const sEntry = colorEditorSpin(widget, colorEditorScaledAdjustment(widget, sAdj, 100.0))
+    svGrid.Attach(sEntry, 1, 0, 1, 1)
+    const vEntry = colorEditorSpin(widget, colorEditorScaledAdjustment(widget, vAdj, 100.0))
+    svGrid.Attach(vEntry, 1, 1, 1, 1)
+    overlay.AddOverlay(WidgetRef { id = svParts[0] thread = currentUiThread() })
+    overlay.AddOverlay(WidgetRef { id = hParts[0] thread = currentUiThread() })
+    overlay.AddOverlay(WidgetRef { id = aParts[0] thread = currentUiThread() })
+    swatchRef.RemoveCssClass("activatable")
+    const record = colorEditorRecord {
+        widget = widget
+        overlay = overlay.id
+        grid = grid.id
+        swatch = swatch
+        entry = entry.id
+        hSlider = hSlider.id
+        hPopup = hParts[0]
+        hEntry = hEntry.id
+        aSlider = aSlider.id
+        aPopup = aParts[0]
+        aEntry = aEntry.id
+        svPlane = plane
+        svPopup = svParts[0]
+        sEntry = sEntry.id
+        vEntry = vEntry.id
+        currentPopup = noWidgetId()
+        popdownFocus = noWidgetId()
+        hAdj = hAdj
+        sAdj = sAdj
+        vAdj = vAdj
+        aAdj = aAdj
+        pickerButton = picker.id
+        popupPosition = 0
+        textChanged = false
+        useAlpha = true
+        syncing = false
+        picking = false
+    }
+    ui.Edit(fn(&state UiState) void capture(record) {
+        var index u64 = 0
+        while index < state.objects.colorEditors.len() {
+            const widget = visitArena<colorEditorRecord, WidgetId>(&state.objects.colorEditors, index, fn(entry colorEditorRecord) WidgetId { entry.widget })
+            if widget.Slot == noWidget() {
+                editArena<colorEditorRecord, void>(&state.objects.colorEditors, index, fn(&entry colorEditorRecord) void capture(record) { entry = record })
+                return
+            }
+            index += 1
+        }
+        discard state.objects.colorEditors.add(record)
+    })
+    picker.SetVisible(false)
+    colorPickerProbe(widget)
+    widget
+}
+
+/// gtk_color_editor_get_rgba.
+fn colorEditorGetRgba(widget WidgetId) Rgba {
+    const editor = colorEditorValue(widget) else { return Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 } }
+    const h = floatOf(editor.hAdj.GetValue())
+    const s = floatOf(editor.sAdj.GetValue())
+    const v = floatOf(editor.vAdj.GetValue())
+    const rgb = hsvToRgb(h, s, v)
+    Rgba { Red = rgb.first Green = rgb.second Blue = rgb.third Alpha = editor.aAdj.GetValue() }
+}
+
+/// gtk_color_editor_set_rgba.
+fn colorEditorSetRgba(widget WidgetId, color Rgba) void {
+    const editor = colorEditorValue(widget) else { return }
+    const hsv = rgbToHsv(color.Red, color.Green, color.Blue)
+    editor.hAdj.SetValue(hsv.first)
+    editor.sAdj.SetValue(hsv.second)
+    editor.vAdj.SetValue(hsv.third)
+    editor.aAdj.SetValue(color.Alpha)
+    colorEditorUpdateColor(editor, color)
+    notifyProperty(widget, "rgba")
+}
+
+/// gtk_color_editor_set_use_alpha.
+fn colorEditorSetUseAlpha(widget WidgetId, useAlpha bool) void {
+    const editor = colorEditorValue(widget) else { return }
+    if editor.useAlpha == useAlpha return
+    editColorEditor(widget, fn(&record colorEditorRecord) void capture(useAlpha) { record.useAlpha = useAlpha })
+    WidgetRef { id = editor.aSlider thread = currentUiThread() }.SetVisible(useAlpha)
+    colorSwatchSetUseAlpha(editor.swatch, useAlpha)
+}
+
+/// The use-alpha property: whether the alpha scale shows.
+fn colorEditorGetUseAlpha(widget WidgetId) bool {
+    const editor = colorEditorValue(widget) else { return true }
+    WidgetRef { id = editor.aSlider thread = currentUiThread() }.GetVisible()
+}
+
+/// gtk_color_editor_grab_focus: the entry takes the focus.
+fn colorEditorGrabFocusIn(&state UiState, slot u32) bool {
+    const index = colorEditorIndex(&state, widgetIdOf(&state, slot)) else { return false }
+    const entry = visitArena<colorEditorRecord, WidgetId>(&state.objects.colorEditors, index, fn(item colorEditorRecord) WidgetId { item.entry })
+    const entrySlot = liveSlot(&state, entry) else { return false }
+    grabFocus(&state, entrySlot)
+}
+
+/// gtk_color_editor_dispose: the popup closes and the record goes.
+fn colorEditorDispose(&state UiState, slot u32) void {
+    const index = colorEditorIndex(&state, widgetIdOf(&state, slot)) else { return }
+    editArena<colorEditorRecord, void>(&state.objects.colorEditors, index, fn(&record colorEditorRecord) void {
+        record.widget = noWidgetId()
+        record.overlay = noWidgetId()
+        record.currentPopup = noWidgetId()
+        record.popdownFocus = noWidgetId()
+    })
+}

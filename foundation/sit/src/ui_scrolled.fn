@@ -1,0 +1,2618 @@
+package sit
+
+import reals
+
+/// GtkPolicyType.
+enum PolicyType {
+    Always
+    Automatic
+    Never
+    External
+}
+
+/// GtkCornerType.
+enum CornerType {
+    TopLeft
+    BottomLeft
+    TopRight
+    BottomRight
+}
+
+/// GtkScrollablePolicy.
+enum ScrollablePolicy {
+    Minimum
+    Natural
+}
+
+/// GtkScrollType.
+enum ScrollType {
+    None
+    Jump
+    StepBackward
+    StepForward
+    PageBackward
+    PageForward
+    StepUp
+    StepDown
+    PageUp
+    PageDown
+    StepLeft
+    StepRight
+    PageLeft
+    PageRight
+    Start
+    End
+}
+
+struct ScrolledWindowGetPolicyResult {
+    HscrollbarPolicy PolicyType
+    VscrollbarPolicy PolicyType
+}
+
+fn eventEdgeOvershot() u8 {
+    92
+}
+
+fn eventEdgeReached() u8 {
+    93
+}
+
+fn maxOvershootDistance() f64 {
+    100.0
+}
+
+fn decelerationFriction() f64 {
+    4.0
+}
+
+fn overshootFriction() f64 {
+    20.0
+}
+
+fn velocityAccumulationFloor() f64 {
+    0.33
+}
+
+fn velocityAccumulationCeil() f64 {
+    1.0
+}
+
+fn velocityAccumulationMax() f64 {
+    6.0
+}
+
+fn scrolledAnimationDuration() u32 {
+    200
+}
+
+fn indicatorFadeOutDelay() i64 {
+    2000
+}
+
+fn indicatorFadeOutDuration() u64 {
+    1000
+}
+
+fn indicatorFadeOutTime() u32 {
+    500
+}
+
+fn indicatorCloseDistance() f64 {
+    5.0
+}
+
+fn indicatorFarDistance() f64 {
+    10.0
+}
+
+fn undershootSize() i32 {
+    40
+}
+
+fn magicScrollFactor() f64 {
+    2.5
+}
+
+fn edgeCode(position PositionType) i64 {
+    match position {
+        Left: 0
+        Right: 1
+        Top: 2
+        Bottom: 3
+    }
+}
+
+fn edgeOfCode(code i64) PositionType {
+    if code == 0 return .Left
+    if code == 1 return .Right
+    if code == 2 return .Top
+    .Bottom
+}
+
+/// The Indicator of GtkScrolledWindow: an overlay scrollbar that fades in while scrolling.
+struct indicatorState {
+    scrollbar u32
+    over bool
+    lastScrollTime i64
+    conceilTimer u32
+    currentPos f64
+    sourcePos f64
+    targetPos f64
+    tracker progressTracker
+    tickId u32
+    overTimeoutId u32
+}
+
+fn newIndicatorState() indicatorState {
+    indicatorState {
+        scrollbar = noWidget()
+        over = false
+        lastScrollTime = 0
+        conceilTimer = 0
+        currentPos = 0.0
+        sourcePos = 0.0
+        targetPos = 0.0
+        tracker = newProgressTracker()
+        tickId = 0
+        overTimeoutId = 0
+    }
+}
+
+/// GtkScrolledWindowPrivate.
+struct scrolledState {
+    child u32
+    hscrollbar u32
+    vscrollbar u32
+    hadjustment Adjustment
+    vadjustment Adjustment
+    hasHadjustment bool
+    hasVadjustment bool
+    hSubscriptions [3]Subscription
+    vSubscriptions [3]Subscription
+    overshootNodes [4]u32
+    undershootNodes [4]u32
+    junctionNode u32
+    hindicator indicatorState
+    vindicator indicatorState
+    windowPlacement CornerType
+    hasFrame bool
+    hscrollbarPolicy PolicyType
+    vscrollbarPolicy PolicyType
+    hscrollbarVisible bool
+    vscrollbarVisible bool
+    focusOut bool
+    overlayScrolling bool
+    useIndicators bool
+    autoAddedViewport bool
+    propagateNaturalWidth bool
+    propagateNaturalHeight bool
+    smoothScroll bool
+    scrolling bool
+    minContentWidth i32
+    minContentHeight i32
+    maxContentWidth i32
+    maxContentHeight i32
+    scrollEventsOvershootId u32
+    longPressGesture u32
+    swipeGesture u32
+    dragGesture u32
+    panGesture u32
+    hscrolling kineticScrolling
+    vscrolling kineticScrolling
+    hasHscrolling bool
+    hasVscrolling bool
+    lastDecelerationTime i64
+    dragStartX f64
+    dragStartY f64
+    prevX f64
+    prevY f64
+    kineticScrolling bool
+    decelerationId u32
+    scrollingModifiers u32
+    xVelocity f64
+    yVelocity f64
+    unclampedHadjValue f64
+    unclampedVadjValue f64
+    realized bool
+    mapped bool
+    pendingScroll ScrollType
+    pendingHorizontal bool
+    pendingFocusOut bool
+    pendingDirection DirectionType
+}
+
+/// A kinetic scrolling record that is not running.
+fn idleKinetic() kineticScrolling {
+    newKineticScrolling(0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0)
+}
+
+fn newScrolledState() scrolledState {
+    scrolledState {
+        child = noWidget()
+        hscrollbar = noWidget()
+        vscrollbar = noWidget()
+        hadjustment = noAdjustment()
+        vadjustment = noAdjustment()
+        hasHadjustment = false
+        hasVadjustment = false
+        hSubscriptions = [noSubscription(), noSubscription(), noSubscription()]
+        vSubscriptions = [noSubscription(), noSubscription(), noSubscription()]
+        overshootNodes = [noWidget(), noWidget(), noWidget(), noWidget()]
+        undershootNodes = [noWidget(), noWidget(), noWidget(), noWidget()]
+        junctionNode = noWidget()
+        hindicator = newIndicatorState()
+        vindicator = newIndicatorState()
+        windowPlacement = .TopLeft
+        hasFrame = false
+        hscrollbarPolicy = .Automatic
+        vscrollbarPolicy = .Automatic
+        hscrollbarVisible = false
+        vscrollbarVisible = false
+        focusOut = false
+        overlayScrolling = true
+        useIndicators = false
+        autoAddedViewport = false
+        propagateNaturalWidth = false
+        propagateNaturalHeight = false
+        smoothScroll = false
+        scrolling = false
+        minContentWidth = -1
+        minContentHeight = -1
+        maxContentWidth = -1
+        maxContentHeight = -1
+        scrollEventsOvershootId = 0
+        longPressGesture = noController()
+        swipeGesture = noController()
+        dragGesture = noController()
+        panGesture = noController()
+        hscrolling = idleKinetic()
+        vscrolling = idleKinetic()
+        hasHscrolling = false
+        hasVscrolling = false
+        lastDecelerationTime = 0
+        dragStartX = 0.0
+        dragStartY = 0.0
+        prevX = 0.0
+        prevY = 0.0
+        kineticScrolling = false
+        decelerationId = 0
+        scrollingModifiers = 0
+        xVelocity = 0.0
+        yVelocity = 0.0
+        unclampedHadjValue = 0.0
+        unclampedVadjValue = 0.0
+        realized = false
+        mapped = false
+        pendingScroll = .None
+        pendingHorizontal = false
+        pendingFocusOut = false
+        pendingDirection = .TabForward
+    }
+}
+
+fn scrolledOf(&state UiState, slot u32) scrolledState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Scrolled(value): {
+            const copy = value
+            var back extraData = .Scrolled(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a scrolled window")
+    }
+}
+
+fn storeScrolled(&state UiState, slot u32, value scrolledState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Scrolled(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn scrolledValue(id WidgetId) Option<scrolledState> {
+    ui.Edit(fn(&state UiState) Option<scrolledState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(scrolledOf(&state, slot))
+    })
+}
+
+fn editScrolled(id WidgetId, change fn(&scrolledState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = scrolledOf(&state, slot)
+        change(&sw)
+        storeScrolled(&state, slot, sw)
+    })
+}
+
+fn adjustmentRecordIn(&state UiState, adjustment Adjustment) adjustmentRecord {
+    match adjustmentRecordOf(&state, adjustment.index, adjustment.generation) {
+        None: newAdjustmentRecord(0)
+        Some(found): found
+    }
+}
+
+fn sameAdjustment(first Adjustment, second Adjustment) bool {
+    first.index == second.index && first.generation == second.generation
+}
+
+/// may_hscroll.
+fn mayHscroll(sw scrolledState) bool {
+    sw.hscrollbarVisible || sw.hscrollbarPolicy == .External
+}
+
+/// may_vscroll.
+fn mayVscroll(sw scrolledState) bool {
+    sw.vscrollbarVisible || sw.vscrollbarPolicy == .External
+}
+
+/// policy_may_be_visible.
+fn policyMayBeVisible(policy PolicyType) bool {
+    policy == .Always || policy == .Automatic
+}
+
+/// update_scrollbar_positions.
+fn updateScrollbarPositions(&state UiState, slot u32, sw scrolledState) void {
+    if sw.hscrollbar != noWidget() {
+        if sw.windowPlacement == .TopLeft || sw.windowPlacement == .TopRight {
+            addWidgetClass(&state, sw.hscrollbar, "bottom")
+            removeWidgetClass(&state, sw.hscrollbar, "top")
+        } else {
+            addWidgetClass(&state, sw.hscrollbar, "top")
+            removeWidgetClass(&state, sw.hscrollbar, "bottom")
+        }
+    }
+    if sw.vscrollbar != noWidget() {
+        const rtl = widgetIsRtl(&state, slot)
+        const rightSide = sw.windowPlacement == .TopRight || sw.windowPlacement == .BottomRight
+        const leftSide = sw.windowPlacement == .TopLeft || sw.windowPlacement == .BottomLeft
+        if (rtl && rightSide) || (!rtl && leftSide) {
+            addWidgetClass(&state, sw.vscrollbar, "right")
+            removeWidgetClass(&state, sw.vscrollbar, "left")
+        } else {
+            addWidgetClass(&state, sw.vscrollbar, "left")
+            removeWidgetClass(&state, sw.vscrollbar, "right")
+        }
+    }
+}
+
+/// gtk_scrolled_window_direction_changed.
+fn scrolledDirectionChanged(&state UiState, slot u32) void {
+    updateScrollbarPositions(&state, slot, scrolledOf(&state, slot))
+}
+
+/// gtk_scrolled_window_compute_expand.
+fn scrolledComputeExpand(&state UiState, slot u32) [2]bool {
+    const sw = scrolledOf(&state, slot)
+    if sw.child == noWidget() return [false, false]
+    [computeExpand(&state, sw.child, .Horizontal), computeExpand(&state, sw.child, .Vertical)]
+}
+
+/// gtk_scrolled_window_get_request_mode.
+fn scrolledRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const sw = scrolledOf(&state, slot)
+    if sw.child == noWidget() || !widgetVisibleIn(&state, sw.child) return .ConstantSize
+    const bothNever = sw.hscrollbarPolicy == .Never && sw.vscrollbarPolicy == .Never
+    const widthFixed = sw.hscrollbarPolicy == .Never && sw.propagateNaturalHeight
+    const heightFixed = sw.vscrollbarPolicy == .Never && sw.propagateNaturalWidth
+    if bothNever || widthFixed || heightFixed return requestMode(&state, sw.child)
+    .ConstantSize
+}
+
+/// gtk_scrolled_window_measure.
+fn scrolledMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const sw = scrolledOf(&state, slot)
+    var minimumReq = 0
+    var naturalReq = 0
+    var sborder = [0, 0, 0, 0]
+    if sw.child != noWidget() {
+        match scrollableBorderIn(&state, sw.child) {
+            None: {}
+            Some(found): { sborder = found }
+        }
+    }
+    var needChildSize = false
+    if orientation == .Vertical {
+        needChildSize = sw.propagateNaturalHeight || sw.vscrollbarPolicy == .Never
+    } else {
+        needChildSize = sw.propagateNaturalWidth || sw.hscrollbarPolicy == .Never
+    }
+    if sw.child != noWidget() && widgetVisibleIn(&state, sw.child) && needChildSize {
+        var childForSize = -1
+        const verticalFixed = orientation == .Vertical && sw.hscrollbarPolicy == .Never
+        const horizontalFixed = orientation == .Horizontal && sw.vscrollbarPolicy == .Never
+        if forSize != -1 && (verticalFixed || horizontalFixed) {
+            childForSize = forSize
+            if orientation == .Vertical && !sw.useIndicators && sw.vscrollbarPolicy == .Always {
+                const minScrollbarWidth = measureWidget(&state, sw.vscrollbar, .Horizontal, -1).minimum
+                childForSize = largerInt(0, childForSize - minScrollbarWidth)
+            }
+            if orientation == .Horizontal && !sw.useIndicators && sw.hscrollbarPolicy == .Always {
+                const minScrollbarHeight = measureWidget(&state, sw.hscrollbar, .Vertical, -1).minimum
+                childForSize = largerInt(0, childForSize - minScrollbarHeight)
+            }
+        }
+        const measured = measureWidget(&state, sw.child, orientation, childForSize)
+        if orientation == .Horizontal {
+            if sw.propagateNaturalWidth {
+                naturalReq += measured.natural
+            }
+            if sw.hscrollbarPolicy == .Never {
+                minimumReq += measured.minimum
+            } else {
+                var low = 0
+                if sw.minContentWidth >= 0 {
+                    low = sw.minContentWidth
+                }
+                var high = 2147483647
+                if sw.maxContentWidth >= 0 {
+                    high = sw.maxContentWidth
+                }
+                minimumReq = clampIntRange(minimumReq, low, high)
+                naturalReq = clampIntRange(naturalReq, low, high)
+            }
+        } else {
+            if sw.propagateNaturalHeight {
+                naturalReq += measured.natural
+            }
+            if sw.vscrollbarPolicy == .Never {
+                minimumReq += measured.minimum
+            } else {
+                var low = 0
+                if sw.minContentHeight >= 0 {
+                    low = sw.minContentHeight
+                }
+                var high = 2147483647
+                if sw.maxContentHeight >= 0 {
+                    high = sw.maxContentHeight
+                }
+                minimumReq = clampIntRange(minimumReq, low, high)
+                naturalReq = clampIntRange(naturalReq, low, high)
+            }
+        }
+    } else {
+        if orientation == .Horizontal {
+            minimumReq = largerInt(0, sw.minContentWidth)
+        } else {
+            minimumReq = largerInt(0, sw.minContentHeight)
+        }
+    }
+    naturalReq = largerInt(minimumReq, naturalReq)
+    if orientation == .Horizontal && policyMayBeVisible(sw.hscrollbarPolicy) {
+        const bar = measureWidget(&state, sw.hscrollbar, .Horizontal, -1)
+        minimumReq = largerInt(minimumReq, bar.minimum + sborder[3] + sborder[1])
+        naturalReq = largerInt(naturalReq, bar.natural + sborder[3] + sborder[1])
+    } else {
+        if orientation == .Vertical && policyMayBeVisible(sw.vscrollbarPolicy) {
+            const bar = measureWidget(&state, sw.vscrollbar, .Vertical, -1)
+            minimumReq = largerInt(minimumReq, bar.minimum + sborder[0] + sborder[2])
+            naturalReq = largerInt(naturalReq, bar.natural + sborder[0] + sborder[2])
+        }
+    }
+    if !sw.useIndicators {
+        if orientation == .Vertical && sw.hscrollbarPolicy == .Always {
+            const bar = measureWidget(&state, sw.hscrollbar, .Vertical, -1)
+            minimumReq += bar.minimum
+            naturalReq += bar.natural
+        } else {
+            if orientation == .Horizontal && sw.vscrollbarPolicy == .Always {
+                const bar = measureWidget(&state, sw.vscrollbar, .Horizontal, -1)
+                minimumReq += bar.minimum
+                naturalReq += bar.natural
+            }
+        }
+    }
+    sizeRequest { minimum = minimumReq natural = naturalReq minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+fn clampIntRange(value i32, low i32, high i32) i32 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+/// gtk_scrolled_window_update_scrollbar_visibility_flags.
+fn updateScrollbarVisibilityFlags(&state UiState, &sw scrolledState, horizontal bool) void {
+    if horizontal {
+        if sw.hscrollbar == noWidget() return
+        if sw.hscrollbarPolicy == .Automatic {
+            const record = adjustmentRecordIn(&state, sw.hadjustment)
+            sw.hscrollbarVisible = record.upper - record.lower > record.pageSize
+        }
+        return
+    }
+    if sw.vscrollbar == noWidget() return
+    if sw.vscrollbarPolicy == .Automatic {
+        const record = adjustmentRecordIn(&state, sw.vadjustment)
+        sw.vscrollbarVisible = record.upper - record.lower > record.pageSize
+    }
+}
+
+fn reservesVscrollbarStart(&state UiState, slot u32, sw scrolledState) bool {
+    const rtl = widgetIsRtl(&state, slot)
+    const rightSide = sw.windowPlacement == .TopRight || sw.windowPlacement == .BottomRight
+    const leftSide = sw.windowPlacement == .TopLeft || sw.windowPlacement == .BottomLeft
+    (!rtl && rightSide) || (rtl && leftSide)
+}
+
+/// gtk_scrolled_window_allocate_child.
+fn scrolledAllocateChild(&state UiState, slot u32, sw scrolledState, originX i32, originY i32, width i32, height i32) void {
+    var childX = 0
+    var childY = 0
+    var childWidth = width
+    var childHeight = height
+    const sbWidth = measureWidget(&state, sw.vscrollbar, .Horizontal, -1).minimum
+    const sbHeight = measureWidget(&state, sw.hscrollbar, .Vertical, -1).minimum
+    if sw.vscrollbarVisible && !sw.useIndicators {
+        if reservesVscrollbarStart(&state, slot, sw) {
+            childX += sbWidth
+        }
+        childWidth = largerInt(1, childWidth - sbWidth)
+    }
+    if sw.hscrollbarVisible && !sw.useIndicators {
+        if sw.windowPlacement == .BottomLeft || sw.windowPlacement == .BottomRight {
+            childY += sbHeight
+        }
+        childHeight = largerInt(1, childHeight - sbHeight)
+    }
+    allocateWidget(&state, sw.child, originX, originY, childX, childY, childWidth, childHeight, -1)
+}
+
+/// gtk_scrolled_window_relative_allocation, against the content size of slot.
+fn scrolledRelativeAllocation(&state UiState, slot u32, sw scrolledState) [4]i32 {
+    const sbWidth = measureWidget(&state, sw.vscrollbar, .Horizontal, -1).minimum
+    const sbHeight = measureWidget(&state, sw.hscrollbar, .Vertical, -1).minimum
+    const width = widgetWidthIn(&state, slot)
+    const height = widgetHeightIn(&state, slot)
+    var allocation = [0, 0, width, height]
+    if sw.vscrollbarVisible && !sw.useIndicators {
+        if reservesVscrollbarStart(&state, slot, sw) {
+            allocation[0] = allocation[0] + sbWidth
+        }
+        allocation[2] = largerInt(1, width - sbWidth)
+    }
+    if sw.hscrollbarVisible && !sw.useIndicators {
+        if sw.windowPlacement == .BottomLeft || sw.windowPlacement == .BottomRight {
+            allocation[1] = allocation[1] + sbHeight
+        }
+        allocation[3] = largerInt(1, height - sbHeight)
+    }
+    allocation
+}
+
+/// gtk_scrolled_window_inner_allocation.
+fn scrolledInnerAllocation(&state UiState, slot u32, sw scrolledState) [4]i32 {
+    var rect = scrolledRelativeAllocation(&state, slot, sw)
+    rect[0] = 0
+    rect[1] = 0
+    if sw.child != noWidget() {
+        match scrollableBorderIn(&state, sw.child) {
+            None: {}
+            Some(border): {
+                rect[0] = rect[0] + border[3]
+                rect[1] = rect[1] + border[0]
+                rect[2] = rect[2] - border[3] - border[1]
+                rect[3] = rect[3] - border[0] - border[2]
+            }
+        }
+    }
+    rect
+}
+
+/// gtk_scrolled_window_allocate_scrollbar.
+fn scrolledScrollbarAllocation(&state UiState, slot u32, sw scrolledState, horizontal bool) [4]i32 {
+    const content = scrolledInnerAllocation(&state, slot, sw)
+    const sbWidth = measureWidget(&state, sw.vscrollbar, .Horizontal, -1).minimum
+    const sbHeight = measureWidget(&state, sw.hscrollbar, .Vertical, -1).minimum
+    const isTop = sw.windowPlacement == .TopLeft || sw.windowPlacement == .TopRight
+    const isStart = sw.windowPlacement == .TopLeft || sw.windowPlacement == .BottomLeft
+    const ltr = !widgetIsRtl(&state, slot)
+    const isLeft = ltr != isStart
+    if horizontal {
+        var x = content[0]
+        if isLeft && sw.vscrollbarVisible && !sw.useIndicators {
+            x += sbHeight
+        }
+        var y = content[1]
+        if isTop {
+            y += content[3]
+            if sw.useIndicators {
+                y -= sbHeight
+            }
+        }
+        return [x, y, content[2], sbHeight]
+    }
+    var x = content[0]
+    if !isLeft {
+        x += content[2]
+        if sw.useIndicators {
+            x -= sbWidth
+        }
+    }
+    var y = content[1]
+    if !isTop && sw.hscrollbarVisible && !sw.useIndicators {
+        y += sbWidth
+    }
+    [x, y, sbWidth, content[3]]
+}
+
+/// gtk_scrolled_window_size_allocate.
+fn scrolledAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    scrolledRealize(&state, slot)
+    var sw = scrolledOf(&state, slot)
+    const sbWidth = measureWidget(&state, sw.vscrollbar, .Horizontal, -1).minimum
+    const sbHeight = measureWidget(&state, sw.hscrollbar, .Vertical, -1).minimum
+    if sw.hscrollbarPolicy == .Always {
+        sw.hscrollbarVisible = true
+    } else {
+        if sw.hscrollbarPolicy == .Never || sw.hscrollbarPolicy == .External {
+            sw.hscrollbarVisible = false
+        }
+    }
+    if sw.vscrollbarPolicy == .Always {
+        sw.vscrollbarVisible = true
+    } else {
+        if sw.vscrollbarPolicy == .Never || sw.vscrollbarPolicy == .External {
+            sw.vscrollbarVisible = false
+        }
+    }
+    if sw.child != noWidget() && widgetVisibleIn(&state, sw.child) {
+        const hscrollPolicy = scrollablePolicyIn(&state, sw.child, .Horizontal)
+        const vscrollPolicy = scrollablePolicyIn(&state, sw.child, .Vertical)
+        var indicatorWidth = sbWidth
+        var indicatorHeight = sbHeight
+        if requestMode(&state, sw.child) == .HeightForWidth {
+            const widthRequest = measureWidget(&state, sw.child, .Horizontal, -1)
+            var childScrollWidth = widthRequest.natural
+            if hscrollPolicy == .Minimum {
+                childScrollWidth = widthRequest.minimum
+            }
+            if sw.vscrollbarPolicy == .Automatic {
+                const heightRequest = measureWidget(&state, sw.child, .Vertical, largerInt(width, childScrollWidth))
+                var childScrollHeight = heightRequest.natural
+                if vscrollPolicy == .Minimum {
+                    childScrollHeight = heightRequest.minimum
+                }
+                if sw.hscrollbarPolicy == .Automatic {
+                    sw.vscrollbarVisible = childScrollHeight > height
+                    sw.hscrollbarVisible = childScrollWidth > width - reservedSize(sw.vscrollbarVisible, sw.useIndicators, sbWidth)
+                    sw.vscrollbarVisible = childScrollHeight > height - reservedSize(sw.hscrollbarVisible, sw.useIndicators, sbHeight)
+                    sw.hscrollbarVisible = childScrollWidth > width - reservedSize(sw.vscrollbarVisible, sw.useIndicators, sbWidth)
+                } else {
+                    sw.hscrollbarVisible = policyMayBeVisible(sw.hscrollbarPolicy)
+                    sw.vscrollbarVisible = childScrollHeight > height - reservedSize(sw.hscrollbarVisible, sw.useIndicators, sbHeight)
+                }
+            } else {
+                sw.vscrollbarVisible = policyMayBeVisible(sw.vscrollbarPolicy)
+                if sw.hscrollbarPolicy == .Automatic {
+                    var reserved = sbWidth
+                    if sw.vscrollbarVisible && !sw.useIndicators {
+                        reserved = 0
+                    }
+                    sw.hscrollbarVisible = childScrollWidth > width - reserved
+                } else {
+                    sw.hscrollbarVisible = policyMayBeVisible(sw.hscrollbarPolicy)
+                }
+            }
+        } else {
+            const heightRequest = measureWidget(&state, sw.child, .Vertical, -1)
+            var childScrollHeight = heightRequest.natural
+            if vscrollPolicy == .Minimum {
+                childScrollHeight = heightRequest.minimum
+            }
+            if sw.hscrollbarPolicy == .Automatic {
+                const widthRequest = measureWidget(&state, sw.child, .Horizontal, largerInt(height, childScrollHeight))
+                var childScrollWidth = widthRequest.natural
+                if hscrollPolicy == .Minimum {
+                    childScrollWidth = widthRequest.minimum
+                }
+                if sw.vscrollbarPolicy == .Automatic {
+                    sw.hscrollbarVisible = childScrollWidth > width
+                    sw.vscrollbarVisible = childScrollHeight > height - reservedSize(sw.hscrollbarVisible, sw.useIndicators, sbHeight)
+                    sw.hscrollbarVisible = childScrollWidth > width - reservedSize(sw.vscrollbarVisible, sw.useIndicators, sbWidth)
+                    sw.vscrollbarVisible = childScrollHeight > height - reservedSize(sw.hscrollbarVisible, sw.useIndicators, sbHeight)
+                } else {
+                    sw.vscrollbarVisible = policyMayBeVisible(sw.vscrollbarPolicy)
+                    sw.hscrollbarVisible = childScrollWidth > width - reservedSize(sw.vscrollbarVisible, sw.useIndicators, sbWidth)
+                }
+            } else {
+                sw.hscrollbarVisible = policyMayBeVisible(sw.hscrollbarPolicy)
+                if sw.vscrollbarPolicy == .Automatic {
+                    sw.vscrollbarVisible = childScrollHeight > height - reservedSize(sw.hscrollbarVisible, sw.useIndicators, sbHeight)
+                } else {
+                    sw.vscrollbarVisible = policyMayBeVisible(sw.vscrollbarPolicy)
+                }
+            }
+        }
+        discard indicatorWidth
+        discard indicatorHeight
+        var count = 0
+        var looping = true
+        while looping {
+            const previousHvis = sw.hscrollbarVisible
+            const previousVvis = sw.vscrollbarVisible
+            scrolledAllocateChild(&state, slot, sw, originX, originY, width, height)
+            updateScrollbarVisibilityFlags(&state, &sw, true)
+            updateScrollbarVisibilityFlags(&state, &sw, false)
+            const flipped = previousHvis != sw.hscrollbarVisible && previousVvis != sw.vscrollbarVisible
+            if (count != 0 && flipped) || count > 3 {
+                sw.hscrollbarVisible = true
+                sw.vscrollbarVisible = true
+                scrolledAllocateChild(&state, slot, sw, originX, originY, width, height)
+                looping = false
+            } else {
+                count += 1
+                looping = previousHvis != sw.hscrollbarVisible || previousVvis != sw.vscrollbarVisible
+            }
+        }
+    } else {
+        sw.hscrollbarVisible = sw.hscrollbarPolicy == .Always
+        sw.vscrollbarVisible = sw.vscrollbarPolicy == .Always
+    }
+    storeScrolled(&state, slot, sw)
+    setChildVisibleIn(&state, sw.hscrollbar, sw.hscrollbarVisible)
+    if sw.hscrollbarVisible {
+        const area = scrolledScrollbarAllocation(&state, slot, sw, true)
+        allocateWidget(&state, sw.hscrollbar, originX, originY, area[0], area[1], area[2], area[3], -1)
+    }
+    setChildVisibleIn(&state, sw.vscrollbar, sw.vscrollbarVisible)
+    if sw.vscrollbarVisible {
+        const area = scrolledScrollbarAllocation(&state, slot, sw, false)
+        allocateWidget(&state, sw.vscrollbar, originX, originY, area[0], area[1], area[2], area[3], -1)
+    }
+    scrolledCheckAttachPanGesture(&state, slot)
+}
+
+fn reservedSize(visible bool, useIndicators bool, size i32) i32 {
+    if visible && !useIndicators return size
+    0
+}
+
+/// gtk_scrolled_window_check_attach_pan_gesture.
+fn scrolledCheckAttachPanGesture(&state UiState, slot u32) void {
+    const sw = scrolledOf(&state, slot)
+    var phase PropagationPhase = .None
+    const horizontalOnly = mayHscroll(sw) && !mayVscroll(sw)
+    const verticalOnly = !mayHscroll(sw) && mayVscroll(sw)
+    if sw.kineticScrolling && (horizontalOnly || verticalOnly) {
+        var orientation Orientation = .Vertical
+        if mayHscroll(sw) {
+            orientation = .Horizontal
+        }
+        setControllerOrientation(&state, sw.panGesture, orientation)
+        phase = .Capture
+    }
+    setControllerPhase(&state, sw.panGesture, phase)
+}
+
+fn setControllerPhase(&state UiState, id u32, phase PropagationPhase) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    updated.phase = phase
+    restoreController(&state, id, $updated)
+}
+
+fn setControllerOrientation(&state UiState, id u32, orientation Orientation) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    updated.orientation = orientation
+    restoreController(&state, id, $updated)
+}
+
+/// gtk_scrolled_window_realize then gtk_scrolled_window_map, run when the widget first gets laid out
+/// in a window and whenever it comes back mapped.
+fn scrolledRealize(&state UiState, slot u32) void {
+    var sw = scrolledOf(&state, slot)
+    if !sw.realized {
+        sw.realized = true
+        sw.hindicator.scrollbar = sw.hscrollbar
+        sw.vindicator.scrollbar = sw.vscrollbar
+        storeScrolled(&state, slot, sw)
+        scrolledSyncUseIndicators(&state, slot)
+        sw = scrolledOf(&state, slot)
+    }
+    if !sw.mapped {
+        sw.mapped = true
+        storeScrolled(&state, slot, sw)
+        scrolledUpdateAnimating(&state, slot)
+    }
+    scrolledUpdateUseIndicators(&state, slot)
+}
+
+/// gtk_scrolled_window_update_animating.
+fn scrolledUpdateAnimating(&state UiState, slot u32) void {
+    const sw = scrolledOf(&state, slot)
+    var clock = noWidgetId()
+    var duration u32 = 0
+    if widgetShouldAnimateIn(&state, slot) {
+        clock = widgetIdOf(&state, slot)
+        duration = scrolledAnimationDuration()
+    }
+    if sw.hasHadjustment {
+        removeTickCallback(adjustmentEnableAnimation(&state, sw.hadjustment.index, sw.hadjustment.generation, clock, duration))
+    }
+    if sw.hasVadjustment {
+        removeTickCallback(adjustmentEnableAnimation(&state, sw.vadjustment.index, sw.vadjustment.generation, clock, duration))
+    }
+}
+
+/// gtk_scrolled_window_unmap with indicator_reset.
+fn scrolledUnmap(&state UiState, slot u32) void {
+    var sw = scrolledOf(&state, slot)
+    if !sw.mapped return
+    sw.mapped = false
+    indicatorReset(&sw.hindicator)
+    indicatorReset(&sw.vindicator)
+    storeScrolled(&state, slot, sw)
+    scrolledUpdateAnimating(&state, slot)
+}
+
+/// indicator_reset.
+fn indicatorReset(&indicator indicatorState) void {
+    removeTimeout(indicator.conceilTimer)
+    indicator.conceilTimer = 0
+    removeTimeout(indicator.overTimeoutId)
+    indicator.overTimeoutId = 0
+    if indicator.scrollbar != noWidget() && indicator.tickId != 0 {
+        removeTickCallback(indicator.tickId)
+        indicator.tickId = 0
+    }
+    indicator.over = false
+    progressFinish(&indicator.tracker)
+    indicator.currentPos = 0.0
+    indicator.sourcePos = 0.0
+    indicator.targetPos = 0.0
+    indicator.lastScrollTime = 0
+}
+
+/// gtk_scrolled_window_update_use_indicators.
+fn scrolledUpdateUseIndicators(&state UiState, slot u32) void {
+    var sw = scrolledOf(&state, slot)
+    const useIndicators = settingFlag(&state, "sit-overlay-scrolling") && sw.overlayScrolling
+    if sw.useIndicators == useIndicators return
+    sw.useIndicators = useIndicators
+    storeScrolled(&state, slot, sw)
+    if sw.realized {
+        scrolledSyncUseIndicators(&state, slot)
+    }
+    state.layoutValid = false
+}
+
+/// gtk_scrolled_window_sync_use_indicators.
+fn scrolledSyncUseIndicators(&state UiState, slot u32) void {
+    var sw = scrolledOf(&state, slot)
+    if sw.useIndicators {
+        setupIndicator(&state, &sw.hindicator, sw.hscrollbar)
+        setupIndicator(&state, &sw.vindicator, sw.vscrollbar)
+    } else {
+        removeIndicator(&state, &sw.hindicator)
+        removeIndicator(&state, &sw.vindicator)
+    }
+    storeScrolled(&state, slot, sw)
+}
+
+/// setup_indicator: the value-changed handler is connected with the adjustment and acts while the indicator is set up.
+fn setupIndicator(&state UiState, &indicator indicatorState, scrollbar u32) void {
+    if scrollbar == noWidget() return
+    indicator.scrollbar = scrollbar
+    addWidgetClass(&state, scrollbar, "overlay-indicator")
+    setOpacityIn(&state, scrollbar, 0.0)
+    indicator.currentPos = 0.0
+}
+
+/// remove_indicator.
+fn removeIndicator(&state UiState, &indicator indicatorState) void {
+    if indicator.scrollbar == noWidget() return
+    const scrollbar = indicator.scrollbar
+    indicator.scrollbar = noWidget()
+    removeWidgetClass(&state, scrollbar, "overlay-indicator")
+    removeTimeout(indicator.conceilTimer)
+    indicator.conceilTimer = 0
+    removeTimeout(indicator.overTimeoutId)
+    indicator.overTimeoutId = 0
+    if indicator.tickId != 0 {
+        removeTickCallback(indicator.tickId)
+        indicator.tickId = 0
+    }
+    setOpacityIn(&state, scrollbar, 1.0)
+    indicator.currentPos = 1.0
+}
+
+fn editIndicator(id WidgetId, vertical bool, change fn(&UiState, &indicatorState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, vertical, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = scrolledOf(&state, slot)
+        if vertical {
+            change(&state, &sw.vindicator)
+        } else {
+            change(&state, &sw.hindicator)
+        }
+        storeScrolled(&state, slot, sw)
+    })
+}
+
+fn indicatorOf(id WidgetId, vertical bool) Option<indicatorState> {
+    const sw = scrolledValue(id) else { return .None }
+    if vertical return .Some(sw.vindicator)
+    .Some(sw.hindicator)
+}
+
+/// indicator_set_over.
+fn indicatorSetOver(id WidgetId, vertical bool, over bool) void {
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void capture(over) {
+        removeTimeout(indicator.overTimeoutId)
+        indicator.overTimeoutId = 0
+        if indicator.over == over return
+        indicator.over = over
+        if indicator.scrollbar == noWidget() return
+        if over {
+            addWidgetClass(&state, indicator.scrollbar, "hovering")
+        } else {
+            removeWidgetClass(&state, indicator.scrollbar, "hovering")
+        }
+        state.layoutValid = false
+    })
+}
+
+/// indicator_set_fade.
+fn indicatorSetFade(id WidgetId, vertical bool, pos f64) void {
+    var startTimer = false
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void capture(pos, &startTimer) {
+        const changed = indicator.currentPos != pos
+        indicator.currentPos = pos
+        const visible = indicator.currentPos != 0.0 || indicator.targetPos != 0.0
+        if visible && indicator.conceilTimer == 0 {
+            startTimer = true
+        }
+        if !visible && indicator.conceilTimer != 0 {
+            removeTimeout(indicator.conceilTimer)
+            indicator.conceilTimer = 0
+        }
+        if changed && indicator.scrollbar != noWidget() {
+            setOpacityIn(&state, indicator.scrollbar, indicator.currentPos)
+        }
+    })
+    if !startTimer return
+    const timer = addTimeout(indicatorFadeOutTime(), fn() bool capture(id, vertical) { maybeHideIndicator(id, vertical) })
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void capture(timer) {
+        discard state
+        indicator.conceilTimer = timer
+    })
+}
+
+/// indicator_fade_cb.
+fn indicatorFadeTick(id WidgetId, vertical bool, clock FrameClock) bool {
+    const frameTime = clock.GetFrameTime()
+    var pos = 0.0
+    var finished = true
+    var alive = false
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void capture(frameTime, &pos, &finished, &alive) {
+        discard state
+        alive = true
+        const time = u64.From(frameTime) else { 0 }
+        progressAdvanceFrame(&indicator.tracker, time)
+        const t = progressEaseOutCubic(indicator.tracker, false)
+        pos = indicator.sourcePos + t * (indicator.targetPos - indicator.sourcePos)
+        finished = progressState(indicator.tracker) == .After
+        if finished {
+            indicator.tickId = 0
+        }
+    })
+    if !alive return false
+    indicatorSetFade(id, vertical, pos)
+    !finished
+}
+
+/// indicator_start_fade.
+fn indicatorStartFade(id WidgetId, vertical bool, target f64) void {
+    var animate = false
+    var needsTick = false
+    var scrollbar = noWidgetId()
+    var changed = false
+    ui.Edit(fn(&state UiState) void capture(id, vertical, target, &animate, &needsTick, &scrollbar, &changed) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = scrolledOf(&state, slot)
+        var indicator = sw.hindicator
+        if vertical {
+            indicator = sw.vindicator
+        }
+        if indicator.targetPos == target return
+        changed = true
+        indicator.targetPos = target
+        if target != 0.0 {
+            indicator.lastScrollTime = nowMicroseconds()
+        }
+        if indicator.scrollbar != noWidget() && widgetShouldAnimateIn(&state, indicator.scrollbar) {
+            animate = true
+            indicator.sourcePos = indicator.currentPos
+            progressStart(&indicator.tracker, indicatorFadeOutDuration() * 1000, 0, 1.0)
+            needsTick = indicator.tickId == 0
+            scrollbar = widgetIdOf(&state, indicator.scrollbar)
+        }
+        if vertical {
+            sw.vindicator = indicator
+        } else {
+            sw.hindicator = indicator
+        }
+        storeScrolled(&state, slot, sw)
+    })
+    if !changed return
+    if !animate {
+        indicatorSetFade(id, vertical, target)
+        return
+    }
+    if !needsTick return
+    const tick = addTickCallback(scrollbar, fn(clock FrameClock) bool capture(id, vertical) { indicatorFadeTick(id, vertical, clock) })
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void capture(tick) {
+        discard state
+        indicator.tickId = tick
+    })
+}
+
+/// maybe_hide_indicator.
+fn maybeHideIndicator(id WidgetId, vertical bool) bool {
+    const indicator = indicatorOf(id, vertical) else { return false }
+    if nowMicroseconds() - indicator.lastScrollTime >= indicatorFadeOutDelay() * 1000 && !indicator.over {
+        indicatorStartFade(id, vertical, 0.0)
+    }
+    true
+}
+
+/// indicator_value_changed.
+fn indicatorValueChanged(id WidgetId, vertical bool) void {
+    const sw = scrolledValue(id) else { return }
+    if !sw.useIndicators || !sw.realized return
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void {
+        discard state
+        indicator.lastScrollTime = nowMicroseconds()
+    })
+    indicatorStartFade(id, vertical, 1.0)
+}
+
+/// coords_close_to_indicator.
+fn coordsCloseToIndicator(&state UiState, slot u32, vertical bool, x f64, y f64) bool {
+    const sw = scrolledOf(&state, slot)
+    var indicator = sw.hindicator
+    if vertical {
+        indicator = sw.vindicator
+    }
+    if indicator.scrollbar == noWidget() || !widgetVisibleIn(&state, indicator.scrollbar) return false
+    const bounds = boundsIn(&state, indicator.scrollbar, slot)
+    var distance = indicatorCloseDistance()
+    if indicator.over {
+        distance = indicatorFarDistance()
+    }
+    const left = bounds[0] - distance
+    const top = bounds[1] - distance
+    const width = bounds[2] + 2.0 * distance
+    const height = bounds[3] + 2.0 * distance
+    if !vertical {
+        return y >= top && y < top + height
+    }
+    x >= left && x < left + width
+}
+
+/// check_update_scrollbar_proximity.
+fn checkUpdateScrollbarProximity(id WidgetId, vertical bool, target u32, x f64, y f64) bool {
+    var close = false
+    var onScrollbar = false
+    var onOther = false
+    ui.Edit(fn(&state UiState) void capture(id, vertical, target, x, y, &close, &onScrollbar, &onOther) {
+        const slot = liveSlot(&state, id) else { return }
+        const sw = scrolledOf(&state, slot)
+        close = coordsCloseToIndicator(&state, slot, vertical, x, y)
+        var mine = sw.hindicator.scrollbar
+        if vertical {
+            mine = sw.vindicator.scrollbar
+        }
+        onScrollbar = mine != noWidget() && (target == mine || isAncestorIn(&state, target, mine))
+        const onH = sw.hindicator.scrollbar != noWidget() && (target == sw.hindicator.scrollbar || isAncestorIn(&state, target, sw.hindicator.scrollbar))
+        const onV = sw.vindicator.scrollbar != noWidget() && (target == sw.vindicator.scrollbar || isAncestorIn(&state, target, sw.vindicator.scrollbar))
+        onOther = !onScrollbar && (onH || onV)
+    })
+    editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void {
+        discard state
+        removeTimeout(indicator.overTimeoutId)
+        indicator.overTimeoutId = 0
+    })
+    if onScrollbar {
+        indicatorSetOver(id, vertical, true)
+        return close
+    }
+    if close && !onOther {
+        const timer = addTimeout(30, fn() bool capture(id, vertical) {
+            indicatorSetOver(id, vertical, true)
+            false
+        })
+        editIndicator(id, vertical, fn(&state UiState, &indicator indicatorState) void capture(timer) {
+            discard state
+            indicator.overTimeoutId = timer
+        })
+        return close
+    }
+    indicatorSetOver(id, vertical, false)
+    close
+}
+
+/// motion_controller_leave.
+fn scrolledMotionLeave(id WidgetId) void {
+    const sw = scrolledValue(id) else { return }
+    if !sw.useIndicators return
+    indicatorSetOver(id, false, false)
+    indicatorSetOver(id, true, false)
+}
+
+/// captured_motion.
+fn scrolledCapturedMotion(id WidgetId, controller u32, x f64, y f64) void {
+    const before = scrolledValue(id) else { return }
+    if before.prevX != x || before.prevY != y {
+        scrolledDecelerate(id, 0.0, 0.0)
+        editScrolled(id, fn(&sw scrolledState) void capture(x, y) {
+            sw.prevX = x
+            sw.prevY = y
+        })
+    }
+    const sw = scrolledValue(id) else { return }
+    if !sw.useIndicators return
+    if sw.child == noWidget() return
+    const target = controllerCurrentTarget(controller)
+    const event = controllerCurrentEvent(controller) else { return }
+    const modifiers = event.modifiers
+    const source = event.source
+    if sw.hscrollbarVisible {
+        indicatorStartFade(id, false, 1.0)
+    }
+    if sw.vscrollbarVisible {
+        indicatorStartFade(id, true, 1.0)
+    }
+    const inChild = ui.Edit(fn(&state UiState) bool capture(target, sw) {
+        target == sw.child || isAncestorIn(&state, target, sw.child)
+    })
+    const buttons = ModifierTypeButton1Mask() | ModifierTypeButton2Mask() | ModifierTypeButton3Mask()
+    if inChild && (modifiers & buttons) != 0 {
+        indicatorSetOver(id, false, false)
+        indicatorSetOver(id, true, false)
+        return
+    }
+    if source == .Pen || source == .Trackpoint {
+        indicatorSetOver(id, false, true)
+        indicatorSetOver(id, true, true)
+        return
+    }
+    if !checkUpdateScrollbarProximity(id, true, target, x, y) {
+        discard checkUpdateScrollbarProximity(id, false, target, x, y)
+        return
+    }
+    indicatorSetOver(id, false, false)
+}
+
+/// get_wheel_detent_scroll_step.
+fn wheelDetentScrollStep(sw scrolledState, horizontal bool) f64 {
+    var adjustment = sw.vadjustment
+    if horizontal {
+        adjustment = sw.hadjustment
+    }
+    const pageSize = adjustmentFacts(adjustment).pageSize
+    if pageSize <= 0.0 return 0.0
+    reals.Exp(reals.Log(pageSize) * 2.0 / 3.0)
+}
+
+/// _gtk_scrolled_window_get_overshoot.
+fn scrolledOvershoot(sw scrolledState) [2]f64 {
+    const vertical = adjustmentFacts(sw.vadjustment)
+    var lower = vertical.lower
+    var upper = vertical.upper - vertical.pageSize
+    var y = 0.0
+    if sw.unclampedVadjValue < lower {
+        y = sw.unclampedVadjValue - lower
+    } else {
+        if sw.unclampedVadjValue > upper {
+            y = sw.unclampedVadjValue - upper
+        }
+    }
+    const horizontal = adjustmentFacts(sw.hadjustment)
+    lower = horizontal.lower
+    upper = horizontal.upper - horizontal.pageSize
+    var x = 0.0
+    if sw.unclampedHadjValue < lower {
+        x = sw.unclampedHadjValue - lower
+    } else {
+        if sw.unclampedHadjValue > upper {
+            x = sw.unclampedHadjValue - upper
+        }
+    }
+    [reals.Truncated(x), reals.Truncated(y)]
+}
+
+fn scrolledOvershootIn(&state UiState, sw scrolledState) [2]f64 {
+    const vertical = adjustmentRecordIn(&state, sw.vadjustment)
+    var lower = vertical.lower
+    var upper = vertical.upper - vertical.pageSize
+    var y = 0.0
+    if sw.unclampedVadjValue < lower {
+        y = sw.unclampedVadjValue - lower
+    } else {
+        if sw.unclampedVadjValue > upper {
+            y = sw.unclampedVadjValue - upper
+        }
+    }
+    const horizontal = adjustmentRecordIn(&state, sw.hadjustment)
+    lower = horizontal.lower
+    upper = horizontal.upper - horizontal.pageSize
+    var x = 0.0
+    if sw.unclampedHadjValue < lower {
+        x = sw.unclampedHadjValue - lower
+    } else {
+        if sw.unclampedHadjValue > upper {
+            x = sw.unclampedHadjValue - upper
+        }
+    }
+    [reals.Truncated(x), reals.Truncated(y)]
+}
+
+fn hasOvershoot(value [2]f64) bool {
+    value[0] != 0.0 || value[1] != 0.0
+}
+
+/// gtk_scrolled_window_invalidate_overshoot: the next frame redraws the overshoot edges.
+fn scrolledInvalidateOvershoot(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+}
+
+/// _gtk_scrolled_window_set_adjustment_value.
+fn scrolledSetAdjustmentValue(id WidgetId, vertical bool, value f64) void {
+    const sw = scrolledValue(id) else { return }
+    var adjustment = sw.hadjustment
+    if vertical {
+        adjustment = sw.vadjustment
+    }
+    const facts = adjustmentFacts(adjustment)
+    const lower = facts.lower - maxOvershootDistance()
+    const upper = facts.upper - facts.pageSize + maxOvershootDistance()
+    const clamped = reals.Clamped(value, lower, upper)
+    var previous = sw.unclampedHadjValue
+    if vertical {
+        previous = sw.unclampedVadjValue
+    }
+    if previous == clamped return
+    editScrolled(id, fn(&updated scrolledState) void capture(vertical, clamped) {
+        if vertical {
+            updated.unclampedVadjValue = clamped
+        } else {
+            updated.unclampedHadjValue = clamped
+        }
+    })
+    adjustment.SetValue(clamped)
+    var edge PositionType = .Left
+    if clamped == lower {
+        edge = .Left
+        if vertical {
+            edge = .Top
+        }
+    } else {
+        if clamped != upper return
+        edge = .Right
+        if vertical {
+            edge = .Bottom
+        }
+    }
+    edge = scrolledFlipEdge(id, vertical, edge)
+    emitValues(id, eventEdgeOvershot(), edgeCode(edge), 0, 0)
+}
+
+fn scrolledFlipEdge(id WidgetId, vertical bool, edge PositionType) PositionType {
+    if vertical return edge
+    const rtl = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetIsRtl(&state, slot)
+    })
+    if !rtl return edge
+    if edge == .Left return .Right
+    .Left
+}
+
+/// scrolled_window_drag_begin_cb.
+fn scrolledDragBegin(id WidgetId, gesture u32) void {
+    editScrolled(id, fn(&sw scrolledState) void {
+        sw.dragStartX = sw.unclampedHadjValue
+        sw.dragStartY = sw.unclampedVadjValue
+    })
+    scrolledCancelDeceleration(id)
+    const deny = ui.Edit(fn(&state UiState) bool capture(id, gesture) {
+        const slot = liveSlot(&state, id) else { return false }
+        const sw = scrolledOf(&state, slot)
+        const sequence = singleCurrentSequence(&state, gesture)
+        var eventWidget = noWidget()
+        match pointOf(&state, gesture, sequence) {
+            None: {}
+            Some(point): { eventWidget = point.target }
+        }
+        eventWidget == sw.vscrollbar || eventWidget == sw.hscrollbar || (!mayHscroll(sw) && !mayVscroll(sw))
+    })
+    if deny {
+        discard gestureSetState(gesture, .Denied)
+    }
+}
+
+/// scrolled_window_drag_update_cb.
+fn scrolledDragUpdate(id WidgetId, gesture u32, offsetX f64, offsetY f64) void {
+    const claimed = ui.Edit(fn(&state UiState) bool capture(gesture) {
+        const sequence = singleCurrentSequence(&state, gesture)
+        gestureSequenceState(&state, gesture, sequence) == .Claimed
+    })
+    if !claimed && !dragCheckThreshold(0.0, 0.0, offsetX, offsetY) return
+    scrolledInvalidateOvershoot(id)
+    discard gestureSetState(gesture, .Claimed)
+    const sw = scrolledValue(id) else { return }
+    if sw.hasHadjustment && mayHscroll(sw) {
+        scrolledSetAdjustmentValue(id, false, sw.dragStartX - offsetX)
+    }
+    const current = scrolledValue(id) else { return }
+    if current.hasVadjustment && mayVscroll(current) {
+        scrolledSetAdjustmentValue(id, true, current.dragStartY - offsetY)
+    }
+    scrolledInvalidateOvershoot(id)
+}
+
+/// gtk_scrolled_window_decelerate.
+fn scrolledDecelerate(id WidgetId, xVelocity f64, yVelocity f64) void {
+    const sw = scrolledValue(id) else { return }
+    const overshoot = hasOvershoot(scrolledOvershoot(sw))
+    var x = xVelocity
+    var y = yVelocity
+    if !mayHscroll(sw) {
+        x = 0.0
+    }
+    if !mayVscroll(sw) {
+        y = 0.0
+    }
+    editScrolled(id, fn(&updated scrolledState) void capture(x, y) {
+        updated.xVelocity = x
+        updated.yVelocity = y
+    })
+    if x != 0.0 || y != 0.0 || overshoot {
+        if sw.decelerationId == 0 {
+            scrolledStartDeceleration(id)
+        }
+        editScrolled(id, fn(&updated scrolledState) void {
+            updated.xVelocity = 0.0
+            updated.yVelocity = 0.0
+        })
+        return
+    }
+    editScrolled(id, fn(&updated scrolledState) void {
+        updated.hasHscrolling = false
+        updated.hasVscrolling = false
+    })
+}
+
+/// scrolled_window_long_press_cancelled_cb.
+fn scrolledLongPressCancelled(gesture u32) void {
+    const event = ui.Edit(fn(&state UiState) Option<InputEvent> capture(gesture) {
+        const record = takeController(&state, gesture) else { return .None }
+        const sequence = record.lastSequence
+        restoreController(&state, gesture, $record)
+        match pointOf(&state, gesture, sequence) {
+            None: .None
+            Some(point): .Some(point.event)
+        }
+    })
+    const found = event else { return }
+    if found.kind == .TouchBegin || found.kind == .ButtonPress {
+        discard gestureSetState(gesture, .Denied)
+    }
+}
+
+/// gtk_scrolled_window_cancel_deceleration.
+fn scrolledCancelDeceleration(id WidgetId) void {
+    var tick u32 = 0
+    editScrolled(id, fn(&sw scrolledState) void capture(&tick) {
+        tick = sw.decelerationId
+        sw.decelerationId = 0
+    })
+    if tick != 0 {
+        removeTickCallback(tick)
+    }
+}
+
+/// scrolled_window_deceleration_cb.
+fn scrolledDecelerationTick(id WidgetId, clock FrameClock) bool {
+    const currentTime = clock.GetFrameTime()
+    scrolledInvalidateOvershoot(id)
+    var hPosition = 0.0
+    var vPosition = 0.0
+    var hMoved = false
+    var vMoved = false
+    var alive = false
+    var hadjustment = noAdjustment()
+    var vadjustment = noAdjustment()
+    editScrolled(id, fn(&sw scrolledState) void capture(currentTime, &hPosition, &vPosition, &hMoved, &vMoved, &alive, &hadjustment, &vadjustment) {
+        alive = true
+        sw.lastDecelerationTime = currentTime
+        hadjustment = sw.hadjustment
+        vadjustment = sw.vadjustment
+        if sw.hasHscrolling && kineticTick(&sw.hscrolling, currentTime) {
+            hPosition = sw.hscrolling.position
+            sw.unclampedHadjValue = hPosition
+            hMoved = true
+        }
+        if sw.hasVscrolling && kineticTick(&sw.vscrolling, currentTime) {
+            vPosition = sw.vscrolling.position
+            sw.unclampedVadjValue = vPosition
+            vMoved = true
+        }
+        if !hMoved && !vMoved {
+            sw.decelerationId = 0
+        }
+    })
+    if !alive return false
+    if hMoved {
+        hadjustment.SetValue(hPosition)
+    }
+    if vMoved {
+        vadjustment.SetValue(vPosition)
+    }
+    if !hMoved && !vMoved return false
+    scrolledInvalidateOvershoot(id)
+    true
+}
+
+/// gtk_scrolled_window_accumulate_velocity.
+fn accumulateVelocity(&scrolling kineticScrolling, present bool, currentTime i64, velocity f64) f64 {
+    if !present return velocity
+    discard kineticTick(&scrolling, currentTime)
+    const lastVelocity = scrolling.velocity
+    var result = velocity
+    if (velocity >= 0.0) == (lastVelocity >= 0.0) && reals.Abs(velocity) >= reals.Abs(lastVelocity) * velocityAccumulationFloor() {
+        const minVelocity = lastVelocity * velocityAccumulationFloor()
+        const maxVelocity = lastVelocity * velocityAccumulationCeil()
+        const multiplier = (velocity - minVelocity) / (maxVelocity - minVelocity)
+        result += lastVelocity * reals.Smaller(multiplier, velocityAccumulationMax())
+    }
+    result
+}
+
+/// gtk_scrolled_window_start_deceleration.
+fn scrolledStartDeceleration(id WidgetId) void {
+    const clock = widgetFrameClock(id) else { return }
+    const currentTime = clock.GetFrameTime()
+    const before = scrolledValue(id) else { return }
+    const overshoot = scrolledOvershoot(before)
+    const hfacts = adjustmentFacts(before.hadjustment)
+    const vfacts = adjustmentFacts(before.vadjustment)
+    editScrolled(id, fn(&sw scrolledState) void capture(currentTime, overshoot, hfacts, vfacts) {
+        sw.lastDecelerationTime = currentTime
+        if mayHscroll(sw) {
+            sw.xVelocity = accumulateVelocity(&sw.hscrolling, sw.hasHscrolling, currentTime, sw.xVelocity)
+            sw.hasHscrolling = false
+            if sw.xVelocity != 0.0 || overshoot[0] != 0.0 {
+                sw.hscrolling = newKineticScrolling(currentTime, hfacts.lower, hfacts.upper - hfacts.pageSize, maxOvershootDistance(), decelerationFriction(), overshootFriction(), sw.unclampedHadjValue, sw.xVelocity)
+                sw.hasHscrolling = true
+            }
+        } else {
+            sw.hasHscrolling = false
+        }
+        if mayVscroll(sw) {
+            sw.yVelocity = accumulateVelocity(&sw.vscrolling, sw.hasVscrolling, currentTime, sw.yVelocity)
+            sw.hasVscrolling = false
+            if sw.yVelocity != 0.0 || overshoot[1] != 0.0 {
+                sw.vscrolling = newKineticScrolling(currentTime, vfacts.lower, vfacts.upper - vfacts.pageSize, maxOvershootDistance(), decelerationFriction(), overshootFriction(), sw.unclampedVadjValue, sw.yVelocity)
+                sw.hasVscrolling = true
+            }
+        } else {
+            sw.hasVscrolling = false
+        }
+    })
+    const tick = addTickCallback(id, fn(frame FrameClock) bool capture(id) { scrolledDecelerationTick(id, frame) })
+    editScrolled(id, fn(&sw scrolledState) void capture(tick) { sw.decelerationId = tick })
+}
+
+/// captured_scroll_cb.
+fn scrolledCapturedScroll(id WidgetId, controller u32, deltaX f64, deltaY f64) bool {
+    scrolledCancelDeceleration(id)
+    const before = scrolledValue(id) else { return false }
+    const modifiers = controllerModifiers(controller)
+    var scrolling = before.scrolling
+    if !mayHscroll(before) && !mayVscroll(before) {
+        scrolling = false
+    }
+    if scrolling && before.scrollingModifiers != modifiers {
+        scrolling = false
+    }
+    editScrolled(id, fn(&sw scrolledState) void capture(scrolling) { sw.scrolling = scrolling })
+    if !scrolling return false
+    discard scrolledScroll(id, controller, deltaX, deltaY)
+    const after = scrolledValue(id) else { return false }
+    const overshoot = scrolledOvershoot(after)
+    if reals.Abs(overshoot[0]) == maxOvershootDistance() || reals.Abs(overshoot[1]) == maxOvershootDistance() {
+        editScrolled(id, fn(&sw scrolledState) void { sw.scrolling = false })
+        return false
+    }
+    true
+}
+
+fn controllerModifiers(controller u32) u32 {
+    const event = controllerCurrentEvent(controller) else { return 0 }
+    event.modifiers
+}
+
+fn controllerScrollUnit(controller u32) ScrollUnit {
+    ui.Edit(fn(&state UiState) ScrollUnit capture(controller) {
+        const record = takeController(&state, controller) else { return .Wheel }
+        const unit = record.curUnit
+        restoreController(&state, controller, $record)
+        unit
+    })
+}
+
+/// start_scroll_deceleration_cb.
+fn scrolledStartScrollDeceleration(id WidgetId) bool {
+    var deceleration u32 = 0
+    editScrolled(id, fn(&sw scrolledState) void capture(&deceleration) {
+        sw.scrollEventsOvershootId = 0
+        deceleration = sw.decelerationId
+    })
+    if deceleration == 0 {
+        scrolledStartDeceleration(id)
+    }
+    false
+}
+
+/// stop_kinetic_scrolling_cb.
+fn scrolledStopKinetic(id WidgetId) void {
+    editScrolled(id, fn(&sw scrolledState) void {
+        if sw.hasHscrolling {
+            kineticStop(&sw.hscrolling)
+        }
+        if sw.hasVscrolling {
+            kineticStop(&sw.vscrolling)
+        }
+    })
+}
+
+/// scrolled_window_scroll.
+fn scrolledScroll(id WidgetId, controller u32, givenX f64, givenY f64) bool {
+    const modifiers = controllerModifiers(controller)
+    const shifted = (modifiers & ModifierTypeShiftMask()) != 0
+    scrolledInvalidateOvershoot(id)
+    var deltaX = givenX
+    var deltaY = givenY
+    if shifted {
+        deltaX = givenY
+        deltaY = givenX
+    }
+    var changed = false
+    const unit = controllerScrollUnit(controller)
+    const sw = scrolledValue(id) else { return false }
+    if deltaX != 0.0 && mayHscroll(sw) {
+        var step = deltaX
+        if unit == .Wheel {
+            step = deltaX * wheelDetentScrollStep(sw, true)
+        } else {
+            if unit == .Surface {
+                step = deltaX * magicScrollFactor()
+            }
+        }
+        const current = scrolledValue(id) else { return false }
+        scrolledSetAdjustmentValue(id, false, current.unclampedHadjValue + step)
+        changed = true
+    }
+    if deltaY != 0.0 && mayVscroll(sw) {
+        var step = deltaY
+        if unit == .Wheel {
+            step = deltaY * wheelDetentScrollStep(sw, false)
+        } else {
+            if unit == .Surface {
+                step = deltaY * magicScrollFactor()
+            }
+        }
+        const current = scrolledValue(id) else { return false }
+        scrolledSetAdjustmentValue(id, true, current.unclampedVadjValue + step)
+        changed = true
+    }
+    var pending u32 = 0
+    editScrolled(id, fn(&updated scrolledState) void capture(&pending) {
+        pending = updated.scrollEventsOvershootId
+        updated.scrollEventsOvershootId = 0
+    })
+    removeTimeout(pending)
+    const after = scrolledValue(id) else { return changed }
+    if !after.smoothScroll && hasOvershoot(scrolledOvershoot(after)) {
+        const timer = addTimeout(50, fn() bool capture(id) { scrolledStartScrollDeceleration(id) })
+        editScrolled(id, fn(&updated scrolledState) void capture(timer) { updated.scrollEventsOvershootId = timer })
+    }
+    changed
+}
+
+/// scroll_controller_scroll.
+fn scrolledControllerScroll(id WidgetId, controller u32, deltaX f64, deltaY f64) bool {
+    const sw = scrolledValue(id) else { return false }
+    if !mayHscroll(sw) && !mayVscroll(sw) return false
+    var nonScrollable = false
+    if !sw.scrolling {
+        if scrolledScroll(id, controller, deltaX, deltaY) {
+            const after = scrolledValue(id) else { return true }
+            if after.smoothScroll {
+                const modifiers = controllerModifiers(controller)
+                editScrolled(id, fn(&updated scrolledState) void capture(modifiers) {
+                    updated.scrolling = true
+                    updated.scrollingModifiers = modifiers
+                })
+            }
+        } else {
+            nonScrollable = (deltaX != 0.0 && !mayHscroll(sw)) || (deltaY != 0.0 && !mayVscroll(sw))
+            if nonScrollable {
+                scrolledDecelerate(id, 0.0, 0.0)
+            }
+        }
+    }
+    const current = scrolledValue(id) else { return true }
+    if nonScrollable || hasOvershoot(scrolledOvershoot(current)) return false
+    true
+}
+
+/// scroll_controller_decelerate.
+fn scrolledControllerDecelerate(id WidgetId, controller u32, givenX f64, givenY f64) void {
+    const sw = scrolledValue(id) else { return }
+    if !sw.scrolling return
+    const unit = controllerScrollUnit(controller)
+    const modifiers = controllerModifiers(controller)
+    var velocityX = givenX
+    var velocityY = givenY
+    if (modifiers & ModifierTypeShiftMask()) != 0 {
+        velocityX = givenY
+        velocityY = givenX
+    }
+    if unit == .Wheel {
+        velocityX = velocityX * wheelDetentScrollStep(sw, true)
+        velocityY = velocityY * wheelDetentScrollStep(sw, false)
+    } else {
+        velocityX = velocityX * magicScrollFactor()
+        velocityY = velocityY * magicScrollFactor()
+    }
+    scrolledDecelerate(id, velocityX, velocityY)
+}
+
+/// gtk_scrolled_window_adjustment_changed.
+fn scrolledAdjustmentChanged(id WidgetId, vertical bool) void {
+    var cancel = false
+    var invalidate = false
+    ui.Edit(fn(&state UiState) void capture(id, vertical, &cancel, &invalidate) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = scrolledOf(&state, slot)
+        if !vertical && sw.hscrollbarPolicy == .Automatic {
+            const visible = sw.hscrollbarVisible
+            updateScrollbarVisibilityFlags(&state, &sw, true)
+            if sw.hscrollbarVisible != visible {
+                state.layoutValid = false
+            }
+            if sw.hasHscrolling {
+                const record = adjustmentRecordIn(&state, sw.hadjustment)
+                const change = kineticUpdateSize(&sw.hscrolling, record.lower, record.upper - record.pageSize)
+                if (change & kineticChangeInOvershoot()) != 0 && (change & (kineticChangeUpper() | kineticChangeLower())) != 0 {
+                    sw.hasHscrolling = false
+                    sw.unclampedHadjValue = record.value
+                    invalidate = true
+                }
+            }
+        }
+        if vertical && sw.vscrollbarPolicy == .Automatic {
+            const visible = sw.vscrollbarVisible
+            updateScrollbarVisibilityFlags(&state, &sw, false)
+            if sw.vscrollbarVisible != visible {
+                state.layoutValid = false
+            }
+            if sw.hasVscrolling {
+                const record = adjustmentRecordIn(&state, sw.vadjustment)
+                const change = kineticUpdateSize(&sw.vscrolling, record.lower, record.upper - record.pageSize)
+                if (change & kineticChangeInOvershoot()) != 0 && (change & (kineticChangeUpper() | kineticChangeLower())) != 0 {
+                    sw.hasVscrolling = false
+                    sw.unclampedVadjValue = record.value
+                    invalidate = true
+                }
+            }
+        }
+        cancel = !sw.hasHscrolling && !sw.hasVscrolling
+        storeScrolled(&state, slot, sw)
+    })
+    if invalidate {
+        scrolledInvalidateOvershoot(id)
+    }
+    if cancel {
+        scrolledCancelDeceleration(id)
+    }
+}
+
+/// maybe_emit_edge_reached.
+fn scrolledMaybeEmitEdgeReached(id WidgetId, vertical bool) void {
+    const sw = scrolledValue(id) else { return }
+    var adjustment = sw.hadjustment
+    if vertical {
+        adjustment = sw.vadjustment
+    }
+    const facts = adjustmentFacts(adjustment)
+    var edge PositionType = .Left
+    if facts.value == facts.lower {
+        edge = .Left
+        if vertical {
+            edge = .Top
+        }
+    } else {
+        if facts.value != facts.upper - facts.pageSize return
+        edge = .Right
+        if vertical {
+            edge = .Bottom
+        }
+    }
+    edge = scrolledFlipEdge(id, vertical, edge)
+    emitValues(id, eventEdgeReached(), edgeCode(edge), 0, 0)
+}
+
+/// gtk_scrolled_window_adjustment_value_changed.
+fn scrolledAdjustmentValueChanged(id WidgetId, vertical bool) void {
+    scrolledMaybeEmitEdgeReached(id, vertical)
+    const sw = scrolledValue(id) else { return }
+    if sw.decelerationId != 0 return
+    if vertical {
+        const value = adjustmentFacts(sw.vadjustment).value
+        editScrolled(id, fn(&updated scrolledState) void capture(value) { updated.unclampedVadjValue = value })
+        return
+    }
+    const value = adjustmentFacts(sw.hadjustment).value
+    editScrolled(id, fn(&updated scrolledState) void capture(value) { updated.unclampedHadjValue = value })
+}
+
+/// gtk_scrolled_window_set_hadjustment and gtk_scrolled_window_set_vadjustment.
+fn scrolledSetAdjustment(id WidgetId, vertical bool, given Option<Adjustment>) void {
+    var adjustment = noAdjustment()
+    match given {
+        Some(found): { adjustment = found }
+        None: {
+            adjustment = ui.Edit(fn(&state UiState) Adjustment { createAdjustment(&state) })
+        }
+    }
+    const sw = scrolledValue(id) else { return }
+    var scrollbar = sw.hscrollbar
+    var hasOld = sw.hasHadjustment
+    var old = sw.hadjustment
+    var oldSubscriptions = sw.hSubscriptions
+    if vertical {
+        scrollbar = sw.vscrollbar
+        hasOld = sw.hasVadjustment
+        old = sw.vadjustment
+        oldSubscriptions = sw.vSubscriptions
+    }
+    if scrollbar == noWidget() {
+        var orientation Orientation = .Horizontal
+        if vertical {
+            orientation = .Vertical
+        }
+        const created = createScrollbar(orientation, adjustment)
+        ui.Edit(fn(&state UiState) void capture(id, vertical, created) {
+            const slot = liveSlot(&state, id) else { return }
+            var updated = scrolledOf(&state, slot)
+            const bar = created.Slot
+            if vertical {
+                updated.vscrollbar = bar
+                insertWidgetAfter(&state, bar, slot, updated.hscrollbar)
+            } else {
+                updated.hscrollbar = bar
+                var previous = noWidget()
+                if updated.vscrollbar != noWidget() {
+                    previous = widgetLink(&state, updated.vscrollbar, 1)
+                }
+                insertWidgetAfter(&state, bar, slot, previous)
+            }
+            storeScrolled(&state, slot, updated)
+            updateScrollbarPositions(&state, slot, updated)
+        })
+    } else {
+        if hasOld && sameAdjustment(old, adjustment) return
+        if hasOld {
+            oldSubscriptions[0].Cancel()
+            oldSubscriptions[1].Cancel()
+            oldSubscriptions[2].Cancel()
+            ui.Edit(fn(&state UiState) void capture(old) {
+                removeTickCallback(adjustmentEnableAnimation(&state, old.index, old.generation, noWidgetId(), 0))
+            })
+        }
+        ScrollbarOf(scrollbarIdOf(id, vertical)).SetAdjustment(adjustment)
+    }
+    const current = ScrollbarOf(scrollbarIdOf(id, vertical)).GetAdjustment()
+    const changed = current.OnChanged(fn() void capture(id, vertical) { scrolledAdjustmentChanged(id, vertical) })
+    const valueChanged = current.OnValueChanged(fn() void capture(id, vertical) { scrolledAdjustmentValueChanged(id, vertical) })
+    const indicator = current.OnValueChanged(fn() void capture(id, vertical) { indicatorValueChanged(id, vertical) })
+    editScrolled(id, fn(&updated scrolledState) void capture(vertical, current, changed, valueChanged, indicator) {
+        if vertical {
+            updated.vadjustment = current
+            updated.hasVadjustment = true
+            updated.vSubscriptions = [changed, valueChanged, indicator]
+        } else {
+            updated.hadjustment = current
+            updated.hasHadjustment = true
+            updated.hSubscriptions = [changed, valueChanged, indicator]
+        }
+    })
+    scrolledAdjustmentChanged(id, vertical)
+    scrolledAdjustmentValueChanged(id, vertical)
+    ui.Edit(fn(&state UiState) void capture(id, vertical, current) {
+        const slot = liveSlot(&state, id) else { return }
+        const updated = scrolledOf(&state, slot)
+        if updated.child != noWidget() {
+            var orientation Orientation = .Horizontal
+            if vertical {
+                orientation = .Vertical
+            }
+            scrollableSetAdjustmentIn(&state, updated.child, orientation, current)
+        }
+        if widgetShouldAnimateIn(&state, slot) {
+            removeTickCallback(adjustmentEnableAnimation(&state, current.index, current.generation, widgetIdOf(&state, slot), scrolledAnimationDuration()))
+        }
+    })
+    flushAdjustmentSignals()
+}
+
+fn scrollbarIdOf(id WidgetId, vertical bool) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(id, vertical) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const sw = scrolledOf(&state, slot)
+        if vertical return slotIdOrNone(&state, sw.vscrollbar)
+        slotIdOrNone(&state, sw.hscrollbar)
+    })
+}
+
+/// gtk_scrolled_window_scroll_child.
+fn scrolledScrollChild(id WidgetId, given ScrollType, givenHorizontal bool) bool {
+    var scroll = given
+    var horizontal = givenHorizontal
+    match given {
+        StepUp: {
+            scroll = .StepBackward
+            horizontal = false
+        }
+        StepDown: {
+            scroll = .StepForward
+            horizontal = false
+        }
+        StepLeft: {
+            scroll = .StepBackward
+            horizontal = true
+        }
+        StepRight: {
+            scroll = .StepForward
+            horizontal = true
+        }
+        PageUp: {
+            scroll = .PageBackward
+            horizontal = false
+        }
+        PageDown: {
+            scroll = .PageForward
+            horizontal = false
+        }
+        PageLeft: {
+            scroll = .StepBackward
+            horizontal = true
+        }
+        PageRight: {
+            scroll = .StepForward
+            horizontal = true
+        }
+        None: { return false }
+        Jump: { return false }
+        _: {}
+    }
+    const sw = scrolledValue(id) else { return false }
+    var adjustment = sw.vadjustment
+    if horizontal {
+        if !mayHscroll(sw) return false
+        adjustment = sw.hadjustment
+    } else {
+        if !mayVscroll(sw) return false
+    }
+    const facts = adjustmentFacts(adjustment)
+    var value = facts.value
+    match scroll {
+        StepForward: { value += facts.stepIncrement }
+        StepBackward: { value -= facts.stepIncrement }
+        PageForward: { value += facts.pageIncrement }
+        PageBackward: { value -= facts.pageIncrement }
+        Start: { value = facts.lower }
+        End: { value = facts.upper }
+        _: {}
+    }
+    adjustment.AnimateToValue(value)
+    true
+}
+
+/// gtk_scrolled_window_move_focus_out.
+fn scrolledMoveFocusOut(id WidgetId, direction DirectionType) void {
+    editScrolled(id, fn(&sw scrolledState) void { sw.focusOut = true })
+    ui.Edit(fn(&state UiState) void capture(id, direction) {
+        const slot = liveSlot(&state, id) else { return }
+        const root = focusRoot(&state, slot)
+        if root == noWidget() return
+        windowMoveFocus(&state, root, direction)
+    })
+    editScrolled(id, fn(&sw scrolledState) void { sw.focusOut = false })
+}
+
+/// Runs the keybinding signal a class shortcut queued for this scrolled window.
+fn scrolledRunPending(id WidgetId) void {
+    const sw = scrolledValue(id) else { return }
+    if sw.pendingFocusOut {
+        editScrolled(id, fn(&updated scrolledState) void { updated.pendingFocusOut = false })
+        scrolledMoveFocusOut(id, sw.pendingDirection)
+        return
+    }
+    editScrolled(id, fn(&updated scrolledState) void { updated.pendingScroll = .None })
+    discard scrolledScrollChild(id, sw.pendingScroll, sw.pendingHorizontal)
+}
+
+/// The scroll-child and move-focus-out bindings of the class, as shortcut effects from 100 up.
+fn scrolledShortcutEffect(scroll ScrollType, horizontal bool) u8 {
+    var code u8 = 100
+    match scroll {
+        StepBackward: { code = 100 }
+        StepForward: { code = 102 }
+        PageBackward: { code = 104 }
+        PageForward: { code = 106 }
+        Start: { code = 108 }
+        End: { code = 110 }
+        _: {}
+    }
+    if horizontal return code + 1
+    code
+}
+
+fn addScrollBinding(&list arena<classShortcut>, keyval u32, mask u32, scroll ScrollType, horizontal bool) void {
+    const keypad = keyval - keyvalLeft() + keyvalKpLeft()
+    addClassShortcut(&list, keyval, mask, scrolledShortcutEffect(scroll, horizontal), .TabForward)
+    addClassShortcut(&list, keypad, mask, scrolledShortcutEffect(scroll, horizontal), .TabForward)
+}
+
+/// The class keybindings of GtkScrolledWindow.
+fn scrolledClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    addScrollBinding(&list, keyvalLeft(), control, .StepBackward, true)
+    addScrollBinding(&list, keyvalRight(), control, .StepForward, true)
+    addScrollBinding(&list, keyvalUp(), control, .StepBackward, false)
+    addScrollBinding(&list, keyvalDown(), control, .StepForward, false)
+    addScrollBinding(&list, keysymPageUp(), control, .PageBackward, true)
+    addScrollBinding(&list, keysymPageDown(), control, .PageForward, true)
+    addScrollBinding(&list, keysymPageUp(), 0, .PageBackward, false)
+    addScrollBinding(&list, keysymPageDown(), 0, .PageForward, false)
+    addScrollBinding(&list, keysymHome(), control, .Start, true)
+    addScrollBinding(&list, keysymEnd(), control, .End, true)
+    addScrollBinding(&list, keysymHome(), 0, .Start, false)
+    addScrollBinding(&list, keysymEnd(), 0, .End, false)
+    addClassShortcut(&list, keyvalTab(), control, 120, .TabForward)
+    addClassShortcut(&list, keyvalKpTab(), control, 120, .TabForward)
+    addClassShortcut(&list, keyvalTab(), control | ModifierTypeShiftMask(), 121, .TabBackward)
+    addClassShortcut(&list, keyvalKpTab(), control | ModifierTypeShiftMask(), 121, .TabBackward)
+}
+
+/// Queues the binding signal of effect on the scrolled window; it runs with the other activations.
+fn scrolledQueueShortcut(&state UiState, slot u32, effect u8, direction DirectionType) bool {
+    var sw = scrolledOf(&state, slot)
+    if effect >= 120 {
+        sw.pendingFocusOut = true
+        sw.pendingDirection = direction
+        storeScrolled(&state, slot, sw)
+        discard state.activations.add(widgetIdOf(&state, slot))
+        return true
+    }
+    const base = effect - 100
+    sw.pendingHorizontal = (base % 2) == 1
+    const kind = base / 2
+    sw.pendingScroll = .StepBackward
+    if kind == 1 {
+        sw.pendingScroll = .StepForward
+    }
+    if kind == 2 {
+        sw.pendingScroll = .PageBackward
+    }
+    if kind == 3 {
+        sw.pendingScroll = .PageForward
+    }
+    if kind == 4 {
+        sw.pendingScroll = .Start
+    }
+    if kind == 5 {
+        sw.pendingScroll = .End
+    }
+    const horizontal = sw.pendingHorizontal
+    storeScrolled(&state, slot, sw)
+    if horizontal && !mayHscroll(sw) return false
+    if !horizontal && !mayVscroll(sw) return false
+    discard state.activations.add(widgetIdOf(&state, slot))
+    true
+}
+
+/// gtk_scrolled_window_focus.
+fn scrolledFocus(&state UiState, slot u32, direction DirectionType) bool {
+    var sw = scrolledOf(&state, slot)
+    const hadFocusChild = focusChildOf(&state, slot) != noWidget()
+    if sw.focusOut {
+        sw.focusOut = false
+        storeScrolled(&state, slot, sw)
+        return false
+    }
+    if focusIsFocus(&state, slot) return false
+    if sw.child != noWidget() {
+        if childFocus(&state, sw.child, direction) return true
+    }
+    if !hadFocusChild && focusCanFocus(&state, slot) {
+        discard grabFocus(&state, slot)
+        return true
+    }
+    false
+}
+
+/// gtk_scrolled_window_snapshot_scrollbars_junction.
+fn scrolledSnapshotJunction(&state UiState, slot u32, sw scrolledState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    if sw.hscrollbar == noWidget() || sw.vscrollbar == noWidget() return
+    const hbounds = boundsIn(&state, sw.hscrollbar, slot)
+    const vbounds = boundsIn(&state, sw.vscrollbar, slot)
+    const origin = widgetGeometry(&state, slot)
+    snapshotCssNodeBox(&state, slot, sw.junctionNode, &nodes, &scene, clip, origin[0] + wholeInt(vbounds[0]), origin[1] + wholeInt(hbounds[1]), wholeInt(vbounds[2]), wholeInt(hbounds[3]))
+}
+
+/// gtk_scrolled_window_snapshot_overshoot.
+fn scrolledSnapshotOvershoot(&state UiState, slot u32, sw scrolledState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const overshoot = scrolledOvershootIn(&state, sw)
+    if !hasOvershoot(overshoot) return
+    const rect = scrolledInnerAllocation(&state, slot, sw)
+    const origin = widgetGeometry(&state, slot)
+    const x = origin[0] + rect[0]
+    const y = origin[1] + rect[1]
+    const overshootX = wholeInt(reals.Clamped(overshoot[0], 0.0 - maxOvershootDistance(), maxOvershootDistance()))
+    const overshootY = wholeInt(reals.Clamped(overshoot[1], 0.0 - maxOvershootDistance(), maxOvershootDistance()))
+    if overshootX > 0 {
+        snapshotCssNodeBox(&state, slot, sw.overshootNodes[1], &nodes, &scene, clip, x + rect[2] - overshootX, y, overshootX, rect[3])
+    } else {
+        if overshootX < 0 {
+            snapshotCssNodeBox(&state, slot, sw.overshootNodes[0], &nodes, &scene, clip, x, y, 0 - overshootX, rect[3])
+        }
+    }
+    if overshootY > 0 {
+        snapshotCssNodeBox(&state, slot, sw.overshootNodes[3], &nodes, &scene, clip, x, y + rect[3] - overshootY, rect[2], overshootY)
+    } else {
+        if overshootY < 0 {
+            snapshotCssNodeBox(&state, slot, sw.overshootNodes[2], &nodes, &scene, clip, x, y, rect[2], 0 - overshootY)
+        }
+    }
+}
+
+/// gtk_scrolled_window_snapshot_undershoot.
+fn scrolledSnapshotUndershoot(&state UiState, slot u32, sw scrolledState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const rect = scrolledInnerAllocation(&state, slot, sw)
+    const origin = widgetGeometry(&state, slot)
+    const x = origin[0] + rect[0]
+    const y = origin[1] + rect[1]
+    const size = undershootSize()
+    const horizontal = adjustmentRecordIn(&state, sw.hadjustment)
+    if horizontal.value < horizontal.upper - horizontal.pageSize {
+        snapshotCssNodeBox(&state, slot, sw.undershootNodes[1], &nodes, &scene, clip, x + rect[2] - size, y, size, rect[3])
+    }
+    if horizontal.value > horizontal.lower {
+        snapshotCssNodeBox(&state, slot, sw.undershootNodes[0], &nodes, &scene, clip, x, y, size, rect[3])
+    }
+    const vertical = adjustmentRecordIn(&state, sw.vadjustment)
+    if vertical.value < vertical.upper - vertical.pageSize {
+        snapshotCssNodeBox(&state, slot, sw.undershootNodes[3], &nodes, &scene, clip, x, y + rect[3] - size, rect[2], size)
+    }
+    if vertical.value > vertical.lower {
+        snapshotCssNodeBox(&state, slot, sw.undershootNodes[2], &nodes, &scene, clip, x, y, rect[2], size)
+    }
+}
+
+/// gtk_scrolled_window_snapshot before the children: the junction between both scrollbars.
+fn scrolledSnapshotBefore(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const sw = scrolledOf(&state, slot)
+    if sw.hscrollbarVisible && sw.vscrollbarVisible && !sw.useIndicators {
+        scrolledSnapshotJunction(&state, slot, sw, &nodes, &scene, clip)
+    }
+}
+
+/// gtk_scrolled_window_snapshot after the children: undershoot then overshoot.
+fn scrolledSnapshotAfter(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const sw = scrolledOf(&state, slot)
+    scrolledSnapshotUndershoot(&state, slot, sw, &nodes, &scene, clip)
+    scrolledSnapshotOvershoot(&state, slot, sw, &nodes, &scene, clip)
+}
+
+/// gtk_scrolled_window_init.
+fn scrolledInit(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = newScrolledState()
+        const names = ["left", "right", "top", "bottom"]
+        var index u64 = 0
+        while index < 4 {
+            const overshoot = addCssChildNode(&state, slot, "overshoot")
+            addCssNodeClass(&state, overshoot, names[index])
+            sw.overshootNodes[index] = overshoot
+            const undershoot = addCssChildNode(&state, slot, "undershoot")
+            addCssNodeClass(&state, undershoot, names[index])
+            sw.undershootNodes[index] = undershoot
+            index += 1
+        }
+        sw.junctionNode = addCssChildNode(&state, slot, "junction")
+        var data extraData = .Scrolled(sw)
+        attachExtra(&state, slot, $data)
+        setFocusableIn(&state, slot, true)
+    })
+    const drag = NewGestureDrag()
+    drag.SetTouchOnly(true)
+    const dragId = drag.ControllerId().Slot
+    discard drag.OnDragBegin(fn(x f64, y f64) void capture(id, dragId) {
+        discard x
+        discard y
+        scrolledDragBegin(id, dragId)
+    })
+    discard drag.OnDragUpdate(fn(x f64, y f64) void capture(id, dragId) { scrolledDragUpdate(id, dragId, x, y) })
+    addWidgetController(id, drag.ControllerId())
+    const pan = NewGesturePan(.Vertical)
+    pan.SetTouchOnly(true)
+    addWidgetController(id, pan.ControllerId())
+    pan.Group(drag.ControllerId())
+    const swipe = NewGestureSwipe()
+    swipe.SetTouchOnly(true)
+    discard swipe.OnSwipe(fn(x f64, y f64) void capture(id) { scrolledDecelerate(id, 0.0 - x, 0.0 - y) })
+    addWidgetController(id, swipe.ControllerId())
+    swipe.Group(drag.ControllerId())
+    const longPress = NewGestureLongPress()
+    longPress.SetTouchOnly(true)
+    const longId = longPress.ControllerId().Slot
+    discard longPress.OnPressed(fn(x f64, y f64) void capture(longId) {
+        discard x
+        discard y
+        discard gestureSetState(longId, .Denied)
+    })
+    discard longPress.OnCancelled(fn() void capture(longId) { scrolledLongPressCancelled(longId) })
+    addWidgetController(id, longPress.ControllerId())
+    longPress.Group(drag.ControllerId())
+    const panId = pan.ControllerId().Slot
+    const swipeId = swipe.ControllerId().Slot
+    editScrolled(id, fn(&sw scrolledState) void capture(dragId, panId, swipeId, longId) {
+        sw.dragGesture = dragId
+        sw.panGesture = panId
+        sw.swipeGesture = swipeId
+        sw.longPressGesture = longId
+    })
+    scrolledSetKineticScrolling(id, true)
+    const motion = NewEventControllerMotion()
+    motion.SetPropagationPhase(.Capture)
+    const motionId = motion.ControllerId().Slot
+    discard motion.OnMotion(fn(x f64, y f64) void capture(id, motionId) { scrolledCapturedMotion(id, motionId, x, y) })
+    addWidgetController(id, motion.ControllerId())
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        scrolledUpdateUseIndicators(&state, slot)
+    })
+    const scroll = NewEventControllerScroll(scrollFlagBothAxes() | scrollFlagKinetic())
+    const scrollId = scroll.ControllerId().Slot
+    discard scroll.OnScrollBegin(fn() void capture(id) { editScrolled(id, fn(&sw scrolledState) void { sw.smoothScroll = true }) })
+    discard scroll.OnScroll(fn(x f64, y f64) bool capture(id, scrollId) { scrolledControllerScroll(id, scrollId, x, y) })
+    discard scroll.OnScrollEnd(fn() void capture(id) {
+        editScrolled(id, fn(&sw scrolledState) void {
+            sw.smoothScroll = false
+            sw.scrolling = false
+        })
+    })
+    addWidgetController(id, scroll.ControllerId())
+    const captured = NewEventControllerScroll(scrollFlagBothAxes() | scrollFlagKinetic())
+    captured.SetPropagationPhase(.Capture)
+    const capturedId = captured.ControllerId().Slot
+    discard captured.OnScrollBegin(fn() void capture(id) { scrolledStopKinetic(id) })
+    discard captured.OnScroll(fn(x f64, y f64) bool capture(id, capturedId) { scrolledCapturedScroll(id, capturedId, x, y) })
+    discard captured.OnDecelerate(fn(x f64, y f64) void capture(id, capturedId) { scrolledControllerDecelerate(id, capturedId, x, y) })
+    addWidgetController(id, captured.ControllerId())
+    const leave = NewEventControllerMotion()
+    discard leave.OnLeave(fn() void capture(id) { scrolledMotionLeave(id) })
+    addWidgetController(id, leave.ControllerId())
+}
+
+/// gtk_scrolled_window_set_kinetic_scrolling.
+fn scrolledSetKineticScrolling(id WidgetId, kinetic bool) void {
+    var cancel = false
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, kinetic, &cancel) {
+        const slot = liveSlot(&state, id) else { return false }
+        var sw = scrolledOf(&state, slot)
+        if sw.kineticScrolling == kinetic return false
+        sw.kineticScrolling = kinetic
+        storeScrolled(&state, slot, sw)
+        scrolledCheckAttachPanGesture(&state, slot)
+        var phase PropagationPhase = .None
+        if kinetic {
+            phase = .Capture
+        } else {
+            cancel = true
+        }
+        setControllerPhase(&state, sw.dragGesture, phase)
+        setControllerPhase(&state, sw.swipeGesture, phase)
+        setControllerPhase(&state, sw.longPressGesture, phase)
+        setControllerPhase(&state, sw.panGesture, phase)
+        true
+    })
+    if changed && cancel {
+        scrolledCancelDeceleration(id)
+    }
+}
+
+/// gtk_scrolled_window_set_child: a child that is not scrollable is wrapped in a viewport.
+fn scrolledSetChild(id WidgetId, child WidgetId) void {
+    const sw = scrolledValue(id) else { return }
+    const same = ui.Edit(fn(&state UiState) bool capture(sw, child) {
+        const childSlot = slotOrNone(&state, child)
+        if sw.child == childSlot return true
+        if sw.autoAddedViewport && sw.child != noWidget() && viewportChildIn(&state, sw.child) == childSlot && childSlot != noWidget() return true
+        false
+    })
+    if same return
+    if sw.child != noWidget() {
+        ui.Edit(fn(&state UiState) void capture(id, sw) {
+            if sw.autoAddedViewport {
+                viewportSetChildIn(&state, sw.child, noWidget())
+            }
+            scrollableSetAdjustmentIn(&state, sw.child, .Horizontal, noAdjustment())
+            scrollableSetAdjustmentIn(&state, sw.child, .Vertical, noAdjustment())
+            const slot = liveSlot(&state, id) else { return }
+            var updated = scrolledOf(&state, slot)
+            const old = updated.child
+            updated.child = noWidget()
+            updated.autoAddedViewport = false
+            storeScrolled(&state, slot, updated)
+            unparentIn(&state, old)
+        })
+    }
+    const childAlive = ui.Edit(fn(&state UiState) bool capture(child) { slotOrNone(&state, child) != noWidget() })
+    if !childAlive return
+    const withBars = scrolledValue(id) else { return }
+    if withBars.hscrollbar == noWidget() {
+        scrolledSetAdjustment(id, false, .None)
+    }
+    if withBars.vscrollbar == noWidget() {
+        scrolledSetAdjustment(id, true, .None)
+    }
+    const current = scrolledValue(id) else { return }
+    const scrollable = ui.Edit(fn(&state UiState) bool capture(child) {
+        const childSlot = slotOrNone(&state, child)
+        kindIsScrollable(widgetKindOf(&state, childSlot))
+    })
+    var scrollableChild = child
+    if !scrollable {
+        const viewport = NewViewport(.Some(current.hadjustment), .Some(current.vadjustment))
+        viewport.SetChild(WidgetRef { id = child thread = currentUiThread() })
+        scrollableChild = viewport.id
+    }
+    ui.Edit(fn(&state UiState) void capture(id, scrollableChild, scrollable, current) {
+        const slot = liveSlot(&state, id) else { return }
+        const childSlot = slotOrNone(&state, scrollableChild)
+        if childSlot == noWidget() return
+        var updated = scrolledOf(&state, slot)
+        updated.child = childSlot
+        updated.autoAddedViewport = !scrollable
+        storeScrolled(&state, slot, updated)
+        insertWidgetAfter(&state, childSlot, slot, noWidget())
+        scrollableSetAdjustmentIn(&state, childSlot, .Horizontal, current.hadjustment)
+        scrollableSetAdjustmentIn(&state, childSlot, .Vertical, current.vadjustment)
+    })
+    flushAdjustmentSignals()
+}
+
+/// The child of a scrolled window was unparented from elsewhere.
+/// gtk_scrolled_window_dispose: the adjustment handlers, the indicator fades and the deceleration go.
+fn scrolledDispose(&state UiState, sw scrolledState) void {
+    var index usize = 0
+    while index < 3 {
+        sw.hSubscriptions[index].Cancel()
+        sw.vSubscriptions[index].Cancel()
+        index += 1
+    }
+    if sw.decelerationId != 0 {
+        removeTickCallback(sw.decelerationId)
+    }
+    if sw.hindicator.tickId != 0 {
+        removeTickCallback(sw.hindicator.tickId)
+    }
+    if sw.vindicator.tickId != 0 {
+        removeTickCallback(sw.vindicator.tickId)
+    }
+    if sw.hindicator.conceilTimer != 0 {
+        removeTimeout(sw.hindicator.conceilTimer)
+    }
+    if sw.vindicator.conceilTimer != 0 {
+        removeTimeout(sw.vindicator.conceilTimer)
+    }
+    if sw.hindicator.overTimeoutId != 0 {
+        removeTimeout(sw.hindicator.overTimeoutId)
+    }
+    if sw.vindicator.overTimeoutId != 0 {
+        removeTimeout(sw.vindicator.overTimeoutId)
+    }
+}
+
+fn scrolledChildRemoved(&state UiState, slot u32, child u32) void {
+    var sw = scrolledOf(&state, slot)
+    if sw.child != child return
+    sw.child = noWidget()
+    sw.autoAddedViewport = false
+    storeScrolled(&state, slot, sw)
+}
+
+/// gtk_scrolled_window_set_policy.
+fn scrolledSetPolicy(id WidgetId, hpolicy PolicyType, vpolicy PolicyType) void {
+    editScrolled(id, fn(&sw scrolledState) void capture(hpolicy, vpolicy) {
+        sw.hscrollbarPolicy = hpolicy
+        sw.vscrollbarPolicy = vpolicy
+    })
+    ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+}
+
+/// GtkScrolledWindow.
+struct ScrolledWindow implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetChild(self, child Widget) void {
+        scrolledSetChild(self.id, child.Id())
+    }
+
+    fn UnsetChild(self) void {
+        scrolledSetChild(self.id, noWidgetId())
+    }
+
+    /// gtk_scrolled_window_get_child: the auto-added viewport when the child was wrapped.
+    fn GetChild(self) Option<WidgetRef> {
+        const sw = scrolledValue(self.id) else { return .None }
+        widgetRefOfSlot(sw.child)
+    }
+
+    fn SetHadjustment(self, hadjustment Adjustment) void {
+        scrolledSetAdjustment(self.id, false, .Some(hadjustment))
+    }
+
+    fn UnsetHadjustment(self) void {
+        scrolledSetAdjustment(self.id, false, .None)
+    }
+
+    fn GetHadjustment(self) Adjustment {
+        const sw = scrolledValue(self.id) else { return noAdjustment() }
+        sw.hadjustment
+    }
+
+    fn SetVadjustment(self, vadjustment Adjustment) void {
+        scrolledSetAdjustment(self.id, true, .Some(vadjustment))
+    }
+
+    fn UnsetVadjustment(self) void {
+        scrolledSetAdjustment(self.id, true, .None)
+    }
+
+    fn GetVadjustment(self) Adjustment {
+        const sw = scrolledValue(self.id) else { return noAdjustment() }
+        sw.vadjustment
+    }
+
+    fn GetHscrollbar(self) WidgetRef {
+        WidgetRef { id = scrollbarIdOf(self.id, false) thread = currentUiThread() }
+    }
+
+    fn GetVscrollbar(self) WidgetRef {
+        WidgetRef { id = scrollbarIdOf(self.id, true) thread = currentUiThread() }
+    }
+
+    fn SetPolicy(self, hscrollbarPolicy PolicyType, vscrollbarPolicy PolicyType) void {
+        scrolledSetPolicy(self.id, hscrollbarPolicy, vscrollbarPolicy)
+    }
+
+    fn GetPolicy(self) ScrolledWindowGetPolicyResult {
+        const sw = scrolledValue(self.id) else { return ScrolledWindowGetPolicyResult { HscrollbarPolicy = .Automatic VscrollbarPolicy = .Automatic } }
+        ScrolledWindowGetPolicyResult { HscrollbarPolicy = sw.hscrollbarPolicy VscrollbarPolicy = sw.vscrollbarPolicy }
+    }
+
+    /// gtk_scrolled_window_set_placement.
+    fn SetPlacement(self, windowPlacement CornerType) void {
+        ui.Edit(fn(&state UiState) void capture(self, windowPlacement) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var sw = scrolledOf(&state, slot)
+            if sw.windowPlacement == windowPlacement return
+            sw.windowPlacement = windowPlacement
+            storeScrolled(&state, slot, sw)
+            updateScrollbarPositions(&state, slot, sw)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetPlacement(self) CornerType {
+        const sw = scrolledValue(self.id) else { return .TopLeft }
+        sw.windowPlacement
+    }
+
+    fn UnsetPlacement(self) void {
+        self.SetPlacement(.TopLeft)
+    }
+
+    /// gtk_scrolled_window_set_has_frame.
+    fn SetHasFrame(self, hasFrame bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, hasFrame) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var sw = scrolledOf(&state, slot)
+            if sw.hasFrame == hasFrame return
+            sw.hasFrame = hasFrame
+            storeScrolled(&state, slot, sw)
+            if hasFrame {
+                addWidgetClass(&state, slot, "frame")
+            } else {
+                removeWidgetClass(&state, slot, "frame")
+            }
+        })
+    }
+
+    fn GetHasFrame(self) bool {
+        const sw = scrolledValue(self.id) else { return false }
+        sw.hasFrame
+    }
+
+    fn SetKineticScrolling(self, kineticScrolling bool) void {
+        scrolledSetKineticScrolling(self.id, kineticScrolling)
+    }
+
+    fn GetKineticScrolling(self) bool {
+        const sw = scrolledValue(self.id) else { return false }
+        sw.kineticScrolling
+    }
+
+    fn SetMinContentWidth(self, width i32) void {
+        scrolledSetContentSize(self.id, 0, width)
+    }
+
+    fn GetMinContentWidth(self) i32 {
+        const sw = scrolledValue(self.id) else { return -1 }
+        sw.minContentWidth
+    }
+
+    fn SetMinContentHeight(self, height i32) void {
+        scrolledSetContentSize(self.id, 1, height)
+    }
+
+    fn GetMinContentHeight(self) i32 {
+        const sw = scrolledValue(self.id) else { return -1 }
+        sw.minContentHeight
+    }
+
+    fn SetMaxContentWidth(self, width i32) void {
+        scrolledSetContentSize(self.id, 2, width)
+    }
+
+    fn GetMaxContentWidth(self) i32 {
+        const sw = scrolledValue(self.id) else { return -1 }
+        sw.maxContentWidth
+    }
+
+    fn SetMaxContentHeight(self, height i32) void {
+        scrolledSetContentSize(self.id, 3, height)
+    }
+
+    fn GetMaxContentHeight(self) i32 {
+        const sw = scrolledValue(self.id) else { return -1 }
+        sw.maxContentHeight
+    }
+
+    /// gtk_scrolled_window_set_overlay_scrolling.
+    fn SetOverlayScrolling(self, overlayScrolling bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, overlayScrolling) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var sw = scrolledOf(&state, slot)
+            if sw.overlayScrolling == overlayScrolling return
+            sw.overlayScrolling = overlayScrolling
+            storeScrolled(&state, slot, sw)
+            scrolledUpdateUseIndicators(&state, slot)
+        })
+    }
+
+    fn GetOverlayScrolling(self) bool {
+        const sw = scrolledValue(self.id) else { return true }
+        sw.overlayScrolling
+    }
+
+    fn SetPropagateNaturalWidth(self, propagate bool) void {
+        scrolledSetPropagate(self.id, false, propagate)
+    }
+
+    fn GetPropagateNaturalWidth(self) bool {
+        const sw = scrolledValue(self.id) else { return false }
+        sw.propagateNaturalWidth
+    }
+
+    fn SetPropagateNaturalHeight(self, propagate bool) void {
+        scrolledSetPropagate(self.id, true, propagate)
+    }
+
+    fn GetPropagateNaturalHeight(self) bool {
+        const sw = scrolledValue(self.id) else { return false }
+        sw.propagateNaturalHeight
+    }
+
+    /// ::edge-overshot.
+    fn OnEdgeOvershot(self, $handler fn(PositionType) void) Subscription {
+        subscribeValues(self.id, eventEdgeOvershot(), fn(code i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            callPositionHandler(handler, edgeOfCode(code))
+        })
+    }
+
+    /// ::edge-reached.
+    fn OnEdgeReached(self, $handler fn(PositionType) void) Subscription {
+        subscribeValues(self.id, eventEdgeReached(), fn(code i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            callPositionHandler(handler, edgeOfCode(code))
+        })
+    }
+}
+
+fn callPositionHandler(handler fn(PositionType) void, position PositionType) void {
+    handler(position)
+}
+
+fn scrolledSetContentSize(id WidgetId, field u8, value i32) void {
+    ui.Edit(fn(&state UiState) void capture(id, field, value) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = scrolledOf(&state, slot)
+        var changed = false
+        if field == 0 && sw.minContentWidth != value {
+            sw.minContentWidth = value
+            changed = true
+        }
+        if field == 1 && sw.minContentHeight != value {
+            sw.minContentHeight = value
+            changed = true
+        }
+        if field == 2 && sw.maxContentWidth != value {
+            sw.maxContentWidth = value
+            changed = true
+        }
+        if field == 3 && sw.maxContentHeight != value {
+            sw.maxContentHeight = value
+            changed = true
+        }
+        if !changed return
+        storeScrolled(&state, slot, sw)
+        state.layoutValid = false
+    })
+}
+
+fn scrolledSetPropagate(id WidgetId, vertical bool, propagate bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, vertical, propagate) {
+        const slot = liveSlot(&state, id) else { return }
+        var sw = scrolledOf(&state, slot)
+        if vertical {
+            if sw.propagateNaturalHeight == propagate return
+            sw.propagateNaturalHeight = propagate
+        } else {
+            if sw.propagateNaturalWidth == propagate return
+            sw.propagateNaturalWidth = propagate
+        }
+        storeScrolled(&state, slot, sw)
+        state.layoutValid = false
+    })
+}
+
+/// gtk_scrolled_window_new.
+fn NewScrolledWindow() ScrolledWindow {
+    const created = ScrolledWindow { id = createHandleId(.ScrolledWindow) thread = currentUiThread() }
+    scrolledInit(created.id)
+    created
+}
+
+fn ScrolledWindowType() usize {
+    90
+}

@@ -1,0 +1,236 @@
+package sit
+
+import sit.dbus as dbus
+import std.bytes
+import std.text
+
+/// A color task kept alive in the UI state on behalf of the widget that started it.
+struct colorTaskHold {
+    editor WidgetId
+    done bool
+    work Option<Task<void>>
+}
+
+/// Keeps a portal task alive in the UI state, reusing the entry of a finished one.
+fn holdColorTask(editor WidgetId, $started Task<void>) void {
+    var held Option<Task<void>> = .Some(started)
+    ui.Edit(fn(&state UiState) void capture(editor, &held) {
+        var index u64 = 0
+        while index < state.objects.colorTasks.len() {
+            const finished = visitArena<colorTaskHold, bool>(&state.objects.colorTasks, index, fn(entry colorTaskHold) bool { entry.done })
+            if finished {
+                const moved = replace held with .None
+                editArena<colorTaskHold, void>(&state.objects.colorTasks, index, fn(&entry colorTaskHold) void capture(editor, $moved) {
+                    entry.editor = editor
+                    entry.done = false
+                    entry.work = moved
+                })
+                return
+            }
+            index += 1
+        }
+        const moved = replace held with .None
+        discard state.objects.colorTasks.add(colorTaskHold { editor = editor done = false work = moved })
+    })
+}
+
+/// Marks the portal work of editor as finished so its entry can be reused.
+fn finishColorTask(editor WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(editor) {
+        var index u64 = 0
+        while index < state.objects.colorTasks.len() {
+            const owner = visitArena<colorTaskHold, WidgetId>(&state.objects.colorTasks, index, fn(entry colorTaskHold) WidgetId { entry.editor })
+            const finished = visitArena<colorTaskHold, bool>(&state.objects.colorTasks, index, fn(entry colorTaskHold) bool { entry.done })
+            if !finished && sameWidget(owner, editor) {
+                editArena<colorTaskHold, void>(&state.objects.colorTasks, index, fn(&entry colorTaskHold) void { entry.done = true })
+                return
+            }
+            index += 1
+        }
+    })
+}
+
+/// One method call on the session bus and its reply, or None when the bus fails.
+task colorPortalCall($request own dbus.Message) Option<own bytes.Bytes> {
+    var call = request
+    const connecting = spawn dbus.ConnectSession()
+    const connected = $connecting.wait()
+    var bus = match connected {
+        None: {
+            call.Release()
+            return .None
+        }
+        Some(found): found
+    }
+    const encoded = bus.Prepare(&call)
+    const serial = call.Serial
+    call.Release()
+    const fd = bus.Fd()
+    const sending = spawn dbus.WriteMessage(fd, $encoded)
+    if !$sending.wait() {
+        bus.Close()
+        return .None
+    }
+    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    const reader = spawn dbus.ReadMessages(fd, $sender)
+    var reply Option<own bytes.Bytes> = .None
+    while true {
+        const arrived = receiver.receive() else error {
+            discard error
+            break
+        }
+        const decoded = dbus.MessageFromBytes(arrived) else { continue }
+        var message = decoded
+        const answered = message.ReplySerial == serial && (message.Kind == dbus.MethodReturnType() || message.Kind == dbus.ErrorType())
+        if answered && message.Kind == dbus.MethodReturnType() {
+            reply = .Some(message.ToBytes())
+        }
+        message.Release()
+        if answered break
+    }
+    bus.Close()
+    discard reader
+    reply
+}
+
+/// gtk_color_picker_portal_initable_init: the editor shows the picker button when the
+/// Screenshot portal answers with version 2.
+task colorPickerProbeTask(editor WidgetId) void {
+    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Properties", "Get")
+    call.Signature = "ss"
+    call.WriteString("org.freedesktop.portal.Screenshot")
+    call.WriteString("version")
+    const asking = spawn colorPortalCall($call)
+    const answered = $asking.wait()
+    var version u32 = 0
+    match answered {
+        None: {}
+        Some(found): {
+            const decoded = dbus.MessageFromBytes(found) else {
+                finishColorTask(editor)
+                return
+            }
+            var message = decoded
+            if message.Signature == "v" {
+                var cursor = message.Body()
+                const signature = message.ReadSignature(&cursor)
+                if signature == "u" {
+                    version = message.ReadU32(&cursor)
+                }
+            }
+            message.Release()
+        }
+    }
+    if version == 2 {
+        const record = colorEditorValue(editor)
+        match record {
+            None: {}
+            Some(value): widgetRefOfId(value.pickerButton).SetVisible(true)
+        }
+    }
+    finishColorTask(editor)
+}
+
+/// gtk_color_picker_new for the editor: only the portal picker is ported.
+fn colorPickerProbe(editor WidgetId) void {
+    const started = spawn colorPickerProbeTask(editor)
+    holdColorTask(editor, $started)
+}
+
+/// gtk_color_picker_portal_pick with portal_response_received: the picked color becomes the
+/// editor's color; a failed or refused pick leaves it as it was.
+task colorPickerPickTask(editor WidgetId) void {
+    const connecting = spawn dbus.ConnectSession()
+    const connected = $connecting.wait()
+    var bus = match connected {
+        None: {
+            colorEditorPickDone(editor)
+            return
+        }
+        Some(found): found
+    }
+    const token = "sit" + decimalUnsigned(u64.From(colorPickToken()))
+    const handle = portalRequestPath(bus.Unique, token)
+    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Screenshot", "PickColor")
+    call.Signature = "sa{sv}"
+    call.WriteString("")
+    call.BeginArray(8)
+    call.BeginStruct()
+    call.WriteString("handle_token")
+    call.BeginVariant("s")
+    call.WriteString(token)
+    call.EndArray()
+    const encoded = bus.Prepare(&call)
+    call.Release()
+    const fd = bus.Fd()
+    const sending = spawn dbus.WriteMessage(fd, $encoded)
+    if !$sending.wait() {
+        bus.Close()
+        colorEditorPickDone(editor)
+        return
+    }
+    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    const reader = spawn dbus.ReadMessages(fd, $sender)
+    var picked = false
+    var color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    while true {
+        const arrived = receiver.receive() else error {
+            discard error
+            break
+        }
+        const decoded = dbus.MessageFromBytes(arrived) else { continue }
+        var message = decoded
+        const response = message.Kind == dbus.SignalType() && message.Path == handle && message.Interface == "org.freedesktop.portal.Request" && message.Member == "Response"
+        if response && message.Signature == "ua{sv}" {
+            var cursor = message.Body()
+            const code = message.ReadU32(&cursor)
+            const end = message.ReadArray(&cursor, 8)
+            while code == 0 && cursor.Position < end {
+                message.ReadStruct(&cursor)
+                const key = message.ReadString(&cursor)
+                const signature = message.ReadSignature(&cursor)
+                if key == "color" && signature == "(ddd)" {
+                    message.ReadStruct(&cursor)
+                    color.Red = message.ReadF64(&cursor)
+                    color.Green = message.ReadF64(&cursor)
+                    color.Blue = message.ReadF64(&cursor)
+                    picked = true
+                    continue
+                }
+                var skipAt u64 = 0
+                message.Skip(&cursor, signature, &skipAt)
+            }
+        }
+        message.Release()
+        if response break
+    }
+    bus.Close()
+    discard reader
+    if picked {
+        colorEditorSetRgba(editor, color)
+    }
+    colorEditorPickDone(editor)
+}
+
+/// The next handle_token of a pick.
+fn colorPickToken() u32 {
+    ui.Edit(fn(&state UiState) u32 {
+        state.objects.application.nextToken += 1
+        state.objects.application.nextToken
+    })
+}
+
+/// The end of a pick: the editor may pick again.
+fn colorEditorPickDone(editor WidgetId) void {
+    editColorEditor(editor, fn(&record colorEditorRecord) void { record.picking = false })
+    finishColorTask(editor)
+}
+
+/// pick_color: one pick at a time, as gtk_color_picker_portal_pick ignores a second one.
+fn colorEditorPickColor(editor WidgetId) void {
+    const record = colorEditorValue(editor) else { return }
+    if record.picking return
+    editColorEditor(editor, fn(&entry colorEditorRecord) void { entry.picking = true })
+    const started = spawn colorPickerPickTask(editor)
+    holdColorTask(editor, $started)
+}

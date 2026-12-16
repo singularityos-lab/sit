@@ -1,0 +1,782 @@
+package sit
+
+import reals
+import std.text
+
+/// ::value-changed of GtkScaleButton.
+fn eventScaleButtonValueChanged() u8 {
+    147
+}
+
+/// ::popup of GtkScaleButton.
+fn eventScaleButtonPopup() u8 {
+    148
+}
+
+/// ::popdown of GtkScaleButton.
+fn eventScaleButtonPopdown() u8 {
+    149
+}
+
+/// The binding effect of ::popup.
+fn scaleButtonEffectPopup() u8 {
+    100
+}
+
+/// The binding effect of ::popdown.
+fn scaleButtonEffectPopdown() u8 {
+    101
+}
+
+/// SCALE_SIZE.
+fn scaleButtonScaleSize() i32 {
+    100
+}
+
+/// The key bindings gtk_scale_button_class_init adds.
+fn scaleButtonClassShortcuts(&list arena<classShortcut>) void {
+    addClassShortcut(&list, keyvalSpace(), 0, scaleButtonEffectPopup(), .TabForward)
+    addClassShortcut(&list, keyvalKpSpace(), 0, scaleButtonEffectPopup(), .TabForward)
+    addClassShortcut(&list, keyvalReturn(), 0, scaleButtonEffectPopup(), .TabForward)
+    addClassShortcut(&list, keyvalIsoEnter(), 0, scaleButtonEffectPopup(), .TabForward)
+    addClassShortcut(&list, keyvalKpEnter(), 0, scaleButtonEffectPopup(), .TabForward)
+    addClassShortcut(&list, keyvalEscape(), 0, scaleButtonEffectPopdown(), .TabForward)
+}
+
+/// Queues the binding signal a key press matched; it is emitted outside the state borrow.
+fn scaleButtonQueueShortcut(&state UiState, slot u32, effect u8) bool {
+    if effect != scaleButtonEffectPopup() && effect != scaleButtonEffectPopdown() return false
+    var value = meterOf(&state, slot)
+    value.pendingBinding = effect
+    storeMeter(&state, slot, value)
+    discard state.activations.add(widgetIdOf(&state, slot))
+    true
+}
+
+/// Emits the queued ::popup or ::popdown.
+fn scaleButtonRunPending(id WidgetId) void {
+    const effect = ui.Edit(fn(&state UiState) u8 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = meterOf(&state, slot)
+        const pending = value.pendingBinding
+        value.pendingBinding = 0
+        storeMeter(&state, slot, value)
+        pending
+    })
+    if effect == scaleButtonEffectPopup() {
+        scaleButtonEmitPopup(id)
+        return
+    }
+    if effect == scaleButtonEffectPopdown() {
+        scaleButtonEmitPopdown(id)
+    }
+}
+
+/// ::popup: the user handlers, then the class handler gtk_scale_button_popup.
+fn scaleButtonEmitPopup(id WidgetId) void {
+    emitEvent(id, eventScaleButtonPopup())
+    scaleButtonPopupClass(id)
+}
+
+/// ::popdown: the user handlers, then the class handler gtk_scale_button_popdown.
+fn scaleButtonEmitPopdown(id WidgetId) void {
+    emitEvent(id, eventScaleButtonPopdown())
+    scaleButtonPopdownClass(id)
+}
+
+/// The part of GtkScaleButtonPrivate the other functions read.
+struct scaleButtonPartSet {
+    live bool
+    button WidgetId
+    plusButton WidgetId
+    minusButton WidgetId
+    dock WidgetId
+    box WidgetId
+    scale WidgetId
+    adjustment Adjustment
+}
+
+fn noScaleButtonParts() scaleButtonPartSet {
+    scaleButtonPartSet {
+        live = false
+        button = noWidgetId()
+        plusButton = noWidgetId()
+        minusButton = noWidgetId()
+        dock = noWidgetId()
+        box = noWidgetId()
+        scale = noWidgetId()
+        adjustment = Adjustment { index = 0 generation = 0 thread = currentUiThread() }
+    }
+}
+
+fn slotIdOrNoWidget(&state UiState, slot u32) WidgetId {
+    if slot == noWidget() return noWidgetId()
+    widgetIdOf(&state, slot)
+}
+
+fn scaleButtonPartsIn(&state UiState, slot u32) scaleButtonPartSet {
+    const value = meterOf(&state, slot)
+    scaleButtonPartSet {
+        live = true
+        button = slotIdOrNoWidget(&state, value.button)
+        plusButton = slotIdOrNoWidget(&state, value.plusButton)
+        minusButton = slotIdOrNoWidget(&state, value.minusButton)
+        dock = slotIdOrNoWidget(&state, value.dock)
+        box = slotIdOrNoWidget(&state, value.box)
+        scale = slotIdOrNoWidget(&state, value.scale)
+        adjustment = Adjustment { index = value.adjustmentIndex generation = value.adjustmentGeneration thread = currentUiThread() }
+    }
+}
+
+fn scaleButtonParts(id WidgetId) scaleButtonPartSet {
+    ui.Edit(fn(&state UiState) scaleButtonPartSet capture(id) {
+        const slot = liveSlot(&state, id) else { return noScaleButtonParts() }
+        scaleButtonPartsIn(&state, slot)
+    })
+}
+
+/// gtk_scale_button_measure: the size of the toggle button.
+fn scaleButtonMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const button = meterOf(&state, slot).button
+    if button == noWidget() return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    measureWidget(&state, button, orientation, forSize)
+}
+
+/// gtk_scale_button_size_allocate: the toggle button gets the whole box, then the dock is presented.
+fn scaleButtonAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    const value = meterOf(&state, slot)
+    if value.button != noWidget() {
+        allocateWidget(&state, value.button, originX, originY, 0, 0, width, height, baseline)
+    }
+    if value.dock != noWidget() {
+        popoverPresentIn(&state, value.dock)
+    }
+}
+
+/// gtk_widget_grab_focus_child: the first child that takes the focus.
+fn grabFocusChild(&state UiState, slot u32) bool {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if grabFocus(&state, child) return true
+        child = widgetLink(&state, child, 2)
+    }
+    false
+}
+
+/// The widgets whose grab_focus vfunc is gtk_widget_grab_focus_child.
+fn widgetGrabsFocusChild(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        ScaleButton: true
+        Notebook: notebookGrabsFocusChild(&state, slot)
+        ColorDialogButton: true
+        ColorChooserWidget: true
+        FontDialogButton: true
+        Gizmo: gizmoRoleOf(&state, slot) == gizmoRoleMenuSlot()
+        _: false
+    }
+}
+
+/// The click gesture gtk_button_init attaches, as gtk_button_get_gesture returns it.
+fn buttonGestureIn(&state UiState, slot u32) u32 {
+    var controllers = widgetControllers(&state, slot)
+    var found = noWidget()
+    var index u64 = 0
+    while index < controllers.len() {
+        const controller = visitArena<u32, u32>(&controllers, index, fn(item u32) u32 { item })
+        index += 1
+        const record = takeController(&state, controller) else { continue }
+        const isClick = match record.kind {
+            Click: true
+            _: false
+        }
+        restoreController(&state, controller, $record)
+        if isClick {
+            found = controller
+        }
+    }
+    found
+}
+
+/// start_autoscroll.
+fn scaleButtonStartAutoscroll(id WidgetId) void {
+    const scale = ui.Edit(fn(&state UiState) Option<[2]u32> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        var value = meterOf(&state, slot)
+        value.autoscrolling = true
+        value.autoscrollTimeout = 0
+        storeMeter(&state, slot, value)
+        .Some([value.scale, u32.From(value.autoscrollStep)])
+    })
+    match scale {
+        None: {}
+        Some(found): {
+            const scaleId = ui.Edit(fn(&state UiState) WidgetId capture(found) { slotIdOrNoWidget(&state, found[0]) })
+            const step = u8.From(found[1]) else { 0 }
+            rangeStartAutoscroll(scaleId, scrollTypeFromCode(step))
+        }
+    }
+}
+
+/// button_pressed_cb.
+fn scaleButtonPressed(id WidgetId, pressed WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id, pressed) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        if value.plusButton == pressed.Slot {
+            value.autoscrollStep = scrollTypeCode(.PageForward)
+        } else {
+            value.autoscrollStep = scrollTypeCode(.PageBackward)
+        }
+        storeMeter(&state, slot, value)
+    })
+    const timeoutId = addTimeout(200, fn() bool capture(id) {
+        scaleButtonStartAutoscroll(id)
+        false
+    })
+    ui.Edit(fn(&state UiState) void capture(id, timeoutId) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        value.autoscrollTimeout = timeoutId
+        storeMeter(&state, slot, value)
+    })
+}
+
+/// gtk_scale_button_toggled.
+fn scaleButtonToggled(id WidgetId) void {
+    const parts = scaleButtonParts(id)
+    if !parts.live return
+    if toggleButtonActive(parts.button) {
+        popoverPopup(parts.dock)
+        return
+    }
+    popoverPopdown(parts.dock)
+}
+
+/// gtk_scale_button_closed.
+fn scaleButtonClosed(id WidgetId) void {
+    const parts = scaleButtonParts(id)
+    if !parts.live return
+    toggleButtonSetActive(parts.button, false)
+}
+
+/// apply_orientation.
+fn scaleButtonApplyOrientation(id WidgetId, orientation Orientation) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, orientation) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = meterOf(&state, slot)
+        if value.appliedOrientation == orientation return false
+        value.appliedOrientation = orientation
+        storeMeter(&state, slot, value)
+        true
+    })
+    if !changed return
+    const parts = scaleButtonParts(id)
+    const box = Box { id = parts.box thread = currentUiThread() }
+    const scale = Scale { id = parts.scale thread = currentUiThread() }
+    const plus = WidgetRef { id = parts.plusButton thread = currentUiThread() }
+    const minus = WidgetRef { id = parts.minusButton thread = currentUiThread() }
+    box.SetOrientation(orientation)
+    scale.SetOrientation(orientation)
+    match orientation {
+        Vertical: {
+            box.ReorderChildAfter(scale, plus)
+            box.ReorderChildAfter(minus, scale)
+            scale.SetSizeRequest(-1, scaleButtonScaleSize())
+            scale.SetInverted(true)
+        }
+        Horizontal: {
+            box.ReorderChildAfter(scale, minus)
+            box.ReorderChildAfter(plus, scale)
+            scale.SetSizeRequest(scaleButtonScaleSize(), -1)
+            scale.SetInverted(false)
+        }
+    }
+}
+
+/// gtk_scale_button_set_orientation_private.
+fn scaleButtonSetOrientation(id WidgetId, orientation Orientation) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, orientation) {
+        const slot = liveSlot(&state, id) else { return false }
+        var node = takeWidget(&state, slot)
+        const same = node.orientation == orientation
+        node.orientation = orientation
+        restoreWidget(&state, slot, $node)
+        !same
+    })
+    if !changed return
+    scaleButtonApplyOrientation(id, orientation)
+}
+
+fn scaleButtonOrientation(id WidgetId) Orientation {
+    ui.Edit(fn(&state UiState) Orientation capture(id) {
+        const slot = liveSlot(&state, id) else { return .Vertical }
+        const node = takeWidget(&state, slot)
+        const orientation = node.orientation
+        restoreWidget(&state, slot, $node)
+        orientation
+    })
+}
+
+/// gtk_scale_popup, the class handler of ::popup.
+fn scaleButtonPopupClass(id WidgetId) void {
+    scaleButtonApplyOrientation(id, scaleButtonOrientation(id))
+    const parts = scaleButtonParts(id)
+    if !parts.live return
+    toggleButtonSetActive(parts.button, true)
+}
+
+/// gtk_scale_button_popdown, the class handler of ::popdown.
+fn scaleButtonPopdownClass(id WidgetId) void {
+    const parts = scaleButtonParts(id)
+    if !parts.live return
+    toggleButtonSetActive(parts.button, false)
+}
+
+/// gtk_scale_button_scroll_controller_scroll.
+fn scaleButtonScroll(id WidgetId, dy f64) bool {
+    const parts = scaleButtonParts(id)
+    if !parts.live return true
+    const adjustment = parts.adjustment
+    const target = gclamp(adjustment.GetValue() - dy * adjustment.GetStepIncrement(), adjustment.GetLower(), adjustment.GetUpper())
+    scaleButtonSetValue(id, target)
+    true
+}
+
+/// button_click.
+fn scaleButtonClick(id WidgetId, active WidgetId) bool {
+    const parts = scaleButtonParts(id)
+    if !parts.live return false
+    const adjustment = parts.adjustment
+    var canContinue = true
+    var target = adjustment.GetValue()
+    if sameWidget(active, parts.plusButton) {
+        target += adjustment.GetPageIncrement()
+    } else {
+        target -= adjustment.GetPageIncrement()
+    }
+    if target <= adjustment.GetLower() {
+        canContinue = false
+        target = adjustment.GetLower()
+    } else {
+        if target > adjustment.GetUpper() {
+            canContinue = false
+            target = adjustment.GetUpper()
+        }
+    }
+    scaleButtonSetValue(id, target)
+    canContinue
+}
+
+/// cb_button_clicked.
+fn scaleButtonButtonClicked(id WidgetId, clicked WidgetId) void {
+    const pending = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return [0, 0] }
+        var value = meterOf(&state, slot)
+        const timeoutId = value.autoscrollTimeout
+        value.autoscrollTimeout = 0
+        var wasScrolling u32 = 0
+        if value.autoscrolling {
+            wasScrolling = 1
+            value.autoscrolling = false
+        }
+        storeMeter(&state, slot, value)
+        [timeoutId, wasScrolling]
+    })
+    if pending[0] != 0 {
+        removeTimeout(pending[0])
+    }
+    if pending[1] != 0 {
+        rangeStopAutoscroll(scaleButtonParts(id).scale)
+        return
+    }
+    discard scaleButtonClick(id, clicked)
+}
+
+/// gtk_scale_button_update_icon.
+fn scaleButtonUpdateIcon(id WidgetId) void {
+    const name = ui.Edit(fn(&state UiState) String capture(id) {
+        const slot = liveSlot(&state, id) else { return "" }
+        const value = meterOf(&state, slot)
+        var icons = scaleButtonIconsIn(&state, slot)
+        const count = icons.len()
+        const first = if count > 0 { visitArena<String, String>(&icons, 0, fn(item String) String { text.Copy(item) }) } else { "" }
+        if count == 0 || text.ByteLen(first) == 0 return "image-missing"
+        if count == 1 return first
+        const adjustment = match adjustmentRecordOf(&state, value.adjustmentIndex, value.adjustmentGeneration) {
+            None: newAdjustmentRecord(0)
+            Some(found): found
+        }
+        const current = adjustment.value
+        if count == 2 {
+            const limit = (adjustment.upper - adjustment.lower) / 2.0 + adjustment.lower
+            if current < limit return first
+            return visitArena<String, String>(&icons, 1, fn(item String) String { text.Copy(item) })
+        }
+        if current == adjustment.lower return first
+        if current == adjustment.upper return visitArena<String, String>(&icons, 1, fn(item String) String { text.Copy(item) })
+        const iconSteps = i32.From(count - 2) else { 1 }
+        const step = (adjustment.upper - adjustment.lower) / realOf(iconSteps)
+        const position = u64.From(wholeInt(reals.Truncated((current - adjustment.lower) / step))) else { 0 }
+        const chosen = position + 2
+        if chosen >= count {
+            panic("scale button icon index out of range")
+        }
+        visitArena<String, String>(&icons, chosen, fn(item String) String { text.Copy(item) })
+    })
+    if text.ByteLen(name) == 0 return
+    const parts = scaleButtonParts(id)
+    ToggleButton { id = parts.button thread = currentUiThread() }.SetIconName(name)
+}
+
+fn scaleButtonIconsIn(&state UiState, slot u32) own arena<String> {
+    const value = meterOf(&state, slot)
+    var copy = newArena<String>()
+    if value.lists == 0 return copy
+    var lists = takeRangeLists(&state, value.lists)
+    var index u64 = 0
+    while index < lists.icons.len() {
+        discard copy.add(visitArena<String, String>(&lists.icons, index, fn(item String) String { text.Copy(item) }))
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    copy
+}
+
+/// cb_scale_value_changed.
+fn scaleButtonScaleValueChanged(id WidgetId) void {
+    const parts = scaleButtonParts(id)
+    if !parts.live return
+    const current = Scale { id = parts.scale thread = currentUiThread() }.GetValue()
+    const upper = parts.adjustment.GetUpper()
+    const lower = parts.adjustment.GetLower()
+    scaleButtonUpdateIcon(id)
+    WidgetRef { id = parts.plusButton thread = currentUiThread() }.SetSensitive(current < upper)
+    WidgetRef { id = parts.minusButton thread = currentUiThread() }.SetSensitive(lower < current)
+    emitReal(id, eventScaleButtonValueChanged(), current)
+}
+
+/// gtk_scale_button_set_value.
+fn scaleButtonSetValue(id WidgetId, valueValue f64) void {
+    const parts = scaleButtonParts(id)
+    if !parts.live return
+    rangeSetValue(parts.scale, valueValue)
+}
+
+/// gtk_scale_button_set_icons.
+fn scaleButtonSetIcons(id WidgetId, icons [String]) void {
+    ui.Edit(fn(&state UiState) void capture(id, icons) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        if value.lists == 0 {
+            value.lists = allocateRangeLists(&state)
+            storeMeter(&state, slot, value)
+        }
+        var lists = takeRangeLists(&state, value.lists)
+        var stored = newArena<String>()
+        var index usize = 0
+        while index < icons.len() {
+            discard stored.add(text.Copy(icons[index]))
+            index += 1
+        }
+        lists.icons = stored
+        restoreRangeLists(&state, value.lists, $lists)
+    })
+    scaleButtonUpdateIcon(id)
+}
+
+/// gtk_scale_button_set_adjustment; without an adjustment a zero one takes its place.
+fn scaleButtonSetAdjustmentOption(id WidgetId, adjustment Option<Adjustment>) void {
+    const chosen = match adjustment {
+        None: NewAdjustment(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        Some(found): found
+    }
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, chosen) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = meterOf(&state, slot)
+        if value.adjustmentIndex == chosen.index && value.adjustmentGeneration == chosen.generation return false
+        adjustmentRelease(&state, Adjustment { index = value.adjustmentIndex generation = value.adjustmentGeneration thread = currentUiThread() })
+        adjustmentRetain(&state, chosen)
+        value.adjustmentIndex = chosen.index
+        value.adjustmentGeneration = chosen.generation
+        storeMeter(&state, slot, value)
+        true
+    })
+    if !changed return
+    const parts = scaleButtonParts(id)
+    if parts.scale.Slot != noWidget() {
+        Scale { id = parts.scale thread = currentUiThread() }.SetAdjustment(chosen)
+    }
+}
+
+/// gtk_scale_button_set_adjustment.
+fn scaleButtonSetAdjustment(id WidgetId, adjustment Adjustment) void {
+    scaleButtonSetAdjustmentOption(id, .Some(adjustment))
+}
+
+/// gtk_scale_button_get_adjustment.
+fn scaleButtonAdjustment(id WidgetId) Adjustment {
+    scaleButtonParts(id).adjustment
+}
+
+/// gtk_scale_button_dispose and finalize: the dock and the button go, the icons and the pending autoscroll too.
+fn scaleButtonDispose(id WidgetId) void {
+    const timeoutId = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = meterOf(&state, slot)
+        const dock = value.dock
+        const button = value.button
+        value.dock = noWidget()
+        value.button = noWidget()
+        releaseRangeLists(&state, value.lists)
+        value.lists = 0
+        adjustmentRelease(&state, Adjustment { index = value.adjustmentIndex generation = value.adjustmentGeneration thread = currentUiThread() })
+        value.adjustmentGeneration = 0
+        const pending = value.autoscrollTimeout
+        value.autoscrollTimeout = 0
+        storeMeter(&state, slot, value)
+        unparentIn(&state, dock)
+        unparentIn(&state, button)
+        pending
+    })
+    if timeoutId != 0 {
+        removeTimeout(timeoutId)
+    }
+}
+
+/// gtk_scale_button_init with the gtkscalebutton.ui template, then constructed.
+fn initScaleButton(id WidgetId) void {
+    const button = NewToggleButton()
+    button.SetFocusOnClick(false)
+    button.SetIconName("image-missing")
+    button.SetHasFrame(false)
+    const dock = NewPopover()
+    dock.AddCssClass("scale-popup")
+    const box = NewBox(.Vertical, 4)
+    box.SetMarginStart(4)
+    box.SetMarginEnd(4)
+    box.SetMarginTop(4)
+    box.SetMarginBottom(4)
+    const plus = NewButton()
+    plus.SetHasFrame(false)
+    plus.SetHalign(.Center)
+    plus.SetValign(.Center)
+    plus.SetIconName("list-add-symbolic")
+    box.Append(plus)
+    const scale = NewScale(.Vertical, .None)
+    scale.SetSizeRequest(-1, scaleButtonScaleSize())
+    scale.SetInverted(true)
+    scale.SetRoundDigits(1)
+    box.Append(scale)
+    const minus = NewButton()
+    minus.SetHasFrame(false)
+    minus.SetHalign(.Center)
+    minus.SetValign(.Center)
+    minus.SetIconName("list-remove-symbolic")
+    box.Append(minus)
+    dock.SetChild(box)
+    const buttonId = button.Id()
+    const dockId = dock.Id()
+    const boxId = box.Id()
+    const plusId = plus.Id()
+    const scaleId = scale.Id()
+    const minusId = minus.Id()
+    discard dock.OnMap(fn() void capture(scaleId) {
+        discard WidgetRef { id = scaleId thread = currentUiThread() }.GrabFocus()
+    })
+    discard plus.OnClicked(fn() void capture(id, plusId) { scaleButtonButtonClicked(id, plusId) })
+    discard scale.OnValueChanged(fn() void capture(id) { scaleButtonScaleValueChanged(id) })
+    discard minus.OnClicked(fn() void capture(id, minusId) { scaleButtonButtonClicked(id, minusId) })
+    ui.Edit(fn(&state UiState) void capture(id, buttonId, dockId, boxId, plusId, scaleId, minusId) {
+        const slot = liveSlot(&state, id) else { return }
+        const buttonSlot = liveSlot(&state, buttonId) else { return }
+        const dockSlot = liveSlot(&state, dockId) else { return }
+        setParentIn(&state, buttonSlot, slot)
+        var node = takeWidget(&state, slot)
+        node.orientation = .Vertical
+        restoreWidget(&state, slot, $node)
+        var value = meterOf(&state, slot)
+        value.button = buttonSlot
+        value.dock = dockSlot
+        value.box = boxId.Slot
+        value.plusButton = plusId.Slot
+        value.scale = scaleId.Slot
+        value.minusButton = minusId.Slot
+        value.appliedOrientation = .Vertical
+        storeMeter(&state, slot, value)
+        setParentIn(&state, dockSlot, slot)
+    })
+    const adjustment = NewAdjustment(0.0, 0.0, 100.0, 2.0, 20.0, 0.0)
+    ui.Edit(fn(&state UiState) void capture(id, adjustment) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        value.adjustmentIndex = adjustment.index
+        value.adjustmentGeneration = adjustment.generation
+        storeMeter(&state, slot, value)
+        adjustmentRetain(&state, adjustment)
+        addWidgetClass(&state, slot, "scale")
+    })
+    scale.SetAdjustment(adjustment)
+    const scroll = NewEventControllerScroll(scrollFlagVertical())
+    discard scroll.OnScroll(fn(dx f64, dy f64) bool capture(id) {
+        discard dx
+        scaleButtonScroll(id, dy)
+    })
+    WidgetRef { id = id thread = currentUiThread() }.AddController(scroll)
+    discard dock.OnClosed(fn() void capture(id) { scaleButtonClosed(id) })
+    discard button.OnToggled(fn() void capture(id) { scaleButtonToggled(id) })
+    const gestures = ui.Edit(fn(&state UiState) [2]u32 capture(plusId, minusId) {
+        [buttonGestureIn(&state, plusId.Slot), buttonGestureIn(&state, minusId.Slot)]
+    })
+    if gestures[0] != noWidget() {
+        discard connectPress(gestures[0], signalPressed(), fn(presses i32, x f64, y f64) void capture(id, plusId) {
+            discard presses
+            discard x
+            discard y
+            scaleButtonPressed(id, plusId)
+        })
+    }
+    if gestures[1] != noWidget() {
+        discard connectPress(gestures[1], signalPressed(), fn(presses i32, x f64, y f64) void capture(id, minusId) {
+            discard presses
+            discard x
+            discard y
+            scaleButtonPressed(id, minusId)
+        })
+    }
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { scaleButtonDispose(id) })
+    scaleButtonUpdateIcon(id)
+}
+
+/// gtk_scale_button_new: an adjustment from min to max in steps, and the icons.
+fn createScaleButtonWidget(min f64, max f64, step f64, icons [String]) WidgetId {
+    const id = createHandleId(.ScaleButton)
+    attachClassShortcuts(id)
+    initScaleButton(id)
+    const adjustment = NewAdjustment(min, min, max, step, 10.0 * step, 0.0)
+    scaleButtonSetAdjustment(id, adjustment)
+    scaleButtonSetIcons(id, icons)
+    flushStateChanges()
+    id
+}
+
+/// The GtkScaleButton methods.
+contract IsScaleButton {
+    fn Id(self) WidgetId
+
+    /// ::value-changed with the new value.
+    fn OnValueChanged(self, $handler fn(f64) void) Subscription {
+        subscribeCallback(self.Id(), eventScaleButtonValueChanged(), .Real(handler))
+    }
+
+    /// ::popup, before the class handler shows the dock.
+    fn OnPopup(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventScaleButtonPopup(), $handler)
+    }
+
+    /// ::popdown, before the class handler hides the dock.
+    fn OnPopdown(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventScaleButtonPopdown(), $handler)
+    }
+
+    /// Emits ::popup.
+    fn Popup(self) void {
+        scaleButtonEmitPopup(self.Id())
+    }
+
+    /// Emits ::popdown.
+    fn Popdown(self) void {
+        scaleButtonEmitPopdown(self.Id())
+    }
+
+    /// gtk_scale_button_get_active.
+    fn GetActive(self) bool {
+        const parts = scaleButtonParts(self.Id())
+        if !parts.live return false
+        toggleButtonActive(parts.button)
+    }
+
+    /// gtk_scale_button_get_adjustment.
+    fn GetAdjustment(self) Adjustment {
+        scaleButtonAdjustment(self.Id())
+    }
+
+    /// gtk_scale_button_set_adjustment.
+    fn SetAdjustment(self, adjustment Option<Adjustment>) void {
+        scaleButtonSetAdjustmentOption(self.Id(), adjustment)
+    }
+
+    /// gtk_scale_button_get_value.
+    fn GetValue(self) f64 {
+        scaleButtonAdjustment(self.Id()).GetValue()
+    }
+
+    /// gtk_scale_button_set_value.
+    fn SetValue(self, valueValue f64) void {
+        scaleButtonSetValue(self.Id(), valueValue)
+    }
+
+    /// gtk_scale_button_set_icons.
+    fn SetIcons(self, icons [String]) void {
+        scaleButtonSetIcons(self.Id(), icons)
+    }
+
+    /// gtk_scale_button_get_has_frame.
+    fn GetHasFrame(self) bool {
+        const parts = scaleButtonParts(self.Id())
+        if !parts.live return true
+        ToggleButton { id = parts.button thread = currentUiThread() }.GetHasFrame()
+    }
+
+    /// gtk_scale_button_set_has_frame.
+    fn SetHasFrame(self, hasFrame bool) void {
+        const parts = scaleButtonParts(self.Id())
+        if !parts.live return
+        const button = ToggleButton { id = parts.button thread = currentUiThread() }
+        if button.GetHasFrame() == hasFrame return
+        button.SetHasFrame(hasFrame)
+    }
+
+    /// gtk_scale_button_get_plus_button.
+    fn GetPlusButton(self) Button {
+        Button { id = scaleButtonParts(self.Id()).plusButton thread = currentUiThread() }
+    }
+
+    /// gtk_scale_button_get_minus_button.
+    fn GetMinusButton(self) Button {
+        Button { id = scaleButtonParts(self.Id()).minusButton thread = currentUiThread() }
+    }
+
+    /// gtk_scale_button_get_popup.
+    fn GetPopup(self) Popover {
+        Popover { id = scaleButtonParts(self.Id()).dock thread = currentUiThread() }
+    }
+}
+
+/// GtkScaleButton: a toggle button whose popover holds a scale between plus and minus buttons.
+struct ScaleButton implements Widget, Orientable, IsScaleButton {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// The orientation of the popup; the button itself takes no orientation class.
+    fn SetOrientation(self, orientation Orientation) void {
+        scaleButtonSetOrientation(self.id, orientation)
+    }
+
+    fn GetOrientation(self) Orientation {
+        scaleButtonOrientation(self.id)
+    }
+}
+
+/// gtk_scale_button_new.
+fn NewScaleButton(min f64, max f64, step f64, icons [String]) ScaleButton {
+    ScaleButton { id = createScaleButtonWidget(min, max, step, icons) thread = currentUiThread() }
+}
+
+/// The type of ScaleButton.
+fn ScaleButtonType() usize {
+    147
+}

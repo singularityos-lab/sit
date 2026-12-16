@@ -1,0 +1,1998 @@
+package sit
+
+import std.text
+
+/// Runs work on the live text widget id inside the UI borrow, else returns fallback.
+fn textWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(work(&state, slot))
+    })
+    const value = found else { return fallback }
+    value
+}
+
+fn textWithVoid(id WidgetId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        const slot = liveSlot(&state, id) else { return }
+        work(&state, slot)
+    })
+}
+
+/// A public call on the text widget id: its work, then the state changes it queued.
+fn textApi(id WidgetId, work fn(&UiState, u32) void) void {
+    textWithVoid(id, work)
+    flushStateChanges()
+}
+
+/// gtk_widget_error_bell inside the UI borrow.
+fn textErrorBellIn(&state UiState, slot u32) void {
+    if propertyNumber(&state, "sit-error-bell") == 0 return
+    const window = rootWindowOf(&state, slot)
+    if window == noWidget() return
+    const node = takeWidget(&state, window)
+    const presented = node.presented
+    restoreWidget(&state, window, $node)
+    if !presented return
+    queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
+    state.drawPending = true
+}
+
+/// begin_change.
+fn textBeginChange(id WidgetId) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        value.changeCount += 1
+        storeTextState(&state, slot, value)
+    })
+}
+
+/// end_change: the last nested change emits the changed signal held back meanwhile.
+fn textEndChange(id WidgetId) void {
+    const emit = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+        var value = textOf(&state, slot)
+        if value.changeCount > 0 {
+            value.changeCount -= 1
+        }
+        var release = false
+        if value.changeCount == 0 && value.realChanged {
+            value.realChanged = false
+            release = true
+        }
+        storeTextState(&state, slot, value)
+        release
+    })
+    if emit {
+        textEmitChangedSignal(id)
+    }
+}
+
+/// GtkEditable::changed on the text: the editable it is the delegate of hears it first (delegate_changed
+/// and the handlers its init connected), then the text's own handlers, then the owner's after-handlers.
+fn textEmitChangedSignal(id WidgetId) void {
+    const owner = textWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { textOf(&state, slot).owner })
+    const owned = owner.Slot != noWidget()
+    if owned {
+        emitEvent(owner, eventEditableChanged())
+        editableOwnerChanged(owner, false)
+    }
+    emitEvent(id, eventEditableChanged())
+    if owned {
+        editableOwnerChanged(owner, true)
+    }
+}
+
+/// emit_changed.
+fn textEmitChanged(id WidgetId) void {
+    const now = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+        var value = textOf(&state, slot)
+        if value.changeCount == 0 return true
+        value.realChanged = true
+        storeTextState(&state, slot, value)
+        false
+    })
+    if now {
+        textEmitChangedSignal(id)
+    }
+}
+
+fn textChangeCount(id WidgetId) u32 {
+    textWith<u32>(id, 0, fn(&state UiState, slot u32) u32 { textOf(&state, slot).changeCount })
+}
+
+fn textHistoryIrreversible(id WidgetId, begin bool) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(begin) {
+        textHistoryDo(&state, slot, fn(&history textHistory, &ops arena<historyOp>) void capture(begin) {
+            if begin {
+                historyBeginIrreversible(&history, &ops)
+                return
+            }
+            historyEndIrreversible(&history, &ops)
+        })
+    })
+}
+
+fn textHistoryUser(id WidgetId, begin bool) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(begin) {
+        textHistoryDo(&state, slot, fn(&history textHistory, &ops arena<historyOp>) void capture(begin) {
+            if begin {
+                historyBeginUserAction(&history, &ops)
+                return
+            }
+            historyEndUserAction(&history, &ops)
+        })
+    })
+}
+
+fn textBufferHandleOf(id WidgetId) EntryBuffer {
+    textWith<EntryBuffer>(id, EntryBuffer { index = 0 generation = 0 thread = currentUiThread() }, fn(&state UiState, slot u32) EntryBuffer { textBufferOf(&state, slot) })
+}
+
+/// gtk_editable_insert_text on a GtkText: the insert-text emission, whose handlers may filter, then gtk_text_insert_text.
+fn textInsertText(id WidgetId, chars String, byteLength i64, position i32) i32 {
+    if byteLength == 0 return position
+    var piece = text.Copy(chars)
+    if byteLength > 0 {
+        const end = u64.From(byteLength) else { 0 }
+        piece = byteSlice(chars, 0, end)
+    }
+    const filter = textWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const owner = textOf(&state, slot).owner
+        const ownerSlot = liveSlot(&state, owner) else { return noWidgetId() }
+        if !spinFiltersInsert(&state, ownerSlot) return noWidgetId()
+        owner
+    })
+    if filter.Slot != noWidget() return spinInsertText(filter, id, piece, position)
+    textInsertTextDirect(id, piece, position)
+}
+
+/// gtk_text_insert_text.
+fn textInsertTextDirect(id WidgetId, piece String, position i32) i32 {
+    const count = utf8Length(piece)
+    if text.ByteLen(piece) == 0 return position
+    const top = textChangeCount(id) == 0
+    if top {
+        textHistoryIrreversible(id, true)
+    }
+    textBeginChange(id)
+    const buffer = textBufferHandleOf(id)
+    const at = u32.From(position) else { 0 }
+    const added = entryBufferInsert(buffer, at, piece, count)
+    textEndChange(id)
+    if top {
+        textHistoryIrreversible(id, false)
+    }
+    const addedCount = i32.From(added) else { 0 }
+    if addedCount != count {
+        widgetErrorBell(id)
+    }
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        textUpdatePlaceholderVisibility(&state, slot)
+        if textOf(&state, slot).propagateTextWidth {
+            state.layoutValid = false
+        }
+    })
+    position + addedCount
+}
+
+/// gtk_text_delete_text.
+fn textDeleteText(id WidgetId, startPos i32, endPos i32) void {
+    var last = endPos
+    if last < 0 {
+        last = textWith<i32>(id, 0, fn(&state UiState, slot u32) i32 { textBufferLength(&state, slot) })
+    }
+    if startPos == last return
+    const top = textChangeCount(id) == 0
+    if top {
+        textHistoryIrreversible(id, true)
+    }
+    textBeginChange(id)
+    const buffer = textBufferHandleOf(id)
+    const at = u32.From(startPos) else { 0 }
+    discard entryBufferDelete(buffer, at, last - startPos)
+    textEndChange(id)
+    if top {
+        textHistoryIrreversible(id, false)
+    }
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        textUpdatePlaceholderVisibility(&state, slot)
+        if textOf(&state, slot).propagateTextWidth {
+            state.layoutValid = false
+        }
+    })
+}
+
+/// gtk_text_delete_selection.
+fn textDeleteSelection(id WidgetId) void {
+    const bounds = textWith<[2]i32>(id, [0, 0], fn(&state UiState, slot u32) [2]i32 {
+        const value = textOf(&state, slot)
+        [smallerInt(value.selectionBound, value.currentPos), largerInt(value.selectionBound, value.currentPos)]
+    })
+    textDeleteText(id, bounds[0], bounds[1])
+}
+
+fn textSelectRegion(id WidgetId, start i32, end i32) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(start, end) { textSetSelectionBounds(&state, slot, start, end) })
+}
+
+/// buffer_inserted_text: positions after the insertion move along, the history records it, a password shows its new character for a while.
+fn textBufferInsertedText(id WidgetId, position u32, chars String, count u32) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(position, chars, count) {
+        var value = textOf(&state, slot)
+        const at = i32.From(position) else { 0 }
+        const added = i32.From(count) else { 0 }
+        var current = value.currentPos
+        if current > at {
+            current += added
+        }
+        var bound = value.selectionBound
+        if bound > at {
+            bound += added
+        }
+        textSetPositions(&state, slot, current, bound)
+        textRecompute(&state, slot)
+        textHistoryDo(&state, slot, fn(&history textHistory, &ops arena<historyOp>) void capture(position, chars) {
+            historyTextInserted(&history, position, chars, &ops)
+        })
+        value = textOf(&state, slot)
+        if count == 1 && !value.textVisible {
+            const hintTimeout = propertyNumber(&state, "sit-entry-password-hint-timeout")
+            if hintTimeout > 0 {
+                value.passwordHintPosition = at
+                if value.passwordHintSource != 0 {
+                    removeTimeout(value.passwordHintSource)
+                }
+                const owner = widgetIdOf(&state, slot)
+                const milliseconds = u32.From(hintTimeout) else { 0 }
+                value.passwordHintSource = addTimeout(milliseconds, fn() bool capture(owner) {
+                    textWithVoid(owner, fn(&state UiState, slot u32) void {
+                        var hint = textOf(&state, slot)
+                        hint.passwordHintPosition = -1
+                        hint.passwordHintSource = 0
+                        storeTextState(&state, slot, hint)
+                        textRecompute(&state, slot)
+                    })
+                    false
+                })
+                storeTextState(&state, slot, value)
+            }
+        }
+    })
+}
+
+/// buffer_deleted_text: the history records the characters before they go.
+fn textBufferDeletingText(id WidgetId, position u32, count u32) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(position, count) {
+        const value = textOf(&state, slot)
+        var enabled = false
+        const index = value.history
+        const history = takeTextHistory(&state, index)
+        enabled = history.enabled
+        restoreTextHistory(&state, index, $history)
+        if !enabled return
+        const content = textBufferText(&state, slot)
+        const first = i32.From(position) else { 0 }
+        const last = i32.From(position + count) else { 0 }
+        const deleted = utf8Substring(content, first, last)
+        const current = value.currentPos
+        const bound = value.selectionBound
+        textHistoryDo(&state, slot, fn(&record textHistory, &ops arena<historyOp>) void capture(position, count, deleted, current, bound) {
+            historySelectionChanged(&record, current, bound)
+            historyTextDeleted(&record, position, position + count, deleted, &ops)
+        })
+    })
+}
+
+/// buffer_deleted_text_after.
+fn textBufferDeletedText(id WidgetId, position u32, count u32) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(position, count) {
+        var value = textOf(&state, slot)
+        const at = i32.From(position) else { 0 }
+        const end = i32.From(position + count) else { 0 }
+        var current = value.currentPos
+        if current > at {
+            current -= smallerInt(current, end) - at
+        }
+        var bound = value.selectionBound
+        if bound > at {
+            bound -= smallerInt(bound, end) - at
+        }
+        textSetPositions(&state, slot, current, bound)
+        textRecompute(&state, slot)
+        textUpdatePrimarySelection(&state, slot)
+        value = textOf(&state, slot)
+        if !value.textVisible {
+            if value.passwordHintSource != 0 {
+                removeTimeout(value.passwordHintSource)
+            }
+            value.passwordHintSource = 0
+            value.passwordHintPosition = -1
+            storeTextState(&state, slot, value)
+        }
+    })
+}
+
+/// buffer_notify_text.
+fn textBufferNotifyText(id WidgetId) void {
+    textEmitChanged(id)
+    textWithVoid(id, fn(&state UiState, slot u32) void { textUpdatePlaceholderVisibility(&state, slot) })
+}
+
+/// gtk_text_move_cursor.
+fn textMoveCursor(id WidgetId, step u32, count i32, extendSelection bool) void {
+    var keynav = 0
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(step, count, extendSelection, &keynav) {
+        const value = textOf(&state, slot)
+        var newPos = value.currentPos
+        var steps = count
+        if value.currentPos != value.selectionBound && !extendSelection {
+            if step == movementVisualPositions() {
+                const currentX = textBetterCursorX(&state, slot, value.currentPos)
+                const boundX = textBetterCursorX(&state, slot, value.selectionBound)
+                if steps <= 0 {
+                    newPos = if currentX < boundX { value.currentPos } else { value.selectionBound }
+                } else {
+                    newPos = if currentX > boundX { value.currentPos } else { value.selectionBound }
+                }
+            }
+            if step == movementWords() || step == movementLogicalPositions() {
+                if step == movementWords() && value.resolvedRtl {
+                    steps = -steps
+                }
+                if steps < 0 {
+                    newPos = smallerInt(value.currentPos, value.selectionBound)
+                } else {
+                    newPos = largerInt(value.currentPos, value.selectionBound)
+                }
+            }
+            if step == movementDisplayLineEnds() || step == movementParagraphEnds() || step == movementBufferEnds() {
+                newPos = if steps < 0 { 0 } else { textBufferLength(&state, slot) }
+            }
+        } else {
+            if step == movementLogicalPositions() {
+                newPos = textMoveLogically(&state, slot, newPos, steps)
+            }
+            if step == movementVisualPositions() {
+                newPos = textMoveVisually(&state, slot, newPos, steps)
+                if value.currentPos == newPos {
+                    if !extendSelection {
+                        keynav = if steps > 0 { 1 } else { -1 }
+                    } else {
+                        textErrorBellIn(&state, slot)
+                    }
+                }
+            }
+            if step == movementWords() {
+                if value.resolvedRtl {
+                    steps = -steps
+                }
+                while steps > 0 {
+                    newPos = textMoveForwardWord(&state, slot, newPos, false)
+                    steps -= 1
+                }
+                while steps < 0 {
+                    newPos = textMoveBackwardWord(&state, slot, newPos, false)
+                    steps += 1
+                }
+                if value.currentPos == newPos {
+                    textErrorBellIn(&state, slot)
+                }
+            }
+            if step == movementDisplayLineEnds() || step == movementParagraphEnds() || step == movementBufferEnds() {
+                newPos = if steps < 0 { 0 } else { textBufferLength(&state, slot) }
+                if value.currentPos == newPos {
+                    textErrorBellIn(&state, slot)
+                }
+            }
+        }
+        if extendSelection {
+            textSetSelectionBounds(&state, slot, value.selectionBound, newPos)
+        } else {
+            textSetSelectionBounds(&state, slot, newPos, newPos)
+        }
+        textPendCursorBlink(&state, slot)
+        var updated = textOf(&state, slot)
+        updated.needImReset = true
+        storeTextState(&state, slot, updated)
+        textResetImContext(&state, slot)
+    })
+    if keynav == 0 return
+    const direction DirectionType = if keynav > 0 { .Right } else { .Left }
+    if !widgetKeynavFailed(id, direction) {
+        ui.Edit(fn(&state UiState) void capture(id, direction) {
+            const slot = liveSlot(&state, id) else { return }
+            const root = rootWindowOf(&state, slot)
+            if root == noWidget() return
+            discard childFocus(&state, root, direction)
+        })
+    }
+}
+
+/// gtk_widget_keynav_failed: the default handler lets focus leave when it moves out of the widget.
+fn widgetKeynavFailed(id WidgetId, direction DirectionType) bool {
+    match direction {
+        TabForward: false
+        TabBackward: false
+        Up: false
+        Down: false
+        Left: false
+        Right: false
+    }
+}
+
+/// gtk_text_insert_at_cursor.
+fn textInsertAtCursor(id WidgetId, chars String) void {
+    const facts = textWith<[2]i32>(id, [0, 0], fn(&state UiState, slot u32) [2]i32 {
+        const value = textOf(&state, slot)
+        [value.currentPos, if value.editable { 1 } else { 0 }]
+    })
+    if facts[1] == 0 return
+    textBeginChange(id)
+    textWithVoid(id, fn(&state UiState, slot u32) void { textResetImContext(&state, slot) })
+    const position = textInsertText(id, chars, -1, facts[0])
+    textSelectRegion(id, position, position)
+    textEndChange(id)
+}
+
+fn textBytes(id WidgetId) u64 {
+    textWith<u64>(id, 0, fn(&state UiState, slot u32) u64 { text.ByteLen(textBufferText(&state, slot)) })
+}
+
+fn textPositions(id WidgetId) [2]i32 {
+    textWith<[2]i32>(id, [0, 0], fn(&state UiState, slot u32) [2]i32 {
+        const value = textOf(&state, slot)
+        [value.currentPos, value.selectionBound]
+    })
+}
+
+fn textIsEditable(id WidgetId) bool {
+    textWith<bool>(id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).editable })
+}
+
+fn textResetIm(id WidgetId) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        value.needImReset = true
+        storeTextState(&state, slot, value)
+        textResetImContext(&state, slot)
+    })
+}
+
+fn textPendBlink(id WidgetId) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void { textPendCursorBlink(&state, slot) })
+}
+
+/// gtk_text_delete_from_cursor.
+fn textDeleteFromCursor(id WidgetId, kind u32, count i32) void {
+    if !textIsEditable(id) {
+        widgetErrorBell(id)
+        return
+    }
+    const oldBytes = textBytes(id)
+    textBeginChange(id)
+    const positions = textPositions(id)
+    if positions[1] != positions[0] {
+        textDeleteSelection(id)
+        textResetIm(id)
+        textEndChange(id)
+        textPendBlink(id)
+        return
+    }
+    var startPos = positions[0]
+    var endPos = positions[0]
+    var steps = count
+    if kind == deleteChars() {
+        endPos = textWith<i32>(id, endPos, fn(&state UiState, slot u32) i32 capture(startPos, steps) { textMoveLogically(&state, slot, startPos, steps) })
+        textDeleteText(id, smallerInt(startPos, endPos), largerInt(startPos, endPos))
+    }
+    if kind == deleteWords() || kind == deleteWordEnds() {
+        const range = textWith<[2]i32>(id, [startPos, endPos], fn(&state UiState, slot u32) [2]i32 capture(kind, steps) {
+            const value = textOf(&state, slot)
+            var first = value.currentPos
+            var last = value.currentPos
+            var remaining = steps
+            if kind == deleteWords() {
+                if remaining < 0 {
+                    last = textMoveBackwardWord(&state, slot, last, false)
+                    last = textMoveForwardWord(&state, slot, last, false)
+                }
+                if remaining > 0 {
+                    first = textMoveForwardWord(&state, slot, first, false)
+                    first = textMoveBackwardWord(&state, slot, first, false)
+                }
+            }
+            while remaining < 0 {
+                first = textMoveBackwardWord(&state, slot, first, false)
+                remaining += 1
+            }
+            while remaining > 0 {
+                last = textMoveForwardWord(&state, slot, last, false)
+                remaining -= 1
+            }
+            [first, last]
+        })
+        textDeleteText(id, range[0], range[1])
+    }
+    if kind == deleteDisplayLineEnds() || kind == deleteParagraphEnds() {
+        if steps < 0 {
+            textDeleteText(id, 0, positions[0])
+        } else {
+            textDeleteText(id, positions[0], -1)
+        }
+    }
+    if kind == deleteDisplayLines() || kind == deleteParagraphs() {
+        textDeleteText(id, 0, -1)
+    }
+    if kind == deleteWhitespace() {
+        textDeleteWhitespace(id)
+    }
+    if textBytes(id) == oldBytes {
+        widgetErrorBell(id)
+    } else {
+        textResetIm(id)
+    }
+    textEndChange(id)
+    textPendBlink(id)
+}
+
+/// gtk_text_delete_whitespace.
+fn textDeleteWhitespace(id WidgetId) void {
+    const range = textWith<[2]i32>(id, [0, 0], fn(&state UiState, slot u32) [2]i32 {
+        const value = textOf(&state, slot)
+        const content = textBufferText(&state, slot)
+        const count = utf8Length(content)
+        var start = value.currentPos
+        var end = value.currentPos
+        while start > 0 && unicharIsSpace(utf8CharAt(content, start - 1)) {
+            start -= 1
+        }
+        while end < count && unicharIsSpace(utf8CharAt(content, end)) {
+            end += 1
+        }
+        [start, end]
+    })
+    if range[0] != range[1] {
+        textDeleteText(id, range[0], range[1])
+    }
+}
+
+/// gtk_text_backspace.
+fn textBackspace(id WidgetId) void {
+    if !textIsEditable(id) {
+        widgetErrorBell(id)
+        return
+    }
+    textBeginChange(id)
+    const positions = textPositions(id)
+    if positions[1] != positions[0] {
+        textDeleteSelection(id)
+        textResetIm(id)
+        textEndChange(id)
+        textPendBlink(id)
+        return
+    }
+    const current = positions[0]
+    const previous = textWith<i32>(id, current, fn(&state UiState, slot u32) i32 capture(current) { textMoveLogically(&state, slot, current, -1) })
+    if previous < current {
+        const cluster = textWith<String>(id, "", fn(&state UiState, slot u32) String capture(previous, current) { textDisplayText(&state, slot, previous, current) })
+        const normalized = textDecomposeCluster(cluster)
+        const length = utf8Length(normalized)
+        const decomposes = textBackspaceDeletesCharacter(cluster)
+        textDeleteText(id, previous, current)
+        if decomposes && length > 1 {
+            const kept = utf8Substring(normalized, 0, length - 1)
+            const at = textPositions(id)[0]
+            const position = textInsertText(id, kept, -1, at)
+            textSelectRegion(id, position, position)
+        }
+        textResetIm(id)
+    } else {
+        widgetErrorBell(id)
+    }
+    textEndChange(id)
+    textPendBlink(id)
+}
+
+/// The backspace_deletes_character log attribute: set for scripts whose clusters decompose on
+/// backspace, which this cluster has when it carries combining marks.
+fn textBackspaceDeletesCharacter(cluster String) bool {
+    const count = utf8Length(cluster)
+    var index i32 = 1
+    while index < count {
+        if unicharIsMark(utf8CharAt(cluster, index)) return true
+        index += 1
+    }
+    false
+}
+
+/// g_utf8_normalize (G_NORMALIZE_NFD) of a cluster made of a base and its combining marks.
+fn textDecomposeCluster(cluster String) String {
+    var builder = text.NewBuilder()
+    const count = utf8Length(cluster)
+    var index i32 = 0
+    while index < count {
+        const codepoint = utf8CharAt(cluster, index)
+        const decomposed = latinDecomposition(codepoint)
+        if decomposed[0] != 0 {
+            discard builder.WriteCodePoint(u64.From(decomposed[0]))
+            discard builder.WriteCodePoint(u64.From(decomposed[1]))
+        } else {
+            discard builder.WriteCodePoint(u64.From(codepoint))
+        }
+        index += 1
+    }
+    builder.Finish() else { text.Copy(cluster) }
+}
+
+/// The canonical decomposition of the precomposed Latin-1 letters into base and combining mark.
+fn latinDecomposition(codepoint u32) [2]u32 {
+    if codepoint < 192 || codepoint > 255 return [0, 0]
+    const bases = "AAAAAA_CEEEEIIII_NOOOOO__UUUUY__aaaaaa_ceeeeiiii_nooooo__uuuuy_y"
+    const marks [64]u32 = [768, 769, 770, 771, 776, 778, 0, 807, 768, 769, 770, 776, 768, 769, 770, 776, 0, 771, 768, 769, 770, 771, 776, 0, 0, 768, 769, 770, 776, 769, 0, 0, 768, 769, 770, 771, 776, 778, 0, 807, 768, 769, 770, 776, 768, 769, 770, 776, 0, 771, 768, 769, 770, 771, 776, 0, 0, 768, 769, 770, 776, 769, 0, 776]
+    const offset = u64.From(codepoint - 192)
+    const base = text.ByteAt(bases, offset) else { 95 }
+    const mark = marks[usize.From(offset)]
+    if base == 95 || mark == 0 return [0, 0]
+    const baseCode = u32.From(base) else { 0 }
+    [baseCode, mark]
+}
+
+/// gtk_text_copy_clipboard.
+fn textCopyClipboard(id WidgetId) void {
+    const facts = textWith<[3]i32>(id, [0, 0, 0], fn(&state UiState, slot u32) [3]i32 {
+        const value = textOf(&state, slot)
+        [value.currentPos, value.selectionBound, if value.textVisible { 1 } else { 0 }]
+    })
+    if facts[0] == facts[1] return
+    if facts[2] == 0 {
+        widgetErrorBell(id)
+        return
+    }
+    const chosen = textWith<String>(id, "", fn(&state UiState, slot u32) String capture(facts) {
+        textDisplayText(&state, slot, smallerInt(facts[0], facts[1]), largerInt(facts[0], facts[1]))
+    })
+    displayClipboard().SetText(chosen)
+}
+
+/// gtk_text_cut_clipboard.
+fn textCutClipboard(id WidgetId) void {
+    const visible = textWith<bool>(id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).textVisible })
+    if !visible {
+        widgetErrorBell(id)
+        return
+    }
+    textCopyClipboard(id)
+    if textIsEditable(id) {
+        const positions = textPositions(id)
+        if positions[0] != positions[1] {
+            textBeginChange(id)
+            textDeleteSelection(id)
+            textEndChange(id)
+        }
+        return
+    }
+    widgetErrorBell(id)
+}
+
+/// gtk_text_paste_clipboard.
+fn textPasteClipboard(id WidgetId) void {
+    if !textIsEditable(id) {
+        widgetErrorBell(id)
+        return
+    }
+    textBeginChange(id)
+    textPaste(id, displayClipboard())
+    textEndChange(id)
+}
+
+/// gtk_text_paste then paste_received.
+fn textPaste(id WidgetId, clipboard Clipboard) void {
+    clipboard.ReadText(fn(content String) void capture(id) { textPasteReceived(id, content) })
+}
+
+/// paste_received.
+fn textPasteReceived(id WidgetId, content String) void {
+    const truncate = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+        var value = textOf(&state, slot)
+        if value.insertPos >= 0 {
+            const position = value.insertPos
+            const start = value.selectionBound
+            const end = value.currentPos
+            value.insertPos = -1
+            storeTextState(&state, slot, value)
+            if !((start <= position && position <= end) || (end <= position && position <= start)) {
+                textSetSelectionBounds(&state, slot, position, position)
+            }
+        }
+        textOf(&state, slot).truncateMultiline
+    })
+    var length = i64.From(text.ByteLen(content))
+    if truncate {
+        length = textTruncateMultiline(content)
+    }
+    textBeginChange(id)
+    const positions = textPositions(id)
+    if positions[0] != positions[1] {
+        textDeleteSelection(id)
+    }
+    const at = textPositions(id)[0]
+    const position = textInsertText(id, content, length, at)
+    textSelectRegion(id, position, position)
+    textEndChange(id)
+}
+
+/// truncate_multiline: the bytes before the first line break.
+fn textTruncateMultiline(value String) i64 {
+    var length u64 = 0
+    const total = text.ByteLen(value)
+    while length < total {
+        const byte = text.ByteAt(value, length) else { 0 }
+        if byte == 10 || byte == 13 break
+        length += 1
+    }
+    i64.From(length)
+}
+
+/// gtk_text_toggle_overwrite.
+fn textToggleOverwrite(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    value.overwriteMode = !value.overwriteMode
+    if value.overwriteMode {
+        if !value.hasBlockCursorNode {
+            value.blockCursorNode = addTextCssNode(&state, slot, "block-cursor")
+            value.hasBlockCursorNode = true
+        }
+    } else {
+        if value.hasBlockCursorNode {
+            removeCssNode(&state.css, value.blockCursorNode)
+            value.hasBlockCursorNode = false
+        }
+    }
+    storeTextState(&state, slot, value)
+    textPendCursorBlink(&state, slot)
+    state.drawPending = true
+}
+
+/// gtk_text_real_activate.
+fn textRealActivate(id WidgetId) void {
+    const activates = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+        var value = textOf(&state, slot)
+        if !value.activatesDefault || value.inActivate return false
+        value.inActivate = true
+        storeTextState(&state, slot, value)
+        true
+    })
+    if !activates return
+    widgetActivateDefault(id)
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        value.inActivate = false
+        storeTextState(&state, slot, value)
+    })
+}
+
+/// gtk_widget_activate_default: the window activates its focus widget when no default widget takes it.
+fn widgetActivateDefault(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        const window = rootWindowOf(&state, slot)
+        if window == noWidget() return
+        const focus = windowFocusWidget(&state, window)
+        if focus != noWidget() && focusSensitive(&state, focus) {
+            activateWidget(&state, focus)
+        }
+    })
+}
+
+/// GtkText::activate: the handler the owning editable connected at init, the text's own handlers,
+/// then the class handler gtk_text_real_activate.
+fn textActivate(id WidgetId) void {
+    const owner = textWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { textOf(&state, slot).owner })
+    if owner.Slot != noWidget() {
+        editableOwnerActivate(owner)
+    }
+    emitEvent(id, eventTextActivate())
+    textRealActivate(id)
+}
+
+/// gtk_text_enter_text: what the input method commits replaces the selection, or overwrites.
+fn textEnterText(id WidgetId, chars String) void {
+    textHistoryUser(id, true)
+    textBeginChange(id)
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        value.needImReset = false
+        storeTextState(&state, slot, value)
+    })
+    const positions = textPositions(id)
+    if positions[1] != positions[0] {
+        textDeleteSelection(id)
+    } else {
+        const overwrite = textWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+            const value = textOf(&state, slot)
+            value.overwriteMode && value.currentPos < textBufferLength(&state, slot)
+        })
+        if overwrite {
+            textDeleteFromCursor(id, deleteChars(), 1)
+        }
+    }
+    const at = textPositions(id)[0]
+    const position = textInsertText(id, chars, -1, at)
+    textSelectRegion(id, position, position)
+    textEndChange(id)
+    textHistoryUser(id, false)
+}
+
+/// gtk_text_real_undo and gtk_text_real_redo: the history replays its operations through the editable.
+fn textUndoRedo(id WidgetId, redo bool) void {
+    var ops = newArena<historyOp>()
+    const started = ui.Edit(fn(&state UiState) bool capture(id, redo, &ops) {
+        const slot = liveSlot(&state, id) else { return false }
+        const index = textOf(&state, slot).history
+        var history = takeTextHistory(&state, index)
+        var began = false
+        if redo {
+            began = historyRedo(&history, &ops)
+        } else {
+            began = historyUndo(&history, &ops)
+        }
+        restoreTextHistory(&state, index, $history)
+        began
+    })
+    if !started return
+    var index u64 = 0
+    while index < ops.len() {
+        const taken = ops.take(index) else { break }
+        index += 1
+        match taken {
+            Insert(change): {
+                const at = i32.From(change.begin) else { 0 }
+                discard textInsertText(id, change.text, -1, at)
+            }
+            Delete(change): {
+                const first = i32.From(change.begin) else { 0 }
+                const last = i32.From(change.end) else { 0 }
+                textDeleteText(id, first, last)
+            }
+            Select(bounds): { textSelectRegion(id, bounds[0], bounds[1]) }
+            State(flags): { discard flags }
+        }
+    }
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        textHistoryDo(&state, slot, fn(&history textHistory, &finish arena<historyOp>) void { historyFinishApplying(&history, &finish) })
+    })
+}
+
+/// gtk_text_activate_misc_toggle_direction.
+fn textToggleDirection(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        const rtl = widgetIsRtl(&state, slot)
+        node.direction = if rtl { .Ltr } else { .Rtl }
+        restoreWidget(&state, slot, $node)
+        applyDirection(&state, slot)
+        textDirectionChanged(&state, slot)
+    })
+}
+
+/// gtk_text_click_gesture_pressed.
+fn textClickPressed(id WidgetId, click u32, presses i32, widgetX f64, widgetY f64) void {
+    const needsFocus = textWith<u8>(id, 0, fn(&state UiState, slot u32) u8 {
+        if focusHasFocus(&state, slot) return 0
+        const node = takeWidget(&state, slot)
+        const onClick = node.focusOnClick
+        restoreWidget(&state, slot, $node)
+        if !onClick return 2
+        1
+    })
+    if needsFocus == 2 return
+    if needsFocus == 1 {
+        textWithVoid(id, fn(&state UiState, slot u32) void {
+            var value = textOf(&state, slot)
+            value.inClick = true
+            storeTextState(&state, slot, value)
+            discard grabFocus(&state, slot)
+        })
+        discard gestureSetState(click, .Claimed)
+        textWithVoid(id, fn(&state UiState, slot u32) void {
+            var value = textOf(&state, slot)
+            value.inClick = false
+            storeTextState(&state, slot, value)
+        })
+    }
+    const button = singleCurrentButton(click)
+    var modifiers u32 = 0
+    var touchscreen = false
+    match currentGestureEvent(click) {
+        None: {}
+        Some(event): {
+            modifiers = event.modifiers
+            touchscreen = match event.source {
+                Touchscreen: true
+                _: false
+            }
+        }
+    }
+    if button == 3 {
+        discard gestureSetState(click, .Claimed)
+        textDoPopup(id, widgetX, widgetY)
+        if presses >= 3 {
+            controllerReset(click)
+        }
+        return
+    }
+    const middlePaste = button == 2 && presses == 1 && textWith<bool>(id, false, fn(&state UiState, slot u32) bool { propertyNumber(&state, "sit-enable-primary-paste") != 0 })
+    if middlePaste {
+        const editable = textWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(widgetX) {
+            textResetBlinkTime(&state, slot)
+            var value = textOf(&state, slot)
+            const x = clampedInt(widgetX) + value.scrollOffset
+            const position = textFindPosition(&state, slot, x)
+            if !value.editable return false
+            value.insertPos = position
+            storeTextState(&state, slot, value)
+            true
+        })
+        if editable {
+            textPaste(id, displayPrimaryClipboard())
+        } else {
+            widgetErrorBell(id)
+        }
+        discard gestureSetState(click, .Claimed)
+        if presses >= 3 {
+            controllerReset(click)
+        }
+        return
+    }
+    if button == 1 {
+        discard gestureSetState(click, .Claimed)
+        textWithVoid(id, fn(&state UiState, slot u32) void capture(presses, widgetX, widgetY, modifiers, touchscreen) {
+            textPrimaryPress(&state, slot, presses, widgetX, widgetY, modifiers, touchscreen)
+        })
+    } else {
+        textWithVoid(id, fn(&state UiState, slot u32) void { textResetBlinkTime(&state, slot) })
+    }
+    if presses >= 3 {
+        controllerReset(click)
+    }
+}
+
+/// The primary button branch of gtk_text_click_gesture_pressed.
+fn textPrimaryPress(&state UiState, slot u32, presses i32, widgetX f64, widgetY f64, modifiers u32, touchscreen bool) void {
+    textResetBlinkTime(&state, slot)
+    var value = textOf(&state, slot)
+    const x = clampedInt(widgetX) + value.scrollOffset
+    const y = clampedInt(widgetY)
+    const position = textFindPosition(&state, slot, x)
+    var selStart = value.selectionBound
+    var selEnd = value.currentPos
+    const haveSelection = selStart != selEnd
+    value.inDrag = false
+    value.selectWords = false
+    value.selectLines = false
+    value.needImReset = true
+    storeTextState(&state, slot, value)
+    textResetImContext(&state, slot)
+    var extend = (modifiers & ModifierTypeShiftMask()) != 0
+    if presses == 1 {
+        if textInSelection(&state, slot, x) {
+            if touchscreen {
+                return
+            }
+            if extend {
+                if position - selStart > selEnd - position {
+                    textSetPositions(&state, slot, selStart, position)
+                } else {
+                    textSetPositions(&state, slot, position, selEnd)
+                }
+                extend = false
+            } else {
+                var dragging = textOf(&state, slot)
+                dragging.inDrag = true
+                dragging.dragStartX = x
+                dragging.dragStartY = y
+                storeTextState(&state, slot, dragging)
+            }
+        } else {
+            if !extend {
+                textSetSelectionBounds(&state, slot, position, position)
+            } else {
+                if !haveSelection {
+                    selStart = textOf(&state, slot).currentPos
+                    selEnd = selStart
+                }
+                textSetPositions(&state, slot, position, position)
+            }
+        }
+    }
+    if presses == 2 {
+        var words = textOf(&state, slot)
+        words.selectWords = true
+        storeTextState(&state, slot, words)
+        textSelectWord(&state, slot)
+    }
+    if presses == 3 {
+        var lines = textOf(&state, slot)
+        lines.selectLines = true
+        storeTextState(&state, slot, lines)
+        textSetSelectionBounds(&state, slot, 0, -1)
+    }
+    if extend {
+        const now = textOf(&state, slot)
+        var start = smallerInt(now.currentPos, now.selectionBound)
+        start = smallerInt(selStart, start)
+        var end = largerInt(now.currentPos, now.selectionBound)
+        end = largerInt(selEnd, end)
+        var toLeft = false
+        if position == selStart || position == selEnd {
+            toLeft = position == start
+        } else {
+            toLeft = end == selEnd
+        }
+        if toLeft {
+            textSetPositions(&state, slot, start, end)
+        } else {
+            textSetPositions(&state, slot, end, start)
+        }
+    }
+}
+
+/// gtk_text_select_word.
+fn textSelectWord(&state UiState, slot u32) void {
+    const current = textOf(&state, slot).currentPos
+    const start = textMoveBackwardWord(&state, slot, current, true)
+    const end = textMoveForwardWord(&state, slot, current, true)
+    textSetSelectionBounds(&state, slot, start, end)
+}
+
+/// gtk_text_drag_gesture_update.
+fn textDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
+    var deny = false
+    var claim = false
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(drag, offsetX, offsetY, &deny, &claim) {
+        const start = dragStartPoint(&state, drag) else { return }
+        var value = textOf(&state, slot)
+        const x = clampedInt(start[0] + offsetX) + value.scrollOffset
+        const y = start[1] + offsetY
+        if value.mouseCursorObscured {
+            textSetTextCursor(&state, slot)
+            value.mouseCursorObscured = false
+            storeTextState(&state, slot, value)
+        }
+        if value.selectLines return
+        if value.inDrag {
+            if textDisplayMode(value) == 0 && textDragThreshold(&state, offsetX, offsetY) {
+                value.inDrag = false
+                storeTextState(&state, slot, value)
+                deny = true
+            }
+            return
+        }
+        const length = textBufferLength(&state, slot)
+        const height = widgetGeometry(&state, slot)[3]
+        var position = 0
+        if y < 0.0 {
+            position = 0
+        } else {
+            if y >= realOf(height) {
+                position = length
+            } else {
+                position = textFindPosition(&state, slot, x)
+            }
+        }
+        var pos = position
+        var bound = -1
+        if value.selectWords {
+            const minimum = textMoveBackwardWord(&state, slot, position, true)
+            const maximum = textMoveForwardWord(&state, slot, position, true)
+            pos = value.currentPos
+            bound = value.selectionBound
+            const oldMin = smallerInt(value.currentPos, value.selectionBound)
+            const oldMax = largerInt(value.currentPos, value.selectionBound)
+            if minimum < oldMin {
+                pos = minimum
+                bound = oldMax
+            } else {
+                if oldMax < maximum {
+                    pos = maximum
+                    bound = oldMin
+                } else {
+                    if pos == oldMin {
+                        if value.currentPos != minimum {
+                            pos = maximum
+                        }
+                    } else {
+                        if value.currentPos != maximum {
+                            pos = minimum
+                        }
+                    }
+                }
+            }
+        }
+        claim = pos != value.currentPos
+        textSetPositions(&state, slot, pos, bound)
+    })
+    if claim {
+        discard gestureSetState(drag, .Claimed)
+    }
+    if deny {
+        discard gestureSetState(drag, .Denied)
+    }
+}
+
+/// gtk_drag_check_threshold_double from the origin.
+fn textDragThreshold(&state UiState, offsetX f64, offsetY f64) bool {
+    const configured = i32.From(propertyNumber(&state, "sit-dnd-drag-threshold")) else { 8 }
+    const threshold = realOf(configured)
+    absReal(offsetX) > threshold || absReal(offsetY) > threshold
+}
+
+/// gtk_text_drag_gesture_end.
+fn textDragEnd(id WidgetId, drag u32) void {
+    ui.Edit(fn(&state UiState) void capture(id, drag) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = textOf(&state, slot)
+        const inDrag = value.inDrag
+        value.inDrag = false
+        storeTextState(&state, slot, value)
+        const sequence = singleCurrentSequence(&state, drag)
+        if !gestureHandlesSequence(&state, drag, sequence) return
+        if inDrag {
+            const position = textFindPosition(&state, slot, value.dragStartX)
+            textSetSelectionBounds(&state, slot, position, position)
+        }
+        textUpdatePrimarySelection(&state, slot)
+    })
+}
+
+/// The modifiers under which the simple input method commits nothing.
+fn textNoInputModifiers() u32 {
+    ModifierTypeAltMask() | ModifierTypeControlMask() | ModifierTypeSuperMask() | ModifierTypeHyperMask() | ModifierTypeMetaMask()
+}
+
+fn unicharIsControl(codepoint u32) bool {
+    codepoint < 32 || (codepoint >= 127 && codepoint < 160)
+}
+
+/// gdk_keyval_to_unicode.
+fn keyvalToUnicode(keyval u32) u32 {
+    var codepoint u32 = 0
+    // SAFETY: xkb_keysym_to_utf32 is a pure lookup on the keysym value.
+    unsafe {
+        codepoint = xkbKeysymToUtf32Native(keyval)
+    }
+    codepoint
+}
+
+/// The key controller with its input method: gtk_im_context_simple_filter_keypress commits printable
+/// characters, else gtk_text_key_controller_key_pressed runs.
+fn textKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
+    const editable = textIsEditable(id)
+    const unichar = keyvalToUnicode(keyval)
+    if editable && (modifiers & textNoInputModifiers()) == 0 && unichar != 0 && !unicharIsControl(unichar) {
+        textEnterText(id, utf8Encode(unichar))
+        textWithVoid(id, fn(&state UiState, slot u32) void {
+            textObscureMouseCursor(&state, slot)
+            var value = textOf(&state, slot)
+            value.needImReset = true
+            storeTextState(&state, slot, value)
+        })
+        return true
+    }
+    var bell = false
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(keyval, unichar, editable, &bell) {
+        textResetBlinkTime(&state, slot)
+        textPendCursorBlink(&state, slot)
+        if keyval == keyvalReturn() || keyval == keyvalKpEnter() || keyval == keyvalIsoEnter() || keyval == 65307 {
+            textResetImContext(&state, slot)
+        }
+        if !editable && unichar != 0 {
+            bell = true
+        }
+        textObscureMouseCursor(&state, slot)
+    })
+    if bell {
+        widgetErrorBell(id)
+    }
+    false
+}
+
+/// gtk_text_obscure_mouse_cursor.
+fn textObscureMouseCursor(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    if value.mouseCursorObscured return
+    var node = takeWidget(&state, slot)
+    node.cursor = "none"
+    restoreWidget(&state, slot, $node)
+    value.mouseCursorObscured = true
+    storeTextState(&state, slot, value)
+}
+
+/// gtk_text_motion_controller_motion.
+fn textMotion(id WidgetId) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        if !value.mouseCursorObscured return
+        textSetTextCursor(&state, slot)
+        value.mouseCursorObscured = false
+        storeTextState(&state, slot, value)
+    })
+}
+
+/// gtk_text_focus_changed.
+fn textFocusChanged(id WidgetId, focusIn bool) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(focusIn) {
+        state.drawPending = true
+        if focusIn {
+            textResetBlinkTime(&state, slot)
+            textCheckCursorBlink(&state, slot)
+            textUpdatePrimarySelection(&state, slot)
+            return
+        }
+        var value = textOf(&state, slot)
+        if value.editable {
+            value.needImReset = true
+            storeTextState(&state, slot, value)
+        }
+        if value.blinkTick != 0 {
+            textRemoveBlinkTimeout(&state, slot)
+        }
+    })
+    const owner = textWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const found = textOf(&state, slot).owner
+        const ownerSlot = liveSlot(&state, found) else { return noWidgetId() }
+        match widgetKindOf(&state, ownerSlot) {
+            PasswordEntry: found
+            _: noWidgetId()
+        }
+    })
+    if owner.Slot != noWidget() {
+        passwordCapsLockChanged(owner)
+    }
+}
+
+/// gtk_text_grab_focus: an editable text that takes focus not by a click nor from a child of its
+/// own selects everything when sit-entry-select-on-focus is on.
+fn textGrabFocus(&state UiState, slot u32) bool {
+    const root = rootWindowOf(&state, slot)
+    var previous = noWidget()
+    if root != noWidget() {
+        previous = windowFocusWidget(&state, root)
+    }
+    var previousWasChild = false
+    if previous != noWidget() {
+        var current = widgetLink(&state, previous, 0)
+        while current != noWidget() {
+            if current == slot {
+                previousWasChild = true
+                break
+            }
+            current = widgetLink(&state, current, 0)
+        }
+    }
+    if !grabFocusSelf(&state, slot) return false
+    const value = textOf(&state, slot)
+    if value.editable && !value.inClick && !previousWasChild {
+        if propertyNumber(&state, "sit-entry-select-on-focus") != 0 {
+            textSetSelectionBounds(&state, slot, 0, -1)
+        }
+    }
+    true
+}
+
+/// The grab_focus vfunc of the widgets that override it: GtkText selects, the editables hand focus to their text.
+fn grabFocusOverride(&state UiState, slot u32) Option<bool> {
+    match widgetKindOf(&state, slot) {
+        Text: { return .Some(textGrabFocus(&state, slot)) }
+        _: {}
+    }
+    const target = editableGrabFocusDelegate(&state, slot)
+    if target == noWidget() return .None
+    match widgetKindOf(&state, slot) {
+        SearchEntry: { return .Some(grabFocusSelf(&state, target)) }
+        _: {}
+    }
+    .Some(grabFocus(&state, target))
+}
+
+/// The text widget a GtkEditable delegates to, for the widgets that grab focus into it.
+fn editableGrabFocusDelegate(&state UiState, slot u32) u32 {
+    match widgetKindOf(&state, slot) {
+        Entry: entryTextOf(&state, slot)
+        PasswordEntry: entryTextOf(&state, slot)
+        SearchEntry: entryTextOf(&state, slot)
+        SpinButton: spinOf(&state, slot).text
+        _: noWidget()
+    }
+}
+
+/// gtk_text_grab_focus_without_selecting.
+fn textGrabFocusWithoutSelecting(id WidgetId) bool {
+    const grabbed = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        grabFocusSelf(&state, slot)
+    })
+    flushStateChanges()
+    grabbed
+}
+
+/// add_move_binding: the binding and its Shift variant extending the selection.
+fn addTextMoveBinding(&list arena<classShortcut>, keyval u32, modifiers u32, step u32, count i32) void {
+    addBindingShortcut(&list, keyval, modifiers, textBinding(1, step, count))
+    addBindingShortcut(&list, keyval, modifiers | ModifierTypeShiftMask(), textBinding(2, step, count))
+}
+
+/// A binding of a text widget: the family, the operation and two small arguments.
+fn textBinding(operation u32, first u32, second i32) u32 {
+    const biased = u32.From(second + 128) else { 128 }
+    (1 << 24) | (operation << 16) | (first << 8) | biased
+}
+
+fn bindingFamily(binding u32) u32 { binding >> 24 }
+fn bindingOperation(binding u32) u32 { (binding >> 16) & 255 }
+fn bindingFirst(binding u32) u32 { (binding >> 8) & 255 }
+fn bindingSecond(binding u32) i32 {
+    const raw = i32.From(binding & 255) else { 128 }
+    raw - 128
+}
+
+/// The shortcuts gtk_text_class_init adds, in their order.
+fn textClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    const shift = ModifierTypeShiftMask()
+    addBindingShortcut(&list, 65479, shift, textBinding(16, 0, 0))
+    addBindingShortcut(&list, 65383, 0, textBinding(16, 0, 0))
+    addBindingShortcut(&list, 116, control | shift, textBinding(15, 0, 0))
+    addBindingShortcut(&list, 65291, 0, textBinding(14, 0, 0))
+    addTextMoveBinding(&list, 65363, 0, movementVisualPositions(), 1)
+    addTextMoveBinding(&list, 65361, 0, movementVisualPositions(), -1)
+    addTextMoveBinding(&list, 65432, 0, movementVisualPositions(), 1)
+    addTextMoveBinding(&list, 65430, 0, movementVisualPositions(), -1)
+    addTextMoveBinding(&list, 65363, control, movementWords(), 1)
+    addTextMoveBinding(&list, 65361, control, movementWords(), -1)
+    addTextMoveBinding(&list, 65432, control, movementWords(), 1)
+    addTextMoveBinding(&list, 65430, control, movementWords(), -1)
+    addTextMoveBinding(&list, 65360, 0, movementDisplayLineEnds(), -1)
+    addTextMoveBinding(&list, 65367, 0, movementDisplayLineEnds(), 1)
+    addTextMoveBinding(&list, 65429, 0, movementDisplayLineEnds(), -1)
+    addTextMoveBinding(&list, 65436, 0, movementDisplayLineEnds(), 1)
+    addTextMoveBinding(&list, 65360, control, movementBufferEnds(), -1)
+    addTextMoveBinding(&list, 65367, control, movementBufferEnds(), 1)
+    addTextMoveBinding(&list, 65429, control, movementBufferEnds(), -1)
+    addTextMoveBinding(&list, 65436, control, movementBufferEnds(), 1)
+    addBindingShortcut(&list, 97, control, textBinding(11, 0, 0))
+    addBindingShortcut(&list, 47, control, textBinding(11, 0, 0))
+    addBindingShortcut(&list, 92, control, textBinding(1, movementVisualPositions(), 0))
+    addBindingShortcut(&list, 97, shift | control, textBinding(1, movementVisualPositions(), 0))
+    addBindingShortcut(&list, keyvalReturn(), 0, textBinding(3, 0, 0))
+    addBindingShortcut(&list, keyvalIsoEnter(), 0, textBinding(3, 0, 0))
+    addBindingShortcut(&list, keyvalKpEnter(), 0, textBinding(3, 0, 0))
+    addBindingShortcut(&list, 65535, 0, textBinding(4, deleteChars(), 1))
+    addBindingShortcut(&list, 65439, 0, textBinding(4, deleteChars(), 1))
+    addBindingShortcut(&list, 65288, 0, textBinding(5, 0, 0))
+    addBindingShortcut(&list, 117, control, textBinding(4, deleteParagraphEnds(), -1))
+    addBindingShortcut(&list, 65288, shift, textBinding(5, 0, 0))
+    addBindingShortcut(&list, 65535, control, textBinding(4, deleteWordEnds(), 1))
+    addBindingShortcut(&list, 65439, control, textBinding(4, deleteWordEnds(), 1))
+    addBindingShortcut(&list, 65288, control, textBinding(4, deleteWordEnds(), -1))
+    addBindingShortcut(&list, 269025112, 0, textBinding(6, 0, 0))
+    addBindingShortcut(&list, 269025111, 0, textBinding(7, 0, 0))
+    addBindingShortcut(&list, 269025133, 0, textBinding(8, 0, 0))
+    addBindingShortcut(&list, 120, control, textBinding(6, 0, 0))
+    addBindingShortcut(&list, 99, control, textBinding(7, 0, 0))
+    addBindingShortcut(&list, 118, control, textBinding(8, 0, 0))
+    addBindingShortcut(&list, 65535, shift, textBinding(6, 0, 0))
+    addBindingShortcut(&list, 65379, control, textBinding(7, 0, 0))
+    addBindingShortcut(&list, 65379, shift, textBinding(8, 0, 0))
+    addBindingShortcut(&list, 65439, shift, textBinding(6, 0, 0))
+    addBindingShortcut(&list, 65438, control, textBinding(7, 0, 0))
+    addBindingShortcut(&list, 65438, shift, textBinding(8, 0, 0))
+    addBindingShortcut(&list, 65379, 0, textBinding(9, 0, 0))
+    addBindingShortcut(&list, 65438, 0, textBinding(9, 0, 0))
+    addBindingShortcut(&list, 46, control, textBinding(10, 0, 0))
+    addBindingShortcut(&list, 59, control, textBinding(10, 0, 0))
+    addBindingShortcut(&list, 65381, 0, textBinding(12, 0, 0))
+    addBindingShortcut(&list, 65382, 0, textBinding(13, 0, 0))
+    addBindingShortcut(&list, 122, control, textBinding(12, 0, 0))
+    addBindingShortcut(&list, 121, control, textBinding(13, 0, 0))
+    addBindingShortcut(&list, 122, control | shift, textBinding(13, 0, 0))
+}
+
+/// Whether the action behind a text binding is enabled, as gtk_widget_action_set_enabled leaves it.
+fn textBindingEnabled(&state UiState, slot u32, binding u32) bool {
+    const operation = bindingOperation(binding)
+    const value = textOf(&state, slot)
+    if operation == 14 return value.editable
+    if operation == 10 return value.editable && (value.inputHints & InputHintsNoEmoji()) == 0
+    true
+}
+
+/// Runs a text binding outside the borrow: the keybinding signals and actions of GtkText.
+fn runTextBinding(id WidgetId, binding u32) void {
+    const operation = bindingOperation(binding)
+    if operation == 1 || operation == 2 {
+        textMoveCursor(id, bindingFirst(binding), bindingSecond(binding), operation == 2)
+        return
+    }
+    if operation == 3 {
+        textActivate(id)
+        return
+    }
+    if operation == 4 {
+        textDeleteFromCursor(id, bindingFirst(binding), bindingSecond(binding))
+        return
+    }
+    if operation == 5 {
+        textBackspace(id)
+        return
+    }
+    if operation == 6 {
+        textCutClipboard(id)
+        return
+    }
+    if operation == 7 {
+        textCopyClipboard(id)
+        return
+    }
+    if operation == 8 {
+        textPasteClipboard(id)
+        return
+    }
+    if operation == 9 {
+        textWithVoid(id, fn(&state UiState, slot u32) void { textToggleOverwrite(&state, slot) })
+        return
+    }
+    if operation == 10 {
+        textDoPopup(id, -1.0, -1.0)
+        return
+    }
+    if operation == 11 {
+        textWithVoid(id, fn(&state UiState, slot u32) void { textSetSelectionBounds(&state, slot, 0, -1) })
+        return
+    }
+    if operation == 12 || operation == 13 {
+        textUndoRedo(id, operation == 13)
+        return
+    }
+    if operation == 14 {
+        textDeleteText(id, 0, -1)
+        return
+    }
+    if operation == 15 {
+        textToggleDirection(id)
+        return
+    }
+    if operation == 16 {
+        textDoPopup(id, -1.0, -1.0)
+    }
+}
+
+/// The class shortcut effect of a keybinding signal, callback or action, run after the key dispatch.
+fn shortcutBinding() u8 { 4 }
+
+/// gtk_widget_class_add_binding_signal, gtk_widget_class_add_binding and gtk_widget_class_add_binding_action.
+fn addBindingShortcut(&list arena<classShortcut>, keyval u32, modifiers u32, binding u32) void {
+    discard list.add(classShortcut { keyval = keyval modifiers = modifiers effect = shortcutBinding() direction = .TabForward binding = binding })
+}
+
+/// Whether the shortcut action behind binding activates: a disabled action leaves the key unhandled.
+fn bindingEnabled(&state UiState, widget u32, binding u32) bool {
+    const family = bindingFamily(binding)
+    if family == 1 return textBindingEnabled(&state, widget, binding)
+    if family == 3 return textViewBindingEnabled(&state, widget, binding)
+    true
+}
+
+/// Queues a binding of widget for flushTextBindings when its action is enabled; the key is then handled.
+fn queueBinding(&state UiState, widget u32, binding u32) bool {
+    if !bindingEnabled(&state, widget, binding) return false
+    discard state.texts.bindings.add(textBindingRequest { widget = widgetIdOf(&state, widget) binding = binding })
+    true
+}
+
+/// Runs the bindings the key events of this dispatch queued, in order.
+fn flushTextBindings() void {
+    var requests = ui.Edit(fn(&state UiState) own arena<textBindingRequest> {
+        var taken = newArena<textBindingRequest>()
+        var index u64 = 0
+        while index < state.texts.bindings.len() {
+            discard taken.add(visitArena<textBindingRequest, textBindingRequest>(&state.texts.bindings, index, fn(item textBindingRequest) textBindingRequest { item }))
+            index += 1
+        }
+        state.texts.bindings.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < requests.len() {
+        const request = visitArena<textBindingRequest, textBindingRequest>(&requests, index, fn(item textBindingRequest) textBindingRequest { item })
+        index += 1
+        runBinding(request.widget, request.binding)
+    }
+}
+
+/// Runs a queued binding by the family of widget it belongs to.
+fn runBinding(id WidgetId, binding u32) void {
+    const family = bindingFamily(binding)
+    if family == 1 {
+        runTextBinding(id, binding)
+        return
+    }
+    if family == 2 {
+        runSpinBinding(id, binding)
+        return
+    }
+    if family == 3 {
+        runTextViewBinding(id, binding)
+        return
+    }
+    if family == 4 {
+        runListBoxBinding(id, binding)
+        return
+    }
+    if family == 5 {
+        runFlowBoxBinding(id, binding)
+        return
+    }
+    if family == 6 {
+        runListBaseBinding(id, binding)
+        return
+    }
+    if family == 7 {
+        runSearchBinding(id, binding)
+    }
+}
+
+/// gtk_text_init: the controllers in their order, the undershoot nodes and the text cursor.
+fn createTextWidget(owner WidgetId) WidgetId {
+    const id = createHandleId(.Text)
+    attachClassShortcuts(id)
+    ui.Edit(fn(&state UiState) void capture(id, owner) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        node.focusable = true
+        node.overflow = .Hidden
+        restoreWidget(&state, slot, $node)
+        var value = newTextState()
+        const buffer = createEntryBuffer(&state, "")
+        value.bufferIndex = buffer.index
+        value.bufferGeneration = buffer.generation
+        value.history = createTextHistory(&state)
+        value.owner = owner
+        value.resolvedRtl = widgetIsRtl(&state, slot)
+        value.undershoot[0] = addTextCssNode(&state, slot, "undershoot")
+        addCssClass(&state.css, value.undershoot[0], internName(&state.names, "left"))
+        value.undershoot[1] = addTextCssNode(&state, slot, "undershoot")
+        addCssClass(&state.css, value.undershoot[1], internName(&state.names, "right"))
+        storeTextState(&state, slot, value)
+        entryBufferAddUser(&state, buffer, id)
+        const historyIndex = value.history
+        var history = takeTextHistory(&state, historyIndex)
+        historySetMaxUndoLevels(&history, textDefaultMaxUndo())
+        restoreTextHistory(&state, historyIndex, $history)
+        textUpdateHistory(&state, slot)
+        textSetTextCursor(&state, slot)
+    })
+    const drag = NewGestureDrag()
+    const dragSlot = drag.id.Slot
+    textConfigureGesture(dragSlot, .Bubble)
+    discard connectPoint(dragSlot, signalDragUpdate(), fn(x f64, y f64) void capture(id, dragSlot) { textDragUpdate(id, dragSlot, x, y) })
+    discard connectPoint(dragSlot, signalDragEnd(), fn(x f64, y f64) void capture(id, dragSlot) {
+        discard x
+        discard y
+        textDragEnd(id, dragSlot)
+    })
+    addWidgetController(id, drag.id)
+    const click = createController(.Click)
+    const clickSlot = click.Slot
+    textConfigureGesture(clickSlot, .Bubble)
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id, clickSlot) { textClickPressed(id, clickSlot, presses, x, y) })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void {
+        discard presses
+        discard x
+        discard y
+    })
+    addWidgetController(id, click)
+    const motion = NewEventControllerMotion()
+    discard connectPoint(motion.id.Slot, signalMotion(), fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        textMotion(id)
+    })
+    addWidgetController(id, motion.id)
+    const key = createController(.Key)
+    const keySlot = key.Slot
+    ui.Edit(fn(&state UiState) void capture(keySlot) {
+        const record = takeController(&state, keySlot) else { return }
+        var updated = record
+        updated.phase = .Target
+        restoreController(&state, keySlot, $updated)
+    })
+    discard connectKey(keySlot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
+        discard keycode
+        textKeyPressed(id, keyval, modifiers)
+    })
+    addWidgetController(id, key)
+    const focus = createController(.Focus)
+    discard connectVoid(focus.Slot, signalFocusEnter(), fn() void capture(id) { textFocusChanged(id, true) })
+    discard connectVoid(focus.Slot, signalFocusLeave(), fn() void capture(id) { textFocusChanged(id, false) })
+    addWidgetController(id, focus)
+    ui.Edit(fn(&state UiState) void capture(id, dragSlot, clickSlot, motion, keySlot, focus) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = textOf(&state, slot)
+        value.drag = dragSlot
+        value.click = clickSlot
+        value.motion = motion.id.Slot
+        value.key = keySlot
+        value.focus = focus.Slot
+        storeTextState(&state, slot, value)
+    })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { textDisposed(id) })
+    id
+}
+
+/// Any button, exclusive, in the given phase: gtk_gesture_single_set_button (0) and set_exclusive.
+fn textConfigureGesture(controller u32, phase PropagationPhase) void {
+    ui.Edit(fn(&state UiState) void capture(controller, phase) {
+        const record = takeController(&state, controller) else { return }
+        var updated = record
+        updated.button = 0
+        updated.exclusive = true
+        updated.phase = phase
+        restoreController(&state, controller, $updated)
+    })
+}
+
+/// gtk_text_dispose: the blink and hint sources stop, the buffer loses its user, the history is freed.
+fn textDisposed(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        var index u64 = 0
+        while index < state.texts.entryBuffers.len() {
+            const position = u32.From(index) else { break }
+            const record = takeEntryBuffer(&state, position)
+            const buffer = EntryBuffer { index = position generation = record.generation thread = currentUiThread() }
+            restoreEntryBuffer(&state, position, $record)
+            entryBufferRemoveUser(&state, buffer, id)
+            index += 1
+        }
+        clipboardReleasePrimary(&state, id)
+    })
+}
+
+/// Releases the per-widget text resources when the node of a text widget is freed.
+fn textReleaseNode(&state UiState, value textState) void {
+    if value.blinkTick != 0 {
+        removeTickCallback(value.blinkTick)
+    }
+    if value.passwordHintSource != 0 {
+        removeTimeout(value.passwordHintSource)
+    }
+    releaseTextHistory(&state, value.history)
+}
+
+/// gtk_text_set_buffer.
+fn textSetBuffer(id WidgetId, buffer EntryBuffer) void {
+    ui.Edit(fn(&state UiState) void capture(id, buffer) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = textOf(&state, slot)
+        const old = textBufferHandle(value)
+        const oldLength = entryBufferLength(&state, old)
+        entryBufferRemoveUser(&state, old, id)
+        value.bufferIndex = buffer.index
+        value.bufferGeneration = buffer.generation
+        storeTextState(&state, slot, value)
+        entryBufferAddUser(&state, buffer, id)
+        const newLength = entryBufferLength(&state, buffer)
+        textUpdatePlaceholderVisibility(&state, slot)
+        if oldLength != 0 || newLength != 0 {
+            textSetSelectionBounds(&state, slot, 0, 0)
+            textRecompute(&state, slot)
+        }
+    })
+}
+
+/// gtk_text_set_text: one irreversible delete and insert, skipped when the text is the same.
+fn textSetText(id WidgetId, chars String) void {
+    const same = textWith<bool>(id, true, fn(&state UiState, slot u32) bool capture(chars) { textBufferText(&state, slot) == chars })
+    if same return
+    textHistoryIrreversible(id, true)
+    textBeginChange(id)
+    textDeleteText(id, 0, -1)
+    discard textInsertText(id, chars, -1, 0)
+    textEndChange(id)
+    textHistoryIrreversible(id, false)
+}
+
+/// gtk_text_set_editable: the read-only class, the input method and the history follow.
+fn textSetEditable(&state UiState, slot u32, isEditable bool) void {
+    var value = textOf(&state, slot)
+    if isEditable == value.editable return
+    if !isEditable {
+        textResetImContext(&state, slot)
+        value = textOf(&state, slot)
+        value.preeditLength = 0
+        value.preeditCursor = 0
+        removeWidgetClass(&state, slot, "read-only")
+    } else {
+        addWidgetClass(&state, slot, "read-only")
+    }
+    value.editable = isEditable
+    storeTextState(&state, slot, value)
+    textUpdateHistory(&state, slot)
+}
+
+/// gtk_text_set_visibility.
+fn textSetVisibility(&state UiState, slot u32, visible bool) void {
+    var value = textOf(&state, slot)
+    if value.textVisible == visible return
+    value.textVisible = visible
+    storeTextState(&state, slot, value)
+    textUpdateCachedStyleValues(&state, slot)
+    textRecompute(&state, slot)
+    textUpdateHistory(&state, slot)
+}
+
+/// gtk_text_set_invisible_char.
+fn textSetInvisibleChar(&state UiState, slot u32, symbol u32) void {
+    var value = textOf(&state, slot)
+    value.invisibleCharSet = true
+    if symbol == value.invisibleChar {
+        storeTextState(&state, slot, value)
+        return
+    }
+    value.invisibleChar = symbol
+    storeTextState(&state, slot, value)
+    textRecompute(&state, slot)
+}
+
+/// gtk_text_unset_invisible_char.
+fn textUnsetInvisibleChar(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    if !value.invisibleCharSet return
+    value.invisibleCharSet = false
+    storeTextState(&state, slot, value)
+    const found = textFindInvisibleChar(&state, slot)
+    value = textOf(&state, slot)
+    value.invisibleChar = found
+    storeTextState(&state, slot, value)
+    textRecompute(&state, slot)
+}
+
+/// gtk_text_set_alignment.
+fn textSetAlignment(&state UiState, slot u32, xalign f32) void {
+    var clamped = xalign
+    if clamped < 0.0 {
+        clamped = 0.0
+    }
+    if clamped > 1.0 {
+        clamped = 1.0
+    }
+    var value = textOf(&state, slot)
+    if clamped == value.xalign return
+    value.xalign = clamped
+    storeTextState(&state, slot, value)
+    textRecompute(&state, slot)
+    if value.placeholder != noWidget() {
+        var label = takeWidget(&state, value.placeholder)
+        label.xalign = clamped
+        restoreWidget(&state, value.placeholder, $label)
+    }
+}
+
+/// gtk_text_set_placeholder_text: a placeholder label inserted first, ellipsized at its end.
+fn textSetPlaceholderText(id WidgetId, chars String) void {
+    const existing = textWith<u32>(id, noWidget(), fn(&state UiState, slot u32) u32 { textOf(&state, slot).placeholder })
+    if existing != noWidget() {
+        ui.Edit(fn(&state UiState) void capture(existing, chars) {
+            var label = takeWidget(&state, existing)
+            label.text = text.Copy(chars)
+            restoreWidget(&state, existing, $label)
+            state.layoutValid = false
+        })
+    } else {
+        const label = NewLabel(chars)
+        const labelId = label.id
+        ui.Edit(fn(&state UiState) void capture(id, labelId) {
+            const slot = liveSlot(&state, id) else { return }
+            const labelSlot = liveSlot(&state, labelId) else { return }
+            const value = textOf(&state, slot)
+            var node = takeWidget(&state, labelSlot)
+            node.xalign = value.xalign
+            node.ellipsize = 3
+            node.maxWidthChars = 3
+            restoreWidget(&state, labelSlot, $node)
+            setCssName(&state.css, widgetCss(&state, labelSlot), internName(&state.names, "placeholder"))
+            invalidateStyle(&state, labelSlot)
+            insertWidgetAfter(&state, labelSlot, slot, noWidget())
+            var updated = textOf(&state, slot)
+            updated.placeholder = labelSlot
+            storeTextState(&state, slot, updated)
+        })
+    }
+    textWithVoid(id, fn(&state UiState, slot u32) void { textUpdatePlaceholderVisibility(&state, slot) })
+}
+
+fn textPlaceholderText(&state UiState, slot u32) String {
+    const value = textOf(&state, slot)
+    if value.placeholder == noWidget() return ""
+    labelTextOf(&state, value.placeholder)
+}
+
+/// GtkText: a single line of editable text, the delegate of GtkEntry, GtkSearchEntry, GtkPasswordEntry and GtkSpinButton.
+struct Text implements Widget, Editable {
+    id WidgetId
+    thread UiThread
+
+    /// gtk_text_get_extra_menu.
+    fn GetExtraMenu(self) Option<MenuModel> {
+        contextMenuExtra(self.id)
+    }
+
+    /// gtk_text_set_extra_menu.
+    fn SetExtraMenu(self, model IsMenuModel) void {
+        const extra = MenuModel { handle = model.MenuModelHandle() }
+        if contextMenuSetExtra(self.id, .Some(extra)) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    /// gtk_text_set_extra_menu (self, NULL).
+    fn UnsetExtraMenu(self) void {
+        if contextMenuSetExtra(self.id, .None) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventTextActivate(), $handler)
+    }
+
+    /// ::preedit-changed.
+    fn OnPreeditChanged(self, $handler fn(String) void) Subscription {
+        subscribeText(self.id, eventPreeditChanged(), fn(unused i64, chars String) void capture($handler) {
+            discard unused
+            callReadText(handler, chars)
+        })
+    }
+
+    fn GetBuffer(self) EntryBuffer {
+        textBufferHandleOf(self.id)
+    }
+
+    fn SetBuffer(self, buffer EntryBuffer) void {
+        textSetBuffer(self.id, buffer)
+    }
+
+    fn GetActivatesDefault(self) bool {
+        textWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).activatesDefault })
+    }
+
+    fn SetActivatesDefault(self, activates bool) void {
+        textEditState(self.id, fn(&value textState) void capture(activates) { value.activatesDefault = activates })
+    }
+
+    fn GetEnableEmojiCompletion(self) bool {
+        textWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).enableEmojiCompletion })
+    }
+
+    fn SetEnableEmojiCompletion(self, enableEmojiCompletion bool) void {
+        textEditState(self.id, fn(&value textState) void capture(enableEmojiCompletion) { value.enableEmojiCompletion = enableEmojiCompletion })
+    }
+
+    fn GetInputHints(self) u32 {
+        textWith<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { textOf(&state, slot).inputHints })
+    }
+
+    fn SetInputHints(self, hints u32) void {
+        textEditState(self.id, fn(&value textState) void capture(hints) { value.inputHints = hints })
+    }
+
+    fn GetInputPurpose(self) InputPurpose {
+        textWith<InputPurpose>(self.id, .FreeForm, fn(&state UiState, slot u32) InputPurpose { textOf(&state, slot).inputPurpose })
+    }
+
+    fn SetInputPurpose(self, purpose InputPurpose) void {
+        textEditState(self.id, fn(&value textState) void capture(purpose) { value.inputPurpose = purpose })
+    }
+
+    fn GetInvisibleChar(self) u32 {
+        textWith<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { textOf(&state, slot).invisibleChar })
+    }
+
+    fn SetInvisibleChar(self, ch u32) void {
+        textApi(self.id, fn(&state UiState, slot u32) void capture(ch) { textSetInvisibleChar(&state, slot, ch) })
+    }
+
+    fn UnsetInvisibleChar(self) void {
+        textApi(self.id, fn(&state UiState, slot u32) void { textUnsetInvisibleChar(&state, slot) })
+    }
+
+    fn GetMaxLength(self) i32 {
+        self.GetBuffer().GetMaxLength()
+    }
+
+    fn SetMaxLength(self, length i32) void {
+        self.GetBuffer().SetMaxLength(length)
+    }
+
+    fn GetOverwriteMode(self) bool {
+        textWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).overwriteMode })
+    }
+
+    fn SetOverwriteMode(self, overwrite bool) void {
+        textApi(self.id, fn(&state UiState, slot u32) void capture(overwrite) {
+            if textOf(&state, slot).overwriteMode == overwrite return
+            textToggleOverwrite(&state, slot)
+        })
+    }
+
+    fn GetPlaceholderText(self) String {
+        textWith<String>(self.id, "", fn(&state UiState, slot u32) String { textPlaceholderText(&state, slot) })
+    }
+
+    fn SetPlaceholderText(self, textValue String) void {
+        textSetPlaceholderText(self.id, textValue)
+    }
+
+    fn GetPropagateTextWidth(self) bool {
+        textWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).propagateTextWidth })
+    }
+
+    fn SetPropagateTextWidth(self, propagateTextWidth bool) void {
+        textEditState(self.id, fn(&value textState) void capture(propagateTextWidth) { value.propagateTextWidth = propagateTextWidth })
+        ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+    }
+
+    fn GetTextLength(self) u16 {
+        const length = self.GetBuffer().GetLength()
+        u16.From(length) else { 65535 }
+    }
+
+    fn GetTruncateMultiline(self) bool {
+        textWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).truncateMultiline })
+    }
+
+    fn SetTruncateMultiline(self, truncateMultiline bool) void {
+        textEditState(self.id, fn(&value textState) void capture(truncateMultiline) { value.truncateMultiline = truncateMultiline })
+    }
+
+    fn GetVisibility(self) bool {
+        textWith<bool>(self.id, true, fn(&state UiState, slot u32) bool { textOf(&state, slot).textVisible })
+    }
+
+    fn SetVisibility(self, visible bool) void {
+        textApi(self.id, fn(&state UiState, slot u32) void capture(visible) { textSetVisibility(&state, slot, visible) })
+    }
+
+    fn GrabFocusWithoutSelecting(self) bool {
+        textGrabFocusWithoutSelecting(self.id)
+    }
+}
+
+/// Changes the text state of id in place.
+fn textEditState(id WidgetId, change fn(&textState) void) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(change) {
+        var value = textOf(&state, slot)
+        change(&value)
+        storeTextState(&state, slot, value)
+        state.drawPending = true
+    })
+    flushStateChanges()
+}
+
+/// gtk_text_new.
+fn NewText() Text {
+    Text { id = createTextWidget(noWidgetId()) thread = currentUiThread() }
+}
+
+/// gtk_text_new_with_buffer.
+fn NewTextWithBuffer(buffer EntryBuffer) Text {
+    const created = NewText()
+    created.SetBuffer(buffer)
+    created
+}

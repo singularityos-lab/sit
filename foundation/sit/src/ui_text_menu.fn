@@ -1,0 +1,493 @@
+package sit
+
+import std.text
+
+/// The context menu of a GtkText or GtkTextView: its popover, the one-time-code section and the extra menu.
+struct textContextMenu {
+    owner WidgetId
+    popover WidgetId
+    hasPopover bool
+    extra WidgetId
+    hasExtra bool
+    extraChanged Subscription
+    otpSection WidgetId
+    hasOtpSection bool
+    destroyed Subscription
+}
+
+fn contextMenuSlotOf(&state UiState, owner WidgetId) i64 {
+    var index u64 = 0
+    while index < state.texts.contextMenus.len() {
+        const entry = visitArena<textContextMenu, textContextMenu>(&state.texts.contextMenus, index, fn(item textContextMenu) textContextMenu { item })
+        if entry.owner.Slot == owner.Slot && entry.owner.Generation == owner.Generation return i64.From(index)
+        index += 1
+    }
+    -1
+}
+
+fn emptyContextMenu(owner WidgetId) textContextMenu {
+    textContextMenu {
+        owner = owner
+        popover = noWidgetId()
+        hasPopover = false
+        extra = noWidgetId()
+        hasExtra = false
+        extraChanged = noSubscription()
+        otpSection = noWidgetId()
+        hasOtpSection = false
+        destroyed = noSubscription()
+    }
+}
+
+/// The context menu record of owner, made on first use; the record goes when the owner is destroyed.
+fn contextMenuOf(owner WidgetId) textContextMenu {
+    const found = ui.Edit(fn(&state UiState) Option<textContextMenu> capture(owner) {
+        const index = contextMenuSlotOf(&state, owner)
+        if index < 0 return .None
+        const position = u64.From(index) else { 0 }
+        .Some(visitArena<textContextMenu, textContextMenu>(&state.texts.contextMenus, position, fn(item textContextMenu) textContextMenu { item }))
+    })
+    match found {
+        Some(entry): { return entry }
+        None: {}
+    }
+    var fresh = emptyContextMenu(owner)
+    fresh.destroyed = subscribe(owner, eventDestroy(), fn() void capture(owner) { contextMenuDrop(owner) })
+    storeContextMenu(fresh)
+    fresh
+}
+
+fn storeContextMenu(entry textContextMenu) void {
+    ui.Edit(fn(&state UiState) void capture(entry) {
+        const index = contextMenuSlotOf(&state, entry.owner)
+        if index < 0 {
+            discard state.texts.contextMenus.add(entry)
+            return
+        }
+        const position = u64.From(index) else { 0 }
+        discard state.texts.contextMenus.take(position)
+        state.texts.contextMenus.restore(position, entry)
+    })
+}
+
+/// dispose: the extra menu is released with the owner.
+fn contextMenuDrop(owner WidgetId) void {
+    const removed = ui.Edit(fn(&state UiState) Option<textContextMenu> capture(owner) {
+        const index = contextMenuSlotOf(&state, owner)
+        if index < 0 return .None
+        var kept = newArena<textContextMenu>()
+        var found = emptyContextMenu(owner)
+        var position u64 = 0
+        while position < state.texts.contextMenus.len() {
+            const entry = visitArena<textContextMenu, textContextMenu>(&state.texts.contextMenus, position, fn(item textContextMenu) textContextMenu { item })
+            if i64.From(position) == index {
+                found = entry
+            } else {
+                discard kept.add(entry)
+            }
+            position += 1
+        }
+        state.texts.contextMenus = kept
+        .Some(found)
+    }) else { return }
+    removed.extraChanged.Cancel()
+}
+
+/// The extra menu of owner, as gtk_text_get_extra_menu and gtk_text_view_get_extra_menu return it.
+fn contextMenuExtra(owner WidgetId) Option<MenuModel> {
+    const found = ui.Edit(fn(&state UiState) Option<WidgetId> capture(owner) {
+        const index = contextMenuSlotOf(&state, owner)
+        if index < 0 return .None
+        const position = u64.From(index) else { 0 }
+        const entry = visitArena<textContextMenu, textContextMenu>(&state.texts.contextMenus, position, fn(item textContextMenu) textContextMenu { item })
+        if !entry.hasExtra return .None
+        .Some(entry.extra)
+    }) else { return .None }
+    .Some(MenuModel { handle = found })
+}
+
+/// The popover menu is unparented so the next popup builds it from the current models.
+fn contextMenuClearPopover(owner WidgetId) void {
+    var entry = contextMenuOf(owner)
+    if !entry.hasPopover return
+    const popover = entry.popover
+    entry.hasPopover = false
+    entry.popover = noWidgetId()
+    storeContextMenu(entry)
+    WidgetRef { id = popover thread = currentUiThread() }.Unparent()
+}
+
+/// gtk_text_set_extra_menu and gtk_text_view_set_extra_menu: g_set_object, then the popover is cleared;
+/// a change of the extra menu's items clears it too, as the joined menu follows them. False when unchanged.
+fn contextMenuSetExtra(owner WidgetId, model Option<MenuModel>) bool {
+    var entry = contextMenuOf(owner)
+    var same = false
+    match model {
+        None: { same = !entry.hasExtra }
+        Some(next): { same = entry.hasExtra && entry.extra.Slot == next.handle.Slot && entry.extra.Generation == next.handle.Generation }
+    }
+    if same return false
+    entry.extraChanged.Cancel()
+    entry.extraChanged = noSubscription()
+    entry.hasExtra = false
+    entry.extra = noWidgetId()
+    match model {
+        None: {}
+        Some(next): {
+            entry.hasExtra = true
+            entry.extra = next.handle
+            entry.extraChanged = next.OnItemsChanged(fn(position i32, removed i32, added i32) void capture(owner) {
+                discard position
+                discard removed
+                discard added
+                contextMenuClearPopover(owner)
+            })
+        }
+    }
+    storeContextMenu(entry)
+    contextMenuClearPopover(owner)
+    true
+}
+
+fn contextMenuItem(label String, detailedAction String) MenuItem {
+    NewMenuItem(.Some(label), .Some(detailedAction))
+}
+
+/// gtk_text_get_menu_model and gtk_text_view_get_menu_model: the one-time-code section, the editing sections, then
+/// the extra menu's items, joined in one model.
+fn contextMenuModel(otpSection Menu, forView bool, extra Option<MenuModel>) Menu {
+    const joined = NewMenu()
+    joined.AppendSection(.None, otpSection)
+    const editing = NewMenu()
+    const cut = contextMenuItem("Cu_t", "clipboard.cut")
+    cut.SetAttribute("touch-icon", .Some("edit-cut-symbolic"))
+    editing.AppendItem(cut)
+    const copy = contextMenuItem("_Copy", "clipboard.copy")
+    copy.SetAttribute("touch-icon", .Some("edit-copy-symbolic"))
+    editing.AppendItem(copy)
+    const paste = contextMenuItem("_Paste", "clipboard.paste")
+    paste.SetAttribute("touch-icon", .Some("edit-paste-symbolic"))
+    editing.AppendItem(paste)
+    const remove = contextMenuItem("_Delete", "selection.delete")
+    remove.SetAttribute("touch-icon", .Some("edit-delete-symbolic"))
+    editing.AppendItem(remove)
+    joined.AppendSection(.None, editing)
+    if forView {
+        const history = NewMenu()
+        const undo = contextMenuItem("_Undo", "text.undo")
+        undo.SetAttribute("touch-icon", .Some("edit-undo-symbolic"))
+        history.AppendItem(undo)
+        const redo = contextMenuItem("_Redo", "text.redo")
+        redo.SetAttribute("touch-icon", .Some("edit-redo-symbolic"))
+        history.AppendItem(redo)
+        joined.AppendSection(.None, history)
+    }
+    const misc = NewMenu()
+    const all = contextMenuItem("Select _All", "selection.select-all")
+    all.SetAttribute("touch-icon", .Some("edit-select-all-symbolic"))
+    misc.AppendItem(all)
+    if !forView {
+        const direction = contextMenuItem("Change di_rection", "misc.toggle-direction")
+        direction.SetAttribute("hidden-when", .Some("action-disabled"))
+        misc.AppendItem(direction)
+    }
+    const emoji = contextMenuItem("Insert _Emoji", "misc.insert-emoji")
+    emoji.SetAttribute("hidden-when", .Some("action-disabled"))
+    emoji.SetAttribute("touch-icon", .Some("face-smile-symbolic"))
+    misc.AppendItem(emoji)
+    joined.AppendSection(.None, misc)
+    match extra {
+        None: {}
+        Some(model): {
+            const count = model.GetNItems()
+            var index = 0
+            while index < count {
+                joined.AppendItem(NewMenuItemFromModel(model, index))
+                index += 1
+            }
+        }
+    }
+    joined
+}
+
+/// gtk_text_update_otp_section and gtk_text_view_update_otp_section: the section of the current one-time code.
+fn contextMenuOtpSection(owner WidgetId) Menu {
+    var entry = contextMenuOf(owner)
+    if !entry.hasOtpSection {
+        entry.otpSection = NewMenu().handle
+        entry.hasOtpSection = true
+        storeContextMenu(entry)
+    }
+    const section = Menu { handle = entry.otpSection }
+    section.RemoveAll()
+    widgetActionSetEnabled(owner, "misc.paste-code", false)
+    section
+}
+
+/// The popover menu of the do_popup functions: made once from the menu model, parented to owner, at the bottom
+/// without an arrow and aligned to the start.
+fn contextMenuPopover(owner WidgetId, forView bool) PopoverMenu {
+    const otpSection = contextMenuOtpSection(owner)
+    const entry = contextMenuOf(owner)
+    if entry.hasPopover return PopoverMenu { id = entry.popover thread = currentUiThread() }
+    const model = contextMenuModel(otpSection, forView, contextMenuExtra(owner))
+    const popover = NewPopoverMenuFromModel(model)
+    popover.SetParent(WidgetRef { id = owner thread = currentUiThread() })
+    popover.SetPosition(.Bottom)
+    popover.SetHasArrow(false)
+    popover.SetHalign(.Start)
+    var updated = contextMenuOf(owner)
+    updated.popover = popover.id
+    updated.hasPopover = true
+    storeContextMenu(updated)
+    popover
+}
+
+/// Whether the clipboard offers text, as gdk_content_formats_contain_gtype (formats, G_TYPE_STRING) tells.
+fn clipboardHasText() bool {
+    ui.Edit(fn(&state UiState) bool { text.ByteLen(state.texts.clipboard) > 0 })
+}
+
+/// gtk_text_update_clipboard_actions.
+fn textUpdateClipboardActions(id WidgetId) void {
+    const facts = textWith<[4]bool>(id, [false, false, false, false], fn(&state UiState, slot u32) [4]bool {
+        const value = textOf(&state, slot)
+        [value.textVisible, value.editable, value.currentPos != value.selectionBound, textBufferLength(&state, slot) > 0]
+    })
+    const hasClipboard = clipboardHasText()
+    widgetActionSetEnabled(id, "clipboard.cut", facts[0] && facts[1] && facts[2])
+    widgetActionSetEnabled(id, "clipboard.copy", facts[0] && facts[2])
+    widgetActionSetEnabled(id, "clipboard.paste", facts[1] && hasClipboard)
+    widgetActionSetEnabled(id, "selection.delete", facts[1] && facts[2])
+    widgetActionSetEnabled(id, "selection.select-all", facts[3])
+}
+
+/// gtk_text_update_emoji_action: the emoji chooser is not part of this toolkit, so the action stays off.
+fn textUpdateEmojiAction(id WidgetId) void {
+    widgetActionSetEnabled(id, "misc.insert-emoji", false)
+}
+
+/// gtk_text_update_clear_action.
+fn textUpdateClearAction(id WidgetId) void {
+    widgetActionSetEnabled(id, "text.clear", textIsEditable(id))
+}
+
+/// gtk_text_do_popup.
+fn textDoPopup(id WidgetId, x f64, y f64) void {
+    textUpdateClipboardActions(id)
+    textUpdateEmojiAction(id)
+    const popover = contextMenuPopover(id, false)
+    if x != -1.0 && y != -1.0 {
+        popover.SetPointingTo(.Some(Rectangle { X = clampedInt(x) Y = clampedInt(y) Width = 1 Height = 1 }))
+    } else {
+        popover.SetPointingTo(.None)
+    }
+    popover.Popup()
+}
+
+/// range_contains_editable_text.
+fn tvRangeContainsEditable(buffer TextBuffer, start i32, end i32, defaultEditability bool) bool {
+    var at = start
+    while at < end {
+        if bufferIterEditable(buffer, at, defaultEditability) return true
+        const next = bufferForwardToggle(buffer, at, 0, true)
+        if next <= at return false
+        at = next
+    }
+    false
+}
+
+/// gtk_text_view_update_clipboard_actions.
+fn tvUpdateClipboardActions(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const editable = tvEditable(id)
+    const hasClipboard = clipboardHasText()
+    const selection = bufferSelectionOffsets(buffer)
+    const haveSelection = selection[2] != 0
+    const insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+    const canInsert = bufferIterCanInsert(buffer, insert, editable)
+    const editableSelection = haveSelection && tvRangeContainsEditable(buffer, selection[0], selection[1], editable)
+    widgetActionSetEnabled(id, "clipboard.cut", editableSelection)
+    widgetActionSetEnabled(id, "clipboard.copy", haveSelection)
+    widgetActionSetEnabled(id, "clipboard.paste", canInsert && hasClipboard)
+    widgetActionSetEnabled(id, "selection.delete", editableSelection)
+    widgetActionSetEnabled(id, "selection.select-all", bufferCharCount(buffer) > 0)
+}
+
+/// gtk_text_view_update_emoji_action: the emoji chooser is not part of this toolkit, so the action stays off.
+fn tvUpdateEmojiAction(id WidgetId) void {
+    widgetActionSetEnabled(id, "misc.insert-emoji", false)
+}
+
+/// gtk_text_view_update_clear_action.
+fn tvUpdateClearAction(id WidgetId) void {
+    widgetActionSetEnabled(id, "text.clear", tvEditable(id))
+}
+
+/// gtk_text_view_do_popup: at the pointer when a click opened it, else at the cursor when it is on screen.
+fn tvDoPopup(id WidgetId, x f64, y f64) void {
+    const mapped = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetMapped(&state, slot)
+    })
+    if !mapped return
+    tvUpdateClipboardActions(id)
+    const popover = contextMenuPopover(id, true)
+    if x >= 0.0 && y >= 0.0 {
+        popover.SetPointingTo(.Some(Rectangle { X = clampedInt(x) Y = clampedInt(y) Width = 1 Height = 1 }))
+        popover.Popup()
+        return
+    }
+    const buffer = tvBufferIfAny(id) else { return }
+    const insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+    const target = tvWith<Option<Rectangle>>(id, .None, fn(&state UiState, slot u32) Option<Rectangle> capture(insert) {
+        tvEnsureValid(&state, slot)
+        const location = tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(insert) { tvIterLocation(&layout, insert) })
+        const visible = tvVisibleRectIn(&state, slot)
+        const isVisible = location[0] + location[2] > visible[0] && location[0] < visible[0] + visible[2] && location[1] + location[3] > visible[1] && location[1] < visible[1] + visible[3]
+        if !isVisible return .None
+        const window = tvBufferToWindowIn(&state, slot, .Widget, location[0], location[1])
+        .Some(Rectangle { X = window[0] Y = window[1] Width = location[2] Height = location[3] })
+    })
+    match target {
+        None: {}
+        Some(rect): { popover.SetPointingTo(.Some(rect)) }
+    }
+    popover.Popup()
+}
+
+/// The class actions gtk_text_class_init installs.
+fn textClassActions(&list arena<classAction>) void {
+    addClassAction(&list, "clipboard.cut")
+    addClassAction(&list, "clipboard.copy")
+    addClassAction(&list, "clipboard.paste")
+    addClassAction(&list, "selection.delete")
+    addClassAction(&list, "selection.select-all")
+    addClassAction(&list, "text.clear")
+    addClassAction(&list, "misc.insert-emoji")
+    addClassAction(&list, "misc.toggle-direction")
+    addClassAction(&list, "misc.paste-code")
+    addClassAction(&list, "misc.toggle-visibility")
+    addClassAction(&list, "text.undo")
+    addClassAction(&list, "text.redo")
+    addClassAction(&list, "menu.popup")
+}
+
+/// The class actions gtk_text_view_class_init installs.
+fn textViewClassActions(&list arena<classAction>) void {
+    addClassAction(&list, "clipboard.cut")
+    addClassAction(&list, "clipboard.copy")
+    addClassAction(&list, "clipboard.paste")
+    addClassAction(&list, "selection.delete")
+    addClassAction(&list, "selection.select-all")
+    addClassAction(&list, "misc.insert-emoji")
+    addClassAction(&list, "text.clear")
+    addClassAction(&list, "misc.paste-code")
+    addClassAction(&list, "text.undo")
+    addClassAction(&list, "text.redo")
+    addClassAction(&list, "menu.popup")
+}
+
+/// The activate functions of the GtkText and GtkTextView class actions; false for any other widget or name.
+fn runTextKindClassAction(widget WidgetId, name String) bool {
+    const kind = ui.Edit(fn(&state UiState) u8 capture(widget) {
+        const slot = liveSlot(&state, widget) else { return 0 }
+        match widgetKindOf(&state, slot) {
+            Text: 1
+            TextView: 2
+            _: 0
+        }
+    })
+    if kind == 1 return runTextClassAction(widget, name)
+    if kind == 2 return runTextViewClassAction(widget, name)
+    false
+}
+
+fn runTextClassAction(id WidgetId, name String) bool {
+    if text.Equal(name, "clipboard.cut") {
+        textCutClipboard(id)
+        return true
+    }
+    if text.Equal(name, "clipboard.copy") {
+        textCopyClipboard(id)
+        return true
+    }
+    if text.Equal(name, "clipboard.paste") {
+        textPasteClipboard(id)
+        return true
+    }
+    if text.Equal(name, "selection.delete") {
+        textDeleteSelection(id)
+        return true
+    }
+    if text.Equal(name, "selection.select-all") {
+        textWithVoid(id, fn(&state UiState, slot u32) void { textSetSelectionBounds(&state, slot, 0, -1) })
+        flushStateChanges()
+        return true
+    }
+    if text.Equal(name, "text.clear") {
+        textDeleteText(id, 0, -1)
+        return true
+    }
+    if text.Equal(name, "misc.insert-emoji") || text.Equal(name, "misc.paste-code") {
+        return true
+    }
+    if text.Equal(name, "misc.toggle-direction") {
+        textToggleDirection(id)
+        return true
+    }
+    if text.Equal(name, "misc.toggle-visibility") {
+        textWithVoid(id, fn(&state UiState, slot u32) void { textSetVisibility(&state, slot, !textOf(&state, slot).textVisible) })
+        flushStateChanges()
+        return true
+    }
+    if text.Equal(name, "text.undo") || text.Equal(name, "text.redo") {
+        textUndoRedo(id, text.Equal(name, "text.redo"))
+        return true
+    }
+    if text.Equal(name, "menu.popup") {
+        textDoPopup(id, -1.0, -1.0)
+        return true
+    }
+    false
+}
+
+fn runTextViewClassAction(id WidgetId, name String) bool {
+    if text.Equal(name, "clipboard.cut") {
+        tvCutClipboard(id)
+        return true
+    }
+    if text.Equal(name, "clipboard.copy") {
+        tvCopyClipboard(id)
+        return true
+    }
+    if text.Equal(name, "clipboard.paste") {
+        tvPasteClipboard(id)
+        return true
+    }
+    if text.Equal(name, "selection.delete") {
+        const buffer = tvBufferIfAny(id) else { return true }
+        discard bufferDeleteSelection(buffer, true, tvEditable(id))
+        return true
+    }
+    if text.Equal(name, "selection.select-all") {
+        tvSelectAll(id, true)
+        return true
+    }
+    if text.Equal(name, "text.clear") {
+        tvClear(id)
+        return true
+    }
+    if text.Equal(name, "misc.insert-emoji") || text.Equal(name, "misc.paste-code") {
+        return true
+    }
+    if text.Equal(name, "text.undo") || text.Equal(name, "text.redo") {
+        tvUndoRedo(id, text.Equal(name, "text.redo"))
+        return true
+    }
+    if text.Equal(name, "menu.popup") {
+        tvDoPopup(id, -1.0, -1.0)
+        return true
+    }
+    false
+}

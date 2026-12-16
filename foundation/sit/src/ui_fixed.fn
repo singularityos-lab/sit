@@ -1,0 +1,285 @@
+package sit
+
+import reals
+
+/// GskTransform as a value: a 4x4 matrix in graphene's row-vector convention, the newest step applied first.
+struct Transform {
+    matrix [16]f64
+
+    /// gsk_transform_translate.
+    fn Translate(self, x f64, y f64) Transform {
+        Transform { matrix = transformMultiply(translationMatrix(x, y), self.matrix) }
+    }
+
+    /// gsk_transform_scale.
+    fn Scale(self, x f64, y f64) Transform {
+        var step = transformIdentity()
+        step[0] = x
+        step[5] = y
+        Transform { matrix = transformMultiply(step, self.matrix) }
+    }
+
+    /// gsk_transform_rotate: degrees clockwise around the z axis.
+    fn Rotate(self, degrees f64) Transform {
+        const turned = rotationSinCos(normalizedAngle(degrees))
+        var step = transformIdentity()
+        step[0] = turned[1]
+        step[1] = turned[0]
+        step[4] = 0.0 - turned[0]
+        step[5] = turned[1]
+        Transform { matrix = transformMultiply(step, self.matrix) }
+    }
+
+    /// The x and y of a translation-only transform.
+    fn TranslationOf(self) Option<[2]f64> {
+        if !matrixIsTranslation(self.matrix) return .None
+        .Some([self.matrix[12], self.matrix[13]])
+    }
+}
+
+/// The identity GskTransform.
+fn NewTransform() Transform {
+    Transform { matrix = transformIdentity() }
+}
+
+/// _sincos of gsktransform.c: exact values on the quarter turns.
+fn rotationSinCos(degrees f64) [2]f64 {
+    if degrees == 0.0 return [0.0, 1.0]
+    if degrees == 90.0 return [1.0, 0.0]
+    if degrees == 180.0 return [0.0, -1.0]
+    if degrees == 270.0 return [-1.0, 0.0]
+    const radians = degrees * piValue() / 180.0
+    [sine(radians), cosine(radians)]
+}
+
+/// Whether matrix only translates in x and y.
+fn matrixIsTranslation(matrix [16]f64) bool {
+    const identity = transformIdentity()
+    var index usize = 0
+    while index < 16 {
+        if index != 12 && index != 13 && matrix[index] != identity[index] return false
+        index += 1
+    }
+    true
+}
+
+/// gsk_transform_transform_bounds for a rectangle at the origin.
+fn transformedBounds(matrix [16]f64, width f64, height f64) [4]f64 {
+    if matrixIsTranslation(matrix) return [matrix[12], matrix[13], width, height]
+    const xs = [0.0, width, 0.0, width]
+    const ys = [0.0, 0.0, height, height]
+    var minX = 0.0
+    var minY = 0.0
+    var maxX = 0.0
+    var maxY = 0.0
+    var corner usize = 0
+    while corner < 4 {
+        const point = projectPoint(matrix, xs[corner], ys[corner])
+        if corner == 0 || point[0] < minX {
+            minX = point[0]
+        }
+        if corner == 0 || point[1] < minY {
+            minY = point[1]
+        }
+        if corner == 0 || point[0] > maxX {
+            maxX = point[0]
+        }
+        if corner == 0 || point[1] > maxY {
+            maxY = point[1]
+        }
+        corner += 1
+    }
+    [minX, minY, maxX - minX, maxY - minY]
+}
+
+fn fixedTransformOf(&state UiState, slot u32) [16]f64 {
+    const node = takeWidget(&state, slot)
+    const matrix = node.fixedTransform
+    restoreWidget(&state, slot, $node)
+    matrix
+}
+
+/// gtk_fixed_layout_child_set_transform.
+fn setFixedTransformIn(&state UiState, slot u32, matrix [16]f64) void {
+    var node = takeWidget(&state, slot)
+    node.fixedTransform = matrix
+    restoreWidget(&state, slot, $node)
+    state.layoutValid = false
+}
+
+/// gtk_fixed_get_request_mode.
+fn fixedRequestMode(&state UiState, slot u32) SizeRequestMode {
+    childrenRequestMode(&state, slot)
+}
+
+/// gtk_fixed_compute_expand: every child counts, shown or not.
+fn fixedComputeExpand(&state UiState, slot u32) [2]bool {
+    var horizontal = false
+    var vertical = false
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        horizontal = horizontal || computeExpand(&state, child, .Horizontal)
+        vertical = vertical || computeExpand(&state, child, .Vertical)
+        child = widgetLink(&state, child, 2)
+    }
+    [horizontal, vertical]
+}
+
+/// gtk_fixed_layout_measure.
+fn fixedMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    discard forSize
+    var minimumSize = 0
+    var naturalSize = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const along = measureWidget(&state, child, orientation, -1)
+            const across = measureWidget(&state, child, oppositeOrientation(orientation), -1)
+            const matrix = fixedTransformOf(&state, child)
+            var minRect = [0.0, 0.0, 0.0, 0.0]
+            var natRect = [0.0, 0.0, 0.0, 0.0]
+            if orientation == .Horizontal {
+                minRect = transformedBounds(matrix, realOf(along.minimum), realOf(across.minimum))
+                natRect = transformedBounds(matrix, realOf(along.natural), realOf(across.natural))
+                minimumSize = wholeInt(reals.Truncated(reals.Larger(realOf(minimumSize), minRect[0] + minRect[2])))
+                naturalSize = wholeInt(reals.Truncated(reals.Larger(realOf(naturalSize), natRect[0] + natRect[2])))
+            } else {
+                minRect = transformedBounds(matrix, realOf(across.minimum), realOf(along.minimum))
+                natRect = transformedBounds(matrix, realOf(across.natural), realOf(along.natural))
+                minimumSize = wholeInt(reals.Truncated(reals.Larger(realOf(minimumSize), minRect[1] + minRect[3])))
+                naturalSize = wholeInt(reals.Truncated(reals.Larger(realOf(naturalSize), natRect[1] + natRect[3])))
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    sizeRequest { minimum = minimumSize natural = naturalSize minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_fixed_layout_allocate: each child at its natural size through its transform.
+fn fixedAllocate(&state UiState, slot u32, originX i32, originY i32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const size = widgetPreferredSize(&state, child)
+            const matrix = fixedTransformOf(&state, child)
+            const x = matrix[12]
+            const y = matrix[13]
+            if matrixIsTranslation(matrix) && reals.Whole(x) == x && reals.Whole(y) == y {
+                allocateWidget(&state, child, originX, originY, wholeInt(x), wholeInt(y), size[2], size[3], -1)
+            } else {
+                allocateWidget(&state, child, originX, originY, 0, 0, size[2], size[3], -1)
+                var node = takeWidget(&state, child)
+                node.projected = true
+                node.projection = matrix
+                node.projectionOrigin = [originX, originY]
+                restoreWidget(&state, child, $node)
+            }
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// GtkFixed.
+struct Fixed implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_fixed_put.
+    fn Put(self, widget Widget, x f64, y f64) void {
+        const target = widget.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target, x, y) {
+            const slot = liveSlot(&state, self.id) else { return }
+            const child = liveSlot(&state, target) else { return }
+            setParentIn(&state, child, slot)
+            setFixedTransformIn(&state, child, translationMatrix(x, y))
+        })
+    }
+
+    /// gtk_fixed_move.
+    fn Move(self, widget Widget, x f64, y f64) void {
+        self.SetChildTransform(widget, NewTransform().Translate(x, y))
+    }
+
+    /// gtk_fixed_remove.
+    fn Remove(self, widget Widget) void {
+        const target = widget.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target) {
+            const slot = liveSlot(&state, self.id) else { return }
+            const child = liveSlot(&state, target) else { return }
+            if widgetLink(&state, child, 0) != slot return
+            unparentIn(&state, child)
+        })
+    }
+
+    /// gtk_fixed_get_child_position: where the child's origin lands in the fixed.
+    fn GetChildPosition(self, widget Widget) FixedGetChildPositionResult {
+        const target = widget.Id()
+        ui.Edit(fn(&state UiState) FixedGetChildPositionResult capture(self, target) {
+            const none = FixedGetChildPositionResult { X = 0.0 Y = 0.0 }
+            const slot = liveSlot(&state, self.id) else { return none }
+            const child = liveSlot(&state, target) else { return none }
+            if widgetLink(&state, child, 0) != slot return none
+            const base = widgetGeometry(&state, slot)
+            const placed = widgetGeometry(&state, child)
+            match projectionOf(&state, child) {
+                None: FixedGetChildPositionResult { X = realOf(placed[0] - base[0]) Y = realOf(placed[1] - base[1]) }
+                Some(projection): {
+                    const point = projectPoint(projection.matrix, realOf(placed[0] - projection.origin[0]), realOf(placed[1] - projection.origin[1]))
+                    FixedGetChildPositionResult {
+                        X = point[0] + realOf(projection.origin[0] - base[0])
+                        Y = point[1] + realOf(projection.origin[1] - base[1])
+                    }
+                }
+            }
+        })
+    }
+
+    /// gtk_fixed_set_child_transform.
+    fn SetChildTransform(self, widget Widget, transform Transform) void {
+        const target = widget.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target, transform) {
+            const slot = liveSlot(&state, self.id) else { return }
+            const child = liveSlot(&state, target) else { return }
+            if widgetLink(&state, child, 0) != slot return
+            setFixedTransformIn(&state, child, transform.matrix)
+        })
+    }
+
+    /// gtk_fixed_set_child_transform with a NULL transform.
+    fn UnsetChildTransform(self, widget Widget) void {
+        self.SetChildTransform(widget, NewTransform())
+    }
+
+    /// gtk_fixed_get_child_transform.
+    fn GetChildTransform(self, widget Widget) Option<Transform> {
+        const target = widget.Id()
+        ui.Edit(fn(&state UiState) Option<Transform> capture(self, target) {
+            const slot = liveSlot(&state, self.id) else { return .None }
+            const child = liveSlot(&state, target) else { return .None }
+            if widgetLink(&state, child, 0) != slot return .None
+            const matrix = fixedTransformOf(&state, child)
+            if matrixIsTranslation(matrix) && matrix[12] == 0.0 && matrix[13] == 0.0 return .None
+            .Some(Transform { matrix = matrix })
+        })
+    }
+}
+
+struct FixedGetChildPositionResult {
+    X f64
+    Y f64
+}
+
+/// gtk_fixed_new: gtk_fixed_init sets overflow hidden.
+fn NewFixed() Fixed {
+    const created = Fixed { id = createHandleId(.Fixed) thread = currentUiThread() }
+    widgetDo(created.id, fn(&state UiState, slot u32) void { setOverflowIn(&state, slot, .Hidden) })
+    created
+}
+
+fn FixedType() usize {
+    103
+}

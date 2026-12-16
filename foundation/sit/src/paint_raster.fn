@@ -1,0 +1,761 @@
+package sit
+
+import reals
+import std.bytes
+
+/// A texture drawn into device pixels at one placement: the canvas a texture node becomes.
+struct textureCanvas {
+    key u64
+    pixels own texturePixels
+}
+
+/// A canvas a window's last frame drew, so the render thread already holds it.
+struct canvasUse {
+    window u32
+    key u64
+}
+
+/// One entry of a frame's texture table: the canvas, its size, and where its pixels start in
+/// the frame's pixel run, with a zero length when the render thread already has them.
+@layout(c)
+struct GpuTexture {
+    Key u64
+    Width i32
+    Height i32
+    Offset u64
+    Length u64
+}
+
+/// pixman_fixed_1.
+fn pixmanFixedOne() i64 {
+    65536
+}
+
+/// pixman_double_to_fixed: truncation toward zero.
+fn fixedTruncated(value f64) i64 {
+    const whole = i64.From(reals.Whole(reals.Truncated(value * 65536.0))) else { return 0 }
+    whole
+}
+
+/// _cairo_fixed_16_16_from_double: rounded to the nearest 1/65536.
+fn fixedRounded(value f64) i64 {
+    const whole = i64.From(reals.Whole(reals.Floor(value * 65536.0 + 0.5))) else { return 0 }
+    whole
+}
+
+/// box_kernel of cairo-image-source.c.
+fn boxKernel(x f64, r f64) f64 {
+    const reach = (r + 1.0) / 2.0
+    reals.Larger(0.0, reals.Smaller(reals.Smaller(r, 1.0), reals.Smaller(reach - x, reach + x)))
+}
+
+/// box_width of cairo-image-source.c.
+fn boxWidth(r f64) i32 {
+    if r < 1.0 return 2
+    ceilInt(r + 1.0)
+}
+
+/// The subsample bits create_separable_convolution picks for a kernel of width at scale.
+fn convolutionSubsample(width i32, scale f64) i32 {
+    var bits i32 = 0
+    if width > 1 {
+        while scale * realOf(shiftLeftOne(bits)) <= 128.0 {
+            bits += 1
+        }
+    }
+    bits
+}
+
+fn shiftLeftOne(bits i32) i32 {
+    var value i32 = 1
+    var index i32 = 0
+    while index < bits {
+        value = value * 2
+        index += 1
+    }
+    value
+}
+
+/// get_filter of cairo-image-source.c for the box kernel: one row of width fixed point taps per
+/// phase, normalized, with the rounding error put on the center tap.
+fn boxFilterTaps(r f64, width i32, subsample i32) own arena<i64> {
+    var taps = newArena<i64>()
+    const phases = shiftLeftOne(subsample)
+    if width <= 1 {
+        var phase i32 = 0
+        while phase < phases {
+            discard taps.add(pixmanFixedOne())
+            phase += 1
+        }
+        return taps
+    }
+    const step = 1.0 / realOf(phases)
+    var phase i32 = 0
+    while phase < phases {
+        const frac = (realOf(phase) + 0.5) * step
+        const first = reals.Ceil(frac - realOf(width) / 2.0 - 0.5) - frac + 0.5
+        var total = 0.0
+        var values = newArena<f64>()
+        var row = newArena<i64>()
+        var j i32 = 0
+        while j < width {
+            const value = boxKernel(first + realOf(j), r)
+            total += value
+            discard values.add(value)
+            discard row.add(fixedTruncated(value))
+            j += 1
+        }
+        const inverse = 1.0 / total
+        var sum i64 = 0
+        var k u64 = 0
+        while k < row.len() {
+            const raw = visitArena<i64, i64>(&row, k, fn(item i64) i64 { item })
+            const normalized = i64.From(reals.Whole(reals.Truncated(reals.Of(raw) * inverse))) else { 0 }
+            sum += normalized
+            discard row.take(k)
+            row.restore(k, normalized)
+            k += 1
+        }
+        const center = u64.From(width / 2) else { 0 }
+        const middle = visitArena<i64, i64>(&row, center, fn(item i64) i64 { item })
+        discard row.take(center)
+        row.restore(center, middle + pixmanFixedOne() - sum)
+        var copy u64 = 0
+        while copy < row.len() {
+            discard taps.add(visitArena<i64, i64>(&row, copy, fn(item i64) i64 { item }))
+            copy += 1
+        }
+        discard values
+        phase += 1
+    }
+    taps
+}
+
+fn arenaI64(&values arena<i64>, index u64) i64 {
+    visitArena<i64, i64>(&values, index, fn(item i64) i64 { item })
+}
+
+/// The convolution geometry of one axis: kernel width, phase shift and the taps of every phase.
+struct axisFilter {
+    width i32
+    shift i32
+    offset i64
+    taps own arena<i64>
+}
+
+/// _pixman_image_set_properties for CAIRO_FILTER_GOOD on one axis: a box kernel clipped to 16,
+/// widened to a tent below a 1 / 0.75 reduction.
+fn goodAxisFilter(scale f64) own axisFilter {
+    var r = scale
+    if r > 16.0 {
+        r = 16.0
+    }
+    if r < 1.0 / 0.75 {
+        r = 1.0
+    }
+    const width = boxWidth(r)
+    const subsample = convolutionSubsample(width, r)
+    const taps = boxFilterTaps(r, width, subsample)
+    const wide = i64.From(width)
+    own axisFilter { width = width shift = 16 - subsample offset = ((wide * 65536) - pixmanFixedOne()) / 2 taps = taps }
+}
+
+/// Floor division by 65536, as pixman_fixed_to_int shifts.
+fn fixedToInt(value i64) i64 {
+    if value >= 0 return value / 65536
+    -((-value + 65535) / 65536)
+}
+
+fn shiftDown(value i64, bits i32) i64 {
+    var result = value
+    var index i32 = 0
+    while index < bits {
+        result = fixedHalf(result)
+        index += 1
+    }
+    result
+}
+
+fn fixedHalf(value i64) i64 {
+    if value >= 0 return value / 2
+    -((-value + 1) / 2)
+}
+
+fn shiftUp(value i64, bits i32) i64 {
+    var result = value
+    var index i32 = 0
+    while index < bits {
+        result = result * 2
+        index += 1
+    }
+    result
+}
+
+/// For one destination coordinate: the first source pixel the kernel reads and the phase row.
+fn axisSample(&filter axisFilter, position i64) [2]i64 {
+    const shift = filter.shift
+    const rounded = shiftUp(shiftDown(position, shift), shift) + shiftDown(shiftUp(1, shift), 1)
+    const phase = shiftDown(rounded & 65535, shift)
+    const first = fixedToInt(rounded - 1 - filter.offset)
+    [first, phase]
+}
+
+fn clampIndex(value i64, size i32) i64 {
+    if value < 0 return 0
+    const last = i64.From(size) - 1
+    if value > last return last
+    value
+}
+
+/// gsk_texture_node_draw on the cairo renderer: the texture as a CAIRO_EXTEND_PAD pattern with
+/// the GOOD filter, scaled onto bounds and filled through the antialiased rectangle of bounds,
+/// rendered into the device pixels from origin over size.
+fn rasterTextureNode(&source texturePixels, bounds [4]f64, origin [2]i32, size [2]i32) own texturePixels {
+    var canvas = newTexturePixels(size[0], size[1])
+    if bounds[2] <= 0.0 || bounds[3] <= 0.0 || source.width <= 0 || source.height <= 0 return canvas
+    const scaleX = realOf(source.width) / bounds[2]
+    const scaleY = realOf(source.height) / bounds[3]
+    const exact = scaleX == 1.0 && scaleY == 1.0 && bounds[0] == reals.Floor(bounds[0]) && bounds[1] == reals.Floor(bounds[1])
+    const matrixX = fixedRounded(scaleX)
+    const matrixY = fixedRounded(scaleY)
+    const offsetX = fixedRounded(0.0 - bounds[0] * scaleX)
+    const offsetY = fixedRounded(0.0 - bounds[1] * scaleY)
+    var filterX = goodAxisFilter(scaleX)
+    var filterY = goodAxisFilter(scaleY)
+    const edgeLeft = snapEdge(bounds[0])
+    const edgeTop = snapEdge(bounds[1])
+    const edgeRight = snapEdge(bounds[0] + bounds[2])
+    const edgeBottom = snapEdge(bounds[1] + bounds[3])
+    var row i32 = 0
+    while row < size[1] {
+        const deviceY = origin[1] + row
+        const coverY = edgeCoverage(realOf(deviceY), edgeTop, edgeBottom)
+        if coverY <= 0.0 {
+            row += 1
+            continue
+        }
+        const centerY = i64.From(deviceY) * 65536 + 32768
+        const sourceY = (matrixY * centerY + offsetY * 65536 + 32768) / 65536
+        const sampleY = axisSample(&filterY, sourceY)
+        var column i32 = 0
+        while column < size[0] {
+            const deviceX = origin[0] + column
+            const coverX = edgeCoverage(realOf(deviceX), edgeLeft, edgeRight)
+            if coverX <= 0.0 {
+                column += 1
+                continue
+            }
+            var value [4]u8 = [0, 0, 0, 0]
+            if exact {
+                const sx = clampIndex(i64.From(deviceX) - wholeInt(bounds[0]), source.width)
+                const sy = clampIndex(i64.From(deviceY) - wholeInt(bounds[1]), source.height)
+                value = texturePixelAt(&source, narrowInt(sx), narrowInt(sy))
+            }
+            if !exact {
+                const centerX = i64.From(deviceX) * 65536 + 32768
+                const sourceX = (matrixX * centerX + offsetX * 65536 + 32768) / 65536
+                const sampleX = axisSample(&filterX, sourceX)
+                value = convolvePixel(&source, &filterX, &filterY, sampleX, sampleY)
+            }
+            const mask = coverageByte(coverX * coverY)
+            setTexturePixel(&canvas, column, row, [maskedByte(value[0], mask), maskedByte(value[1], mask), maskedByte(value[2], mask), maskedByte(value[3], mask)])
+            column += 1
+        }
+        row += 1
+    }
+    canvas
+}
+
+fn wideOfLong(value i64) u64 {
+    const wide = u64.From(value) else { return 0 }
+    wide
+}
+
+fn narrowInt(value i64) i32 {
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+/// bits_image_fetch_separable_convolution_affine with PIXMAN_REPEAT_PAD on 8 bit channels.
+fn convolvePixel(&source texturePixels, &filterX axisFilter, &filterY axisFilter, sampleX [2]i64, sampleY [2]i64) [4]u8 {
+    var totals [4]i64 = [0, 0, 0, 0]
+    const widthY = i64.From(filterY.width)
+    const widthX = i64.From(filterX.width)
+    var i i64 = 0
+    while i < widthY {
+        const fy = arenaI64(&filterY.taps, wideOfLong(sampleY[1] * widthY + i))
+        if fy != 0 {
+            const ry = narrowInt(clampIndex(sampleY[0] + i, source.height))
+            var j i64 = 0
+            while j < widthX {
+                const fx = arenaI64(&filterX.taps, wideOfLong(sampleX[1] * widthX + j))
+                if fx != 0 {
+                    const rx = narrowInt(clampIndex(sampleX[0] + j, source.width))
+                    const pixel = texturePixelAt(&source, rx, ry)
+                    const factor = (fy * fx + 32768) / 65536
+                    totals[0] = totals[0] + i64.From(pixel[0]) * factor
+                    totals[1] = totals[1] + i64.From(pixel[1]) * factor
+                    totals[2] = totals[2] + i64.From(pixel[2]) * factor
+                    totals[3] = totals[3] + i64.From(pixel[3]) * factor
+                }
+                j += 1
+            }
+        }
+        i += 1
+    }
+    [channelOfTotal(totals[0]), channelOfTotal(totals[1]), channelOfTotal(totals[2]), channelOfTotal(totals[3])]
+}
+
+/// The rounding and CLIP of a convolution sum.
+fn channelOfTotal(total i64) u8 {
+    const value = fixedToInt(total + 32768)
+    if value < 0 return 0
+    if value > 255 return 255
+    const narrowed = u8.From(value) else { return 255 }
+    narrowed
+}
+
+/// An edge in cairo's 24.8 fixed point.
+fn snapEdge(value f64) f64 {
+    reals.Floor(value * 256.0 + 0.5) / 256.0
+}
+
+/// How much of the pixel starting at position lies between low and high.
+fn edgeCoverage(position f64, low f64, high f64) f64 {
+    reals.Clamped(reals.Smaller(position + 1.0, high) - reals.Larger(position, low), 0.0, 1.0)
+}
+
+fn coverageByte(coverage f64) u32 {
+    const whole = u32.From(reals.Whole(reals.Floor(coverage * 255.0 + 0.5))) else { return 0 }
+    whole
+}
+
+/// MUL_UN8: one channel times an 8 bit mask, rounded.
+fn maskedByte(channel u8, mask u32) u8 {
+    if mask >= 255 return channel
+    const product = u32.From(channel) * mask + 128
+    byteOf(((product >> 8) + product) >> 8)
+}
+
+fn canvasIndexOf(&state UiState, key u64) Option<u64> {
+    var index u64 = 0
+    while index < state.paint.canvases.len() {
+        const found = state.paint.canvases.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = found.key == key
+        state.paint.canvases.restore(index, $found)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// The index of key in the frame's texture list, adding it on first use.
+fn sceneTextureIndex(&scene snapshotScene, key u64) u64 {
+    var index u64 = 0
+    while index < scene.textures.len() {
+        if visitArena<u64, u64>(&scene.textures, index, fn(item u64) u64 { item }) == key return index
+        index += 1
+    }
+    scene.textures.add(key)
+}
+
+/// Draws a canvas held under key at device pixels (x, y), through clip.
+fn appendCanvasNode(&nodes arena<GpuNode>, &scene snapshotScene, key u64, x i32, y i32, width i32, height i32, clip NodeClip) void {
+    const scale = scene.scale
+    const index = sceneTextureIndex(&scene, key)
+    var node = GroupNode(gpuReal(realOf(x) / scale), gpuReal(realOf(y) / scale), gpuReal(realOf(width) / scale), gpuReal(realOf(height) / scale), gpuReal(realOf(width)), gpuReal(realOf(height)), 1.0, 0, false)
+    node.Params[1] = gpuReal(0.0 - 2.0 - reals.OfUnsigned(index))
+    applyNodeClip(&node, clip)
+    discard nodes.add(node)
+}
+
+/// gdk_texture_snapshot: a texture node over rect, in window coordinates, drawn the way the cairo
+/// renderer draws it, cut to the window.
+fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64) void {
+    if record.pixels == noIndex() || rect[2] <= 0.0 || rect[3] <= 0.0 return
+    const scale = scene.scale
+    const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
+    const left = largerWide(reals.Floor(bounds[0]), 0.0)
+    const top = largerWide(reals.Floor(bounds[1]), 0.0)
+    const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    const key = imageAtlasKey("texture|" + formatReal(reals.OfUnsigned(u64.From(id.Slot))) + "|" + formatReal(reals.OfUnsigned(u64.From(id.Generation))) + "|" + formatReal(bounds[0]) + "," + formatReal(bounds[1]) + "," + formatReal(bounds[2]) + "," + formatReal(bounds[3]) + "|" + formatReal(left) + "," + formatReal(top) + "," + formatReal(right) + "," + formatReal(bottom))
+    match canvasIndexOf(&state, key) {
+        Some(found): {
+            discard found
+        }
+        None: {
+            const canvas = withTexturePixels<own texturePixels>(&state, record.pixels, emptyTexturePixels(), fn(&source texturePixels) own texturePixels capture(bounds, x, y, width, height) {
+                rasterTextureNode(&source, bounds, [x, y], [width, height])
+            })
+            discard state.paint.canvases.add(own textureCanvas { key = key pixels = canvas })
+        }
+    }
+    appendCanvasNode(&nodes, &scene, key, x, y, width, height, clip)
+}
+
+/// The texture table and pixel run of a window's frame: pixels only for the canvases its last
+/// frame did not draw; canvases no window draws any more are let go.
+struct frameTextures {
+    table own bytes.Bytes
+    pixels own bytes.Bytes
+}
+
+fn frameTextureTables(&state UiState, window u32, fresh bool, &scene snapshotScene) frameTextures {
+    var previous = newArena<u64>()
+    var kept = newArena<canvasUse>()
+    var index u64 = 0
+    while index < state.paint.canvasUses.len() {
+        const use = visitArena<canvasUse, canvasUse>(&state.paint.canvasUses, index, fn(item canvasUse) canvasUse { item })
+        index += 1
+        if use.window == window {
+            if !fresh {
+                discard previous.add(use.key)
+            }
+            continue
+        }
+        discard kept.add(use)
+    }
+    var entries = newArena<GpuTexture>()
+    var total u64 = 0
+    var position u64 = 0
+    while position < scene.textures.len() {
+        const key = visitArena<u64, u64>(&scene.textures, position, fn(item u64) u64 { item })
+        position += 1
+        const canvasIndex = canvasIndexOf(&state, key) else {
+            discard entries.add(GpuTexture { Key = key Width = 0 Height = 0 Offset = 0 Length = 0 })
+            continue
+        }
+        const size = canvasSize(&state, canvasIndex)
+        var length u64 = 0
+        if !arenaHasKey(&previous, key) {
+            length = wideOfInt(size[0]) * wideOfInt(size[1]) * 4
+        }
+        discard entries.add(GpuTexture { Key = key Width = size[0] Height = size[1] Offset = total Length = length })
+        total += length
+        discard kept.add(canvasUse { window = window key = key })
+    }
+    var run = bytes.FromText("")
+    if total > 0 {
+        const memory = nativeZeroed(usize.From(total))
+        var entry u64 = 0
+        while entry < entries.len() {
+            const item = visitArena<GpuTexture, GpuTexture>(&entries, entry, fn(value GpuTexture) GpuTexture { value })
+            entry += 1
+            if item.Length == 0 continue
+            const canvasIndex = canvasIndexOf(&state, item.Key) else { continue }
+            copyCanvasInto(&state, canvasIndex, memory, item.Offset, item.Length)
+        }
+        run = packedBytes(memory, total)
+    }
+    state.paint.canvasUses = kept
+    evictUnusedCanvases(&state)
+    frameTextures { table = gpuTextureBytes(&entries) pixels = run }
+}
+
+fn arenaHasKey(&keys arena<u64>, key u64) bool {
+    var index u64 = 0
+    while index < keys.len() {
+        if visitArena<u64, u64>(&keys, index, fn(item u64) u64 { item }) == key return true
+        index += 1
+    }
+    false
+}
+
+fn canvasSize(&state UiState, index u64) [2]i32 {
+    const found = state.paint.canvases.take(index) else { return [0, 0] }
+    const size = [found.pixels.width, found.pixels.height]
+    state.paint.canvases.restore(index, $found)
+    size
+}
+
+fn copyCanvasInto(&state UiState, index u64, memory *void, offset u64, length u64) void {
+    var found = match state.paint.canvases.take(index) {
+        None: {
+            return
+        }
+        Some(value): value
+    }
+    // SAFETY: memory holds offset + length bytes and the canvas holds length bytes.
+    unsafe {
+        const target = pointerFromAddress<*u8>(pointerAddress(memory) + usize.From(offset))
+        copyMemory(target, pointerCast<*const u8>(texturePixelsBase(&found.pixels)), usize.From(length))
+    }
+    state.paint.canvases.restore(index, $found)
+}
+
+/// Drops the canvases no window's last frame drew.
+fn evictUnusedCanvases(&state UiState) void {
+    var index u64 = 0
+    while index < state.paint.canvases.len() {
+        const found = state.paint.canvases.take(index) else {
+            index += 1
+            continue
+        }
+        var used = found.pixels.memory == 0
+        var position u64 = 0
+        while position < state.paint.canvasUses.len() && !used {
+            const use = visitArena<canvasUse, canvasUse>(&state.paint.canvasUses, position, fn(item canvasUse) canvasUse { item })
+            if use.key == found.key {
+                used = true
+            }
+            position += 1
+        }
+        if used {
+            state.paint.canvases.restore(index, $found)
+            index += 1
+            continue
+        }
+        discard found
+        state.paint.canvases.restore(index, own textureCanvas { key = 0 pixels = emptyTexturePixels() })
+        index += 1
+    }
+    var last = state.paint.canvases.len()
+    while last > 0 {
+        const tail = state.paint.canvases.take(last - 1) else { break }
+        const empty = tail.key == 0 && tail.pixels.memory == 0
+        state.paint.canvases.restore(last - 1, $tail)
+        if !empty break
+        state.paint.canvases.truncate(last - 1)
+        last -= 1
+    }
+}
+
+/// Packs the texture table of a frame.
+fn gpuTextureBytes(&entries arena<GpuTexture>) own bytes.Bytes {
+    const count = entries.len()
+    if count == 0 return bytes.FromText("")
+    const stride = u64.From(sizeOf<GpuTexture>())
+    const memory = nativeZeroed(usize.From(count * stride))
+    var index u64 = 0
+    while index < count {
+        match entries.take(index) {
+            None: {}
+            Some(found): {
+                var record = found
+                // SAFETY: memory holds count records; the copy writes the index-th one from a live local.
+                unsafe {
+                    copyMemory(recordSlot(memory, index, stride), pointerCast<*const u8>(addressOf(record)), usize.From(stride))
+                }
+                entries.restore(index, $record)
+            }
+        }
+        index += 1
+    }
+    packedBytes(memory, count * stride)
+}
+
+/// A render node kept for a GtkRenderNodePaintable: the nodes a widget drew, the offscreens and
+/// gradient stops they use and the canvases they sample, in window coordinates at capture time.
+struct capturedImage {
+    nodes own arena<GpuNode>
+    groups own arena<nodeGroup>
+    stops own arena<GpuStop>
+    canvases own arena<own textureCanvas>
+    keys own arena<u64>
+    scale f64
+    live bool
+}
+
+fn emptyCapture() own capturedImage {
+    own capturedImage { nodes = newArena<GpuNode>() groups = newArena<nodeGroup>() stops = newArena<GpuStop>() canvases = newArena<own textureCanvas>() keys = newArena<u64>() scale = 1.0 live = false }
+}
+
+fn storeCapture(&state UiState, $image own capturedImage) u64 {
+    var index u64 = 0
+    while index < state.paint.captures.len() {
+        const found = state.paint.captures.take(index) else {
+            index += 1
+            continue
+        }
+        if !found.live {
+            state.paint.captures.restore(index, $image)
+            return index
+        }
+        state.paint.captures.restore(index, $found)
+        index += 1
+    }
+    state.paint.captures.add($image)
+}
+
+fn releaseCapture(&state UiState, index u64) void {
+    if index >= state.paint.captures.len() return
+    discard state.paint.captures.take(index)
+    state.paint.captures.restore(index, emptyCapture())
+}
+
+/// Copies node, moving group references by groupBase, stop references by stopBase and canvas
+/// references through keys into the scene's texture list.
+fn rebasedNode(node GpuNode, groupBase u64, stopBase u64, &keys arena<u64>, &scene snapshotScene) GpuNode {
+    var copy = node
+    const kind = copy.Params[0]
+    if kind == gpuNodeKindGroup() {
+        const group = reals.Whole(f64.From(copy.Params[1]))
+        if group >= 0.0 {
+            copy.Params[1] = gpuReal(group + reals.OfUnsigned(groupBase))
+            return copy
+        }
+        const texture = u64.From(reals.Whole(0.0 - group - 2.0)) else { return copy }
+        if texture >= keys.len() return copy
+        const key = visitArena<u64, u64>(&keys, texture, fn(item u64) u64 { item })
+        const index = sceneTextureIndex(&scene, key)
+        copy.Params[1] = gpuReal(0.0 - 2.0 - reals.OfUnsigned(index))
+        return copy
+    }
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+        copy.Params[1] = gpuReal(f64.From(copy.Params[1]) + reals.OfUnsigned(stopBase))
+    }
+    copy
+}
+
+/// Moves a node by (dx, dy) window units.
+fn translatedNode(node GpuNode, dx f32, dy f32) GpuNode {
+    var moved = node
+    moved.Bounds[0] = moved.Bounds[0] + dx
+    moved.Bounds[1] = moved.Bounds[1] + dy
+    moved.Outline[0] = moved.Outline[0] + dx
+    moved.Outline[1] = moved.Outline[1] + dy
+    moved.ClipRect[0] = moved.ClipRect[0] + dx
+    moved.ClipRect[1] = moved.ClipRect[1] + dy
+    moved.ClipRect[2] = moved.ClipRect[2] + dx
+    moved.ClipRect[3] = moved.ClipRect[3] + dy
+    const kind = moved.Params[0]
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+        moved.Uv[0] = moved.Uv[0] + dx
+        moved.Uv[1] = moved.Uv[1] + dy
+    }
+    if kind == gpuNodeKindGroup() && reals.Whole(f64.From(moved.Params[2])) % 2.0 == 1.0 {
+        var corner usize = 0
+        while corner < 4 {
+            moved.CornerWidths[corner] = moved.CornerWidths[corner] + dx
+            moved.CornerHeights[corner] = moved.CornerHeights[corner] + dy
+            corner += 1
+        }
+    }
+    moved
+}
+
+/// Puts the canvases of a capture back into the paint store when a frame dropped them.
+fn restoreCaptureCanvases(&state UiState, &image capturedImage) void {
+    var index u64 = 0
+    while index < image.canvases.len() {
+        const found = image.canvases.take(index) else {
+            index += 1
+            continue
+        }
+        const key = found.key
+        const present = canvasIndexOf(&state, key)
+        match present {
+            Some(existing): {
+                discard existing
+            }
+            None: {
+                const copy = copyTexturePixels(&found.pixels)
+                discard state.paint.canvases.add(own textureCanvas { key = key pixels = copy })
+            }
+        }
+        image.canvases.restore(index, $found)
+        index += 1
+    }
+}
+
+/// gtk_render_node_paintable_snapshot: the node scaled by width over the ceiled bounds and moved
+/// so the bounds origin lands on the placement; a whole device pixel move replays it in place,
+/// anything else draws it through an offscreen.
+fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
+    if record.bounds[2] <= 0.0 || record.bounds[3] <= 0.0 || record.captured == noIndex() return
+    if record.captured >= state.paint.captures.len() return
+    var image = match state.paint.captures.take(record.captured) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    restoreCaptureCanvases(&state, &image)
+    const scaleX = width / reals.Ceil(record.bounds[2]) * placement.scaleX
+    const scaleY = height / reals.Ceil(record.bounds[3]) * placement.scaleY
+    const dx = placement.x - record.bounds[0] * scaleX
+    const dy = placement.y - record.bounds[1] * scaleY
+    const scale = scene.scale
+    const groupBase = scene.groups.len()
+    const stopBase = scene.stops.len()
+    var stop u64 = 0
+    while stop < image.stops.len() {
+        discard scene.stops.add(visitArena<GpuStop, GpuStop>(&image.stops, stop, fn(item GpuStop) GpuStop { item }))
+        stop += 1
+    }
+    const whole = scaleX == 1.0 && scaleY == 1.0 && reals.Floor(dx * scale) == dx * scale && reals.Floor(dy * scale) == dy * scale
+    var group u64 = 0
+    while group < image.groups.len() {
+        const taken = image.groups.take(group) else {
+            group += 1
+            continue
+        }
+        var copied = newArena<GpuNode>()
+        var inner u64 = 0
+        while inner < taken.nodes.len() {
+            const node = visitArena<GpuNode, GpuNode>(&taken.nodes, inner, fn(item GpuNode) GpuNode { item })
+            var rebased = rebasedNode(node, groupBase, stopBase, &image.keys, &scene)
+            if whole {
+                rebased = translatedNode(rebased, gpuReal(dx), gpuReal(dy))
+            }
+            discard copied.add(rebased)
+            inner += 1
+        }
+        var originX = taken.x
+        var originY = taken.y
+        if whole {
+            originX = taken.x + wholeInt(dx * scale)
+            originY = taken.y + wholeInt(dy * scale)
+        }
+        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height })
+        image.groups.restore(group, $taken)
+        group += 1
+    }
+    var replay = newArena<GpuNode>()
+    var index u64 = 0
+    while index < image.nodes.len() {
+        const node = visitArena<GpuNode, GpuNode>(&image.nodes, index, fn(item GpuNode) GpuNode { item })
+        var rebased = rebasedNode(node, groupBase, stopBase, &image.keys, &scene)
+        if whole {
+            rebased = translatedNode(rebased, gpuReal(dx), gpuReal(dy))
+            applyCaptureClip(&rebased, clip)
+        }
+        discard replay.add(rebased)
+        index += 1
+    }
+    state.paint.captures.restore(record.captured, $image)
+    if whole {
+        var position u64 = 0
+        while position < replay.len() {
+            discard nodes.add(visitArena<GpuNode, GpuNode>(&replay, position, fn(item GpuNode) GpuNode { item }))
+            position += 1
+        }
+        return
+    }
+    const left = reals.Floor(record.bounds[0] * scale)
+    const top = reals.Floor(record.bounds[1] * scale)
+    const right = reals.Ceil((record.bounds[0] + record.bounds[2]) * scale)
+    const bottom = reals.Ceil((record.bounds[1] + record.bounds[3]) * scale)
+    if right <= left || bottom <= top return
+    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) })
+    const drawX = placement.x + (left / scale - record.bounds[0]) * scaleX
+    const drawY = placement.y + (top / scale - record.bounds[1]) * scaleY
+    var node = GroupNode(gpuReal(drawX), gpuReal(drawY), gpuReal((right - left) / scale * scaleX), gpuReal((bottom - top) / scale * scaleY), gpuReal(right - left), gpuReal(bottom - top), 1.0, target, false)
+    applyNodeClip(&node, clip)
+    discard nodes.add(node)
+}
+
+/// The clip of the drawing site over a replayed node that carries no clip of its own.
+fn applyCaptureClip(&node GpuNode, clip NodeClip) void {
+    if node.Params[3] > 0.5 return
+    applyNodeClip(&node, clip)
+}

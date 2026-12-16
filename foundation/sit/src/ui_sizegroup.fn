@@ -1,0 +1,196 @@
+package sit
+
+/// GtkSizeGroup: its mode (1 horizontal, 2 vertical, 3 both), its widgets and its references.
+struct sizeGroupRecord {
+    live bool
+    refs u32
+    mode u8
+    members own arena<WidgetId>
+}
+
+fn sizeGroupHorizontal() u8 { 1 }
+
+fn sizeGroupVertical() u8 { 2 }
+
+/// gtk_size_group_new.
+fn sizeGroupNew(&state UiState, mode u8) u32 {
+    const added = state.objects.sizeGroups.add(sizeGroupRecord { live = true refs = 1 mode = mode members = newArena<WidgetId>() })
+    const index = u32.From(added) else { panic("size group table is full") }
+    index
+}
+
+/// g_object_ref on a size group.
+fn sizeGroupRef(&state UiState, group u32) void {
+    editArena<sizeGroupRecord, void>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) void { record.refs += 1 })
+}
+
+/// g_object_unref on a size group: gtk_size_group_finalize removes the widgets that are left.
+fn sizeGroupUnref(&state UiState, group u32) void {
+    if group == noWidget() return
+    const left = editArena<sizeGroupRecord, u32>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) u32 {
+        if record.refs > 0 {
+            record.refs -= 1
+        }
+        record.refs
+    })
+    if left > 0 return
+    var members = sizeGroupMembersOf(&state, group)
+    var index u64 = 0
+    while index < members.len() {
+        const member = visitArena<WidgetId, WidgetId>(&members, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        const slot = liveSlot(&state, member) else { continue }
+        sizeGroupRemoveWidget(&state, group, slot)
+    }
+    editArena<sizeGroupRecord, void>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) void { record.live = false })
+}
+
+fn sizeGroupMembersOf(&state UiState, group u32) own arena<WidgetId> {
+    editArena<sizeGroupRecord, own arena<WidgetId>>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) own arena<WidgetId> {
+        var copy = newArena<WidgetId>()
+        var index u64 = 0
+        while index < record.members.len() {
+            discard copy.add(visitArena<WidgetId, WidgetId>(&record.members, index, fn(item WidgetId) WidgetId { item }))
+            index += 1
+        }
+        copy
+    })
+}
+
+fn sizeGroupHas(&state UiState, group u32, member WidgetId) bool {
+    var members = sizeGroupMembersOf(&state, group)
+    var index u64 = 0
+    while index < members.len() {
+        if sameWidget(visitArena<WidgetId, WidgetId>(&members, index, fn(item WidgetId) WidgetId { item }), member) return true
+        index += 1
+    }
+    false
+}
+
+/// gtk_size_group_add_widget.
+fn sizeGroupAddWidget(&state UiState, group u32, slot u32) void {
+    const member = widgetIdOf(&state, slot)
+    if sizeGroupHas(&state, group, member) return
+    editArena<sizeGroupRecord, void>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) void capture(member) { discard record.members.add(member) })
+    state.objects.sizeGroupMembers += 1
+    sizeGroupQueueResize(&state, group)
+}
+
+/// gtk_size_group_remove_widget.
+fn sizeGroupRemoveWidget(&state UiState, group u32, slot u32) void {
+    const member = widgetIdOf(&state, slot)
+    const removed = editArena<sizeGroupRecord, bool>(&state.objects.sizeGroups, u64.From(group), fn(&record sizeGroupRecord) bool capture(member) {
+        var index u64 = 0
+        while index < record.members.len() {
+            if sameWidget(visitArena<WidgetId, WidgetId>(&record.members, index, fn(item WidgetId) WidgetId { item }), member) {
+                discard record.members.take(index)
+                const last = record.members.len() - 1
+                if index != last {
+                    const moved = record.members.take(last) else { return false }
+                    record.members.restore(index, $moved)
+                }
+                record.members.truncate(last)
+                return true
+            }
+            index += 1
+        }
+        false
+    })
+    if !removed return
+    state.objects.sizeGroupMembers -= 1
+    sizeGroupQueueResize(&state, group)
+    forgetMeasures(&state, slot)
+}
+
+/// queue_resize_on_group: the widgets of the group measure again.
+fn sizeGroupQueueResize(&state UiState, group u32) void {
+    var members = sizeGroupMembersOf(&state, group)
+    var index u64 = 0
+    while index < members.len() {
+        const member = visitArena<WidgetId, WidgetId>(&members, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        const slot = liveSlot(&state, member) else { continue }
+        forgetMeasures(&state, slot)
+    }
+}
+
+/// gtk_widget_dispose leaves every size group of the widget.
+fn sizeGroupForget(&state UiState, slot u32) void {
+    if state.objects.sizeGroupMembers == 0 return
+    const member = widgetIdOf(&state, slot)
+    var group u64 = 0
+    while group < state.objects.sizeGroups.len() {
+        const index = u32.From(group) else { return }
+        group += 1
+        if sizeGroupHas(&state, index, member) {
+            sizeGroupRemoveWidget(&state, index, slot)
+        }
+    }
+}
+
+fn sizeGroupModeCovers(mode u8, orientation Orientation) bool {
+    match orientation {
+        Horizontal: (mode & sizeGroupHorizontal()) != 0
+        Vertical: (mode & sizeGroupVertical()) != 0
+    }
+}
+
+/// add_widget_to_closure: the widget, then the widgets of its groups that cover the orientation, transitively.
+fn sizeGroupAddToClosure(&state UiState, &peers arena<u32>, slot u32, orientation Orientation) void {
+    var index u64 = 0
+    while index < peers.len() {
+        if visitArena<u32, u32>(&peers, index, fn(item u32) u32 { item }) == slot return
+        index += 1
+    }
+    discard peers.add(slot)
+    const member = widgetIdOf(&state, slot)
+    var group u64 = 0
+    while group < state.objects.sizeGroups.len() {
+        const found = u32.From(group) else { return }
+        group += 1
+        const covers = visitArena<sizeGroupRecord, bool>(&state.objects.sizeGroups, u64.From(found), fn(record sizeGroupRecord) bool capture(orientation) { record.live && sizeGroupModeCovers(record.mode, orientation) })
+        if !covers || !sizeGroupHas(&state, found, member) continue
+        var members = sizeGroupMembersOf(&state, found)
+        var at u64 = 0
+        while at < members.len() {
+            const other = visitArena<WidgetId, WidgetId>(&members, at, fn(item WidgetId) WidgetId { item })
+            at += 1
+            const otherSlot = liveSlot(&state, other) else { continue }
+            sizeGroupAddToClosure(&state, &peers, otherSlot, orientation)
+        }
+    }
+}
+
+fn widgetInSizeGroup(&state UiState, slot u32) bool {
+    const member = widgetIdOf(&state, slot)
+    var group u64 = 0
+    while group < state.objects.sizeGroups.len() {
+        const found = u32.From(group) else { return false }
+        group += 1
+        if sizeGroupHas(&state, found, member) return true
+    }
+    false
+}
+
+/// The size group branch of gtk_widget_measure: the largest of the peers, without baselines.
+fn sizeGroupMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) Option<sizeRequest> {
+    if state.objects.sizeGroupMembers == 0 return .None
+    if !widgetInSizeGroup(&state, slot) return .None
+    var peers = newArena<u32>()
+    sizeGroupAddToClosure(&state, &peers, slot, orientation)
+    var minimum i32 = 0
+    var natural i32 = 0
+    var index u64 = 0
+    while index < peers.len() {
+        const peer = visitArena<u32, u32>(&peers, index, fn(item u32) u32 { item })
+        index += 1
+        const request = queryWidgetSize(&state, peer, orientation, forSize)
+        if request.minimum > minimum {
+            minimum = request.minimum
+        }
+        if request.natural > natural {
+            natural = request.natural
+        }
+    }
+    .Some(sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 })
+}

@@ -1,0 +1,900 @@
+package sit
+
+import std.text
+
+/// The first handle of the GMenuModel objects.
+fn menuHandleBase() u32 { 3355443200 }
+
+/// The first handle of the GMenuItem objects.
+fn menuItemHandleBase() u32 { 3372220416 }
+
+/// GMenuModel::items-changed (position, removed, added).
+fn eventMenuItemsChanged() u8 { 110 }
+
+/// One attribute of a menu item.
+struct menuAttribute {
+    name String
+    value Variant
+}
+
+/// One link of a menu item.
+struct menuLinkEntry {
+    name String
+    menu u32
+}
+
+/// The attribute and link tables of a GMenuItem or of one item of a GMenu.
+struct menuItemData {
+    attributes own arena<menuAttribute>
+    links own arena<menuLinkEntry>
+}
+
+/// One GMenu: its items, whether it is still mutable and the tracker sections watching ::items-changed.
+struct menuRecord {
+    live bool
+    mutable bool
+    items own arena<menuItemData>
+    watchers own arena<u32>
+}
+
+/// One GMenuItem.
+struct menuItemRecord {
+    live bool
+    data menuItemData
+}
+
+fn newMenuItemData() menuItemData {
+    menuItemData { attributes = newArena<menuAttribute>() links = newArena<menuLinkEntry>() }
+}
+
+/// Deep copy of the tables of an item, as g_menu_item_new_from_model and g_menu_insert_item take them.
+fn copyMenuItemData(&data menuItemData) menuItemData {
+    var copy = newMenuItemData()
+    var index u64 = 0
+    while index < data.attributes.len() {
+        const entry = visitArena<menuAttribute, menuAttribute>(&data.attributes, index, fn(item menuAttribute) menuAttribute { menuAttribute { name = text.Copy(item.name) value = variantCopy(item.value) } })
+        discard copy.attributes.add(entry)
+        index += 1
+    }
+    index = 0
+    while index < data.links.len() {
+        const link = visitArena<menuLinkEntry, menuLinkEntry>(&data.links, index, fn(item menuLinkEntry) menuLinkEntry { menuLinkEntry { name = text.Copy(item.name) menu = item.menu } })
+        discard copy.links.add(link)
+        index += 1
+    }
+    copy
+}
+
+/// g_menu_item_get_attribute_value on the tables, with an optional expected type string.
+fn itemDataAttribute(&data menuItemData, name String, expected Option<String>) Option<Variant> {
+    var index u64 = 0
+    while index < data.attributes.len() {
+        const found = visitArena<menuAttribute, Option<Variant>>(&data.attributes, index, fn(item menuAttribute) Option<Variant> capture(name) {
+            if !text.Equal(item.name, name) return .None
+            .Some(variantCopy(item.value))
+        })
+        index += 1
+        match found {
+            None: {}
+            Some(value): {
+                match expected {
+                    None: { return .Some(value) }
+                    Some(typeString): {
+                        if variantIsOfType(value, typeString) return .Some(value)
+                        return .None
+                    }
+                }
+            }
+        }
+    }
+    .None
+}
+
+/// g_menu_item_get_link on the tables: the index of the linked menu plus one, 0 when absent.
+fn itemDataLink(&data menuItemData, name String) u32 {
+    var index u64 = 0
+    while index < data.links.len() {
+        const found = visitArena<menuLinkEntry, u32>(&data.links, index, fn(item menuLinkEntry) u32 capture(name) {
+            if !text.Equal(item.name, name) return 0
+            item.menu + 1
+        })
+        if found != 0 return found
+        index += 1
+    }
+    0
+}
+
+/// g_menu_item_set_attribute_value: no value removes the attribute.
+fn itemDataSetAttribute(&data menuItemData, name String, value Option<Variant>) void {
+    var index u64 = 0
+    while index < data.attributes.len() {
+        const matches = visitArena<menuAttribute, bool>(&data.attributes, index, fn(item menuAttribute) bool capture(name) { text.Equal(item.name, name) })
+        if matches {
+            discard data.attributes.take(index)
+            const last = data.attributes.len() - 1
+            if index != last {
+                const moved = data.attributes.take(last) else { panic("menu attribute table is broken") }
+                data.attributes.restore(index, $moved)
+            }
+            data.attributes.truncate(last)
+            break
+        }
+        index += 1
+    }
+    match value {
+        None: {}
+        Some(found): { discard data.attributes.add(menuAttribute { name = text.Copy(name) value = variantCopy(found) }) }
+    }
+}
+
+/// g_menu_item_set_link: no menu removes the link.
+fn itemDataSetLink(&data menuItemData, name String, menu u32) void {
+    var index u64 = 0
+    while index < data.links.len() {
+        const matches = visitArena<menuLinkEntry, bool>(&data.links, index, fn(item menuLinkEntry) bool capture(name) { text.Equal(item.name, name) })
+        if matches {
+            discard data.links.take(index)
+            const last = data.links.len() - 1
+            if index != last {
+                const moved = data.links.take(last) else { panic("menu link table is broken") }
+                data.links.restore(index, $moved)
+            }
+            data.links.truncate(last)
+            break
+        }
+        index += 1
+    }
+    if menu == noWidget() return
+    discard data.links.add(menuLinkEntry { name = text.Copy(name) menu = menu })
+}
+
+/// g_menu_item_set_action_and_target_value.
+fn itemDataSetActionAndTarget(&data menuItemData, actionName Option<String>, target Option<Variant>) void {
+    match actionName {
+        None: {
+            itemDataSetAttribute(&data, "action", .None)
+            itemDataSetAttribute(&data, "target", .None)
+        }
+        Some(name): {
+            itemDataSetAttribute(&data, "action", .Some(.Str(text.Copy(name))))
+            itemDataSetAttribute(&data, "target", target)
+        }
+    }
+}
+
+/// g_menu_item_set_detailed_action.
+fn itemDataSetDetailedAction(&data menuItemData, detailed String) void {
+    const parsed = parseDetailedName(detailed)
+    if !parsed.ok {
+        panic("g_menu_item_set_detailed_action: " + detailed + " is not a detailed action name")
+    }
+    itemDataSetActionAndTarget(&data, .Some(parsed.name), parsed.target)
+}
+
+/// g_menu_item_new: the label and the detailed action when given.
+fn newItemData(label Option<String>, detailedAction Option<String>) menuItemData {
+    var data = newMenuItemData()
+    match label {
+        None: {}
+        Some(value): itemDataSetAttribute(&data, "label", .Some(.Str(text.Copy(value))))
+    }
+    match detailedAction {
+        None: {}
+        Some(value): itemDataSetDetailedAction(&data, value)
+    }
+    data
+}
+
+/// The menu index behind a menu handle.
+fn liveMenu(&state UiState, id WidgetId) Option<u32> {
+    if id.Slot < menuHandleBase() || id.Slot >= menuHandleBase() + objectHandleSpan() return .None
+    const index = id.Slot - menuHandleBase()
+    if u64.From(index) >= state.objects.menus.len() return .None
+    if id.Generation != 1 return .None
+    .Some(index)
+}
+
+fn menuHandleOf(index u32) WidgetId {
+    WidgetId { Slot = menuHandleBase() + index Generation = 1 }
+}
+
+fn liveMenuItem(&state UiState, id WidgetId) Option<u32> {
+    if id.Slot < menuItemHandleBase() || id.Slot >= menuItemHandleBase() + objectHandleSpan() return .None
+    const index = id.Slot - menuItemHandleBase()
+    if u64.From(index) >= state.objects.menuItems.len() return .None
+    if id.Generation != 1 return .None
+    .Some(index)
+}
+
+/// g_menu_new.
+fn allocateMenu(&state UiState) u32 {
+    const added = state.objects.menus.add(menuRecord { live = true mutable = true items = newArena<menuItemData>() watchers = newArena<u32>() })
+    const index = u32.From(added) else { panic("menu table is full") }
+    index
+}
+
+fn allocateMenuItem(&state UiState, $data menuItemData) u32 {
+    const added = state.objects.menuItems.add(menuItemRecord { live = true data = data })
+    const index = u32.From(added) else { panic("menu item table is full") }
+    index
+}
+
+/// g_menu_model_get_n_items.
+fn menuItemCount(&state UiState, menu u32) i32 {
+    editArena<menuRecord, i32>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) i32 {
+        const count = i32.From(record.items.len()) else { 0 }
+        count
+    })
+}
+
+/// g_menu_model_get_item_attribute_value.
+fn menuItemAttribute(&state UiState, menu u32, item i32, name String, expected Option<String>) Option<Variant> {
+    if item < 0 return .None
+    const position = u64.From(item) else { 0 }
+    editArena<menuRecord, Option<Variant>>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) Option<Variant> capture(position, name, expected) {
+        if position >= record.items.len() return .None
+        editArena<menuItemData, Option<Variant>>(&record.items, position, fn(&data menuItemData) Option<Variant> capture(name, expected) { itemDataAttribute(&data, name, expected) })
+    })
+}
+
+/// g_menu_model_get_item_attribute with the "s" format: the string, when the attribute is one.
+fn menuItemString(&state UiState, menu u32, item i32, name String) Option<String> {
+    match menuItemAttribute(&state, menu, item, name, .Some("s")) {
+        None: .None
+        Some(value): .Some(variantString(value))
+    }
+}
+
+/// g_menu_model_get_item_link: the linked menu plus one, 0 when absent.
+fn menuItemLink(&state UiState, menu u32, item i32, name String) u32 {
+    if item < 0 return 0
+    const position = u64.From(item) else { 0 }
+    editArena<menuRecord, u32>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) u32 capture(position, name) {
+        if position >= record.items.len() return 0
+        editArena<menuItemData, u32>(&record.items, position, fn(&data menuItemData) u32 capture(name) { itemDataLink(&data, name) })
+    })
+}
+
+/// g_menu_item_new_from_model: a copy of the tables of one item.
+fn menuItemDataAt(&state UiState, menu u32, item i32) menuItemData {
+    const position = u64.From(item) else { 0 }
+    editArena<menuRecord, menuItemData>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) menuItemData capture(position) {
+        if position >= record.items.len() return newMenuItemData()
+        editArena<menuItemData, menuItemData>(&record.items, position, fn(&data menuItemData) menuItemData { copyMenuItemData(&data) })
+    })
+}
+
+/// The ::items-changed handlers the trackers connected, run inside the borrow; the user handlers follow outside.
+fn menuItemsChangedIn(&state UiState, menu u32, position i32, removed i32, added i32) void {
+    var watchers = editArena<menuRecord, own arena<u32>>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) own arena<u32> {
+        var copy = newArena<u32>()
+        var index u64 = 0
+        while index < record.watchers.len() {
+            discard copy.add(visitArena<u32, u32>(&record.watchers, index, fn(item u32) u32 { item }))
+            index += 1
+        }
+        copy
+    })
+    var index u64 = 0
+    while index < watchers.len() {
+        const section = visitArena<u32, u32>(&watchers, index, fn(item u32) u32 { item })
+        index += 1
+        if !trackerSectionWatches(&state, section, menu) continue
+        trackerModelChanged(&state, trackerSectionTracker(&state, section), menu, position, removed, added)
+    }
+}
+
+/// g_signal_connect of "items-changed" by a tracker section.
+fn menuAddWatcher(&state UiState, menu u32, section u32) void {
+    editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void capture(section) { discard record.watchers.add(section) })
+}
+
+/// g_signal_handler_disconnect of a tracker section.
+fn menuRemoveWatcher(&state UiState, menu u32, section u32) void {
+    editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void capture(section) {
+        var index u64 = 0
+        while index < record.watchers.len() {
+            if visitArena<u32, u32>(&record.watchers, index, fn(item u32) u32 { item }) == section {
+                discard record.watchers.take(index)
+                const last = record.watchers.len() - 1
+                if index != last {
+                    const moved = record.watchers.take(last) else { panic("menu watcher table is broken") }
+                    record.watchers.restore(index, $moved)
+                }
+                record.watchers.truncate(last)
+                return
+            }
+            index += 1
+        }
+    })
+}
+
+/// The result of a change to a GMenu: whether ::items-changed must reach the user handlers, and with what.
+struct menuChange {
+    emitted bool
+    position i32
+    removed i32
+    added i32
+}
+
+fn noMenuChange() menuChange {
+    menuChange { emitted = false position = 0 removed = 0 added = 0 }
+}
+
+/// g_menu_insert_item: position -1 or past the end appends.
+fn menuInsertItemIn(&state UiState, menu u32, position i32, $data menuItemData) menuChange {
+    const mutable = editArena<menuRecord, bool>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) bool { record.mutable })
+    if !mutable return noMenuChange()
+    const count = menuItemCount(&state, menu)
+    var at = position
+    if at < 0 || at > count {
+        at = count
+    }
+    var pending Option<menuItemData> = .Some(data)
+    editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void capture(at, &pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        discard record.items.add(value)
+        var slot = record.items.len() - 1
+        const target = u64.From(at) else { 0 }
+        while slot > target {
+            const previous = record.items.take(slot - 1) else { return }
+            const current = record.items.take(slot) else { return }
+            record.items.restore(slot - 1, $current)
+            record.items.restore(slot, $previous)
+            slot -= 1
+        }
+    })
+    menuItemsChangedIn(&state, menu, at, 0, 1)
+    menuChange { emitted = true position = at removed = 0 added = 1 }
+}
+
+/// g_menu_remove.
+fn menuRemoveIn(&state UiState, menu u32, position i32) menuChange {
+    const count = menuItemCount(&state, menu)
+    if position < 0 || position >= count return noMenuChange()
+    const mutable = editArena<menuRecord, bool>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) bool { record.mutable })
+    if !mutable return noMenuChange()
+    const target = u64.From(position) else { 0 }
+    editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void capture(target) {
+        var slot = target
+        while slot + 1 < record.items.len() {
+            const current = record.items.take(slot) else { return }
+            const next = record.items.take(slot + 1) else { return }
+            record.items.restore(slot, $next)
+            record.items.restore(slot + 1, $current)
+            slot += 1
+        }
+        discard record.items.take(record.items.len() - 1)
+        record.items.truncate(record.items.len() - 1)
+    })
+    menuItemsChangedIn(&state, menu, position, 1, 0)
+    menuChange { emitted = true position = position removed = 1 added = 0 }
+}
+
+/// g_menu_remove_all.
+fn menuRemoveAllIn(&state UiState, menu u32) menuChange {
+    const mutable = editArena<menuRecord, bool>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) bool { record.mutable })
+    if !mutable return noMenuChange()
+    const count = menuItemCount(&state, menu)
+    editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void { record.items = newArena<menuItemData>() })
+    menuItemsChangedIn(&state, menu, 0, count, 0)
+    menuChange { emitted = true position = 0 removed = count added = 0 }
+}
+
+/// Emits ::items-changed to the user handlers once the state is released.
+fn emitMenuChange(menu WidgetId, change menuChange) void {
+    flushMenuEffects()
+    if !change.emitted return
+    emitValues(menu, eventMenuItemsChanged(), i64.From(change.position), i64.From(change.removed), i64.From(change.added))
+}
+
+/// Runs a change to a GMenu and emits ::items-changed after it.
+fn menuChangeWith(menu WidgetId, change fn(&UiState, u32) menuChange) void {
+    const result = ui.Edit(fn(&state UiState) menuChange capture(menu, change) {
+        const index = liveMenu(&state, menu) else { return noMenuChange() }
+        change(&state, index)
+    })
+    emitMenuChange(menu, result)
+}
+
+/// The menu index behind any GMenuModel, or noWidget.
+fn menuIndexOf(&state UiState, model WidgetId) u32 {
+    const index = liveMenu(&state, model) else { return noWidget() }
+    index
+}
+
+/// The GMenuModel methods.
+contract IsMenuModel {
+    fn MenuModelHandle(self) WidgetId
+
+    /// g_menu_model_is_mutable.
+    fn IsMutable(self) bool {
+        const model = self.MenuModelHandle()
+        ui.Edit(fn(&state UiState) bool capture(model) {
+            const index = liveMenu(&state, model) else { return false }
+            editArena<menuRecord, bool>(&state.objects.menus, u64.From(index), fn(&record menuRecord) bool { record.mutable })
+        })
+    }
+
+    /// g_menu_model_get_n_items.
+    fn GetNItems(self) i32 {
+        const model = self.MenuModelHandle()
+        ui.Edit(fn(&state UiState) i32 capture(model) {
+            const index = liveMenu(&state, model) else { return 0 }
+            menuItemCount(&state, index)
+        })
+    }
+
+    /// g_menu_model_get_item_attribute_value.
+    fn GetItemAttributeValue(self, itemIndex i32, attributeName String, expectedType Option<String>) Option<Variant> {
+        const model = self.MenuModelHandle()
+        ui.Edit(fn(&state UiState) Option<Variant> capture(model, itemIndex, attributeName, expectedType) {
+            const index = liveMenu(&state, model) else { return .None }
+            menuItemAttribute(&state, index, itemIndex, attributeName, expectedType)
+        })
+    }
+
+    /// g_menu_model_get_item_attribute with the "s" format.
+    fn GetItemAttribute(self, itemIndex i32, attributeName String) Option<String> {
+        const model = self.MenuModelHandle()
+        ui.Edit(fn(&state UiState) Option<String> capture(model, itemIndex, attributeName) {
+            const index = liveMenu(&state, model) else { return .None }
+            menuItemString(&state, index, itemIndex, attributeName)
+        })
+    }
+
+    /// g_menu_model_get_item_link.
+    fn GetItemLink(self, itemIndex i32, link String) Option<MenuModel> {
+        const model = self.MenuModelHandle()
+        const found = ui.Edit(fn(&state UiState) u32 capture(model, itemIndex, link) {
+            const index = liveMenu(&state, model) else { return 0 }
+            menuItemLink(&state, index, itemIndex, link)
+        })
+        if found == 0 return .None
+        .Some(MenuModel { handle = menuHandleOf(found - 1) })
+    }
+
+    /// g_menu_model_items_changed.
+    fn ItemsChanged(self, position i32, removed i32, added i32) void {
+        const model = self.MenuModelHandle()
+        ui.Edit(fn(&state UiState) void capture(model, position, removed, added) {
+            const index = liveMenu(&state, model) else { return }
+            menuItemsChangedIn(&state, index, position, removed, added)
+        })
+        emitMenuChange(model, menuChange { emitted = true position = position removed = removed added = added })
+    }
+
+    /// GMenuModel::items-changed.
+    fn OnItemsChanged(self, $handler fn(i32, i32, i32) void) Subscription {
+        subscribeCallback(self.MenuModelHandle(), eventMenuItemsChanged(), .Values(fn(position i64, removed i64, added i64) void capture(handler) {
+            const first = i32.From(position) else { 0 }
+            const second = i32.From(removed) else { 0 }
+            const third = i32.From(added) else { 0 }
+            handler(first, second, third)
+        }))
+    }
+}
+
+/// A GMenuModel.
+struct MenuModel implements IsMenuModel {
+    handle WidgetId
+
+    fn MenuModelHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// A GMenu.
+struct Menu implements IsMenuModel {
+    handle WidgetId
+
+    fn MenuModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    /// The menu as a plain GMenuModel.
+    fn AsModel(self) MenuModel {
+        MenuModel { handle = self.handle }
+    }
+
+    /// g_menu_freeze.
+    fn Freeze(self) void {
+        const menu = self.handle
+        ui.Edit(fn(&state UiState) void capture(menu) {
+            const index = liveMenu(&state, menu) else { return }
+            editArena<menuRecord, void>(&state.objects.menus, u64.From(index), fn(&record menuRecord) void { record.mutable = false })
+        })
+    }
+
+    /// g_menu_insert_item.
+    fn InsertItem(self, position i32, item MenuItem) void {
+        const source = item.handle
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange capture(position, source) {
+            const found = liveMenuItem(&state, source) else { return noMenuChange() }
+            const data = editArena<menuItemRecord, menuItemData>(&state.objects.menuItems, u64.From(found), fn(&record menuItemRecord) menuItemData { copyMenuItemData(&record.data) })
+            menuInsertItemIn(&state, menu, position, $data)
+        })
+    }
+
+    /// g_menu_prepend_item.
+    fn PrependItem(self, item MenuItem) void {
+        self.InsertItem(0, item)
+    }
+
+    /// g_menu_append_item.
+    fn AppendItem(self, item MenuItem) void {
+        self.InsertItem(-1, item)
+    }
+
+    /// g_menu_insert.
+    fn Insert(self, position i32, label Option<String>, detailedAction Option<String>) void {
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange capture(position, label, detailedAction) {
+            const data = newItemData(label, detailedAction)
+            menuInsertItemIn(&state, menu, position, $data)
+        })
+    }
+
+    /// g_menu_prepend.
+    fn Prepend(self, label Option<String>, detailedAction Option<String>) void {
+        self.Insert(0, label, detailedAction)
+    }
+
+    /// g_menu_append.
+    fn Append(self, label Option<String>, detailedAction Option<String>) void {
+        self.Insert(-1, label, detailedAction)
+    }
+
+    /// g_menu_insert_section.
+    fn InsertSection(self, position i32, label Option<String>, section IsMenuModel) void {
+        const linked = section.MenuModelHandle()
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange capture(position, label, linked) {
+            var data = newItemData(label, .None)
+            itemDataSetLink(&data, "section", menuIndexOf(&state, linked))
+            menuInsertItemIn(&state, menu, position, $data)
+        })
+    }
+
+    /// g_menu_prepend_section.
+    fn PrependSection(self, label Option<String>, section IsMenuModel) void {
+        self.InsertSection(0, label, section)
+    }
+
+    /// g_menu_append_section.
+    fn AppendSection(self, label Option<String>, section IsMenuModel) void {
+        self.InsertSection(-1, label, section)
+    }
+
+    /// g_menu_insert_submenu.
+    fn InsertSubmenu(self, position i32, label Option<String>, submenu IsMenuModel) void {
+        const linked = submenu.MenuModelHandle()
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange capture(position, label, linked) {
+            var data = newItemData(label, .None)
+            itemDataSetLink(&data, "submenu", menuIndexOf(&state, linked))
+            menuInsertItemIn(&state, menu, position, $data)
+        })
+    }
+
+    /// g_menu_prepend_submenu.
+    fn PrependSubmenu(self, label Option<String>, submenu IsMenuModel) void {
+        self.InsertSubmenu(0, label, submenu)
+    }
+
+    /// g_menu_append_submenu.
+    fn AppendSubmenu(self, label Option<String>, submenu IsMenuModel) void {
+        self.InsertSubmenu(-1, label, submenu)
+    }
+
+    /// g_menu_remove.
+    fn Remove(self, position i32) void {
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange capture(position) { menuRemoveIn(&state, menu, position) })
+    }
+
+    /// g_menu_remove_all.
+    fn RemoveAll(self) void {
+        menuChangeWith(self.handle, fn(&state UiState, menu u32) menuChange { menuRemoveAllIn(&state, menu) })
+    }
+}
+
+/// g_menu_new.
+fn NewMenu() Menu {
+    Menu { handle = ui.Edit(fn(&state UiState) WidgetId { menuHandleOf(allocateMenu(&state)) }) }
+}
+
+/// Runs a change on the tables of a GMenuItem.
+fn menuItemEdit(item WidgetId, change fn(&UiState, &menuItemData) void) void {
+    ui.Edit(fn(&state UiState) void capture(item, change) {
+        const index = liveMenuItem(&state, item) else { return }
+        const taken = state.objects.menuItems.take(u64.From(index)) else { return }
+        var record = taken
+        change(&state, &record.data)
+        state.objects.menuItems.restore(u64.From(index), $record)
+    })
+}
+
+/// A GMenuItem.
+struct MenuItem {
+    handle WidgetId
+
+    /// g_menu_item_set_attribute_value.
+    fn SetAttributeValue(self, attributeName String, value Option<Variant>) void {
+        menuItemEdit(self.handle, fn(&state UiState, &data menuItemData) void capture(attributeName, value) {
+            discard state
+            itemDataSetAttribute(&data, attributeName, value)
+        })
+    }
+
+    /// g_menu_item_set_attribute with a string value.
+    fn SetAttribute(self, attributeName String, value Option<String>) void {
+        match value {
+            None: self.SetAttributeValue(attributeName, .None)
+            Some(found): self.SetAttributeValue(attributeName, .Some(.Str(text.Copy(found))))
+        }
+    }
+
+    /// g_menu_item_get_attribute_value.
+    fn GetAttributeValue(self, attributeName String, expectedType Option<String>) Option<Variant> {
+        const item = self.handle
+        ui.Edit(fn(&state UiState) Option<Variant> capture(item, attributeName, expectedType) {
+            const index = liveMenuItem(&state, item) else { return .None }
+            editArena<menuItemRecord, Option<Variant>>(&state.objects.menuItems, u64.From(index), fn(&record menuItemRecord) Option<Variant> capture(attributeName, expectedType) { itemDataAttribute(&record.data, attributeName, expectedType) })
+        })
+    }
+
+    /// g_menu_item_get_attribute with the "s" format.
+    fn GetAttribute(self, attributeName String) Option<String> {
+        match self.GetAttributeValue(attributeName, .Some("s")) {
+            None: .None
+            Some(value): .Some(variantString(value))
+        }
+    }
+
+    /// g_menu_item_set_link.
+    fn SetLink(self, link String, model Option<MenuModel>) void {
+        var linked = WidgetId { Slot = noWidget() Generation = 0 }
+        match model {
+            None: {}
+            Some(found): { linked = found.handle }
+        }
+        menuItemEdit(self.handle, fn(&state UiState, &data menuItemData) void capture(link, linked) {
+            itemDataSetLink(&data, link, menuIndexOf(&state, linked))
+        })
+    }
+
+    /// g_menu_item_get_link.
+    fn GetLink(self, link String) Option<MenuModel> {
+        const item = self.handle
+        const found = ui.Edit(fn(&state UiState) u32 capture(item, link) {
+            const index = liveMenuItem(&state, item) else { return 0 }
+            editArena<menuItemRecord, u32>(&state.objects.menuItems, u64.From(index), fn(&record menuItemRecord) u32 capture(link) { itemDataLink(&record.data, link) })
+        })
+        if found == 0 return .None
+        .Some(MenuModel { handle = menuHandleOf(found - 1) })
+    }
+
+    /// g_menu_item_set_label.
+    fn SetLabel(self, label Option<String>) void {
+        self.SetAttribute("label", label)
+    }
+
+    /// g_menu_item_set_submenu.
+    fn SetSubmenu(self, submenu Option<MenuModel>) void {
+        self.SetLink("submenu", submenu)
+    }
+
+    /// g_menu_item_set_section.
+    fn SetSection(self, section Option<MenuModel>) void {
+        self.SetLink("section", section)
+    }
+
+    /// g_menu_item_set_action_and_target_value.
+    fn SetActionAndTargetValue(self, actionName Option<String>, target Option<Variant>) void {
+        menuItemEdit(self.handle, fn(&state UiState, &data menuItemData) void capture(actionName, target) {
+            discard state
+            itemDataSetActionAndTarget(&data, actionName, target)
+        })
+    }
+
+    /// g_menu_item_set_detailed_action.
+    fn SetDetailedAction(self, detailedAction String) void {
+        menuItemEdit(self.handle, fn(&state UiState, &data menuItemData) void capture(detailedAction) {
+            discard state
+            itemDataSetDetailedAction(&data, detailedAction)
+        })
+    }
+
+    /// g_menu_item_set_icon with the serialized form of the icon: a themed icon name or a file path or URI.
+    fn SetIcon(self, icon Option<String>) void {
+        self.SetAttribute("icon", icon)
+    }
+}
+
+fn newMenuItemWith($data menuItemData) MenuItem {
+    var pending Option<menuItemData> = .Some(data)
+    MenuItem { handle = ui.Edit(fn(&state UiState) WidgetId capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { panic("menu item was already stored") }
+        WidgetId { Slot = menuItemHandleBase() + allocateMenuItem(&state, $value) Generation = 1 }
+    }) }
+}
+
+/// g_menu_item_new.
+fn NewMenuItem(label Option<String>, detailedAction Option<String>) MenuItem {
+    const data = newItemData(label, detailedAction)
+    newMenuItemWith($data)
+}
+
+/// g_menu_item_new_section.
+fn NewMenuItemSection(label Option<String>, section IsMenuModel) MenuItem {
+    const item = NewMenuItem(label, .None)
+    item.SetSection(.Some(MenuModel { handle = section.MenuModelHandle() }))
+    item
+}
+
+/// g_menu_item_new_submenu.
+fn NewMenuItemSubmenu(label Option<String>, submenu IsMenuModel) MenuItem {
+    const item = NewMenuItem(label, .None)
+    item.SetSubmenu(.Some(MenuModel { handle = submenu.MenuModelHandle() }))
+    item
+}
+
+/// g_menu_item_new_from_model.
+fn NewMenuItemFromModel(model IsMenuModel, itemIndex i32) MenuItem {
+    const source = model.MenuModelHandle()
+    const data = ui.Edit(fn(&state UiState) menuItemData capture(source, itemIndex) {
+        const index = liveMenu(&state, source) else { return newMenuItemData() }
+        menuItemDataAt(&state, index, itemIndex)
+    })
+    newMenuItemWith($data)
+}
+
+/// A deferred effect of the menu machinery, run once the UI state is released.
+struct menuEffect {
+    kind u8
+    widget WidgetId
+    name String
+    value Option<Variant>
+    flag bool
+    muxer u32
+    flags u32
+    stack stackEffects
+}
+
+fn menuEffectClicked() u8 { 1 }
+
+fn menuEffectChangeState() u8 { 2 }
+
+fn menuEffectActivate() u8 { 3 }
+
+fn menuEffectPopup() u8 { 4 }
+
+fn menuEffectPopdown() u8 { 5 }
+
+fn menuEffectHide() u8 { 6 }
+
+fn menuEffectOpenSubmenu() u8 { 7 }
+
+fn menuEffectAccel() u8 { 8 }
+
+fn menuEffectMenuBarActivate() u8 { 9 }
+
+fn menuEffectSyncSeparators() u8 { 10 }
+
+fn menuEffectVisibleSubmenu() u8 { 11 }
+
+fn menuEffectStackApply() u8 { 12 }
+
+fn menuEffectNestedPopover() u8 { 13 }
+
+fn queueMenuEffect(&state UiState, kind u8, widget WidgetId, name String, value Option<Variant>, flag bool, muxer u32) void {
+    discard state.objects.menuEffects.add(menuEffect { kind = kind widget = widget name = text.Copy(name) value = variantOptionCopy(value) flag = flag muxer = muxer flags = 0 stack = noStackEffects() })
+}
+
+/// The stack changes of gtk_stack_add_named and gtk_stack_remove made inside a borrow, applied once it is released.
+fn queueStackEffects(&state UiState, stack u32, effects stackEffects, pagesChanged bool) void {
+    discard state.objects.menuEffects.add(menuEffect { kind = menuEffectStackApply() widget = widgetIdOf(&state, stack) name = "" value = .None flag = pagesChanged muxer = 0 flags = 0 stack = effects })
+}
+
+/// gtk_popover_menu_new_from_model_full for a widget built inside a borrow: the popover menu is made once
+/// the borrow is released and handed to owner.
+fn queueNestedPopover(&state UiState, owner u32, model u32, flags u32) void {
+    discard state.objects.menuEffects.add(menuEffect { kind = menuEffectNestedPopover() widget = widgetIdOf(&state, owner) name = "" value = .None flag = false muxer = model flags = flags stack = noStackEffects() })
+}
+
+fn queueWidgetEffect(&state UiState, kind u8, slot u32) void {
+    queueMenuEffect(&state, kind, widgetIdOf(&state, slot), "", .None, false, 0)
+}
+
+/// Runs the effects the menu machinery queued inside a borrow, in order, until none is left.
+fn flushMenuEffects() void {
+    while true {
+        var pending = ui.Edit(fn(&state UiState) own arena<menuEffect> {
+            var taken = newArena<menuEffect>()
+            var index u64 = 0
+            while index < state.objects.menuEffects.len() {
+                const entry = state.objects.menuEffects.take(index) else { break }
+                discard taken.add(entry)
+                index += 1
+            }
+            state.objects.menuEffects.truncate(0)
+            taken
+        })
+        if pending.len() == 0 return
+        var index u64 = 0
+        while index < pending.len() {
+            const entry = pending.take(index) else { break }
+            index += 1
+            runMenuEffect(entry)
+        }
+    }
+}
+
+/// gtk_stack_set_visible_child_name.
+fn menuStackShow(stack WidgetId, name String) void {
+    Stack { id = stack thread = currentUiThread() }.SetVisibleChildName(name)
+}
+
+/// One deferred effect.
+fn runMenuEffect(entry menuEffect) void {
+    if entry.kind == menuEffectClicked() {
+        modelButtonEmitClicked(entry.widget, entry.flag)
+        return
+    }
+    if entry.kind == menuEffectChangeState() {
+        const value = entry.value else { return }
+        const name = entry.name
+        const muxer = entry.muxer
+        const target = ui.Edit(fn(&state UiState) activationTarget capture(name, muxer) { resolveMuxerAction(&state, muxer, name) })
+        runChangeStateTarget(target, value)
+        return
+    }
+    if entry.kind == menuEffectActivate() {
+        const name = entry.name
+        const muxer = entry.muxer
+        const target = ui.Edit(fn(&state UiState) activationTarget capture(name, muxer) { resolveMuxerAction(&state, muxer, name) })
+        runActivationTarget(target, name, entry.value)
+        return
+    }
+    if entry.kind == menuEffectPopup() {
+        popoverPopup(entry.widget)
+        return
+    }
+    if entry.kind == menuEffectPopdown() {
+        popoverPopdown(entry.widget)
+        return
+    }
+    if entry.kind == menuEffectHide() {
+        setWidgetVisible(entry.widget, false)
+        return
+    }
+    if entry.kind == menuEffectOpenSubmenu() {
+        menuStackShow(entry.widget, entry.name)
+        return
+    }
+    if entry.kind == menuEffectStackApply() {
+        stackApply(entry.widget, entry.stack)
+        if entry.flag {
+            emitEvent(entry.widget, eventStackPagesChanged())
+        }
+        return
+    }
+    if entry.kind == menuEffectAccel() {
+        modelButtonUpdateAccelController(entry.widget)
+        return
+    }
+    if entry.kind == menuEffectMenuBarActivate() {
+        menuBarItemActivateSignal(entry.widget)
+        return
+    }
+    if entry.kind == menuEffectSyncSeparators() {
+        menuSectionHandleSyncSeparators(entry.widget)
+        return
+    }
+    if entry.kind == menuEffectVisibleSubmenu() {
+        emitEvent(entry.widget, eventPopoverMenuVisibleSubmenu())
+        return
+    }
+    if entry.kind == menuEffectNestedPopover() {
+        attachNestedPopover(entry.widget, entry.muxer, entry.flags)
+    }
+}

@@ -141,6 +141,13 @@ task ConnectSession() Option<own Connection> {
     .Some(connection)
 }
 
+/// Waits up to waitMilliseconds for the reply to the call numbered serial, dropping other messages.
+task ReadReply(fd i32, serial u64, waitMilliseconds i32) Option<own bytes.Bytes> {
+    const waiting = spawn readReply(fd, serial, waitMilliseconds)
+    const waited = $waiting.wait()
+    waited
+}
+
 /// Writes one prepared message to fd.
 task WriteMessage(fd i32, $data own bytes.Bytes) bool {
     const sending = spawn writeBuffer(fd, $data)

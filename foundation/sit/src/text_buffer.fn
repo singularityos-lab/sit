@@ -1,0 +1,3520 @@
+package sit
+
+import reals
+import std.text
+
+/// A run of a tag over the characters [start, end) of a buffer, as the toggle segments of the B-tree bound it.
+struct tagSpan {
+    tag u32
+    start i32
+    end i32
+}
+
+/// A child anchor or paintable placed at one character of a buffer.
+struct textAnchorSlot {
+    offset i32
+    widgets own arena<WidgetId>
+    paintable PaintableId
+    deleted bool
+}
+
+/// A registered gtk_text_buffer_add_commit_notify callback.
+struct textCommitFunc {
+    handler u32
+    flags u32
+    callback fn(TextBuffer, u32, u32, u32) void
+}
+
+/// GtkTextBuffer with its GtkTextBTree: the lines with their terminators, the tag runs, the marks and the history.
+struct textBufferRecord {
+    generation u32
+    live bool
+    lines own arena<String>
+    chars i32
+    table u32
+    tableGeneration u32
+    spans own arena<tagSpan>
+    marks own arena<u32>
+    anchors own arena<textAnchorSlot>
+    insertMark u32
+    selectionMark u32
+    modified bool
+    hasSelection bool
+    canUndo bool
+    canRedo bool
+    history u32
+    userActionCount u32
+    views own arena<WidgetId>
+    selectionClipboards u32
+    commits own arena<textCommitFunc>
+    lastCommitHandler u32
+    inCommitNotify bool
+    stamp u32
+}
+
+/// GtkTextMark.
+struct textMarkRecord {
+    generation u32
+    live bool
+    name String
+    buffer u32
+    bufferGeneration u32
+    attached bool
+    offset i32
+    leftGravity bool
+    visible bool
+}
+
+/// The properties of GtkTextTag with their -set flags.
+struct tagProps {
+    setMask u64
+    foreground Rgba
+    background Rgba
+    paragraphBackground Rgba
+    underlineColor Rgba
+    strikethroughColor Rgba
+    family String
+    size f64
+    scale f64
+    weight i32
+    style u8
+    variant u8
+    stretch u8
+    underline u8
+    strikethrough bool
+    rise i32
+    letterSpacing i32
+    invisible bool
+    editable bool
+    justification Justification
+    direction TextDirection
+    leftMargin i32
+    rightMargin i32
+    indent i32
+    pixelsAboveLines i32
+    pixelsBelowLines i32
+    pixelsInsideWrap i32
+    wrapMode WrapMode
+    language String
+    accumulativeMargin bool
+    backgroundFullHeight bool
+    fallback bool
+    insertHyphens bool
+    allowBreaks bool
+    lineHeight f64
+    textTransform u8
+    overline u8
+    showSpaces u32
+    fontFeatures String
+}
+
+/// GtkTextTag.
+struct textTagRecord {
+    generation u32
+    live bool
+    name String
+    anonymous bool
+    table u32
+    tableGeneration u32
+    priority i32
+    props tagProps
+}
+
+/// GtkTextTagTable.
+struct tagTableRecord {
+    generation u32
+    live bool
+    tags own arena<u32>
+    anonymousCount i32
+    buffers own arena<u32>
+}
+
+fn tagPropForeground() u64 { 1 }
+fn tagPropBackground() u64 { 2 }
+fn tagPropParagraphBackground() u64 { 4 }
+fn tagPropFamily() u64 { 8 }
+fn tagPropSize() u64 { 16 }
+fn tagPropScale() u64 { 32 }
+fn tagPropWeight() u64 { 64 }
+fn tagPropStyle() u64 { 128 }
+fn tagPropUnderline() u64 { 256 }
+fn tagPropStrikethrough() u64 { 512 }
+fn tagPropRise() u64 { 1024 }
+fn tagPropInvisible() u64 { 2048 }
+fn tagPropEditable() u64 { 4096 }
+fn tagPropJustification() u64 { 8192 }
+fn tagPropDirection() u64 { 16384 }
+fn tagPropLeftMargin() u64 { 32768 }
+fn tagPropRightMargin() u64 { 65536 }
+fn tagPropIndent() u64 { 131072 }
+fn tagPropPixelsAbove() u64 { 262144 }
+fn tagPropPixelsBelow() u64 { 524288 }
+fn tagPropPixelsInside() u64 { 1048576 }
+fn tagPropWrapMode() u64 { 2097152 }
+fn tagPropLanguage() u64 { 4194304 }
+fn tagPropLetterSpacing() u64 { 8388608 }
+fn tagPropVariant() u64 { 16777216 }
+fn tagPropStretch() u64 { 33554432 }
+fn tagPropUnderlineColor() u64 { 67108864 }
+fn tagPropStrikethroughColor() u64 { 134217728 }
+fn tagPropBackgroundFullHeight() u64 { 268435456 }
+fn tagPropFallback() u64 { 536870912 }
+fn tagPropAccumulativeMargin() u64 { 1073741824 }
+fn tagPropInsertHyphens() u64 { 2147483648 }
+fn tagPropAllowBreaks() u64 { 4294967296 }
+fn tagPropLineHeight() u64 { 8589934592 }
+fn tagPropTextTransform() u64 { 17179869184 }
+fn tagPropOverline() u64 { 34359738368 }
+fn tagPropShowSpaces() u64 { 68719476736 }
+fn tagPropFontFeatures() u64 { 137438953472 }
+
+fn newTagProps() tagProps {
+    tagProps {
+        setMask = 0
+        foreground = transparentRgba()
+        background = transparentRgba()
+        paragraphBackground = transparentRgba()
+        underlineColor = transparentRgba()
+        strikethroughColor = transparentRgba()
+        family = ""
+        size = 0.0
+        scale = 1.0
+        weight = 400
+        style = 0
+        variant = 0
+        stretch = 4
+        underline = 0
+        strikethrough = false
+        rise = 0
+        letterSpacing = 0
+        invisible = false
+        editable = true
+        justification = .Left
+        direction = .None
+        leftMargin = 0
+        rightMargin = 0
+        indent = 0
+        pixelsAboveLines = 0
+        pixelsBelowLines = 0
+        pixelsInsideWrap = 0
+        wrapMode = .None
+        language = ""
+        accumulativeMargin = false
+        backgroundFullHeight = false
+        fallback = true
+        insertHyphens = true
+        allowBreaks = true
+        lineHeight = 0.0
+        textTransform = 0
+        overline = 0
+        showSpaces = 0
+        fontFeatures = ""
+    }
+}
+
+/// GtkTextIter: a character position in a buffer.
+struct TextIter {
+    buffer u32
+    generation u32
+    offset i32
+}
+
+/// The position a move reached and whether the move succeeded.
+struct TextIterStep {
+    At TextIter
+    Done bool
+}
+
+/// The selection a buffer has: start before end.
+struct TextBufferGetSelectionBoundsResult {
+    Start TextIter
+    End TextIter
+}
+
+fn noTextIter() TextIter {
+    TextIter { buffer = 0 generation = 0 offset = 0 }
+}
+
+fn takeTextBuffer(&state UiState, index u32) textBufferRecord {
+    match state.texts.buffers.take(u64.From(index)) {
+        None: panic("text buffer slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreTextBuffer(&state UiState, index u32, $record textBufferRecord) void {
+    state.texts.buffers.restore(u64.From(index), $record)
+}
+
+fn textBufferLive(&state UiState, index u32, generation u32) bool {
+    if generation == 0 || u64.From(index) >= state.texts.buffers.len() return false
+    const record = takeTextBuffer(&state, index)
+    const alive = record.live && record.generation == generation
+    restoreTextBuffer(&state, index, $record)
+    alive
+}
+
+fn takeTextMark(&state UiState, index u32) textMarkRecord {
+    match state.texts.marks.take(u64.From(index)) {
+        None: panic("text mark slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreTextMark(&state UiState, index u32, $record textMarkRecord) void {
+    state.texts.marks.restore(u64.From(index), $record)
+}
+
+fn textMarkLive(&state UiState, index u32, generation u32) bool {
+    if generation == 0 || u64.From(index) >= state.texts.marks.len() return false
+    const record = takeTextMark(&state, index)
+    const alive = record.live && record.generation == generation
+    restoreTextMark(&state, index, $record)
+    alive
+}
+
+fn takeTextTag(&state UiState, index u32) textTagRecord {
+    match state.texts.tags.take(u64.From(index)) {
+        None: panic("text tag slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreTextTag(&state UiState, index u32, $record textTagRecord) void {
+    state.texts.tags.restore(u64.From(index), $record)
+}
+
+fn textTagLive(&state UiState, index u32, generation u32) bool {
+    if generation == 0 || u64.From(index) >= state.texts.tags.len() return false
+    const record = takeTextTag(&state, index)
+    const alive = record.live && record.generation == generation
+    restoreTextTag(&state, index, $record)
+    alive
+}
+
+fn takeTagTable(&state UiState, index u32) tagTableRecord {
+    match state.texts.tables.take(u64.From(index)) {
+        None: panic("tag table slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreTagTable(&state UiState, index u32, $record tagTableRecord) void {
+    state.texts.tables.restore(u64.From(index), $record)
+}
+
+fn tagTableLive(&state UiState, index u32, generation u32) bool {
+    if generation == 0 || u64.From(index) >= state.texts.tables.len() return false
+    const record = takeTagTable(&state, index)
+    const alive = record.live && record.generation == generation
+    restoreTagTable(&state, index, $record)
+    alive
+}
+
+fn tagGeneration(&state UiState, index u32) u32 {
+    if u64.From(index) >= state.texts.tags.len() return 0
+    const record = takeTextTag(&state, index)
+    const generation = record.generation
+    restoreTextTag(&state, index, $record)
+    generation
+}
+
+fn markGeneration(&state UiState, index u32) u32 {
+    if u64.From(index) >= state.texts.marks.len() return 0
+    const record = takeTextMark(&state, index)
+    const generation = record.generation
+    restoreTextMark(&state, index, $record)
+    generation
+}
+
+fn textBufferEventId(index u32, generation u32) WidgetId {
+    objectEventId(objectTextBuffer(), index, generation)
+}
+
+fn textTagEventId(index u32, generation u32) WidgetId {
+    objectEventId(objectTextTag(), index, generation)
+}
+
+fn tagTableEventId(index u32, generation u32) WidgetId {
+    objectEventId(objectTagTable(), index, generation)
+}
+
+fn u32Of(&values arena<u32>, index u64) u32 {
+    visitArena<u32, u32>(&values, index, fn(value u32) u32 { value })
+}
+
+/// Whether codepoint ends a paragraph, as pango_find_paragraph_boundary splits lines.
+fn paragraphSeparator(codepoint u32) bool {
+    codepoint == 10 || codepoint == 13 || codepoint == 8233
+}
+
+/// pango_find_paragraph_boundary over a whole text: the pieces each ending with their delimiter, the last without.
+fn splitParagraphs(value String) own arena<String> {
+    var pieces = newArena<String>()
+    const total = text.ByteLen(value)
+    var start u64 = 0
+    var index u64 = 0
+    while index < total {
+        const lead = utf8Byte(value, index)
+        const length = utf8SequenceLength(lead)
+        const codepoint = utf8DecodeAt(value, index)
+        if paragraphSeparator(codepoint) {
+            var end = index + length
+            if codepoint == 13 && end < total && utf8Byte(value, end) == 10 {
+                end += 1
+            }
+            discard pieces.add(byteSlice(value, start, end))
+            start = end
+            index = end
+            continue
+        }
+        index += length
+    }
+    discard pieces.add(byteSlice(value, start, total))
+    pieces
+}
+
+fn recordLine(&record textBufferRecord, line u64) String {
+    visitArena<String, String>(&record.lines, line, fn(value String) String { text.Copy(value) })
+}
+
+fn recordLineCount(&record textBufferRecord) i32 {
+    const count = i32.From(record.lines.len()) else { 0 }
+    count
+}
+
+/// The line holding offset and the offset its line starts at.
+fn recordLocate(&record textBufferRecord, offset i32) [2]i32 {
+    var start = 0
+    var line u64 = 0
+    const last = record.lines.len() - 1
+    while line < last {
+        const length = utf8Length(recordLine(&record, line))
+        if offset < start + length {
+            const lineNumber = i32.From(line) else { 0 }
+            return [lineNumber, start]
+        }
+        start += length
+        line += 1
+    }
+    const lastNumber = i32.From(last) else { 0 }
+    [lastNumber, start]
+}
+
+fn recordLineStart(&record textBufferRecord, line i32) i32 {
+    var start = 0
+    var index u64 = 0
+    const wanted = u64.From(line) else { 0 }
+    while index < wanted && index < record.lines.len() {
+        start += utf8Length(recordLine(&record, index))
+        index += 1
+    }
+    start
+}
+
+/// gtk_text_buffer_get_slice over the record: every character between two offsets.
+fn recordSlice(&record textBufferRecord, first i32, last i32) String {
+    if last <= first return ""
+    const located = recordLocate(&record, first)
+    const firstLine = u64.From(located[0]) else { 0 }
+    var line = firstLine
+    var lineStart = located[1]
+    var builder = ""
+    while line < record.lines.len() {
+        const content = recordLine(&record, line)
+        const length = utf8Length(content)
+        const from = largerInt(first - lineStart, 0)
+        const to = smallerInt(last - lineStart, length)
+        if to > from {
+            builder = builder + utf8Substring(content, from, to)
+        }
+        lineStart += length
+        if lineStart >= last break
+        line += 1
+    }
+    builder
+}
+
+fn recordText(&record textBufferRecord) String {
+    recordSlice(&record, 0, record.chars)
+}
+
+fn recordCharAt(&record textBufferRecord, offset i32) u32 {
+    if offset < 0 || offset >= record.chars return 0
+    const located = recordLocate(&record, offset)
+    const line = u64.From(located[0]) else { 0 }
+    utf8CharAt(recordLine(&record, line), offset - located[1])
+}
+
+/// _gtk_text_btree_insert on the lines: the text splits at its own paragraph delimiters.
+fn recordInsertLines(&record textBufferRecord, offset i32, value String) i32 {
+    const located = recordLocate(&record, offset)
+    const line = u64.From(located[0]) else { 0 }
+    const content = recordLine(&record, line)
+    const at = offset - located[1]
+    const prefix = utf8Prefix(content, at)
+    const suffix = utf8Substring(content, at, utf8Length(content))
+    var pieces = splitParagraphs(value)
+    const count = utf8Length(value)
+    if pieces.len() == 1 {
+        discard record.lines.take(line)
+        record.lines.restore(line, $(prefix + value + suffix))
+        record.chars += count
+        return count
+    }
+    var rebuilt = newArena<String>()
+    var index u64 = 0
+    while index < line {
+        discard rebuilt.add(recordLine(&record, index))
+        index += 1
+    }
+    var piece u64 = 0
+    const lastPiece = pieces.len() - 1
+    while piece < pieces.len() {
+        var segment = visitArena<String, String>(&pieces, piece, fn(item String) String { text.Copy(item) })
+        if piece == 0 {
+            segment = prefix + segment
+        }
+        if piece == lastPiece {
+            segment = segment + suffix
+        }
+        discard rebuilt.add(segment)
+        piece += 1
+    }
+    index = line + 1
+    while index < record.lines.len() {
+        discard rebuilt.add(recordLine(&record, index))
+        index += 1
+    }
+    record.lines = rebuilt
+    record.chars += count
+    count
+}
+
+/// _gtk_text_btree_delete on the lines: the first and last lines of the range join.
+fn recordDeleteLines(&record textBufferRecord, first i32, last i32) void {
+    if last <= first return
+    const startAt = recordLocate(&record, first)
+    const endAt = recordLocate(&record, last)
+    const startLine = u64.From(startAt[0]) else { 0 }
+    const endLine = u64.From(endAt[0]) else { 0 }
+    const startContent = recordLine(&record, startLine)
+    const endContent = recordLine(&record, endLine)
+    const joined = utf8Prefix(startContent, first - startAt[1]) + utf8Substring(endContent, last - endAt[1], utf8Length(endContent))
+    if startLine == endLine {
+        discard record.lines.take(startLine)
+        record.lines.restore(startLine, $joined)
+        record.chars -= last - first
+        return
+    }
+    var rebuilt = newArena<String>()
+    var index u64 = 0
+    while index < startLine {
+        discard rebuilt.add(recordLine(&record, index))
+        index += 1
+    }
+    discard rebuilt.add(joined)
+    index = endLine + 1
+    while index < record.lines.len() {
+        discard rebuilt.add(recordLine(&record, index))
+        index += 1
+    }
+    record.lines = rebuilt
+    record.chars -= last - first
+}
+
+fn spanAt(&spans arena<tagSpan>, index u64) tagSpan {
+    visitArena<tagSpan, tagSpan>(&spans, index, fn(item tagSpan) tagSpan { item })
+}
+
+/// The toggles of an insertion: a tag run grows only when the text goes strictly inside it.
+fn recordShiftForInsert(&record textBufferRecord, &state UiState, offset i32, count i32) void {
+    var index u64 = 0
+    while index < record.spans.len() {
+        var span = spanAt(&record.spans, index)
+        if span.start >= offset {
+            span.start += count
+            span.end += count
+        } else {
+            if span.end > offset {
+                span.end += count
+            }
+        }
+        discard record.spans.take(index)
+        record.spans.restore(index, $span)
+        index += 1
+    }
+    index = 0
+    while index < record.marks.len() {
+        const mark = u32Of(&record.marks, index)
+        index += 1
+        var markRecord = takeTextMark(&state, mark)
+        if markRecord.offset > offset || (markRecord.offset == offset && !markRecord.leftGravity) {
+            markRecord.offset += count
+        }
+        restoreTextMark(&state, mark, $markRecord)
+    }
+    index = 0
+    while index < record.anchors.len() {
+        const takenAnchor = record.anchors.take(index) else { break }
+        var anchor = takenAnchor
+        if anchor.offset >= offset {
+            anchor.offset += count
+        }
+        record.anchors.restore(index, $anchor)
+        index += 1
+    }
+}
+
+/// The marks, runs and anchors of a deletion: everything inside collapses to its start.
+fn recordShiftForDelete(&record textBufferRecord, &state UiState, first i32, last i32) void {
+    const removed = last - first
+    var kept = newArena<tagSpan>()
+    var index u64 = 0
+    while index < record.spans.len() {
+        var span = spanAt(&record.spans, index)
+        index += 1
+        span.start = collapseOffset(span.start, first, last)
+        span.end = collapseOffset(span.end, first, last)
+        if span.end > span.start {
+            discard kept.add(span)
+        }
+    }
+    record.spans = kept
+    index = 0
+    while index < record.marks.len() {
+        const mark = u32Of(&record.marks, index)
+        index += 1
+        var markRecord = takeTextMark(&state, mark)
+        markRecord.offset = collapseOffset(markRecord.offset, first, last)
+        restoreTextMark(&state, mark, $markRecord)
+    }
+    index = 0
+    while index < record.anchors.len() {
+        const takenAnchor = record.anchors.take(index) else { break }
+        var anchor = takenAnchor
+        if anchor.offset >= first && anchor.offset < last && !anchor.deleted {
+            anchor.deleted = true
+        }
+        anchor.offset = collapseOffset(anchor.offset, first, last)
+        record.anchors.restore(index, $anchor)
+        index += 1
+    }
+    discard removed
+    recordNormalizeSpans(&record)
+}
+
+fn collapseOffset(offset i32, first i32, last i32) i32 {
+    if offset <= first return offset
+    if offset >= last return offset - (last - first)
+    first
+}
+
+/// Merges the runs of each tag that touch or overlap, ordered by start.
+fn recordNormalizeSpans(&record textBufferRecord) void {
+    var sorted = newArena<tagSpan>()
+    var used = newArena<bool>()
+    var index u64 = 0
+    while index < record.spans.len() {
+        discard used.add(false)
+        index += 1
+    }
+    var remaining = record.spans.len()
+    while remaining > 0 {
+        var best u64 = 0
+        var found = false
+        var bestSpan = tagSpan { tag = 0 start = 0 end = 0 }
+        index = 0
+        while index < record.spans.len() {
+            const taken = visitArena<bool, bool>(&used, index, fn(flag bool) bool { flag })
+            if !taken {
+                const span = spanAt(&record.spans, index)
+                if !found || span.tag < bestSpan.tag || (span.tag == bestSpan.tag && span.start < bestSpan.start) {
+                    best = index
+                    bestSpan = span
+                    found = true
+                }
+            }
+            index += 1
+        }
+        setArenaValue<bool>(&used, best, true)
+        remaining -= 1
+        const count = sorted.len()
+        if count > 0 {
+            var previous = spanAt(&sorted, count - 1)
+            if previous.tag == bestSpan.tag && bestSpan.start <= previous.end {
+                previous.end = largerInt(previous.end, bestSpan.end)
+                discard sorted.take(count - 1)
+                sorted.restore(count - 1, $previous)
+                continue
+            }
+        }
+        discard sorted.add(bestSpan)
+    }
+    record.spans = sorted
+}
+
+/// _gtk_text_btree_tag over [first, last) for one tag.
+fn recordTag(&record textBufferRecord, tag u32, first i32, last i32, add bool) void {
+    if last <= first return
+    if add {
+        discard record.spans.add(tagSpan { tag = tag start = first end = last })
+        recordNormalizeSpans(&record)
+        record.stamp += 1
+        return
+    }
+    var kept = newArena<tagSpan>()
+    var index u64 = 0
+    while index < record.spans.len() {
+        const span = spanAt(&record.spans, index)
+        index += 1
+        if span.tag != tag || span.end <= first || span.start >= last {
+            discard kept.add(span)
+            continue
+        }
+        if span.start < first {
+            discard kept.add(tagSpan { tag = tag start = span.start end = first })
+        }
+        if span.end > last {
+            discard kept.add(tagSpan { tag = tag start = last end = span.end })
+        }
+    }
+    record.spans = kept
+    record.stamp += 1
+}
+
+/// Whether tag covers the character at offset.
+fn recordHasTag(&record textBufferRecord, tag u32, offset i32) bool {
+    var index u64 = 0
+    while index < record.spans.len() {
+        const span = spanAt(&record.spans, index)
+        index += 1
+        if span.tag == tag && span.start <= offset && offset < span.end return true
+    }
+    false
+}
+
+/// The tags on the character at offset, in priority order, lowest first, as gtk_text_iter_get_tags sorts them.
+fn recordTagsAt(&state UiState, &record textBufferRecord, offset i32) own arena<u32> {
+    var found = newArena<u32>()
+    var index u64 = 0
+    while index < record.spans.len() {
+        const span = spanAt(&record.spans, index)
+        index += 1
+        if span.start <= offset && offset < span.end {
+            discard found.add(span.tag)
+        }
+    }
+    sortTagsByPriority(&state, &found)
+    found
+}
+
+fn sortTagsByPriority(&state UiState, &tags arena<u32>) void {
+    var swapped = true
+    while swapped {
+        swapped = false
+        var index u64 = 1
+        while index < tags.len() {
+            const left = u32Of(&tags, index - 1)
+            const right = u32Of(&tags, index)
+            if tagPriorityOf(&state, left) > tagPriorityOf(&state, right) {
+                discard tags.take(index - 1)
+                tags.restore(index - 1, $right)
+                discard tags.take(index)
+                tags.restore(index, $left)
+                swapped = true
+            }
+            index += 1
+        }
+    }
+}
+
+fn tagPriorityOf(&state UiState, tag u32) i32 {
+    const record = takeTextTag(&state, tag)
+    const priority = record.priority
+    restoreTextTag(&state, tag, $record)
+    priority
+}
+
+/// The next offset after offset where tag, or any tag when tag is none, starts or ends.
+fn recordNextToggle(&record textBufferRecord, offset i32, tag u32, anyTag bool) i32 {
+    var best = -1
+    var index u64 = 0
+    while index < record.spans.len() {
+        const span = spanAt(&record.spans, index)
+        index += 1
+        if !anyTag && span.tag != tag continue
+        if span.start > offset && (best < 0 || span.start < best) {
+            best = span.start
+        }
+        if span.end > offset && (best < 0 || span.end < best) {
+            best = span.end
+        }
+    }
+    best
+}
+
+/// The previous offset before offset where tag, or any tag, starts or ends.
+fn recordPreviousToggle(&record textBufferRecord, offset i32, tag u32, anyTag bool) i32 {
+    var best = -1
+    var index u64 = 0
+    while index < record.spans.len() {
+        const span = spanAt(&record.spans, index)
+        index += 1
+        if !anyTag && span.tag != tag continue
+        if span.start < offset && span.start > best {
+            best = span.start
+        }
+        if span.end < offset && span.end > best {
+            best = span.end
+        }
+    }
+    best
+}
+
+fn markOffsetIn(&state UiState, mark u32) i32 {
+    const record = takeTextMark(&state, mark)
+    const offset = record.offset
+    restoreTextMark(&state, mark, $record)
+    offset
+}
+
+/// gtk_text_buffer_new: the buffer with its insert and selection_bound marks at the start.
+fn createTextBufferIn(&state UiState, table u32, tableGeneration u32) TextBuffer {
+    var lines = newArena<String>()
+    discard lines.add("")
+    const history = createTextHistory(&state)
+    var historyValue = takeTextHistory(&state, history)
+    historySetMaxUndoLevels(&historyValue, textDefaultMaxUndo())
+    restoreTextHistory(&state, history, $historyValue)
+    const added = state.texts.buffers.add(textBufferRecord {
+        generation = 1
+        live = true
+        lines = lines
+        chars = 0
+        table = table
+        tableGeneration = tableGeneration
+        spans = newArena<tagSpan>()
+        marks = newArena<u32>()
+        anchors = newArena<textAnchorSlot>()
+        insertMark = 0
+        selectionMark = 0
+        modified = false
+        hasSelection = false
+        canUndo = false
+        canRedo = false
+        history = history
+        userActionCount = 0
+        views = newArena<WidgetId>()
+        selectionClipboards = 0
+        commits = newArena<textCommitFunc>()
+        lastCommitHandler = 0
+        inCommitNotify = false
+        stamp = 0
+    })
+    const index = u32.From(added) else { panic("text buffer table is full") }
+    const insert = createMarkRecord(&state, "insert", false)
+    const bound = createMarkRecord(&state, "selection_bound", false)
+    var insertRecord = takeTextMark(&state, insert)
+    insertRecord.visible = true
+    restoreTextMark(&state, insert, $insertRecord)
+    var record = takeTextBuffer(&state, index)
+    record.insertMark = insert
+    record.selectionMark = bound
+    discard record.marks.add(insert)
+    discard record.marks.add(bound)
+    restoreTextBuffer(&state, index, $record)
+    attachMark(&state, insert, index, 1)
+    attachMark(&state, bound, index, 1)
+    if table != 0 || tableGeneration != 0 {
+        tagTableAddBuffer(&state, table, index)
+    }
+    TextBuffer { index = index generation = 1 thread = currentUiThread() }
+}
+
+fn createMarkRecord(&state UiState, name String, leftGravity bool) u32 {
+    const added = state.texts.marks.add(textMarkRecord {
+        generation = 1
+        live = true
+        name = text.Copy(name)
+        buffer = 0
+        bufferGeneration = 0
+        attached = false
+        offset = 0
+        leftGravity = leftGravity
+        visible = false
+    })
+    u32.From(added) else { panic("text mark table is full") }
+}
+
+fn attachMark(&state UiState, mark u32, buffer u32, generation u32) void {
+    var record = takeTextMark(&state, mark)
+    record.buffer = buffer
+    record.bufferGeneration = generation
+    record.attached = true
+    restoreTextMark(&state, mark, $record)
+}
+
+/// The tag table of a buffer, created on first use as get_table does.
+fn textBufferTableIn(&state UiState, index u32) [2]u32 {
+    var record = takeTextBuffer(&state, index)
+    if record.tableGeneration == 0 {
+        const table = createTagTableIn(&state)
+        record.table = table
+        record.tableGeneration = 1
+        restoreTextBuffer(&state, index, $record)
+        tagTableAddBuffer(&state, table, index)
+        return [table, 1]
+    }
+    const found = [record.table, record.tableGeneration]
+    restoreTextBuffer(&state, index, $record)
+    found
+}
+
+fn createTagTableIn(&state UiState) u32 {
+    const added = state.texts.tables.add(tagTableRecord {
+        generation = 1
+        live = true
+        tags = newArena<u32>()
+        anonymousCount = 0
+        buffers = newArena<u32>()
+    })
+    u32.From(added) else { panic("tag table is full") }
+}
+
+fn tagTableAddBuffer(&state UiState, table u32, buffer u32) void {
+    if u64.From(table) >= state.texts.tables.len() return
+    var record = takeTagTable(&state, table)
+    discard record.buffers.add(buffer)
+    restoreTagTable(&state, table, $record)
+}
+
+fn bufferWith<R>(buffer TextBuffer, fallback R, work fn(&UiState, &textBufferRecord) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(buffer, work) {
+        if !textBufferLive(&state, buffer.index, buffer.generation) return .None
+        var record = takeTextBuffer(&state, buffer.index)
+        const result = work(&state, &record)
+        restoreTextBuffer(&state, buffer.index, $record)
+        .Some(result)
+    })
+    const value = found else { return fallback }
+    value
+}
+
+fn bufferOfIter(iter TextIter) TextBuffer {
+    TextBuffer { index = iter.buffer generation = iter.generation thread = currentUiThread() }
+}
+
+fn iterIn(buffer TextBuffer, offset i32) TextIter {
+    TextIter { buffer = buffer.index generation = buffer.generation offset = offset }
+}
+
+/// The offset of an iterator, kept inside the buffer it belongs to.
+fn iterOffsetIn(&record textBufferRecord, iter TextIter) i32 {
+    if iter.offset < 0 return 0
+    if iter.offset > record.chars return record.chars
+    iter.offset
+}
+
+fn bufferCharCount(buffer TextBuffer) i32 {
+    bufferWith<i32>(buffer, 0, fn(&state UiState, &record textBufferRecord) i32 { record.chars })
+}
+
+fn bufferMarkOffset(buffer TextBuffer, mark u32) i32 {
+    bufferWith<i32>(buffer, 0, fn(&state UiState, &record textBufferRecord) i32 capture(mark) {
+        discard record
+        markOffsetIn(&state, mark)
+    })
+}
+
+fn bufferInsertMark(buffer TextBuffer) u32 {
+    bufferWith<u32>(buffer, 0, fn(&state UiState, &record textBufferRecord) u32 { record.insertMark })
+}
+
+fn bufferSelectionMark(buffer TextBuffer) u32 {
+    bufferWith<u32>(buffer, 0, fn(&state UiState, &record textBufferRecord) u32 { record.selectionMark })
+}
+
+/// The selection bounds, ordered, and whether they differ.
+fn bufferSelectionOffsets(buffer TextBuffer) [3]i32 {
+    bufferWith<[3]i32>(buffer, [0, 0, 0], fn(&state UiState, &record textBufferRecord) [3]i32 {
+        selectionOffsetsIn(&state, &record)
+    })
+}
+
+fn selectionOffsetsIn(&state UiState, &record textBufferRecord) [3]i32 {
+    const insert = markOffsetIn(&state, record.insertMark)
+    const bound = markOffsetIn(&state, record.selectionMark)
+    const first = smallerInt(insert, bound)
+    const last = largerInt(insert, bound)
+    [first, last, if insert != bound { 1 } else { 0 }]
+}
+
+/// Runs the history operations a buffer's history asked for: the state changes notify, the edits apply.
+fn bufferRunHistoryOps(buffer TextBuffer, &ops arena<historyOp>) void {
+    var index u64 = 0
+    while index < ops.len() {
+        const taken = ops.take(index) else { break }
+        index += 1
+        match taken {
+            Insert(change): {
+                const at = i32.From(change.begin) else { 0 }
+                bufferEmitInsert(buffer, at, change.text)
+            }
+            Delete(change): {
+                const first = i32.From(change.begin) else { 0 }
+                const last = i32.From(change.end) else { 0 }
+                bufferEmitDelete(buffer, first, last)
+            }
+            Select(bounds): {
+                if bounds[0] != -1 && bounds[1] != -1 {
+                    bufferSelectRange(buffer, bounds[0], bounds[1])
+                }
+            }
+            State(flags): { bufferHistoryChangeState(buffer, flags[0], flags[1], flags[2]) }
+        }
+    }
+}
+
+/// gtk_text_history_undo and _redo: the operations run on the buffer, then the history settles.
+fn bufferHistoryStep(buffer TextBuffer, redo bool) void {
+    var ops = newArena<historyOp>()
+    const started = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(redo, &ops) {
+        var history = takeTextHistory(&state, record.history)
+        var began = false
+        if redo {
+            if history.canRedo {
+                began = historyRedo(&history, &ops)
+            }
+        } else {
+            if history.canUndo {
+                began = historyUndo(&history, &ops)
+            }
+        }
+        restoreTextHistory(&state, record.history, $history)
+        began
+    })
+    if !started return
+    bufferRunHistoryOps(buffer, &ops)
+    bufferHistoryDo(buffer, fn(&history textHistory, &finish arena<historyOp>) void { historyFinishApplying(&history, &finish) })
+}
+
+/// Runs work on the history of a buffer and then the operations it produced.
+fn bufferHistoryDo(buffer TextBuffer, work fn(&textHistory, &arena<historyOp>) void) void {
+    var ops = newArena<historyOp>()
+    ui.Edit(fn(&state UiState) void capture(buffer, work, &ops) {
+        if !textBufferLive(&state, buffer.index, buffer.generation) return
+        const record = takeTextBuffer(&state, buffer.index)
+        const index = record.history
+        restoreTextBuffer(&state, buffer.index, $record)
+        var history = takeTextHistory(&state, index)
+        work(&history, &ops)
+        restoreTextHistory(&state, index, $history)
+    })
+    bufferRunHistoryOps(buffer, &ops)
+}
+
+fn bufferHistoryRead<R>(buffer TextBuffer, fallback R, work fn(&textHistory) R) R {
+    bufferWith<R>(buffer, fallback, fn(&state UiState, &record textBufferRecord) R capture(work) {
+        var history = takeTextHistory(&state, record.history)
+        const result = work(&history)
+        restoreTextHistory(&state, record.history, $history)
+        result
+    })
+}
+
+/// gtk_text_buffer_history_change_state.
+fn bufferHistoryChangeState(buffer TextBuffer, isModified bool, canUndo bool, canRedo bool) void {
+    const changed = bufferWith<[2]bool>(buffer, [false, false], fn(&state UiState, &record textBufferRecord) [2]bool capture(canUndo, canRedo) {
+        const undoChanged = record.canUndo != canUndo
+        const redoChanged = record.canRedo != canRedo
+        record.canUndo = canUndo
+        record.canRedo = canRedo
+        [undoChanged, redoChanged]
+    })
+    if changed[0] || changed[1] {
+        emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferUndoState())
+    }
+    const modified = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool { record.modified })
+    if modified != isModified {
+        bufferSetModified(buffer, isModified)
+    }
+}
+
+/// gtk_text_buffer_set_modified.
+fn bufferSetModified(buffer TextBuffer, setting bool) void {
+    const changed = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(setting) {
+        if record.modified == setting return false
+        record.modified = setting
+        true
+    })
+    if !changed return
+    bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void capture(setting) { historyModifiedChanged(&history, setting, &ops) })
+    emitEvent(textBufferEventId(buffer.index, buffer.generation), eventModifiedChanged())
+}
+
+/// The views showing a buffer lay out again after it changed.
+fn bufferInvalidateViews(&state UiState, &record textBufferRecord) void {
+    record.stamp += 1
+    var index u64 = 0
+    while index < record.views.len() {
+        const viewer = visitArena<WidgetId, WidgetId>(&record.views, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        match liveSlot(&state, viewer) {
+            None: {}
+            Some(slot): { textViewInvalidate(&state, slot) }
+        }
+    }
+    state.layoutValid = false
+    state.drawPending = true
+}
+
+/// gtk_text_buffer_commit_notify.
+fn bufferCommitNotify(buffer TextBuffer, flags u32, position u32, length u32) void {
+    var callbacks = newArena<textCommitFunc>()
+    ui.Edit(fn(&state UiState) void capture(buffer, flags, &callbacks) {
+        if !textBufferLive(&state, buffer.index, buffer.generation) return
+        var record = takeTextBuffer(&state, buffer.index)
+        record.inCommitNotify = true
+        var index u64 = 0
+        while index < record.commits.len() {
+            const found = record.commits.take(index) else { break }
+            if (found.flags & flags) != 0 {
+                discard callbacks.add(textCommitFunc { handler = found.handler flags = found.flags callback = found.callback })
+            }
+            record.commits.restore(index, $found)
+            index += 1
+        }
+        restoreTextBuffer(&state, buffer.index, $record)
+    })
+    var index u64 = 0
+    while index < callbacks.len() {
+        const found = callbacks.take(index) else { break }
+        index += 1
+        callCommit(found.callback, buffer, flags, position, length)
+    }
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
+        record.inCommitNotify = false
+        true
+    })
+}
+
+fn callCommit(callback fn(TextBuffer, u32, u32, u32) void, buffer TextBuffer, flags u32, position u32, length u32) void {
+    callback(buffer, flags, position, length)
+}
+
+fn bufferHasCommits(buffer TextBuffer) bool {
+    bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool { record.commits.len() > 0 })
+}
+
+/// gtk_text_buffer_real_insert_text.
+fn bufferRealInsertText(buffer TextBuffer, offset i32, value String) void {
+    bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void capture(offset, value) {
+        const at = u32.From(offset) else { 0 }
+        historyTextInserted(&history, at, value, &ops)
+    })
+    const commits = bufferHasCommits(buffer)
+    const position = u32.From(offset) else { 0 }
+    const count = u32.From(utf8Length(value)) else { 0 }
+    if commits {
+        bufferCommitNotify(buffer, 1, position, count)
+    }
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(offset, value) {
+        const at = largerInt(0, smallerInt(offset, record.chars))
+        const added = recordInsertLines(&record, at, value)
+        recordShiftForInsert(&record, &state, at, added)
+        bufferInvalidateViews(&state, &record)
+        true
+    })
+    if commits {
+        bufferCommitNotify(buffer, 2, position, count)
+    }
+    bufferEmitChanged(buffer)
+}
+
+/// ::changed: the handlers, then gtk_text_buffer_real_changed.
+fn bufferEmitChanged(buffer TextBuffer) void {
+    emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferChanged())
+    bufferSetModified(buffer, true)
+    bufferNotifyViewsChanged(buffer)
+}
+
+/// gtk_text_buffer_emit_insert: ::insert-text with its handlers before the default insert.
+fn bufferEmitInsert(buffer TextBuffer, offset i32, value String) void {
+    if text.ByteLen(value) == 0 return
+    emitText(textBufferEventId(buffer.index, buffer.generation), eventTextBufferInsertText(), i64.From(offset), value)
+    bufferRealInsertText(buffer, offset, value)
+}
+
+/// gtk_text_buffer_real_delete_range.
+fn bufferRealDeleteRange(buffer TextBuffer, first i32, last i32) void {
+    const enabled = bufferHistoryRead<bool>(buffer, false, fn(&history textHistory) bool { history.enabled })
+    if enabled {
+        const selection = bufferSelectionOffsets(buffer)
+        const deleted = bufferWith<String>(buffer, "", fn(&state UiState, &record textBufferRecord) String capture(first, last) { recordSlice(&record, first, last) })
+        bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void capture(selection, first, last, deleted) {
+            if selection[2] != 0 {
+                historySelectionChanged(&history, selection[0], selection[1])
+            } else {
+                historySelectionChanged(&history, selection[0], -1)
+            }
+            const begin = u32.From(first) else { 0 }
+            const end = u32.From(last) else { 0 }
+            historyTextDeleted(&history, begin, end, deleted, &ops)
+        })
+    }
+    const commits = bufferHasCommits(buffer)
+    const position = u32.From(first) else { 0 }
+    const count = u32.From(last - first) else { 0 }
+    if commits {
+        bufferCommitNotify(buffer, 4, position, count)
+    }
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(first, last) {
+        recordShiftForDelete(&record, &state, first, last)
+        recordDeleteLines(&record, first, last)
+        bufferInvalidateViews(&state, &record)
+        true
+    })
+    if commits {
+        bufferCommitNotify(buffer, 8, position, 0)
+    }
+    bufferUpdateSelectionClipboards(buffer)
+    bufferUpdateHasSelection(buffer)
+    bufferEmitChanged(buffer)
+}
+
+/// gtk_text_buffer_emit_delete: ordered, and nothing for an empty range.
+fn bufferEmitDelete(buffer TextBuffer, start i32, end i32) void {
+    if start == end return
+    const first = smallerInt(start, end)
+    const last = largerInt(start, end)
+    emitValues(textBufferEventId(buffer.index, buffer.generation), eventTextBufferDeleteRange(), i64.From(first), i64.From(last), 0)
+    bufferRealDeleteRange(buffer, first, last)
+}
+
+fn bufferUpdateHasSelection(buffer TextBuffer) void {
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
+        const selection = selectionOffsetsIn(&state, &record)
+        const has = selection[2] != 0
+        if has == record.hasSelection return false
+        record.hasSelection = has
+        true
+    })
+}
+
+/// update_selection_clipboards: the primary selection follows a buffer that has one registered.
+fn bufferUpdateSelectionClipboards(buffer TextBuffer) void {
+    ui.Edit(fn(&state UiState) void capture(buffer) {
+        if !textBufferLive(&state, buffer.index, buffer.generation) return
+        var record = takeTextBuffer(&state, buffer.index)
+        const registered = record.selectionClipboards > 0
+        const selection = selectionOffsetsIn(&state, &record)
+        restoreTextBuffer(&state, buffer.index, $record)
+        if !registered return
+        const owner = textBufferEventId(buffer.index, buffer.generation)
+        if selection[2] != 0 {
+            clipboardClaimPrimary(&state, owner)
+            return
+        }
+        clipboardReleasePrimary(&state, owner)
+    })
+}
+
+/// The selected text of a buffer that provides the primary selection.
+fn textBufferPrimaryText(owner WidgetId) String {
+    const index = owner.Slot & 16777215
+    const buffer = TextBuffer { index = index generation = owner.Generation thread = currentUiThread() }
+    const selection = bufferSelectionOffsets(buffer)
+    bufferWith<String>(buffer, "", fn(&state UiState, &record textBufferRecord) String capture(selection) {
+        recordSlice(&record, selection[0], selection[1])
+    })
+}
+
+/// gtk_text_buffer_mark_set: ::mark-set with its handlers, then gtk_text_buffer_real_mark_set.
+fn bufferMarkSet(buffer TextBuffer, mark u32, offset i32) void {
+    const generation = ui.Edit(fn(&state UiState) u32 capture(mark) { markGeneration(&state, mark) })
+    emitValues(textBufferEventId(buffer.index, buffer.generation), eventMarkSet(), i64.From(offset), i64.From(mark), i64.From(generation))
+    const isSelection = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(mark) {
+        mark == record.insertMark || mark == record.selectionMark
+    })
+    if isSelection {
+        bufferUpdateSelectionClipboards(buffer)
+        bufferUpdateHasSelection(buffer)
+    }
+    bufferNotifyViewsMarkSet(buffer, mark)
+}
+
+/// gtk_text_buffer_set_mark: an existing mark moves, else a new one is made, then ::mark-set.
+fn bufferSetMark(buffer TextBuffer, existing u32, name String, offset i32, leftGravity bool, hasExisting bool) u32 {
+    const mark = ui.Edit(fn(&state UiState) u32 capture(buffer, existing, name, offset, leftGravity, hasExisting) {
+        if !textBufferLive(&state, buffer.index, buffer.generation) return 0
+        var record = takeTextBuffer(&state, buffer.index)
+        const at = largerInt(0, smallerInt(offset, record.chars))
+        var target = existing
+        var found = hasExisting
+        if !found && text.ByteLen(name) > 0 {
+            var index u64 = 0
+            while index < record.marks.len() {
+                const candidate = u32Of(&record.marks, index)
+                index += 1
+                const markRecord = takeTextMark(&state, candidate)
+                const matches = markRecord.name == name
+                restoreTextMark(&state, candidate, $markRecord)
+                if matches {
+                    target = candidate
+                    found = true
+                    break
+                }
+            }
+        }
+        if !found {
+            target = createMarkRecord(&state, name, leftGravity)
+            discard record.marks.add(target)
+            attachMark(&state, target, buffer.index, buffer.generation)
+        }
+        var markRecord = takeTextMark(&state, target)
+        markRecord.offset = at
+        restoreTextMark(&state, target, $markRecord)
+        restoreTextBuffer(&state, buffer.index, $record)
+        target
+    })
+    const location = bufferMarkOffset(buffer, mark)
+    bufferMarkSet(buffer, mark, location)
+    mark
+}
+
+/// gtk_text_buffer_delete_mark: the mark leaves the buffer, ::mark-deleted follows.
+fn bufferDeleteMark(buffer TextBuffer, mark u32) void {
+    const removed = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(mark) {
+        if mark == record.insertMark || mark == record.selectionMark return false
+        var kept = newArena<u32>()
+        var found = false
+        var index u64 = 0
+        while index < record.marks.len() {
+            const candidate = u32Of(&record.marks, index)
+            index += 1
+            if candidate == mark {
+                found = true
+                continue
+            }
+            discard kept.add(candidate)
+        }
+        record.marks = kept
+        if found {
+            var markRecord = takeTextMark(&state, mark)
+            markRecord.attached = false
+            restoreTextMark(&state, mark, $markRecord)
+        }
+        found
+    })
+    if !removed return
+    const generation = ui.Edit(fn(&state UiState) u32 capture(mark) { markGeneration(&state, mark) })
+    emitValues(textBufferEventId(buffer.index, buffer.generation), eventTextBufferMarkDeleted(), i64.From(mark), i64.From(generation), 0)
+    bufferNotifyViewsMarkSet(buffer, mark)
+}
+
+fn bufferMarkByName(buffer TextBuffer, name String) Option<u32> {
+    const found = bufferWith<i64>(buffer, -1, fn(&state UiState, &record textBufferRecord) i64 capture(name) {
+        var index u64 = 0
+        while index < record.marks.len() {
+            const candidate = u32Of(&record.marks, index)
+            index += 1
+            const markRecord = takeTextMark(&state, candidate)
+            const matches = markRecord.name == name
+            restoreTextMark(&state, candidate, $markRecord)
+            if matches return i64.From(candidate)
+        }
+        -1
+    })
+    if found < 0 return .None
+    const mark = u32.From(found) else { return .None }
+    .Some(mark)
+}
+
+/// gtk_text_buffer_select_range: both marks move, then two ::mark-set emissions.
+fn bufferSelectRange(buffer TextBuffer, insert i32, bound i32) void {
+    const marks = bufferWith<[2]u32>(buffer, [0, 0], fn(&state UiState, &record textBufferRecord) [2]u32 capture(insert, bound) {
+        const first = largerInt(0, smallerInt(insert, record.chars))
+        const second = largerInt(0, smallerInt(bound, record.chars))
+        var insertRecord = takeTextMark(&state, record.insertMark)
+        insertRecord.offset = first
+        restoreTextMark(&state, record.insertMark, $insertRecord)
+        var boundRecord = takeTextMark(&state, record.selectionMark)
+        boundRecord.offset = second
+        restoreTextMark(&state, record.selectionMark, $boundRecord)
+        [record.insertMark, record.selectionMark]
+    })
+    bufferMarkSet(buffer, marks[0], bufferMarkOffset(buffer, marks[0]))
+    bufferMarkSet(buffer, marks[1], bufferMarkOffset(buffer, marks[1]))
+}
+
+/// gtk_text_buffer_emit_tag: ::apply-tag or ::remove-tag with its handlers, then the default handler, then those connected after.
+fn bufferEmitTag(buffer TextBuffer, tag TextTag, apply bool, start i32, end i32) void {
+    const first = smallerInt(start, end)
+    const last = largerInt(start, end)
+    const sameTable = ui.Edit(fn(&state UiState) bool capture(buffer, tag) {
+        if !textBufferLive(&state, buffer.index, buffer.generation) return false
+        if !textTagLive(&state, tag.index, tag.generation) return false
+        const tagRecord = takeTextTag(&state, tag.index)
+        const table = [tagRecord.table, tagRecord.tableGeneration]
+        restoreTextTag(&state, tag.index, $tagRecord)
+        const record = takeTextBuffer(&state, buffer.index)
+        const mine = [record.table, record.tableGeneration]
+        restoreTextBuffer(&state, buffer.index, $record)
+        table[0] == mine[0] && table[1] == mine[1] && table[1] != 0
+    })
+    const kind = if apply { eventTextBufferApplyTag() } else { eventTextBufferRemoveTag() }
+    const packed = (i64.From(tag.index) << 32) | i64.From(tag.generation)
+    emitValues(textBufferEventId(buffer.index, buffer.generation), kind, packed, i64.From(first), i64.From(last))
+    if sameTable {
+        discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(tag, apply, first, last) {
+            const from = largerInt(0, smallerInt(first, record.chars))
+            const to = largerInt(0, smallerInt(last, record.chars))
+            recordTag(&record, tag.index, from, to, apply)
+            bufferInvalidateViews(&state, &record)
+            true
+        })
+    }
+    const after = if apply { eventTextBufferApplyTagAfter() } else { eventTextBufferRemoveTagAfter() }
+    emitValues(textBufferEventId(buffer.index, buffer.generation), after, packed, i64.From(first), i64.From(last))
+}
+
+/// gtk_text_buffer_delete_interactive: only the editable stretches go.
+fn bufferDeleteInteractive(buffer TextBuffer, start i32, end i32, defaultEditable bool) [3]i32 {
+    bufferBeginUserAction(buffer)
+    const first = smallerInt(start, end)
+    const last = largerInt(start, end)
+    const startMark = bufferSetMark(buffer, 0, "", first, true, false)
+    const endMark = bufferSetMark(buffer, 0, "", last, false, false)
+    var iter = bufferMarkOffset(buffer, startMark)
+    var currentState = bufferIterEditable(buffer, iter, defaultEditable)
+    var deletedStuff = false
+    var resultStart = first
+    var resultEnd = last
+    while true {
+        var done = false
+        iter = bufferForwardToggle(buffer, iter, 0, true)
+        const endOffset = bufferMarkOffset(buffer, endMark)
+        if iter >= endOffset {
+            done = true
+            iter = endOffset
+        }
+        const newState = bufferIterEditable(buffer, iter, defaultEditable)
+        if currentState == newState {
+            if done {
+                if currentState {
+                    const startOffset = bufferMarkOffset(buffer, startMark)
+                    bufferEmitDelete(buffer, startOffset, iter)
+                    deletedStuff = true
+                    resultStart = startOffset
+                    resultEnd = startOffset
+                    iter = startOffset
+                }
+                break
+            }
+            continue
+        }
+        if currentState && !newState {
+            const startOffset = bufferMarkOffset(buffer, startMark)
+            bufferEmitDelete(buffer, startOffset, iter)
+            iter = startOffset
+            currentState = bufferIterEditable(buffer, iter, defaultEditable)
+            deletedStuff = true
+            resultStart = startOffset
+            resultEnd = iter
+        } else {
+            bufferMoveMarkTo(buffer, startMark, iter)
+            currentState = true
+        }
+        if done break
+    }
+    bufferDeleteMark(buffer, startMark)
+    bufferDeleteMark(buffer, endMark)
+    bufferEndUserAction(buffer)
+    [resultStart, resultEnd, if deletedStuff { 1 } else { 0 }]
+}
+
+fn bufferMoveMarkTo(buffer TextBuffer, mark u32, offset i32) void {
+    discard bufferSetMark(buffer, mark, "", offset, false, true)
+}
+
+/// gtk_text_iter_forward_to_tag_toggle over offsets; the end of the buffer when there is no toggle.
+fn bufferForwardToggle(buffer TextBuffer, offset i32, tag u32, anyTag bool) i32 {
+    bufferWith<i32>(buffer, offset, fn(&state UiState, &record textBufferRecord) i32 capture(offset, tag, anyTag) {
+        const next = recordNextToggle(&record, offset, tag, anyTag)
+        if next < 0 || next > record.chars return record.chars
+        next
+    })
+}
+
+/// gtk_text_iter_editable.
+fn bufferIterEditable(buffer TextBuffer, offset i32, defaultSetting bool) bool {
+    bufferWith<bool>(buffer, defaultSetting, fn(&state UiState, &record textBufferRecord) bool capture(offset, defaultSetting) {
+        var tags = recordTagsAt(&state, &record, offset)
+        var editable = defaultSetting
+        var index u64 = 0
+        while index < tags.len() {
+            const tag = u32Of(&tags, index)
+            index += 1
+            const tagRecord = takeTextTag(&state, tag)
+            if (tagRecord.props.setMask & tagPropEditable()) != 0 {
+                editable = tagRecord.props.editable
+            }
+            restoreTextTag(&state, tag, $tagRecord)
+        }
+        editable
+    })
+}
+
+/// gtk_text_iter_can_insert.
+fn bufferIterCanInsert(buffer TextBuffer, offset i32, defaultEditability bool) bool {
+    const chars = bufferCharCount(buffer)
+    if offset > 0 && offset < chars {
+        const before = bufferIterEditable(buffer, offset - 1, defaultEditability)
+        const after = bufferIterEditable(buffer, offset, defaultEditability)
+        if before != after return defaultEditability
+        return after
+    }
+    if offset > 0 return bufferIterEditable(buffer, offset - 1, defaultEditability)
+    bufferIterEditable(buffer, offset, defaultEditability)
+}
+
+/// gtk_text_buffer_begin_user_action.
+fn bufferBeginUserAction(buffer TextBuffer) void {
+    const first = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
+        record.userActionCount += 1
+        record.userActionCount == 1
+    })
+    if !first return
+    bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void { historyBeginUserAction(&history, &ops) })
+    emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferBeginUserAction())
+}
+
+/// gtk_text_buffer_end_user_action.
+fn bufferEndUserAction(buffer TextBuffer) void {
+    const last = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool {
+        if record.userActionCount == 0 return false
+        record.userActionCount -= 1
+        record.userActionCount == 0
+    })
+    if !last return
+    emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferEndUserAction())
+    bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void { historyEndUserAction(&history, &ops) })
+}
+
+/// gtk_text_buffer_insert_interactive.
+fn bufferInsertInteractive(buffer TextBuffer, offset i32, value String, defaultEditable bool) bool {
+    if !bufferIterCanInsert(buffer, offset, defaultEditable) return false
+    bufferBeginUserAction(buffer)
+    bufferEmitInsert(buffer, offset, value)
+    bufferEndUserAction(buffer)
+    true
+}
+
+/// gtk_text_buffer_delete_selection.
+fn bufferDeleteSelection(buffer TextBuffer, interactive bool, defaultEditable bool) bool {
+    const selection = bufferSelectionOffsets(buffer)
+    if selection[2] == 0 return false
+    if interactive {
+        discard bufferDeleteInteractive(buffer, selection[0], selection[1], defaultEditable)
+        return true
+    }
+    bufferEmitDelete(buffer, selection[0], selection[1])
+    true
+}
+
+/// gtk_text_buffer_backspace; the offset after the deletion, or -1 when nothing went.
+fn bufferBackspace(buffer TextBuffer, offset i32, interactive bool, defaultEditable bool) i32 {
+    const start = bufferWith<i32>(buffer, offset, fn(&state UiState, &record textBufferRecord) i32 capture(offset) {
+        recordBackwardCursorPosition(&record, offset)
+    })
+    if start == offset return -1
+    const cluster = bufferWith<String>(buffer, "", fn(&state UiState, &record textBufferRecord) String capture(start, offset) { recordSlice(&record, start, offset) })
+    const deletesCharacter = textBackspaceDeletesCharacter(cluster)
+    if interactive {
+        bufferBeginUserAction(buffer)
+    }
+    var result = -1
+    const deleted = bufferDeleteInteractive(buffer, start, offset, defaultEditable)
+    if deleted[2] != 0 {
+        if deletesCharacter && cluster != "\r\n" {
+            const normalized = textDecomposeCluster(cluster)
+            const length = utf8Length(normalized)
+            if length > 1 {
+                discard bufferInsertInteractive(buffer, deleted[0], utf8Prefix(normalized, length - 1), defaultEditable)
+            }
+        }
+        result = deleted[0]
+    }
+    if interactive {
+        bufferEndUserAction(buffer)
+    }
+    if result < 0 return -1
+    result
+}
+
+/// Whether offset of a line is a cursor position: no combining mark starts there and it is not inside a CRLF.
+fn lineIsCursorPosition(content String, position i32) bool {
+    const length = utf8Length(content)
+    if position <= 0 || position >= length return true
+    if utf8CharAt(content, position - 1) == 13 && utf8CharAt(content, position) == 10 return false
+    !unicharIsMark(utf8CharAt(content, position))
+}
+
+/// gtk_text_iter_backward_cursor_position over offsets.
+fn recordBackwardCursorPosition(&record textBufferRecord, offset i32) i32 {
+    var position = offset
+    while position > 0 {
+        position -= 1
+        const located = recordLocate(&record, position)
+        const line = u64.From(located[0]) else { 0 }
+        if lineIsCursorPosition(recordLine(&record, line), position - located[1]) return position
+    }
+    0
+}
+
+/// gtk_text_iter_forward_cursor_position over offsets.
+fn recordForwardCursorPosition(&record textBufferRecord, offset i32) i32 {
+    var position = offset
+    while position < record.chars {
+        position += 1
+        if position == record.chars return position
+        const located = recordLocate(&record, position)
+        const line = u64.From(located[0]) else { 0 }
+        if lineIsCursorPosition(recordLine(&record, line), position - located[1]) return position
+    }
+    record.chars
+}
+
+/// cut_or_copy: the selection, or the text up to the anchor mark, goes to the clipboard.
+fn bufferCutOrCopy(buffer TextBuffer, clipboard Clipboard, deleteAfter bool, interactive bool, defaultEditable bool) void {
+    var selection = bufferSelectionOffsets(buffer)
+    if selection[2] == 0 {
+        const anchor = bufferMarkByName(buffer, "anchor") else { return }
+        const end = bufferMarkOffset(buffer, anchor)
+        const start = selection[0]
+        selection = [smallerInt(start, end), largerInt(start, end), 1]
+    }
+    if selection[0] == selection[1] return
+    const content = bufferWith<String>(buffer, "", fn(&state UiState, &record textBufferRecord) String capture(selection) { recordSlice(&record, selection[0], selection[1]) })
+    clipboard.SetText(content)
+    if !deleteAfter return
+    if interactive {
+        discard bufferDeleteInteractive(buffer, selection[0], selection[1], defaultEditable)
+        return
+    }
+    bufferEmitDelete(buffer, selection[0], selection[1])
+}
+
+/// gtk_text_buffer_paste_clipboard with the text read at once; ::paste-done follows.
+fn bufferPasteClipboard(buffer TextBuffer, clipboard Clipboard, overrideOffset i32, defaultEditable bool) void {
+    if overrideOffset >= 0 {
+        discard bufferSetMark(buffer, 0, "gtk_paste_point_override", overrideOffset, false, false)
+    }
+    const pastePoint = bufferPastePoint(buffer, false)
+    const selection = bufferSelectionOffsets(buffer)
+    const replaceSelection = selection[2] != 0 && pastePoint >= selection[0] && pastePoint <= selection[1]
+    clipboard.ReadText(fn(content String) void capture(buffer, replaceSelection, defaultEditable, clipboard) {
+        bufferPasteText(buffer, content, replaceSelection, defaultEditable, clipboard)
+    })
+}
+
+/// get_paste_point.
+fn bufferPastePoint(buffer TextBuffer, clearAfterward bool) i32 {
+    match bufferMarkByName(buffer, "gtk_paste_point_override") {
+        Some(mark): {
+            const offset = bufferMarkOffset(buffer, mark)
+            if clearAfterward {
+                bufferDeleteMark(buffer, mark)
+            }
+            return offset
+        }
+        None: {}
+    }
+    bufferMarkOffset(buffer, bufferInsertMark(buffer))
+}
+
+/// paste_from_buffer with the clipboard text: the selection is replaced when it held the paste point.
+fn bufferPasteText(buffer TextBuffer, content String, replaceSelection bool, defaultEditable bool, clipboard Clipboard) void {
+    if text.ByteLen(content) == 0 {
+        match bufferMarkByName(buffer, "gtk_paste_point_override") {
+            Some(mark): { bufferDeleteMark(buffer, mark) }
+            None: {}
+        }
+        return
+    }
+    bufferBeginUserAction(buffer)
+    var insertPoint = bufferPastePoint(buffer, true)
+    if replaceSelection {
+        const selection = bufferSelectionOffsets(buffer)
+        if selection[2] != 0 {
+            discard bufferDeleteInteractive(buffer, selection[0], selection[1], defaultEditable)
+            insertPoint = selection[0]
+        }
+    }
+    if bufferIterCanInsert(buffer, insertPoint, defaultEditable) {
+        bufferEmitInsert(buffer, insertPoint, content)
+    }
+    bufferEndUserAction(buffer)
+    discard clipboard
+    emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferPasteDone())
+}
+
+/// gtk_text_buffer_set_text.
+fn bufferSetText(buffer TextBuffer, value String) void {
+    bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void { historyBeginIrreversible(&history, &ops) })
+    bufferEmitDelete(buffer, 0, bufferCharCount(buffer))
+    if text.ByteLen(value) > 0 {
+        bufferEmitInsert(buffer, 0, value)
+    }
+    bufferHistoryDo(buffer, fn(&history textHistory, &ops arena<historyOp>) void { historyEndIrreversible(&history, &ops) })
+}
+
+/// gtk_text_buffer_get_text: invisible text and object replacement characters drop out unless included.
+fn bufferRangeText(buffer TextBuffer, first i32, last i32, includeHidden bool) String {
+    bufferWith<String>(buffer, "", fn(&state UiState, &record textBufferRecord) String capture(first, last, includeHidden) {
+        const from = largerInt(0, smallerInt(smallerInt(first, last), record.chars))
+        const to = largerInt(0, smallerInt(largerInt(first, last), record.chars))
+        const slice = recordSlice(&record, from, to)
+        if includeHidden return slice
+        var builder = ""
+        var offset = from
+        var index u64 = 0
+        var runStart u64 = 0
+        while index < text.ByteLen(slice) {
+            const length = utf8SequenceLength(utf8Byte(slice, index))
+            const codepoint = utf8DecodeAt(slice, index)
+            const hidden = codepoint == 65532 || recordInvisibleAt(&state, &record, offset)
+            if hidden {
+                builder = builder + byteSlice(slice, runStart, index)
+                runStart = index + length
+            }
+            index += length
+            offset += 1
+        }
+        builder + byteSlice(slice, runStart, text.ByteLen(slice))
+    })
+}
+
+/// Whether the character at offset is hidden by an invisible tag.
+fn recordInvisibleAt(&state UiState, &record textBufferRecord, offset i32) bool {
+    var tags = recordTagsAt(&state, &record, offset)
+    var invisible = false
+    var index u64 = 0
+    while index < tags.len() {
+        const tag = u32Of(&tags, index)
+        index += 1
+        const tagRecord = takeTextTag(&state, tag)
+        if (tagRecord.props.setMask & tagPropInvisible()) != 0 {
+            invisible = tagRecord.props.invisible
+        }
+        restoreTextTag(&state, tag, $tagRecord)
+    }
+    invisible
+}
+
+/// gtk_text_buffer_remove_all_tags.
+fn bufferRemoveAllTags(buffer TextBuffer, start i32, end i32) void {
+    const first = smallerInt(start, end)
+    const last = largerInt(start, end)
+    var tags = newArena<u32>()
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(first, last, &tags) {
+        var index u64 = 0
+        while index < record.spans.len() {
+            const span = spanAt(&record.spans, index)
+            index += 1
+            const onFirst = span.start <= first && first < span.end
+            const toggledOn = span.start > first && span.start < last
+            if !onFirst && !toggledOn continue
+            var seen = false
+            var check u64 = 0
+            while check < tags.len() {
+                if u32Of(&tags, check) == span.tag {
+                    seen = true
+                    break
+                }
+                check += 1
+            }
+            if !seen {
+                discard tags.add(span.tag)
+            }
+        }
+        true
+    })
+    var index u64 = 0
+    while index < tags.len() {
+        const tag = u32Of(&tags, index)
+        index += 1
+        const generation = ui.Edit(fn(&state UiState) u32 capture(tag) { tagGeneration(&state, tag) })
+        bufferEmitTag(buffer, TextTag { index = tag generation = generation thread = currentUiThread() }, false, first, last)
+    }
+}
+
+/// Lets the text views of a buffer react to ::changed.
+fn bufferNotifyViewsChanged(buffer TextBuffer) void {
+    var views = bufferViews(buffer)
+    var index u64 = 0
+    while index < views.len() {
+        const viewer = visitArena<WidgetId, WidgetId>(&views, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        textViewBufferChanged(viewer)
+    }
+}
+
+/// Lets the text views of a buffer react to ::mark-set and ::mark-deleted.
+fn bufferNotifyViewsMarkSet(buffer TextBuffer, mark u32) void {
+    var views = bufferViews(buffer)
+    var index u64 = 0
+    while index < views.len() {
+        const viewer = visitArena<WidgetId, WidgetId>(&views, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        textViewMarkSet(viewer, mark)
+    }
+}
+
+fn bufferViews(buffer TextBuffer) own arena<WidgetId> {
+    var copied = newArena<WidgetId>()
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(&copied) {
+        var index u64 = 0
+        while index < record.views.len() {
+            discard copied.add(visitArena<WidgetId, WidgetId>(&record.views, index, fn(value WidgetId) WidgetId { value }))
+            index += 1
+        }
+        true
+    })
+    copied
+}
+
+fn bufferAddView(&state UiState, buffer TextBuffer, viewer WidgetId) void {
+    if !textBufferLive(&state, buffer.index, buffer.generation) return
+    var record = takeTextBuffer(&state, buffer.index)
+    discard record.views.add(viewer)
+    restoreTextBuffer(&state, buffer.index, $record)
+}
+
+fn bufferRemoveView(&state UiState, buffer TextBuffer, viewer WidgetId) void {
+    if !textBufferLive(&state, buffer.index, buffer.generation) return
+    var record = takeTextBuffer(&state, buffer.index)
+    var kept = newArena<WidgetId>()
+    var index u64 = 0
+    while index < record.views.len() {
+        const user = visitArena<WidgetId, WidgetId>(&record.views, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if user.Slot == viewer.Slot && user.Generation == viewer.Generation continue
+        discard kept.add(user)
+    }
+    record.views = kept
+    restoreTextBuffer(&state, buffer.index, $record)
+}
+
+/// GtkTextBuffer.
+struct TextBuffer {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn eventId(self) WidgetId {
+        textBufferEventId(self.index, self.generation)
+    }
+
+    fn AddSelectionClipboard(self, clipboard Clipboard) void {
+        if !clipboard.IsPrimary() return
+        discard bufferWith<bool>(self, false, fn(&state UiState, &record textBufferRecord) bool {
+            record.selectionClipboards += 1
+            true
+        })
+        bufferUpdateSelectionClipboards(self)
+    }
+
+    fn RemoveSelectionClipboard(self, clipboard Clipboard) void {
+        if !clipboard.IsPrimary() return
+        const buffer = self
+        ui.Edit(fn(&state UiState) void capture(buffer) {
+            if !textBufferLive(&state, buffer.index, buffer.generation) return
+            var record = takeTextBuffer(&state, buffer.index)
+            if record.selectionClipboards > 0 {
+                record.selectionClipboards -= 1
+            }
+            const gone = record.selectionClipboards == 0
+            restoreTextBuffer(&state, buffer.index, $record)
+            if gone {
+                clipboardReleasePrimary(&state, textBufferEventId(buffer.index, buffer.generation))
+            }
+        })
+    }
+
+    fn BeginIrreversibleAction(self) void {
+        bufferHistoryDo(self, fn(&history textHistory, &ops arena<historyOp>) void { historyBeginIrreversible(&history, &ops) })
+    }
+
+    fn EndIrreversibleAction(self) void {
+        bufferHistoryDo(self, fn(&history textHistory, &ops arena<historyOp>) void { historyEndIrreversible(&history, &ops) })
+    }
+
+    fn BeginUserAction(self) void {
+        bufferBeginUserAction(self)
+    }
+
+    fn EndUserAction(self) void {
+        bufferEndUserAction(self)
+    }
+
+    /// ::changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferChanged(), $handler)
+    }
+
+    /// ::modified-changed.
+    fn OnModifiedChanged(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventModifiedChanged(), $handler)
+    }
+
+    /// ::mark-set: the location and the mark.
+    fn OnMarkSet(self, $handler fn(TextIter, TextMark) void) Subscription {
+        const buffer = self
+        subscribeCallback(self.eventId(), eventMarkSet(), .Values(fn(offset i64, mark i64, generation i64) void capture(buffer, handler) {
+            const at = i32.From(offset) else { 0 }
+            const index = u32.From(mark) else { 0 }
+            const markGeneration = u32.From(generation) else { 0 }
+            handler(iterIn(buffer, at), TextMark { index = index generation = markGeneration thread = currentUiThread() })
+        }))
+    }
+
+    /// ::begin-user-action.
+    fn OnBeginUserAction(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferBeginUserAction(), $handler)
+    }
+
+    /// ::end-user-action.
+    fn OnEndUserAction(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferEndUserAction(), $handler)
+    }
+
+    /// ::paste-done.
+    fn OnPasteDone(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferPasteDone(), $handler)
+    }
+
+    /// notify::can-undo and notify::can-redo.
+    fn OnUndoStateChanged(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferUndoState(), $handler)
+    }
+
+    fn CopyClipboard(self, clipboard Clipboard) void {
+        bufferCutOrCopy(self, clipboard, false, true, true)
+    }
+
+    /// gtk_text_buffer_cut_clipboard.
+    fn CutClipboard(self, clipboard Clipboard, defaultEditable bool) void {
+        bufferBeginUserAction(self)
+        bufferCutOrCopy(self, clipboard, true, true, defaultEditable)
+        bufferEndUserAction(self)
+    }
+
+    fn PasteClipboard(self, clipboard Clipboard, overrideLocation Option<TextIter>, defaultEditable bool) void {
+        var offset = -1
+        match overrideLocation {
+            Some(location): { offset = location.offset }
+            None: {}
+        }
+        bufferPasteClipboard(self, clipboard, offset, defaultEditable)
+    }
+
+    fn DeleteMark(self, mark TextMark) void {
+        bufferDeleteMark(self, mark.index)
+    }
+
+    fn DeleteMarkByName(self, name String) void {
+        const mark = bufferMarkByName(self, name) else { return }
+        bufferDeleteMark(self, mark)
+    }
+
+    fn DeleteSelection(self, interactive bool, defaultEditable bool) bool {
+        bufferDeleteSelection(self, interactive, defaultEditable)
+    }
+
+    fn GetCanRedo(self) bool {
+        bufferHistoryRead<bool>(self, false, fn(&history textHistory) bool { history.canRedo })
+    }
+
+    fn GetCanUndo(self) bool {
+        bufferHistoryRead<bool>(self, false, fn(&history textHistory) bool { history.canUndo })
+    }
+
+    fn GetCharCount(self) i32 {
+        bufferCharCount(self)
+    }
+
+    fn GetEnableUndo(self) bool {
+        bufferHistoryRead<bool>(self, false, fn(&history textHistory) bool { history.enabled })
+    }
+
+    fn SetEnableUndo(self, enableUndo bool) void {
+        bufferHistoryDo(self, fn(&history textHistory, &ops arena<historyOp>) void capture(enableUndo) { historySetEnabled(&history, enableUndo, &ops) })
+    }
+
+    fn GetHasSelection(self) bool {
+        bufferWith<bool>(self, false, fn(&state UiState, &record textBufferRecord) bool { record.hasSelection })
+    }
+
+    fn GetInsert(self) TextMark {
+        const mark = bufferInsertMark(self)
+        TextMark { index = mark generation = ui.Edit(fn(&state UiState) u32 capture(mark) { markGeneration(&state, mark) }) thread = self.thread }
+    }
+
+    fn GetSelectionBound(self) TextMark {
+        const mark = bufferSelectionMark(self)
+        TextMark { index = mark generation = ui.Edit(fn(&state UiState) u32 capture(mark) { markGeneration(&state, mark) }) thread = self.thread }
+    }
+
+    fn GetLineCount(self) i32 {
+        bufferWith<i32>(self, 1, fn(&state UiState, &record textBufferRecord) i32 { recordLineCount(&record) })
+    }
+
+    fn GetMark(self, name String) Option<TextMark> {
+        const mark = bufferMarkByName(self, name) else { return .None }
+        const generation = ui.Edit(fn(&state UiState) u32 capture(mark) { markGeneration(&state, mark) })
+        .Some(TextMark { index = mark generation = generation thread = self.thread })
+    }
+
+    fn GetMaxUndoLevels(self) u32 {
+        bufferHistoryRead<u32>(self, 0, fn(&history textHistory) u32 { history.maxUndoLevels })
+    }
+
+    fn SetMaxUndoLevels(self, maxUndoLevels u32) void {
+        bufferHistoryDo(self, fn(&history textHistory, &ops arena<historyOp>) void capture(maxUndoLevels) {
+            discard ops
+            historySetMaxUndoLevels(&history, maxUndoLevels)
+        })
+    }
+
+    fn GetModified(self) bool {
+        bufferWith<bool>(self, false, fn(&state UiState, &record textBufferRecord) bool { record.modified })
+    }
+
+    fn SetModified(self, setting bool) void {
+        bufferSetModified(self, setting)
+    }
+
+    /// gtk_text_buffer_get_selection_content: the selected text at this moment.
+    fn GetSelectionContent(self) String {
+        const selection = bufferSelectionOffsets(self)
+        bufferRangeText(self, selection[0], selection[1], true)
+    }
+
+    fn GetSelectionBounds(self) Option<TextBufferGetSelectionBoundsResult> {
+        const selection = bufferSelectionOffsets(self)
+        if selection[2] == 0 return .None
+        .Some(TextBufferGetSelectionBoundsResult { Start = iterIn(self, selection[0]) End = iterIn(self, selection[1]) })
+    }
+
+    fn GetTagTable(self) TextTagTable {
+        const buffer = self
+        const found = ui.Edit(fn(&state UiState) [2]u32 capture(buffer) {
+            if !textBufferLive(&state, buffer.index, buffer.generation) return [0, 0]
+            textBufferTableIn(&state, buffer.index)
+        })
+        TextTagTable { index = found[0] generation = found[1] thread = self.thread }
+    }
+
+    fn InsertAtCursor(self, textValue String, len i32) void {
+        var value = textValue
+        if len >= 0 {
+            const limit = u64.From(len) else { 0 }
+            value = byteSlice(textValue, 0, limit)
+        }
+        bufferEmitInsert(self, bufferMarkOffset(self, bufferInsertMark(self)), value)
+    }
+
+    fn InsertInteractiveAtCursor(self, textValue String, len i32, defaultEditable bool) bool {
+        var value = textValue
+        if len >= 0 {
+            const limit = u64.From(len) else { 0 }
+            value = byteSlice(textValue, 0, limit)
+        }
+        bufferInsertInteractive(self, bufferMarkOffset(self, bufferInsertMark(self)), value, defaultEditable)
+    }
+
+    /// gtk_text_buffer_undo with the default ::undo handler.
+    fn Undo(self) void {
+        bufferHistoryStep(self, false)
+    }
+
+    /// gtk_text_buffer_redo with the default ::redo handler.
+    fn Redo(self) void {
+        bufferHistoryStep(self, true)
+    }
+
+    /// gtk_text_buffer_add_commit_notify.
+    fn AddCommitNotify(self, flags u32, $commitNotify fn(TextBuffer, u32, u32, u32) void) u32 {
+        var pending Option<fn(TextBuffer, u32, u32, u32) void> = .Some(commitNotify)
+        bufferWith<u32>(self, 0, fn(&state UiState, &record textBufferRecord) u32 capture(flags, &pending) {
+            const callback = replace pending with .None
+            const found = callback else { return 0 }
+            record.lastCommitHandler += 1
+            discard record.commits.add(textCommitFunc { handler = record.lastCommitHandler flags = flags callback = found })
+            record.lastCommitHandler
+        })
+    }
+
+    fn RemoveCommitNotify(self, commitNotifyHandler u32) void {
+        discard bufferWith<bool>(self, false, fn(&state UiState, &record textBufferRecord) bool capture(commitNotifyHandler) {
+            var kept = newArena<textCommitFunc>()
+            var index u64 = 0
+            while index < record.commits.len() {
+                const found = record.commits.take(index) else { break }
+                index += 1
+                if found.handler == commitNotifyHandler continue
+                discard kept.add(found)
+            }
+            record.commits = kept
+            true
+        })
+    }
+
+    fn SetText(self, textValue String, len i32) void {
+        var value = textValue
+        if len >= 0 {
+            const limit = u64.From(len) else { 0 }
+            value = byteSlice(textValue, 0, limit)
+        }
+        bufferSetText(self, value)
+    }
+
+    /// gtk_text_buffer_create_tag: a tag added to the buffer's table.
+    fn CreateTag(self, name String) TextTag {
+        const tag = NewTextTag(name)
+        discard self.GetTagTable().Add(tag)
+        tag
+    }
+}
+
+/// gtk_text_buffer_new.
+fn NewTextBuffer(table Option<TextTagTable>) TextBuffer {
+    ui.Edit(fn(&state UiState) TextBuffer capture(table) {
+        match table {
+            Some(found): {
+                if tagTableLive(&state, found.index, found.generation) return createTextBufferIn(&state, found.index, found.generation)
+                createTextBufferIn(&state, 0, 0)
+            }
+            None: createTextBufferIn(&state, 0, 0)
+        }
+    })
+}
+
+fn TextBufferType() usize {
+    46
+}
+
+/// GtkTextMark.
+struct TextMark {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn record(self) Option<textMarkRecord> {
+        const mark = self
+        ui.Edit(fn(&state UiState) Option<textMarkRecord> capture(mark) {
+            if !textMarkLive(&state, mark.index, mark.generation) return .None
+            const found = takeTextMark(&state, mark.index)
+            const copy = textMarkRecord {
+                generation = found.generation
+                live = found.live
+                name = text.Copy(found.name)
+                buffer = found.buffer
+                bufferGeneration = found.bufferGeneration
+                attached = found.attached
+                offset = found.offset
+                leftGravity = found.leftGravity
+                visible = found.visible
+            }
+            restoreTextMark(&state, mark.index, $found)
+            .Some(copy)
+        })
+    }
+
+    fn GetBuffer(self) Option<TextBuffer> {
+        const found = self.record() else { return .None }
+        if !found.attached return .None
+        .Some(TextBuffer { index = found.buffer generation = found.bufferGeneration thread = self.thread })
+    }
+
+    fn GetDeleted(self) bool {
+        const found = self.record() else { return true }
+        !found.attached
+    }
+
+    fn GetLeftGravity(self) bool {
+        const found = self.record() else { return false }
+        found.leftGravity
+    }
+
+    fn GetName(self) String {
+        const found = self.record() else { return "" }
+        found.name
+    }
+
+    fn GetVisible(self) bool {
+        const found = self.record() else { return false }
+        found.visible
+    }
+
+    /// gtk_text_mark_set_visible: a visible mark draws as a cursor in the views of its buffer.
+    fn SetVisible(self, setting bool) void {
+        const mark = self
+        const buffer = ui.Edit(fn(&state UiState) Option<TextBuffer> capture(mark, setting) {
+            if !textMarkLive(&state, mark.index, mark.generation) return .None
+            var found = takeTextMark(&state, mark.index)
+            const changed = found.visible != setting
+            found.visible = setting
+            const owner = TextBuffer { index = found.buffer generation = found.bufferGeneration thread = currentUiThread() }
+            const attached = found.attached
+            restoreTextMark(&state, mark.index, $found)
+            if !changed || !attached return .None
+            if textBufferLive(&state, owner.index, owner.generation) {
+                var record = takeTextBuffer(&state, owner.index)
+                bufferInvalidateViews(&state, &record)
+                restoreTextBuffer(&state, owner.index, $record)
+            }
+            .Some(owner)
+        })
+        discard buffer
+    }
+}
+
+/// gtk_text_mark_new: a mark not yet in a buffer.
+fn NewTextMark(name String, leftGravity bool) TextMark {
+    ui.Edit(fn(&state UiState) TextMark capture(name, leftGravity) {
+        const mark = createMarkRecord(&state, name, leftGravity)
+        TextMark { index = mark generation = 1 thread = currentUiThread() }
+    })
+}
+
+/// GtkTextTag.
+struct TextTag {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn eventId(self) WidgetId {
+        textTagEventId(self.index, self.generation)
+    }
+
+    /// gtk_text_tag_changed: the table and every buffer showing the tag learn of it.
+    fn Changed(self, sizeChanged bool) void {
+        textTagChanged(self, sizeChanged)
+    }
+
+    fn GetPriority(self) i32 {
+        const tag = self
+        ui.Edit(fn(&state UiState) i32 capture(tag) {
+            if !textTagLive(&state, tag.index, tag.generation) return 0
+            tagPriorityOf(&state, tag.index)
+        })
+    }
+
+    /// gtk_text_tag_set_priority: the other tags of the table shift to keep priorities dense.
+    fn SetPriority(self, priority i32) void {
+        const tag = self
+        ui.Edit(fn(&state UiState) void capture(tag, priority) {
+            if !textTagLive(&state, tag.index, tag.generation) return
+            const record = takeTextTag(&state, tag.index)
+            const table = record.table
+            const tableGeneration = record.tableGeneration
+            const old = record.priority
+            restoreTextTag(&state, tag.index, $record)
+            if tableGeneration == 0 || !tagTableLive(&state, table, tableGeneration) return
+            const size = tagTableSizeIn(&state, table)
+            if priority < 0 || priority >= size || priority == old return
+            var tableRecord = takeTagTable(&state, table)
+            var index u64 = 0
+            while index < tableRecord.tags.len() {
+                const other = u32Of(&tableRecord.tags, index)
+                index += 1
+                var otherRecord = takeTextTag(&state, other)
+                if priority < old && otherRecord.priority >= priority && otherRecord.priority < old {
+                    otherRecord.priority += 1
+                }
+                if priority > old && otherRecord.priority > old && otherRecord.priority <= priority {
+                    otherRecord.priority -= 1
+                }
+                restoreTextTag(&state, other, $otherRecord)
+            }
+            restoreTagTable(&state, table, $tableRecord)
+            var updated = takeTextTag(&state, tag.index)
+            updated.priority = priority
+            restoreTextTag(&state, tag.index, $updated)
+        })
+        textTagChanged(self, false)
+    }
+
+    fn GetName(self) String {
+        const tag = self
+        ui.Edit(fn(&state UiState) String capture(tag) {
+            if !textTagLive(&state, tag.index, tag.generation) return ""
+            const record = takeTextTag(&state, tag.index)
+            const name = text.Copy(record.name)
+            restoreTextTag(&state, tag.index, $record)
+            name
+        })
+    }
+
+    /// g_object_set on a string property of GtkTextTag, by its GObject name.
+    fn SetStringProperty(self, name String, value String) void {
+        textTagSetString(self, name, value)
+    }
+
+    /// g_object_set on a number property of GtkTextTag, by its GObject name.
+    fn SetNumberProperty(self, name String, value f64) void {
+        textTagSetNumber(self, name, value)
+    }
+
+    /// g_object_set on a boolean property of GtkTextTag, by its GObject name.
+    fn SetBoolProperty(self, name String, value bool) void {
+        textTagSetBool(self, name, value)
+    }
+
+    fn SetForeground(self, color String) void {
+        textTagSetString(self, "foreground", color)
+    }
+
+    fn SetBackground(self, color String) void {
+        textTagSetString(self, "background", color)
+    }
+
+    fn SetParagraphBackground(self, color String) void {
+        textTagSetString(self, "paragraph-background", color)
+    }
+
+    fn SetFamily(self, family String) void {
+        textTagSetString(self, "family", family)
+    }
+
+    fn SetWeight(self, weight i32) void {
+        textTagSetNumber(self, "weight", reals.Of(i64.From(weight)))
+    }
+
+    fn SetScale(self, scale f64) void {
+        textTagSetNumber(self, "scale", scale)
+    }
+
+    fn SetInvisible(self, invisible bool) void {
+        textTagSetBool(self, "invisible", invisible)
+    }
+
+    fn SetEditable(self, editable bool) void {
+        textTagSetBool(self, "editable", editable)
+    }
+}
+
+/// gtk_text_tag_new.
+fn NewTextTag(name String) TextTag {
+    ui.Edit(fn(&state UiState) TextTag capture(name) { createTextTagIn(&state, name, false) })
+}
+
+/// A tag with no name, so any number of them can share a table.
+fn NewAnonymousTextTag() TextTag {
+    ui.Edit(fn(&state UiState) TextTag { createTextTagIn(&state, "", true) })
+}
+
+fn createTextTagIn(&state UiState, name String, anonymous bool) TextTag {
+    const added = state.texts.tags.add(textTagRecord {
+        generation = 1
+        live = true
+        name = text.Copy(name)
+        anonymous = anonymous
+        table = 0
+        tableGeneration = 0
+        priority = 0
+        props = newTagProps()
+    })
+    const index = u32.From(added) else { panic("text tag table is full") }
+    TextTag { index = index generation = 1 thread = currentUiThread() }
+}
+
+fn TextTagType() usize {
+    47
+}
+
+fn TextMarkType() usize {
+    48
+}
+
+/// gdk_rgba_parse.
+fn rgbaParse(spec String) Option<Rgba> {
+    var tokens = tokenizeCss(spec)
+    var colors = newArena<cssColorDefinition>()
+    var scope = cssScope(transparentRgba(), false)
+    var index u64 = 0
+    evalCssColor(&tokens, &index, &colors, &scope)
+}
+
+/// Edits the properties of a tag, then gtk_text_tag_changed when one changed.
+fn textTagEditProps(tag TextTag, sizeChange bool, change fn(&tagProps) bool) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(tag, change) {
+        if !textTagLive(&state, tag.index, tag.generation) return false
+        var record = takeTextTag(&state, tag.index)
+        const result = change(&record.props)
+        restoreTextTag(&state, tag.index, $record)
+        result
+    })
+    if changed {
+        textTagChanged(tag, sizeChange)
+    }
+}
+
+/// The string properties of GtkTextTag.
+fn textTagSetString(tag TextTag, name String, value String) void {
+    if name == "foreground" || name == "background" || name == "paragraph-background" || name == "underline-rgba" || name == "strikethrough-rgba" {
+        const color = rgbaParse(value) else { return }
+        textTagEditProps(tag, false, fn(&props tagProps) bool capture(name, color) {
+            if name == "foreground" {
+                props.foreground = color
+                props.setMask = props.setMask | tagPropForeground()
+                return true
+            }
+            if name == "background" {
+                props.background = color
+                props.setMask = props.setMask | tagPropBackground()
+                return true
+            }
+            if name == "paragraph-background" {
+                props.paragraphBackground = color
+                props.setMask = props.setMask | tagPropParagraphBackground()
+                return true
+            }
+            if name == "underline-rgba" {
+                props.underlineColor = color
+                props.setMask = props.setMask | tagPropUnderlineColor()
+                return true
+            }
+            props.strikethroughColor = color
+            props.setMask = props.setMask | tagPropStrikethroughColor()
+            true
+        })
+        return
+    }
+    if name == "family" {
+        textTagEditProps(tag, true, fn(&props tagProps) bool capture(value) {
+            props.family = text.Copy(value)
+            props.setMask = props.setMask | tagPropFamily()
+            true
+        })
+        return
+    }
+    if name == "language" {
+        textTagEditProps(tag, true, fn(&props tagProps) bool capture(value) {
+            props.language = text.Copy(value)
+            props.setMask = props.setMask | tagPropLanguage()
+            true
+        })
+        return
+    }
+    if name == "font-features" {
+        textTagEditProps(tag, true, fn(&props tagProps) bool capture(value) {
+            props.fontFeatures = text.Copy(value)
+            props.setMask = props.setMask | tagPropFontFeatures()
+            true
+        })
+        return
+    }
+    if name == "font" {
+        textTagSetFont(tag, value)
+        return
+    }
+    if name == "underline" {
+        textTagSetNumber(tag, name, underlineCode(value))
+        return
+    }
+    if name == "scale" || name == "size-points" || name == "weight" || name == "rise" {
+        const scanned = reals.Scan(value)
+        if scanned.Used == 0 return
+        textTagSetNumber(tag, name, scanned.Value)
+        return
+    }
+    if name == "style" {
+        textTagSetNumber(tag, name, if value == "italic" { 2.0 } else { if value == "oblique" { 1.0 } else { 0.0 } })
+        return
+    }
+    if name == "wrap-mode" {
+        textTagSetNumber(tag, name, wrapModeNameCode(value))
+        return
+    }
+    if name == "justification" {
+        textTagSetNumber(tag, name, justificationNameCode(value))
+        return
+    }
+    if name == "strikethrough" || name == "invisible" || name == "editable" {
+        textTagSetBool(tag, name, value == "true" || value == "1")
+    }
+}
+
+fn underlineCode(value String) f64 {
+    if value == "single" return 1.0
+    if value == "double" return 2.0
+    if value == "low" return 3.0
+    if value == "error" return 4.0
+    if value == "single-line" return 5.0
+    if value == "double-line" return 6.0
+    if value == "error-line" return 7.0
+    0.0
+}
+
+fn wrapModeNameCode(value String) f64 {
+    if value == "char" return 1.0
+    if value == "word" return 2.0
+    if value == "word-char" return 3.0
+    0.0
+}
+
+fn justificationNameCode(value String) f64 {
+    if value == "right" return 1.0
+    if value == "center" return 2.0
+    if value == "fill" return 3.0
+    0.0
+}
+
+/// The font property of GtkTextTag: a Pango font description string with a family, styles, weight and size.
+fn textTagSetFont(tag TextTag, description String) void {
+    var words = newArena<String>()
+    var start u64 = 0
+    var index u64 = 0
+    const total = text.ByteLen(description)
+    while index <= total {
+        if index == total || utf8Byte(description, index) == 32 || utf8Byte(description, index) == 44 {
+            if index > start {
+                discard words.add(byteSlice(description, start, index))
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    var family = ""
+    var weight = -1
+    var italic = -1
+    var size = -1.0
+    var word u64 = 0
+    while word < words.len() {
+        const current = visitArena<String, String>(&words, word, fn(item String) String { text.Copy(item) })
+        word += 1
+        if current == "Bold" || current == "bold" {
+            weight = 700
+            continue
+        }
+        if current == "Light" || current == "light" {
+            weight = 300
+            continue
+        }
+        if current == "Italic" || current == "italic" {
+            italic = 2
+            continue
+        }
+        if current == "Oblique" || current == "oblique" {
+            italic = 1
+            continue
+        }
+        const scanned = reals.Scan(current)
+        if word == words.len() && scanned.Used == text.ByteLen(current) && scanned.Used > 0 {
+            size = scanned.Value
+            continue
+        }
+        if family == "" {
+            family = current
+        } else {
+            family = family + " " + current
+        }
+    }
+    if family != "" {
+        textTagSetString(tag, "family", family)
+    }
+    if weight >= 0 {
+        textTagSetNumber(tag, "weight", reals.Of(i64.From(weight)))
+    }
+    if italic >= 0 {
+        textTagSetNumber(tag, "style", reals.Of(i64.From(italic)))
+    }
+    if size >= 0.0 {
+        textTagSetNumber(tag, "size-points", size)
+    }
+}
+
+/// The numeric properties of GtkTextTag.
+fn textTagSetNumber(tag TextTag, name String, value f64) void {
+    const whole = i32.From(reals.Whole(value)) else { 0 }
+    const small = u8.From(reals.Whole(value)) else { 0 }
+    const sizeChange = name != "underline"
+    textTagEditProps(tag, sizeChange, fn(&props tagProps) bool capture(name, value, whole, small) {
+        if name == "scale" {
+            props.scale = value
+            props.setMask = props.setMask | tagPropScale()
+            return true
+        }
+        if name == "size-points" || name == "size" {
+            props.size = if name == "size" { value / 1024.0 } else { value }
+            props.setMask = props.setMask | tagPropSize()
+            return true
+        }
+        if name == "weight" {
+            props.weight = whole
+            props.setMask = props.setMask | tagPropWeight()
+            return true
+        }
+        if name == "style" {
+            props.style = small
+            props.setMask = props.setMask | tagPropStyle()
+            return true
+        }
+        if name == "underline" {
+            props.underline = small
+            props.setMask = props.setMask | tagPropUnderline()
+            return true
+        }
+        if name == "rise" {
+            props.rise = whole
+            props.setMask = props.setMask | tagPropRise()
+            return true
+        }
+        if name == "letter-spacing" {
+            props.letterSpacing = whole
+            props.setMask = props.setMask | tagPropLetterSpacing()
+            return true
+        }
+        if name == "left-margin" {
+            props.leftMargin = whole
+            props.setMask = props.setMask | tagPropLeftMargin()
+            return true
+        }
+        if name == "right-margin" {
+            props.rightMargin = whole
+            props.setMask = props.setMask | tagPropRightMargin()
+            return true
+        }
+        if name == "indent" {
+            props.indent = whole
+            props.setMask = props.setMask | tagPropIndent()
+            return true
+        }
+        if name == "pixels-above-lines" {
+            props.pixelsAboveLines = whole
+            props.setMask = props.setMask | tagPropPixelsAbove()
+            return true
+        }
+        if name == "pixels-below-lines" {
+            props.pixelsBelowLines = whole
+            props.setMask = props.setMask | tagPropPixelsBelow()
+            return true
+        }
+        if name == "pixels-inside-wrap" {
+            props.pixelsInsideWrap = whole
+            props.setMask = props.setMask | tagPropPixelsInside()
+            return true
+        }
+        if name == "wrap-mode" {
+            props.wrapMode = wrapModeOfCode(small)
+            props.setMask = props.setMask | tagPropWrapMode()
+            return true
+        }
+        if name == "justification" {
+            props.justification = justificationOfCode(small)
+            props.setMask = props.setMask | tagPropJustification()
+            return true
+        }
+        if name == "line-height" {
+            props.lineHeight = value
+            props.setMask = props.setMask | tagPropLineHeight()
+            return true
+        }
+        false
+    })
+}
+
+/// The boolean properties of GtkTextTag, including the -set flags.
+fn textTagSetBool(tag TextTag, name String, value bool) void {
+    textTagEditProps(tag, true, fn(&props tagProps) bool capture(name, value) {
+        if name == "strikethrough" {
+            props.strikethrough = value
+            props.setMask = props.setMask | tagPropStrikethrough()
+            return true
+        }
+        if name == "invisible" {
+            props.invisible = value
+            props.setMask = props.setMask | tagPropInvisible()
+            return true
+        }
+        if name == "editable" {
+            props.editable = value
+            props.setMask = props.setMask | tagPropEditable()
+            return true
+        }
+        if name == "background-full-height" {
+            props.backgroundFullHeight = value
+            props.setMask = props.setMask | tagPropBackgroundFullHeight()
+            return true
+        }
+        if name == "accumulative-margin" {
+            props.accumulativeMargin = value
+            props.setMask = props.setMask | tagPropAccumulativeMargin()
+            return true
+        }
+        if name == "fallback" {
+            props.fallback = value
+            props.setMask = props.setMask | tagPropFallback()
+            return true
+        }
+        if name == "insert-hyphens" {
+            props.insertHyphens = value
+            props.setMask = props.setMask | tagPropInsertHyphens()
+            return true
+        }
+        if name == "allow-breaks" {
+            props.allowBreaks = value
+            props.setMask = props.setMask | tagPropAllowBreaks()
+            return true
+        }
+        const flag = tagSetFlagOf(name)
+        if flag == 0 return false
+        if value {
+            props.setMask = props.setMask | flag
+        } else {
+            props.setMask = props.setMask & (18446744073709551615 ^ flag)
+        }
+        true
+    })
+}
+
+/// The flag a "-set" property of GtkTextTag clears or sets.
+fn tagSetFlagOf(name String) u64 {
+    if name == "foreground-set" return tagPropForeground()
+    if name == "background-set" return tagPropBackground()
+    if name == "paragraph-background-set" return tagPropParagraphBackground()
+    if name == "family-set" return tagPropFamily()
+    if name == "size-set" return tagPropSize()
+    if name == "scale-set" return tagPropScale()
+    if name == "weight-set" return tagPropWeight()
+    if name == "style-set" return tagPropStyle()
+    if name == "underline-set" return tagPropUnderline()
+    if name == "strikethrough-set" return tagPropStrikethrough()
+    if name == "rise-set" return tagPropRise()
+    if name == "invisible-set" return tagPropInvisible()
+    if name == "editable-set" return tagPropEditable()
+    if name == "justification-set" return tagPropJustification()
+    if name == "left-margin-set" return tagPropLeftMargin()
+    if name == "right-margin-set" return tagPropRightMargin()
+    if name == "indent-set" return tagPropIndent()
+    if name == "pixels-above-lines-set" return tagPropPixelsAbove()
+    if name == "pixels-below-lines-set" return tagPropPixelsBelow()
+    if name == "pixels-inside-wrap-set" return tagPropPixelsInside()
+    if name == "wrap-mode-set" return tagPropWrapMode()
+    if name == "language-set" return tagPropLanguage()
+    if name == "letter-spacing-set" return tagPropLetterSpacing()
+    0
+}
+
+fn wrapModeOfCode(code u8) WrapMode {
+    if code == 1 return .Char
+    if code == 2 return .Word
+    if code == 3 return .WordChar
+    .None
+}
+
+fn justificationOfCode(code u8) Justification {
+    if code == 1 return .Right
+    if code == 2 return .Center
+    if code == 3 return .Fill
+    .Left
+}
+
+/// gtk_text_tag_changed: ::tag-changed on the table, and the buffers using the table lay out again.
+fn textTagChanged(tag TextTag, sizeChanged bool) void {
+    const table = ui.Edit(fn(&state UiState) [2]u32 capture(tag) {
+        if !textTagLive(&state, tag.index, tag.generation) return [0, 0]
+        const record = takeTextTag(&state, tag.index)
+        const found = [record.table, record.tableGeneration]
+        restoreTextTag(&state, tag.index, $record)
+        if found[1] == 0 || !tagTableLive(&state, found[0], found[1]) return [0, 0]
+        var tableRecord = takeTagTable(&state, found[0])
+        var index u64 = 0
+        while index < tableRecord.buffers.len() {
+            const buffer = u32Of(&tableRecord.buffers, index)
+            index += 1
+            if u64.From(buffer) >= state.texts.buffers.len() continue
+            var bufferRecord = takeTextBuffer(&state, buffer)
+            if bufferRecord.live {
+                bufferInvalidateViews(&state, &bufferRecord)
+            }
+            restoreTextBuffer(&state, buffer, $bufferRecord)
+        }
+        restoreTagTable(&state, found[0], $tableRecord)
+        found
+    })
+    if table[1] == 0 return
+    const packed = (i64.From(tag.index) << 32) | i64.From(tag.generation)
+    emitValues(tagTableEventId(table[0], table[1]), eventTagChanged(), packed, if sizeChanged { 1 } else { 0 }, 0)
+}
+
+fn tagTableSizeIn(&state UiState, table u32) i32 {
+    const record = takeTagTable(&state, table)
+    const size = i32.From(record.tags.len()) else { 0 }
+    restoreTagTable(&state, table, $record)
+    size
+}
+
+fn tagOfPacked(packed i64) TextTag {
+    const index = u32.From(packed >> 32) else { 0 }
+    const generation = u32.From(packed & 4294967295) else { 0 }
+    TextTag { index = index generation = generation thread = currentUiThread() }
+}
+
+/// GtkTextTagTable.
+struct TextTagTable {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn eventId(self) WidgetId {
+        tagTableEventId(self.index, self.generation)
+    }
+
+    /// gtk_text_tag_table_add: a named tag must be unique; the new tag gets the highest priority.
+    fn Add(self, tag TextTag) bool {
+        const table = self
+        const added = ui.Edit(fn(&state UiState) bool capture(table, tag) {
+            if !tagTableLive(&state, table.index, table.generation) || !textTagLive(&state, tag.index, tag.generation) return false
+            const record = takeTextTag(&state, tag.index)
+            const name = text.Copy(record.name)
+            const anonymous = record.anonymous
+            const hasTable = record.tableGeneration != 0
+            restoreTextTag(&state, tag.index, $record)
+            if hasTable return false
+            if !anonymous && tagTableLookupIn(&state, table.index, name) >= 0 return false
+            const size = tagTableSizeIn(&state, table.index)
+            var tableRecord = takeTagTable(&state, table.index)
+            discard tableRecord.tags.add(tag.index)
+            if anonymous {
+                tableRecord.anonymousCount += 1
+            }
+            restoreTagTable(&state, table.index, $tableRecord)
+            var updated = takeTextTag(&state, tag.index)
+            updated.table = table.index
+            updated.tableGeneration = table.generation
+            updated.priority = size
+            restoreTextTag(&state, tag.index, $updated)
+            true
+        })
+        if !added return false
+        const packed = (i64.From(tag.index) << 32) | i64.From(tag.generation)
+        emitValues(self.eventId(), eventTagAdded(), packed, 0, 0)
+        true
+    }
+
+    /// gtk_text_tag_table_remove: the tag leaves every buffer, the others keep dense priorities.
+    fn Remove(self, tag TextTag) void {
+        const table = self
+        const removed = ui.Edit(fn(&state UiState) bool capture(table, tag) {
+            if !tagTableLive(&state, table.index, table.generation) || !textTagLive(&state, tag.index, tag.generation) return false
+            var record = takeTextTag(&state, tag.index)
+            if record.table != table.index || record.tableGeneration != table.generation {
+                restoreTextTag(&state, tag.index, $record)
+                return false
+            }
+            const priority = record.priority
+            const anonymous = record.anonymous
+            record.table = 0
+            record.tableGeneration = 0
+            record.priority = 0
+            restoreTextTag(&state, tag.index, $record)
+            var tableRecord = takeTagTable(&state, table.index)
+            var kept = newArena<u32>()
+            var index u64 = 0
+            while index < tableRecord.tags.len() {
+                const other = u32Of(&tableRecord.tags, index)
+                index += 1
+                if other == tag.index continue
+                var otherRecord = takeTextTag(&state, other)
+                if otherRecord.priority > priority {
+                    otherRecord.priority -= 1
+                }
+                restoreTextTag(&state, other, $otherRecord)
+                discard kept.add(other)
+            }
+            tableRecord.tags = kept
+            if anonymous {
+                tableRecord.anonymousCount -= 1
+            }
+            index = 0
+            while index < tableRecord.buffers.len() {
+                const buffer = u32Of(&tableRecord.buffers, index)
+                index += 1
+                if u64.From(buffer) >= state.texts.buffers.len() continue
+                var bufferRecord = takeTextBuffer(&state, buffer)
+                if bufferRecord.live {
+                    recordTag(&bufferRecord, tag.index, 0, bufferRecord.chars, false)
+                    bufferInvalidateViews(&state, &bufferRecord)
+                }
+                restoreTextBuffer(&state, buffer, $bufferRecord)
+            }
+            restoreTagTable(&state, table.index, $tableRecord)
+            true
+        })
+        if !removed return
+        const packed = (i64.From(tag.index) << 32) | i64.From(tag.generation)
+        emitValues(self.eventId(), eventTagRemoved(), packed, 0, 0)
+    }
+
+    fn OnTagAdded(self, $handler fn(TextTag) void) Subscription {
+        subscribeCallback(self.eventId(), eventTagAdded(), .Values(fn(packed i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(tagOfPacked(packed))
+        }))
+    }
+
+    fn OnTagChanged(self, $handler fn(TextTag, bool) void) Subscription {
+        subscribeCallback(self.eventId(), eventTagChanged(), .Values(fn(packed i64, size i64, other i64) void capture(handler) {
+            discard other
+            handler(tagOfPacked(packed), size != 0)
+        }))
+    }
+
+    fn OnTagRemoved(self, $handler fn(TextTag) void) Subscription {
+        subscribeCallback(self.eventId(), eventTagRemoved(), .Values(fn(packed i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(tagOfPacked(packed))
+        }))
+    }
+
+    /// gtk_text_tag_table_foreach: the named tags, then the anonymous ones.
+    fn Foreach(self, $func fn(TextTag) void) void {
+        const table = self
+        var found = newArena<u32>()
+        ui.Edit(fn(&state UiState) void capture(table, &found) {
+            if !tagTableLive(&state, table.index, table.generation) return
+            var record = takeTagTable(&state, table.index)
+            var pass = 0
+            while pass < 2 {
+                var index u64 = 0
+                while index < record.tags.len() {
+                    const tag = u32Of(&record.tags, index)
+                    index += 1
+                    const tagRecord = takeTextTag(&state, tag)
+                    const anonymous = tagRecord.anonymous
+                    restoreTextTag(&state, tag, $tagRecord)
+                    if anonymous == (pass == 1) {
+                        discard found.add(tag)
+                    }
+                }
+                pass += 1
+            }
+            restoreTagTable(&state, table.index, $record)
+        })
+        var index u64 = 0
+        while index < found.len() {
+            const tag = u32Of(&found, index)
+            index += 1
+            const generation = ui.Edit(fn(&state UiState) u32 capture(tag) { tagGeneration(&state, tag) })
+            func(TextTag { index = tag generation = generation thread = self.thread })
+        }
+    }
+
+    fn GetSize(self) i32 {
+        const table = self
+        ui.Edit(fn(&state UiState) i32 capture(table) {
+            if !tagTableLive(&state, table.index, table.generation) return 0
+            tagTableSizeIn(&state, table.index)
+        })
+    }
+
+    fn Lookup(self, name String) Option<TextTag> {
+        const table = self
+        const found = ui.Edit(fn(&state UiState) i64 capture(table, name) {
+            if !tagTableLive(&state, table.index, table.generation) return -1
+            tagTableLookupIn(&state, table.index, name)
+        })
+        if found < 0 return .None
+        const index = u32.From(found) else { return .None }
+        const generation = ui.Edit(fn(&state UiState) u32 capture(index) { tagGeneration(&state, index) })
+        .Some(TextTag { index = index generation = generation thread = self.thread })
+    }
+}
+
+fn tagTableLookupIn(&state UiState, table u32, name String) i64 {
+    var record = takeTagTable(&state, table)
+    var result i64 = -1
+    var index u64 = 0
+    while index < record.tags.len() {
+        const tag = u32Of(&record.tags, index)
+        index += 1
+        const tagRecord = takeTextTag(&state, tag)
+        const matches = !tagRecord.anonymous && tagRecord.name == name
+        restoreTextTag(&state, tag, $tagRecord)
+        if matches {
+            result = i64.From(tag)
+            break
+        }
+    }
+    restoreTagTable(&state, table, $record)
+    result
+}
+
+/// gtk_text_tag_table_new.
+fn NewTextTagTable() TextTagTable {
+    ui.Edit(fn(&state UiState) TextTagTable {
+        const table = createTagTableIn(&state)
+        TextTagTable { index = table generation = 1 thread = currentUiThread() }
+    })
+}
+
+fn TextTagTableType() usize {
+    49
+}
+
+fn TextBufferStartIter(buffer TextBuffer) TextIter {
+    iterIn(buffer, 0)
+}
+
+fn TextBufferEndIter(buffer TextBuffer) TextIter {
+    iterIn(buffer, bufferCharCount(buffer))
+}
+
+/// gtk_text_buffer_get_iter_at_offset: -1 or past the end gives the end.
+fn TextBufferIterAtOffset(buffer TextBuffer, offset i32) TextIter {
+    const count = bufferCharCount(buffer)
+    if offset < 0 || offset > count return iterIn(buffer, count)
+    iterIn(buffer, offset)
+}
+
+fn TextBufferIterAtMark(buffer TextBuffer, mark TextMark) TextIter {
+    iterIn(buffer, bufferMarkOffset(buffer, mark.index))
+}
+
+/// gtk_text_buffer_get_iter_at_line.
+fn TextBufferIterAtLine(buffer TextBuffer, line i32) Option<TextIter> {
+    TextBufferIterAtLineOffset(buffer, line, 0)
+}
+
+/// gtk_text_buffer_get_iter_at_line_offset: none past the last line or past the end of the line.
+fn TextBufferIterAtLineOffset(buffer TextBuffer, line i32, offset i32) Option<TextIter> {
+    const start = bufferWith<i32>(buffer, -1, fn(&state UiState, &record textBufferRecord) i32 capture(line) {
+        const count = recordLineCount(&record)
+        if line >= count return -1
+        if line < 0 return recordLineStart(&record, count - 1)
+        recordLineStart(&record, line)
+    })
+    if start < 0 return .None
+    const lineStart = iterIn(buffer, start)
+    var endLine = lineStart
+    if !TextIterEndsLine(endLine) {
+        endLine = TextIterForwardToLineEnd(endLine).At
+    }
+    if offset > TextIterLineOffset(endLine) return .None
+    .Some(TextIterSetLineOffset(lineStart, offset))
+}
+
+fn TextBufferRangeText(buffer TextBuffer, start TextIter, end TextIter, hidden bool) String {
+    bufferRangeText(buffer, start.offset, end.offset, hidden)
+}
+
+/// gtk_text_buffer_get_text over the whole buffer.
+fn TextBufferText(buffer TextBuffer) String {
+    bufferRangeText(buffer, 0, bufferCharCount(buffer), false)
+}
+
+fn TextBufferPlaceCursor(buffer TextBuffer, at TextIter) void {
+    bufferSelectRange(buffer, at.offset, at.offset)
+}
+
+fn TextBufferSelectRange(buffer TextBuffer, insert TextIter, bound TextIter) void {
+    bufferSelectRange(buffer, insert.offset, bound.offset)
+}
+
+fn TextBufferApplyTag(buffer TextBuffer, tag TextTag, start TextIter, end TextIter) void {
+    bufferEmitTag(buffer, tag, true, start.offset, end.offset)
+}
+
+fn TextBufferRemoveTag(buffer TextBuffer, tag TextTag, start TextIter, end TextIter) void {
+    bufferEmitTag(buffer, tag, false, start.offset, end.offset)
+}
+
+fn TextBufferApplyTagByName(buffer TextBuffer, name String, start TextIter, end TextIter) void {
+    const tag = buffer.GetTagTable().Lookup(name) else { return }
+    bufferEmitTag(buffer, tag, true, start.offset, end.offset)
+}
+
+fn TextBufferRemoveTagByName(buffer TextBuffer, name String, start TextIter, end TextIter) void {
+    const tag = buffer.GetTagTable().Lookup(name) else { return }
+    bufferEmitTag(buffer, tag, false, start.offset, end.offset)
+}
+
+fn TextBufferRemoveAllTags(buffer TextBuffer, start TextIter, end TextIter) void {
+    bufferRemoveAllTags(buffer, start.offset, end.offset)
+}
+
+fn TextBufferCreateMark(buffer TextBuffer, at TextIter, leftGravity bool) TextMark {
+    const mark = bufferSetMark(buffer, 0, "", at.offset, leftGravity, false)
+    TextMark { index = mark generation = 1 thread = currentUiThread() }
+}
+
+fn TextBufferCreateNamedMark(buffer TextBuffer, name String, at TextIter, leftGravity bool) TextMark {
+    const mark = bufferSetMark(buffer, 0, name, at.offset, leftGravity, false)
+    const generation = ui.Edit(fn(&state UiState) u32 capture(mark) { markGeneration(&state, mark) })
+    TextMark { index = mark generation = generation thread = currentUiThread() }
+}
+
+fn TextBufferMoveMark(buffer TextBuffer, mark TextMark, at TextIter) void {
+    bufferMoveMarkTo(buffer, mark.index, at.offset)
+}
+
+fn TextBufferDeleteRange(buffer TextBuffer, start TextIter, end TextIter) void {
+    bufferEmitDelete(buffer, start.offset, end.offset)
+}
+
+fn TextBufferInsertAt(buffer TextBuffer, at TextIter, value String) void {
+    bufferEmitInsert(buffer, at.offset, value)
+}
+
+/// ::insert-text, before the default handler inserts.
+fn TextBufferConnectInsertText(buffer TextBuffer, $handler fn(TextIter, String) void) Subscription {
+    subscribeCallback(buffer.eventId(), eventTextBufferInsertText(), .Text(fn(offset i64, value String) void capture(buffer, handler) {
+        const at = i32.From(offset) else { 0 }
+        handler(iterIn(buffer, at), value)
+    }))
+}
+
+/// ::delete-range, before the default handler deletes.
+fn TextBufferConnectDeleteRange(buffer TextBuffer, $handler fn(TextIter, TextIter) void) Subscription {
+    subscribeCallback(buffer.eventId(), eventTextBufferDeleteRange(), .Values(fn(first i64, last i64, unused i64) void capture(buffer, handler) {
+        discard unused
+        const start = i32.From(first) else { 0 }
+        const end = i32.From(last) else { 0 }
+        handler(iterIn(buffer, start), iterIn(buffer, end))
+    }))
+}
+
+/// ::apply-tag, connected after the default handler.
+fn TextBufferConnectApplyTagAfter(buffer TextBuffer, $handler fn(TextTag, TextIter, TextIter) void) Subscription {
+    subscribeCallback(buffer.eventId(), eventTextBufferApplyTagAfter(), .Values(fn(packed i64, first i64, last i64) void capture(buffer, handler) {
+        const start = i32.From(first) else { 0 }
+        const end = i32.From(last) else { 0 }
+        handler(tagOfPacked(packed), iterIn(buffer, start), iterIn(buffer, end))
+    }))
+}
+
+/// ::remove-tag, connected after the default handler.
+fn TextBufferConnectRemoveTagAfter(buffer TextBuffer, $handler fn(TextTag, TextIter, TextIter) void) Subscription {
+    subscribeCallback(buffer.eventId(), eventTextBufferRemoveTagAfter(), .Values(fn(packed i64, first i64, last i64) void capture(buffer, handler) {
+        const start = i32.From(first) else { 0 }
+        const end = i32.From(last) else { 0 }
+        handler(tagOfPacked(packed), iterIn(buffer, start), iterIn(buffer, end))
+    }))
+}
+
+fn TextIterOffset(iter TextIter) i32 {
+    iter.offset
+}
+
+fn TextIterCompare(first TextIter, second TextIter) i32 {
+    if first.offset < second.offset return -1
+    if first.offset > second.offset return 1
+    0
+}
+
+fn TextIterEqual(first TextIter, second TextIter) bool {
+    first.offset == second.offset
+}
+
+/// gtk_text_iter_in_range: the start included, the end excluded.
+fn TextIterInRange(iter TextIter, start TextIter, end TextIter) bool {
+    iter.offset >= start.offset && iter.offset < end.offset
+}
+
+/// The line of an iterator, its offset in the line and where the paragraph delimiter of the line starts.
+fn iterLineInfo(iter TextIter) [3]i32 {
+    bufferWith<[3]i32>(bufferOfIter(iter), [0, 0, 0], fn(&state UiState, &record textBufferRecord) [3]i32 capture(iter) {
+        const offset = iterOffsetIn(&record, iter)
+        const located = recordLocate(&record, offset)
+        const line = u64.From(located[0]) else { 0 }
+        [located[0], offset - located[1], lineDelimiterOffset(recordLine(&record, line))]
+    })
+}
+
+/// find_paragraph_delimiter_for_line: pango_find_paragraph_boundary over the text of a line.
+fn lineDelimiterOffset(line String) i32 {
+    const total = utf8Length(line)
+    var index = 0
+    while index < total {
+        if paragraphSeparator(utf8CharAt(line, index)) return index
+        index += 1
+    }
+    total
+}
+
+fn TextIterLine(iter TextIter) i32 {
+    iterLineInfo(iter)[0]
+}
+
+fn TextIterLineOffset(iter TextIter) i32 {
+    iterLineInfo(iter)[1]
+}
+
+/// gtk_text_iter_get_char: 0 at the end of the buffer.
+fn TextIterChar(iter TextIter) u32 {
+    bufferWith<u32>(bufferOfIter(iter), 0, fn(&state UiState, &record textBufferRecord) u32 capture(iter) { recordCharAt(&record, iter.offset) })
+}
+
+fn TextIterIsEnd(iter TextIter) bool {
+    iter.offset >= bufferCharCount(bufferOfIter(iter))
+}
+
+fn TextIterStartsLine(iter TextIter) bool {
+    iterLineInfo(iter)[1] == 0
+}
+
+/// gtk_text_iter_ends_line: a carriage return, paragraph separator or the end, or a newline not after a carriage return of the same line.
+fn TextIterEndsLine(iter TextIter) bool {
+    const wc = TextIterChar(iter)
+    if wc == 13 || wc == 8233 || wc == 0 return true
+    if wc != 10 return false
+    if TextIterLineOffset(iter) == 0 return true
+    const previous = TextIterBackwardChar(iter)
+    if !previous.Done return true
+    TextIterChar(previous.At) != 13
+}
+
+/// gtk_text_iter_forward_line: the start of the next line, or the end of the buffer on the last line.
+fn TextIterForwardLine(iter TextIter) TextIterStep {
+    const buffer = bufferOfIter(iter)
+    const result = bufferWith<[2]i32>(buffer, [iter.offset, 0], fn(&state UiState, &record textBufferRecord) [2]i32 capture(iter) {
+        const offset = iterOffsetIn(&record, iter)
+        const located = recordLocate(&record, offset)
+        if located[0] + 1 < recordLineCount(&record) {
+            const next = recordLineStart(&record, located[0] + 1)
+            return [next, if next == record.chars { 0 } else { 1 }]
+        }
+        [record.chars, 0]
+    })
+    TextIterStep { At = iterIn(buffer, result[0]) Done = result[1] != 0 }
+}
+
+/// gtk_text_iter_backward_line: the start of the previous line; on the first line the start of it, true when that moved.
+fn TextIterBackwardLine(iter TextIter) TextIterStep {
+    const buffer = bufferOfIter(iter)
+    const info = iterLineInfo(iter)
+    if info[0] == 0 {
+        if info[1] == 0 return TextIterStep { At = iter Done = false }
+        return TextIterStep { At = iterIn(buffer, iter.offset - info[1]) Done = true }
+    }
+    const start = bufferWith<i32>(buffer, 0, fn(&state UiState, &record textBufferRecord) i32 capture(info) { recordLineStart(&record, info[0] - 1) })
+    TextIterStep { At = iterIn(buffer, start) Done = true }
+}
+
+/// gtk_text_iter_set_line_offset.
+fn TextIterSetLineOffset(iter TextIter, offset i32) TextIter {
+    const info = iterLineInfo(iter)
+    iterIn(bufferOfIter(iter), iter.offset - info[1] + offset)
+}
+
+/// gtk_text_iter_forward_to_line_end.
+fn TextIterForwardToLineEnd(iter TextIter) TextIterStep {
+    const info = iterLineInfo(iter)
+    if info[1] < info[2] {
+        const moved = TextIterSetLineOffset(iter, info[2])
+        return TextIterStep { At = moved Done = !TextIterIsEnd(moved) }
+    }
+    const next = TextIterForwardLine(iter)
+    if !next.Done return TextIterStep { At = next.At Done = false }
+    var at = next.At
+    if !TextIterEndsLine(at) {
+        at = TextIterForwardToLineEnd(at).At
+    }
+    TextIterStep { At = at Done = !TextIterIsEnd(at) }
+}
+
+/// gtk_text_iter_forward_char: false when it reaches the end.
+fn TextIterForwardChar(iter TextIter) TextIterStep {
+    const buffer = bufferOfIter(iter)
+    const count = bufferCharCount(buffer)
+    if iter.offset >= count return TextIterStep { At = iterIn(buffer, count) Done = false }
+    const next = iter.offset + 1
+    TextIterStep { At = iterIn(buffer, next) Done = next != count }
+}
+
+/// gtk_text_iter_backward_char: false at the start.
+fn TextIterBackwardChar(iter TextIter) TextIterStep {
+    const buffer = bufferOfIter(iter)
+    if iter.offset <= 0 return TextIterStep { At = iterIn(buffer, 0) Done = false }
+    TextIterStep { At = iterIn(buffer, iter.offset - 1) Done = true }
+}
+
+/// The text of the whole line holding an iterator, its delimiter included, as compute_log_attrs reads it.
+fn iterLineText(iter TextIter) String {
+    bufferWith<String>(bufferOfIter(iter), "", fn(&state UiState, &record textBufferRecord) String capture(iter) {
+        const located = recordLocate(&record, iterOffsetIn(&record, iter))
+        const line = u64.From(located[0]) else { 0 }
+        recordLine(&record, line)
+    })
+}
+
+fn TextIterStartsWord(iter TextIter) bool {
+    isWordStartAt(iterLineText(iter), TextIterLineOffset(iter))
+}
+
+fn TextIterEndsWord(iter TextIter) bool {
+    isWordEndAt(iterLineText(iter), TextIterLineOffset(iter))
+}
+
+fn TextIterInsideWord(iter TextIter) bool {
+    isInsideWordAt(iterLineText(iter), TextIterLineOffset(iter))
+}
+
+fn findWordStartCode() u8 { 0 }
+fn findWordEndCode() u8 { 1 }
+
+/// find_word_start_func and find_word_end_func over the log attributes of one line; -1 when the line has none.
+fn findLineLogAttr(kind u8, &attrs wordAttrs, start i32, length i32, alreadyMovedInitially bool) i32 {
+    var offset = start
+    if kind == findWordEndCode() {
+        if !alreadyMovedInitially {
+            offset += 1
+        }
+        while offset <= length {
+            if attrAt(&attrs.ends, offset) return offset
+            offset += 1
+        }
+        return -1
+    }
+    if !alreadyMovedInitially {
+        offset -= 1
+    }
+    while offset >= 0 {
+        if attrAt(&attrs.starts, offset) return offset
+        offset -= 1
+    }
+    -1
+}
+
+/// find_by_log_attrs: line after line until the attribute is found; done when the iterator moved and is not the end.
+fn findByLogAttrs(iter TextIter, kind u8, forward bool) TextIterStep {
+    var current = iter
+    var alreadyMovedInitially = false
+    while true {
+        const content = iterLineText(current)
+        var attrs = computeWordAttrs(content)
+        const lineOffset = TextIterLineOffset(current)
+        const found = findLineLogAttr(kind, &attrs, lineOffset, utf8Length(content), alreadyMovedInitially)
+        if found >= 0 {
+            const at = TextIterSetLineOffset(current, found)
+            const moved = at.offset != iter.offset
+            return TextIterStep { At = at Done = moved && !TextIterIsEnd(at) }
+        }
+        if forward {
+            const next = TextIterForwardLine(current)
+            if !next.Done return TextIterStep { At = iter Done = false }
+            current = next.At
+            alreadyMovedInitially = true
+            continue
+        }
+        const lineStart = TextIterSetLineOffset(current, 0)
+        const previous = TextIterBackwardLine(lineStart)
+        if !previous.Done return TextIterStep { At = iter Done = false }
+        current = previous.At
+        if !TextIterEndsLine(current) {
+            current = TextIterForwardToLineEnd(current).At
+        }
+        alreadyMovedInitially = true
+    }
+    TextIterStep { At = iter Done = false }
+}
+
+/// gtk_text_iter_forward_word_end.
+fn TextIterForwardWordEnd(iter TextIter) TextIterStep {
+    findByLogAttrs(iter, findWordEndCode(), true)
+}
+
+/// gtk_text_iter_backward_word_start.
+fn TextIterBackwardWordStart(iter TextIter) TextIterStep {
+    findByLogAttrs(iter, findWordStartCode(), false)
+}
+
+/// gtk_text_iter_starts_tag: the tag, or any tag when there is none, is toggled on at the iterator.
+fn iterStartsTag(iter TextIter, tag u32, anyTag bool) bool {
+    bufferWith<bool>(bufferOfIter(iter), false, fn(&state UiState, &record textBufferRecord) bool capture(iter, tag, anyTag) {
+        var index u64 = 0
+        while index < record.spans.len() {
+            const span = spanAt(&record.spans, index)
+            index += 1
+            if (anyTag || span.tag == tag) && span.start == iter.offset return true
+        }
+        false
+    })
+}
+
+fn TextIterStartsTag(iter TextIter, tag TextTag) bool {
+    iterStartsTag(iter, tag.index, false)
+}
+
+fn TextIterStartsAnyTag(iter TextIter) bool {
+    iterStartsTag(iter, 0, true)
+}
+
+/// gtk_text_iter_forward_to_tag_toggle: none when no toggle follows.
+fn iterForwardToggle(iter TextIter, tag u32, anyTag bool) Option<TextIter> {
+    const buffer = bufferOfIter(iter)
+    const next = bufferWith<i32>(buffer, -1, fn(&state UiState, &record textBufferRecord) i32 capture(iter, tag, anyTag) {
+        recordNextToggle(&record, iter.offset, tag, anyTag)
+    })
+    if next < 0 return .None
+    .Some(iterIn(buffer, next))
+}
+
+fn TextIterForwardToTagToggle(iter TextIter, tag TextTag) Option<TextIter> {
+    iterForwardToggle(iter, tag.index, false)
+}
+
+fn TextIterForwardToAnyTagToggle(iter TextIter) Option<TextIter> {
+    iterForwardToggle(iter, 0, true)
+}
+
+/// gtk_text_iter_get_language through the highest priority tag that sets one.
+fn TextIterTagLanguage(iter TextIter) String {
+    bufferWith<String>(bufferOfIter(iter), "", fn(&state UiState, &record textBufferRecord) String capture(iter) {
+        var tags = recordTagsAt(&state, &record, iter.offset)
+        var language = ""
+        var index u64 = 0
+        while index < tags.len() {
+            const tag = u32Of(&tags, index)
+            index += 1
+            const tagRecord = takeTextTag(&state, tag)
+            if (tagRecord.props.setMask & tagPropLanguage()) != 0 {
+                language = text.Copy(tagRecord.props.language)
+            }
+            restoreTextTag(&state, tag, $tagRecord)
+        }
+        language
+    })
+}
+
+/// gtk_text_iter_get_tags: the tags on the character, lowest priority first.
+fn TextIterTags(iter TextIter) own arena<TextTag> {
+    const buffer = bufferOfIter(iter)
+    var indices = newArena<u32>()
+    discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(iter, &indices) {
+        indices = recordTagsAt(&state, &record, iter.offset)
+        true
+    })
+    var tags = newArena<TextTag>()
+    var index u64 = 0
+    while index < indices.len() {
+        const tag = u32Of(&indices, index)
+        index += 1
+        const generation = ui.Edit(fn(&state UiState) u32 capture(tag) { tagGeneration(&state, tag) })
+        discard tags.add(TextTag { index = tag generation = generation thread = currentUiThread() })
+    }
+    tags
+}
+
+/// A GtkTextChildAnchor: the place in a buffer where text views show child widgets.
+struct TextChildAnchor implements IsTextChildAnchor {
+    buffer u32
+    generation u32
+    index u64
+    thread UiThread
+
+    fn Anchor(self) TextChildAnchor {
+        self
+    }
+}
+
+/// GtkTextChildAnchor as a contract.
+contract IsTextChildAnchor {
+    fn Anchor(self) TextChildAnchor
+
+    /// gtk_text_child_anchor_get_deleted.
+    fn GetDeleted(self) bool {
+        const anchor = self.Anchor()
+        ui.Edit(fn(&state UiState) bool capture(anchor) {
+            if !textBufferLive(&state, anchor.buffer, anchor.generation) return true
+            var record = takeTextBuffer(&state, anchor.buffer)
+            var deleted = true
+            if anchor.index < record.anchors.len() {
+                deleted = visitArena<textAnchorSlot, bool>(&record.anchors, anchor.index, fn(item textAnchorSlot) bool { item.deleted })
+            }
+            restoreTextBuffer(&state, anchor.buffer, $record)
+            deleted
+        })
+    }
+
+    /// gtk_text_child_anchor_get_widgets.
+    fn GetWidgets(self) own arena<WidgetRef> {
+        var widgets = newArena<WidgetRef>()
+        const anchor = self.Anchor()
+        var ids = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(anchor) {
+            var found = newArena<WidgetId>()
+            if !textBufferLive(&state, anchor.buffer, anchor.generation) return found
+            var record = takeTextBuffer(&state, anchor.buffer)
+            if anchor.index < record.anchors.len() {
+                const taken = record.anchors.take(anchor.index) else { panic("anchor is lent") }
+                var index u64 = 0
+                while index < taken.widgets.len() {
+                    discard found.add(visitArena<WidgetId, WidgetId>(&taken.widgets, index, fn(value WidgetId) WidgetId { value }))
+                    index += 1
+                }
+                record.anchors.restore(anchor.index, $taken)
+            }
+            restoreTextBuffer(&state, anchor.buffer, $record)
+            found
+        })
+        var index u64 = 0
+        while index < ids.len() {
+            const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(value WidgetId) WidgetId { value })
+            discard widgets.add(widgetRefOf(id))
+            index += 1
+        }
+        widgets
+    }
+}
+
+/// _gtk_text_btree_insert_child_anchor and _gtk_text_btree_insert_paintable: the object replacement character
+/// enters at offset, carrying a new anchor slot.
+fn bufferInsertAnchorSlot(buffer TextBuffer, offset i32, paintable PaintableId) u64 {
+    const slot = bufferWith<u64>(buffer, 0, fn(&state UiState, &record textBufferRecord) u64 capture(offset, paintable) {
+        const at = largerInt(0, smallerInt(offset, record.chars))
+        const added = recordInsertLines(&record, at, utf8Encode(65532))
+        recordShiftForInsert(&record, &state, at, added)
+        const index = record.anchors.add(textAnchorSlot { offset = at widgets = newArena<WidgetId>() paintable = paintable deleted = false })
+        bufferInvalidateViews(&state, &record)
+        index
+    })
+    bufferEmitChanged(buffer)
+    slot
+}
+
+/// gtk_text_buffer_create_child_anchor.
+fn TextBufferCreateChildAnchor(buffer TextBuffer, at TextIter) TextChildAnchor {
+    const index = bufferInsertAnchorSlot(buffer, at.offset, noPaintableId())
+    TextChildAnchor { buffer = buffer.index generation = buffer.generation index = index thread = currentUiThread() }
+}
+
+/// gtk_text_buffer_insert_paintable.
+fn TextBufferInsertPaintable(buffer TextBuffer, at TextIter, paintable PaintableId) void {
+    discard bufferInsertAnchorSlot(buffer, at.offset, paintable)
+}
+
+/// gtk_text_iter_get_child_anchor.
+fn TextIterChildAnchor(iter TextIter) Option<TextChildAnchor> {
+    const buffer = TextBuffer { index = iter.buffer generation = iter.generation thread = currentUiThread() }
+    const found = bufferWith<i64>(buffer, -1, fn(&state UiState, &record textBufferRecord) i64 capture(iter) {
+        discard state
+        var index u64 = 0
+        while index < record.anchors.len() {
+            const facts = visitArena<textAnchorSlot, [3]i32>(&record.anchors, index, fn(item textAnchorSlot) [3]i32 {
+                [item.offset, if item.deleted { 1 } else { 0 }, if paintableIsNone(item.paintable) { 1 } else { 0 }]
+            })
+            if facts[0] == iter.offset && facts[1] == 0 && facts[2] == 1 return i64.From(index)
+            index += 1
+        }
+        -1
+    })
+    if found < 0 return .None
+    .Some(TextChildAnchor { buffer = iter.buffer generation = iter.generation index = tvWideOfLong(found) thread = currentUiThread() })
+}

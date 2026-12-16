@@ -384,7 +384,7 @@ fn copyEvent(event InputEvent) InputEvent {
 fn eventLimitOf(&state UiState, slot u32) u32 {
     var current = slot
     while current != noWidget() {
-        if kindIsWindow(widgetKindOf(&state, current)) return current
+        if kindIsWindow(widgetKindOf(&state, current)) || kindIsPopover(widgetKindOf(&state, current)) return current
         current = widgetLink(&state, current, 0)
     }
     noWidget()

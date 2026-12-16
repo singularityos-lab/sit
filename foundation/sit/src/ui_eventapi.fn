@@ -36,6 +36,7 @@ contract EventController {
             var updated = record
             updated.phase = phase
             restoreController(&state, id, $updated)
+            shortcutPhaseChanged(&state, id)
         })
     }
 
@@ -441,11 +442,15 @@ fn NewEventControllerMotion() EventControllerMotion {
 
 /// gtk_widget_add_controller.
 fn addWidgetController(widget WidgetId, controller ControllerId) void {
-    ui.Edit(fn(&state UiState) void capture(widget, controller) {
-        if !controllerLive(&state, controller) return
-        const slot = liveSlot(&state, widget) else { return }
+    const shortcut = ui.Edit(fn(&state UiState) bool capture(widget, controller) {
+        if !controllerLive(&state, controller) return false
+        const slot = liveSlot(&state, widget) else { return false }
         attachController(&state, slot, controller.Slot)
+        shortcutControllerSetWidget(&state, controller.Slot)
     })
+    if shortcut {
+        flushActionNotes()
+    }
 }
 
 /// gtk_widget_remove_controller: the controller lets go of its sequences and of the widget.
@@ -458,6 +463,7 @@ fn removeWidgetController(widget WidgetId, controller ControllerId) void {
     if !attached return
     controllerReset(controller.Slot)
     ui.Edit(fn(&state UiState) void capture(controller) {
+        shortcutControllerUnsetWidget(&state, controller.Slot)
         const record = takeController(&state, controller.Slot) else { return }
         var updated = record
         updated.widget = noWidget()

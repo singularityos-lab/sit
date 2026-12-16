@@ -1,0 +1,495 @@
+package sit
+
+import reals
+
+fn gizmoRoleColorPlane() u8 {
+    203
+}
+
+fn colorScaleHue() u8 {
+    0
+}
+
+fn colorScaleAlpha() u8 {
+    1
+}
+
+/// The GtkColorScale fields beside the GtkScale it extends.
+struct colorScaleState {
+    scaleType u8
+    color Rgba
+    hueTexture PaintableId
+    textureWidth i32
+    textureHeight i32
+}
+
+/// The GtkColorPlane fields.
+struct colorPlaneState {
+    h Adjustment
+    s Adjustment
+    v Adjustment
+    texture PaintableId
+    textureWidth i32
+    textureHeight i32
+}
+
+fn adjustmentValueIn(&state UiState, adjustment Adjustment) f64 {
+    const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return 0.0 }
+    record.value
+}
+
+fn colorScaleOf(&state UiState, slot u32) Option<colorScaleState> {
+    const data = takeExtra(&state, slot)
+    const found = match data {
+        ColorScale(scale): .Some(scale)
+        _: .None
+    }
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+fn storeColorScale(&state UiState, slot u32, scale colorScaleState) void {
+    var data = takeExtra(&state, slot)
+    match data {
+        ColorScale(found): {
+            discard found
+            data = .ColorScale(scale)
+        }
+        _: {}
+    }
+    restoreExtra(&state, slot, $data)
+}
+
+fn colorPlaneOf(&state UiState, slot u32) Option<colorPlaneState> {
+    const data = takeExtra(&state, slot)
+    const found = match data {
+        ColorPlane(plane): .Some(plane)
+        _: .None
+    }
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+fn storeColorPlane(&state UiState, slot u32, plane colorPlaneState) void {
+    var data = takeExtra(&state, slot)
+    match data {
+        ColorPlane(found): {
+            discard found
+            data = .ColorPlane(plane)
+        }
+        _: {}
+    }
+    restoreExtra(&state, slot, $data)
+}
+
+/// A color channel stored in a guint8 the way C converts a float: truncated.
+fn truncatedChannelByte(value f64) u8 {
+    const whole = reals.Truncated(value * 255.0)
+    if whole <= 0.0 return 0
+    if whole >= 255.0 return 255
+    const narrowed = u8.From(clampedInt(whole)) else { return 255 }
+    narrowed
+}
+
+/// gdk_memory_texture_new with GDK_MEMORY_R8G8B8: the opaque pixels as the toolkit keeps them.
+fn opaqueTexturePixel(&pixels texturePixels, x i32, y i32, rgb colorTriple) void {
+    setTexturePixel(&pixels, x, y, [truncatedChannelByte(rgb.first), truncatedChannelByte(rgb.second), truncatedChannelByte(rgb.third), 255])
+}
+
+/// gtk_color_scale_snapshot_trough: the hue ramp or the checkered alpha ramp in the trough.
+fn colorScaleSnapshotTrough(&state UiState, trough u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
+    const range = widgetLink(&state, trough, 0)
+    if range == noWidget() return
+    const found = colorScaleOf(&state, range) else { return }
+    var scale = found
+    const width = geometry[2]
+    const height = geometry[3]
+    if width <= 1 || height <= 1 return
+    const x = realOf(geometry[0])
+    const y = realOf(geometry[1])
+    var style = takeStyle(&state, trough)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], width, height)
+    restoreStyle(&state, trough, $style)
+    const inner = intersectRoundedClip(clip, boxes.padding)
+    if !paintableIsNone(scale.hueTexture) && (width != scale.textureWidth || height != scale.textureHeight) {
+        releasePaintable(&state, scale.hueTexture)
+        scale.hueTexture = noPaintableId()
+    }
+    if scale.scaleType == colorScaleHue() {
+        if paintableIsNone(scale.hueTexture) {
+            var pixels = newTexturePixels(width, height)
+            var hueY = 0
+            while hueY < height {
+                const h = clampUnit(floatOf(realOf(hueY) / realOf(height - 1)))
+                const rgb = hsvToRgb(h, 1.0, 1.0)
+                var hueX = 0
+                while hueX < width {
+                    opaqueTexturePixel(&pixels, hueX, hueY, rgb)
+                    hueX += 1
+                }
+                hueY += 1
+            }
+            scale.hueTexture = createTexture(&state, $pixels, false)
+            scale.textureWidth = width
+            scale.textureHeight = height
+        }
+        storeColorScale(&state, range, scale)
+        snapshotPaintable(&state, scale.hueTexture, &nodes, &scene, inner, placementAt(x, y), realOf(width), realOf(height), scale.color)
+        return
+    }
+    storeColorScale(&state, range, scale)
+    if scale.scaleType != colorScaleAlpha() return
+    var startX = 0.0
+    var endX = realOf(width)
+    if rangeOrientationIn(&state, range) == .Horizontal && widgetIsRtl(&state, range) {
+        startX = realOf(width)
+        endX = 0.0
+    }
+    checkeredPattern(&nodes, x, y, realOf(width), realOf(height), inner)
+    const color = scale.color
+    const first = scene.stops.len()
+    discard scene.stops.add(gpuStop(0.0, Rgba { Red = color.Red Green = color.Green Blue = color.Blue Alpha = 0.0 }))
+    discard scene.stops.add(gpuStop(1.0, Rgba { Red = color.Red Green = color.Green Blue = color.Blue Alpha = 1.0 }))
+    const area = SquareBox(gpuReal(x), gpuReal(y), gpuReal(realOf(width)), gpuReal(realOf(height)))
+    const place = GradientPlacement { X = gpuReal(x) Y = gpuReal(y) Width = gpuReal(realOf(width)) Height = gpuReal(realOf(height)) PeriodX = 0.0 PeriodY = 0.0 }
+    const bounds = [gpuReal(x), gpuReal(y), gpuReal(realOf(width)), gpuReal(realOf(height))]
+    discard nodes.add(GradientNode(gpuNodeKindLinearGradient(), bounds, area, place, [gpuReal(startX), 0.0, gpuReal(endX), 0.0], false, 1.0, first, 2, inner))
+}
+
+fn rangeOrientationIn(&state UiState, slot u32) Orientation {
+    const node = takeWidget(&state, slot)
+    const orientation = node.orientation
+    restoreWidget(&state, slot, $node)
+    orientation
+}
+
+/// gtk_color_scale_set_rgba.
+fn colorScaleSetRgba(scale WidgetId, color Rgba) void {
+    ui.Edit(fn(&state UiState) void capture(scale, color) {
+        const slot = liveSlot(&state, scale) else { return }
+        const found = colorScaleOf(&state, slot) else { return }
+        var value = found
+        value.color = color
+        storeColorScale(&state, slot, value)
+        state.drawPending = true
+    })
+}
+
+/// The color.edit activation of a color scale or plane: its widget name as the parameter.
+fn colorEditActivate(widget WidgetId) void {
+    const name = WidgetRef { id = widget thread = currentUiThread() }.GetName()
+    discard widgetActivateActionVariant(widget, "color.edit", .Some(.Str(name)))
+}
+
+/// The Shift+F10 and Menu shortcuts of the color scale and plane: color.edit with component.
+fn colorEditShortcuts(widget WidgetId, component String) void {
+    const controller = NewShortcutController()
+    const shortcut = NewShortcut(NewAlternativeTrigger(NewKeyvalTrigger(keyvalF10(), ModifierTypeShiftMask()), NewKeyvalTrigger(keyvalMenu(), 0)), NewNamedAction("color.edit"))
+    shortcut.SetArguments(.Some(.Str(component)))
+    controller.AddShortcut(shortcut)
+    WidgetRef { id = widget thread = currentUiThread() }.AddController(controller)
+}
+
+/// gtk_color_scale_new with the editor's template properties: a scale without value, of
+/// scaleType, with the hold and secondary click gestures and the color class.
+fn newColorScale(adjustment Adjustment, scaleType u8, orientation Orientation) Scale {
+    const scale = NewScale(orientation, .Some(adjustment))
+    scale.SetDrawValue(false)
+    const id = scale.id
+    ui.Edit(fn(&state UiState) void capture(id, scaleType) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .ColorScale(colorScaleState { scaleType = scaleType color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } hueTexture = noPaintableId() textureWidth = 0 textureHeight = 0 })
+        attachExtra(&state, slot, $data)
+    })
+    const hold = NewGestureLongPress()
+    discard hold.OnPressed(fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        colorEditActivate(id)
+    })
+    hold.SetPropagationPhase(.Target)
+    scale.AddController(hold)
+    const click = NewGestureClick()
+    click.SetButton(gdkButtonSecondary())
+    discard click.OnPressed(fn(nPress i32, x f64, y f64) void capture(id) {
+        discard nPress
+        discard x
+        discard y
+        colorEditActivate(id)
+    })
+    scale.AddController(click)
+    scale.AddCssClass("color")
+    var component = "h"
+    if scaleType == colorScaleAlpha() {
+        component = "a"
+    }
+    colorEditShortcuts(id, component)
+    scale
+}
+
+/// scale_finalize: the hue texture goes with the scale.
+fn colorScaleDispose(&state UiState, scale colorScaleState) void {
+    if paintableIsNone(scale.hueTexture) return
+    releasePaintable(&state, scale.hueTexture)
+}
+
+/// sv_to_xy.
+fn colorPlaneCross(&state UiState, plane colorPlaneState, width i32, height i32) [2]i32 {
+    const s = adjustmentValueIn(&state, plane.s)
+    const v = adjustmentValueIn(&state, plane.v)
+    const x = clampedInt(reals.Truncated(reals.Clamped(realOf(width) * v, 0.0, realOf(width - 1))))
+    const y = clampedInt(reals.Truncated(reals.Clamped(realOf(height) * (1.0 - s), 0.0, realOf(height - 1))))
+    [x, y]
+}
+
+/// create_texture: the saturation and value square of the current hue.
+fn colorPlaneCreateTexture(&state UiState, slot u32) void {
+    const found = colorPlaneOf(&state, slot) else { return }
+    var plane = found
+    const geometry = widgetGeometry(&state, slot)
+    const width = geometry[2]
+    const height = geometry[3]
+    const node = takeWidget(&state, slot)
+    const mapped = node.mapped
+    restoreWidget(&state, slot, $node)
+    if !mapped return
+    if width == 0 || height == 0 return
+    if !paintableIsNone(plane.texture) {
+        releasePaintable(&state, plane.texture)
+        plane.texture = noPaintableId()
+    }
+    var pixels = newTexturePixels(width, height)
+    if width > 1 && height > 1 {
+        const h = floatOf(adjustmentValueIn(&state, plane.h))
+        var y = 0
+        while y < height {
+            const s = floatOf(1.0 - floatOf(realOf(y) / realOf(height - 1)))
+            var x = 0
+            while x < width {
+                const v = floatOf(realOf(x) / realOf(width - 1))
+                opaqueTexturePixel(&pixels, x, y, hsvToRgb(h, s, v))
+                x += 1
+            }
+            y += 1
+        }
+    } else {
+        var y = 0
+        while y < height {
+            var x = 0
+            while x < width {
+                setTexturePixel(&pixels, x, y, [0, 0, 0, 255])
+                x += 1
+            }
+            y += 1
+        }
+    }
+    plane.texture = createTexture(&state, $pixels, false)
+    plane.textureWidth = width
+    plane.textureHeight = height
+    storeColorPlane(&state, slot, plane)
+}
+
+/// plane_size_allocate: a new texture when the size changed since the last one.
+fn colorPlaneAllocate(&state UiState, slot u32) void {
+    const plane = colorPlaneOf(&state, slot) else { return }
+    const geometry = widgetGeometry(&state, slot)
+    if !paintableIsNone(plane.texture) && plane.textureWidth == geometry[2] && plane.textureHeight == geometry[3] return
+    colorPlaneCreateTexture(&state, slot)
+}
+
+/// plane_snapshot: the texture, then the crosshair, bordered when the plane shows focus.
+fn colorPlaneSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
+    const plane = colorPlaneOf(&state, slot) else { return }
+    const width = geometry[2]
+    const height = geometry[3]
+    const left = realOf(geometry[0])
+    const top = realOf(geometry[1])
+    const cross = colorPlaneCross(&state, plane, width, height)
+    const x = realOf(cross[0])
+    const y = realOf(cross[1])
+    if !paintableIsNone(plane.texture) {
+        snapshotPaintable(&state, plane.texture, &nodes, &scene, clip, placementAt(left, top), realOf(width), realOf(height), Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 })
+    }
+    const w = realOf(width)
+    const h = realOf(height)
+    if (widgetFlagsIn(&state, slot) & StateFlagsFocusVisible()) != 0 {
+        const c1 = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 0.6 }
+        const c2 = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.8 }
+        discard nodes.add(ColorNode(SquareBox(narrowReal(left), narrowReal(top + y - 1.5), narrowReal(w), 3.0), c1, clip))
+        discard nodes.add(ColorNode(SquareBox(narrowReal(left + x - 1.5), narrowReal(top), 3.0, narrowReal(h)), c1, clip))
+        discard nodes.add(ColorNode(SquareBox(narrowReal(left), narrowReal(top + y - 0.5), narrowReal(w), 1.0), c2, clip))
+        discard nodes.add(ColorNode(SquareBox(narrowReal(left + x - 0.5), narrowReal(top), 1.0, narrowReal(h)), c2, clip))
+        return
+    }
+    const c = Rgba { Red = 0.8 Green = 0.8 Blue = 0.8 Alpha = 0.8 }
+    discard nodes.add(ColorNode(SquareBox(narrowReal(left), narrowReal(top + y - 0.5), narrowReal(w), 1.0), c, clip))
+    discard nodes.add(ColorNode(SquareBox(narrowReal(left + x - 0.5), narrowReal(top), 1.0, narrowReal(h)), c, clip))
+}
+
+fn colorPlaneValue(plane WidgetId) Option<colorPlaneState> {
+    ui.Edit(fn(&state UiState) Option<colorPlaneState> capture(plane) {
+        const slot = liveSlot(&state, plane) else { return .None }
+        colorPlaneOf(&state, slot)
+    })
+}
+
+/// h_changed: a new texture for the new hue.
+fn colorPlaneHueChanged(plane WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(plane) {
+        const slot = liveSlot(&state, plane) else { return }
+        colorPlaneCreateTexture(&state, slot)
+        state.drawPending = true
+    })
+}
+
+/// update_color: saturation and value from a point of the plane.
+fn colorPlaneUpdateColor(plane WidgetId, x f64, y f64) void {
+    const found = colorPlaneValue(plane) else { return }
+    const target = WidgetRef { id = plane thread = currentUiThread() }
+    const width = target.GetWidth()
+    const height = target.GetHeight()
+    const s = reals.Clamped(1.0 - y * (1.0 / realOf(height)), 0.0, 1.0)
+    const v = reals.Clamped(x * (1.0 / realOf(width)), 0.0, 1.0)
+    found.s.SetValue(s)
+    found.v.SetValue(v)
+    target.QueueDraw()
+}
+
+/// sv_move: the arrow keys step saturation and value, ringing the bell at the edges.
+fn colorPlaneMove(plane WidgetId, ds f64, dv f64) void {
+    const found = colorPlaneValue(plane) else { return }
+    var s = found.s.GetValue()
+    var v = found.v.GetValue()
+    if s + ds > 1.0 {
+        if s < 1.0 {
+            s = 1.0
+        } else {
+            widgetErrorBell(plane)
+            return
+        }
+    } else {
+        if s + ds < 0.0 {
+            if s > 0.0 {
+                s = 0.0
+            } else {
+                widgetErrorBell(plane)
+                return
+            }
+        } else {
+            s += ds
+        }
+    }
+    if v + dv > 1.0 {
+        if v < 1.0 {
+            v = 1.0
+        } else {
+            widgetErrorBell(plane)
+            return
+        }
+    } else {
+        if v + dv < 0.0 {
+            if v > 0.0 {
+                v = 0.0
+            } else {
+                widgetErrorBell(plane)
+                return
+            }
+        } else {
+            v += dv
+        }
+    }
+    found.s.SetValue(s)
+    found.v.SetValue(v)
+}
+
+/// key_controller_key_pressed of the plane.
+fn colorPlaneKeyPressed(plane WidgetId, keyval u32, modifiers u32) bool {
+    var step = 0.01
+    if (modifiers & ModifierTypeAltMask()) != 0 {
+        step = 0.1
+    }
+    if keyval == keyvalUp() || keyval == keyvalKpUp() {
+        colorPlaneMove(plane, step, 0.0)
+        return true
+    }
+    if keyval == keyvalDown() || keyval == keyvalKpDown() {
+        colorPlaneMove(plane, 0.0 - step, 0.0)
+        return true
+    }
+    if keyval == keyvalLeft() || keyval == keyvalKpLeft() {
+        colorPlaneMove(plane, 0.0, 0.0 - step)
+        return true
+    }
+    if keyval == keyvalRight() || keyval == keyvalKpRight() {
+        colorPlaneMove(plane, 0.0, step)
+        return true
+    }
+    false
+}
+
+/// gtk_color_plane_new: a focusable plane on the three adjustments with its drag, hold, key and
+/// shortcut controllers.
+fn newColorPlane(h Adjustment, s Adjustment, v Adjustment) WidgetId {
+    const plane = createGizmoWithRole("plane", gizmoRoleColorPlane())
+    ui.Edit(fn(&state UiState) void capture(plane, h, s, v) {
+        const slot = liveSlot(&state, plane) else { return }
+        var node = takeWidget(&state, slot)
+        node.focusable = true
+        restoreWidget(&state, slot, $node)
+        var data extraData = .ColorPlane(colorPlaneState { h = h s = s v = v texture = noPaintableId() textureWidth = 0 textureHeight = 0 })
+        attachExtra(&state, slot, $data)
+    })
+    discard h.OnValueChanged(fn() void capture(plane) { colorPlaneHueChanged(plane) })
+    discard s.OnValueChanged(fn() void capture(plane) { WidgetRef { id = plane thread = currentUiThread() }.QueueDraw() })
+    discard v.OnValueChanged(fn() void capture(plane) { WidgetRef { id = plane thread = currentUiThread() }.QueueDraw() })
+    const target = WidgetRef { id = plane thread = currentUiThread() }
+    const drag = NewGestureDrag()
+    const dragHandle = drag
+    discard drag.OnDragBegin(fn(startX f64, startY f64) void capture(plane, dragHandle) {
+        const button = dragHandle.GetCurrentButton()
+        if button == gdkButtonSecondary() {
+            colorEditActivate(plane)
+        }
+        if button != gdkButtonPrimary() {
+            discard dragHandle.SetState(.Denied)
+            return
+        }
+        WidgetRef { id = plane thread = currentUiThread() }.SetCursorFromName("crosshair")
+        colorPlaneUpdateColor(plane, startX, startY)
+        discard WidgetRef { id = plane thread = currentUiThread() }.GrabFocus()
+        discard dragHandle.SetState(.Claimed)
+    })
+    discard drag.OnDragUpdate(fn(offsetX f64, offsetY f64) void capture(plane, dragHandle) {
+        const start = dragHandle.GetStartPoint() else { return }
+        colorPlaneUpdateColor(plane, start[0] + offsetX, start[1] + offsetY)
+    })
+    discard drag.OnDragEnd(fn(offsetX f64, offsetY f64) void capture(plane) {
+        discard offsetX
+        discard offsetY
+        WidgetRef { id = plane thread = currentUiThread() }.SetCursorFromName("")
+    })
+    drag.SetButton(0)
+    target.AddController(drag)
+    const hold = NewGestureLongPress()
+    discard hold.OnPressed(fn(x f64, y f64) void capture(plane) {
+        discard x
+        discard y
+        colorEditActivate(plane)
+    })
+    hold.SetTouchOnly(true)
+    target.AddController(hold)
+    const keys = NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(keyval u32, keycode u32, modifiers u32) bool capture(plane) {
+        discard keycode
+        colorPlaneKeyPressed(plane, keyval, modifiers)
+    })
+    target.AddController(keys)
+    colorEditShortcuts(plane, "sv")
+    plane
+}
+
+/// plane_finalize: the texture goes with the plane.
+fn colorPlaneDispose(&state UiState, plane colorPlaneState) void {
+    if paintableIsNone(plane.texture) return
+    releasePaintable(&state, plane.texture)
+}

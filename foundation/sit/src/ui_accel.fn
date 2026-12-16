@@ -1,0 +1,584 @@
+package sit
+
+import std.text
+
+extern c fn hbUnicodeFuncsDefaultNative() *void as hb_unicode_funcs_get_default
+extern c fn hbUnicodeGeneralCategoryNative(funcs *void, codepoint u32) u32 as hb_unicode_general_category
+
+/// One entry of the GDK key name tables.
+struct keynameEntry {
+    keyval u32
+    name String
+}
+
+/// The two GDK key name tables, read once from the generated text.
+struct keynameTables {
+    loaded bool
+    byKeyval own arena<keynameEntry>
+    byName own arena<keynameEntry>
+}
+
+fn newKeynameTables() keynameTables {
+    keynameTables { loaded = false byKeyval = newArena<keynameEntry>() byName = newArena<keynameEntry>() }
+}
+
+fn hexNibble(byte u64) u32 {
+    var digit u64 = 16
+    if byte >= 48 && byte <= 57 {
+        digit = byte - 48
+    }
+    if byte >= 97 && byte <= 102 {
+        digit = byte - 87
+    }
+    if byte >= 65 && byte <= 70 {
+        digit = byte - 55
+    }
+    const narrowed = u32.From(digit) else { 16 }
+    narrowed
+}
+
+fn parseKeynameLines(source String, &entries arena<keynameEntry>) void {
+    const length = text.ByteLen(source)
+    var index u64 = 0
+    while index < length {
+        var keyval u32 = 0
+        index += 2
+        while index < length {
+            const byte = utf8Byte(source, index)
+            if byte == 32 break
+            keyval = keyval * 16 + hexNibble(byte)
+            index += 1
+        }
+        index += 1
+        const start = index
+        while index < length && utf8Byte(source, index) != 10 {
+            index += 1
+        }
+        const name = match text.Slice(source, start, index) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                ""
+            }
+        }
+        discard entries.add(keynameEntry { keyval = keyval name = name })
+        index += 1
+    }
+}
+
+fn ensureKeynames(&state UiState) void {
+    if state.objects.keynames.loaded return
+    parseKeynameLines(keynamesByKeyvalText(), &state.objects.keynames.byKeyval)
+    parseKeynameLines(keynamesByNameText(), &state.objects.keynames.byName)
+    state.objects.keynames.loaded = true
+}
+
+fn keynameAt(&entries arena<keynameEntry>, index u64) keynameEntry {
+    visitArena<keynameEntry, keynameEntry>(&entries, index, fn(item keynameEntry) keynameEntry { keynameEntry { keyval = item.keyval name = text.Copy(item.name) } })
+}
+
+/// strcmp over the bytes of two strings.
+fn compareBytes(left String, right String) i32 {
+    const leftLength = text.ByteLen(left)
+    const rightLength = text.ByteLen(right)
+    var index u64 = 0
+    while index < leftLength && index < rightLength {
+        const a = utf8Byte(left, index)
+        const b = utf8Byte(right, index)
+        if a < b return -1
+        if a > b return 1
+        index += 1
+    }
+    if leftLength < rightLength return -1
+    if leftLength > rightLength return 1
+    0
+}
+
+fn hexDigits(value u32, upper bool) String {
+    if value == 0 return "0"
+    var digits = ""
+    var rest = value
+    while rest > 0 {
+        const nibble = rest & 15
+        var code = 48 + nibble
+        if nibble >= 10 {
+            code = 87 + nibble
+            if upper {
+                code = 55 + nibble
+            }
+        }
+        digits = utf8Encode(code) + digits
+        rest = rest >> 4
+    }
+    digits
+}
+
+/// _gdk_keyval_name: "U+%.04X" for Unicode keyvals, the table name, "%#x", or nothing for 0.
+fn keyvalNameIn(&state UiState, keyval u32) Option<String> {
+    if (keyval & 4278190080) == 16777216 {
+        var digits = hexDigits(keyval & 16777215, true)
+        while text.ByteLen(digits) < 4 {
+            digits = "0" + digits
+        }
+        return .Some("U+" + digits)
+    }
+    ensureKeynames(&state)
+    const count = state.objects.keynames.byKeyval.len()
+    var low u64 = 0
+    var high = count
+    var found = count
+    while low < high {
+        const middle = (low + high) / 2
+        const entry = keynameAt(&state.objects.keynames.byKeyval, middle)
+        const keyText = i64.From(keyval) else { 0 }
+        const entryText = i64.From(entry.keyval) else { 0 }
+        const difference = keyText - entryText
+        if difference < 0 {
+            high = middle
+            continue
+        }
+        if difference > 0 {
+            low = middle + 1
+            continue
+        }
+        found = middle
+        break
+    }
+    if found < count {
+        while found > 0 && keynameAt(&state.objects.keynames.byKeyval, found - 1).keyval == keyval {
+            found -= 1
+        }
+        return .Some(keynameAt(&state.objects.keynames.byKeyval, found).name)
+    }
+    if keyval != 0 return .Some("0x" + hexDigits(keyval, false))
+    .None
+}
+
+/// _gdk_keyval_from_name: a leading "XF86" is skipped; VoidSymbol when the name is unknown.
+fn keyvalFromNameIn(&state UiState, keyvalName String) u32 {
+    var name = text.Copy(keyvalName)
+    if text.StartsWith(name, "XF86") {
+        name = match text.Slice(name, 4, text.ByteLen(name)) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                ""
+            }
+        }
+    }
+    ensureKeynames(&state)
+    var low u64 = 0
+    var high = state.objects.keynames.byName.len()
+    while low < high {
+        const middle = (low + high) / 2
+        const entry = keynameAt(&state.objects.keynames.byName, middle)
+        const order = compareBytes(name, entry.name)
+        if order < 0 {
+            high = middle
+            continue
+        }
+        if order > 0 {
+            low = middle + 1
+            continue
+        }
+        return entry.keyval
+    }
+    keyvalVoidSymbol()
+}
+
+fn keyvalVoidSymbol() u32 { 16777215 }
+
+/// gdk_keyval_name.
+fn KeyvalName(keyval u32) Option<String> {
+    ui.Edit(fn(&state UiState) Option<String> capture(keyval) { keyvalNameIn(&state, keyval) })
+}
+
+/// gdk_keyval_from_name.
+fn KeyvalFromName(keyvalName String) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(keyvalName) { keyvalFromNameIn(&state, keyvalName) })
+}
+
+/// gdk_keyval_convert_case for the lower-case side.
+fn keyvalToLower(symbol u32) u32 {
+    if (symbol & 4278190080) == 16777216 {
+        var lower u32 = 0
+        // SAFETY: xkb_keysym_to_lower is a pure lookup on the keysym value.
+        unsafe {
+            lower = xkbKeysymToLowerNative(symbol)
+        }
+        return lower
+    }
+    const block = symbol >> 8
+    if block == 0 {
+        if symbol >= 65 && symbol <= 90 return symbol + 32
+        if symbol >= 192 && symbol <= 214 return symbol + 32
+        if symbol >= 216 && symbol <= 222 return symbol + 32
+        return symbol
+    }
+    if block == 1 {
+        if symbol == 417 return 433
+        if symbol >= 419 && symbol <= 422 return symbol + 16
+        if symbol >= 425 && symbol <= 428 return symbol + 16
+        if symbol >= 430 && symbol <= 431 return symbol + 16
+        if symbol >= 448 && symbol <= 478 return symbol + 32
+        return symbol
+    }
+    if block == 2 {
+        if symbol >= 673 && symbol <= 678 return symbol + 16
+        if symbol >= 683 && symbol <= 684 return symbol + 16
+        if symbol >= 709 && symbol <= 734 return symbol + 32
+        return symbol
+    }
+    if block == 3 {
+        if symbol >= 931 && symbol <= 940 return symbol + 16
+        if symbol == 957 return 959
+        if symbol >= 960 && symbol <= 990 return symbol + 32
+        return symbol
+    }
+    if block == 6 {
+        if symbol >= 1713 && symbol <= 1727 return symbol - 16
+        if symbol >= 1760 && symbol <= 1791 return symbol - 32
+        return symbol
+    }
+    if block == 7 {
+        if symbol >= 1953 && symbol <= 1963 return symbol + 16
+        if symbol >= 1985 && symbol <= 2009 return symbol + 32
+        return symbol
+    }
+    symbol
+}
+
+/// GDK_MODIFIER_MASK.
+fn modifierMask() u32 {
+    ModifierTypeShiftMask() | ModifierTypeLockMask() | ModifierTypeControlMask() | ModifierTypeAltMask() | ModifierTypeSuperMask() | ModifierTypeHyperMask() | ModifierTypeMetaMask() | ModifierTypeButton1Mask() | ModifierTypeButton2Mask() | ModifierTypeButton3Mask() | ModifierTypeButton4Mask() | ModifierTypeButton5Mask()
+}
+
+/// gtk_accelerator_get_default_mod_mask.
+fn AcceleratorGetDefaultModMask() u32 {
+    ModifierTypeControlMask() | ModifierTypeShiftMask() | ModifierTypeAltMask() | ModifierTypeSuperMask() | ModifierTypeHyperMask() | ModifierTypeMetaMask()
+}
+
+/// gtk_accelerator_valid.
+fn AcceleratorValid(keyval u32, modifiers u32) bool {
+    const mods = modifiers & modifierMask()
+    if keyval <= 255 return keyval >= 32
+    const invalid [34]u32 = [65505, 65506, 65510, 65509, 65025, 65507, 65508, 65511, 65512, 65513, 65514, 65515, 65516, 65517, 65518, 65027, 65032, 65034, 65036, 65038, 65406, 65407, 65312, 65300, 65301, 65289, 65056, 65417, 65232, 65233, 65234, 65236, 65237, 65146]
+    var index usize = 0
+    while index < 34 {
+        if keyval == invalid[index] return false
+        index += 1
+    }
+    if mods == 0 {
+        const unmodified [8]u32 = [65362, 65364, 65361, 65363, 65431, 65433, 65430, 65432]
+        index = 0
+        while index < 8 {
+            if keyval == unmodified[index] return false
+            index += 1
+        }
+    }
+    true
+}
+
+fn asciiLowerByte(byte u64) u64 {
+    if byte >= 65 && byte <= 90 return byte + 32
+    byte
+}
+
+/// The is_alt, is_ctl, is_primary and sibling tests: "<word>" at index, ASCII case ignored.
+fn acceleratorTokenAt(source String, index u64, word String) bool {
+    const length = text.ByteLen(word)
+    if utf8Byte(source, index) != 60 return false
+    var at u64 = 0
+    while at < length {
+        if asciiLowerByte(utf8Byte(source, index + 1 + at)) != utf8Byte(word, at) return false
+        at += 1
+    }
+    utf8Byte(source, index + 1 + length) == 62
+}
+
+fn isAsciiHexDigit(byte u64) bool {
+    hexNibble(byte) < 16
+}
+
+/// The outcome of gtk_accelerator_parse_with_keycode without a display or keycodes.
+struct acceleratorParsed {
+    ok bool
+    keyval u32
+    mods u32
+}
+
+/// gtk_accelerator_parse_with_keycode with no keycode output: a keycode in the text is an error.
+fn acceleratorParseIn(&state UiState, accelerator String) acceleratorParsed {
+    const total = text.ByteLen(accelerator)
+    var index u64 = 0
+    var len = total
+    var keyval u32 = 0
+    var mods u32 = 0
+    var failed = false
+    while len > 0 {
+        if utf8Byte(accelerator, index) == 60 {
+            if len >= 9 && acceleratorTokenAt(accelerator, index, "primary") {
+                index += 9
+                len -= 9
+                mods = mods | ModifierTypeControlMask()
+                continue
+            }
+            if len >= 9 && acceleratorTokenAt(accelerator, index, "control") {
+                index += 9
+                len -= 9
+                mods = mods | ModifierTypeControlMask()
+                continue
+            }
+            if len >= 7 && acceleratorTokenAt(accelerator, index, "shift") {
+                index += 7
+                len -= 7
+                mods = mods | ModifierTypeShiftMask()
+                continue
+            }
+            if len >= 6 && acceleratorTokenAt(accelerator, index, "shft") {
+                index += 6
+                len -= 6
+                mods = mods | ModifierTypeShiftMask()
+                continue
+            }
+            if len >= 6 && acceleratorTokenAt(accelerator, index, "ctrl") {
+                index += 6
+                len -= 6
+                mods = mods | ModifierTypeControlMask()
+                continue
+            }
+            if len >= 5 && acceleratorTokenAt(accelerator, index, "ctl") {
+                index += 5
+                len -= 5
+                mods = mods | ModifierTypeControlMask()
+                continue
+            }
+            if len >= 5 && acceleratorTokenAt(accelerator, index, "alt") {
+                index += 5
+                len -= 5
+                mods = mods | ModifierTypeAltMask()
+                continue
+            }
+            if len >= 6 && acceleratorTokenAt(accelerator, index, "meta") {
+                index += 6
+                len -= 6
+                mods = mods | ModifierTypeMetaMask()
+                continue
+            }
+            if len >= 7 && acceleratorTokenAt(accelerator, index, "hyper") {
+                index += 7
+                len -= 7
+                mods = mods | ModifierTypeHyperMask()
+                continue
+            }
+            if len >= 7 && acceleratorTokenAt(accelerator, index, "super") {
+                index += 7
+                len -= 7
+                mods = mods | ModifierTypeSuperMask()
+                continue
+            }
+            var last = utf8Byte(accelerator, index)
+            while last != 0 && last != 62 {
+                index += 1
+                len -= 1
+                last = utf8Byte(accelerator, index)
+            }
+            if last == 0 {
+                failed = true
+                break
+            }
+            continue
+        }
+        const keycodeShaped = len >= 4 && utf8Byte(accelerator, index) == 48 && utf8Byte(accelerator, index + 1) == 120 && isAsciiHexDigit(utf8Byte(accelerator, index + 2)) && isAsciiHexDigit(utf8Byte(accelerator, index + 3))
+        if keycodeShaped {
+            failed = true
+            break
+        }
+        const rest = match text.Slice(accelerator, index, total) {
+            Ok(value): value
+            Err(failure): {
+                discard failure
+                ""
+            }
+        }
+        keyval = keyvalFromNameIn(&state, rest)
+        if keyval == keyvalVoidSymbol() {
+            failed = true
+            break
+        }
+        index += len
+        len = 0
+    }
+    if failed {
+        keyval = 0
+        mods = 0
+    }
+    acceleratorParsed { ok = !failed keyval = keyvalToLower(keyval) mods = mods }
+}
+
+/// gtk_accelerator_parse.
+fn AcceleratorParse(accelerator String) Option<AcceleratorParseResult> {
+    const parsed = ui.Edit(fn(&state UiState) acceleratorParsed capture(accelerator) { acceleratorParseIn(&state, accelerator) })
+    if !parsed.ok return .None
+    .Some(AcceleratorParseResult { AcceleratorKey = parsed.keyval AcceleratorMods = parsed.mods })
+}
+
+/// The key and modifiers gtk_accelerator_parse reports.
+struct AcceleratorParseResult {
+    AcceleratorKey u32
+    AcceleratorMods u32
+}
+
+/// gtk_accelerator_name.
+fn acceleratorNameIn(&state UiState, acceleratorKey u32, acceleratorMods u32) String {
+    const mods = acceleratorMods & modifierMask()
+    const keyvalName = match keyvalNameIn(&state, keyvalToLower(acceleratorKey)) {
+        Some(found): found
+        None: ""
+    }
+    var name = ""
+    if (mods & ModifierTypeShiftMask()) != 0 {
+        name = name + "<Shift>"
+    }
+    if (mods & ModifierTypeControlMask()) != 0 {
+        name = name + "<Control>"
+    }
+    if (mods & ModifierTypeAltMask()) != 0 {
+        name = name + "<Alt>"
+    }
+    if (mods & ModifierTypeMetaMask()) != 0 {
+        name = name + "<Meta>"
+    }
+    if (mods & ModifierTypeSuperMask()) != 0 {
+        name = name + "<Super>"
+    }
+    if (mods & ModifierTypeHyperMask()) != 0 {
+        name = name + "<Hyper>"
+    }
+    name + keyvalName
+}
+
+/// gtk_accelerator_name.
+fn AcceleratorName(acceleratorKey u32, acceleratorMods u32) String {
+    ui.Edit(fn(&state UiState) String capture(acceleratorKey, acceleratorMods) { acceleratorNameIn(&state, acceleratorKey, acceleratorMods) })
+}
+
+/// g_unichar_isgraph over the HarfBuzz general category: not control, format, unassigned, surrogate or space separator.
+fn unicharIsGraph(codepoint u32) bool {
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    category != 0 && category != 1 && category != 2 && category != 4 && category != 29
+}
+
+/// g_unichar_toupper through the xkbcommon simple case mapping.
+fn unicharToUpper(codepoint u32) u32 {
+    var upper = codepoint
+    // SAFETY: the xkbcommon conversions are pure lookups on their arguments.
+    unsafe {
+        const keysym = xkbUtf32ToKeysymNative(codepoint)
+        const converted = xkbKeysymToUtf32Native(xkbKeysymToUpperNative(keysym))
+        if converted != 0 {
+            upper = converted
+        }
+    }
+    upper
+}
+
+/// append_without_underscores: "XF86" and "ISO_" prefixes dropped, underscores shown as spaces.
+fn withoutUnderscores(value String) String {
+    var start u64 = 0
+    if text.StartsWith(value, "XF86") || text.StartsWith(value, "ISO_") {
+        start = 4
+    }
+    var result = ""
+    const length = text.ByteLen(value)
+    var run = start
+    var index = start
+    while index < length {
+        if utf8Byte(value, index) == 95 {
+            result = result + sliceOrEmpty(value, run, index) + " "
+            run = index + 1
+        }
+        index += 1
+    }
+    result + sliceOrEmpty(value, run, length)
+}
+
+fn sliceOrEmpty(value String, start u64, end u64) String {
+    match text.Slice(value, start, end) {
+        Ok(found): found
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+}
+
+fn appendLabelPart(label String, part String, seenMod bool) String {
+    if seenMod return label + "+" + part
+    label + part
+}
+
+/// gtk_accelerator_print_label outside macOS; the "keyboard label" strings are not translated.
+fn acceleratorLabelIn(&state UiState, acceleratorKey u32, acceleratorMods u32) String {
+    var label = ""
+    var seenMod = false
+    if (acceleratorMods & ModifierTypeShiftMask()) != 0 {
+        label = appendLabelPart(label, "Shift", seenMod)
+        seenMod = true
+    }
+    if (acceleratorMods & ModifierTypeControlMask()) != 0 {
+        label = appendLabelPart(label, "Ctrl", seenMod)
+        seenMod = true
+    }
+    if (acceleratorMods & ModifierTypeAltMask()) != 0 {
+        label = appendLabelPart(label, "Alt", seenMod)
+        seenMod = true
+    }
+    if (acceleratorMods & ModifierTypeSuperMask()) != 0 {
+        label = appendLabelPart(label, "Super", seenMod)
+        seenMod = true
+    }
+    if (acceleratorMods & ModifierTypeHyperMask()) != 0 {
+        label = appendLabelPart(label, "Hyper", seenMod)
+        seenMod = true
+    }
+    if (acceleratorMods & ModifierTypeMetaMask()) != 0 {
+        label = appendLabelPart(label, "Meta", seenMod)
+        seenMod = true
+    }
+    const ch = keyvalToUnicode(acceleratorKey)
+    if ch != 0 && (ch == 32 || unicharIsGraph(ch)) {
+        if seenMod {
+            label = label + "+"
+        }
+        if acceleratorKey >= 65408 && acceleratorKey <= 65465 {
+            label = label + "KP" + " "
+        }
+        if ch == 32 return label + "Space"
+        if ch == 92 return label + "Backslash"
+        return label + utf8Encode(unicharToUpper(ch))
+    }
+    const named = keyvalNameIn(&state, keyvalToLower(acceleratorKey)) else { return label }
+    if seenMod {
+        label = label + "+"
+    }
+    if text.ByteLen(named) == 1 {
+        const byte = utf8Byte(named, 0)
+        var upper = byte
+        if byte >= 97 && byte <= 122 {
+            upper = byte - 32
+        }
+        const code = u32.From(upper) else { 0 }
+        return label + utf8Encode(code)
+    }
+    label + withoutUnderscores(named)
+}
+
+/// gtk_accelerator_get_label.
+fn AcceleratorGetLabel(acceleratorKey u32, acceleratorMods u32) String {
+    ui.Edit(fn(&state UiState) String capture(acceleratorKey, acceleratorMods) { acceleratorLabelIn(&state, acceleratorKey, acceleratorMods) })
+}

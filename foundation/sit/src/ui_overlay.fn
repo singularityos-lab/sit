@@ -146,7 +146,8 @@ fn overlayAllocate(&state UiState, slot u32, originX i32, originY i32, width i32
             const halign = effectiveAlign(info.halign, widgetIsRtl(&state, child))
             const across = overlayPlace(width, sizes[0], sizes[2], halign)
             const down = overlayPlace(height, sizes[1], sizes[3], info.valign)
-            const allocation = [across[0], down[0], across[1], down[1]]
+            const placed = colorEditorChildPosition(&state, slot, child)
+            const allocation = placed else { [across[0], down[0], across[1], down[1]] }
             overlayEdgeClasses(&state, child, halign, info.valign, allocation, width, height)
             allocateWidget(&state, child, originX, originY, allocation[0], allocation[1], allocation[2], allocation[3], -1)
         }
@@ -307,5 +308,6 @@ fn kindIsOverlay(kind widgetKind) bool {
         Switch: false
         Gizmo: false
         Grid: false
+        _: false
     }
 }

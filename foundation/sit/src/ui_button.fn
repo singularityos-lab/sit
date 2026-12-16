@@ -33,7 +33,7 @@ fn buttonClickReleased(button WidgetId, click u32, x f64, y f64) void {
         buttonDoRelease(&state, slot, inside)
     })
     if clicked {
-        emitEvent(button, eventClicked())
+        emitButtonClicked(button)
     }
 }
 
@@ -94,7 +94,7 @@ fn buttonFinishActivate(button WidgetId, doIt bool) void {
     })
     removeTimeout(timer)
     if doIt {
-        emitEvent(button, eventClicked())
+        emitButtonClicked(button)
     }
 }
 

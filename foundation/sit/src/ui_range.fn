@@ -1,0 +1,1919 @@
+package sit
+
+import reals
+
+fn eventRangeValueChanged() u8 {
+    140
+}
+
+fn eventRangeChangeValue() u8 {
+    141
+}
+
+fn eventRangeAdjustBounds() u8 {
+    142
+}
+
+/// TIMEOUT_INITIAL of GtkRange, in milliseconds.
+fn rangeTimeoutInitial() u32 {
+    500
+}
+
+/// TIMEOUT_REPEAT of GtkRange, in milliseconds.
+fn rangeTimeoutRepeat() u32 {
+    250
+}
+
+/// AUTOSCROLL_FACTOR of GtkRange.
+fn rangeAutoscrollFactor() f64 {
+    20.0
+}
+
+/// SCROLL_EDGE_SIZE of GtkRange.
+fn rangeScrollEdgeSize() i32 {
+    15
+}
+
+/// MARK_SNAP_LENGTH of GtkRange.
+fn rangeMarkSnapLength() f64 {
+    12.0
+}
+
+/// The gizmo role of the GtkRange trough.
+fn gizmoRoleRangeTrough() u8 {
+    140
+}
+
+fn rangeGrabNone() u8 {
+    0
+}
+
+fn rangeGrabSlider() u8 {
+    1
+}
+
+fn rangeGrabTrough() u8 {
+    2
+}
+
+/// GtkRangePrivate and GtkScalePrivate: the per-widget state of ranges and scales.
+struct rangeState {
+    lists u32
+    adjustmentIndex u32
+    adjustmentGeneration u32
+    changedHandler Subscription
+    valueHandler Subscription
+    hasHandlers bool
+    trough u32
+    slider u32
+    fill u32
+    highlight u32
+    drag u32
+    grab u8
+    timer u32
+    timerStep u8
+    hasTimer bool
+    sliderX i32
+    sliderY i32
+    fillLevel f64
+    initialScrollValue f64
+    scrollDeltaAccum f64
+    roundDigits i32
+    slideInitialSliderPosition i32
+    slideInitialCoordinateDelta i32
+    flippable bool
+    inverted bool
+    sliderSizeFixed bool
+    troughClickForward bool
+    zoom bool
+    showFillLevel bool
+    restrictToFillLevel bool
+    inDrag bool
+    inScroll bool
+    autoscrollMode u8
+    autoscrollId u32
+    pendingScroll u8
+    isScale bool
+    digits i32
+    drawValue bool
+    valuePos PositionType
+    valueWidget u32
+    topMarks u32
+    bottomMarks u32
+}
+
+fn noSubscription() Subscription {
+    Subscription { slot = 0 generation = 0 thread = currentUiThread() }
+}
+
+fn newRangeState() rangeState {
+    rangeState {
+        lists = 0
+        adjustmentIndex = 0
+        adjustmentGeneration = 0
+        changedHandler = noSubscription()
+        valueHandler = noSubscription()
+        hasHandlers = false
+        trough = noWidget()
+        slider = noWidget()
+        fill = noWidget()
+        highlight = noWidget()
+        drag = noController()
+        grab = 0
+        timer = 0
+        timerStep = 0
+        hasTimer = false
+        sliderX = 0
+        sliderY = 0
+        fillLevel = 1.7976931348623157e308
+        initialScrollValue = 0.0
+        scrollDeltaAccum = 0.0
+        roundDigits = -1
+        slideInitialSliderPosition = 0
+        slideInitialCoordinateDelta = 0
+        flippable = false
+        inverted = false
+        sliderSizeFixed = false
+        troughClickForward = false
+        zoom = false
+        showFillLevel = false
+        restrictToFillLevel = true
+        inDrag = false
+        inScroll = false
+        autoscrollMode = 0
+        autoscrollId = 0
+        pendingScroll = 0
+        isScale = false
+        digits = 1
+        drawValue = false
+        valuePos = .Top
+        valueWidget = noWidget()
+        topMarks = noWidget()
+        bottomMarks = noWidget()
+    }
+}
+
+fn rangeOf(&state UiState, slot u32) rangeState {
+    const node = takeWidget(&state, slot)
+    const value = node.range
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeRange(&state UiState, slot u32, value rangeState) void {
+    var node = takeWidget(&state, slot)
+    node.range = value
+    restoreWidget(&state, slot, $node)
+}
+
+fn rangeValue(id WidgetId) rangeState {
+    ui.Edit(fn(&state UiState) rangeState capture(id) {
+        const slot = liveSlot(&state, id) else { return newRangeState() }
+        rangeOf(&state, slot)
+    })
+}
+
+/// The range's adjustment record; a range always has one once created.
+fn rangeAdjustment(&state UiState, value rangeState) adjustmentRecord {
+    match adjustmentRecordOf(&state, value.adjustmentIndex, value.adjustmentGeneration) {
+        None: newAdjustmentRecord(0)
+        Some(found): found
+    }
+}
+
+fn rangeAdjustmentHandle(value rangeState) Adjustment {
+    Adjustment { index = value.adjustmentIndex generation = value.adjustmentGeneration thread = currentUiThread() }
+}
+
+/// CLAMP as GLib spells it: above high gives high, else below low gives low.
+fn gclamp(value f64, low f64, high f64) f64 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+fn gclampInt(value i32, low i32, high i32) i32 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+/// A C conversion of a double to int: the fraction is dropped.
+fn truncInt(value f64) i32 {
+    clampedInt(value)
+}
+
+fn orientationOf(&state UiState, slot u32) Orientation {
+    const node = takeWidget(&state, slot)
+    const orientation = node.orientation
+    restoreWidget(&state, slot, $node)
+    orientation
+}
+
+fn isHorizontal(orientation Orientation) bool {
+    match orientation {
+        Horizontal: true
+        Vertical: false
+    }
+}
+
+fn widgetContentWidth(&state UiState, slot u32) i32 {
+    widgetGeometry(&state, slot)[2]
+}
+
+fn widgetContentHeight(&state UiState, slot u32) i32 {
+    widgetGeometry(&state, slot)[3]
+}
+
+/// gtk_widget_compute_point from one widget to another: the difference of their content origins.
+fn computePoint(&state UiState, from u32, to u32, x f64, y f64) [2]f64 {
+    const source = widgetGeometry(&state, from)
+    const target = widgetGeometry(&state, to)
+    [x + realOf(source[0] - target[0]), y + realOf(source[1] - target[1])]
+}
+
+/// should_invert.
+fn rangeShouldInvert(&state UiState, slot u32, value rangeState) bool {
+    if isHorizontal(orientationOf(&state, slot)) {
+        const rtl = widgetIsRtl(&state, slot)
+        return (value.inverted && !value.flippable) || (value.inverted && value.flippable && !rtl) || (!value.inverted && value.flippable && rtl)
+    }
+    value.inverted
+}
+
+/// should_invert_move.
+fn rangeShouldInvertMove(&state UiState, slot u32, value rangeState, moveOrientation Orientation) bool {
+    const orientation = orientationOf(&state, slot)
+    if isHorizontal(moveOrientation) == isHorizontal(orientation) return rangeShouldInvert(&state, slot, value)
+    if isHorizontal(orientation) && value.isScale return true
+    false
+}
+
+fn setTopBottomClass(&state UiState, slot u32, bottom bool) void {
+    if slot == noWidget() return
+    if bottom {
+        addWidgetClass(&state, slot, "bottom")
+        removeWidgetClass(&state, slot, "top")
+        return
+    }
+    addWidgetClass(&state, slot, "top")
+    removeWidgetClass(&state, slot, "bottom")
+}
+
+/// update_highlight_position and update_fill_position.
+fn rangeUpdatePositions(&state UiState, slot u32) void {
+    const value = rangeOf(&state, slot)
+    const invert = rangeShouldInvert(&state, slot, value)
+    setTopBottomClass(&state, value.fill, invert)
+    setTopBottomClass(&state, value.highlight, invert)
+}
+
+/// gtk_range_direction_changed.
+fn rangeDirectionChanged(&state UiState, slot u32) void {
+    rangeUpdatePositions(&state, slot)
+}
+
+/// The border get_range_border reports: GtkScale's room for the value and the marks.
+fn rangeBorder(&state UiState, slot u32, value rangeState) [4]i32 {
+    if !value.isScale return [0, 0, 0, 0]
+    scaleRangeBorder(&state, slot, value)
+}
+
+/// gtk_range_measure.
+fn rangeMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    discard forSize
+    const value = rangeOf(&state, slot)
+    const trough = measureWidget(&state, value.trough, orientation, -1)
+    const border = rangeBorder(&state, slot, value)
+    var extra = border[1] + border[3]
+    if !isHorizontal(orientation) {
+        extra = border[0] + border[2]
+    }
+    sizeRequest { minimum = trough.minimum + extra natural = trough.natural + extra minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_range_measure_trough: the slider, and the fill and highlight when present.
+fn rangeMeasureTrough(&state UiState, range u32, orientation Orientation, forSize i32) sizeRequest {
+    const value = rangeOf(&state, range)
+    const slider = measureWidget(&state, value.slider, orientation, -1)
+    var minimum = slider.minimum
+    var natural = slider.natural
+    if value.fill != noWidget() {
+        const fill = measureWidget(&state, value.fill, orientation, forSize)
+        minimum = largerInt(minimum, fill.minimum)
+        natural = largerInt(natural, fill.natural)
+    }
+    if value.highlight != noWidget() {
+        const highlight = measureWidget(&state, value.highlight, orientation, forSize)
+        minimum = largerInt(minimum, highlight.minimum)
+        natural = largerInt(natural, highlight.natural)
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// clamp_dimensions: room is taken from the border before the dimensions, and given to the border before the dimensions along one direction. The result is width, height and the border top, right, bottom, left.
+fn rangeClampDimensions(rangeWidth i32, rangeHeight i32, startWidth i32, startHeight i32, startBorder [4]i32, borderExpandsHorizontally bool) [6]i32 {
+    var width = startWidth
+    var height = startHeight
+    var top = startBorder[0]
+    var right = startBorder[1]
+    var bottom = startBorder[2]
+    var left = startBorder[3]
+    var extra = rangeWidth - left - right - width
+    if extra > 0 {
+        if borderExpandsHorizontally {
+            left += extra / 2
+            right += extra / 2 + extra % 2
+        } else {
+            width += extra
+        }
+    }
+    var shortage = width - rangeWidth
+    if shortage > 0 {
+        width = rangeWidth
+        left = 0
+        right = 0
+    } else {
+        shortage = width + left + right - rangeWidth
+        if shortage > 0 {
+            left -= shortage / 2
+            right -= shortage / 2 + shortage % 2
+        }
+    }
+    extra = rangeHeight - top - bottom - height
+    if extra > 0 {
+        if borderExpandsHorizontally {
+            height += extra
+        } else {
+            top += extra / 2
+            bottom += extra / 2 + extra % 2
+        }
+    }
+    shortage = height - rangeHeight
+    if shortage > 0 {
+        height = rangeHeight
+        top = 0
+        bottom = 0
+    } else {
+        shortage = height + top + bottom - rangeHeight
+        if shortage > 0 {
+            top -= shortage / 2
+            bottom -= shortage / 2 + shortage % 2
+        }
+    }
+    [width, height, top, right, bottom, left]
+}
+
+/// gtk_range_size_allocate: the trough gets its minimum size, placed inside the range border.
+fn rangeAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    discard baseline
+    const value = rangeOf(&state, slot)
+    const border = rangeBorder(&state, slot, value)
+    const boxWidth = measureWidget(&state, value.trough, .Horizontal, -1).minimum
+    const boxHeight = measureWidget(&state, value.trough, .Vertical, -1).minimum
+    const vertical = !isHorizontal(orientationOf(&state, slot))
+    const clamped = rangeClampDimensions(width, height, boxWidth, boxHeight, border, vertical)
+    allocateWidget(&state, value.trough, originX, originY, clamped[5], clamped[2], clamped[0], clamped[1], -1)
+}
+
+/// gtk_range_compute_slider_position: x, y, width and height of the slider inside the trough.
+fn rangeComputeSliderPosition(&state UiState, slot u32, value rangeState, adjustmentValue f64) [4]i32 {
+    const adjustment = rangeAdjustment(&state, value)
+    const upper = adjustment.upper
+    const lower = adjustment.lower
+    const pageSize = adjustment.pageSize
+    const sliderWidth = measureWidget(&state, value.slider, .Horizontal, -1).minimum
+    const sliderHeight = measureWidget(&state, value.slider, .Vertical, sliderWidth).minimum
+    const troughWidth = widgetContentWidth(&state, value.trough)
+    const troughHeight = widgetContentHeight(&state, value.trough)
+    const invert = rangeShouldInvert(&state, slot, value)
+    if !isHorizontal(orientationOf(&state, slot)) {
+        const x = (troughWidth - sliderWidth) / 2
+        var sliderLength = sliderHeight
+        if upper - lower != 0.0 {
+            sliderLength = truncInt(realOf(troughHeight) * (pageSize / (upper - lower)))
+        }
+        if sliderLength < sliderHeight || value.sliderSizeFixed {
+            sliderLength = sliderHeight
+        }
+        sliderLength = smallerInt(sliderLength, troughHeight)
+        var y = 0
+        if upper - lower - pageSize != 0.0 {
+            y = truncInt(realOf(troughHeight - sliderLength) * ((adjustmentValue - lower) / (upper - lower - pageSize)))
+        }
+        y = gclampInt(y, 0, troughHeight)
+        if invert {
+            y = troughHeight - y - sliderLength
+        }
+        return [x, y, sliderWidth, sliderLength]
+    }
+    const y = (troughHeight - sliderHeight) / 2
+    var sliderLength = sliderWidth
+    if upper - lower != 0.0 {
+        sliderLength = truncInt(realOf(troughWidth) * (pageSize / (upper - lower)))
+    }
+    if sliderLength < sliderWidth || value.sliderSizeFixed {
+        sliderLength = sliderWidth
+    }
+    sliderLength = smallerInt(sliderLength, troughWidth)
+    var x = 0
+    if upper - lower - pageSize != 0.0 {
+        x = truncInt(realOf(troughWidth - sliderLength) * ((adjustmentValue - lower) / (upper - lower - pageSize)))
+    }
+    x = gclampInt(x, 0, troughWidth)
+    if invert {
+        x = troughWidth - x - sliderLength
+    }
+    [x, y, sliderLength, sliderHeight]
+}
+
+/// gtk_range_calc_marks: the centre of the slider at each mark, in range coordinates.
+fn rangeCalcMarks(&state UiState, slot u32) void {
+    const value = rangeOf(&state, slot)
+    if value.lists == 0 return
+    var lists = takeRangeLists(&state, value.lists)
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    var index u64 = 0
+    while index < lists.marks.len() {
+        const mark = visitArena<f64, f64>(&lists.marks, index, fn(item f64) f64 { item })
+        const slider = rangeComputeSliderPosition(&state, slot, value, mark)
+        const point = computePoint(&state, value.trough, slot, realOf(slider[0]), realOf(slider[1]))
+        var position = truncInt(point[0] + realOf(slider[2] / 2))
+        if !horizontal {
+            position = truncInt(point[1] + realOf(slider[3] / 2))
+        }
+        editArena<i32, void>(&lists.markPos, index, fn(&slotValue i32) void capture(position) { slotValue = position })
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+}
+
+/// gtk_range_allocate_trough: the slider at the value, the fill to the fill level and the highlight from the origin to the value.
+fn rangeAllocateTrough(&state UiState, trough u32, x i32, y i32, width i32, height i32) void {
+    const slot = widgetLink(&state, trough, 0)
+    if slot == noWidget() return
+    var value = rangeOf(&state, slot)
+    const adjustment = rangeAdjustment(&state, value)
+    const lower = adjustment.lower
+    const upper = adjustment.upper
+    const pageSize = adjustment.pageSize
+    rangeCalcMarks(&state, slot)
+    const slider = rangeComputeSliderPosition(&state, slot, value, adjustment.value)
+    allocateWidget(&state, value.slider, x, y, slider[0], slider[1], slider[2], slider[3], -1)
+    value.sliderX = slider[0]
+    value.sliderY = slider[1]
+    storeRange(&state, slot, value)
+    var fraction = 0.0
+    if lower != upper {
+        fraction = (adjustment.value - lower) / (upper - pageSize - lower)
+    }
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    const invert = rangeShouldInvert(&state, slot, value)
+    if value.showFillLevel && upper - pageSize - lower != 0.0 {
+        const level = gclamp(value.fillLevel, lower, upper - pageSize)
+        const fill = (level - lower) / (upper - lower - pageSize)
+        var fillX = 0
+        var fillY = 0
+        var fillWidth = width
+        var fillHeight = height
+        if horizontal {
+            fillWidth = truncInt(realOf(fillWidth) * fill)
+            if invert {
+                fillX += width - fillWidth
+            }
+        } else {
+            fillHeight = truncInt(realOf(fillHeight) * fill)
+            if invert {
+                fillY += height - fillHeight
+            }
+        }
+        allocateWidget(&state, value.fill, x, y, fillX, fillY, fillWidth, fillHeight, -1)
+    }
+    if value.highlight != noWidget() {
+        const minimum = measureWidget(&state, value.highlight, orientationOf(&state, slot), -1).minimum
+        if horizontal {
+            const highlightWidth = largerInt(minimum, truncInt(fraction * realOf(width)))
+            var highlightX = 0
+            if invert {
+                highlightX = width - highlightWidth
+            }
+            allocateWidget(&state, value.highlight, x, y, highlightX, 0, highlightWidth, height, -1)
+            return
+        }
+        const highlightHeight = largerInt(minimum, truncInt(realOf(height) * fraction))
+        var highlightY = 0
+        if invert {
+            highlightY = height - highlightHeight
+        }
+        allocateWidget(&state, value.highlight, x, y, 0, highlightY, width, highlightHeight, -1)
+    }
+}
+
+/// The clip a trough child is drawn with: gtk_range_render_trough, snapshot_trough of GtkProgressBar and gtk_level_bar_render_trough.
+fn rangeChildClip(&state UiState, trough u32, child u32, clip NodeClip, border RoundedBox) NodeClip {
+    const role = gizmoRoleOf(&state, trough)
+    if role == gizmoRoleProgressTrough() return intersectRoundedClip(clip, border)
+    if role == gizmoRoleLevelTrough() return levelBarChildClip(&state, trough, child, clip)
+    if role != gizmoRoleRangeTrough() return clip
+    const slot = widgetLink(&state, trough, 0)
+    if slot == noWidget() return clip
+    const value = rangeOf(&state, slot)
+    if child == value.fill {
+        const adjustment = rangeAdjustment(&state, value)
+        if !value.showFillLevel || adjustment.upper - adjustment.pageSize - adjustment.lower == 0.0 return .Rect(rectBox(0.0, 0.0, 0.0, 0.0))
+        return clip
+    }
+    if child == value.highlight return intersectRoundedClip(clip, border)
+    clip
+}
+
+/// range_grab_add.
+fn rangeGrabAdd(&state UiState, slot u32, location u8) void {
+    var value = rangeOf(&state, slot)
+    value.grab = location
+    storeRange(&state, slot, value)
+    addWidgetClass(&state, slot, "dragging")
+}
+
+/// update_zoom_state.
+fn rangeUpdateZoomState(&state UiState, slot u32, enabled bool) void {
+    if enabled {
+        addWidgetClass(&state, slot, "fine-tune")
+    } else {
+        removeWidgetClass(&state, slot, "fine-tune")
+    }
+    var value = rangeOf(&state, slot)
+    value.zoom = enabled
+    storeRange(&state, slot, value)
+}
+
+/// range_grab_remove.
+fn rangeGrabRemove(&state UiState, slot u32) void {
+    var value = rangeOf(&state, slot)
+    if value.grab == rangeGrabNone() return
+    value.grab = rangeGrabNone()
+    storeRange(&state, slot, value)
+    rangeUpdateZoomState(&state, slot, false)
+    removeWidgetClass(&state, slot, "dragging")
+}
+
+/// range_get_scroll_for_grab.
+fn rangeScrollForGrab(value rangeState) ScrollType {
+    if value.grab != rangeGrabTrough() return .None
+    if value.troughClickForward return .PageForward
+    .PageBackward
+}
+
+/// The width and height of a widget's border box, as gtk_widget_compute_bounds of it in itself.
+fn borderSize(&state UiState, slot u32) [2]f64 {
+    const bounds = focusBoundsIn(&state, slot, slot)
+    [bounds.width, bounds.height]
+}
+
+/// The trough and slider lengths coord_to_value and scroll_delta_to_value divide by.
+fn rangeTroughSliderLengths(&state UiState, slot u32, value rangeState) [2]i32 {
+    var size = [realOf(widgetContentWidth(&state, value.trough)), realOf(widgetContentHeight(&state, value.trough))]
+    if value.slider != noWidget() && liveSlider(&state, value.slider) {
+        size = borderSize(&state, value.slider)
+    }
+    if isHorizontal(orientationOf(&state, slot)) return [widgetContentWidth(&state, value.trough), truncInt(size[0])]
+    [widgetContentHeight(&state, value.trough), truncInt(size[1])]
+}
+
+fn liveSlider(&state UiState, slider u32) bool {
+    const node = takeWidget(&state, slider)
+    const live = node.live
+    restoreWidget(&state, slider, $node)
+    live
+}
+
+/// coord_to_value.
+fn rangeCoordToValue(&state UiState, slot u32, coord f64) f64 {
+    const value = rangeOf(&state, slot)
+    const lengths = rangeTroughSliderLengths(&state, slot, value)
+    var fraction = 1.0
+    if lengths[0] != lengths[1] {
+        if value.sliderSizeFixed {
+            fraction = gclamp(coord / realOf(lengths[0]), 0.0, 1.0)
+        } else {
+            fraction = gclamp(coord / realOf(lengths[0] - lengths[1]), 0.0, 1.0)
+        }
+    }
+    if rangeShouldInvert(&state, slot, value) {
+        fraction = 1.0 - fraction
+    }
+    const adjustment = rangeAdjustment(&state, value)
+    adjustment.lower + fraction * (adjustment.upper - adjustment.lower - adjustment.pageSize)
+}
+
+/// scroll_delta_to_value.
+fn rangeScrollDeltaToValue(&state UiState, slot u32, unit ScrollUnit, delta f64) f64 {
+    const value = rangeOf(&state, slot)
+    const adjustment = rangeAdjustment(&state, value)
+    match unit {
+        Wheel: { return delta * adjustment.pageIncrement }
+        Surface: {}
+    }
+    if !value.isScale return delta
+    const lengths = rangeTroughSliderLengths(&state, slot, value)
+    var fraction = 1.0
+    if lengths[0] != lengths[1] {
+        if value.sliderSizeFixed {
+            fraction = delta / realOf(lengths[0])
+        } else {
+            fraction = delta / realOf(lengths[0] - lengths[1])
+        }
+    }
+    fraction * (adjustment.upper - adjustment.lower - adjustment.pageSize)
+}
+
+/// update_initial_slider_position.
+fn rangeUpdateInitialSliderPosition(&state UiState, slot u32, x f64, y f64) void {
+    var value = rangeOf(&state, slot)
+    const point = computePoint(&state, slot, value.trough, x, y)
+    if isHorizontal(orientationOf(&state, slot)) {
+        value.slideInitialSliderPosition = largerInt(0, value.sliderX)
+        value.slideInitialCoordinateDelta = truncInt(point[0] - realOf(value.slideInitialSliderPosition))
+    } else {
+        value.slideInitialSliderPosition = largerInt(0, value.sliderY)
+        value.slideInitialCoordinateDelta = truncInt(point[1] - realOf(value.slideInitialSliderPosition))
+    }
+    storeRange(&state, slot, value)
+}
+
+/// What a press did, collected inside the UI borrow and acted on outside it.
+struct rangePressFacts {
+    live bool
+    grabFocus bool
+    claim bool
+    jumpTo bool
+    jumpX i32
+    jumpY i32
+    stepTimer bool
+    step u8
+    autoscroll bool
+}
+
+/// gtk_range_click_gesture_pressed.
+fn rangeClickPressed(id WidgetId, click u32, x f64, y f64) void {
+    const focused = WidgetRef { id = id thread = currentUiThread() }.HasFocus()
+    if !focused {
+        discard WidgetRef { id = id thread = currentUiThread() }.GrabFocus()
+    }
+    const event = controllerCurrentEvent(click)
+    var modifiers u32 = 0
+    var touchscreen = false
+    match event {
+        None: {}
+        Some(found): {
+            modifiers = found.modifiers
+            touchscreen = inputSourceIsTouchscreen(found.source)
+        }
+    }
+    const shiftPressed = (modifiers & ModifierTypeShiftMask()) != 0
+    var primaryWarps = true
+    match SettingsGetDefault() {
+        None: {}
+        Some(settings): { primaryWarps = settings.GetBool("sit-primary-button-warps-slider") }
+    }
+    const facts = ui.Edit(fn(&state UiState) rangePressFacts capture(id, click, x, y, shiftPressed, touchscreen, primaryWarps) {
+        var facts = rangePressFacts { live = false grabFocus = false claim = false jumpTo = false jumpX = 0 jumpY = 0 stepTimer = false step = 0 autoscroll = false }
+        const slot = liveSlot(&state, id) else { return facts }
+        facts.live = true
+        const button = clickCurrentButton(&state, click)
+        var value = rangeOf(&state, slot)
+        const geometry = widgetGeometry(&state, slot)
+        const picked = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+        const onSlider = picked == value.slider && value.slider != noWidget()
+        if onSlider {
+            if shiftPressed {
+                rangeUpdateZoomState(&state, slot, true)
+            }
+            rangeUpdateInitialSliderPosition(&state, slot, x, y)
+            rangeGrabAdd(&state, slot, rangeGrabSlider())
+        } else {
+            const warpPrimary = button == 1 && ((primaryWarps && !shiftPressed) || (!primaryWarps && shiftPressed))
+            const warpMiddle = !primaryWarps && button == 2
+            const pagePrimary = button == 1 && ((primaryWarps && shiftPressed) || (!primaryWarps && !shiftPressed))
+            const pageMiddle = primaryWarps && button == 2
+            if touchscreen || warpPrimary || warpMiddle {
+                const point = computePoint(&state, value.trough, slot, realOf(value.sliderX), realOf(value.sliderY))
+                var px = point[0]
+                var py = point[1]
+                if !value.sliderSizeFixed {
+                    const size = borderSize(&state, value.slider)
+                    px += size[0] / 2.0
+                    py += size[1] / 2.0
+                }
+                rangeUpdateInitialSliderPosition(&state, slot, px, py)
+                rangeGrabAdd(&state, slot, rangeGrabSlider())
+                facts.jumpTo = true
+                facts.jumpX = truncInt(x)
+                facts.jumpY = truncInt(y)
+            } else {
+                if pageMiddle || pagePrimary {
+                    var coordinate = x
+                    if !isHorizontal(orientationOf(&state, slot)) {
+                        coordinate = y
+                    }
+                    const clickValue = rangeCoordToValue(&state, slot, coordinate)
+                    value = rangeOf(&state, slot)
+                    value.troughClickForward = clickValue > rangeAdjustment(&state, value).value
+                    storeRange(&state, slot, value)
+                    rangeGrabAdd(&state, slot, rangeGrabTrough())
+                    facts.stepTimer = true
+                    facts.step = scrollTypeCode(rangeScrollForGrab(rangeOf(&state, slot)))
+                } else {
+                    if button == 3 {
+                        var coordinate = x
+                        if !isHorizontal(orientationOf(&state, slot)) {
+                            coordinate = y
+                        }
+                        const clickValue = rangeCoordToValue(&state, slot, coordinate)
+                        value = rangeOf(&state, slot)
+                        value.troughClickForward = clickValue > rangeAdjustment(&state, value).value
+                        storeRange(&state, slot, value)
+                        rangeGrabAdd(&state, slot, rangeGrabTrough())
+                        facts.autoscroll = true
+                    }
+                }
+            }
+        }
+        const grabbed = rangeOf(&state, slot).grab
+        facts.claim = grabbed == rangeGrabTrough()
+        facts
+    })
+    if !facts.live return
+    if facts.jumpTo {
+        rangeUpdateSliderPosition(id, facts.jumpX, facts.jumpY)
+    }
+    if facts.stepTimer {
+        rangeAddStepTimer(id, scrollTypeFromCode(facts.step))
+    }
+    if facts.autoscroll {
+        rangeRemoveAutoscroll(id)
+        const forward = rangeValue(id).troughClickForward
+        ui.Edit(fn(&state UiState) void capture(id, forward) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            value.autoscrollMode = if forward { scrollTypeCode(.End) } else { scrollTypeCode(.Start) }
+            storeRange(&state, slot, value)
+        })
+        rangeAddAutoscroll(id)
+    }
+    if facts.claim {
+        discard gestureSetState(click, .Claimed)
+    }
+}
+
+fn inputSourceIsTouchscreen(source InputSource) bool {
+    match source {
+        Touchscreen: true
+        _: false
+    }
+}
+
+fn clickCurrentButton(&state UiState, click u32) u32 {
+    const record = takeController(&state, click) else { return 0 }
+    const button = record.currentButton
+    restoreController(&state, click, $record)
+    button
+}
+
+/// update_slider_position: the value under the pointer, snapped to a nearby mark, through ::change-value with GTK_SCROLL_JUMP.
+fn rangeUpdateSliderPosition(id WidgetId, mouseX i32, mouseY i32) void {
+    var live = false
+    const newValue = ui.Edit(fn(&state UiState) f64 capture(id, mouseX, mouseY, &live) {
+        const slot = liveSlot(&state, id) else { return 0.0 }
+        live = true
+        var value = rangeOf(&state, slot)
+        const adjustment = rangeAdjustment(&state, value)
+        const vertical = !isHorizontal(orientationOf(&state, slot))
+        const point = computePoint(&state, slot, value.trough, realOf(mouseX), realOf(mouseY))
+        var zoom = 1.0
+        if value.zoom {
+            var length = realOf(widgetContentWidth(&state, value.trough))
+            if vertical {
+                length = realOf(widgetContentHeight(&state, value.trough))
+            }
+            const borderBox = borderSize(&state, value.trough)
+            length = borderBox[0]
+            if vertical {
+                length = borderBox[1]
+            }
+            zoom = reals.Smaller(1.0, length / (adjustment.upper - adjustment.lower - adjustment.pageSize))
+            if zoom == 1.0 {
+                zoom = 0.25
+            }
+        }
+        if value.slideInitialSliderPosition == -1 {
+            const bounds = focusBoundsIn(&state, value.slider, slot)
+            var divisor = zoom - 1.0
+            if zoom == 1.0 {
+                divisor = 1.0
+            }
+            if vertical {
+                value.slideInitialSliderPosition = truncInt((zoom * (point[1] - realOf(value.slideInitialCoordinateDelta)) - bounds.y) / divisor)
+            } else {
+                value.slideInitialSliderPosition = truncInt((zoom * (point[0] - realOf(value.slideInitialCoordinateDelta)) - bounds.x) / divisor)
+            }
+            storeRange(&state, slot, value)
+        }
+        var delta = point[0] - realOf(value.slideInitialCoordinateDelta + value.slideInitialSliderPosition)
+        if vertical {
+            delta = point[1] - realOf(value.slideInitialCoordinateDelta + value.slideInitialSliderPosition)
+        }
+        const coordinate = realOf(value.slideInitialSliderPosition) + zoom * delta
+        var result = rangeCoordToValue(&state, slot, coordinate)
+        const next = rangeCoordToValue(&state, slot, coordinate + 1.0)
+        const markDelta = reals.Abs(next - result)
+        if value.lists == 0 return result
+        var lists = takeRangeLists(&state, value.lists)
+        var index u64 = 0
+        while index < lists.marks.len() {
+            const mark = visitArena<f64, f64>(&lists.marks, index, fn(item f64) f64 { item })
+            index += 1
+            if reals.Abs(adjustment.value - mark) < 3.0 * markDelta {
+                if reals.Abs(result - mark) < rangeMarkSnapLength() * markDelta {
+                    result = mark
+                    break
+                }
+            }
+        }
+        restoreRangeLists(&state, value.lists, $lists)
+        result
+    })
+    if !live return
+    rangeEmitChangeValue(id, .Jump, newValue)
+}
+
+/// g_signal_emit (range, CHANGE_VALUE): the handlers, then gtk_range_real_change_value unless one handled it.
+fn rangeEmitChangeValue(id WidgetId, scroll ScrollType, newValue f64) void {
+    if emitChangeValue(id, eventRangeChangeValue(), scroll, newValue) return
+    rangeRealChangeValue(id, newValue)
+}
+
+/// gtk_range_real_change_value: ::adjust-bounds, the fill level and bounds, the rounding, then the adjustment, animated unless dragging or autoscrolling.
+fn rangeRealChangeValue(id WidgetId, requested f64) void {
+    emitReal(id, eventRangeAdjustBounds(), requested)
+    var live = false
+    var animate = false
+    var handle = noAdjustment()
+    const target = ui.Edit(fn(&state UiState) f64 capture(id, requested, &live, &animate, &handle) {
+        const slot = liveSlot(&state, id) else { return 0.0 }
+        live = true
+        const value = rangeOf(&state, slot)
+        const adjustment = rangeAdjustment(&state, value)
+        handle = rangeAdjustmentHandle(value)
+        var result = requested
+        if value.restrictToFillLevel {
+            result = reals.Smaller(result, reals.Larger(adjustment.lower, value.fillLevel))
+        }
+        result = gclamp(result, adjustment.lower, adjustment.upper - adjustment.pageSize)
+        if value.roundDigits >= 0 {
+            var power = 1.0
+            var count = value.roundDigits
+            while count > 0 {
+                power *= 10.0
+                count -= 1
+            }
+            result = reals.Floor(result * power + 0.5) / power
+        }
+        animate = !(value.inDrag || value.autoscrollId != 0)
+        result
+    })
+    if !live return
+    if animate {
+        handle.AnimateToValue(target)
+        return
+    }
+    handle.SetValue(target)
+}
+
+/// remove_autoscroll.
+fn rangeRemoveAutoscroll(id WidgetId) void {
+    const tick = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = rangeOf(&state, slot)
+        const old = value.autoscrollId
+        value.autoscrollId = 0
+        value.slideInitialSliderPosition = -1
+        value.autoscrollMode = scrollTypeCode(.None)
+        storeRange(&state, slot, value)
+        old
+    })
+    if tick != 0 {
+        removeTickCallback(tick)
+    }
+}
+
+/// gtk_range_start_autoscroll.
+fn rangeStartAutoscroll(id WidgetId, scroll ScrollType) void {
+    rangeRemoveAutoscroll(id)
+    ui.Edit(fn(&state UiState) void capture(id, scroll) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        value.autoscrollMode = scrollTypeCode(scroll)
+        storeRange(&state, slot, value)
+    })
+    rangeAddAutoscroll(id)
+}
+
+/// gtk_range_stop_autoscroll.
+fn rangeStopAutoscroll(id WidgetId) void {
+    rangeRemoveAutoscroll(id)
+}
+
+/// autoscroll_cb.
+fn rangeAutoscrollTick(id WidgetId) bool {
+    var live = false
+    const target = ui.Edit(fn(&state UiState) f64 capture(id, &live) {
+        const slot = liveSlot(&state, id) else { return 0.0 }
+        live = true
+        const value = rangeOf(&state, slot)
+        const adjustment = rangeAdjustment(&state, value)
+        var step = adjustment.stepIncrement
+        const page = adjustment.pageIncrement
+        var increment = 0.0
+        const mode = scrollTypeFromCode(value.autoscrollMode)
+        match mode {
+            StepForward: { increment = step / rangeAutoscrollFactor() }
+            PageForward: { increment = page / rangeAutoscrollFactor() }
+            StepBackward: { increment = -step / rangeAutoscrollFactor() }
+            PageBackward: { increment = -page / rangeAutoscrollFactor() }
+            Start: { increment = rangeAutoscrollEdgeIncrement(&state, slot, value, step, page, false) }
+            End: { increment = rangeAutoscrollEdgeIncrement(&state, slot, value, step, page, true) }
+            _: {}
+        }
+        adjustment.value + increment
+    })
+    if !live return false
+    rangeEmitChangeValue(id, .Jump, target)
+    true
+}
+
+/// The GTK_SCROLL_START and GTK_SCROLL_END speed of autoscroll_cb: from a step to two pages as the pointer moves 20 to 220 pixels away across the range.
+fn rangeAutoscrollEdgeIncrement(&state UiState, slot u32, value rangeState, startStep f64, page f64, forward bool) f64 {
+    var offsetX = 0.0
+    var offsetY = 0.0
+    const record = takeController(&state, value.drag) else { return 0.0 }
+    if record.panning || record.nPoints > 0 {
+        offsetX = record.lastX - record.startX
+        offsetY = record.lastY - record.startY
+    }
+    restoreController(&state, value.drag, $record)
+    var distance = reals.Abs(offsetX)
+    if isHorizontal(orientationOf(&state, slot)) {
+        distance = reals.Abs(offsetY)
+    }
+    distance = gclamp(distance - 20.0, 0.0, 200.0)
+    const t = distance / 100.0
+    const step = (1.0 - t) * startStep + t * page
+    if forward return step / rangeAutoscrollFactor()
+    -step / rangeAutoscrollFactor()
+}
+
+/// add_autoscroll.
+fn rangeAddAutoscroll(id WidgetId) void {
+    const needed = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        const value = rangeOf(&state, slot)
+        value.autoscrollId == 0 && value.autoscrollMode != scrollTypeCode(.None)
+    })
+    if !needed return
+    const tick = addTickCallback(id, fn(clock FrameClock) bool capture(id) {
+        discard clock
+        rangeAutoscrollTick(id)
+    })
+    ui.Edit(fn(&state UiState) void capture(id, tick) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        value.autoscrollId = tick
+        storeRange(&state, slot, value)
+    })
+}
+
+/// stop_scrolling.
+fn rangeStopScrolling(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        rangeGrabRemove(&state, slot)
+    })
+    rangeRemoveStepTimer(id)
+    rangeRemoveAutoscroll(id)
+}
+
+/// gtk_range_remove_step_timer.
+fn rangeRemoveStepTimer(id WidgetId) void {
+    const timer = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = rangeOf(&state, slot)
+        const old = value.timer
+        value.timer = 0
+        value.hasTimer = false
+        storeRange(&state, slot, value)
+        old
+    })
+    if timer != 0 {
+        removeTimeout(timer)
+    }
+}
+
+/// gtk_range_add_step_timer: the first step now, then after TIMEOUT_INITIAL one every TIMEOUT_REPEAT.
+fn rangeAddStepTimer(id WidgetId, step ScrollType) void {
+    const already = rangeValue(id).hasTimer
+    if already || scrollTypeCode(step) == scrollTypeCode(.None) return
+    const code = scrollTypeCode(step)
+    const timer = addTimeout(rangeTimeoutInitial(), fn() bool capture(id) {
+        rangeInitialTimeout(id)
+        false
+    })
+    ui.Edit(fn(&state UiState) void capture(id, timer, code) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        value.timer = timer
+        value.timerStep = code
+        value.hasTimer = true
+        storeRange(&state, slot, value)
+    })
+    discard rangeScroll(id, step)
+}
+
+/// initial_timeout: the repeat source takes over.
+fn rangeInitialTimeout(id WidgetId) void {
+    const timer = addTimeout(rangeTimeoutRepeat(), fn() bool capture(id) {
+        const value = rangeValue(id)
+        if !value.hasTimer return false
+        discard rangeScroll(id, scrollTypeFromCode(value.timerStep))
+        true
+    })
+    ui.Edit(fn(&state UiState) void capture(id, timer) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        value.timer = timer
+        storeRange(&state, slot, value)
+    })
+}
+
+/// apply_marks: a step across a mark stops on it.
+fn rangeApplyMarks(id WidgetId, oldValue f64, newValue f64) f64 {
+    ui.Edit(fn(&state UiState) f64 capture(id, oldValue, newValue) {
+        const slot = liveSlot(&state, id) else { return newValue }
+        const value = rangeOf(&state, slot)
+        if value.lists == 0 return newValue
+        var lists = takeRangeLists(&state, value.lists)
+        var result = newValue
+        var index u64 = 0
+        while index < lists.marks.len() {
+            const mark = visitArena<f64, f64>(&lists.marks, index, fn(item f64) f64 { item })
+            index += 1
+            if (oldValue < mark && mark < newValue) || (oldValue > mark && mark > newValue) {
+                result = mark
+                break
+            }
+        }
+        restoreRangeLists(&state, value.lists, $lists)
+        result
+    })
+}
+
+fn rangeAdjustmentFacts(id WidgetId) adjustmentRecord {
+    ui.Edit(fn(&state UiState) adjustmentRecord capture(id) {
+        const slot = liveSlot(&state, id) else { return newAdjustmentRecord(0) }
+        rangeAdjustment(&state, rangeOf(&state, slot))
+    })
+}
+
+/// step_back, step_forward, page_back and page_forward.
+fn rangeStep(id WidgetId, scroll ScrollType, forward bool, page bool) void {
+    const adjustment = rangeAdjustmentFacts(id)
+    var increment = adjustment.stepIncrement
+    if page {
+        increment = adjustment.pageIncrement
+    }
+    var target = adjustment.value - increment
+    if forward {
+        target = adjustment.value + increment
+    }
+    target = rangeApplyMarks(id, adjustment.value, target)
+    rangeEmitChangeValue(id, scroll, target)
+}
+
+/// gtk_range_scroll: whether the value moved.
+fn rangeScroll(id WidgetId, scroll ScrollType) bool {
+    const old = rangeAdjustmentFacts(id).value
+    const horizontalInvert = rangeInvertsMove(id, .Horizontal)
+    const verticalInvert = rangeInvertsMove(id, .Vertical)
+    match scroll {
+        StepLeft: { rangeStepToward(id, !horizontalInvert, false) }
+        StepUp: { rangeStepToward(id, !verticalInvert, false) }
+        StepRight: { rangeStepToward(id, horizontalInvert, false) }
+        StepDown: { rangeStepToward(id, verticalInvert, false) }
+        StepBackward: { rangeStep(id, .StepBackward, false, false) }
+        StepForward: { rangeStep(id, .StepForward, true, false) }
+        PageLeft: { rangeStepToward(id, !horizontalInvert, true) }
+        PageUp: { rangeStepToward(id, !verticalInvert, true) }
+        PageRight: { rangeStepToward(id, horizontalInvert, true) }
+        PageDown: { rangeStepToward(id, verticalInvert, true) }
+        PageBackward: { rangeStep(id, .PageBackward, false, true) }
+        PageForward: { rangeStep(id, .PageForward, true, true) }
+        Start: {
+            const adjustment = rangeAdjustmentFacts(id)
+            rangeEmitChangeValue(id, .Start, adjustment.lower)
+        }
+        End: {
+            const adjustment = rangeAdjustmentFacts(id)
+            rangeEmitChangeValue(id, .End, adjustment.upper - adjustment.pageSize)
+        }
+        _: {}
+    }
+    rangeAdjustmentFacts(id).value != old
+}
+
+/// The back or forward step a directional scroll maps to.
+fn rangeStepToward(id WidgetId, back bool, page bool) void {
+    if back {
+        if page {
+            rangeStep(id, .PageBackward, false, true)
+            return
+        }
+        rangeStep(id, .StepBackward, false, false)
+        return
+    }
+    if page {
+        rangeStep(id, .PageForward, true, true)
+        return
+    }
+    rangeStep(id, .StepForward, true, false)
+}
+
+fn rangeInvertsMove(id WidgetId, orientation Orientation) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, orientation) {
+        const slot = liveSlot(&state, id) else { return false }
+        rangeShouldInvertMove(&state, slot, rangeOf(&state, slot), orientation)
+    })
+}
+
+/// ::move-slider and its class handler gtk_range_move_slider: the error bell when nothing moved.
+fn rangeMoveSlider(id WidgetId, scroll ScrollType) void {
+    if !rangeScroll(id, scroll) {
+        widgetErrorBell(id)
+    }
+}
+
+/// The class shortcut effect of a move-slider keybinding carrying scroll.
+fn moveSliderEffect(scroll ScrollType) u8 {
+    130 + scrollTypeCode(scroll)
+}
+
+/// A move-slider keybinding matched inside the UI borrow: the scroll waits for the activation flush.
+fn rangeQueueShortcut(&state UiState, slot u32, effect u8) bool {
+    if effect < 130 || effect > 145 return false
+    var value = rangeOf(&state, slot)
+    value.pendingScroll = effect - 130
+    storeRange(&state, slot, value)
+    discard state.activations.add(widgetIdOf(&state, slot))
+    true
+}
+
+/// Emits the queued ::move-slider.
+fn rangeRunPending(id WidgetId) void {
+    const scroll = ui.Edit(fn(&state UiState) u8 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = rangeOf(&state, slot)
+        const pending = value.pendingScroll
+        value.pendingScroll = 0
+        storeRange(&state, slot, value)
+        pending
+    })
+    if scroll == 0 return
+    rangeMoveSlider(id, scrollTypeFromCode(scroll))
+}
+
+/// gtk_range_scroll_controller_scroll.
+fn rangeScrollEvent(id WidgetId, scroll u32, dx f64, dy f64) bool {
+    const unit = EventControllerScroll { id = ControllerId { Slot = scroll Generation = controllerGenerationOf(scroll) } thread = currentUiThread() }.GetUnit()
+    var live = false
+    const target = ui.Edit(fn(&state UiState) f64 capture(id, unit, dx, dy, &live) {
+        const slot = liveSlot(&state, id) else { return 0.0 }
+        live = true
+        var value = rangeOf(&state, slot)
+        var moveOrientation Orientation = .Vertical
+        var delta = dy
+        var surface = false
+        match unit {
+            Surface: { surface = true }
+            Wheel: {}
+        }
+        if isHorizontal(orientationOf(&state, slot)) && surface {
+            moveOrientation = .Horizontal
+            delta = dx
+        }
+        delta = rangeScrollDeltaToValue(&state, slot, unit, delta)
+        if delta != 0.0 && rangeShouldInvertMove(&state, slot, value, moveOrientation) {
+            delta = -delta
+        }
+        if value.inScroll {
+            value.scrollDeltaAccum += delta
+            storeRange(&state, slot, value)
+            return value.initialScrollValue + value.scrollDeltaAccum
+        }
+        rangeAdjustment(&state, value).value + delta
+    })
+    if !live return true
+    rangeEmitChangeValue(id, .Jump, target)
+    true
+}
+
+fn controllerGenerationOf(id u32) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        const generation = record.generation
+        restoreController(&state, id, $record)
+        generation
+    })
+}
+
+/// update_autoscroll_mode: in fine-tune mode the edges of the range scroll by steps.
+fn rangeUpdateAutoscrollMode(id WidgetId, mouseX i32, mouseY i32) void {
+    var changed = false
+    ui.Edit(fn(&state UiState) void capture(id, mouseX, mouseY, &changed) {
+        const slot = liveSlot(&state, id) else { return }
+        const value = rangeOf(&state, slot)
+        var mode = scrollTypeCode(.None)
+        if value.zoom {
+            var size = widgetContentWidth(&state, slot)
+            var position = mouseX
+            if !isHorizontal(orientationOf(&state, slot)) {
+                size = widgetContentHeight(&state, slot)
+                position = mouseY
+            }
+            const invert = rangeShouldInvert(&state, slot, value)
+            if position < rangeScrollEdgeSize() {
+                mode = if invert { scrollTypeCode(.StepForward) } else { scrollTypeCode(.StepBackward) }
+            } else {
+                if position > size - rangeScrollEdgeSize() {
+                    mode = if invert { scrollTypeCode(.StepBackward) } else { scrollTypeCode(.StepForward) }
+                }
+            }
+        }
+        changed = mode != value.autoscrollMode
+        if changed {
+            var updated = value
+            updated.autoscrollMode = mode
+            storeRange(&state, slot, updated)
+        }
+    })
+    if !changed return
+    const mode = rangeValue(id).autoscrollMode
+    rangeRemoveAutoscroll(id)
+    ui.Edit(fn(&state UiState) void capture(id, mode) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        value.autoscrollMode = mode
+        storeRange(&state, slot, value)
+    })
+    rangeAddAutoscroll(id)
+}
+
+/// gtk_range_drag_gesture_update.
+fn rangeDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
+    const value = rangeValue(id)
+    if value.grab != rangeGrabSlider() return
+    const start = GestureDrag { id = ControllerId { Slot = drag Generation = controllerGenerationOf(drag) } thread = currentUiThread() }.GetStartPoint() else { return }
+    const mouseX = truncInt(start[0] + offsetX)
+    const mouseY = truncInt(start[1] + offsetY)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var updated = rangeOf(&state, slot)
+        updated.inDrag = true
+        storeRange(&state, slot, updated)
+    })
+    rangeUpdateAutoscrollMode(id, mouseX, mouseY)
+    if rangeValue(id).autoscrollMode == scrollTypeCode(.None) {
+        rangeUpdateSliderPosition(id, mouseX, mouseY)
+    }
+}
+
+/// gtk_range_key_controller_key_pressed: Escape ends a drag, Shift toggles fine-tuning.
+fn rangeKeyPressed(id WidgetId, keyval u32) bool {
+    var stop = false
+    const handled = ui.Edit(fn(&state UiState) bool capture(id, keyval, &stop) {
+        const slot = liveSlot(&state, id) else { return false }
+        const value = rangeOf(&state, slot)
+        if gestureIsActive(&state, value.drag) && keyval == keyvalEscape() && value.grab != rangeGrabNone() {
+            stop = true
+            return true
+        }
+        if value.inDrag && (keyval == keyvalShiftL() || keyval == keyvalShiftR()) {
+            const bounds = focusBoundsIn(&state, value.slider, value.trough)
+            var updated = value
+            if !isHorizontal(orientationOf(&state, slot)) {
+                updated.slideInitialSliderPosition = truncInt(bounds.y)
+            } else {
+                updated.slideInitialSliderPosition = truncInt(bounds.x)
+            }
+            storeRange(&state, slot, updated)
+            rangeUpdateZoomState(&state, slot, !value.zoom)
+            return true
+        }
+        false
+    })
+    if stop {
+        rangeStopScrolling(id)
+    }
+    handled
+}
+
+/// gtk_range_long_press_gesture_pressed: a long press on the slider starts fine-tuning.
+fn rangeLongPressed(id WidgetId, x f64, y f64) void {
+    ui.Edit(fn(&state UiState) void capture(id, x, y) {
+        const slot = liveSlot(&state, id) else { return }
+        const value = rangeOf(&state, slot)
+        const geometry = widgetGeometry(&state, slot)
+        const picked = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+        if picked == value.slider && !value.zoom {
+            rangeUpdateInitialSliderPosition(&state, slot, x, y)
+            rangeUpdateZoomState(&state, slot, true)
+        }
+    })
+}
+
+/// gtk_range_adjustment_changed: the slider hides on an empty scale and the trough is allocated again.
+fn rangeAdjustmentChanged(id WidgetId) void {
+    const facts = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return [noWidget(), 0] }
+        const value = rangeOf(&state, slot)
+        const adjustment = rangeAdjustment(&state, value)
+        const visible = adjustment.upper != adjustment.lower || !value.isScale
+        state.layoutValid = false
+        if !visible return [value.slider, 0]
+        [value.slider, 1]
+    })
+    if facts[0] == noWidget() return
+    const slider = ui.Edit(fn(&state UiState) WidgetId capture(facts) { widgetIdOf(&state, facts[0]) })
+    WidgetRef { id = slider thread = currentUiThread() }.SetVisible(facts[1] == 1)
+}
+
+/// gtk_range_adjustment_value_changed: ::value-changed, the class handler, then a new allocation.
+fn rangeAdjustmentValueChanged(id WidgetId) void {
+    emitEvent(id, eventRangeValueChanged())
+    const scale = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        state.layoutValid = false
+        rangeOf(&state, slot).isScale
+    })
+    if scale {
+        scaleValueChanged(id)
+    }
+}
+
+/// gtk_range_set_adjustment: a new adjustment replaces the old one and its handlers.
+fn rangeSetAdjustment(id WidgetId, given Option<Adjustment>) void {
+    const adjustment = match given {
+        None: NewAdjustment(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        Some(found): found
+    }
+    const current = rangeValue(id)
+    if current.adjustmentIndex == adjustment.index && current.adjustmentGeneration == adjustment.generation && current.hasHandlers return
+    if current.hasHandlers {
+        current.changedHandler.Cancel()
+        current.valueHandler.Cancel()
+        const old = rangeAdjustmentHandle(current)
+        ui.Edit(fn(&state UiState) void capture(old) { adjustmentRelease(&state, old) })
+    }
+    const handle = adjustmentHandleId(adjustment.index, adjustment.generation)
+    const changed = subscribe(handle, eventAdjustmentChanged(), fn() void capture(id) { rangeAdjustmentChanged(id) })
+    const moved = subscribe(handle, eventAdjustmentValueChanged(), fn() void capture(id) { rangeAdjustmentValueChanged(id) })
+    ui.Edit(fn(&state UiState) void capture(id, adjustment, changed, moved) {
+        const slot = liveSlot(&state, id) else { return }
+        adjustmentRetain(&state, adjustment)
+        var value = rangeOf(&state, slot)
+        value.adjustmentIndex = adjustment.index
+        value.adjustmentGeneration = adjustment.generation
+        value.changedHandler = changed
+        value.valueHandler = moved
+        value.hasHandlers = true
+        storeRange(&state, slot, value)
+    })
+    rangeAdjustmentChanged(id)
+    rangeAdjustmentValueChanged(id)
+    scaleAdjustmentNotify(id)
+}
+
+/// gtk_range_set_value: restricted to the fill level, then set on the adjustment.
+fn rangeSetValue(id WidgetId, requested f64) void {
+    var handle = noAdjustment()
+    const target = ui.Edit(fn(&state UiState) f64 capture(id, requested, &handle) {
+        const slot = liveSlot(&state, id) else { return requested }
+        const value = rangeOf(&state, slot)
+        handle = rangeAdjustmentHandle(value)
+        if !value.restrictToFillLevel return requested
+        reals.Smaller(requested, reals.Larger(rangeAdjustment(&state, value).lower, value.fillLevel))
+    })
+    handle.SetValue(target)
+}
+
+/// _gtk_range_set_stop_values.
+fn rangeSetStopValues(&state UiState, slot u32, &values arena<f64>) void {
+    const value = rangeOf(&state, slot)
+    if value.lists == 0 return
+    var lists = takeRangeLists(&state, value.lists)
+    lists.marks.truncate(0)
+    lists.markPos.truncate(0)
+    var index u64 = 0
+    while index < values.len() {
+        discard lists.marks.add(visitArena<f64, f64>(&values, index, fn(item f64) f64 { item }))
+        discard lists.markPos.add(0)
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    rangeCalcMarks(&state, slot)
+}
+
+/// _gtk_range_set_has_origin: the highlight gizmo goes before the slider.
+fn rangeSetHasOrigin(&state UiState, slot u32, hasOrigin bool) void {
+    var value = rangeOf(&state, slot)
+    if hasOrigin {
+        if value.highlight != noWidget() return
+        const highlight = createGizmoIn(&state, "highlight", gizmoRolePlain())
+        const previous = widgetLink(&state, value.slider, 1)
+        insertWidgetAfter(&state, highlight, value.trough, previous)
+        value.highlight = highlight
+        storeRange(&state, slot, value)
+        rangeUpdatePositions(&state, slot)
+        return
+    }
+    if value.highlight == noWidget() return
+    destroyWidget(&state, value.highlight)
+    value.highlight = noWidget()
+    storeRange(&state, slot, value)
+}
+
+/// gtk_range_init and gtk_range_constructed: the trough and slider gizmos, the drag, click, long-press, key and scroll controllers.
+fn initRange(id WidgetId, isScale bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, isScale) {
+        const slot = liveSlot(&state, id) else { return }
+        setOrientationClass(&state, slot, .Horizontal)
+        const trough = createGizmoIn(&state, "trough", gizmoRoleRangeTrough())
+        appendWidget(&state, slot, trough)
+        const slider = createGizmoIn(&state, "slider", gizmoRolePlain())
+        appendWidget(&state, trough, slider)
+        var value = rangeOf(&state, slot)
+        value.isScale = isScale
+        value.trough = trough
+        value.slider = slider
+        value.lists = allocateRangeLists(&state)
+        storeRange(&state, slot, value)
+    })
+    const drag = NewGestureDrag()
+    drag.SetButton(0)
+    const dragSlot = drag.ControllerId().Slot
+    discard drag.OnDragBegin(fn(x f64, y f64) void capture(id, dragSlot) {
+        discard x
+        discard y
+        if rangeValue(id).grab == rangeGrabSlider() {
+            discard gestureSetState(dragSlot, .Claimed)
+        }
+    })
+    discard drag.OnDragUpdate(fn(x f64, y f64) void capture(id, dragSlot) { rangeDragUpdate(id, dragSlot, x, y) })
+    discard drag.OnDragEnd(fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            value.inDrag = false
+            storeRange(&state, slot, value)
+        })
+        rangeStopScrolling(id)
+    })
+    addWidgetController(id, drag.ControllerId())
+    const click = NewGestureClick()
+    click.SetButton(0)
+    const clickSlot = click.ControllerId().Slot
+    discard click.OnPressed(fn(presses i32, x f64, y f64) void capture(id, clickSlot) {
+        discard presses
+        rangeClickPressed(id, clickSlot, x, y)
+    })
+    addWidgetController(id, click.ControllerId())
+    click.Group(drag.ControllerId())
+    const longPress = NewGestureLongPress()
+    longPress.SetDelayFactor(2.0)
+    discard longPress.OnPressed(fn(x f64, y f64) void capture(id) { rangeLongPressed(id, x, y) })
+    addWidgetController(id, longPress.ControllerId())
+    longPress.Group(drag.ControllerId())
+    const key = NewEventControllerKey()
+    discard key.OnKeyPressed(fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
+        discard keycode
+        discard modifiers
+        rangeKeyPressed(id, keyval)
+    })
+    addWidgetController(id, key.ControllerId())
+    var flags = scrollFlagBothAxes()
+    if isScale {
+        flags = flags | scrollFlagPhysicalDirection()
+    }
+    const scroll = NewEventControllerScroll(flags)
+    const scrollSlot = scroll.ControllerId().Slot
+    discard scroll.OnScrollBegin(fn() void capture(id) {
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            value.inScroll = true
+            value.initialScrollValue = rangeAdjustment(&state, value).value
+            value.scrollDeltaAccum = 0.0
+            storeRange(&state, slot, value)
+        })
+    })
+    discard scroll.OnScroll(fn(dx f64, dy f64) bool capture(id, scrollSlot) { rangeScrollEvent(id, scrollSlot, dx, dy) })
+    discard scroll.OnScrollEnd(fn() void capture(id) {
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            value.inScroll = false
+            storeRange(&state, slot, value)
+        })
+    })
+    addWidgetController(id, scroll.ControllerId())
+    ui.Edit(fn(&state UiState) void capture(id, dragSlot) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        value.drag = dragSlot
+        storeRange(&state, slot, value)
+    })
+    discard subscribe(id, eventUnmap(), fn() void capture(id) { rangeStopScrolling(id) })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { rangeDispose(id) })
+}
+
+/// gtk_range_dispose: the step timer stops and the adjustment and marks are let go.
+fn rangeDispose(id WidgetId) void {
+    rangeRemoveStepTimer(id)
+    rangeRemoveAutoscroll(id)
+    const value = ui.Edit(fn(&state UiState) rangeState capture(id) {
+        const slot = liveSlot(&state, id) else { return newRangeState() }
+        rangeOf(&state, slot)
+    })
+    if value.hasHandlers {
+        value.changedHandler.Cancel()
+        value.valueHandler.Cancel()
+    }
+    ui.Edit(fn(&state UiState) void capture(id, value) {
+        if value.hasHandlers {
+            adjustmentRelease(&state, rangeAdjustmentHandle(value))
+        }
+        releaseRangeLists(&state, value.lists)
+        const slot = liveSlot(&state, id) else { return }
+        var cleared = rangeOf(&state, slot)
+        cleared.hasHandlers = false
+        cleared.lists = 0
+        storeRange(&state, slot, cleared)
+    })
+}
+
+/// A plain GtkRange, horizontal, with an empty adjustment, as GtkScrollbar holds one.
+fn newRangeWidget() WidgetId {
+    const id = createHandleId(.Range)
+    initRange(id, false)
+    rangeSetAdjustment(id, .None)
+    id
+}
+
+/// GtkRangeGetSliderRange: where the slider starts and ends along the range.
+struct RangeGetSliderRangeResult {
+    SliderStart i32
+    SliderEnd i32
+}
+
+/// The rectangle of gtk_range_get_range_rect.
+struct Rectangle {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+}
+
+/// The GtkRange methods; Scale, and every widget built on a range, share them.
+contract IsRange {
+    fn Id(self) WidgetId
+
+    /// ::change-value: a handler returning true stops the value from changing.
+    fn OnChangeValue(self, $handler fn(ScrollType, f64) bool) Subscription {
+        subscribeCallback(self.Id(), eventRangeChangeValue(), .ChangeValue(handler))
+    }
+
+    /// ::value-changed.
+    fn OnValueChanged(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventRangeValueChanged(), $handler)
+    }
+
+    /// gtk_range_get_adjustment.
+    fn GetAdjustment(self) Adjustment {
+        rangeAdjustmentHandle(rangeValue(self.Id()))
+    }
+
+    /// gtk_range_set_adjustment.
+    fn SetAdjustment(self, adjustment Adjustment) void {
+        rangeSetAdjustment(self.Id(), .Some(adjustment))
+    }
+
+    fn GetFillLevel(self) f64 {
+        rangeValue(self.Id()).fillLevel
+    }
+
+    /// gtk_range_set_fill_level: a restricted value follows the new level.
+    fn SetFillLevel(self, fillLevel f64) void {
+        const id = self.Id()
+        const restrict = ui.Edit(fn(&state UiState) bool capture(id, fillLevel) {
+            const slot = liveSlot(&state, id) else { return false }
+            var value = rangeOf(&state, slot)
+            if value.fillLevel == fillLevel return false
+            value.fillLevel = fillLevel
+            storeRange(&state, slot, value)
+            if value.showFillLevel {
+                state.layoutValid = false
+            }
+            value.restrictToFillLevel
+        })
+        if restrict {
+            rangeSetValue(id, self.GetValue())
+        }
+    }
+
+    fn GetFlippable(self) bool {
+        rangeValue(self.Id()).flippable
+    }
+
+    /// gtk_range_set_flippable.
+    fn SetFlippable(self, flippable bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, flippable) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            if value.flippable == flippable return
+            value.flippable = flippable
+            storeRange(&state, slot, value)
+            rangeUpdatePositions(&state, slot)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetInverted(self) bool {
+        rangeValue(self.Id()).inverted
+    }
+
+    /// gtk_range_set_inverted, with GtkScale's resort of its marks on notify::inverted.
+    fn SetInverted(self, setting bool) void {
+        const id = self.Id()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, setting) {
+            const slot = liveSlot(&state, id) else { return false }
+            var value = rangeOf(&state, slot)
+            if value.inverted == setting return false
+            value.inverted = setting
+            storeRange(&state, slot, value)
+            rangeUpdatePositions(&state, slot)
+            state.layoutValid = false
+            if value.isScale {
+                scaleSortMarks(&state, slot)
+            }
+            true
+        })
+        discard changed
+    }
+
+    /// gtk_range_get_range_rect: the trough's bounds in the range.
+    fn GetRangeRect(self) Rectangle {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Rectangle capture(id) {
+            const slot = liveSlot(&state, id) else { return Rectangle { X = 0 Y = 0 Width = 0 Height = 0 } }
+            rangeRect(&state, slot)
+        })
+    }
+
+    fn GetRestrictToFillLevel(self) bool {
+        rangeValue(self.Id()).restrictToFillLevel
+    }
+
+    /// gtk_range_set_restrict_to_fill_level.
+    fn SetRestrictToFillLevel(self, restrictToFillLevel bool) void {
+        const id = self.Id()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, restrictToFillLevel) {
+            const slot = liveSlot(&state, id) else { return false }
+            var value = rangeOf(&state, slot)
+            if value.restrictToFillLevel == restrictToFillLevel return false
+            value.restrictToFillLevel = restrictToFillLevel
+            storeRange(&state, slot, value)
+            true
+        })
+        if changed {
+            rangeSetValue(id, self.GetValue())
+        }
+    }
+
+    fn GetRoundDigits(self) i32 {
+        rangeValue(self.Id()).roundDigits
+    }
+
+    /// gtk_range_set_round_digits.
+    fn SetRoundDigits(self, roundDigits i32) void {
+        if roundDigits < -1 return
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, roundDigits) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            value.roundDigits = roundDigits
+            storeRange(&state, slot, value)
+        })
+    }
+
+    fn GetShowFillLevel(self) bool {
+        rangeValue(self.Id()).showFillLevel
+    }
+
+    /// gtk_range_set_show_fill_level: the fill gizmo comes first in the trough.
+    fn SetShowFillLevel(self, showFillLevel bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, showFillLevel) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            if value.showFillLevel == showFillLevel return
+            value.showFillLevel = showFillLevel
+            if showFillLevel {
+                const fill = createGizmoIn(&state, "fill", gizmoRolePlain())
+                insertWidgetAfter(&state, fill, value.trough, noWidget())
+                value.fill = fill
+                storeRange(&state, slot, value)
+                rangeUpdatePositions(&state, slot)
+            } else {
+                if value.fill != noWidget() {
+                    destroyWidget(&state, value.fill)
+                }
+                value.fill = noWidget()
+                storeRange(&state, slot, value)
+            }
+            state.layoutValid = false
+        })
+        flushDestroyedWidgets()
+    }
+
+    /// gtk_range_get_slider_range.
+    fn GetSliderRange(self) RangeGetSliderRangeResult {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) RangeGetSliderRangeResult capture(id) {
+            const slot = liveSlot(&state, id) else { return RangeGetSliderRangeResult { SliderStart = 0 SliderEnd = 0 } }
+            const value = rangeOf(&state, slot)
+            const bounds = focusBoundsIn(&state, value.slider, slot)
+            if !isHorizontal(orientationOf(&state, slot)) {
+                return RangeGetSliderRangeResult { SliderStart = truncInt(bounds.y) SliderEnd = truncInt(bounds.y + bounds.height) }
+            }
+            RangeGetSliderRangeResult { SliderStart = truncInt(bounds.x) SliderEnd = truncInt(bounds.x + bounds.width) }
+        })
+    }
+
+    fn GetSliderSizeFixed(self) bool {
+        rangeValue(self.Id()).sliderSizeFixed
+    }
+
+    /// gtk_range_set_slider_size_fixed.
+    fn SetSliderSizeFixed(self, sizeFixed bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, sizeFixed) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            if value.sliderSizeFixed == sizeFixed return
+            value.sliderSizeFixed = sizeFixed
+            storeRange(&state, slot, value)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetValue(self) f64 {
+        adjustmentFacts(rangeAdjustmentHandle(rangeValue(self.Id()))).value
+    }
+
+    fn SetValue(self, valueValue f64) void {
+        rangeSetValue(self.Id(), valueValue)
+    }
+
+    /// gtk_range_set_increments.
+    fn SetIncrements(self, step f64, page f64) void {
+        const handle = self.GetAdjustment()
+        const facts = adjustmentFacts(handle)
+        handle.Configure(facts.value, facts.lower, facts.upper, step, page, facts.pageSize)
+    }
+
+    /// gtk_range_set_range: the value is first held to the fill level.
+    fn SetRange(self, min f64, max f64) void {
+        if min > max return
+        const handle = self.GetAdjustment()
+        const facts = adjustmentFacts(handle)
+        var current = facts.value
+        const value = rangeValue(self.Id())
+        if value.restrictToFillLevel {
+            current = reals.Smaller(current, reals.Larger(facts.lower, value.fillLevel))
+        }
+        handle.Configure(current, min, max, facts.stepIncrement, facts.pageIncrement, facts.pageSize)
+    }
+}
+
+/// gtk_range_get_range_rect over a borrowed state.
+fn rangeRect(&state UiState, slot u32) Rectangle {
+    const value = rangeOf(&state, slot)
+    const bounds = focusBoundsIn(&state, value.trough, slot)
+    Rectangle {
+        X = clampedInt(reals.Floor(bounds.x))
+        Y = clampedInt(reals.Floor(bounds.y))
+        Width = clampedInt(reals.Ceil(bounds.width))
+        Height = clampedInt(reals.Ceil(bounds.height))
+    }
+}
+
+/// GtkRange.
+struct Range implements Widget, Orientable, IsRange {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_range_set_orientation.
+    fn SetOrientation(self, orientation Orientation) void {
+        rangeSetOrientation(self.id, orientation)
+    }
+}
+
+/// gtk_range_set_orientation: the orientation classes change and the range is measured again.
+fn rangeSetOrientation(id WidgetId, orientation Orientation) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(orientation) {
+        var node = takeWidget(&state, slot)
+        const same = isHorizontal(node.orientation) == isHorizontal(orientation)
+        node.orientation = orientation
+        restoreWidget(&state, slot, $node)
+        if same return
+        setOrientationClass(&state, slot, orientation)
+        state.layoutValid = false
+    })
+}
+
+/// A range handle for a widget that is a GtkRange.
+fn RangeOf(id WidgetId) Range {
+    Range { id = id thread = currentUiThread() }
+}
+
+/// The type code of GtkRange, for consumers that test a widget's type.
+fn RangeType() usize {
+    140
+}
+
+/// The gizmo hooks of ui_gizmo.fn for roles 140 to 189: the range trough and the scale, progress bar and level bar gizmos.
+fn rangeGizmoRequestMode(&state UiState, slot u32, role u8) SizeRequestMode {
+    discard slot
+    discard role
+    .ConstantSize
+}
+
+fn rangeGizmoMeasure(&state UiState, slot u32, role u8, orientation Orientation, forSize i32) sizeRequest {
+    if role == gizmoRoleRangeTrough() {
+        const range = widgetLink(&state, slot, 0)
+        return rangeMeasureTrough(&state, range, orientation, forSize)
+    }
+    if role == gizmoRoleScaleMarks() return scaleMeasureMarks(&state, slot, orientation)
+    if role == gizmoRoleScaleMark() return scaleMeasureMark(&state, slot, orientation)
+    if role == gizmoRoleLevelTrough() return levelBarMeasureTrough(&state, slot, orientation)
+    if role == gizmoRoleLevelBlock() return levelBarMeasureBlock(&state, slot, orientation)
+    if role == gizmoRoleProgressTrough() return progressBarMeasureTrough(&state, slot, orientation, forSize)
+    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+fn rangeGizmoAllocate(&state UiState, slot u32, role u8, x i32, y i32, width i32, height i32, baseline i32) void {
+    if role == gizmoRoleRangeTrough() {
+        rangeAllocateTrough(&state, slot, x, y, width, height)
+        return
+    }
+    if role == gizmoRoleScaleMarks() {
+        scaleAllocateMarks(&state, slot, x, y, width, height, baseline)
+        return
+    }
+    if role == gizmoRoleScaleMark() {
+        scaleAllocateMark(&state, slot, x, y, width, height, baseline)
+        return
+    }
+    if role == gizmoRoleLevelTrough() {
+        levelBarAllocateTrough(&state, slot, x, y, width, height)
+        return
+    }
+    if role == gizmoRoleProgressTrough() {
+        progressBarAllocateTrough(&state, slot, x, y, width, height, baseline)
+    }
+}
+
+fn rangeGizmoSnapshot(&state UiState, slot u32, role u8, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+    discard color
+    if role == gizmoRoleRangeTrough() {
+        colorScaleSnapshotTrough(&state, slot, &nodes, &scene, clip, geometry)
+    }
+    if role == gizmoRoleLevelTrough() {
+        levelBarSnapshotTrough(&state, slot, &nodes, &scene, clip)
+    }
+}

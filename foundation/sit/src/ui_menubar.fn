@@ -1,0 +1,590 @@
+package sit
+
+import std.text
+
+/// GtkPopoverMenuBarItem::activate.
+fn eventMenuBarItemActivate() u8 { 113 }
+
+/// The fields of GtkPopoverMenuBarItem; its tracker item is the one its owner entry holds.
+struct menuBarItemState {
+    label u32
+    popover u32
+}
+
+/// The fields of GtkPopoverMenuBar.
+struct menuBarState {
+    model u32
+    tracker u32
+    activeItem WidgetId
+}
+
+/// One entry of the "gtk-menu-bar-list" a window keeps: a menu bar or a primary menu button.
+struct menuRootEntry {
+    window WidgetId
+    widget WidgetId
+}
+
+fn menuBarItemOf(&state UiState, slot u32) menuBarItemState {
+    const data = takeExtra(&state, slot)
+    match data {
+        MenuBarItem(value): {
+            const copy = value
+            var back extraData = .MenuBarItem(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a menu bar item")
+    }
+}
+
+fn storeMenuBarItem(&state UiState, slot u32, value menuBarItemState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .MenuBarItem(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn menuBarOf(&state UiState, slot u32) menuBarState {
+    const data = takeExtra(&state, slot)
+    match data {
+        MenuBar(value): {
+            const copy = value
+            var back extraData = .MenuBar(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a menu bar")
+    }
+}
+
+fn storeMenuBar(&state UiState, slot u32, value menuBarState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .MenuBar(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isMenuBarItemSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .PopoverMenuBarItem
+}
+
+fn isMenuBarSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .PopoverMenuBar
+}
+
+/// gtk_popover_menu_bar_item_init.
+fn createMenuBarItemIn(&state UiState) u32 {
+    const slot = createWidget(&state, .PopoverMenuBarItem).Slot
+    const id = widgetIdOf(&state, slot)
+    setFocusableIn(&state, slot, true)
+    const label = createLabelIn(&state, "")
+    var node = takeWidget(&state, label)
+    node.useUnderline = true
+    restoreWidget(&state, label, $node)
+    setParentIn(&state, label, slot)
+    var data extraData = .MenuBarItem(menuBarItemState { label = label popover = noWidget() })
+    attachExtra(&state, slot, $data)
+    const click = createControllerIn(&state, slot, .Click, .Bubble)
+    discard connectPress(click.Slot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id) {
+        discard presses
+        discard x
+        discard y
+        menuBarItemClicked(id)
+    })
+    const motion = createControllerIn(&state, slot, .Motion, .Bubble)
+    setControllerLimitIn(&state, motion.Slot, .None)
+    discard connectPoint(motion.Slot, signalEnter(), fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        menuBarItemEntered(id)
+    })
+    slot
+}
+
+/// gtk_popover_menu_bar_item_dispose: the label and popover go with the widget, the tracker item with
+/// its owner entry.
+fn menuBarItemDispose(&state UiState, value menuBarItemState) void {
+    discard state
+    discard value
+}
+
+fn menuBarItemPopover(&state UiState, item u32) u32 {
+    if !isMenuBarItemSlot(&state, item) return noWidget()
+    menuBarItemOf(&state, item).popover
+}
+
+/// gtk_widget_get_mapped on the popover of an item.
+fn menuBarItemPopoverMapped(&state UiState, item u32) bool {
+    const popover = menuBarItemPopover(&state, item)
+    if popover == noWidget() return false
+    widgetMapped(&state, popover)
+}
+
+/// set_active_item.
+fn menuBarSetActiveItemIn(&state UiState, bar u32, item u32, popup bool) void {
+    var value = menuBarOf(&state, bar)
+    const current = slotOfId(&state, value.activeItem)
+    const changed = item != current
+    var wasPopup = false
+    if current != noWidget() {
+        wasPopup = menuBarItemPopoverMapped(&state, current)
+    }
+    if wasPopup && changed {
+        const closing = menuBarItemPopover(&state, current)
+        queueWidgetEffect(&state, menuEffectPopdown(), closing)
+    }
+    if changed {
+        if current != noWidget() {
+            widgetUnsetStateFlagsIn(&state, current, StateFlagsSelected())
+        }
+        value.activeItem = slotIdOrNone(&state, item)
+        storeMenuBar(&state, bar, value)
+        if item != noWidget() {
+            widgetSetStateFlagsIn(&state, item, StateFlagsSelected(), false)
+        }
+    }
+    if item == noWidget() return
+    const flags = widgetStateFlagsIn(&state, bar)
+    if popup || (wasPopup && changed) {
+        const opening = menuBarItemPopover(&state, item)
+        if opening != noWidget() {
+            queueWidgetEffect(&state, menuEffectPopup(), opening)
+        }
+        return
+    }
+    if changed && (flags & StateFlagsFocusWithin()) != 0 {
+        discard grabFocus(&state, item)
+    }
+}
+
+/// clicked_cb.
+fn menuBarItemClicked(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const bar = menuBarAncestor(&state, slot)
+        if bar == noWidget() return
+        menuBarSetActiveItemIn(&state, bar, slot, true)
+    })
+}
+
+/// item_enter_cb.
+fn menuBarItemEntered(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const bar = menuBarAncestor(&state, slot)
+        if bar == noWidget() return
+        menuBarSetActiveItemIn(&state, bar, slot, false)
+    })
+}
+
+/// bar_leave_cb.
+fn menuBarLeft(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const active = slotOfId(&state, menuBarOf(&state, slot).activeItem)
+        if active != noWidget() && !menuBarItemPopoverMapped(&state, active) {
+            menuBarSetActiveItemIn(&state, slot, noWidget(), false)
+        }
+    })
+}
+
+/// gtk_popover_menu_bar_item_activate, the class handler of ::activate.
+fn menuBarItemActivateSignal(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const bar = menuBarAncestor(&state, slot)
+        if bar == noWidget() return
+        menuBarSetActiveItemIn(&state, bar, slot, true)
+    })
+    emitEvent(id, eventMenuBarItemActivate())
+}
+
+/// gtk_popover_menu_bar_focus.
+fn menuBarFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const active = slotOfId(&state, menuBarOf(&state, slot).activeItem)
+    if active != noWidget() && menuBarItemPopoverMapped(&state, active) {
+        if childFocus(&state, menuBarItemPopover(&state, active), direction) return true
+    }
+    var next = noWidget()
+    if direction == .Left {
+        if active != noWidget() {
+            next = widgetLink(&state, active, 1)
+        }
+        if next == noWidget() {
+            next = widgetLink(&state, slot, 4)
+        }
+    } else {
+        if direction != .Right return false
+        if active != noWidget() {
+            next = widgetLink(&state, active, 2)
+        }
+        if next == noWidget() {
+            next = widgetLink(&state, slot, 3)
+        }
+    }
+    menuBarSetActiveItemIn(&state, slot, next, false)
+    true
+}
+
+/// tracker_remove.
+fn menuBarTrackerRemove(&state UiState, bar u32, position i32) void {
+    var child = widgetLink(&state, bar, 3)
+    var index i32 = 0
+    while child != noWidget() {
+        if index == position {
+            unparentIn(&state, child)
+            destroyWidget(&state, child)
+            return
+        }
+        child = widgetLink(&state, child, 2)
+        index += 1
+    }
+}
+
+/// tracker_insert: the popover of the item is a nested popover menu made once the borrow is released.
+fn menuBarTrackerInsert(&state UiState, bar u32, item u32, position i32) void {
+    if !trackerItemHasLink(&state, item, "submenu") {
+        mediaWarning("Don't know how to handle this item")
+        return
+    }
+    const widget = createMenuBarItemIn(&state)
+    const label = menuBarItemOf(&state, widget).label
+    var node = takeWidget(&state, label)
+    match trackerItemLabel(&state, item) {
+        None: { node.text = "" }
+        Some(found): { node.text = text.Copy(found) }
+    }
+    node.useMarkup = false
+    restoreWidget(&state, label, $node)
+    forgetMeasures(&state, label)
+    const model = trackerItemLink(&state, item, "submenu")
+    setWidgetTrackerItem(&state, widget, item)
+    var sibling = noWidget()
+    var child = widgetLink(&state, bar, 3)
+    var index i32 = 1
+    while child != noWidget() {
+        if index == position {
+            sibling = child
+            break
+        }
+        child = widgetLink(&state, child, 2)
+        index += 1
+    }
+    widgetInsertAfterIn(&state, widget, bar, sibling)
+    queueNestedPopover(&state, widget, model - 1, PopoverMenuFlagsNested())
+}
+
+/// The popover part of tracker_insert, once the popover menu exists.
+fn menuBarItemAttachPopover(&state UiState, item u32, popover u32) void {
+    setParentIn(&state, popover, item)
+    popoverSetPositionIn(&state, popover, .Bottom)
+    popoverSetHasArrowIn(&state, popover, false)
+    widgetSetHalignIn(&state, popover, .Start)
+    var menu = popoverMenuOf(&state, popover)
+    menu.barItem = widgetIdOf(&state, item)
+    storePopoverMenu(&state, popover, menu)
+    var value = menuBarItemOf(&state, item)
+    value.popover = popover
+    storeMenuBarItem(&state, item, value)
+}
+
+/// popover_unmap.
+fn menuBarPopoverUnmapped(&state UiState, item u32, popover u32) void {
+    const bar = menuBarAncestor(&state, item)
+    if bar == noWidget() return
+    const active = slotOfId(&state, menuBarOf(&state, bar).activeItem)
+    if active != noWidget() && menuBarItemPopover(&state, active) == popover {
+        menuBarSetActiveItemIn(&state, bar, noWidget(), false)
+    }
+}
+
+/// popover_shown.
+fn menuBarPopoverShown(&state UiState, item u32) void {
+    const tracker = widgetTrackerItem(&state, item)
+    if tracker == noWidget() || !trackerItemLive(&state, tracker) return
+    if trackerItemShouldRequestShow(&state, tracker) {
+        trackerItemRequestSubmenuShown(&state, tracker, true)
+    }
+}
+
+/// popover_hidden.
+fn menuBarPopoverHidden(&state UiState, item u32) void {
+    const tracker = widgetTrackerItem(&state, item)
+    if tracker == noWidget() || !trackerItemLive(&state, tracker) return
+    if trackerItemShouldRequestShow(&state, tracker) {
+        trackerItemRequestSubmenuShown(&state, tracker, false)
+    }
+}
+
+/// gtk_popover_menu_bar_init.
+fn createMenuBarIn(&state UiState) u32 {
+    const slot = createWidget(&state, .PopoverMenuBar).Slot
+    const id = widgetIdOf(&state, slot)
+    var data extraData = .MenuBar(menuBarState { model = noWidget() tracker = noWidget() activeItem = noWidgetId() })
+    attachExtra(&state, slot, $data)
+    state.objects.rootedMenuWidgets += 1
+    const motion = createControllerIn(&state, slot, .Motion, .Bubble)
+    setControllerLimitIn(&state, motion.Slot, .None)
+    discard connectVoid(motion.Slot, signalLeave(), fn() void capture(id) { menuBarLeft(id) })
+    slot
+}
+
+/// gtk_popover_menu_bar_dispose.
+fn menuBarDispose(&state UiState, value menuBarState) void {
+    trackerFree(&state, value.tracker)
+    state.objects.rootedMenuWidgets -= 1
+}
+
+/// gtk_popover_menu_bar_set_menu_model inside a UI borrow; model is a menu index or noWidget.
+fn menuBarSetModelIn(&state UiState, bar u32, model u32) bool {
+    var value = menuBarOf(&state, bar)
+    if value.model == model return false
+    value.model = model
+    storeMenuBar(&state, bar, value)
+    var child = widgetLink(&state, bar, 3)
+    while child != noWidget() {
+        unparentIn(&state, child)
+        destroyWidget(&state, child)
+        child = widgetLink(&state, bar, 3)
+    }
+    value = menuBarOf(&state, bar)
+    trackerFree(&state, value.tracker)
+    value.tracker = noWidget()
+    value.activeItem = noWidgetId()
+    storeMenuBar(&state, bar, value)
+    if model != noWidget() {
+        const muxer = widgetMuxer(&state, bar, true) - 1
+        const tracker = trackerNew(&state, muxer, model, false, true, false, .None, bar, trackerOwnerMenuBar())
+        var updated = menuBarOf(&state, bar)
+        updated.tracker = tracker
+        storeMenuBar(&state, bar, updated)
+    }
+    true
+}
+
+/// gtk_popover_menu_bar_select_first.
+fn menuBarSelectFirstIn(&state UiState, bar u32) void {
+    menuBarSetActiveItemIn(&state, bar, widgetLink(&state, bar, 3), true)
+}
+
+/// Whether a widget takes part in the "gtk-menu-bar-list" of its window.
+fn menuRootListed(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        PopoverMenuBar: true
+        MenuButton: menuButtonOf(&state, slot).primary
+        _: false
+    }
+}
+
+fn menuRootIndex(&state UiState, window WidgetId, widget WidgetId) u64 {
+    var index u64 = 0
+    while index < state.objects.rootedMenus.len() {
+        const entry = visitArena<menuRootEntry, menuRootEntry>(&state.objects.rootedMenus, index, fn(item menuRootEntry) menuRootEntry { item })
+        if sameWidget(entry.window, window) && sameWidget(entry.widget, widget) return index
+        index += 1
+    }
+    index
+}
+
+/// add_to_window and add_to_toplevel: the widget goes to the front of the window's list.
+fn menuRootAdd(&state UiState, window u32, slot u32) void {
+    const windowId = widgetIdOf(&state, window)
+    const id = widgetIdOf(&state, slot)
+    if menuRootIndex(&state, windowId, id) < state.objects.rootedMenus.len() return
+    var kept = newArena<menuRootEntry>()
+    discard kept.add(menuRootEntry { window = windowId widget = id })
+    var index u64 = 0
+    while index < state.objects.rootedMenus.len() {
+        discard kept.add(visitArena<menuRootEntry, menuRootEntry>(&state.objects.rootedMenus, index, fn(item menuRootEntry) menuRootEntry { item }))
+        index += 1
+    }
+    state.objects.rootedMenus = kept
+}
+
+/// remove_from_window and remove_from_toplevel.
+fn menuRootRemove(&state UiState, window u32, slot u32) void {
+    const windowId = widgetIdOf(&state, window)
+    const id = widgetIdOf(&state, slot)
+    var kept = newArena<menuRootEntry>()
+    var index u64 = 0
+    while index < state.objects.rootedMenus.len() {
+        const entry = visitArena<menuRootEntry, menuRootEntry>(&state.objects.rootedMenus, index, fn(item menuRootEntry) menuRootEntry { item })
+        index += 1
+        if sameWidget(entry.window, windowId) && sameWidget(entry.widget, id) continue
+        discard kept.add(entry)
+    }
+    state.objects.rootedMenus = kept
+}
+
+/// The root and unroot vfuncs of GtkPopoverMenuBar and GtkMenuButton over a subtree.
+fn menuRootSubtree(&state UiState, slot u32, window u32, rooting bool) void {
+    if menuRootListed(&state, slot) {
+        if rooting {
+            menuRootAdd(&state, window, slot)
+        } else {
+            menuRootRemove(&state, window, slot)
+        }
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        menuRootSubtree(&state, child, window, rooting)
+        child = following
+    }
+}
+
+/// gtk_widget_root on a child entering a rooted tree, for the menu bars and primary menu buttons in it.
+fn menuWidgetsParented(&state UiState, slot u32) void {
+    if state.objects.rootedMenuWidgets == 0 return
+    const window = rootWindowOf(&state, slot)
+    if window == noWidget() return
+    menuRootSubtree(&state, slot, window, true)
+}
+
+/// gtk_widget_unroot on a child leaving a rooted tree.
+fn menuWidgetsUnparenting(&state UiState, slot u32) void {
+    if state.objects.rootedMenuWidgets == 0 return
+    const window = rootWindowOf(&state, slot)
+    if window == noWidget() return
+    menuRootSubtree(&state, slot, window, false)
+}
+
+/// The list of a destroyed window goes with it.
+fn menuRootForgetWindow(&state UiState, slot u32) void {
+    if state.objects.rootedMenus.len() == 0 return
+    const windowId = widgetIdOf(&state, slot)
+    var kept = newArena<menuRootEntry>()
+    var index u64 = 0
+    while index < state.objects.rootedMenus.len() {
+        const entry = visitArena<menuRootEntry, menuRootEntry>(&state.objects.rootedMenus, index, fn(item menuRootEntry) menuRootEntry { item })
+        index += 1
+        if sameWidget(entry.window, windowId) continue
+        discard kept.add(entry)
+    }
+    state.objects.rootedMenus = kept
+}
+
+/// gtk_popover_menu_bar_get_viewable_menu_bars: the listed widgets whose whole parent chain is mapped,
+/// in list order.
+fn menuBarViewableBars(&state UiState, window u32) own arena<u32> {
+    var bars = newArena<u32>()
+    const windowId = widgetIdOf(&state, window)
+    var index u64 = 0
+    while index < state.objects.rootedMenus.len() {
+        const entry = visitArena<menuRootEntry, menuRootEntry>(&state.objects.rootedMenus, index, fn(item menuRootEntry) menuRootEntry { item })
+        index += 1
+        if !sameWidget(entry.window, windowId) continue
+        const bar = liveSlot(&state, entry.widget) else { continue }
+        var viewable = true
+        var current = bar
+        while current != noWidget() {
+            if !widgetMapped(&state, current) {
+                viewable = false
+            }
+            current = widgetLink(&state, current, 0)
+        }
+        if viewable {
+            discard bars.add(bar)
+        }
+    }
+    bars
+}
+
+/// GtkPopoverMenuBar.
+contract IsPopoverMenuBar {
+    fn Id(self) WidgetId
+
+    /// gtk_popover_menu_bar_get_menu_model.
+    fn GetMenuModel(self) Option<MenuModel> {
+        const bar = self.Id()
+        const model = ui.Edit(fn(&state UiState) u32 capture(bar) {
+            const slot = liveSlot(&state, bar) else { return noWidget() }
+            if !isMenuBarSlot(&state, slot) return noWidget()
+            menuBarOf(&state, slot).model
+        })
+        if model == noWidget() return .None
+        .Some(MenuModel { handle = menuHandleOf(model) })
+    }
+
+    /// gtk_popover_menu_bar_set_menu_model.
+    fn SetMenuModel(self, model IsMenuModel) void {
+        const handle = model.MenuModelHandle()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(handle) { discard menuBarSetModelIn(&state, slot, menuIndexOf(&state, handle)) })
+    }
+
+    /// gtk_popover_menu_bar_set_menu_model with no model.
+    fn UnsetMenuModel(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { discard menuBarSetModelIn(&state, slot, noWidget()) })
+    }
+
+    /// gtk_popover_menu_bar_add_child.
+    fn AddChild(self, child Widget, id String) bool {
+        const bar = self.Id()
+        const added = child.Id()
+        const done = ui.Edit(fn(&state UiState) bool capture(bar, added, id) {
+            const slot = liveSlot(&state, bar) else { return false }
+            const widget = liveSlot(&state, added) else { return false }
+            var item = widgetLink(&state, slot, 3)
+            while item != noWidget() {
+                const popover = menuBarItemPopover(&state, item)
+                if popover != noWidget() && menuSectionAddCustom(&state, popover, widget, id) return true
+                item = widgetLink(&state, item, 2)
+            }
+            false
+        })
+        flushStateChanges()
+        done
+    }
+
+    /// gtk_popover_menu_bar_remove_child.
+    fn RemoveChild(self, child Widget) bool {
+        const bar = self.Id()
+        const removed = child.Id()
+        const done = ui.Edit(fn(&state UiState) bool capture(bar, removed) {
+            const slot = liveSlot(&state, bar) else { return false }
+            const widget = liveSlot(&state, removed) else { return false }
+            var item = widgetLink(&state, slot, 3)
+            while item != noWidget() {
+                const popover = menuBarItemPopover(&state, item)
+                if popover != noWidget() && menuSectionRemoveCustom(&state, popover, widget) return true
+                item = widgetLink(&state, item, 2)
+            }
+            false
+        })
+        flushStateChanges()
+        done
+    }
+}
+
+/// GtkPopoverMenuBar.
+struct PopoverMenuBar implements Widget, IsPopoverMenuBar {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_popover_menu_bar_new_from_model.
+fn NewPopoverMenuBarFromModel(model IsMenuModel) PopoverMenuBar {
+    const handle = model.MenuModelHandle()
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+        const slot = createMenuBarIn(&state)
+        discard menuBarSetModelIn(&state, slot, menuIndexOf(&state, handle))
+        widgetIdOf(&state, slot)
+    })
+    flushStateChanges()
+    PopoverMenuBar { id = id thread = currentUiThread() }
+}
+
+/// GTK_POPOVER_MENU_BAR: the menu bar behind a widget handle, when it is one.
+fn PopoverMenuBarOf(widget Widget) Option<PopoverMenuBar> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isMenuBarSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(PopoverMenuBar { id = id thread = currentUiThread() })
+}
+
+fn PopoverMenuBarType() usize {
+    107
+}

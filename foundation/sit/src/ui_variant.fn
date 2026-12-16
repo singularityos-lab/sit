@@ -1,0 +1,702 @@
+package sit
+
+import reals
+import std.text
+
+/// A GVariant of a basic type: the values action parameters, targets and states carry.
+enum Variant {
+    Boolean(bool)
+    Byte(u8)
+    Int16(i16)
+    Uint16(u16)
+    Int32(i32)
+    Uint32(u32)
+    Int64(i64)
+    Uint64(u64)
+    Double(f64)
+    Str(String)
+    ObjectPath(String)
+    Signature(String)
+}
+
+/// g_variant_new_boolean.
+fn VariantNewBoolean(value bool) Variant {
+    .Boolean(value)
+}
+
+/// g_variant_new_int32.
+fn VariantNewInt32(value i32) Variant {
+    .Int32(value)
+}
+
+/// g_variant_new_string.
+fn VariantNewString(value String) Variant {
+    .Str(text.Copy(value))
+}
+
+/// g_variant_new_double.
+fn VariantNewDouble(value f64) Variant {
+    .Double(value)
+}
+
+/// A deep copy, as g_variant_ref hands out the same immutable value.
+fn variantCopy(value Variant) Variant {
+    match value {
+        Boolean(flag): .Boolean(flag)
+        Byte(number): .Byte(number)
+        Int16(number): .Int16(number)
+        Uint16(number): .Uint16(number)
+        Int32(number): .Int32(number)
+        Uint32(number): .Uint32(number)
+        Int64(number): .Int64(number)
+        Uint64(number): .Uint64(number)
+        Double(number): .Double(number)
+        Str(content): .Str(text.Copy(content))
+        ObjectPath(content): .ObjectPath(text.Copy(content))
+        Signature(content): .Signature(text.Copy(content))
+    }
+}
+
+fn variantOptionCopy(value Option<Variant>) Option<Variant> {
+    match value {
+        None: .None
+        Some(found): .Some(variantCopy(found))
+    }
+}
+
+/// g_variant_get_type_string.
+fn variantTypeString(value Variant) String {
+    match value {
+        Boolean(flag): {
+            discard flag
+            "b"
+        }
+        Byte(number): {
+            discard number
+            "y"
+        }
+        Int16(number): {
+            discard number
+            "n"
+        }
+        Uint16(number): {
+            discard number
+            "q"
+        }
+        Int32(number): {
+            discard number
+            "i"
+        }
+        Uint32(number): {
+            discard number
+            "u"
+        }
+        Int64(number): {
+            discard number
+            "x"
+        }
+        Uint64(number): {
+            discard number
+            "t"
+        }
+        Double(number): {
+            discard number
+            "d"
+        }
+        Str(content): {
+            discard content
+            "s"
+        }
+        ObjectPath(content): {
+            discard content
+            "o"
+        }
+        Signature(content): {
+            discard content
+            "g"
+        }
+    }
+}
+
+/// g_variant_is_of_type for a definite basic type string.
+fn variantIsOfType(value Variant, typeString String) bool {
+    text.Equal(variantTypeString(value), typeString)
+}
+
+fn optionalTypeIs(value Option<Variant>, typeString String) bool {
+    match value {
+        None: false
+        Some(found): variantIsOfType(found, typeString)
+    }
+}
+
+/// g_variant_equal.
+fn variantEqual(left Variant, right Variant) bool {
+    if !text.Equal(variantTypeString(left), variantTypeString(right)) return false
+    match left {
+        Boolean(a): match right {
+            Boolean(b): a == b
+            _: false
+        }
+        Byte(a): match right {
+            Byte(b): a == b
+            _: false
+        }
+        Int16(a): match right {
+            Int16(b): a == b
+            _: false
+        }
+        Uint16(a): match right {
+            Uint16(b): a == b
+            _: false
+        }
+        Int32(a): match right {
+            Int32(b): a == b
+            _: false
+        }
+        Uint32(a): match right {
+            Uint32(b): a == b
+            _: false
+        }
+        Int64(a): match right {
+            Int64(b): a == b
+            _: false
+        }
+        Uint64(a): match right {
+            Uint64(b): a == b
+            _: false
+        }
+        Double(a): match right {
+            Double(b): a == b
+            _: false
+        }
+        Str(a): match right {
+            Str(b): text.Equal(a, b)
+            _: false
+        }
+        ObjectPath(a): match right {
+            ObjectPath(b): text.Equal(a, b)
+            _: false
+        }
+        Signature(a): match right {
+            Signature(b): text.Equal(a, b)
+            _: false
+        }
+    }
+}
+
+fn optionalVariantEqual(left Option<Variant>, right Option<Variant>) bool {
+    match left {
+        None: match right {
+            None: true
+            Some(found): {
+                discard found
+                false
+            }
+        }
+        Some(a): match right {
+            None: false
+            Some(b): variantEqual(a, b)
+        }
+    }
+}
+
+/// g_variant_get_boolean, false for any other type.
+fn variantBoolean(value Variant) bool {
+    match value {
+        Boolean(flag): flag
+        _: false
+    }
+}
+
+/// g_variant_get_string, empty for any non-string type.
+fn variantString(value Variant) String {
+    match value {
+        Str(content): text.Copy(content)
+        ObjectPath(content): text.Copy(content)
+        Signature(content): text.Copy(content)
+        _: ""
+    }
+}
+
+fn decimalSigned(value i64) String {
+    if value < 0 {
+        const magnitude = u64.From(0 - (value + 1)) else { 0 }
+        return "-" + decimalUnsigned(magnitude + 1)
+    }
+    const positive = u64.From(value) else { 0 }
+    decimalUnsigned(positive)
+}
+
+fn decimalUnsigned(value u64) String {
+    if value == 0 return "0"
+    var digits = ""
+    var rest = value
+    while rest > 0 {
+        const digit = u32.From(rest % 10) else { 0 }
+        digits = utf8Encode(48 + digit) + digits
+        rest = rest / 10
+    }
+    digits
+}
+
+/// g_ascii_dtostr ("%.17g"), with ".0" appended when the result reads as an integer, as g_variant_print does.
+fn variantDoubleText(value f64) String {
+    var formatted = reals.General(value, 17)
+    var hasMark = false
+    const length = text.ByteLen(formatted)
+    var index u64 = 0
+    while index < length {
+        const byte = utf8Byte(formatted, index)
+        if byte == 46 || byte == 101 || byte == 110 || byte == 69 || byte == 78 {
+            hasMark = true
+        }
+        index += 1
+    }
+    if !hasMark {
+        formatted = formatted + ".0"
+    }
+    formatted
+}
+
+/// g_variant_print_string for a string: single quotes unless it holds one, with C escapes.
+fn variantQuote(value String) String {
+    var quote u32 = 39
+    if text.Contains(value, "'") {
+        quote = 34
+    }
+    var result = utf8Encode(quote)
+    const count = utf8Length(value)
+    var index = 0
+    while index < count {
+        const codepoint = utf8CharAt(value, index)
+        index += 1
+        if codepoint == quote || codepoint == 92 {
+            result = result + "\\" + utf8Encode(codepoint)
+            continue
+        }
+        if codepoint == 7 {
+            result = result + "\\a"
+            continue
+        }
+        if codepoint == 8 {
+            result = result + "\\b"
+            continue
+        }
+        if codepoint == 12 {
+            result = result + "\\f"
+            continue
+        }
+        if codepoint == 10 {
+            result = result + "\\n"
+            continue
+        }
+        if codepoint == 13 {
+            result = result + "\\r"
+            continue
+        }
+        if codepoint == 9 {
+            result = result + "\\t"
+            continue
+        }
+        if codepoint == 11 {
+            result = result + "\\v"
+            continue
+        }
+        if unicharIsGraph(codepoint) || codepoint == 32 {
+            result = result + utf8Encode(codepoint)
+            continue
+        }
+        if codepoint <= 65535 {
+            var digits = hexDigits(codepoint, false)
+            while text.ByteLen(digits) < 4 {
+                digits = "0" + digits
+            }
+            result = result + "\\u" + digits
+            continue
+        }
+        var wide = hexDigits(codepoint, false)
+        while text.ByteLen(wide) < 8 {
+            wide = "0" + wide
+        }
+        result = result + "\\U" + wide
+    }
+    result + utf8Encode(quote)
+}
+
+fn byteText(value u8) String {
+    const widened = u32.From(value) else { 0 }
+    var digits = hexDigits(widened, false)
+    if text.ByteLen(digits) < 2 {
+        digits = "0" + digits
+    }
+    "byte 0x" + digits
+}
+
+fn int16Text(value i16) String {
+    const widened = i64.From(value) else { 0 }
+    "int16 " + decimalSigned(widened)
+}
+
+fn uint16Text(value u16) String {
+    const widened = u64.From(value) else { 0 }
+    "uint16 " + decimalUnsigned(widened)
+}
+
+fn int32Text(value i32) String {
+    const widened = i64.From(value) else { 0 }
+    decimalSigned(widened)
+}
+
+fn uint32Text(value u32) String {
+    const widened = u64.From(value) else { 0 }
+    "uint32 " + decimalUnsigned(widened)
+}
+
+/// g_variant_print with type annotations.
+fn variantPrint(value Variant) String {
+    match value {
+        Boolean(flag): if flag { "true" } else { "false" }
+        Byte(number): byteText(number)
+        Int16(number): int16Text(number)
+        Uint16(number): uint16Text(number)
+        Int32(number): int32Text(number)
+        Uint32(number): uint32Text(number)
+        Int64(number): "int64 " + decimalSigned(number)
+        Uint64(number): "uint64 " + decimalUnsigned(number)
+        Double(number): variantDoubleText(number)
+        Str(content): variantQuote(content)
+        ObjectPath(content): "objectpath " + variantQuote(content)
+        Signature(content): "signature " + variantQuote(content)
+    }
+}
+
+/// A cursor over the text g_variant_parse reads.
+struct variantScanner {
+    source String
+    position u64
+    length u64
+}
+
+fn scannerByte(&scanner variantScanner) u64 {
+    if scanner.position >= scanner.length return 0
+    utf8Byte(scanner.source, scanner.position)
+}
+
+fn scannerSkipSpace(&scanner variantScanner) void {
+    while scanner.position < scanner.length {
+        const byte = scannerByte(&scanner)
+        if byte != 32 && byte != 9 && byte != 10 && byte != 13 && byte != 11 && byte != 12 return
+        scanner.position += 1
+    }
+}
+
+fn isWordByte(byte u64) bool {
+    (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || (byte >= 48 && byte <= 57) || byte == 95 || byte == 46 || byte == 43 || byte == 45
+}
+
+fn scannerWord(&scanner variantScanner) String {
+    const start = scanner.position
+    while scanner.position < scanner.length && isWordByte(scannerByte(&scanner)) {
+        scanner.position += 1
+    }
+    sliceOrEmpty(scanner.source, start, scanner.position)
+}
+
+/// The quoted string token of the GVariant text format, with its escapes resolved.
+fn scannerString(&scanner variantScanner) Option<String> {
+    const quote = scannerByte(&scanner)
+    scanner.position += 1
+    var result = ""
+    var run = scanner.position
+    while scanner.position < scanner.length {
+        const byte = scannerByte(&scanner)
+        if byte == quote {
+            result = result + sliceOrEmpty(scanner.source, run, scanner.position)
+            scanner.position += 1
+            return .Some(result)
+        }
+        if byte != 92 {
+            scanner.position += 1
+            continue
+        }
+        result = result + sliceOrEmpty(scanner.source, run, scanner.position)
+        scanner.position += 1
+        const escaped = scannerByte(&scanner)
+        scanner.position += 1
+        if escaped == 117 || escaped == 85 {
+            var count u64 = 4
+            if escaped == 85 {
+                count = 8
+            }
+            var codepoint u32 = 0
+            var taken u64 = 0
+            while taken < count {
+                const digit = hexNibble(scannerByte(&scanner))
+                if digit >= 16 return .None
+                codepoint = codepoint * 16 + digit
+                scanner.position += 1
+                taken += 1
+            }
+            result = result + utf8Encode(codepoint)
+            run = scanner.position
+            continue
+        }
+        const literal = u32.From(escaped) else { 0 }
+        var replacement = literal
+        if escaped == 97 {
+            replacement = 7
+        }
+        if escaped == 98 {
+            replacement = 8
+        }
+        if escaped == 102 {
+            replacement = 12
+        }
+        if escaped == 110 {
+            replacement = 10
+        }
+        if escaped == 114 {
+            replacement = 13
+        }
+        if escaped == 116 {
+            replacement = 9
+        }
+        if escaped == 118 {
+            replacement = 11
+        }
+        result = result + utf8Encode(replacement)
+        run = scanner.position
+    }
+    .None
+}
+
+fn parsedNumberIsFloat(word String) bool {
+    const hex = text.StartsWith(word, "0x") || text.StartsWith(word, "-0x") || text.StartsWith(word, "+0x")
+    if hex return false
+    text.Contains(word, ".") || text.Contains(word, "e") || text.Contains(word, "E") || text.Contains(word, "inf") || text.Contains(word, "nan")
+}
+
+/// The integer of a number token: decimal, 0x hexadecimal or 0 octal, with its sign.
+fn parseIntegerWord(word String) Option<i64> {
+    var index u64 = 0
+    var negative = false
+    const length = text.ByteLen(word)
+    if length == 0 return .None
+    if utf8Byte(word, 0) == 45 || utf8Byte(word, 0) == 43 {
+        negative = utf8Byte(word, 0) == 45
+        index = 1
+    }
+    var radix u64 = 10
+    if index + 1 < length && utf8Byte(word, index) == 48 && utf8Byte(word, index + 1) == 120 {
+        radix = 16
+        index += 2
+    } else {
+        if index + 1 < length && utf8Byte(word, index) == 48 {
+            radix = 8
+            index += 1
+        }
+    }
+    if index >= length && radix != 8 return .None
+    var magnitude u64 = 0
+    while index < length {
+        const digit = u64.From(hexNibble(utf8Byte(word, index))) else { 16 }
+        if digit >= radix return .None
+        magnitude = magnitude * radix + digit
+        index += 1
+    }
+    const signed = i64.From(magnitude) else { return .None }
+    if negative return .Some(0 - signed)
+    .Some(signed)
+}
+
+fn integerVariant(keyword String, number i64) Option<Variant> {
+    if text.Equal(keyword, "byte") {
+        const narrowed = u8.From(number) else { return .None }
+        return .Some(.Byte(narrowed))
+    }
+    if text.Equal(keyword, "int16") {
+        const narrowed = i16.From(number) else { return .None }
+        return .Some(.Int16(narrowed))
+    }
+    if text.Equal(keyword, "uint16") {
+        const narrowed = u16.From(number) else { return .None }
+        return .Some(.Uint16(narrowed))
+    }
+    if text.Equal(keyword, "uint32") {
+        const narrowed = u32.From(number) else { return .None }
+        return .Some(.Uint32(narrowed))
+    }
+    if text.Equal(keyword, "int64") return .Some(.Int64(number))
+    if text.Equal(keyword, "uint64") {
+        const narrowed = u64.From(number) else { return .None }
+        return .Some(.Uint64(narrowed))
+    }
+    if text.Equal(keyword, "double") return .Some(.Double(reals.Of(number)))
+    const narrowed = i32.From(number) else { return .None }
+    .Some(.Int32(narrowed))
+}
+
+fn typeKeywordOf(annotation String) String {
+    if text.Equal(annotation, "b") return "boolean"
+    if text.Equal(annotation, "y") return "byte"
+    if text.Equal(annotation, "n") return "int16"
+    if text.Equal(annotation, "q") return "uint16"
+    if text.Equal(annotation, "i") return "int32"
+    if text.Equal(annotation, "u") return "uint32"
+    if text.Equal(annotation, "x") return "int64"
+    if text.Equal(annotation, "t") return "uint64"
+    if text.Equal(annotation, "d") return "double"
+    if text.Equal(annotation, "s") return "string"
+    if text.Equal(annotation, "o") return "objectpath"
+    if text.Equal(annotation, "g") return "signature"
+    ""
+}
+
+fn isTypeKeyword(word String) bool {
+    text.Equal(word, "boolean") || text.Equal(word, "byte") || text.Equal(word, "int16") || text.Equal(word, "uint16") || text.Equal(word, "int32") || text.Equal(word, "uint32") || text.Equal(word, "int64") || text.Equal(word, "uint64") || text.Equal(word, "double") || text.Equal(word, "string") || text.Equal(word, "objectpath") || text.Equal(word, "signature")
+}
+
+/// One value of the GVariant text format: an optional "@type" or type keyword, then a literal.
+fn scannerValue(&scanner variantScanner) Option<Variant> {
+    scannerSkipSpace(&scanner)
+    var keyword = ""
+    if scannerByte(&scanner) == 64 {
+        scanner.position += 1
+        keyword = typeKeywordOf(scannerWord(&scanner))
+        if text.ByteLen(keyword) == 0 return .None
+        scannerSkipSpace(&scanner)
+    }
+    const byte = scannerByte(&scanner)
+    if byte == 39 || byte == 34 {
+        const content = scannerString(&scanner) else { return .None }
+        if text.Equal(keyword, "objectpath") return .Some(.ObjectPath(content))
+        if text.Equal(keyword, "signature") return .Some(.Signature(content))
+        if text.ByteLen(keyword) > 0 && !text.Equal(keyword, "string") return .None
+        return .Some(.Str(content))
+    }
+    const word = scannerWord(&scanner)
+    if text.ByteLen(word) == 0 return .None
+    if isTypeKeyword(word) {
+        if text.ByteLen(keyword) > 0 return .None
+        scannerSkipSpace(&scanner)
+        var inner = scannerValueAs(&scanner, word)
+        return inner
+    }
+    literalVariant(word, keyword)
+}
+
+fn scannerValueAs(&scanner variantScanner, keyword String) Option<Variant> {
+    const byte = scannerByte(&scanner)
+    if byte == 39 || byte == 34 {
+        const content = scannerString(&scanner) else { return .None }
+        if text.Equal(keyword, "objectpath") return .Some(.ObjectPath(content))
+        if text.Equal(keyword, "signature") return .Some(.Signature(content))
+        if text.Equal(keyword, "string") return .Some(.Str(content))
+        return .None
+    }
+    literalVariant(scannerWord(&scanner), keyword)
+}
+
+fn literalVariant(word String, keyword String) Option<Variant> {
+    if text.Equal(word, "true") || text.Equal(word, "false") {
+        if text.ByteLen(keyword) > 0 && !text.Equal(keyword, "boolean") return .None
+        return .Some(.Boolean(text.Equal(word, "true")))
+    }
+    if text.Equal(keyword, "boolean") || text.Equal(keyword, "string") || text.Equal(keyword, "objectpath") || text.Equal(keyword, "signature") return .None
+    if parsedNumberIsFloat(word) {
+        if text.ByteLen(keyword) > 0 && !text.Equal(keyword, "double") return .None
+        const scanned = reals.Scan(word)
+        if scanned.Used != text.ByteLen(word) || scanned.Overflow return .None
+        return .Some(.Double(scanned.Value))
+    }
+    const number = parseIntegerWord(word) else { return .None }
+    integerVariant(keyword, number)
+}
+
+/// g_variant_parse for a single basic value, nothing after it but white space.
+fn variantParse(source String) Option<Variant> {
+    var scanner = variantScanner { source = text.Copy(source) position = 0 length = text.ByteLen(source) }
+    const value = scannerValue(&scanner) else { return .None }
+    scannerSkipSpace(&scanner)
+    if scanner.position != scanner.length return .None
+    .Some(value)
+}
+
+/// g_action_name_is_valid: alphanumerics, '-' and '.', not empty.
+fn actionNameIsValid(name String) bool {
+    const length = text.ByteLen(name)
+    if length == 0 return false
+    var index u64 = 0
+    while index < length {
+        const byte = utf8Byte(name, index)
+        const alnum = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+        if !alnum && byte != 45 && byte != 46 return false
+        index += 1
+    }
+    true
+}
+
+/// The name and target g_action_parse_detailed_name splits a detailed action name into.
+struct detailedName {
+    ok bool
+    name String
+    target Option<Variant>
+}
+
+/// g_action_parse_detailed_name: "name", "name::string" or "name(GVariant text)".
+fn parseDetailedName(detailed String) detailedName {
+    const length = text.ByteLen(detailed)
+    var base u64 = 0
+    while base < length {
+        const byte = utf8Byte(detailed, base)
+        if byte == 58 || byte == 40 || byte == 41 break
+        base += 1
+    }
+    const name = sliceOrEmpty(detailed, 0, base)
+    if base == length return detailedName { ok = true name = name target = .None }
+    const marker = utf8Byte(detailed, base)
+    if marker == 58 {
+        if utf8Byte(detailed, base + 1) != 58 return detailedName { ok = false name = "" target = .None }
+        return detailedName { ok = true name = name target = .Some(.Str(sliceOrEmpty(detailed, base + 2, length))) }
+    }
+    if marker == 40 && utf8Byte(detailed, length - 1) == 41 {
+        const parsed = variantParse(sliceOrEmpty(detailed, base + 1, length - 1)) else { return detailedName { ok = false name = "" target = .None } }
+        return detailedName { ok = true name = name target = .Some(parsed) }
+    }
+    detailedName { ok = false name = "" target = .None }
+}
+
+/// g_action_print_detailed_name.
+fn printDetailedName(name String, target Option<Variant>) String {
+    match target {
+        None: text.Copy(name)
+        Some(value): {
+            const content = variantString(value)
+            if variantIsOfType(value, "s") && actionNameIsValid(content) return name + "::" + content
+            name + "(" + variantPrint(value) + ")"
+        }
+    }
+}
+
+/// gtk_print_action_and_target: the printed target, '|', then the namespaced action name.
+fn printActionAndTarget(namespace String, name String, target Option<Variant>) String {
+    var result = ""
+    match target {
+        None: {}
+        Some(value): {
+            result = variantPrint(value)
+        }
+    }
+    result = result + "|"
+    if text.ByteLen(namespace) > 0 {
+        result = result + namespace + "."
+    }
+    result + name
+}
+
+/// gtk_normalise_detailed_action_name.
+fn normaliseDetailedActionName(detailed String) String {
+    const parsed = parseDetailedName(detailed)
+    printActionAndTarget("", parsed.name, parsed.target)
+}

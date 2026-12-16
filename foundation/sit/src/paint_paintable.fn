@@ -1,0 +1,895 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+/// GDK_PAINTABLE_STATIC_SIZE.
+fn PaintableStaticSize() u32 {
+    1
+}
+
+/// GDK_PAINTABLE_STATIC_CONTENTS.
+fn PaintableStaticContents() u32 {
+    2
+}
+
+/// GDK_PAINTABLE_IMMUTABLE.
+fn paintableImmutable() u32 {
+    3
+}
+
+fn eventPaintableInvalidateContents() u8 {
+    190
+}
+
+fn eventPaintableInvalidateSize() u8 {
+    191
+}
+
+fn paintableKindNone() u8 {
+    0
+}
+
+/// GdkMemoryTexture.
+fn paintableKindTexture() u8 {
+    1
+}
+
+/// gdk_paintable_new_empty.
+fn paintableKindEmpty() u8 {
+    2
+}
+
+/// GtkScaler.
+fn paintableKindScaler() u8 {
+    3
+}
+
+/// GtkMediaStream.
+fn paintableKindMedia() u8 {
+    4
+}
+
+/// GtkWidgetPaintable.
+fn paintableKindWidget() u8 {
+    5
+}
+
+/// GtkIconPaintable.
+fn paintableKindIcon() u8 {
+    6
+}
+
+/// GtkRenderNodePaintable.
+fn paintableKindNodes() u8 {
+    7
+}
+
+/// The handle of a paintable in the paint store.
+struct PaintableId {
+    Slot u32
+    Generation u32
+}
+
+fn noPaintableId() PaintableId {
+    PaintableId { Slot = noPaintableSlot() Generation = 0 }
+}
+
+fn noPaintableSlot() u32 {
+    4294967295
+}
+
+fn samePaintable(first PaintableId, second PaintableId) bool {
+    first.Slot == second.Slot && first.Generation == second.Generation
+}
+
+fn paintableIsNone(id PaintableId) bool {
+    id.Slot == noPaintableSlot()
+}
+
+/// The id a paintable's signal handlers are filed under, above every widget and object slot.
+fn paintableEventId(id PaintableId) WidgetId {
+    WidgetId { Slot = 3758096384 + id.Slot Generation = id.Generation }
+}
+
+/// One paintable: a texture, an empty paintable, a scaler, a media stream, a widget paintable,
+/// an icon paintable or a captured render node.
+struct paintableRecord {
+    generation u32
+    live bool
+    kind u8
+    holders u32
+    external bool
+    width i32
+    height i32
+    pixels u64
+    inner PaintableId
+    scale f64
+    widget WidgetId
+    pending PaintableId
+    pendingUpdate bool
+    snapshotCount u32
+    media u64
+    path String
+    iconSize i32
+    iconScale i32
+    symbolic bool
+    captured u64
+    bounds [4]f64
+    updateSource u32
+}
+
+fn noIndex() u64 {
+    18446744073709551615
+}
+
+fn newPaintableRecord(generation u32, kind u8, external bool) paintableRecord {
+    paintableRecord {
+        generation = generation
+        live = true
+        kind = kind
+        holders = 0
+        external = external
+        width = 0
+        height = 0
+        pixels = noIndex()
+        inner = noPaintableId()
+        scale = 1.0
+        widget = noWidgetId()
+        pending = noPaintableId()
+        pendingUpdate = false
+        snapshotCount = 0
+        media = noIndex()
+        path = ""
+        iconSize = 0
+        iconScale = 1
+        symbolic = false
+        captured = noIndex()
+        bounds = [0.0, 0.0, 0.0, 0.0]
+        updateSource = 0
+    }
+}
+
+/// A queued paintable or media stream signal, emitted outside the UI borrow.
+struct mediaSignal {
+    slot u32
+    generation u32
+    event u8
+}
+
+/// A notification held back while a stream's notifications are frozen.
+struct frozenNotify {
+    slot u32
+    generation u32
+    event u8
+}
+
+/// The paint store: paintables, their pixels and captures, media streams and their backends,
+/// the canvases drawn this frame and the queued signals.
+struct paintState {
+    paintables own arena<paintableRecord>
+    pixels own arena<own texturePixels>
+    captures own arena<own capturedImage>
+    streams own arena<mediaRecord>
+    backends own arena<own mediaBackendCell>
+    backendFree own arena<u64>
+    deferred own arena<mediaDeferred>
+    videoDisposals own arena<videoDisposal>
+    extensions own arena<mediaExtension>
+    extensionsReady bool
+    chosenExtension u64
+    signals own arena<mediaSignal>
+    frozen own arena<frozenNotify>
+    canvases own arena<own textureCanvas>
+    canvasUses own arena<canvasUse>
+    widgetPaintables u32
+}
+
+fn newPaintState() own paintState {
+    own paintState {
+        paintables = newArena<paintableRecord>()
+        pixels = newArena<own texturePixels>()
+        captures = newArena<own capturedImage>()
+        streams = newArena<mediaRecord>()
+        backends = newArena<own mediaBackendCell>()
+        backendFree = newArena<u64>()
+        deferred = newArena<mediaDeferred>()
+        videoDisposals = newArena<videoDisposal>()
+        extensions = newArena<mediaExtension>()
+        extensionsReady = false
+        chosenExtension = noIndex()
+        signals = newArena<mediaSignal>()
+        frozen = newArena<frozenNotify>()
+        canvases = newArena<own textureCanvas>()
+        canvasUses = newArena<canvasUse>()
+        widgetPaintables = 0
+    }
+}
+
+fn takePaintable(&state UiState, slot u32) Option<paintableRecord> {
+    const position = u64.From(slot)
+    if position >= state.paint.paintables.len() return .None
+    state.paint.paintables.take(position)
+}
+
+fn restorePaintable(&state UiState, slot u32, $record paintableRecord) void {
+    state.paint.paintables.restore(u64.From(slot), $record)
+}
+
+/// The record of a live paintable, or none once it is gone.
+fn paintableRecordOf(&state UiState, id PaintableId) Option<paintableRecord> {
+    if paintableIsNone(id) return .None
+    const found = takePaintable(&state, id.Slot) else { return .None }
+    const alive = found.live && found.generation == id.Generation
+    const copy = found
+    restorePaintable(&state, id.Slot, $found)
+    if !alive return .None
+    .Some(copy)
+}
+
+fn paintableLive(&state UiState, id PaintableId) bool {
+    match paintableRecordOf(&state, id) {
+        None: false
+        Some(found): {
+            discard found
+            true
+        }
+    }
+}
+
+fn storePaintable(&state UiState, slot u32, record paintableRecord) void {
+    discard takePaintable(&state, slot)
+    restorePaintable(&state, slot, $record)
+}
+
+fn paintableKindOf(&state UiState, id PaintableId) u8 {
+    const record = paintableRecordOf(&state, id) else { return paintableKindNone() }
+    record.kind
+}
+
+/// A new paintable of kind; external ones belong to the application and are never reclaimed.
+fn createPaintable(&state UiState, kind u8, external bool) PaintableId {
+    var index u64 = 0
+    while index < state.paint.paintables.len() {
+        const found = state.paint.paintables.take(index) else {
+            index += 1
+            continue
+        }
+        if !found.live {
+            const generation = found.generation + 1
+            state.paint.paintables.restore(index, newPaintableRecord(generation, kind, external))
+            const slot = u32.From(index) else { 0 }
+            return PaintableId { Slot = slot Generation = generation }
+        }
+        state.paint.paintables.restore(index, $found)
+        index += 1
+    }
+    const added = state.paint.paintables.add(newPaintableRecord(1, kind, external))
+    const slot = u32.From(added) else { panic("paintable table is full") }
+    PaintableId { Slot = slot Generation = 1 }
+}
+
+/// g_object_ref by a widget or another paintable.
+fn retainPaintable(&state UiState, id PaintableId) void {
+    const found = paintableRecordOf(&state, id) else { return }
+    var record = found
+    record.holders = record.holders + 1
+    storePaintable(&state, id.Slot, record)
+}
+
+/// g_object_unref by a widget or another paintable; the last one finalizes it.
+fn releasePaintable(&state UiState, id PaintableId) void {
+    const found = paintableRecordOf(&state, id) else { return }
+    var record = found
+    if record.holders > 0 {
+        record.holders = record.holders - 1
+    }
+    const finished = record.holders == 0 && !record.external
+    storePaintable(&state, id.Slot, record)
+    if finished {
+        finalizePaintable(&state, id)
+    }
+}
+
+/// The dispose and finalize of each paintable kind: pixels, captures and backends are released
+/// and the paintables it holds are unreferenced.
+fn finalizePaintable(&state UiState, id PaintableId) void {
+    const found = paintableRecordOf(&state, id) else { return }
+    var record = found
+    record.live = false
+    storePaintable(&state, id.Slot, record)
+    if record.pixels != noIndex() {
+        releaseTexturePixels(&state, record.pixels)
+    }
+    if record.captured != noIndex() {
+        releaseCapture(&state, record.captured)
+    }
+    if record.kind == paintableKindWidget() {
+        widgetPaintableUnsetWidget(&state, record)
+        releasePaintable(&state, record.pending)
+    }
+    if record.kind == paintableKindMedia() {
+        mediaFinalize(&state, record.media)
+    }
+    releasePaintable(&state, record.inner)
+    dropHandlersOfPaintable(id)
+}
+
+/// The pixel slot of a new texture.
+fn storeTexturePixels(&state UiState, $pixels own texturePixels) u64 {
+    var index u64 = 0
+    while index < state.paint.pixels.len() {
+        const found = state.paint.pixels.take(index) else {
+            index += 1
+            continue
+        }
+        if found.memory == 0 {
+            state.paint.pixels.restore(index, $pixels)
+            return index
+        }
+        state.paint.pixels.restore(index, $found)
+        index += 1
+    }
+    state.paint.pixels.add($pixels)
+}
+
+fn emptyTexturePixels() own texturePixels {
+    own texturePixels { memory = 0 width = 0 height = 0 }
+}
+
+fn releaseTexturePixels(&state UiState, index u64) void {
+    if index >= state.paint.pixels.len() return
+    discard state.paint.pixels.take(index)
+    state.paint.pixels.restore(index, emptyTexturePixels())
+}
+
+/// Lends the pixels of slot index to visitor.
+fn withTexturePixels<R>(&state UiState, index u64, fallback R, visitor fn(&texturePixels) R) R {
+    if index >= state.paint.pixels.len() return fallback
+    var taken = match state.paint.pixels.take(index) {
+        None: {
+            return fallback
+        }
+        Some(found): found
+    }
+    const result = visitor(&taken)
+    state.paint.pixels.restore(index, $taken)
+    result
+}
+
+/// gdk_memory_texture_new for decoded pixels.
+fn createTexture(&state UiState, $pixels own texturePixels, external bool) PaintableId {
+    const width = pixels.width
+    const height = pixels.height
+    const index = storeTexturePixels(&state, $pixels)
+    const id = createPaintable(&state, paintableKindTexture(), external)
+    const found = paintableRecordOf(&state, id) else { return id }
+    var record = found
+    record.width = width
+    record.height = height
+    record.pixels = index
+    storePaintable(&state, id.Slot, record)
+    id
+}
+
+/// gdk_paintable_new_empty.
+fn createEmptyPaintable(&state UiState, width i32, height i32, external bool) PaintableId {
+    const id = createPaintable(&state, paintableKindEmpty(), external)
+    const found = paintableRecordOf(&state, id) else { return id }
+    var record = found
+    record.width = width
+    record.height = height
+    storePaintable(&state, id.Slot, record)
+    id
+}
+
+/// gtk_scaler_new: inner drawn at 1 / scale, which it keeps a reference on.
+fn createScaler(&state UiState, inner PaintableId, scale f64) PaintableId {
+    const id = createPaintable(&state, paintableKindScaler(), false)
+    retainPaintable(&state, inner)
+    const found = paintableRecordOf(&state, id) else { return id }
+    var record = found
+    record.inner = inner
+    record.scale = scale
+    storePaintable(&state, id.Slot, record)
+    id
+}
+
+/// gdk_paintable_get_intrinsic_width.
+fn paintableIntrinsicWidth(&state UiState, id PaintableId) i32 {
+    const record = paintableRecordOf(&state, id) else { return 0 }
+    const kind = record.kind
+    if kind == paintableKindTexture() || kind == paintableKindEmpty() return record.width
+    if kind == paintableKindScaler() return wholeInt(reals.Truncated(realOf(paintableIntrinsicWidth(&state, record.inner)) / record.scale))
+    if kind == paintableKindMedia() return mediaIntrinsicWidth(&state, record)
+    if kind == paintableKindWidget() return paintableIntrinsicWidth(&state, record.inner)
+    if kind == paintableKindIcon() return record.iconSize
+    if kind == paintableKindNodes() return ceilInt(record.bounds[2])
+    0
+}
+
+/// gdk_paintable_get_intrinsic_height.
+fn paintableIntrinsicHeight(&state UiState, id PaintableId) i32 {
+    const record = paintableRecordOf(&state, id) else { return 0 }
+    const kind = record.kind
+    if kind == paintableKindTexture() || kind == paintableKindEmpty() return record.height
+    if kind == paintableKindScaler() return wholeInt(reals.Truncated(realOf(paintableIntrinsicHeight(&state, record.inner)) / record.scale))
+    if kind == paintableKindMedia() return mediaIntrinsicHeight(&state, record)
+    if kind == paintableKindWidget() return paintableIntrinsicHeight(&state, record.inner)
+    if kind == paintableKindIcon() return record.iconSize
+    if kind == paintableKindNodes() return ceilInt(record.bounds[3])
+    0
+}
+
+/// gdk_paintable_get_intrinsic_aspect_ratio: the scaler forwards it, the rest use the default.
+fn paintableIntrinsicAspectRatio(&state UiState, id PaintableId) f64 {
+    const record = paintableRecordOf(&state, id) else { return 0.0 }
+    if record.kind == paintableKindScaler() return paintableIntrinsicAspectRatio(&state, record.inner)
+    const width = paintableIntrinsicWidth(&state, id)
+    const height = paintableIntrinsicHeight(&state, id)
+    if width <= 0 || height <= 0 return 0.0
+    realOf(width) / realOf(height)
+}
+
+/// gdk_paintable_get_flags.
+fn paintableFlags(&state UiState, id PaintableId) u32 {
+    const record = paintableRecordOf(&state, id) else { return 0 }
+    const kind = record.kind
+    if kind == paintableKindTexture() || kind == paintableKindEmpty() || kind == paintableKindIcon() || kind == paintableKindNodes() return paintableImmutable()
+    if kind == paintableKindScaler() return paintableFlags(&state, record.inner)
+    0
+}
+
+/// gdk_paintable_compute_concrete_size.
+fn paintableConcreteSize(&state UiState, id PaintableId, specifiedWidth f64, specifiedHeight f64, defaultWidth f64, defaultHeight f64) [2]f64 {
+    if specifiedWidth != 0.0 && specifiedHeight != 0.0 return [specifiedWidth, specifiedHeight]
+    const imageWidth = realOf(paintableIntrinsicWidth(&state, id))
+    const imageHeight = realOf(paintableIntrinsicHeight(&state, id))
+    const imageAspect = paintableIntrinsicAspectRatio(&state, id)
+    if specifiedWidth == 0.0 && specifiedHeight == 0.0 {
+        if imageAspect > 0.0 && imageWidth == 0.0 && imageHeight == 0.0 {
+            if imageAspect * defaultHeight > defaultWidth return [defaultWidth, defaultWidth / imageAspect]
+            return [defaultHeight * imageAspect, defaultHeight]
+        }
+        var width = defaultWidth
+        if imageWidth != 0.0 {
+            width = imageWidth
+        }
+        if imageWidth == 0.0 && imageAspect != 0.0 {
+            width = imageHeight * imageAspect
+        }
+        var height = defaultHeight
+        if imageHeight != 0.0 {
+            height = imageHeight
+        }
+        if imageHeight == 0.0 && imageAspect != 0.0 {
+            height = imageWidth / imageAspect
+        }
+        return [width, height]
+    }
+    if specifiedWidth != 0.0 {
+        if imageAspect != 0.0 return [specifiedWidth, specifiedWidth / imageAspect]
+        if imageHeight != 0.0 return [specifiedWidth, imageHeight]
+        return [specifiedWidth, defaultHeight]
+    }
+    if imageAspect != 0.0 return [specifiedHeight * imageAspect, specifiedHeight]
+    if imageWidth != 0.0 return [imageWidth, specifiedHeight]
+    [defaultWidth, specifiedHeight]
+}
+
+/// gdk_paintable_get_current_image: an immutable paintable is its own image.
+fn paintableCurrentImage(&state UiState, id PaintableId) PaintableId {
+    const record = paintableRecordOf(&state, id) else { return createEmptyPaintable(&state, 0, 0, true) }
+    if (paintableFlags(&state, id) & paintableImmutable()) == paintableImmutable() return id
+    const kind = record.kind
+    if kind == paintableKindScaler() {
+        const inner = paintableCurrentImage(&state, record.inner)
+        const scaled = createScaler(&state, inner, record.scale)
+        markExternal(&state, scaled)
+        return scaled
+    }
+    if kind == paintableKindWidget() {
+        retainPaintable(&state, record.inner)
+        markExternal(&state, record.inner)
+        return record.inner
+    }
+    if kind == paintableKindMedia() return mediaCurrentImage(&state, record)
+    createEmptyPaintable(&state, paintableIntrinsicWidth(&state, id), paintableIntrinsicHeight(&state, id), true)
+}
+
+/// The application now holds id, so it stays until the application lets it go.
+fn markExternal(&state UiState, id PaintableId) void {
+    const found = paintableRecordOf(&state, id) else { return }
+    var record = found
+    record.external = true
+    storePaintable(&state, id.Slot, record)
+}
+
+/// gdk_paintable_invalidate_contents: the widgets drawing id redraw and handlers run.
+fn invalidatePaintableContents(&state UiState, id PaintableId) void {
+    if !paintableLive(&state, id) return
+    if (paintableFlags(&state, id) & PaintableStaticContents()) != 0 return
+    queueMediaSignal(&state, id, eventPaintableInvalidateContents())
+    paintableHoldersChanged(&state, id, false)
+}
+
+/// gdk_paintable_invalidate_size: the widgets drawing id measure again and handlers run.
+fn invalidatePaintableSize(&state UiState, id PaintableId) void {
+    if !paintableLive(&state, id) return
+    if (paintableFlags(&state, id) & PaintableStaticSize()) != 0 return
+    queueMediaSignal(&state, id, eventPaintableInvalidateSize())
+    paintableHoldersChanged(&state, id, true)
+}
+
+/// The handlers GtkPicture, GtkImage's icon helper and GtkScaler connect to a paintable they
+/// hold: queue_resize or queue_draw on the widget, the same invalidation on the scaler.
+fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
+    var slot u64 = 0
+    while slot < state.paint.paintables.len() {
+        const found = state.paint.paintables.take(slot) else {
+            slot += 1
+            continue
+        }
+        const wraps = found.live && found.kind == paintableKindScaler() && samePaintable(found.inner, id)
+        const generation = found.generation
+        state.paint.paintables.restore(slot, $found)
+        if wraps {
+            const narrowed = u32.From(slot) else { 0 }
+            const scaler = PaintableId { Slot = narrowed Generation = generation }
+            if size {
+                invalidatePaintableSize(&state, scaler)
+            }
+            if !size {
+                invalidatePaintableContents(&state, scaler)
+            }
+        }
+        slot += 1
+    }
+    var index u64 = 1
+    while index < state.nodes.len() {
+        const widgetSlot = slotOfIndex(index)
+        const node = takeWidget(&state, widgetSlot)
+        const holds = node.live && widgetDrawsPaintable(node, id)
+        restoreWidget(&state, widgetSlot, $node)
+        if holds {
+            if size {
+                state.layoutValid = false
+            }
+            state.drawPending = true
+        }
+        index += 1
+    }
+}
+
+/// Whether a widget's own drawing reads paintable: a picture's paintable.
+fn widgetDrawsPaintable(node widgetNode, id PaintableId) bool {
+    samePaintable(node.media.picture.paintable, id)
+}
+
+fn queueMediaSignal(&state UiState, id PaintableId, event u8) void {
+    discard state.paint.signals.add(mediaSignal { slot = id.Slot generation = id.Generation event = event })
+}
+
+/// Emits the queued paintable and media stream signals outside the UI borrow.
+fn flushMediaSignals() void {
+    runVideoDisposals()
+    var pending = ui.Edit(fn(&state UiState) own arena<mediaSignal> {
+        var taken = newArena<mediaSignal>()
+        var index u64 = 0
+        while index < state.paint.signals.len() {
+            discard taken.add(visitArena<mediaSignal, mediaSignal>(&state.paint.signals, index, fn(item mediaSignal) mediaSignal { item }))
+            index += 1
+        }
+        state.paint.signals.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const signal = visitArena<mediaSignal, mediaSignal>(&pending, index, fn(item mediaSignal) mediaSignal { item })
+        index += 1
+        emitEvent(paintableEventId(PaintableId { Slot = signal.slot Generation = signal.generation }), signal.event)
+    }
+}
+
+/// g_signal_handlers_destroy when a paintable is finalized.
+fn dropHandlersOfPaintable(id PaintableId) void {
+    dropHandlersOf(paintableEventId(id))
+}
+
+/// Where a paintable draws: the window position of its origin and the scale of its units.
+struct paintPlacement {
+    x f64
+    y f64
+    scaleX f64
+    scaleY f64
+}
+
+fn placementAt(x f64, y f64) paintPlacement {
+    paintPlacement { x = x y = y scaleX = 1.0 scaleY = 1.0 }
+}
+
+/// gdk_paintable_snapshot: nothing for an empty size, else the kind's snapshot.
+fn snapshotPaintable(&state UiState, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+    if width <= 0.0 || height <= 0.0 return
+    const record = paintableRecordOf(&state, id) else { return }
+    const kind = record.kind
+    if kind == paintableKindTexture() {
+        snapshotTexture(&state, record, id, &nodes, &scene, clip, [placement.x, placement.y, width * placement.scaleX, height * placement.scaleY])
+        return
+    }
+    if kind == paintableKindScaler() {
+        const scaled = paintPlacement { x = placement.x y = placement.y scaleX = placement.scaleX / record.scale scaleY = placement.scaleY / record.scale }
+        snapshotPaintable(&state, record.inner, &nodes, &scene, clip, scaled, width * record.scale, height * record.scale, color)
+        return
+    }
+    if kind == paintableKindMedia() {
+        mediaSnapshot(&state, record, &nodes, &scene, clip, placement, width, height, color)
+        return
+    }
+    if kind == paintableKindWidget() {
+        widgetPaintableSnapshot(&state, id, record, &nodes, &scene, clip, placement, width, height, color)
+        return
+    }
+    if kind == paintableKindIcon() {
+        iconPaintableSnapshot(&state, record, &nodes, &scene, clip, placement, width, height, color)
+        return
+    }
+    if kind == paintableKindNodes() {
+        capturedSnapshot(&state, record, &nodes, &scene, clip, placement, width, height)
+    }
+}
+
+/// The thread marker of a handle made inside a UI borrow.
+fn paintableHandleThread() UiThread {
+    currentUiThread()
+}
+
+/// GdkPaintable: an object that draws itself at any size and tells its users when it changes.
+contract IsPaintable {
+    fn PaintableId(self) PaintableId
+
+    fn GetIntrinsicWidth(self) i32 {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) i32 capture(id) { paintableIntrinsicWidth(&state, id) })
+    }
+
+    fn GetIntrinsicHeight(self) i32 {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) i32 capture(id) { paintableIntrinsicHeight(&state, id) })
+    }
+
+    fn GetIntrinsicAspectRatio(self) f64 {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) f64 capture(id) { paintableIntrinsicAspectRatio(&state, id) })
+    }
+
+    fn GetFlags(self) u32 {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) u32 capture(id) { paintableFlags(&state, id) })
+    }
+
+    /// gdk_paintable_compute_concrete_size: width then height.
+    fn ComputeConcreteSize(self, specifiedWidth f64, specifiedHeight f64, defaultWidth f64, defaultHeight f64) [2]f64 {
+        if specifiedWidth < 0.0 || specifiedHeight < 0.0 || defaultWidth <= 0.0 || defaultHeight <= 0.0 return [0.0, 0.0]
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) [2]f64 capture(id, specifiedWidth, specifiedHeight, defaultWidth, defaultHeight) {
+            paintableConcreteSize(&state, id, specifiedWidth, specifiedHeight, defaultWidth, defaultHeight)
+        })
+    }
+
+    fn GetCurrentImage(self) Paintable {
+        const id = self.PaintableId()
+        const image = ui.Edit(fn(&state UiState) PaintableId capture(id) { paintableCurrentImage(&state, id) })
+        Paintable { id = image thread = paintableHandleThread() }
+    }
+
+    fn InvalidateContents(self) void {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) void capture(id) { invalidatePaintableContents(&state, id) })
+        flushMediaSignals()
+    }
+
+    fn InvalidateSize(self) void {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) void capture(id) { invalidatePaintableSize(&state, id) })
+        flushMediaSignals()
+    }
+
+    /// ::invalidate-contents.
+    fn OnInvalidateContents(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.PaintableId()), eventPaintableInvalidateContents(), $handler)
+    }
+
+    /// ::invalidate-size.
+    fn OnInvalidateSize(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.PaintableId()), eventPaintableInvalidateSize(), $handler)
+    }
+}
+
+/// A paintable of any kind, as gdk hands them out.
+struct Paintable implements IsPaintable {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+}
+
+/// gdk_paintable_new_empty.
+fn NewEmptyPaintable(intrinsicWidth i32, intrinsicHeight i32) Paintable {
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(intrinsicWidth, intrinsicHeight) {
+        createEmptyPaintable(&state, intrinsicWidth, intrinsicHeight, true)
+    })
+    Paintable { id = id thread = currentUiThread() }
+}
+
+/// The type id of GdkPaintable.
+fn PaintableType() usize {
+    193
+}
+
+/// GdkMemoryFormat: the layouts NewMemoryTexture reads.
+enum MemoryFormat {
+    B8G8R8A8_PREMULTIPLIED
+    A8R8G8B8_PREMULTIPLIED
+    R8G8B8A8_PREMULTIPLIED
+    B8G8R8A8
+    A8R8G8B8
+    R8G8B8A8
+    A8B8G8R8
+    R8G8B8
+    B8G8R8
+    A8B8G8R8_PREMULTIPLIED
+}
+
+/// Byte offsets of red, green, blue and alpha in one pixel, the pixel size, and whether the
+/// alpha is premultiplied (1), straight (0) or absent (2).
+fn memoryFormatLayout(format MemoryFormat) [6]i32 {
+    match format {
+        B8G8R8A8_PREMULTIPLIED: [2, 1, 0, 3, 4, 1]
+        A8R8G8B8_PREMULTIPLIED: [1, 2, 3, 0, 4, 1]
+        R8G8B8A8_PREMULTIPLIED: [0, 1, 2, 3, 4, 1]
+        B8G8R8A8: [2, 1, 0, 3, 4, 0]
+        A8R8G8B8: [1, 2, 3, 0, 4, 0]
+        R8G8B8A8: [0, 1, 2, 3, 4, 0]
+        A8B8G8R8: [3, 2, 1, 0, 4, 0]
+        R8G8B8: [0, 1, 2, 0, 3, 2]
+        B8G8R8: [2, 1, 0, 0, 3, 2]
+        A8B8G8R8_PREMULTIPLIED: [3, 2, 1, 0, 4, 1]
+    }
+}
+
+/// The error a texture constructor reports.
+struct TextureError {
+    Message String
+}
+
+/// GdkTexture: immutable pixels of a fixed size.
+struct Texture implements IsPaintable {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+
+    fn GetWidth(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) { paintableIntrinsicWidth(&state, id) })
+    }
+
+    fn GetHeight(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) { paintableIntrinsicHeight(&state, id) })
+    }
+
+    /// gdk_texture_save_to_png.
+    fn SaveToPng(self, filename String) bool {
+        const id = self.id
+        ui.Edit(fn(&state UiState) bool capture(id, filename) {
+            const record = paintableRecordOf(&state, id) else { return false }
+            withTexturePixels<bool>(&state, record.pixels, false, fn(&pixels texturePixels) bool capture(filename) { savePixelsToPng(&pixels, filename) })
+        })
+    }
+
+    /// gdk_texture_save_to_tiff: no TIFF encoder is linked, so it fails as a failed write does.
+    fn SaveToTiff(self, filename String) bool {
+        discard filename
+        false
+    }
+}
+
+/// The type id of GdkTexture.
+fn TextureType() usize {
+    194
+}
+
+fn textureError(message String) TextureError {
+    TextureError { Message = message }
+}
+
+/// gdk_texture_new_from_filename.
+fn NewTextureFromFilename(path String) Result<Texture, TextureError> {
+    const data = loadFileBytes(path) else { return .Err(textureError("Error opening file " + path)) }
+    const decoded = decodeTextureData(data) else { return .Err(textureError("Unknown image format.")) }
+    var pixels = decoded
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        createTexture(&state, $moved, true)
+    })
+    .Ok(Texture { id = id thread = currentUiThread() })
+}
+
+/// gdk_texture_new_from_bytes.
+fn NewTextureFromBytes(data bytes.Bytes) Result<Texture, TextureError> {
+    const decoded = decodeTextureData(data) else { return .Err(textureError("Unknown image format.")) }
+    var pixels = decoded
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        createTexture(&state, $moved, true)
+    })
+    .Ok(Texture { id = id thread = currentUiThread() })
+}
+
+/// gdk_memory_texture_new: rows stride bytes apart, converted to premultiplied RGBA as
+/// gdk_memory_convert does.
+fn NewMemoryTexture(width i32, height i32, format MemoryFormat, data bytes.Bytes, stride u64) Texture {
+    var pixels = newTexturePixels(width, height)
+    const layout = memoryFormatLayout(format)
+    const size = wideOfInt(layout[4])
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const base = wideOfInt(y) * stride + wideOfInt(x) * size
+            const red = memoryByte(data, base + wideOfInt(layout[0]))
+            const green = memoryByte(data, base + wideOfInt(layout[1]))
+            const blue = memoryByte(data, base + wideOfInt(layout[2]))
+            var alpha u32 = 255
+            if layout[5] != 2 {
+                alpha = memoryByte(data, base + wideOfInt(layout[3]))
+            }
+            if layout[5] == 0 {
+                setTexturePixel(&pixels, x, y, [premultipliedByte(red, alpha), premultipliedByte(green, alpha), premultipliedByte(blue, alpha), byteOf(alpha)])
+            }
+            if layout[5] != 0 {
+                setTexturePixel(&pixels, x, y, [byteOf(red), byteOf(green), byteOf(blue), byteOf(alpha)])
+            }
+            x += 1
+        }
+        y += 1
+    }
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        createTexture(&state, $moved, true)
+    })
+    Texture { id = id thread = currentUiThread() }
+}
+
+fn wideOfInt(value i32) u64 {
+    const wide = u64.From(value) else { return 0 }
+    wide
+}
+
+fn slotOfIndex(index u64) u32 {
+    const narrowed = u32.From(index) else { return 0 }
+    narrowed
+}
+
+fn memoryByte(data bytes.Bytes, index u64) u32 {
+    const value = data.At(index) else { return 0 }
+    const narrowed = u32.From(value) else { return 0 }
+    narrowed
+}
+
+/// PREMULTIPLY_FUNC for one channel.
+fn premultipliedByte(channel u32, alpha u32) u8 {
+    const product = channel * alpha + 127
+    byteOf((product + (product >> 8) + 1) >> 8)
+}
+
+fn paintableOf(id PaintableId) Paintable {
+    Paintable { id = id thread = currentUiThread() }
+}

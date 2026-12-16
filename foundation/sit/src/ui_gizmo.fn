@@ -1,0 +1,167 @@
+package sit
+
+import std.text
+
+/// A gizmo with no callbacks: it measures nothing and only draws its CSS.
+fn gizmoRolePlain() u8 {
+    0
+}
+
+/// A gizmo with a GtkBinLayout.
+fn gizmoRoleBin() u8 {
+    90
+}
+
+/// A gizmo with a GtkBoxLayout along its node orientation.
+fn gizmoRoleBox() u8 {
+    91
+}
+
+/// GtkBuiltinIcon: sized by -gtk-icon-size and drawing -gtk-icon-source.
+fn gizmoRoleBuiltinIcon() u8 {
+    92
+}
+
+/// A gizmo with a GtkBinLayout whose focus vfunc is gtk_widget_focus_child, as the contents of GtkMenuButton.
+fn gizmoRoleFocusBin() u8 {
+    110
+}
+
+/// The custom slot of GtkMenuSectionBox: a GtkBinLayout gizmo that focuses and grabs focus through its child.
+fn gizmoRoleMenuSlot() u8 {
+    111
+}
+
+/// Whether role lays out its child with a GtkBinLayout.
+fn gizmoRoleIsBin(role u8) bool {
+    role == gizmoRoleBin() || role == gizmoRoleFocusBin() || role == gizmoRoleMenuSlot()
+}
+
+fn gizmoRoleOf(&state UiState, slot u32) u8 {
+    const node = takeWidget(&state, slot)
+    const role = node.gizmoRole
+    restoreWidget(&state, slot, $node)
+    role
+}
+
+/// Whether role belongs to the range, scale, progress bar and level bar gizmos.
+fn gizmoRoleIsRange(role u8) bool {
+    role >= 140 && role < 190
+}
+
+/// sit_gizmo_new_with_role: an internal node named name whose measure, allocate and snapshot follow role.
+fn createGizmoWithRole(name String, role u8) WidgetId {
+    const created = createGizmo(name)
+    widgetSet(created, fn(&node widgetNode) void capture(role) { node.gizmoRole = role })
+    created
+}
+
+/// Creates a gizmo inside a UI borrow.
+fn createGizmoIn(&state UiState, name String, role u8) u32 {
+    const created = createWidget(&state, .Gizmo)
+    const css = widgetCss(&state, created.Slot)
+    const element = internName(&state.names, name)
+    setCssName(&state.css, css, element)
+    var node = takeWidget(&state, created.Slot)
+    node.gizmoRole = role
+    restoreWidget(&state, created.Slot, $node)
+    created.Slot
+}
+
+/// The request mode of a gizmo: its layout manager's, else constant.
+fn gizmoRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const role = gizmoRoleOf(&state, slot)
+    if gizmoRoleIsBin(role) || role == gizmoRoleBox() return childrenRequestMode(&state, slot)
+    if gizmoRoleIsRange(role) return rangeGizmoRequestMode(&state, slot, role)
+    .ConstantSize
+}
+
+/// sit_gizmo_measure: the measure callback, else the layout manager, else nothing.
+fn gizmoMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const role = gizmoRoleOf(&state, slot)
+    if gizmoRoleIsBin(role) return binMeasure(&state, slot, orientation, forSize)
+    if role == gizmoRoleBox() return boxMeasure(&state, slot, orientation, forSize)
+    if role == gizmoRoleBuiltinIcon() return builtinIconMeasure(&state, slot)
+    if role == gizmoRoleNotebookTabs() return notebookMeasureTabs(&state, slot, orientation)
+    if role == gizmoRoleNotebookTab() return notebookMeasureTab(&state, slot, orientation, forSize)
+    if role == gizmoRoleColorSwatch() return colorSwatchMeasure(&state, slot, orientation)
+    if gizmoRoleIsRange(role) return rangeGizmoMeasure(&state, slot, role, orientation, forSize)
+    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// sit_gizmo_size_allocate: the allocate callback, else the layout manager.
+fn gizmoAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const role = gizmoRoleOf(&state, slot)
+    if gizmoRoleIsBin(role) {
+        binAllocate(&state, slot, x, y, width, height, baseline)
+        return
+    }
+    if role == gizmoRoleBox() {
+        boxAllocate(&state, slot, x, y, width, height, baseline)
+        return
+    }
+    if role == gizmoRoleNotebookTabs() {
+        notebookAllocateTabs(&state, slot, x, y, width, height)
+        return
+    }
+    if role == gizmoRoleNotebookTab() {
+        notebookAllocateTab(&state, slot, x, y, width, height, baseline)
+        return
+    }
+    if role == gizmoRoleColorSwatch() {
+        colorSwatchAllocate(&state, slot, x, y, width, height)
+        colorSwatchPresentPopover(&state, slot)
+        return
+    }
+    if role == gizmoRoleColorPlane() {
+        colorPlaneAllocate(&state, slot)
+        return
+    }
+    if gizmoRoleIsRange(role) {
+        rangeGizmoAllocate(&state, slot, role, x, y, width, height, baseline)
+        return
+    }
+}
+
+/// sit_gizmo_snapshot: the snapshot callback, drawn after the CSS boxes and before the children.
+fn gizmoSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+    const role = gizmoRoleOf(&state, slot)
+    if role == gizmoRoleBuiltinIcon() || role == gizmoRolePanedHandle() {
+        builtinIconSnapshot(&state, slot, &nodes, clip, color, geometry)
+        return
+    }
+    if role == gizmoRoleColorSwatch() {
+        colorSwatchSnapshot(&state, slot, &nodes, clip, geometry)
+        return
+    }
+    if role == gizmoRoleColorPlane() {
+        colorPlaneSnapshot(&state, slot, &nodes, &scene, clip, geometry)
+        return
+    }
+    if gizmoRoleIsRange(role) {
+        rangeGizmoSnapshot(&state, slot, role, &nodes, &scene, clip, color, geometry)
+    }
+}
+
+/// gtk_builtin_icon_measure: both sizes are the CSS -gtk-icon-size.
+fn builtinIconMeasure(&state UiState, slot u32) sizeRequest {
+    const size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
+    sizeRequest { minimum = size natural = size minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_builtin_icon_snapshot through gtk_css_style_snapshot_icon: the -gtk-icontheme() image of the
+/// style, recolored with the CSS color, centered at the icon size.
+fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, color Rgba, geometry [5]i32) void {
+    if geometry[2] <= 0 || geometry[3] <= 0 return
+    const name = withStyle<String>(&state, slot, fn(&style cssStyle) String {
+        if style.iconBuiltin || style.iconSource.kind != 4 return ""
+        text.Copy(style.iconSource.path)
+    })
+    const size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
+    var node = takeWidget(&state, slot)
+    node.iconName = text.Copy(name)
+    node.pixelSize = smallerInt(size, smallerInt(geometry[2], geometry[3]))
+    restoreWidget(&state, slot, $node)
+    if name == "" return
+    snapshotImage(&state, slot, &nodes, clip, color, geometry)
+}

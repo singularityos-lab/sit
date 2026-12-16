@@ -1,0 +1,686 @@
+package sit
+
+import std.text
+
+/// The fields of GtkMenuSectionBox; the custom slots live in the table of the toplevel box.
+struct menuSectionState {
+    toplevel u32
+    tracker u32
+    itemBox u32
+    separator u32
+    separatorSyncIdle bool
+    iconic bool
+    inlineButtons bool
+    circular bool
+    depth i32
+    flags u32
+    indicators u32
+    slotsTable WidgetId
+}
+
+/// One entry of the custom_slots table of a toplevel section box.
+struct menuCustomSlot {
+    table WidgetId
+    name String
+    widget WidgetId
+}
+
+/// MenuData of gtk_menu_section_box_sync_separators.
+struct menuSyncData {
+    nItems i32
+    previousIsIconic bool
+}
+
+fn menuSectionOf(&state UiState, slot u32) menuSectionState {
+    const data = takeExtra(&state, slot)
+    match data {
+        MenuSection(value): {
+            const copy = value
+            var back extraData = .MenuSection(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a menu section box")
+    }
+}
+
+fn storeMenuSection(&state UiState, slot u32, value menuSectionState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .MenuSection(value)
+    restoreExtra(&state, slot, $back)
+}
+
+/// GTK_IS_MENU_SECTION_BOX.
+fn isMenuSectionSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    if extraIndexOf(&state, slot) == noWidget() return false
+    const data = takeExtra(&state, slot)
+    const found = match data {
+        MenuSection(value): {
+            discard value
+            true
+        }
+        _: false
+    }
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+/// gtk_menu_section_box_init.
+fn createMenuSectionIn(&state UiState) u32 {
+    const box = menuBoxIn(&state, .Vertical, 0)
+    const itemBox = menuBoxIn(&state, .Vertical, 0)
+    appendWidget(&state, box, itemBox)
+    widgetSetHalignIn(&state, itemBox, .Fill)
+    widgetSetHalignIn(&state, box, .Fill)
+    var data extraData = .MenuSection(menuSectionState {
+        toplevel = box
+        tracker = noWidget()
+        itemBox = itemBox
+        separator = noWidget()
+        separatorSyncIdle = false
+        iconic = false
+        inlineButtons = false
+        circular = false
+        depth = 0
+        flags = 0
+        indicators = noWidget()
+        slotsTable = noWidgetId()
+    })
+    attachExtra(&state, box, $data)
+    box
+}
+
+/// gtk_menu_section_box_sync_separators.
+fn menuSectionSyncSeparators(&state UiState, slot u32, &data menuSyncData) void {
+    const box = menuSectionOf(&state, slot)
+    const itemsBefore = data.nItems
+    const previousSectionIsIconic = data.previousIsIconic
+    var child = widgetLink(&state, box.itemBox, 3)
+    while child != noWidget() {
+        if isMenuSectionSlot(&state, child) {
+            menuSectionSyncSeparators(&state, child, &data)
+        } else {
+            data.nItems += 1
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    const isNotEmptyItem = data.nItems > itemsBefore
+    if isNotEmptyItem {
+        data.previousIsIconic = box.iconic
+    }
+    if box.separator == noWidget() return
+    const hasSeparator = widgetLink(&state, box.separator, 0) != noWidget()
+    const hasLabel = !widgetIsSeparator(&state, box.separator)
+    var separatorCondition = true
+    if !hasLabel {
+        separatorCondition = itemsBefore > 0 && box.depth <= 1 && !previousSectionIsIconic && !box.iconic
+    }
+    const shouldHaveSeparator = separatorCondition && isNotEmptyItem
+    const shouldHaveTopMargin = !shouldHaveSeparator && (box.depth <= 1 || box.iconic || box.circular) && itemsBefore > 0 && isNotEmptyItem
+    var margin i32 = 0
+    if shouldHaveTopMargin {
+        margin = 10
+    }
+    widgetSetMarginTopIn(&state, box.itemBox, margin)
+    if hasLabel {
+        const line = widgetLink(&state, box.separator, 3)
+        if line != noWidget() {
+            widgetSetVisibleIn(&state, line, itemsBefore > 0)
+        }
+    }
+    if shouldHaveSeparator == hasSeparator return
+    if shouldHaveSeparator {
+        widgetInsertAfterIn(&state, box.separator, slot, noWidget())
+        return
+    }
+    unparentIn(&state, box.separator)
+}
+
+/// GTK_IS_SEPARATOR.
+fn widgetIsSeparator(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        Separator: true
+        _: false
+    }
+}
+
+/// gtk_menu_section_box_handle_sync_separators.
+fn menuSectionHandleSyncSeparators(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        if !isMenuSectionSlot(&state, slot) return
+        var data = menuSyncData { nItems = 0 previousIsIconic = false }
+        menuSectionSyncSeparators(&state, slot, &data)
+        var box = menuSectionOf(&state, slot)
+        box.separatorSyncIdle = false
+        storeMenuSection(&state, slot, box)
+    })
+}
+
+/// gtk_menu_section_box_schedule_separator_sync: one idle sync of the toplevel box.
+fn menuSectionScheduleSeparatorSync(&state UiState, slot u32) void {
+    const toplevel = menuSectionOf(&state, slot).toplevel
+    var box = menuSectionOf(&state, toplevel)
+    if box.separatorSyncIdle return
+    box.separatorSyncIdle = true
+    storeMenuSection(&state, toplevel, box)
+    queueWidgetEffect(&state, menuEffectSyncSeparators(), toplevel)
+}
+
+fn nthChild(&state UiState, parent u32, position i32) u32 {
+    var child = widgetLink(&state, parent, 3)
+    var index i32 = 0
+    while child != noWidget() {
+        if index == position return child
+        child = widgetLink(&state, child, 2)
+        index += 1
+    }
+    noWidget()
+}
+
+/// gtk_stack_get_child_by_name inside a UI borrow.
+fn stackChildByNameIn(&state UiState, stack u32, name String) u32 {
+    var child = widgetLink(&state, stack, 3)
+    while child != noWidget() {
+        const page = stackPageOf(&state, child)
+        if page.named && text.Equal(page.name, name) return child
+        child = widgetLink(&state, child, 2)
+    }
+    noWidget()
+}
+
+/// gtk_stack_add_named inside a UI borrow; the visible child change is applied once the state is released.
+fn menuStackAddNamedIn(&state UiState, stack u32, child u32, name String) void {
+    const tail = widgetLink(&state, stack, 4)
+    insertWidgetAfter(&state, child, stack, tail)
+    storeStackPage(&state, child, namedPage(name, "", true))
+    setChildVisible(&state, child, false)
+    state.layoutValid = false
+    var effects = noStackEffects()
+    if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
+        const value = stackOf(&state, stack)
+        effects = stackSetVisibleChild(&state, stack, child, value.transition)
+    }
+    queueStackEffects(&state, stack, effects, true)
+}
+
+/// gtk_stack_remove inside a UI borrow.
+fn menuStackRemoveIn(&state UiState, stack u32, child u32) void {
+    detachWidget(&state, child)
+    destroyWidget(&state, child)
+    queueStackEffects(&state, stack, noStackEffects(), true)
+}
+
+/// gtk_menu_section_box_remove_func.
+fn menuSectionRemoveFunc(&state UiState, slot u32, position i32) void {
+    const box = menuSectionOf(&state, slot)
+    const widget = nthChild(&state, box.itemBox, position)
+    if widget == noWidget() return
+    const item = widgetTrackerItem(&state, widget)
+    if item != noWidget() && trackerItemHasLink(&state, item, "submenu") {
+        const stack = ancestorStack(&state, box.toplevel)
+        var label = ""
+        match trackerItemLabel(&state, item) {
+            None: {}
+            Some(found): { label = found }
+        }
+        if stack != noWidget() {
+            const subbox = stackChildByNameIn(&state, stack, label)
+            if subbox != noWidget() {
+                menuStackRemoveIn(&state, stack, subbox)
+            }
+        }
+    }
+    unparentIn(&state, widget)
+    destroyWidget(&state, widget)
+    menuSectionScheduleSeparatorSync(&state, slot)
+}
+
+/// get_ancestors: the first ancestor of the type and the child of it on the way.
+fn ancestorStackBelow(&state UiState, slot u32) [2]u32 {
+    var below = slot
+    while below != noWidget() {
+        const above = widgetLink(&state, below, 0)
+        if above == noWidget() return [noWidget(), noWidget()]
+        if kindIsStack(widgetKindOf(&state, above)) return [above, below]
+        below = above
+    }
+    [noWidget(), noWidget()]
+}
+
+/// Binds the label, icon, use-markup and sensitive properties of an item to a model button.
+fn bindItemBasics(&state UiState, item u32, widget u32, icon Option<String>) void {
+    modelButtonSetTextIn(&state, widget, trackerItemLabel(&state, item))
+    modelButtonSetIconIn(&state, widget, icon)
+    modelButtonSetUseMarkupIn(&state, widget, trackerItemUseMarkup(&state, item))
+    setWidgetSensitive(&state, widget, trackerItemSensitive(&state, item))
+}
+
+/// gtk_menu_section_box_insert_func.
+fn menuSectionInsertFunc(&state UiState, slot u32, item u32, position i32) void {
+    const box = menuSectionOf(&state, slot)
+    var widget = noWidget()
+    if trackerItemIsSeparator(&state, item) {
+        widget = menuSectionNewSection(&state, item, slot)
+    } else {
+        if trackerItemHasLink(&state, item, "submenu") {
+            widget = menuSectionSubmenuButton(&state, slot, item)
+        } else {
+            match trackerItemCustom(&state, item) {
+                Some(name): { widget = menuSectionCustomSlot(&state, slot, name) }
+                None: { widget = menuSectionItemButton(&state, slot, item) }
+            }
+        }
+    }
+    setWidgetTrackerItem(&state, widget, item)
+    if box.circular {
+        widgetSetHexpandIn(&state, widget, true)
+        widgetSetHalignIn(&state, widget, .Center)
+    } else {
+        widgetSetHalignIn(&state, widget, .Fill)
+    }
+    appendWidget(&state, box.itemBox, widget)
+    if position == 0 {
+        insertWidgetAfter(&state, widget, box.itemBox, noWidget())
+    } else {
+        var sibling = widgetLink(&state, box.itemBox, 3)
+        var index i32 = 1
+        while index < position {
+            sibling = widgetLink(&state, sibling, 2)
+            index += 1
+        }
+        if sibling != widget {
+            insertWidgetAfter(&state, widget, box.itemBox, sibling)
+        }
+    }
+    if box.circular {
+        const c1 = widgetLink(&state, box.itemBox, 3)
+        var c2 = widgetLink(&state, c1, 2)
+        if c2 != noWidget() {
+            var c3 = widgetLink(&state, c2, 2)
+            if c3 != noWidget() {
+                widgetSetHalignIn(&state, c1, .Start)
+                while c3 != noWidget() {
+                    widgetSetHalignIn(&state, c2, .Center)
+                    c2 = c3
+                    c3 = widgetLink(&state, c3, 2)
+                }
+                widgetSetHalignIn(&state, c2, .End)
+            }
+        }
+    }
+    menuSectionScheduleSeparatorSync(&state, slot)
+}
+
+/// The submenu branch of gtk_menu_section_box_insert_func.
+fn menuSectionSubmenuButton(&state UiState, slot u32, item u32) u32 {
+    const box = menuSectionOf(&state, slot)
+    if (box.flags & PopoverMenuFlagsNested()) != 0 {
+        const model = trackerItemLink(&state, item, "submenu")
+        const widget = createModelButtonIn(&state)
+        modelButtonSetIndicatorSizeGroupIn(&state, widget, box.indicators)
+        bindItemBasics(&state, item, widget, trackerItemIcon(&state, item))
+        trackerItemBind(&state, item, widget, 2)
+        queueNestedPopover(&state, widget, model - 1, box.flags)
+        return widget
+    }
+    const widget = createModelButtonIn(&state)
+    modelButtonSetMenuNameIn(&state, widget, trackerItemLabel(&state, item))
+    modelButtonSetIndicatorSizeGroupIn(&state, widget, box.indicators)
+    bindItemBasics(&state, item, widget, trackerItemIcon(&state, item))
+    trackerItemBind(&state, item, widget, 2)
+    const found = ancestorStackBelow(&state, box.toplevel)
+    var name = ""
+    if found[0] != noWidget() {
+        name = text.Copy(stackPageOf(&state, found[1]).name)
+    }
+    menuSectionNewSubmenu(&state, item, box.toplevel, widget, name)
+    widget
+}
+
+/// The custom branch of gtk_menu_section_box_insert_func: a slot gizmo registered under its id.
+fn menuSectionCustomSlot(&state UiState, slot u32, name String) u32 {
+    const box = menuSectionOf(&state, slot)
+    const widget = createGizmoIn(&state, "widget", gizmoRoleMenuSlot())
+    if menuCustomSlotFind(&state, box.slotsTable, name) != noWidget() {
+        mediaWarning("Duplicate custom ID: " + name)
+        return widget
+    }
+    discard state.objects.menuCustomSlots.add(menuCustomSlot { table = box.slotsTable name = text.Copy(name) widget = widgetIdOf(&state, widget) })
+    widget
+}
+
+/// The plain item branch of gtk_menu_section_box_insert_func.
+fn menuSectionItemButton(&state UiState, slot u32, item u32) u32 {
+    const box = menuSectionOf(&state, slot)
+    const widget = createModelButtonIn(&state)
+    modelButtonSetIndicatorSizeGroupIn(&state, widget, box.indicators)
+    modelButtonSetTextIn(&state, widget, trackerItemLabel(&state, item))
+    if box.iconic {
+        modelButtonSetIconIn(&state, widget, trackerItemVerbIcon(&state, item))
+        modelButtonSetIconicIn(&state, widget, true)
+    } else {
+        if box.inlineButtons {
+            modelButtonSetIconIn(&state, widget, trackerItemVerbIcon(&state, item))
+            modelButtonSetIconicIn(&state, widget, true)
+            addWidgetClass(&state, widget, "flat")
+        } else {
+            if box.circular {
+                modelButtonSetIconIn(&state, widget, trackerItemVerbIcon(&state, item))
+                modelButtonSetIconicIn(&state, widget, true)
+                addWidgetClass(&state, widget, "circular")
+            } else {
+                modelButtonSetIconIn(&state, widget, trackerItemIcon(&state, item))
+            }
+        }
+    }
+    modelButtonSetUseMarkupIn(&state, widget, trackerItemUseMarkup(&state, item))
+    setWidgetSensitive(&state, widget, trackerItemSensitive(&state, item))
+    modelButtonSetRoleIn(&state, widget, trackerItemRole(&state, item))
+    modelButtonSetActiveIn(&state, widget, trackerItemToggled(&state, item))
+    modelButtonSetAccelIn(&state, widget, trackerItemAccel(&state, item))
+    trackerItemBind(&state, item, widget, 1)
+    var button = modelButtonOf(&state, widget)
+    button.clickKind = modelClickActivate()
+    button.clickItem = item
+    storeModelButton(&state, widget, button)
+    widget
+}
+
+/// update_popover_position_cb: the pages of the stack align with the side the popover opens to.
+fn menuSectionPopoverPositionChanged(&state UiState, popover u32, slot u32) void {
+    const position = popoverOf(&state, popover).position
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    var child = widgetLink(&state, parent, 3)
+    while child != noWidget() {
+        match position {
+            Bottom: widgetSetValignIn(&state, child, .Start)
+            Top: widgetSetValignIn(&state, child, .End)
+            Left: widgetSetValignIn(&state, child, .Center)
+            Right: widgetSetValignIn(&state, child, .Center)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// gtk_menu_section_box_new_toplevel.
+fn menuSectionNewToplevel(&state UiState, popover u32, model u32, flags u32) void {
+    const slot = createMenuSectionIn(&state)
+    var box = menuSectionOf(&state, slot)
+    box.indicators = sizeGroupNew(&state, sizeGroupHorizontal())
+    box.slotsTable = widgetIdOf(&state, slot)
+    box.flags = flags
+    storeMenuSection(&state, slot, box)
+    popoverMenuAddSubmenuIn(&state, popover, slot, "main")
+    const muxer = widgetMuxer(&state, slot, true) - 1
+    const tracker = trackerNew(&state, muxer, model, true, false, false, .None, slot, trackerOwnerSectionBox())
+    var updated = menuSectionOf(&state, slot)
+    updated.tracker = tracker
+    storeMenuSection(&state, slot, updated)
+    popoverMenuSetPositionBoxIn(&state, popover, slot)
+}
+
+/// gtk_menu_section_box_new_submenu.
+fn menuSectionNewSubmenu(&state UiState, item u32, toplevel u32, focus u32, name String) void {
+    const slot = createMenuSectionIn(&state)
+    const top = menuSectionOf(&state, toplevel)
+    var box = menuSectionOf(&state, slot)
+    box.indicators = sizeGroupNew(&state, sizeGroupHorizontal())
+    box.slotsTable = top.slotsTable
+    box.flags = top.flags
+    storeMenuSection(&state, slot, box)
+    const button = createModelButtonIn(&state)
+    modelButtonSetMenuNameIn(&state, button, .Some(name))
+    modelButtonSetRoleIn(&state, button, buttonRoleTitle())
+    modelButtonSetTextIn(&state, button, trackerItemLabel(&state, item))
+    modelButtonSetIconIn(&state, button, trackerItemIcon(&state, item))
+    var title = modelButtonOf(&state, button)
+    title.focusPartner = widgetIdOf(&state, focus)
+    title.clickKind = modelClickCloseSubmenu()
+    title.clickItem = item
+    storeModelButton(&state, button, title)
+    var opener = modelButtonOf(&state, focus)
+    opener.focusPartner = widgetIdOf(&state, button)
+    opener.clickKind = modelClickOpenSubmenu()
+    opener.clickItem = item
+    storeModelButton(&state, focus, opener)
+    insertWidgetAfter(&state, button, slot, noWidget())
+    var label = ""
+    match trackerItemLabel(&state, item) {
+        None: {}
+        Some(found): { label = found }
+    }
+    const stack = ancestorStack(&state, toplevel)
+    if stack != noWidget() {
+        menuStackAddNamedIn(&state, stack, slot, label)
+    }
+    const tracker = trackerNewForItemLink(&state, item, "submenu", false, false, slot, trackerOwnerSectionBox())
+    var updated = menuSectionOf(&state, slot)
+    updated.tracker = tracker
+    storeMenuSection(&state, slot, updated)
+}
+
+/// gtk_menu_section_box_new_section.
+fn menuSectionNewSection(&state UiState, item u32, parent u32) u32 {
+    const slot = createMenuSectionIn(&state)
+    const above = menuSectionOf(&state, parent)
+    const top = menuSectionOf(&state, above.toplevel)
+    var box = menuSectionOf(&state, slot)
+    box.indicators = above.indicators
+    sizeGroupRef(&state, above.indicators)
+    box.slotsTable = top.slotsTable
+    box.toplevel = above.toplevel
+    box.depth = above.depth + 1
+    box.flags = above.flags
+    storeMenuSection(&state, slot, box)
+    const label = trackerItemLabel(&state, item)
+    var hint = ""
+    match trackerItemDisplayHint(&state, item) {
+        None: {}
+        Some(found): { hint = found }
+    }
+    const textDirection = trackerItemTextDirection(&state, item)
+    if text.Equal(hint, "horizontal-buttons") {
+        boxSetHomogeneousIn(&state, box.itemBox, true)
+        boxSetOrientationIn(&state, box.itemBox, .Horizontal)
+        addWidgetClass(&state, box.itemBox, "linked")
+        addWidgetClass(&state, box.itemBox, "horizontal-buttons")
+        box.iconic = true
+        storeMenuSection(&state, slot, box)
+        match textDirection {
+            None: {}
+            Some(direction): {
+                var dir TextDirection = .None
+                if text.Equal(direction, "rtl") {
+                    dir = .Rtl
+                }
+                if text.Equal(direction, "ltr") {
+                    dir = .Ltr
+                }
+                var node = takeWidget(&state, box.itemBox)
+                node.direction = dir
+                restoreWidget(&state, box.itemBox, $node)
+                applyDirection(&state, box.itemBox)
+            }
+        }
+    }
+    if text.Equal(hint, "inline-buttons") {
+        box.inlineButtons = true
+        boxSetOrientationIn(&state, box.itemBox, .Horizontal)
+        addWidgetClass(&state, box.itemBox, "inline-buttons")
+        const spacer = createGizmoIn(&state, "none", gizmoRolePlain())
+        appendWidget(&state, box.itemBox, spacer)
+        sizeGroupAddWidget(&state, box.indicators, spacer)
+        match label {
+            None: {}
+            Some(found): {
+                const title = createLabelIn(&state, found)
+                widgetSetHexpandIn(&state, title, true)
+                widgetSetHalignIn(&state, title, .Start)
+                appendWidget(&state, box.itemBox, title)
+            }
+        }
+        const itemBox = menuBoxIn(&state, .Horizontal, 0)
+        appendWidget(&state, box.itemBox, itemBox)
+        box.itemBox = itemBox
+        storeMenuSection(&state, slot, box)
+    }
+    if text.Equal(hint, "circular-buttons") {
+        boxSetHomogeneousIn(&state, box.itemBox, true)
+        boxSetOrientationIn(&state, box.itemBox, .Horizontal)
+        addWidgetClass(&state, box.itemBox, "circular-buttons")
+        box.circular = true
+        storeMenuSection(&state, slot, box)
+    }
+    var withTitle = false
+    var titleText = ""
+    match label {
+        None: {}
+        Some(found): {
+            withTitle = !box.inlineButtons
+            titleText = found
+        }
+    }
+    if withTitle {
+        const holder = menuBoxIn(&state, .Vertical, 0)
+        const line = createSeparatorIn(&state, .Horizontal)
+        widgetSetValignIn(&state, line, .Center)
+        widgetSetHexpandIn(&state, line, true)
+        appendWidget(&state, holder, line)
+        const title = createLabelIn(&state, titleText)
+        addWidgetClass(&state, title, "separator")
+        widgetSetHalignIn(&state, title, .Start)
+        var node = takeWidget(&state, title)
+        node.xalign = 0.0
+        restoreWidget(&state, title, $node)
+        addWidgetClass(&state, title, "title")
+        appendWidget(&state, holder, title)
+        box.separator = holder
+    } else {
+        box.separator = createSeparatorIn(&state, .Horizontal)
+    }
+    storeMenuSection(&state, slot, box)
+    const tracker = trackerNewForItemLink(&state, item, "section", false, false, slot, trackerOwnerSectionBox())
+    var updated = menuSectionOf(&state, slot)
+    updated.tracker = tracker
+    storeMenuSection(&state, slot, updated)
+    slot
+}
+
+/// gtk_separator_new inside a UI borrow.
+fn createSeparatorIn(&state UiState, orientation Orientation) u32 {
+    const slot = createWidget(&state, .Separator).Slot
+    var node = takeWidget(&state, slot)
+    node.orientation = orientation
+    restoreWidget(&state, slot, $node)
+    setOrientationClass(&state, slot, orientation)
+    slot
+}
+
+/// gtk_box_set_homogeneous inside a UI borrow.
+fn boxSetHomogeneousIn(&state UiState, slot u32, homogeneous bool) void {
+    var node = takeWidget(&state, slot)
+    node.homogeneous = homogeneous
+    restoreWidget(&state, slot, $node)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_orientable_set_orientation on a box inside a UI borrow.
+fn boxSetOrientationIn(&state UiState, slot u32, orientation Orientation) void {
+    var node = takeWidget(&state, slot)
+    node.orientation = orientation
+    restoreWidget(&state, slot, $node)
+    setOrientationClass(&state, slot, orientation)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_menu_section_box_dispose.
+fn menuSectionDispose(&state UiState, value menuSectionState) void {
+    if value.separator != noWidget() && widgetIsLive(&state, value.separator) && widgetLink(&state, value.separator, 0) == noWidget() {
+        destroyWidget(&state, value.separator)
+    }
+    trackerFree(&state, value.tracker)
+    sizeGroupUnref(&state, value.indicators)
+    menuCustomSlotsForget(&state, value.slotsTable)
+}
+
+fn widgetIsLive(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const live = node.live
+    restoreWidget(&state, slot, $node)
+    live
+}
+
+/// g_hash_table_lookup on the custom slots.
+fn menuCustomSlotFind(&state UiState, table WidgetId, name String) u32 {
+    var index u64 = 0
+    while index < state.objects.menuCustomSlots.len() {
+        const entry = visitArena<menuCustomSlot, menuCustomSlot>(&state.objects.menuCustomSlots, index, fn(item menuCustomSlot) menuCustomSlot { menuCustomSlot { table = item.table name = text.Copy(item.name) widget = item.widget } })
+        index += 1
+        if !sameWidget(entry.table, table) || !text.Equal(entry.name, name) continue
+        const found = liveSlot(&state, entry.widget) else { continue }
+        return found
+    }
+    noWidget()
+}
+
+/// The "slot-id" data of a slot gizmo.
+fn menuCustomSlotName(&state UiState, widget u32) Option<String> {
+    const id = widgetIdOf(&state, widget)
+    var index u64 = 0
+    while index < state.objects.menuCustomSlots.len() {
+        const entry = visitArena<menuCustomSlot, menuCustomSlot>(&state.objects.menuCustomSlots, index, fn(item menuCustomSlot) menuCustomSlot { menuCustomSlot { table = item.table name = text.Copy(item.name) widget = item.widget } })
+        index += 1
+        if sameWidget(entry.widget, id) return .Some(entry.name)
+    }
+    .None
+}
+
+/// The custom slots table goes with the toplevel box that owns it.
+fn menuCustomSlotsForget(&state UiState, table WidgetId) void {
+    var index u64 = 0
+    while index < state.objects.menuCustomSlots.len() {
+        const owner = visitArena<menuCustomSlot, WidgetId>(&state.objects.menuCustomSlots, index, fn(item menuCustomSlot) WidgetId { item.table })
+        if !sameWidget(owner, table) {
+            index += 1
+            continue
+        }
+        discard state.objects.menuCustomSlots.take(index)
+        const last = state.objects.menuCustomSlots.len() - 1
+        if index != last {
+            const moved = state.objects.menuCustomSlots.take(last) else { return }
+            state.objects.menuCustomSlots.restore(index, $moved)
+        }
+        state.objects.menuCustomSlots.truncate(last)
+    }
+}
+
+/// gtk_menu_section_box_add_custom.
+fn menuSectionAddCustom(&state UiState, popover u32, child u32, name String) bool {
+    const stack = popoverMenuStackOf(&state, popover)
+    if stack == noWidget() return false
+    const main = stackChildByNameIn(&state, stack, "main")
+    if main == noWidget() || !isMenuSectionSlot(&state, main) return false
+    const box = menuSectionOf(&state, main)
+    const target = menuCustomSlotFind(&state, box.slotsTable, name)
+    if target == noWidget() return false
+    if widgetLink(&state, target, 3) != noWidget() return false
+    widgetInsertBeforeIn(&state, child, target, noWidget())
+    true
+}
+
+/// gtk_menu_section_box_remove_custom.
+fn menuSectionRemoveCustom(&state UiState, popover u32, child u32) bool {
+    const stack = popoverMenuStackOf(&state, popover)
+    if stack == noWidget() return false
+    const main = stackChildByNameIn(&state, stack, "main")
+    if main == noWidget() || !isMenuSectionSlot(&state, main) return false
+    const box = menuSectionOf(&state, main)
+    const parent = widgetLink(&state, child, 0)
+    if parent == noWidget() return false
+    const name = menuCustomSlotName(&state, parent) else { return false }
+    if menuCustomSlotFind(&state, box.slotsTable, name) != parent return false
+    unparentIn(&state, child)
+    true
+}

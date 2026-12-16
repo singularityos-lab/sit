@@ -1,0 +1,1520 @@
+package sit
+
+import std.text
+
+/// GtkColumnViewColumn of the thread.
+struct columnRecord {
+    generation u32
+    live bool
+    owner u32
+    factory WidgetId
+    title String
+    name String
+    visible bool
+    expand bool
+    resizable bool
+    fixedWidth i32
+    sorter WidgetId
+    hasSorter bool
+    sorterSubscription Subscription
+    header u32
+    label u32
+    sortIcon u32
+    x i32
+    width i32
+}
+
+/// GtkColumnView: the header, the inner list view and the columns.
+struct columnViewState {
+    list u32
+    header u32
+    columns WidgetId
+    sorter WidgetId
+    hadjustment Adjustment
+    hsubscription Subscription
+    showRowSeparators bool
+    showColumnSeparators bool
+    reorderable bool
+    rowFactory WidgetId
+    headerFactory WidgetId
+}
+
+fn columnHandleId(index u32, generation u32) WidgetId {
+    objectEventId(objectColumn(), index, generation)
+}
+
+fn columnIndexOf(&state UiState, handle WidgetId) Option<u32> {
+    const index = objectIndexOf(objectColumn(), handle) else { return .None }
+    const position = u64.From(index)
+    if position >= state.listModels.columns.len() return .None
+    const alive = editArena<columnRecord, bool>(&state.listModels.columns, position, fn(&record columnRecord) bool capture(handle) {
+        record.live && record.generation == handle.Generation
+    })
+    if !alive return .None
+    .Some(index)
+}
+
+fn editColumn<R>(&state UiState, index u32, visitor fn(&columnRecord) R) R {
+    editArena<columnRecord, R>(&state.listModels.columns, u64.From(index), visitor)
+}
+
+/// The column handle a columns list item names.
+fn columnKey(handle WidgetId) u64 {
+    (u64.From(handle.Slot) << 32) | u64.From(handle.Generation)
+}
+
+fn columnFromKey(key u64) WidgetId {
+    const slot = u32.From(key >> 32) else { 0 }
+    const generation = u32.From(key & 4294967295) else { 0 }
+    WidgetId { Slot = slot Generation = generation }
+}
+
+fn columnViewOf(&state UiState, slot u32) columnViewState {
+    const data = takeExtra(&state, slot)
+    match data {
+        ColumnView(value): {
+            const copy = value
+            var back extraData = .ColumnView(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a column view")
+    }
+}
+
+fn storeColumnView(&state UiState, slot u32, value columnViewState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .ColumnView(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isColumnViewSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .ColumnView
+}
+
+/// The inner list view of a column view.
+fn columnViewListOf(&state UiState, slot u32) u32 {
+    columnViewOf(&state, slot).list
+}
+
+/// The visible and invisible columns of a column view in order.
+fn columnViewColumnsIn(&state UiState, slot u32) own arena<WidgetId> {
+    var result = newArena<WidgetId>()
+    const value = columnViewOf(&state, slot)
+    const count = modelCountIn(&state, value.columns)
+    var position u32 = 0
+    while position < count {
+        match modelItemIn(&state, value.columns, position) {
+            Some(item): {
+                match item {
+                    Key(key): { discard result.add(columnFromKey(key)) }
+                    _: {}
+                }
+            }
+            None: {}
+        }
+        position += 1
+    }
+    result
+}
+
+fn columnAt(&columns arena<WidgetId>, index u64) WidgetId {
+    visitArena<WidgetId, WidgetId>(&columns, index, fn(entry WidgetId) WidgetId { entry })
+}
+
+fn columnFacts(&state UiState, column WidgetId) columnRecord {
+    const index = columnIndexOf(&state, column) else { return newColumnRecord(0) }
+    editColumn<columnRecord>(&state, index, fn(&record columnRecord) columnRecord {
+        columnRecord {
+            generation = record.generation
+            live = record.live
+            owner = record.owner
+            factory = record.factory
+            title = text.Copy(record.title)
+            name = text.Copy(record.name)
+            visible = record.visible
+            expand = record.expand
+            resizable = record.resizable
+            fixedWidth = record.fixedWidth
+            sorter = record.sorter
+            hasSorter = record.hasSorter
+            sorterSubscription = record.sorterSubscription
+            header = record.header
+            label = record.label
+            sortIcon = record.sortIcon
+            x = record.x
+            width = record.width
+        }
+    })
+}
+
+fn newColumnRecord(generation u32) columnRecord {
+    columnRecord {
+        generation = generation
+        live = generation != 0
+        owner = noWidget()
+        factory = noFactory()
+        title = ""
+        name = ""
+        visible = true
+        expand = false
+        resizable = false
+        fixedWidth = -1
+        sorter = noFactory()
+        hasSorter = false
+        sorterSubscription = noSubscription()
+        header = noWidget()
+        label = noWidget()
+        sortIcon = noWidget()
+        x = 0
+        width = 0
+    }
+}
+
+/// gtk_column_view_column_measure: the fixed width, else the widest of the title and the cells.
+fn columnMeasureIn(&state UiState, columnView u32, column WidgetId, position u64) [2]i32 {
+    const facts = columnFacts(&state, column)
+    if facts.fixedWidth > -1 return [facts.fixedWidth, facts.fixedWidth]
+    var minimum = 0
+    var natural = 0
+    if facts.header != noWidget() {
+        const measured = measureWidget(&state, facts.header, .Horizontal, -1)
+        minimum = measured.minimum
+        natural = measured.natural
+    }
+    const list = columnViewListOf(&state, columnView)
+    const value = listBaseOf(&state, list)
+    const count = tileCountIn(&state, value.tiles)
+    var at u32 = 0
+    while at < count {
+        const row = tileWidgetIn(&state, value.tiles, at)
+        at += 1
+        if row == noWidget() continue
+        const cell = rowCellAt(&state, row, position)
+        if cell == noWidget() continue
+        const measured = measureWidget(&state, cell, .Horizontal, -1)
+        minimum = largerInt(minimum, measured.minimum)
+        natural = largerInt(natural, measured.natural)
+    }
+    [minimum, natural]
+}
+
+/// The child of a row or header at index, in column order.
+fn rowCellAt(&state UiState, row u32, index u64) u32 {
+    var child = widgetLink(&state, row, 3)
+    var at u64 = 0
+    while child != noWidget() && at < index {
+        child = widgetLink(&state, child, 2)
+        at += 1
+    }
+    child
+}
+
+/// gtk_column_view_measure_across.
+fn columnViewMeasureAcross(&state UiState, columnView u32) [2]i32 {
+    var columns = columnViewColumnsIn(&state, columnView)
+    var minimum = 0
+    var natural = 0
+    var index u64 = 0
+    while index < columns.len() {
+        const column = columnAt(&columns, index)
+        if columnFacts(&state, column).visible {
+            const measured = columnMeasureIn(&state, columnView, column, index)
+            minimum += measured[0]
+            natural += measured[1]
+        }
+        index += 1
+    }
+    [minimum, natural]
+}
+
+/// gtk_column_view_distribute_width and gtk_column_view_allocate_columns: the total width.
+fn columnViewAllocateColumns(&state UiState, columnView u32, width i32) i32 {
+    var columns = columnViewColumnsIn(&state, columnView)
+    const count = columns.len()
+    var sizes = newArena<requestedSize>()
+    var expanding = 0
+    var index u64 = 0
+    while index < count {
+        const column = columnAt(&columns, index)
+        const facts = columnFacts(&state, column)
+        if facts.visible {
+            const measured = columnMeasureIn(&state, columnView, column, index)
+            discard sizes.add(requestedSize { slot = noWidget() minimum = measured[0] natural = measured[1] })
+            if facts.expand {
+                expanding += 1
+            }
+        } else {
+            discard sizes.add(requestedSize { slot = noWidget() minimum = 0 natural = 0 })
+        }
+        index += 1
+    }
+    const across = columnViewMeasureAcross(&state, columnView)
+    const list = columnViewListOf(&state, columnView)
+    var extra = largerInt(width - across[0], 0)
+    if listBaseOf(&state, list).policies[0] == .Natural {
+        extra = largerInt(width - across[0], across[1] - across[0])
+    }
+    extra = distributeNaturalAllocation(extra, &sizes)
+    var expandSize = 0
+    var expandExtra = 0
+    if expanding > 0 {
+        expandSize = extra / expanding
+        expandExtra = extra % expanding
+    }
+    var total = 0
+    index = 0
+    while index < count {
+        var size = requestedAt(&sizes, index).minimum
+        const column = columnAt(&columns, index)
+        if columnFacts(&state, column).visible && columnFacts(&state, column).expand {
+            size += expandSize
+            if expandExtra > 0 {
+                size += 1
+                expandExtra -= 1
+            }
+        }
+        discard sizes.take(index)
+        sizes.restore(index, $requestedSize { slot = noWidget() minimum = size natural = size })
+        total += size
+        index += 1
+    }
+    const rtl = widgetIsRtl(&state, columnView)
+    var x = 0
+    if rtl {
+        x = total
+    }
+    index = 0
+    while index < count {
+        const column = columnAt(&columns, index)
+        const size = requestedAt(&sizes, index).minimum
+        index += 1
+        if !columnFacts(&state, column).visible continue
+        if rtl {
+            x -= size
+        }
+        const at = columnIndexOf(&state, column) else { continue }
+        const placed = x
+        editColumn<void>(&state, at, fn(&record columnRecord) void capture(placed, size) {
+            record.x = placed
+            record.width = size
+        })
+        if !rtl {
+            x += size
+        }
+    }
+    total
+}
+
+/// gtk_column_view_measure.
+fn columnViewMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    if orientation == .Horizontal {
+        const across = columnViewMeasureAcross(&state, slot)
+        return sizeRequest { minimum = across[0] natural = across[1] minimumBaseline = -1 naturalBaseline = -1 }
+    }
+    const value = columnViewOf(&state, slot)
+    const header = measureWidget(&state, value.header, orientation, forSize)
+    const list = measureWidget(&state, value.list, orientation, forSize)
+    sizeRequest { minimum = header.minimum + list.minimum natural = header.natural + list.natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_column_view_allocate.
+fn columnViewAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    const value = columnViewOf(&state, slot)
+    const record = adjustmentRecordIn(&state, value.hadjustment)
+    const x = wholeInt(record.value)
+    const fullWidth = columnViewAllocateColumns(&state, slot, width)
+    const measured = measureWidget(&state, value.header, .Vertical, fullWidth)
+    var headerHeight = measured.natural
+    if listBaseOf(&state, value.list).policies[1] == .Minimum {
+        headerHeight = measured.minimum
+    }
+    var dx = -x
+    if widgetIsRtl(&state, slot) {
+        dx = width - fullWidth + x
+    }
+    allocateWidget(&state, value.header, originX, originY, dx, 0, fullWidth, headerHeight, -1)
+    allocateWidget(&state, value.list, originX, originY, dx, headerHeight, fullWidth, height - headerHeight, -1)
+    const page = realOf(width)
+    adjustmentConfigureIn(&state, value.hadjustment.index, value.hadjustment.generation, realOf(x), 0.0, realOf(largerInt(fullWidth, width)), page * 0.1, page * 0.9, page)
+}
+
+/// gtk_column_view_row_widget_measure: across the column widths, along the tallest cell.
+fn columnRowMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const columnView = columnRowView(&state, slot)
+    if columnView == noWidget() return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    if orientation == .Horizontal {
+        const across = columnViewMeasureAcross(&state, columnView)
+        return sizeRequest { minimum = across[0] natural = across[1] minimumBaseline = -1 naturalBaseline = -1 }
+    }
+    var columns = columnViewColumnsIn(&state, columnView)
+    var minimum = 0
+    var natural = 0
+    var index u64 = 0
+    while index < columns.len() {
+        const facts = columnFacts(&state, columnAt(&columns, index))
+        const cell = rowCellAt(&state, slot, index)
+        index += 1
+        if cell == noWidget() || !facts.visible continue
+        var size = facts.width
+        if size == 0 {
+            size = -1
+        }
+        discard forSize
+        const measured = measureWidget(&state, cell, .Vertical, size)
+        minimum = largerInt(minimum, measured.minimum)
+        natural = largerInt(natural, measured.natural)
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_column_view_row_widget_allocate: every cell at its column.
+fn columnRowAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    discard width
+    const columnView = columnRowView(&state, slot)
+    if columnView == noWidget() return
+    var columns = columnViewColumnsIn(&state, columnView)
+    var index u64 = 0
+    while index < columns.len() {
+        const facts = columnFacts(&state, columnAt(&columns, index))
+        const cell = rowCellAt(&state, slot, index)
+        index += 1
+        if cell == noWidget() || !facts.visible continue
+        allocateWidget(&state, cell, originX, originY, facts.x, 0, facts.width, height, -1)
+    }
+}
+
+/// The column view a row or the header belongs to.
+fn columnRowView(&state UiState, row u32) u32 {
+    const value = listItemOf(&state, row)
+    if isColumnViewSlot(&state, value.owner) return value.owner
+    if isListBaseSlot(&state, value.owner) return listBaseOf(&state, value.owner).owner
+    noWidget()
+}
+
+/// gtk_column_view_row_widget_setup: one cell per column, made by the column's factory.
+fn columnRowSetup(&state UiState, columnView u32, row u32) void {
+    var columns = columnViewColumnsIn(&state, columnView)
+    var index u64 = 0
+    while index < columns.len() {
+        const column = columnAt(&columns, index)
+        index += 1
+        columnRowAddCell(&state, row, column, noWidget())
+    }
+}
+
+/// gtk_column_view_cell_widget_new: the cell of column in row, before the given sibling or last.
+fn columnRowAddCell(&state UiState, row u32, column WidgetId, before u32) void {
+    const facts = columnFacts(&state, column)
+    const single = listItemOf(&state, row).singleClickActivate
+    const cell = createListItemWidgetIn(&state, row, "cell", listItemRoleCell(), facts.factory, single)
+    if before == noWidget() {
+        setParentIn(&state, cell, row)
+    } else {
+        notebookInsertBefore(&state, cell, row, before)
+    }
+    setChildVisibleIn(&state, cell, facts.visible)
+    var item = listItemOf(&state, cell)
+    item.setUp = true
+    storeListItem(&state, cell, item)
+}
+
+/// gtk_column_view_row_widget_update: the cells show the row's item.
+fn columnRowUpdateCells(&state UiState, row u32) void {
+    const value = listItemOf(&state, row)
+    var cell = widgetLink(&state, row, 3)
+    while cell != noWidget() {
+        if isListItemSlot(&state, cell) {
+            var item = listItemOf(&state, cell)
+            if item.serial != value.serial || !item.bound {
+                var found = cellItemIn(&state, value.cell)
+                setCellItemIn(&state, item.cell, $found)
+                item.bound = true
+            }
+            storeListItem(&state, cell, item)
+            listItemUpdateIn(&state, cell, value.position, value.serial, value.selected)
+        }
+        cell = widgetLink(&state, cell, 2)
+    }
+}
+
+/// The cell factories follow every factory signal of their row.
+fn columnRowFactorySignal(row WidgetId, signal u8) void {
+    var cells = ui.Edit(fn(&state UiState) own arena<[2]WidgetId> capture(row) {
+        var found = newArena<[2]WidgetId>()
+        const slot = liveSlot(&state, row) else { return found }
+        if listItemOf(&state, slot).role != listItemRoleColumnRow() return found
+        var cell = widgetLink(&state, slot, 3)
+        while cell != noWidget() {
+            if isListItemSlot(&state, cell) {
+                discard found.add([widgetIdOf(&state, cell), listItemOf(&state, cell).factory])
+            }
+            cell = widgetLink(&state, cell, 2)
+        }
+        found
+    })
+    var index u64 = 0
+    while index < cells.len() {
+        const entry = visitArena<[2]WidgetId, [2]WidgetId>(&cells, index, fn(value [2]WidgetId) [2]WidgetId { value })
+        index += 1
+        runFactorySignal(entry[1], signal, ListItem { id = entry[0] thread = currentUiThread() })
+    }
+}
+
+/// gtk_column_view_title_new: a button with the title label and the sort indicator.
+fn createColumnTitleIn(&state UiState, title String) [3]u32 {
+    const button = createGizmoIn(&state, "button", gizmoRoleBin())
+    setOverflowIn(&state, button, .Hidden)
+    const box = createWidget(&state, .Box).Slot
+    setOrientationClass(&state, box, .Horizontal)
+    setParentIn(&state, box, button)
+    const label = createLabelIn(&state, title)
+    appendWidget(&state, box, label)
+    const sort = createGizmoIn(&state, "sort-indicator", gizmoRoleBuiltinIcon())
+    appendWidget(&state, box, sort)
+    widgetSetVisibleIn(&state, sort, false)
+    [button, label, sort]
+}
+
+/// gtk_column_view_title_update_sort.
+fn columnTitleUpdateSortIn(&state UiState, column WidgetId) void {
+    const facts = columnFacts(&state, column)
+    if facts.sortIcon == noWidget() return
+    if !facts.hasSorter || facts.owner == noWidget() {
+        widgetSetVisibleIn(&state, facts.sortIcon, false)
+        return
+    }
+    widgetSetVisibleIn(&state, facts.sortIcon, true)
+    removeWidgetClass(&state, facts.sortIcon, "ascending")
+    removeWidgetClass(&state, facts.sortIcon, "descending")
+    removeWidgetClass(&state, facts.sortIcon, "unsorted")
+    const sorter = columnViewOf(&state, facts.owner).sorter
+    const primary = viewSorterEntryIn(&state, sorter, 0)
+    if primary[0] != column.Slot {
+        addWidgetClass(&state, facts.sortIcon, "unsorted")
+        return
+    }
+    if primary[1] == 1 {
+        addWidgetClass(&state, facts.sortIcon, "descending")
+        return
+    }
+    addWidgetClass(&state, facts.sortIcon, "ascending")
+}
+
+/// The sort column at nth of a column view sorter: column index and inverted, or noWidget.
+fn viewSorterEntryIn(&state UiState, sorter WidgetId, nth u64) [2]u32 {
+    const index = liveSorter(&state, sorter) else { return [noWidget(), 0] }
+    editSorter<[2]u32>(&state, index, fn(&record sorterRecord) [2]u32 capture(nth) {
+        if nth >= record.columns.len() return [noWidget(), 0]
+        visitArena<[2]u32, [2]u32>(&record.columns, nth, fn(value [2]u32) [2]u32 { value })
+    })
+}
+
+fn viewSorterCountIn(&state UiState, sorter WidgetId) u32 {
+    const index = liveSorter(&state, sorter) else { return 0 }
+    editSorter<u32>(&state, index, fn(&record sorterRecord) u32 {
+        u32.From(record.columns.len()) else { 0 }
+    })
+}
+
+/// The sorter of the column at a column index, when it has one.
+fn columnSorterOf(&state UiState, columnIndex u32) Option<WidgetId> {
+    const at = u64.From(columnIndex)
+    if at >= state.listModels.columns.len() return .None
+    editColumn<Option<WidgetId>>(&state, columnIndex, fn(&record columnRecord) Option<WidgetId> {
+        if !record.hasSorter return .None
+        .Some(record.sorter)
+    })
+}
+
+/// gtk_column_view_sorter_get_order.
+fn columnViewSorterOrder(handle WidgetId) SorterOrder {
+    const sorters = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(handle) {
+        var found = newArena<WidgetId>()
+        const count = u64.From(viewSorterCountIn(&state, handle))
+        var nth u64 = 0
+        while nth < count {
+            const entry = viewSorterEntryIn(&state, handle, nth)
+            nth += 1
+            match columnSorterOf(&state, entry[0]) {
+                Some(sorter): { discard found.add(sorter) }
+                None: {}
+            }
+        }
+        found
+    })
+    var result SorterOrder = .None
+    var index u64 = 0
+    while index < sorters.len() {
+        const sorter = visitArena<WidgetId, WidgetId>(&sorters, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        match sorterOrder(sorter) {
+            Partial: { result = .Partial }
+            None: {}
+            Total: { return .Total }
+        }
+    }
+    result
+}
+
+/// gtk_column_view_sorter_compare.
+fn columnViewSorterCompare(handle WidgetId, first ModelItem, second ModelItem) Ordering {
+    const entries = ui.Edit(fn(&state UiState) own arena<[2]WidgetId> capture(handle) {
+        var found = newArena<[2]WidgetId>()
+        const count = u64.From(viewSorterCountIn(&state, handle))
+        var nth u64 = 0
+        while nth < count {
+            const entry = viewSorterEntryIn(&state, handle, nth)
+            nth += 1
+            match columnSorterOf(&state, entry[0]) {
+                Some(sorter): { discard found.add([sorter, WidgetId { Slot = entry[1] Generation = 0 }]) }
+                None: {}
+            }
+        }
+        found
+    })
+    var index u64 = 0
+    while index < entries.len() {
+        const entry = visitArena<[2]WidgetId, [2]WidgetId>(&entries, index, fn(value [2]WidgetId) [2]WidgetId { value })
+        index += 1
+        var result = sorterCompare(entry[0], first, second)
+        if entry[1].Slot == 1 {
+            result = invertOrdering(result)
+        }
+        match result {
+            Equal: {}
+            _: { return result }
+        }
+    }
+    .Equal
+}
+
+fn invertOrdering(value Ordering) Ordering {
+    match value {
+        Smaller: .Larger
+        Equal: .Equal
+        Larger: .Smaller
+    }
+}
+
+/// gtk_column_view_sorter_set_column, gtk_column_view_sorter_add_column and gtk_column_view_sorter_clear.
+fn viewSorterChange(columnView WidgetId, column WidgetId, mode u8, inverted bool) bool {
+    const result = ui.Edit(fn(&state UiState) [2]u32 capture(columnView, column, mode, inverted) {
+        const slot = liveSlot(&state, columnView) else { return [0, 0] }
+        const sorter = columnViewOf(&state, slot).sorter
+        const sorterIndex = liveSorter(&state, sorter) else { return [0, 0] }
+        if mode == 3 {
+            const cleared = editSorter<bool>(&state, sorterIndex, fn(&record sorterRecord) bool {
+                if record.columns.len() == 0 return false
+                record.columns.truncate(0)
+                true
+            })
+            if !cleared return [0, 0]
+            return [1, 0]
+        }
+        const columnIndex = columnIndexOf(&state, column) else { return [0, 0] }
+        if !columnFacts(&state, column).hasSorter return [0, 0]
+        editSorter<void>(&state, sorterIndex, fn(&record sorterRecord) void capture(mode, inverted, columnIndex) {
+            var rebuilt = newArena<[2]u32>()
+            if mode == 1 {
+                var flag u32 = 0
+                if inverted {
+                    flag = 1
+                }
+                discard rebuilt.add([columnIndex, flag])
+                record.columns = rebuilt
+                return
+            }
+            if record.columns.len() > 0 {
+                const first = visitArena<[2]u32, [2]u32>(&record.columns, 0, fn(value [2]u32) [2]u32 { value })
+                if first[0] == columnIndex {
+                    discard record.columns.take(0)
+                    var flipped [2]u32 = [columnIndex, 1 - first[1]]
+                    record.columns.restore(0, $flipped)
+                    return
+                }
+            }
+            discard rebuilt.add([columnIndex, 0])
+            var index u64 = 0
+            while index < record.columns.len() {
+                const entry = visitArena<[2]u32, [2]u32>(&record.columns, index, fn(value [2]u32) [2]u32 { value })
+                index += 1
+                if entry[0] != columnIndex {
+                    discard rebuilt.add(entry)
+                }
+            }
+            record.columns = rebuilt
+        })
+        [1, 0]
+    })
+    if result[0] == 0 return false
+    const sorter = ui.Edit(fn(&state UiState) WidgetId capture(columnView) {
+        const slot = liveSlot(&state, columnView) else { return noWidgetId() }
+        var columns = columnViewColumnsIn(&state, slot)
+        var index u64 = 0
+        while index < columns.len() {
+            columnTitleUpdateSortIn(&state, columnAt(&columns, index))
+            index += 1
+        }
+        columnViewOf(&state, slot).sorter
+    })
+    sorterEmitChanged(sorter, .Different)
+    true
+}
+
+/// Pressing a title sorts by its column, as activate_sort does.
+fn columnTitleReleased(column WidgetId) void {
+    const columnView = ui.Edit(fn(&state UiState) WidgetId capture(column) {
+        const facts = columnFacts(&state, column)
+        if facts.owner == noWidget() || !facts.hasSorter return noWidgetId()
+        widgetIdOf(&state, facts.owner)
+    })
+    if columnView.Slot == noWidget() return
+    discard viewSorterChange(columnView, column, 2, false)
+}
+
+/// gtk_column_view_insert_column: the title joins the header, every row gets a cell.
+fn columnViewInsertColumn(id WidgetId, position u32, column WidgetId) void {
+    const plan = ui.Edit(fn(&state UiState) [3]u32 capture(id, position, column) {
+        const slot = liveSlot(&state, id) else { return [0, 0, 0] }
+        const index = columnIndexOf(&state, column) else { return [0, 0, 0] }
+        const facts = columnFacts(&state, column)
+        if facts.owner == slot return [0, 0, 0]
+        const value = columnViewOf(&state, slot)
+        var at = position
+        const count = modelCountIn(&state, value.columns)
+        if at > count {
+            at = count
+        }
+        editColumn<void>(&state, index, fn(&record columnRecord) void capture(slot) { record.owner = slot })
+        [1, at, facts.header]
+    })
+    if plan[0] == 0 return
+    const owner = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        columnViewOf(&state, slot).columns
+    })
+    ListStore { handle = owner }.Insert(plan[1], .Key(columnKey(column)))
+    var calls = newArena<listItemCall>()
+    ui.Edit(fn(&state UiState) void capture(id, column, plan, &calls) {
+        const slot = liveSlot(&state, id) else { return }
+        const value = columnViewOf(&state, slot)
+        const index = u64.From(plan[1])
+        const headerBefore = rowCellAt(&state, value.header, index)
+        if headerBefore == noWidget() {
+            setParentIn(&state, plan[2], value.header)
+        } else {
+            notebookInsertBefore(&state, plan[2], value.header, headerBefore)
+        }
+        const list = listBaseOf(&state, value.list)
+        const count = tileCountIn(&state, list.tiles)
+        var at u32 = 0
+        while at < count {
+            const row = tileWidgetIn(&state, list.tiles, at)
+            at += 1
+            if row == noWidget() continue
+            columnRowAddCell(&state, row, column, rowCellAt(&state, row, index))
+            const cell = rowCellAt(&state, row, index)
+            columnRowUpdateCells(&state, row)
+            const cellId = widgetIdOf(&state, cell)
+            const factory = listItemOf(&state, cell).factory
+            discard calls.add(listItemCall { widget = cellId factory = factory signal = eventFactorySetup() })
+            discard calls.add(listItemCall { widget = cellId factory = factory signal = eventFactoryBind() })
+        }
+        columnTitleUpdateSortIn(&state, column)
+        state.layoutValid = false
+    })
+    var index u64 = 0
+    while index < calls.len() {
+        const call = visitArena<listItemCall, listItemCall>(&calls, index, fn(entry listItemCall) listItemCall { entry })
+        index += 1
+        if call.signal == eventFactorySetup() {
+            connectListItemWidget(call.widget)
+        }
+        runFactorySignal(call.factory, call.signal, ListItem { id = call.widget thread = currentUiThread() })
+    }
+}
+
+/// gtk_column_view_remove_column: the cells go after their unbind and teardown.
+fn columnViewRemoveColumn(id WidgetId, column WidgetId) void {
+    var calls = newArena<listItemCall>()
+    const position = ui.Edit(fn(&state UiState) u32 capture(id, column, &calls) {
+        const slot = liveSlot(&state, id) else { return InvalidListPosition() }
+        var columns = columnViewColumnsIn(&state, slot)
+        var found = InvalidListPosition()
+        var index u64 = 0
+        while index < columns.len() {
+            const entry = columnAt(&columns, index)
+            if entry.Slot == column.Slot && entry.Generation == column.Generation {
+                const narrowedFound = u32.From(index) else { InvalidListPosition() }
+                found = narrowedFound
+            }
+            index += 1
+        }
+        if found == InvalidListPosition() return found
+        const value = columnViewOf(&state, slot)
+        const list = listBaseOf(&state, value.list)
+        const count = tileCountIn(&state, list.tiles)
+        var at u32 = 0
+        while at < count {
+            const row = tileWidgetIn(&state, list.tiles, at)
+            at += 1
+            if row == noWidget() continue
+            const cell = rowCellAt(&state, row, u64.From(found))
+            if cell == noWidget() continue
+            const item = listItemOf(&state, cell)
+            const cellId = widgetIdOf(&state, cell)
+            discard calls.add(listItemCall { widget = cellId factory = item.factory signal = eventFactoryUnbind() })
+            discard calls.add(listItemCall { widget = cellId factory = item.factory signal = eventFactoryTeardown() })
+        }
+        found
+    })
+    if position == InvalidListPosition() return
+    var index u64 = 0
+    while index < calls.len() {
+        const call = visitArena<listItemCall, listItemCall>(&calls, index, fn(entry listItemCall) listItemCall { entry })
+        index += 1
+        runFactorySignal(call.factory, call.signal, ListItem { id = call.widget thread = currentUiThread() })
+    }
+    const store = ui.Edit(fn(&state UiState) WidgetId capture(id, column, position) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const value = columnViewOf(&state, slot)
+        const list = listBaseOf(&state, value.list)
+        const count = tileCountIn(&state, list.tiles)
+        var at u32 = 0
+        while at < count {
+            const row = tileWidgetIn(&state, list.tiles, at)
+            at += 1
+            if row == noWidget() continue
+            const cell = rowCellAt(&state, row, u64.From(position))
+            if cell == noWidget() continue
+            releaseCellIn(&state, listItemOf(&state, cell).cell)
+            unparentIn(&state, cell)
+            destroyWidget(&state, cell)
+        }
+        const facts = columnFacts(&state, column)
+        if facts.header != noWidget() {
+            unparentIn(&state, facts.header)
+        }
+        const index = columnIndexOf(&state, column) else { return value.columns }
+        editColumn<void>(&state, index, fn(&record columnRecord) void { record.owner = noWidget() })
+        state.layoutValid = false
+        value.columns
+    })
+    discard viewSorterRemoveColumn(id, column)
+    ListStore { handle = store }.Remove(position)
+}
+
+/// gtk_column_view_sorter_remove_column.
+fn viewSorterRemoveColumn(columnView WidgetId, column WidgetId) bool {
+    const removed = ui.Edit(fn(&state UiState) bool capture(columnView, column) {
+        const slot = liveSlot(&state, columnView) else { return false }
+        const sorter = columnViewOf(&state, slot).sorter
+        const sorterIndex = liveSorter(&state, sorter) else { return false }
+        const columnIndex = columnIndexOf(&state, column) else { return false }
+        editSorter<bool>(&state, sorterIndex, fn(&record sorterRecord) bool capture(columnIndex) {
+            var rebuilt = newArena<[2]u32>()
+            var changed = false
+            var index u64 = 0
+            while index < record.columns.len() {
+                const entry = visitArena<[2]u32, [2]u32>(&record.columns, index, fn(value [2]u32) [2]u32 { value })
+                index += 1
+                if entry[0] == columnIndex {
+                    changed = true
+                    continue
+                }
+                discard rebuilt.add(entry)
+            }
+            record.columns = rebuilt
+            changed
+        })
+    })
+    if removed {
+        const sorter = ui.Edit(fn(&state UiState) WidgetId capture(columnView) {
+            const slot = liveSlot(&state, columnView) else { return noWidgetId() }
+            columnViewOf(&state, slot).sorter
+        })
+        sorterEmitChanged(sorter, .Different)
+    }
+    removed
+}
+
+fn columnViewEdit(id WidgetId, change fn(&columnViewState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = columnViewOf(&state, slot)
+        change(&value)
+        storeColumnView(&state, slot, value)
+        state.layoutValid = false
+    })
+}
+
+fn columnViewValue(id WidgetId) Option<columnViewState> {
+    ui.Edit(fn(&state UiState) Option<columnViewState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !isColumnViewSlot(&state, slot) return .None
+        .Some(columnViewOf(&state, slot))
+    })
+}
+
+fn columnViewListId(id WidgetId) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        widgetIdOf(&state, columnViewOf(&state, slot).list)
+    })
+}
+
+/// gtk_column_view_set_show_row_separators and gtk_column_view_set_show_column_separators.
+fn columnViewSetSeparators(id WidgetId, rows Option<bool>, columns Option<bool>) void {
+    ui.Edit(fn(&state UiState) void capture(id, rows, columns) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = columnViewOf(&state, slot)
+        match rows {
+            Some(found): {
+                value.showRowSeparators = found
+                var list = listBaseOf(&state, value.list)
+                list.showSeparators = found
+                storeListBase(&state, value.list, list)
+                if found {
+                    addWidgetClass(&state, value.list, "separators")
+                } else {
+                    removeWidgetClass(&state, value.list, "separators")
+                }
+            }
+            None: {}
+        }
+        match columns {
+            Some(found): {
+                value.showColumnSeparators = found
+                if found {
+                    addWidgetClass(&state, slot, "column-separators")
+                } else {
+                    removeWidgetClass(&state, slot, "column-separators")
+                }
+            }
+            None: {}
+        }
+        storeColumnView(&state, slot, value)
+    })
+}
+
+/// gtk_column_view_set_hadjustment.
+fn columnViewSetHadjustmentIn(&state UiState, slot u32, given Adjustment) void {
+    var value = columnViewOf(&state, slot)
+    if given.generation != 0 && sameAdjustment(given, value.hadjustment) return
+    var adjustment = given
+    if given.generation == 0 {
+        adjustment = createAdjustment(&state)
+    }
+    if value.hadjustment.generation != 0 {
+        value.hsubscription.Cancel()
+        adjustmentRelease(&state, value.hadjustment)
+    }
+    adjustmentRetain(&state, adjustment)
+    value.hadjustment = adjustment
+    value.hsubscription = adjustment.OnValueChanged(fn() void { markLayoutDirty() })
+    storeColumnView(&state, slot, value)
+    state.layoutValid = false
+}
+
+fn markLayoutDirty() void {
+    ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+}
+
+fn columnViewDispose(&state UiState, value columnViewState) void {
+    if value.hadjustment.generation != 0 {
+        value.hsubscription.Cancel()
+        adjustmentRelease(&state, value.hadjustment)
+    }
+}
+
+fn columnViewChildRemoved(&state UiState, slot u32, child u32) void {
+    discard state
+    discard slot
+    discard child
+}
+
+/// GtkColumnView: a list view whose rows show one cell per column under a header of titles.
+struct ColumnView implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// GtkColumnView::activate.
+    fn OnActivate(self, $handler fn(u32) void) Subscription {
+        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(valuesToU32(position))
+        })
+    }
+
+    fn AppendColumn(self, column IsColumnViewColumn) void {
+        const count = self.GetColumns().GetNItems()
+        columnViewInsertColumn(self.id, count, column.ColumnHandle())
+    }
+
+    fn InsertColumn(self, position u32, column IsColumnViewColumn) void {
+        columnViewInsertColumn(self.id, position, column.ColumnHandle())
+    }
+
+    fn RemoveColumn(self, column IsColumnViewColumn) void {
+        columnViewRemoveColumn(self.id, column.ColumnHandle())
+    }
+
+    /// gtk_column_view_get_columns: a list of the columns, each a Key item naming the column.
+    fn GetColumns(self) ListModel {
+        const value = columnViewValue(self.id) else { return ListModel { handle = noWidgetId() } }
+        ListModel { handle = value.columns }
+    }
+
+    fn GetModel(self) Option<SelectionModel> {
+        listBaseModelOf(columnViewListId(self.id))
+    }
+
+    fn SetModel(self, model IsSelectionModel) void {
+        discard listBaseSetModel(columnViewListId(self.id), .Some(model.ModelHandle()))
+    }
+
+    fn UnsetModel(self) void {
+        discard listBaseSetModel(columnViewListId(self.id), .None)
+    }
+
+    fn GetRowFactory(self) Option<ListItemFactory> {
+        listBaseFactoryOf(columnViewListId(self.id))
+    }
+
+    fn SetRowFactory(self, factory IsListItemFactory) void {
+        listBaseSetFactory(columnViewListId(self.id), factory.FactoryHandle())
+    }
+
+    fn UnsetRowFactory(self) void {
+        listBaseSetFactory(columnViewListId(self.id), noFactory())
+    }
+
+    fn GetHeaderFactory(self) Option<ListItemFactory> {
+        listBaseHeaderFactoryOf(columnViewListId(self.id))
+    }
+
+    fn SetHeaderFactory(self, factory IsListItemFactory) void {
+        listBaseSetHeaderFactory(columnViewListId(self.id), factory.FactoryHandle())
+    }
+
+    fn UnsetHeaderFactory(self) void {
+        listBaseSetHeaderFactory(columnViewListId(self.id), noFactory())
+    }
+
+    fn GetShowColumnSeparators(self) bool {
+        const value = columnViewValue(self.id) else { return false }
+        value.showColumnSeparators
+    }
+
+    fn SetShowColumnSeparators(self, showColumnSeparators bool) void {
+        columnViewSetSeparators(self.id, .None, .Some(showColumnSeparators))
+    }
+
+    fn GetShowRowSeparators(self) bool {
+        const value = columnViewValue(self.id) else { return false }
+        value.showRowSeparators
+    }
+
+    fn SetShowRowSeparators(self, showRowSeparators bool) void {
+        columnViewSetSeparators(self.id, .Some(showRowSeparators), .None)
+    }
+
+    fn GetSingleClickActivate(self) bool {
+        const value = listBaseValue(columnViewListId(self.id)) else { return false }
+        value.singleClickActivate
+    }
+
+    fn SetSingleClickActivate(self, singleClickActivate bool) void {
+        listBaseSetSingleClickActivate(columnViewListId(self.id), singleClickActivate)
+    }
+
+    fn GetEnableRubberband(self) bool {
+        const value = listBaseValue(columnViewListId(self.id)) else { return false }
+        value.enableRubberband
+    }
+
+    fn SetEnableRubberband(self, enableRubberband bool) void {
+        listBaseEdit(columnViewListId(self.id), fn(&value listBaseState) void capture(enableRubberband) { value.enableRubberband = enableRubberband })
+    }
+
+    fn GetReorderable(self) bool {
+        const value = columnViewValue(self.id) else { return false }
+        value.reorderable
+    }
+
+    fn SetReorderable(self, reorderable bool) void {
+        columnViewEdit(self.id, fn(&value columnViewState) void capture(reorderable) { value.reorderable = reorderable })
+    }
+
+    fn GetTabBehavior(self) ListTabBehavior {
+        const value = listBaseValue(columnViewListId(self.id)) else { return .All }
+        value.tabBehavior
+    }
+
+    fn SetTabBehavior(self, tabBehavior ListTabBehavior) void {
+        listBaseEdit(columnViewListId(self.id), fn(&value listBaseState) void capture(tabBehavior) { value.tabBehavior = tabBehavior })
+    }
+
+    /// gtk_column_view_get_sorter: the GtkColumnViewSorter sorting by the clicked columns.
+    fn GetSorter(self) Option<Sorter> {
+        const value = columnViewValue(self.id) else { return .None }
+        .Some(Sorter { handle = value.sorter })
+    }
+
+    /// gtk_column_view_sort_by_column.
+    fn SortByColumn(self, column IsColumnViewColumn, direction SortType) void {
+        var inverted = false
+        match direction {
+            Descending: { inverted = true }
+            Ascending: {}
+        }
+        discard viewSorterChange(self.id, column.ColumnHandle(), 1, inverted)
+    }
+
+    /// gtk_column_view_sort_by_column with no column: the sorter is cleared.
+    fn UnsetSortColumn(self) void {
+        discard viewSorterChange(self.id, noWidgetId(), 3, false)
+    }
+
+    /// gtk_column_view_scroll_to: the row, then the column cell into view.
+    fn ScrollTo(self, pos u32, column Option<ColumnViewColumn>, flags u32, scroll IsScrollInfo) void {
+        discard column
+        listBaseScrollTo(columnViewListId(self.id), pos, flags, scroll.ScrollInfoAxes())
+    }
+
+    fn GetHadjustment(self) Option<Adjustment> {
+        const value = columnViewValue(self.id) else { return .None }
+        .Some(value.hadjustment)
+    }
+
+    fn SetHadjustment(self, adjustment Adjustment) void {
+        ui.Edit(fn(&state UiState) void capture(self, adjustment) {
+            const slot = liveSlot(&state, self.id) else { return }
+            columnViewSetHadjustmentIn(&state, slot, adjustment)
+        })
+        flushAdjustmentSignals()
+    }
+
+    fn GetVadjustment(self) Option<Adjustment> {
+        const value = listBaseValue(columnViewListId(self.id)) else { return .None }
+        .Some(value.adjustments[1])
+    }
+
+    fn SetVadjustment(self, adjustment Adjustment) void {
+        listBaseSetAdjustment(columnViewListId(self.id), .Vertical, adjustment)
+    }
+}
+
+/// gtk_column_view_init and gtk_column_view_new: the header, the inner list view, the sorter.
+fn NewColumnView(model Option<SelectionModel>) ColumnView {
+    const created = ColumnView { id = createHandleId(.ColumnView) thread = currentUiThread() }
+    const id = created.id
+    const listId = createHandleId(.ListView)
+    attachClassShortcuts(listId)
+    ui.Edit(fn(&state UiState) void capture(id, listId) {
+        const slot = liveSlot(&state, id) else { return }
+        const list = liveSlot(&state, listId) else { return }
+        initListBaseIn(&state, list, listBaseKindList(), slot)
+        const header = createListItemWidgetIn(&state, slot, "header", listItemRoleColumnRow(), noFactory(), false)
+        setFocusableIn(&state, header, false)
+        removeWidgetClass(&state, header, "activatable")
+        setParentIn(&state, header, slot)
+        setParentIn(&state, list, slot)
+        const sorter = createSorterIn(&state, sorterKindColumnView())
+        const sorterIndex = liveSorter(&state, sorter) else { return }
+        editSorter<void>(&state, sorterIndex, fn(&record sorterRecord) void capture(id) { record.owner = id })
+        var data extraData = .ColumnView(columnViewState {
+            list = list
+            header = header
+            columns = createModelIn(&state, modelKindStore())
+            sorter = sorter
+            hadjustment = noAdjustment()
+            hsubscription = noSubscription()
+            showRowSeparators = false
+            showColumnSeparators = false
+            reorderable = true
+            rowFactory = noFactory()
+            headerFactory = noFactory()
+        })
+        attachExtra(&state, slot, $data)
+        columnViewSetHadjustmentIn(&state, slot, noAdjustment())
+        setOverflowIn(&state, slot, .Hidden)
+        addWidgetClass(&state, slot, "view")
+    })
+    flushAdjustmentSignals()
+    match model {
+        Some(found): { discard listBaseSetModel(listId, .Some(found.handle)) }
+        None: {}
+    }
+    created
+}
+
+fn ColumnViewType() usize {
+    173
+}
+
+/// GtkColumnViewColumn: the title, factory, width and sorter of one column.
+contract IsColumnViewColumn {
+    fn ColumnHandle(self) WidgetId
+
+    fn GetColumnView(self) Option<ColumnView> {
+        const handle = self.ColumnHandle()
+        const owner = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+            const facts = columnFacts(&state, handle)
+            if facts.owner == noWidget() return noWidgetId()
+            widgetIdOf(&state, facts.owner)
+        })
+        if owner.Slot == noWidget() return .None
+        .Some(ColumnView { id = owner thread = currentUiThread() })
+    }
+
+    fn GetTitle(self) String {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) String capture(handle) { columnFacts(&state, handle).title })
+    }
+
+    /// gtk_column_view_column_set_title: the title label follows.
+    fn SetTitle(self, title String) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, title) {
+            const index = columnIndexOf(&state, handle) else { return }
+            const label = editColumn<u32>(&state, index, fn(&record columnRecord) u32 capture(title) {
+                record.title = text.Copy(title)
+                record.label
+            })
+            if label != noWidget() {
+                setLabelTextIn(&state, label, title)
+            }
+            state.layoutValid = false
+        })
+    }
+
+    fn GetId(self) String {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) String capture(handle) { columnFacts(&state, handle).name })
+    }
+
+    fn SetId(self, id String) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, id) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(id) { record.name = text.Copy(id) })
+        })
+    }
+
+    fn GetVisible(self) bool {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) bool capture(handle) { columnFacts(&state, handle).visible })
+    }
+
+    /// gtk_column_view_column_set_visible: the title and every cell follow.
+    fn SetVisible(self, visible bool) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, visible) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(visible) { record.visible = visible })
+            const facts = columnFacts(&state, handle)
+            if facts.header != noWidget() {
+                widgetSetVisibleIn(&state, facts.header, visible)
+            }
+            if facts.owner == noWidget() return
+            var columns = columnViewColumnsIn(&state, facts.owner)
+            var position u64 = 0
+            var found = false
+            while position < columns.len() {
+                const entry = columnAt(&columns, position)
+                if entry.Slot == handle.Slot && entry.Generation == handle.Generation {
+                    found = true
+                    break
+                }
+                position += 1
+            }
+            if !found return
+            const list = listBaseOf(&state, columnViewListOf(&state, facts.owner))
+            const count = tileCountIn(&state, list.tiles)
+            var at u32 = 0
+            while at < count {
+                const row = tileWidgetIn(&state, list.tiles, at)
+                at += 1
+                if row == noWidget() continue
+                const cell = rowCellAt(&state, row, position)
+                if cell != noWidget() {
+                    setChildVisibleIn(&state, cell, visible)
+                }
+            }
+            state.layoutValid = false
+        })
+    }
+
+    fn GetExpand(self) bool {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) bool capture(handle) { columnFacts(&state, handle).expand })
+    }
+
+    fn SetExpand(self, expand bool) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, expand) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(expand) { record.expand = expand })
+            state.layoutValid = false
+        })
+    }
+
+    fn GetResizable(self) bool {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) bool capture(handle) { columnFacts(&state, handle).resizable })
+    }
+
+    fn SetResizable(self, resizable bool) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, resizable) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(resizable) { record.resizable = resizable })
+        })
+    }
+
+    fn GetFixedWidth(self) i32 {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) i32 capture(handle) { columnFacts(&state, handle).fixedWidth })
+    }
+
+    fn SetFixedWidth(self, fixedWidth i32) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, fixedWidth) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(fixedWidth) { record.fixedWidth = largerInt(fixedWidth, -1) })
+            state.layoutValid = false
+        })
+    }
+
+    fn GetFactory(self) Option<ListItemFactory> {
+        const handle = self.ColumnHandle()
+        const factory = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+            const facts = columnFacts(&state, handle)
+            if !factoryIsLive(&state, facts.factory) return noFactory()
+            facts.factory
+        })
+        if factory.Slot == noWidget() return .None
+        .Some(ListItemFactory { handle = factory })
+    }
+
+    /// gtk_column_view_column_set_factory: the cells made later use it.
+    fn SetFactory(self, factory IsListItemFactory) void {
+        const handle = self.ColumnHandle()
+        const target = factory.FactoryHandle()
+        ui.Edit(fn(&state UiState) void capture(handle, target) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void capture(target) { record.factory = target })
+        })
+    }
+
+    fn UnsetFactory(self) void {
+        const handle = self.ColumnHandle()
+        ui.Edit(fn(&state UiState) void capture(handle) {
+            const index = columnIndexOf(&state, handle) else { return }
+            editColumn<void>(&state, index, fn(&record columnRecord) void { record.factory = noFactory() })
+        })
+    }
+
+    fn GetSorter(self) Option<Sorter> {
+        const handle = self.ColumnHandle()
+        const facts = ui.Edit(fn(&state UiState) Option<WidgetId> capture(handle) {
+            const facts = columnFacts(&state, handle)
+            if !facts.hasSorter return .None
+            .Some(facts.sorter)
+        })
+        const sorter = facts else { return .None }
+        .Some(Sorter { handle = sorter })
+    }
+
+    /// gtk_column_view_column_set_sorter: the title shows the sort indicator.
+    fn SetSorter(self, sorter IsSorter) void {
+        columnSetSorter(self.ColumnHandle(), .Some(sorter.SorterHandle()))
+    }
+
+    fn UnsetSorter(self) void {
+        columnSetSorter(self.ColumnHandle(), .None)
+    }
+}
+
+/// gtk_column_view_column_set_sorter: a change of the column's sorter is a change of the view's.
+fn columnSetSorter(handle WidgetId, sorter Option<WidgetId>) void {
+    const old = ui.Edit(fn(&state UiState) Subscription capture(handle, sorter) {
+        const index = columnIndexOf(&state, handle) else { return noSubscription() }
+        const previous = editColumn<Subscription>(&state, index, fn(&record columnRecord) Subscription capture(sorter) {
+            const before = record.sorterSubscription
+            record.sorterSubscription = noSubscription()
+            match sorter {
+                Some(found): {
+                    record.sorter = found
+                    record.hasSorter = true
+                }
+                None: { record.hasSorter = false }
+            }
+            before
+        })
+        columnTitleUpdateSortIn(&state, handle)
+        previous
+    })
+    old.Cancel()
+    const found = sorter else {
+        const columnView = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+            const facts = columnFacts(&state, handle)
+            if facts.owner == noWidget() return noWidgetId()
+            widgetIdOf(&state, facts.owner)
+        })
+        if columnView.Slot != noWidget() {
+            discard viewSorterRemoveColumn(columnView, handle)
+        }
+        return
+    }
+    const subscription = subscribeValues(found, eventSorterChanged(), fn(change i64, unused i64, other i64) void capture(handle) {
+        discard change
+        discard unused
+        discard other
+        columnSorterChanged(handle)
+    })
+    ui.Edit(fn(&state UiState) void capture(handle, subscription) {
+        const index = columnIndexOf(&state, handle) else { return }
+        editColumn<void>(&state, index, fn(&record columnRecord) void capture(subscription) { record.sorterSubscription = subscription })
+    })
+}
+
+/// gtk_column_view_sorter_changed_cb: a sort column's sorter changing changes the view sorter.
+fn columnSorterChanged(column WidgetId) void {
+    const sorter = ui.Edit(fn(&state UiState) WidgetId capture(column) {
+        const facts = columnFacts(&state, column)
+        if facts.owner == noWidget() return noWidgetId()
+        const viewSorter = columnViewOf(&state, facts.owner).sorter
+        const index = columnIndexOf(&state, column) else { return noWidgetId() }
+        const count = u64.From(viewSorterCountIn(&state, viewSorter))
+        var nth u64 = 0
+        while nth < count {
+            if viewSorterEntryIn(&state, viewSorter, nth)[0] == index return viewSorter
+            nth += 1
+        }
+        noWidgetId()
+    })
+    if sorter.Slot == noWidget() return
+    sorterEmitChanged(sorter, .Different)
+}
+
+/// A GtkColumnViewColumn.
+struct ColumnViewColumn implements IsColumnViewColumn {
+    handle WidgetId
+
+    fn ColumnHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// gtk_column_view_column_new: the column and its title button.
+fn NewColumnViewColumn(title Option<String>, factory Option<ListItemFactory>) ColumnViewColumn {
+    const name = title else { "" }
+    var target = noFactory()
+    match factory {
+        Some(found): { target = found.handle }
+        None: {}
+    }
+    const handle = ui.Edit(fn(&state UiState) WidgetId capture(name, target) {
+        var record = newColumnRecord(1)
+        record.title = text.Copy(name)
+        record.factory = target
+        const parts = createColumnTitleIn(&state, name)
+        record.header = parts[0]
+        record.label = parts[1]
+        record.sortIcon = parts[2]
+        const added = state.listModels.columns.add(record)
+        const index = u32.From(added) else { panic("column table is full") }
+        columnHandleId(index, 1)
+    })
+    const header = ui.Edit(fn(&state UiState) WidgetId capture(handle) { widgetIdOf(&state, columnFacts(&state, handle).header) })
+    const click = createController(.Click)
+    ui.Edit(fn(&state UiState) void capture(header, click) {
+        const slot = liveSlot(&state, header) else { return }
+        attachController(&state, slot, click.Slot)
+    })
+    discard connectPress(click.Slot, signalReleased(), fn(presses i32, x f64, y f64) void capture(handle) {
+        discard presses
+        discard x
+        discard y
+        columnTitleReleased(handle)
+    })
+    ColumnViewColumn { handle = handle }
+}
+
+fn ColumnViewColumnType() usize {
+    174
+}
+
+/// GtkColumnViewSorter: the sort columns of a column view, primary first.
+struct ColumnViewSorter implements IsSorter {
+    handle WidgetId
+
+    fn SorterHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn GetNSortColumns(self) u32 {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) u32 capture(handle) { viewSorterCountIn(&state, handle) })
+    }
+
+    /// gtk_column_view_sorter_get_nth_sort_column: the column and its order.
+    fn GetNthSortColumn(self, position u32) Option<ColumnViewSorterGetNthSortColumnResult> {
+        const handle = self.handle
+        const entry = ui.Edit(fn(&state UiState) [2]u32 capture(handle, position) { viewSorterEntryIn(&state, handle, u64.From(position)) })
+        if entry[0] == noWidget() return .None
+        var order SortType = .Ascending
+        if entry[1] == 1 {
+            order = .Descending
+        }
+        .Some(ColumnViewSorterGetNthSortColumnResult { Column = ColumnViewColumn { handle = columnHandleId(entry[0], 1) } OutSortOrder = order })
+    }
+
+    fn GetPrimarySortColumn(self) Option<ColumnViewColumn> {
+        const found = self.GetNthSortColumn(0) else { return .None }
+        .Some(found.Column)
+    }
+
+    fn GetPrimarySortOrder(self) SortType {
+        const found = self.GetNthSortColumn(0) else { return .Ascending }
+        found.OutSortOrder
+    }
+}
+
+/// gtk_column_view_sorter_get_nth_sort_column's column and out order.
+struct ColumnViewSorterGetNthSortColumnResult {
+    Column ColumnViewColumn
+    OutSortOrder SortType
+}
+
+/// The column view sorter handle for a sorter when it is one.
+fn ColumnViewSorterOf(sorter IsSorter) Option<ColumnViewSorter> {
+    const handle = sorter.SorterHandle()
+    const kind = ui.Edit(fn(&state UiState) u8 capture(handle) {
+        const index = liveSorter(&state, handle) else { return 0 }
+        editSorter<u8>(&state, index, fn(&record sorterRecord) u8 { record.kind })
+    })
+    if kind != sorterKindColumnView() return .None
+    .Some(ColumnViewSorter { handle = handle })
+}
+
+fn ColumnViewSorterType() usize {
+    175
+}
+
+/// The GtkScrollable adjustments of a column view: its own horizontal one, the list's vertical one.
+fn columnViewSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, adjustment Adjustment) void {
+    match orientation {
+        Horizontal: columnViewSetHadjustmentIn(&state, slot, adjustment)
+        Vertical: listBaseSetAdjustmentIn(&state, columnViewListOf(&state, slot), .Vertical, adjustment)
+    }
+}

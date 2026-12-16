@@ -1,0 +1,931 @@
+package sit
+
+import std.text
+
+fn notebookMeasureMin(&state UiState, slot u32, orientation Orientation, forSize i32) [2]i32 {
+    if slot == noWidget() return [0, 0]
+    const size = measureWidget(&state, slot, orientation, forSize)
+    [size.minimum, size.natural]
+}
+
+/// gtk_notebook_distribute_arrow_width.
+fn notebookDistributeArrowWidth(&state UiState, slot u32, packType u64, size i32) [2]i32 {
+    const nb = notebookOf(&state, slot)
+    const first = slotOrNone(&state, nb.arrowWidget[2 * packType])
+    const second = slotOrNone(&state, nb.arrowWidget[2 * packType + 1])
+    if second == noWidget() {
+        if first == noWidget() return [0, 0]
+        return [size, 0]
+    }
+    if first == noWidget() return [0, size]
+    var sizes = newArena<requestedSize>()
+    const one = notebookMeasureMin(&state, first, .Horizontal, -1)
+    const two = notebookMeasureMin(&state, second, .Horizontal, -1)
+    discard sizes.add(requestedSize { slot = first minimum = one[0] natural = one[1] })
+    discard sizes.add(requestedSize { slot = second minimum = two[0] natural = two[1] })
+    var extra = size - one[0] - two[0]
+    extra = distributeNaturalAllocation(extra, &sizes)
+    const left = requestedAt(&sizes, 0).minimum + extra / 2
+    const right = requestedAt(&sizes, 1).minimum + (extra + 1) / 2
+    [left, right]
+}
+
+/// gtk_notebook_measure_arrows.
+fn notebookMeasureArrows(&state UiState, slot u32, packType u64, orientation Orientation, forSize i32) [2]i32 {
+    const nb = notebookOf(&state, slot)
+    const first = slotOrNone(&state, nb.arrowWidget[2 * packType])
+    const second = slotOrNone(&state, nb.arrowWidget[2 * packType + 1])
+    match orientation {
+        Horizontal: {
+            const one = notebookMeasureMin(&state, first, orientation, forSize)
+            const two = notebookMeasureMin(&state, second, orientation, forSize)
+            return [one[0] + two[0], one[1] + two[1]]
+        }
+        Vertical: {}
+    }
+    var sizes [2]i32 = [forSize, forSize]
+    if forSize > -1 {
+        sizes = notebookDistributeArrowWidth(&state, slot, packType, forSize)
+    }
+    const one = notebookMeasureMin(&state, first, orientation, sizes[0])
+    const two = notebookMeasureMin(&state, second, orientation, sizes[1])
+    [largerI32(one[0], two[0]), largerI32(one[1], two[1])]
+}
+
+fn largerI32(first i32, second i32) i32 {
+    if first > second return first
+    second
+}
+
+fn smallerI32(first i32, second i32) i32 {
+    if first < second return first
+    second
+}
+
+/// gtk_notebook_get_preferred_tabs_size.
+fn notebookPreferredTabsSize(&state UiState, slot u32) [2]i32 {
+    var tabWidth = 0
+    var tabHeight = 0
+    var tabMax = 0
+    var visPages = 0
+    const nb = notebookOf(&state, slot)
+    const vertical = notebookIsVertical(nb.tabPos)
+    var children = nb.children
+    while children != noWidget() {
+        var page = notebookPageOf(&state, children)
+        const label = slotOrNone(&state, page.tabLabel)
+        if widgetVisibleIn(&state, slotOrNone(&state, page.child)) {
+            visPages += 1
+            if !widgetVisibleIn(&state, label) {
+                notebookSetVisibleIn(&state, label, true)
+            }
+            page.requisitionWidth = measureWidget(&state, children, .Horizontal, -1).minimum
+            page.requisitionHeight = measureWidget(&state, children, .Vertical, page.requisitionWidth).minimum
+            storeNotebookPage(&state, children, page)
+            if vertical {
+                tabWidth = largerI32(tabWidth, page.requisitionWidth)
+                tabMax = largerI32(tabMax, page.requisitionHeight)
+            } else {
+                tabHeight = largerI32(tabHeight, page.requisitionHeight)
+                tabMax = largerI32(tabMax, page.requisitionWidth)
+            }
+        } else {
+            if widgetVisibleIn(&state, label) {
+                notebookSetVisibleIn(&state, label, false)
+            }
+        }
+        children = notebookNext(&state, children)
+    }
+    if visPages == 0 return [0, 0]
+    if !vertical {
+        if tabHeight == 0 return [0, 0]
+        if nb.scrollable {
+            tabHeight = largerI32(tabHeight, notebookMeasureArrows(&state, slot, 0, .Vertical, -1)[0])
+            tabHeight = largerI32(tabHeight, notebookMeasureArrows(&state, slot, 1, .Vertical, -1)[0])
+        }
+        children = nb.children
+        while children != noWidget() {
+            var page = notebookPageOf(&state, children)
+            if widgetVisibleIn(&state, slotOrNone(&state, page.child)) {
+                tabWidth += page.requisitionWidth
+                page.requisitionHeight = tabHeight
+                storeNotebookPage(&state, children, page)
+            }
+            children = notebookNext(&state, children)
+        }
+        if nb.scrollable {
+            const startArrow = notebookMeasureArrows(&state, slot, 0, .Horizontal, tabHeight)[0]
+            const endArrow = notebookMeasureArrows(&state, slot, 1, .Horizontal, tabHeight)[0]
+            tabWidth = smallerI32(tabWidth, tabMax + startArrow + endArrow)
+        }
+        return [tabWidth, tabHeight]
+    }
+    if tabWidth == 0 return [0, 0]
+    if nb.scrollable {
+        tabWidth = largerI32(tabWidth, notebookMeasureArrows(&state, slot, 0, .Horizontal, -1)[0])
+        tabWidth = largerI32(tabWidth, notebookMeasureArrows(&state, slot, 1, .Horizontal, -1)[0])
+    }
+    children = nb.children
+    while children != noWidget() {
+        var page = notebookPageOf(&state, children)
+        if widgetVisibleIn(&state, slotOrNone(&state, page.child)) {
+            page.requisitionWidth = tabWidth
+            tabHeight += page.requisitionHeight
+            storeNotebookPage(&state, children, page)
+        }
+        children = notebookNext(&state, children)
+    }
+    if nb.scrollable {
+        const startArrow = notebookMeasureArrows(&state, slot, 0, .Vertical, tabWidth)[0]
+        const endArrow = notebookMeasureArrows(&state, slot, 1, .Vertical, tabWidth)[0]
+        tabHeight = smallerI32(tabHeight, tabMax + startArrow + endArrow)
+    }
+    [tabWidth, largerI32(tabHeight, tabMax)]
+}
+
+/// gtk_notebook_measure_tabs.
+fn notebookMeasureTabs(&state UiState, tabs u32, orientation Orientation) sizeRequest {
+    const slot = notebookOfTabs(&state, tabs)
+    var size = 0
+    if slot != noWidget() && widgetKindOf(&state, slot) == .Notebook {
+        const requisition = notebookPreferredTabsSize(&state, slot)
+        match orientation {
+            Horizontal: { size = requisition[0] }
+            Vertical: { size = requisition[1] }
+        }
+    }
+    sizeRequest { minimum = size natural = size minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_notebook_allocate_tabs.
+fn notebookAllocateTabs(&state UiState, tabs u32, x i32, y i32, width i32, height i32) void {
+    const slot = notebookOfTabs(&state, tabs)
+    if slot == noWidget() || widgetKindOf(&state, slot) != .Notebook return
+    notebookPagesAllocate(&state, slot, x, y, width, height)
+}
+
+/// measure_tab.
+fn notebookMeasureTab(&state UiState, tab u32, orientation Orientation, forSize i32) sizeRequest {
+    const label = notebookTabLabelSlot(&state, tab)
+    if label == noWidget() return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    measureWidget(&state, label, orientation, forSize)
+}
+
+/// allocate_tab: a tab that does not fill centres its label.
+fn notebookAllocateTab(&state UiState, tab u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const page = notebookPageOf(&state, tab)
+    const label = slotOrNone(&state, page.tabLabel)
+    if label == noWidget() return
+    var allocation [4]i32 = [0, 0, width, height]
+    if !page.fill {
+        const slot = notebookOfTabs(&state, widgetLink(&state, tab, 0))
+        var vertical = false
+        if slot != noWidget() && widgetKindOf(&state, slot) == .Notebook {
+            vertical = notebookIsVertical(notebookOf(&state, slot).tabPos)
+        }
+        if !vertical {
+            allocation[2] = measureWidget(&state, label, .Horizontal, height).natural
+            if allocation[2] > width {
+                allocation[2] = width
+            } else {
+                allocation[0] += (width - allocation[2]) / 2
+            }
+        } else {
+            allocation[3] = measureWidget(&state, label, .Vertical, width).natural
+            if allocation[3] > height {
+                allocation[3] = height
+            } else {
+                allocation[1] += (height - allocation[3]) / 2
+            }
+        }
+    }
+    allocateWidget(&state, label, x, y, allocation[0], allocation[1], allocation[2], allocation[3], baseline)
+}
+
+/// gtk_notebook_allocate_arrows: allocation is shrunk by the space the arrows take.
+fn notebookAllocateArrows(&state UiState, slot u32, originX i32, originY i32, allocation [4]i32) [4]i32 {
+    var area = allocation
+    const nb = notebookOf(&state, slot)
+    if !notebookIsVertical(nb.tabPos) {
+        var index u64 = 0
+        while index < 4 {
+            var ii = index
+            if index >= 2 {
+                ii = index ^ 1
+            }
+            const arrow = slotOrNone(&state, nb.arrowWidget[ii])
+            const position = index
+            index += 1
+            if arrow == noWidget() continue
+            const minimum = measureWidget(&state, arrow, .Horizontal, area[3]).minimum
+            if position < 2 {
+                allocateWidget(&state, arrow, originX, originY, area[0], area[1], minimum, area[3], -1)
+                area[0] += minimum
+                area[2] -= minimum
+            } else {
+                allocateWidget(&state, arrow, originX, originY, area[0] + area[2] - minimum, area[1], minimum, area[3], -1)
+                area[2] -= minimum
+            }
+        }
+        return area
+    }
+    const arrow0 = slotOrNone(&state, nb.arrowWidget[0])
+    const arrow1 = slotOrNone(&state, nb.arrowWidget[1])
+    if arrow0 != noWidget() || arrow1 != noWidget() {
+        const minimum = notebookMeasureArrows(&state, slot, 0, .Vertical, area[2])[0]
+        const sizes = notebookDistributeArrowWidth(&state, slot, 0, area[2])
+        if arrow0 != noWidget() {
+            allocateWidget(&state, arrow0, originX, originY, area[0], area[1], sizes[0], minimum, -1)
+        }
+        if arrow1 != noWidget() {
+            allocateWidget(&state, arrow1, originX, originY, area[0] + sizes[0], area[1], sizes[1], minimum, -1)
+        }
+        area[1] += minimum
+        area[3] -= minimum
+    }
+    const arrow2 = slotOrNone(&state, nb.arrowWidget[2])
+    const arrow3 = slotOrNone(&state, nb.arrowWidget[3])
+    if arrow2 != noWidget() || arrow3 != noWidget() {
+        const minimum = notebookMeasureArrows(&state, slot, 1, .Vertical, area[2])[0]
+        const sizes = notebookDistributeArrowWidth(&state, slot, 1, area[2])
+        if arrow2 != noWidget() {
+            allocateWidget(&state, arrow2, originX, originY, area[0], area[1] + area[3] - minimum, sizes[0], minimum, -1)
+        }
+        if arrow3 != noWidget() {
+            allocateWidget(&state, arrow3, originX, originY, area[0] + sizes[0], area[1] + area[3] - minimum, sizes[1], minimum, -1)
+        }
+        area[3] -= minimum
+    }
+    area
+}
+
+struct notebookTabSpace {
+    showArrows bool
+    allocation [4]i32
+    tabSpace i32
+}
+
+/// gtk_notebook_tab_space.
+fn notebookTabSpace(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) notebookTabSpace {
+    var result = notebookTabSpace { showArrows = false allocation = [0, 0, width, height] tabSpace = 0 }
+    const vertical = notebookIsVertical(notebookEffectiveTabPos(&state, slot))
+    const nb = notebookOf(&state, slot)
+    var children = nb.children
+    while children != noWidget() {
+        const page = notebookPageOf(&state, children)
+        if notebookIsTabLabelParent(&state, children) && widgetVisibleIn(&state, slotOrNone(&state, page.child)) {
+            if vertical {
+                result.tabSpace += page.requisitionHeight
+            } else {
+                result.tabSpace += page.requisitionWidth
+            }
+        }
+        children = notebookNext(&state, children)
+    }
+    if !nb.scrollable return result
+    var limit = result.allocation[2]
+    if vertical {
+        limit = result.allocation[3]
+    }
+    if result.tabSpace > limit {
+        result.showArrows = true
+        result.allocation = notebookAllocateArrows(&state, slot, originX, originY, result.allocation)
+        if vertical {
+            result.tabSpace = result.allocation[3]
+        } else {
+            result.tabSpace = result.allocation[2]
+        }
+    }
+    result
+}
+
+struct notebookCalc {
+    end u32
+    space i32
+}
+
+/// gtk_notebook_calc_tabs.
+fn notebookCalcTabs(&state UiState, slot u32, start u32, end u32, tabSpace i32, direction u8) notebookCalc {
+    var result = notebookCalc { end = end space = tabSpace }
+    if start == noWidget() return result
+    const vertical = notebookIsVertical(notebookEffectiveTabPos(&state, slot))
+    var children = start
+    var lastCalculated = noWidget()
+    while children != noWidget() {
+        const page = notebookPageOf(&state, children)
+        if notebookIsTabLabelParent(&state, children) && widgetVisibleIn(&state, slotOrNone(&state, page.child)) {
+            var size = page.requisitionWidth
+            if vertical {
+                size = page.requisitionHeight
+            }
+            result.space -= size
+            if result.space < 0 || children == result.end {
+                if result.space < 0 {
+                    result.space = 0 - (result.space + size)
+                    if result.space == 0 && direction == notebookStepPrev() {
+                        children = lastCalculated
+                    }
+                    result.end = children
+                }
+                return result
+            }
+            lastCalculated = children
+        }
+        if direction == notebookStepNext() {
+            children = notebookNext(&state, children)
+        } else {
+            children = notebookPrev(&state, children)
+        }
+    }
+    result
+}
+
+struct notebookShown {
+    lastChild u32
+    n i32
+    remaining i32
+}
+
+fn notebookHideTabsFrom(&state UiState, slot u32, start u32, stop u32) void {
+    var children = start
+    while children != noWidget() && children != stop {
+        if notebookTabLabelSlot(&state, children) != noWidget() && notebookIsTabLabelParent(&state, children) {
+            setChildVisibleIn(&state, children, false)
+        }
+        children = notebookSearchPage(&state, slot, children, notebookStepNext(), true)
+    }
+}
+
+/// gtk_notebook_calculate_shown_tabs.
+fn notebookCalculateShownTabs(&state UiState, slot u32, showArrows bool, tabs [4]i32, tabSpace i32) notebookShown {
+    var shown = notebookShown { lastChild = noWidget() n = 0 remaining = 0 }
+    const next = notebookStepNext()
+    const prev = notebookStepPrev()
+    if showArrows {
+        shown.remaining = tabSpace
+        var nb = notebookOf(&state, slot)
+        if notebookIsTabLabelParent(&state, nb.curPage) && widgetVisibleIn(&state, notebookChildSlot(&state, nb.curPage)) {
+            const calc = notebookCalcTabs(&state, slot, nb.focusTab, nb.focusTab, shown.remaining, next)
+            nb.focusTab = calc.end
+            shown.remaining = calc.space
+            storeNotebook(&state, slot, nb)
+        }
+        if tabSpace <= 0 || shown.remaining <= 0 {
+            nb.firstTab = nb.focusTab
+            storeNotebook(&state, slot, nb)
+            shown.lastChild = notebookSearchPage(&state, slot, nb.focusTab, next, true)
+            shown.n = 1
+        } else {
+            var children = noWidget()
+            if nb.firstTab != noWidget() && nb.firstTab != nb.focusTab {
+                if notebookIsTabLabelParent(&state, nb.firstTab) && widgetVisibleIn(&state, notebookChildSlot(&state, nb.firstTab)) {
+                    children = nb.focusTab
+                    while children != noWidget() && children != nb.firstTab {
+                        children = notebookSearchPage(&state, slot, children, prev, true)
+                    }
+                }
+            }
+            if children == noWidget() {
+                if notebookIsTabLabelParent(&state, nb.curPage) {
+                    nb.firstTab = nb.focusTab
+                } else {
+                    nb.firstTab = notebookSearchPage(&state, slot, nb.focusTab, next, true)
+                }
+            } else {
+                const calc = notebookCalcTabs(&state, slot, notebookSearchPage(&state, slot, nb.focusTab, prev, true), nb.firstTab, shown.remaining, prev)
+                nb.firstTab = calc.end
+                shown.remaining = calc.space
+            }
+            storeNotebook(&state, slot, nb)
+            if shown.remaining < 0 {
+                nb.firstTab = notebookSearchPage(&state, slot, nb.firstTab, next, true)
+                if nb.firstTab == noWidget() {
+                    nb.firstTab = nb.focusTab
+                }
+                storeNotebook(&state, slot, nb)
+                shown.lastChild = notebookSearchPage(&state, slot, nb.focusTab, next, true)
+            } else {
+                if nb.firstTab == noWidget() {
+                    nb.firstTab = notebookSearchPage(&state, slot, noWidget(), next, true)
+                    storeNotebook(&state, slot, nb)
+                }
+                const forward = notebookCalcTabs(&state, slot, notebookSearchPage(&state, slot, nb.focusTab, next, true), noWidget(), shown.remaining, next)
+                shown.remaining = forward.space
+                if shown.remaining <= 0 {
+                    shown.lastChild = forward.end
+                } else {
+                    shown.lastChild = noWidget()
+                    const backward = notebookCalcTabs(&state, slot, notebookSearchPage(&state, slot, nb.firstTab, prev, true), noWidget(), shown.remaining, prev)
+                    shown.remaining = backward.space
+                    if shown.remaining == 0 {
+                        nb.firstTab = backward.end
+                    } else {
+                        nb.firstTab = notebookSearchPage(&state, slot, backward.end, next, true)
+                    }
+                    storeNotebook(&state, slot, nb)
+                }
+            }
+            if shown.remaining < 0 {
+                shown.remaining = 0 - shown.remaining
+                shown.n = 0
+                children = nb.firstTab
+                while children != noWidget() && children != shown.lastChild {
+                    shown.n += 1
+                    children = notebookSearchPage(&state, slot, children, next, true)
+                }
+            } else {
+                shown.remaining = 0
+            }
+        }
+        nb = notebookOf(&state, slot)
+        notebookHideTabsFrom(&state, slot, notebookSearchPage(&state, slot, noWidget(), next, true), nb.firstTab)
+        notebookHideTabsFrom(&state, slot, shown.lastChild, noWidget())
+        return shown
+    }
+    var nb = notebookOf(&state, slot)
+    var orientation Orientation = .Horizontal
+    if notebookIsVertical(nb.tabPos) {
+        orientation = .Vertical
+        shown.remaining = tabs[3] - tabSpace
+    } else {
+        shown.remaining = tabs[2] - tabSpace
+    }
+    nb.firstTab = notebookSearchPage(&state, slot, noWidget(), next, true)
+    storeNotebook(&state, slot, nb)
+    var children = nb.children
+    while children != noWidget() {
+        const page = notebookPageOf(&state, children)
+        if notebookIsTabLabelParent(&state, children) && widgetVisibleIn(&state, slotOrNone(&state, page.child)) {
+            if page.expand || computeExpand(&state, slotOrNone(&state, page.tabLabel), orientation) {
+                shown.n += 1
+            }
+        }
+        children = notebookNext(&state, children)
+    }
+    shown
+}
+
+/// get_allocate_at_bottom.
+fn notebookAllocateAtBottom(&state UiState, slot u32, searchDirection u8) bool {
+    if notebookIsVertical(notebookEffectiveTabPos(&state, slot)) return searchDirection == notebookStepPrev()
+    if !widgetIsRtl(&state, slot) return searchDirection == notebookStepPrev()
+    searchDirection == notebookStepNext()
+}
+
+fn notebookClamp(value i32, low i32, high i32) i32 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+struct notebookTabsCursor {
+    children u32
+    remaining i32
+    expanded i32
+}
+
+/// gtk_notebook_calculate_tabs_allocation: lays the tabs from children up to lastChild, leaving a gap
+/// where a dragged tab would drop.
+fn notebookCalculateTabsAllocation(&state UiState, slot u32, cursor notebookTabsCursor, lastChild u32, showArrow bool, direction u8, allocation [4]i32, originX i32, originY i32) notebookTabsCursor {
+    var result = cursor
+    var nb = notebookOf(&state, slot)
+    const tabPos = notebookEffectiveTabPos(&state, slot)
+    const vertical = notebookIsVertical(tabPos)
+    const allocateAtBottom = notebookAllocateAtBottom(&state, slot, direction)
+    const reordering = nb.operation == notebookDragReorder()
+    var child [4]i32 = allocation
+    var anchor = 0
+    if !vertical {
+        if allocateAtBottom {
+            child[0] += allocation[2]
+        }
+        anchor = child[0]
+    } else {
+        if allocateAtBottom {
+            child[1] += allocation[3]
+        }
+        anchor = child[1]
+    }
+    var dragWidth = 0
+    var dragHeight = 0
+    if nb.curPage != noWidget() {
+        const bounds = boundsIn(&state, nb.curPage, nb.curPage)
+        dragWidth = wholeOf(bounds[2])
+        dragHeight = wholeOf(bounds[3])
+    }
+    var leftX = notebookClamp(nb.mouseX - nb.dragOffsetX, allocation[0], allocation[0] + allocation[2] - dragWidth)
+    var topY = notebookClamp(nb.mouseY - nb.dragOffsetY, allocation[1], allocation[1] + allocation[3] - dragHeight)
+    const rightX = leftX + dragWidth
+    const bottomY = topY + dragHeight
+    var gapLeft = false
+    const packingChanged = false
+    var orientation Orientation = .Horizontal
+    if notebookIsVertical(nb.tabPos) {
+        orientation = .Vertical
+    }
+    while result.children != noWidget() && result.children != lastChild {
+        const page = result.children
+        const record = notebookPageOf(&state, page)
+        if direction == notebookStepNext() {
+            result.children = notebookSearchPage(&state, slot, result.children, direction, true)
+        } else {
+            result.children = notebookNext(&state, result.children)
+            continue
+        }
+        if !notebookIsTabLabelParent(&state, page) continue
+        var extra = 0
+        if result.expanded != 0 && (showArrow || record.expand || computeExpand(&state, slotOrNone(&state, record.tabLabel), orientation)) {
+            extra = result.remaining / result.expanded
+            result.remaining -= extra
+            result.expanded -= 1
+        }
+        nb = notebookOf(&state, slot)
+        if !vertical {
+            child[2] = largerI32(1, record.requisitionWidth + extra)
+            if reordering && !gapLeft && packingChanged {
+                if !allocateAtBottom {
+                    if leftX >= anchor {
+                        leftX = anchor
+                        nb.dragSurfaceX = anchor
+                        anchor += dragWidth
+                    }
+                } else {
+                    if rightX <= anchor {
+                        anchor -= dragWidth
+                        leftX = anchor
+                        nb.dragSurfaceX = anchor
+                    }
+                }
+                gapLeft = true
+            }
+            if reordering && page == nb.curPage {
+                nb.dragSurfaceX = leftX
+                nb.dragSurfaceY = child[1]
+            } else {
+                if allocateAtBottom {
+                    anchor -= child[2]
+                }
+                if reordering {
+                    if !allocateAtBottom && leftX >= anchor && leftX <= anchor + child[2] / 2 {
+                        anchor += dragWidth
+                    } else {
+                        if allocateAtBottom && rightX >= anchor + child[2] / 2 && rightX <= anchor + child[2] {
+                            anchor -= dragWidth
+                        }
+                    }
+                }
+                child[0] = anchor
+            }
+        } else {
+            child[3] = largerI32(1, record.requisitionHeight + extra)
+            if reordering && !gapLeft && packingChanged {
+                if !allocateAtBottom && topY >= anchor {
+                    topY = anchor
+                    nb.dragSurfaceY = anchor
+                    anchor += dragHeight
+                }
+                gapLeft = true
+            }
+            if reordering && page == nb.curPage {
+                nb.dragSurfaceX = child[0]
+                nb.dragSurfaceY = topY
+            } else {
+                if allocateAtBottom {
+                    anchor -= child[3]
+                }
+                if reordering {
+                    if !allocateAtBottom && topY >= anchor && topY <= anchor + child[3] / 2 {
+                        anchor += dragHeight
+                    } else {
+                        if allocateAtBottom && bottomY >= anchor + child[3] / 2 && bottomY <= anchor + child[3] {
+                            anchor -= dragHeight
+                        }
+                    }
+                }
+                child[1] = anchor
+            }
+        }
+        storeNotebook(&state, slot, nb)
+        if slotOrNone(&state, record.tabLabel) != noWidget() {
+            setChildVisibleIn(&state, page, true)
+        }
+        if page == nb.curPage && reordering {
+            allocateWidget(&state, page, originX, originY, nb.dragSurfaceX, nb.dragSurfaceY, child[2], child[3], -1)
+        } else {
+            if page == nb.detachedTab && nb.operation == notebookDragDetach() {
+                allocateWidget(&state, page, originX, originY, 0, 0, child[2], child[3], -1)
+            } else {
+                if notebookTabLabelIsVisible(&state, page) {
+                    allocateWidget(&state, page, originX, originY, child[0], child[1], child[2], child[3], -1)
+                }
+            }
+        }
+        if !reordering || page != nb.curPage {
+            if !vertical {
+                if reordering {
+                    if !allocateAtBottom && leftX > anchor + child[2] / 2 && leftX <= anchor + child[2] {
+                        anchor += dragWidth
+                    } else {
+                        if allocateAtBottom && rightX >= anchor && rightX <= anchor + child[2] / 2 {
+                            anchor -= dragWidth
+                        }
+                    }
+                }
+                if !allocateAtBottom {
+                    anchor += child[2]
+                }
+            } else {
+                if reordering {
+                    if !allocateAtBottom && topY >= anchor + child[3] / 2 && topY <= anchor + child[3] {
+                        anchor += dragHeight
+                    } else {
+                        if allocateAtBottom && bottomY >= anchor && bottomY <= anchor + child[3] / 2 {
+                            anchor -= dragHeight
+                        }
+                    }
+                }
+                if !allocateAtBottom {
+                    anchor += child[3]
+                }
+            }
+        }
+    }
+    if reordering && direction == notebookStepNext() {
+        nb = notebookOf(&state, slot)
+        if !vertical {
+            if allocateAtBottom {
+                anchor -= dragWidth
+            }
+            if (!allocateAtBottom && nb.dragSurfaceX > anchor) || (allocateAtBottom && nb.dragSurfaceX < anchor) {
+                nb.dragSurfaceX = anchor
+            }
+        } else {
+            if allocateAtBottom {
+                anchor -= dragHeight
+            }
+            if (!allocateAtBottom && nb.dragSurfaceY > anchor) || (allocateAtBottom && nb.dragSurfaceY < anchor) {
+                nb.dragSurfaceY = anchor
+            }
+        }
+        storeNotebook(&state, slot, nb)
+    }
+    result
+}
+
+/// gtk_notebook_pages_allocate.
+fn notebookPagesAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    if !notebookOf(&state, slot).showTabs || !notebookHasCurrentPage(&state, slot) return
+    const space = notebookTabSpace(&state, slot, originX, originY, width, height)
+    const shown = notebookCalculateShownTabs(&state, slot, space.showArrows, space.allocation, space.tabSpace)
+    const start = notebookTabsCursor { children = notebookOf(&state, slot).firstTab remaining = shown.remaining expanded = shown.n }
+    const forward = notebookCalculateTabsAllocation(&state, slot, start, shown.lastChild, space.showArrows, notebookStepNext(), space.allocation, originX, originY)
+    if forward.children != noWidget() && forward.children != shown.lastChild {
+        const again = notebookTabsCursor { children = notebookOf(&state, slot).children remaining = forward.remaining expanded = forward.expanded }
+        discard notebookCalculateTabsAllocation(&state, slot, again, shown.lastChild, space.showArrows, notebookStepPrev(), space.allocation, originX, originY)
+    }
+    var nb = notebookOf(&state, slot)
+    if nb.firstTab == noWidget() {
+        nb.firstTab = nb.children
+        storeNotebook(&state, slot, nb)
+    }
+}
+
+/// Whether the children of slot are drawn by its own snapshot callback.
+fn notebookTabsSnapshotsChildren(&state UiState, slot u32, kind widgetKind) bool {
+    if kind != .Gizmo return false
+    gizmoRoleOf(&state, slot) == gizmoRoleNotebookTabs()
+}
+
+/// gtk_notebook_snapshot_tabs: the tabs before the current one, those after it from the far end, the
+/// arrows, and the current tab on top.
+fn notebookSnapshotTabs(&state UiState, tabs u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const header = widgetLink(&state, tabs, 0)
+    const slot = notebookOfTabs(&state, tabs)
+    if slot == noWidget() || widgetKindOf(&state, slot) != .Notebook return
+    const isRtl = widgetIsRtl(&state, header)
+    const tabPos = notebookEffectiveTabPos(&state, slot)
+    var showArrow = false
+    if !notebookHasCurrentPage(&state, slot) return
+    var nb = notebookOf(&state, slot)
+    if nb.firstTab == noWidget() {
+        nb.firstTab = nb.children
+        storeNotebook(&state, slot, nb)
+    }
+    var step = notebookStepPrev()
+    const curLabel = notebookTabLabelSlot(&state, nb.curPage)
+    if notebookIsTabLabelParent(&state, nb.curPage) && curLabel != noWidget() && widgetMapped(&state, curLabel) {
+        if !notebookIsVertical(tabPos) && !isRtl {
+            step = notebookStepNext()
+        }
+    }
+    var children = nb.children
+    while children != noWidget() {
+        const label = notebookTabLabelSlot(&state, children)
+        if widgetVisibleIn(&state, notebookChildSlot(&state, children)) && children != nb.detachedTab {
+            if label == noWidget() || !widgetMapped(&state, label) {
+                showArrow = true
+            }
+            if showArrow break
+        }
+        children = notebookNext(&state, children)
+    }
+    children = notebookSearchPage(&state, slot, noWidget(), step, true)
+    while children != noWidget() {
+        if children == nb.curPage break
+        if notebookTabLabelIsVisible(&state, children) {
+            snapshotWidget(&state, children, &nodes, &scene, clip)
+        }
+        children = notebookSearchPage(&state, slot, children, step, true)
+    }
+    if children != noWidget() {
+        var otherOrder = newArena<u32>()
+        children = notebookSearchPage(&state, slot, children, step, true)
+        while children != noWidget() {
+            if notebookTabLabelIsVisible(&state, children) {
+                discard otherOrder.add(children)
+            }
+            children = notebookSearchPage(&state, slot, children, step, true)
+        }
+        var index = otherOrder.len()
+        while index > 0 {
+            index -= 1
+            const page = visitArena<u32, u32>(&otherOrder, index, fn(item u32) u32 { item })
+            snapshotWidget(&state, page, &nodes, &scene, clip)
+        }
+    }
+    if showArrow && nb.scrollable {
+        var arrowIndex u64 = 0
+        while arrowIndex < 4 {
+            const arrow = slotOrNone(&state, nb.arrowWidget[arrowIndex])
+            arrowIndex += 1
+            if arrow == noWidget() continue
+            snapshotWidget(&state, arrow, &nodes, &scene, clip)
+        }
+    }
+    if nb.operation != notebookDragDetach() {
+        snapshotWidget(&state, nb.curPage, &nodes, &scene, clip)
+    }
+}
+
+/// The widget after which update_arrow_nodes places arrow i, falling through as GTK's switch does.
+fn notebookArrowNextWidget(&state UiState, slot u32, arrow u64) u32 {
+    const nb = notebookOf(&state, slot)
+    if arrow == 0 {
+        const one = slotOrNone(&state, nb.arrowWidget[1])
+        if one != noWidget() return one
+    }
+    if arrow <= 1 {
+        if nb.children != noWidget() return nb.children
+        const two = slotOrNone(&state, nb.arrowWidget[2])
+        if two != noWidget() return two
+    }
+    if arrow <= 2 {
+        const three = slotOrNone(&state, nb.arrowWidget[3])
+        if three != noWidget() return three
+    }
+    noWidget()
+}
+
+/// update_arrow_nodes: scrollable notebooks get the before-left and after-right arrow buttons.
+fn notebookUpdateArrowNodes(id WidgetId) void {
+    const wanted [4]bool = [true, false, false, true]
+    var index u64 = 0
+    while index < 4 {
+        const arrowIndex = index
+        index += 1
+        const plan = ui.Edit(fn(&state UiState) Option<[2]String> capture(id, arrowIndex, wanted) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const nb = notebookOf(&state, slot)
+            var upIcon = "pan-end-symbolic"
+            var downIcon = "pan-start-symbolic"
+            if notebookIsVertical(nb.tabPos) {
+                upIcon = "pan-down-symbolic"
+                downIcon = "pan-up-symbolic"
+            } else {
+                if widgetIsRtl(&state, slot) {
+                    upIcon = "pan-start-symbolic"
+                    downIcon = "pan-end-symbolic"
+                }
+            }
+            if nb.scrollable && wanted[arrowIndex] {
+                if arrowIndex == 0 || arrowIndex == 2 return .Some([downIcon, "Previous tab"])
+                return .Some([upIcon, "Next tab"])
+            }
+            const arrow = slotOrNone(&state, nb.arrowWidget[arrowIndex])
+            if arrow != noWidget() {
+                destroyWidget(&state, arrow)
+                var updated = notebookOf(&state, slot)
+                updated.arrowWidget[arrowIndex] = noWidgetId()
+                storeNotebook(&state, slot, updated)
+            }
+            .None
+        })
+        const names = plan else { continue }
+        const existing = ui.Edit(fn(&state UiState) WidgetId capture(id, arrowIndex) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
+            notebookOf(&state, slot).arrowWidget[arrowIndex]
+        })
+        var button = Button { id = existing thread = currentUiThread() }
+        if existing.Slot == noWidget() {
+            button = NewButton()
+            const created = button.id
+            ui.Edit(fn(&state UiState) void capture(id, arrowIndex, created) {
+                const slot = liveSlot(&state, id) else { return }
+                const arrow = liveSlot(&state, created) else { return }
+                setWidgetCssName(&state, arrow, "arrow")
+                const next = notebookArrowNextWidget(&state, slot, arrowIndex)
+                const tabs = slotOrNone(&state, notebookOf(&state, slot).tabsWidget)
+                if arrowIndex == 0 || arrowIndex == 2 {
+                    addWidgetClass(&state, arrow, "down")
+                    notebookInsertAfter(&state, arrow, tabs, next)
+                } else {
+                    addWidgetClass(&state, arrow, "up")
+                    notebookInsertBefore(&state, arrow, tabs, next)
+                }
+                var nb = notebookOf(&state, slot)
+                nb.arrowWidget[arrowIndex] = created
+                storeNotebook(&state, slot, nb)
+            })
+        }
+        button.SetIconName(names[0])
+    }
+}
+
+/// gtk_notebook_menu_item_create: a frameless button holding the menu label in the popup box.
+fn notebookMenuItemCreate(id WidgetId, tabId WidgetId) void {
+    const info = ui.Edit(fn(&state UiState) Option<[3]WidgetId> capture(id, tabId) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const tab = liveSlot(&state, tabId) else { return .None }
+        const nb = notebookOf(&state, slot)
+        if slotOrNone(&state, nb.menuBox) == noWidget() return .None
+        .Some([nb.menuBox, notebookPageOf(&state, tab).menuLabel, notebookPageOf(&state, tab).child])
+    })
+    const found = info else { return }
+    var menuLabel = found[1]
+    const defaultMenu = ui.Edit(fn(&state UiState) bool capture(tabId) {
+        const tab = liveSlot(&state, tabId) else { return false }
+        notebookPageOf(&state, tab).defaultMenu
+    })
+    if defaultMenu {
+        const caption = ui.Edit(fn(&state UiState) String capture(tabId) {
+            const tab = liveSlot(&state, tabId) else { return "" }
+            match labelTextIn(&state, notebookTabLabelSlot(&state, tab)) {
+                Some(value): value
+                None: ""
+            }
+        })
+        const label = NewLabel(caption)
+        label.SetHalign(.Start)
+        label.SetValign(.Center)
+        menuLabel = label.id
+        ui.Edit(fn(&state UiState) void capture(tabId, menuLabel) {
+            const tab = liveSlot(&state, tabId) else { return }
+            var page = notebookPageOf(&state, tab)
+            page.menuLabel = menuLabel
+            storeNotebookPage(&state, tab, page)
+        })
+    }
+    const item = NewButton()
+    item.SetHasFrame(false)
+    item.SetChild(WidgetRef { id = menuLabel thread = currentUiThread() })
+    appendChild(found[0], item.id)
+    discard item.OnClicked(fn() void capture(id, tabId) { notebookMenuSwitchPage(id, tabId) })
+    const childShown = WidgetRef { id = found[2] thread = currentUiThread() }.GetVisible()
+    if !childShown {
+        item.SetVisible(false)
+    }
+}
+
+/// gtk_notebook_menu_item_recreate.
+fn notebookMenuItemRecreate(id WidgetId, tabId WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(tabId) {
+        const tab = liveSlot(&state, tabId) else { return }
+        const label = slotOrNone(&state, notebookPageOf(&state, tab).menuLabel)
+        if label == noWidget() return
+        const item = widgetLink(&state, label, 0)
+        if item == noWidget() return
+        unparentIn(&state, label)
+        destroyWidget(&state, item)
+    })
+    notebookMenuItemCreate(id, tabId)
+}
+
+/// gtk_notebook_menu_switch_page.
+fn notebookMenuSwitchPage(id WidgetId, tabId WidgetId) void {
+    const menu = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        notebookOf(&state, slot).menu
+    })
+    if menu.Slot != noWidget() {
+        popoverPopdown(menu)
+    }
+    ui.Edit(fn(&state UiState) void capture(id, tabId) {
+        const slot = liveSlot(&state, id) else { return }
+        const tab = liveSlot(&state, tabId) else { return }
+        const nb = notebookOf(&state, slot)
+        if nb.curPage == tab return
+        notebookQueueSignal(&state, slot, eventNotebookSwitchPage(), notebookPageOf(&state, tab).child, notebookIndex(&state, slot, tab))
+        notebookRealSwitchPage(&state, slot, tab)
+    })
+    notebookFlush()
+}

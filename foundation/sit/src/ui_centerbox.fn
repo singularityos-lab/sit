@@ -1,0 +1,486 @@
+package sit
+
+/// The fields of GtkCenterBox and its GtkCenterLayout.
+struct centerState {
+    children [3]u32
+    baselinePos BaselinePosition
+    shrinkCenterLast bool
+}
+
+fn centerOf(&state UiState, slot u32) centerState {
+    const data = takeExtra(&state, slot)
+    match data {
+        CenterBox(value): {
+            const copy = value
+            var back extraData = .CenterBox(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a center box")
+    }
+}
+
+fn storeCenter(&state UiState, slot u32, value centerState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .CenterBox(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn centerValue(id WidgetId) Option<centerState> {
+    ui.Edit(fn(&state UiState) Option<centerState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(centerOf(&state, slot))
+    })
+}
+
+/// The orientation of the center box, which its GtkCenterLayout follows.
+fn centerOrientation(&state UiState, slot u32) Orientation {
+    nodeOf(&state, slot).orientation
+}
+
+/// get_spacing of gtkcenterlayout.c: the CSS border-spacing along the orientation.
+fn centerSpacing(&state UiState, slot u32, orientation Orientation) i32 {
+    const extent = styleExtent(&state, slot)
+    match orientation {
+        Horizontal: extent.spacingX
+        Vertical: extent.spacingY
+    }
+}
+
+/// gtk_center_layout_get_request_mode.
+fn centerRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const center = centerOf(&state, slot)
+    var heightForWidth = 0
+    var widthForHeight = 0
+    var index usize = 0
+    while index < 3 {
+        const child = center.children[index]
+        if child != noWidget() {
+            match requestMode(&state, child) {
+                HeightForWidth: {
+                    heightForWidth += 1
+                }
+                WidthForHeight: {
+                    widthForHeight += 1
+                }
+                ConstantSize: {}
+            }
+        }
+        index += 1
+    }
+    if heightForWidth == 0 && widthForHeight == 0 return .ConstantSize
+    if widthForHeight > heightForWidth return .WidthForHeight
+    .HeightForWidth
+}
+
+/// gtk_center_layout_distribute: the start, center and end sizes along the orientation.
+fn centerDistribute(&state UiState, center centerState, orientation Orientation, forSize i32, size i32, spacing i32) [3]i32 {
+    var neededSpacing = 0
+    var minimum = [0, 0, 0]
+    var natural = [0, 0, 0]
+    var index usize = 0
+    while index < 3 {
+        if center.children[index] != noWidget() {
+            neededSpacing += spacing
+        }
+        index += 1
+    }
+    neededSpacing -= spacing
+    index = 0
+    while index < 3 {
+        const child = center.children[index]
+        if child != noWidget() {
+            const measured = measureWidget(&state, child, orientation, forSize)
+            minimum[index] = measured.minimum
+            natural[index] = measured.natural
+        }
+        index += 1
+    }
+    var centerSize = 0
+    var startSize = 0
+    var endSize = 0
+    var centerExpand = false
+    var startExpand = false
+    var endExpand = false
+    if center.children[1] != noWidget() {
+        const avail = size - neededSpacing - (minimum[0] + minimum[2])
+        var naturalSize = natural[1]
+        if !center.shrinkCenterLast {
+            naturalSize = clampInt(size - neededSpacing - (natural[0] + natural[2]), minimum[1], natural[1])
+        }
+        centerSize = clampInt(avail, minimum[1], naturalSize)
+        centerExpand = computeExpand(&state, center.children[1], orientation)
+    }
+    if center.children[0] != noWidget() {
+        const avail = size - neededSpacing - (centerSize + minimum[2])
+        startSize = clampInt(avail, minimum[0], natural[0])
+        startExpand = computeExpand(&state, center.children[0], orientation)
+    }
+    if center.children[2] != noWidget() {
+        const avail = size - neededSpacing - (centerSize + minimum[0])
+        endSize = clampInt(avail, minimum[2], natural[2])
+        endExpand = computeExpand(&state, center.children[2], orientation)
+    }
+    if center.children[1] != noWidget() {
+        var centerPos = (size / 2) - (centerSize / 2)
+        if startSize > 0 && startSize + spacing > centerPos {
+            centerPos = startSize + spacing
+        } else {
+            if endSize > 0 && size - endSize - spacing < centerPos + centerSize {
+                centerPos = size - centerSize - endSize - spacing
+            } else {
+                if centerExpand {
+                    centerSize = size - 2 * (largerInt(startSize, endSize) + spacing)
+                    centerPos = (size / 2) - (centerSize / 2) + spacing
+                }
+            }
+        }
+        if startExpand {
+            startSize = centerPos - spacing
+        }
+        if endExpand {
+            endSize = size - (centerPos + centerSize) - spacing
+        }
+    } else {
+        const avail = size - neededSpacing - (startSize + endSize)
+        if startExpand && endExpand {
+            startSize += avail / 2
+            endSize += avail / 2
+        } else {
+            if startExpand {
+                startSize += avail
+            } else {
+                if endExpand {
+                    endSize += avail
+                }
+            }
+        }
+    }
+    [startSize, centerSize, endSize]
+}
+
+/// gtk_center_layout_measure.
+fn centerMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const center = centerOf(&state, slot)
+    const layoutOrientation = centerOrientation(&state, slot)
+    if layoutOrientation == orientation return centerMeasureOrientation(&state, slot, center, orientation, forSize)
+    centerMeasureOpposite(&state, slot, center, layoutOrientation, orientation, forSize)
+}
+
+/// gtk_center_layout_measure_orientation.
+fn centerMeasureOrientation(&state UiState, slot u32, center centerState, orientation Orientation, forSize i32) sizeRequest {
+    const spacing = centerSpacing(&state, slot, orientation)
+    var minimum = [0, 0, 0]
+    var natural = [0, 0, 0]
+    var shown = 0
+    var index usize = 0
+    while index < 3 {
+        const child = center.children[index]
+        if child != noWidget() {
+            const measured = measureWidget(&state, child, orientation, forSize)
+            minimum[index] = measured.minimum
+            natural[index] = measured.natural
+            if widgetVisibleIn(&state, child) {
+                shown += 1
+            }
+        }
+        index += 1
+    }
+    var total = minimum[0] + minimum[1] + minimum[2]
+    var totalNatural = natural[1] + 2 * largerInt(natural[0], natural[2])
+    if shown > 0 {
+        total += (shown - 1) * spacing
+        totalNatural += (shown - 1) * spacing
+    }
+    sizeRequest { minimum = total natural = totalNatural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_center_layout_measure_opposite.
+fn centerMeasureOpposite(&state UiState, slot u32, center centerState, layoutOrientation Orientation, orientation Orientation, forSize i32) sizeRequest {
+    var sizes = [-1, -1, -1]
+    if forSize >= 0 {
+        sizes = centerDistribute(&state, center, layoutOrientation, -1, forSize, 0)
+    }
+    var aboveMin = -1
+    var belowMin = -1
+    var aboveNat = -1
+    var belowNat = -1
+    var totalMin = 0
+    var totalNat = 0
+    var haveBaseline = false
+    var alignBaseline = false
+    var index usize = 0
+    while index < 3 {
+        const child = center.children[index]
+        if child != noWidget() {
+            var childFor = -1
+            if forSize >= 0 {
+                childFor = sizes[index]
+            }
+            const measured = measureWidget(&state, child, orientation, childFor)
+            totalMin = largerInt(totalMin, measured.minimum)
+            totalNat = largerInt(totalNat, measured.natural)
+            if orientation == .Vertical && measured.minimumBaseline >= 0 {
+                haveBaseline = true
+                if alignsBaseline(&state, child) {
+                    alignBaseline = true
+                }
+                belowMin = largerInt(belowMin, measured.minimum - measured.minimumBaseline)
+                aboveMin = largerInt(aboveMin, measured.minimumBaseline)
+                belowNat = largerInt(belowNat, measured.natural - measured.naturalBaseline)
+                aboveNat = largerInt(aboveNat, measured.naturalBaseline)
+            }
+        }
+        index += 1
+    }
+    var minBaseline = -1
+    var natBaseline = -1
+    if haveBaseline {
+        if alignBaseline {
+            totalMin = largerInt(totalMin, aboveMin + belowMin)
+            totalNat = largerInt(totalNat, aboveNat + belowNat)
+        }
+        match center.baselinePos {
+            Top: {
+                minBaseline = aboveMin
+                natBaseline = aboveNat
+            }
+            Center: {
+                minBaseline = aboveMin + (totalMin - (aboveMin + belowMin)) / 2
+                natBaseline = aboveNat + (totalNat - (aboveNat + belowNat)) / 2
+            }
+            Bottom: {
+                minBaseline = totalMin - belowMin
+                natBaseline = totalNat - belowNat
+            }
+        }
+    }
+    discard slot
+    sizeRequest { minimum = totalMin natural = totalNat minimumBaseline = minBaseline naturalBaseline = natBaseline }
+}
+
+/// gtk_center_layout_allocate.
+fn centerAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, given i32) void {
+    const center = centerOf(&state, slot)
+    const orientation = centerOrientation(&state, slot)
+    const spacing = centerSpacing(&state, slot, orientation)
+    var baseline = given
+    var size = width
+    var forSize = height
+    if orientation == .Vertical {
+        size = height
+        forSize = width
+        baseline = -1
+    }
+    const sizes = centerDistribute(&state, center, orientation, forSize, size, spacing)
+    var child = [center.children[0], center.children[1], center.children[2]]
+    var childSize = [sizes[0], sizes[1], sizes[2]]
+    if orientation == .Horizontal && widgetIsRtl(&state, slot) {
+        child[0] = center.children[2]
+        child[2] = center.children[0]
+        childSize[0] = sizes[2]
+        childSize[2] = sizes[0]
+    }
+    if orientation == .Horizontal && baseline == -1 {
+        var minAbove = 0
+        var minBelow = 0
+        var haveBaseline = false
+        var index usize = 0
+        while index < 3 {
+            if child[index] != noWidget() && alignsBaseline(&state, child[index]) {
+                const measured = measureWidget(&state, child[index], .Vertical, childSize[index])
+                if measured.minimumBaseline >= 0 {
+                    haveBaseline = true
+                    minBelow = largerInt(minBelow, measured.minimum - measured.minimumBaseline)
+                    minAbove = largerInt(minAbove, measured.minimumBaseline)
+                }
+            }
+            index += 1
+        }
+        if haveBaseline {
+            match center.baselinePos {
+                Top: {
+                    baseline = minAbove
+                }
+                Center: {
+                    baseline = minAbove + (height - (minAbove + minBelow)) / 2
+                }
+                Bottom: {
+                    baseline = height - minBelow
+                }
+            }
+        }
+    }
+    var childPos = [0, (size / 2) - (childSize[1] / 2), size - childSize[2]]
+    if child[1] != noWidget() {
+        if childSize[0] > 0 && childSize[0] + spacing > childPos[1] {
+            childPos[1] = childSize[0] + spacing
+        } else {
+            if childSize[2] > 0 && size - childSize[2] - spacing < childPos[1] + childSize[1] {
+                childPos[1] = size - childSize[1] - childSize[2] - spacing
+            }
+        }
+    }
+    var index usize = 0
+    while index < 3 {
+        if child[index] != noWidget() && widgetVisibleIn(&state, child[index]) {
+            if orientation == .Horizontal {
+                allocateWidget(&state, child[index], originX, originY, childPos[index], 0, childSize[index], height, baseline)
+            } else {
+                allocateWidget(&state, child[index], originX, originY, 0, childPos[index], width, childSize[index], baseline)
+            }
+        }
+        index += 1
+    }
+}
+
+/// gtk_center_box_set_start_widget, set_center_widget and set_end_widget by position 0, 1, 2.
+fn centerSetChildIn(&state UiState, slot u32, position usize, child u32) void {
+    var center = centerOf(&state, slot)
+    if center.children[position] == child return
+    const old = center.children[position]
+    center.children[position] = noWidget()
+    storeCenter(&state, slot, center)
+    unparentIn(&state, old)
+    center.children[position] = child
+    storeCenter(&state, slot, center)
+    if child == noWidget() {
+        state.layoutValid = false
+        return
+    }
+    if position == 0 {
+        insertWidgetAfter(&state, child, slot, noWidget())
+    } else {
+        if position == 1 {
+            insertWidgetAfter(&state, child, slot, center.children[0])
+        } else {
+            appendWidget(&state, slot, child)
+        }
+    }
+    state.layoutValid = false
+}
+
+fn centerChildRemoved(&state UiState, slot u32, child u32) void {
+    var center = centerOf(&state, slot)
+    var index usize = 0
+    while index < 3 {
+        if center.children[index] == child {
+            center.children[index] = noWidget()
+        }
+        index += 1
+    }
+    storeCenter(&state, slot, center)
+}
+
+fn centerSet(id WidgetId, position usize, child WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(position, child) { centerSetChildIn(&state, slot, position, slotOrNone(&state, child)) })
+}
+
+fn centerGet(id WidgetId, position usize) Option<WidgetRef> {
+    const center = centerValue(id) else { return .None }
+    widgetRefOfSlot(center.children[position])
+}
+
+/// GtkCenterBox.
+struct CenterBox implements Widget, Orientable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// The orientation setter of GtkCenterBox: the layout and the orientation classes follow on change.
+    fn SetOrientation(self, orientation Orientation) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(orientation) {
+            if centerOrientation(&state, slot) == orientation return
+            var node = takeWidget(&state, slot)
+            node.orientation = orientation
+            restoreWidget(&state, slot, $node)
+            setOrientationClass(&state, slot, orientation)
+            state.layoutValid = false
+        })
+    }
+
+    fn SetStartWidget(self, child Widget) void {
+        centerSet(self.id, 0, child.Id())
+    }
+
+    fn SetCenterWidget(self, child Widget) void {
+        centerSet(self.id, 1, child.Id())
+    }
+
+    fn SetEndWidget(self, child Widget) void {
+        centerSet(self.id, 2, child.Id())
+    }
+
+    fn UnsetStartWidget(self) void {
+        centerSet(self.id, 0, noWidgetId())
+    }
+
+    fn UnsetCenterWidget(self) void {
+        centerSet(self.id, 1, noWidgetId())
+    }
+
+    fn UnsetEndWidget(self) void {
+        centerSet(self.id, 2, noWidgetId())
+    }
+
+    fn GetStartWidget(self) Option<WidgetRef> {
+        centerGet(self.id, 0)
+    }
+
+    fn GetCenterWidget(self) Option<WidgetRef> {
+        centerGet(self.id, 1)
+    }
+
+    fn GetEndWidget(self) Option<WidgetRef> {
+        centerGet(self.id, 2)
+    }
+
+    /// gtk_center_box_set_baseline_position.
+    fn SetBaselinePosition(self, position BaselinePosition) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(position) {
+            var center = centerOf(&state, slot)
+            if center.baselinePos == position return
+            center.baselinePos = position
+            storeCenter(&state, slot, center)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetBaselinePosition(self) BaselinePosition {
+        const center = centerValue(self.id) else { return .Center }
+        center.baselinePos
+    }
+
+    /// gtk_center_box_set_shrink_center_last.
+    fn SetShrinkCenterLast(self, shrinkCenterLast bool) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(shrinkCenterLast) {
+            var center = centerOf(&state, slot)
+            if center.shrinkCenterLast == shrinkCenterLast return
+            center.shrinkCenterLast = shrinkCenterLast
+            storeCenter(&state, slot, center)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetShrinkCenterLast(self) bool {
+        const center = centerValue(self.id) else { return true }
+        center.shrinkCenterLast
+    }
+}
+
+/// gtk_center_box_new: horizontal, baseline centered, shrinking the center last.
+fn NewCenterBox() CenterBox {
+    const created = CenterBox { id = createHandleId(.CenterBox) thread = currentUiThread() }
+    widgetDo(created.id, fn(&state UiState, slot u32) void {
+        var data extraData = .CenterBox(centerState { children = [noWidget(), noWidget(), noWidget()] baselinePos = .Center shrinkCenterLast = true })
+        attachExtra(&state, slot, $data)
+    })
+    created
+}
+
+fn CenterBoxType() usize {
+    101
+}

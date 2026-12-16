@@ -59,6 +59,34 @@ fn keyvalAltL() u32 { 65513 }
 
 fn keyvalAltR() u32 { 65514 }
 
+fn keyvalEscape() u32 { 65307 }
+
+fn keyvalShiftL() u32 { 65505 }
+
+fn keyvalShiftR() u32 { 65506 }
+
+fn keyvalKpUp() u32 { 65431 }
+
+fn keyvalKpRight() u32 { 65432 }
+
+fn keyvalKpDown() u32 { 65433 }
+
+fn keyvalKpHome() u32 { 65429 }
+
+fn keyvalKpPageUp() u32 { 65434 }
+
+fn keyvalKpPageDown() u32 { 65435 }
+
+fn keyvalKpEnd() u32 { 65436 }
+
+fn keyvalKpAdd() u32 { 65451 }
+
+fn keyvalKpSubtract() u32 { 65453 }
+
+fn keyvalPlus() u32 { 43 }
+
+fn keyvalMinus() u32 { 45 }
+
 /// sit_keyval_convert_case for the upper-case side.
 fn keyvalToUpper(symbol u32) u32 {
     if (symbol & 4278190080) == 16777216 {
@@ -197,6 +225,7 @@ struct classShortcut {
     modifiers u32
     effect u8
     direction DirectionType
+    binding u32
 }
 
 fn shortcutMoveFocus() u8 { 0 }
@@ -208,7 +237,7 @@ fn shortcutActivateDefault() u8 { 2 }
 fn shortcutActivate() u8 { 3 }
 
 fn addClassShortcut(&list arena<classShortcut>, keyval u32, modifiers u32, effect u8, direction DirectionType) void {
-    discard list.add(classShortcut { keyval = keyval modifiers = modifiers effect = effect direction = direction })
+    discard list.add(classShortcut { keyval = keyval modifiers = modifiers effect = effect direction = direction binding = 0 })
 }
 
 /// add_arrow_bindings.
@@ -262,6 +291,26 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
         WindowHandle: {}
         Switch: {}
         Gizmo: {}
+        ScrolledWindow: { scrolledClassShortcuts(&list) }
+        Paned: { panedClassShortcuts(&list) }
+        Popover: { popoverClassShortcuts(&list) }
+        PopoverMenu: { popoverMenuClassShortcuts(&list) }
+        ModelButton: { modelButtonClassShortcuts(&list) }
+        ListBox: { listBoxClassShortcuts(&list) }
+        FlowBox: { flowBoxClassShortcuts(&list) }
+        ListView: { listBaseClassShortcuts(&list) }
+        GridView: { listBaseClassShortcuts(&list) }
+        ListItemWidget: { listItemClassShortcuts(&list) }
+        Scale: {
+            scaleClassShortcuts(&list)
+        }
+        ScaleButton: { scaleButtonClassShortcuts(&list) }
+        Notebook: { notebookClassShortcuts(&list) }
+        Text: { textClassShortcuts(&list) }
+        SearchEntry: { searchEntryClassShortcuts(&list) }
+        SpinButton: { spinClassShortcuts(&list) }
+        TextView: { textViewClassShortcuts(&list) }
+        _: {}
     }
     list
 }
@@ -305,6 +354,8 @@ fn classShortcuts(&state UiState, widget u32, &event KeyEvent) bool {
 }
 
 fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
+    if entry.effect == shortcutBinding() return queueBinding(&state, widget, entry.binding)
+    if entry.effect >= 100 return extraClassShortcut(&state, widget, entry)
     if entry.effect == shortcutMoveFocus() {
         windowMoveFocus(&state, widget, entry.direction)
         return true
@@ -334,6 +385,19 @@ fn activateWidget(&state UiState, widget u32) void {
         Button: { buttonActivate(&state, widget) }
         Switch: { discard state.activations.add(widgetIdOf(&state, widget)) }
         Gizmo: {}
+        Expander: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        ModelButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        MenuButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        PopoverMenuBarItem: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        ColorDialogButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        FontDialogButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        SpinButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        ListBox: { listBoxActivateSignalIn(&state, widget) }
+        ListBoxRow: { listBoxRowActivateIn(&state, widget) }
+        FlowBox: { flowBoxActivateSignalIn(&state, widget) }
+        FlowBoxChild: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        ListItemWidget: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        _: {}
         Window: {}
         Box: {}
         Grid: {}

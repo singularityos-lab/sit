@@ -41,13 +41,14 @@ struct nodeGroup {
 struct snapshotScene {
     groups own arena<nodeGroup>
     stops own arena<GpuStop>
+    textures own arena<u64>
     width f64
     height f64
     scale f64
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
-    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() width = realOf(width) height = realOf(height) scale = scale }
+    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() textures = newArena<u64>() width = realOf(width) height = realOf(height) scale = scale }
 }
 
 /// Snapshots a toplevel and everything under it into nodes, in window coordinates.
@@ -61,16 +62,19 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
     if !node.visible || !childIsVisible(&state, slot) return
     const opacity = widgetOpacity(&state, slot)
     if opacity <= 0.0 return
+    pushWidgetPaintables(&state, slot)
     match projectionOf(&state, slot) {
         None: {}
         Some(projection): {
             var projected = newArena<GpuNode>()
             snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity)
             appendProjectedGroup(&nodes, &scene, $projected, projection, clip)
+            popWidgetPaintables(&state, slot)
             return
         }
     }
     snapshotOpaque(&state, slot, &nodes, &scene, clip, opacity)
+    popWidgetPaintables(&state, slot)
 }
 
 fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64) void {
@@ -108,6 +112,7 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
         WindowHandle: .None
         Switch: .None
         Gizmo: .None
+        _: .None
     }
 }
 
@@ -136,7 +141,11 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         Button: {}
         WindowHandle: {}
         Switch: {}
-        Gizmo: {}
+        Gizmo: gizmoSnapshot(&state, slot, &nodes, &scene, clip, color, geometry)
+        Spinner: builtinIconSnapshot(&state, slot, &nodes, clip, color, geometry)
+        Picture: pictureSnapshot(&state, slot, &nodes, &scene, clip, color, geometry)
+        GraphicsOffload: offloadSnapshot(&state, slot, &nodes, clip, geometry)
+        _: extraSnapshotContents(&state, slot, node.kind, &nodes, &scene, clip)
         Window: {}
     }
     var childClip = clip
@@ -148,21 +157,35 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         stackSnapshot(&state, slot, &nodes, &scene, childClip)
         child = noWidget()
     }
+    if notebookTabsSnapshotsChildren(&state, slot, node.kind) {
+        notebookSnapshotTabs(&state, slot, &nodes, &scene, childClip)
+        child = noWidget()
+    }
+    if textKindsSnapshotChildren(&state, slot, node.kind, &nodes, &scene, childClip) {
+        child = noWidget()
+    }
     const fade = revealerChildOpacity(&state, slot)
     if fade < 1.0 {
         var faded = newArena<GpuNode>()
         while child != noWidget() {
-            const placed = overlayChildClip(&state, slot, child, childClip)
-            snapshotWidget(&state, child, &faded, &scene, placed)
+            const overlaid = overlayChildClip(&state, slot, child, childClip)
+            const placed = rangeChildClip(&state, slot, child, overlaid, boxes.border)
+            if !kindIsNative(widgetKindOf(&state, child)) {
+                snapshotWidget(&state, child, &faded, &scene, placed)
+            }
             child = widgetLink(&state, child, 2)
         }
         appendOpacityGroup(&nodes, &scene, $faded, fade)
     }
     while child != noWidget() {
-        const placedClip = overlayChildClip(&state, slot, child, childClip)
-        snapshotWidget(&state, child, &nodes, &scene, placedClip)
+        const overlaidClip = overlayChildClip(&state, slot, child, childClip)
+        const placedClip = rangeChildClip(&state, slot, child, overlaidClip, boxes.border)
+        if !kindIsNative(widgetKindOf(&state, child)) {
+            snapshotWidget(&state, child, &nodes, &scene, placedClip)
+        }
         child = widgetLink(&state, child, 2)
     }
+    extraSnapshotAfterChildren(&state, slot, node.kind, &nodes, &scene, clip)
     var outlineStyle = takeStyle(&state, slot)
     AppendCssOutline(&nodes, &outlineStyle, &boxes, clip)
     restoreStyle(&state, slot, $outlineStyle)
@@ -361,8 +384,10 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64) u32 {
     discard firstChild
     var child = lastChild
     while child != noWidget() {
-        const found = pickWidget(&state, child, x, y)
-        if found != noWidget() return found
+        if !kindIsNative(widgetKindOf(&state, child)) {
+            const found = pickWidget(&state, child, x, y)
+            if found != noWidget() return found
+        }
         child = widgetLink(&state, child, 1)
     }
     if widgetContains(&state, slot, x, y) return slot
@@ -370,6 +395,7 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64) u32 {
 }
 
 fn widgetContains(&state UiState, slot u32, x f64, y f64) bool {
+    if widgetKindOf(&state, slot) == .Gizmo && gizmoRoleOf(&state, slot) == gizmoRolePanedHandle() return panedHandleContains(&state, slot, x, y)
     const geometry = widgetGeometry(&state, slot)
     var style = takeStyle(&state, slot)
     const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
@@ -427,6 +453,36 @@ fn intersectClipRect(clip NodeClip, x f32, y f32, width f32, height f32) NodeCli
             cut.Widths = widths
             cut.Heights = heights
             .Rounded(cut)
+        }
+    }
+}
+
+/// Whether inner lies inside outer and keeps out of every rounded corner of outer.
+fn roundedContains(outer RoundedBox, inner RoundedBox) bool {
+    if inner.X < outer.X || inner.Y < outer.Y return false
+    if inner.X + inner.Width > outer.X + outer.Width || inner.Y + inner.Height > outer.Y + outer.Height return false
+    const right = outer.X + outer.Width
+    const bottom = outer.Y + outer.Height
+    if !(inner.X >= outer.X + outer.Widths[0] || inner.Y >= outer.Y + outer.Heights[0]) return false
+    if !(inner.X + inner.Width <= right - outer.Widths[1] || inner.Y >= outer.Y + outer.Heights[1]) return false
+    if !(inner.X + inner.Width <= right - outer.Widths[2] || inner.Y + inner.Height <= bottom - outer.Heights[2]) return false
+    if !(inner.X >= outer.X + outer.Widths[3] || inner.Y + inner.Height <= bottom - outer.Heights[3]) return false
+    true
+}
+
+/// gtk_snapshot_push_rounded_clip: the clip both keep, as gsk_rounded_rect_intersection gives it
+/// when one rounded box holds the other; otherwise the inner box loses the corners it cannot keep.
+fn intersectRoundedClip(clip NodeClip, inner RoundedBox) NodeClip {
+    match clip {
+        Unclipped: .Rounded(inner)
+        Rect(box): {
+            if roundedContains(box, inner) return .Rounded(inner)
+            intersectClipRect(.Rounded(inner), box.X, box.Y, box.Width, box.Height)
+        }
+        Rounded(box): {
+            if roundedContains(box, inner) return .Rounded(inner)
+            if roundedContains(inner, box) return .Rounded(box)
+            intersectClipRect(.Rounded(box), inner.X, inner.Y, inner.Width, inner.Height)
         }
     }
 }

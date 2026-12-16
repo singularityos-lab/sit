@@ -1,0 +1,709 @@
+package sit
+
+import std.text
+
+fn eventEditableChanged() u8 { 40 }
+fn eventTextActivate() u8 { 41 }
+fn eventPreeditChanged() u8 { 42 }
+fn eventBufferInsertedText() u8 { 43 }
+fn eventBufferDeletedText() u8 { 44 }
+fn eventSearchChanged() u8 { 45 }
+fn eventStopSearch() u8 { 46 }
+fn eventSpinValueChanged() u8 { 47 }
+fn eventSpinChangeValue() u8 { 48 }
+fn eventSpinOutput() u8 { 49 }
+fn eventTextBufferChanged() u8 { 50 }
+fn eventTextBufferInsertText() u8 { 51 }
+fn eventTextBufferDeleteRange() u8 { 52 }
+fn eventTextBufferApplyTag() u8 { 53 }
+fn eventTextBufferRemoveTag() u8 { 54 }
+fn eventTagAdded() u8 { 55 }
+fn eventTagChanged() u8 { 56 }
+fn eventTagRemoved() u8 { 57 }
+fn eventRowActivated() u8 { 58 }
+fn eventRowSelected() u8 { 59 }
+fn eventChildActivate() u8 { 60 }
+fn eventChildActivated() u8 { 61 }
+fn eventViewActivate() u8 { 62 }
+fn eventItemsChanged() u8 { 63 }
+fn eventSelectionChanged() u8 { 64 }
+fn eventSorterChanged() u8 { 65 }
+fn eventFilterChanged() u8 { 66 }
+fn eventModifiedChanged() u8 { 67 }
+fn eventMarkSet() u8 { 68 }
+fn eventTextBufferBeginUserAction() u8 { 69 }
+fn eventTextBufferEndUserAction() u8 { 70 }
+fn eventIconPress() u8 { 71 }
+fn eventIconRelease() u8 { 72 }
+fn eventNextMatch() u8 { 73 }
+fn eventPreviousMatch() u8 { 74 }
+fn eventSpinWrapped() u8 { 75 }
+fn eventSelectedRowsChanged() u8 { 76 }
+fn eventSelectedChildrenChanged() u8 { 77 }
+fn eventSectionsChanged() u8 { 78 }
+fn eventSpinInput() u8 { 79 }
+fn eventTextBufferApplyTagAfter() u8 { 80 }
+fn eventTextBufferRemoveTagAfter() u8 { 81 }
+fn eventBufferNotifyText() u8 { 83 }
+fn eventSearchStarted() u8 { 84 }
+fn eventTextBufferMarkDeleted() u8 { 85 }
+fn eventTextBufferPasteDone() u8 { 86 }
+fn eventTextBufferUndoState() u8 { 87 }
+fn eventTextViewChanged() u8 { 88 }
+fn eventBufferNotifyMaxLength() u8 { 89 }
+
+fn objectEntryBuffer() u32 { 1 }
+fn objectTextBuffer() u32 { 2 }
+fn objectTextTag() u32 { 3 }
+fn objectTagTable() u32 { 4 }
+fn objectTextMark() u32 { 5 }
+fn objectListModel() u32 { 6 }
+fn objectListFactory() u32 { 7 }
+fn objectColumn() u32 { 8 }
+fn objectSorter() u32 { 9 }
+fn objectFilter() u32 { 10 }
+
+/// The id an object's signal handlers are filed under: above every widget slot, so no widget shares it.
+fn objectEventId(family u32, index u32, generation u32) WidgetId {
+    WidgetId { Slot = 2147483648 | (family << 24) | index Generation = generation }
+}
+
+/// GtkEntryBuffer: the text an editable shows, shared between the widgets that set it.
+struct entryBufferRecord {
+    generation u32
+    live bool
+    content String
+    chars i32
+    maxLength i32
+    frozen u32
+    notifyPending bool
+    users own arena<WidgetId>
+}
+
+/// The text objects of a UI thread: entry and text buffers, tags, tables, marks, undo histories and the clipboards.
+struct textStore {
+    entryBuffers own arena<entryBufferRecord>
+    buffers own arena<textBufferRecord>
+    tags own arena<textTagRecord>
+    tables own arena<tagTableRecord>
+    marks own arena<textMarkRecord>
+    histories own arena<textHistory>
+    freeHistories own arena<u32>
+    bindings own arena<textBindingRequest>
+    entryStrings own arena<entryStrings>
+    viewRecords own arena<textViewRecord>
+    freeViewRecords own arena<u32>
+    viewOverlays own arena<tvOverlay>
+    retiredScrollMarks own arena<tvRetiredMark>
+    contextMenus own arena<textContextMenu>
+    capsLock bool
+    clipboard String
+    primary String
+    primaryOwner WidgetId
+    primaryOwned bool
+}
+
+/// A key binding of a text widget waiting to run outside the UI borrow.
+struct textBindingRequest {
+    widget WidgetId
+    binding u32
+}
+
+fn newTextStore() own textStore {
+    own textStore {
+        entryBuffers = newArena<entryBufferRecord>()
+        buffers = newArena<textBufferRecord>()
+        tags = newArena<textTagRecord>()
+        tables = newArena<tagTableRecord>()
+        marks = newArena<textMarkRecord>()
+        histories = newArena<textHistory>()
+        freeHistories = newArena<u32>()
+        bindings = newArena<textBindingRequest>()
+        entryStrings = newArena<entryStrings>()
+        viewRecords = newArena<textViewRecord>()
+        freeViewRecords = newArena<u32>()
+        viewOverlays = newArena<tvOverlay>()
+        retiredScrollMarks = newArena<tvRetiredMark>()
+        contextMenus = newArena<textContextMenu>()
+        capsLock = false
+        clipboard = ""
+        primary = ""
+        primaryOwner = noWidgetId()
+        primaryOwned = false
+    }
+}
+
+fn takeEntryBuffer(&state UiState, index u32) entryBufferRecord {
+    match state.texts.entryBuffers.take(u64.From(index)) {
+        None: panic("entry buffer slot is empty")
+        Some(found): found
+    }
+}
+
+fn restoreEntryBuffer(&state UiState, index u32, $record entryBufferRecord) void {
+    state.texts.entryBuffers.restore(u64.From(index), $record)
+}
+
+fn entryBufferLive(&state UiState, buffer EntryBuffer) bool {
+    if u64.From(buffer.index) >= state.texts.entryBuffers.len() return false
+    const record = takeEntryBuffer(&state, buffer.index)
+    const alive = record.live && record.generation == buffer.generation
+    restoreEntryBuffer(&state, buffer.index, $record)
+    alive
+}
+
+fn createEntryBuffer(&state UiState, initial String) EntryBuffer {
+    const added = state.texts.entryBuffers.add(entryBufferRecord {
+        generation = 1
+        live = true
+        content = text.Copy(initial)
+        chars = utf8Length(initial)
+        maxLength = 0
+        frozen = 0
+        notifyPending = false
+        users = newArena<WidgetId>()
+    })
+    const index = u32.From(added) else { panic("entry buffer table is full") }
+    EntryBuffer { index = index generation = 1 thread = currentUiThread() }
+}
+
+fn entryBufferText(&state UiState, buffer EntryBuffer) String {
+    if !entryBufferLive(&state, buffer) return ""
+    const record = takeEntryBuffer(&state, buffer.index)
+    const value = text.Copy(record.content)
+    restoreEntryBuffer(&state, buffer.index, $record)
+    value
+}
+
+fn entryBufferLength(&state UiState, buffer EntryBuffer) i32 {
+    if !entryBufferLive(&state, buffer) return 0
+    const record = takeEntryBuffer(&state, buffer.index)
+    const count = record.chars
+    restoreEntryBuffer(&state, buffer.index, $record)
+    count
+}
+
+fn entryBufferMaxLength(&state UiState, buffer EntryBuffer) i32 {
+    if !entryBufferLive(&state, buffer) return 0
+    const record = takeEntryBuffer(&state, buffer.index)
+    const count = record.maxLength
+    restoreEntryBuffer(&state, buffer.index, $record)
+    count
+}
+
+/// Registers widget as a user of buffer, as buffer_connect_signals connects its handlers.
+fn entryBufferAddUser(&state UiState, buffer EntryBuffer, widget WidgetId) void {
+    if !entryBufferLive(&state, buffer) return
+    var record = takeEntryBuffer(&state, buffer.index)
+    discard record.users.add(widget)
+    restoreEntryBuffer(&state, buffer.index, $record)
+}
+
+/// buffer_disconnect_signals.
+fn entryBufferRemoveUser(&state UiState, buffer EntryBuffer, widget WidgetId) void {
+    if !entryBufferLive(&state, buffer) return
+    var record = takeEntryBuffer(&state, buffer.index)
+    var kept = newArena<WidgetId>()
+    var index u64 = 0
+    while index < record.users.len() {
+        const user = visitArena<WidgetId, WidgetId>(&record.users, index, fn(value WidgetId) WidgetId { value })
+        if user.Slot != widget.Slot || user.Generation != widget.Generation {
+            discard kept.add(user)
+        }
+        index += 1
+    }
+    record.users.clear()
+    index = 0
+    while index < kept.len() {
+        discard record.users.add(visitArena<WidgetId, WidgetId>(&kept, index, fn(value WidgetId) WidgetId { value }))
+        index += 1
+    }
+    restoreEntryBuffer(&state, buffer.index, $record)
+}
+
+fn entryBufferUsers(buffer EntryBuffer) own arena<WidgetId> {
+    ui.Edit(fn(&state UiState) own arena<WidgetId> capture(buffer) {
+        var users = newArena<WidgetId>()
+        if !entryBufferLive(&state, buffer) return users
+        var record = takeEntryBuffer(&state, buffer.index)
+        var index u64 = 0
+        while index < record.users.len() {
+            discard users.add(visitArena<WidgetId, WidgetId>(&record.users, index, fn(value WidgetId) WidgetId { value }))
+            index += 1
+        }
+        restoreEntryBuffer(&state, buffer.index, $record)
+        users
+    })
+}
+
+fn entryBufferEventId(buffer EntryBuffer) WidgetId {
+    objectEventId(objectEntryBuffer(), buffer.index, buffer.generation)
+}
+
+/// g_object_freeze_notify on the buffer.
+fn entryBufferFreeze(buffer EntryBuffer) void {
+    ui.Edit(fn(&state UiState) void capture(buffer) {
+        if !entryBufferLive(&state, buffer) return
+        var record = takeEntryBuffer(&state, buffer.index)
+        record.frozen += 1
+        restoreEntryBuffer(&state, buffer.index, $record)
+    })
+}
+
+/// g_object_thaw_notify on the buffer: a notify::text held back while frozen goes out once.
+fn entryBufferThaw(buffer EntryBuffer) void {
+    const pending = ui.Edit(fn(&state UiState) bool capture(buffer) {
+        if !entryBufferLive(&state, buffer) return false
+        var record = takeEntryBuffer(&state, buffer.index)
+        if record.frozen > 0 {
+            record.frozen -= 1
+        }
+        var release = false
+        if record.frozen == 0 && record.notifyPending {
+            record.notifyPending = false
+            release = true
+        }
+        restoreEntryBuffer(&state, buffer.index, $record)
+        release
+    })
+    if pending {
+        entryBufferNotifyText(buffer)
+    }
+}
+
+/// g_object_notify (buffer, "text"): held back while frozen, else the watching Text widgets react
+/// before any other handler, as they connected first.
+fn entryBufferQueueNotify(buffer EntryBuffer) void {
+    const held = ui.Edit(fn(&state UiState) bool capture(buffer) {
+        if !entryBufferLive(&state, buffer) return false
+        var record = takeEntryBuffer(&state, buffer.index)
+        const frozen = record.frozen > 0
+        if frozen {
+            record.notifyPending = true
+        }
+        restoreEntryBuffer(&state, buffer.index, $record)
+        frozen
+    })
+    if held return
+    entryBufferNotifyText(buffer)
+}
+
+fn entryBufferNotifyText(buffer EntryBuffer) void {
+    var users = entryBufferUsers(buffer)
+    var index u64 = 0
+    while index < users.len() {
+        const user = visitArena<WidgetId, WidgetId>(&users, index, fn(value WidgetId) WidgetId { value })
+        textBufferNotifyText(user)
+        index += 1
+    }
+    emitEvent(entryBufferEventId(buffer), eventBufferNotifyText())
+}
+
+/// gtk_entry_buffer_insert_text: clamps to max-length, then the normal insert, whose inserted-text
+/// runs its class handler (notify::text) first and the connected handlers after.
+fn entryBufferInsert(buffer EntryBuffer, position u32, chars String, count i32) u32 {
+    var inserted = ""
+    var at u32 = 0
+    const added = ui.Edit(fn(&state UiState) u32 capture(buffer, position, chars, count, &inserted, &at) {
+        if !entryBufferLive(&state, buffer) return 0
+        var record = takeEntryBuffer(&state, buffer.index)
+        const length = u32.From(record.chars) else { 0 }
+        var wanted = count
+        if wanted < 0 {
+            wanted = utf8Length(chars)
+        }
+        var where = position
+        if where > length {
+            where = length
+        }
+        const limit = u32.From(record.maxLength) else { 0 }
+        const requested = u32.From(wanted) else { 0 }
+        var take = requested
+        if limit > 0 {
+            if length >= limit {
+                take = 0
+            } else {
+                if length + take > limit {
+                    take = take - ((length + take) - limit)
+                }
+            }
+        }
+        if take == 0 {
+            restoreEntryBuffer(&state, buffer.index, $record)
+            return 0
+        }
+        const takeCount = i32.From(take) else { 0 }
+        const whereCount = i32.From(where) else { 0 }
+        inserted = utf8Prefix(chars, takeCount)
+        record.content = utf8Insert(record.content, whereCount, inserted)
+        record.chars += takeCount
+        restoreEntryBuffer(&state, buffer.index, $record)
+        at = where
+        take
+    })
+    if added == 0 return 0
+    entryBufferQueueNotify(buffer)
+    textBuffersInserted(buffer, at, inserted, added)
+    emitText(entryBufferEventId(buffer), eventBufferInsertedText(), i64.From(at), inserted)
+    added
+}
+
+/// gtk_entry_buffer_delete_text: deleted-text runs its handlers, then its class handler removes the
+/// characters and notifies, then the after handlers see the text without them.
+fn entryBufferDelete(buffer EntryBuffer, position u32, count i32) u32 {
+    var removed u32 = 0
+    var where u32 = 0
+    ui.Edit(fn(&state UiState) void capture(buffer, position, count, &removed, &where) {
+        if !entryBufferLive(&state, buffer) return
+        const length = u32.From(entryBufferLength(&state, buffer)) else { 0 }
+        var wanted = length
+        if count >= 0 {
+            const requested = u32.From(count) else { length }
+            wanted = requested
+        }
+        var at = position
+        if at > length {
+            at = length
+        }
+        if at + wanted > length {
+            wanted = length - at
+        }
+        removed = wanted
+        where = at
+    })
+    if removed == 0 return 0
+    textBuffersDeleting(buffer, where, removed)
+    emitValues(entryBufferEventId(buffer), eventBufferDeletedText(), i64.From(where), i64.From(removed), 0)
+    ui.Edit(fn(&state UiState) void capture(buffer, removed, where) {
+        if !entryBufferLive(&state, buffer) return
+        var record = takeEntryBuffer(&state, buffer.index)
+        const first = i32.From(where) else { 0 }
+        const last = i32.From(where + removed) else { 0 }
+        record.content = utf8Remove(record.content, first, last)
+        record.chars -= last - first
+        restoreEntryBuffer(&state, buffer.index, $record)
+    })
+    entryBufferQueueNotify(buffer)
+    textBuffersDeleted(buffer, where, removed)
+    removed
+}
+
+/// gtk_entry_buffer_set_text: delete everything, then insert, with notifications frozen.
+fn entryBufferSetText(buffer EntryBuffer, value String, count i32) void {
+    entryBufferFreeze(buffer)
+    discard entryBufferDelete(buffer, 0, -1)
+    discard entryBufferInsert(buffer, 0, value, count)
+    entryBufferThaw(buffer)
+}
+
+/// gtk_entry_buffer_set_max_length.
+fn entryBufferSetMaxLength(buffer EntryBuffer, maximum i32) void {
+    var clamped = maximum
+    if clamped < 0 {
+        clamped = 0
+    }
+    if clamped > 65535 {
+        clamped = 65535
+    }
+    const current = ui.Edit(fn(&state UiState) [2]i32 capture(buffer) {
+        [entryBufferMaxLength(&state, buffer), entryBufferLength(&state, buffer)]
+    })
+    if current[0] == clamped return
+    if clamped > 0 && current[1] > clamped {
+        const from = u32.From(clamped) else { 0 }
+        discard entryBufferDelete(buffer, from, -1)
+    }
+    ui.Edit(fn(&state UiState) void capture(buffer, clamped) {
+        if !entryBufferLive(&state, buffer) return
+        var record = takeEntryBuffer(&state, buffer.index)
+        record.maxLength = clamped
+        restoreEntryBuffer(&state, buffer.index, $record)
+    })
+    emitEvent(entryBufferEventId(buffer), eventBufferNotifyMaxLength())
+}
+
+/// GtkEntryBuffer: holds the text of an editable; several widgets may share one.
+struct EntryBuffer {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn GetText(self) String {
+        const buffer = self.copy()
+        ui.Edit(fn(&state UiState) String capture(buffer) { entryBufferText(&state, buffer) })
+    }
+
+    fn SetText(self, chars String, count i32) void {
+        entryBufferSetText(self.copy(), chars, count)
+    }
+
+    fn GetLength(self) u32 {
+        const buffer = self.copy()
+        const count = ui.Edit(fn(&state UiState) i32 capture(buffer) { entryBufferLength(&state, buffer) })
+        u32.From(count) else { 0 }
+    }
+
+    fn GetBytes(self) u64 {
+        text.ByteLen(self.GetText())
+    }
+
+    fn GetMaxLength(self) i32 {
+        const buffer = self.copy()
+        ui.Edit(fn(&state UiState) i32 capture(buffer) { entryBufferMaxLength(&state, buffer) })
+    }
+
+    fn SetMaxLength(self, maxLength i32) void {
+        entryBufferSetMaxLength(self.copy(), maxLength)
+    }
+
+    fn InsertText(self, position u32, chars String, count i32) u32 {
+        entryBufferInsert(self.copy(), position, chars, count)
+    }
+
+    fn DeleteText(self, position u32, count i32) u32 {
+        entryBufferDelete(self.copy(), position, count)
+    }
+
+    /// gtk_entry_buffer_emit_inserted_text.
+    fn EmitInsertedText(self, position u32, chars String, count u32) void {
+        const counted = i32.From(count) else { -1 }
+        const buffer = self.copy()
+        entryBufferQueueNotify(buffer)
+        textBuffersInserted(buffer, position, utf8Prefix(chars, counted), count)
+        emitText(entryBufferEventId(buffer), eventBufferInsertedText(), i64.From(position), utf8Prefix(chars, counted))
+    }
+
+    /// gtk_entry_buffer_emit_deleted_text.
+    fn EmitDeletedText(self, position u32, count u32) void {
+        const buffer = self.copy()
+        textBuffersDeleting(buffer, position, count)
+        emitValues(entryBufferEventId(buffer), eventBufferDeletedText(), i64.From(position), i64.From(count), 0)
+        entryBufferQueueNotify(buffer)
+        textBuffersDeleted(buffer, position, count)
+    }
+
+    /// ::inserted-text with the position, the inserted characters and their count.
+    fn OnInsertedText(self, $handler fn(u32, String, u32) void) Subscription {
+        subscribeText(entryBufferEventId(self.copy()), eventBufferInsertedText(), fn(position i64, chars String) void capture($handler) {
+            const at = u32.From(position) else { 0 }
+            const count = u32.From(utf8Length(chars)) else { 0 }
+            callInsertedText(handler, at, chars, count)
+        })
+    }
+
+    /// ::deleted-text with the position and the count of removed characters.
+    fn OnDeletedText(self, $handler fn(u32, u32) void) Subscription {
+        subscribeValues(entryBufferEventId(self.copy()), eventBufferDeletedText(), fn(position i64, count i64, unused i64) void capture($handler) {
+            discard unused
+            const at = u32.From(position) else { 0 }
+            const removed = u32.From(count) else { 0 }
+            callPairU32(handler, at, removed)
+        })
+    }
+
+    /// notify::text.
+    fn OnText(self, $handler fn() void) Subscription {
+        subscribe(entryBufferEventId(self.copy()), eventBufferNotifyText(), $handler)
+    }
+
+    /// notify::max-length.
+    fn OnMaxLength(self, $handler fn() void) Subscription {
+        subscribe(entryBufferEventId(self.copy()), eventBufferNotifyMaxLength(), $handler)
+    }
+
+    fn copy(self) EntryBuffer {
+        EntryBuffer { index = self.index generation = self.generation thread = currentUiThread() }
+    }
+}
+
+fn callInsertedText(callback fn(u32, String, u32) void, position u32, chars String, count u32) void {
+    callback(position, chars, count)
+}
+
+fn callPairU32(callback fn(u32, u32) void, first u32, second u32) void {
+    callback(first, second)
+}
+
+/// gtk_entry_buffer_new.
+fn NewEntryBuffer(initialChars String, count i32) EntryBuffer {
+    const initial = if count < 0 { text.Copy(initialChars) } else { utf8Prefix(initialChars, count) }
+    ui.Edit(fn(&state UiState) EntryBuffer capture(initial) { createEntryBuffer(&state, initial) })
+}
+
+/// gtk_password_entry_buffer_new: the same buffer, whose text never leaves it in the clear.
+fn NewPasswordEntryBuffer() EntryBuffer {
+    NewEntryBuffer("", -1)
+}
+
+/// buffer_inserted_text on every Text using buffer.
+fn textBuffersInserted(buffer EntryBuffer, position u32, chars String, count u32) void {
+    var users = entryBufferUsers(buffer)
+    var index u64 = 0
+    while index < users.len() {
+        const user = visitArena<WidgetId, WidgetId>(&users, index, fn(value WidgetId) WidgetId { value })
+        textBufferInsertedText(user, position, chars, count)
+        index += 1
+    }
+}
+
+/// buffer_deleted_text on every Text using buffer, before the characters go.
+fn textBuffersDeleting(buffer EntryBuffer, position u32, count u32) void {
+    var users = entryBufferUsers(buffer)
+    var index u64 = 0
+    while index < users.len() {
+        const user = visitArena<WidgetId, WidgetId>(&users, index, fn(value WidgetId) WidgetId { value })
+        textBufferDeletingText(user, position, count)
+        index += 1
+    }
+}
+
+/// buffer_deleted_text_after on every Text using buffer.
+fn textBuffersDeleted(buffer EntryBuffer, position u32, count u32) void {
+    var users = entryBufferUsers(buffer)
+    var index u64 = 0
+    while index < users.len() {
+        const user = visitArena<WidgetId, WidgetId>(&users, index, fn(value WidgetId) WidgetId { value })
+        textBufferDeletedText(user, position, count)
+        index += 1
+    }
+}
+
+fn subscribeValues(widget WidgetId, kind u8, $callback fn(i64, i64, i64) void) Subscription {
+    subscribeCallback(widget, kind, .Values(callback))
+}
+
+fn subscribeText(widget WidgetId, kind u8, $callback fn(i64, String) void) Subscription {
+    subscribeCallback(widget, kind, .Text(callback))
+}
+
+fn subscribeTarget(widget WidgetId, kind u8, $callback fn(WidgetId) void) Subscription {
+    subscribeCallback(widget, kind, .Target(callback))
+}
+
+fn callValues(callback fn(i64, i64, i64) void, first i64, second i64, third i64) void {
+    callback(first, second, third)
+}
+
+fn callTextPayload(callback fn(i64, String) void, value i64, chars String) void {
+    callback(value, chars)
+}
+
+fn callTarget(callback fn(WidgetId) void, target WidgetId) void {
+    callback(target)
+}
+
+/// Emits a signal carrying up to three numbers to its Values handlers.
+fn emitValues(widget WidgetId, kind u8, first i64, second i64, third i64) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(first, second, third) {
+        match callback {
+            Values(call): { callValues(call, first, second, third) }
+            Plain(call): { invokeHandler(call) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Emits a signal carrying a number and a text to its Text handlers.
+fn emitText(widget WidgetId, kind u8, value i64, chars String) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(value, chars) {
+        match callback {
+            Text(call): { callTextPayload(call, value, chars) }
+            Plain(call): { invokeHandler(call) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Emits a signal carrying a widget to its Target handlers.
+fn emitTarget(widget WidgetId, kind u8, target WidgetId) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(target) {
+        match callback {
+            Target(call): { callTarget(call, target) }
+            Plain(call): { invokeHandler(call) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Emits a boolean-returning signal with no argument until a handler returns true.
+fn emitQuery(widget WidgetId, kind u8) bool {
+    emitToggle(widget, kind, false)
+}
+
+/// A GdkClipboard of the display: the regular clipboard or the primary selection.
+struct Clipboard {
+    primary bool
+    thread UiThread
+
+    /// gdk_clipboard_set_text.
+    fn SetText(self, value String) void {
+        clipboardStore(self.primary, value)
+    }
+
+    /// gdk_clipboard_read_text_async, delivered on the UI thread; the primary selection of a text
+    /// widget is read from its selection at that moment, as its content provider does.
+    fn ReadText(self, $handler fn(String) void) void {
+        callReadText(handler, clipboardText(self.primary))
+    }
+
+    fn IsPrimary(self) bool {
+        self.primary
+    }
+}
+
+fn clipboardStore(primary bool, value String) void {
+    ui.Edit(fn(&state UiState) void capture(primary, value) {
+        if primary {
+            state.texts.primary = text.Copy(value)
+            state.texts.primaryOwned = false
+            return
+        }
+        state.texts.clipboard = text.Copy(value)
+    })
+}
+
+fn clipboardText(primary bool) String {
+    var owner = noWidgetId()
+    const stored = ui.Edit(fn(&state UiState) String capture(primary, &owner) {
+        if !primary return text.Copy(state.texts.clipboard)
+        if state.texts.primaryOwned {
+            owner = state.texts.primaryOwner
+        }
+        text.Copy(state.texts.primary)
+    })
+    if owner.Slot == noWidget() return stored
+    if (owner.Slot >> 24) == (128 | objectTextBuffer()) return textBufferPrimaryText(owner)
+    textSelectedText(owner)
+}
+
+/// gdk_clipboard_set_content (primary, selection_content): widget provides the primary selection.
+fn clipboardClaimPrimary(&state UiState, widget WidgetId) void {
+    state.texts.primaryOwner = widget
+    state.texts.primaryOwned = true
+}
+
+/// gdk_clipboard_set_content (primary, NULL) when widget still provides it.
+fn clipboardReleasePrimary(&state UiState, widget WidgetId) void {
+    if !state.texts.primaryOwned return
+    if state.texts.primaryOwner.Slot != widget.Slot || state.texts.primaryOwner.Generation != widget.Generation return
+    state.texts.primaryOwned = false
+    state.texts.primaryOwner = noWidgetId()
+    state.texts.primary = ""
+}
+
+fn callReadText(callback fn(String) void, value String) void {
+    callback(value)
+}
+
+/// gtk_widget_get_clipboard.
+fn displayClipboard() Clipboard {
+    Clipboard { primary = false thread = currentUiThread() }
+}
+
+/// gtk_widget_get_primary_clipboard.
+fn displayPrimaryClipboard() Clipboard {
+    Clipboard { primary = true thread = currentUiThread() }
+}

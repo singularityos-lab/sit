@@ -1,0 +1,42 @@
+package sit
+
+/// The window request that rings the system bell on the window's surface.
+fn windowRequestBell() u8 {
+    10
+}
+
+/// MIN_SYSTEM_BELL_DELAY_MS of the Wayland display, in nanoseconds.
+fn minSystemBellDelay() u64 {
+    20000000
+}
+
+/// gtk_widget_error_bell: the window of widget beeps when sit-error-bell is on and it has a surface.
+fn widgetErrorBell(id WidgetId) void {
+    var enabled = true
+    match SettingsGetDefault() {
+        None: {}
+        Some(settings): { enabled = settings.GetBool("sit-error-bell") }
+    }
+    if !enabled return
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        const window = rootWindowOf(&state, slot)
+        if window == noWidget() return
+        var node = takeWidget(&state, window)
+        const presented = node.presented
+        restoreWidget(&state, window, $node)
+        if !presented return
+        queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
+        state.drawPending = true
+    })
+}
+
+/// gdk_wayland_display_system_bell: xdg_system_bell_v1.ring on the surface, at most once every
+/// MIN_SYSTEM_BELL_DELAY_MS.
+fn ringSystemBell(&globals platformGlobals, surface wlSurface) void {
+    const bell = globals.systemBell else { return }
+    const now = monotonicNanoseconds()
+    if globals.lastBell != 0 && now - globals.lastBell < minSystemBellDelay() return
+    globals.lastBell = now
+    bell.Ring(.Some(surface))
+}

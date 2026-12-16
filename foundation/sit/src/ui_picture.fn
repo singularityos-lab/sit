@@ -1,0 +1,565 @@
+package sit
+
+import reals
+
+fn eventPictureNotifyPaintable() u8 {
+    206
+}
+
+fn eventPictureNotifyFile() u8 {
+    207
+}
+
+fn eventPictureNotifyAlternativeText() u8 {
+    208
+}
+
+fn eventPictureNotifyKeepAspectRatio() u8 {
+    209
+}
+
+fn eventPictureNotifyCanShrink() u8 {
+    210
+}
+
+fn eventPictureNotifyContentFit() u8 {
+    211
+}
+
+fn eventPictureNotifyIsolateContents() u8 {
+    212
+}
+
+/// GtkContentFit.
+enum ContentFit {
+    Fill
+    Contain
+    Cover
+    ScaleDown
+}
+
+fn contentFitCode(fit ContentFit) u8 {
+    match fit {
+        Fill: 0
+        Contain: 1
+        Cover: 2
+        ScaleDown: 3
+    }
+}
+
+/// The instance fields of GtkPicture.
+struct pictureState {
+    paintable PaintableId
+    file String
+    hasFile bool
+    alternativeText String
+    hasAlternativeText bool
+    contentFit ContentFit
+    canShrink bool
+    isolateContents bool
+}
+
+fn newPictureState() pictureState {
+    pictureState {
+        paintable = noPaintableId()
+        file = ""
+        hasFile = false
+        alternativeText = ""
+        hasAlternativeText = false
+        contentFit = .Contain
+        canShrink = true
+        isolateContents = true
+    }
+}
+
+/// The instance fields of the media widgets, kept on every node.
+struct mediaWidgetState {
+    picture pictureState
+    video videoState
+    controls controlsState
+    offload offloadState
+}
+
+fn newMediaWidgetState() mediaWidgetState {
+    mediaWidgetState { picture = newPictureState() video = newVideoState() controls = newControlsState() offload = newOffloadState() }
+}
+
+fn pictureOf(&state UiState, slot u32) pictureState {
+    const node = takeWidget(&state, slot)
+    const value = node.media.picture
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storePicture(&state UiState, slot u32, value pictureState) void {
+    var node = takeWidget(&state, slot)
+    node.media.picture = value
+    restoreWidget(&state, slot, $node)
+}
+
+/// gtk_picture_init.
+fn initPicture(&state UiState, slot u32) void {
+    storePicture(&state, slot, newPictureState())
+    setOverflowIn(&state, slot, .Hidden)
+}
+
+fn createPicture() WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId {
+        const id = createWidget(&state, .Picture)
+        const slot = liveSlot(&state, id) else { return id }
+        initPicture(&state, slot)
+        id
+    })
+}
+
+/// gtk_picture_get_request_mode.
+fn pictureRequestMode() SizeRequestMode {
+    .HeightForWidth
+}
+
+/// gtk_picture_measure.
+fn pictureMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const picture = pictureOf(&state, slot)
+    const paintable = picture.paintable
+    if paintableIsNone(paintable) || forSize == 0 || !paintableLive(&state, paintable) return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const defaultSize = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.iconSize })
+    var minimum = [0.0, 0.0]
+    if !picture.canShrink {
+        minimum = paintableConcreteSize(&state, paintable, 0.0, 0.0, defaultSize, defaultSize)
+    }
+    var size = forSize
+    if size > 0 && contentFitCode(picture.contentFit) == 3 {
+        var opposite i32 = 0
+        if isVertical(orientation) {
+            opposite = paintableIntrinsicWidth(&state, paintable)
+        }
+        if !isVertical(orientation) {
+            opposite = paintableIntrinsicHeight(&state, paintable)
+        }
+        if opposite != 0 && opposite < size {
+            size = opposite
+        }
+    }
+    var specified = 0.0
+    if size >= 0 {
+        specified = realOf(size)
+    }
+    if !isVertical(orientation) {
+        const natural = paintableConcreteSize(&state, paintable, 0.0, specified, defaultSize, defaultSize)
+        return sizeRequest { minimum = ceilInt(minimum[0]) natural = ceilInt(natural[0]) minimumBaseline = -1 naturalBaseline = -1 }
+    }
+    const natural = paintableConcreteSize(&state, paintable, specified, 0.0, defaultSize, defaultSize)
+    sizeRequest { minimum = ceilInt(minimum[1]) natural = ceilInt(natural[1]) minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_picture_snapshot: the paintable stretched over the widget, or fitted, centered and
+/// translated to whole pixels; the isolation it pushes has no blend modes to keep apart here.
+fn pictureSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+    const picture = pictureOf(&state, slot)
+    const paintable = picture.paintable
+    if paintableIsNone(paintable) || !paintableLive(&state, paintable) return
+    var contentClip = clip
+    if hidesOverflow(&state, slot) {
+        var style = takeStyle(&state, slot)
+        const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+        restoreStyle(&state, slot, $style)
+        contentClip = .Rounded(boxes.padding)
+    }
+    const width = geometry[2]
+    const height = geometry[3]
+    const originX = realOf(geometry[0])
+    const originY = realOf(geometry[1])
+    const ratio = paintableIntrinsicAspectRatio(&state, paintable)
+    const fit = contentFitCode(picture.contentFit)
+    if fit == 0 || ratio == 0.0 {
+        snapshotPaintable(&state, paintable, &nodes, &scene, contentClip, placementAt(originX, originY), realOf(width), realOf(height), color)
+        return
+    }
+    const pictureRatio = realOf(width) / realOf(height)
+    const paintableWidth = paintableIntrinsicWidth(&state, paintable)
+    const paintableHeight = paintableIntrinsicHeight(&state, paintable)
+    var w = 0.0
+    var h = 0.0
+    const fitted = fit == 3 && width >= paintableWidth && height >= paintableHeight
+    if fitted {
+        w = realOf(paintableWidth)
+        h = realOf(paintableHeight)
+    }
+    if !fitted && ratio > pictureRatio {
+        w = realOf(width)
+        h = realOf(width) / ratio
+        if fit == 2 {
+            w = realOf(height) * ratio
+            h = realOf(height)
+        }
+    }
+    if !fitted && !(ratio > pictureRatio) {
+        w = realOf(height) * ratio
+        h = realOf(height)
+        if fit == 2 {
+            w = realOf(width)
+            h = realOf(width) / ratio
+        }
+    }
+    w = reals.Ceil(w)
+    h = reals.Ceil(h)
+    const x = reals.Truncated((realOf(width) - w) / 2.0)
+    const y = reals.Truncated(reals.Floor(realOf(height) - h) / 2.0)
+    snapshotPaintable(&state, paintable, &nodes, &scene, contentClip, placementAt(originX + x, originY + y), w, h, color)
+}
+
+/// paintable_size_equal.
+fn paintableSizeEqual(&state UiState, one PaintableId, two PaintableId) bool {
+    const oneLive = paintableLive(&state, one)
+    const twoLive = paintableLive(&state, two)
+    if !oneLive return !twoLive
+    if !twoLive return false
+    paintableIntrinsicWidth(&state, one) == paintableIntrinsicWidth(&state, two) && paintableIntrinsicHeight(&state, one) == paintableIntrinsicHeight(&state, two) && paintableIntrinsicAspectRatio(&state, one) == paintableIntrinsicAspectRatio(&state, two)
+}
+
+/// gtk_picture_set_paintable: a new size queues a resize, else a redraw; the widget follows the
+/// paintable's invalidations through paintableHoldersChanged.
+fn pictureSetPaintable(&state UiState, slot u32, paintable PaintableId, &notes arena<u8>) void {
+    const picture = pictureOf(&state, slot)
+    if samePaintable(picture.paintable, paintable) return
+    retainPaintable(&state, paintable)
+    const sizeChanged = !paintableSizeEqual(&state, picture.paintable, paintable)
+    const previous = picture.paintable
+    var changed = picture
+    changed.paintable = paintable
+    storePicture(&state, slot, changed)
+    releasePaintable(&state, previous)
+    if sizeChanged {
+        state.layoutValid = false
+    }
+    state.drawPending = true
+    discard notes.add(eventPictureNotifyPaintable())
+}
+
+/// gdk_paintable_new_from_file_scaled at scale 1: the texture the file decodes to, or none.
+fn pictureLoadFile(location String) Option<own texturePixels> {
+    loadTextureLocation(location)
+}
+
+/// gtk_picture_set_file: the location is kept as given; the paintable is decoded from it.
+fn pictureSetFile(id WidgetId, file Option<[2]String>) void {
+    var decoded Option<own texturePixels> = .None
+    var location = ""
+    var present = false
+    match file {
+        None: {}
+        Some(names): {
+            location = names[0]
+            present = true
+            decoded = pictureLoadFile(names[1])
+        }
+    }
+    const notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, location, present, &decoded) {
+        var notes = newArena<u8>()
+        const slot = liveSlot(&state, id) else { return notes }
+        const picture = pictureOf(&state, slot)
+        if !picture.hasFile && !present return notes
+        var changed = picture
+        changed.hasFile = present
+        changed.file = location
+        storePicture(&state, slot, changed)
+        discard notes.add(eventPictureNotifyFile())
+        var paintable = noPaintableId()
+        const moved = replace decoded with .None
+        match moved {
+            None: {}
+            Some(pixels): {
+                paintable = createTexture(&state, $pixels, false)
+            }
+        }
+        pictureSetPaintable(&state, slot, paintable, &notes)
+        notes
+    })
+    emitPictureNotes(id, &notes)
+}
+
+fn emitPictureNotes(id WidgetId, &notes arena<u8>) void {
+    flushMediaSignals()
+    var index u64 = 0
+    while index < notes.len() {
+        emitEvent(id, visitArena<u8, u8>(&notes, index, fn(item u8) u8 { item }))
+        index += 1
+    }
+}
+
+/// Runs change on the picture of id and emits the notifications it collected.
+fn pictureChange(id WidgetId, change fn(&UiState, u32, &arena<u8>) void) void {
+    const notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, change) {
+        var collected = newArena<u8>()
+        const slot = liveSlot(&state, id) else { return collected }
+        change(&state, slot, &collected)
+        collected
+    })
+    emitPictureNotes(id, &notes)
+}
+
+/// gtk_picture_set_content_fit.
+fn pictureSetContentFit(&state UiState, slot u32, fit ContentFit, &notes arena<u8>) void {
+    const picture = pictureOf(&state, slot)
+    const before = contentFitCode(picture.contentFit)
+    const after = contentFitCode(fit)
+    if before == after return
+    const notifyKeep = after == 0 || before == 0
+    const resize = after == 3 || before == 3
+    var changed = picture
+    changed.contentFit = fit
+    storePicture(&state, slot, changed)
+    if resize {
+        state.layoutValid = false
+    }
+    state.drawPending = true
+    discard notes.add(eventPictureNotifyContentFit())
+    if notifyKeep {
+        discard notes.add(eventPictureNotifyKeepAspectRatio())
+    }
+}
+
+/// gtk_picture_dispose: the paintable is let go.
+fn pictureDispose(&state UiState, slot u32) void {
+    const picture = pictureOf(&state, slot)
+    var changed = picture
+    changed.paintable = noPaintableId()
+    storePicture(&state, slot, changed)
+    releasePaintable(&state, picture.paintable)
+}
+
+/// The public GtkPicture methods.
+contract IsPicture {
+    fn Id(self) WidgetId
+
+    /// gtk_picture_get_alternative_text.
+    fn GetAlternativeText(self) String {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) String capture(id) {
+            const slot = liveSlot(&state, id) else { return "" }
+            pictureOf(&state, slot).alternativeText
+        })
+    }
+
+    /// gtk_picture_set_alternative_text.
+    fn SetAlternativeText(self, alternativeText String) void {
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(alternativeText) {
+            const picture = pictureOf(&state, slot)
+            if picture.hasAlternativeText && picture.alternativeText == alternativeText return
+            var changed = picture
+            changed.alternativeText = alternativeText
+            changed.hasAlternativeText = true
+            storePicture(&state, slot, changed)
+            discard notes.add(eventPictureNotifyAlternativeText())
+        })
+    }
+
+    /// gtk_picture_set_alternative_text (self, NULL).
+    fn UnsetAlternativeText(self) void {
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void {
+            const picture = pictureOf(&state, slot)
+            if !picture.hasAlternativeText return
+            var changed = picture
+            changed.alternativeText = ""
+            changed.hasAlternativeText = false
+            storePicture(&state, slot, changed)
+            discard notes.add(eventPictureNotifyAlternativeText())
+        })
+    }
+
+    /// gtk_picture_get_can_shrink.
+    fn GetCanShrink(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return false }
+            pictureOf(&state, slot).canShrink
+        })
+    }
+
+    /// gtk_picture_set_can_shrink.
+    fn SetCanShrink(self, canShrink bool) void {
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(canShrink) {
+            const picture = pictureOf(&state, slot)
+            if picture.canShrink == canShrink return
+            var changed = picture
+            changed.canShrink = canShrink
+            storePicture(&state, slot, changed)
+            state.layoutValid = false
+            discard notes.add(eventPictureNotifyCanShrink())
+        })
+    }
+
+    /// gtk_picture_get_content_fit.
+    fn GetContentFit(self) ContentFit {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) ContentFit capture(id) {
+            const slot = liveSlot(&state, id) else { return .Fill }
+            pictureOf(&state, slot).contentFit
+        })
+    }
+
+    /// gtk_picture_set_content_fit.
+    fn SetContentFit(self, contentFit ContentFit) void {
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(contentFit) {
+            pictureSetContentFit(&state, slot, contentFit, &notes)
+        })
+    }
+
+    /// gtk_picture_get_keep_aspect_ratio.
+    fn GetKeepAspectRatio(self) bool {
+        contentFitCode(self.GetContentFit()) != 0
+    }
+
+    /// gtk_picture_set_keep_aspect_ratio.
+    fn SetKeepAspectRatio(self, keepAspectRatio bool) void {
+        if keepAspectRatio {
+            self.SetContentFit(.Contain)
+            return
+        }
+        self.SetContentFit(.Fill)
+    }
+
+    /// gtk_picture_get_file.
+    fn GetFile(self) Option<String> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<String> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const picture = pictureOf(&state, slot)
+            if !picture.hasFile return .None
+            .Some(picture.file)
+        })
+    }
+
+    /// gtk_picture_set_file: a path or a resource:// location.
+    fn SetFile(self, file String) void {
+        pictureSetFile(self.Id(), .Some(fileNames(file)))
+    }
+
+    /// gtk_picture_set_file (self, NULL).
+    fn UnsetFile(self) void {
+        pictureSetFile(self.Id(), .None)
+    }
+
+    /// gtk_picture_set_filename.
+    fn SetFilename(self, filename String) void {
+        pictureSetFile(self.Id(), .Some(fileNames(filename)))
+    }
+
+    /// gtk_picture_set_resource.
+    fn SetResource(self, resourcePath String) void {
+        pictureSetFile(self.Id(), .Some(resourceNames(resourcePath)))
+    }
+
+    /// gtk_picture_get_isolate_contents.
+    fn GetIsolateContents(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return true }
+            pictureOf(&state, slot).isolateContents
+        })
+    }
+
+    /// gtk_picture_set_isolate_contents.
+    fn SetIsolateContents(self, isolateContents bool) void {
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(isolateContents) {
+            const picture = pictureOf(&state, slot)
+            if picture.isolateContents == isolateContents return
+            var changed = picture
+            changed.isolateContents = isolateContents
+            storePicture(&state, slot, changed)
+            state.layoutValid = false
+            discard notes.add(eventPictureNotifyIsolateContents())
+        })
+    }
+
+    /// gtk_picture_get_paintable.
+    fn GetPaintable(self) Option<Paintable> {
+        const id = self.Id()
+        const found = ui.Edit(fn(&state UiState) PaintableId capture(id) {
+            const slot = liveSlot(&state, id) else { return noPaintableId() }
+            const paintable = pictureOf(&state, slot).paintable
+            if !paintableLive(&state, paintable) return noPaintableId()
+            paintable
+        })
+        if paintableIsNone(found) return .None
+        .Some(paintableOf(found))
+    }
+
+    /// gtk_picture_set_paintable.
+    fn SetPaintable(self, paintable IsPaintable) void {
+        const image = paintable.PaintableId()
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(image) {
+            pictureSetPaintable(&state, slot, image, &notes)
+        })
+    }
+
+    /// gtk_picture_set_paintable (self, NULL).
+    fn UnsetPaintable(self) void {
+        pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void {
+            pictureSetPaintable(&state, slot, noPaintableId(), &notes)
+        })
+    }
+
+    /// notify::paintable.
+    fn OnNotifyPaintable(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventPictureNotifyPaintable(), $handler)
+    }
+
+    /// notify::file.
+    fn OnNotifyFile(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventPictureNotifyFile(), $handler)
+    }
+
+    /// notify::content-fit.
+    fn OnNotifyContentFit(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventPictureNotifyContentFit(), $handler)
+    }
+}
+
+/// GtkPicture.
+struct Picture implements Widget, IsPicture {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_picture_new.
+fn NewPicture() Picture {
+    Picture { id = createPicture() thread = currentUiThread() }
+}
+
+/// gtk_picture_new_for_paintable.
+fn NewPictureForPaintable(paintable IsPaintable) Picture {
+    const picture = NewPicture()
+    picture.SetPaintable(paintable)
+    picture
+}
+
+/// gtk_picture_new_for_file.
+fn NewPictureForFile(file String) Picture {
+    const picture = NewPicture()
+    picture.SetFile(file)
+    picture
+}
+
+/// gtk_picture_new_for_filename.
+fn NewPictureForFilename(filename String) Picture {
+    const picture = NewPicture()
+    picture.SetFilename(filename)
+    picture
+}
+
+/// gtk_picture_new_for_resource.
+fn NewPictureForResource(resourcePath String) Picture {
+    const picture = NewPicture()
+    picture.SetResource(resourcePath)
+    picture
+}
+
+/// The type id of GtkPicture.
+fn PictureType() usize {
+    190
+}

@@ -118,6 +118,16 @@ fn widgetFrameClock(widget WidgetId) Option<FrameClock> {
 /// gtk_widget_add_tick_callback: the id is never zero and stays unique for the life of the thread.
 fn addTickCallback(widget WidgetId, $callback fn(FrameClock) bool) u32 {
     var pending Option<fn(FrameClock) bool> = .Some(callback)
+    ui.Edit(fn(&state UiState) u32 capture(widget, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("tick callback was already stored") }
+        addTickCallbackIn(&state, widget, $handler)
+    })
+}
+
+/// gtk_widget_add_tick_callback from inside the UI borrow.
+fn addTickCallbackIn(&state UiState, widget WidgetId, $callback fn(FrameClock) bool) u32 {
+    var pending Option<fn(FrameClock) bool> = .Some(callback)
     const id = events.Edit(fn(&table eventTable) u32 capture(widget, &pending) {
         const moved = replace pending with .None
         const handler = moved else { panic("tick callback was already stored") }
@@ -140,7 +150,7 @@ fn addTickCallback(widget WidgetId, $callback fn(FrameClock) bool) u32 {
         discard table.ticks.add($created)
         id
     })
-    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    state.drawPending = true
     id
 }
 

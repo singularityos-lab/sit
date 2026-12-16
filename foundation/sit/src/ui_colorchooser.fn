@@ -1,0 +1,720 @@
+package sit
+
+import reals
+import std.fs
+import std.text
+
+fn eventColorActivated() u8 {
+    225
+}
+
+fn ColorChooserWidgetType() usize {
+    123
+}
+
+/// The GtkColorChooserWidget fields, keyed by the chooser widget.
+struct colorChooserRecord {
+    widget WidgetId
+    palette WidgetId
+    editor WidgetId
+    customLabel WidgetId
+    custom WidgetId
+    button WidgetId
+    current WidgetId
+    useAlpha bool
+    hasDefaultPalette bool
+    maxCustom i32
+    activated Rgba
+}
+
+fn colorChooserIndex(&state UiState, chooser WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < state.objects.colorChoosers.len() {
+        const widget = visitArena<colorChooserRecord, WidgetId>(&state.objects.colorChoosers, index, fn(entry colorChooserRecord) WidgetId { entry.widget })
+        if widget.Slot == chooser.Slot && widget.Generation == chooser.Generation return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn colorChooserValue(chooser WidgetId) Option<colorChooserRecord> {
+    ui.Edit(fn(&state UiState) Option<colorChooserRecord> capture(chooser) {
+        const index = colorChooserIndex(&state, chooser) else { return .None }
+        .Some(visitArena<colorChooserRecord, colorChooserRecord>(&state.objects.colorChoosers, index, fn(entry colorChooserRecord) colorChooserRecord { entry }))
+    })
+}
+
+fn editColorChooser(chooser WidgetId, work fn(&colorChooserRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(chooser, work) {
+        const index = colorChooserIndex(&state, chooser) else { return }
+        editArena<colorChooserRecord, void>(&state.objects.colorChoosers, index, work)
+    })
+}
+
+fn widgetAlive(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        match liveSlot(&state, id) {
+            None: false
+            Some(slot): {
+                discard slot
+                true
+            }
+        }
+    })
+}
+
+fn widgetRefOfId(id WidgetId) WidgetRef {
+    WidgetRef { id = id thread = currentUiThread() }
+}
+
+fn childIdOf(widget WidgetId, first bool) WidgetId {
+    const found = if first { widgetRefOfId(widget).GetFirstChild() } else { widgetRefOfId(widget).GetNextSibling() }
+    match found {
+        None: noWidgetId()
+        Some(child): child.Id()
+    }
+}
+
+fn lastChildIdOf(widget WidgetId) WidgetId {
+    match widgetRefOfId(widget).GetLastChild() {
+        None: noWidgetId()
+        Some(child): child.Id()
+    }
+}
+
+fn isColorSwatch(widget WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(widget) {
+        const slot = liveSlot(&state, widget) else { return false }
+        widgetKindOf(&state, slot) == .Gizmo && gizmoRoleOf(&state, slot) == gizmoRoleColorSwatch()
+    })
+}
+
+fn widgetKindOfId(widget WidgetId) Option<widgetKind> {
+    ui.Edit(fn(&state UiState) Option<widgetKind> capture(widget) {
+        const slot = liveSlot(&state, widget) else { return .None }
+        .Some(widgetKindOf(&state, slot))
+    })
+}
+
+/// The chooser that holds widget, as gtk_widget_activate_action finds the color actions.
+fn colorChooserAncestor(widget WidgetId) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(widget) {
+        const start = liveSlot(&state, widget) else { return .None }
+        var current = start
+        while current != noWidget() {
+            if widgetKindOf(&state, current) == .ColorChooserWidget return .Some(widgetIdOf(&state, current))
+            current = widgetLink(&state, current, 0)
+        }
+        .None
+    })
+}
+
+/// select_swatch: the swatch becomes the current one and the selected color is saved.
+fn colorChooserSelectSwatch(chooser WidgetId, swatch WidgetId) void {
+    const cc = colorChooserValue(chooser) else { return }
+    if sameWidget(cc.current, swatch) return
+    if widgetAlive(cc.current) {
+        colorSwatchChangeSelected(cc.current, false)
+    }
+    editColorChooser(chooser, fn(&record colorChooserRecord) void capture(swatch) { record.current = swatch })
+    colorSwatchChangeSelected(swatch, true)
+    const color = colorSwatchRgbaOrWhite(swatch)
+    colorSettingsWrite("selected-color", "(true, " + variantDoubleText(color.Red) + ", " + variantDoubleText(color.Green) + ", " + variantDoubleText(color.Blue) + ", " + variantDoubleText(color.Alpha) + ")")
+    if widgetRefOfId(cc.editor).GetVisible() {
+        colorEditorSetRgba(cc.editor, color)
+        return
+    }
+    notifyProperty(chooser, "rgba")
+}
+
+/// swatch_selected: a swatch that became selected becomes the current one of its chooser.
+fn colorChooserSwatchSelected(swatch WidgetId) void {
+    const chooser = colorChooserAncestor(swatch) else { return }
+    colorChooserSelectSwatch(chooser, swatch)
+}
+
+/// save_custom_colors: every custom swatch with a color, after the add button, as a(dddd).
+fn colorChooserSaveCustomColors(chooser WidgetId) void {
+    const cc = colorChooserValue(chooser) else { return }
+    var entries = ""
+    var child = childIdOf(cc.custom, true)
+    var first = true
+    while child.Slot != noWidget() {
+        if !first {
+            match colorSwatchGetRgba(child) {
+                None: {}
+                Some(color): {
+                    if text.ByteLen(entries) > 0 {
+                        entries = entries + ", "
+                    }
+                    entries = entries + "(" + variantDoubleText(color.Red) + ", " + variantDoubleText(color.Green) + ", " + variantDoubleText(color.Blue) + ", " + variantDoubleText(color.Alpha) + ")"
+                }
+            }
+        }
+        first = false
+        child = childIdOf(child, false)
+    }
+    if text.ByteLen(entries) == 0 {
+        colorSettingsWrite("custom-colors", "@a(dddd) []")
+        return
+    }
+    colorSettingsWrite("custom-colors", "[" + entries + "]")
+}
+
+/// connect_custom_signals: a custom swatch saves the custom colors when its color changes.
+fn colorChooserConnectCustom(chooser WidgetId, swatch WidgetId) void {
+    discard subscribeNotify(swatch, "rgba", fn() void capture(chooser) { colorChooserSaveCustomColors(chooser) })
+}
+
+/// gtk_color_chooser_widget_set_use_alpha.
+fn colorChooserSetUseAlpha(chooser WidgetId, useAlpha bool) void {
+    const cc = colorChooserValue(chooser) else { return }
+    if cc.useAlpha == useAlpha return
+    editColorChooser(chooser, fn(&record colorChooserRecord) void capture(useAlpha) { record.useAlpha = useAlpha })
+    colorEditorSetUseAlpha(cc.editor, useAlpha)
+    var grid = childIdOf(cc.palette, true)
+    while grid.Slot != noWidget() {
+        var child = childIdOf(grid, true)
+        while child.Slot != noWidget() {
+            if isColorSwatch(child) {
+                colorSwatchSetUseAlpha(child, useAlpha)
+            }
+            child = childIdOf(child, false)
+        }
+        grid = childIdOf(grid, false)
+    }
+    widgetRefOfId(chooser).QueueDraw()
+    notifyProperty(chooser, "use-alpha")
+}
+
+/// gtk_color_chooser_widget_set_show_editor.
+fn colorChooserSetShowEditor(chooser WidgetId, showEditor bool) void {
+    const cc = colorChooserValue(chooser) else { return }
+    if showEditor {
+        var color = Rgba { Red = 0.75 Green = 0.25 Blue = 0.25 Alpha = 1.0 }
+        if widgetAlive(cc.current) {
+            color = colorSwatchRgbaOrWhite(cc.current)
+        }
+        colorEditorSetRgba(cc.editor, color)
+    }
+    widgetRefOfId(cc.editor).SetVisible(showEditor)
+    widgetRefOfId(cc.palette).SetVisible(!showEditor)
+    if showEditor {
+        discard widgetRefOfId(cc.editor).GrabFocus()
+    }
+}
+
+/// The show-editor property.
+fn colorChooserGetShowEditor(chooser WidgetId) bool {
+    const cc = colorChooserValue(chooser) else { return false }
+    widgetRefOfId(cc.editor).GetVisible()
+}
+
+/// remove_palette: every palette grid goes, the custom row stays.
+fn colorChooserRemovePalette(chooser WidgetId) void {
+    const cc = colorChooserValue(chooser) else { return }
+    if widgetAlive(cc.current) {
+        const parent = match widgetRefOfId(cc.current).GetParent() {
+            None: noWidgetId()
+            Some(found): found.Id()
+        }
+        if !sameWidget(parent, cc.custom) {
+            editColorChooser(chooser, fn(&record colorChooserRecord) void { record.current = noWidgetId() })
+        }
+    }
+    var children = newArena<WidgetId>()
+    var widget = childIdOf(cc.palette, true)
+    while widget.Slot != noWidget() {
+        discard children.add(widget)
+        widget = childIdOf(widget, false)
+    }
+    var index = children.len()
+    const palette = Box { id = cc.palette thread = currentUiThread() }
+    while index > 0 {
+        index -= 1
+        const child = visitArena<WidgetId, WidgetId>(&children, index, fn(item WidgetId) WidgetId { item })
+        if sameWidget(child, cc.customLabel) || sameWidget(child, cc.custom) continue
+        palette.Remove(widgetRefOfId(child))
+    }
+}
+
+/// add_palette: a grid of swatches, edge classes on the first and last of each line.
+fn colorChooserAddPalette(chooser WidgetId, orientation Orientation, colorsPerLine i32, &colors arena<Rgba>) void {
+    const cc = colorChooserValue(chooser) else { return }
+    if colors.len() == 0 {
+        colorChooserRemovePalette(chooser)
+        return
+    }
+    const grid = NewGrid()
+    grid.SetMarginBottom(12)
+    grid.SetRowSpacing(2)
+    grid.SetColumnSpacing(4)
+    Box { id = cc.palette thread = currentUiThread() }.Append(grid)
+    var left = 0
+    var right = colorsPerLine - 1
+    if widgetRefOfId(chooser).GetDirection() == .Rtl {
+        const swap = left
+        left = right
+        right = swap
+    }
+    var i = 0
+    const count = clampedInt(reals.OfUnsigned(colors.len()))
+    while i < count {
+        const p = newColorSwatch()
+        const at = u64.From(i) else { break }
+        const color = visitArena<Rgba, Rgba>(&colors, at, fn(item Rgba) Rgba { item })
+        colorSwatchSetRgba(p, color)
+        const line = i / colorsPerLine
+        const pos = i % colorsPerLine
+        const swatchRef = widgetRefOfId(p)
+        if orientation == .Horizontal {
+            if pos == left {
+                swatchRef.AddCssClass("left")
+            } else {
+                if pos == right {
+                    swatchRef.AddCssClass("right")
+                }
+            }
+            grid.Attach(swatchRef, pos, line, 1, 1)
+        } else {
+            if pos == 0 {
+                swatchRef.AddCssClass("top")
+            } else {
+                if pos == colorsPerLine - 1 {
+                    swatchRef.AddCssClass("bottom")
+                }
+            }
+            grid.Attach(swatchRef, line, pos, 1, 1)
+        }
+        i += 1
+    }
+    var maxCustom = cc.maxCustom
+    if orientation == .Horizontal {
+        maxCustom = largerInt(maxCustom, colorsPerLine)
+    } else {
+        maxCustom = largerInt(maxCustom, count / colorsPerLine)
+    }
+    editColorChooser(chooser, fn(&record colorChooserRecord) void capture(maxCustom) { record.maxCustom = maxCustom })
+}
+
+/// remove_default_palette.
+fn colorChooserRemoveDefaultPalette(chooser WidgetId) void {
+    const cc = colorChooserValue(chooser) else { return }
+    if !cc.hasDefaultPalette return
+    colorChooserRemovePalette(chooser)
+    editColorChooser(chooser, fn(&record colorChooserRecord) void {
+        record.hasDefaultPalette = false
+        record.maxCustom = 0
+    })
+}
+
+/// GDK_RGBA of a six digit hex string.
+fn hexRgba(hex String) Rgba {
+    var packed u32 = 0
+    var index u64 = 0
+    while index < 6 {
+        packed = packed * 16 + hexDigit(utf8Byte(hex, index))
+        index += 1
+    }
+    rgbaFromPacked(packed, 1.0)
+}
+
+fn defaultPaletteHex() [String] {
+    ["99c1f1", "62a0ea", "3584e4", "1c71d8", "1a5fb4", "8ff0a4", "57e389", "33d17a", "2ec27e", "26a269", "f9f06b", "f8e45c", "f6d32d", "f5c211", "e5a50a", "ffbe6f", "ffa348", "ff7800", "e66100", "c64600", "f66151", "ed333b", "e01b24", "c01c28", "a51d2d", "dc8add", "c061cb", "9141ac", "813d9c", "613583", "cdab8f", "b5835a", "986a44", "865e3c", "63452c", "ffffff", "f6f5f4", "deddda", "c0bfbc", "9a9996", "77767b", "5e5c64", "3d3846", "241f31", "000000"]
+}
+
+/// add_default_palette: the 9 by 5 GNOME palette, one column per hue.
+fn colorChooserAddDefaultPalette(chooser WidgetId) void {
+    const hexes = defaultPaletteHex()
+    var colors = newArena<Rgba>()
+    var index u64 = 0
+    while index < 45 {
+        discard colors.add(hexRgba(hexes[index]))
+        index += 1
+    }
+    colorChooserAddPalette(chooser, .Vertical, 5, &colors)
+    editColorChooser(chooser, fn(&record colorChooserRecord) void { record.hasDefaultPalette = true })
+}
+
+/// gtk_color_chooser_widget_activate_color_customize.
+fn colorChooserActivateCustomize(chooser WidgetId, parameter Option<Variant>) void {
+    const cc = colorChooserValue(chooser) else { return }
+    colorEditorSetRgba(cc.editor, colorFromActionParameter(parameter))
+    widgetRefOfId(cc.palette).SetVisible(false)
+    widgetRefOfId(cc.editor).SetVisible(true)
+    discard widgetRefOfId(cc.editor).GrabFocus()
+    notifyProperty(chooser, "show-editor")
+}
+
+/// gtk_color_chooser_widget_activate_color_select: _gtk_color_chooser_color_activated.
+fn colorChooserActivateSelect(chooser WidgetId, parameter Option<Variant>) void {
+    const color = colorFromActionParameter(parameter)
+    editColorChooser(chooser, fn(&record colorChooserRecord) void capture(color) { record.activated = color })
+    emitEvent(chooser, eventColorActivated())
+}
+
+/// The value of a key of the org.gtk.gtk4.Settings.ColorChooser schema, as the GSettings keyfile
+/// backend stores it, or the schema default.
+fn colorSettingsRead(key String) String {
+    var fallback = "@a(dddd) []"
+    if key == "selected-color" {
+        fallback = "(false, 1.0, 1.0, 1.0, 1.0)"
+    }
+    const source = match fs.ReadTextSync(colorSettingsPath(), 16777216) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            return fallback
+        }
+    }
+    var file = parseKeyFile(source)
+    keyValue(&file, colorSettingsGroup(), key) else { fallback }
+}
+
+fn colorSettingsGroup() String {
+    "org/gtk/gtk4/settings/color-chooser"
+}
+
+/// The keyfile of the GSettings keyfile backend: $XDG_CONFIG_HOME/glib-2.0/settings/keyfile.
+fn colorSettingsPath() String {
+    joinPath(colorSettingsDirectory(), "keyfile")
+}
+
+fn colorSettingsDirectory() String {
+    joinPath(userConfigDirectory(), "glib-2.0/settings")
+}
+
+fn userConfigDirectory() String {
+    var config = environmentValue("XDG_CONFIG_HOME")
+    if config == "" || !text.StartsWith(config, "/") {
+        config = joinPath(homeDirectory(), ".config")
+    }
+    config
+}
+
+/// g_settings_set_value through the keyfile backend: the key line of the schema group is
+/// replaced or added, every other line kept as it is.
+fn colorSettingsWrite(key String, value String) void {
+    var root = match fs.OpenRoot(userConfigDirectory()) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            return
+        }
+    }
+    match root.CreateDirectory("glib-2.0/settings") {
+        Ok(done): { discard done }
+        Err(error): { discard error }
+    }
+    const source = match fs.ReadTextSync(colorSettingsPath(), 16777216) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            ""
+        }
+    }
+    discard fs.WriteTextAtomic(colorSettingsPath(), keyFileWithValue(source, colorSettingsGroup(), key, value), 16777216)
+}
+
+/// source with key=value in [group], replacing the old line or appending to the group or file.
+fn keyFileWithValue(source String, group String, key String, value String) String {
+    var result = text.NewBuilder()
+    var inGroup = false
+    var written = false
+    var start u64 = 0
+    const length = text.ByteLen(source)
+    while start < length {
+        var end = start
+        while end < length && utf8Byte(source, end) != 10 {
+            end += 1
+        }
+        const line = byteSlice(source, start, end)
+        start = end + 1
+        const trimmed = trimKeyEnd(trimKeyStart(line))
+        if text.StartsWith(trimmed, "[") {
+            if inGroup && !written {
+                discard result.Write(key + "=" + value + "\n")
+                written = true
+            }
+            inGroup = trimmed == "[" + group + "]"
+            discard result.Write(line + "\n")
+            continue
+        }
+        if inGroup && !written {
+            match text.Find(trimmed, "=") {
+                None: {}
+                Some(equals): {
+                    if trimKeyEnd(byteSlice(trimmed, 0, equals)) == key {
+                        discard result.Write(key + "=" + value + "\n")
+                        written = true
+                        continue
+                    }
+                }
+            }
+        }
+        discard result.Write(line + "\n")
+    }
+    if inGroup && !written {
+        discard result.Write(key + "=" + value + "\n")
+        written = true
+    }
+    if !written {
+        discard result.Write("[" + group + "]\n" + key + "=" + value + "\n")
+    }
+    result.Finish() else { text.Copy(source) }
+}
+
+/// gtk_color_chooser_widget_init.
+fn newColorChooserWidget() WidgetId {
+    const chooser = createHandleId(.ColorChooserWidget)
+    const chooserRef = widgetRefOfId(chooser)
+    const palette = NewBox(.Vertical, 0)
+    palette.SetParent(chooserRef)
+    const label = NewLabel("Custom")
+    label.SetHalign(.Start)
+    const custom = NewBox(.Horizontal, 4)
+    custom.SetMarginTop(12)
+    const button = newColorSwatch()
+    const record = colorChooserRecord {
+        widget = chooser
+        palette = palette.id
+        editor = noWidgetId()
+        customLabel = label.id
+        custom = custom.id
+        button = button
+        current = noWidgetId()
+        useAlpha = true
+        hasDefaultPalette = false
+        maxCustom = 0
+        activated = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    }
+    ui.Edit(fn(&state UiState) void capture(record) {
+        var index u64 = 0
+        while index < state.objects.colorChoosers.len() {
+            const widget = visitArena<colorChooserRecord, WidgetId>(&state.objects.colorChoosers, index, fn(entry colorChooserRecord) WidgetId { entry.widget })
+            if widget.Slot == noWidget() {
+                editArena<colorChooserRecord, void>(&state.objects.colorChoosers, index, fn(&entry colorChooserRecord) void capture(record) { entry = record })
+                return
+            }
+            index += 1
+        }
+        discard state.objects.colorChoosers.add(record)
+    })
+    colorChooserAddDefaultPalette(chooser)
+    palette.Append(label)
+    palette.Append(custom)
+    widgetRefOfId(button).SetName("add-color-button")
+    colorSwatchSetIcon(button, "list-add-symbolic")
+    colorSwatchSetSelectable(button, false)
+    custom.Append(widgetRefOfId(button))
+    var stored = scanColorNumbers(colorSettingsRead("custom-colors"))
+    var i = 0
+    var at u64 = 0
+    while at + 3 < stored.len() {
+        i += 1
+        const p = newColorSwatch()
+        const rgba = Rgba {
+            Red = visitArena<f64, f64>(&stored, at, fn(item f64) f64 { item })
+            Green = visitArena<f64, f64>(&stored, at + 1, fn(item f64) f64 { item })
+            Blue = visitArena<f64, f64>(&stored, at + 2, fn(item f64) f64 { item })
+            Alpha = visitArena<f64, f64>(&stored, at + 3, fn(item f64) f64 { item })
+        }
+        colorSwatchSetRgba(p, rgba)
+        colorSwatchSetCanDrop(p, true)
+        colorChooserConnectCustom(chooser, p)
+        custom.Append(widgetRefOfId(p))
+        at += 4
+        if i == 8 break
+    }
+    const editor = newColorEditor()
+    const editorRef = widgetRefOfId(editor)
+    editorRef.SetHalign(.Center)
+    editorRef.SetHexpand(true)
+    discard subscribeNotify(editor, "rgba", fn() void capture(chooser, editor) {
+        if widgetRefOfId(editor).GetVisible() {
+            notifyProperty(chooser, "rgba")
+        }
+    })
+    editorRef.SetParent(chooserRef)
+    editColorChooser(chooser, fn(&entry colorChooserRecord) void capture(editor) { entry.editor = editor })
+    const selected = colorSettingsRead("selected-color")
+    if text.StartsWith(selected, "(true") {
+        var numbers = scanColorNumbers(selected)
+        if numbers.len() >= 4 {
+            colorChooserSetRgba(chooser, Rgba {
+                Red = visitArena<f64, f64>(&numbers, 0, fn(item f64) f64 { item })
+                Green = visitArena<f64, f64>(&numbers, 1, fn(item f64) f64 { item })
+                Blue = visitArena<f64, f64>(&numbers, 2, fn(item f64) f64 { item })
+                Alpha = visitArena<f64, f64>(&numbers, 3, fn(item f64) f64 { item })
+            })
+        }
+    }
+    editorRef.SetVisible(false)
+    chooser
+}
+
+/// gtk_color_chooser_widget_get_rgba.
+fn colorChooserGetRgba(chooser WidgetId) Rgba {
+    const cc = colorChooserValue(chooser) else { return Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 } }
+    var color = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
+    if widgetRefOfId(cc.editor).GetVisible() {
+        color = colorEditorGetRgba(cc.editor)
+    } else {
+        if widgetAlive(cc.current) {
+            color = colorSwatchRgbaOrWhite(cc.current)
+        }
+    }
+    if !cc.useAlpha {
+        color.Alpha = 1.0
+    }
+    color
+}
+
+/// add_custom_color: a new custom swatch after the add button, the oldest dropped past the limit.
+fn colorChooserAddCustomColor(chooser WidgetId, color Rgba) void {
+    const cc = colorChooserValue(chooser) else { return }
+    var n = 0
+    var widget = childIdOf(cc.custom, true)
+    while widget.Slot != noWidget() {
+        n += 1
+        widget = childIdOf(widget, false)
+    }
+    const customBox = Box { id = cc.custom thread = currentUiThread() }
+    while n >= cc.maxCustom {
+        const last = lastChildIdOf(cc.custom)
+        if last.Slot == noWidget() break
+        const current = colorChooserValue(chooser) else { return }
+        if sameWidget(last, current.current) {
+            editColorChooser(chooser, fn(&record colorChooserRecord) void { record.current = noWidgetId() })
+        }
+        customBox.Remove(widgetRefOfId(last))
+        n -= 1
+    }
+    const p = newColorSwatch()
+    colorSwatchSetRgba(p, color)
+    colorSwatchSetCanDrop(p, true)
+    colorChooserConnectCustom(chooser, p)
+    customBox.InsertChildAfter(widgetRefOfId(p), widgetRefOfId(childIdOf(cc.custom, true)))
+    colorChooserSelectSwatch(chooser, p)
+    colorChooserSaveCustomColors(chooser)
+}
+
+/// gtk_color_chooser_widget_set_rgba: the matching swatch is selected, else a custom one is added.
+fn colorChooserSetRgba(chooser WidgetId, color Rgba) void {
+    const cc = colorChooserValue(chooser) else { return }
+    var w = childIdOf(cc.palette, true)
+    while w.Slot != noWidget() {
+        const kind = widgetKindOfId(w) else { break }
+        if kind == .Grid || kind == .Box {
+            var swatch = childIdOf(w, true)
+            while swatch.Slot != noWidget() {
+                var c = colorSwatchRgbaOrWhite(swatch)
+                if !cc.useAlpha {
+                    c.Alpha = color.Alpha
+                }
+                if sameRgba(color, c) {
+                    colorChooserSelectSwatch(chooser, swatch)
+                    return
+                }
+                swatch = childIdOf(swatch, false)
+            }
+        }
+        w = childIdOf(w, false)
+    }
+    colorChooserAddCustomColor(chooser, color)
+}
+
+/// gtk_color_chooser_widget_add_palette: a custom palette replaces the default one.
+fn colorChooserAddCustomPalette(chooser WidgetId, orientation Orientation, colorsPerLine i32, colors [Rgba]) void {
+    colorChooserRemoveDefaultPalette(chooser)
+    var list = newArena<Rgba>()
+    var index u64 = 0
+    while index < colors.len() {
+        discard list.add(colors[index])
+        index += 1
+    }
+    colorChooserAddPalette(chooser, orientation, colorsPerLine, &list)
+    const cc = colorChooserValue(chooser) else { return }
+    const palette = Box { id = cc.palette thread = currentUiThread() }
+    palette.ReorderChildAfter(widgetRefOfId(cc.customLabel), widgetRefOfId(lastChildIdOf(cc.palette)))
+    palette.ReorderChildAfter(widgetRefOfId(cc.custom), widgetRefOfId(cc.customLabel))
+}
+
+/// gtk_color_chooser_widget_finalize: the record goes with the widget.
+fn colorChooserDispose(&state UiState, slot u32) void {
+    const index = colorChooserIndex(&state, widgetIdOf(&state, slot)) else { return }
+    editArena<colorChooserRecord, void>(&state.objects.colorChoosers, index, fn(&record colorChooserRecord) void {
+        record.widget = noWidgetId()
+        record.current = noWidgetId()
+    })
+}
+
+/// GtkColorChooserWidget.
+struct ColorChooserWidget implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_color_chooser_get_rgba.
+    fn GetRgba(self) Rgba {
+        colorChooserGetRgba(self.id)
+    }
+
+    /// gtk_color_chooser_set_rgba.
+    fn SetRgba(self, color Rgba) void {
+        colorChooserSetRgba(self.id, color)
+    }
+
+    /// gtk_color_chooser_get_use_alpha.
+    fn GetUseAlpha(self) bool {
+        const cc = colorChooserValue(self.id) else { return true }
+        cc.useAlpha
+    }
+
+    /// gtk_color_chooser_set_use_alpha.
+    fn SetUseAlpha(self, useAlpha bool) void {
+        colorChooserSetUseAlpha(self.id, useAlpha)
+    }
+
+    /// The show-editor property.
+    fn GetShowEditor(self) bool {
+        colorChooserGetShowEditor(self.id)
+    }
+
+    /// The show-editor property.
+    fn SetShowEditor(self, showEditor bool) void {
+        colorChooserSetShowEditor(self.id, showEditor)
+    }
+
+    /// gtk_color_chooser_add_palette.
+    fn AddPalette(self, orientation Orientation, colorsPerLine i32, colors [Rgba]) void {
+        colorChooserAddCustomPalette(self.id, orientation, colorsPerLine, colors)
+    }
+
+    /// The color-activated signal with the activated color.
+    fn OnColorActivated(self, $handler fn(Rgba) void) Subscription {
+        const id = self.id
+        subscribe(id, eventColorActivated(), fn() void capture(id, $handler) {
+            const cc = colorChooserValue(id) else { return }
+            handler(cc.activated)
+        })
+    }
+}
+
+/// gtk_color_chooser_widget_new.
+fn NewColorChooserWidget() ColorChooserWidget {
+    ColorChooserWidget { id = newColorChooserWidget() thread = currentUiThread() }
+}
+
+/// The dispose vfuncs of the color chooser, the color editor and the dialog window.
+fn colorWidgetDispose(&state UiState, slot u32) void {
+    match widgetKindOf(&state, slot) {
+        ColorChooserWidget: colorChooserDispose(&state, slot)
+        ColorEditor: colorEditorDispose(&state, slot)
+        Window: dialogDispose(&state, slot)
+        _: {}
+    }
+}

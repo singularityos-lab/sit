@@ -1,0 +1,1289 @@
+package sit
+
+import reals
+import std.format as fmt
+
+fn eventVideoNotifyAutoplay() u8 {
+    213
+}
+
+fn eventVideoNotifyFile() u8 {
+    214
+}
+
+fn eventVideoNotifyLoop() u8 {
+    215
+}
+
+fn eventVideoNotifyMediaStream() u8 {
+    216
+}
+
+fn eventVideoNotifyGraphicsOffload() u8 {
+    217
+}
+
+fn eventControlsNotifyMediaStream() u8 {
+    218
+}
+
+fn eventOffloadNotifyChild() u8 {
+    219
+}
+
+fn eventOffloadNotifyEnabled() u8 {
+    220
+}
+
+fn eventOffloadNotifyBlackBackground() u8 {
+    221
+}
+
+/// GtkGraphicsOffloadEnabled.
+enum GraphicsOffloadEnabled {
+    Enabled
+    Disabled
+}
+
+fn offloadEnabledCode(enabled GraphicsOffloadEnabled) u8 {
+    match enabled {
+        Enabled: 0
+        Disabled: 1
+    }
+}
+
+/// A handler a widget keeps on a stream, as slot and generation.
+struct streamHandler {
+    slot u32
+    generation u32
+}
+
+fn noStreamHandler() streamHandler {
+    streamHandler { slot = noWidget() generation = 0 }
+}
+
+fn streamHandlerOf(subscription Subscription) streamHandler {
+    streamHandler { slot = subscription.slot generation = subscription.generation }
+}
+
+fn cancelStreamHandler(handler streamHandler) void {
+    if handler.slot == noWidget() return
+    Subscription { slot = handler.slot generation = handler.generation thread = currentUiThread() }.Cancel()
+}
+
+/// The instance fields of GtkVideo.
+struct videoState {
+    file String
+    location String
+    hasFile bool
+    stream PaintableId
+    box WidgetId
+    picture WidgetId
+    overlayIcon WidgetId
+    revealer WidgetId
+    controls WidgetId
+    offload WidgetId
+    controlsHideSource u32
+    cursorHideSource u32
+    lastX f64
+    lastY f64
+    autoplay bool
+    loop bool
+    cursorHidden bool
+    realized bool
+    surface WidgetId
+    handlers [4]streamHandler
+}
+
+fn newVideoState() videoState {
+    videoState {
+        file = ""
+        location = ""
+        hasFile = false
+        stream = noPaintableId()
+        box = noWidgetId()
+        picture = noWidgetId()
+        overlayIcon = noWidgetId()
+        revealer = noWidgetId()
+        controls = noWidgetId()
+        offload = noWidgetId()
+        controlsHideSource = 0
+        cursorHideSource = 0
+        lastX = 0.0
+        lastY = 0.0
+        autoplay = false
+        loop = false
+        cursorHidden = false
+        realized = false
+        surface = noWidgetId()
+        handlers = [noStreamHandler(), noStreamHandler(), noStreamHandler(), noStreamHandler()]
+    }
+}
+
+/// The instance fields of GtkMediaControls.
+struct controlsState {
+    stream PaintableId
+    timeAdjustment [2]u32
+    volumeAdjustment [2]u32
+    box WidgetId
+    playButton WidgetId
+    timeBox WidgetId
+    timeLabel WidgetId
+    seekScale WidgetId
+    durationLabel WidgetId
+    volumeButton WidgetId
+    handlers [7]streamHandler
+}
+
+fn newControlsState() controlsState {
+    controlsState {
+        stream = noPaintableId()
+        timeAdjustment = [0, 0]
+        volumeAdjustment = [0, 0]
+        box = noWidgetId()
+        playButton = noWidgetId()
+        timeBox = noWidgetId()
+        timeLabel = noWidgetId()
+        seekScale = noWidgetId()
+        durationLabel = noWidgetId()
+        volumeButton = noWidgetId()
+        handlers = [noStreamHandler(), noStreamHandler(), noStreamHandler(), noStreamHandler(), noStreamHandler(), noStreamHandler(), noStreamHandler()]
+    }
+}
+
+/// The instance fields of GtkGraphicsOffload.
+struct offloadState {
+    child WidgetId
+    enabled GraphicsOffloadEnabled
+    blackBackground bool
+}
+
+fn newOffloadState() offloadState {
+    offloadState { child = noWidgetId() enabled = .Enabled blackBackground = false }
+}
+
+fn mediaWidgetOf(id WidgetId) Option<mediaWidgetState> {
+    ui.Edit(fn(&state UiState) Option<mediaWidgetState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const node = takeWidget(&state, slot)
+        const value = node.media
+        restoreWidget(&state, slot, $node)
+        .Some(value)
+    })
+}
+
+fn videoOf(id WidgetId) Option<videoState> {
+    const media = mediaWidgetOf(id) else { return .None }
+    .Some(media.video)
+}
+
+fn controlsOf(id WidgetId) Option<controlsState> {
+    const media = mediaWidgetOf(id) else { return .None }
+    .Some(media.controls)
+}
+
+fn offloadOf(id WidgetId) Option<offloadState> {
+    const media = mediaWidgetOf(id) else { return .None }
+    .Some(media.offload)
+}
+
+fn storeVideo(id WidgetId, value videoState) void {
+    ui.Edit(fn(&state UiState) void capture(id, value) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        node.media.video = value
+        restoreWidget(&state, slot, $node)
+    })
+}
+
+fn storeControls(id WidgetId, value controlsState) void {
+    ui.Edit(fn(&state UiState) void capture(id, value) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        node.media.controls = value
+        restoreWidget(&state, slot, $node)
+    })
+}
+
+fn storeOffload(id WidgetId, value offloadState) void {
+    ui.Edit(fn(&state UiState) void capture(id, value) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        node.media.offload = value
+        restoreWidget(&state, slot, $node)
+    })
+}
+
+fn adjustmentHandleOf(pair [2]u32) Adjustment {
+    Adjustment { index = pair[0] generation = pair[1] thread = currentUiThread() }
+}
+
+fn adjustmentPairOf(adjustment Adjustment) [2]u32 {
+    [adjustment.index, adjustment.generation]
+}
+
+fn widgetRefOf(id WidgetId) WidgetRef {
+    WidgetRef { id = id thread = currentUiThread() }
+}
+
+/// G_USEC_PER_SEC.
+fn usecPerSec() i64 {
+    1000000
+}
+
+/// totem_time_to_string.
+fn totemTimeToString(usecs i64, remaining bool, forceHour bool) String {
+    const seconds = i32.From(usecs / usecPerSec()) else { 0 }
+    var time = seconds
+    if remaining {
+        time += 1
+    }
+    const sec = time % 60
+    time = time - sec
+    const min = (time % (60 * 60)) / 60
+    time = time - (min * 60)
+    const hour = time / (60 * 60)
+    if hour > 0 || forceHour {
+        if !remaining return fmt.I32(hour) + ":" + twoDigits(min) + ":" + twoDigits(sec)
+        return "-" + fmt.I32(hour) + ":" + twoDigits(min) + ":" + twoDigits(sec)
+    }
+    if remaining return "-" + fmt.I32(min) + ":" + twoDigits(sec)
+    fmt.I32(min) + ":" + twoDigits(sec)
+}
+
+/// printf ("%02d").
+fn twoDigits(value i32) String {
+    if value >= 0 && value < 10 return "0" + fmt.I32(value)
+    if value < 0 && value > -10 return "-0" + fmt.I32(0 - value)
+    fmt.I32(value)
+}
+
+/// The icons GtkVolumeButton installs through its symbolic construct property.
+fn volumeButtonSymbolicIcons() [String] {
+    ["audio-volume-muted-symbolic", "audio-volume-high-symbolic", "audio-volume-low-symbolic", "audio-volume-medium-symbolic"]
+}
+
+/// cb_query_tooltip of GtkVolumeButton.
+fn volumeButtonTooltip(adjustment Adjustment) String {
+    const epsilon = 0.0000000001
+    const value = adjustment.GetValue()
+    const lower = adjustment.GetLower()
+    const upper = adjustment.GetUpper()
+    if value < lower + epsilon return "Muted"
+    if value >= upper - epsilon return "Full Volume"
+    const percent = wholeInt(reals.Truncated(100.0 * value / (upper - lower) + 0.5))
+    fmt.I32(percent) + " %"
+}
+
+/// gtk_volume_button_new with the adjustment GtkMediaControls hands it: a scale button over the
+/// symbolic volume icons whose tooltip states the volume.
+fn createVolumeButton(adjustment Adjustment) WidgetId {
+    const id = createScaleButtonWidget(0.0, 1.0, 0.02, volumeButtonSymbolicIcons())
+    scaleButtonSetAdjustment(id, adjustment)
+    const button = widgetRefOf(id)
+    button.SetTooltipText(volumeButtonTooltip(scaleButtonAdjustment(id)))
+    discard ScaleButton { id = id thread = currentUiThread() }.OnValueChanged(fn(value f64) void capture(id) {
+        discard value
+        widgetRefOf(id).SetTooltipText(volumeButtonTooltip(scaleButtonAdjustment(id)))
+    })
+    id
+}
+
+/// gtk_media_controls_init: the template's adjustments, box, buttons, labels and scale.
+fn createMediaControls() WidgetId {
+    const controls = createHandleId(.MediaControls)
+    const timeAdjustment = NewAdjustment(0.0, 0.0, 10.0, 1.0, 10.0, 0.0)
+    const volumeAdjustment = NewAdjustment(1.0, 0.0, 1.0, 0.1, 1.0, 0.0)
+    const box = NewBox(.Horizontal, 6)
+    box.SetSensitive(false)
+    const playButton = NewButton()
+    playButton.SetHalign(.Center)
+    playButton.SetValign(.Center)
+    playButton.SetHasFrame(false)
+    playButton.SetIconName("media-playback-start-symbolic")
+    playButton.SetTooltipText("Play")
+    discard playButton.OnClicked(fn() void capture(controls) { controlsPlayButtonClicked(controls) })
+    box.Append(playButton)
+    const timeBox = NewBox(.Horizontal, 0)
+    const timeLabel = NewLabel("")
+    timeBox.Append(timeLabel)
+    const seekScale = NewScale(.Horizontal, .Some(timeAdjustment))
+    seekScale.SetRestrictToFillLevel(false)
+    seekScale.SetHexpand(true)
+    timeBox.Append(seekScale)
+    const durationLabel = NewLabel("")
+    timeBox.Append(durationLabel)
+    box.Append(timeBox)
+    const volumeButton = createVolumeButton(volumeAdjustment)
+    widgetRefOf(volumeButton).SetValign(.Center)
+    box.Append(widgetRefOf(volumeButton))
+    appendChild(controls, box.Id())
+    discard timeAdjustment.OnValueChanged(fn() void capture(controls) { controlsTimeAdjustmentChanged(controls) })
+    discard volumeAdjustment.OnValueChanged(fn() void capture(controls) { controlsVolumeAdjustmentChanged(controls) })
+    var value = newControlsState()
+    value.timeAdjustment = adjustmentPairOf(timeAdjustment)
+    value.volumeAdjustment = adjustmentPairOf(volumeAdjustment)
+    value.box = box.Id()
+    value.playButton = playButton.Id()
+    value.timeBox = timeBox.Id()
+    value.timeLabel = timeLabel.Id()
+    value.seekScale = seekScale.Id()
+    value.durationLabel = durationLabel.Id()
+    value.volumeButton = volumeButton
+    storeControls(controls, value)
+    controls
+}
+
+/// time_adjustment_changed.
+fn controlsTimeAdjustmentChanged(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    if paintableIsNone(value.stream) return
+    const stream = streamOf(value.stream)
+    const position = adjustmentHandleOf(value.timeAdjustment).GetValue()
+    if position == realOf64(stream.GetTimestamp()) / realOf64(usecPerSec()) return
+    const target = reals.Whole(position * realOf64(usecPerSec()) + 0.5)
+    stream.Seek(target)
+}
+
+fn realOf64(value i64) f64 {
+    reals.Of(value)
+}
+
+/// volume_adjustment_changed.
+fn controlsVolumeAdjustmentChanged(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    if paintableIsNone(value.stream) return
+    const stream = streamOf(value.stream)
+    const volume = adjustmentHandleOf(value.volumeAdjustment).GetValue()
+    if volume == stream.GetVolume() return
+    stream.SetMuted(volume == 0.0)
+    stream.SetVolume(volume)
+}
+
+/// play_button_clicked.
+fn controlsPlayButtonClicked(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    if paintableIsNone(value.stream) return
+    const stream = streamOf(value.stream)
+    stream.SetPlaying(!stream.GetPlaying())
+}
+
+fn controlsTimes(value controlsState) [2]i64 {
+    if paintableIsNone(value.stream) return [0, 0]
+    const stream = streamOf(value.stream)
+    [stream.GetTimestamp(), stream.GetDuration()]
+}
+
+fn remainingOf(times [2]i64) i64 {
+    if times[1] > times[0] return times[1] - times[0]
+    0
+}
+
+/// update_timestamp.
+fn controlsUpdateTimestamp(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    const times = controlsTimes(value)
+    Label { id = value.timeLabel thread = currentUiThread() }.SetText(totemTimeToString(times[0], false, false))
+    if times[1] > 0 {
+        Label { id = value.durationLabel thread = currentUiThread() }.SetText(totemTimeToString(remainingOf(times), true, false))
+        adjustmentHandleOf(value.timeAdjustment).SetValue(realOf64(times[0]) / realOf64(usecPerSec()))
+    }
+}
+
+/// update_duration.
+fn controlsUpdateDuration(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    const times = controlsTimes(value)
+    const duration = Label { id = value.durationLabel thread = currentUiThread() }
+    duration.SetText(totemTimeToString(remainingOf(times), true, false))
+    duration.SetVisible(times[1] > 0)
+    const adjustment = adjustmentHandleOf(value.timeAdjustment)
+    adjustment.SetUpper(adjustment.GetPageSize() + realOf64(times[1]) / realOf64(usecPerSec()))
+    adjustment.SetValue(realOf64(times[0]) / realOf64(usecPerSec()))
+}
+
+/// update_playing.
+fn controlsUpdatePlaying(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    var playing = false
+    if !paintableIsNone(value.stream) {
+        playing = streamOf(value.stream).GetPlaying()
+    }
+    const button = Button { id = value.playButton thread = currentUiThread() }
+    if playing {
+        button.SetIconName("media-playback-pause-symbolic")
+        button.SetTooltipText("Stop")
+        return
+    }
+    button.SetIconName("media-playback-start-symbolic")
+    button.SetTooltipText("Play")
+}
+
+/// update_seekable.
+fn controlsUpdateSeekable(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    var seekable = false
+    if !paintableIsNone(value.stream) {
+        seekable = streamOf(value.stream).IsSeekable()
+    }
+    widgetRefOf(value.seekScale).SetSensitive(seekable)
+}
+
+/// update_volume.
+fn controlsUpdateVolume(controls WidgetId) void {
+    const value = controlsOf(controls) else { return }
+    var volume = 1.0
+    var sensitive = true
+    if !paintableIsNone(value.stream) {
+        const stream = streamOf(value.stream)
+        volume = stream.GetVolume()
+        if stream.GetMuted() {
+            volume = 0.0
+        }
+        sensitive = stream.HasAudio()
+    }
+    adjustmentHandleOf(value.volumeAdjustment).SetValue(volume)
+    widgetRefOf(value.volumeButton).SetSensitive(sensitive)
+}
+
+/// update_all.
+fn controlsUpdateAll(controls WidgetId) void {
+    controlsUpdateTimestamp(controls)
+    controlsUpdateDuration(controls)
+    controlsUpdatePlaying(controls)
+    controlsUpdateSeekable(controls)
+    controlsUpdateVolume(controls)
+}
+
+/// gtk_media_controls_set_media_stream: the notify handler follows timestamp, duration, playing,
+/// seekable, muted, volume and has-audio.
+fn controlsSetMediaStream(controls WidgetId, stream PaintableId) void {
+    const found = controlsOf(controls) else { return }
+    if samePaintable(found.stream, stream) return
+    var value = found
+    if !paintableIsNone(value.stream) {
+        var index usize = 0
+        while index < 7 {
+            cancelStreamHandler(value.handlers[index])
+            value.handlers[index] = noStreamHandler()
+            index += 1
+        }
+        const previous = value.stream
+        ui.Edit(fn(&state UiState) void capture(previous) { releasePaintable(&state, previous) })
+        value.stream = noPaintableId()
+    }
+    if !paintableIsNone(stream) {
+        ui.Edit(fn(&state UiState) void capture(stream) { retainPaintable(&state, stream) })
+        value.stream = stream
+        const handle = streamOf(stream)
+        value.handlers[0] = streamHandlerOf(handle.OnNotifyTimestamp(fn() void capture(controls) { controlsUpdateTimestamp(controls) }))
+        value.handlers[1] = streamHandlerOf(handle.OnNotifyDuration(fn() void capture(controls) { controlsUpdateDuration(controls) }))
+        value.handlers[2] = streamHandlerOf(handle.OnNotifyPlaying(fn() void capture(controls) { controlsUpdatePlaying(controls) }))
+        value.handlers[3] = streamHandlerOf(handle.OnNotifySeekable(fn() void capture(controls) { controlsUpdateSeekable(controls) }))
+        value.handlers[4] = streamHandlerOf(handle.OnNotifyMuted(fn() void capture(controls) { controlsUpdateVolume(controls) }))
+        value.handlers[5] = streamHandlerOf(handle.OnNotifyVolume(fn() void capture(controls) { controlsUpdateVolume(controls) }))
+        value.handlers[6] = streamHandlerOf(handle.OnNotifyHasAudio(fn() void capture(controls) { controlsUpdateVolume(controls) }))
+    }
+    storeControls(controls, value)
+    controlsUpdateAll(controls)
+    widgetRefOf(value.box).SetSensitive(!paintableIsNone(stream))
+    emitEvent(controls, eventControlsNotifyMediaStream())
+}
+
+/// gtk_graphics_offload_new for the template: a bin over child.
+fn createGraphicsOffload() WidgetId {
+    createHandleId(.GraphicsOffload)
+}
+
+/// gtk_graphics_offload_set_child.
+fn offloadSetChild(offload WidgetId, child WidgetId) void {
+    const found = offloadOf(offload) else { return }
+    if sameWidget(found.child, child) return
+    if !sameWidget(found.child, noWidgetId()) {
+        removeChild(offload, found.child)
+    }
+    var value = found
+    value.child = child
+    storeOffload(offload, value)
+    appendChild(offload, child)
+    emitEvent(offload, eventOffloadNotifyChild())
+}
+
+/// gtk_graphics_offload_set_enabled: without subsurfaces the content is always composited.
+fn offloadSetEnabled(offload WidgetId, enabled GraphicsOffloadEnabled) void {
+    const found = offloadOf(offload) else { return }
+    if offloadEnabledCode(found.enabled) == offloadEnabledCode(enabled) return
+    var value = found
+    value.enabled = enabled
+    storeOffload(offload, value)
+    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    emitEvent(offload, eventOffloadNotifyEnabled())
+}
+
+/// gtk_graphics_offload_set_black_background.
+fn offloadSetBlackBackground(offload WidgetId, black bool) void {
+    const found = offloadOf(offload) else { return }
+    if found.blackBackground == black return
+    var value = found
+    value.blackBackground = black
+    storeOffload(offload, value)
+    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    emitEvent(offload, eventOffloadNotifyBlackBackground())
+}
+
+/// gtk_graphics_offload_snapshot: black under the child when asked.
+fn offloadSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, geometry [5]i32) void {
+    const node = takeWidget(&state, slot)
+    const black = node.media.offload.blackBackground
+    restoreWidget(&state, slot, $node)
+    if !black return
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    const box = rectBox(boxes.border.X, boxes.border.Y, boxes.border.Width, boxes.border.Height)
+    discard nodes.add(ColorNode(box, Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }, clip))
+}
+
+/// gtk_video_init: the template's overlay, offload, picture, overlay icon, revealer, controls and
+/// the motion and touch controllers.
+fn createVideo() WidgetId {
+    const video = createHandleId(.Video)
+    const box = NewOverlay()
+    appendChild(video, box.Id())
+    const offload = createGraphicsOffload()
+    offloadSetEnabled(offload, .Disabled)
+    offloadSetBlackBackground(offload, true)
+    const picture = NewPicture()
+    offloadSetChild(offload, picture.Id())
+    box.SetChild(widgetRefOf(offload))
+    const icon = NewImageFromIconName("media-playback-start-symbolic")
+    icon.AddCssClass("osd")
+    icon.AddCssClass("circular")
+    icon.SetHalign(.Center)
+    icon.SetValign(.Center)
+    imageSetIconSize(icon.Id(), .Large)
+    const iconClick = NewGestureClick()
+    discard iconClick.OnPressed(fn(presses i32, x f64, y f64) void capture(video) {
+        discard presses
+        discard x
+        discard y
+        videoOverlayClicked(video)
+    })
+    icon.AddController(iconClick)
+    box.AddOverlay(icon)
+    box.SetMeasureOverlay(icon, true)
+    const revealer = NewRevealer()
+    revealer.SetValign(.End)
+    revealer.SetTransitionType(.Crossfade)
+    const controls = createMediaControls()
+    const controlsRef = widgetRefOf(controls)
+    controlsRef.AddCssClass("osd")
+    controlsRef.AddCssClass("bottom")
+    revealer.SetChild(controlsRef)
+    box.AddOverlay(revealer)
+    box.SetMeasureOverlay(revealer, true)
+    const motion = NewEventControllerMotion()
+    discard motion.OnMotion(fn(x f64, y f64) void capture(video) { videoMotion(video, x, y) })
+    addWidgetController(video, motion.ControllerId())
+    const touch = NewGestureClick()
+    touch.SetTouchOnly(true)
+    discard touch.OnPressed(fn(presses i32, x f64, y f64) void capture(video) {
+        discard presses
+        discard x
+        discard y
+        videoRevealControls(video)
+    })
+    addWidgetController(video, touch.ControllerId())
+    var value = newVideoState()
+    value.box = box.Id()
+    value.offload = offload
+    value.picture = picture.Id()
+    value.overlayIcon = icon.Id()
+    value.revealer = revealer.Id()
+    value.controls = controls
+    storeVideo(video, value)
+    discard subscribe(video, eventMap(), fn() void capture(video) { videoMap(video) })
+    discard subscribe(video, eventUnmap(), fn() void capture(video) { videoUnmap(video) })
+    video
+}
+
+fn videoPlaying(value videoState) bool {
+    if paintableIsNone(value.stream) return false
+    streamOf(value.stream).GetPlaying()
+}
+
+/// gtk_video_hide_controls.
+fn videoHideControls(video WidgetId) bool {
+    const found = videoOf(video) else { return false }
+    if videoPlaying(found) {
+        Revealer { id = found.revealer thread = currentUiThread() }.SetRevealChild(false)
+    }
+    const latest = videoOf(video) else { return false }
+    var value = latest
+    value.controlsHideSource = 0
+    storeVideo(video, value)
+    false
+}
+
+/// gtk_video_reveal_controls.
+fn videoRevealControls(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    Revealer { id = found.revealer thread = currentUiThread() }.SetRevealChild(true)
+    const latest = videoOf(video) else { return }
+    var value = latest
+    removeTimeout(value.controlsHideSource)
+    value.controlsHideSource = addTimeout(3000, fn() bool capture(video) { videoHideControls(video) })
+    storeVideo(video, value)
+}
+
+/// gtk_video_hide_cursor: the cursor goes in a fullscreen window while playing.
+fn videoHideCursor(video WidgetId) bool {
+    const found = videoOf(video) else { return false }
+    var value = found
+    if videoFullscreen(video) && videoPlaying(found) && !found.cursorHidden {
+        widgetRefOf(video).SetCursorFromName("none")
+        value.cursorHidden = true
+    }
+    value.cursorHideSource = 0
+    storeVideo(video, value)
+    false
+}
+
+/// self->fullscreen, read from the root window the video is in.
+fn videoFullscreen(video WidgetId) bool {
+    const root = ui.Edit(fn(&state UiState) WidgetId capture(video) {
+        var slot = slotOrNone(&state, video)
+        if slot == noWidget() return noWidgetId()
+        while widgetLink(&state, slot, 0) != noWidget() {
+            slot = widgetLink(&state, slot, 0)
+        }
+        if !kindIsWindow(widgetKindOf(&state, slot)) return noWidgetId()
+        widgetIdOf(&state, slot)
+    })
+    if sameWidget(root, noWidgetId()) return false
+    Window { id = root thread = currentUiThread() }.IsFullscreen()
+}
+
+/// gtk_video_reveal_cursor.
+fn videoRevealCursor(video WidgetId) void {
+    widgetRefOf(video).SetCursorFromName("")
+    const found = videoOf(video) else { return }
+    var value = found
+    value.cursorHidden = false
+    removeTimeout(value.cursorHideSource)
+    value.cursorHideSource = addTimeout(3000, fn() bool capture(video) { videoHideCursor(video) })
+    storeVideo(video, value)
+}
+
+/// gtk_video_motion.
+fn videoMotion(video WidgetId, x f64, y f64) void {
+    const found = videoOf(video) else { return }
+    if found.lastX == x && found.lastY == y return
+    var value = found
+    value.lastX = x
+    value.lastY = y
+    storeVideo(video, value)
+    videoRevealCursor(video)
+    videoRevealControls(video)
+}
+
+/// overlay_clicked_cb.
+fn videoOverlayClicked(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    if paintableIsNone(found.stream) return
+    const stream = streamOf(found.stream)
+    stream.SetPlaying(!stream.GetPlaying())
+}
+
+/// The root window of video, which stands for its GdkSurface.
+fn videoSurface(video WidgetId) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(video) {
+        var slot = slotOrNone(&state, video)
+        if slot == noWidget() return noWidgetId()
+        while widgetLink(&state, slot, 0) != noWidget() {
+            slot = widgetLink(&state, slot, 0)
+        }
+        widgetIdOf(&state, slot)
+    })
+}
+
+/// gtk_video_realize, run before the first map once the video is in a window.
+fn videoRealize(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    if found.realized return
+    var value = found
+    value.realized = true
+    value.surface = videoSurface(video)
+    storeVideo(video, value)
+    if !paintableIsNone(value.stream) {
+        streamOf(value.stream).Realize(widgetRefOf(value.surface))
+    }
+    if value.hasFile {
+        mediaFileSetFile(value.stream, .Some([value.file, value.location]))
+    }
+}
+
+/// gtk_video_unrealize.
+fn videoUnrealize(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    if !found.realized return
+    if found.autoplay && !paintableIsNone(found.stream) {
+        streamOf(found.stream).Pause()
+    }
+    if !paintableIsNone(found.stream) {
+        streamOf(found.stream).Unrealize(widgetRefOf(found.surface))
+    }
+    const latest = videoOf(video) else { return }
+    var value = latest
+    value.realized = false
+    value.surface = noWidgetId()
+    storeVideo(video, value)
+}
+
+/// gtk_video_map.
+fn videoMap(video WidgetId) void {
+    videoRealize(video)
+    const found = videoOf(video) else { return }
+    if found.autoplay && !paintableIsNone(found.stream) && streamOf(found.stream).IsPrepared() {
+        streamOf(found.stream).Play()
+    }
+    videoRevealCursor(video)
+}
+
+/// gtk_video_unmap, then gtk_video_unrealize when the video left its window.
+fn videoUnmap(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    var value = found
+    if value.controlsHideSource != 0 {
+        removeTimeout(value.controlsHideSource)
+        value.controlsHideSource = 0
+        storeVideo(video, value)
+        Revealer { id = value.revealer thread = currentUiThread() }.SetRevealChild(false)
+    }
+    const latest = videoOf(video) else { return }
+    value = latest
+    if value.cursorHideSource != 0 {
+        removeTimeout(value.cursorHideSource)
+        value.cursorHideSource = 0
+        storeVideo(video, value)
+        widgetRefOf(video).SetCursorFromName("")
+    }
+    if !sameWidget(videoSurface(video), value.surface) {
+        videoUnrealize(video)
+    }
+}
+
+/// gtk_video_hide, run as a video is hidden.
+fn mediaWidgetHidden(id WidgetId) void {
+    const kind = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        match widgetKindOf(&state, slot) {
+            Video: true
+            _: false
+        }
+    })
+    if !kind return
+    const found = videoOf(id) else { return }
+    if found.autoplay && !paintableIsNone(found.stream) {
+        streamOf(found.stream).Pause()
+    }
+}
+
+/// gtk_video_update_overlay_icon.
+fn videoUpdateOverlayIcon(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    const icon = Image { id = found.overlayIcon thread = currentUiThread() }
+    var iconName = "media-playback-start-symbolic"
+    var tooltip = ""
+    if paintableIsNone(found.stream) {
+        iconName = "media-eject-symbolic"
+    }
+    if !paintableIsNone(found.stream) {
+        const stream = streamOf(found.stream)
+        match stream.GetError() {
+            Some(error): {
+                iconName = "dialog-error-symbolic"
+                tooltip = error.Message
+            }
+            None: {
+                if stream.GetEnded() {
+                    iconName = "media-playlist-repeat-symbolic"
+                }
+            }
+        }
+    }
+    icon.SetFromIconName(iconName)
+    icon.SetTooltipText(tooltip)
+}
+
+/// gtk_video_update_playing.
+fn videoUpdatePlaying(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    widgetRefOf(found.overlayIcon).SetVisible(!videoPlaying(found))
+    widgetRefOf(video).SetCursorFromName("")
+    const latest = videoOf(video) else { return }
+    var value = latest
+    value.cursorHidden = false
+    storeVideo(video, value)
+}
+
+/// gtk_video_update_all.
+fn videoUpdateAll(video WidgetId) void {
+    videoUpdateEnded(video)
+    videoUpdateError(video)
+    videoUpdatePlaying(video)
+}
+
+/// gtk_video_update_ended.
+fn videoUpdateEnded(video WidgetId) void {
+    videoUpdateOverlayIcon(video)
+}
+
+/// gtk_video_update_error.
+fn videoUpdateError(video WidgetId) void {
+    videoUpdateOverlayIcon(video)
+}
+
+/// The prepared branch of gtk_video_notify_cb.
+fn videoPrepared(video WidgetId) void {
+    const found = videoOf(video) else { return }
+    if paintableIsNone(found.stream) return
+    const stream = streamOf(found.stream)
+    const mapped = ui.Edit(fn(&state UiState) bool capture(video) {
+        const slot = liveSlot(&state, video) else { return false }
+        widgetIsMapped(&state, slot)
+    })
+    if found.autoplay && stream.IsPrepared() && mapped {
+        stream.Play()
+    }
+}
+
+/// gtk_video_set_media_stream.
+fn videoSetMediaStream(video WidgetId, stream PaintableId) void {
+    const found = videoOf(video) else { return }
+    if samePaintable(found.stream, stream) return
+    var value = found
+    if !paintableIsNone(value.stream) {
+        const previous = streamOf(value.stream)
+        if value.autoplay {
+            previous.Pause()
+        }
+        var index usize = 0
+        while index < 4 {
+            cancelStreamHandler(value.handlers[index])
+            value.handlers[index] = noStreamHandler()
+            index += 1
+        }
+        if value.realized {
+            previous.Unrealize(widgetRefOf(value.surface))
+        }
+        const released = value.stream
+        ui.Edit(fn(&state UiState) void capture(released) { releasePaintable(&state, released) })
+        value.stream = noPaintableId()
+        storeVideo(video, value)
+    }
+    if !paintableIsNone(stream) {
+        ui.Edit(fn(&state UiState) void capture(stream) { retainPaintable(&state, stream) })
+        value.stream = stream
+        storeVideo(video, value)
+        const handle = streamOf(stream)
+        handle.SetLoop(value.loop)
+        if value.realized {
+            handle.Realize(widgetRefOf(value.surface))
+        }
+        value.handlers[0] = streamHandlerOf(handle.OnNotifyEnded(fn() void capture(video) { videoUpdateOverlayIcon(video) }))
+        value.handlers[1] = streamHandlerOf(handle.OnNotifyError(fn() void capture(video) { videoUpdateOverlayIcon(video) }))
+        value.handlers[2] = streamHandlerOf(handle.OnNotifyPlaying(fn() void capture(video) { videoUpdatePlaying(video) }))
+        value.handlers[3] = streamHandlerOf(handle.OnNotifyPrepared(fn() void capture(video) { videoPrepared(video) }))
+        storeVideo(video, value)
+        const mapped = ui.Edit(fn(&state UiState) bool capture(video) {
+            const slot = liveSlot(&state, video) else { return false }
+            widgetIsMapped(&state, slot)
+        })
+        if value.autoplay && handle.IsPrepared() && mapped {
+            handle.Play()
+        }
+    }
+    controlsSetMediaStream(value.controls, stream)
+    const picture = Picture { id = value.picture thread = currentUiThread() }
+    if paintableIsNone(stream) {
+        picture.UnsetPaintable()
+    }
+    if !paintableIsNone(stream) {
+        picture.SetPaintable(streamOf(stream))
+    }
+    videoUpdateAll(video)
+    emitEvent(video, eventVideoNotifyMediaStream())
+}
+
+/// gtk_video_set_file: a new GtkMediaFile, opened right away when the video is realized and at
+/// realize otherwise.
+fn videoSetFile(video WidgetId, file Option<[2]String>) void {
+    const found = videoOf(video) else { return }
+    var name = ""
+    var location = ""
+    var present = false
+    match file {
+        None: {}
+        Some(value): {
+            name = value[0]
+            location = value[1]
+            present = true
+        }
+    }
+    if !found.hasFile && !present return
+    var value = found
+    value.hasFile = present
+    value.file = name
+    value.location = location
+    storeVideo(video, value)
+    if present {
+        const stream = createMediaFile(false)
+        if value.realized {
+            streamOf(stream).Realize(widgetRefOf(value.surface))
+            mediaFileSetFile(stream, .Some([name, location]))
+        }
+        ui.Edit(fn(&state UiState) void capture(stream) { retainPaintable(&state, stream) })
+        videoSetMediaStream(video, stream)
+        ui.Edit(fn(&state UiState) void capture(stream) { releasePaintable(&state, stream) })
+    }
+    if !present {
+        videoSetMediaStream(video, noPaintableId())
+    }
+    emitEvent(video, eventVideoNotifyFile())
+}
+
+/// gtk_video_dispose, queued from widget destruction and run once the UI state is free.
+struct videoDisposal {
+    stream PaintableId
+    autoplay bool
+    realized bool
+    surface WidgetId
+    handlers [4]streamHandler
+    controlsHandlers [7]streamHandler
+    controlsStream PaintableId
+}
+
+fn queueVideoDisposal(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const value = node.media.video
+    restoreWidget(&state, slot, $node)
+    discard state.paint.videoDisposals.add(videoDisposal { stream = value.stream autoplay = value.autoplay realized = value.realized surface = value.surface handlers = value.handlers controlsHandlers = newControlsState().handlers controlsStream = noPaintableId() })
+}
+
+fn queueControlsDisposal(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const value = node.media.controls
+    restoreWidget(&state, slot, $node)
+    discard state.paint.videoDisposals.add(videoDisposal { stream = noPaintableId() autoplay = false realized = false surface = noWidgetId() handlers = newVideoState().handlers controlsHandlers = value.handlers controlsStream = value.stream })
+}
+
+/// Pauses, unrealizes and lets go of the streams of destroyed videos and media controls.
+fn runVideoDisposals() void {
+    while true {
+        const next = ui.Edit(fn(&state UiState) Option<videoDisposal> {
+            const count = state.paint.videoDisposals.len()
+            if count == 0 return .None
+            const item = visitArena<videoDisposal, videoDisposal>(&state.paint.videoDisposals, 0, fn(value videoDisposal) videoDisposal { value })
+            var kept = newArena<videoDisposal>()
+            var index u64 = 1
+            while index < count {
+                discard kept.add(visitArena<videoDisposal, videoDisposal>(&state.paint.videoDisposals, index, fn(value videoDisposal) videoDisposal { value }))
+                index += 1
+            }
+            state.paint.videoDisposals = kept
+            .Some(item)
+        })
+        const item = next else { return }
+        var index usize = 0
+        while index < 4 {
+            cancelStreamHandler(item.handlers[index])
+            index += 1
+        }
+        index = 0
+        while index < 7 {
+            cancelStreamHandler(item.controlsHandlers[index])
+            index += 1
+        }
+        if !paintableIsNone(item.stream) {
+            const stream = streamOf(item.stream)
+            if item.autoplay {
+                stream.Pause()
+            }
+            if item.realized {
+                stream.Unrealize(widgetRefOf(item.surface))
+            }
+            const released = item.stream
+            ui.Edit(fn(&state UiState) void capture(released) { releasePaintable(&state, released) })
+        }
+        if !paintableIsNone(item.controlsStream) {
+            const released = item.controlsStream
+            ui.Edit(fn(&state UiState) void capture(released) { releasePaintable(&state, released) })
+        }
+    }
+}
+
+/// The dispose handlers of the media widgets run as a widget is destroyed.
+fn mediaWidgetDispose(&state UiState, slot u32) void {
+    match widgetKindOf(&state, slot) {
+        Picture: pictureDispose(&state, slot)
+        Video: queueVideoDisposal(&state, slot)
+        MediaControls: queueControlsDisposal(&state, slot)
+        _: {}
+    }
+    widgetPaintablesWidgetDestroyed(&state, slot)
+}
+
+/// The public GtkVideo methods.
+contract IsVideo {
+    fn Id(self) WidgetId
+
+    /// gtk_video_get_autoplay.
+    fn GetAutoplay(self) bool {
+        const value = videoOf(self.Id()) else { return false }
+        value.autoplay
+    }
+
+    /// gtk_video_set_autoplay.
+    fn SetAutoplay(self, autoplay bool) void {
+        const id = self.Id()
+        const found = videoOf(id) else { return }
+        if found.autoplay == autoplay return
+        var value = found
+        value.autoplay = autoplay
+        storeVideo(id, value)
+        emitEvent(id, eventVideoNotifyAutoplay())
+    }
+
+    /// gtk_video_get_file.
+    fn GetFile(self) Option<String> {
+        const value = videoOf(self.Id()) else { return .None }
+        if !value.hasFile return .None
+        .Some(value.file)
+    }
+
+    /// gtk_video_set_file: a path or a resource:// location.
+    fn SetFile(self, file String) void {
+        videoSetFile(self.Id(), .Some(fileNames(file)))
+    }
+
+    /// gtk_video_set_file (self, NULL).
+    fn UnsetFile(self) void {
+        videoSetFile(self.Id(), .None)
+    }
+
+    /// gtk_video_set_filename.
+    fn SetFilename(self, filename String) void {
+        videoSetFile(self.Id(), .Some(fileNames(filename)))
+    }
+
+    /// gtk_video_set_resource.
+    fn SetResource(self, resourcePath String) void {
+        videoSetFile(self.Id(), .Some(resourceNames(resourcePath)))
+    }
+
+    /// gtk_video_get_graphics_offload.
+    fn GetGraphicsOffload(self) GraphicsOffloadEnabled {
+        const value = videoOf(self.Id()) else { return .Disabled }
+        const offload = offloadOf(value.offload) else { return .Disabled }
+        offload.enabled
+    }
+
+    /// gtk_video_set_graphics_offload.
+    fn SetGraphicsOffload(self, enabled GraphicsOffloadEnabled) void {
+        const id = self.Id()
+        const value = videoOf(id) else { return }
+        const offload = offloadOf(value.offload) else { return }
+        if offloadEnabledCode(offload.enabled) == offloadEnabledCode(enabled) return
+        offloadSetEnabled(value.offload, enabled)
+        emitEvent(id, eventVideoNotifyGraphicsOffload())
+    }
+
+    /// gtk_video_get_loop.
+    fn GetLoop(self) bool {
+        const value = videoOf(self.Id()) else { return false }
+        value.loop
+    }
+
+    /// gtk_video_set_loop.
+    fn SetLoop(self, loop bool) void {
+        const id = self.Id()
+        const found = videoOf(id) else { return }
+        if found.loop == loop return
+        var value = found
+        value.loop = loop
+        storeVideo(id, value)
+        emitEvent(id, eventVideoNotifyLoop())
+    }
+
+    /// gtk_video_get_media_stream.
+    fn GetMediaStream(self) Option<MediaStream> {
+        const value = videoOf(self.Id()) else { return .None }
+        if paintableIsNone(value.stream) return .None
+        .Some(streamOf(value.stream))
+    }
+
+    /// gtk_video_set_media_stream.
+    fn SetMediaStream(self, stream IsMediaStream) void {
+        videoSetMediaStream(self.Id(), stream.MediaStreamId())
+    }
+
+    /// gtk_video_set_media_stream (self, NULL).
+    fn UnsetMediaStream(self) void {
+        videoSetMediaStream(self.Id(), noPaintableId())
+    }
+
+    /// notify::media-stream.
+    fn OnNotifyMediaStream(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventVideoNotifyMediaStream(), $handler)
+    }
+}
+
+/// GtkVideo.
+struct Video implements Widget, IsVideo {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_video_new.
+fn NewVideo() Video {
+    Video { id = createVideo() thread = currentUiThread() }
+}
+
+/// gtk_video_new_for_media_stream.
+fn NewVideoForMediaStream(stream IsMediaStream) Video {
+    const video = NewVideo()
+    video.SetMediaStream(stream)
+    video
+}
+
+/// gtk_video_new_for_file.
+fn NewVideoForFile(file String) Video {
+    const video = NewVideo()
+    video.SetFile(file)
+    video
+}
+
+/// gtk_video_new_for_filename.
+fn NewVideoForFilename(filename String) Video {
+    const video = NewVideo()
+    video.SetFilename(filename)
+    video
+}
+
+/// gtk_video_new_for_resource.
+fn NewVideoForResource(resourcePath String) Video {
+    const video = NewVideo()
+    video.SetResource(resourcePath)
+    video
+}
+
+/// The type id of GtkVideo.
+fn VideoType() usize {
+    191
+}
+
+/// The public GtkMediaControls methods.
+contract IsMediaControls {
+    fn Id(self) WidgetId
+
+    /// gtk_media_controls_get_media_stream.
+    fn GetMediaStream(self) Option<MediaStream> {
+        const value = controlsOf(self.Id()) else { return .None }
+        if paintableIsNone(value.stream) return .None
+        .Some(streamOf(value.stream))
+    }
+
+    /// gtk_media_controls_set_media_stream.
+    fn SetMediaStream(self, stream IsMediaStream) void {
+        controlsSetMediaStream(self.Id(), stream.MediaStreamId())
+    }
+
+    /// gtk_media_controls_set_media_stream (self, NULL).
+    fn UnsetMediaStream(self) void {
+        controlsSetMediaStream(self.Id(), noPaintableId())
+    }
+}
+
+/// GtkMediaControls.
+struct MediaControls implements Widget, IsMediaControls {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_media_controls_new.
+fn NewMediaControls(stream Option<MediaStream>) MediaControls {
+    const controls = MediaControls { id = createMediaControls() thread = currentUiThread() }
+    match stream {
+        None: {}
+        Some(value): controls.SetMediaStream(value)
+    }
+    controls
+}
+
+/// The public GtkGraphicsOffload methods.
+contract IsGraphicsOffload {
+    fn Id(self) WidgetId
+
+    /// gtk_graphics_offload_get_child.
+    fn GetChild(self) Option<WidgetRef> {
+        const value = offloadOf(self.Id()) else { return .None }
+        if sameWidget(value.child, noWidgetId()) return .None
+        .Some(widgetRefOf(value.child))
+    }
+
+    /// gtk_graphics_offload_set_child.
+    fn SetChild(self, child Widget) void {
+        offloadSetChild(self.Id(), child.Id())
+    }
+
+    /// gtk_graphics_offload_get_enabled.
+    fn GetEnabled(self) GraphicsOffloadEnabled {
+        const value = offloadOf(self.Id()) else { return .Enabled }
+        value.enabled
+    }
+
+    /// gtk_graphics_offload_set_enabled.
+    fn SetEnabled(self, enabled GraphicsOffloadEnabled) void {
+        offloadSetEnabled(self.Id(), enabled)
+    }
+
+    /// gtk_graphics_offload_get_black_background.
+    fn GetBlackBackground(self) bool {
+        const value = offloadOf(self.Id()) else { return false }
+        value.blackBackground
+    }
+
+    /// gtk_graphics_offload_set_black_background.
+    fn SetBlackBackground(self, value bool) void {
+        offloadSetBlackBackground(self.Id(), value)
+    }
+}
+
+/// GtkGraphicsOffload.
+struct GraphicsOffload implements Widget, IsGraphicsOffload {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_graphics_offload_new.
+fn NewGraphicsOffload(child Option<WidgetRef>) GraphicsOffload {
+    const offload = GraphicsOffload { id = createGraphicsOffload() thread = currentUiThread() }
+    match child {
+        None: {}
+        Some(value): offload.SetChild(value)
+    }
+    offload
+}

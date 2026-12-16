@@ -1,0 +1,1471 @@
+package sit
+
+import reals
+import std.text
+
+/// The selection granularities of a selection drag.
+fn tvGranularityCharacters() u8 { 0 }
+fn tvGranularityWords() u8 { 1 }
+fn tvGranularityLines() u8 { 2 }
+
+/// A text view binding: family 3, the operation and two small arguments.
+fn textViewBinding(operation u32, first u32, second i32) u32 {
+    const biased = u32.From(second + 128) else { 128 }
+    (3 << 24) | (operation << 16) | (first << 8) | biased
+}
+
+fn tvOpMove() u32 { 1 }
+fn tvOpMoveExtend() u32 { 2 }
+fn tvOpSelectAll() u32 { 3 }
+fn tvOpUnselectAll() u32 { 4 }
+fn tvOpDeleteFromCursor() u32 { 5 }
+fn tvOpBackspace() u32 { 6 }
+fn tvOpCut() u32 { 7 }
+fn tvOpCopy() u32 { 8 }
+fn tvOpPaste() u32 { 9 }
+fn tvOpUndo() u32 { 10 }
+fn tvOpRedo() u32 { 11 }
+fn tvOpToggleOverwrite() u32 { 12 }
+fn tvOpInsertEmoji() u32 { 13 }
+fn tvOpToggleCursorVisible() u32 { 14 }
+fn tvOpMoveFocusForward() u32 { 15 }
+fn tvOpMoveFocusBackward() u32 { 16 }
+fn tvOpPopup() u32 { 17 }
+fn tvOpClear() u32 { 18 }
+fn tvOpDropScrollMarks() u32 { 19 }
+
+/// add_move_binding of gtk_text_view_class_init: the binding and its Shift variant extending the selection.
+fn addTextViewMoveBinding(&list arena<classShortcut>, keyval u32, modifiers u32, step u32, count i32) void {
+    addBindingShortcut(&list, keyval, modifiers, textViewBinding(tvOpMove(), step, count))
+    addBindingShortcut(&list, keyval, modifiers | ModifierTypeShiftMask(), textViewBinding(tvOpMoveExtend(), step, count))
+}
+
+/// The shortcuts gtk_text_view_class_init adds, in their order.
+fn textViewClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    const shift = ModifierTypeShiftMask()
+    addBindingShortcut(&list, 65479, shift, textViewBinding(tvOpPopup(), 0, 0))
+    addBindingShortcut(&list, 65383, 0, textViewBinding(tvOpPopup(), 0, 0))
+    addBindingShortcut(&list, 65291, 0, textViewBinding(tvOpClear(), 0, 0))
+    addTextViewMoveBinding(&list, 65363, 0, movementVisualPositions(), 1)
+    addTextViewMoveBinding(&list, 65432, 0, movementVisualPositions(), 1)
+    addTextViewMoveBinding(&list, 65361, 0, movementVisualPositions(), -1)
+    addTextViewMoveBinding(&list, 65430, 0, movementVisualPositions(), -1)
+    addTextViewMoveBinding(&list, 65363, control, movementWords(), 1)
+    addTextViewMoveBinding(&list, 65432, control, movementWords(), 1)
+    addTextViewMoveBinding(&list, 65361, control, movementWords(), -1)
+    addTextViewMoveBinding(&list, 65430, control, movementWords(), -1)
+    addTextViewMoveBinding(&list, 65362, 0, movementDisplayLines(), -1)
+    addTextViewMoveBinding(&list, 65431, 0, movementDisplayLines(), -1)
+    addTextViewMoveBinding(&list, 65364, 0, movementDisplayLines(), 1)
+    addTextViewMoveBinding(&list, 65433, 0, movementDisplayLines(), 1)
+    addTextViewMoveBinding(&list, 65362, control, movementParagraphs(), -1)
+    addTextViewMoveBinding(&list, 65431, control, movementParagraphs(), -1)
+    addTextViewMoveBinding(&list, 65364, control, movementParagraphs(), 1)
+    addTextViewMoveBinding(&list, 65433, control, movementParagraphs(), 1)
+    addTextViewMoveBinding(&list, 65360, 0, movementDisplayLineEnds(), -1)
+    addTextViewMoveBinding(&list, 65429, 0, movementDisplayLineEnds(), -1)
+    addTextViewMoveBinding(&list, 65367, 0, movementDisplayLineEnds(), 1)
+    addTextViewMoveBinding(&list, 65436, 0, movementDisplayLineEnds(), 1)
+    addTextViewMoveBinding(&list, 65360, control, movementBufferEnds(), -1)
+    addTextViewMoveBinding(&list, 65429, control, movementBufferEnds(), -1)
+    addTextViewMoveBinding(&list, 65367, control, movementBufferEnds(), 1)
+    addTextViewMoveBinding(&list, 65436, control, movementBufferEnds(), 1)
+    addTextViewMoveBinding(&list, 65365, 0, movementPages(), -1)
+    addTextViewMoveBinding(&list, 65434, 0, movementPages(), -1)
+    addTextViewMoveBinding(&list, 65366, 0, movementPages(), 1)
+    addTextViewMoveBinding(&list, 65435, 0, movementPages(), 1)
+    addTextViewMoveBinding(&list, 65365, control, movementHorizontalPages(), -1)
+    addTextViewMoveBinding(&list, 65434, control, movementHorizontalPages(), -1)
+    addTextViewMoveBinding(&list, 65366, control, movementHorizontalPages(), 1)
+    addTextViewMoveBinding(&list, 65435, control, movementHorizontalPages(), 1)
+    addBindingShortcut(&list, 97, control, textViewBinding(tvOpSelectAll(), 0, 0))
+    addBindingShortcut(&list, 47, control, textViewBinding(tvOpSelectAll(), 0, 0))
+    addBindingShortcut(&list, 92, control, textViewBinding(tvOpUnselectAll(), 0, 0))
+    addBindingShortcut(&list, 97, shift | control, textViewBinding(tvOpUnselectAll(), 0, 0))
+    addBindingShortcut(&list, 65535, 0, textViewBinding(tvOpDeleteFromCursor(), deleteChars(), 1))
+    addBindingShortcut(&list, 65439, 0, textViewBinding(tvOpDeleteFromCursor(), deleteChars(), 1))
+    addBindingShortcut(&list, 65288, 0, textViewBinding(tvOpBackspace(), 0, 0))
+    addBindingShortcut(&list, 65288, shift, textViewBinding(tvOpBackspace(), 0, 0))
+    addBindingShortcut(&list, 65535, control, textViewBinding(tvOpDeleteFromCursor(), deleteWordEnds(), 1))
+    addBindingShortcut(&list, 65439, control, textViewBinding(tvOpDeleteFromCursor(), deleteWordEnds(), 1))
+    addBindingShortcut(&list, 65288, control, textViewBinding(tvOpDeleteFromCursor(), deleteWordEnds(), -1))
+    addBindingShortcut(&list, 65535, shift | control, textViewBinding(tvOpDeleteFromCursor(), deleteParagraphEnds(), 1))
+    addBindingShortcut(&list, 65439, shift | control, textViewBinding(tvOpDeleteFromCursor(), deleteParagraphEnds(), 1))
+    addBindingShortcut(&list, 65288, shift | control, textViewBinding(tvOpDeleteFromCursor(), deleteParagraphEnds(), -1))
+    addBindingShortcut(&list, 269025112, 0, textViewBinding(tvOpCut(), 0, 0))
+    addBindingShortcut(&list, 269025111, 0, textViewBinding(tvOpCopy(), 0, 0))
+    addBindingShortcut(&list, 269025133, 0, textViewBinding(tvOpPaste(), 0, 0))
+    addBindingShortcut(&list, 120, control, textViewBinding(tvOpCut(), 0, 0))
+    addBindingShortcut(&list, 99, control, textViewBinding(tvOpCopy(), 0, 0))
+    addBindingShortcut(&list, 118, control, textViewBinding(tvOpPaste(), 0, 0))
+    addBindingShortcut(&list, 65439, shift, textViewBinding(tvOpCut(), 0, 0))
+    addBindingShortcut(&list, 65438, control, textViewBinding(tvOpCopy(), 0, 0))
+    addBindingShortcut(&list, 65438, shift, textViewBinding(tvOpPaste(), 0, 0))
+    addBindingShortcut(&list, 65535, shift, textViewBinding(tvOpCut(), 0, 0))
+    addBindingShortcut(&list, 65379, control, textViewBinding(tvOpCopy(), 0, 0))
+    addBindingShortcut(&list, 65379, shift, textViewBinding(tvOpPaste(), 0, 0))
+    addBindingShortcut(&list, 65381, 0, textViewBinding(tvOpUndo(), 0, 0))
+    addBindingShortcut(&list, 65382, 0, textViewBinding(tvOpRedo(), 0, 0))
+    addBindingShortcut(&list, 122, control, textViewBinding(tvOpUndo(), 0, 0))
+    addBindingShortcut(&list, 121, control, textViewBinding(tvOpRedo(), 0, 0))
+    addBindingShortcut(&list, 122, control | shift, textViewBinding(tvOpRedo(), 0, 0))
+    addBindingShortcut(&list, 65379, 0, textViewBinding(tvOpToggleOverwrite(), 0, 0))
+    addBindingShortcut(&list, 65438, 0, textViewBinding(tvOpToggleOverwrite(), 0, 0))
+    addBindingShortcut(&list, 46, control, textViewBinding(tvOpInsertEmoji(), 0, 0))
+    addBindingShortcut(&list, 59, control, textViewBinding(tvOpInsertEmoji(), 0, 0))
+    addBindingShortcut(&list, 65476, 0, textViewBinding(tvOpToggleCursorVisible(), 0, 0))
+    addBindingShortcut(&list, keyvalTab(), control, textViewBinding(tvOpMoveFocusForward(), 0, 0))
+    addBindingShortcut(&list, keyvalKpTab(), control, textViewBinding(tvOpMoveFocusForward(), 0, 0))
+    addBindingShortcut(&list, keyvalTab(), shift | control, textViewBinding(tvOpMoveFocusBackward(), 0, 0))
+    addBindingShortcut(&list, keyvalKpTab(), shift | control, textViewBinding(tvOpMoveFocusBackward(), 0, 0))
+}
+
+/// Whether the action behind a text view binding is enabled, as the view's action states leave it.
+fn textViewBindingEnabled(&state UiState, slot u32, binding u32) bool {
+    const operation = bindingOperation(binding)
+    const tv = tvOf(&state, slot)
+    if operation == tvOpUndo() return tv.editable && tvHistoryFlag(&state, tv, false)
+    if operation == tvOpRedo() return tv.editable && tvHistoryFlag(&state, tv, true)
+    if operation == tvOpInsertEmoji() return false
+    if operation == tvOpClear() return tv.editable
+    true
+}
+
+/// The can-undo or can-redo of the view's buffer.
+fn tvHistoryFlag(&state UiState, tv textViewState, redo bool) bool {
+    if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return false
+    const record = takeTextBuffer(&state, tv.buffer.index)
+    const flag = if redo { record.canRedo } else { record.canUndo }
+    restoreTextBuffer(&state, tv.buffer.index, $record)
+    flag
+}
+
+/// Runs a text view binding outside the borrow: the keybinding signals and actions of GtkTextView.
+fn runTextViewBinding(id WidgetId, binding u32) void {
+    const operation = bindingOperation(binding)
+    if operation == tvOpMove() || operation == tvOpMoveExtend() {
+        tvMoveCursor(id, bindingFirst(binding), bindingSecond(binding), operation == tvOpMoveExtend())
+        return
+    }
+    if operation == tvOpSelectAll() || operation == tvOpUnselectAll() {
+        tvSelectAll(id, operation == tvOpSelectAll())
+        return
+    }
+    if operation == tvOpDeleteFromCursor() {
+        tvDeleteFromCursor(id, bindingFirst(binding), bindingSecond(binding))
+        return
+    }
+    if operation == tvOpBackspace() {
+        tvBackspace(id)
+        return
+    }
+    if operation == tvOpCut() {
+        tvCutClipboard(id)
+        return
+    }
+    if operation == tvOpCopy() {
+        tvCopyClipboard(id)
+        return
+    }
+    if operation == tvOpPaste() {
+        tvPasteClipboard(id)
+        return
+    }
+    if operation == tvOpUndo() || operation == tvOpRedo() {
+        tvUndoRedo(id, operation == tvOpRedo())
+        return
+    }
+    if operation == tvOpToggleOverwrite() {
+        tvToggleOverwrite(id)
+        return
+    }
+    if operation == tvOpInsertEmoji() {
+        widgetErrorBell(id)
+        return
+    }
+    if operation == tvOpToggleCursorVisible() {
+        const visible = tvWith<bool>(id, true, fn(&state UiState, slot u32) bool { tvOf(&state, slot).cursorVisible })
+        tvSetCursorVisible(id, !visible)
+        return
+    }
+    if operation == tvOpMoveFocusForward() || operation == tvOpMoveFocusBackward() {
+        const direction DirectionType = if operation == tvOpMoveFocusForward() { .TabForward } else { .TabBackward }
+        tvMoveFocus(id, direction)
+        return
+    }
+    if operation == tvOpPopup() {
+        tvDoPopup(id, -1.0, -1.0)
+        return
+    }
+    if operation == tvOpClear() {
+        tvClear(id)
+        return
+    }
+    if operation == tvOpDropScrollMarks() {
+        tvDropRetiredScrollMarks()
+    }
+}
+
+/// gtk_widget_real_move_focus through the view's root.
+fn tvMoveFocus(id WidgetId, direction DirectionType) void {
+    ui.Edit(fn(&state UiState) void capture(id, direction) {
+        const slot = liveSlot(&state, id) else { return }
+        const root = rootWindowOf(&state, slot)
+        if root == noWidget() return
+        windowMoveFocus(&state, root, direction)
+    })
+    flushStateChanges()
+}
+
+/// The buffer of a view that has one.
+fn tvBufferIfAny(id WidgetId) Option<TextBuffer> {
+    const tv = tvValue(id) else { return .None }
+    if !tv.hasBuffer return .None
+    .Some(tv.buffer)
+}
+
+fn tvEditable(id WidgetId) bool {
+    tvWith<bool>(id, false, fn(&state UiState, slot u32) bool { tvOf(&state, slot).editable })
+}
+
+/// Lends the validated layout of the view and its buffer's length to visitor.
+fn tvLayoutQuery<R>(id WidgetId, fallback R, visitor fn(&UiState, &textViewLayout, i32) R) R {
+    tvWith<R>(id, fallback, fn(&state UiState, slot u32) R capture(visitor) {
+        tvEnsureValid(&state, slot)
+        const chars = tvCharCountIn(&state, tvOf(&state, slot))
+        const index = tvOf(&state, slot).record
+        var record = takeViewRecord(&state, index)
+        const result = visitor(&state, &record.layout, chars)
+        restoreViewRecord(&state, index, $record)
+        result
+    })
+}
+
+/// move_cursor: the insert alone moves when extending, else the cursor is placed.
+fn tvPlaceOrExtend(id WidgetId, buffer TextBuffer, offset i32, extend bool) void {
+    if extend {
+        bufferMoveMarkTo(buffer, bufferInsertMark(buffer), offset)
+    } else {
+        bufferSelectRange(buffer, offset, offset)
+    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void { tvCheckCursorBlink(&state, slot) })
+}
+
+/// gtk_text_view_get_virtual_cursor_pos: the remembered x and y, else those of the cursor at offset.
+fn tvVirtualCursorPos(id WidgetId, offset i32) [2]i32 {
+    tvWith<[2]i32>(id, [0, 0], fn(&state UiState, slot u32) [2]i32 capture(offset) {
+        tvEnsureValid(&state, slot)
+        const tv = tvOf(&state, slot)
+        const location = tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(offset) { tvCursorLocation(&layout, offset) })
+        var x = tv.virtualCursorX
+        var y = tv.virtualCursorY
+        if x == -1 {
+            x = location[0]
+        }
+        if y == -1 {
+            y = location[1] + location[3] / 2
+        }
+        [x, y]
+    })
+}
+
+/// gtk_text_view_set_virtual_cursor_pos: -1 takes the cursor's own coordinate.
+fn tvSetVirtualCursorPos(id WidgetId, x i32, y i32) void {
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(x, y) {
+        tvEnsureValid(&state, slot)
+        var tv = tvOf(&state, slot)
+        const insert = tvMarkOffsetIn(&state, tv, tvInsertMarkIn(&state, tv))
+        const location = tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(insert) { tvCursorLocation(&layout, insert) })
+        tv.virtualCursorX = if x == -1 { location[0] } else { x }
+        tv.virtualCursorY = if y == -1 { location[1] + location[3] / 2 } else { y }
+        storeTextView(&state, slot, tv)
+    })
+}
+
+/// iter_line_is_rtl: the base direction of the paragraph's visible text.
+fn tvLineIsRtl(iter TextIter) bool {
+    const start = TextIterSetLineOffset(iter, 0)
+    const next = TextIterForwardLine(start)
+    const end = if next.Done { next.At } else { TextBufferEndIter(bufferOfIter(iter)) }
+    const content = TextBufferRangeText(bufferOfIter(iter), start, end, false)
+    textBaseDirectionRtl(content)
+}
+
+/// gtk_text_view_move_cursor.
+fn tvMoveCursor(id WidgetId, step u32, given i32, extend bool) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    var count = given
+    const caret = tvWith<bool>(id, true, fn(&state UiState, slot u32) bool { tvCursorVisible(&state, tvOf(&state, slot)) })
+    if !caret {
+        tvMoveViewportFor(id, step, count)
+        return
+    }
+    if step == movementPages() || step == movementHorizontalPages() {
+        const moved = if step == movementPages() { tvScrollPages(id, buffer, count, extend) } else { tvScrollHpages(id, buffer, count, extend) }
+        if !moved {
+            widgetErrorBell(id)
+        }
+        tvWithVoid(id, fn(&state UiState, slot u32) void {
+            tvCheckCursorBlink(&state, slot)
+            tvPendCursorBlink(&state, slot)
+        })
+        return
+    }
+    var insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+    var cancelSelection = false
+    if !extend {
+        var moveForward = count > 0
+        const bound = bufferMarkOffset(buffer, bufferSelectionMark(buffer))
+        if tvLineIsRtl(iterIn(buffer, insert)) {
+            moveForward = !moveForward
+        }
+        if moveForward {
+            insert = largerInt(insert, bound)
+        } else {
+            insert = smallerInt(insert, bound)
+        }
+        if insert != bound {
+            cancelSelection = true
+        }
+    }
+    var newplace = insert
+    var cursorX = 0
+    var leave = 0
+    if step == movementDisplayLines() {
+        cursorX = tvVirtualCursorPos(id, insert)[0]
+    }
+    if step == movementLogicalPositions() && !cancelSelection {
+        newplace = tvCursorPositions(buffer, newplace, count, true)
+    }
+    if step == movementVisualPositions() && !cancelSelection {
+        const start = newplace
+        newplace = tvLayoutQuery<i32>(id, start, fn(&state UiState, &layout textViewLayout, chars i32) i32 capture(start, count, buffer) {
+            tvMoveVisually(&state, &layout, buffer, chars, start, count)[0]
+        })
+    }
+    if step == movementWords() {
+        var words = count
+        if tvLineIsRtl(iterIn(buffer, newplace)) {
+            words = -words
+        }
+        newplace = tvMoveWords(buffer, newplace, words)
+    }
+    if step == movementDisplayLines() {
+        const start = newplace
+        if count < 0 {
+            leave = 1
+        }
+        if count > 0 {
+            leave = 2
+        }
+        if count != 0 {
+            const result = tvLayoutQuery<[2]i32>(id, [start, 0], fn(&state UiState, &layout textViewLayout, chars i32) [2]i32 capture(start, count, cursorX) {
+                var place = start
+                var moved = 1
+                var remaining = count
+                while remaining < 0 {
+                    const step1 = tvMoveToPreviousLine(&layout, chars, place)
+                    place = step1[0]
+                    moved = step1[1]
+                    remaining += 1
+                }
+                while remaining > 0 {
+                    const step2 = tvMoveToNextLine(&layout, chars, place)
+                    place = step2[0]
+                    moved = step2[1]
+                    remaining -= 1
+                }
+                if moved != 0 return [tvMoveToX(&layout, place, cursorX), 1]
+                [place, 0]
+            })
+            newplace = result[0]
+            if result[1] == 0 {
+                if count < 0 {
+                    newplace = TextIterSetLineOffset(iterIn(buffer, newplace), 0).offset
+                } else {
+                    newplace = TextIterForwardToLineEnd(iterIn(buffer, newplace)).At.offset
+                }
+            }
+        }
+    }
+    if step == movementDisplayLineEnds() {
+        const start = newplace
+        newplace = tvLayoutQuery<i32>(id, start, fn(&state UiState, &layout textViewLayout, chars i32) i32 capture(start, count, buffer) {
+            tvMoveDisplayLineEndsIn(&state, &layout, buffer, chars, start, count)
+        })
+    }
+    if step == movementParagraphs() {
+        newplace = tvMoveParagraphs(buffer, newplace, count)
+    }
+    if step == movementParagraphEnds() {
+        if count > 0 && !TextIterEndsLine(iterIn(buffer, newplace)) {
+            newplace = TextIterForwardToLineEnd(iterIn(buffer, newplace)).At.offset
+        }
+        if count < 0 {
+            newplace = TextIterSetLineOffset(iterIn(buffer, newplace), 0).offset
+        }
+    }
+    if step == movementBufferEnds() {
+        if count > 0 {
+            newplace = bufferCharCount(buffer)
+        }
+        if count < 0 {
+            newplace = 0
+        }
+    }
+    tvPlaceOrExtend(id, buffer, newplace, extend)
+    tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+    if step == movementDisplayLines() {
+        tvSetVirtualCursorPos(id, cursorX, -1)
+    }
+    if insert == newplace {
+        if leave != 0 {
+            const direction DirectionType = if leave == 1 { .Up } else { .Down }
+            if !widgetKeynavFailed(id, direction) {
+                tvMoveFocus(id, direction)
+            }
+        } else {
+            if !cancelSelection {
+                widgetErrorBell(id)
+            }
+        }
+    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        tvCheckCursorBlink(&state, slot)
+        tvPendCursorBlink(&state, slot)
+        var tv = tvOf(&state, slot)
+        tv.needImReset = true
+        storeTextView(&state, slot, tv)
+        tvResetImContext(&state, slot)
+    })
+}
+
+/// The DISPLAY_LINE_ENDS step: count - 1 display lines, then to the start or end of that line.
+fn tvMoveDisplayLineEndsIn(&state UiState, &layout textViewLayout, buffer TextBuffer, chars i32, start i32, given i32) i32 {
+    var count = given
+    var place = start
+    if count > 1 {
+        count -= 1
+        var remaining = count
+        while remaining > 0 {
+            place = tvMoveToNextLine(&layout, chars, place)[0]
+            remaining -= 1
+        }
+    }
+    if count < -1 {
+        count += 1
+        var remaining = count
+        while remaining < 0 {
+            place = tvMoveToPreviousLine(&layout, chars, place)[0]
+            remaining += 1
+        }
+    }
+    if count == 0 return place
+    tvMoveToLineEnd(&state, &layout, buffer, chars, place, count)[0]
+}
+
+/// The WORDS step: word ends forwards, word starts backwards, to the paragraph edge when there is none.
+fn tvMoveWords(buffer TextBuffer, start i32, count i32) i32 {
+    var iter = iterIn(buffer, start)
+    if count < 0 {
+        var remaining = -count
+        while remaining > 0 {
+            const step = TextIterBackwardWordStart(iter)
+            if !step.Done {
+                return TextIterSetLineOffset(iter, 0).offset
+            }
+            iter = step.At
+            remaining -= 1
+        }
+        return iter.offset
+    }
+    var remaining = count
+    while remaining > 0 {
+        const step = TextIterForwardWordEnd(iter)
+        if !step.Done {
+            return TextIterForwardToLineEnd(iter).At.offset
+        }
+        iter = step.At
+        remaining -= 1
+    }
+    iter.offset
+}
+
+/// The PARAGRAPHS step.
+fn tvMoveParagraphs(buffer TextBuffer, start i32, given i32) i32 {
+    var count = given
+    var iter = iterIn(buffer, start)
+    if count > 0 {
+        if !TextIterEndsLine(iter) {
+            iter = TextIterForwardToLineEnd(iter).At
+            count -= 1
+        }
+        while count > 0 {
+            const next = TextIterForwardLine(iter)
+            if !next.Done break
+            iter = next.At
+            count -= 1
+        }
+        if !TextIterEndsLine(iter) {
+            iter = TextIterForwardToLineEnd(iter).At
+        }
+        return iter.offset
+    }
+    if count < 0 {
+        if TextIterLineOffset(iter) > 0 {
+            iter = TextIterSetLineOffset(iter, 0)
+        }
+        while count < 0 {
+            const previous = TextIterBackwardLine(iter)
+            if !previous.Done break
+            iter = previous.At
+            count += 1
+        }
+        return TextIterSetLineOffset(iter, 0).offset
+    }
+    iter.offset
+}
+
+/// gtk_text_view_move_viewport for the scroll step a movement maps to without a caret.
+fn tvMoveViewportFor(id WidgetId, step u32, count i32) void {
+    var leave = -1
+    var vertical = true
+    var amount = 1
+    if step == movementVisualPositions() {
+        leave = if count > 0 { 3 } else { 2 }
+    }
+    if step == movementVisualPositions() || step == movementLogicalPositions() || step == movementWords() {
+        vertical = false
+        amount = 0
+    }
+    if step == movementDisplayLineEnds() {
+        vertical = false
+        amount = 2
+    }
+    if step == movementDisplayLines() {
+        leave = if count > 0 { 1 } else { 0 }
+    }
+    if step == movementDisplayLines() || step == movementParagraphs() || step == movementParagraphEnds() {
+        amount = 0
+    }
+    if step == movementHorizontalPages() {
+        vertical = false
+    }
+    if step == movementBufferEnds() {
+        amount = 2
+    }
+    const unchanged = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(vertical, amount, count) {
+        const tv = tvOf(&state, slot)
+        const oldX = tvQuantizeValue(&state, slot, tv.adjustments[0])
+        const oldY = tvQuantizeValue(&state, slot, tv.adjustments[1])
+        const adjustment = if vertical { tv.adjustments[1] } else { tv.adjustments[0] }
+        const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return false }
+        var increment = record.pageIncrement
+        if amount == 0 {
+            increment = record.stepIncrement
+        }
+        if amount == 2 {
+            increment = record.upper - record.lower
+        }
+        const value = tvQuantizeValue(&state, slot, adjustment)
+        tvAnimateTo(&state, adjustment, value + realOf(count) * increment)
+        oldX == tvTargetValue(&state, tv.adjustments[0]) && oldY == tvTargetValue(&state, tv.adjustments[1])
+    })
+    flushAdjustmentSignals()
+    if unchanged && leave >= 0 {
+        const direction DirectionType = tvLeaveDirection(leave)
+        if !widgetKeynavFailed(id, direction) {
+            tvMoveFocus(id, direction)
+        }
+    }
+}
+
+fn tvLeaveDirection(code i32) DirectionType {
+    if code == 0 return .Up
+    if code == 1 return .Down
+    if code == 2 return .Left
+    .Right
+}
+
+/// gtk_text_view_scroll_pages.
+fn tvScrollPages(id WidgetId, buffer TextBuffer, count i32, extend bool) bool {
+    tvScrollPagesAlong(id, buffer, count, extend, true)
+}
+
+/// gtk_text_view_scroll_hpages.
+fn tvScrollHpages(id WidgetId, buffer TextBuffer, count i32, extend bool) bool {
+    tvScrollPagesAlong(id, buffer, count, extend, false)
+}
+
+/// The shared body of gtk_text_view_scroll_pages and _hpages along the vertical or horizontal adjustment.
+fn tvScrollPagesAlong(id WidgetId, buffer TextBuffer, count i32, extend bool, vertical bool) bool {
+    const insertMark = bufferInsertMark(buffer)
+    const pending = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool { tvOf(&state, slot).pendingScroll })
+    if pending {
+        const tv = tvValue(id) else { return false }
+        tvCancelPendingScroll(id, tv)
+    } else {
+        tvScrollMarkOnscreen(id, insertMark)
+    }
+    const oldInsert = bufferMarkOffset(buffer, insertMark)
+    const bounds = tvWith<[5]f64>(id, [0.0, 0.0, 0.0, 0.0, 0.0], fn(&state UiState, slot u32) [5]f64 capture(vertical) {
+        const tv = tvOf(&state, slot)
+        const adjustment = if vertical { tv.adjustments[1] } else { tv.adjustments[0] }
+        const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return [0.0, 0.0, 0.0, 0.0, 0.0] }
+        [record.value, record.lower, record.upper, record.pageSize, record.pageIncrement]
+    })
+    var newInsert = oldInsert
+    if count < 0 && bounds[0] <= bounds[1] + 0.000000000001 {
+        newInsert = if vertical { 0 } else { TextIterSetLineOffset(iterIn(buffer, oldInsert), 0).offset }
+        tvPlaceOrExtend(id, buffer, newInsert, extend)
+        return newInsert != oldInsert
+    }
+    if count > 0 && bounds[0] >= bounds[2] - bounds[3] - 0.000000000001 {
+        if vertical {
+            newInsert = bufferCharCount(buffer)
+        } else {
+            if !TextIterEndsLine(iterIn(buffer, oldInsert)) {
+                newInsert = TextIterForwardToLineEnd(iterIn(buffer, oldInsert)).At.offset
+            }
+        }
+        tvPlaceOrExtend(id, buffer, newInsert, extend)
+        return newInsert != oldInsert
+    }
+    const cursor = tvVirtualCursorPos(id, oldInsert)
+    var cursorX = cursor[0]
+    var cursorY = cursor[1]
+    const delta = tvWith<f64>(id, 0.0, fn(&state UiState, slot u32) f64 capture(vertical, count, bounds) {
+        const tv = tvOf(&state, slot)
+        const adjustment = if vertical { tv.adjustments[1] } else { tv.adjustments[0] }
+        const oldValue = tvTargetValue(&state, adjustment)
+        const newValue = oldValue + realOf(count) * bounds[4]
+        tvAnimateTo(&state, adjustment, newValue)
+        newValue - oldValue
+    })
+    flushAdjustmentSignals()
+    if vertical {
+        cursorY += clampedInt(delta)
+    } else {
+        cursorX += clampedInt(delta)
+    }
+    const x = cursorX
+    const y = cursorY
+    newInsert = tvLayoutQuery<i32>(id, oldInsert, fn(&state UiState, &layout textViewLayout, chars i32) i32 capture(x, y) { tvIterAtPixel(&layout, chars, x, y)[0] })
+    tvPlaceOrExtend(id, buffer, newInsert, extend)
+    tvSetVirtualCursorPos(id, cursorX, cursorY)
+    newInsert != oldInsert
+}
+
+/// gtk_text_view_select_all: everything, or the cursor placed at the insert.
+fn tvSelectAll(id WidgetId, everything bool) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    if everything {
+        bufferSelectRange(buffer, bufferCharCount(buffer), 0)
+        return
+    }
+    const insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+    bufferMoveMarkTo(buffer, bufferSelectionMark(buffer), insert)
+}
+
+/// gtk_text_view_commit_text.
+fn tvCommitText(id WidgetId, chars String) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const facts = tvWith<[2]bool>(id, [false, false], fn(&state UiState, slot u32) [2]bool {
+        tvObscureMouseCursor(&state, slot)
+        const tv = tvOf(&state, slot)
+        [tv.editable, tv.overwriteMode]
+    })
+    const editable = facts[0]
+    bufferBeginUserAction(buffer)
+    const selection = bufferSelectionOffsets(buffer)
+    const hadSelection = selection[2] != 0
+    if bufferDeleteSelection(buffer, true, editable) && selection[1] - selection[0] > 1 {
+        bufferEndUserAction(buffer)
+        bufferBeginUserAction(buffer)
+    }
+    if text.Equal(chars, "\n") {
+        if !buffer.InsertInteractiveAtCursor("\n", 1, editable) {
+            widgetErrorBell(id)
+        }
+    } else {
+        if !hadSelection && facts[1] {
+            const insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+            if !TextIterEndsLine(iterIn(buffer, insert)) {
+                tvDeleteFromCursor(id, deleteChars(), 1)
+            }
+        }
+        if !buffer.InsertInteractiveAtCursor(chars, -1, editable) {
+            widgetErrorBell(id)
+        }
+    }
+    bufferEndUserAction(buffer)
+    tvSetVirtualCursorPos(id, -1, -1)
+    tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+}
+
+/// gtk_text_view_delete_from_cursor.
+fn tvDeleteFromCursor(id WidgetId, kind u32, given i32) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const editable = tvEditable(id)
+    if bufferDeleteSelection(buffer, true, editable) {
+        tvNeedImReset(id)
+        return
+    }
+    var count = given
+    const insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+    var start = iterIn(buffer, insert)
+    var end = iterIn(buffer, insert)
+    if kind == deleteChars() {
+        end = iterIn(buffer, tvCursorPositions(buffer, insert, count, false))
+    }
+    if kind == deleteWordEnds() {
+        if count > 0 {
+            var remaining = count
+            while remaining > 0 {
+                const step = TextIterForwardWordEnd(end)
+                if !step.Done break
+                end = step.At
+                remaining -= 1
+            }
+        }
+        if count < 0 {
+            var remaining = -count
+            var failed = false
+            while remaining > 0 {
+                const step = TextIterBackwardWordStart(start)
+                if !step.Done {
+                    failed = true
+                    break
+                }
+                start = step.At
+                remaining -= 1
+            }
+            if failed {
+                start = TextIterSetLineOffset(start, 0)
+            }
+        }
+    }
+    if kind == deleteParagraphEnds() {
+        if count > 0 {
+            if TextIterEndsLine(end) {
+                end = TextIterForwardLine(end).At
+                count -= 1
+            }
+            while count > 0 {
+                const step = TextIterForwardToLineEnd(end)
+                if !step.Done break
+                end = step.At
+                count -= 1
+            }
+        }
+        if count < 0 {
+            if TextIterStartsLine(start) {
+                start = TextIterBackwardLine(start).At
+                if !TextIterEndsLine(end) {
+                    start = TextIterForwardToLineEnd(start).At
+                }
+            } else {
+                start = TextIterSetLineOffset(start, 0)
+            }
+            count += 1
+            while count < 0 {
+                const step = TextIterBackwardLine(start)
+                if !step.Done break
+                start = step.At
+                count += 1
+            }
+        }
+    }
+    if kind == deleteParagraphs() && count > 0 {
+        start = TextIterSetLineOffset(start, 0)
+        end = TextIterForwardToLineEnd(end).At
+        while count > 1 {
+            end = TextIterForwardToLineEnd(end).At
+            count -= 1
+        }
+    }
+    if kind == deleteWhitespace() {
+        const region = tvWhitespaceRegion(buffer, insert)
+        start = iterIn(buffer, region[0])
+        end = iterIn(buffer, region[1])
+    }
+    if start.offset != end.offset {
+        bufferBeginUserAction(buffer)
+        const deleted = bufferDeleteInteractive(buffer, start.offset, end.offset, editable)
+        if deleted[2] == 0 {
+            widgetErrorBell(id)
+        }
+        bufferEndUserAction(buffer)
+        tvSetVirtualCursorPos(id, -1, -1)
+        tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+    } else {
+        widgetErrorBell(id)
+    }
+    tvNeedImReset(id)
+}
+
+/// find_whitepace_region: the run of spaces and tabs around center.
+fn tvWhitespaceRegion(buffer TextBuffer, center i32) [2]i32 {
+    var start = center
+    while start > 0 {
+        const ch = TextIterChar(iterIn(buffer, start - 1))
+        if ch != 32 && ch != 9 break
+        start -= 1
+    }
+    var end = center
+    const chars = bufferCharCount(buffer)
+    while end < chars {
+        const ch = TextIterChar(iterIn(buffer, end))
+        if ch != 32 && ch != 9 break
+        end += 1
+    }
+    [start, end]
+}
+
+fn tvNeedImReset(id WidgetId) void {
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        var tv = tvOf(&state, slot)
+        tv.needImReset = true
+        storeTextView(&state, slot, tv)
+        tvResetImContext(&state, slot)
+    })
+}
+
+/// gtk_text_view_backspace.
+fn tvBackspace(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const editable = tvEditable(id)
+    if bufferDeleteSelection(buffer, true, editable) {
+        tvNeedImReset(id)
+        return
+    }
+    const insert = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+    if bufferBackspace(buffer, insert, true, editable) >= 0 {
+        tvSetVirtualCursorPos(id, -1, -1)
+        tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+        tvNeedImReset(id)
+        return
+    }
+    widgetErrorBell(id)
+}
+
+/// gtk_text_view_cut_clipboard.
+fn tvCutClipboard(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    bufferCutOrCopy(buffer, displayClipboard(), true, true, tvEditable(id))
+    tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+    tvWithVoid(id, fn(&state UiState, slot u32) void { tvResetBlinkTime(&state, slot) })
+}
+
+/// gtk_text_view_copy_clipboard.
+fn tvCopyClipboard(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    bufferCutOrCopy(buffer, displayClipboard(), false, true, tvEditable(id))
+}
+
+/// gtk_text_view_paste_clipboard: the view scrolls to the insert once the paste is done.
+fn tvPasteClipboard(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        var tv = tvOf(&state, slot)
+        tv.scrollAfterPaste = true
+        storeTextView(&state, slot, tv)
+        tvResetBlinkTime(&state, slot)
+    })
+    bufferPasteClipboard(buffer, displayClipboard(), -1, tvEditable(id))
+}
+
+/// gtk_text_view_real_undo and gtk_text_view_real_redo.
+fn tvUndoRedo(id WidgetId, redo bool) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    if redo {
+        buffer.Redo()
+    } else {
+        buffer.Undo()
+    }
+}
+
+/// gtk_text_view_clear: the text.clear action empties the buffer.
+fn tvClear(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    buffer.SetText("", -1)
+}
+
+/// gtk_text_view_toggle_overwrite.
+fn tvToggleOverwrite(id WidgetId) void {
+    const current = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool { tvOf(&state, slot).overwriteMode })
+    tvSetOverwrite(id, !current)
+}
+
+/// gtk_text_view_key_controller_key_pressed with the simple input method in front of it.
+fn tvKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
+    const tv = tvValue(id) else { return false }
+    if !tv.hasBuffer return false
+    const unichar = keyvalToUnicode(keyval)
+    if (modifiers & textNoInputModifiers()) == 0 && unichar != 0 && !unicharIsControl(unichar) {
+        tvCommitText(id, utf8Encode(unichar))
+        tvWithVoid(id, fn(&state UiState, slot u32) void {
+            var updated = tvOf(&state, slot)
+            updated.needImReset = true
+            storeTextView(&state, slot, updated)
+        })
+        return true
+    }
+    var handled = false
+    const isReturn = keyval == keyvalReturn() || keyval == keyvalIsoEnter() || keyval == keyvalKpEnter()
+    const isTab = keyval == keyvalTab() || keyval == keyvalKpTab() || keyval == keyvalIsoLeftTab()
+    if tv.editable && isReturn {
+        tvWithVoid(id, fn(&state UiState, slot u32) void { tvResetImContext(&state, slot) })
+        tvCommitText(id, "\n")
+        handled = true
+    } else {
+        if isTab && (modifiers & ModifierTypeControlMask()) == 0 {
+            if tv.acceptsTab && tv.editable {
+                tvWithVoid(id, fn(&state UiState, slot u32) void { tvResetImContext(&state, slot) })
+                tvCommitText(id, "\t")
+            } else {
+                const direction DirectionType = if (modifiers & ModifierTypeShiftMask()) != 0 { .TabBackward } else { .TabForward }
+                tvMoveFocus(id, direction)
+            }
+            handled = true
+        }
+    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        tvResetBlinkTime(&state, slot)
+        tvPendCursorBlink(&state, slot)
+    })
+    handled
+}
+
+/// get_iter_from_gesture: the buffer offset under a widget point of the view.
+fn tvIterAtWidgetPoint(id WidgetId, x f64, y f64) i32 {
+    tvWith<i32>(id, 0, fn(&state UiState, slot u32) i32 capture(x, y) {
+        tvEnsureValid(&state, slot)
+        const tv = tvOf(&state, slot)
+        const bx = clampedInt(x + tv.xoffset) - tv.textRect[0]
+        const by = clampedInt(y + tv.yoffset) - tv.textRect[1]
+        const chars = tvCharCountIn(&state, tv)
+        tvWithLayout<i32>(&state, slot, fn(&layout textViewLayout) i32 capture(chars, bx, by) { tvIterAtPixel(&layout, chars, bx, by)[0] })
+    })
+}
+
+/// gtk_text_view_click_gesture_pressed.
+fn tvClickPressed(id WidgetId, click u32, presses i32, x f64, y f64) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        discard grabFocus(&state, slot)
+        tvResetBlinkTime(&state, slot)
+    })
+    flushStateChanges()
+    const buffer = tvBufferIfAny(id) else { return }
+    if presses == 1 {
+        tvNeedImReset(id)
+    }
+    const button = singleCurrentButton(click)
+    var modifiers u32 = 0
+    match currentGestureEvent(click) {
+        None: {}
+        Some(event): { modifiers = event.modifiers }
+    }
+    if presses == 1 && button == 3 {
+        discard gestureSetState(click, .Claimed)
+        tvDoPopup(id, x, y)
+        return
+    }
+    const middlePaste = button == 2 && tvWith<bool>(id, false, fn(&state UiState, slot u32) bool { propertyNumber(&state, "sit-enable-primary-paste") != 0 })
+    if middlePaste {
+        discard gestureSetState(click, .Claimed)
+        const offset = tvIterAtWidgetPoint(id, x, y)
+        bufferPasteClipboard(buffer, displayPrimaryClipboard(), offset, tvEditable(id))
+        if presses >= 3 {
+            controllerReset(click)
+        }
+        return
+    }
+    if button == 1 {
+        const extending = (modifiers & ModifierTypeShiftMask()) != 0
+        if presses > 1 {
+            const cur = tvIterAtWidgetPoint(id, x, y)
+            const ins = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+            if TextIterLine(iterIn(buffer, cur)) != TextIterLine(iterIn(buffer, ins)) {
+                controllerReset(click)
+                return
+            }
+        }
+        if presses == 1 {
+            const at = tvIterAtWidgetPoint(id, x, y)
+            const selection = bufferSelectionOffsets(buffer)
+            const inSelection = selection[2] != 0 && at >= selection[0] && at < selection[1]
+            if inSelection && !extending {
+                const drag = tvWith<u32>(id, noController(), fn(&state UiState, slot u32) u32 { tvOf(&state, slot).drag })
+                discard gestureSetState(drag, .Claimed)
+            } else {
+                tvStartSelectionDrag(id, at, tvGranularityCharacters(), extending)
+            }
+        }
+        if presses == 2 || presses == 3 {
+            tvEndSelectionDrag(id)
+            const at = tvIterAtWidgetPoint(id, x, y)
+            const granularity = if presses == 2 { tvGranularityWords() } else { tvGranularityLines() }
+            tvStartSelectionDrag(id, at, granularity, extending)
+        }
+    }
+    if presses >= 3 {
+        controllerReset(click)
+    }
+}
+
+/// extend_selection: the word or display line around location, or location itself.
+fn tvExtendSelection(id WidgetId, buffer TextBuffer, granularity u8, location i32) [2]i32 {
+    if granularity == tvGranularityWords() return tvExtendToWords(buffer, location)
+    if granularity != tvGranularityLines() return [location, location]
+    tvLayoutQuery<[2]i32>(id, [location, location], fn(&state UiState, &layout textViewLayout, chars i32) [2]i32 capture(location, buffer) {
+        const start = tvMoveToLineEnd(&state, &layout, buffer, chars, location, -1)[0]
+        if tvStartsLine(&layout, location) return [start, location]
+        [start, tvMoveToLineEnd(&state, &layout, buffer, chars, location, 1)[0]]
+    })
+}
+
+/// gtk_text_iter_forward_cursor_positions and its visible variant, count signed.
+fn tvCursorPositions(buffer TextBuffer, offset i32, count i32, visibleOnly bool) i32 {
+    bufferWith<i32>(buffer, offset, fn(&state UiState, &record textBufferRecord) i32 capture(offset, count, visibleOnly) {
+        var place = offset
+        var remaining = count
+        while remaining > 0 {
+            var next = recordForwardCursorPosition(&record, place)
+            while visibleOnly && next < record.chars && recordInvisibleAt(&state, &record, next) {
+                next = recordForwardCursorPosition(&record, next)
+            }
+            if next == place return place
+            place = next
+            remaining -= 1
+        }
+        while remaining < 0 {
+            var previous = recordBackwardCursorPosition(&record, place)
+            while visibleOnly && previous > 0 && recordInvisibleAt(&state, &record, previous) {
+                previous = recordBackwardCursorPosition(&record, previous)
+            }
+            if previous == place return place
+            place = previous
+            remaining += 1
+        }
+        place
+    })
+}
+
+/// The WORD case of extend_selection.
+fn tvExtendToWords(buffer TextBuffer, location i32) [2]i32 {
+    var start = iterIn(buffer, location)
+    var end = iterIn(buffer, location)
+    if TextIterInsideWord(start) {
+        if !TextIterStartsWord(start) {
+            start = TextIterBackwardWordStart(start).At
+        }
+        if !TextIterEndsWord(end) {
+            const forward = TextIterForwardWordEnd(end)
+            end = if forward.Done { forward.At } else { TextBufferEndIter(buffer) }
+        }
+        return [start.offset, end.offset]
+    }
+    var tmp = start
+    const back = TextIterBackwardWordStart(tmp)
+    if back.Done {
+        tmp = TextIterForwardWordEnd(back.At).At
+    }
+    if TextIterLine(tmp) == TextIterLine(start) {
+        start = tmp
+    } else {
+        start = TextIterSetLineOffset(start, 0)
+    }
+    tmp = end
+    const forward = TextIterForwardWordEnd(tmp)
+    tmp = if forward.Done { forward.At } else { TextBufferEndIter(buffer) }
+    if TextIterEndsWord(tmp) {
+        tmp = TextIterBackwardWordStart(tmp).At
+    }
+    if TextIterLine(tmp) == TextIterLine(end) {
+        end = tmp
+    }
+    [start.offset, end.offset]
+}
+
+/// gtk_text_view_start_selection_drag: the selection set by granularity, its original bounds kept in marks.
+fn tvStartSelectionDrag(id WidgetId, cursor i32, granularity u8, extend bool) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const extended = tvExtendSelection(id, buffer, granularity, cursor)
+    var ins = extended[0]
+    var bound = extended[1]
+    var origStart = ins
+    var origEnd = bound
+    if extend {
+        const oldIns = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+        const oldBound = bufferMarkOffset(buffer, bufferSelectionMark(buffer))
+        const oldStart = smallerInt(oldIns, oldBound)
+        const oldEnd = largerInt(oldIns, oldBound)
+        if cursor <= oldStart || (cursor < oldEnd && oldIns <= oldBound) {
+            bound = oldEnd
+        } else {
+            ins = bound
+            bound = oldStart
+        }
+        if oldStart != oldEnd {
+            origStart = oldIns
+            origEnd = oldBound
+        }
+    }
+    bufferSelectRange(buffer, ins, bound)
+    const first = smallerInt(origStart, origEnd)
+    const last = largerInt(origStart, origEnd)
+    tvDropSelectionData(id, buffer)
+    const startMark = bufferSetMark(buffer, 0, "", first, true, false)
+    const endMark = bufferSetMark(buffer, 0, "", last, true, false)
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(granularity, startMark, endMark) {
+        var tv = tvOf(&state, slot)
+        tv.dragData = true
+        tv.dragGranularity = granularity
+        tv.dragOrigStart = startMark
+        tv.dragOrigEnd = endMark
+        storeTextView(&state, slot, tv)
+        tvCheckCursorBlink(&state, slot)
+    })
+}
+
+/// selection_data_free: the marks of the original selection go.
+fn tvDropSelectionData(id WidgetId, buffer TextBuffer) void {
+    const marks = tvWith<[3]u32>(id, [0, 0, 0], fn(&state UiState, slot u32) [3]u32 {
+        var tv = tvOf(&state, slot)
+        const facts = [if tv.dragData { 1 } else { 0 }, tv.dragOrigStart, tv.dragOrigEnd]
+        tv.dragData = false
+        tv.dragOrigStart = 0
+        tv.dragOrigEnd = 0
+        storeTextView(&state, slot, tv)
+        facts
+    })
+    if marks[0] == 0 return
+    bufferDeleteMark(buffer, marks[1])
+    bufferDeleteMark(buffer, marks[2])
+}
+
+/// gtk_text_view_end_selection_drag.
+fn tvEndSelectionDrag(id WidgetId) void {
+    const pendingSource = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 {
+        const tv = tvOf(&state, slot)
+        if !gestureIsActive(&state, tv.drag) return 0
+        var updated = tv
+        const source = updated.scrollTimeout
+        updated.scrollTimeout = 0
+        storeTextView(&state, slot, updated)
+        source
+    })
+    if pendingSource != 0 {
+        removeTimeout(pendingSource)
+    }
+}
+
+/// gtk_text_view_end_selection_drag from inside the borrow: the scan timeout stops once the borrow ends.
+fn tvEndSelectionDragIn(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    if tv.scrollTimeout == 0 return
+    const source = tv.scrollTimeout
+    tv.scrollTimeout = 0
+    storeTextView(&state, slot, tv)
+    removeTimeout(source)
+}
+
+/// The drag gesture's current point in widget coordinates.
+fn tvDragPoint(id WidgetId, drag u32) Option<[4]f64> {
+    ui.Edit(fn(&state UiState) Option<[4]f64> capture(drag) {
+        const start = dragStartPoint(&state, drag) else { return .None }
+        const offset = dragOffset(&state, drag) else { return .None }
+        .Some([start[0], start[1], start[0] + offset[0], start[1] + offset[1]])
+    })
+}
+
+/// move_mark_to_pointer_and_scroll: the insert follows the drag point and is kept on screen.
+fn tvMoveInsertToPointer(id WidgetId, drag u32) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const point = tvDragPoint(id, drag) else { return }
+    const offset = tvIterAtWidgetPoint(id, point[2], point[3])
+    bufferMoveMarkTo(buffer, bufferInsertMark(buffer), offset)
+    tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+}
+
+/// gtk_text_view_drag_gesture_update.
+fn tvDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
+    discard offsetX
+    discard offsetY
+    const buffer = tvBufferIfAny(id) else { return }
+    const point = tvDragPoint(id, drag) else { return }
+    tvUnobscureMouseCursor(id)
+    const data = tvWith<[4]u32>(id, [0, 0, 0, 0], fn(&state UiState, slot u32) [4]u32 {
+        const tv = tvOf(&state, slot)
+        [if tv.dragData { 1 } else { 0 }, u32.From(tv.dragGranularity), tv.dragOrigStart, tv.dragOrigEnd]
+    })
+    if data[0] == 0 {
+        const beyond = ui.Edit(fn(&state UiState) bool capture(point) { textDragThreshold(&state, point[2] - point[0], point[3] - point[1]) })
+        if beyond {
+            discard gestureSetState(drag, .Denied)
+        }
+        return
+    }
+    const origStart = bufferMarkOffset(buffer, data[2])
+    const origEnd = bufferMarkOffset(buffer, data[3])
+    var start = 0
+    var end = 0
+    if data[1] == u32.From(tvGranularityCharacters()) {
+        tvMoveInsertToPointer(id, drag)
+        const selection = bufferSelectionOffsets(buffer)
+        start = selection[0]
+        end = selection[1]
+    } else {
+        const cursor = tvIterAtWidgetPoint(id, point[2], point[3])
+        const granularity = u8.From(data[1]) else { 0 }
+        const extended = tvExtendSelection(id, buffer, granularity, cursor)
+        start = extended[0]
+        end = extended[1]
+        if origStart < start {
+            start = origStart
+        }
+        if origEnd > end {
+            end = origEnd
+        }
+        bufferSelectRange(buffer, start, end)
+        tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+    }
+    if origStart != start || origEnd != end {
+        discard gestureSetState(drag, .Claimed)
+    }
+    const previous = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).scrollTimeout })
+    if previous != 0 {
+        removeTimeout(previous)
+    }
+    const source = addTimeout(50, fn() bool capture(id) { tvSelectionScan(id) })
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(source) {
+        var tv = tvOf(&state, slot)
+        tv.scrollTimeout = source
+        storeTextView(&state, slot, tv)
+    })
+}
+
+/// selection_scan_timeout.
+fn tvSelectionScan(id WidgetId) bool {
+    const buffer = tvBufferIfAny(id) else { return false }
+    tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
+    true
+}
+
+/// The value_changed tail: while the drag gesture is active and a scroll moved the view, the insert follows the pointer.
+fn tvDragScrolled(id WidgetId) void {
+    const drag = tvWith<u32>(id, noController(), fn(&state UiState, slot u32) u32 {
+        const tv = tvOf(&state, slot)
+        if !gestureIsActive(&state, tv.drag) return noController()
+        tv.drag
+    })
+    if drag == noController() return
+    const event = currentGestureEvent(drag) else { return }
+    match event.kind {
+        Scroll: { tvMoveInsertToPointer(id, drag) }
+        _: {}
+    }
+}
+
+/// gtk_text_view_drag_gesture_end.
+fn tvDragEnd(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
+    discard offsetX
+    discard offsetY
+    const buffer = tvBufferIfAny(id) else { return }
+    const clickedInSelection = !tvWith<bool>(id, false, fn(&state UiState, slot u32) bool { tvOf(&state, slot).dragData })
+    tvDropSelectionData(id, buffer)
+    tvUnobscureMouseCursor(id)
+    const pendingSource = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 {
+        var tv = tvOf(&state, slot)
+        const source = tv.scrollTimeout
+        tv.scrollTimeout = 0
+        storeTextView(&state, slot, tv)
+        source
+    })
+    if pendingSource != 0 {
+        removeTimeout(pendingSource)
+    }
+    const point = tvDragPoint(id, drag) else { return }
+    const handles = ui.Edit(fn(&state UiState) bool capture(drag) { gestureHandlesSequence(&state, drag, singleCurrentSequence(&state, drag)) })
+    if !handles return
+    if clickedInSelection {
+        const beyond = ui.Edit(fn(&state UiState) bool capture(point) { textDragThreshold(&state, point[2] - point[0], point[3] - point[1]) })
+        if !beyond {
+            const offset = tvIterAtWidgetPoint(id, point[2], point[3])
+            bufferSelectRange(buffer, offset, offset)
+            tvWithVoid(id, fn(&state UiState, slot u32) void { tvCheckCursorBlink(&state, slot) })
+        }
+    }
+}
+
+/// gtk_text_view_flush_scroll: the pending scroll to its mark; free_pending_scroll's mark deletion runs once the borrow ends.
+fn tvFlushScroll(&state UiState, slot u32) bool {
+    var tv = tvOf(&state, slot)
+    if !tv.pendingScroll return false
+    const mark = tv.pendingMark
+    tv.pendingScroll = false
+    tv.pendingMark = 0
+    storeTextView(&state, slot, tv)
+    const offset = tvMarkOffsetIn(&state, tv, mark)
+    tvUpdateAdjustments(&state, slot)
+    const moved = tvScrollToOffset(&state, slot, offset, tv.pendingWithinMargin, tv.pendingUseAlign, tv.pendingXalign, tv.pendingYalign)
+    if mark != 0 {
+        discard state.texts.retiredScrollMarks.add(tvRetiredMark { buffer = tv.buffer mark = mark })
+        discard state.texts.bindings.add(textBindingRequest { widget = widgetIdOf(&state, slot) binding = textViewBinding(tvOpDropScrollMarks(), 0, 0) })
+    }
+    moved
+}
+
+/// A scroll mark whose pending scroll was flushed inside a borrow, deleted from its buffer afterwards.
+struct tvRetiredMark {
+    buffer TextBuffer
+    mark u32
+}
+
+/// free_pending_scroll for the scrolls flushed inside a borrow.
+fn tvDropRetiredScrollMarks() void {
+    var retired = ui.Edit(fn(&state UiState) own arena<tvRetiredMark> {
+        var taken = newArena<tvRetiredMark>()
+        var index u64 = 0
+        while index < state.texts.retiredScrollMarks.len() {
+            discard taken.add(visitArena<tvRetiredMark, tvRetiredMark>(&state.texts.retiredScrollMarks, index, fn(item tvRetiredMark) tvRetiredMark { item }))
+            index += 1
+        }
+        state.texts.retiredScrollMarks.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < retired.len() {
+        const entry = visitArena<tvRetiredMark, tvRetiredMark>(&retired, index, fn(item tvRetiredMark) tvRetiredMark { item })
+        index += 1
+        bufferDeleteMark(entry.buffer, entry.mark)
+    }
+}
+
+/// _gtk_text_view_scroll_to_iter: the adjustments animate so the character at offset is on screen.
+fn tvScrollToOffset(&state UiState, slot u32, offset i32, withinMargin f64, useAlign bool, xalign f64, yalign f64) bool {
+    tvEnsureValid(&state, slot)
+    const tv = tvOf(&state, slot)
+    const cursor = tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(offset) { tvIterLocation(&layout, offset) })
+    const cursorBottom = cursor[1] + cursor[3]
+    const cursorRight = cursor[0] + cursor[2]
+    const screenX = clampedInt(tv.xoffset)
+    const screenY = clampedInt(tv.yoffset)
+    const screenWidth = tvScreenWidth(tv)
+    const screenHeight = tvScreenHeight(tv)
+    const marginX = clampedInt(reals.Whole(realOf(screenWidth) * withinMargin))
+    const marginY = clampedInt(reals.Whole(realOf(screenHeight) * withinMargin))
+    const innerLeft = screenX + marginX
+    const innerTop = screenY + marginY
+    const innerRight = screenX + screenWidth - marginX
+    const innerBottom = screenY + screenHeight - marginY
+    const bufferBottom = tv.height - tv.bottomMargin
+    const bufferRight = tv.width - tv.rightMargin - 1
+    var destX = screenX
+    var destY = screenY
+    const destWidth = largerInt(1, screenWidth - marginX * 2)
+    const destHeight = largerInt(1, screenHeight - marginY * 2)
+    if useAlign {
+        const shift = clampedInt(reals.Whole(realOf(cursor[3]) * yalign - realOf(destHeight) * yalign))
+        destY = cursor[1] + shift - marginY
+    } else {
+        if cursor[1] < innerTop {
+            destY = cursor[1] - marginY
+        } else {
+            if cursorBottom > innerBottom {
+                destY = cursorBottom - destHeight - marginY
+            }
+        }
+    }
+    if destY != screenY {
+        tvAnimateTo(&state, tv.adjustments[1], realOf(destY + tv.topMargin))
+    }
+    if useAlign {
+        const shift = clampedInt(reals.Whole(realOf(cursor[2]) * xalign - realOf(destWidth) * xalign))
+        destX = cursor[0] + shift - marginX
+    } else {
+        if cursor[0] < innerLeft {
+            destX = cursor[0] - marginX
+        } else {
+            if cursorRight >= innerRight - 1 {
+                destX = cursorRight - destWidth - marginX + 1
+            }
+        }
+    }
+    if destX != screenX {
+        tvAnimateTo(&state, tv.adjustments[0], realOf(destX))
+    }
+    discard bufferBottom
+    discard bufferRight
+    destY != screenY || destX != screenX
+}
+
+/// gtk_text_view_queue_scroll: a temporary mark at the mark's position, flushed once the layout is valid.
+fn tvQueueScroll(id WidgetId, mark u32, withinMargin f64, useAlign bool, xalign f64, yalign f64) void {
+    const tv = tvValue(id) else { return }
+    if !tv.hasBuffer return
+    const offset = bufferMarkOffset(tv.buffer, mark)
+    const gravity = bufferWith<bool>(tv.buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(mark) {
+        discard record
+        const markRecord = takeTextMark(&state, mark)
+        const left = markRecord.leftGravity
+        restoreTextMark(&state, mark, $markRecord)
+        left
+    })
+    const scrollMark = bufferSetMark(tv.buffer, 0, "", offset, gravity, false)
+    tvCancelPendingScroll(id, tv)
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(scrollMark, withinMargin, useAlign, xalign, yalign) {
+        var updated = tvOf(&state, slot)
+        updated.pendingScroll = true
+        updated.pendingMark = scrollMark
+        updated.pendingWithinMargin = withinMargin
+        updated.pendingUseAlign = useAlign
+        updated.pendingXalign = xalign
+        updated.pendingYalign = yalign
+        storeTextView(&state, slot, updated)
+    })
+}
+
+/// gtk_text_view_scroll_to_mark: queued, and flushed at once when the layout is valid.
+fn tvScrollToMark(id WidgetId, mark u32, withinMargin f64, useAlign bool, xalign f64, yalign f64) void {
+    tvQueueScroll(id, mark, withinMargin, useAlign, xalign, yalign)
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        const tv = tvOf(&state, slot)
+        if tv.layoutStale || tv.firstValidatePending || tvScreenWidth(tv) <= 0 return
+        discard tvFlushScroll(&state, slot)
+    })
+    tvDropRetiredScrollMarks()
+    flushAdjustmentSignals()
+}
+
+/// gtk_text_view_scroll_mark_onscreen.
+fn tvScrollMarkOnscreen(id WidgetId, mark u32) void {
+    tvScrollToMark(id, mark, 0.0, false, 0.0, 0.0)
+}
+
+/// pango_find_base_dir: the direction of the first strong character, right-to-left for the Hebrew, Arabic and related blocks.
+fn textBaseDirectionRtl(content String) bool {
+    const total = text.ByteLen(content)
+    var index u64 = 0
+    while index < total {
+        const codepoint = utf8DecodeAt(content, index)
+        index += utf8SequenceLength(utf8Byte(content, index))
+        if unicharIsStrongRtl(codepoint) return true
+        if unicharIsMark(codepoint) || (codepoint >= 48 && codepoint <= 57) continue
+        if unicharIsWordChar(codepoint) && codepoint != 95 return false
+    }
+    false
+}
+
+/// The strong right-to-left blocks of the Unicode bidi classes R and AL.
+fn unicharIsStrongRtl(codepoint u32) bool {
+    if codepoint >= 1424 && codepoint <= 2303 return !unicharIsMark(codepoint) && !(codepoint >= 1632 && codepoint <= 1641) && !(codepoint >= 1776 && codepoint <= 1785)
+    if codepoint >= 64285 && codepoint <= 65023 return true
+    if codepoint >= 65136 && codepoint <= 65278 return true
+    if codepoint >= 67584 && codepoint <= 69631 return true
+    if codepoint >= 124928 && codepoint <= 126719 return true
+    false
+}

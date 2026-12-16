@@ -1,0 +1,461 @@
+package sit
+
+import std.text
+
+/// The fields of GtkExpander; the child is held by id because a collapsed expander keeps it unparented.
+struct expanderState {
+    box u32
+    title u32
+    arrow u32
+    label u32
+    child WidgetId
+    expanded bool
+    useUnderline bool
+    useMarkup bool
+    resizeToplevel bool
+}
+
+fn eventExpanderActivate() u8 {
+    94
+}
+
+fn expanderOf(&state UiState, slot u32) expanderState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Expander(value): {
+            const copy = value
+            var back extraData = .Expander(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not an expander")
+    }
+}
+
+fn storeExpander(&state UiState, slot u32, value expanderState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Expander(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn expanderValue(id WidgetId) Option<expanderState> {
+    ui.Edit(fn(&state UiState) Option<expanderState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(expanderOf(&state, slot))
+    })
+}
+
+fn expanderChildSlot(&state UiState, expander expanderState) u32 {
+    slotOrNone(&state, expander.child)
+}
+
+/// gtk_expander_get_request_mode.
+fn expanderRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const child = expanderChildSlot(&state, expanderOf(&state, slot))
+    if child == noWidget() return .ConstantSize
+    requestMode(&state, child)
+}
+
+/// gtk_expander_compute_expand.
+fn expanderComputeExpand(&state UiState, slot u32) [2]bool {
+    const child = expanderChildSlot(&state, expanderOf(&state, slot))
+    if child == noWidget() return [false, false]
+    [computeExpand(&state, child, .Horizontal), computeExpand(&state, child, .Vertical)]
+}
+
+/// gtk_expander_measure.
+fn expanderMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    measureWidget(&state, expanderOf(&state, slot).box, orientation, forSize)
+}
+
+/// gtk_expander_size_allocate.
+fn expanderAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    allocateWidget(&state, expanderOf(&state, slot).box, originX, originY, 0, 0, width, height, baseline)
+}
+
+fn expanderChildRemoved(&state UiState, slot u32, child u32) void {
+    var expander = expanderOf(&state, slot)
+    if expander.box != child return
+    expander.box = noWidget()
+    storeExpander(&state, slot, expander)
+}
+
+/// get_next_site; FocusSite 0 none, 1 widget, 2 label, 3 child.
+fn expanderNextSite(site u8, direction DirectionType, ltr bool) u8 {
+    if site == 0 return expanderSiteFromNone(direction)
+    if site == 1 return expanderSiteAround(direction, ltr, 0, 2)
+    if site == 2 return expanderSiteAround(direction, ltr, 1, 3)
+    expanderSiteFromChild(direction)
+}
+
+/// The site after FOCUS_NONE.
+fn expanderSiteFromNone(direction DirectionType) u8 {
+    match direction {
+        TabBackward: 3
+        Left: 3
+        Up: 3
+        TabForward: 1
+        Down: 1
+        Right: 1
+    }
+}
+
+/// The widget and label sites: backward and up go to before, forward and down to after, left and right by direction.
+fn expanderSiteAround(direction DirectionType, ltr bool, before u8, after u8) u8 {
+    var left = after
+    var right = before
+    if ltr {
+        left = before
+        right = after
+    }
+    match direction {
+        TabBackward: before
+        Up: before
+        Left: left
+        TabForward: after
+        Down: after
+        Right: right
+    }
+}
+
+fn expanderSiteFromChild(direction DirectionType) u8 {
+    match direction {
+        TabBackward: 2
+        Left: 2
+        Up: 2
+        TabForward: 0
+        Down: 0
+        Right: 0
+    }
+}
+
+/// focus_in_site.
+fn expanderFocusInSite(&state UiState, slot u32, expander expanderState, site u8, direction DirectionType) bool {
+    if site == 1 return grabFocus(&state, slot)
+    if site == 2 {
+        if expander.label == noWidget() return false
+        return childFocus(&state, expander.label, direction)
+    }
+    const child = expanderChildSlot(&state, expander)
+    if child == noWidget() || !nodeChildVisible(&state, child) return false
+    childFocus(&state, child, direction)
+}
+
+fn nodeChildVisible(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const shown = node.childVisible
+    restoreWidget(&state, slot, $node)
+    shown
+}
+
+/// gtk_expander_focus.
+fn expanderFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const current = focusChildOf(&state, slot)
+    if current != noWidget() && childFocus(&state, current, direction) return true
+    const expander = expanderOf(&state, slot)
+    var site u8 = 0
+    if current != noWidget() && current == expander.label {
+        site = 2
+    } else {
+        if current != noWidget() {
+            site = 3
+        } else {
+            if focusIsFocus(&state, slot) {
+                site = 1
+            }
+        }
+    }
+    const ltr = !widgetIsRtl(&state, slot)
+    site = expanderNextSite(site, direction, ltr)
+    while site != 0 {
+        if expanderFocusInSite(&state, slot, expander, site, direction) return true
+        site = expanderNextSite(site, direction, ltr)
+    }
+    false
+}
+
+/// gtk_expander_set_expanded inside a UI borrow.
+fn expanderSetExpandedIn(&state UiState, slot u32, expanded bool) void {
+    var expander = expanderOf(&state, slot)
+    if expander.expanded == expanded return
+    expander.expanded = expanded
+    storeExpander(&state, slot, expander)
+    if expanded {
+        widgetUpdateStateFlags(&state, expander.arrow, StateFlagsChecked(), 0)
+    } else {
+        widgetUpdateStateFlags(&state, expander.arrow, 0, StateFlagsChecked())
+    }
+    const child = expanderChildSlot(&state, expander)
+    if child != noWidget() {
+        if expanded {
+            appendWidget(&state, expander.box, child)
+        } else {
+            unparentIn(&state, child)
+        }
+        state.layoutValid = false
+    }
+}
+
+/// The activate signal: handlers first, then gtk_expander_activate, as G_SIGNAL_RUN_LAST orders them.
+fn expanderActivate(id WidgetId) void {
+    emitEvent(id, eventExpanderActivate())
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const expander = expanderOf(&state, slot)
+        expanderSetExpandedIn(&state, slot, !expander.expanded)
+    })
+}
+
+/// gtk_expander_set_label_widget.
+fn expanderSetLabelWidgetIn(&state UiState, slot u32, label u32) void {
+    var expander = expanderOf(&state, slot)
+    if expander.label == label return
+    const old = expander.label
+    expander.label = noWidget()
+    storeExpander(&state, slot, expander)
+    unparentIn(&state, old)
+    expander.label = label
+    storeExpander(&state, slot, expander)
+    if label != noWidget() {
+        appendWidget(&state, expander.title, label)
+    }
+    state.layoutValid = false
+}
+
+/// gtk_expander_set_label: an empty label unsets the label widget, as NULL does.
+fn expanderSetLabelIn(&state UiState, slot u32, label String) void {
+    if label == "" {
+        expanderSetLabelWidgetIn(&state, slot, noWidget())
+        return
+    }
+    const expander = expanderOf(&state, slot)
+    const created = createLabelIn(&state, label)
+    var node = takeWidget(&state, created)
+    node.useUnderline = expander.useUnderline
+    node.useMarkup = expander.useMarkup
+    restoreWidget(&state, created, $node)
+    expanderSetLabelWidgetIn(&state, slot, created)
+}
+
+/// gtk_expander_set_child.
+fn expanderSetChildIn(&state UiState, slot u32, child WidgetId) void {
+    var expander = expanderOf(&state, slot)
+    const current = expanderChildSlot(&state, expander)
+    const next = slotOrNone(&state, child)
+    if current == next return
+    expander.child = noWidgetId()
+    storeExpander(&state, slot, expander)
+    if current != noWidget() {
+        if expander.expanded {
+            unparentIn(&state, current)
+        }
+    }
+    if next == noWidget() return
+    expander.child = child
+    storeExpander(&state, slot, expander)
+    if expander.expanded {
+        appendWidget(&state, expander.box, next)
+    } else {
+        unparentIn(&state, next)
+    }
+    state.layoutValid = false
+}
+
+/// gtk_expander_dispose: a collapsed expander drops the child it was keeping.
+fn expanderDispose(&state UiState, expander expanderState) void {
+    if expander.expanded return
+    const child = slotOrNone(&state, expander.child)
+    if child == noWidget() return
+    if widgetLink(&state, child, 0) != noWidget() return
+    destroyWidget(&state, child)
+}
+
+fn expanderSetLabelFlag(id WidgetId, markup bool, value bool) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(markup, value) {
+        var expander = expanderOf(&state, slot)
+        if markup {
+            if expander.useMarkup == value return
+            expander.useMarkup = value
+        } else {
+            if expander.useUnderline == value return
+            expander.useUnderline = value
+        }
+        storeExpander(&state, slot, expander)
+        if expander.label == noWidget() || widgetKindOf(&state, expander.label) != .Label return
+        var node = takeWidget(&state, expander.label)
+        if markup {
+            node.useMarkup = value
+        } else {
+            node.useUnderline = value
+        }
+        restoreWidget(&state, expander.label, $node)
+        state.layoutValid = false
+    })
+}
+
+/// GtkExpander.
+struct Expander implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetExpanded(self, expanded bool) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(expanded) { expanderSetExpandedIn(&state, slot, expanded) })
+    }
+
+    fn GetExpanded(self) bool {
+        const expander = expanderValue(self.id) else { return false }
+        expander.expanded
+    }
+
+    fn SetLabel(self, label String) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(label) { expanderSetLabelIn(&state, slot, label) })
+    }
+
+    /// gtk_expander_get_label: the label text with its markup, empty when the label widget is not a GtkLabel.
+    fn GetLabel(self) String {
+        ui.Edit(fn(&state UiState) String capture(self) {
+            const slot = liveSlot(&state, self.id) else { return "" }
+            const label = expanderOf(&state, slot).label
+            if label == noWidget() || widgetKindOf(&state, label) != .Label return ""
+            const node = takeWidget(&state, label)
+            const value = text.Copy(node.text)
+            restoreWidget(&state, label, $node)
+            value
+        })
+    }
+
+    fn SetLabelWidget(self, labelWidget Widget) void {
+        const target = labelWidget.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { expanderSetLabelWidgetIn(&state, slot, slotOrNone(&state, target)) })
+    }
+
+    fn UnsetLabelWidget(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void { expanderSetLabelWidgetIn(&state, slot, noWidget()) })
+    }
+
+    fn GetLabelWidget(self) Option<WidgetRef> {
+        const expander = expanderValue(self.id) else { return .None }
+        widgetRefOfSlot(expander.label)
+    }
+
+    fn SetChild(self, child Widget) void {
+        const target = child.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { expanderSetChildIn(&state, slot, target) })
+    }
+
+    fn UnsetChild(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void { expanderSetChildIn(&state, slot, noWidgetId()) })
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const expander = expanderValue(self.id) else { return .None }
+        ui.Edit(fn(&state UiState) Option<WidgetRef> capture(expander) { widgetRefIn(&state, slotOrNone(&state, expander.child)) })
+    }
+
+    fn SetUseMarkup(self, useMarkup bool) void {
+        expanderSetLabelFlag(self.id, true, useMarkup)
+    }
+
+    fn GetUseMarkup(self) bool {
+        const expander = expanderValue(self.id) else { return false }
+        expander.useMarkup
+    }
+
+    fn SetUseUnderline(self, useUnderline bool) void {
+        expanderSetLabelFlag(self.id, false, useUnderline)
+    }
+
+    fn GetUseUnderline(self) bool {
+        const expander = expanderValue(self.id) else { return false }
+        expander.useUnderline
+    }
+
+    /// gtk_expander_set_resize_toplevel.
+    fn SetResizeToplevel(self, resizeToplevel bool) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(resizeToplevel) {
+            var expander = expanderOf(&state, slot)
+            expander.resizeToplevel = resizeToplevel
+            storeExpander(&state, slot, expander)
+        })
+    }
+
+    fn GetResizeToplevel(self) bool {
+        const expander = expanderValue(self.id) else { return false }
+        expander.resizeToplevel
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventExpanderActivate(), $handler)
+    }
+}
+
+/// gtk_expander_init: the vertical box, the title box with the expander arrow, and the click on the title.
+fn expanderInit(id WidgetId) void {
+    const title = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        setFocusableIn(&state, slot, true)
+        const box = createWidget(&state, .Box).Slot
+        var boxNode = takeWidget(&state, box)
+        boxNode.orientation = .Vertical
+        restoreWidget(&state, box, $boxNode)
+        setOrientationClass(&state, box, .Vertical)
+        setParentIn(&state, box, slot)
+        const title = createWidget(&state, .Box).Slot
+        const element = internName(&state.names, "title")
+        setCssName(&state.css, widgetCss(&state, title), element)
+        setOrientationClass(&state, title, .Horizontal)
+        appendWidget(&state, box, title)
+        const arrow = createGizmoIn(&state, "expander", gizmoRoleBuiltinIcon())
+        addWidgetClass(&state, arrow, "horizontal")
+        appendWidget(&state, title, arrow)
+        var data extraData = .Expander(expanderState {
+            box = box
+            title = title
+            arrow = arrow
+            label = noWidget()
+            child = noWidgetId()
+            expanded = false
+            useUnderline = false
+            useMarkup = false
+            resizeToplevel = false
+        })
+        attachExtra(&state, slot, $data)
+        widgetIdOf(&state, title)
+    })
+    const gesture = NewGestureClick()
+    gesture.SetButton(1)
+    gesture.SetTouchOnly(false)
+    discard gesture.OnReleased(fn(presses i32, x f64, y f64) void capture(id) {
+        discard presses
+        discard x
+        discard y
+        expanderActivate(id)
+    })
+    gesture.SetPropagationPhase(.Bubble)
+    addWidgetController(title, gesture.ControllerId())
+}
+
+/// gtk_expander_new.
+fn NewExpander(label String) Expander {
+    const created = Expander { id = createHandleId(.Expander) thread = currentUiThread() }
+    expanderInit(created.id)
+    created.SetLabel(label)
+    created
+}
+
+/// gtk_expander_new_with_mnemonic.
+fn NewExpanderWithMnemonic(label String) Expander {
+    const created = Expander { id = createHandleId(.Expander) thread = currentUiThread() }
+    expanderInit(created.id)
+    created.SetUseUnderline(true)
+    created.SetLabel(label)
+    created
+}
+
+fn ExpanderType() usize {
+    100
+}

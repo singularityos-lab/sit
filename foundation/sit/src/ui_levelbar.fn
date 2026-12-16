@@ -1,0 +1,706 @@
+package sit
+
+import reals
+import std.text
+
+/// The GtkLevelBar::offset-changed signal, emitted with the offset name.
+fn eventLevelOffsetChanged() u8 {
+    143
+}
+
+/// GtkLevelBarMode: one continuous block or one block per unit.
+enum LevelBarMode {
+    Continuous
+    Discrete
+}
+
+fn levelBarModeCode(mode LevelBarMode) u8 {
+    match mode {
+        Continuous: 0
+        Discrete: 1
+    }
+}
+
+/// The gizmo role of the GtkLevelBar trough.
+fn gizmoRoleLevelTrough() u8 {
+    144
+}
+
+/// The gizmo role of one GtkLevelBar block.
+fn gizmoRoleLevelBlock() u8 {
+    145
+}
+
+/// gtk_css_node_set_classes (node, NULL).
+fn clearWidgetClasses(&state UiState, slot u32) void {
+    const css = widgetCss(&state, slot)
+    var node = takeCssNode(&state.css, css)
+    node.classes.truncate(0)
+    restoreCssNode(&state.css, css, $node)
+    invalidateStyle(&state, slot)
+}
+
+/// C round (): halves away from zero.
+fn roundInt(value f64) i32 {
+    clampedInt(reals.Rounded(value))
+}
+
+/// gtk_level_bar_get_num_blocks.
+fn levelNumBlocks(value meterState) i32 {
+    if value.barMode == 0 return 1
+    largerInt(1, roundInt(value.maxValue) - roundInt(value.minValue))
+}
+
+/// gtk_level_bar_get_num_block_nodes.
+fn levelNumBlockNodes(value meterState) i32 {
+    if value.barMode == 0 return 2
+    levelNumBlocks(value)
+}
+
+fn levelBlocks(&state UiState, value meterState) own arena<u32> {
+    var blocks = newArena<u32>()
+    if value.lists == 0 return blocks
+    var lists = takeRangeLists(&state, value.lists)
+    var index u64 = 0
+    while index < lists.blocks.len() {
+        discard blocks.add(visitArena<u32, u32>(&lists.blocks, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    blocks
+}
+
+fn blockAt(&blocks arena<u32>, index i32) u32 {
+    if index < 0 return noWidget()
+    const at = u64.From(index) else { return noWidget() }
+    if at >= blocks.len() return noWidget()
+    visitArena<u32, u32>(&blocks, at, fn(item u32) u32 { item })
+}
+
+/// gtk_level_bar_get_min_block_size: the largest minimum of every block node.
+fn levelMinBlockSize(&state UiState, value meterState) [2]i32 {
+    var blocks = levelBlocks(&state, value)
+    var width = 0
+    var height = 0
+    const count = levelNumBlockNodes(value)
+    var index = 0
+    while index < count {
+        const block = blockAt(&blocks, index)
+        index += 1
+        if block == noWidget() continue
+        width = largerInt(measureWidget(&state, block, .Horizontal, -1).minimum, width)
+        height = largerInt(measureWidget(&state, block, .Vertical, -1).minimum, height)
+    }
+    [width, height]
+}
+
+/// gtk_level_bar_get_real_inverted.
+fn levelRealInverted(&state UiState, slot u32, value meterState) bool {
+    if widgetIsRtl(&state, slot) && isHorizontal(orientationOf(&state, slot)) return !value.inverted
+    value.inverted
+}
+
+/// gtk_level_bar_measure_trough.
+fn levelBarMeasureTrough(&state UiState, trough u32, orientation Orientation) sizeRequest {
+    const slot = widgetLink(&state, trough, 0)
+    const value = meterOf(&state, slot)
+    const blocks = levelNumBlocks(value)
+    const block = levelMinBlockSize(&state, value)
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    var size = block[1]
+    if isHorizontal(orientation) {
+        size = block[0]
+        if horizontal {
+            size = blocks * block[0]
+        }
+    } else {
+        if !horizontal {
+            size = blocks * block[1]
+        }
+    }
+    sizeRequest { minimum = size natural = size minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// A block gizmo has no measure callback.
+fn levelBarMeasureBlock(&state UiState, block u32, orientation Orientation) sizeRequest {
+    discard block
+    discard orientation
+    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_level_bar_allocate_trough.
+fn levelBarAllocateTrough(&state UiState, trough u32, x i32, y i32, width i32, height i32) void {
+    const slot = widgetLink(&state, trough, 0)
+    const value = meterOf(&state, slot)
+    if value.barMode == 0 {
+        levelAllocateContinuous(&state, slot, value, x, y, width, height)
+        return
+    }
+    levelAllocateDiscrete(&state, slot, value, x, y, width, height)
+}
+
+/// gtk_level_bar_allocate_trough_continuous.
+fn levelAllocateContinuous(&state UiState, slot u32, value meterState, x i32, y i32, width i32, height i32) void {
+    var blocks = levelBlocks(&state, value)
+    const inverted = levelRealInverted(&state, slot, value)
+    var backIndex = 1
+    var fillIndex = 0
+    if inverted {
+        backIndex = 0
+        fillIndex = 1
+    }
+    allocateWidget(&state, blockAt(&blocks, backIndex), x, y, 0, 0, width, height, -1)
+    if value.curValue == 0.0 return
+    const fillPercentage = (value.curValue - value.minValue) / (value.maxValue - value.minValue)
+    const fill = blockAt(&blocks, fillIndex)
+    const orientation = orientationOf(&state, slot)
+    const blockMinimum = measureWidget(&state, fill, orientation, -1).minimum
+    var areaX = 0
+    var areaY = 0
+    var areaWidth = width
+    var areaHeight = height
+    if isHorizontal(orientation) {
+        areaWidth = clampedInt(reals.Floor(realOf(areaWidth) * fillPercentage))
+        areaWidth = largerInt(areaWidth, blockMinimum)
+        if inverted {
+            areaX += width - areaWidth
+        }
+    } else {
+        areaHeight = clampedInt(reals.Floor(realOf(areaHeight) * fillPercentage))
+        areaHeight = largerInt(areaHeight, blockMinimum)
+        if inverted {
+            areaY += height - areaHeight
+        }
+    }
+    allocateWidget(&state, fill, x, y, areaX, areaY, areaWidth, areaHeight, -1)
+}
+
+/// gtk_level_bar_allocate_trough_discrete: equal blocks, the first ones a pixel longer to use up the rest.
+fn levelAllocateDiscrete(&state UiState, slot u32, value meterState, x i32, y i32, width i32, height i32) void {
+    var blocks = levelBlocks(&state, value)
+    const minimum = levelMinBlockSize(&state, value)
+    const count = levelNumBlocks(value)
+    if count == 0 return
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    var blockWidth = minimum[0]
+    var blockHeight = minimum[1]
+    var extraSpace = 0
+    if horizontal {
+        blockWidth = largerInt(blockWidth, clampedInt(reals.Floor(realOf(width) / realOf(count))))
+        blockHeight = height
+        extraSpace = width - blockWidth * count
+        if extraSpace > 0 {
+            blockWidth += 1
+        }
+    } else {
+        blockWidth = width
+        blockHeight = largerInt(blockHeight, clampedInt(reals.Floor(realOf(height) / realOf(count))))
+        extraSpace = height - blockHeight * count
+        if extraSpace > 0 {
+            blockHeight += 1
+        }
+    }
+    var areaX = 0
+    var areaY = 0
+    var index = 0
+    while index < count {
+        if extraSpace > 0 && index == extraSpace {
+            if horizontal {
+                blockWidth -= 1
+            } else {
+                blockHeight -= 1
+            }
+        }
+        allocateWidget(&state, blockAt(&blocks, index), x, y, areaX, areaY, blockWidth, blockHeight, -1)
+        if horizontal {
+            areaX += blockWidth
+        } else {
+            areaY += blockHeight
+        }
+        index += 1
+    }
+}
+
+/// gtk_level_bar_render_trough: the back block, then the filled one when the value is not zero, in that order whatever their order in the trough; discrete blocks in order.
+fn levelBarSnapshotTrough(&state UiState, trough u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const slot = widgetLink(&state, trough, 0)
+    const value = meterOf(&state, slot)
+    var blocks = levelBlocks(&state, value)
+    if value.barMode == 0 {
+        const inverted = levelRealInverted(&state, slot, value)
+        var backIndex = 1
+        var fillIndex = 0
+        if inverted {
+            backIndex = 0
+            fillIndex = 1
+        }
+        const back = blockAt(&blocks, backIndex)
+        if back != noWidget() {
+            snapshotWidget(&state, back, &nodes, &scene, clip)
+        }
+        if value.curValue != 0.0 {
+            const fill = blockAt(&blocks, fillIndex)
+            if fill != noWidget() {
+                snapshotWidget(&state, fill, &nodes, &scene, clip)
+            }
+        }
+        return
+    }
+    const count = levelNumBlocks(value)
+    var index = 0
+    while index < count {
+        const block = blockAt(&blocks, index)
+        index += 1
+        if block != noWidget() {
+            snapshotWidget(&state, block, &nodes, &scene, clip)
+        }
+    }
+}
+
+/// The blocks are drawn by the trough's own snapshot, so the generic child pass skips them.
+fn levelBarChildClip(&state UiState, trough u32, child u32, clip NodeClip) NodeClip {
+    discard trough
+    discard child
+    discard clip
+    .Rect(rectBox(0.0, 0.0, 0.0, 0.0))
+}
+
+/// update_block_nodes: as many "block" gizmos as the mode needs, added and removed at the end.
+fn levelUpdateBlockNodes(&state UiState, slot u32) void {
+    const value = meterOf(&state, slot)
+    if value.lists == 0 return
+    const wanted = levelNumBlockNodes(value)
+    var lists = takeRangeLists(&state, value.lists)
+    const counted = i32.From(lists.blocks.len()) else { 0 }
+    var current = counted
+    restoreRangeLists(&state, value.lists, $lists)
+    if current == wanted return
+    while current > wanted {
+        lists = takeRangeLists(&state, value.lists)
+        const last = lists.blocks.len() - 1
+        const block = visitArena<u32, u32>(&lists.blocks, last, fn(item u32) u32 { item })
+        lists.blocks.truncate(last)
+        restoreRangeLists(&state, value.lists, $lists)
+        destroyWidget(&state, block)
+        current -= 1
+    }
+    while current < wanted {
+        const block = createGizmoIn(&state, "block", gizmoRoleLevelBlock())
+        appendWidget(&state, value.trough, block)
+        lists = takeRangeLists(&state, value.lists)
+        discard lists.blocks.add(block)
+        restoreRangeLists(&state, value.lists, $lists)
+        current += 1
+    }
+}
+
+/// update_mode_style_classes.
+fn levelUpdateModeClasses(&state UiState, slot u32) void {
+    const value = meterOf(&state, slot)
+    if value.barMode == 0 {
+        removeWidgetClass(&state, slot, "discrete")
+        addWidgetClass(&state, slot, "continuous")
+        return
+    }
+    addWidgetClass(&state, slot, "discrete")
+    removeWidgetClass(&state, slot, "continuous")
+}
+
+/// update_level_style_classes: filled blocks carry "filled" and the offset class the value falls in, the others "empty".
+fn levelUpdateLevelClasses(&state UiState, slot u32) void {
+    const value = meterOf(&state, slot)
+    if value.lists == 0 return
+    var valueClass = ""
+    var hasClass = false
+    var lists = takeRangeLists(&state, value.lists)
+    var index u64 = 0
+    var previous = 0.0
+    while index < lists.offsets.len() {
+        const offsetValue = visitArena<levelOffset, f64>(&lists.offsets, index, fn(item levelOffset) f64 { item.value })
+        if value.curValue <= offsetValue {
+            if index == 0 || previous < value.curValue {
+                valueClass = visitArena<levelOffset, String>(&lists.offsets, index, fn(item levelOffset) String { text.Copy(item.name) })
+                hasClass = true
+            }
+        }
+        if hasClass break
+        previous = offsetValue
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    const inverted = levelRealInverted(&state, slot, value)
+    const count = levelNumBlockNodes(value)
+    var filled = 1
+    if value.barMode != 0 {
+        filled = smallerInt(count, roundInt(value.curValue) - roundInt(value.minValue))
+    }
+    var blocks = levelBlocks(&state, value)
+    var at = 0
+    while at < filled {
+        var position = at
+        if inverted {
+            position = count - 1 - at
+        }
+        const block = blockAt(&blocks, position)
+        at += 1
+        if block == noWidget() continue
+        clearWidgetClasses(&state, block)
+        addWidgetClass(&state, block, "filled")
+        if hasClass {
+            addWidgetClass(&state, block, valueClass)
+        }
+    }
+    while at < count {
+        var position = at
+        if inverted {
+            position = count - 1 - at
+        }
+        const block = blockAt(&blocks, position)
+        at += 1
+        if block == noWidget() continue
+        clearWidgetClasses(&state, block)
+        addWidgetClass(&state, block, "empty")
+    }
+}
+
+/// gtk_level_bar_direction_changed.
+fn levelBarDirectionChanged(&state UiState, slot u32) void {
+    levelUpdateLevelClasses(&state, slot)
+}
+
+/// gtk_level_bar_ensure_offset: a new or changed offset goes in sorted by value; false when nothing changed.
+fn levelEnsureOffset(&state UiState, slot u32, name String, offsetValue f64) bool {
+    const value = meterOf(&state, slot)
+    if value.lists == 0 return false
+    var lists = takeRangeLists(&state, value.lists)
+    var existing = lists.offsets.len()
+    var index u64 = 0
+    while index < lists.offsets.len() {
+        const matches = visitArena<levelOffset, bool>(&lists.offsets, index, fn(item levelOffset) bool capture(name) { text.Equal(item.name, name) })
+        if matches {
+            existing = index
+            break
+        }
+        index += 1
+    }
+    if existing < lists.offsets.len() {
+        const current = visitArena<levelOffset, f64>(&lists.offsets, existing, fn(item levelOffset) f64 { item.value })
+        if current == offsetValue {
+            restoreRangeLists(&state, value.lists, $lists)
+            return false
+        }
+    }
+    var rebuilt = newArena<levelOffset>()
+    var inserted = false
+    index = 0
+    while index < lists.offsets.len() {
+        if index == existing {
+            index += 1
+            continue
+        }
+        const item = lists.offsets.take(index) else {
+            index += 1
+            continue
+        }
+        if !inserted && !(offsetValue > item.value) {
+            discard rebuilt.add(levelOffset { name = text.Copy(name) value = offsetValue })
+            inserted = true
+        }
+        discard rebuilt.add(item)
+        index += 1
+    }
+    if !inserted {
+        discard rebuilt.add(levelOffset { name = text.Copy(name) value = offsetValue })
+    }
+    lists.offsets = rebuilt
+    restoreRangeLists(&state, value.lists, $lists)
+    true
+}
+
+/// gtk_level_bar_ensure_offsets_in_range.
+fn levelEnsureOffsetsInRange(&state UiState, slot u32) void {
+    const value = meterOf(&state, slot)
+    if value.lists == 0 return
+    var names = newArena<String>()
+    var values = newArena<f64>()
+    var lists = takeRangeLists(&state, value.lists)
+    var index u64 = 0
+    while index < lists.offsets.len() {
+        discard names.add(visitArena<levelOffset, String>(&lists.offsets, index, fn(item levelOffset) String { text.Copy(item.name) }))
+        discard values.add(visitArena<levelOffset, f64>(&lists.offsets, index, fn(item levelOffset) f64 { item.value }))
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    index = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        const offsetValue = visitArena<f64, f64>(&values, index, fn(item f64) f64 { item })
+        index += 1
+        if offsetValue < value.minValue {
+            discard levelEnsureOffset(&state, slot, name, value.minValue)
+            continue
+        }
+        if offsetValue > value.maxValue {
+            discard levelEnsureOffset(&state, slot, name, value.maxValue)
+        }
+    }
+}
+
+/// gtk_level_bar_set_value_internal.
+fn levelSetValueInternal(&state UiState, slot u32, newValue f64) void {
+    var value = meterOf(&state, slot)
+    value.curValue = newValue
+    storeMeter(&state, slot, value)
+    state.layoutValid = false
+}
+
+/// gtk_level_bar_init: a "trough" gizmo, the low, high and full offsets, continuous mode.
+fn initLevelBar(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        setOrientationClass(&state, slot, .Horizontal)
+        const trough = createGizmoIn(&state, "trough", gizmoRoleLevelTrough())
+        appendWidget(&state, slot, trough)
+        var value = meterOf(&state, slot)
+        value.trough = trough
+        value.lists = allocateRangeLists(&state)
+        storeMeter(&state, slot, value)
+        discard levelEnsureOffset(&state, slot, "low", 0.25)
+        discard levelEnsureOffset(&state, slot, "high", 0.75)
+        discard levelEnsureOffset(&state, slot, "full", 1.0)
+        levelUpdateModeClasses(&state, slot)
+        levelUpdateBlockNodes(&state, slot)
+        levelUpdateLevelClasses(&state, slot)
+    })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) {
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            releaseRangeLists(&state, value.lists)
+            value.lists = 0
+            storeMeter(&state, slot, value)
+        })
+    })
+}
+
+/// gtk_level_bar_new.
+fn NewLevelBar() LevelBar {
+    const id = createHandleId(.LevelBar)
+    initLevelBar(id)
+    LevelBar { id = id thread = currentUiThread() }
+}
+
+/// gtk_level_bar_new_for_interval.
+fn NewLevelBarForInterval(minValue f64, maxValue f64) LevelBar {
+    const bar = NewLevelBar()
+    bar.SetMinValue(minValue)
+    bar.SetMaxValue(maxValue)
+    bar
+}
+
+/// The GtkLevelBar methods.
+contract IsLevelBar {
+    fn Id(self) WidgetId
+
+    /// gtk_level_bar_add_offset_value.
+    fn AddOffsetValue(self, name String, valueValue f64) void {
+        const id = self.Id()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, name, valueValue) {
+            const slot = liveSlot(&state, id) else { return false }
+            const value = meterOf(&state, slot)
+            if !(valueValue >= value.minValue && valueValue <= value.maxValue) return false
+            if !levelEnsureOffset(&state, slot, name, valueValue) return false
+            levelUpdateLevelClasses(&state, slot)
+            true
+        })
+        if changed {
+            emitName(id, eventLevelOffsetChanged(), name)
+        }
+    }
+
+    /// The offset-changed signal, with the name of the offset that changed.
+    fn OnOffsetChanged(self, $handler fn(String) void) Subscription {
+        subscribeCallback(self.Id(), eventLevelOffsetChanged(), .Name(handler))
+    }
+
+    fn GetInverted(self) bool {
+        meterValue(self.Id()).inverted
+    }
+
+    fn GetMaxValue(self) f64 {
+        meterValue(self.Id()).maxValue
+    }
+
+    fn GetMinValue(self) f64 {
+        meterValue(self.Id()).minValue
+    }
+
+    fn GetMode(self) LevelBarMode {
+        if meterValue(self.Id()).barMode == 0 return .Continuous
+        .Discrete
+    }
+
+    /// gtk_level_bar_get_offset_value.
+    fn GetOffsetValue(self, name String) Option<f64> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<f64> capture(id, name) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const value = meterOf(&state, slot)
+            if value.lists == 0 return .None
+            var lists = takeRangeLists(&state, value.lists)
+            var found Option<f64> = .None
+            var index u64 = 0
+            while index < lists.offsets.len() {
+                const entry = visitArena<levelOffset, levelOffset>(&lists.offsets, index, fn(item levelOffset) levelOffset { levelOffset { name = text.Copy(item.name) value = item.value } })
+                index += 1
+                if text.Equal(entry.name, name) {
+                    found = .Some(entry.value)
+                    break
+                }
+            }
+            restoreRangeLists(&state, value.lists, $lists)
+            found
+        })
+    }
+
+    fn GetValue(self) f64 {
+        meterValue(self.Id()).curValue
+    }
+
+    /// gtk_level_bar_remove_offset_value.
+    fn RemoveOffsetValue(self, name String) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, name) {
+            const slot = liveSlot(&state, id) else { return }
+            const value = meterOf(&state, slot)
+            if value.lists == 0 return
+            var lists = takeRangeLists(&state, value.lists)
+            var kept = newArena<levelOffset>()
+            var removed = false
+            var index u64 = 0
+            while index < lists.offsets.len() {
+                const item = lists.offsets.take(index) else {
+                    index += 1
+                    continue
+                }
+                index += 1
+                if !removed && text.Equal(item.name, name) {
+                    removed = true
+                    continue
+                }
+                discard kept.add(item)
+            }
+            lists.offsets = kept
+            restoreRangeLists(&state, value.lists, $lists)
+            if removed {
+                levelUpdateLevelClasses(&state, slot)
+            }
+        })
+    }
+
+    /// gtk_level_bar_set_inverted.
+    fn SetInverted(self, inverted bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, inverted) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            if value.inverted == inverted return
+            value.inverted = inverted
+            storeMeter(&state, slot, value)
+            forgetMeasures(&state, slot)
+            levelUpdateLevelClasses(&state, slot)
+        })
+    }
+
+    /// gtk_level_bar_set_max_value.
+    fn SetMaxValue(self, valueValue f64) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, valueValue) {
+            const slot = liveSlot(&state, id) else { return }
+            if valueValue < 0.0 return
+            var value = meterOf(&state, slot)
+            if valueValue == value.maxValue return
+            value.maxValue = valueValue
+            storeMeter(&state, slot, value)
+            if value.maxValue < value.curValue {
+                levelSetValueInternal(&state, slot, value.maxValue)
+            } else {
+                state.layoutValid = false
+            }
+            levelEnsureOffsetsInRange(&state, slot)
+            levelUpdateBlockNodes(&state, slot)
+            levelUpdateLevelClasses(&state, slot)
+        })
+        flushDestroyedWidgets()
+    }
+
+    /// gtk_level_bar_set_min_value.
+    fn SetMinValue(self, valueValue f64) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, valueValue) {
+            const slot = liveSlot(&state, id) else { return }
+            if valueValue < 0.0 return
+            var value = meterOf(&state, slot)
+            if valueValue == value.minValue return
+            value.minValue = valueValue
+            storeMeter(&state, slot, value)
+            if value.minValue > value.curValue {
+                levelSetValueInternal(&state, slot, value.minValue)
+            } else {
+                state.layoutValid = false
+            }
+            levelUpdateBlockNodes(&state, slot)
+            levelUpdateLevelClasses(&state, slot)
+        })
+        flushDestroyedWidgets()
+    }
+
+    /// gtk_level_bar_set_mode.
+    fn SetMode(self, mode LevelBarMode) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, mode) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            const code = levelBarModeCode(mode)
+            if value.barMode == code return
+            value.barMode = code
+            storeMeter(&state, slot, value)
+            levelUpdateModeClasses(&state, slot)
+            levelUpdateBlockNodes(&state, slot)
+            levelUpdateLevelClasses(&state, slot)
+            forgetMeasures(&state, slot)
+        })
+        flushDestroyedWidgets()
+    }
+
+    /// gtk_level_bar_set_value.
+    fn SetValue(self, valueValue f64) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, valueValue) {
+            const slot = liveSlot(&state, id) else { return }
+            if valueValue == meterOf(&state, slot).curValue return
+            levelSetValueInternal(&state, slot, valueValue)
+            levelUpdateLevelClasses(&state, slot)
+        })
+    }
+}
+
+/// GtkLevelBar.
+struct LevelBar implements Widget, Orientable, IsLevelBar {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_level_bar_set_orientation.
+    fn SetOrientation(self, orientation Orientation) void {
+        rangeSetOrientation(self.id, orientation)
+    }
+}
+
+/// The type code of GtkLevelBar, for consumers that test a widget's type.
+fn LevelBarType() usize {
+    144
+}

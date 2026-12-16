@@ -1,0 +1,154 @@
+package sit
+
+import reals
+
+/// GtkKineticScrolling: an exponential deceleration that turns into a damped spring past the bounds.
+struct kineticScrolling {
+    phase u8
+    lower f64
+    upper f64
+    overshootWidth f64
+    decelFriction f64
+    overshootFriction f64
+    c1 f64
+    c2 f64
+    equilibrium f64
+    t i64
+    position f64
+    velocity f64
+}
+
+fn kineticPhaseDecelerating() u8 {
+    0
+}
+
+fn kineticPhaseOvershooting() u8 {
+    1
+}
+
+fn kineticPhaseFinished() u8 {
+    2
+}
+
+fn kineticChangeLower() u32 {
+    1
+}
+
+fn kineticChangeUpper() u32 {
+    2
+}
+
+fn kineticChangeInOvershoot() u32 {
+    4
+}
+
+/// gtk_kinetic_scrolling_init_overshoot.
+fn kineticInitOvershoot(&data kineticScrolling, frameTime i64, equilibrium f64, initialPosition f64, initialVelocity f64) void {
+    data.phase = kineticPhaseOvershooting()
+    data.equilibrium = equilibrium
+    data.c1 = initialPosition - equilibrium
+    data.c2 = initialVelocity + data.overshootFriction / 2.0 * data.c1
+    data.t = frameTime
+}
+
+/// gtk_kinetic_scrolling_new.
+fn newKineticScrolling(frameTime i64, lower f64, upper f64, overshootWidth f64, decelFriction f64, overshootFriction f64, initialPosition f64, initialVelocity f64) kineticScrolling {
+    var data = kineticScrolling {
+        phase = kineticPhaseDecelerating()
+        lower = lower
+        upper = upper
+        overshootWidth = overshootWidth
+        decelFriction = decelFriction
+        overshootFriction = overshootFriction
+        c1 = 0.0
+        c2 = 0.0
+        equilibrium = 0.0
+        t = 0
+        position = 0.0
+        velocity = 0.0
+    }
+    if initialPosition < lower {
+        kineticInitOvershoot(&data, frameTime, lower, initialPosition, initialVelocity)
+        return data
+    }
+    if initialPosition > upper {
+        kineticInitOvershoot(&data, frameTime, upper, initialPosition, initialVelocity)
+        return data
+    }
+    data.phase = kineticPhaseDecelerating()
+    data.c1 = initialVelocity / decelFriction + initialPosition
+    data.c2 = 0.0 - initialVelocity / decelFriction
+    data.position = initialPosition
+    data.velocity = initialVelocity
+    data.t = frameTime
+    data
+}
+
+/// gtk_kinetic_scrolling_update_size.
+fn kineticUpdateSize(&data kineticScrolling, lower f64, upper f64) u32 {
+    var change u32 = 0
+    if lower != data.lower {
+        if data.position <= lower {
+            change = change | kineticChangeLower()
+        }
+        data.lower = lower
+    }
+    if upper != data.upper {
+        if data.position >= data.upper {
+            change = change | kineticChangeUpper()
+        }
+        data.upper = upper
+    }
+    if data.phase == kineticPhaseOvershooting() {
+        change = change | kineticChangeInOvershoot()
+    }
+    change
+}
+
+/// gtk_kinetic_scrolling_tick: advances to frameTime, leaving position and velocity in data.
+fn kineticTick(&data kineticScrolling, frameTime i64) bool {
+    const t = reals.Of(frameTime - data.t) / 1000000.0
+    if data.phase == kineticPhaseDecelerating() {
+        const decay = reals.Exp(0.0 - data.decelFriction * t)
+        data.position = data.c1 + data.c2 * decay
+        data.velocity = 0.0 - data.decelFriction * data.c2 * decay
+        if data.position < data.lower {
+            kineticInitOvershoot(&data, frameTime, data.lower, data.position, data.velocity)
+        } else {
+            if data.position > data.upper {
+                kineticInitOvershoot(&data, frameTime, data.upper, data.position, data.velocity)
+            } else {
+                if reals.Abs(data.velocity) < 0.1 {
+                    kineticStop(&data)
+                }
+            }
+        }
+        return data.phase != kineticPhaseFinished()
+    }
+    if data.phase == kineticPhaseOvershooting() {
+        const halfOvershootWidth = data.overshootWidth / 2.0
+        const decay = reals.Exp(0.0 - data.overshootFriction / 2.0 * t)
+        var pos = decay * (data.c1 + data.c2 * t)
+        if pos < data.lower - halfOvershootWidth || pos > data.upper + halfOvershootWidth {
+            pos = reals.Clamped(pos, data.lower - halfOvershootWidth, data.upper + halfOvershootWidth)
+            kineticInitOvershoot(&data, frameTime, data.equilibrium, pos, 0.0)
+        } else {
+            data.velocity = data.c2 * decay - data.overshootFriction / 2.0 * pos
+        }
+        data.position = pos + data.equilibrium
+        if reals.Abs(pos) < 0.1 {
+            data.phase = kineticPhaseFinished()
+            data.position = data.equilibrium
+            data.velocity = 0.0
+        }
+    }
+    data.phase != kineticPhaseFinished()
+}
+
+/// gtk_kinetic_scrolling_stop.
+fn kineticStop(&data kineticScrolling) void {
+    if data.phase == kineticPhaseDecelerating() {
+        data.phase = kineticPhaseFinished()
+        data.position = reals.Rounded(data.position)
+    }
+}

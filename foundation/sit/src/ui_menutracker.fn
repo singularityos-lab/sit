@@ -1,0 +1,1221 @@
+package sit
+
+import std.text
+
+/// GtkMenuTracker: the observable muxer, the flags, who receives the inserted items and the toplevel section.
+struct trackerRecord {
+    live bool
+    muxer u32
+    mergeSections bool
+    macOsMode bool
+    owner WidgetId
+    ownerKind u8
+    toplevel u32
+}
+
+/// GtkMenuTrackerSection: its model is a menu, or a tracker item for a fake section; items holds 0 for an
+/// item and a subsection index plus one otherwise.
+struct trackerSection {
+    live bool
+    tracker u32
+    modelKey u64
+    items own arena<u32>
+    actionNamespace Option<String>
+    separatorLabel bool
+    withSeparators bool
+    hasSeparator bool
+    isFake bool
+}
+
+/// One widget a tracker item property is bound to: kind 1 takes sensitive, role, toggled and accel, kind 2
+/// only sensitive.
+struct itemBinding {
+    widget WidgetId
+    kind u8
+}
+
+/// GtkMenuTrackerItem with the GtkMenuTrackerOpener it may keep under "submenu-opener".
+struct trackerItemRecord {
+    live bool
+    refs u32
+    muxer u32
+    actionNamespace Option<String>
+    actionAndTarget Option<String>
+    data menuItemData
+    role u8
+    isSeparator bool
+    canActivate bool
+    sensitive bool
+    toggled bool
+    submenuShown bool
+    submenuRequested bool
+    hiddenWhen u8
+    isVisible bool
+    fakeSection u32
+    observed bool
+    bindings own arena<itemBinding>
+    hasOpener bool
+    openerAction String
+    openerFirstTime bool
+}
+
+/// The "GtkMenuTrackerItem" data of a widget built from a tracker item.
+struct itemOwner {
+    widget WidgetId
+    item u32
+}
+
+fn hiddenNever() u8 { 0 }
+
+fn hiddenWhenMissing() u8 { 1 }
+
+fn hiddenWhenDisabled() u8 { 2 }
+
+fn hiddenWhenAlways() u8 { 3 }
+
+fn itemRoleNormal() u8 { 0 }
+
+fn itemRoleCheck() u8 { 1 }
+
+fn itemRoleRadio() u8 { 2 }
+
+fn itemPropSensitive() u8 { 1 }
+
+fn itemPropToggled() u8 { 2 }
+
+fn itemPropRole() u8 { 3 }
+
+fn itemPropVisible() u8 { 4 }
+
+fn itemPropAccel() u8 { 5 }
+
+fn itemPropSubmenuShown() u8 { 6 }
+
+fn trackerOwnerSectionBox() u8 { 0 }
+
+fn trackerOwnerMenuBar() u8 { 1 }
+
+/// The key a section model has: a menu index, or a tracker item index above 2^32.
+fn menuModelKey(menu u32) u64 {
+    u64.From(menu)
+}
+
+fn itemModelKey(item u32) u64 {
+    u64.From(item) + 4294967296
+}
+
+fn takeTrackerItem(&state UiState, item u32) trackerItemRecord {
+    const taken = state.objects.trackerItems.take(u64.From(item)) else { panic("tracker item is missing") }
+    taken
+}
+
+fn restoreTrackerItem(&state UiState, item u32, $record trackerItemRecord) void {
+    state.objects.trackerItems.restore(u64.From(item), $record)
+}
+
+fn takeTrackerSection(&state UiState, section u32) trackerSection {
+    const taken = state.objects.menuSections.take(u64.From(section)) else { panic("tracker section is missing") }
+    taken
+}
+
+fn restoreTrackerSection(&state UiState, section u32, $record trackerSection) void {
+    state.objects.menuSections.restore(u64.From(section), $record)
+}
+
+fn trackerOf(&state UiState, tracker u32) trackerRecord {
+    visitArena<trackerRecord, trackerRecord>(&state.objects.menuTrackers, u64.From(tracker), fn(item trackerRecord) trackerRecord { item })
+}
+
+fn storeTracker(&state UiState, tracker u32, value trackerRecord) void {
+    discard state.objects.menuTrackers.take(u64.From(tracker))
+    state.objects.menuTrackers.restore(u64.From(tracker), $value)
+}
+
+fn optionalText(value Option<String>) Option<String> {
+    match value {
+        None: .None
+        Some(found): .Some(text.Copy(found))
+    }
+}
+
+/// g_strjoin (".", first, second) as the trackers build namespaces; a missing second part leaves the first.
+fn joinNamespace(first String, second Option<String>) String {
+    match second {
+        None: text.Copy(first)
+        Some(found): first + "." + found
+    }
+}
+
+/// The actionName name part of an actionName-and-target string: everything after the last '|'.
+fn actionOfActionAndTarget(value String) String {
+    const length = text.ByteLen(value)
+    var index = length
+    while index > 0 {
+        if utf8Byte(value, index - 1) == 124 return sliceOrEmpty(value, index, length)
+        index -= 1
+    }
+    text.Copy(value)
+}
+
+fn itemString(&state UiState, item u32, name String) Option<String> {
+    var record = takeTrackerItem(&state, item)
+    const found = itemDataAttribute(&record.data, name, .Some("s"))
+    restoreTrackerItem(&state, item, $record)
+    match found {
+        None: .None
+        Some(value): .Some(variantString(value))
+    }
+}
+
+fn itemValue(&state UiState, item u32, name String) Option<Variant> {
+    var record = takeTrackerItem(&state, item)
+    const found = itemDataAttribute(&record.data, name, .None)
+    restoreTrackerItem(&state, item, $record)
+    found
+}
+
+/// gtk_menu_tracker_item_get_is_separator.
+fn trackerItemIsSeparator(&state UiState, item u32) bool {
+    visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.isSeparator })
+}
+
+/// gtk_menu_tracker_item_get_has_link.
+fn trackerItemHasLink(&state UiState, item u32, link String) bool {
+    trackerItemLink(&state, item, link) != 0
+}
+
+/// _gtk_menu_tracker_item_get_link: the menu plus one, 0 when absent.
+fn trackerItemLink(&state UiState, item u32, link String) u32 {
+    var record = takeTrackerItem(&state, item)
+    const found = itemDataLink(&record.data, link)
+    restoreTrackerItem(&state, item, $record)
+    found
+}
+
+/// gtk_menu_tracker_item_get_label.
+fn trackerItemLabel(&state UiState, item u32) Option<String> {
+    itemString(&state, item, "label")
+}
+
+/// gtk_menu_tracker_item_get_use_markup.
+fn trackerItemUseMarkup(&state UiState, item u32) bool {
+    match itemString(&state, item, "use-markup") {
+        None: false
+        Some(found): {
+            discard found
+            true
+        }
+    }
+}
+
+/// gtk_menu_tracker_item_get_icon, as the serialized icon string.
+fn trackerItemIcon(&state UiState, item u32) Option<String> {
+    match itemValue(&state, item, "icon") {
+        None: .None
+        Some(value): .Some(variantString(value))
+    }
+}
+
+/// gtk_menu_tracker_item_get_verb_icon.
+fn trackerItemVerbIcon(&state UiState, item u32) Option<String> {
+    match itemValue(&state, item, "verb-icon") {
+        None: .None
+        Some(value): .Some(variantString(value))
+    }
+}
+
+fn trackerItemSensitive(&state UiState, item u32) bool {
+    visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.sensitive })
+}
+
+fn trackerItemRole(&state UiState, item u32) u8 {
+    visitArena<trackerItemRecord, u8>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) u8 { record.role })
+}
+
+fn trackerItemToggled(&state UiState, item u32) bool {
+    visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.toggled })
+}
+
+/// gtk_menu_tracker_item_get_accel.
+fn trackerItemAccel(&state UiState, item u32) Option<String> {
+    var record = takeTrackerItem(&state, item)
+    const actionAndTarget = optionalText(record.actionAndTarget)
+    const muxer = record.muxer
+    const accel = itemDataAttribute(&record.data, "accel", .Some("s"))
+    restoreTrackerItem(&state, item, $record)
+    const found = actionAndTarget else { return .None }
+    match accel {
+        None: {}
+        Some(value): { return .Some(variantString(value)) }
+    }
+    muxerGetPrimaryAccel(&state, muxer, found)
+}
+
+/// gtk_menu_tracker_item_get_custom.
+fn trackerItemCustom(&state UiState, item u32) Option<String> {
+    itemString(&state, item, "custom")
+}
+
+/// gtk_menu_tracker_item_get_display_hint.
+fn trackerItemDisplayHint(&state UiState, item u32) Option<String> {
+    itemString(&state, item, "display-hint")
+}
+
+/// gtk_menu_tracker_item_get_text_direction.
+fn trackerItemTextDirection(&state UiState, item u32) Option<String> {
+    itemString(&state, item, "text-direction")
+}
+
+/// _gtk_menu_tracker_item_get_link_namespace.
+fn trackerItemLinkNamespace(&state UiState, item u32) Option<String> {
+    const ownNamespace = visitArena<trackerItemRecord, Option<String>>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) Option<String> { optionalText(record.actionNamespace) })
+    match itemString(&state, item, "action-namespace") {
+        None: ownNamespace
+        Some(found): {
+            match ownNamespace {
+                None: .Some(found)
+                Some(prefix): .Some(prefix + "." + found)
+            }
+        }
+    }
+}
+
+/// gtk_menu_tracker_item_get_should_request_show.
+fn trackerItemShouldRequestShow(&state UiState, item u32) bool {
+    match itemString(&state, item, "submenu-action") {
+        None: false
+        Some(found): {
+            discard found
+            true
+        }
+    }
+}
+
+/// gtk_menu_tracker_item_get_is_visible.
+fn trackerItemIsVisible(&state UiState, item u32) bool {
+    visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.isVisible })
+}
+
+/// gtk_menu_tracker_item_may_disappear.
+fn trackerItemMayDisappear(&state UiState, item u32) bool {
+    visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.hiddenWhen != hiddenNever() })
+}
+
+fn trackerItemMuxer(&state UiState, item u32) u32 {
+    visitArena<trackerItemRecord, u32>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) u32 { record.muxer })
+}
+
+/// g_object_notify on a tracker item: the bindings and the notify::is-visible handler of its fake section.
+fn trackerItemNotify(&state UiState, item u32, prop u8) void {
+    var record = takeTrackerItem(&state, item)
+    var targets = newArena<itemBinding>()
+    var index u64 = 0
+    while index < record.bindings.len() {
+        discard targets.add(visitArena<itemBinding, itemBinding>(&record.bindings, index, fn(entry itemBinding) itemBinding { entry }))
+        index += 1
+    }
+    const sensitive = record.sensitive
+    const toggled = record.toggled
+    const role = record.role
+    const fake = record.fakeSection
+    restoreTrackerItem(&state, item, $record)
+    if prop == itemPropVisible() {
+        if fake != noWidget() {
+            trackerItemVisibilityChanged(&state, trackerSectionTracker(&state, fake), item)
+        }
+        return
+    }
+    index = 0
+    while index < targets.len() {
+        const binding = visitArena<itemBinding, itemBinding>(&targets, index, fn(entry itemBinding) itemBinding { entry })
+        index += 1
+        const slot = liveSlot(&state, binding.widget) else { continue }
+        if prop == itemPropSensitive() {
+            setWidgetSensitive(&state, slot, sensitive)
+            continue
+        }
+        if binding.kind != 1 continue
+        if prop == itemPropToggled() {
+            modelButtonSetActiveIn(&state, slot, toggled)
+        }
+        if prop == itemPropRole() {
+            modelButtonSetRoleIn(&state, slot, role)
+        }
+        if prop == itemPropAccel() {
+            modelButtonSetAccelIn(&state, slot, trackerItemAccel(&state, item))
+        }
+    }
+}
+
+/// g_object_bind_property of the item properties that change onto a widget.
+fn trackerItemBind(&state UiState, item u32, widget u32, kind u8) void {
+    var record = takeTrackerItem(&state, item)
+    discard record.bindings.add(itemBinding { widget = widgetIdOf(&state, widget) kind = kind })
+    restoreTrackerItem(&state, item, $record)
+}
+
+/// gtk_menu_tracker_item_update_visibility.
+fn trackerItemUpdateVisibility(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    var visible = true
+    if record.hiddenWhen == hiddenWhenMissing() {
+        visible = record.canActivate
+    }
+    if record.hiddenWhen == hiddenWhenDisabled() {
+        visible = record.sensitive
+    }
+    if record.hiddenWhen == hiddenWhenAlways() {
+        visible = false
+    }
+    const changed = visible != record.isVisible
+    record.isVisible = visible
+    restoreTrackerItem(&state, item, $record)
+    if changed {
+        trackerItemNotify(&state, item, itemPropVisible())
+    }
+}
+
+/// gtk_menu_tracker_item_action_added.
+fn trackerItemActionAdded(&state UiState, item u32, query actionQuery) void {
+    var record = takeTrackerItem(&state, item)
+    const oldSensitive = record.sensitive
+    const oldToggled = record.toggled
+    const oldRole = record.role
+    const target = itemDataAttribute(&record.data, "target", .None)
+    var canActivate = false
+    match target {
+        None: { canActivate = !query.hasParameter }
+        Some(value): { canActivate = query.hasParameter && variantIsOfType(value, query.parameterType) }
+    }
+    record.canActivate = canActivate
+    if !canActivate {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    record.sensitive = query.enabled
+    match query.state {
+        None: {}
+        Some(current): {
+            match target {
+                Some(value): {
+                    record.toggled = variantEqual(current, value)
+                    record.role = itemRoleRadio()
+                }
+                None: {
+                    if variantIsOfType(current, "b") {
+                        record.toggled = variantBoolean(current)
+                        record.role = itemRoleCheck()
+                    }
+                }
+            }
+        }
+    }
+    const sensitive = record.sensitive
+    const toggled = record.toggled
+    const role = record.role
+    restoreTrackerItem(&state, item, $record)
+    if sensitive != oldSensitive {
+        trackerItemNotify(&state, item, itemPropSensitive())
+    }
+    if toggled != oldToggled {
+        trackerItemNotify(&state, item, itemPropToggled())
+    }
+    if role != oldRole {
+        trackerItemNotify(&state, item, itemPropRole())
+    }
+    trackerItemUpdateVisibility(&state, item)
+}
+
+/// gtk_menu_tracker_item_action_enabled_changed.
+fn trackerItemEnabledChanged(&state UiState, item u32, enabled bool) void {
+    var record = takeTrackerItem(&state, item)
+    if !record.canActivate || record.sensitive == enabled {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    record.sensitive = enabled
+    restoreTrackerItem(&state, item, $record)
+    trackerItemNotify(&state, item, itemPropSensitive())
+    trackerItemUpdateVisibility(&state, item)
+}
+
+/// gtk_menu_tracker_item_action_state_changed.
+fn trackerItemStateChanged(&state UiState, item u32, value Variant) void {
+    var record = takeTrackerItem(&state, item)
+    if !record.canActivate {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    const target = itemDataAttribute(&record.data, "target", .None)
+    const wasToggled = record.toggled
+    match target {
+        Some(expected): { record.toggled = variantEqual(value, expected) }
+        None: {
+            record.toggled = false
+            if variantIsOfType(value, "b") {
+                record.toggled = variantBoolean(value)
+            }
+        }
+    }
+    const toggled = record.toggled
+    restoreTrackerItem(&state, item, $record)
+    if toggled != wasToggled {
+        trackerItemNotify(&state, item, itemPropToggled())
+    }
+}
+
+/// gtk_menu_tracker_item_action_removed.
+fn trackerItemActionRemoved(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    if !record.canActivate {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    const wasSensitive = record.sensitive
+    const wasToggled = record.toggled
+    const oldRole = record.role
+    record.canActivate = false
+    record.sensitive = false
+    record.toggled = false
+    record.role = itemRoleNormal()
+    restoreTrackerItem(&state, item, $record)
+    trackerItemUpdateVisibility(&state, item)
+    if wasSensitive {
+        trackerItemNotify(&state, item, itemPropSensitive())
+    }
+    if wasToggled {
+        trackerItemNotify(&state, item, itemPropToggled())
+    }
+    if oldRole != itemRoleNormal() {
+        trackerItemNotify(&state, item, itemPropRole())
+    }
+}
+
+/// gtk_menu_tracker_item_primary_accel_changed.
+fn trackerItemPrimaryAccelChanged(&state UiState, item u32, name String, actionAndTarget String) void {
+    const ownNamespace = visitArena<trackerItemRecord, Option<String>>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) Option<String> { optionalText(record.actionAndTarget) })
+    const current = ownNamespace else { return }
+    const actionName = actionOfActionAndTarget(current)
+    if text.Equal(actionAndTarget, current) || text.Equal(name, actionName) {
+        trackerItemNotify(&state, item, itemPropAccel())
+    }
+}
+
+/// The "hidden-when" attribute values _gtk_menu_tracker_item_new recognises.
+fn hiddenWhenOf(when String, macOsMode bool) u8 {
+    if text.Equal(when, "action-disabled") return hiddenWhenDisabled()
+    if text.Equal(when, "action-missing") return hiddenWhenMissing()
+    if macOsMode && text.Equal(when, "macos-menubar") return hiddenWhenAlways()
+    hiddenNever()
+}
+
+/// _gtk_menu_tracker_item_new.
+fn trackerItemNew(&state UiState, muxer u32, model u32, index i32, macOsMode bool, namespace Option<String>, isSeparator bool) u32 {
+    var data = newMenuItemData()
+    if model != noWidget() {
+        data = menuItemDataAt(&state, model, index)
+    }
+    var hidden = hiddenNever()
+    if !isSeparator {
+        match itemDataAttribute(&data, "hidden-when", .Some("s")) {
+            None: {}
+            Some(value): { hidden = hiddenWhenOf(variantString(value), macOsMode) }
+        }
+    }
+    var actionName Option<String> = .None
+    if !isSeparator {
+        match itemDataAttribute(&data, "action", .Some("s")) {
+            None: {}
+            Some(value): { actionName = .Some(variantString(value)) }
+        }
+    }
+    var actionAndTarget Option<String> = .None
+    match actionName {
+        None: {}
+        Some(found): {
+            var prefix = ""
+            match namespace {
+                None: {}
+                Some(space): { prefix = text.Copy(space) }
+            }
+            actionAndTarget = .Some(printActionAndTarget(prefix, found, itemDataAttribute(&data, "target", .None)))
+        }
+    }
+    const added = state.objects.trackerItems.add(trackerItemRecord {
+        live = true
+        refs = 1
+        muxer = muxer
+        actionNamespace = optionalText(namespace)
+        actionAndTarget = optionalText(actionAndTarget)
+        data = data
+        role = itemRoleNormal()
+        isSeparator = isSeparator
+        canActivate = false
+        sensitive = false
+        toggled = false
+        submenuShown = false
+        submenuRequested = false
+        hiddenWhen = hidden
+        isVisible = false
+        fakeSection = noWidget()
+        observed = false
+        bindings = newArena<itemBinding>()
+        hasOpener = false
+        openerAction = ""
+        openerFirstTime = false
+    })
+    const item = u32.From(added) else { panic("tracker item table is full") }
+    match actionAndTarget {
+        None: {
+            trackerItemUpdateVisibility(&state, item)
+            var record = takeTrackerItem(&state, item)
+            record.sensitive = true
+            restoreTrackerItem(&state, item, $record)
+        }
+        Some(found): {
+            const name = actionOfActionAndTarget(found)
+            var record = takeTrackerItem(&state, item)
+            record.observed = true
+            restoreTrackerItem(&state, item, $record)
+            registerObserver(&state, muxer, name, observerRef { kind = 2 id = item })
+            const query = muxerQuery(&state, muxer, name, true)
+            if query.found {
+                trackerItemActionAdded(&state, item, query)
+            } else {
+                trackerItemUpdateVisibility(&state, item)
+            }
+        }
+    }
+    item
+}
+
+/// g_object_ref on a tracker item.
+fn trackerItemRef(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    record.refs += 1
+    restoreTrackerItem(&state, item, $record)
+}
+
+/// g_object_unref on a tracker item: the last reference drops the observer and the opener.
+fn trackerItemUnref(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    if record.refs > 1 {
+        record.refs -= 1
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    record.refs = 0
+    const observed = record.observed
+    const muxer = record.muxer
+    var name = ""
+    match record.actionAndTarget {
+        None: {}
+        Some(found): { name = actionOfActionAndTarget(found) }
+    }
+    record.observed = false
+    restoreTrackerItem(&state, item, $record)
+    trackerOpenerFinalize(&state, item)
+    if observed {
+        unregisterObserver(&state, muxer, name, observerRef { kind = 2 id = item })
+    }
+    var gone = takeTrackerItem(&state, item)
+    gone.live = false
+    gone.bindings = newArena<itemBinding>()
+    gone.data = newMenuItemData()
+    restoreTrackerItem(&state, item, $gone)
+}
+
+/// gtk_menu_tracker_item_set_submenu_shown.
+fn trackerItemSetSubmenuShown(&state UiState, item u32, shown bool) void {
+    var record = takeTrackerItem(&state, item)
+    const changed = record.submenuShown != shown
+    record.submenuShown = shown
+    restoreTrackerItem(&state, item, $record)
+    if changed {
+        trackerItemNotify(&state, item, itemPropSubmenuShown())
+    }
+}
+
+/// gtk_menu_tracker_item_activated: the muxer activation runs once the state is released.
+fn trackerItemActivated(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    if !record.canActivate {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    var name = ""
+    match record.actionAndTarget {
+        None: {}
+        Some(found): { name = actionOfActionAndTarget(found) }
+    }
+    const target = itemDataAttribute(&record.data, "target", .None)
+    const muxer = record.muxer
+    restoreTrackerItem(&state, item, $record)
+    queueMenuEffect(&state, menuEffectActivate(), WidgetId { Slot = noWidget() Generation = 0 }, name, target, false, muxer)
+}
+
+/// gtk_menu_tracker_opener_update.
+fn trackerOpenerUpdate(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    const muxer = record.muxer
+    const actionName = text.Copy(record.openerAction)
+    const first = record.openerFirstTime
+    restoreTrackerItem(&state, item, $record)
+    var isOpen = true
+    const query = muxerQuery(&state, muxer, actionName, true)
+    if query.found {
+        match query.state {
+            None: {}
+            Some(current): {
+                if variantIsOfType(current, "b") {
+                    isOpen = variantBoolean(current)
+                }
+            }
+        }
+    }
+    if isOpen {
+        trackerItemSetSubmenuShown(&state, item, true)
+    }
+    if !isOpen || first {
+        queueMenuEffect(&state, menuEffectChangeState(), WidgetId { Slot = noWidget() Generation = 0 }, actionName, .Some(.Boolean(true)), false, muxer)
+        var updated = takeTrackerItem(&state, item)
+        updated.openerFirstTime = false
+        restoreTrackerItem(&state, item, $updated)
+    }
+}
+
+/// gtk_menu_tracker_opener_new.
+fn trackerOpenerNew(&state UiState, item u32, submenuAction String) void {
+    var record = takeTrackerItem(&state, item)
+    record.hasOpener = true
+    record.openerFirstTime = true
+    record.openerAction = joinNamespace(submenuAction, .None)
+    match record.actionNamespace {
+        None: {}
+        Some(space): { record.openerAction = space + "." + submenuAction }
+    }
+    const muxer = record.muxer
+    const actionName = text.Copy(record.openerAction)
+    restoreTrackerItem(&state, item, $record)
+    registerObserver(&state, muxer, actionName, observerRef { kind = 3 id = item })
+    trackerOpenerUpdate(&state, item)
+}
+
+/// gtk_menu_tracker_opener_finalize.
+fn trackerOpenerFinalize(&state UiState, item u32) void {
+    var record = takeTrackerItem(&state, item)
+    if !record.hasOpener {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    record.hasOpener = false
+    const muxer = record.muxer
+    const actionName = text.Copy(record.openerAction)
+    restoreTrackerItem(&state, item, $record)
+    unregisterObserver(&state, muxer, actionName, observerRef { kind = 3 id = item })
+    queueMenuEffect(&state, menuEffectChangeState(), WidgetId { Slot = noWidget() Generation = 0 }, actionName, .Some(.Boolean(false)), false, muxer)
+    trackerItemSetSubmenuShown(&state, item, false)
+}
+
+/// gtk_menu_tracker_item_request_submenu_shown.
+fn trackerItemRequestSubmenuShown(&state UiState, item u32, shown bool) void {
+    var record = takeTrackerItem(&state, item)
+    if shown == record.submenuRequested {
+        restoreTrackerItem(&state, item, $record)
+        return
+    }
+    const submenuAction = itemDataAttribute(&record.data, "submenu-action", .Some("s"))
+    record.submenuRequested = shown
+    restoreTrackerItem(&state, item, $record)
+    match submenuAction {
+        Some(value): {
+            if shown {
+                trackerOpenerFinalize(&state, item)
+                trackerOpenerNew(&state, item, variantString(value))
+            } else {
+                trackerOpenerFinalize(&state, item)
+            }
+        }
+        None: trackerItemSetSubmenuShown(&state, item, shown)
+    }
+}
+
+/// The GtkActionObserver calls that reach a tracker item (kind 2) or its opener (kind 3).
+fn trackerObserverAdded(&state UiState, observer observerRef, query actionQuery) void {
+    if !trackerItemLive(&state, observer.id) return
+    if observer.kind == 2 {
+        trackerItemActionAdded(&state, observer.id, query)
+        return
+    }
+    trackerOpenerUpdate(&state, observer.id)
+}
+
+fn trackerObserverRemoved(&state UiState, observer observerRef) void {
+    if !trackerItemLive(&state, observer.id) return
+    if observer.kind == 2 {
+        trackerItemActionRemoved(&state, observer.id)
+        return
+    }
+    trackerOpenerUpdate(&state, observer.id)
+}
+
+fn trackerObserverEnabledChanged(&state UiState, observer observerRef, enabled bool) void {
+    if !trackerItemLive(&state, observer.id) return
+    if observer.kind == 2 {
+        trackerItemEnabledChanged(&state, observer.id, enabled)
+        return
+    }
+    trackerOpenerUpdate(&state, observer.id)
+}
+
+fn trackerObserverStateChanged(&state UiState, observer observerRef, value Variant) void {
+    if !trackerItemLive(&state, observer.id) return
+    if observer.kind == 2 {
+        trackerItemStateChanged(&state, observer.id, value)
+        return
+    }
+    trackerOpenerUpdate(&state, observer.id)
+}
+
+/// The opener does not implement primary_accel_changed.
+fn trackerObserverPrimaryAccelChanged(&state UiState, observer observerRef, name String, actionAndTarget String) void {
+    if observer.kind != 2 return
+    if !trackerItemLive(&state, observer.id) return
+    trackerItemPrimaryAccelChanged(&state, observer.id, name, actionAndTarget)
+}
+
+fn trackerItemLive(&state UiState, item u32) bool {
+    if u64.From(item) >= state.objects.trackerItems.len() return false
+    visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.live })
+}
+
+/// g_object_set_data_full (widget, "GtkMenuTrackerItem", g_object_ref (item), g_object_unref).
+fn setWidgetTrackerItem(&state UiState, widget u32, item u32) void {
+    trackerItemRef(&state, item)
+    discard state.objects.itemOwners.add(itemOwner { widget = widgetIdOf(&state, widget) item = item })
+}
+
+/// g_object_get_data (widget, "GtkMenuTrackerItem").
+fn widgetTrackerItem(&state UiState, widget u32) u32 {
+    const id = widgetIdOf(&state, widget)
+    var index u64 = 0
+    while index < state.objects.itemOwners.len() {
+        const entry = visitArena<itemOwner, itemOwner>(&state.objects.itemOwners, index, fn(item itemOwner) itemOwner { item })
+        if sameWidget(entry.widget, id) return entry.item
+        index += 1
+    }
+    noWidget()
+}
+
+/// The data of a destroyed widget goes: its tracker item reference and its size group memberships.
+fn releaseMenuData(&state UiState, slot u32) void {
+    sizeGroupForget(&state, slot)
+    menuRootForgetWindow(&state, slot)
+    const id = widgetIdOf(&state, slot)
+    var index u64 = 0
+    while index < state.objects.itemOwners.len() {
+        const entry = visitArena<itemOwner, itemOwner>(&state.objects.itemOwners, index, fn(item itemOwner) itemOwner { item })
+        if !sameWidget(entry.widget, id) {
+            index += 1
+            continue
+        }
+        discard state.objects.itemOwners.take(index)
+        const last = state.objects.itemOwners.len() - 1
+        if index != last {
+            const moved = state.objects.itemOwners.take(last) else { panic("tracker item owner table is broken") }
+            state.objects.itemOwners.restore(index, $moved)
+        }
+        state.objects.itemOwners.truncate(last)
+        trackerItemUnref(&state, entry.item)
+    }
+}
+
+fn sectionItemsLen(&state UiState, section u32) u64 {
+    visitArena<trackerSection, u64>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) u64 { record.items.len() })
+}
+
+fn sectionItemAt(&state UiState, section u32, index u64) u32 {
+    editArena<trackerSection, u32>(&state.objects.menuSections, u64.From(section), fn(&record trackerSection) u32 capture(index) {
+        visitArena<u32, u32>(&record.items, index, fn(item u32) u32 { item })
+    })
+}
+
+/// g_slist_prepend at a change point: the entry goes in at index.
+fn sectionInsertAt(&state UiState, section u32, index u64, entry u32) void {
+    editArena<trackerSection, void>(&state.objects.menuSections, u64.From(section), fn(&record trackerSection) void capture(index, entry) {
+        discard record.items.add(entry)
+        var slot = record.items.len() - 1
+        while slot > index {
+            const previous = record.items.take(slot - 1) else { return }
+            const current = record.items.take(slot) else { return }
+            record.items.restore(slot - 1, $current)
+            record.items.restore(slot, $previous)
+            slot -= 1
+        }
+    })
+}
+
+/// g_slist_delete_link at a change point.
+fn sectionRemoveAt(&state UiState, section u32, index u64) u32 {
+    editArena<trackerSection, u32>(&state.objects.menuSections, u64.From(section), fn(&record trackerSection) u32 capture(index) {
+        const removed = visitArena<u32, u32>(&record.items, index, fn(item u32) u32 { item })
+        var slot = index
+        while slot + 1 < record.items.len() {
+            const current = record.items.take(slot) else { return removed }
+            const next = record.items.take(slot + 1) else { return removed }
+            record.items.restore(slot, $next)
+            record.items.restore(slot + 1, $current)
+            slot += 1
+        }
+        discard record.items.take(record.items.len() - 1)
+        record.items.truncate(record.items.len() - 1)
+        removed
+    })
+}
+
+fn trackerSectionTracker(&state UiState, section u32) u32 {
+    visitArena<trackerSection, u32>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) u32 { record.tracker })
+}
+
+/// Whether the items-changed handler of a section still runs for menu.
+fn trackerSectionWatches(&state UiState, section u32, menu u32) bool {
+    visitArena<trackerSection, bool>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) bool capture(menu) { record.live && !record.isFake && record.modelKey == menuModelKey(menu) })
+}
+
+/// gtk_menu_tracker_section_find_model: the section, or noWidget, and the offset before it.
+fn trackerSectionFindModel(&state UiState, section u32, key u64, &offset i32) u32 {
+    const info = visitArena<trackerSection, [2]u64>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) [2]u64 {
+        var separator u64 = 0
+        if record.hasSeparator {
+            separator = 1
+        }
+        [separator, record.modelKey]
+    })
+    if info[0] == 1 {
+        offset += 1
+    }
+    if info[1] == key return section
+    var index u64 = 0
+    while index < sectionItemsLen(&state, section) {
+        const entry = sectionItemAt(&state, section, index)
+        index += 1
+        if entry != 0 {
+            const found = trackerSectionFindModel(&state, entry - 1, key, &offset)
+            if found != noWidget() return found
+        } else {
+            offset += 1
+        }
+    }
+    noWidget()
+}
+
+/// The tracker callbacks: the section box or the menu bar that owns the tracker.
+fn trackerInsert(&state UiState, tracker u32, item u32, offset i32) void {
+    const record = trackerOf(&state, tracker)
+    const owner = liveSlot(&state, record.owner) else { return }
+    if record.ownerKind == trackerOwnerMenuBar() {
+        menuBarTrackerInsert(&state, owner, item, offset)
+        return
+    }
+    menuSectionInsertFunc(&state, owner, item, offset)
+}
+
+fn trackerRemove(&state UiState, tracker u32, offset i32) void {
+    const record = trackerOf(&state, tracker)
+    const owner = liveSlot(&state, record.owner) else { return }
+    if record.ownerKind == trackerOwnerMenuBar() {
+        menuBarTrackerRemove(&state, owner, offset)
+        return
+    }
+    menuSectionRemoveFunc(&state, owner, offset)
+}
+
+/// gtk_menu_tracker_section_sync_separators.
+fn trackerSectionSyncSeparators(&state UiState, section u32, tracker u32, offset i32, couldHaveSeparator bool, parentModel u32, parentIndex i32) i32 {
+    var nItems i32 = 0
+    var position i32 = 0
+    var index u64 = 0
+    const ownNamespace = visitArena<trackerSection, [3]u64>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) [3]u64 {
+        var flags u64 = 0
+        if record.withSeparators {
+            flags = flags + 1
+        }
+        if record.isFake {
+            flags = flags + 2
+        }
+        if record.hasSeparator {
+            flags = flags + 4
+        }
+        [flags, record.modelKey, 0]
+    })
+    const withSeparators = (own[0] & 1) != 0
+    const isFake = (own[0] & 2) != 0
+    const sectionModel = u32.From(own[1]) else { noWidget() }
+    while index < sectionItemsLen(&state, section) {
+        const entry = sectionItemAt(&state, section, index)
+        index += 1
+        if entry != 0 {
+            const sub = entry - 1
+            const subLabel = visitArena<trackerSection, bool>(&state.objects.menuSections, u64.From(sub), fn(record trackerSection) bool { record.separatorLabel })
+            const separator = (withSeparators && nItems > 0) || subLabel
+            var model = noWidget()
+            var at i32 = 0
+            if separator {
+                model = sectionModel
+                at = position
+            }
+            nItems += trackerSectionSyncSeparators(&state, sub, tracker, offset + nItems, separator, model, at)
+        } else {
+            nItems += 1
+        }
+        position += 1
+    }
+    const shouldHaveSeparator = !isFake && couldHaveSeparator && nItems != 0
+    var hasSeparator = (own[0] & 4) != 0
+    if shouldHaveSeparator && !hasSeparator {
+        const muxer = trackerOf(&state, tracker).muxer
+        const separator = trackerItemNew(&state, muxer, parentModel, parentIndex, false, .None, true)
+        trackerInsert(&state, tracker, separator, offset)
+        trackerItemUnref(&state, separator)
+        hasSeparator = true
+        editArena<trackerSection, void>(&state.objects.menuSections, u64.From(section), fn(&record trackerSection) void { record.hasSeparator = true })
+    } else {
+        if !shouldHaveSeparator && hasSeparator {
+            trackerRemove(&state, tracker, offset)
+            hasSeparator = false
+            editArena<trackerSection, void>(&state.objects.menuSections, u64.From(section), fn(&record trackerSection) void { record.hasSeparator = false })
+        }
+    }
+    if hasSeparator {
+        nItems += 1
+    }
+    nItems
+}
+
+/// gtk_menu_tracker_item_visibility_changed.
+fn trackerItemVisibilityChanged(&state UiState, tracker u32, item u32) void {
+    const isNowVisible = trackerItemIsVisible(&state, item)
+    var offset i32 = 0
+    const toplevel = trackerOf(&state, tracker).toplevel
+    const section = trackerSectionFindModel(&state, toplevel, itemModelKey(item), &offset)
+    if section == noWidget() return
+    const wasVisible = sectionItemsLen(&state, section) > 0
+    if isNowVisible == wasVisible return
+    if isNowVisible {
+        sectionInsertAt(&state, section, 0, 0)
+        trackerInsert(&state, tracker, item, offset)
+    } else {
+        discard sectionRemoveAt(&state, section, 0)
+        trackerRemove(&state, tracker, offset)
+    }
+    discard trackerSectionSyncSeparators(&state, toplevel, tracker, 0, false, noWidget(), 0)
+}
+
+/// gtk_menu_tracker_section_measure.
+fn trackerSectionMeasure(&state UiState, entry u32) i32 {
+    if entry == 0 return 1
+    const section = entry - 1
+    var nItems i32 = 0
+    const separator = visitArena<trackerSection, bool>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) bool { record.hasSeparator })
+    if separator {
+        nItems += 1
+    }
+    var index u64 = 0
+    while index < sectionItemsLen(&state, section) {
+        nItems += trackerSectionMeasure(&state, sectionItemAt(&state, section, index))
+        index += 1
+    }
+    nItems
+}
+
+/// gtk_menu_tracker_remove_items.
+fn trackerRemoveItems(&state UiState, tracker u32, section u32, changePoint u64, offset i32, nItems i32) void {
+    var count i32 = 0
+    while count < nItems {
+        count += 1
+        const entry = sectionRemoveAt(&state, section, changePoint)
+        var n = trackerSectionMeasure(&state, entry)
+        trackerSectionFree(&state, entry)
+        while n > 0 {
+            n -= 1
+            trackerRemove(&state, tracker, offset)
+        }
+    }
+}
+
+/// gtk_menu_tracker_add_items.
+fn trackerAddItems(&state UiState, tracker u32, section u32, changePoint u64, offset i32, model u32, position i32, nItems i32) void {
+    var remaining = nItems
+    const record = trackerOf(&state, tracker)
+    while remaining > 0 {
+        remaining -= 1
+        const at = position + remaining
+        const submenu = menuItemLink(&state, model, at, "section")
+        if submenu != 0 && record.mergeSections {
+            var hasLabel = false
+            match menuItemString(&state, model, at, "label") {
+                None: {}
+                Some(found): {
+                    discard found
+                    hasLabel = true
+                }
+            }
+            const actionNamespace = menuItemString(&state, model, at, "action-namespace")
+            const sectionNamespace = visitArena<trackerSection, Option<String>>(&state.objects.menuSections, u64.From(section), fn(item trackerSection) Option<String> { optionalText(item.actionNamespace) })
+            var namespace Option<String> = optionalText(actionNamespace)
+            match sectionNamespace {
+                None: {}
+                Some(prefix): { namespace = .Some(joinNamespace(prefix, actionNamespace)) }
+            }
+            const subsection = trackerSectionNew(&state, tracker, submenu - 1, false, hasLabel, offset, namespace)
+            sectionInsertAt(&state, section, changePoint, subsection + 1)
+            continue
+        }
+        const sectionNamespace = visitArena<trackerSection, Option<String>>(&state.objects.menuSections, u64.From(section), fn(item trackerSection) Option<String> { optionalText(item.actionNamespace) })
+        const hasSubmenu = submenu != 0
+        const item = trackerItemNew(&state, record.muxer, model, at, record.macOsMode, sectionNamespace, hasSubmenu)
+        if trackerItemMayDisappear(&state, item) {
+            trackerItemRef(&state, item)
+            const fake = allocateTrackerSection(&state, trackerSection {
+                live = true
+                tracker = tracker
+                modelKey = itemModelKey(item)
+                items = newArena<u32>()
+                actionNamespace = .None
+                separatorLabel = false
+                withSeparators = false
+                hasSeparator = false
+                isFake = true
+            })
+            var owned = takeTrackerItem(&state, item)
+            owned.fakeSection = fake
+            restoreTrackerItem(&state, item, $owned)
+            sectionInsertAt(&state, section, changePoint, fake + 1)
+            if trackerItemIsVisible(&state, item) {
+                trackerInsert(&state, tracker, item, offset)
+                editArena<trackerSection, void>(&state.objects.menuSections, u64.From(fake), fn(&entry trackerSection) void { discard entry.items.add(0) })
+            }
+        } else {
+            trackerInsert(&state, tracker, item, offset)
+            sectionInsertAt(&state, section, changePoint, 0)
+        }
+        trackerItemUnref(&state, item)
+    }
+}
+
+fn allocateTrackerSection(&state UiState, $record trackerSection) u32 {
+    const added = state.objects.menuSections.add($record)
+    const index = u32.From(added) else { panic("tracker section table is full") }
+    index
+}
+
+/// gtk_menu_tracker_model_changed.
+fn trackerModelChanged(&state UiState, tracker u32, model u32, position i32, removed i32, added i32) void {
+    if !visitArena<trackerRecord, bool>(&state.objects.menuTrackers, u64.From(tracker), fn(record trackerRecord) bool { record.live }) return
+    var offset i32 = 0
+    const toplevel = trackerOf(&state, tracker).toplevel
+    const section = trackerSectionFindModel(&state, toplevel, menuModelKey(model), &offset)
+    if section == noWidget() return
+    var changePoint u64 = 0
+    var index i32 = 0
+    while index < position {
+        offset += trackerSectionMeasure(&state, sectionItemAt(&state, section, changePoint))
+        changePoint += 1
+        index += 1
+    }
+    trackerRemoveItems(&state, tracker, section, changePoint, offset, removed)
+    trackerAddItems(&state, tracker, section, changePoint, offset, model, position, added)
+    discard trackerSectionSyncSeparators(&state, toplevel, tracker, 0, false, noWidget(), 0)
+}
+
+/// gtk_menu_tracker_section_free.
+fn trackerSectionFree(&state UiState, entry u32) void {
+    if entry == 0 return
+    const section = entry - 1
+    var record = takeTrackerSection(&state, section)
+    record.live = false
+    var children = newArena<u32>()
+    var index u64 = 0
+    while index < record.items.len() {
+        discard children.add(visitArena<u32, u32>(&record.items, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+    record.items = newArena<u32>()
+    const key = record.modelKey
+    const fake = record.isFake
+    restoreTrackerSection(&state, section, $record)
+    if fake {
+        const item = u32.From(key - 4294967296) else { 0 }
+        var owned = takeTrackerItem(&state, item)
+        owned.fakeSection = noWidget()
+        restoreTrackerItem(&state, item, $owned)
+    } else {
+        const menu = u32.From(key) else { 0 }
+        menuRemoveWatcher(&state, menu, section)
+    }
+    index = 0
+    while index < children.len() {
+        trackerSectionFree(&state, visitArena<u32, u32>(&children, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+    if fake {
+        const item = u32.From(key - 4294967296) else { 0 }
+        trackerItemUnref(&state, item)
+    }
+}
+
+/// gtk_menu_tracker_section_new.
+fn trackerSectionNew(&state UiState, tracker u32, model u32, withSeparators bool, separatorLabel bool, offset i32, actionNamespace Option<String>) u32 {
+    const section = allocateTrackerSection(&state, trackerSection {
+        live = true
+        tracker = tracker
+        modelKey = menuModelKey(model)
+        items = newArena<u32>()
+        actionNamespace = optionalText(actionNamespace)
+        separatorLabel = separatorLabel
+        withSeparators = withSeparators
+        hasSeparator = false
+        isFake = false
+    })
+    trackerAddItems(&state, tracker, section, 0, offset, model, 0, menuItemCount(&state, model))
+    menuAddWatcher(&state, model, section)
+    section
+}
+
+/// gtk_menu_tracker_new.
+fn trackerNew(&state UiState, muxer u32, model u32, withSeparators bool, mergeSections bool, macOsMode bool, actionNamespace Option<String>, owner u32, ownerKind u8) u32 {
+    const added = state.objects.menuTrackers.add(trackerRecord {
+        live = true
+        muxer = muxer
+        mergeSections = mergeSections
+        macOsMode = macOsMode
+        owner = widgetIdOf(&state, owner)
+        ownerKind = ownerKind
+        toplevel = noWidget()
+    })
+    const tracker = u32.From(added) else { panic("menu tracker table is full") }
+    const toplevel = trackerSectionNew(&state, tracker, model, withSeparators, false, 0, actionNamespace)
+    var record = trackerOf(&state, tracker)
+    record.toplevel = toplevel
+    storeTracker(&state, tracker, record)
+    discard trackerSectionSyncSeparators(&state, toplevel, tracker, 0, false, noWidget(), 0)
+    tracker
+}
+
+/// gtk_menu_tracker_new_for_item_link.
+fn trackerNewForItemLink(&state UiState, item u32, linkName String, mergeSections bool, macOsMode bool, owner u32, ownerKind u8) u32 {
+    const submenu = trackerItemLink(&state, item, linkName)
+    const namespace = trackerItemLinkNamespace(&state, item)
+    if submenu == 0 return noWidget()
+    trackerNew(&state, trackerItemMuxer(&state, item), submenu - 1, true, mergeSections, macOsMode, namespace, owner, ownerKind)
+}
+
+/// gtk_menu_tracker_free.
+fn trackerFree(&state UiState, tracker u32) void {
+    if tracker == noWidget() return
+    var record = trackerOf(&state, tracker)
+    if !record.live return
+    record.live = false
+    storeTracker(&state, tracker, record)
+    trackerSectionFree(&state, record.toplevel + 1)
+}

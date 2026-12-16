@@ -1,0 +1,62 @@
+package sit
+
+/// The dialogs probe scene: a notebook with three tabs, a calendar with one marked day, a color
+/// dialog button and a font dialog button.
+fn dialogsScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const notebook = NewNotebook()
+    const names [3]String = ["General", "Details", "Advanced"]
+    var index u64 = 0
+    while index < 3 {
+        const page = NewLabel(names[index] + " page")
+        page.SetMarginTop(12)
+        page.SetMarginBottom(12)
+        discard notebook.AppendPage(page, NewLabel(names[index]))
+        index += 1
+    }
+    column.Append(notebook)
+    const choices = NewBox(.Horizontal, 12)
+    const colorButton = NewColorDialogButton(.Some(NewColorDialog()))
+    colorButton.SetRgba(Rgba { Red = 0.21 Green = 0.52 Blue = 0.89 Alpha = 1.0 })
+    choices.Append(colorButton)
+    const fontButton = NewFontDialogButton()
+    choices.Append(fontButton)
+    column.Append(choices)
+    const calendar = NewCalendar()
+    calendar.SelectDay(2026, 12, 16)
+    calendar.MarkDay(24)
+    column.Append(calendar)
+    const status = NewLabel("No change")
+    status.SetXalign(0.0)
+    discard notebook.OnSwitchPage(fn(page WidgetRef, number u32) void capture(status) {
+        discard page
+        status.SetLabel("Page " + decimalUnsigned(u64.From(number)))
+    })
+    discard calendar.OnDaySelected(fn() void capture(status, calendar) {
+        status.SetLabel("Day " + decimalSigned(i64.From(calendar.GetDay())))
+    })
+    column.Append(status)
+    if environmentValue("SIT_PROBE_COLOR") == "1" {
+        const dialog = NewColorDialog()
+        const choosing = dialog.ChooseRgba(.None, .Some(Rgba { Red = 0.21 Green = 0.52 Blue = 0.89 Alpha = 1.0 }), .None)
+        const reporting = spawn probeColorChoice($choosing, status)
+        holdColorTask(colorButton.id, $reporting)
+    }
+    column
+}
+
+/// The SIT_PROBE_COLOR=1 choice: the status line names the chosen color or the dialog error.
+task probeColorChoice($choosing Task<Result<Rgba, DialogError>>, status Label) void {
+    const chosen = $choosing.wait()
+    match chosen {
+        Ok(color): {
+            discard color
+            status.SetLabel("Color chosen")
+        }
+        Err(problem): status.SetLabel("Color " + DialogErrorMessage(problem))
+    }
+}

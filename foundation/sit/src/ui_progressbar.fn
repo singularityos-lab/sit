@@ -1,0 +1,527 @@
+package sit
+
+import reals
+import std.text
+
+/// The gizmo role of the GtkProgressBar "trough".
+fn gizmoRoleProgressTrough() u8 {
+    143
+}
+
+/// G_USEC_PER_SEC.
+fn progressUsecPerSec() f64 {
+    1000000.0
+}
+
+fn setClassIf(&state UiState, slot u32, name String, present bool) void {
+    if present {
+        addWidgetClass(&state, slot, name)
+        return
+    }
+    removeWidgetClass(&state, slot, name)
+}
+
+/// The inverted flag the progress bar draws with: a horizontal bar flips in right-to-left text.
+fn progressRealInverted(&state UiState, slot u32, value meterState) bool {
+    if widgetIsRtl(&state, slot) && isHorizontal(orientationOf(&state, slot)) return !value.inverted
+    value.inverted
+}
+
+/// update_fraction_classes.
+fn progressUpdateFractionClasses(&state UiState, slot u32) void {
+    const value = meterOf(&state, slot)
+    var empty = false
+    var full = false
+    if !value.activityMode {
+        if value.fraction <= 0.0 {
+            empty = true
+        } else {
+            full = value.fraction >= 1.0
+        }
+    }
+    setClassIf(&state, value.trough, "empty", empty)
+    setClassIf(&state, value.trough, "full", full)
+}
+
+/// update_node_classes.
+fn progressUpdateNodeClasses(&state UiState, slot u32) void {
+    const value = meterOf(&state, slot)
+    var left = false
+    var right = false
+    var top = false
+    var bottom = false
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    if value.activityMode {
+        if horizontal {
+            left = value.activityPos <= 0.0
+            right = value.activityPos >= 1.0
+        } else {
+            top = value.activityPos <= 0.0
+            bottom = value.activityPos >= 1.0
+        }
+    } else {
+        const inverted = progressRealInverted(&state, slot, value)
+        if horizontal {
+            left = !inverted || value.fraction >= 1.0
+            right = inverted || value.fraction >= 1.0
+        } else {
+            top = !inverted || value.fraction >= 1.0
+            bottom = inverted || value.fraction >= 1.0
+        }
+    }
+    setClassIf(&state, value.progress, "left", left)
+    setClassIf(&state, value.progress, "right", right)
+    setClassIf(&state, value.progress, "top", top)
+    setClassIf(&state, value.progress, "bottom", bottom)
+    progressUpdateFractionClasses(&state, slot)
+}
+
+/// The trough has no measure callback.
+fn progressBarMeasureTrough(&state UiState, trough u32, orientation Orientation, forSize i32) sizeRequest {
+    discard trough
+    discard orientation
+    discard forSize
+    sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// allocate_trough: the progress at the fraction, or a block bouncing at the activity position.
+fn progressBarAllocateTrough(&state UiState, trough u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    discard baseline
+    const slot = widgetLink(&state, trough, 0)
+    if slot == noWidget() return
+    const value = meterOf(&state, slot)
+    const inverted = progressRealInverted(&state, slot, value)
+    const progressHeight = measureWidget(&state, value.progress, .Vertical, -1).minimum
+    const progressWidth = measureWidget(&state, value.progress, .Horizontal, -1).minimum
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    var allocX = 0
+    var allocY = 0
+    var allocWidth = 0
+    var allocHeight = 0
+    if value.activityMode {
+        const blocks = i32.From(value.activityBlocks) else { 5 }
+        if horizontal {
+            allocWidth = progressWidth + (width - progressWidth) / blocks
+            allocX = truncInt(value.activityPos * realOf(width - allocWidth))
+            allocY = (height - progressHeight) / 2
+            allocHeight = progressHeight
+        } else {
+            allocHeight = progressHeight + (height - progressHeight) / blocks
+            allocY = truncInt(value.activityPos * realOf(height - allocHeight))
+            allocX = (width - progressWidth) / 2
+            allocWidth = progressWidth
+        }
+    } else {
+        if horizontal {
+            allocWidth = truncInt(realOf(progressWidth) + realOf(width - progressWidth) * value.fraction)
+            allocHeight = progressHeight
+            allocY = (height - progressHeight) / 2
+            if inverted {
+                allocX = width - allocWidth
+            }
+        } else {
+            allocWidth = progressWidth
+            allocHeight = truncInt(realOf(progressHeight) + realOf(height - progressHeight) * value.fraction)
+            allocX = (width - progressWidth) / 2
+            if inverted {
+                allocY = height - allocHeight
+            }
+        }
+    }
+    allocateWidget(&state, value.progress, x, y, allocX, allocY, allocWidth, allocHeight, -1)
+}
+
+/// get_current_text: the text, else the fraction as a percentage.
+fn progressCurrentText(&state UiState, slot u32) String {
+    const value = meterOf(&state, slot)
+    if value.hasText {
+        const node = takeWidget(&state, slot)
+        const current = text.Copy(node.text)
+        restoreWidget(&state, slot, $node)
+        return current
+    }
+    reals.Fixed(value.fraction * 100.0, 0) + " %"
+}
+
+/// tick_cb: the activity block moves by the pulse step over the time between the last two pulses.
+fn progressTick(id WidgetId, frameTime i64) bool {
+    ui.Edit(fn(&state UiState) void capture(id, frameTime) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        if value.pulse2 == 0 && value.pulse1 == 0 return
+        const frameStamp = u64.From(frameTime) else { 0 }
+        var tracker = value.tracker
+        progressAdvanceFrame(&tracker, frameStamp)
+        value.tracker = tracker
+        const pulseIterations = reals.Of(value.pulse2 - value.pulse1) / progressUsecPerSec()
+        const currentIterations = reals.Of(frameTime - value.pulse1) / progressUsecPerSec()
+        const iteration = progressIteration(value.tracker)
+        const fraction = value.pulseFraction * (iteration - value.lastIteration) / reals.Larger(pulseIterations, currentIterations)
+        value.lastIteration = iteration
+        if currentIterations > 3.0 * pulseIterations {
+            storeMeter(&state, slot, value)
+            return
+        }
+        if value.activityDir == 0 {
+            value.activityPos += fraction
+            if value.activityPos > 1.0 {
+                value.activityPos = 1.0
+                value.activityDir = 1
+            }
+        } else {
+            value.activityPos -= fraction
+            if value.activityPos <= 0.0 {
+                value.activityPos = 0.0
+                value.activityDir = 0
+            }
+        }
+        storeMeter(&state, slot, value)
+        progressUpdateNodeClasses(&state, slot)
+        state.layoutValid = false
+    })
+    true
+}
+
+/// gtk_progress_bar_act_mode_enter.
+fn progressActModeEnter(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        addWidgetClass(&state, value.progress, "pulse")
+        const inverted = progressRealInverted(&state, slot, value)
+        if !inverted {
+            value.activityPos = 0.0
+            value.activityDir = 0
+        } else {
+            value.activityPos = 1.0
+            value.activityDir = 1
+        }
+        storeMeter(&state, slot, value)
+        progressUpdateNodeClasses(&state, slot)
+        value = meterOf(&state, slot)
+        var tracker = value.tracker
+        progressStart(&tracker, 1000000, 0, 1.7976931348623157e308)
+        value.tracker = tracker
+        storeMeter(&state, slot, value)
+    })
+    const tick = addTickCallback(id, fn(clock FrameClock) bool capture(id) { progressTick(id, clock.GetFrameTime()) })
+    ui.Edit(fn(&state UiState) void capture(id, tick) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = meterOf(&state, slot)
+        value.tickId = tick
+        value.pulse2 = 0
+        value.pulse1 = 0
+        value.lastIteration = 0.0
+        storeMeter(&state, slot, value)
+    })
+}
+
+/// gtk_progress_bar_act_mode_leave.
+fn progressActModeLeave(id WidgetId) void {
+    const tick = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var value = meterOf(&state, slot)
+        const old = value.tickId
+        value.tickId = 0
+        storeMeter(&state, slot, value)
+        removeWidgetClass(&state, value.progress, "pulse")
+        progressUpdateNodeClasses(&state, slot)
+        old
+    })
+    if tick != 0 {
+        removeTickCallback(tick)
+    }
+}
+
+/// gtk_progress_bar_set_activity_mode.
+fn progressSetActivityMode(id WidgetId, activityMode bool) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, activityMode) {
+        const slot = liveSlot(&state, id) else { return false }
+        var value = meterOf(&state, slot)
+        if value.activityMode == activityMode return false
+        value.activityMode = activityMode
+        storeMeter(&state, slot, value)
+        true
+    })
+    if !changed return
+    if activityMode {
+        progressActModeEnter(id)
+    } else {
+        progressActModeLeave(id)
+    }
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        forgetMeasures(&state, slot)
+    })
+}
+
+/// gtk_progress_bar_set_orientation: the trough fills along the bar and centres across it; the box layout stays vertical.
+fn progressSetOrientation(&state UiState, slot u32, orientation Orientation) void {
+    var node = takeWidget(&state, slot)
+    const same = isHorizontal(node.orientation) == isHorizontal(orientation)
+    node.orientation = orientation
+    restoreWidget(&state, slot, $node)
+    if same return
+    const trough = meterOf(&state, slot).trough
+    var troughNode = takeWidget(&state, trough)
+    if isHorizontal(orientation) {
+        troughNode.halign = .Fill
+        troughNode.valign = .Center
+    } else {
+        troughNode.halign = .Center
+        troughNode.valign = .Fill
+    }
+    restoreWidget(&state, trough, $troughNode)
+    if isHorizontal(orientation) {
+        setExpandIn(&state, trough, true, false)
+    } else {
+        setExpandIn(&state, trough, false, true)
+    }
+    setOrientationClass(&state, slot, orientation)
+    progressUpdateNodeClasses(&state, slot)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_progress_bar_direction_changed.
+fn progressBarDirectionChanged(&state UiState, slot u32) void {
+    progressUpdateNodeClasses(&state, slot)
+}
+
+/// gtk_progress_bar_init: a "trough" gizmo holding a "progress" gizmo, horizontal.
+fn initProgressBar(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        const trough = createGizmoIn(&state, "trough", gizmoRoleProgressTrough())
+        appendWidget(&state, slot, trough)
+        const progress = createGizmoIn(&state, "progress", gizmoRolePlain())
+        appendWidget(&state, trough, progress)
+        var value = meterOf(&state, slot)
+        value.trough = trough
+        value.progress = progress
+        storeMeter(&state, slot, value)
+        var node = takeWidget(&state, slot)
+        node.orientation = .Vertical
+        restoreWidget(&state, slot, $node)
+        progressSetOrientation(&state, slot, .Horizontal)
+        setOrientationClass(&state, slot, .Horizontal)
+    })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) {
+        if meterValue(id).activityMode {
+            progressActModeLeave(id)
+        }
+    })
+}
+
+/// gtk_progress_bar_new.
+fn NewProgressBar() ProgressBar {
+    const id = createHandleId(.ProgressBar)
+    initProgressBar(id)
+    ProgressBar { id = id thread = currentUiThread() }
+}
+
+fn ellipsizeFromCode(code u8) EllipsizeMode {
+    if code == 1 return .Start
+    if code == 2 return .Middle
+    if code == 3 return .End
+    .None
+}
+
+/// The GtkProgressBar methods.
+contract IsProgressBar {
+    fn Id(self) WidgetId
+
+    fn GetEllipsize(self) EllipsizeMode {
+        const id = self.Id()
+        const code = ui.Edit(fn(&state UiState) u8 capture(id) {
+            const slot = liveSlot(&state, id) else { return 0 }
+            const node = takeWidget(&state, slot)
+            const mode = node.ellipsize
+            restoreWidget(&state, slot, $node)
+            mode
+        })
+        ellipsizeFromCode(code)
+    }
+
+    /// gtk_progress_bar_set_ellipsize: kept on the bar and given to its text label.
+    fn SetEllipsize(self, mode EllipsizeMode) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, mode) {
+            const slot = liveSlot(&state, id) else { return }
+            var node = takeWidget(&state, slot)
+            const code = ellipsizeCode(mode)
+            const same = node.ellipsize == code
+            node.ellipsize = code
+            restoreWidget(&state, slot, $node)
+            if same return
+            const label = meterOf(&state, slot).label
+            if label == noWidget() return
+            var labelNode = takeWidget(&state, label)
+            labelNode.ellipsize = code
+            restoreWidget(&state, label, $labelNode)
+            forgetMeasures(&state, label)
+        })
+    }
+
+    fn GetFraction(self) f64 {
+        meterValue(self.Id()).fraction
+    }
+
+    /// gtk_progress_bar_set_fraction: the bar leaves activity mode.
+    fn SetFraction(self, fraction f64) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, fraction) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            value.fraction = gclamp(fraction, 0.0, 1.0)
+            storeMeter(&state, slot, value)
+            if value.label != noWidget() {
+                const current = progressCurrentText(&state, slot)
+                setLabelTextIn(&state, value.label, current)
+            }
+        })
+        progressSetActivityMode(id, false)
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            state.layoutValid = false
+            progressUpdateFractionClasses(&state, slot)
+        })
+    }
+
+    fn GetInverted(self) bool {
+        meterValue(self.Id()).inverted
+    }
+
+    /// gtk_progress_bar_set_inverted.
+    fn SetInverted(self, inverted bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, inverted) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            if value.inverted == inverted return
+            value.inverted = inverted
+            storeMeter(&state, slot, value)
+            state.layoutValid = false
+            progressUpdateNodeClasses(&state, slot)
+        })
+    }
+
+    fn GetPulseStep(self) f64 {
+        meterValue(self.Id()).pulseFraction
+    }
+
+    fn SetPulseStep(self, fraction f64) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, fraction) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            value.pulseFraction = fraction
+            storeMeter(&state, slot, value)
+        })
+    }
+
+    fn GetShowText(self) bool {
+        meterValue(self.Id()).showText
+    }
+
+    /// gtk_progress_bar_set_show_text: a "text" label goes first in the bar.
+    fn SetShowText(self, showText bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, showText) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            if value.showText == showText return
+            value.showText = showText
+            if showText {
+                const current = progressCurrentText(&state, slot)
+                const label = createWidget(&state, .Label).Slot
+                setWidgetCssName(&state, label, "text")
+                const node = takeWidget(&state, slot)
+                const ellipsize = node.ellipsize
+                restoreWidget(&state, slot, $node)
+                var labelNode = takeWidget(&state, label)
+                labelNode.text = text.Copy(current)
+                labelNode.ellipsize = ellipsize
+                restoreWidget(&state, label, $labelNode)
+                insertWidgetAfter(&state, label, slot, noWidget())
+                value.label = label
+            } else {
+                if value.label != noWidget() {
+                    destroyWidget(&state, value.label)
+                }
+                value.label = noWidget()
+            }
+            storeMeter(&state, slot, value)
+            forgetMeasures(&state, slot)
+        })
+        flushDestroyedWidgets()
+    }
+
+    fn GetText(self) String {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) String capture(id) {
+            const slot = liveSlot(&state, id) else { return "" }
+            if !meterOf(&state, slot).hasText return ""
+            const node = takeWidget(&state, slot)
+            const current = text.Copy(node.text)
+            restoreWidget(&state, slot, $node)
+            current
+        })
+    }
+
+    /// gtk_progress_bar_set_text.
+    fn SetText(self, textValue String) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, textValue) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            var node = takeWidget(&state, slot)
+            const same = value.hasText && text.Equal(node.text, textValue)
+            if !same {
+                node.text = text.Copy(textValue)
+            }
+            restoreWidget(&state, slot, $node)
+            if same return
+            value.hasText = true
+            storeMeter(&state, slot, value)
+            if value.label != noWidget() {
+                setLabelTextIn(&state, value.label, textValue)
+            }
+        })
+    }
+
+    /// gtk_progress_bar_pulse: activity mode, and the pulse time recorded.
+    fn Pulse(self) void {
+        const id = self.Id()
+        progressSetActivityMode(id, true)
+        const now = nowMicroseconds()
+        ui.Edit(fn(&state UiState) void capture(id, now) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = meterOf(&state, slot)
+            if value.pulse2 == now return
+            value.pulse1 = value.pulse2
+            value.pulse2 = now
+            storeMeter(&state, slot, value)
+        })
+    }
+}
+
+/// GtkProgressBar.
+struct ProgressBar implements Widget, Orientable, IsProgressBar {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetOrientation(self, orientation Orientation) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(orientation) {
+            progressSetOrientation(&state, slot, orientation)
+        })
+    }
+}
+
+/// The type code of GtkProgressBar, for consumers that test a widget's type.
+fn ProgressBarType() usize {
+    143
+}

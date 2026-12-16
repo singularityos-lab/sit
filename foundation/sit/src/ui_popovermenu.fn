@@ -1,0 +1,626 @@
+package sit
+
+import std.text
+
+/// GtkPopoverMenu::notify::visible-submenu.
+fn eventPopoverMenuVisibleSubmenu() u8 { 114 }
+
+/// GTK_POPOVER_MENU_SLIDING.
+fn PopoverMenuFlagsSliding() u32 { 0 }
+
+/// GTK_POPOVER_MENU_NESTED.
+fn PopoverMenuFlagsNested() u32 { 1 }
+
+/// The fields GtkPopoverMenu adds to GtkPopover, with the show and hide handlers the section box and the
+/// menu bar connect to the popovers they make.
+struct popoverMenuState {
+    live bool
+    activeItem WidgetId
+    openSubmenu WidgetId
+    parentMenu WidgetId
+    model u32
+    flags u32
+    positionBox WidgetId
+    submenuItem u32
+    barItem WidgetId
+}
+
+fn newPopoverMenuState() popoverMenuState {
+    popoverMenuState {
+        live = true
+        activeItem = noWidgetId()
+        openSubmenu = noWidgetId()
+        parentMenu = noWidgetId()
+        model = noWidget()
+        flags = PopoverMenuFlagsSliding()
+        positionBox = noWidgetId()
+        submenuItem = noWidget()
+        barItem = noWidgetId()
+    }
+}
+
+fn isPopoverMenuSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .PopoverMenu
+}
+
+fn popoverMenuOf(&state UiState, slot u32) popoverMenuState {
+    const index = popoverOf(&state, slot).menu
+    visitArena<popoverMenuState, popoverMenuState>(&state.objects.popoverMenus, u64.From(index), fn(record popoverMenuState) popoverMenuState { record })
+}
+
+fn storePopoverMenu(&state UiState, slot u32, value popoverMenuState) void {
+    const index = popoverOf(&state, slot).menu
+    editArena<popoverMenuState, void>(&state.objects.popoverMenus, u64.From(index), fn(&record popoverMenuState) void capture(value) { record = value })
+}
+
+/// A free entry of the popover menu table, or a new one.
+fn allocatePopoverMenu(&state UiState) u32 {
+    var index u64 = 0
+    while index < state.objects.popoverMenus.len() {
+        const live = visitArena<popoverMenuState, bool>(&state.objects.popoverMenus, index, fn(record popoverMenuState) bool { record.live })
+        if !live {
+            editArena<popoverMenuState, void>(&state.objects.popoverMenus, index, fn(&record popoverMenuState) void { record = newPopoverMenuState() })
+            const reused = u32.From(index) else { panic("popover menu table is full") }
+            return reused
+        }
+        index += 1
+    }
+    const added = state.objects.popoverMenus.add(newPopoverMenuState())
+    const created = u32.From(added) else { panic("popover menu table is full") }
+    created
+}
+
+/// gtk_popover_menu_dispose: the entry goes back to the table.
+fn popoverMenuDispose(&state UiState, index u32) void {
+    if index == noWidget() return
+    if u64.From(index) >= state.objects.popoverMenus.len() return
+    editArena<popoverMenuState, void>(&state.objects.popoverMenus, u64.From(index), fn(&record popoverMenuState) void {
+        record.live = false
+        record.activeItem = noWidgetId()
+        record.model = noWidget()
+    })
+}
+
+fn slotOfId(&state UiState, id WidgetId) u32 {
+    const slot = liveSlot(&state, id) else { return noWidget() }
+    slot
+}
+
+/// gtk_popover_menu_get_parent_menu.
+fn popoverMenuParentMenuOf(&state UiState, slot u32) u32 {
+    if !isPopoverMenuSlot(&state, slot) return noWidget()
+    slotOfId(&state, popoverMenuOf(&state, slot).parentMenu)
+}
+
+/// gtk_popover_menu_set_parent_menu.
+fn popoverMenuSetParentMenuIn(&state UiState, slot u32, parent u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    var menu = popoverMenuOf(&state, slot)
+    menu.parentMenu = slotIdOrNone(&state, parent)
+    storePopoverMenu(&state, slot, menu)
+}
+
+/// gtk_popover_menu_get_open_submenu.
+fn popoverMenuOpenSubmenuOf(&state UiState, slot u32) u32 {
+    if !isPopoverMenuSlot(&state, slot) return noWidget()
+    slotOfId(&state, popoverMenuOf(&state, slot).openSubmenu)
+}
+
+/// gtk_popover_menu_set_open_submenu.
+fn popoverMenuSetOpenSubmenuIn(&state UiState, slot u32, submenu u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    var menu = popoverMenuOf(&state, slot)
+    menu.openSubmenu = slotIdOrNone(&state, submenu)
+    storePopoverMenu(&state, slot, menu)
+}
+
+/// gtk_popover_menu_close_submenus.
+fn popoverMenuCloseSubmenusIn(&state UiState, slot u32) void {
+    const submenu = popoverMenuOpenSubmenuOf(&state, slot)
+    if submenu == noWidget() return
+    popoverMenuCloseSubmenusIn(&state, submenu)
+    queueWidgetEffect(&state, menuEffectHide(), submenu)
+    popoverMenuSetOpenSubmenuIn(&state, slot, noWidget())
+}
+
+/// gtk_popover_menu_get_active_item.
+fn popoverMenuActiveItemOf(&state UiState, slot u32) u32 {
+    if !isPopoverMenuSlot(&state, slot) return noWidget()
+    slotOfId(&state, popoverMenuOf(&state, slot).activeItem)
+}
+
+/// gtk_popover_menu_set_active_item.
+fn popoverMenuSetActiveItemIn(&state UiState, slot u32, item u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    var menu = popoverMenuOf(&state, slot)
+    const current = slotOfId(&state, menu.activeItem)
+    if current == item return
+    if current != noWidget() {
+        widgetUnsetStateFlagsIn(&state, current, StateFlagsSelected())
+    }
+    menu.activeItem = slotIdOrNone(&state, item)
+    storePopoverMenu(&state, slot, menu)
+    if item == noWidget() return
+    widgetSetStateFlagsIn(&state, item, StateFlagsSelected(), false)
+    var popover = noWidget()
+    if isModelButtonSlot(&state, item) {
+        popover = modelButtonOf(&state, item).popover
+    }
+    if popover == noWidget() || popover != slotOfId(&state, menu.openSubmenu) {
+        discard grabFocus(&state, item)
+    }
+}
+
+/// gtk_popover_menu_get_stack: popover child, scrolled window child, viewport child.
+fn popoverMenuStackOf(&state UiState, slot u32) u32 {
+    if !isPopoverMenuSlot(&state, slot) return noWidget()
+    const sw = popoverOf(&state, slot).child
+    if sw == noWidget() || widgetKindOf(&state, sw) != .ScrolledWindow return noWidget()
+    const vp = scrolledOf(&state, sw).child
+    if vp == noWidget() || widgetKindOf(&state, vp) != .Viewport return noWidget()
+    viewportChildIn(&state, vp)
+}
+
+/// gtk_popover_menu_add_submenu.
+fn popoverMenuAddSubmenuIn(&state UiState, slot u32, submenu u32, name String) void {
+    const stack = popoverMenuStackOf(&state, slot)
+    if stack == noWidget() return
+    menuStackAddNamedIn(&state, stack, submenu, name)
+}
+
+/// gtk_popover_menu_open_submenu, run once the borrow is released.
+fn popoverMenuOpenSubmenuIn(&state UiState, slot u32, name String) void {
+    const stack = popoverMenuStackOf(&state, slot)
+    if stack == noWidget() return
+    queueMenuEffect(&state, menuEffectOpenSubmenu(), widgetIdOf(&state, stack), name, .None, false, 0)
+}
+
+/// gtk_popover_menu_open_submenu.
+fn popoverMenuOpenSubmenu(id WidgetId, name String) void {
+    const stack = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        slotIdOrNone(&state, popoverMenuStackOf(&state, slot))
+    })
+    if stack.Slot == noWidget() return
+    menuStackShow(stack, name)
+}
+
+/// The notify::position handler the toplevel section box connects.
+fn popoverMenuSetPositionBoxIn(&state UiState, slot u32, box u32) void {
+    var menu = popoverMenuOf(&state, slot)
+    menu.positionBox = widgetIdOf(&state, box)
+    storePopoverMenu(&state, slot, menu)
+    menuSectionPopoverPositionChanged(&state, slot, box)
+}
+
+/// notify::position on a popover: update_popover_position_cb of its toplevel section box.
+fn popoverMenuPositionChanged(&state UiState, slot u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    const box = slotOfId(&state, popoverMenuOf(&state, slot).positionBox)
+    if box == noWidget() return
+    menuSectionPopoverPositionChanged(&state, slot, box)
+}
+
+/// gtk_popover_menu_rebuild_contents.
+fn popoverMenuRebuildIn(&state UiState, slot u32) void {
+    const stack = popoverMenuStackOf(&state, slot)
+    if stack == noWidget() return
+    var child = widgetLink(&state, stack, 3)
+    while child != noWidget() {
+        menuStackRemoveIn(&state, stack, child)
+        child = widgetLink(&state, stack, 3)
+    }
+    var menu = popoverMenuOf(&state, slot)
+    menu.positionBox = noWidgetId()
+    storePopoverMenu(&state, slot, menu)
+    if menu.model == noWidget() return
+    menuSectionNewToplevel(&state, slot, menu.model, menu.flags)
+}
+
+/// gtk_popover_menu_set_menu_model inside a UI borrow; model is a menu index or noWidget.
+fn popoverMenuSetModelIn(&state UiState, slot u32, model u32) bool {
+    var menu = popoverMenuOf(&state, slot)
+    if menu.model == model return false
+    menu.model = model
+    storePopoverMenu(&state, slot, menu)
+    popoverMenuRebuildIn(&state, slot)
+    true
+}
+
+/// gtk_popover_menu_set_flags inside a UI borrow.
+fn popoverMenuSetFlagsIn(&state UiState, slot u32, flags u32) void {
+    var menu = popoverMenuOf(&state, slot)
+    if menu.flags == flags return
+    menu.flags = flags
+    storePopoverMenu(&state, slot, menu)
+    if popoverOf(&state, slot).child != noWidget() {
+        popoverMenuRebuildIn(&state, slot)
+    }
+}
+
+/// visible_submenu_changed.
+fn popoverMenuStackChanged(id WidgetId) void {
+    emitEvent(id, eventPopoverMenuVisibleSubmenu())
+}
+
+/// focus_out.
+fn popoverMenuFocusOut(id WidgetId, controller u32) void {
+    const popdown = ui.Edit(fn(&state UiState) bool capture(id, controller) {
+        const slot = liveSlot(&state, id) else { return false }
+        const root = focusRoot(&state, slot)
+        if root == noWidget() return false
+        const newFocus = windowFocusWidget(&state, root)
+        const record = takeController(&state, controller) else { return false }
+        const contains = record.focusContains
+        restoreController(&state, controller, $record)
+        if contains || newFocus == noWidget() return false
+        const parent = popoverMenuParentMenuOf(&state, slot)
+        if parent != noWidget() && popoverMenuOpenSubmenuOf(&state, parent) == slot {
+            popoverMenuSetOpenSubmenuIn(&state, parent, noWidget())
+        }
+        true
+    })
+    if popdown {
+        popoverPopdown(id)
+    }
+}
+
+/// leave_cb.
+fn popoverMenuPointerLeft(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void { popoverMenuSetActiveItemIn(&state, slot, noWidget()) })
+}
+
+/// The mnemonics modifiers of the capture controller of the shortcut manager go to none.
+fn popoverMenuClearCaptureMnemonics(&state UiState, slot u32) void {
+    var controllers = widgetControllers(&state, slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const controller = visitArena<u32, u32>(&controllers, index, fn(item u32) u32 { item })
+        index += 1
+        const record = takeController(&state, controller) else { continue }
+        const named = text.Equal(record.name, "gtk-shortcut-manager-capture")
+        restoreController(&state, controller, $record)
+        if !named continue
+        const shortcut = shortcutRecordOf(&state, controller) else { continue }
+        editArena<shortcutControllerRecord, void>(&state.objects.shortcutControllers, u64.From(shortcut), fn(&item shortcutControllerRecord) void { item.mnemonics = 0 })
+    }
+}
+
+/// gtk_popover_menu_new: gtk_popover_init, then gtk_popover_menu_init, with autohide set.
+fn createPopoverMenu() WidgetId {
+    const id = ui.Edit(fn(&state UiState) WidgetId {
+        const slot = createWidget(&state, .PopoverMenu).Slot
+        popoverInitIn(&state, slot)
+        var popover = popoverOf(&state, slot)
+        popover.menu = allocatePopoverMenu(&state)
+        storePopover(&state, slot, popover)
+        widgetIdOf(&state, slot)
+    })
+    attachShortcutManager(id)
+    const sw = NewScrolledWindow()
+    sw.SetPolicy(.Automatic, .Automatic)
+    sw.SetPropagateNaturalWidth(true)
+    sw.SetPropagateNaturalHeight(true)
+    const swId = sw.Id()
+    ui.Edit(fn(&state UiState) void capture(id, swId) {
+        const slot = liveSlot(&state, id) else { return }
+        const child = liveSlot(&state, swId) else { return }
+        popoverSetChildIn(&state, slot, child)
+    })
+    const stack = NewStack()
+    stack.SetVhomogeneous(false)
+    stack.SetTransitionType(.SlideLeftRight)
+    stack.SetInterpolateSize(true)
+    sw.SetChild(stack)
+    discard stack.OnVisibleChildName(fn() void capture(id) { popoverMenuStackChanged(id) })
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        addWidgetClass(&state, slot, "menu")
+        const focus = createControllerIn(&state, slot, .Focus, .Bubble)
+        const focusSlot = focus.Slot
+        discard connectVoid(focusSlot, signalFocusLeave(), fn() void capture(id, focusSlot) { popoverMenuFocusOut(id, focusSlot) })
+        const motion = createControllerIn(&state, slot, .Motion, .Bubble)
+        discard connectVoid(motion.Slot, signalLeave(), fn() void capture(id) { popoverMenuPointerLeft(id) })
+        popoverMenuClearCaptureMnemonics(&state, slot)
+        var popover = popoverOf(&state, slot)
+        popover.cascadePopdown = true
+        storePopover(&state, slot, popover)
+    })
+    flushStateChanges()
+    id
+}
+
+/// gtk_popover_menu_new.
+fn popoverMenuNew() WidgetId {
+    createPopoverMenu()
+}
+
+/// gtk_popover_menu_add_submenu.
+fn popoverMenuAddSubmenu(menu WidgetId, submenu WidgetId, name String) void {
+    widgetDo(menu, fn(&state UiState, slot u32) void capture(submenu, name) {
+        const child = liveSlot(&state, submenu) else { return }
+        popoverMenuAddSubmenuIn(&state, slot, child, name)
+    })
+}
+
+/// gtk_popover_menu_new_from_model_full.
+fn popoverMenuNewFromModelFull(model u32, flags u32) WidgetId {
+    const id = createPopoverMenu()
+    widgetDo(id, fn(&state UiState, slot u32) void capture(model, flags) {
+        popoverMenuSetFlagsIn(&state, slot, flags)
+        discard popoverMenuSetModelIn(&state, slot, model)
+    })
+    id
+}
+
+/// The popover menu a widget built inside a borrow asked for: made, then handed to its owner.
+fn attachNestedPopover(owner WidgetId, model u32, flags u32) void {
+    const alive = ui.Edit(fn(&state UiState) bool capture(owner) { slotOrNone(&state, owner) != noWidget() })
+    if !alive return
+    const submenu = popoverMenuNewFromModelFull(model, flags)
+    widgetDo(owner, fn(&state UiState, slot u32) void capture(submenu) {
+        const popover = liveSlot(&state, submenu) else { return }
+        if isModelButtonSlot(&state, slot) {
+            popoverSetHasArrowIn(&state, popover, false)
+            widgetSetValignIn(&state, popover, .Start)
+            modelButtonSetPopoverIn(&state, slot, popover)
+            var menu = popoverMenuOf(&state, popover)
+            menu.submenuItem = widgetTrackerItem(&state, slot)
+            storePopoverMenu(&state, popover, menu)
+            return
+        }
+        if widgetKindOf(&state, slot) == .PopoverMenuBarItem {
+            menuBarItemAttachPopover(&state, slot, popover)
+            return
+        }
+        destroyWidget(&state, popover)
+    })
+}
+
+/// gtk_popover_menu_show: no submenu is open as it shows.
+fn popoverMenuShowing(&state UiState, slot u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    popoverMenuSetOpenSubmenuIn(&state, slot, noWidget())
+}
+
+/// The "show" handlers: submenu_shown of the section box and popover_shown of the menu bar.
+fn popoverMenuAfterShow(&state UiState, slot u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    const menu = popoverMenuOf(&state, slot)
+    if trackerItemLive(&state, menu.submenuItem) && trackerItemShouldRequestShow(&state, menu.submenuItem) {
+        trackerItemRequestSubmenuShown(&state, menu.submenuItem, true)
+    }
+    const item = slotOfId(&state, menu.barItem)
+    if item != noWidget() {
+        menuBarPopoverShown(&state, item)
+    }
+}
+
+/// gtk_popover_menu_unmap after the popover unmapped, then the "unmap" handler of the menu bar.
+fn popoverMenuUnmapped(&state UiState, slot u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    popoverMenuOpenSubmenuIn(&state, slot, "main")
+    const item = slotOfId(&state, popoverMenuOf(&state, slot).barItem)
+    if item != noWidget() {
+        menuBarPopoverUnmapped(&state, item, slot)
+    }
+}
+
+/// The "hide" handlers: submenu_hidden of the section box and popover_hidden of the menu bar.
+fn popoverMenuHidden(&state UiState, slot u32) void {
+    if !isPopoverMenuSlot(&state, slot) return
+    const menu = popoverMenuOf(&state, slot)
+    if trackerItemLive(&state, menu.submenuItem) && trackerItemShouldRequestShow(&state, menu.submenuItem) {
+        trackerItemRequestSubmenuShown(&state, menu.submenuItem, false)
+    }
+    const item = slotOfId(&state, menu.barItem)
+    if item != noWidget() {
+        menuBarPopoverHidden(&state, item)
+    }
+}
+
+/// gtk_popover_menu_map: the main page shows before the popover maps.
+fn popoverMenuMapping(id WidgetId) void {
+    const isMenu = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isPopoverMenuSlot(&state, slot)
+    })
+    if !isMenu return
+    popoverMenuOpenSubmenu(id, "main")
+}
+
+/// gtk_popover_menu_focus.
+fn popoverMenuFocus(&state UiState, slot u32, direction DirectionType) bool {
+    if widgetLink(&state, slot, 3) == noWidget() return false
+    const submenu = popoverMenuOpenSubmenuOf(&state, slot)
+    if submenu != noWidget() {
+        if childFocus(&state, submenu, direction) return true
+        if direction == .Left {
+            queueWidgetEffect(&state, menuEffectPopdown(), submenu)
+            popoverMenuSetOpenSubmenuIn(&state, slot, noWidget())
+            const active = popoverMenuActiveItemOf(&state, slot)
+            if active != noWidget() {
+                discard grabFocus(&state, active)
+            }
+            return true
+        }
+        return false
+    }
+    if focusMove(&state, slot, direction) return true
+    if direction == .Left || direction == .Right {
+        if menuBarAncestor(&state, slot) != noWidget() || (popoverMenuParentMenuOf(&state, slot) != noWidget() && direction == .Left) return false
+        return true
+    }
+    if popoverOf(&state, slot).autohide {
+        var current = rootFocusOf(&state, slot)
+        if !focusIsAncestor(&state, current, slot) && current != slot return true
+        while current != slot && current != noWidget() {
+            setFocusChildOf(&state, current, noWidget())
+            current = focusParent(&state, current)
+        }
+        if focusMove(&state, slot, direction) return true
+    }
+    false
+}
+
+/// gtk_widget_get_ancestor for GTK_TYPE_POPOVER_MENU_BAR.
+fn menuBarAncestor(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if widgetKindOf(&state, current) == .PopoverMenuBar return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// The keybindings of gtk_popover_menu_class_init after the ones it inherits from GtkPopover.
+fn popoverMenuClassShortcuts(&list arena<classShortcut>) void {
+    popoverClassShortcuts(&list)
+    addPopoverArrowShortcuts(&list, keyvalUp(), .Up)
+    addPopoverArrowShortcuts(&list, keyvalDown(), .Down)
+    addPopoverArrowShortcuts(&list, keyvalLeft(), .Left)
+    addPopoverArrowShortcuts(&list, keyvalRight(), .Right)
+    addPopoverTabShortcuts(&list, 0, .TabForward)
+    addPopoverTabShortcuts(&list, ModifierTypeControlMask(), .TabForward)
+    addPopoverTabShortcuts(&list, ModifierTypeShiftMask(), .TabBackward)
+    addPopoverTabShortcuts(&list, ModifierTypeControlMask() | ModifierTypeShiftMask(), .TabBackward)
+    addClassShortcut(&list, keyvalReturn(), 0, popoverEffectActivateDefault(), .TabForward)
+    addClassShortcut(&list, keyvalIsoEnter(), 0, popoverEffectActivateDefault(), .TabForward)
+    addClassShortcut(&list, keyvalKpEnter(), 0, popoverEffectActivateDefault(), .TabForward)
+    addClassShortcut(&list, keyvalSpace(), 0, popoverEffectActivateDefault(), .TabForward)
+    addClassShortcut(&list, keyvalKpSpace(), 0, popoverEffectActivateDefault(), .TabForward)
+}
+
+/// gtk_popover_menu_move_focus shows the mnemonics before GtkPopover moves the focus.
+fn popoverMenuRunShortcut(&state UiState, widget u32, entry classShortcut) bool {
+    if entry.effect == popoverEffectMoveFocus() {
+        popoverSetMnemonicsVisibleIn(&state, widget, true)
+    }
+    popoverRunShortcut(&state, widget, entry)
+}
+
+/// GtkPopoverMenu.
+contract IsPopoverMenu {
+    fn Id(self) WidgetId
+
+    /// gtk_popover_menu_add_child.
+    fn AddChild(self, child Widget, id String) bool {
+        const popover = self.Id()
+        const added = child.Id()
+        const done = ui.Edit(fn(&state UiState) bool capture(popover, added, id) {
+            const slot = liveSlot(&state, popover) else { return false }
+            const widget = liveSlot(&state, added) else { return false }
+            menuSectionAddCustom(&state, slot, widget, id)
+        })
+        flushStateChanges()
+        done
+    }
+
+    /// gtk_popover_menu_get_flags.
+    fn GetFlags(self) u32 {
+        const popover = self.Id()
+        ui.Edit(fn(&state UiState) u32 capture(popover) {
+            const slot = liveSlot(&state, popover) else { return 0 }
+            popoverMenuOf(&state, slot).flags
+        })
+    }
+
+    /// gtk_popover_menu_get_menu_model.
+    fn GetMenuModel(self) Option<MenuModel> {
+        const popover = self.Id()
+        const model = ui.Edit(fn(&state UiState) u32 capture(popover) {
+            const slot = liveSlot(&state, popover) else { return noWidget() }
+            popoverMenuOf(&state, slot).model
+        })
+        if model == noWidget() return .None
+        .Some(MenuModel { handle = menuHandleOf(model) })
+    }
+
+    /// gtk_popover_menu_remove_child.
+    fn RemoveChild(self, child Widget) bool {
+        const popover = self.Id()
+        const removed = child.Id()
+        const done = ui.Edit(fn(&state UiState) bool capture(popover, removed) {
+            const slot = liveSlot(&state, popover) else { return false }
+            const widget = liveSlot(&state, removed) else { return false }
+            menuSectionRemoveCustom(&state, slot, widget)
+        })
+        flushStateChanges()
+        done
+    }
+
+    /// gtk_popover_menu_set_flags.
+    fn SetFlags(self, flags u32) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags) { popoverMenuSetFlagsIn(&state, slot, flags) })
+    }
+
+    /// gtk_popover_menu_set_menu_model.
+    fn SetMenuModel(self, model IsMenuModel) void {
+        const handle = model.MenuModelHandle()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(handle) { discard popoverMenuSetModelIn(&state, slot, menuIndexOf(&state, handle)) })
+    }
+
+    /// gtk_popover_menu_set_menu_model with no model.
+    fn UnsetMenuModel(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { discard popoverMenuSetModelIn(&state, slot, noWidget()) })
+    }
+
+    /// The "visible-submenu" property.
+    fn GetVisibleSubmenu(self) String {
+        const popover = self.Id()
+        const stack = ui.Edit(fn(&state UiState) WidgetId capture(popover) {
+            const slot = liveSlot(&state, popover) else { return noWidgetId() }
+            slotIdOrNone(&state, popoverMenuStackOf(&state, slot))
+        })
+        if stack.Slot == noWidget() return ""
+        Stack { id = stack thread = currentUiThread() }.GetVisibleChildName()
+    }
+
+    /// The "visible-submenu" property.
+    fn SetVisibleSubmenu(self, name String) void {
+        popoverMenuOpenSubmenu(self.Id(), name)
+    }
+
+    /// notify::visible-submenu.
+    fn OnNotifyVisibleSubmenu(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventPopoverMenuVisibleSubmenu(), $handler)
+    }
+}
+
+/// GtkPopoverMenu.
+struct PopoverMenu implements Widget, IsPopover, IsPopoverMenu {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_popover_menu_new_from_model.
+fn NewPopoverMenuFromModel(model IsMenuModel) PopoverMenu {
+    NewPopoverMenuFromModelFull(model, PopoverMenuFlagsSliding())
+}
+
+/// gtk_popover_menu_new_from_model_full.
+fn NewPopoverMenuFromModelFull(model IsMenuModel, flags u32) PopoverMenu {
+    const handle = model.MenuModelHandle()
+    const index = ui.Edit(fn(&state UiState) u32 capture(handle) { menuIndexOf(&state, handle) })
+    PopoverMenu { id = popoverMenuNewFromModelFull(index, flags) thread = currentUiThread() }
+}
+
+/// GTK_POPOVER_MENU: the popover menu behind a widget handle, when it is one.
+fn PopoverMenuOf(widget Widget) Option<PopoverMenu> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isPopoverMenuSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(PopoverMenu { id = id thread = currentUiThread() })
+}
+
+fn PopoverMenuType() usize {
+    106
+}

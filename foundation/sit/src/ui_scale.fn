@@ -1,0 +1,1005 @@
+package sit
+
+import reals
+import std.text
+
+/// MAX_DIGITS of GtkScale: the most digits a value label shows.
+fn scaleMaxDigits() i32 {
+    64
+}
+
+/// The gizmo role of the GtkScale "marks" gizmos.
+fn gizmoRoleScaleMarks() u8 {
+    141
+}
+
+/// The gizmo role of one GtkScale "mark" gizmo.
+fn gizmoRoleScaleMark() u8 {
+    142
+}
+
+fn positionIsTop(position PositionType) bool {
+    match position {
+        Top: true
+        _: false
+    }
+}
+
+fn positionCode(position PositionType) u8 {
+    match position {
+        Left: 0
+        Right: 1
+        Top: 2
+        Bottom: 3
+    }
+}
+
+/// gtk_widget_queue_resize over a borrowed state: the widget and its ancestors measure again.
+fn forgetMeasures(&state UiState, slot u32) void {
+    var at = slot
+    while at != noWidget() {
+        discard state.measures.take(u64.From(at))
+        state.measures.restore(u64.From(at), $newArena<measureEntry>())
+        at = widgetLink(&state, at, 0)
+    }
+    state.layoutValid = false
+}
+
+/// gtk_widget_class_set_css_name for one instance, as the "css-name" construct property sets it.
+fn setWidgetCssName(&state UiState, slot u32, name String) void {
+    const css = widgetCss(&state, slot)
+    const element = internName(&state.names, name)
+    setCssName(&state.css, css, element)
+}
+
+fn setLabelTextIn(&state UiState, slot u32, value String) void {
+    var node = takeWidget(&state, slot)
+    node.text = text.Copy(value)
+    node.useMarkup = false
+    node.useUnderline = false
+    restoreWidget(&state, slot, $node)
+    forgetMeasures(&state, slot)
+}
+
+fn setSizeRequestIn(&state UiState, slot u32, width i32, height i32) void {
+    var node = takeWidget(&state, slot)
+    node.widthRequest = width
+    node.heightRequest = height
+    restoreWidget(&state, slot, $node)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_widget_focus_self: a widget not yet focused takes the focus and keeps it.
+fn focusSelfHandler(&state UiState, slot u32) bool {
+    if focusIsFocus(&state, slot) return false
+    discard grabFocus(&state, slot)
+    true
+}
+
+/// weed_out_neg_zero: a value printed as negative zero loses its sign.
+fn weedOutNegZero(formatted String, digits i32) String {
+    if !text.StartsWith(formatted, "-") return formatted
+    const negativeZero = "-" + fixedDigits(0.0, digits)
+    if !text.Equal(negativeZero, formatted) return formatted
+    match text.Slice(formatted, 1, text.ByteLen(formatted)) {
+        Ok(rest): rest
+        Err(problem): {
+            discard problem
+            formatted
+        }
+    }
+}
+
+/// printf "%0.*f": a negative precision prints six digits.
+fn fixedDigits(value f64, digits i32) String {
+    var precision = digits
+    if precision < 0 {
+        precision = 6
+    }
+    if precision > 17 {
+        precision = 17
+    }
+    const count = u32.From(precision) else { 6 }
+    reals.Fixed(value, count)
+}
+
+/// gtk_scale_format_value.
+fn scaleFormatValue(digits i32, value f64) String {
+    weedOutNegZero(fixedDigits(value, digits), digits)
+}
+
+/// update_label_request: the value label is as wide as the widest of the bounds and shows the value.
+fn scaleUpdateLabelRequest(&state UiState, slot u32) void {
+    const value = rangeOf(&state, slot)
+    if value.valueWidget == noWidget() return
+    const adjustment = rangeAdjustment(&state, value)
+    const label = value.valueWidget
+    setSizeRequestIn(&state, label, -1, -1)
+    setLabelTextIn(&state, label, scaleFormatValue(value.digits, adjustment.lower))
+    var size = largerInt(0, measureWidget(&state, label, .Horizontal, -1).minimum)
+    setLabelTextIn(&state, label, scaleFormatValue(value.digits, adjustment.upper))
+    size = largerInt(size, measureWidget(&state, label, .Horizontal, -1).minimum)
+    setSizeRequestIn(&state, label, size, -1)
+    setLabelTextIn(&state, label, scaleFormatValue(value.digits, adjustment.value))
+}
+
+/// The notify::adjustment handler of GtkScale.
+fn scaleAdjustmentNotify(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        if !rangeOf(&state, slot).isScale return
+        scaleUpdateLabelRequest(&state, slot)
+    })
+}
+
+/// gtk_scale_value_changed: the value label shows the new value.
+fn scaleValueChanged(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        const value = rangeOf(&state, slot)
+        if value.valueWidget == noWidget() return
+        const adjustment = rangeAdjustment(&state, value)
+        setLabelTextIn(&state, value.valueWidget, scaleFormatValue(value.digits, adjustment.value))
+    })
+}
+
+/// compare_marks: ascending values, descending when the scale is inverted.
+fn scaleMarkBefore(first f64, second f64, inverted bool) bool {
+    if inverted return first > second
+    first < second
+}
+
+/// The values of the marks in order, as _gtk_range_set_stop_values receives them.
+fn scaleSyncStopValues(&state UiState, slot u32) void {
+    const value = rangeOf(&state, slot)
+    if value.lists == 0 return
+    var lists = takeRangeLists(&state, value.lists)
+    var values = newArena<f64>()
+    var index u64 = 0
+    while index < lists.scaleMarks.len() {
+        discard values.add(visitArena<scaleMark, f64>(&lists.scaleMarks, index, fn(item scaleMark) f64 { item.value }))
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    rangeSetStopValues(&state, slot, &values)
+}
+
+/// The notify::inverted handler of GtkScale: the marks are sorted again with g_slist_sort_with_data, a stable merge sort.
+fn scaleSortMarks(&state UiState, slot u32) void {
+    const value = rangeOf(&state, slot)
+    if value.lists == 0 return
+    var lists = takeRangeLists(&state, value.lists)
+    var sorted = newArena<scaleMark>()
+    while lists.scaleMarks.len() > 0 {
+        var best u64 = 0
+        var bestValue = visitArena<scaleMark, f64>(&lists.scaleMarks, 0, fn(item scaleMark) f64 { item.value })
+        var index u64 = 1
+        while index < lists.scaleMarks.len() {
+            const candidate = visitArena<scaleMark, f64>(&lists.scaleMarks, index, fn(item scaleMark) f64 { item.value })
+            if scaleMarkBefore(candidate, bestValue, value.inverted) {
+                best = index
+                bestValue = candidate
+            }
+            index += 1
+        }
+        const taken = lists.scaleMarks.take(best) else { break }
+        discard sorted.add(taken)
+        var rest = newArena<scaleMark>()
+        var at u64 = 0
+        while at < lists.scaleMarks.len() {
+            if at != best {
+                const kept = lists.scaleMarks.take(at) else {
+                    at += 1
+                    continue
+                }
+                discard rest.add(kept)
+            }
+            at += 1
+        }
+        lists.scaleMarks = rest
+    }
+    lists.scaleMarks = sorted
+    restoreRangeLists(&state, value.lists, $lists)
+    scaleSyncStopValues(&state, slot)
+    if value.topMarks != noWidget() {
+        forgetMeasures(&state, value.topMarks)
+    }
+    if value.bottomMarks != noWidget() {
+        forgetMeasures(&state, value.bottomMarks)
+    }
+}
+
+/// gtk_scale_get_range_border: room for the value label and the marks around the trough, as top, right, bottom and left.
+fn scaleRangeBorder(&state UiState, slot u32, value rangeState) [4]i32 {
+    var border = [0, 0, 0, 0]
+    if value.valueWidget != noWidget() {
+        const code = positionCode(value.valuePos)
+        var valueOrientation Orientation = .Vertical
+        if code == 0 || code == 1 {
+            valueOrientation = .Horizontal
+        }
+        const size = measureWidget(&state, value.valueWidget, valueOrientation, -1).minimum
+        if code == 0 {
+            border[3] += size
+        }
+        if code == 1 {
+            border[1] += size
+        }
+        if code == 2 {
+            border[0] += size
+        }
+        if code == 3 {
+            border[2] += size
+        }
+    }
+    if isHorizontal(orientationOf(&state, slot)) {
+        if value.topMarks != noWidget() {
+            const height = measureWidget(&state, value.topMarks, .Vertical, -1).minimum
+            if height > 0 {
+                border[0] += height
+            }
+        }
+        if value.bottomMarks != noWidget() {
+            const height = measureWidget(&state, value.bottomMarks, .Vertical, -1).minimum
+            if height > 0 {
+                border[2] += height
+            }
+        }
+        return border
+    }
+    if value.topMarks != noWidget() {
+        const width = measureWidget(&state, value.topMarks, .Horizontal, -1).minimum
+        if width > 0 {
+            border[3] += width
+        }
+    }
+    if value.bottomMarks != noWidget() {
+        const width = measureWidget(&state, value.bottomMarks, .Horizontal, -1).minimum
+        if width > 0 {
+            border[1] += width
+        }
+    }
+    border
+}
+
+/// gtk_scale_measure.
+fn scaleMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const range = rangeMeasure(&state, slot, orientation, forSize)
+    const value = rangeOf(&state, slot)
+    var scaleMinimum = 0
+    var scaleNatural = 0
+    if isHorizontal(orientationOf(&state, slot)) == isHorizontal(orientation) {
+        var topSize = 0
+        var bottomSize = 0
+        if value.topMarks != noWidget() {
+            topSize = measureWidget(&state, value.topMarks, orientation, forSize).minimum
+        }
+        if value.bottomMarks != noWidget() {
+            bottomSize = measureWidget(&state, value.bottomMarks, orientation, forSize).minimum
+        }
+        const marksSize = largerInt(topSize, bottomSize)
+        scaleMinimum = largerInt(scaleMinimum, marksSize)
+        scaleNatural = largerInt(scaleNatural, marksSize)
+    }
+    if value.valueWidget != noWidget() {
+        const label = measureWidget(&state, value.valueWidget, orientation, -1)
+        const code = positionCode(value.valuePos)
+        const along = (code == 2 || code == 3) == isHorizontal(orientation)
+        if along {
+            scaleMinimum = largerInt(scaleMinimum, label.minimum)
+            scaleNatural = largerInt(scaleNatural, label.natural)
+        } else {
+            scaleMinimum += label.minimum
+            scaleNatural += label.natural
+        }
+    }
+    sizeRequest { minimum = largerInt(range.minimum, scaleMinimum) natural = largerInt(range.natural, scaleNatural) minimumBaseline = range.minimumBaseline naturalBaseline = range.naturalBaseline }
+}
+
+/// gtk_scale_size_allocate: the range first, then the marks beside the trough and the value label.
+fn scaleAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    rangeAllocate(&state, slot, originX, originY, width, height, baseline)
+    const value = rangeOf(&state, slot)
+    const rect = rangeRect(&state, slot)
+    if isHorizontal(orientationOf(&state, slot)) {
+        if value.topMarks != noWidget() {
+            const marksHeight = measureWidget(&state, value.topMarks, .Vertical, -1).minimum
+            allocateWidget(&state, value.topMarks, originX, originY, 0, rect.Y - marksHeight, rect.Width, marksHeight, -1)
+        }
+        if value.bottomMarks != noWidget() {
+            const marksHeight = measureWidget(&state, value.bottomMarks, .Vertical, -1).minimum
+            allocateWidget(&state, value.bottomMarks, originX, originY, 0, rect.Y + rect.Height, rect.Width, marksHeight, -1)
+        }
+    } else {
+        if value.topMarks != noWidget() {
+            const marksWidth = measureWidget(&state, value.topMarks, .Horizontal, -1).minimum
+            allocateWidget(&state, value.topMarks, originX, originY, rect.X - marksWidth, 0, marksWidth, rect.Height, -1)
+        }
+        if value.bottomMarks != noWidget() {
+            const marksWidth = measureWidget(&state, value.bottomMarks, .Horizontal, -1).minimum
+            allocateWidget(&state, value.bottomMarks, originX, originY, rect.X + rect.Width, 0, marksWidth, rect.Height, -1)
+        }
+    }
+    if value.valueWidget != noWidget() {
+        scaleAllocateValue(&state, slot, originX, originY, width, height)
+    }
+}
+
+/// gtk_scale_allocate_value: the label beside the trough, or centred on the slider along it.
+fn scaleAllocateValue(&state UiState, slot u32, originX i32, originY i32, rangeWidth i32, rangeHeight i32) void {
+    const value = rangeOf(&state, slot)
+    const bounds = focusBoundsIn(&state, value.slider, slot)
+    const sliderCenterX = truncInt(bounds.x + bounds.width / 2.0)
+    const sliderCenterY = truncInt(bounds.y + bounds.height / 2.0)
+    const rect = rangeRect(&state, slot)
+    const troughCenterX = rect.X + rect.Width / 2
+    const troughCenterY = rect.Y + rect.Height / 2
+    const labelWidth = measureWidget(&state, value.valueWidget, .Horizontal, -1).minimum
+    const labelHeight = measureWidget(&state, value.valueWidget, .Vertical, -1).minimum
+    const code = positionCode(value.valuePos)
+    var x = 0
+    var y = 0
+    const horizontal = isHorizontal(orientationOf(&state, slot))
+    if code == 0 {
+        x = 0
+        y = sliderCenterY - labelHeight / 2
+        if horizontal {
+            y = troughCenterY - labelHeight / 2
+        }
+    }
+    if code == 1 {
+        x = rangeWidth - labelWidth
+        y = sliderCenterY - labelHeight / 2
+        if horizontal {
+            y = troughCenterY - labelHeight / 2
+        }
+    }
+    if code == 2 {
+        x = troughCenterX - labelWidth / 2
+        if horizontal {
+            x = sliderCenterX - labelWidth / 2
+        }
+        y = 0
+    }
+    if code == 3 {
+        x = troughCenterX - labelWidth / 2
+        if horizontal {
+            x = sliderCenterX - labelWidth / 2
+        }
+        y = rangeHeight - labelHeight
+    }
+    allocateWidget(&state, value.valueWidget, originX, originY, x, y, labelWidth, labelHeight, -1)
+}
+
+/// The scale a marks gizmo belongs to, and whether it is the top one.
+fn scaleOfMarks(&state UiState, marks u32) u32 {
+    widgetLink(&state, marks, 0)
+}
+
+/// Whether a mark on side top is drawn by the marks gizmo given.
+fn markOnGizmo(&state UiState, scale u32, marks u32, top bool) bool {
+    const value = rangeOf(&state, scale)
+    if top && marks == value.bottomMarks return false
+    if !top && marks == value.topMarks return false
+    true
+}
+
+/// gtk_scale_measure_marks.
+fn scaleMeasureMarks(&state UiState, marks u32, orientation Orientation) sizeRequest {
+    const scale = scaleOfMarks(&state, marks)
+    const value = rangeOf(&state, scale)
+    var minimum = 0
+    var natural = 0
+    if value.lists == 0 return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    var lists = takeRangeLists(&state, value.lists)
+    var widgets = newArena<u32>()
+    var sides = newArena<bool>()
+    var index u64 = 0
+    while index < lists.scaleMarks.len() {
+        discard widgets.add(visitArena<scaleMark, u32>(&lists.scaleMarks, index, fn(item scaleMark) u32 { item.widget }))
+        discard sides.add(visitArena<scaleMark, bool>(&lists.scaleMarks, index, fn(item scaleMark) bool { positionIsTop(item.position) }))
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    const along = isHorizontal(orientationOf(&state, scale)) == isHorizontal(orientation)
+    index = 0
+    while index < widgets.len() {
+        const widget = visitArena<u32, u32>(&widgets, index, fn(item u32) u32 { item })
+        const top = visitArena<bool, bool>(&sides, index, fn(item bool) bool { item })
+        index += 1
+        if !markOnGizmo(&state, scale, marks, top) continue
+        const size = measureWidget(&state, widget, orientation, -1).minimum
+        if along {
+            minimum += size
+            natural += size
+        } else {
+            minimum = largerInt(minimum, size)
+            natural = largerInt(natural, size)
+        }
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_scale_allocate_marks: each mark centred on the slider position of its value.
+fn scaleAllocateMarks(&state UiState, marks u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const scale = scaleOfMarks(&state, marks)
+    const value = rangeOf(&state, scale)
+    if value.lists == 0 return
+    rangeCalcMarks(&state, scale)
+    const horizontal = isHorizontal(orientationOf(&state, scale))
+    var lists = takeRangeLists(&state, value.lists)
+    var widgets = newArena<u32>()
+    var sides = newArena<bool>()
+    var stops = newArena<i32>()
+    var index u64 = 0
+    while index < lists.scaleMarks.len() {
+        discard widgets.add(visitArena<scaleMark, u32>(&lists.scaleMarks, index, fn(item scaleMark) u32 { item.widget }))
+        discard sides.add(visitArena<scaleMark, bool>(&lists.scaleMarks, index, fn(item scaleMark) bool { positionIsTop(item.position) }))
+        var stop = 0
+        if index < lists.markPos.len() {
+            stop = visitArena<i32, i32>(&lists.markPos, index, fn(item i32) i32 { item })
+        }
+        discard stops.add(stop)
+        index += 1
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    index = 0
+    while index < widgets.len() {
+        const widget = visitArena<u32, u32>(&widgets, index, fn(item u32) u32 { item })
+        const top = visitArena<bool, bool>(&sides, index, fn(item bool) bool { item })
+        const stop = visitArena<i32, i32>(&stops, index, fn(item i32) i32 { item })
+        const at = index
+        index += 1
+        if !markOnGizmo(&state, scale, marks, top) continue
+        var orientation Orientation = .Vertical
+        if horizontal {
+            orientation = .Horizontal
+        }
+        const markSize = measureWidget(&state, widget, orientation, -1).minimum
+        scaleStoreStopPosition(&state, value.lists, at, stop)
+        if horizontal {
+            allocateWidget(&state, widget, x, y, stop - markSize / 2, 0, markSize, height, baseline)
+        } else {
+            allocateWidget(&state, widget, x, y, 0, stop - markSize / 2, width, markSize, baseline)
+        }
+    }
+}
+
+fn scaleStoreStopPosition(&state UiState, listsIndex u32, at u64, stop i32) void {
+    var lists = takeRangeLists(&state, listsIndex)
+    if at < lists.scaleMarks.len() {
+        editArena<scaleMark, void>(&lists.scaleMarks, at, fn(&mark scaleMark) void capture(stop) { mark.stopPosition = stop })
+    }
+    restoreRangeLists(&state, listsIndex, $lists)
+}
+
+/// The mark a "mark" gizmo shows: its indicator, label and side.
+struct markParts {
+    found bool
+    top bool
+    indicator u32
+    label u32
+}
+
+fn markPartsOf(&state UiState, mark u32) markParts {
+    var parts = markParts { found = false top = true indicator = noWidget() label = noWidget() }
+    const marks = widgetLink(&state, mark, 0)
+    if marks == noWidget() return parts
+    const scale = widgetLink(&state, marks, 0)
+    if scale == noWidget() return parts
+    const value = rangeOf(&state, scale)
+    if value.lists == 0 return parts
+    var lists = takeRangeLists(&state, value.lists)
+    var index u64 = 0
+    while index < lists.scaleMarks.len() {
+        const item = visitArena<scaleMark, markParts>(&lists.scaleMarks, index, fn(entry scaleMark) markParts capture(mark) {
+            markParts { found = entry.widget == mark top = positionIsTop(entry.position) indicator = entry.indicatorWidget label = entry.labelWidget }
+        })
+        index += 1
+        if item.found {
+            parts = item
+            break
+        }
+    }
+    restoreRangeLists(&state, value.lists, $lists)
+    parts
+}
+
+fn orientationOfScaleForMark(&state UiState, mark u32) Orientation {
+    const marks = widgetLink(&state, mark, 0)
+    const scale = widgetLink(&state, marks, 0)
+    orientationOf(&state, scale)
+}
+
+/// gtk_scale_measure_mark: the indicator plus the label.
+fn scaleMeasureMark(&state UiState, mark u32, orientation Orientation) sizeRequest {
+    const parts = markPartsOf(&state, mark)
+    if !parts.found return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const indicator = measureWidget(&state, parts.indicator, orientation, -1)
+    var minimum = indicator.minimum
+    var natural = indicator.natural
+    if parts.label != noWidget() {
+        const label = measureWidget(&state, parts.label, orientation, -1)
+        minimum += label.minimum
+        natural += label.natural
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_scale_allocate_mark: the indicator against the trough, the label in the rest.
+fn scaleAllocateMark(&state UiState, mark u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const parts = markPartsOf(&state, mark)
+    if !parts.found return
+    const horizontal = isHorizontal(orientationOfScaleForMark(&state, mark))
+    const indicatorWidth = measureWidget(&state, parts.indicator, .Horizontal, -1).minimum
+    const indicatorHeight = measureWidget(&state, parts.indicator, .Vertical, -1).minimum
+    var indicatorX = 0
+    var indicatorY = 0
+    if horizontal {
+        indicatorX = (width - indicatorWidth) / 2
+        if parts.top {
+            indicatorY = height - indicatorHeight
+        }
+    } else {
+        if parts.top {
+            indicatorX = width - indicatorWidth
+        }
+        indicatorY = (height - indicatorHeight) / 2
+    }
+    allocateWidget(&state, parts.indicator, x, y, indicatorX, indicatorY, indicatorWidth, indicatorHeight, baseline)
+    if parts.label == noWidget() return
+    var labelX = 0
+    var labelY = 0
+    var labelWidth = width
+    var labelHeight = height
+    if horizontal {
+        labelHeight = height - indicatorHeight
+        if !parts.top {
+            labelY = indicatorY + indicatorHeight
+        }
+    } else {
+        labelWidth = width - indicatorWidth
+        if !parts.top {
+            labelX = indicatorX + indicatorWidth
+        }
+    }
+    allocateWidget(&state, parts.label, x, y, labelX, labelY, labelWidth, labelHeight, baseline)
+}
+
+/// update_value_position.
+fn scaleUpdateValuePosition(&state UiState, slot u32) void {
+    const value = rangeOf(&state, slot)
+    if value.valueWidget == noWidget() return
+    const label = value.valueWidget
+    removeWidgetClass(&state, label, "top")
+    removeWidgetClass(&state, label, "right")
+    removeWidgetClass(&state, label, "bottom")
+    removeWidgetClass(&state, label, "left")
+    match value.valuePos {
+        Top: { addWidgetClass(&state, label, "top") }
+        Right: { addWidgetClass(&state, label, "right") }
+        Bottom: { addWidgetClass(&state, label, "bottom") }
+        Left: { addWidgetClass(&state, label, "left") }
+    }
+}
+
+/// gtk_range_set_round_digits inside a borrow.
+fn rangeSetRoundDigitsIn(&state UiState, slot u32, digits i32) void {
+    var value = rangeOf(&state, slot)
+    value.roundDigits = digits
+    storeRange(&state, slot, value)
+}
+
+/// The move-slider keybindings of gtk_scale_class_init, in their order.
+fn scaleClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    addSliderBinding(&list, keyvalLeft(), 0, .StepLeft)
+    addSliderBinding(&list, keyvalLeft(), control, .PageLeft)
+    addSliderBinding(&list, keyvalKpLeft(), 0, .StepLeft)
+    addSliderBinding(&list, keyvalKpLeft(), control, .PageLeft)
+    addSliderBinding(&list, keyvalRight(), 0, .StepRight)
+    addSliderBinding(&list, keyvalRight(), control, .PageRight)
+    addSliderBinding(&list, keyvalKpRight(), 0, .StepRight)
+    addSliderBinding(&list, keyvalKpRight(), control, .PageRight)
+    addSliderBinding(&list, keyvalUp(), 0, .StepUp)
+    addSliderBinding(&list, keyvalUp(), control, .PageUp)
+    addSliderBinding(&list, keyvalKpUp(), 0, .StepUp)
+    addSliderBinding(&list, keyvalKpUp(), control, .PageUp)
+    addSliderBinding(&list, keyvalDown(), 0, .StepDown)
+    addSliderBinding(&list, keyvalDown(), control, .PageDown)
+    addSliderBinding(&list, keyvalKpDown(), 0, .StepDown)
+    addSliderBinding(&list, keyvalKpDown(), control, .PageDown)
+    addSliderBinding(&list, keysymPageUp(), control, .PageLeft)
+    addSliderBinding(&list, keyvalKpPageUp(), control, .PageLeft)
+    addSliderBinding(&list, keysymPageUp(), 0, .PageUp)
+    addSliderBinding(&list, keyvalKpPageUp(), 0, .PageUp)
+    addSliderBinding(&list, keysymPageDown(), control, .PageRight)
+    addSliderBinding(&list, keyvalKpPageDown(), control, .PageRight)
+    addSliderBinding(&list, keysymPageDown(), 0, .PageDown)
+    addSliderBinding(&list, keyvalKpPageDown(), 0, .PageDown)
+    addSliderBinding(&list, keyvalPlus(), 0, .StepForward)
+    addSliderBinding(&list, keyvalMinus(), 0, .StepBackward)
+    addSliderBinding(&list, keyvalPlus(), control, .PageForward)
+    addSliderBinding(&list, keyvalMinus(), control, .PageBackward)
+    addSliderBinding(&list, keyvalKpAdd(), 0, .StepForward)
+    addSliderBinding(&list, keyvalKpSubtract(), 0, .StepBackward)
+    addSliderBinding(&list, keyvalKpAdd(), control, .PageForward)
+    addSliderBinding(&list, keyvalKpSubtract(), control, .PageBackward)
+    addSliderBinding(&list, keysymHome(), 0, .Start)
+    addSliderBinding(&list, keyvalKpHome(), 0, .Start)
+    addSliderBinding(&list, keysymEnd(), 0, .End)
+    addSliderBinding(&list, keyvalKpEnd(), 0, .End)
+}
+
+/// add_slider_binding.
+fn addSliderBinding(&list arena<classShortcut>, keyval u32, mask u32, scroll ScrollType) void {
+    addClassShortcut(&list, keyval, mask, moveSliderEffect(scroll), .TabForward)
+}
+
+/// gtk_scale_init after gtk_range_init: focusable, value on top, one digit, a fixed slider, an origin highlight and a flippable range.
+fn initScale(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        setFocusableIn(&state, slot, true)
+        var value = rangeOf(&state, slot)
+        value.valuePos = .Top
+        value.digits = 1
+        value.sliderSizeFixed = true
+        value.roundDigits = -1
+        value.flippable = true
+        storeRange(&state, slot, value)
+        rangeSetHasOrigin(&state, slot, true)
+        rangeUpdatePositions(&state, slot)
+    })
+}
+
+/// g_object_new (GTK_TYPE_SCALE, ...) up to its construct properties.
+fn createScale() WidgetId {
+    const id = createHandleId(.Scale)
+    attachClassShortcuts(id)
+    initRange(id, true)
+    initScale(id)
+    id
+}
+
+/// gtk_scale_new.
+fn NewScale(orientation Orientation, adjustment Option<Adjustment>) Scale {
+    const id = createScale()
+    rangeSetOrientation(id, orientation)
+    rangeSetAdjustment(id, adjustment)
+    Scale { id = id thread = currentUiThread() }
+}
+
+/// gtk_scale_new_with_range: the digits follow the step.
+fn NewScaleWithRange(orientation Orientation, min f64, max f64, step f64) Scale {
+    const adjustment = NewAdjustment(min, min, max, step, 10.0 * step, 0.0)
+    var digits = 0
+    if !(reals.Abs(step) >= 1.0 || step == 0.0) {
+        digits = smallerInt(fractionDigitsOf(reals.Abs(step)), 5)
+    }
+    const id = createScale()
+    rangeSetOrientation(id, orientation)
+    rangeSetAdjustment(id, .Some(adjustment))
+    const scale = Scale { id = id thread = currentUiThread() }
+    scale.SetDigits(digits)
+    scale
+}
+
+/// abs ((int) floor (log10 (step))) for 0 < step < 1, from exact powers of ten, stopping past six.
+fn fractionDigitsOf(step f64) i32 {
+    var exponent = 1
+    var power = 10.0
+    while exponent < 6 && step < 1.0 / power {
+        exponent += 1
+        power *= 10.0
+    }
+    exponent
+}
+
+/// GtkScaleGetLayoutOffsets: where the value label sits in the scale.
+struct ScaleGetLayoutOffsetsResult {
+    X i32
+    Y i32
+}
+
+/// The GtkScale methods.
+contract IsScale {
+    fn Id(self) WidgetId
+
+    /// gtk_scale_add_mark.
+    fn AddMark(self, value f64, position PositionType, markup Option<String>) void {
+        scaleAddMark(self.Id(), value, position, markup)
+    }
+
+    /// gtk_scale_clear_marks.
+    fn ClearMarks(self) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            scaleClearMarks(&state, slot)
+        })
+        flushDestroyedWidgets()
+    }
+
+    fn GetDigits(self) i32 {
+        rangeValue(self.Id()).digits
+    }
+
+    /// gtk_scale_set_digits.
+    fn SetDigits(self, digits i32) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, digits) {
+            const slot = liveSlot(&state, id) else { return }
+            const clamped = gclampInt(digits, -1, scaleMaxDigits())
+            var value = rangeOf(&state, slot)
+            if value.digits == clamped return
+            value.digits = clamped
+            storeRange(&state, slot, value)
+            if value.drawValue {
+                rangeSetRoundDigitsIn(&state, slot, clamped)
+            }
+            if value.valueWidget != noWidget() {
+                scaleUpdateLabelRequest(&state, slot)
+            }
+            forgetMeasures(&state, slot)
+        })
+    }
+
+    fn GetDrawValue(self) bool {
+        rangeValue(self.Id()).drawValue
+    }
+
+    /// gtk_scale_set_draw_value: a "value" label goes first in the scale.
+    fn SetDrawValue(self, drawValue bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, drawValue) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            if value.drawValue == drawValue return
+            value.drawValue = drawValue
+            if drawValue {
+                const label = createWidget(&state, .Label).Slot
+                setWidgetCssName(&state, label, "value")
+                insertWidgetAfter(&state, label, slot, noWidget())
+                value.valueWidget = label
+                value.roundDigits = value.digits
+                storeRange(&state, slot, value)
+                scaleUpdateValuePosition(&state, slot)
+                scaleUpdateLabelRequest(&state, slot)
+            } else {
+                if value.valueWidget != noWidget() {
+                    destroyWidget(&state, value.valueWidget)
+                    value.valueWidget = noWidget()
+                    value.roundDigits = -1
+                }
+                storeRange(&state, slot, value)
+            }
+            forgetMeasures(&state, slot)
+        })
+        flushDestroyedWidgets()
+    }
+
+    fn GetHasOrigin(self) bool {
+        rangeValue(self.Id()).highlight != noWidget()
+    }
+
+    /// gtk_scale_set_has_origin.
+    fn SetHasOrigin(self, hasOrigin bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, hasOrigin) {
+            const slot = liveSlot(&state, id) else { return }
+            const had = rangeOf(&state, slot).highlight != noWidget()
+            if had == hasOrigin return
+            rangeSetHasOrigin(&state, slot, hasOrigin)
+            state.drawPending = true
+        })
+        flushDestroyedWidgets()
+    }
+
+    /// gtk_scale_get_layout_offsets: the value label's position in the scale.
+    fn GetLayoutOffsets(self) ScaleGetLayoutOffsetsResult {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) ScaleGetLayoutOffsetsResult capture(id) {
+            const slot = liveSlot(&state, id) else { return ScaleGetLayoutOffsetsResult { X = 0 Y = 0 } }
+            const value = rangeOf(&state, slot)
+            if value.valueWidget == noWidget() return ScaleGetLayoutOffsetsResult { X = 0 Y = 0 }
+            const bounds = focusBoundsIn(&state, value.valueWidget, slot)
+            ScaleGetLayoutOffsetsResult { X = truncInt(bounds.x) Y = truncInt(bounds.y) }
+        })
+    }
+
+    fn GetValuePos(self) PositionType {
+        rangeValue(self.Id()).valuePos
+    }
+
+    /// gtk_scale_set_value_pos.
+    fn SetValuePos(self, pos PositionType) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, pos) {
+            const slot = liveSlot(&state, id) else { return }
+            var value = rangeOf(&state, slot)
+            if positionCode(value.valuePos) == positionCode(pos) return
+            value.valuePos = pos
+            storeRange(&state, slot, value)
+            scaleUpdateValuePosition(&state, slot)
+            forgetMeasures(&state, slot)
+        })
+    }
+}
+
+/// gtk_scale_clear_marks inside a borrow.
+fn scaleClearMarks(&state UiState, slot u32) void {
+    var value = rangeOf(&state, slot)
+    if value.lists != 0 {
+        var lists = takeRangeLists(&state, value.lists)
+        var index u64 = 0
+        while index < lists.scaleMarks.len() {
+            const parts = visitArena<scaleMark, [3]u32>(&lists.scaleMarks, index, fn(item scaleMark) [3]u32 { [item.labelWidget, item.indicatorWidget, item.widget] })
+            index += 1
+            if parts[0] != noWidget() {
+                destroyWidget(&state, parts[0])
+            }
+            destroyWidget(&state, parts[1])
+            destroyWidget(&state, parts[2])
+        }
+        lists.scaleMarks = newArena<scaleMark>()
+        restoreRangeLists(&state, value.lists, $lists)
+    }
+    if value.topMarks != noWidget() {
+        destroyWidget(&state, value.topMarks)
+    }
+    if value.bottomMarks != noWidget() {
+        destroyWidget(&state, value.bottomMarks)
+    }
+    value.topMarks = noWidget()
+    value.bottomMarks = noWidget()
+    storeRange(&state, slot, value)
+    removeWidgetClass(&state, slot, "marks-before")
+    removeWidgetClass(&state, slot, "marks-after")
+    var empty = newArena<f64>()
+    rangeSetStopValues(&state, slot, &empty)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_scale_add_mark: the mark joins the sorted list and a "mark" gizmo with an "indicator" and a markup label goes into the marks gizmo of its side.
+fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option<String>) void {
+    ui.Edit(fn(&state UiState) void capture(id, markValue, position, markup) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = rangeOf(&state, slot)
+        if value.lists == 0 return
+        const code = positionCode(position)
+        const top = code == 0 || code == 2
+        var side PositionType = .Bottom
+        if top {
+            side = .Top
+        }
+        var marksWidget = value.bottomMarks
+        if top {
+            if value.topMarks == noWidget() {
+                const created = createGizmoIn(&state, "marks", gizmoRoleScaleMarks())
+                insertWidgetAfter(&state, created, slot, value.valueWidget)
+                addWidgetClass(&state, created, "top")
+                value.topMarks = created
+                storeRange(&state, slot, value)
+            }
+            marksWidget = value.topMarks
+        } else {
+            if value.bottomMarks == noWidget() {
+                const created = createGizmoIn(&state, "marks", gizmoRoleScaleMarks())
+                const before = widgetLink(&state, value.trough, 1)
+                insertWidgetAfter(&state, created, slot, before)
+                addWidgetClass(&state, created, "bottom")
+                value.bottomMarks = created
+                storeRange(&state, slot, value)
+            }
+            marksWidget = value.bottomMarks
+        }
+        const markWidget = createGizmoIn(&state, "mark", gizmoRoleScaleMark())
+        const indicator = createGizmoIn(&state, "indicator", gizmoRolePlain())
+        appendWidget(&state, markWidget, indicator)
+        var label = noWidget()
+        var markupText = ""
+        match markup {
+            None: {}
+            Some(given): { markupText = text.Copy(given) }
+        }
+        if text.ByteLen(markupText) > 0 {
+            label = createWidget(&state, .Label).Slot
+            var node = takeWidget(&state, label)
+            node.text = text.Copy(markupText)
+            node.useMarkup = true
+            restoreWidget(&state, label, $node)
+            if marksWidget == value.topMarks {
+                appendWidget(&state, markWidget, label)
+            } else {
+                insertWidgetAfter(&state, label, markWidget, noWidget())
+            }
+        }
+        var lists = takeRangeLists(&state, value.lists)
+        var insertAt = lists.scaleMarks.len()
+        var index u64 = 0
+        while index < lists.scaleMarks.len() {
+            const existing = visitArena<scaleMark, f64>(&lists.scaleMarks, index, fn(item scaleMark) f64 { item.value })
+            if scaleMarkBefore(markValue, existing, value.inverted) {
+                insertAt = index
+                break
+            }
+            index += 1
+        }
+        var nextWidget = noWidget()
+        index = insertAt
+        while index < lists.scaleMarks.len() {
+            const next = visitArena<scaleMark, [2]u32>(&lists.scaleMarks, index, fn(item scaleMark) [2]u32 {
+                var isTop u32 = 0
+                if positionIsTop(item.position) {
+                    isTop = 1
+                }
+                [item.widget, isTop]
+            })
+            index += 1
+            if (next[1] == 1) == top {
+                nextWidget = next[0]
+                break
+            }
+        }
+        var rebuilt = newArena<scaleMark>()
+        index = 0
+        while index <= lists.scaleMarks.len() {
+            if index == insertAt {
+                discard rebuilt.add(scaleMark {
+                    value = markValue
+                    stopPosition = 0
+                    position = side
+                    markup = text.Copy(markupText)
+                    labelWidget = label
+                    indicatorWidget = indicator
+                    widget = markWidget
+                })
+            }
+            if index < lists.scaleMarks.len() {
+                const kept = lists.scaleMarks.take(index) else {
+                    index += 1
+                    continue
+                }
+                discard rebuilt.add(kept)
+            }
+            index += 1
+        }
+        lists.scaleMarks = rebuilt
+        restoreRangeLists(&state, value.lists, $lists)
+        if nextWidget != noWidget() {
+            const previous = widgetLink(&state, nextWidget, 1)
+            insertWidgetAfter(&state, markWidget, marksWidget, previous)
+        } else {
+            appendWidget(&state, marksWidget, markWidget)
+        }
+        scaleSyncStopValues(&state, slot)
+        const current = rangeOf(&state, slot)
+        if current.topMarks != noWidget() {
+            addWidgetClass(&state, slot, "marks-before")
+        }
+        if current.bottomMarks != noWidget() {
+            addWidgetClass(&state, slot, "marks-after")
+        }
+        forgetMeasures(&state, slot)
+    })
+}
+
+/// GtkScale.
+struct Scale implements Widget, Orientable, IsRange, IsScale {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetOrientation(self, orientation Orientation) void {
+        rangeSetOrientation(self.id, orientation)
+    }
+}
+
+/// The type code of GtkScale, for consumers that test a widget's type.
+fn ScaleType() usize {
+    141
+}

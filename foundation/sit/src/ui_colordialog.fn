@@ -1,0 +1,730 @@
+package sit
+
+import std.concurrent
+import std.text
+
+fn eventColorDialogButtonActivate() u8 {
+    134
+}
+
+fn eventFontDialogButtonActivate() u8 {
+    135
+}
+
+fn gizmoRoleColorSwatch() u8 {
+    202
+}
+
+/// The data of a GtkColorDialog.
+struct colorDialogRecord {
+    title String
+    hasTitle bool
+    modal bool
+    withAlpha bool
+}
+
+fn editColorDialogVoid(index u32, work fn(&colorDialogRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(index, work) {
+        const at = u64.From(index)
+        if at >= state.objects.colorDialogs.len() return
+        editArena<colorDialogRecord, void>(&state.objects.colorDialogs, at, work)
+    })
+}
+
+fn colorDialogValue(index u32) colorDialogRecord {
+    ui.Edit(fn(&state UiState) colorDialogRecord capture(index) {
+        const at = u64.From(index)
+        const fallback = colorDialogRecord { title = "" hasTitle = false modal = true withAlpha = true }
+        if at >= state.objects.colorDialogs.len() return fallback
+        visitArena<colorDialogRecord, colorDialogRecord>(&state.objects.colorDialogs, at, fn(record colorDialogRecord) colorDialogRecord {
+            colorDialogRecord { title = text.Copy(record.title) hasTitle = record.hasTitle modal = record.modal withAlpha = record.withAlpha }
+        })
+    })
+}
+
+/// GtkColorDialog: the settings of the color chooser a ColorDialogButton opens.
+struct ColorDialog {
+    index u32
+    thread UiThread
+
+    /// gtk_color_dialog_get_title.
+    fn GetTitle(self) String {
+        const record = colorDialogValue(self.index)
+        if !record.hasTitle return ""
+        record.title
+    }
+
+    /// gtk_color_dialog_set_title.
+    fn SetTitle(self, title String) void {
+        editColorDialogVoid(self.index, fn(&record colorDialogRecord) void capture(title) {
+            if record.hasTitle && record.title == title return
+            record.title = text.Copy(title)
+            record.hasTitle = true
+        })
+    }
+
+    /// gtk_color_dialog_get_modal.
+    fn GetModal(self) bool {
+        colorDialogValue(self.index).modal
+    }
+
+    /// gtk_color_dialog_set_modal.
+    fn SetModal(self, modal bool) void {
+        editColorDialogVoid(self.index, fn(&record colorDialogRecord) void capture(modal) { record.modal = modal })
+    }
+
+    /// gtk_color_dialog_get_with_alpha.
+    fn GetWithAlpha(self) bool {
+        colorDialogValue(self.index).withAlpha
+    }
+
+    /// gtk_color_dialog_set_with_alpha.
+    fn SetWithAlpha(self, withAlpha bool) void {
+        editColorDialogVoid(self.index, fn(&record colorDialogRecord) void capture(withAlpha) { record.withAlpha = withAlpha })
+    }
+
+    /// gtk_color_dialog_choose_rgba with gtk_color_dialog_choose_rgba_finish.
+    fn ChooseRgba(self, parent Option<Window>, initialColor Option<Rgba>, $cancellation Option<concurrent.Cancellation>) Task<Result<Rgba, DialogError>> {
+        colorDialogChooseRgba(self.index, parent, initialColor, $cancellation)
+    }
+}
+
+/// gtk_color_dialog_new: modal, with alpha.
+fn NewColorDialog() ColorDialog {
+    const index = ui.Edit(fn(&state UiState) u32 {
+        const added = state.objects.colorDialogs.add(colorDialogRecord { title = "" hasTitle = false modal = true withAlpha = true })
+        u32.From(added) else { 0 }
+    })
+    ColorDialog { index = index thread = currentUiThread() }
+}
+
+fn ColorDialogType() usize {
+    119
+}
+
+/// The GtkColorSwatch fields the dialog button uses.
+struct colorSwatchState {
+    color Rgba
+    hasColor bool
+    useAlpha bool
+    overlay WidgetId
+    selectable bool
+    hasMenu bool
+    hasIcon bool
+    canDrop bool
+    canDrag bool
+    popover WidgetId
+}
+
+fn newColorSwatchState(overlay WidgetId) colorSwatchState {
+    colorSwatchState { color = Rgba { Red = 0.75 Green = 0.25 Blue = 0.25 Alpha = 1.0 } hasColor = false useAlpha = true overlay = overlay selectable = true hasMenu = true hasIcon = false canDrop = false canDrag = false popover = noWidgetId() }
+}
+
+fn colorSwatchOf(&state UiState, slot u32) colorSwatchState {
+    const fallback = newColorSwatchState(noWidgetId())
+    const data = takeExtra(&state, slot)
+    const found = match data {
+        ColorSwatch(swatch): swatch
+        _: fallback
+    }
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+fn storeColorSwatch(&state UiState, slot u32, swatch colorSwatchState) void {
+    var data = takeExtra(&state, slot)
+    match data {
+        ColorSwatch(found): {
+            discard found
+            data = .ColorSwatch(swatch)
+        }
+        _: {}
+    }
+    restoreExtra(&state, slot, $data)
+}
+
+/// gtk_color_swatch_init: a gizmo named colorswatch with an empty overlay image child.
+fn createColorSwatchIn(&state UiState) u32 {
+    const swatch = createGizmoIn(&state, "colorswatch", gizmoRoleColorSwatch())
+    var node = takeWidget(&state, swatch)
+    node.focusable = true
+    node.overflow = .Hidden
+    restoreWidget(&state, swatch, $node)
+    addWidgetClass(&state, swatch, "activatable")
+    const overlay = createWidget(&state, .Image).Slot
+    setWidgetCssName(&state, overlay, "overlay")
+    setParentIn(&state, overlay, swatch)
+    var swatchState = newColorSwatchState(widgetIdOf(&state, overlay))
+    swatchState.canDrag = true
+    var data extraData = .ColorSwatch(swatchState)
+    attachExtra(&state, swatch, $data)
+    swatch
+}
+
+/// gtk_color_swatch_set_rgba: the light or dark class follows the intensity of the color.
+fn colorSwatchSetRgbaIn(&state UiState, slot u32, color Rgba) void {
+    var swatch = colorSwatchOf(&state, slot)
+    swatch.hasColor = true
+    swatch.color = color
+    storeColorSwatch(&state, slot, swatch)
+    if color.Red * 0.30 + color.Green * 0.59 + color.Blue * 0.11 > 0.5 {
+        addWidgetClass(&state, slot, "light")
+        removeWidgetClass(&state, slot, "dark")
+    } else {
+        addWidgetClass(&state, slot, "dark")
+        removeWidgetClass(&state, slot, "light")
+    }
+    state.drawPending = true
+}
+
+/// gtk_color_swatch_measure: the overlay, at least the size request or 48 by 32.
+fn colorSwatchMeasure(&state UiState, slot u32, orientation Orientation) sizeRequest {
+    const swatch = colorSwatchOf(&state, slot)
+    var minimum i32 = 0
+    var natural i32 = 0
+    match liveSlot(&state, swatch.overlay) {
+        None: {}
+        Some(overlay): {
+            const measured = measureWidget(&state, overlay, orientation, -1)
+            minimum = measured.minimum
+            natural = measured.natural
+        }
+    }
+    const node = takeWidget(&state, slot)
+    const width = node.widthRequest
+    const height = node.heightRequest
+    restoreWidget(&state, slot, $node)
+    var least i32 = 0
+    if orientation == .Horizontal {
+        least = 48
+        if width >= 0 {
+            least = width
+        }
+    } else {
+        least = 32
+        if height >= 0 {
+            least = height
+        }
+    }
+    sizeRequest { minimum = largerI32(minimum, least) natural = largerI32(natural, least) minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// swatch_size_allocate: the overlay covers the swatch.
+fn colorSwatchAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32) void {
+    binAllocate(&state, slot, x, y, width, height, -1)
+}
+
+/// _gtk_color_chooser_snapshot_checkered_pattern: 10 pixel checks of A8A8A8 and 545454 repeated over the area.
+fn checkeredPattern(&nodes arena<GpuNode>, x f64, y f64, width f64, height f64, clip NodeClip) void {
+    const light = Rgba { Red = 168.0 / 255.0 Green = 168.0 / 255.0 Blue = 168.0 / 255.0 Alpha = 1.0 }
+    const dark = Rgba { Red = 84.0 / 255.0 Green = 84.0 / 255.0 Blue = 84.0 / 255.0 Alpha = 1.0 }
+    var row = 0.0
+    var rowIndex u64 = 0
+    while row < height {
+        var column = 0.0
+        var columnIndex u64 = 0
+        var tileHeight = 10.0
+        if row + tileHeight > height {
+            tileHeight = height - row
+        }
+        while column < width {
+            var tileWidth = 10.0
+            if column + tileWidth > width {
+                tileWidth = width - column
+            }
+            var shade = light
+            if (rowIndex + columnIndex) % 2 == 1 {
+                shade = dark
+            }
+            discard nodes.add(ColorNode(SquareBox(narrowReal(x + column), narrowReal(y + row), narrowReal(tileWidth), narrowReal(tileHeight)), shade, clip))
+            column += 10.0
+            columnIndex += 1
+        }
+        row += 10.0
+        rowIndex += 1
+    }
+}
+
+fn narrowReal(value f64) f32 {
+    f32.From(value) else { 0.0 }
+}
+
+/// swatch_snapshot: the color over the whole swatch, checkered under a translucent color with alpha.
+fn colorSwatchSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, geometry [5]i32) void {
+    const swatch = colorSwatchOf(&state, slot)
+    if !swatch.hasColor return
+    const x = realOf(geometry[0])
+    const y = realOf(geometry[1])
+    const width = realOf(geometry[2])
+    const height = realOf(geometry[3])
+    if swatch.useAlpha && swatch.color.Alpha < 1.0 {
+        checkeredPattern(&nodes, x, y, width, height, clip)
+        discard nodes.add(ColorNode(SquareBox(narrowReal(x), narrowReal(y), narrowReal(width), narrowReal(height)), swatch.color, clip))
+        return
+    }
+    var opaque = swatch.color
+    opaque.Alpha = 1.0
+    discard nodes.add(ColorNode(SquareBox(narrowReal(x), narrowReal(y), narrowReal(width), narrowReal(height)), opaque, clip))
+}
+
+/// The GtkColorDialogButton fields.
+struct colorButtonState {
+    dialog u32
+    hasDialog bool
+    color Rgba
+    button WidgetId
+    swatch WidgetId
+    pending bool
+    chooser WidgetId
+}
+
+fn colorButtonOf(&state UiState, slot u32) Option<colorButtonState> {
+    const data = takeExtra(&state, slot)
+    const found = match data {
+        ColorDialogButton(button): .Some(button)
+        _: .None
+    }
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+fn storeColorButton(&state UiState, slot u32, button colorButtonState) void {
+    var data = takeExtra(&state, slot)
+    match data {
+        ColorDialogButton(found): {
+            discard found
+            data = .ColorDialogButton(button)
+        }
+        _: {}
+    }
+    restoreExtra(&state, slot, $data)
+}
+
+fn sameRgba(left Rgba, right Rgba) bool {
+    left.Red == right.Red && left.Green == right.Green && left.Blue == right.Blue && left.Alpha == right.Alpha
+}
+
+/// update_button_sensitivity: the button works only with a dialog.
+fn colorButtonUpdateSensitivity(&state UiState, slot u32) void {
+    const button = colorButtonOf(&state, slot) else { return }
+    const inner = liveSlot(&state, button.button) else { return }
+    setWidgetSensitive(&state, inner, button.hasDialog && !button.pending)
+}
+
+/// gtk_color_dialog_button_set_rgba.
+fn colorButtonSetRgbaIn(&state UiState, slot u32, color Rgba) void {
+    const buttonFound = colorButtonOf(&state, slot) else { return }
+    var button = buttonFound
+    if sameRgba(button.color, color) return
+    button.color = color
+    storeColorButton(&state, slot, button)
+    match liveSlot(&state, button.swatch) {
+        None: {}
+        Some(swatch): colorSwatchSetRgbaIn(&state, swatch, color)
+    }
+    notifyProperty(widgetIdOf(&state, slot), "rgba")
+}
+
+/// The "Black" layout of a widget in pixels, as pango_layout_get_pixel_extents reports its logical rectangle.
+fn textPixelExtents(&state UiState, slot u32, sample String) [2]i32 {
+    withFace<[2]i32>(&state, slot, fn(&face textFace) [2]i32 capture(sample) {
+        const layout = layoutText(&face, sample, -1, false, 0, 0)
+        [pangoPixelsCeil(layout.width), pangoPixelsCeil(layout.height)]
+    })
+}
+
+/// activated: the activate signal activates the inner button.
+fn colorButtonActivate(id WidgetId) void {
+    emitEvent(id, eventColorDialogButtonActivate())
+    const inner = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const button = colorButtonOf(&state, slot) else { return noWidgetId() }
+        button.button
+    })
+    if inner.Slot == noWidget() return
+    discard widgetActivate(inner)
+}
+
+/// GtkColorDialogButton: a button showing a color swatch that opens a ColorDialog.
+struct ColorDialogButton implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_color_dialog_button_get_dialog.
+    fn GetDialog(self) Option<ColorDialog> {
+        const id = self.id
+        const found = ui.Edit(fn(&state UiState) Option<u32> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const button = colorButtonOf(&state, slot) else { return .None }
+            if !button.hasDialog return .None
+            .Some(button.dialog)
+        })
+        const index = found else { return .None }
+        .Some(ColorDialog { index = index thread = currentUiThread() })
+    }
+
+    /// gtk_color_dialog_button_set_dialog.
+    fn SetDialog(self, dialog ColorDialog) void {
+        const id = self.id
+        const index = dialog.index
+        ui.Edit(fn(&state UiState) void capture(id, index) {
+            const slot = liveSlot(&state, id) else { return }
+            const buttonFound = colorButtonOf(&state, slot) else { return }
+            var button = buttonFound
+            if button.hasDialog && button.dialog == index return
+            button.dialog = index
+            button.hasDialog = true
+            storeColorButton(&state, slot, button)
+            colorButtonUpdateSensitivity(&state, slot)
+            notifyProperty(id, "dialog")
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_color_dialog_button_get_rgba.
+    fn GetRgba(self) Rgba {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Rgba capture(id) {
+            const fallback = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+            const slot = liveSlot(&state, id) else { return fallback }
+            const button = colorButtonOf(&state, slot) else { return fallback }
+            button.color
+        })
+    }
+
+    /// gtk_color_dialog_button_set_rgba.
+    fn SetRgba(self, color Rgba) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, color) {
+            const slot = liveSlot(&state, id) else { return }
+            colorButtonSetRgbaIn(&state, slot, color)
+        })
+    }
+
+    /// The activate signal.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventColorDialogButtonActivate(), $handler)
+    }
+}
+
+/// gtk_color_dialog_button_init with gtk_color_dialog_button_new.
+fn NewColorDialogButton(dialog Option<ColorDialog>) ColorDialogButton {
+    const id = createHandleId(.ColorDialogButton)
+    const inner = NewButton()
+    ui.Edit(fn(&state UiState) void capture(id, inner) {
+        const slot = liveSlot(&state, id) else { return }
+        const button = liveSlot(&state, inner.id) else { return }
+        setParentIn(&state, button, slot)
+        const swatch = createColorSwatchIn(&state)
+        var swatchNode = takeWidget(&state, swatch)
+        swatchNode.focusable = false
+        restoreWidget(&state, swatch, $swatchNode)
+        removeWidgetClass(&state, swatch, "activatable")
+        const extents = textPixelExtents(&state, slot, "Black")
+        setSizeRequestIn(&state, swatch, extents[0], extents[1])
+        setParentIn(&state, swatch, button)
+        addWidgetClass(&state, button, "color")
+        var data extraData = .ColorDialogButton(colorButtonState { dialog = 0 hasDialog = false color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } button = inner.id swatch = widgetIdOf(&state, swatch) pending = false chooser = noWidgetId() })
+        attachExtra(&state, slot, $data)
+        colorButtonSetRgbaIn(&state, slot, Rgba { Red = 0.75 Green = 0.25 Blue = 0.25 Alpha = 1.0 })
+        colorButtonUpdateSensitivity(&state, slot)
+    })
+    discard inner.OnClicked(fn() void capture(id) { colorButtonClicked(id) })
+    const created = ColorDialogButton { id = id thread = currentUiThread() }
+    match dialog {
+        None: {}
+        Some(chosen): created.SetDialog(chosen)
+    }
+    created
+}
+
+/// GTK_COLOR_DIALOG_BUTTON: the color dialog button behind a widget handle, when it is one.
+fn ColorDialogButtonOf(widget Widget) Option<ColorDialogButton> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .ColorDialogButton
+    })
+    if !matches return .None
+    .Some(ColorDialogButton { id = id thread = currentUiThread() })
+}
+
+fn ColorDialogButtonType() usize {
+    120
+}
+
+/// GtkFontLevel: how much of a font the dialog button chooses.
+enum FontLevel {
+    Family
+    Face
+    Font
+    Features
+}
+
+fn fontLevelRank(level FontLevel) u8 {
+    match level {
+        Family: 0
+        Face: 1
+        Font: 2
+        Features: 3
+    }
+}
+
+/// The PangoFontDescription fields the dialog button shows.
+struct fontDescription {
+    family String
+    weight u32
+    italic bool
+    size f64
+    sizeIsAbsolute bool
+}
+
+/// The GtkFontDialogButton fields.
+struct fontButtonState {
+    level FontLevel
+    desc fontDescription
+    hasFamily bool
+    familyName String
+    hasFace bool
+    faceName String
+    useFont bool
+    useSize bool
+    button WidgetId
+    fontLabel WidgetId
+    sizeLabel WidgetId
+    fontSizeBox WidgetId
+}
+
+fn fontButtonOf(&state UiState, slot u32) Option<fontButtonState> {
+    const data = takeExtra(&state, slot)
+    const found = match data {
+        FontDialogButton(button): .Some(button)
+        _: .None
+    }
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+fn storeFontButton(&state UiState, slot u32, button fontButtonState) void {
+    var data = takeExtra(&state, slot)
+    match data {
+        FontDialogButton(found): {
+            discard found
+            data = .FontDialogButton(button)
+        }
+        _: {}
+    }
+    restoreExtra(&state, slot, $data)
+}
+
+/// The generic families PangoFcFontMap lists beside the installed ones.
+fn pangoAliasFamily(name String) Option<String> {
+    const lowered = asciiLower(name)
+    if lowered == "sans" || lowered == "sans-serif" return .Some("Sans")
+    if lowered == "serif" return .Some("Serif")
+    if lowered == "monospace" return .Some("Monospace")
+    if lowered == "system-ui" return .Some("System-ui")
+    .None
+}
+
+/// The face name PangoFcFace reports for a weight and slant.
+fn pangoFaceName(weight u32, italic bool) String {
+    if weight >= 700 && italic return "Bold Italic"
+    if weight >= 700 return "Bold"
+    if italic return "Italic"
+    "Regular"
+}
+
+/// update_font_data: the family and face of the font map matching the description.
+fn fontButtonUpdateFontData(&button fontButtonState) void {
+    button.hasFamily = false
+    button.familyName = ""
+    button.hasFace = false
+    button.faceName = ""
+    if text.ByteLen(button.desc.family) == 0 return
+    match pangoAliasFamily(button.desc.family) {
+        Some(alias): {
+            button.hasFamily = true
+            button.familyName = alias
+        }
+        None: {
+            match matchFontFile(button.desc.family, f64.From(button.desc.weight), button.desc.italic) {
+                None: {}
+                Some(found): {
+                    discard found
+                    button.hasFamily = true
+                    button.familyName = text.Copy(button.desc.family)
+                }
+            }
+        }
+    }
+    if !button.hasFamily return
+    button.hasFace = true
+    button.faceName = pangoFaceName(button.desc.weight, button.desc.italic)
+}
+
+/// g_strdup_printf ("%2.4g") of a font size.
+fn fontSizeText(size f64) String {
+    const scaled = wholeOf(size * 100.0 + 0.5)
+    const whole = scaled / 100
+    const fraction = scaled % 100
+    if fraction == 0 return decimalSigned(i64.From(whole))
+    if fraction % 10 == 0 return decimalSigned(i64.From(whole)) + "." + decimalSigned(i64.From(fraction / 10))
+    var digits = decimalSigned(i64.From(fraction))
+    if fraction < 10 {
+        digits = "0" + digits
+    }
+    decimalSigned(i64.From(whole)) + "." + digits
+}
+
+/// update_font_info: the family and face label, and the size label from the Font level on.
+fn fontButtonUpdateFontInfo(&state UiState, &button fontButtonState) void {
+    var familyName = "None"
+    if button.hasFamily {
+        familyName = text.Copy(button.familyName)
+    }
+    var faceName = ""
+    if button.hasFace {
+        faceName = text.Copy(button.faceName)
+    }
+    var familyStyle = familyName
+    if fontLevelRank(button.level) != fontLevelRank(.Family) {
+        familyStyle = familyName + " " + faceName
+    }
+    match liveSlot(&state, button.fontLabel) {
+        None: {}
+        Some(label): setLabelTextIn(&state, label, familyStyle)
+    }
+    const withSize = fontLevelRank(button.level) >= fontLevelRank(.Font)
+    if withSize {
+        var size = fontSizeText(button.desc.size)
+        if button.desc.sizeIsAbsolute {
+            size = size + "px"
+        }
+        match liveSlot(&state, button.sizeLabel) {
+            None: {}
+            Some(label): setLabelTextIn(&state, label, size)
+        }
+    }
+    match liveSlot(&state, button.fontSizeBox) {
+        None: {}
+        Some(box): notebookSetVisibleIn(&state, box, withSize)
+    }
+}
+
+/// activated: the activate signal activates the inner button.
+fn fontButtonActivate(id WidgetId) void {
+    emitEvent(id, eventFontDialogButtonActivate())
+    const inner = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const button = fontButtonOf(&state, slot) else { return noWidgetId() }
+        button.button
+    })
+    if inner.Slot == noWidget() return
+    discard widgetActivate(inner)
+}
+
+/// GtkFontDialogButton: a button showing the chosen font that opens a FontDialog.
+struct FontDialogButton implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_font_dialog_button_set_level: only stored and notified, the labels follow the next font change.
+    fn SetLevel(self, level FontLevel) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, level) {
+            const slot = liveSlot(&state, id) else { return }
+            const buttonFound = fontButtonOf(&state, slot) else { return }
+            var button = buttonFound
+            if fontLevelRank(button.level) == fontLevelRank(level) return
+            button.level = level
+            storeFontButton(&state, slot, button)
+            notifyProperty(id, "level")
+        })
+    }
+
+    /// gtk_font_dialog_button_get_level.
+    fn GetLevel(self) FontLevel {
+        const id = self.id
+        ui.Edit(fn(&state UiState) FontLevel capture(id) {
+            const slot = liveSlot(&state, id) else { return .Font }
+            const button = fontButtonOf(&state, slot) else { return .Font }
+            button.level
+        })
+    }
+
+    /// The activate signal.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventFontDialogButtonActivate(), $handler)
+    }
+}
+
+/// gtk_font_dialog_button_init: the font and size labels in a button, at level Font with "Sans 12".
+fn NewFontDialogButton() FontDialogButton {
+    const id = createHandleId(.FontDialogButton)
+    const inner = NewButton()
+    const fontLabel = NewLabel("Font")
+    fontLabel.SetHexpand(true)
+    const sizeLabel = NewLabel("14")
+    const fontSizeBox = NewBox(.Horizontal, 0)
+    const box = NewBox(.Horizontal, 0)
+    box.Append(fontLabel)
+    fontSizeBox.Append(NewSeparator(.Vertical))
+    fontSizeBox.Append(sizeLabel)
+    box.Append(fontSizeBox)
+    inner.SetChild(box)
+    ui.Edit(fn(&state UiState) void capture(id, inner, fontLabel, sizeLabel, fontSizeBox) {
+        const slot = liveSlot(&state, id) else { return }
+        const button = liveSlot(&state, inner.id) else { return }
+        setParentIn(&state, button, slot)
+        var data extraData = .FontDialogButton(fontButtonState {
+            level = .Font
+            desc = fontDescription { family = "" weight = 400 italic = false size = 0.0 sizeIsAbsolute = false }
+            hasFamily = false
+            familyName = ""
+            hasFace = false
+            faceName = ""
+            useFont = false
+            useSize = false
+            button = inner.id
+            fontLabel = fontLabel.id
+            sizeLabel = sizeLabel.id
+            fontSizeBox = fontSizeBox.id
+        })
+        attachExtra(&state, slot, $data)
+        const initialFound = fontButtonOf(&state, slot) else { return }
+        var initial = initialFound
+        initial.desc = fontDescription { family = "Sans" weight = 400 italic = false size = 12.0 sizeIsAbsolute = false }
+        fontButtonUpdateFontData(&initial)
+        fontButtonUpdateFontInfo(&state, &initial)
+        storeFontButton(&state, slot, initial)
+        notifyProperty(id, "font-desc")
+        addWidgetClass(&state, button, "font")
+        setWidgetSensitive(&state, button, false)
+    })
+    flushStateChanges()
+    FontDialogButton { id = id thread = currentUiThread() }
+}
+
+/// GTK_FONT_DIALOG_BUTTON: the font dialog button behind a widget handle, when it is one.
+fn FontDialogButtonOf(widget Widget) Option<FontDialogButton> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .FontDialogButton
+    })
+    if !matches return .None
+    .Some(FontDialogButton { id = id thread = currentUiThread() })
+}
+
+fn FontDialogButtonType() usize {
+    121
+}

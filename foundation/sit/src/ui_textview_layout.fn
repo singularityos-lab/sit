@@ -1,0 +1,1813 @@
+package sit
+
+import reals
+import std.text
+
+extern c fn hbOtMetricsPositionNative(font *void, tag u32, position *i32) i32 as hb_ot_metrics_get_position
+
+/// GtkTextAttributes as gtk_text_view_set_attributes_from_style fills them and the tags of a run refine them.
+struct tvAttrs {
+    familyTag u32
+    weight u32
+    fontStyle u8
+    size f64
+    scale f64
+    fg Rgba
+    bg Rgba
+    drawBg bool
+    underline u8
+    underlineColor Rgba
+    underlineColorSet bool
+    overline u8
+    overlineColor Rgba
+    overlineColorSet bool
+    strikethrough bool
+    strikethroughColor Rgba
+    strikethroughColorSet bool
+    rise i64
+    letterSpacing i64
+    invisible bool
+    editable bool
+    justification Justification
+    direction TextDirection
+    leftMargin i32
+    rightMargin i32
+    indent i32
+    pixelsAbove i32
+    pixelsBelow i32
+    pixelsInside i32
+    wrapMode WrapMode
+    pgBg Rgba
+    pgBgSet bool
+    tabWidth i32
+}
+
+/// The view fields the layout reads: the layout's default style, screen width and cursor settings.
+struct tvLayoutParams {
+    screenWidth i32
+    previousWidth i32
+    wrapMode WrapMode
+    justification Justification
+    pixelsAbove i32
+    pixelsBelow i32
+    pixelsInside i32
+    leftMargin i32
+    rightMargin i32
+    indent i32
+    tabWidth i32
+    rtl bool
+    cursorVisible bool
+    overwrite bool
+}
+
+/// One run of a paragraph drawn with one face and appearance, with the face metrics pango reads.
+struct tvStyle {
+    face u64
+    ascent i64
+    descent i64
+    fg Rgba
+    bg Rgba
+    drawBg bool
+    underline u8
+    underlineColor Rgba
+    underlineColorSet bool
+    overline u8
+    overlineColor Rgba
+    overlineColorSet bool
+    strikethrough bool
+    strikethroughColor Rgba
+    strikethroughColorSet bool
+    rise i64
+    letterSpacing i64
+    underlinePosition i64
+    underlineThickness i64
+    strikethroughPosition i64
+    strikethroughThickness i64
+    spaceWidth i64
+    charWidth i64
+}
+
+/// A grapheme cluster of the layout text with its advance and, once lines are broken, its x on its line.
+struct tvCluster {
+    start u32
+    end u32
+    advance i64
+    x i64
+    style u32
+    space bool
+    breakAfter bool
+    tab bool
+    shape u8
+    shapeHeight i64
+    anchor u64
+}
+
+/// A PangoLayoutLine: its clusters, bytes, offset, logical extents and y range.
+struct tvLine {
+    first u64
+    last u64
+    start u32
+    length u32
+    x i64
+    y i64
+    ascent i64
+    descent i64
+    width i64
+    rangeTop i64
+    rangeBottom i64
+}
+
+/// A CursorPosition of a visible mark.
+struct tvCursor {
+    pos u32
+    insert bool
+    bound bool
+}
+
+/// GtkTextLineDisplay: the laid out paragraph with its margins, cursors and pango lines.
+struct tvDisplay {
+    start i32
+    chars i32
+    contentChars i32
+    layoutText String
+    charBytes own arena<u32>
+    visible own arena<bool>
+    clusters own arena<tvCluster>
+    styles own arena<tvStyle>
+    lines own arena<tvLine>
+    cursors own arena<tvCursor>
+    top i32
+    height i32
+    width i32
+    textWidth i32
+    topMargin i32
+    bottomMargin i32
+    leftMargin i32
+    rightMargin i32
+    baseOffset i32
+    xOffset i32
+    alignment u8
+    wrapped bool
+    totalWidth i32
+    pgBg Rgba
+    pgBgSet bool
+    rtl bool
+    insertIndex i32
+    hasBlockCursor bool
+    blockCursor [4]i32
+    cursorAtLineEnd bool
+    hasChildren bool
+    invisible bool
+}
+
+/// GtkTextLayout after a full validation: every paragraph display, the layout size.
+struct textViewLayout {
+    displays own arena<tvDisplay>
+    width i32
+    height i32
+}
+
+fn emptyTextViewLayout() own textViewLayout {
+    textViewLayout { displays = newArena<tvDisplay>() width = 0 height = 0 }
+}
+
+fn tvAlignLeft() u8 { 0 }
+fn tvAlignCenter() u8 { 1 }
+fn tvAlignRight() u8 { 2 }
+
+fn tvUnderlineNone() u8 { 0 }
+fn tvUnderlineSingle() u8 { 1 }
+fn tvUnderlineDouble() u8 { 2 }
+fn tvUnderlineLow() u8 { 3 }
+fn tvUnderlineError() u8 { 4 }
+
+fn tvShapeNone() u8 { 0 }
+fn tvShapeChild() u8 { 1 }
+fn tvShapePaintable() u8 { 2 }
+
+fn tvClusterAt(&clusters arena<tvCluster>, index u64) tvCluster {
+    visitArena<tvCluster, tvCluster>(&clusters, index, fn(item tvCluster) tvCluster { item })
+}
+
+fn tvLineAt(&lines arena<tvLine>, index u64) tvLine {
+    visitArena<tvLine, tvLine>(&lines, index, fn(item tvLine) tvLine { item })
+}
+
+fn tvStyleAt(&styles arena<tvStyle>, index u64) tvStyle {
+    visitArena<tvStyle, tvStyle>(&styles, index, fn(item tvStyle) tvStyle { item })
+}
+
+fn tvU32At(&values arena<u32>, index u64) u32 {
+    visitArena<u32, u32>(&values, index, fn(item u32) u32 { item })
+}
+
+fn tvBoolAt(&values arena<bool>, index u64) bool {
+    visitArena<bool, bool>(&values, index, fn(item bool) bool { item })
+}
+
+fn tvCursorAt(&values arena<tvCursor>, index u64) tvCursor {
+    visitArena<tvCursor, tvCursor>(&values, index, fn(item tvCursor) tvCursor { item })
+}
+
+fn tvDisplayCount(&layout textViewLayout) u64 {
+    layout.displays.len()
+}
+
+fn tvU32OfWide(value u64) u32 {
+    const narrowed = u32.From(value) else { return 0 }
+    narrowed
+}
+
+fn tvU32OfInt(value i32) u32 {
+    const narrowed = u32.From(value) else { return 0 }
+    narrowed
+}
+
+fn tvU32OfLong(value i64) u32 {
+    const narrowed = u32.From(value) else { return 0 }
+    narrowed
+}
+
+fn tvIntOfWide(value u64) i32 {
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+fn tvIntOfLong(value i64) i32 {
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+fn tvIntOfU32(value u32) i32 {
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+fn tvWideOfInt(value i32) u64 {
+    const widened = u64.From(value) else { return 0 }
+    widened
+}
+
+fn tvWideOfLong(value i64) u64 {
+    const widened = u64.From(value) else { return 0 }
+    widened
+}
+
+fn tvLongOfWide(value u64) i64 {
+    const narrowed = i64.From(value) else { return 0 }
+    narrowed
+}
+
+/// PIXEL_BOUND: pango units rounded up to whole pixels.
+fn tvPixelBound(units i64) i32 {
+    i32.From((units + 1023) / 1024) else { 0 }
+}
+
+fn tvWide(value i32) i64 {
+    i64.From(value)
+}
+
+fn tvUnits(pixels i32) i64 {
+    i64.From(pixels) * 1024
+}
+
+/// gtk_text_view_set_attributes_from_style with the layout fields gtk_text_view_ensure_layout copies in.
+fn tvDefaultAttrs(&state UiState, slot u32, params tvLayoutParams) tvAttrs {
+    withStyle<tvAttrs>(&state, slot, fn(&css cssStyle) tvAttrs capture(params) {
+        var decorationColor = css.textDecorationColor
+        if css.textDecorationCurrent {
+            decorationColor = css.color
+        }
+        var underline = tvUnderlineNone()
+        if (css.textDecorationLine & 1) != 0 {
+            underline = tvUnderlineSingle()
+            if css.textDecorationStyle == 1 {
+                underline = tvUnderlineDouble()
+            }
+            if css.textDecorationStyle == 2 {
+                underline = tvUnderlineError()
+            }
+        }
+        var overline u8 = 0
+        if (css.textDecorationLine & 2) != 0 {
+            overline = 1
+        }
+        tvAttrs {
+            familyTag = noWidget()
+            weight = css.fontWeight
+            fontStyle = css.fontStyle
+            size = css.fontSize
+            scale = 1.0
+            fg = css.color
+            bg = css.backgroundColor
+            drawBg = false
+            underline = underline
+            underlineColor = decorationColor
+            underlineColorSet = underline != tvUnderlineNone()
+            overline = overline
+            overlineColor = decorationColor
+            overlineColorSet = overline != 0
+            strikethrough = (css.textDecorationLine & 4) != 0
+            strikethroughColor = decorationColor
+            strikethroughColorSet = (css.textDecorationLine & 4) != 0
+            rise = 0
+            letterSpacing = reals.Whole(reals.Rounded(css.letterSpacing * 1024.0))
+            invisible = false
+            editable = true
+            justification = params.justification
+            direction = if params.rtl { .Rtl } else { .Ltr }
+            leftMargin = params.leftMargin
+            rightMargin = params.rightMargin
+            indent = params.indent
+            pixelsAbove = params.pixelsAbove
+            pixelsBelow = params.pixelsBelow
+            pixelsInside = params.pixelsInside
+            wrapMode = params.wrapMode
+            pgBg = transparentRgba()
+            pgBgSet = false
+            tabWidth = params.tabWidth
+        }
+    })
+}
+
+/// The pixel size of a font size in points at the sit-xft-dpi resolution.
+fn tvPointsToPixels(&state UiState, points f64) f64 {
+    const dpiSetting = propertyNumber(&state, "sit-xft-dpi")
+    var dpi = 96.0
+    if dpiSetting > 0 {
+        dpi = reals.Of(dpiSetting) / 1024.0
+    }
+    points * dpi / 72.0
+}
+
+/// _gtk_text_attributes_fill_from_tags: the tags of a run, lowest priority first, over the default style.
+fn tvFillFromTags(&state UiState, base tvAttrs, &tags arena<u32>) tvAttrs {
+    var attrs = base
+    var leftAccumulated = 0
+    var rightAccumulated = 0
+    var index u64 = 0
+    while index < tags.len() {
+        const tag = u32Of(&tags, index)
+        index += 1
+        const record = takeTextTag(&state, tag)
+        const props = record.props
+        restoreTextTag(&state, tag, $record)
+        const mask = props.setMask
+        if (mask & tagPropBackground()) != 0 {
+            attrs.bg = props.background
+            attrs.drawBg = true
+        }
+        if (mask & tagPropForeground()) != 0 {
+            attrs.fg = props.foreground
+        }
+        if (mask & tagPropUnderlineColor()) != 0 {
+            attrs.underlineColor = props.underlineColor
+            attrs.underlineColorSet = true
+        }
+        if (mask & tagPropStrikethroughColor()) != 0 {
+            attrs.strikethroughColor = props.strikethroughColor
+            attrs.strikethroughColorSet = true
+        }
+        if (mask & tagPropParagraphBackground()) != 0 {
+            attrs.pgBg = props.paragraphBackground
+            attrs.pgBgSet = true
+        }
+        if (mask & tagPropFamily()) != 0 {
+            attrs.familyTag = tag
+        }
+        if (mask & tagPropSize()) != 0 {
+            attrs.size = tvPointsToPixels(&state, props.size)
+        }
+        if (mask & tagPropWeight()) != 0 {
+            attrs.weight = tvU32OfInt(props.weight)
+        }
+        if (mask & tagPropStyle()) != 0 {
+            attrs.fontStyle = props.style
+        }
+        if (mask & tagPropScale()) != 0 {
+            attrs.scale = attrs.scale * props.scale
+        }
+        if (mask & tagPropJustification()) != 0 {
+            attrs.justification = props.justification
+        }
+        match props.direction {
+            None: {}
+            _: { attrs.direction = props.direction }
+        }
+        if (mask & tagPropLeftMargin()) != 0 {
+            if props.accumulativeMargin {
+                leftAccumulated += props.leftMargin
+            } else {
+                attrs.leftMargin = props.leftMargin
+            }
+        }
+        if (mask & tagPropIndent()) != 0 {
+            attrs.indent = props.indent
+        }
+        if (mask & tagPropRise()) != 0 {
+            attrs.rise = i64.From(props.rise)
+        }
+        if (mask & tagPropRightMargin()) != 0 {
+            if props.accumulativeMargin {
+                rightAccumulated += props.rightMargin
+            } else {
+                attrs.rightMargin = props.rightMargin
+            }
+        }
+        if (mask & tagPropPixelsAbove()) != 0 {
+            attrs.pixelsAbove = props.pixelsAboveLines
+        }
+        if (mask & tagPropPixelsBelow()) != 0 {
+            attrs.pixelsBelow = props.pixelsBelowLines
+        }
+        if (mask & tagPropPixelsInside()) != 0 {
+            attrs.pixelsInside = props.pixelsInsideWrap
+        }
+        if (mask & tagPropWrapMode()) != 0 {
+            attrs.wrapMode = props.wrapMode
+        }
+        if (mask & tagPropUnderline()) != 0 {
+            attrs.underline = props.underline
+        }
+        if (mask & tagPropOverline()) != 0 {
+            attrs.overline = props.overline
+        }
+        if (mask & tagPropStrikethrough()) != 0 {
+            attrs.strikethrough = props.strikethrough
+        }
+        if (mask & tagPropInvisible()) != 0 {
+            attrs.invisible = props.invisible
+        }
+        if (mask & tagPropEditable()) != 0 {
+            attrs.editable = props.editable
+        }
+        if (mask & tagPropLetterSpacing()) != 0 {
+            attrs.letterSpacing = i64.From(props.letterSpacing)
+        }
+    }
+    attrs.leftMargin += leftAccumulated
+    attrs.rightMargin += rightAccumulated
+    attrs
+}
+
+/// The family a run is drawn in: the family of the tag that set one last, else the view's.
+fn tvFamilyOf(&state UiState, attrs tvAttrs, family String) String {
+    if attrs.familyTag == noWidget() return text.Copy(family)
+    const record = takeTextTag(&state, attrs.familyTag)
+    const chosen = primaryFamily(record.props.family)
+    restoreTextTag(&state, attrs.familyTag, $record)
+    chosen
+}
+
+/// pango_quantize_line_geometry: whole-pixel thickness, the line centred on a pixel row.
+fn tvQuantizeLine(thickness i64, position i64) [2]i64 {
+    var pixels = (thickness + 512) / 1024
+    if pixels == 0 {
+        pixels = 1
+    }
+    if (pixels & 1) != 0 {
+        const center = ((position - thickness / 2) & (0 - 1024)) + 512
+        return [pixels * 1024, center + (1024 * pixels) / 2]
+    }
+    const center = (position - thickness / 2 + 512) & (0 - 1024)
+    [pixels * 1024, center + (1024 * pixels) / 2]
+}
+
+/// hb_ot_metrics_get_position in pango units, or none when the font does not have it.
+fn tvFontMetric(&face textFace, tag u32) Option<i64> {
+    var position i32 = 0
+    var found i32 = 0
+    // SAFETY: font is the live hb_font owned by face and position is a local out value.
+    unsafe {
+        found = hbOtMetricsPositionNative(pointerFromAddress<*void>(usize.From(face.font)), tag, addressOf(position))
+    }
+    if found == 0 || position == 0 return .None
+    .Some(i64.From(position))
+}
+
+/// The run style of attrs: its face from the family, weight, style and scaled size, and pango's font metrics.
+fn tvStyleOf(&state UiState, attrs tvAttrs, family String) tvStyle {
+    const chosen = tvFamilyOf(&state, attrs, family)
+    const faceIndex = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale)
+    var face = takeFace(&state, faceIndex)
+    const metrics = face.Metrics()
+    const ascent = pangoUnits(metrics.ascent)
+    const descent = pangoUnits(metrics.descent)
+    const underlineThickness = tvFontMetric(&face, 1970168947) else { 1024 }
+    const underlinePosition = tvFontMetric(&face, 1970168943) else { -1024 }
+    const strikeThickness = tvFontMetric(&face, 1937011315) else { 1024 }
+    const strikePosition = tvFontMetric(&face, 1937011311) else { ascent / 2 }
+    const underline = tvQuantizeLine(underlineThickness, underlinePosition)
+    const strike = tvQuantizeLine(strikeThickness, strikePosition)
+    var spaces = textClusters(&face, " ")
+    var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    var digits = textClusters(&face, "0123456789")
+    const charWidth = fullWidth(&sample) / 52
+    const digitWidth = fullWidth(&digits) / 10
+    state.faces.restore(faceIndex, $face)
+    tvStyle {
+        face = faceIndex
+        ascent = ascent
+        descent = descent
+        fg = attrs.fg
+        bg = attrs.bg
+        drawBg = attrs.drawBg
+        underline = attrs.underline
+        underlineColor = attrs.underlineColor
+        underlineColorSet = attrs.underlineColorSet
+        overline = attrs.overline
+        overlineColor = attrs.overlineColor
+        overlineColorSet = attrs.overlineColorSet
+        strikethrough = attrs.strikethrough
+        strikethroughColor = attrs.strikethroughColor
+        strikethroughColorSet = attrs.strikethroughColorSet
+        rise = attrs.rise
+        letterSpacing = attrs.letterSpacing
+        underlinePosition = underline[1]
+        underlineThickness = underline[0]
+        strikethroughPosition = strike[1]
+        strikethroughThickness = strike[0]
+        spaceWidth = fullWidth(&spaces)
+        charWidth = if charWidth > digitWidth { charWidth } else { digitWidth }
+    }
+}
+
+/// The child anchored at offset that belongs to the view at slot, as _gtk_anchored_child_get_layout picks it.
+fn tvAnchorChildIn(&state UiState, &record textBufferRecord, anchor u64, slot u32) u32 {
+    const taken = record.anchors.take(anchor) else { return noWidget() }
+    var found = noWidget()
+    var index u64 = 0
+    while index < taken.widgets.len() && found == noWidget() {
+        const child = visitArena<WidgetId, WidgetId>(&taken.widgets, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        match liveSlot(&state, child) {
+            None: {}
+            Some(childSlot): {
+                if widgetLink(&state, childSlot, 0) == slot {
+                    found = childSlot
+                }
+            }
+        }
+    }
+    record.anchors.restore(anchor, $taken)
+    found
+}
+
+/// The anchor slot at offset, if a child anchor or paintable sits there.
+fn tvAnchorAt(&record textBufferRecord, offset i32) Option<u64> {
+    var index u64 = 0
+    while index < record.anchors.len() {
+        const facts = visitArena<textAnchorSlot, [2]i32>(&record.anchors, index, fn(item textAnchorSlot) [2]i32 {
+            [item.offset, if item.deleted { 1 } else { 0 }]
+        })
+        if facts[0] == offset && facts[1] == 0 return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// add_child_attrs and add_paintable_attrs: the logical size of the shape standing for an anchor.
+fn tvShapeSize(&state UiState, &record textBufferRecord, anchor u64, slot u32) [3]i32 {
+    const paintable = visitArena<textAnchorSlot, PaintableId>(&record.anchors, anchor, fn(item textAnchorSlot) PaintableId { item.paintable })
+    if !paintableIsNone(paintable) {
+        var width = paintableIntrinsicWidth(&state, paintable)
+        var height = paintableIntrinsicHeight(&state, paintable)
+        if width == 0 {
+            width = 32
+        }
+        if height == 0 {
+            var aspect = paintableIntrinsicAspectRatio(&state, paintable)
+            if aspect == 0.0 {
+                aspect = 1.0
+            }
+            height = clampedInt(realOf(width) / aspect)
+        }
+        return [width, height, 2]
+    }
+    const child = tvAnchorChildIn(&state, &record, anchor, slot)
+    if child == noWidget() return [30, 20, 1]
+    const size = widgetPreferredSize(&state, child)
+    [size[0], size[1], 1]
+}
+
+/// totally_invisible_line: every character of the paragraph, delimiter included, is invisible.
+fn tvTotallyInvisible(&state UiState, &record textBufferRecord, start i32, chars i32) bool {
+    if chars == 0 return false
+    var offset = start
+    while offset < start + chars {
+        if !recordInvisibleAt(&state, &record, offset) return false
+        offset += 1
+    }
+    true
+}
+
+/// gtk_text_layout_create_display: the paragraph's runs, shaped and broken into lines, with its cursors.
+fn tvCreateDisplay(&state UiState, &record textBufferRecord, slot u32, params tvLayoutParams, base tvAttrs, family String, line u64, start i32, layoutWidth i32) own tvDisplay {
+    const content = recordLine(&record, line)
+    const chars = utf8Length(content)
+    const contentChars = lineDelimiterOffset(content)
+    var display = tvDisplay {
+        start = start
+        chars = chars
+        contentChars = contentChars
+        layoutText = ""
+        charBytes = newArena<u32>()
+        visible = newArena<bool>()
+        clusters = newArena<tvCluster>()
+        styles = newArena<tvStyle>()
+        lines = newArena<tvLine>()
+        cursors = newArena<tvCursor>()
+        top = 0
+        height = 0
+        width = 0
+        textWidth = 0
+        topMargin = 0
+        bottomMargin = 0
+        leftMargin = 0
+        rightMargin = 0
+        baseOffset = 0
+        xOffset = 0
+        alignment = tvAlignLeft()
+        wrapped = false
+        totalWidth = 0
+        pgBg = transparentRgba()
+        pgBgSet = false
+        rtl = false
+        insertIndex = -1
+        hasBlockCursor = false
+        blockCursor = [0, 0, 0, 0]
+        cursorAtLineEnd = false
+        hasChildren = false
+        invisible = false
+    }
+    if tvTotallyInvisible(&state, &record, start, chars) {
+        var offset = 0
+        while offset <= contentChars {
+            discard display.charBytes.add(0)
+            discard display.visible.add(false)
+            offset += 1
+        }
+        display.invisible = true
+        discard display.lines.add(tvLine { first = 0 last = 0 start = 0 length = 0 x = 0 y = 0 ascent = 0 descent = 0 width = 0 rangeTop = 0 rangeBottom = 0 })
+        return display
+    }
+    var layoutText = ""
+    var paraSet = false
+    var para = base
+    var runAttrs = newArena<tvAttrs>()
+    var charRun = newArena<u32>()
+    var offset = start
+    const end = start + chars
+    while offset < end || !paraSet {
+        var tags = recordTagsAt(&state, &record, offset)
+        const attrs = tvFillFromTags(&state, base, &tags)
+        if !paraSet {
+            para = attrs
+            paraSet = true
+        }
+        if offset >= end break
+        var runEnd = recordNextToggle(&record, offset, 0, true)
+        if runEnd < 0 || runEnd > end {
+            runEnd = end
+        }
+        const runIndex = u32.From(runAttrs.len()) else { 0 }
+        discard runAttrs.add(attrs)
+        while offset < runEnd {
+            const local = offset - start
+            if local < contentChars {
+                discard display.charBytes.add(tvU32OfWide(text.ByteLen(layoutText)))
+                discard display.visible.add(!attrs.invisible)
+                if !attrs.invisible {
+                    layoutText = layoutText + utf8Substring(content, local, local + 1)
+                    discard charRun.add(runIndex)
+                }
+            }
+            offset += 1
+        }
+    }
+    discard display.charBytes.add(tvU32OfWide(text.ByteLen(layoutText)))
+    discard display.visible.add(false)
+    tvSetParaValues(&display, para, params, layoutWidth)
+    display.layoutText = text.Copy(layoutText)
+    tvShapeDisplay(&state, &record, slot, &display, &runAttrs, &charRun, family)
+    if display.styles.len() == 0 {
+        discard display.styles.add(tvStyleOf(&state, para, family))
+    }
+    tvBreakLines(&display, para)
+    tvAddCursors(&state, &record, &display, params)
+    display
+}
+
+/// set_para_values: alignment, margins, indent and the wrap width of the paragraph.
+fn tvSetParaValues(&display tvDisplay, style tvAttrs, params tvLayoutParams, layoutWidth i32) void {
+    display.rtl = match style.direction {
+        Rtl: true
+        _: false
+    }
+    var align = tvAlignLeft()
+    match style.justification {
+        Left: { align = if display.rtl { tvAlignRight() } else { tvAlignLeft() } }
+        Right: { align = if display.rtl { tvAlignLeft() } else { tvAlignRight() } }
+        Center: { align = tvAlignCenter() }
+        Fill: { align = if display.rtl { tvAlignRight() } else { tvAlignLeft() } }
+    }
+    display.alignment = align
+    display.topMargin = style.pixelsAbove
+    display.bottomMargin = style.pixelsBelow
+    display.height = style.pixelsAbove + style.pixelsBelow
+    display.leftMargin = style.leftMargin
+    display.rightMargin = style.rightMargin
+    display.baseOffset = style.leftMargin
+    display.xOffset = style.leftMargin
+    const margins = style.leftMargin + style.rightMargin
+    display.wrapped = match style.wrapMode {
+        None: false
+        _: true
+    }
+    display.totalWidth = largerInt(params.screenWidth, layoutWidth) - margins
+    display.pgBg = style.pgBg
+    display.pgBgSet = style.pgBgSet
+}
+
+/// pango_layout_set_text with the attributes of each run: every run shaped with its own face; anchors become shapes.
+fn tvShapeDisplay(&state UiState, &record textBufferRecord, slot u32, &display tvDisplay, &runAttrs arena<tvAttrs>, &charRun arena<u32>, family String) void {
+    const total = text.ByteLen(display.layoutText)
+    var styleOfRun = newArena<u32>()
+    var index u64 = 0
+    while index < runAttrs.len() {
+        discard styleOfRun.add(noWidget())
+        index += 1
+    }
+    var charIndex u64 = 0
+    var byte u64 = 0
+    while byte < total {
+        const run = tvU32At(&charRun, charIndex)
+        var runEndChar = charIndex
+        var runEndByte = byte
+        while runEndByte < total && tvU32At(&charRun, runEndChar) == run {
+            runEndByte += utf8SequenceLength(utf8Byte(display.layoutText, runEndByte))
+            runEndChar += 1
+        }
+        var styleIndex = tvU32At(&styleOfRun, u64.From(run))
+        if styleIndex == noWidget() {
+            const attrs = visitArena<tvAttrs, tvAttrs>(&runAttrs, u64.From(run), fn(item tvAttrs) tvAttrs { item })
+            styleIndex = tvU32OfWide(display.styles.len())
+            discard display.styles.add(tvStyleOf(&state, attrs, family))
+            discard styleOfRun.take(u64.From(run))
+            styleOfRun.restore(u64.From(run), styleIndex)
+        }
+        const style = tvStyleAt(&display.styles, u64.From(styleIndex))
+        var segment = byte
+        while segment < runEndByte {
+            var stop = segment
+            while stop < runEndByte && utf8DecodeAt(display.layoutText, stop) != 65532 {
+                stop += utf8SequenceLength(utf8Byte(display.layoutText, stop))
+            }
+            if stop > segment {
+                tvShapeText(&state, &display, style, styleIndex, segment, stop)
+            }
+            if stop < runEndByte {
+                const length = utf8SequenceLength(utf8Byte(display.layoutText, stop))
+                const charOffset = tvCharOfByte(&display, stop)
+                tvShapeAnchor(&state, &record, slot, &display, style, styleIndex, stop, stop + length, display.start + charOffset)
+                stop += length
+            }
+            segment = stop
+        }
+        byte = runEndByte
+        charIndex = runEndChar
+    }
+}
+
+/// The paragraph character whose layout byte is byte.
+fn tvCharOfByte(&display tvDisplay, byte u64) i32 {
+    var index u64 = 0
+    while index < display.charBytes.len() {
+        if tvBoolAt(&display.visible, index) && u64.From(tvU32At(&display.charBytes, index)) == byte {
+            return tvIntOfWide(index)
+        }
+        index += 1
+    }
+    display.contentChars
+}
+
+/// Shapes layout bytes [first, last) of one run with its face; letter spacing widens every cluster.
+fn tvShapeText(&state UiState, &display tvDisplay, style tvStyle, styleIndex u32, first u64, last u64) void {
+    const value = byteSlice(display.layoutText, first, last)
+    var face = takeFace(&state, style.face)
+    var shaped = textClusters(&face, value)
+    state.faces.restore(style.face, $face)
+    const base = u32.From(first) else { 0 }
+    var index u64 = 0
+    while index < shaped.len() {
+        const cluster = clusterAt(&shaped, index)
+        index += 1
+        const lead = text.ByteAt(value, u64.From(cluster.start)) else { 0 }
+        const tab = lead == 9
+        discard display.clusters.add(tvCluster {
+            start = cluster.start + base
+            end = cluster.end + base
+            advance = if tab { 0 } else { cluster.advance + style.letterSpacing }
+            x = 0
+            style = styleIndex
+            space = cluster.space
+            breakAfter = cluster.breakAfter
+            tab = tab
+            shape = tvShapeNone()
+            shapeHeight = 0
+            anchor = 0
+        })
+    }
+}
+
+/// A shape cluster for the anchor at offset: its logical rect is the child's or paintable's size above the baseline.
+fn tvShapeAnchor(&state UiState, &record textBufferRecord, slot u32, &display tvDisplay, style tvStyle, styleIndex u32, first u64, last u64, offset i32) void {
+    const anchor = tvAnchorAt(&record, offset) else {
+        tvShapeText(&state, &display, style, styleIndex, first, last)
+        return
+    }
+    const size = tvShapeSize(&state, &record, anchor, slot)
+    if size[2] == 1 {
+        display.hasChildren = true
+    }
+    discard display.clusters.add(tvCluster {
+        start = tvU32OfWide(first)
+        end = tvU32OfWide(last)
+        advance = tvUnits(size[0])
+        x = 0
+        style = styleIndex
+        space = false
+        breakAfter = true
+        tab = false
+        shape = if size[2] == 2 { tvShapePaintable() } else { tvShapeChild() }
+        shapeHeight = tvUnits(size[1])
+        anchor = anchor
+    })
+}
+
+/// The tab stop pango places after x: the single stop repeats; default stops are eight spaces apart.
+fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64) i64 {
+    const firstStyle = tvStyleAt(&display.styles, 0)
+    var stop = tvUnits(para.tabWidth)
+    var minimum i64 = 1
+    if para.tabWidth <= 0 {
+        stop = firstStyle.spaceWidth * 8
+        minimum = firstStyle.spaceWidth
+    }
+    if stop <= 0 return 0
+    var position = stop
+    while position < x + minimum {
+        position += stop
+    }
+    position - x
+}
+
+/// The ascent and descent of a cluster's run, shifted by rise; a shape stands entirely above the baseline.
+fn tvClusterExtents(&display tvDisplay, cluster tvCluster) [2]i64 {
+    if cluster.shape != tvShapeNone() return [cluster.shapeHeight, 0]
+    const style = tvStyleAt(&display.styles, u64.From(cluster.style))
+    [style.ascent + style.rise, style.descent - style.rise]
+}
+
+/// pango_layout_check_lines: clusters broken into lines at the wrap width, indent, tabs, justification and spacing.
+fn tvBreakLines(&display tvDisplay, para tvAttrs) void {
+    const count = display.clusters.len()
+    var width i64 = -1
+    if display.wrapped {
+        width = tvUnits(display.totalWidth + display.leftMargin + display.rightMargin - para.leftMargin - para.rightMargin)
+    }
+    var wrapWidth i64 = -1
+    if display.wrapped {
+        wrapWidth = width
+    }
+    const indent = tvUnits(para.indent)
+    const spacing = tvUnits(para.pixelsInside)
+    var start u64 = 0
+    var y i64 = 0
+    var first = true
+    var widest i64 = 0
+    while first || start < count {
+        var limit = wrapWidth
+        if limit >= 0 {
+            if first && indent > 0 {
+                limit -= indent
+            }
+            if !first && indent < 0 {
+                limit += indent
+            }
+        }
+        const end = tvWrapEnd(&display, para, start, limit)
+        var line = tvLineFrom(&display, para, start, end, end < count)
+        if !first {
+            y += spacing
+        }
+        line.y = y
+        y += line.ascent + line.descent
+        if line.width > widest {
+            widest = line.width
+        }
+        discard display.lines.add(line)
+        start = end
+        first = false
+    }
+    var layoutWidth = wrapWidth
+    if layoutWidth < 0 {
+        layoutWidth = widest
+    }
+    var minX i64 = 0
+    var maxX i64 = 0
+    var index u64 = 0
+    const lineCount = display.lines.len()
+    while index < lineCount {
+        var line = tvLineAt(&display.lines, index)
+        const last = index + 1 == lineCount
+        if para.justification == .Fill && display.wrapped && !last {
+            tvJustifyLine(&display, &line, layoutWidth)
+        }
+        var x i64 = 0
+        if display.alignment == tvAlignRight() {
+            x = layoutWidth - line.width
+        }
+        if display.alignment == tvAlignCenter() {
+            x = (layoutWidth - line.width) / 2
+        }
+        if index == 0 && indent > 0 {
+            if display.alignment == tvAlignLeft() {
+                x += indent
+            } else {
+                x -= indent
+            }
+        }
+        if index > 0 && indent < 0 {
+            if display.alignment == tvAlignLeft() {
+                x -= indent
+            } else {
+                x += indent
+            }
+        }
+        line.x = x
+        line.rangeTop = line.y
+        if index > 0 {
+            line.rangeTop = line.y - (spacing - spacing / 2)
+        }
+        line.rangeBottom = line.y + line.ascent + line.descent
+        if !last {
+            line.rangeBottom += spacing / 2
+        }
+        if index == 0 || x < minX {
+            minX = x
+        }
+        if index == 0 || x + line.width > maxX {
+            maxX = x + line.width
+        }
+        discard display.lines.take(index)
+        display.lines.restore(index, line)
+        index += 1
+    }
+    const extentsWidth = maxX - minX
+    display.textWidth = tvPixelBound(extentsWidth)
+    display.width = display.textWidth + display.leftMargin + display.rightMargin
+    display.height += roundPixels(y)
+}
+
+/// The cluster index where a line starting at start ends for limit, as pango breaks by wrap mode.
+fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
+    const count = display.clusters.len()
+    if limit < 0 return count
+    var used i64 = 0
+    var lastBreak = start
+    var index = start
+    while index < count {
+        var cluster = tvClusterAt(&display.clusters, index)
+        if cluster.tab {
+            cluster.advance = tvTabAdvance(&display, para, used)
+        }
+        if !cluster.space && used + cluster.advance > limit && index > start {
+            match para.wrapMode {
+                Char: { return index }
+                Word: {
+                    if lastBreak > start return lastBreak
+                    var next = index
+                    while next < count && !tvClusterAt(&display.clusters, next - 1).breakAfter {
+                        next += 1
+                    }
+                    return next
+                }
+                _: {
+                    if lastBreak > start return lastBreak
+                    return index
+                }
+            }
+        }
+        used += cluster.advance
+        index += 1
+        if cluster.breakAfter {
+            lastBreak = index
+        }
+    }
+    count
+}
+
+/// One PangoLayoutLine of clusters [from, to): x positions with tab stops, extents, trailing spaces zeroed when wrapped.
+fn tvLineFrom(&display tvDisplay, para tvAttrs, from u64, to u64, wrappedHere bool) tvLine {
+    var trailing = to
+    if wrappedHere {
+        while trailing > from && tvClusterAt(&display.clusters, trailing - 1).space {
+            trailing -= 1
+        }
+    }
+    var x i64 = 0
+    var ascent i64 = 0
+    var descent i64 = 0
+    var index = from
+    while index < to {
+        var cluster = tvClusterAt(&display.clusters, index)
+        if cluster.tab {
+            cluster.advance = tvTabAdvance(&display, para, x)
+        }
+        if index >= trailing {
+            cluster.advance = 0
+        }
+        cluster.x = x
+        x += cluster.advance
+        const extents = tvClusterExtents(&display, cluster)
+        if extents[0] > ascent {
+            ascent = extents[0]
+        }
+        if extents[1] > descent {
+            descent = extents[1]
+        }
+        discard display.clusters.take(index)
+        display.clusters.restore(index, cluster)
+        index += 1
+    }
+    if to == from {
+        const style = tvStyleAt(&display.styles, 0)
+        ascent = style.ascent
+        descent = style.descent
+    }
+    var startByte = tvU32OfWide(text.ByteLen(display.layoutText))
+    var endByte = startByte
+    if to > from {
+        startByte = tvClusterAt(&display.clusters, from).start
+        endByte = tvClusterAt(&display.clusters, to - 1).end
+    }
+    if from == 0 {
+        startByte = 0
+    }
+    tvLine { first = from last = to start = startByte length = endByte - startByte x = 0 y = 0 ascent = ascent descent = descent width = x rangeTop = 0 rangeBottom = 0 }
+}
+
+/// pango_layout_justify: the free width shared out over the line's inner spaces.
+fn tvJustifyLine(&display tvDisplay, &line tvLine, layoutWidth i64) void {
+    const extra = layoutWidth - line.width
+    if extra <= 0 return
+    var spaces i64 = 0
+    var index = line.first
+    var lastInk = line.first
+    while index < line.last {
+        const cluster = tvClusterAt(&display.clusters, index)
+        if !cluster.space {
+            lastInk = index
+        }
+        index += 1
+    }
+    index = line.first
+    while index < lastInk {
+        if tvClusterAt(&display.clusters, index).space {
+            spaces += 1
+        }
+        index += 1
+    }
+    if spaces == 0 return
+    var added i64 = 0
+    var seen i64 = 0
+    var shift i64 = 0
+    index = line.first
+    while index < line.last {
+        var cluster = tvClusterAt(&display.clusters, index)
+        cluster.x += shift
+        if index < lastInk && cluster.space {
+            seen += 1
+            const adjustment = (extra * seen) / spaces - added
+            added += adjustment
+            cluster.advance += adjustment
+            shift += adjustment
+        }
+        discard display.clusters.take(index)
+        display.clusters.restore(index, cluster)
+        index += 1
+    }
+    line.width += added
+}
+
+/// add_cursor for each visible mark of the paragraph, last mark first; the block cursor replaces the insert caret.
+fn tvAddCursors(&state UiState, &record textBufferRecord, &display tvDisplay, params tvLayoutParams) void {
+    const insertOffset = markOffsetIn(&state, record.insertMark)
+    const boundOffset = markOffsetIn(&state, record.selectionMark)
+    const hasSelection = insertOffset != boundOffset
+    const lastLine = display.start + display.chars >= record.chars && display.contentChars == display.chars
+    var found = newArena<u32>()
+    var index u64 = 0
+    while index < record.marks.len() {
+        const mark = u32Of(&record.marks, index)
+        index += 1
+        const markRecord = takeTextMark(&state, mark)
+        const visible = markRecord.visible
+        const offset = markRecord.offset
+        restoreTextMark(&state, mark, $markRecord)
+        const local = offset - display.start
+        if local < 0 || local > display.contentChars continue
+        if local == display.contentChars && display.contentChars == display.chars && !lastLine continue
+        if mark == record.insertMark {
+            display.insertIndex = tvIntOfU32(tvU32At(&display.charBytes, tvWideOfInt(local)))
+        }
+        if visible {
+            discard found.add(mark)
+        }
+    }
+    var position = found.len()
+    while position > 0 {
+        position -= 1
+        const mark = u32Of(&found, position)
+        const offset = markOffsetIn(&state, mark)
+        const local = offset - display.start
+        const byte = tvU32At(&display.charBytes, tvWideOfInt(local))
+        const isInsert = mark == record.insertMark
+        if isInsert && (!params.cursorVisible || hasSelection) continue
+        if isInsert && params.overwrite {
+            const editable = bufferRecordEditableAt(&state, &record, offset, true)
+            if editable {
+                match tvBlockCursorLocation(&display, byte) {
+                    None: {}
+                    Some(block): {
+                        display.hasBlockCursor = true
+                        display.blockCursor = [block[0], block[1], block[2], block[3]]
+                        display.cursorAtLineEnd = block[4] != 0
+                        continue
+                    }
+                }
+            }
+        }
+        discard display.cursors.add(tvCursor { pos = byte insert = isInsert bound = mark == record.selectionMark })
+    }
+}
+
+/// gtk_text_iter_editable over the record.
+fn bufferRecordEditableAt(&state UiState, &record textBufferRecord, offset i32, defaultSetting bool) bool {
+    var tags = recordTagsAt(&state, &record, offset)
+    var editable = defaultSetting
+    var index u64 = 0
+    while index < tags.len() {
+        const tag = u32Of(&tags, index)
+        index += 1
+        const tagRecord = takeTextTag(&state, tag)
+        if (tagRecord.props.setMask & tagPropEditable()) != 0 {
+            editable = tagRecord.props.editable
+        }
+        restoreTextTag(&state, tag, $tagRecord)
+    }
+    editable
+}
+
+/// _gtk_text_util_get_block_cursor_location: the character cell under the cursor, or a char-wide cell at a line end.
+fn tvBlockCursorLocation(&display tvDisplay, index u32) Option<[5]i32> {
+    const pos = tvIndexToPos(&display, index)
+    if pos[2] != 0 {
+        return .Some([roundPixels(pos[0]), roundPixels(pos[1]), roundPixels(pos[2]), roundPixels(pos[3]), 0])
+    }
+    const lineIndex = tvLineOfIndex(&display, index)
+    const line = tvLineAt(&display.lines, lineIndex)
+    if index < line.start + line.length {
+        const next = u32.From(u64.From(index) + utf8SequenceLength(utf8Byte(display.layoutText, u64.From(index)))) else { 0 }
+        if next != line.start + line.length return .None
+    }
+    const style = tvStyleAt(&display.styles, 0)
+    var x = pos[0]
+    const width = style.charWidth
+    if display.rtl && line.length == 0 {
+        x -= width - 1
+    }
+    if width == 0 return .None
+    .Some([roundPixels(x), roundPixels(pos[1]), roundPixels(width), roundPixels(pos[3]), 1])
+}
+
+/// The line holding byte index: start <= index < start + length, else the last line.
+fn tvLineOfIndex(&display tvDisplay, index u32) u64 {
+    const count = display.lines.len()
+    var line u64 = 0
+    while line + 1 < count {
+        const facts = tvLineAt(&display.lines, line)
+        if index < facts.start + facts.length return line
+        line += 1
+    }
+    count - 1
+}
+
+/// pango_layout_line_index_to_x: the x of byte index on its line, characters sharing their cluster's advance.
+fn tvIndexX(&display tvDisplay, line tvLine, index u32, trailing bool) i64 {
+    var position = line.first
+    while position < line.last {
+        const cluster = tvClusterAt(&display.clusters, position)
+        position += 1
+        if index < cluster.start {
+            return line.x + cluster.x
+        }
+        if index < cluster.end {
+            const total = utf8OffsetOfByte(byteSlice(display.layoutText, u64.From(cluster.start), u64.From(cluster.end)), u64.From(cluster.end - cluster.start))
+            var before = utf8OffsetOfByte(byteSlice(display.layoutText, u64.From(cluster.start), u64.From(index)), u64.From(index - cluster.start))
+            if trailing {
+                before += 1
+            }
+            if total <= 0 return line.x + cluster.x
+            return line.x + cluster.x + cluster.advance * i64.From(before) / i64.From(total)
+        }
+    }
+    var end = line.x
+    if line.last > line.first {
+        const last = tvClusterAt(&display.clusters, line.last - 1)
+        end = line.x + last.x + last.advance
+    }
+    end
+}
+
+/// pango_layout_index_to_pos in pango units: x, y, width and height of the character at index.
+fn tvIndexToPos(&display tvDisplay, index u32) [4]i64 {
+    const lineIndex = tvLineOfIndex(&display, index)
+    const line = tvLineAt(&display.lines, lineIndex)
+    const x = tvIndexX(&display, line, index, false)
+    var width i64 = 0
+    if index < line.start + line.length {
+        width = tvIndexX(&display, line, index, true) - x
+    }
+    [x, line.y, width, line.ascent + line.descent]
+}
+
+/// pango_layout_get_cursor_pos: the strong cursor at index in pango units.
+fn tvCursorPos(&display tvDisplay, index u32) [4]i64 {
+    const lineIndex = tvLineOfIndex(&display, index)
+    const line = tvLineAt(&display.lines, lineIndex)
+    [tvIndexX(&display, line, index, false), line.y, 0, line.ascent + line.descent]
+}
+
+/// pango_layout_line_x_to_index: the byte and trailing count under x, and whether x was inside the line.
+fn tvLineXToIndex(&display tvDisplay, lineIndex u64, x i64) [3]i64 {
+    const line = tvLineAt(&display.lines, lineIndex)
+    const lineStart = i64.From(line.start)
+    const lineEnd = i64.From(line.start + line.length)
+    if x < line.x return [lineStart, 0, 0]
+    var position = line.first
+    while position < line.last {
+        const cluster = tvClusterAt(&display.clusters, position)
+        position += 1
+        const left = line.x + cluster.x
+        if x >= left && x < left + cluster.advance {
+            const total = utf8OffsetOfByte(byteSlice(display.layoutText, u64.From(cluster.start), u64.From(cluster.end)), u64.From(cluster.end - cluster.start))
+            if total <= 1 {
+                const trailing = if (x - left) * 2 >= cluster.advance { 1 } else { 0 }
+                return [i64.From(cluster.start), trailing, 1]
+            }
+            const share = cluster.advance / i64.From(total)
+            var inner = 0
+            if share > 0 {
+                inner = tvIntOfLong((x - left) / share)
+            }
+            if inner >= total {
+                inner = total - 1
+            }
+            const byte = u64.From(cluster.start) + utf8ByteIndex(byteSlice(display.layoutText, u64.From(cluster.start), u64.From(cluster.end)), inner)
+            const charLeft = left + share * i64.From(inner)
+            const trailing = if (x - charLeft) * 2 >= share { 1 } else { 0 }
+            return [i64.From(byte), trailing, 1]
+        }
+    }
+    const lastLine = lineIndex + 1 == display.lines.len()
+    if lineEnd == lineStart return [lineStart, 0, 0]
+    var previous = lineEnd - 1
+    while previous > lineStart && (utf8Byte(display.layoutText, tvWideOfLong(previous)) & 192) == 128 {
+        previous -= 1
+    }
+    if lastLine return [previous, 1, 0]
+    [previous, 0, 0]
+}
+
+/// pango_layout_xy_to_index: the line under y, then the byte under x; false when the point is outside the text.
+fn tvXyToIndex(&display tvDisplay, x i64, y i64) [3]i64 {
+    const count = display.lines.len()
+    var index u64 = 0
+    while index < count {
+        const line = tvLineAt(&display.lines, index)
+        if index == 0 && y < line.rangeTop {
+            const found = tvLineXToIndex(&display, 0, x)
+            return [found[0], found[1], 0]
+        }
+        if y >= line.rangeTop && y < line.rangeBottom {
+            return tvLineXToIndex(&display, index, x)
+        }
+        index += 1
+    }
+    const found = tvLineXToIndex(&display, count - 1, x)
+    [found[0], found[1], 0]
+}
+
+/// gtk_text_layout_validate after the whole buffer: every paragraph display stacked from the top.
+fn tvLayoutBuild(&state UiState, slot u32, buffer TextBuffer, params tvLayoutParams) own textViewLayout {
+    var layout = emptyTextViewLayout()
+    if !textBufferLive(&state, buffer.index, buffer.generation) return layout
+    const base = tvDefaultAttrs(&state, slot, params)
+    const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
+    var record = takeTextBuffer(&state, buffer.index)
+    var line u64 = 0
+    var start = 0
+    var top = 0
+    var widest = 0
+    while line < record.lines.len() {
+        var display = tvCreateDisplay(&state, &record, slot, params, base, family, line, start, params.previousWidth)
+        display.top = top
+        top += display.height
+        if display.width > widest {
+            widest = display.width
+        }
+        start += display.chars
+        discard layout.displays.add($display)
+        line += 1
+    }
+    restoreTextBuffer(&state, buffer.index, $record)
+    layout.width = widest
+    layout.height = top
+    tvLayoutFixWidths(&layout, params.screenWidth)
+    layout
+}
+
+/// The total width and unwrapped alignment of every display once the layout width is known.
+fn tvLayoutFixWidths(&layout textViewLayout, screenWidth i32) void {
+    var index u64 = 0
+    while index < layout.displays.len() {
+        const taken = layout.displays.take(index) else { break }
+        var display = taken
+        display.totalWidth = largerInt(screenWidth, layout.width) - display.leftMargin - display.rightMargin
+        display.xOffset = display.baseOffset
+        if !display.wrapped {
+            const excess = display.totalWidth - display.textWidth
+            if display.alignment == tvAlignCenter() {
+                display.xOffset += excess / 2
+            }
+            if display.alignment == tvAlignRight() {
+                display.xOffset += excess
+            }
+        }
+        layout.displays.restore(index, $display)
+        index += 1
+    }
+}
+
+/// Lends display index of layout to visitor.
+fn tvWithDisplay<R>(&layout textViewLayout, index u64, fallback R, visitor fn(&tvDisplay) R) R {
+    const taken = layout.displays.take(index) else { return fallback }
+    var display = taken
+    const result = visitor(&display)
+    layout.displays.restore(index, $display)
+    result
+}
+
+/// The display holding buffer offset: start <= offset < start + chars, else the last.
+fn tvDisplayOfOffset(&layout textViewLayout, offset i32) u64 {
+    const count = layout.displays.len()
+    if count == 0 return 0
+    var index u64 = 0
+    while index + 1 < count {
+        const range = tvWithDisplay<[2]i32>(&layout, index, [0, 0], fn(&display tvDisplay) [2]i32 { [display.start, display.chars] })
+        if offset < range[0] + range[1] return index
+        index += 1
+    }
+    count - 1
+}
+
+/// The facts of a display queries read without lending it: start, chars, content chars, top, height, top and bottom margin, x offset.
+fn tvDisplayFacts(&layout textViewLayout, index u64) [8]i32 {
+    tvWithDisplay<[8]i32>(&layout, index, [0, 0, 0, 0, 0, 0, 0, 0], fn(&display tvDisplay) [8]i32 {
+        [display.start, display.chars, display.contentChars, display.top, display.height, display.topMargin, display.bottomMargin, display.xOffset]
+    })
+}
+
+/// line_display_iter_to_index: the layout byte of a buffer offset.
+fn tvIndexOfOffset(&layout textViewLayout, index u64, offset i32) u32 {
+    tvWithDisplay<u32>(&layout, index, 0, fn(&display tvDisplay) u32 capture(offset) {
+        var local = offset - display.start
+        if local < 0 {
+            local = 0
+        }
+        if local > display.contentChars {
+            local = display.contentChars
+        }
+        tvU32At(&display.charBytes, tvWideOfInt(local))
+    })
+}
+
+/// line_display_index_to_iter: the buffer offset of a layout byte, moved on by trailing characters.
+fn tvOffsetOfIndex(&layout textViewLayout, index u64, byte u32, trailing i32) i32 {
+    tvWithDisplay<i32>(&layout, index, 0, fn(&display tvDisplay) i32 capture(byte, trailing) {
+        var local = 0
+        while local < display.contentChars && tvU32At(&display.charBytes, tvWideOfInt(local)) < byte {
+            local += 1
+        }
+        var moved = 0
+        while moved < trailing && local < display.contentChars {
+            local += 1
+            moved += 1
+        }
+        display.start + local
+    })
+}
+
+/// _gtk_text_btree_find_line_by_y: the display whose rows hold y and its top, or none past the end.
+fn tvDisplayAtY(&layout textViewLayout, y i32) Option<[2]i64> {
+    var index u64 = 0
+    while index < layout.displays.len() {
+        const facts = tvDisplayFacts(&layout, index)
+        if y >= facts[3] && y < facts[3] + facts[4] return .Some([tvLongOfWide(index), i64.From(facts[3])])
+        index += 1
+    }
+    .None
+}
+
+/// get_line_at_y: y clamped to the layout, past the end the last paragraph.
+fn tvLineAtY(&layout textViewLayout, y i32) [2]i64 {
+    var clamped = y
+    if clamped < 0 {
+        clamped = 0
+    }
+    if clamped > layout.height {
+        clamped = layout.height
+    }
+    match tvDisplayAtY(&layout, clamped) {
+        Some(found): found
+        None: {
+            const count = layout.displays.len()
+            if count == 0 return [0, 0]
+            const last = count - 1
+            [tvLongOfWide(last), i64.From(tvDisplayFacts(&layout, last)[3])]
+        }
+    }
+}
+
+/// gtk_text_layout_get_iter_at_position: the offset under a buffer point, its trailing count and whether it was inside.
+fn tvIterAtPosition(&layout textViewLayout, x i32, y i32) [3]i32 {
+    if layout.displays.len() == 0 return [0, 0, 0]
+    const found = tvLineAtY(&layout, y)
+    const index = u64.From(found[0]) else { 0 }
+    const facts = tvDisplayFacts(&layout, index)
+    const localX = x - facts[7]
+    const localY = y - i32.From(found[1]) else { 0 } - facts[5]
+    if localY > facts[4] - facts[5] - facts[6] {
+        return [facts[0] + facts[2], 0, 0]
+    }
+    const hit = tvWithDisplay<[3]i64>(&layout, index, [0, 0, 0], fn(&display tvDisplay) [3]i64 capture(localX, localY) {
+        tvXyToIndex(&display, tvUnits(localX), tvUnits(localY))
+    })
+    const byte = u32.From(hit[0]) else { 0 }
+    const offset = tvOffsetOfIndex(&layout, index, byte, 0)
+    [offset, tvIntOfLong(hit[1]), tvIntOfLong(hit[2])]
+}
+
+/// gtk_text_layout_get_iter_at_pixel: the position under a buffer point with its trailing characters.
+fn tvIterAtPixel(&layout textViewLayout, chars i32, x i32, y i32) [2]i32 {
+    const hit = tvIterAtPosition(&layout, x, y)
+    [smallerInt(hit[0] + hit[1], chars), hit[2]]
+}
+
+/// gtk_text_layout_get_cursor_locations: the strong cursor of a buffer offset in buffer pixels.
+fn tvCursorLocation(&layout textViewLayout, offset i32) [4]i32 {
+    if layout.displays.len() == 0 return [0, 0, 0, 0]
+    const index = tvDisplayOfOffset(&layout, offset)
+    const facts = tvDisplayFacts(&layout, index)
+    const byte = tvIndexOfOffset(&layout, index, offset)
+    const pos = tvWithDisplay<[4]i64>(&layout, index, [0, 0, 0, 0], fn(&display tvDisplay) [4]i64 capture(byte) { tvCursorPos(&display, byte) })
+    const x = facts[7] + i32.From(pos[0] / 1024) else { 0 }
+    const y = facts[3] + facts[5] + i32.From(pos[1] / 1024) else { 0 }
+    [x, y, 0, tvIntOfLong(pos[3] / 1024)]
+}
+
+/// gtk_text_layout_get_iter_location: the rectangle of the character at offset in buffer pixels.
+fn tvIterLocation(&layout textViewLayout, offset i32) [4]i32 {
+    if layout.displays.len() == 0 return [0, 0, 0, 0]
+    const index = tvDisplayOfOffset(&layout, offset)
+    const facts = tvDisplayFacts(&layout, index)
+    const byte = tvIndexOfOffset(&layout, index, offset)
+    const pos = tvWithDisplay<[4]i64>(&layout, index, [0, 0, 0, 0], fn(&display tvDisplay) [4]i64 capture(byte) { tvIndexToPos(&display, byte) })
+    const x = roundPixels(tvUnits(facts[7]) + pos[0])
+    const y = facts[3] + roundPixels(pos[1]) + facts[5]
+    [x, y, roundPixels(pos[2]), roundPixels(pos[3])]
+}
+
+/// gtk_text_layout_get_line_yrange: the top and height of the paragraph holding offset.
+fn tvLineYrange(&layout textViewLayout, offset i32) [2]i32 {
+    if layout.displays.len() == 0 return [0, 0]
+    const facts = tvDisplayFacts(&layout, tvDisplayOfOffset(&layout, offset))
+    [facts[3], facts[4]]
+}
+
+/// The line starts and lengths of a display: [start, length] for each pango line.
+fn tvLineSpans(&layout textViewLayout, index u64) own arena<[2]u32> {
+    var spans = newArena<[2]u32>()
+    const taken = layout.displays.take(index) else { return spans }
+    var display = taken
+    var line u64 = 0
+    while line < display.lines.len() {
+        const facts = tvLineAt(&display.lines, line)
+        discard spans.add([facts.start, facts.length])
+        line += 1
+    }
+    layout.displays.restore(index, $display)
+    spans
+}
+
+fn tvSpanAt(&spans arena<[2]u32>, index u64) [2]u32 {
+    visitArena<[2]u32, [2]u32>(&spans, index, fn(item [2]u32) [2]u32 { item })
+}
+
+/// gtk_text_layout_move_iter_to_previous_line.
+fn tvMoveToPreviousLine(&layout textViewLayout, chars i32, offset i32) [2]i32 {
+    var index = tvDisplayOfOffset(&layout, offset)
+    var lineByte = tvIndexOfOffset(&layout, index, offset)
+    var result = offset
+    var updateByte = false
+    while tvDisplayFacts(&layout, index)[4] == 0 {
+        if index == 0 {
+            result = tvOffsetOfIndex(&layout, index, 0, 0)
+            return [result, if result != offset && result != chars { 1 } else { 0 }]
+        }
+        index -= 1
+        updateByte = true
+    }
+    var spans = tvLineSpans(&layout, index)
+    const firstSpan = tvSpanAt(&spans, 0)
+    if updateByte {
+        lineByte = firstSpan[0] + firstSpan[1]
+    }
+    if lineByte < firstSpan[1] || spans.len() == 1 {
+        var previous = index
+        var moved = false
+        while previous > 0 && !moved {
+            previous -= 1
+            if tvDisplayFacts(&layout, previous)[4] > 0 {
+                var previousSpans = tvLineSpans(&layout, previous)
+                const last = tvSpanAt(&previousSpans, previousSpans.len() - 1)
+                result = tvOffsetOfIndex(&layout, previous, last[0] + last[1], 0)
+                moved = true
+            }
+        }
+    } else {
+        var previousStart = firstSpan[0]
+        var line u64 = 1
+        while line < spans.len() {
+            const span = tvSpanAt(&spans, line)
+            if lineByte < span[0] + span[1] || line + 1 == spans.len() {
+                result = tvOffsetOfIndex(&layout, index, previousStart, 0)
+                break
+            }
+            previousStart = span[0]
+            line += 1
+        }
+    }
+    [result, if result != offset && result != chars { 1 } else { 0 }]
+}
+
+/// gtk_text_layout_move_iter_to_next_line.
+fn tvMoveToNextLine(&layout textViewLayout, chars i32, offset i32) [2]i32 {
+    var index = tvDisplayOfOffset(&layout, offset)
+    var first = true
+    var found = false
+    var result = chars
+    var foundAfter = false
+    const lastIndex = layout.displays.len() - 1
+    while index <= lastIndex && !foundAfter {
+        if tvDisplayFacts(&layout, index)[4] != 0 {
+            var lineByte u32 = 0
+            if first {
+                lineByte = tvIndexOfOffset(&layout, index, offset)
+                first = false
+            }
+            var spans = tvLineSpans(&layout, index)
+            var line u64 = 0
+            while line < spans.len() && !foundAfter {
+                const span = tvSpanAt(&spans, line)
+                if found {
+                    result = tvOffsetOfIndex(&layout, index, span[0], 0)
+                    foundAfter = true
+                } else {
+                    if lineByte < span[0] + span[1] || line + 1 == spans.len() {
+                        found = true
+                    }
+                }
+                line += 1
+            }
+        }
+        if index == lastIndex break
+        index += 1
+    }
+    [result, if result != offset && result != chars { 1 } else { 0 }]
+}
+
+/// gtk_text_layout_move_iter_to_line_end: direction < 0 to the display line start, else to its end.
+fn tvMoveToLineEnd(&state UiState, &layout textViewLayout, buffer TextBuffer, chars i32, offset i32, direction i32) [2]i32 {
+    const index = tvDisplayOfOffset(&layout, offset)
+    const lineByte = tvIndexOfOffset(&layout, index, offset)
+    var spans = tvLineSpans(&layout, index)
+    var result = offset
+    var line u64 = 0
+    while line < spans.len() {
+        const span = tvSpanAt(&spans, line)
+        if lineByte < span[0] + span[1] || line + 1 == spans.len() {
+            const target = if direction < 0 { span[0] } else { span[0] + span[1] }
+            result = tvOffsetOfIndex(&layout, index, target, 0)
+            if direction > 0 && span[1] > 0 && !tvOffsetEndsLine(&state, buffer, result) && !tvOffsetInvisible(&state, buffer, result) {
+                result -= 1
+            }
+            break
+        }
+        line += 1
+    }
+    [result, if result != offset && result != chars { 1 } else { 0 }]
+}
+
+/// gtk_text_layout_iter_starts_line.
+fn tvStartsLine(&layout textViewLayout, offset i32) bool {
+    const index = tvDisplayOfOffset(&layout, offset)
+    const lineByte = tvIndexOfOffset(&layout, index, offset)
+    var spans = tvLineSpans(&layout, index)
+    var line u64 = 0
+    while line < spans.len() {
+        const span = tvSpanAt(&spans, line)
+        if lineByte < span[0] + span[1] || line + 1 == spans.len() return lineByte == span[0]
+        line += 1
+    }
+    false
+}
+
+/// gtk_text_layout_move_iter_to_x.
+fn tvMoveToX(&layout textViewLayout, offset i32, x i32) i32 {
+    const index = tvDisplayOfOffset(&layout, offset)
+    const lineByte = tvIndexOfOffset(&layout, index, offset)
+    const facts = tvDisplayFacts(&layout, index)
+    const hit = tvWithDisplay<[2]i64>(&layout, index, [0, 0], fn(&display tvDisplay) [2]i64 capture(lineByte, x, facts) {
+        var line u64 = 0
+        while line < display.lines.len() {
+            const span = tvLineAt(&display.lines, line)
+            if lineByte < span.start + span.length || line + 1 == display.lines.len() {
+                const found = tvLineXToIndex(&display, line, tvUnits(x) - tvUnits(facts[7]))
+                return [found[0], found[1]]
+            }
+            line += 1
+        }
+        [0, 0]
+    })
+    tvOffsetOfIndex(&layout, index, tvU32OfLong(hit[0]), tvIntOfLong(hit[1]))
+}
+
+/// gtk_text_layout_move_iter_visually for left-to-right text: one cursor position per step across paragraphs.
+fn tvMoveVisually(&state UiState, &layout textViewLayout, buffer TextBuffer, chars i32, offset i32, count i32) [2]i32 {
+    var position = offset
+    var remaining = count
+    while remaining != 0 {
+        const index = tvDisplayOfOffset(&layout, position)
+        const facts = tvDisplayFacts(&layout, index)
+        const rtl = tvWithDisplay<bool>(&layout, index, false, fn(&display tvDisplay) bool { display.rtl })
+        var forward = remaining > 0
+        if rtl {
+            forward = !forward
+        }
+        if remaining > 0 {
+            remaining -= 1
+        } else {
+            remaining += 1
+        }
+        var next = tvStepVisible(&state, buffer, position, forward)
+        if forward && next > facts[0] + facts[2] {
+            var following = index + 1
+            while following < layout.displays.len() && tvDisplayFacts(&layout, following)[4] == 0 {
+                following += 1
+            }
+            if following >= layout.displays.len() break
+            next = tvDisplayFacts(&layout, following)[0]
+        }
+        if !forward && position == facts[0] {
+            if index == 0 break
+            var previous = index - 1
+            while previous > 0 && tvDisplayFacts(&layout, previous)[4] == 0 {
+                previous -= 1
+            }
+            const previousFacts = tvDisplayFacts(&layout, previous)
+            next = previousFacts[0] + previousFacts[2]
+        }
+        position = next
+    }
+    [position, if position != offset && position != chars { 1 } else { 0 }]
+}
+
+/// The next or previous cursor position from offset, skipping invisible characters, within the paragraph and one past it.
+fn tvStepVisible(&state UiState, buffer TextBuffer, offset i32, forward bool) i32 {
+    const record = takeTextBuffer(&state, buffer.index)
+    var next = offset
+    if forward {
+        next = recordForwardCursorPosition(&record, offset)
+        while next < record.chars && recordInvisibleAt(&state, &record, next) {
+            next = recordForwardCursorPosition(&record, next)
+        }
+    } else {
+        next = recordBackwardCursorPosition(&record, offset)
+        while next > 0 && recordInvisibleAt(&state, &record, next) {
+            next = recordBackwardCursorPosition(&record, next)
+        }
+    }
+    restoreTextBuffer(&state, buffer.index, $record)
+    next
+}
+
+fn tvOffsetEndsLine(&state UiState, buffer TextBuffer, offset i32) bool {
+    const record = takeTextBuffer(&state, buffer.index)
+    const located = recordLocate(&record, offset)
+    const line = recordLine(&record, tvWideOfInt(located[0]))
+    restoreTextBuffer(&state, buffer.index, $record)
+    offset - located[1] >= lineDelimiterOffset(line)
+}
+
+fn tvOffsetInvisible(&state UiState, buffer TextBuffer, offset i32) bool {
+    const record = takeTextBuffer(&state, buffer.index)
+    const invisible = recordInvisibleAt(&state, &record, offset)
+    restoreTextBuffer(&state, buffer.index, $record)
+    invisible
+}
+
+/// find_display_line_below: the first display line whose top is at or under y.
+fn tvDisplayLineBelow(&layout textViewLayout, y i32) i32 {
+    if layout.displays.len() == 0 return 0
+    var start = tvLineAtY(&layout, y)
+    var index = tvWideOfLong(start[0])
+    var top = tvIntOfLong(start[1])
+    while index < layout.displays.len() {
+        const facts = tvDisplayFacts(&layout, index)
+        top += facts[5]
+        var spans = tvLineSpans(&layout, index)
+        var line u64 = 0
+        var foundByte u32 = 0
+        while line < spans.len() {
+            const span = tvSpanAt(&spans, line)
+            foundByte = span[0]
+            if top >= y return tvOffsetOfIndex(&layout, index, foundByte, 0)
+            const heights = tvWithDisplay<i64>(&layout, index, 0, fn(&display tvDisplay) i64 capture(line) {
+                const facts = tvLineAt(&display.lines, line)
+                facts.rangeBottom - facts.rangeTop
+            })
+            top += tvIntOfLong(heights / 1024)
+            line += 1
+        }
+        top += facts[6]
+        if index + 1 == layout.displays.len() return tvOffsetOfIndex(&layout, index, foundByte, 0)
+        index += 1
+    }
+    0
+}
+
+/// find_display_line_above: the last display line whose top is above y.
+fn tvDisplayLineAbove(&layout textViewLayout, y i32) i32 {
+    if layout.displays.len() == 0 return 0
+    var start = tvLineAtY(&layout, y)
+    var index = tvWideOfLong(start[0])
+    var top = tvIntOfLong(start[1])
+    var first = true
+    while true {
+        if !first {
+            if index == 0 return 0
+            index -= 1
+            top = tvDisplayFacts(&layout, index)[3] + tvDisplayFacts(&layout, index)[4]
+        }
+        first = false
+        const facts = tvDisplayFacts(&layout, index)
+        const textHeight = facts[4] - facts[5] - facts[6]
+        top -= facts[5] + facts[6]
+        top -= textHeight
+        var probe = top + facts[5]
+        var spans = tvLineSpans(&layout, index)
+        var line u64 = 0
+        while line < spans.len() {
+            const span = tvSpanAt(&spans, line)
+            const heights = tvWithDisplay<i64>(&layout, index, 0, fn(&display tvDisplay) i64 capture(line) {
+                const facts = tvLineAt(&display.lines, line)
+                facts.rangeBottom - facts.rangeTop
+            })
+            probe -= tvIntOfLong(heights / 1024)
+            if probe < y return tvOffsetOfIndex(&layout, index, span[0], 0)
+            line += 1
+        }
+    }
+    0
+}
+
+/// gtk_text_layout_clamp_iter_to_vrange: the offset moved onto the first or last line inside [top, bottom).
+fn tvClampToVrange(&layout textViewLayout, offset i32, top i32, bottom i32) Option<i32> {
+    const rect = tvIterLocation(&layout, offset)
+    if rect[1] < top return .Some(tvDisplayLineBelow(&layout, top))
+    if rect[1] + rect[3] > bottom return .Some(tvDisplayLineAbove(&layout, bottom))
+    .None
+}

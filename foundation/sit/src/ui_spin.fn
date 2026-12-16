@@ -1,0 +1,1450 @@
+package sit
+
+import reals
+import std.text
+
+/// GtkSpinType.
+enum SpinType {
+    StepForward
+    StepBackward
+    PageForward
+    PageBackward
+    Home
+    End
+    UserDefined
+}
+
+/// GtkSpinButtonUpdatePolicy.
+enum SpinButtonUpdatePolicy {
+    Always
+    IfValid
+}
+
+/// The increments gtk_spin_button_get_increments returns.
+struct SpinButtonGetIncrementsResult {
+    Step f64
+    Page f64
+}
+
+/// The bounds gtk_spin_button_get_range returns.
+struct SpinButtonGetRangeResult {
+    Min f64
+    Max f64
+}
+
+fn spinMaxTimerCalls() u32 { 5 }
+fn spinEpsilon() f64 { 0.0000000001 }
+fn spinMaxDigits() u32 { 20 }
+fn spinTimeoutInitial() u32 { 500 }
+fn spinTimeoutRepeat() u32 { 50 }
+
+/// The instance fields of GtkSpinButton.
+struct spinState {
+    text u32
+    downButton u32
+    upButton u32
+    adjustmentIndex u32
+    adjustmentGeneration u32
+    valueHandler [2]u32
+    changedHandler [2]u32
+    climbRate f64
+    timerStep f64
+    timer u32
+    needTimer bool
+    timerCalls u32
+    clickChild u32
+    updatePolicy SpinButtonUpdatePolicy
+    digits u32
+    numeric bool
+    wrap bool
+    edited bool
+    snapToTicks bool
+    activatesDefault bool
+    widthChars i32
+    swipeRemainder f64
+    realized bool
+}
+
+fn newSpinState() spinState {
+    spinState {
+        text = noWidget()
+        downButton = noWidget()
+        upButton = noWidget()
+        adjustmentIndex = 0
+        adjustmentGeneration = 0
+        valueHandler = [0, 0]
+        changedHandler = [0, 0]
+        climbRate = 0.0
+        timerStep = 0.0
+        timer = 0
+        needTimer = false
+        timerCalls = 0
+        clickChild = noWidget()
+        updatePolicy = .Always
+        digits = 0
+        numeric = false
+        wrap = false
+        edited = false
+        snapToTicks = false
+        activatesDefault = false
+        widthChars = -1
+        swipeRemainder = 0.0
+        realized = false
+    }
+}
+
+fn spinOf(&state UiState, slot u32) spinState {
+    const node = takeWidget(&state, slot)
+    const value = node.spin
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeSpinState(&state UiState, slot u32, value spinState) void {
+    var node = takeWidget(&state, slot)
+    node.spin = value
+    restoreWidget(&state, slot, $node)
+}
+
+fn spinWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
+        const slot = liveSlot(&state, id) else { return .None }
+        match widgetKindOf(&state, slot) {
+            SpinButton: {}
+            _: { return .None }
+        }
+        .Some(work(&state, slot))
+    })
+    const value = found else { return fallback }
+    value
+}
+
+fn spinDo(id WidgetId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        const slot = liveSlot(&state, id) else { return }
+        match widgetKindOf(&state, slot) {
+            SpinButton: {}
+            _: { return }
+        }
+        work(&state, slot)
+    })
+}
+
+fn spinStateOf(id WidgetId) spinState {
+    spinWith<spinState>(id, newSpinState(), fn(&state UiState, slot u32) spinState { spinOf(&state, slot) })
+}
+
+fn spinEditState(id WidgetId, change fn(&spinState) void) void {
+    spinDo(id, fn(&state UiState, slot u32) void capture(change) {
+        var value = spinOf(&state, slot)
+        change(&value)
+        storeSpinState(&state, slot, value)
+    })
+}
+
+fn spinAdjustmentOf(value spinState) Adjustment {
+    Adjustment { index = value.adjustmentIndex generation = value.adjustmentGeneration thread = currentUiThread() }
+}
+
+/// spin_button->adjustment.
+fn spinAdjustment(id WidgetId) Adjustment {
+    spinAdjustmentOf(spinStateOf(id))
+}
+
+/// spin_button->entry.
+fn spinTextId(id WidgetId) WidgetId {
+    spinWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const found = spinOf(&state, slot).text
+        if found == noWidget() return noWidgetId()
+        widgetIdOf(&state, found)
+    })
+}
+
+/// gtk_editable_get_text on the entry of the spin button.
+fn spinEntryText(id WidgetId) String {
+    spinWith<String>(id, "", fn(&state UiState, slot u32) String {
+        const found = spinOf(&state, slot).text
+        if found == noWidget() return ""
+        textBufferText(&state, found)
+    })
+}
+
+/// gtk_editable_get_editable on the entry of the spin button.
+fn spinEntryEditable(id WidgetId) bool {
+    spinWith<bool>(id, false, fn(&state UiState, slot u32) bool {
+        const found = spinOf(&state, slot).text
+        if found == noWidget() return false
+        textOf(&state, found).editable
+    })
+}
+
+/// gtk_widget_grab_focus on the spin button, which its grab_focus gives to the entry.
+fn spinGrabFocus(id WidgetId) void {
+    spinDo(id, fn(&state UiState, slot u32) void { discard grabFocus(&state, slot) })
+    flushStateChanges()
+}
+
+/// gtk_spin_button_init.
+fn createSpinButton() WidgetId {
+    const id = createHandleId(.SpinButton)
+    attachClassShortcuts(id)
+    const textId = createTextWidget(id)
+    appendChild(id, textId)
+    const entry = WidgetRef { id = textId thread = currentUiThread() }
+    ui.Edit(fn(&state UiState) void capture(id, textId) {
+        const slot = liveSlot(&state, id) else { return }
+        const textSlot = liveSlot(&state, textId) else { return }
+        var node = takeWidget(&state, slot)
+        node.orientation = .Horizontal
+        restoreWidget(&state, slot, $node)
+        setOrientationClass(&state, slot, .Horizontal)
+        var value = newSpinState()
+        value.text = textSlot
+        storeSpinState(&state, slot, value)
+        var textValue = textOf(&state, textSlot)
+        textValue.widthChars = 0
+        textValue.maxWidthChars = 0
+        storeTextState(&state, textSlot, textValue)
+    })
+    entry.SetHexpand(true)
+    entry.SetVexpand(true)
+    const down = NewButtonFromIconName("value-decrease-symbolic")
+    down.AddCssClass("down")
+    down.SetCanFocus(false)
+    appendChild(id, down.id)
+    spinAttachButtonGesture(id, down.id)
+    const up = NewButtonFromIconName("value-increase-symbolic")
+    up.AddCssClass("up")
+    up.SetCanFocus(false)
+    appendChild(id, up.id)
+    spinAttachButtonGesture(id, up.id)
+    const downId = down.id
+    const upId = up.id
+    ui.Edit(fn(&state UiState) void capture(id, downId, upId) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = spinOf(&state, slot)
+        match liveSlot(&state, downId) {
+            None: {}
+            Some(found): { value.downButton = found }
+        }
+        match liveSlot(&state, upId) {
+            None: {}
+            Some(found): { value.upButton = found }
+        }
+        storeSpinState(&state, slot, value)
+    })
+    spinSetAdjustment(id, noAdjustment())
+    const swipe = NewGestureSwipe()
+    const swipeSlot = swipe.id.Slot
+    ui.Edit(fn(&state UiState) void capture(swipeSlot) {
+        const record = takeController(&state, swipeSlot) else { return }
+        var updated = record
+        updated.touchOnly = true
+        updated.phase = .Capture
+        restoreController(&state, swipeSlot, $updated)
+    })
+    discard connectSequence(swipeSlot, signalBegin(), fn(sequence EventSequence) void capture(id, swipeSlot) {
+        discard sequence
+        spinSwipeBegin(id, swipeSlot)
+    })
+    discard connectSequence(swipeSlot, signalUpdate(), fn(sequence EventSequence) void capture(id, swipeSlot) {
+        discard sequence
+        spinSwipeUpdate(id, swipeSlot)
+    })
+    addWidgetController(textId, swipe.id)
+    const scroll = NewEventControllerScroll(scrollFlagVertical() | scrollFlagDiscrete())
+    discard connectScroll(scroll.id.Slot, signalScroll(), fn(dx f64, dy f64) bool capture(id) {
+        discard dx
+        spinScroll(id, dy)
+    })
+    addWidgetController(id, scroll.id)
+    const key = createController(.Key)
+    discard connectKeyRelease(key.Slot, signalKeyReleased(), fn(keyval u32, keycode u32, modifiers u32) void capture(id) {
+        discard keyval
+        discard keycode
+        discard modifiers
+        spinKeyReleased(id)
+    })
+    addWidgetController(id, key)
+    const focus = createController(.Focus)
+    discard connectVoid(focus.Slot, signalFocusLeave(), fn() void capture(id) { spinFocusOut(id) })
+    addWidgetController(id, focus)
+    discard subscribe(id, eventMap(), fn() void capture(id) { spinRealize(id) })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { spinDispose(id) })
+    id
+}
+
+/// The click gesture gtk_spin_button_init adds to a step button, grouped with the button's own gesture.
+fn spinAttachButtonGesture(spin WidgetId, button WidgetId) void {
+    const click = createController(.Click)
+    const clickSlot = click.Slot
+    ui.Edit(fn(&state UiState) void capture(clickSlot) {
+        const record = takeController(&state, clickSlot) else { return }
+        var updated = record
+        updated.button = 0
+        updated.touchOnly = false
+        updated.phase = .Capture
+        restoreController(&state, clickSlot, $updated)
+    })
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(spin, clickSlot) {
+        discard presses
+        discard x
+        discard y
+        spinButtonPressed(spin, clickSlot)
+    })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(spin, clickSlot) {
+        discard presses
+        discard x
+        discard y
+        spinButtonReleased(spin, clickSlot)
+    })
+    discard connectSequence(clickSlot, signalCancel(), fn(sequence EventSequence) void capture(spin) {
+        discard sequence
+        discard spinStopSpinning(spin)
+    })
+    addWidgetController(button, click)
+    ui.Edit(fn(&state UiState) void capture(button, clickSlot) {
+        const slot = liveSlot(&state, button) else { return }
+        var controllers = widgetControllers(&state, slot)
+        var index u64 = 0
+        var buttonGesture = clickSlot
+        while index < controllers.len() {
+            const candidate = visitArena<u32, u32>(&controllers, index, fn(entry u32) u32 { entry })
+            index += 1
+            if candidate == clickSlot continue
+            match controllerKindOf(&state, candidate) {
+                Click: { buttonGesture = candidate }
+                _: {}
+            }
+        }
+        if buttonGesture == clickSlot return
+        const target = gestureGroupOf(&state, buttonGesture)
+        const record = takeController(&state, clickSlot) else { return }
+        var updated = record
+        updated.group = target
+        restoreController(&state, clickSlot, $updated)
+    })
+}
+
+/// swipe_gesture_begin.
+fn spinSwipeBegin(id WidgetId, gesture u32) void {
+    discard gestureSetState(gesture, .Claimed)
+    spinGrabFocus(id)
+    spinEditState(id, fn(&spin spinState) void { spin.swipeRemainder = 0.0 })
+}
+
+/// fmod.
+fn spinRemainder(value f64, divisor f64) f64 {
+    if divisor == 0.0 return 0.0 / 0.0
+    value - reals.Truncated(value / divisor) * divisor
+}
+
+/// swipe_gesture_update.
+fn spinSwipeUpdate(id WidgetId, gesture u32) void {
+    const velocity = ui.Edit(fn(&state UiState) Option<[2]f64> capture(gesture) { swipeVelocity(&state, gesture) })
+    const found = velocity else { return }
+    const value = spinStateOf(id)
+    const step = (0.0 - found[1] / 20.0) + value.swipeRemainder
+    const remainder = spinRemainder(step, spinAdjustmentOf(value).GetStepIncrement())
+    spinEditState(id, fn(&spin spinState) void capture(remainder) { spin.swipeRemainder = remainder })
+    spinRealSpin(id, step - remainder)
+}
+
+/// scroll_controller_scroll.
+fn spinScroll(id WidgetId, dy f64) bool {
+    const focused = spinWith<bool>(id, false, fn(&state UiState, slot u32) bool { focusHasFocus(&state, slot) })
+    if !focused {
+        spinGrabFocus(id)
+    }
+    spinRealSpin(id, (0.0 - dy) * spinAdjustment(id).GetStepIncrement())
+    true
+}
+
+/// gtk_spin_button_stop_spinning inside the UI borrow.
+fn spinStopSpinningIn(&state UiState, slot u32) bool {
+    var value = spinOf(&state, slot)
+    var didSpin = false
+    if value.timer != 0 {
+        removeTimeout(value.timer)
+        value.timer = 0
+        value.needTimer = false
+        didSpin = true
+    }
+    const facts = adjustmentRecordOf(&state, value.adjustmentIndex, value.adjustmentGeneration)
+    match facts {
+        None: {}
+        Some(record): { value.timerStep = record.stepIncrement }
+    }
+    value.timerCalls = 0
+    value.clickChild = noWidget()
+    storeSpinState(&state, slot, value)
+    didSpin
+}
+
+/// gtk_spin_button_stop_spinning.
+fn spinStopSpinning(id WidgetId) bool {
+    spinWith<bool>(id, false, fn(&state UiState, slot u32) bool { spinStopSpinningIn(&state, slot) })
+}
+
+/// start_spinning.
+fn spinStartSpinning(id WidgetId, clickChild u32, step f64) void {
+    const value = spinStateOf(id)
+    spinEditState(id, fn(&spin spinState) void capture(clickChild) { spin.clickChild = clickChild })
+    if value.timer == 0 {
+        const timer = addTimeout(spinTimeoutInitial(), fn() bool capture(id) { spinTimer(id) })
+        spinEditState(id, fn(&spin spinState) void capture(step, timer) {
+            spin.timerStep = step
+            spin.needTimer = true
+            spin.timer = timer
+        })
+    }
+    if clickChild == value.upButton {
+        spinRealSpin(id, step)
+        return
+    }
+    spinRealSpin(id, 0.0 - step)
+}
+
+/// button_pressed_cb.
+fn spinButtonPressed(id WidgetId, gesture u32) void {
+    const pressed = ui.Edit(fn(&state UiState) u32 capture(gesture) { controllerWidget(&state, gesture) })
+    spinGrabFocus(id)
+    if !spinEntryEditable(id) {
+        widgetErrorBell(id)
+        return
+    }
+    const button = singleCurrentButton(gesture)
+    spinUpdate(id)
+    if button == 1 {
+        spinStartSpinning(id, pressed, spinAdjustment(id).GetStepIncrement())
+    }
+    if button == 2 {
+        spinStartSpinning(id, pressed, spinAdjustment(id).GetPageIncrement())
+    }
+    discard gestureSetState(gesture, .Claimed)
+    flushStateChanges()
+}
+
+/// button_released_cb.
+fn spinButtonReleased(id WidgetId, gesture u32) void {
+    const button = singleCurrentButton(gesture)
+    discard spinStopSpinning(id)
+    if button != 3 return
+    const widget = ui.Edit(fn(&state UiState) u32 capture(gesture) { controllerWidget(&state, gesture) })
+    const value = spinStateOf(id)
+    const adjustment = spinAdjustmentOf(value)
+    if widget == value.downButton {
+        const diff = adjustment.GetValue() - adjustment.GetLower()
+        if diff > spinEpsilon() {
+            spinRealSpin(id, 0.0 - diff)
+        }
+        return
+    }
+    if widget == value.upButton {
+        const diff = adjustment.GetUpper() - adjustment.GetValue()
+        if diff > spinEpsilon() {
+            spinRealSpin(id, diff)
+        }
+    }
+}
+
+/// key_controller_key_released.
+fn spinKeyReleased(id WidgetId) void {
+    const step = spinAdjustment(id).GetStepIncrement()
+    spinEditState(id, fn(&spin spinState) void capture(step) {
+        spin.timerStep = step
+        spin.timerCalls = 0
+    })
+}
+
+/// key_controller_focus_out.
+fn spinFocusOut(id WidgetId) void {
+    if spinEntryEditable(id) {
+        spinUpdate(id)
+    }
+}
+
+/// gtk_spin_button_dispose and finalize: spinning stops and the adjustment is let go.
+fn spinDispose(id WidgetId) void {
+    discard spinStopSpinning(id)
+    spinUnsetAdjustment(id)
+}
+
+/// gtk_spin_button_realize: the first output fills the entry, as the widget is realized before it maps.
+fn spinRealize(id WidgetId) void {
+    const value = spinStateOf(id)
+    if value.realized return
+    spinEditState(id, fn(&spin spinState) void { spin.realized = true })
+    const handled = emitQuery(id, eventSpinOutput())
+    const content = spinEntryText(id)
+    if !handled && (value.numeric || text.ByteLen(content) == 0) {
+        spinDefaultOutput(id)
+    }
+}
+
+/// update_buttons_sensitivity.
+fn spinUpdateButtonsSensitivity(&state UiState, slot u32) void {
+    const value = spinOf(&state, slot)
+    const record = adjustmentRecordOf(&state, value.adjustmentIndex, value.adjustmentGeneration) else { return }
+    if value.upButton != noWidget() {
+        setWidgetSensitive(&state, value.upButton, value.wrap || record.upper - record.value > spinEpsilon())
+    }
+    if value.downButton != noWidget() {
+        setWidgetSensitive(&state, value.downButton, value.wrap || record.value - record.lower > spinEpsilon())
+    }
+}
+
+/// adjustment_changed_cb.
+fn spinAdjustmentChanged(id WidgetId) void {
+    spinDo(id, fn(&state UiState, slot u32) void {
+        var value = spinOf(&state, slot)
+        const record = adjustmentRecordOf(&state, value.adjustmentIndex, value.adjustmentGeneration) else { return }
+        value.timerStep = record.stepIncrement
+        storeSpinState(&state, slot, value)
+        spinUpdateButtonsSensitivity(&state, slot)
+        state.layoutValid = false
+    })
+    flushStateChanges()
+}
+
+/// gtk_spin_button_unset_adjustment.
+fn spinUnsetAdjustment(id WidgetId) void {
+    const value = spinStateOf(id)
+    if value.adjustmentGeneration == 0 return
+    const thread = currentUiThread()
+    Subscription { slot = value.valueHandler[0] generation = value.valueHandler[1] thread = thread }.Cancel()
+    Subscription { slot = value.changedHandler[0] generation = value.changedHandler[1] thread = thread }.Cancel()
+    spinDo(id, fn(&state UiState, slot u32) void {
+        var current = spinOf(&state, slot)
+        adjustmentRelease(&state, spinAdjustmentOf(current))
+        current.adjustmentIndex = 0
+        current.adjustmentGeneration = 0
+        current.valueHandler = [0, 0]
+        current.changedHandler = [0, 0]
+        storeSpinState(&state, slot, current)
+    })
+}
+
+/// gtk_spin_button_set_orientation.
+fn spinSetOrientation(id WidgetId, orientation Orientation) void {
+    const current = spinWith<Orientation>(id, .Horizontal, fn(&state UiState, slot u32) Orientation {
+        const node = takeWidget(&state, slot)
+        const found = node.orientation
+        restoreWidget(&state, slot, $node)
+        found
+    })
+    if sameOrientation(current, orientation) return
+    spinDo(id, fn(&state UiState, slot u32) void capture(orientation) {
+        var node = takeWidget(&state, slot)
+        node.orientation = orientation
+        restoreWidget(&state, slot, $node)
+        setOrientationClass(&state, slot, orientation)
+        const value = spinOf(&state, slot)
+        const entry = value.text
+        if entry != noWidget() {
+            const alignment = textOf(&state, entry).xalign
+            if isVertical(orientation) && alignment == 0.0 {
+                textSetAlignment(&state, entry, 0.5)
+            }
+            if !isVertical(orientation) && alignment == 0.5 {
+                textSetAlignment(&state, entry, 0.0)
+            }
+        }
+        if value.upButton != noWidget() {
+            if isVertical(orientation) {
+                if entry != noWidget() {
+                    insertWidgetAfter(&state, value.upButton, slot, widgetLink(&state, entry, 1))
+                }
+            } else {
+                insertWidgetAfter(&state, value.upButton, slot, value.downButton)
+            }
+        }
+        state.layoutValid = false
+    })
+    flushStateChanges()
+}
+
+/// gtk_spin_button_format_for_value.
+fn spinFormatForValue(digits u32, value f64) String {
+    const count = i32.From(digits) else { 20 }
+    weedOutNegZero(fixedDigits(value, count), count)
+}
+
+/// gtk_spin_button_update_width_chars.
+fn spinUpdateWidthChars(id WidgetId) void {
+    const value = spinStateOf(id)
+    var widthChars = value.widthChars
+    if widthChars == -1 {
+        const adjustment = spinAdjustmentOf(value)
+        widthChars = 0
+        widthChars = largerInt(widthChars, utf8Length(spinFormatForValue(value.digits, adjustment.GetLower())))
+        widthChars = largerInt(widthChars, utf8Length(spinFormatForValue(value.digits, adjustment.GetUpper())))
+        widthChars = smallerInt(widthChars, 10)
+    }
+    spinDo(id, fn(&state UiState, slot u32) void capture(widthChars) {
+        const entry = spinOf(&state, slot).text
+        if entry == noWidget() return
+        var textValue = textOf(&state, entry)
+        if textValue.widthChars == widthChars return
+        textValue.widthChars = widthChars
+        storeTextState(&state, entry, textValue)
+        state.layoutValid = false
+    })
+}
+
+/// The width-chars property of GtkSpinButton, which it keeps itself; .None for other editables.
+fn spinWidthCharsOf(id WidgetId) Option<i32> {
+    const found = ui.Edit(fn(&state UiState) Option<i32> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        match widgetKindOf(&state, slot) {
+            SpinButton: { return .Some(spinOf(&state, slot).widthChars) }
+            _: { return .None }
+        }
+    })
+    found
+}
+
+/// gtk_spin_button_set_property for width-chars; false when id is not a spin button.
+fn spinSetWidthChars(id WidgetId, widthChars i32) bool {
+    const isSpin = spinWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(widthChars) {
+        var value = spinOf(&state, slot)
+        value.widthChars = widthChars
+        storeSpinState(&state, slot, value)
+        true
+    })
+    if !isSpin return false
+    spinUpdateWidthChars(id)
+    flushStateChanges()
+    true
+}
+
+/// gtk_spin_button_state_flags_changed: an insensitive spin button stops spinning.
+fn spinStateFlagsChanged(&state UiState, slot u32, flags u32) void {
+    if (flags & StateFlagsInsensitive()) != 0 {
+        discard spinStopSpinningIn(&state, slot)
+    }
+}
+
+/// gtk_spin_button_timer.
+fn spinTimer(id WidgetId) bool {
+    const value = spinStateOf(id)
+    if value.timer == 0 return false
+    if value.clickChild == value.upButton {
+        spinRealSpin(id, value.timerStep)
+    } else {
+        spinRealSpin(id, 0.0 - value.timerStep)
+    }
+    const current = spinStateOf(id)
+    if current.needTimer {
+        const timer = addTimeout(spinTimeoutRepeat(), fn() bool capture(id) { spinTimer(id) })
+        spinEditState(id, fn(&spin spinState) void capture(timer) {
+            spin.needTimer = false
+            spin.timer = timer
+        })
+        flushStateChanges()
+        return false
+    }
+    const page = spinAdjustmentOf(current).GetPageIncrement()
+    spinEditState(id, fn(&spin spinState) void capture(page) {
+        if spin.climbRate > 0.0 && spin.timerStep < page {
+            if spin.timerCalls < spinMaxTimerCalls() {
+                spin.timerCalls = spin.timerCalls + 1
+            } else {
+                spin.timerCalls = 0
+                spin.timerStep = spin.timerStep + spin.climbRate
+            }
+        }
+    })
+    flushStateChanges()
+    true
+}
+
+/// gtk_spin_button_value_changed.
+fn spinValueChanged(id WidgetId) void {
+    const handled = emitQuery(id, eventSpinOutput())
+    if !handled {
+        spinDefaultOutput(id)
+    }
+    emitEvent(id, eventSpinValueChanged())
+    spinDo(id, fn(&state UiState, slot u32) void {
+        spinUpdateButtonsSensitivity(&state, slot)
+        var value = spinOf(&state, slot)
+        value.edited = false
+        storeSpinState(&state, slot, value)
+    })
+    flushStateChanges()
+}
+
+/// Steps the climb of a held step key, as gtk_spin_button_real_change_value does after a step.
+fn spinClimb(id WidgetId) void {
+    const page = spinAdjustment(id).GetPageIncrement()
+    spinEditState(id, fn(&spin spinState) void capture(page) {
+        if spin.climbRate > 0.0 && spin.timerStep < page {
+            if spin.timerCalls < spinMaxTimerCalls() {
+                spin.timerCalls = spin.timerCalls + 1
+            } else {
+                spin.timerCalls = 0
+                spin.timerStep = spin.timerStep + spin.climbRate
+            }
+        }
+    })
+}
+
+/// gtk_spin_button_real_change_value.
+fn spinRealChangeValue(id WidgetId, scroll ScrollType) void {
+    if !spinEntryEditable(id) {
+        widgetErrorBell(id)
+        return
+    }
+    spinUpdate(id)
+    const adjustment = spinAdjustment(id)
+    const oldValue = adjustment.GetValue()
+    match scroll {
+        StepBackward: {
+            spinRealSpin(id, 0.0 - spinStateOf(id).timerStep)
+            spinClimb(id)
+        }
+        StepDown: {
+            spinRealSpin(id, 0.0 - spinStateOf(id).timerStep)
+            spinClimb(id)
+        }
+        StepLeft: {
+            spinRealSpin(id, 0.0 - spinStateOf(id).timerStep)
+            spinClimb(id)
+        }
+        StepForward: {
+            spinRealSpin(id, spinStateOf(id).timerStep)
+            spinClimb(id)
+        }
+        StepUp: {
+            spinRealSpin(id, spinStateOf(id).timerStep)
+            spinClimb(id)
+        }
+        StepRight: {
+            spinRealSpin(id, spinStateOf(id).timerStep)
+            spinClimb(id)
+        }
+        PageBackward: { spinRealSpin(id, 0.0 - adjustment.GetPageIncrement()) }
+        PageDown: { spinRealSpin(id, 0.0 - adjustment.GetPageIncrement()) }
+        PageLeft: { spinRealSpin(id, 0.0 - adjustment.GetPageIncrement()) }
+        PageForward: { spinRealSpin(id, adjustment.GetPageIncrement()) }
+        PageUp: { spinRealSpin(id, adjustment.GetPageIncrement()) }
+        PageRight: { spinRealSpin(id, adjustment.GetPageIncrement()) }
+        Start: {
+            const diff = adjustment.GetValue() - adjustment.GetLower()
+            if diff > spinEpsilon() {
+                spinRealSpin(id, 0.0 - diff)
+            }
+        }
+        End: {
+            const diff = adjustment.GetUpper() - adjustment.GetValue()
+            if diff > spinEpsilon() {
+                spinRealSpin(id, diff)
+            }
+        }
+        None: {}
+        Jump: {}
+    }
+    spinUpdate(id)
+    if adjustment.GetValue() == oldValue {
+        widgetErrorBell(id)
+    }
+}
+
+/// gtk_spin_button_snap.
+fn spinSnap(id WidgetId, val f64) void {
+    const adjustment = spinAdjustment(id)
+    const inc = adjustment.GetStepIncrement()
+    var snapped = val
+    if inc != 0.0 {
+        const tmp = (val - adjustment.GetLower()) / inc
+        if tmp - reals.Floor(tmp) < reals.Ceil(tmp) - tmp {
+            snapped = adjustment.GetLower() + reals.Floor(tmp) * inc
+        } else {
+            snapped = adjustment.GetLower() + reals.Ceil(tmp) * inc
+        }
+    }
+    spinSetValue(id, snapped)
+}
+
+/// gtk_spin_button_changed, connected on the entry's ::changed.
+fn spinButtonTextChanged(id WidgetId) void {
+    spinEditState(id, fn(&spin spinState) void { spin.edited = true })
+}
+
+/// ::activate of the spin button: the handlers, then gtk_spin_button_real_activate.
+fn spinEmitActivate(id WidgetId) void {
+    emitEvent(id, eventTextActivate())
+    if spinStateOf(id).activatesDefault {
+        widgetActivateDefault(id)
+        flushStateChanges()
+    }
+}
+
+/// gtk_spin_button_activate, connected on the entry's ::activate.
+fn spinButtonActivate(id WidgetId) void {
+    if !spinEntryEditable(id) return
+    const wasEdited = spinStateOf(id).edited
+    spinUpdate(id)
+    if !wasEdited {
+        spinEmitActivate(id)
+    }
+}
+
+/// Whether text inserted into the entry of the spin button at slot goes through gtk_spin_button_insert_text.
+fn spinFiltersInsert(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        SpinButton: true
+        _: false
+    }
+}
+
+/// gtk_spin_button_insert_text: a numeric spin button only takes a sign, digits and one decimal point.
+fn spinInsertText(id WidgetId, entry WidgetId, newText String, position i32) i32 {
+    const numeric = spinStateOf(id).numeric
+    if numeric {
+        const digits = i32.From(spinStateOf(id).digits) else { 20 }
+        const entryText = spinEntryText(id)
+        const entryLength = utf8Length(entryText)
+        const newLength = i32.From(text.ByteLen(newText)) else { 0 }
+        const decimalPoint u64 = 46
+        var sign = false
+        var i i32 = 0
+        while i < entryLength {
+            const byte = spinByte(entryText, i)
+            if byte == 45 || byte == 43 {
+                sign = true
+                break
+            }
+            i += 1
+        }
+        if sign && position == 0 return position
+        var dotpos i32 = -1
+        i = 0
+        while i < entryLength {
+            if spinByte(entryText, i) == decimalPoint {
+                dotpos = i
+                break
+            }
+            i += 1
+        }
+        if dotpos > -1 && position > dotpos && digits - entryLength + dotpos - newLength + 1 < 0 return position
+        i = 0
+        while i < newLength {
+            const byte = spinByte(newText, i)
+            if byte == 45 || byte == 43 {
+                if sign || position != 0 || i != 0 return position
+                sign = true
+                i += 1
+                continue
+            }
+            if byte == decimalPoint {
+                if digits == 0 || dotpos > -1 || newLength - 1 - i + entryLength - position > digits return position
+                dotpos = position + i
+                i += 1
+                continue
+            }
+            if byte < 48 || byte > 57 return position
+            i += 1
+        }
+    }
+    textInsertTextDirect(entry, newText, position)
+}
+
+/// The byte at a signed index of a text, as C reads a char of it.
+fn spinByte(value String, index i32) u64 {
+    const at = u64.From(index) else { return 0 }
+    utf8Byte(value, at)
+}
+
+/// gtk_spin_button_real_spin.
+fn spinRealSpin(id WidgetId, increment f64) void {
+    const value = spinStateOf(id)
+    const adjustment = spinAdjustmentOf(value)
+    const current = adjustment.GetValue()
+    var newValue = current + increment
+    var wrapped = false
+    if increment > 0.0 {
+        if value.wrap {
+            if reals.Abs(current - adjustment.GetUpper()) < spinEpsilon() {
+                newValue = adjustment.GetLower()
+                wrapped = true
+            } else {
+                if newValue > adjustment.GetUpper() {
+                    newValue = adjustment.GetUpper()
+                }
+            }
+        } else {
+            newValue = reals.Smaller(newValue, adjustment.GetUpper())
+        }
+    }
+    if increment < 0.0 {
+        if value.wrap {
+            if reals.Abs(current - adjustment.GetLower()) < spinEpsilon() {
+                newValue = adjustment.GetUpper()
+                wrapped = true
+            } else {
+                if newValue < adjustment.GetLower() {
+                    newValue = adjustment.GetLower()
+                }
+            }
+        } else {
+            newValue = reals.Larger(newValue, adjustment.GetLower())
+        }
+    }
+    if reals.Abs(newValue - adjustment.GetValue()) > spinEpsilon() {
+        adjustment.SetValue(newValue)
+    }
+    if wrapped {
+        emitEvent(id, eventSpinWrapped())
+    }
+}
+
+/// The zero of each run of ten decimal digits in Unicode (general category Nd).
+fn unicodeDigitZeros() [68]u32 {
+    [48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558, 3664, 3792, 3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248, 42528, 43216, 43264, 43472, 43504, 43600, 44016, 65296, 66720, 68912, 69734, 69872, 69942, 70096, 70384, 70736, 70864, 71248, 71360, 71472, 71904, 72016, 72784, 73040, 73120, 73552, 92768, 92864, 93008, 120782, 120792, 120802, 120812, 120822, 123200, 123632, 124144, 125264, 130032]
+}
+
+/// g_unichar_digit_value: the value of a decimal digit, or -1.
+fn unicharDigitValue(codepoint u32) i32 {
+    const zeros = unicodeDigitZeros()
+    var index usize = 0
+    while index < 68 {
+        const zero = zeros[index]
+        if codepoint >= zero && codepoint < zero + 10 {
+            const digit = i32.From(codepoint - zero) else { return -1 }
+            return digit
+        }
+        index += 1
+    }
+    -1
+}
+
+/// The result of gtk_spin_button_default_input: the value read and whether the text was not a number.
+struct spinInput {
+    value f64
+    failed bool
+}
+
+/// gtk_spin_button_default_input.
+fn spinDefaultInput(content String) spinInput {
+    const scanned = reals.Scan(content)
+    if scanned.Used == text.ByteLen(content) {
+        return spinInput { value = scanned.Value failed = false }
+    }
+    var whole i64 = 0
+    var sign i64 = 1
+    var index u64 = 0
+    while index < text.ByteLen(content) {
+        const codepoint = utf8DecodeAt(content, index)
+        const length = utf8SequenceLength(utf8Byte(content, index))
+        if index == 0 && codepoint == 45 {
+            sign = -1
+            index += length
+            continue
+        }
+        const digit = unicharDigitValue(codepoint)
+        if digit < 0 break
+        whole = whole * 10 + i64.From(digit)
+        index += length
+    }
+    if index < text.ByteLen(content) {
+        return spinInput { value = scanned.Value failed = true }
+    }
+    spinInput { value = reals.Of(sign * whole) failed = false }
+}
+
+/// gtk_spin_button_default_output.
+fn spinDefaultOutput(id WidgetId) void {
+    const value = spinStateOf(id)
+    const buffer = spinFormatForValue(value.digits, spinAdjustmentOf(value).GetValue())
+    if text.Equal(buffer, spinEntryText(id)) return
+    const entry = spinTextId(id)
+    if entry.Slot == noWidget() return
+    textSetText(entry, buffer)
+    flushStateChanges()
+}
+
+/// gtk_spin_button_configure.
+fn spinConfigure(id WidgetId, adjustment Adjustment, climbRate f64, digits u32) void {
+    var target = adjustment
+    const current = spinStateOf(id)
+    if target.generation == 0 {
+        target = spinAdjustmentOf(current)
+    }
+    if current.adjustmentIndex != target.index || current.adjustmentGeneration != target.generation {
+        spinUnsetAdjustment(id)
+        const valueHandler = target.OnValueChanged(fn() void capture(id) { spinValueChanged(id) })
+        const changedHandler = target.OnChanged(fn() void capture(id) { spinAdjustmentChanged(id) })
+        spinDo(id, fn(&state UiState, slot u32) void capture(target, valueHandler, changedHandler) {
+            var value = spinOf(&state, slot)
+            value.adjustmentIndex = target.index
+            value.adjustmentGeneration = target.generation
+            value.valueHandler = [valueHandler.slot, valueHandler.generation]
+            value.changedHandler = [changedHandler.slot, changedHandler.generation]
+            adjustmentRetain(&state, target)
+            const record = adjustmentRecordOf(&state, target.index, target.generation)
+            match record {
+                None: {}
+                Some(found): { value.timerStep = found.stepIncrement }
+            }
+            storeSpinState(&state, slot, value)
+            state.layoutValid = false
+        })
+    }
+    spinEditState(id, fn(&spin spinState) void capture(digits, climbRate) {
+        spin.digits = digits
+        spin.climbRate = climbRate
+    })
+    spinUpdateWidthChars(id)
+    spinValueChanged(id)
+}
+
+/// gtk_spin_button_set_adjustment: no adjustment means a new empty one.
+fn spinSetAdjustment(id WidgetId, adjustment Adjustment) void {
+    var target = adjustment
+    const current = spinStateOf(id)
+    if target.generation == 0 {
+        target = NewAdjustment(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        if current.adjustmentIndex == target.index && current.adjustmentGeneration == target.generation return
+    }
+    spinConfigure(id, target, current.climbRate, current.digits)
+}
+
+/// gtk_spin_button_set_digits.
+fn spinSetDigits(id WidgetId, digits u32) void {
+    if spinStateOf(id).digits == digits return
+    spinEditState(id, fn(&spin spinState) void capture(digits) { spin.digits = digits })
+    spinValueChanged(id)
+    spinDo(id, fn(&state UiState, slot u32) void {
+        discard slot
+        state.layoutValid = false
+    })
+}
+
+/// gtk_spin_button_set_value.
+fn spinSetValue(id WidgetId, newValue f64) void {
+    const adjustment = spinAdjustment(id)
+    const facts = adjustmentFacts(adjustment)
+    if reals.Abs(newValue - facts.value) > spinEpsilon() || newValue < facts.lower || newValue > adjustmentBoundedUpper(facts) {
+        adjustment.SetValue(newValue)
+    } else {
+        const handled = emitQuery(id, eventSpinOutput())
+        if !handled {
+            spinDefaultOutput(id)
+        }
+    }
+    spinEditState(id, fn(&spin spinState) void { spin.edited = false })
+}
+
+/// gtk_spin_button_set_numeric.
+fn spinSetNumeric(id WidgetId, numeric bool) void {
+    if spinStateOf(id).numeric == numeric return
+    spinDo(id, fn(&state UiState, slot u32) void capture(numeric) {
+        var value = spinOf(&state, slot)
+        value.numeric = numeric
+        storeSpinState(&state, slot, value)
+        const entry = value.text
+        if entry == noWidget() return
+        if numeric {
+            textSetInputPurpose(&state, entry, .Number)
+            textSetInputHints(&state, entry, InputHintsNoEmoji())
+            var node = takeWidget(&state, entry)
+            node.direction = .Ltr
+            restoreWidget(&state, entry, $node)
+            applyDirection(&state, entry)
+            return
+        }
+        textSetInputPurpose(&state, entry, .FreeForm)
+        textSetInputHints(&state, entry, InputHintsNone())
+    })
+    flushStateChanges()
+}
+
+/// gtk_spin_button_spin.
+fn spinSpin(id WidgetId, direction SpinType, increment f64) void {
+    const adjustment = spinAdjustment(id)
+    var kind = direction
+    var amount = increment
+    var stepping = false
+    match direction {
+        StepForward: { stepping = true }
+        StepBackward: { stepping = true }
+        _: {}
+    }
+    if amount != 0.0 && amount != adjustment.GetStepIncrement() && stepping {
+        match direction {
+            StepBackward: {
+                if amount > 0.0 {
+                    amount = 0.0 - amount
+                }
+            }
+            _: {}
+        }
+        kind = .UserDefined
+    }
+    match kind {
+        StepForward: { spinRealSpin(id, adjustment.GetStepIncrement()) }
+        StepBackward: { spinRealSpin(id, 0.0 - adjustment.GetStepIncrement()) }
+        PageForward: { spinRealSpin(id, adjustment.GetPageIncrement()) }
+        PageBackward: { spinRealSpin(id, 0.0 - adjustment.GetPageIncrement()) }
+        Home: {
+            const diff = adjustment.GetValue() - adjustment.GetLower()
+            if diff > spinEpsilon() {
+                spinRealSpin(id, 0.0 - diff)
+            }
+        }
+        End: {
+            const diff = adjustment.GetUpper() - adjustment.GetValue()
+            if diff > spinEpsilon() {
+                spinRealSpin(id, diff)
+            }
+        }
+        UserDefined: {
+            if amount != 0.0 {
+                spinRealSpin(id, amount)
+            }
+        }
+    }
+}
+
+/// gtk_spin_button_update.
+fn spinUpdate(id WidgetId) void {
+    const input = spinDefaultInput(spinEntryText(id))
+    var val = input.value
+    const error = input.failed
+    const value = spinStateOf(id)
+    const adjustment = spinAdjustmentOf(value)
+    const always = value.updatePolicy == .Always
+    if always && val < adjustment.GetLower() {
+        val = adjustment.GetLower()
+    }
+    if always && val > adjustment.GetUpper() {
+        val = adjustment.GetUpper()
+    }
+    if !always && (error || val < adjustment.GetLower() || val > adjustment.GetUpper()) {
+        spinValueChanged(id)
+        return
+    }
+    if value.snapToTicks {
+        spinSnap(id, val)
+        return
+    }
+    spinSetValue(id, val)
+}
+
+/// The class keybindings of GtkSpinButton: ::change-value with a scroll type.
+fn spinBinding(scroll ScrollType) u32 {
+    (2 << 24) | (u32.From(scrollTypeCode(scroll)) << 16) | 128
+}
+
+/// The shortcuts gtk_spin_button_class_init adds, in their order.
+fn spinClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    addBindingShortcut(&list, 65362, 0, spinBinding(.StepUp))
+    addBindingShortcut(&list, 65431, 0, spinBinding(.StepUp))
+    addBindingShortcut(&list, 65364, 0, spinBinding(.StepDown))
+    addBindingShortcut(&list, 65433, 0, spinBinding(.StepDown))
+    addBindingShortcut(&list, 65365, 0, spinBinding(.PageUp))
+    addBindingShortcut(&list, 65366, 0, spinBinding(.PageDown))
+    addBindingShortcut(&list, 65367, control, spinBinding(.End))
+    addBindingShortcut(&list, 65360, control, spinBinding(.Start))
+    addBindingShortcut(&list, 65365, control, spinBinding(.End))
+    addBindingShortcut(&list, 65366, control, spinBinding(.Start))
+}
+
+/// ::change-value from a keybinding: the handlers, then gtk_spin_button_real_change_value.
+fn runSpinBinding(id WidgetId, binding u32) void {
+    const code = u8.From(bindingOperation(binding)) else { 0 }
+    spinEmitChangeValue(id, scrollTypeFromCode(code))
+}
+
+fn spinEmitChangeValue(id WidgetId, scroll ScrollType) void {
+    emitValues(id, eventSpinChangeValue(), i64.From(scrollTypeCode(scroll)), 0, 0)
+    spinRealChangeValue(id, scroll)
+}
+
+/// gtk_box_layout_compute_size for a vertical spin button, whose baseline child is the entry.
+fn spinVerticalSize(&state UiState, slot u32, forSize i32) sizeRequest {
+    const baselineChild = 1
+    const spacing = boxSpacing(&state, slot, .Vertical)
+    var visible = 0
+    var requiredMinimum = 0
+    var requiredNatural = 0
+    var aboveMinimum = 0
+    var aboveNatural = 0
+    var childAboveMinimum = 0
+    var childAboveNatural = 0
+    var haveBaseline = false
+    var position = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if shouldLayout(&state, child) {
+            const measured = measureWidget(&state, child, .Vertical, forSize)
+            requiredMinimum += measured.minimum
+            requiredNatural += measured.natural
+            if position < baselineChild {
+                aboveMinimum += measured.minimum
+                aboveNatural += measured.natural
+            }
+            if position == baselineChild {
+                haveBaseline = true
+                if measured.minimumBaseline > -1 {
+                    childAboveMinimum = measured.minimumBaseline
+                    childAboveNatural = measured.naturalBaseline
+                } else {
+                    childAboveMinimum = measured.minimum
+                    childAboveNatural = measured.natural
+                }
+            }
+            visible += 1
+        }
+        position += 1
+        child = widgetLink(&state, child, 2)
+    }
+    if visible > 0 {
+        requiredMinimum += (visible - 1) * spacing
+        requiredNatural += (visible - 1) * spacing
+        aboveMinimum += baselineChild * spacing
+        aboveNatural += baselineChild * spacing
+    }
+    if haveBaseline {
+        return sizeRequest { minimum = requiredMinimum natural = requiredNatural minimumBaseline = aboveMinimum + childAboveMinimum naturalBaseline = aboveNatural + childAboveNatural }
+    }
+    sizeRequest { minimum = requiredMinimum natural = requiredNatural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// The GtkBoxLayout of a spin button measuring it: its baseline child counts in the vertical size.
+fn spinMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const layout = nodeOf(&state, slot).orientation
+    if isVertical(layout) && isVertical(orientation) return spinVerticalSize(&state, slot, forSize)
+    boxMeasureAs(&state, slot, layout, orientation, forSize)
+}
+
+/// gtk_box_layout_allocate for a spin button.
+fn spinAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    boxAllocate(&state, slot, x, y, width, height, baseline)
+}
+
+/// GtkSpinButton: a numeric entry with step buttons, driven by an adjustment.
+struct SpinButton implements Widget, Editable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_spin_button_configure.
+    fn Configure(self, adjustment Adjustment, climbRate f64, digits u32) void {
+        spinConfigure(self.id, adjustment, climbRate, digits)
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventTextActivate(), $handler)
+    }
+
+    /// ::change-value: a keybinding asks to move the value.
+    fn OnChangeValue(self, $handler fn(ScrollType) void) Subscription {
+        subscribeCallback(self.id, eventSpinChangeValue(), .Values(fn(code i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            const small = u8.From(code) else { 0 }
+            handler(scrollTypeFromCode(small))
+        }))
+    }
+
+    /// ::output: a handler that shows the value itself returns true.
+    fn OnOutput(self, $handler fn() bool) Subscription {
+        subscribeToggle(self.id, eventSpinOutput(), fn(value bool) bool capture(handler) {
+            discard value
+            handler()
+        })
+    }
+
+    /// ::value-changed.
+    fn OnValueChanged(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSpinValueChanged(), $handler)
+    }
+
+    /// ::wrapped.
+    fn OnWrapped(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSpinWrapped(), $handler)
+    }
+
+    fn GetActivatesDefault(self) bool {
+        spinStateOf(self.id).activatesDefault
+    }
+
+    fn SetActivatesDefault(self, activatesDefault bool) void {
+        spinEditState(self.id, fn(&spin spinState) void capture(activatesDefault) { spin.activatesDefault = activatesDefault })
+    }
+
+    fn GetAdjustment(self) Adjustment {
+        spinAdjustment(self.id)
+    }
+
+    fn SetAdjustment(self, adjustment Adjustment) void {
+        spinSetAdjustment(self.id, adjustment)
+    }
+
+    fn GetClimbRate(self) f64 {
+        spinStateOf(self.id).climbRate
+    }
+
+    fn SetClimbRate(self, climbRate f64) void {
+        spinEditState(self.id, fn(&spin spinState) void capture(climbRate) { spin.climbRate = climbRate })
+    }
+
+    fn GetDigits(self) u32 {
+        spinStateOf(self.id).digits
+    }
+
+    fn SetDigits(self, digits u32) void {
+        spinSetDigits(self.id, digits)
+    }
+
+    fn GetIncrements(self) SpinButtonGetIncrementsResult {
+        const adjustment = spinAdjustment(self.id)
+        SpinButtonGetIncrementsResult { Step = adjustment.GetStepIncrement() Page = adjustment.GetPageIncrement() }
+    }
+
+    /// gtk_spin_button_set_increments.
+    fn SetIncrements(self, step f64, page f64) void {
+        const adjustment = spinAdjustment(self.id)
+        adjustment.Configure(adjustment.GetValue(), adjustment.GetLower(), adjustment.GetUpper(), step, page, adjustment.GetPageSize())
+    }
+
+    fn GetNumeric(self) bool {
+        spinStateOf(self.id).numeric
+    }
+
+    fn SetNumeric(self, numeric bool) void {
+        spinSetNumeric(self.id, numeric)
+    }
+
+    fn GetRange(self) SpinButtonGetRangeResult {
+        const adjustment = spinAdjustment(self.id)
+        SpinButtonGetRangeResult { Min = adjustment.GetLower() Max = adjustment.GetUpper() }
+    }
+
+    /// gtk_spin_button_set_range.
+    fn SetRange(self, min f64, max f64) void {
+        const adjustment = spinAdjustment(self.id)
+        adjustment.Configure(reals.Clamped(adjustment.GetValue(), min, max), min, max, adjustment.GetStepIncrement(), adjustment.GetPageIncrement(), adjustment.GetPageSize())
+    }
+
+    fn GetSnapToTicks(self) bool {
+        spinStateOf(self.id).snapToTicks
+    }
+
+    /// gtk_spin_button_set_snap_to_ticks.
+    fn SetSnapToTicks(self, snapToTicks bool) void {
+        if spinStateOf(self.id).snapToTicks == snapToTicks return
+        spinEditState(self.id, fn(&spin spinState) void capture(snapToTicks) { spin.snapToTicks = snapToTicks })
+        if snapToTicks && spinEntryEditable(self.id) {
+            spinUpdate(self.id)
+        }
+    }
+
+    fn GetUpdatePolicy(self) SpinButtonUpdatePolicy {
+        spinStateOf(self.id).updatePolicy
+    }
+
+    fn SetUpdatePolicy(self, policy SpinButtonUpdatePolicy) void {
+        spinEditState(self.id, fn(&spin spinState) void capture(policy) { spin.updatePolicy = policy })
+    }
+
+    fn GetValue(self) f64 {
+        spinAdjustment(self.id).GetValue()
+    }
+
+    /// gtk_spin_button_get_value_as_int.
+    fn GetValueAsInt(self) i32 {
+        const val = spinAdjustment(self.id).GetValue()
+        var chosen = reals.Ceil(val)
+        if val - reals.Floor(val) < chosen - val {
+            chosen = reals.Floor(val)
+        }
+        const whole = i32.From(reals.Whole(chosen)) else { 0 }
+        whole
+    }
+
+    fn SetValue(self, valueValue f64) void {
+        spinSetValue(self.id, valueValue)
+    }
+
+    fn GetWrap(self) bool {
+        spinStateOf(self.id).wrap
+    }
+
+    /// gtk_spin_button_set_wrap.
+    fn SetWrap(self, wrap bool) void {
+        if spinStateOf(self.id).wrap == wrap return
+        spinDo(self.id, fn(&state UiState, slot u32) void capture(wrap) {
+            var value = spinOf(&state, slot)
+            value.wrap = wrap
+            storeSpinState(&state, slot, value)
+            spinUpdateButtonsSensitivity(&state, slot)
+        })
+        flushStateChanges()
+    }
+
+    fn Spin(self, direction SpinType, increment f64) void {
+        spinSpin(self.id, direction, increment)
+    }
+
+    fn Update(self) void {
+        spinUpdate(self.id)
+    }
+
+    fn GetOrientation(self) Orientation {
+        spinWith<Orientation>(self.id, .Horizontal, fn(&state UiState, slot u32) Orientation { nodeOf(&state, slot).orientation })
+    }
+
+    fn SetOrientation(self, orientation Orientation) void {
+        spinSetOrientation(self.id, orientation)
+    }
+
+    /// gtk_spin_button_get_text_widget.
+    fn GetTextWidget(self) Text {
+        Text { id = spinTextId(self.id) thread = self.thread }
+    }
+}
+
+fn SpinButtonType() usize {
+    44
+}
+
+/// gtk_spin_button_new.
+fn NewSpinButton(adjustment Adjustment, climbRate f64, digits u32) SpinButton {
+    const spin = SpinButton { id = createSpinButton() thread = currentUiThread() }
+    spinConfigure(spin.id, adjustment, climbRate, digits)
+    spin
+}
+
+/// gtk_spin_button_new_with_range.
+fn NewSpinButtonWithRange(min f64, max f64, step f64) SpinButton {
+    const spin = SpinButton { id = createSpinButton() thread = currentUiThread() }
+    const adjustment = NewAdjustment(min, min, max, step, 10.0 * step, 0.0)
+    var digits u32 = 0
+    const magnitude = reals.Abs(step)
+    if magnitude < 1.0 && step != 0.0 {
+        var power = 1.0
+        var count u32 = 0
+        while count < 400 {
+            count += 1
+            power = power * 10.0
+            if magnitude >= 1.0 / power break
+        }
+        digits = count
+        if digits > spinMaxDigits() {
+            digits = spinMaxDigits()
+        }
+    }
+    spinConfigure(spin.id, adjustment, step, digits)
+    spinSetNumeric(spin.id, true)
+    spin
+}

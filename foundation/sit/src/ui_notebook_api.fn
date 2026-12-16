@@ -1,0 +1,1122 @@
+package sit
+
+import std.text
+
+/// gtk_notebook_insert_notebook_page: the tab gizmo goes into the tabs, the child into the stack.
+fn notebookInsertNotebookPage(&state UiState, slot u32, child u32, tabLabel u32, menuLabel u32, position i32) i32 {
+    const nchildren = notebookLength(&state, slot)
+    var at = position
+    if at < 0 || at > nchildren {
+        at = nchildren
+    }
+    const tab = createGizmoIn(&state, "tab", gizmoRoleNotebookTab())
+    var data extraData = .NotebookPage(notebookPageState {
+        child = widgetIdOf(&state, child)
+        tabLabel = slotIdOrNone(&state, tabLabel)
+        menuLabel = slotIdOrNone(&state, menuLabel)
+        lastFocusChild = noWidgetId()
+        defaultMenu = menuLabel == noWidget()
+        defaultTab = tabLabel == noWidget()
+        expand = false
+        fill = true
+        reorderable = false
+        detachable = false
+        requisitionWidth = 0
+        requisitionHeight = 0
+        prev = noWidget()
+        next = noWidget()
+    })
+    attachExtra(&state, tab, $data)
+    notebookInsertLink(&state, slot, tab, at)
+    var nb = notebookOf(&state, slot)
+    var sibling = noWidget()
+    if at >= nchildren {
+        sibling = slotOrNone(&state, nb.arrowWidget[2])
+        if sibling == noWidget() {
+            sibling = slotOrNone(&state, nb.arrowWidget[3])
+        }
+    }
+    notebookInsertBefore(&state, tab, slotOrNone(&state, nb.tabsWidget), sibling)
+    if slotOrNone(&state, nb.menu) != noWidget() {
+        notebookQueueSignal(&state, slot, notebookKindMenuItem(), widgetIdOf(&state, tab), 0)
+    }
+    notebookStackAdd(&state, slot, slotOrNone(&state, nb.stackWidget), child)
+    if tabLabel != noWidget() {
+        setParentIn(&state, tabLabel, tab)
+    }
+    notebookUpdateLabels(&state, slot)
+    nb = notebookOf(&state, slot)
+    if nb.firstTab == noWidget() {
+        nb.firstTab = nb.children
+        storeNotebook(&state, slot, nb)
+    }
+    const label = notebookTabLabelSlot(&state, tab)
+    if label != noWidget() {
+        notebookSetVisibleIn(&state, label, nb.showTabs && widgetVisibleIn(&state, child))
+    }
+    notebookQueueSignal(&state, slot, eventNotebookPageAdded(), widgetIdOf(&state, child), at)
+    if !notebookHasCurrentPage(&state, slot) {
+        notebookSwitchPage(&state, slot, tab)
+        notebookSwitchFocusTab(&state, slot, notebookOf(&state, slot).focusTab)
+    }
+    notebookUpdateArrowState(&state, slot)
+    notebookIndex(&state, slot, tab)
+}
+
+/// gtk_notebook_real_remove.
+fn notebookRealRemove(&state UiState, slot u32, tab u32) void {
+    const page = notebookPageOf(&state, tab)
+    var next = notebookSearchPage(&state, slot, tab, notebookStepNext(), true)
+    if next == noWidget() {
+        next = notebookSearchPage(&state, slot, tab, notebookStepPrev(), true)
+    }
+    notebookRemoveLink(&state, slot, tab)
+    var nb = notebookOf(&state, slot)
+    if nb.curPage == tab {
+        nb.curPage = noWidget()
+        storeNotebook(&state, slot, nb)
+        if next != noWidget() {
+            notebookSwitchPage(&state, slot, next)
+        }
+        nb = notebookOf(&state, slot)
+        if nb.operation == notebookDragReorder() && !nb.removeInDetach {
+            notebookStopReorder(&state, slot)
+        }
+    }
+    nb = notebookOf(&state, slot)
+    if nb.detachedTab == tab {
+        nb.detachedTab = noWidget()
+    }
+    if nb.switchPage == tab {
+        nb.switchPage = noWidget()
+    }
+    if nb.firstTab == tab {
+        nb.firstTab = next
+    }
+    storeNotebook(&state, slot, nb)
+    if nb.focusTab == tab {
+        notebookSwitchFocusTab(&state, slot, next)
+    }
+    const child = slotOrNone(&state, page.child)
+    const needResize = widgetVisibleIn(&state, child) && widgetVisibleIn(&state, slot)
+    notebookStackRemove(&state, slot, slotOrNone(&state, nb.stackWidget), child)
+    notebookRemoveTabLabel(&state, tab)
+    const menu = slotOrNone(&state, nb.menu)
+    const menuLabel = slotOrNone(&state, page.menuLabel)
+    if menu != noWidget() {
+        if menuLabel != noWidget() && widgetLink(&state, menuLabel, 0) != noWidget() {
+            unparentIn(&state, menuLabel)
+        }
+        popoverSetChild(&state, menu, noWidget())
+        forgetMeasures(&state, menu)
+    }
+    if page.defaultMenu && menuLabel != noWidget() {
+        destroyWidget(&state, menuLabel)
+    }
+    destroyWidget(&state, tab)
+    notebookUpdateLabels(&state, slot)
+    if needResize {
+        forgetMeasures(&state, slot)
+    }
+}
+
+/// gtk_notebook_remove.
+fn notebookRemove(&state UiState, slot u32, child WidgetId) void {
+    const tab = notebookFindChild(&state, slot, child)
+    if tab == noWidget() return
+    const pageNum = notebookIndex(&state, slot, tab)
+    notebookRealRemove(&state, slot, tab)
+    notebookQueueSignal(&state, slot, eventNotebookPageRemoved(), child, pageNum)
+}
+
+fn notebookSetOrientationIn(&state UiState, slot u32, orientation Orientation) void {
+    if slot == noWidget() return
+    var node = takeWidget(&state, slot)
+    node.orientation = orientation
+    restoreWidget(&state, slot, $node)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_notebook_update_tab_pos.
+fn notebookUpdateTabPos(&state UiState, slot u32) void {
+    const nb = notebookOf(&state, slot)
+    const header = slotOrNone(&state, nb.headerWidget)
+    const tabs = slotOrNone(&state, nb.tabsWidget)
+    const stack = slotOrNone(&state, nb.stackWidget)
+    const tabPos = notebookEffectiveTabPos(&state, slot)
+    const names [4]String = ["left", "right", "top", "bottom"]
+    const current = notebookPosCode(tabPos)
+    var index u64 = 0
+    while index < 4 {
+        if index == current {
+            addWidgetClass(&state, header, names[index])
+        } else {
+            removeWidgetClass(&state, header, names[index])
+        }
+        index += 1
+    }
+    match tabPos {
+        Top: {
+            notebookSetHexpandIn(&state, tabs, true, false)
+            notebookSetHexpandIn(&state, header, true, false)
+            if nb.showTabs {
+                notebookInsertBefore(&state, header, slot, stack)
+            }
+            notebookSetOrientationIn(&state, slot, .Vertical)
+            notebookSetOrientationIn(&state, header, .Horizontal)
+        }
+        Bottom: {
+            notebookSetHexpandIn(&state, tabs, true, false)
+            notebookSetHexpandIn(&state, header, true, false)
+            if nb.showTabs {
+                notebookInsertAfter(&state, header, slot, stack)
+            }
+            notebookSetOrientationIn(&state, slot, .Vertical)
+            notebookSetOrientationIn(&state, header, .Horizontal)
+        }
+        Left: {
+            notebookSetHexpandIn(&state, tabs, false, true)
+            notebookSetHexpandIn(&state, header, false, true)
+            if nb.showTabs {
+                notebookInsertBefore(&state, header, slot, stack)
+            }
+            notebookSetOrientationIn(&state, slot, .Horizontal)
+            notebookSetOrientationIn(&state, header, .Vertical)
+        }
+        Right: {
+            notebookSetHexpandIn(&state, tabs, false, true)
+            notebookSetHexpandIn(&state, header, false, true)
+            if nb.showTabs {
+                notebookInsertAfter(&state, header, slot, stack)
+            }
+            notebookSetOrientationIn(&state, slot, .Horizontal)
+            notebookSetOrientationIn(&state, header, .Vertical)
+        }
+    }
+}
+
+/// gtk_notebook_set_tab_label: no label gives a default "Page n" label.
+fn notebookSetTabLabel(&state UiState, slot u32, child WidgetId, tabLabel u32) void {
+    const list = notebookFindChild(&state, slot, child)
+    if list == noWidget() return
+    if notebookTabLabelSlot(&state, list) == tabLabel && tabLabel != noWidget() return
+    notebookRemoveTabLabel(&state, list)
+    var page = notebookPageOf(&state, list)
+    const nb = notebookOf(&state, slot)
+    if tabLabel != noWidget() {
+        page.defaultTab = false
+        page.tabLabel = widgetIdOf(&state, tabLabel)
+        storeNotebookPage(&state, list, page)
+        setParentIn(&state, tabLabel, list)
+    } else {
+        page.defaultTab = true
+        page.tabLabel = noWidgetId()
+        if nb.showTabs {
+            const caption = text.Concat("Page ", decimalSigned(i64.From(notebookIndex(&state, slot, list))))
+            const label = createLabelIn(&state, caption)
+            page.tabLabel = widgetIdOf(&state, label)
+            storeNotebookPage(&state, list, page)
+            setParentIn(&state, label, list)
+        } else {
+            storeNotebookPage(&state, list, page)
+        }
+    }
+    if nb.showTabs && widgetVisibleIn(&state, slotOrNone(&state, child)) {
+        notebookSetVisibleIn(&state, notebookTabLabelSlot(&state, list), true)
+        forgetMeasures(&state, slot)
+    }
+    if slotOrNone(&state, nb.menu) != noWidget() {
+        notebookQueueSignal(&state, slot, notebookKindMenuItemRecreate(), widgetIdOf(&state, list), 0)
+    }
+}
+
+/// gtk_notebook_set_menu_label.
+fn notebookSetMenuLabel(&state UiState, slot u32, child WidgetId, menuLabel u32) void {
+    const list = notebookFindChild(&state, slot, child)
+    if list == noWidget() return
+    var page = notebookPageOf(&state, list)
+    const old = slotOrNone(&state, page.menuLabel)
+    if old == menuLabel && old != noWidget() return
+    const nb = notebookOf(&state, slot)
+    const menu = slotOrNone(&state, nb.menu)
+    if old != noWidget() {
+        if menu != noWidget() {
+            const item = widgetLink(&state, old, 0)
+            if item != noWidget() {
+                unparentIn(&state, old)
+                destroyWidget(&state, item)
+            }
+        }
+        if page.defaultMenu {
+            destroyWidget(&state, old)
+        }
+        page.menuLabel = noWidgetId()
+    }
+    if menuLabel != noWidget() {
+        page.menuLabel = widgetIdOf(&state, menuLabel)
+        page.defaultMenu = false
+    } else {
+        page.defaultMenu = true
+    }
+    storeNotebookPage(&state, list, page)
+    if menu != noWidget() {
+        notebookQueueSignal(&state, slot, notebookKindMenuItem(), widgetIdOf(&state, list), 0)
+    }
+}
+
+/// gtk_notebook_reorder_child.
+fn notebookReorderChild(&state UiState, slot u32, child WidgetId, position i32) void {
+    const list = notebookFindChild(&state, slot, child)
+    if list == noWidget() return
+    const maxPos = notebookLength(&state, slot) - 1
+    var at = position
+    if at < 0 || at > maxPos {
+        at = maxPos
+    }
+    const oldPos = notebookIndex(&state, slot, list)
+    if oldPos == at return
+    notebookRemoveLink(&state, slot, list)
+    notebookInsertLink(&state, slot, list, at)
+    notebookChildReordered(&state, slot, list)
+    notebookQueueSignal(&state, slot, eventNotebookPageReordered(), child, at)
+}
+
+/// gtk_notebook_set_show_tabs.
+fn notebookSetShowTabs(&state UiState, slot u32, showTabs bool) void {
+    var nb = notebookOf(&state, slot)
+    if nb.showTabs == showTabs return
+    nb.showTabs = showTabs
+    storeNotebook(&state, slot, nb)
+    var children = nb.children
+    if !showTabs {
+        while children != noWidget() {
+            const page = notebookPageOf(&state, children)
+            const following = page.next
+            if page.defaultTab {
+                notebookRemoveTabLabel(&state, children)
+            } else {
+                notebookSetVisibleIn(&state, slotOrNone(&state, page.tabLabel), false)
+            }
+            children = following
+        }
+    } else {
+        notebookUpdateLabels(&state, slot)
+    }
+    notebookSetVisibleIn(&state, slotOrNone(&state, nb.headerWidget), showTabs)
+    var index u64 = 0
+    while index < 2 {
+        const packed = slotOrNone(&state, nb.actionWidget[index])
+        if packed != noWidget() {
+            setChildVisibleIn(&state, packed, showTabs)
+        }
+        index += 1
+    }
+    notebookUpdateTabPos(&state, slot)
+    forgetMeasures(&state, slot)
+    notebookNotify(&state, slot, 2)
+}
+
+/// gtk_notebook_set_action_widget.
+fn notebookSetActionWidget(&state UiState, slot u32, widget u32, packType PackType) void {
+    var nb = notebookOf(&state, slot)
+    var index u64 = 0
+    match packType {
+        Start: { index = 0 }
+        End: { index = 1 }
+    }
+    const header = slotOrNone(&state, nb.headerWidget)
+    const old = slotOrNone(&state, nb.actionWidget[index])
+    if old != noWidget() {
+        unparentIn(&state, old)
+    }
+    nb.actionWidget[index] = slotIdOrNone(&state, widget)
+    storeNotebook(&state, slot, nb)
+    if widget != noWidget() {
+        appendWidget(&state, header, widget)
+        if index == 0 {
+            insertWidgetAfter(&state, widget, header, noWidget())
+        }
+        setChildVisibleIn(&state, widget, nb.showTabs)
+    }
+    forgetMeasures(&state, slot)
+}
+
+fn notebookRefOf(found WidgetId) Option<WidgetRef> {
+    if found.Slot == noWidget() return .None
+    .Some(WidgetRef { id = found thread = currentUiThread() })
+}
+
+fn notebookSignalChild(slot i64, generation i64) WidgetRef {
+    const index = u32.From(slot) else { noWidget() }
+    const stamp = u32.From(generation) else { 0 }
+    WidgetRef { id = WidgetId { Slot = index Generation = stamp } thread = currentUiThread() }
+}
+
+fn notebookSubscribe(id WidgetId, kind u8, $handler fn(WidgetRef, u32) void) Subscription {
+    subscribeValues(id, kind, fn(slot i64, generation i64, number i64) void capture(handler) {
+        const page = u32.From(number) else { 0 }
+        handler(notebookSignalChild(slot, generation), page)
+    })
+}
+
+/// GtkNotebookPage: the page object of a notebook child, with its packing properties.
+struct NotebookPage {
+    tab WidgetId
+    thread UiThread
+
+    /// gtk_notebook_page_get_child.
+    fn GetChild(self) WidgetRef {
+        const tab = self.tab
+        const child = ui.Edit(fn(&state UiState) WidgetId capture(tab) {
+            const slot = liveSlot(&state, tab) else { return noWidgetId() }
+            if !notebookIsTab(&state, slot) return noWidgetId()
+            notebookPageOf(&state, slot).child
+        })
+        WidgetRef { id = child thread = currentUiThread() }
+    }
+
+    fn pageBool(self, which u8) bool {
+        const tab = self.tab
+        ui.Edit(fn(&state UiState) bool capture(tab, which) {
+            const slot = liveSlot(&state, tab) else { return false }
+            if !notebookIsTab(&state, slot) return false
+            const page = notebookPageOf(&state, slot)
+            if which == 0 return page.expand
+            if which == 1 return page.fill
+            if which == 2 return page.reorderable
+            page.detachable
+        })
+    }
+
+    fn setPageBool(self, which u8, value bool) void {
+        const tab = self.tab
+        ui.Edit(fn(&state UiState) void capture(tab, which, value) {
+            const slot = liveSlot(&state, tab) else { return }
+            if !notebookIsTab(&state, slot) return
+            var page = notebookPageOf(&state, slot)
+            if which == 0 {
+                page.expand = value
+            }
+            if which == 1 {
+                page.fill = value
+            }
+            if which == 2 {
+                page.reorderable = value
+                if value {
+                    addWidgetClass(&state, slot, "reorderable-page")
+                } else {
+                    removeWidgetClass(&state, slot, "reorderable-page")
+                }
+            }
+            if which == 3 {
+                page.detachable = value
+            }
+            storeNotebookPage(&state, slot, page)
+            forgetMeasures(&state, slot)
+        })
+    }
+
+    /// The tab-expand property.
+    fn GetTabExpand(self) bool {
+        self.pageBool(0)
+    }
+
+    fn SetTabExpand(self, expand bool) void {
+        self.setPageBool(0, expand)
+    }
+
+    /// The tab-fill property.
+    fn GetTabFill(self) bool {
+        self.pageBool(1)
+    }
+
+    fn SetTabFill(self, fill bool) void {
+        self.setPageBool(1, fill)
+    }
+
+    /// The reorderable property.
+    fn GetReorderable(self) bool {
+        self.pageBool(2)
+    }
+
+    fn SetReorderable(self, reorderable bool) void {
+        self.setPageBool(2, reorderable)
+    }
+
+    /// The detachable property.
+    fn GetDetachable(self) bool {
+        self.pageBool(3)
+    }
+
+    fn SetDetachable(self, detachable bool) void {
+        self.setPageBool(3, detachable)
+    }
+
+    /// The position property: the index of the page, set through gtk_notebook_reorder_child.
+    fn GetPosition(self) i32 {
+        const tab = self.tab
+        ui.Edit(fn(&state UiState) i32 capture(tab) {
+            const slot = liveSlot(&state, tab) else { return -1 }
+            if !notebookIsTab(&state, slot) return -1
+            const notebook = notebookOfTabs(&state, widgetLink(&state, slot, 0))
+            if notebook == noWidget() return -1
+            notebookIndex(&state, notebook, slot)
+        })
+    }
+
+    fn SetPosition(self, position i32) void {
+        const tab = self.tab
+        ui.Edit(fn(&state UiState) void capture(tab, position) {
+            const slot = liveSlot(&state, tab) else { return }
+            if !notebookIsTab(&state, slot) return
+            const notebook = notebookOfTabs(&state, widgetLink(&state, slot, 0))
+            if notebook == noWidget() return
+            notebookReorderChild(&state, notebook, notebookPageOf(&state, slot).child, position)
+        })
+        notebookFlush()
+    }
+}
+
+/// SitNotebook: a stack of pages with a row of tabs to switch between them.
+struct Notebook implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn insert(self, child WidgetId, tabLabel WidgetId, menuLabel WidgetId, position i32) i32 {
+        const id = self.id
+        const index = ui.Edit(fn(&state UiState) i32 capture(id, child, tabLabel, menuLabel, position) {
+            const slot = liveSlot(&state, id) else { return -1 }
+            const added = liveSlot(&state, child) else { return -1 }
+            notebookInsertNotebookPage(&state, slot, added, slotOrNone(&state, tabLabel), slotOrNone(&state, menuLabel), position)
+        })
+        notebookFlush()
+        index
+    }
+
+    fn withSlot(self, work fn(&UiState, u32) void) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, work) {
+            const slot = liveSlot(&state, id) else { return }
+            work(&state, slot)
+        })
+        notebookFlush()
+    }
+
+    fn stateCopy(self) Option<notebookState> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<notebookState> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            .Some(notebookOf(&state, slot))
+        })
+    }
+
+    fn pageOfChild(self, child WidgetId) Option<notebookPageState> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<notebookPageState> capture(id, child) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const list = notebookFindChild(&state, slot, child)
+            if list == noWidget() return .None
+            .Some(notebookPageOf(&state, list))
+        })
+    }
+
+    /// gtk_notebook_append_page.
+    fn AppendPage(self, child Widget, tabLabel Widget) i32 {
+        self.insert(child.Id(), tabLabel.Id(), noWidgetId(), -1)
+    }
+
+    /// gtk_notebook_append_page_menu.
+    fn AppendPageMenu(self, child Widget, tabLabel Widget, menuLabel Widget) i32 {
+        self.insert(child.Id(), tabLabel.Id(), menuLabel.Id(), -1)
+    }
+
+    /// gtk_notebook_prepend_page.
+    fn PrependPage(self, child Widget, tabLabel Widget) i32 {
+        self.insert(child.Id(), tabLabel.Id(), noWidgetId(), 0)
+    }
+
+    /// gtk_notebook_prepend_page_menu.
+    fn PrependPageMenu(self, child Widget, tabLabel Widget, menuLabel Widget) i32 {
+        self.insert(child.Id(), tabLabel.Id(), menuLabel.Id(), 0)
+    }
+
+    /// gtk_notebook_insert_page.
+    fn InsertPage(self, child Widget, tabLabel Widget, position i32) i32 {
+        self.insert(child.Id(), tabLabel.Id(), noWidgetId(), position)
+    }
+
+    /// gtk_notebook_insert_page_menu.
+    fn InsertPageMenu(self, child Widget, tabLabel Widget, menuLabel Widget, position i32) i32 {
+        self.insert(child.Id(), tabLabel.Id(), menuLabel.Id(), position)
+    }
+
+    /// gtk_notebook_remove_page: a negative number removes the last page.
+    fn RemovePage(self, pageNum i32) void {
+        self.withSlot(fn(&state UiState, slot u32) void capture(pageNum) {
+            var list = noWidget()
+            if pageNum >= 0 {
+                list = notebookNth(&state, slot, pageNum)
+            } else {
+                list = notebookLast(&state, slot)
+            }
+            if list == noWidget() return
+            notebookRemove(&state, slot, notebookPageOf(&state, list).child)
+        })
+    }
+
+    /// gtk_notebook_detach_tab.
+    fn DetachTab(self, child Widget) void {
+        const removed = child.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(removed) {
+            var nb = notebookOf(&state, slot)
+            nb.removeInDetach = true
+            storeNotebook(&state, slot, nb)
+            notebookRemove(&state, slot, removed)
+            nb = notebookOf(&state, slot)
+            nb.removeInDetach = false
+            storeNotebook(&state, slot, nb)
+        })
+    }
+
+    /// gtk_notebook_get_current_page.
+    fn GetCurrentPage(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return -1 }
+            const cur = notebookOf(&state, slot).curPage
+            if cur == noWidget() return -1
+            notebookIndex(&state, slot, cur)
+        })
+    }
+
+    /// gtk_notebook_get_nth_page.
+    fn GetNthPage(self, pageNum i32) Option<WidgetRef> {
+        const id = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(id, pageNum) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
+            var list = noWidget()
+            if pageNum >= 0 {
+                list = notebookNth(&state, slot, pageNum)
+            } else {
+                list = notebookLast(&state, slot)
+            }
+            if list == noWidget() return noWidgetId()
+            notebookPageOf(&state, list).child
+        })
+        notebookRefOf(found)
+    }
+
+    /// gtk_notebook_get_n_pages.
+    fn GetNPages(self) i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return 0 }
+            notebookLength(&state, slot)
+        })
+    }
+
+    /// gtk_notebook_page_num.
+    fn PageNum(self, child Widget) i32 {
+        const id = self.id
+        const target = child.Id()
+        ui.Edit(fn(&state UiState) i32 capture(id, target) {
+            const slot = liveSlot(&state, id) else { return -1 }
+            notebookIndex(&state, slot, notebookFindChild(&state, slot, target))
+        })
+    }
+
+    /// gtk_notebook_set_current_page: a negative number selects the last page.
+    fn SetCurrentPage(self, pageNum i32) void {
+        self.withSlot(fn(&state UiState, slot u32) void capture(pageNum) {
+            var at = pageNum
+            if at < 0 {
+                at = notebookLength(&state, slot) - 1
+            }
+            const list = notebookNth(&state, slot, at)
+            if list != noWidget() {
+                notebookSwitchPage(&state, slot, list)
+            }
+        })
+    }
+
+    /// gtk_notebook_next_page.
+    fn NextPage(self) void {
+        self.withSlot(fn(&state UiState, slot u32) void {
+            const cur = notebookOf(&state, slot).curPage
+            if cur == noWidget() return
+            const list = notebookSearchPage(&state, slot, cur, notebookStepNext(), true)
+            if list == noWidget() return
+            notebookSwitchPage(&state, slot, list)
+        })
+    }
+
+    /// gtk_notebook_prev_page.
+    fn PrevPage(self) void {
+        self.withSlot(fn(&state UiState, slot u32) void {
+            const cur = notebookOf(&state, slot).curPage
+            if cur == noWidget() return
+            const list = notebookSearchPage(&state, slot, cur, notebookStepPrev(), true)
+            if list == noWidget() return
+            notebookSwitchPage(&state, slot, list)
+        })
+    }
+
+    /// gtk_notebook_set_show_border.
+    fn SetShowBorder(self, showBorder bool) void {
+        self.withSlot(fn(&state UiState, slot u32) void capture(showBorder) {
+            var nb = notebookOf(&state, slot)
+            if nb.showBorder == showBorder return
+            nb.showBorder = showBorder
+            storeNotebook(&state, slot, nb)
+            if showBorder {
+                addWidgetClass(&state, slot, "frame")
+            } else {
+                removeWidgetClass(&state, slot, "frame")
+            }
+            notebookNotify(&state, slot, 3)
+        })
+    }
+
+    fn GetShowBorder(self) bool {
+        const nb = self.stateCopy() else { return false }
+        nb.showBorder
+    }
+
+    /// gtk_notebook_set_show_tabs.
+    fn SetShowTabs(self, showTabs bool) void {
+        self.withSlot(fn(&state UiState, slot u32) void capture(showTabs) { notebookSetShowTabs(&state, slot, showTabs) })
+    }
+
+    fn GetShowTabs(self) bool {
+        const nb = self.stateCopy() else { return false }
+        nb.showTabs
+    }
+
+    /// gtk_notebook_set_tab_pos.
+    fn SetTabPos(self, pos PositionType) void {
+        self.withSlot(fn(&state UiState, slot u32) void capture(pos) {
+            var nb = notebookOf(&state, slot)
+            if notebookPosCode(nb.tabPos) == notebookPosCode(pos) return
+            nb.tabPos = pos
+            storeNotebook(&state, slot, nb)
+            forgetMeasures(&state, slot)
+            notebookUpdateTabPos(&state, slot)
+            notebookNotify(&state, slot, 4)
+        })
+    }
+
+    fn GetTabPos(self) PositionType {
+        const nb = self.stateCopy() else { return .Top }
+        nb.tabPos
+    }
+
+    /// gtk_notebook_set_scrollable.
+    fn SetScrollable(self, scrollable bool) void {
+        const changed = ui.Edit(fn(&state UiState) bool capture(self, scrollable) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            var nb = notebookOf(&state, slot)
+            if nb.scrollable == scrollable return false
+            nb.scrollable = scrollable
+            storeNotebook(&state, slot, nb)
+            true
+        })
+        if !changed return
+        notebookUpdateArrowNodes(self.id)
+        self.withSlot(fn(&state UiState, slot u32) void {
+            notebookUpdateArrowState(&state, slot)
+            forgetMeasures(&state, slot)
+            notebookNotify(&state, slot, 5)
+        })
+    }
+
+    fn GetScrollable(self) bool {
+        const nb = self.stateCopy() else { return false }
+        nb.scrollable
+    }
+
+    /// gtk_notebook_popup_enable: a popover menu with one button per page.
+    fn PopupEnable(self) void {
+        const id = self.id
+        const nb = self.stateCopy() else { return }
+        if nb.menu.Slot != noWidget() return
+        const menu = popoverMenuNew()
+        const menuBox = NewBox(.Vertical, 0)
+        ui.Edit(fn(&state UiState) void capture(id, menu, menuBox) {
+            const slot = liveSlot(&state, id) else { return }
+            const menuSlot = liveSlot(&state, menu) else { return }
+            var updated = notebookOf(&state, slot)
+            setParentIn(&state, menuSlot, slotOrNone(&state, updated.tabsWidget))
+            updated.menu = menu
+            updated.menuBox = menuBox.id
+            storeNotebook(&state, slot, updated)
+        })
+        popoverMenuAddSubmenu(menu, menuBox.id, "main")
+        const tabs = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id) {
+            var found = newArena<WidgetId>()
+            const slot = liveSlot(&state, id) else { return found }
+            var list = notebookSearchPage(&state, slot, noWidget(), notebookStepNext(), false)
+            while list != noWidget() {
+                discard found.add(widgetIdOf(&state, list))
+                list = notebookSearchPage(&state, slot, list, notebookStepNext(), false)
+            }
+            found
+        })
+        var index u64 = 0
+        while index < tabs.len() {
+            notebookMenuItemCreate(id, visitArena<WidgetId, WidgetId>(&tabs, index, fn(item WidgetId) WidgetId { item }))
+            index += 1
+        }
+        self.withSlot(fn(&state UiState, slot u32) void {
+            notebookUpdateLabels(&state, slot)
+            notebookNotify(&state, slot, 6)
+        })
+    }
+
+    /// gtk_notebook_popup_disable.
+    fn PopupDisable(self) void {
+        self.withSlot(fn(&state UiState, slot u32) void {
+            var nb = notebookOf(&state, slot)
+            const menuBox = slotOrNone(&state, nb.menuBox)
+            if slotOrNone(&state, nb.menu) == noWidget() return
+            var child = widgetLink(&state, menuBox, 3)
+            while child != noWidget() {
+                const content = widgetLink(&state, child, 3)
+                if content != noWidget() {
+                    unparentIn(&state, content)
+                }
+                child = widgetLink(&state, child, 2)
+            }
+            nb.menu = noWidgetId()
+            nb.menuBox = noWidgetId()
+            storeNotebook(&state, slot, nb)
+            notebookNotify(&state, slot, 6)
+        })
+    }
+
+    /// gtk_notebook_get_tab_label: none for a default label.
+    fn GetTabLabel(self, child Widget) Option<WidgetRef> {
+        const page = self.pageOfChild(child.Id()) else { return .None }
+        if page.defaultTab return .None
+        notebookRefOf(page.tabLabel)
+    }
+
+    fn SetTabLabel(self, child Widget, tabLabel Widget) void {
+        const target = child.Id()
+        const label = tabLabel.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(target, label) {
+            notebookSetTabLabel(&state, slot, target, slotOrNone(&state, label))
+        })
+    }
+
+    fn UnsetTabLabel(self, child Widget) void {
+        const target = child.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(target) {
+            notebookSetTabLabel(&state, slot, target, noWidget())
+        })
+    }
+
+    /// gtk_notebook_set_tab_label_text.
+    fn SetTabLabelText(self, child Widget, tabText String) void {
+        self.SetTabLabel(child, NewLabel(tabText))
+    }
+
+    /// gtk_notebook_get_tab_label_text: empty when the label is not a GtkLabel.
+    fn GetTabLabelText(self, child Widget) String {
+        const label = self.GetTabLabel(child) else { return "" }
+        const target = label.id
+        ui.Edit(fn(&state UiState) String capture(target) {
+            const slot = liveSlot(&state, target) else { return "" }
+            match labelTextIn(&state, slot) {
+                Some(value): value
+                None: ""
+            }
+        })
+    }
+
+    /// gtk_notebook_get_menu_label: none for a default label.
+    fn GetMenuLabel(self, child Widget) Option<WidgetRef> {
+        const page = self.pageOfChild(child.Id()) else { return .None }
+        if page.defaultMenu return .None
+        notebookRefOf(page.menuLabel)
+    }
+
+    fn SetMenuLabel(self, child Widget, menuLabel Widget) void {
+        const target = child.Id()
+        const label = menuLabel.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(target, label) {
+            notebookSetMenuLabel(&state, slot, target, slotOrNone(&state, label))
+        })
+    }
+
+    fn UnsetMenuLabel(self, child Widget) void {
+        const target = child.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(target) {
+            notebookSetMenuLabel(&state, slot, target, noWidget())
+        })
+    }
+
+    /// gtk_notebook_set_menu_label_text.
+    fn SetMenuLabelText(self, child Widget, menuText String) void {
+        const label = NewLabel(menuText)
+        label.SetHalign(.Start)
+        label.SetValign(.Center)
+        self.SetMenuLabel(child, label)
+    }
+
+    /// gtk_notebook_get_menu_label_text.
+    fn GetMenuLabelText(self, child Widget) String {
+        const label = self.GetMenuLabel(child) else { return "" }
+        const target = label.id
+        ui.Edit(fn(&state UiState) String capture(target) {
+            const slot = liveSlot(&state, target) else { return "" }
+            match labelTextIn(&state, slot) {
+                Some(value): value
+                None: ""
+            }
+        })
+    }
+
+    /// gtk_notebook_reorder_child.
+    fn ReorderChild(self, child Widget, position i32) void {
+        const target = child.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(target, position) {
+            notebookReorderChild(&state, slot, target, position)
+        })
+    }
+
+    /// gtk_notebook_set_group_name: notebooks of one group could exchange tabs by drag and drop.
+    fn SetGroupName(self, groupName String) void {
+        self.withSlot(fn(&state UiState, slot u32) void capture(groupName) {
+            var nb = notebookOf(&state, slot)
+            const group = internName(&state.names, groupName)
+            if nb.hasGroup && nb.group == group return
+            nb.hasGroup = true
+            nb.group = group
+            storeNotebook(&state, slot, nb)
+            notebookNotify(&state, slot, 7)
+        })
+    }
+
+    fn GetGroupName(self) String {
+        const id = self.id
+        ui.Edit(fn(&state UiState) String capture(id) {
+            const slot = liveSlot(&state, id) else { return "" }
+            const nb = notebookOf(&state, slot)
+            if !nb.hasGroup return ""
+            nameOf(&state.names, nb.group)
+        })
+    }
+
+    /// gtk_notebook_get_tab_reorderable.
+    fn GetTabReorderable(self, child Widget) bool {
+        const page = self.pageOfChild(child.Id()) else { return false }
+        page.reorderable
+    }
+
+    /// gtk_notebook_set_tab_reorderable.
+    fn SetTabReorderable(self, child Widget, reorderable bool) void {
+        self.GetPage(child).SetReorderable(reorderable)
+    }
+
+    /// gtk_notebook_get_tab_detachable.
+    fn GetTabDetachable(self, child Widget) bool {
+        const page = self.pageOfChild(child.Id()) else { return false }
+        page.detachable
+    }
+
+    /// gtk_notebook_set_tab_detachable.
+    fn SetTabDetachable(self, child Widget, detachable bool) void {
+        self.GetPage(child).SetDetachable(detachable)
+    }
+
+    /// gtk_notebook_get_action_widget.
+    fn GetActionWidget(self, packType PackType) Option<WidgetRef> {
+        const nb = self.stateCopy() else { return .None }
+        match packType {
+            Start: notebookRefOf(nb.actionWidget[0])
+            End: notebookRefOf(nb.actionWidget[1])
+        }
+    }
+
+    /// gtk_notebook_set_action_widget.
+    fn SetActionWidget(self, widget Widget, packType PackType) void {
+        const target = widget.Id()
+        self.withSlot(fn(&state UiState, slot u32) void capture(target, packType) {
+            notebookSetActionWidget(&state, slot, slotOrNone(&state, target), packType)
+        })
+    }
+
+    /// gtk_notebook_get_page.
+    fn GetPage(self, child Widget) NotebookPage {
+        const id = self.id
+        const target = child.Id()
+        const tab = ui.Edit(fn(&state UiState) WidgetId capture(id, target) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
+            slotIdOrNone(&state, notebookFindChild(&state, slot, target))
+        })
+        NotebookPage { tab = tab thread = currentUiThread() }
+    }
+
+    /// gtk_notebook_get_pages, as the pages in their current order.
+    fn GetPages(self) own arena<NotebookPage> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) own arena<NotebookPage> capture(id) {
+            var pages = newArena<NotebookPage>()
+            const slot = liveSlot(&state, id) else { return pages }
+            var list = notebookOf(&state, slot).children
+            while list != noWidget() {
+                discard pages.add(NotebookPage { tab = widgetIdOf(&state, list) thread = currentUiThread() })
+                list = notebookNext(&state, list)
+            }
+            pages
+        })
+    }
+
+    /// The switch-page signal: the handler gets the page child and its number.
+    fn OnSwitchPage(self, $handler fn(WidgetRef, u32) void) Subscription {
+        notebookSubscribe(self.id, eventNotebookSwitchPage(), $handler)
+    }
+
+    fn OnPageAdded(self, $handler fn(WidgetRef, u32) void) Subscription {
+        notebookSubscribe(self.id, eventNotebookPageAdded(), $handler)
+    }
+
+    fn OnPageRemoved(self, $handler fn(WidgetRef, u32) void) Subscription {
+        notebookSubscribe(self.id, eventNotebookPageRemoved(), $handler)
+    }
+
+    fn OnPageReordered(self, $handler fn(WidgetRef, u32) void) Subscription {
+        notebookSubscribe(self.id, eventNotebookPageReordered(), $handler)
+    }
+
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        subscribeNotify(self.id, property, $handler)
+    }
+}
+
+/// gtk_notebook_init: the header with the tabs gizmo, the stack, and the click and motion controllers.
+fn notebookInit(id WidgetId) void {
+    widgetSet(id, fn(&node widgetNode) void {
+        node.focusable = true
+        node.orientation = .Vertical
+    })
+    const header = NewBox(.Horizontal, 0)
+    const stack = NewStack()
+    ui.Edit(fn(&state UiState) void capture(id, header, stack) {
+        const slot = liveSlot(&state, id) else { return }
+        const headerSlot = liveSlot(&state, header.id) else { return }
+        const stackSlot = liveSlot(&state, stack.id) else { return }
+        setWidgetCssName(&state, headerSlot, "header")
+        addWidgetClass(&state, headerSlot, "top")
+        notebookSetVisibleIn(&state, headerSlot, false)
+        setParentIn(&state, headerSlot, slot)
+        const tabs = createGizmoIn(&state, "tabs", gizmoRoleNotebookTabs())
+        var node = takeWidget(&state, tabs)
+        node.hexpand = true
+        node.hexpandSet = true
+        restoreWidget(&state, tabs, $node)
+        invalidateExpand(&state, tabs)
+        appendWidget(&state, headerSlot, tabs)
+        setExpandIn(&state, stackSlot, true, true)
+        setParentIn(&state, stackSlot, slot)
+        addWidgetClass(&state, slot, "frame")
+        var data extraData = .Notebook(notebookState {
+            children = noWidget()
+            curPage = noWidget()
+            focusTab = noWidget()
+            firstTab = noWidget()
+            detachedTab = noWidget()
+            switchPage = noWidget()
+            actionWidget = [noWidgetId(), noWidgetId()]
+            menu = noWidgetId()
+            menuBox = noWidgetId()
+            stackWidget = stack.id
+            headerWidget = header.id
+            tabsWidget = widgetIdOf(&state, tabs)
+            arrowWidget = [noWidgetId(), noWidgetId(), noWidgetId(), noWidgetId()]
+            operation = notebookDragNone()
+            pressedButton = 0
+            hasGroup = false
+            group = 0
+            dndTimer = 0
+            timer = 0
+            mouseX = 0
+            mouseY = 0
+            dragBeginX = 0
+            dragBeginY = 0
+            dragOffsetX = 0
+            dragOffsetY = 0
+            dragSurfaceX = 0
+            dragSurfaceY = 0
+            clickChild = notebookArrowNone()
+            childHasFocus = false
+            focusOut = false
+            hasScrolled = false
+            needTimer = false
+            showBorder = true
+            showTabs = true
+            scrollable = false
+            removeInDetach = false
+            tabPos = .Top
+        })
+        attachExtra(&state, slot, $data)
+    })
+    const notebook = Notebook { id = id thread = currentUiThread() }
+    const gesture = NewGestureClick()
+    gesture.SetButton(0)
+    gesture.SetPropagationPhase(.Capture)
+    const clickId = gesture.id
+    discard gesture.OnPressed(fn(presses i32, x f64, y f64) void capture(id, clickId) {
+        discard presses
+        const click = GestureClick { id = clickId thread = currentUiThread() }
+        if notebookGesturePressed(id, click.GetCurrentButton(), x, y) {
+            discard click.SetState(.Claimed)
+        }
+    })
+    discard gesture.OnReleased(fn(presses i32, x f64, y f64) void capture(id, clickId) {
+        discard presses
+        discard x
+        discard y
+        const click = GestureClick { id = clickId thread = currentUiThread() }
+        notebookGestureReleased(id, click.GetCurrentButton())
+    })
+    discard gesture.OnCancel(fn(sequence EventSequence) void capture(id) {
+        discard sequence
+        notebookGestureCancel(id)
+    })
+    notebook.AddController(gesture)
+    const motion = NewEventControllerMotion()
+    const motionId = motion.id
+    discard motion.OnMotion(fn(x f64, y f64) void capture(id, motionId) {
+        const controller = EventControllerMotion { id = motionId thread = currentUiThread() }
+        notebookMotion(id, x, y, controller.GetCurrentEventState())
+    })
+    notebook.AddController(motion)
+    attachClassShortcuts(id)
+}
+
+/// gtk_notebook_new.
+fn NewNotebook() Notebook {
+    const created = Notebook { id = createHandleId(.Notebook) thread = currentUiThread() }
+    notebookInit(created.id)
+    created
+}
+
+/// GTK_NOTEBOOK: the notebook behind a widget handle, when it is one.
+fn NotebookOf(widget Widget) Option<Notebook> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Notebook
+    })
+    if !matches return .None
+    .Some(Notebook { id = id thread = currentUiThread() })
+}
+
+fn NotebookType() usize {
+    116
+}

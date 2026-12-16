@@ -1,0 +1,272 @@
+package sit
+
+import std.bytes
+
+@layout(c)
+struct webpData {
+    Bytes *const u8
+    Size usize
+}
+
+@layout(c)
+struct webpAnimDecoderOptions {
+    ColorMode i32
+    UseThreads i32
+    Padding [7]u32
+}
+
+@layout(c)
+struct webpAnimInfo {
+    CanvasWidth u32
+    CanvasHeight u32
+    LoopCount u32
+    BackgroundColor u32
+    FrameCount u32
+    Padding [4]u32
+}
+
+extern c fn webpAnimOptionsInitNative(options *webpAnimDecoderOptions, version i32) i32 as WebPAnimDecoderOptionsInitInternal
+extern c fn webpAnimDecoderNewNative(data *const webpData, options *const webpAnimDecoderOptions, version i32) *void as WebPAnimDecoderNewInternal
+extern c fn webpAnimDecoderInfoNative(decoder *const void, info *webpAnimInfo) i32 as WebPAnimDecoderGetInfo
+extern c fn webpAnimDecoderNextNative(decoder *void, buffer **u8, timestamp *i32) i32 as WebPAnimDecoderGetNext
+extern c fn webpAnimDecoderHasMoreNative(decoder *const void) i32 as WebPAnimDecoderHasMoreFrames
+extern c fn webpAnimDecoderResetNative(decoder *void) void as WebPAnimDecoderReset
+extern c fn webpAnimDecoderDeleteNative(decoder *void) void as WebPAnimDecoderDelete
+
+/// WEBP_DEMUX_ABI_VERSION.
+fn webpDemuxAbiVersion() i32 {
+    263
+}
+
+/// MODE_RGBA.
+fn webpModeRgba() i32 {
+    1
+}
+
+/// A media file extension for WebP files: animated ones play frame by frame on their own
+/// timestamps, still ones show their single frame.
+struct webpMediaFile implements MediaStreamImplementation {
+    decoder u64
+    data u64
+    width i32
+    height i32
+    frames u32
+    duration i64
+    frameStart i64
+    frameEnd i64
+    timer u32
+
+    fn drop(&self) void {
+        if self.timer != 0 {
+            removeTimeout(self.timer)
+        }
+        // SAFETY: the decoder and the copy of the file it reads were created by Open and are released once.
+        unsafe {
+            if self.decoder != 0 {
+                webpAnimDecoderDeleteNative(pointerFromAddress<*void>(usize.From(self.decoder)))
+            }
+            if self.data != 0 {
+                nativeRelease(pointerFromAddress<*void>(usize.From(self.data)))
+            }
+        }
+    }
+
+    fn Open(&self, stream MediaStream) void {
+        const location = mediaFileLocation(stream) else { return }
+        const data = loadLocationBytes(location) else {
+            stream.Error(MediaIoErrorDomain(), MediaIoErrorNotFound(), "Error opening file " + location)
+            return
+        }
+        if !isWebpData(data) {
+            stream.Error(MediaIoErrorDomain(), MediaIoErrorNotSupported(), "Unsupported media format")
+            return
+        }
+        if !webpOpen(&self, data) {
+            stream.Error(MediaIoErrorDomain(), MediaIoErrorFailed(), "Could not decode " + location)
+            return
+        }
+        webpShowNext(&self, stream)
+        stream.StreamPrepared(false, true, self.frames > 1, self.duration * 1000)
+    }
+
+    fn Close(&self, stream MediaStream) void {
+        webpStopTimer(&self)
+        webpClose(&self)
+        stream.StreamUnprepared()
+    }
+
+    fn Play(&self, stream MediaStream) bool {
+        if self.decoder == 0 return false
+        if stream.GetEnded() || self.frameEnd >= self.duration {
+            webpRewind(&self)
+            webpShowNext(&self, stream)
+            stream.Update(self.frameStart * 1000)
+        }
+        webpArm(&self, stream)
+        true
+    }
+
+    fn Pause(&self, stream MediaStream) void {
+        discard stream
+        webpStopTimer(&self)
+    }
+
+    fn Seek(&self, stream MediaStream, timestamp i64) void {
+        if self.decoder == 0 {
+            stream.SeekFailed()
+            return
+        }
+        const target = timestamp / 1000
+        webpRewind(&self)
+        webpShowNext(&self, stream)
+        while self.frameEnd <= target && self.frameEnd < self.duration {
+            if !webpShowNext(&self, stream) break
+        }
+        stream.SeekSuccess()
+        stream.Update(self.frameStart * 1000)
+        if stream.GetPlaying() {
+            webpArm(&self, stream)
+        }
+    }
+
+    fn Timeout(&self, stream MediaStream) bool {
+        self.timer = 0
+        if self.frameEnd >= self.duration {
+            if stream.GetLoop() {
+                webpRewind(&self)
+                webpShowNext(&self, stream)
+                stream.Update(self.frameStart * 1000)
+                webpArm(&self, stream)
+                return false
+            }
+            stream.Update(self.duration * 1000)
+            stream.StreamEnded()
+            return false
+        }
+        webpShowNext(&self, stream)
+        stream.Update(self.frameStart * 1000)
+        webpArm(&self, stream)
+        false
+    }
+}
+
+/// G_IO_ERROR_NOT_FOUND.
+fn MediaIoErrorNotFound() i32 {
+    1
+}
+
+/// G_IO_ERROR_FAILED.
+fn MediaIoErrorFailed() i32 {
+    0
+}
+
+fn createWebpMediaFile() own MediaStreamImplementation {
+    own webpMediaFile { decoder = 0 data = 0 width = 0 height = 0 frames = 0 duration = 0 frameStart = 0 frameEnd = 0 timer = 0 }
+}
+
+/// Creates the decoder over a copy of data and walks the frames once for the duration.
+fn webpOpen(&file webpMediaFile, data bytes.Bytes) bool {
+    webpClose(&file)
+    const length = data.Len() else { return false }
+    const memory = nativeCopyOf(data) else { return false }
+    file.data = u64.From(pointerAddress(memory))
+    // SAFETY: the copy outlives the decoder, the option and info records are locals.
+    unsafe {
+        var options = webpAnimDecoderOptions { ColorMode = webpModeRgba() UseThreads = 0 Padding = [0, 0, 0, 0, 0, 0, 0] }
+        if webpAnimOptionsInitNative(addressOf(options), webpDemuxAbiVersion()) == 0 return false
+        options.ColorMode = webpModeRgba()
+        const source = webpData { Bytes = pointerCast<*const u8>(memory) Size = usize.From(length) }
+        const decoder = webpAnimDecoderNewNative(addressOf(source), addressOf(options), webpDemuxAbiVersion())
+        if isNull(decoder) return false
+        file.decoder = u64.From(pointerAddress(decoder))
+        var info = webpAnimInfo { CanvasWidth = 0 CanvasHeight = 0 LoopCount = 0 BackgroundColor = 0 FrameCount = 0 Padding = [0, 0, 0, 0] }
+        if webpAnimDecoderInfoNative(decoder, addressOf(info)) == 0 return false
+        const canvasWidth = i32.From(info.CanvasWidth) else { 0 }
+        const canvasHeight = i32.From(info.CanvasHeight) else { 0 }
+        file.width = canvasWidth
+        file.height = canvasHeight
+        file.frames = info.FrameCount
+        var last i32 = 0
+        while webpAnimDecoderHasMoreNative(decoder) != 0 {
+            var buffer = null<*u8>()
+            var stamp i32 = 0
+            if webpAnimDecoderNextNative(decoder, addressOf(buffer), addressOf(stamp)) == 0 break
+            last = stamp
+        }
+        file.duration = i64.From(last)
+        webpAnimDecoderResetNative(decoder)
+    }
+    file.frameStart = 0
+    file.frameEnd = 0
+    true
+}
+
+fn webpClose(&file webpMediaFile) void {
+    // SAFETY: the decoder and its data were created by webpOpen and are released once here.
+    unsafe {
+        if file.decoder != 0 {
+            webpAnimDecoderDeleteNative(pointerFromAddress<*void>(usize.From(file.decoder)))
+        }
+        if file.data != 0 {
+            nativeRelease(pointerFromAddress<*void>(usize.From(file.data)))
+        }
+    }
+    file.decoder = 0
+    file.data = 0
+}
+
+fn webpRewind(&file webpMediaFile) void {
+    if file.decoder == 0 return
+    // SAFETY: the decoder is live while file.decoder is set.
+    unsafe {
+        webpAnimDecoderResetNative(pointerFromAddress<*void>(usize.From(file.decoder)))
+    }
+    file.frameStart = 0
+    file.frameEnd = 0
+}
+
+/// Decodes the next frame and makes it the stream's picture.
+fn webpShowNext(&file webpMediaFile, stream MediaStream) bool {
+    if file.decoder == 0 return false
+    var pixels = newTexturePixels(file.width, file.height)
+    var shown = false
+    // SAFETY: the decoder hands out a canvas of width * height RGBA pixels valid until the next call.
+    unsafe {
+        const decoder = pointerFromAddress<*void>(usize.From(file.decoder))
+        if webpAnimDecoderHasMoreNative(decoder) == 0 return false
+        var buffer = null<*u8>()
+        var stamp i32 = 0
+        if webpAnimDecoderNextNative(decoder, addressOf(buffer), addressOf(stamp)) == 0 return false
+        const length = texturePixelsLength(&pixels)
+        copyMemory(texturePixelsBase(&pixels), pointerCast<*const u8>(buffer), usize.From(length))
+        file.frameStart = file.frameEnd
+        file.frameEnd = i64.From(stamp)
+        shown = true
+    }
+    premultiplyStraight(&pixels)
+    const id = stream.id
+    ui.Edit(fn(&state UiState) void capture(id, &pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        const texture = createTexture(&state, $moved, false)
+        mediaSetFrame(&state, id, texture)
+    })
+    flushMediaSignals()
+    shown
+}
+
+/// Arms the timer that shows the next frame when the current one has been on screen its time.
+fn webpArm(&file webpMediaFile, stream MediaStream) void {
+    webpStopTimer(&file)
+    var delay = file.frameEnd - file.frameStart
+    if delay < 0 {
+        delay = 0
+    }
+    const milliseconds = u32.From(delay) else { 0 }
+    file.timer = ScheduleBackendTimeout(stream, milliseconds)
+}
+
+fn webpStopTimer(&file webpMediaFile) void {
+    if file.timer == 0 return
+    removeTimeout(file.timer)
+    file.timer = 0
+}

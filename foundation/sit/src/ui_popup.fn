@@ -1,0 +1,737 @@
+package sit
+
+import foundation.worker
+
+fn popupStateIdle() u8 { 0 }
+
+fn popupStateWaitingForConfigure() u8 { 1 }
+
+fn popupStateWaitingForRepositioned() u8 { 2 }
+
+fn popupStateWaitingForFrame() u8 { 3 }
+
+/// The xdg_popup side of a GdkWaylandPopup: the role object, the parent surface, the relayout state,
+/// the reposition tokens, the pending configure and the unconstrained size and layout last presented.
+struct popupSurface {
+    active bool
+    proxy xdgPopup
+    parent u32
+    state u8
+    repositionToken u32
+    receivedToken u32
+    pendingToken u32
+    hasPendingToken bool
+    pending [4]i32
+    width i32
+    height i32
+    layout popupLayout
+    grabbing bool
+    mapped bool
+    lastSerial u32
+}
+
+fn noPopupSurface() popupSurface {
+    popupSurface {
+        active = false
+        proxy = xdgPopup { raw = 0 }
+        parent = noWidget()
+        state = popupStateIdle()
+        repositionToken = 0
+        receivedToken = 0
+        pendingToken = 0
+        hasPendingToken = false
+        pending = [0, 0, 0, 0]
+        width = 0
+        height = 0
+        layout = noPopupLayout()
+        grabbing = false
+        mapped = false
+        lastSerial = 0
+    }
+}
+
+/// A popover asking for its popup surface: its parent native, the size and layout to present and
+/// whether it grabs input.
+struct popupWish {
+    id WidgetId
+    parent u32
+    width i32
+    height i32
+    layout popupLayout
+    autohide bool
+}
+
+/// The popovers that want a popup surface now, with the native their parent draws into.
+fn popupWishes() own arena<popupWish> {
+    ui.Edit(fn(&state UiState) own arena<popupWish> {
+        var found = newArena<popupWish>()
+        var index u64 = 0
+        while index < state.nodes.len() {
+            const slot = u32.From(index) else { break }
+            index += 1
+            const node = takeWidget(&state, slot)
+            const live = node.live
+            const kind = node.kind
+            restoreWidget(&state, slot, $node)
+            if !live || !kindIsPopover(kind) continue
+            const popover = popoverOf(&state, slot)
+            if !popover.surface.wanted || popover.surface.failed || !widgetVisibleIn(&state, slot) continue
+            const parent = widgetLink(&state, slot, 0)
+            if parent == noWidget() continue
+            const native = nativeOf(&state, parent)
+            if native == noWidget() continue
+            discard found.add(popupWish {
+                id = widgetIdOf(&state, slot)
+                parent = native
+                width = popover.surface.requestWidth
+                height = popover.surface.requestHeight
+                layout = popover.surface.requestLayout
+                autohide = popover.surface.autohide
+            })
+        }
+        found
+    })
+}
+
+/// Whether a popover asked for a surface, a new size or a new layout the platform has not seen.
+fn popupWorkPending(&records arena<windowRecord>) bool {
+    var wishes = popupWishes()
+    var index u64 = 0
+    while index < wishes.len() {
+        const wish = visitArena<popupWish, popupWish>(&wishes, index, fn(item popupWish) popupWish { item })
+        index += 1
+        const position = recordIndexOfSlot(&records, wish.id.Slot) else {
+            if hasRecord(&records, wish.parent) return true
+            continue
+        }
+        const record = records.take(position) else { continue }
+        const differs = record.popup.width != wish.width || record.popup.height != wish.height || !popupLayoutEqual(record.popup.layout, wish.layout)
+        const idle = record.popup.state == popupStateIdle() || record.popup.state == popupStateWaitingForFrame()
+        records.restore(position, $record)
+        if differs && idle return true
+    }
+    false
+}
+
+/// rect_anchor_to_anchor.
+fn xdgAnchorOf(gravity u8) u32 {
+    if gravity == gravityNorth() return 1
+    if gravity == gravityNorthEast() return 7
+    if gravity == gravityWest() return 3
+    if gravity == gravityCenter() return 0
+    if gravity == gravityEast() return 4
+    if gravity == gravitySouthWest() return 6
+    if gravity == gravitySouth() return 2
+    if gravity == gravitySouthEast() return 8
+    5
+}
+
+/// surface_anchor_to_gravity.
+fn xdgGravityOf(gravity u8) u32 {
+    if gravity == gravityNorth() return 2
+    if gravity == gravityNorthEast() return 6
+    if gravity == gravityWest() return 4
+    if gravity == gravityCenter() return 0
+    if gravity == gravityEast() return 3
+    if gravity == gravitySouthWest() return 7
+    if gravity == gravitySouth() return 1
+    if gravity == gravitySouthEast() return 5
+    8
+}
+
+/// The xdg_positioner constraint adjustment of GdkAnchorHints.
+fn xdgConstraintOf(hints u32) u32 {
+    var adjustment u32 = 0
+    if (hints & anchorFlipX()) != 0 {
+        adjustment = adjustment | 4
+    }
+    if (hints & anchorFlipY()) != 0 {
+        adjustment = adjustment | 8
+    }
+    if (hints & anchorSlideX()) != 0 {
+        adjustment = adjustment | 1
+    }
+    if (hints & anchorSlideY()) != 0 {
+        adjustment = adjustment | 2
+    }
+    if (hints & anchorResizeX()) != 0 {
+        adjustment = adjustment | 16
+    }
+    if (hints & anchorResizeY()) != 0 {
+        adjustment = adjustment | 32
+    }
+    adjustment
+}
+
+/// gdk_rectangle_intersect.
+fn intersectRects(first [4]i32, second [4]i32) Option<[4]i32> {
+    const left = largerInt(first[0], second[0])
+    const top = largerInt(first[1], second[1])
+    const right = smallerInt(first[0] + first[2], second[0] + second[2])
+    const bottom = smallerInt(first[1] + first[3], second[1] + second[3])
+    if right <= left || bottom <= top return .None
+    .Some([left, top, right - left, bottom - top])
+}
+
+/// create_dynamic_positioner.
+fn createDynamicPositioner(&globals platformGlobals, width i32, height i32, layout popupLayout, parentGeometry [4]i32, parentSerial u32, ackParentConfigure bool) xdgPositioner {
+    const shadow = layout.shadow
+    const geometry = [shadow[0], shadow[2], width - (shadow[0] + shadow[1]), height - (shadow[2] + shadow[3])]
+    var anchorRect [4]i32 = [0, 0, 1, 1]
+    match intersectRects(parentGeometry, layout.anchorRect) {
+        None: {}
+        Some(found): {
+            anchorRect = [found[0] - parentGeometry[0], found[1] - parentGeometry[1], found[2], found[3]]
+        }
+    }
+    const positioner = globals.wmBase.CreatePositioner()
+    positioner.SetSize(geometry[2], geometry[3])
+    positioner.SetAnchorRect(anchorRect[0], anchorRect[1], anchorRect[2], anchorRect[3])
+    positioner.SetOffset(layout.dx, layout.dy)
+    positioner.SetAnchor(xdgAnchorOf(layout.rectAnchor))
+    positioner.SetGravity(xdgGravityOf(layout.surfaceAnchor))
+    positioner.SetConstraintAdjustment(xdgConstraintOf(layout.anchorHints))
+    const version = wlProxyVersionOf(positioner.raw)
+    if version >= 3 {
+        positioner.SetReactive()
+    }
+    if ackParentConfigure && version >= 3 {
+        positioner.SetParentSize(parentGeometry[2], parentGeometry[3])
+        positioner.SetParentConfigure(parentSerial)
+    }
+    positioner
+}
+
+/// calculate_popup_rect: where the layout puts the popup's geometry when nothing constrains it.
+fn calculatePopupRect(width i32, height i32, layout popupLayout, rectAnchor u8, surfaceAnchor u8) [2]i32 {
+    const contentWidth = width - (layout.shadow[0] + layout.shadow[1])
+    const contentHeight = height - (layout.shadow[2] + layout.shadow[3])
+    const ax = layout.anchorRect[0] + layout.dx
+    const ay = layout.anchorRect[1] + layout.dy
+    const aw = layout.anchorRect[2]
+    const ah = layout.anchorRect[3]
+    var x = ax
+    var y = ay
+    if rectAnchor == gravityNorth() || rectAnchor == gravityCenter() || rectAnchor == gravitySouth() {
+        x = ax + aw / 2
+    }
+    if rectAnchor == gravityNorthEast() || rectAnchor == gravityEast() || rectAnchor == gravitySouthEast() {
+        x = ax + aw
+    }
+    if rectAnchor == gravityWest() || rectAnchor == gravityCenter() || rectAnchor == gravityEast() {
+        y = ay + ah / 2
+    }
+    if rectAnchor == gravitySouthWest() || rectAnchor == gravitySouth() || rectAnchor == gravitySouthEast() {
+        y = ay + ah
+    }
+    if surfaceAnchor == gravityNorth() || surfaceAnchor == gravityCenter() || surfaceAnchor == gravitySouth() {
+        x -= contentWidth / 2
+    }
+    if surfaceAnchor == gravityNorthEast() || surfaceAnchor == gravityEast() || surfaceAnchor == gravitySouthEast() {
+        x -= contentWidth
+    }
+    if surfaceAnchor == gravityWest() || surfaceAnchor == gravityCenter() || surfaceAnchor == gravityEast() {
+        y -= contentHeight / 2
+    }
+    if surfaceAnchor == gravitySouthWest() || surfaceAnchor == gravitySouth() || surfaceAnchor == gravitySouthEast() {
+        y -= contentHeight
+    }
+    [x, y]
+}
+
+/// update_popup_layout_state: the anchors after the compositor flipped the popup to x, y.
+fn flippedAnchors(x i32, y i32, width i32, height i32, layout popupLayout) [2]u8 {
+    var rectAnchor = layout.rectAnchor
+    var surfaceAnchor = layout.surfaceAnchor
+    const best = calculatePopupRect(width, height, layout, rectAnchor, surfaceAnchor)
+    var flipped = best
+    if x != best[0] && (layout.anchorHints & anchorFlipX()) != 0 {
+        const flippedX = calculatePopupRect(width, height, layout, gravityFlipHorizontally(rectAnchor), gravityFlipHorizontally(surfaceAnchor))
+        if flippedX[0] == x {
+            flipped[0] = x
+        }
+    }
+    if y != best[1] && (layout.anchorHints & anchorFlipY()) != 0 {
+        const flippedY = calculatePopupRect(width, height, layout, gravityFlipVertically(rectAnchor), gravityFlipVertically(surfaceAnchor))
+        if flippedY[1] == y {
+            flipped[1] = y
+        }
+    }
+    if flipped[0] != best[0] {
+        rectAnchor = gravityFlipHorizontally(rectAnchor)
+        surfaceAnchor = gravityFlipHorizontally(surfaceAnchor)
+    }
+    if flipped[1] != best[1] {
+        rectAnchor = gravityFlipVertically(rectAnchor)
+        surfaceAnchor = gravityFlipVertically(surfaceAnchor)
+    }
+    [rectAnchor, surfaceAnchor]
+}
+
+/// The window geometry of a surface record, as gdk_wayland_surface_get_window_geometry gives it.
+fn recordGeometry(&records arena<windowRecord>, slot u32) [4]i32 {
+    const position = recordIndexOfSlot(&records, slot) else { return [0, 0, 0, 0] }
+    const record = records.take(position) else { return [0, 0, 0, 0] }
+    const geometry = record.geometry
+    records.restore(position, $record)
+    geometry
+}
+
+fn recordLastSerial(&records arena<windowRecord>, slot u32) u32 {
+    const position = recordIndexOfSlot(&records, slot) else { return 0 }
+    const record = records.take(position) else { return 0 }
+    const serial = record.popup.lastSerial
+    records.restore(position, $record)
+    serial
+}
+
+/// can_map_grabbing_popup: a grabbing popup maps only over the top-most grabbing popup.
+fn canMapGrabbingPopup(&records arena<windowRecord>, parent u32) bool {
+    var topKey i32 = 0
+    var topSlot = noWidget()
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        if record.popup.active && record.popup.grabbing && record.key > topKey {
+            topKey = record.key
+            topSlot = record.slot
+        }
+        records.restore(index, $record)
+        index += 1
+    }
+    if topSlot == noWidget() return true
+    topSlot == parent
+}
+
+/// gdk_wayland_surface_create_xdg_popup: the surface, its xdg_popup with a dynamic positioner, the
+/// grab when it hides automatically, the first commit and the render thread.
+fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records arena<windowRecord>, wish popupWish, key i32, grabSerial u32, $ready Sender<i32>) Option<windowRecord> {
+    const parentIndex = recordIndexOfSlot(&records, wish.parent) else { return .None }
+    const parentRecord = records.take(parentIndex) else { return .None }
+    const parentShell = parentRecord.shell
+    const parentGeometry = parentRecord.geometry
+    const parentConfigured = parentRecord.configured
+    records.restore(parentIndex, $parentRecord)
+    if !parentConfigured return .None
+    var grabbing = false
+    if wish.autohide {
+        match globals.seat {
+            None: {}
+            Some(found): {
+                discard found
+                grabbing = true
+            }
+        }
+    }
+    if grabbing && !canMapGrabbingPopup(&records, wish.parent) {
+        print("sit: Tried to map a grabbing popup with a non-top most parent")
+        popoverSurfaceFailed(wish.id)
+        return .None
+    }
+    const surface = globals.compositor.CreateSurface()
+    const shell = globals.wmBase.GetXdgSurface(surface)
+    const positioner = createDynamicPositioner(&globals, wish.width, wish.height, wish.layout, parentGeometry, 0, false)
+    const popup = shell.GetPopup(.Some(parentShell), positioner)
+    positioner.Destroy()
+    if grabbing {
+        match globals.seat {
+            None: {}
+            Some(seat): popup.Grab(seat, grabSerial)
+        }
+    }
+    surface.Commit()
+    const Channel { sender receiver } = channel<RenderFrame>(1)
+    const pool = worker.NewPool(1)
+    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
+    var created = noPopupSurface()
+    created.active = true
+    created.proxy = popup
+    created.parent = wish.parent
+    created.state = popupStateWaitingForConfigure()
+    created.width = wish.width
+    created.height = wish.height
+    created.layout = wish.layout
+    created.grabbing = grabbing
+    .Some(windowRecord {
+        slot = wish.id.Slot
+        generation = wish.id.Generation
+        key = key
+        surface = surface
+        shell = shell
+        toplevel = xdgToplevel { raw = 0 }
+        configured = false
+        width = 0
+        height = 0
+        renderReady = false
+        dirty = true
+        sentAtlas = 0
+        sequence = 0
+        frames = sender
+        pool = pool
+        decoration = .None
+        geometry = [0, 0, 0, 0]
+        inputRegion = newArena<regionRect>()
+        opaque = [0, 0, 0, 0]
+        bounds = [0, 0]
+        hints = [0, 0, 0, 0]
+        popup = created
+    })
+}
+
+/// do_queue_relayout: xdg_popup.reposition with a new positioner, or with an older compositor the
+/// popup is hidden and presented again when it has no mapped children; returns false for the latter.
+fn repositionPopup(&globals platformGlobals, &records arena<windowRecord>, index u64, wish popupWish) bool {
+    const parentGeometry = recordGeometry(&records, wish.parent)
+    const parentSerial = recordLastSerial(&records, wish.parent)
+    const taken = records.take(index) else { return true }
+    var record = taken
+    if wlProxyVersionOf(record.popup.proxy.raw) < 3 {
+        records.restore(index, $record)
+        return false
+    }
+    record.popup.layout = wish.layout
+    record.popup.width = wish.width
+    record.popup.height = wish.height
+    const positioner = createDynamicPositioner(&globals, wish.width, wish.height, wish.layout, parentGeometry, parentSerial, true)
+    record.popup.repositionToken += 1
+    record.popup.proxy.Reposition(positioner, record.popup.repositionToken)
+    positioner.Destroy()
+    record.popup.state = popupStateWaitingForRepositioned()
+    records.restore(index, $record)
+    true
+}
+
+/// Whether any mapped popup hangs from the record at slot (is_fallback_relayout_possible).
+fn popupHasMappedChildren(&records arena<windowRecord>, slot u32) bool {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const child = record.popup.active && record.popup.parent == slot && record.popup.mapped
+        records.restore(index, $record)
+        if child return true
+        index += 1
+    }
+    false
+}
+
+/// Destroys the popups whose popover no longer wants a surface or whose parent goes away, children
+/// first; then repositions the popups whose size or layout changed and creates the new ones.
+fn syncPopupRecords(&connection wlConnection, &globals platformGlobals, &records arena<windowRecord>, &toplevels arena<WidgetId>, &nextKey i32, grabSerial u32, &readySender Sender<i32>) void {
+    var wishes = popupWishes()
+    var closing = newArena<u32>()
+    var changed = true
+    while changed {
+        changed = false
+        var index u64 = 0
+        while index < records.len() {
+            const record = records.take(index) else {
+                index += 1
+                continue
+            }
+            const slot = record.slot
+            const active = record.popup.active
+            const parent = record.popup.parent
+            records.restore(index, $record)
+            index += 1
+            if !active || slotListed(&closing, slot) continue
+            var close = !wishListed(&wishes, slot)
+            if !close && slotListed(&closing, parent) {
+                close = true
+            }
+            if !close && !hasRecord(&records, parent) {
+                close = true
+            }
+            if !close && !popupParentKept(&records, &toplevels, parent) {
+                close = true
+            }
+            if close {
+                discard closing.add(slot)
+                changed = true
+            }
+        }
+    }
+    var closed = newArena<u32>()
+    while closed.len() < closing.len() {
+        var newestKey i32 = 0
+        var newest u64 = 0
+        var found = false
+        var index u64 = 0
+        while index < records.len() {
+            const record = records.take(index) else {
+                index += 1
+                continue
+            }
+            if record.popup.active && slotListed(&closing, record.slot) && !slotListed(&closed, record.slot) && record.key > newestKey {
+                newestKey = record.key
+                newest = index
+                found = true
+            }
+            records.restore(index, $record)
+            index += 1
+        }
+        if !found break
+        const record = records.take(newest) else { break }
+        const id = WidgetId { Slot = record.slot Generation = record.generation }
+        const wasMapped = record.popup.mapped
+        closeWindowRecord($record)
+        if wasMapped {
+            popoverSurfaceUnmapped(id)
+        }
+        discard closed.add(id.Slot)
+    }
+    var index u64 = 0
+    while index < wishes.len() {
+        const wish = visitArena<popupWish, popupWish>(&wishes, index, fn(item popupWish) popupWish { item })
+        index += 1
+        match recordIndexOfSlot(&records, wish.id.Slot) {
+            Some(position): {
+                const record = records.take(position) else { continue }
+                const differs = record.popup.width != wish.width || record.popup.height != wish.height || !popupLayoutEqual(record.popup.layout, wish.layout)
+                const regrab = record.popup.grabbing != (wish.autohide && hasSeat(&globals))
+                const idle = record.popup.state == popupStateIdle() || record.popup.state == popupStateWaitingForFrame()
+                records.restore(position, $record)
+                if !(differs || regrab) || !idle continue
+                if !regrab && repositionPopup(&globals, &records, position, wish) continue
+                const kept = records.take(position) else { continue }
+                var remembered = kept
+                remembered.popup.layout = wish.layout
+                remembered.popup.width = wish.width
+                remembered.popup.height = wish.height
+                records.restore(position, $remembered)
+                if popupHasMappedChildren(&records, wish.id.Slot) continue
+                const stale = records.take(position) else { continue }
+                closeWindowRecord($stale)
+                const ready = readySender.clone()
+                match openPopupRecord(&connection, &globals, &records, wish, nextKey, grabSerial, $ready) {
+                    None: {}
+                    Some(created): {
+                        discard records.add(created)
+                        nextKey += 1
+                    }
+                }
+            }
+            None: {
+                const ready = readySender.clone()
+                match openPopupRecord(&connection, &globals, &records, wish, nextKey, grabSerial, $ready) {
+                    None: {}
+                    Some(created): {
+                        discard records.add(created)
+                        nextKey += 1
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A popup's parent stays while it is a presented toplevel or a popup record that is not closing.
+fn popupParentKept(&records arena<windowRecord>, &toplevels arena<WidgetId>, parent u32) bool {
+    const position = recordIndexOfSlot(&records, parent) else { return false }
+    const record = records.take(position) else { return false }
+    const isPopup = record.popup.active
+    records.restore(position, $record)
+    if isPopup return true
+    var index u64 = 0
+    while index < toplevels.len() {
+        const id = visitArena<WidgetId, WidgetId>(&toplevels, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if id.Slot == parent return true
+    }
+    false
+}
+
+fn hasSeat(&globals platformGlobals) bool {
+    match globals.seat {
+        None: false
+        Some(found): {
+            discard found
+            true
+        }
+    }
+}
+
+fn hasRecord(&records arena<windowRecord>, slot u32) bool {
+    match recordIndexOfSlot(&records, slot) {
+        None: false
+        Some(found): {
+            discard found
+            true
+        }
+    }
+}
+
+fn slotListed(&list arena<u32>, slot u32) bool {
+    var index u64 = 0
+    while index < list.len() {
+        if visitArena<u32, u32>(&list, index, fn(value u32) u32 { value }) == slot return true
+        index += 1
+    }
+    false
+}
+
+fn wishListed(&wishes arena<popupWish>, slot u32) bool {
+    var index u64 = 0
+    while index < wishes.len() {
+        const wish = visitArena<popupWish, popupWish>(&wishes, index, fn(item popupWish) popupWish { item })
+        index += 1
+        if wish.id.Slot == slot return true
+    }
+    false
+}
+
+/// xdg_popup.configure: the position and size wait for the xdg_surface.configure that follows.
+fn popupConfigureEvent(&records arena<windowRecord>, proxy u64, x i32, y i32, width i32, height i32) void {
+    const index = recordIndexOfPopup(&records, proxy) else { return }
+    const taken = records.take(index) else { return }
+    var record = taken
+    record.popup.pending = [x, y, width, height]
+    records.restore(index, $record)
+}
+
+/// xdg_popup.repositioned.
+fn popupRepositionedEvent(&records arena<windowRecord>, proxy u64, token u32) void {
+    const index = recordIndexOfPopup(&records, proxy) else { return }
+    const taken = records.take(index) else { return }
+    var record = taken
+    record.popup.pendingToken = token
+    record.popup.hasPendingToken = true
+    records.restore(index, $record)
+}
+
+/// xdg_popup.popup_done: the compositor dismissed the popup, which hides as gdk_surface_hide does.
+fn popupDoneEvent(&records arena<windowRecord>, proxy u64) void {
+    const index = recordIndexOfPopup(&records, proxy) else { return }
+    const record = records.take(index) else { return }
+    const id = WidgetId { Slot = record.slot Generation = record.generation }
+    records.restore(index, $record)
+    popoverSurfaceUnmapped(id)
+}
+
+fn recordIndexOfPopup(&records arena<windowRecord>, proxy u64) Option<u64> {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.popup.active && record.popup.proxy.raw == proxy
+        records.restore(index, $record)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// gdk_wayland_popup_handle_configure for the record at index, after its xdg_surface.configure was
+/// acknowledged: the reposition token, the relayout state, the position in the parent surface and the
+/// anchors after flipping; the first configure maps the popover.
+fn popupSurfaceConfigured(&records arena<windowRecord>, index u64) void {
+    const taken = records.take(index) else { return }
+    var record = taken
+    if record.popup.hasPendingToken {
+        record.popup.receivedToken = record.popup.pendingToken
+        record.popup.hasPendingToken = false
+    }
+    if record.popup.state == popupStateWaitingForRepositioned() && record.popup.receivedToken != record.popup.repositionToken {
+        records.restore(index, $record)
+        return
+    }
+    if record.popup.state == popupStateWaitingForRepositioned() || record.popup.state == popupStateWaitingForConfigure() {
+        record.popup.state = popupStateWaitingForFrame()
+    }
+    const parent = record.popup.parent
+    const pending = record.popup.pending
+    const layout = record.popup.layout
+    const unconstrained = [record.popup.width, record.popup.height]
+    const firstMap = !record.popup.mapped
+    record.popup.mapped = true
+    record.configured = true
+    record.dirty = true
+    record.width = pending[2]
+    record.height = pending[3]
+    const id = WidgetId { Slot = record.slot Generation = record.generation }
+    records.restore(index, $record)
+    const parentGeometry = recordGeometry(&records, parent)
+    const x = pending[0] + parentGeometry[0]
+    const y = pending[1] + parentGeometry[1]
+    const anchors = flippedAnchors(x, y, unconstrained[0], unconstrained[1], layout)
+    const shadow = layout.shadow
+    popoverSurfaceConfigured(id, x - shadow[0], y - shadow[2], pending[2] + shadow[0] + shadow[1], pending[3] + shadow[2] + shadow[3], anchors[0], anchors[1])
+    if firstMap {
+        popoverSurfaceMapped(id)
+    }
+}
+
+/// gdk_wayland_popup_handle_frame: a frame was sent, so a relayout waiting for it is finished.
+fn popupFrameSent(popup popupSurface) popupSurface {
+    var next = popup
+    if next.state == popupStateWaitingForFrame() {
+        next.state = popupStateIdle()
+    }
+    next
+}
+
+/// The shadow a surface keeps around its window geometry: the popup layout's for popovers, the
+/// client-side decoration's for windows.
+fn surfaceShadowOf(slot u32) windowBorder {
+    ui.Edit(fn(&state UiState) windowBorder capture(slot) {
+        if isPopoverSlot(&state, slot) {
+            const shadow = popoverOf(&state, slot).surface.requestLayout.shadow
+            return windowBorder { left = shadow[0] right = shadow[1] top = shadow[2] bottom = shadow[3] }
+        }
+        windowShadowWidth(&state, slot)
+    })
+}
+
+/// gtk_native_layout of a surface: a popover is allocated over its whole surface, a window inside
+/// its shadow.
+fn layoutSurfaceAt(&state UiState, slot u32, shadow windowBorder, width i32, height i32) void {
+    if isPopoverSlot(&state, slot) {
+        popoverNativeLayout(&state, slot, width + shadow.left + shadow.right, height + shadow.top + shadow.bottom)
+        return
+    }
+    layoutWindowAt(&state, slot, shadow.left, shadow.top, width, height)
+}
+
+/// The input region of a surface: gtk_popover_update_shape for popovers.
+fn surfaceInputRegion(slot u32, width i32, height i32) own arena<regionRect> {
+    const popover = ui.Edit(fn(&state UiState) bool capture(slot) { isPopoverSlot(&state, slot) })
+    if !popover return windowInputRegion(slot, width, height)
+    ui.Edit(fn(&state UiState) own arena<regionRect> capture(slot, width, height) { popoverInputRegion(&state, slot, width, height) })
+}
+
+/// The toplevel whose focus and active state a surface's keyboard events belong to: a popup's root.
+fn keyboardWindowOf(&records arena<windowRecord>, surface u64) Option<WidgetId> {
+    const id = recordIdOfSurface(&records, surface) else { return .None }
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(id) {
+        const slot = liveSlot(&state, id) else { return .Some(id) }
+        if !isPopoverSlot(&state, slot) return .Some(id)
+        const root = focusRoot(&state, slot)
+        if root == noWidget() return .Some(id)
+        .Some(widgetIdOf(&state, root))
+    })
+}
+
+/// Pops down the popovers whose surface turned out too small during layout.
+fn flushPopdowns(&records arena<windowRecord>) void {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const id = WidgetId { Slot = record.slot Generation = record.generation }
+        const active = record.popup.active
+        records.restore(index, $record)
+        index += 1
+        if active && popoverTakeQueuedPopdown(id) {
+            popoverPopdown(id)
+        }
+    }
+}

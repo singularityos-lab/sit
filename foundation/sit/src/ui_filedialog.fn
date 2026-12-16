@@ -1,0 +1,1389 @@
+package sit
+
+import sit.dbus as dbus
+import std.bytes
+import std.collections
+import std.concurrent
+import std.text
+
+/// GtkDialogError: the ways an asynchronous dialog operation ends without a result.
+enum DialogError {
+    Failed(String)
+    Cancelled
+    Dismissed
+}
+
+/// The GError message GTK attaches to each dialog error.
+fn DialogErrorMessage(problem DialogError) String {
+    match problem {
+        Failed(message): message
+        Cancelled: "Cancelled by application"
+        Dismissed: "Dismissed by user"
+    }
+}
+
+fn fileFilterRulePattern() u8 {
+    0
+}
+
+fn fileFilterRuleSuffix() u8 {
+    1
+}
+
+fn fileFilterRuleMimeType() u8 {
+    2
+}
+
+fn fileFilterRulePixbufFormats() u8 {
+    3
+}
+
+/// One FilterRule; a rule with several content types is several entries sharing group.
+struct fileFilterRule {
+    kind u8
+    group u32
+    value String
+}
+
+/// The data of a GtkFileFilter.
+struct fileFilterRecord {
+    name String
+    hasName bool
+    rules own arena<fileFilterRule>
+    groups u32
+    attributes own arena<String>
+}
+
+fn newFileFilterRecord() own fileFilterRecord {
+    fileFilterRecord { name = "" hasName = false rules = newArena<fileFilterRule>() groups = 0 attributes = newArena<String>() }
+}
+
+/// file_filter_add_attribute: each attribute once.
+fn fileFilterAddAttribute(&record fileFilterRecord, attributeName String) void {
+    var index u64 = 0
+    while index < record.attributes.len() {
+        const present = visitArena<String, bool>(&record.attributes, index, fn(entry String) bool capture(attributeName) { entry == attributeName })
+        if present return
+        index += 1
+    }
+    discard record.attributes.add(text.Copy(attributeName))
+}
+
+/// file_filter_add_rule for a rule of one or more values.
+fn fileFilterAddRule(&record fileFilterRecord, kind u8, &values arena<String>) void {
+    const group = record.groups
+    record.groups += 1
+    var index u64 = 0
+    while index < values.len() {
+        const value = visitArena<String, String>(&values, index, fn(entry String) String { text.Copy(entry) })
+        discard record.rules.add(fileFilterRule { kind = kind group = group value = value })
+        index += 1
+    }
+}
+
+fn editFileFilterVoid(index u32, work fn(&fileFilterRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(index, work) {
+        const at = u64.From(index)
+        if at >= state.objects.fileFilters.len() return
+        editArena<fileFilterRecord, void>(&state.objects.fileFilters, at, work)
+    })
+}
+
+fn editFileFilter<R>(index u32, work fn(&fileFilterRecord) R, fallback R) R {
+    ui.Edit(fn(&state UiState) R capture(index, work, fallback) {
+        const at = u64.From(index)
+        if at >= state.objects.fileFilters.len() return fallback
+        editArena<fileFilterRecord, R>(&state.objects.fileFilters, at, work)
+    })
+}
+
+/// The XDG data directories GIO searches for shared-mime-info, user directory first.
+fn mimeDataDirectories() own arena<String> {
+    var found = newArena<String>()
+    var home = environmentValue("XDG_DATA_HOME")
+    if text.ByteLen(home) == 0 {
+        home = environmentValue("HOME") + "/.local/share"
+    }
+    discard found.add(home)
+    var dirs = environmentValue("XDG_DATA_DIRS")
+    if text.ByteLen(dirs) == 0 {
+        dirs = "/usr/local/share/:/usr/share/"
+    }
+    var start u64 = 0
+    var index u64 = 0
+    const total = text.ByteLen(dirs)
+    while index <= total {
+        if index == total || utf8Byte(dirs, index) == 58 {
+            if index > start {
+                discard found.add(sliceOrEmpty(dirs, start, index))
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    found
+}
+
+fn mimeDataFile(directory String, name String) String {
+    if text.EndsWith(directory, "/") return directory + "mime/" + name
+    directory + "/mime/" + name
+}
+
+/// g_content_type_from_mime_type: the mime type with its alias resolved through mime/aliases.
+fn contentTypeFromMimeType(mimeType String) String {
+    var directories = mimeDataDirectories()
+    var index u64 = 0
+    while index < directories.len() {
+        const directory = visitArena<String, String>(&directories, index, fn(entry String) String { text.Copy(entry) })
+        index += 1
+        const data = loadFileBytes(mimeDataFile(directory, "aliases")) else { continue }
+        const content = bytesText(data) else { continue }
+        const prefix = mimeType + " "
+        var start u64 = 0
+        var cursor u64 = 0
+        const total = text.ByteLen(content)
+        while cursor <= total {
+            if cursor == total || utf8Byte(content, cursor) == 10 {
+                const line = sliceOrEmpty(content, start, cursor)
+                if text.StartsWith(line, prefix) {
+                    return sliceOrEmpty(line, text.ByteLen(prefix), text.ByteLen(line))
+                }
+                start = cursor + 1
+            }
+            cursor += 1
+        }
+    }
+    text.Copy(mimeType)
+}
+
+/// g_content_type_get_description: the untranslated comment of the shared-mime-info entry.
+fn contentTypeDescription(contentType String) String {
+    var directories = mimeDataDirectories()
+    var index u64 = 0
+    while index < directories.len() {
+        const directory = visitArena<String, String>(&directories, index, fn(entry String) String { text.Copy(entry) })
+        index += 1
+        const data = loadFileBytes(mimeDataFile(directory, contentType + ".xml")) else { continue }
+        const content = bytesText(data) else { continue }
+        const opening = text.Find(content, "<comment>") else { continue }
+        const begin = opening + 9
+        const rest = sliceOrEmpty(content, begin, text.ByteLen(content))
+        const closing = text.Find(rest, "</comment>") else { continue }
+        return xmlUnescape(sliceOrEmpty(rest, 0, closing))
+    }
+    contentType + " type"
+}
+
+fn xmlUnescape(value String) String {
+    var result = ""
+    var index u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        const rest = sliceOrEmpty(value, index, total)
+        if text.StartsWith(rest, "&amp;") {
+            result = result + "&"
+            index += 5
+            continue
+        }
+        if text.StartsWith(rest, "&lt;") {
+            result = result + "<"
+            index += 4
+            continue
+        }
+        if text.StartsWith(rest, "&gt;") {
+            result = result + ">"
+            index += 4
+            continue
+        }
+        if text.StartsWith(rest, "&quot;") {
+            result = result + "\""
+            index += 6
+            continue
+        }
+        if text.StartsWith(rest, "&apos;") {
+            result = result + "'"
+            index += 6
+            continue
+        }
+        result = result + sliceOrEmpty(value, index, index + 1)
+        index += 1
+    }
+    result
+}
+
+/// _gtk_make_ci_glob_pattern: every letter becomes a [lU] class, ranges are copied as they are.
+fn caseInsensitiveGlob(pattern String) String {
+    var result = ""
+    var inRange = false
+    var index u64 = 0
+    const total = text.ByteLen(pattern)
+    while index < total {
+        const byte = utf8Byte(pattern, index)
+        const piece = sliceOrEmpty(pattern, index, index + 1)
+        index += 1
+        if inRange {
+            result = result + piece
+            if byte == 93 {
+                inRange = false
+            }
+            continue
+        }
+        if byte == 91 {
+            result = result + "["
+            if index >= total break
+            result = result + sliceOrEmpty(pattern, index, index + 1)
+            index += 1
+            inRange = true
+            continue
+        }
+        if (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) {
+            var lower = byte
+            var upper = byte
+            if byte <= 90 {
+                lower = byte + 32
+            } else {
+                upper = byte - 32
+            }
+            result = result + "[" + asciiCharacter(lower) + asciiCharacter(upper) + "]"
+            continue
+        }
+        result = result + piece
+    }
+    result
+}
+
+fn asciiCharacter(code u64) String {
+    var collected = newArena<u64>()
+    discard collected.add(code)
+    textOfBytes(&collected)
+}
+
+/// The image types the toolkit decodes, standing in for the gdk-pixbuf loader list.
+fn imageFormatMimeTypes() own arena<String> {
+    var types = newArena<String>()
+    discard types.add("image/png")
+    discard types.add("image/jpeg")
+    discard types.add("image/webp")
+    discard types.add("image/svg+xml")
+    types
+}
+
+/// One (us) entry of a serialized filter: 0 for a glob, 1 for a content type.
+struct portalFilterEntry {
+    filter u32
+    kind u32
+    value String
+}
+
+/// gtk_file_filter_to_gvariant, appended as filter number filter.
+fn fileFilterSerialize(&record fileFilterRecord, filter u32, &entries arena<portalFilterEntry>) String {
+    var name = ""
+    var named = record.hasName
+    if named {
+        name = text.Copy(record.name)
+    }
+    var index u64 = 0
+    while index < record.rules.len() {
+        const rule = visitArena<fileFilterRule, fileFilterRule>(&record.rules, index, fn(entry fileFilterRule) fileFilterRule { entry })
+        index += 1
+        if rule.kind == fileFilterRulePattern() {
+            discard entries.add(portalFilterEntry { filter = filter kind = 0 value = text.Copy(rule.value) })
+            if !named {
+                name = text.Copy(rule.value)
+                named = true
+            }
+            continue
+        }
+        if rule.kind == fileFilterRuleSuffix() {
+            discard entries.add(portalFilterEntry { filter = filter kind = 0 value = caseInsensitiveGlob(rule.value) })
+            if !named {
+                name = text.Copy(rule.value)
+                named = true
+            }
+            continue
+        }
+        discard entries.add(portalFilterEntry { filter = filter kind = 1 value = text.Copy(rule.value) })
+        if !named {
+            if rule.kind == fileFilterRulePixbufFormats() {
+                name = "Image"
+            } else {
+                name = contentTypeDescription(rule.value)
+            }
+            named = true
+        }
+    }
+    if !named {
+        name = "Unspecified"
+    }
+    name
+}
+
+/// GtkFileFilter: a set of glob, suffix and content-type rules the file chooser shows files by.
+struct FileFilter {
+    index u32
+    thread UiThread
+
+    /// gtk_file_filter_set_name.
+    fn SetName(self, name String) void {
+        editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(name) {
+            if record.hasName && record.name == name return
+            record.name = text.Copy(name)
+            record.hasName = true
+        })
+    }
+
+    /// gtk_file_filter_get_name.
+    fn GetName(self) String {
+        editFileFilter<String>(self.index, fn(&record fileFilterRecord) String {
+            if !record.hasName return ""
+            text.Copy(record.name)
+        }, "")
+    }
+
+    /// gtk_file_filter_add_mime_type.
+    fn AddMimeType(self, mimeType String) void {
+        const contentType = contentTypeFromMimeType(mimeType)
+        editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(contentType) {
+            var values = newArena<String>()
+            discard values.add(contentType)
+            fileFilterAddAttribute(&record, "standard::content-type")
+            fileFilterAddRule(&record, fileFilterRuleMimeType(), &values)
+        })
+    }
+
+    /// gtk_file_filter_add_mime_types: one rule matching any of the types, taken as given.
+    fn AddMimeTypes(self, mimeTypes [String]) void {
+        editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(mimeTypes) {
+            var values = newArena<String>()
+            var index u64 = 0
+            while index < mimeTypes.len() {
+                discard values.add(text.Copy(mimeTypes[index]))
+                index += 1
+            }
+            fileFilterAddAttribute(&record, "standard::content-type")
+            fileFilterAddRule(&record, fileFilterRuleMimeType(), &values)
+        })
+    }
+
+    /// gtk_file_filter_add_pattern.
+    fn AddPattern(self, pattern String) void {
+        editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(pattern) {
+            var values = newArena<String>()
+            discard values.add(text.Copy(pattern))
+            fileFilterAddAttribute(&record, "standard::display-name")
+            fileFilterAddRule(&record, fileFilterRulePattern(), &values)
+        })
+    }
+
+    /// gtk_file_filter_add_suffix: a case-insensitive "*.suffix" rule.
+    fn AddSuffix(self, suffix String) void {
+        editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(suffix) {
+            var values = newArena<String>()
+            discard values.add("*." + suffix)
+            fileFilterAddAttribute(&record, "standard::display-name")
+            fileFilterAddRule(&record, fileFilterRuleSuffix(), &values)
+        })
+    }
+
+    /// gtk_file_filter_add_pixbuf_formats over the formats the toolkit decodes.
+    fn AddImageFormats(self) void {
+        var types = imageFormatMimeTypes()
+        var values = newArena<String>()
+        var index u64 = 0
+        while index < types.len() {
+            const mimeType = visitArena<String, String>(&types, index, fn(entry String) String { text.Copy(entry) })
+            discard values.add(contentTypeFromMimeType(mimeType))
+            index += 1
+        }
+        editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(&values) {
+            fileFilterAddAttribute(&record, "standard::content-type")
+            fileFilterAddRule(&record, fileFilterRulePixbufFormats(), &values)
+        })
+    }
+
+    /// gtk_file_filter_get_attributes.
+    fn GetAttributes(self) own collections.List<String> {
+        const index = self.index
+        ui.Edit(fn(&state UiState) own collections.List<String> capture(index) {
+            const at = u64.From(index)
+            if at >= state.objects.fileFilters.len() return collections.NewList<String>()
+            editArena<fileFilterRecord, own collections.List<String>>(&state.objects.fileFilters, at, fn(&record fileFilterRecord) own collections.List<String> {
+                stringListOf(&record.attributes)
+            })
+        })
+    }
+}
+
+/// gtk_file_filter_new.
+fn NewFileFilter() FileFilter {
+    const index = ui.Edit(fn(&state UiState) u32 {
+        const added = state.objects.fileFilters.add(newFileFilterRecord())
+        u32.From(added) else { 0 }
+    })
+    FileFilter { index = index thread = currentUiThread() }
+}
+
+fn FileFilterType() usize {
+    117
+}
+
+/// The data of a GtkFileDialog; paths stand for the GFile values.
+struct fileDialogRecord {
+    title String
+    hasTitle bool
+    modal bool
+    acceptLabel String
+    hasAcceptLabel bool
+    initialName String
+    hasInitialName bool
+    initialFolder String
+    hasInitialFolder bool
+    initialFile String
+    hasInitialFile bool
+    filters own arena<u32>
+    hasFilters bool
+    defaultFilter u32
+    hasDefaultFilter bool
+}
+
+fn newFileDialogRecord() own fileDialogRecord {
+    fileDialogRecord {
+        title = ""
+        hasTitle = false
+        modal = true
+        acceptLabel = ""
+        hasAcceptLabel = false
+        initialName = ""
+        hasInitialName = false
+        initialFolder = ""
+        hasInitialFolder = false
+        initialFile = ""
+        hasInitialFile = false
+        filters = newArena<u32>()
+        hasFilters = false
+        defaultFilter = 0
+        hasDefaultFilter = false
+    }
+}
+
+fn editFileDialogVoid(index u32, work fn(&fileDialogRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(index, work) {
+        const at = u64.From(index)
+        if at >= state.objects.fileDialogs.len() return
+        editArena<fileDialogRecord, void>(&state.objects.fileDialogs, at, work)
+    })
+}
+
+fn editFileDialog<R>(index u32, work fn(&fileDialogRecord) R, fallback R) R {
+    ui.Edit(fn(&state UiState) R capture(index, work, fallback) {
+        const at = u64.From(index)
+        if at >= state.objects.fileDialogs.len() return fallback
+        editArena<fileDialogRecord, R>(&state.objects.fileDialogs, at, work)
+    })
+}
+
+/// g_file_get_child_for_display_name on paths.
+fn childPath(folder String, name String) String {
+    if text.EndsWith(folder, "/") return folder + name
+    folder + "/" + name
+}
+
+/// g_file_get_parent on a path: none for the root.
+fn parentPath(path String) Option<String> {
+    var end = text.ByteLen(path)
+    while end > 1 && utf8Byte(path, end - 1) == 47 {
+        end -= 1
+    }
+    var index = end
+    while index > 0 {
+        index -= 1
+        if utf8Byte(path, index) == 47 {
+            if index == 0 {
+                if end <= 1 return .None
+                return .Some("/")
+            }
+            return .Some(sliceOrEmpty(path, 0, index))
+        }
+    }
+    .None
+}
+
+fn basenameOf(path String) String {
+    var end = text.ByteLen(path)
+    while end > 1 && utf8Byte(path, end - 1) == 47 {
+        end -= 1
+    }
+    var index = end
+    while index > 0 {
+        index -= 1
+        if utf8Byte(path, index) == 47 return sliceOrEmpty(path, index + 1, end)
+    }
+    sliceOrEmpty(path, 0, end)
+}
+
+/// The GtkFileChooserAction of a portal call.
+enum fileChooserAction {
+    Open
+    Save
+    SelectFolder
+}
+
+/// One choice of a file chooser, as gtk_file_chooser_add_choice records it.
+struct portalChoiceOption {
+    choice u32
+    option String
+    label String
+}
+
+/// Everything show_portal_file_chooser sends, gathered on the UI thread.
+struct portalRequest {
+    method String
+    parentWindow String
+    title String
+    token String
+    multiple bool
+    directory bool
+    acceptLabel String
+    cancelLabel String
+    modal bool
+    filterNames own arena<String>
+    filterEntries own arena<portalFilterEntry>
+    hasCurrentFilter bool
+    currentFilterName String
+    currentFilterEntries own arena<portalFilterEntry>
+    hasCurrentName bool
+    currentName String
+    hasCurrentFolder bool
+    currentFolder String
+    choiceIds own arena<String>
+    choiceLabels own arena<String>
+    choiceSelected own arena<String>
+    choiceOptions own arena<portalChoiceOption>
+}
+
+/// What response_cb reads: the portal response code, the chosen URIs and choices.
+struct portalOutcome {
+    failed bool
+    message String
+    response u32
+    uris own arena<String>
+    choiceIds own arena<String>
+    choiceValues own arena<String>
+}
+
+fn failedOutcome(message String) own portalOutcome {
+    portalOutcome { failed = true message = message response = 2 uris = newArena<String>() choiceIds = newArena<String>() choiceValues = newArena<String>() }
+}
+
+fn textEncodingNames() [String] {
+    ["automatic", "ASCII", "ISO-8859-1", "ISO-8859-2", "ISO-8859-3", "ISO-8859-4", "ISO-8859-5", "ISO-8859-6", "ISO-8859-7", "ISO-8859-8", "ISO-8859-9", "ISO-8859-10", "ISO-8859-11", "ISO-8859-13", "ISO-8859-14", "ISO-8859-15", "ISO-8859-16", "UTF-8", "UTF-7", "UTF-16", "UTF-16BE", "UTF-16LE", "UTF-32", "UCS-2", "UCS-4", "ARMSCII-8", "BIG5", "BIG5-HKSCS", "CP866", "EUC-JP", "EUC-JP-MS", "CP932", "EUC-KR", "EUC-TW", "GB18030", "GB2312", "GBK", "GEORGIAN-ACADEMY", "IBM850", "IBM852", "IBM855", "IBM857", "IBM862", "IBM864", "ISO-2022-JP", "ISO-2022-KR", "ISO-IR-111", "JOHAB", "KOI8-R", "KOI8-U", "SHIFT-JIS", "TCVN", "TIS-620", "UHC", "VISCII", "WINDOWS-1250", "WINDOWS-1251", "WINDOWS-1252", "WINDOWS-1253", "WINDOWS-1254", "WINDOWS-1255", "WINDOWS-1256", "WINDOWS-1257", "WINDOWS-1258"]
+}
+
+fn textEncodingTitles() [String] {
+    ["Automatically Detected", "ASCII", "Western", "Central European", "South European", "Baltic", "Cyrillic", "Arabic", "Greek", "Hebrew Visual", "Turkish", "Nordic", "Thai", "Baltic", "Celtic", "Western", "Romanian", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Armenian", "Chinese Traditional", "Chinese Traditional", "Cyrillic/Russian", "Japanese", "Japanese", "Japanese", "Korean", "Chinese Traditional", "Chinese Simplified", "Chinese Simplified", "Chinese Simplified", "Georgian", "Western", "Central European", "Cyrillic", "Turkish", "Hebrew", "Arabic", "Japanese", "Korean", "Cyrillic", "Korean", "Cyrillic", "Cyrillic/Ukrainian", "Japanese", "Vietnamese", "Thai", "Korean", "Vietnamese", "Central European", "Cyrillic", "Western", "Greek", "Turkish", "Hebrew", "Arabic", "Baltic", "Vietnamese"]
+}
+
+/// gtk_text_encoding_from_name: none for a name outside the table.
+fn textEncodingFromName(name String) Option<String> {
+    const names = textEncodingNames()
+    var index u64 = 0
+    while index < names.len() {
+        if names[index] == name return .Some(text.Copy(names[index]))
+        index += 1
+    }
+    .None
+}
+
+/// gtk_line_ending_from_name: none for a name outside the table.
+fn lineEndingFromName(name String) Option<String> {
+    if name == "as-is" return .Some("")
+    if name == "unix" return .Some("\n")
+    if name == "windows" return .Some("\r\n")
+    if name == "mac" return .Some("\r")
+    .None
+}
+
+/// gtk_file_chooser_add_choice with gtk_file_chooser_set_choice for its selected option.
+fn portalAddChoice(&request portalRequest, id String, label String, options [String], labels [String], selected String) void {
+    const choice = u32.From(request.choiceIds.len()) else { 0 }
+    discard request.choiceIds.add(text.Copy(id))
+    discard request.choiceLabels.add(text.Copy(label))
+    discard request.choiceSelected.add(text.Copy(selected))
+    var index u64 = 0
+    while index < options.len() {
+        discard request.choiceOptions.add(portalChoiceOption { choice = choice option = text.Copy(options[index]) label = text.Copy(labels[index]) })
+        index += 1
+    }
+}
+
+/// gtk_text_encoding_get_labels: the first label alone, the others with their charset.
+fn portalAddEncodingChoice(&request portalRequest) void {
+    const names = textEncodingNames()
+    const titles = textEncodingTitles()
+    var labels = newArena<String>()
+    var index u64 = 0
+    while index < names.len() {
+        if index == 0 {
+            discard labels.add(text.Copy(titles[0]))
+        } else {
+            discard labels.add(titles[index] + " (" + names[index] + ")")
+        }
+        index += 1
+    }
+    const choice = u32.From(request.choiceIds.len()) else { 0 }
+    discard request.choiceIds.add("encoding")
+    discard request.choiceLabels.add("Encoding")
+    discard request.choiceSelected.add("automatic")
+    index = 0
+    while index < names.len() {
+        const label = visitArena<String, String>(&labels, index, fn(entry String) String { text.Copy(entry) })
+        discard request.choiceOptions.add(portalChoiceOption { choice = choice option = text.Copy(names[index]) label = label })
+        index += 1
+    }
+}
+
+fn portalAddLineEndingChoice(&request portalRequest) void {
+    portalAddChoice(&request, "line_ending", "Line Ending", ["as-is", "unix", "windows", "mac"], ["Unchanged", "Unix/Linux", "Windows", "Mac OS Classic"], "as-is")
+}
+
+/// create_file_chooser with gtk_file_chooser_native_portal_show: the request of one operation.
+fn fileDialogRequest(&state UiState, index u32, chooserAction fileChooserAction, multiple bool) own portalRequest {
+    var defaultAccept = "_Open"
+    var defaultTitle = "Pick a File"
+    var method = "OpenFile"
+    var directory = false
+    match chooserAction {
+        Open: {
+            if multiple {
+                defaultTitle = "Pick Files"
+            }
+            method = "OpenFile"
+        }
+        Save: {
+            defaultAccept = "_Save"
+            defaultTitle = "Save a File"
+            method = "SaveFile"
+        }
+        SelectFolder: {
+            defaultTitle = "Select a Folder"
+            if multiple {
+                defaultTitle = "Select Folders"
+            }
+            defaultAccept = "_Select"
+            directory = true
+        }
+    }
+    state.objects.application.nextToken += 1
+    const token = "gtk" + decimalUnsigned(u64.From(state.objects.application.nextToken))
+    var request = portalRequest {
+        method = method
+        parentWindow = ""
+        title = defaultTitle
+        token = token
+        multiple = multiple
+        directory = directory
+        acceptLabel = defaultAccept
+        cancelLabel = "_Cancel"
+        modal = true
+        filterNames = newArena<String>()
+        filterEntries = newArena<portalFilterEntry>()
+        hasCurrentFilter = false
+        currentFilterName = ""
+        currentFilterEntries = newArena<portalFilterEntry>()
+        hasCurrentName = false
+        currentName = ""
+        hasCurrentFolder = false
+        currentFolder = ""
+        choiceIds = newArena<String>()
+        choiceLabels = newArena<String>()
+        choiceSelected = newArena<String>()
+        choiceOptions = newArena<portalChoiceOption>()
+    }
+    const at = u64.From(index)
+    if at >= state.objects.fileDialogs.len() return request
+    const taken = state.objects.fileDialogs.take(at) else { return request }
+    var dialog = taken
+    if dialog.hasTitle {
+        request.title = text.Copy(dialog.title)
+    }
+    if dialog.hasAcceptLabel {
+        request.acceptLabel = text.Copy(dialog.acceptLabel)
+    }
+    request.modal = dialog.modal
+    var position u64 = 0
+    while position < dialog.filters.len() {
+        const filter = visitArena<u32, u32>(&dialog.filters, position, fn(entry u32) u32 { entry })
+        const number = u32.From(position) else { 0 }
+        const name = editArena<fileFilterRecord, String>(&state.objects.fileFilters, u64.From(filter), fn(&record fileFilterRecord) String capture(&request, number) {
+            fileFilterSerialize(&record, number, &request.filterEntries)
+        })
+        discard request.filterNames.add(name)
+        position += 1
+    }
+    var current = 0
+    var hasCurrent = false
+    if dialog.hasDefaultFilter {
+        current = dialog.defaultFilter
+        hasCurrent = true
+    } else {
+        if dialog.hasFilters && dialog.filters.len() > 0 {
+            current = visitArena<u32, u32>(&dialog.filters, 0, fn(entry u32) u32 { entry })
+            hasCurrent = true
+        }
+    }
+    if hasCurrent {
+        request.hasCurrentFilter = true
+        request.currentFilterName = editArena<fileFilterRecord, String>(&state.objects.fileFilters, u64.From(current), fn(&record fileFilterRecord) String capture(&request) {
+            fileFilterSerialize(&record, 0, &request.currentFilterEntries)
+        })
+    }
+    if dialog.hasInitialFolder {
+        request.hasCurrentFolder = true
+        request.currentFolder = text.Copy(dialog.initialFolder)
+    }
+    if dialog.hasInitialName && chooserAction == .Save {
+        request.hasCurrentName = true
+        request.currentName = text.Copy(dialog.initialName)
+    }
+    state.objects.fileDialogs.restore(at, $dialog)
+    request
+}
+
+fn writeFilterBody(&call dbus.Message, name String, &entries arena<portalFilterEntry>, filter u32) void {
+    call.BeginStruct()
+    call.WriteString(name)
+    call.BeginArray(8)
+    var index u64 = 0
+    while index < entries.len() {
+        const entry = visitArena<portalFilterEntry, portalFilterEntry>(&entries, index, fn(item portalFilterEntry) portalFilterEntry { item })
+        index += 1
+        if entry.filter != filter continue
+        call.BeginStruct()
+        call.WriteU32(entry.kind)
+        call.WriteString(entry.value)
+    }
+    call.EndArray()
+}
+
+/// show_portal_file_chooser: the FileChooser call with its a{sv} options.
+fn portalFileChooserCall(&request portalRequest) own dbus.Message {
+    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser", request.method)
+    call.Signature = "ssa{sv}"
+    call.WriteString(request.parentWindow)
+    call.WriteString(request.title)
+    call.BeginArray(8)
+    call.BeginStruct()
+    call.WriteString("handle_token")
+    call.BeginVariant("s")
+    call.WriteString(request.token)
+    call.BeginStruct()
+    call.WriteString("multiple")
+    call.BeginVariant("b")
+    call.WriteBool(request.multiple)
+    call.BeginStruct()
+    call.WriteString("directory")
+    call.BeginVariant("b")
+    call.WriteBool(request.directory)
+    call.BeginStruct()
+    call.WriteString("accept_label")
+    call.BeginVariant("s")
+    call.WriteString(request.acceptLabel)
+    call.BeginStruct()
+    call.WriteString("cancel_label")
+    call.BeginVariant("s")
+    call.WriteString(request.cancelLabel)
+    call.BeginStruct()
+    call.WriteString("modal")
+    call.BeginVariant("b")
+    call.WriteBool(request.modal)
+    call.BeginStruct()
+    call.WriteString("filters")
+    call.BeginVariant("a(sa(us))")
+    call.BeginArray(8)
+    var index u64 = 0
+    while index < request.filterNames.len() {
+        const name = visitArena<String, String>(&request.filterNames, index, fn(entry String) String { text.Copy(entry) })
+        const number = u32.From(index) else { 0 }
+        writeFilterBody(&call, name, &request.filterEntries, number)
+        index += 1
+    }
+    call.EndArray()
+    if request.hasCurrentFilter {
+        call.BeginStruct()
+        call.WriteString("current_filter")
+        call.BeginVariant("(sa(us))")
+        writeFilterBody(&call, request.currentFilterName, &request.currentFilterEntries, 0)
+    }
+    if request.hasCurrentName {
+        call.BeginStruct()
+        call.WriteString("current_name")
+        call.BeginVariant("s")
+        call.WriteString(request.currentName)
+    }
+    if request.hasCurrentFolder {
+        call.BeginStruct()
+        call.WriteString("current_folder")
+        call.BeginVariant("ay")
+        writeByteString(&call, request.currentFolder)
+    }
+    if request.choiceIds.len() > 0 {
+        call.BeginStruct()
+        call.WriteString("choices")
+        call.BeginVariant("a(ssa(ss)s)")
+        call.BeginArray(8)
+        var choice u64 = 0
+        while choice < request.choiceIds.len() {
+            const id = visitArena<String, String>(&request.choiceIds, choice, fn(entry String) String { text.Copy(entry) })
+            const label = visitArena<String, String>(&request.choiceLabels, choice, fn(entry String) String { text.Copy(entry) })
+            const selected = visitArena<String, String>(&request.choiceSelected, choice, fn(entry String) String { text.Copy(entry) })
+            const number = u32.From(choice) else { 0 }
+            call.BeginStruct()
+            call.WriteString(id)
+            call.WriteString(label)
+            call.BeginArray(8)
+            var option u64 = 0
+            while option < request.choiceOptions.len() {
+                const entry = visitArena<portalChoiceOption, portalChoiceOption>(&request.choiceOptions, option, fn(item portalChoiceOption) portalChoiceOption { item })
+                option += 1
+                if entry.choice != number continue
+                call.BeginStruct()
+                call.WriteString(entry.option)
+                call.WriteString(entry.label)
+            }
+            call.EndArray()
+            call.WriteString(selected)
+            choice += 1
+        }
+        call.EndArray()
+    }
+    call.EndArray()
+    call
+}
+
+/// send_close: Request.Close on the portal handle.
+fn portalCloseCall(handle String) own dbus.Message {
+    dbus.NewMethodCall("org.freedesktop.portal.Desktop", handle, "org.freedesktop.portal.Request", "Close")
+}
+
+/// response_cb: the response code, the uris and the choices of a Request.Response signal.
+fn readPortalResponse(&message dbus.Message, &request portalRequest) own portalOutcome {
+    var outcome = portalOutcome { failed = false message = "" response = 2 uris = newArena<String>() choiceIds = newArena<String>() choiceValues = newArena<String>() }
+    var index u64 = 0
+    while index < request.choiceIds.len() {
+        const id = visitArena<String, String>(&request.choiceIds, index, fn(entry String) String { text.Copy(entry) })
+        const selected = visitArena<String, String>(&request.choiceSelected, index, fn(entry String) String { text.Copy(entry) })
+        discard outcome.choiceIds.add(id)
+        discard outcome.choiceValues.add(selected)
+        index += 1
+    }
+    if message.Signature != "ua{sv}" return outcome
+    var cursor = message.Body()
+    outcome.response = message.ReadU32(&cursor)
+    const end = message.ReadArray(&cursor, 8)
+    while cursor.Position < end {
+        message.ReadStruct(&cursor)
+        const key = message.ReadString(&cursor)
+        const signature = message.ReadSignature(&cursor)
+        if key == "uris" && signature == "as" {
+            const listEnd = message.ReadArray(&cursor, 4)
+            while cursor.Position < listEnd {
+                discard outcome.uris.add(message.ReadString(&cursor))
+            }
+            continue
+        }
+        if key == "choices" && signature == "a(ss)" {
+            const listEnd = message.ReadArray(&cursor, 8)
+            while cursor.Position < listEnd {
+                message.ReadStruct(&cursor)
+                const id = message.ReadString(&cursor)
+                const selected = message.ReadString(&cursor)
+                var slot u64 = 0
+                while slot < outcome.choiceIds.len() {
+                    const matches = visitArena<String, bool>(&outcome.choiceIds, slot, fn(entry String) bool capture(id) { entry == id })
+                    if matches {
+                        editArena<String, void>(&outcome.choiceValues, slot, fn(&value String) void capture(selected) { value = text.Copy(selected) })
+                    }
+                    slot += 1
+                }
+            }
+            continue
+        }
+        var skipAt u64 = 0
+        message.Skip(&cursor, signature, &skipAt)
+    }
+    outcome
+}
+
+/// gtk_file_chooser_native_portal_show and its response: one FileChooser request on the session bus.
+task fileChooserPortal($request own portalRequest, $cancellation Option<concurrent.Cancellation>) own portalOutcome {
+    var asked = request
+    const connecting = spawn dbus.ConnectSession()
+    const connected = $connecting.wait()
+    var bus = match connected {
+        None: { return failedOutcome("The session bus is not available") }
+        Some(found): found
+    }
+    var handle = portalRequestPath(bus.Unique, asked.token)
+    var call = portalFileChooserCall(&asked)
+    const encoded = bus.Prepare(&call)
+    const serial = call.Serial
+    call.Release()
+    const fd = bus.Fd()
+    const sending = spawn dbus.WriteMessage(fd, $encoded)
+    if !$sending.wait() {
+        bus.Close()
+        return failedOutcome("Unable to send the FileChooser request")
+    }
+    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    const reader = spawn dbus.ReadMessages(fd, $sender)
+    var outcome = failedOutcome("The session bus closed")
+    var closing = false
+    while true {
+        var waitMilliseconds i32 = -1
+        match cancellation {
+            None: {}
+            Some(token): {
+                if token.IsRequested() && !closing {
+                    var close = portalCloseCall(handle)
+                    const closeBytes = bus.Prepare(&close)
+                    close.Release()
+                    const closed = spawn dbus.WriteMessage(fd, $closeBytes)
+                    discard $closed.wait()
+                    closing = true
+                    outcome = failedOutcome("Cancelled by application")
+                    outcome.failed = false
+                    outcome.response = portalResponseClosed()
+                    break
+                }
+                waitMilliseconds = 100
+            }
+        }
+        select {
+            const arrived = receiver.receive(): {
+                const decoded = dbus.MessageFromBytes(arrived) else { continue }
+                var message = decoded
+                if message.ReplySerial == serial && message.Kind == dbus.ErrorType() {
+                    outcome = failedOutcome(text.Copy(message.ErrorName))
+                    message.Release()
+                    break
+                }
+                if message.ReplySerial == serial && message.Kind == dbus.MethodReturnType() {
+                    if message.Signature == "o" {
+                        var cursor = message.Body()
+                        const returned = message.ReadString(&cursor)
+                        if returned != handle {
+                            handle = returned
+                        }
+                    }
+                    message.Release()
+                    continue
+                }
+                if message.Kind == dbus.SignalType() && message.Path == handle && message.Interface == "org.freedesktop.portal.Request" && message.Member == "Response" {
+                    outcome = readPortalResponse(&message, &asked)
+                    message.Release()
+                    break
+                }
+                message.Release()
+            }
+            timeout waitMilliseconds: {}
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    bus.Close()
+    discard reader
+    outcome
+}
+
+/// GTK_RESPONSE_CLOSE as the outcome of a cancelled request.
+fn portalResponseClosed() u32 {
+    3
+}
+
+/// response_cb of gtkfiledialog.c: the files of an accepted request, else the dialog error.
+fn portalFiles($outcome own portalOutcome) Result<own collections.List<String>, DialogError> {
+    var result = outcome
+    if result.failed return .Err(.Failed(text.Copy(result.message)))
+    if result.response == portalResponseClosed() return .Err(.Cancelled)
+    if result.response != 0 return .Err(.Dismissed)
+    var paths = newArena<String>()
+    var index u64 = 0
+    while index < result.uris.len() {
+        const uri = visitArena<String, String>(&result.uris, index, fn(entry String) String { text.Copy(entry) })
+        discard paths.add(fileOfUri(uri))
+        index += 1
+    }
+    .Ok(stringListOf(&paths))
+}
+
+/// finish_file_op: the first file, or a failure when none was chosen.
+fn portalFirstFile($outcome own portalOutcome) Result<String, DialogError> {
+    var files = match portalFiles($outcome) {
+        Ok(found): found
+        Err(problem): { return .Err(problem) }
+    }
+    const first = files.PopFront() else { return .Err(.Failed("No file selected")) }
+    .Ok(first)
+}
+
+fn outcomeChoice(&outcome portalOutcome, id String) Option<String> {
+    var index u64 = 0
+    while index < outcome.choiceIds.len() {
+        const matches = visitArena<String, bool>(&outcome.choiceIds, index, fn(entry String) bool capture(id) { entry == id })
+        if matches return .Some(visitArena<String, String>(&outcome.choiceValues, index, fn(entry String) String { text.Copy(entry) }))
+        index += 1
+    }
+    .None
+}
+
+/// The file and encoding of gtk_file_dialog_open_text_file_finish.
+struct TextFileChoice {
+    Path String
+    Encoding Option<String>
+}
+
+/// The files and encoding of gtk_file_dialog_open_multiple_text_files_finish.
+struct TextFilesChoice {
+    Paths own collections.List<String>
+    Encoding Option<String>
+}
+
+/// The file, encoding and line ending of gtk_file_dialog_save_text_file_finish.
+struct SavedTextFileChoice {
+    Path String
+    Encoding Option<String>
+    LineEnding Option<String>
+}
+
+fn choiceEncoding(&outcome portalOutcome) Option<String> {
+    const chosen = outcomeChoice(&outcome, "encoding") else { return .None }
+    textEncodingFromName(chosen)
+}
+
+task fileDialogSingle($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<String, DialogError> {
+    const asking = spawn fileChooserPortal($request, $cancellation)
+    const outcome = $asking.wait()
+    portalFirstFile($outcome)
+}
+
+task fileDialogMultiple($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<own collections.List<String>, DialogError> {
+    const asking = spawn fileChooserPortal($request, $cancellation)
+    const outcome = $asking.wait()
+    portalFiles($outcome)
+}
+
+task fileDialogOpenText($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<TextFileChoice, DialogError> {
+    const asking = spawn fileChooserPortal($request, $cancellation)
+    var outcome = $asking.wait()
+    const encoding = choiceEncoding(&outcome)
+    const path = match portalFirstFile($outcome) {
+        Ok(found): found
+        Err(problem): { return .Err(problem) }
+    }
+    .Ok(TextFileChoice { Path = path Encoding = encoding })
+}
+
+task fileDialogOpenTexts($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<own TextFilesChoice, DialogError> {
+    const asking = spawn fileChooserPortal($request, $cancellation)
+    var outcome = $asking.wait()
+    const encoding = choiceEncoding(&outcome)
+    const paths = match portalFiles($outcome) {
+        Ok(found): found
+        Err(problem): { return .Err(problem) }
+    }
+    .Ok(TextFilesChoice { Paths = paths Encoding = encoding })
+}
+
+task fileDialogSaveText($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<SavedTextFileChoice, DialogError> {
+    const asking = spawn fileChooserPortal($request, $cancellation)
+    var outcome = $asking.wait()
+    const encoding = choiceEncoding(&outcome)
+    var lineEnding Option<String> = .Some("\n")
+    match outcomeChoice(&outcome, "line_ending") {
+        None: {}
+        Some(chosen): { lineEnding = lineEndingFromName(chosen) }
+    }
+    const path = match portalFirstFile($outcome) {
+        Ok(found): found
+        Err(problem): { return .Err(problem) }
+    }
+    .Ok(SavedTextFileChoice { Path = path Encoding = encoding LineEnding = lineEnding })
+}
+
+/// GtkFileDialog: asks for files and folders through the xdg-desktop-portal FileChooser.
+struct FileDialog {
+    index u32
+    thread UiThread
+
+    fn request(self, chooserAction fileChooserAction, multiple bool) own portalRequest {
+        const index = self.index
+        ui.Edit(fn(&state UiState) own portalRequest capture(index, chooserAction, multiple) { fileDialogRequest(&state, index, chooserAction, multiple) })
+    }
+
+    /// gtk_file_dialog_get_title.
+    fn GetTitle(self) String {
+        editFileDialog<String>(self.index, fn(&record fileDialogRecord) String {
+            if !record.hasTitle return ""
+            text.Copy(record.title)
+        }, "")
+    }
+
+    /// gtk_file_dialog_set_title.
+    fn SetTitle(self, title String) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(title) {
+            record.title = text.Copy(title)
+            record.hasTitle = true
+        })
+    }
+
+    fn GetModal(self) bool {
+        editFileDialog<bool>(self.index, fn(&record fileDialogRecord) bool { record.modal }, true)
+    }
+
+    /// gtk_file_dialog_set_modal.
+    fn SetModal(self, modal bool) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(modal) { record.modal = modal })
+    }
+
+    /// gtk_file_dialog_get_filters, as the filters in order; none when never set.
+    fn GetFilters(self) Option<own collections.List<FileFilter>> {
+        const index = self.index
+        ui.Edit(fn(&state UiState) Option<own collections.List<FileFilter>> capture(index) {
+            const at = u64.From(index)
+            if at >= state.objects.fileDialogs.len() return .None
+            editArena<fileDialogRecord, Option<own collections.List<FileFilter>>>(&state.objects.fileDialogs, at, fn(&record fileDialogRecord) Option<own collections.List<FileFilter>> {
+                if !record.hasFilters return .None
+                var list = collections.NewList<FileFilter>()
+                var position = record.filters.len()
+                while position > 0 {
+                    position -= 1
+                    const filter = visitArena<u32, u32>(&record.filters, position, fn(entry u32) u32 { entry })
+                    list.PushFront(FileFilter { index = filter thread = currentUiThread() })
+                }
+                .Some(list)
+            })
+        })
+    }
+
+    /// gtk_file_dialog_set_filters.
+    fn SetFilters(self, filters [FileFilter]) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(filters) {
+            record.filters.truncate(0)
+            var position u64 = 0
+            while position < filters.len() {
+                discard record.filters.add(filters[position].index)
+                position += 1
+            }
+            record.hasFilters = true
+        })
+    }
+
+    fn UnsetFilters(self) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void {
+            record.filters.truncate(0)
+            record.hasFilters = false
+        })
+    }
+
+    /// gtk_file_dialog_get_default_filter.
+    fn GetDefaultFilter(self) Option<FileFilter> {
+        const found = editFileDialog<Option<u32>>(self.index, fn(&record fileDialogRecord) Option<u32> {
+            if !record.hasDefaultFilter return .None
+            .Some(record.defaultFilter)
+        }, .None)
+        const filter = found else { return .None }
+        .Some(FileFilter { index = filter thread = currentUiThread() })
+    }
+
+    /// gtk_file_dialog_set_default_filter.
+    fn SetDefaultFilter(self, filter FileFilter) void {
+        const chosen = filter.index
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(chosen) {
+            record.defaultFilter = chosen
+            record.hasDefaultFilter = true
+        })
+    }
+
+    fn UnsetDefaultFilter(self) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void { record.hasDefaultFilter = false })
+    }
+
+    /// gtk_file_dialog_get_initial_folder.
+    fn GetInitialFolder(self) Option<String> {
+        editFileDialog<Option<String>>(self.index, fn(&record fileDialogRecord) Option<String> {
+            if !record.hasInitialFolder return .None
+            .Some(text.Copy(record.initialFolder))
+        }, .None)
+    }
+
+    /// gtk_file_dialog_set_initial_folder: with an initial name the initial file follows.
+    fn SetInitialFolder(self, folder String) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(folder) {
+            if record.hasInitialFolder && record.initialFolder == folder return
+            record.initialFolder = text.Copy(folder)
+            record.hasInitialFolder = true
+            if record.hasInitialName {
+                record.initialFile = childPath(record.initialFolder, record.initialName)
+                record.hasInitialFile = true
+            }
+        })
+    }
+
+    fn UnsetInitialFolder(self) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void {
+            record.initialFolder = ""
+            record.hasInitialFolder = false
+        })
+    }
+
+    /// gtk_file_dialog_get_initial_name.
+    fn GetInitialName(self) String {
+        editFileDialog<String>(self.index, fn(&record fileDialogRecord) String {
+            if !record.hasInitialName return ""
+            text.Copy(record.initialName)
+        }, "")
+    }
+
+    /// gtk_file_dialog_set_initial_name: with an initial folder the initial file follows.
+    fn SetInitialName(self, name String) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(name) {
+            if record.hasInitialName && record.initialName == name return
+            record.initialName = text.Copy(name)
+            record.hasInitialName = true
+            if record.hasInitialFolder {
+                record.initialFile = childPath(record.initialFolder, record.initialName)
+                record.hasInitialFile = true
+            }
+        })
+    }
+
+    /// gtk_file_dialog_get_initial_file.
+    fn GetInitialFile(self) Option<String> {
+        editFileDialog<Option<String>>(self.index, fn(&record fileDialogRecord) Option<String> {
+            if !record.hasInitialFile return .None
+            .Some(text.Copy(record.initialFile))
+        }, .None)
+    }
+
+    /// gtk_file_dialog_set_initial_file: sets the initial folder and name from the path.
+    fn SetInitialFile(self, file String) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(file) {
+            if record.hasInitialFile && record.initialFile == file return
+            const folder = parentPath(file) else {
+                record.hasInitialFile = false
+                record.initialFile = ""
+                record.hasInitialFolder = false
+                record.initialFolder = ""
+                record.hasInitialName = false
+                record.initialName = ""
+                return
+            }
+            record.initialFolder = folder
+            record.hasInitialFolder = true
+            record.initialName = basenameOf(file)
+            record.hasInitialName = true
+        })
+    }
+
+    fn UnsetInitialFile(self) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void {
+            record.hasInitialFile = false
+            record.initialFile = ""
+            record.hasInitialFolder = false
+            record.initialFolder = ""
+            record.hasInitialName = false
+            record.initialName = ""
+        })
+    }
+
+    /// gtk_file_dialog_get_accept_label.
+    fn GetAcceptLabel(self) String {
+        editFileDialog<String>(self.index, fn(&record fileDialogRecord) String {
+            if !record.hasAcceptLabel return ""
+            text.Copy(record.acceptLabel)
+        }, "")
+    }
+
+    /// gtk_file_dialog_set_accept_label.
+    fn SetAcceptLabel(self, acceptLabel String) void {
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(acceptLabel) {
+            record.acceptLabel = text.Copy(acceptLabel)
+            record.hasAcceptLabel = true
+        })
+    }
+
+    /// gtk_file_dialog_open with its finish: one existing file.
+    fn Open(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<String, DialogError>> {
+        discard parent
+        const asked = self.request(.Open, false)
+        spawn fileDialogSingle($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_open_multiple with its finish.
+    fn OpenMultiple(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<own collections.List<String>, DialogError>> {
+        discard parent
+        const asked = self.request(.Open, true)
+        spawn fileDialogMultiple($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_select_folder with its finish.
+    fn SelectFolder(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<String, DialogError>> {
+        discard parent
+        const asked = self.request(.SelectFolder, false)
+        spawn fileDialogSingle($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_select_multiple_folders with its finish.
+    fn SelectMultipleFolders(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<own collections.List<String>, DialogError>> {
+        discard parent
+        const asked = self.request(.SelectFolder, true)
+        spawn fileDialogMultiple($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_save with its finish.
+    fn Save(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<String, DialogError>> {
+        discard parent
+        const asked = self.request(.Save, false)
+        spawn fileDialogSingle($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_open_text_file with its finish: the file and the chosen encoding.
+    fn OpenTextFile(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<TextFileChoice, DialogError>> {
+        discard parent
+        var asked = self.request(.Open, false)
+        portalAddEncodingChoice(&asked)
+        spawn fileDialogOpenText($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_open_multiple_text_files with its finish.
+    fn OpenMultipleTextFiles(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<own TextFilesChoice, DialogError>> {
+        discard parent
+        var asked = self.request(.Open, true)
+        portalAddEncodingChoice(&asked)
+        spawn fileDialogOpenTexts($asked, $cancellation)
+    }
+
+    /// gtk_file_dialog_save_text_file with its finish: the file, encoding and line ending.
+    fn SaveTextFile(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<SavedTextFileChoice, DialogError>> {
+        discard parent
+        var asked = self.request(.Save, false)
+        portalAddEncodingChoice(&asked)
+        portalAddLineEndingChoice(&asked)
+        spawn fileDialogSaveText($asked, $cancellation)
+    }
+}
+
+/// gtk_file_dialog_new.
+fn NewFileDialog() FileDialog {
+    const index = ui.Edit(fn(&state UiState) u32 {
+        const added = state.objects.fileDialogs.add(newFileDialogRecord())
+        u32.From(added) else { 0 }
+    })
+    FileDialog { index = index thread = currentUiThread() }
+}
+
+fn FileDialogType() usize {
+    118
+}

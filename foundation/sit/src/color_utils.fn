@@ -1,0 +1,449 @@
+package sit
+
+import reals
+
+extern c fn cbrtNative(value f64) f64 as cbrt
+extern c fn hypotNative(x f64, y f64) f64 as hypot
+extern c fn fmodNative(x f64, y f64) f64 as fmod
+
+/// A value stored in a C float, as the color utilities keep their channels.
+fn floatOf(value f64) f64 {
+    f64.From(nearestF32(value))
+}
+
+fn cubeRoot(value f64) f64 {
+    // SAFETY: cbrt is pure and defined for every input.
+    unsafe {
+        return cbrtNative(value)
+    }
+}
+
+fn hypotenuse(x f64, y f64) f64 {
+    // SAFETY: hypot is pure and defined for every input pair.
+    unsafe {
+        return hypotNative(x, y)
+    }
+}
+
+fn floatRemainder(x f64, y f64) f64 {
+    // SAFETY: fmod is pure and defined for every input pair.
+    unsafe {
+        return fmodNative(x, y)
+    }
+}
+
+/// Three color channels, the out parameters of the conversions.
+struct colorTriple {
+    first f64
+    second f64
+    third f64
+}
+
+fn triple(first f64, second f64, third f64) colorTriple {
+    colorTriple { first = floatOf(first) second = floatOf(second) third = floatOf(third) }
+}
+
+fn floatMaximum(first f64, second f64) f64 {
+    if first > second return first
+    second
+}
+
+fn floatMinimum(first f64, second f64) f64 {
+    if first < second return first
+    second
+}
+
+/// rgb_to_hsv of gtkcolorutils.c: hue, saturation and value of a color.
+fn rgbToHsvTriple(red f64, green f64, blue f64) colorTriple {
+    var max = 0.0
+    var min = 0.0
+    if red > green {
+        if red > blue {
+            max = red
+        } else {
+            max = blue
+        }
+        if green < blue {
+            min = green
+        } else {
+            min = blue
+        }
+    } else {
+        if green > blue {
+            max = green
+        } else {
+            max = blue
+        }
+        if red < blue {
+            min = red
+        } else {
+            min = blue
+        }
+    }
+    const v = max
+    var s = 0.0
+    if max != 0.0 {
+        s = floatOf((max - min) / max)
+    }
+    var h = 0.0
+    if s != 0.0 {
+        const delta = floatOf(max - min)
+        if red == max {
+            h = floatOf((green - blue) / delta)
+        } else {
+            if green == max {
+                h = floatOf(2.0 + (blue - red) / delta)
+            } else {
+                if blue == max {
+                    h = floatOf(4.0 + (red - green) / delta)
+                }
+            }
+        }
+        h = floatOf(h / 6.0)
+        if h < 0.0 {
+            h = floatOf(h + 1.0)
+        } else {
+            if h > 1.0 {
+                h = floatOf(h - 1.0)
+            }
+        }
+    }
+    triple(h, s, v)
+}
+
+/// gtk_hsv_to_rgb.
+fn hsvToRgb(h f64, s f64, v f64) colorTriple {
+    if h < 0.0 || h > 1.0 || s < 0.0 || s > 1.0 || v < 0.0 || v > 1.0 return triple(0.0, 0.0, 0.0)
+    if s == 0.0 return triple(v, v, v)
+    var hue = floatOf(h * 6.0)
+    if hue == 6.0 {
+        hue = 0.0
+    }
+    const ihue = reals.Floor(hue)
+    const f = floatOf(hue - ihue)
+    const p = floatOf(v * (1.0 - s))
+    if ihue == 0.0 return triple(v, v * (1.0 - s * (1.0 - f)), p)
+    if ihue == 1.0 return triple(v * (1.0 - s * f), v, p)
+    if ihue == 2.0 return triple(p, v, v * (1.0 - s * (1.0 - f)))
+    if ihue == 3.0 return triple(p, v * (1.0 - s * f), v)
+    if ihue == 4.0 return triple(v * (1.0 - s * (1.0 - f)), p, v)
+    if ihue == 5.0 return triple(v, p, v * (1.0 - s * f))
+    triple(0.0, 0.0, 0.0)
+}
+
+/// gtk_rgb_to_hsv.
+fn rgbToHsv(r f64, g f64, b f64) colorTriple {
+    if r < 0.0 || r > 1.0 || g < 0.0 || g > 1.0 || b < 0.0 || b > 1.0 return triple(0.0, 0.0, 0.0)
+    rgbToHsvTriple(floatOf(r), floatOf(g), floatOf(b))
+}
+
+/// _gdk_hsla_init_from_rgba: hue in degrees, saturation and lightness.
+fn hslaFromRgb(red f64, green f64, blue f64) colorTriple {
+    var min = 0.0
+    var max = 0.0
+    if red > green {
+        if red > blue {
+            max = red
+        } else {
+            max = blue
+        }
+        if green < blue {
+            min = green
+        } else {
+            min = blue
+        }
+    } else {
+        if green > blue {
+            max = green
+        } else {
+            max = blue
+        }
+        if red < blue {
+            min = red
+        } else {
+            min = blue
+        }
+    }
+    const lightness = (max + min) / 2.0
+    var saturation = 0.0
+    var hue = 0.0
+    if max != min {
+        if lightness <= 0.5 {
+            saturation = (max - min) / (max + min)
+        } else {
+            saturation = (max - min) / (2.0 - max - min)
+        }
+        const delta = max - min
+        if red == max {
+            hue = (green - blue) / delta
+        } else {
+            if green == max {
+                hue = 2.0 + (blue - red) / delta
+            } else {
+                hue = 4.0 + (red - green) / delta
+            }
+        }
+        hue *= 60.0
+        if hue < 0.0 {
+            hue += 360.0
+        }
+    }
+    triple(hue, saturation, lightness)
+}
+
+/// _gdk_rgba_init_from_hsla.
+fn rgbFromHsla(hue f64, saturation f64, lightness f64) colorTriple {
+    const color = rgbaFromHsl(hue, saturation, lightness, 1.0)
+    triple(color.Red, color.Green, color.Blue)
+}
+
+/// gtk_rgb_to_hsl.
+fn rgbToHsl(red f64, green f64, blue f64) colorTriple {
+    hslaFromRgb(red, green, blue)
+}
+
+/// gtk_hsl_to_rgb.
+fn hslToRgb(hue f64, saturation f64, lightness f64) colorTriple {
+    rgbFromHsla(hue, saturation, lightness)
+}
+
+/// gtk_rgb_to_hwb.
+fn rgbToHwb(red f64, green f64, blue f64) colorTriple {
+    const hsla = hslaFromRgb(red, green, blue)
+    triple(hsla.first, floatMinimum(floatMinimum(red, green), blue), 1.0 - floatMaximum(floatMaximum(red, green), blue))
+}
+
+/// gtk_hwb_to_rgb.
+fn hwbToRgb(hue f64, white f64, black f64) colorTriple {
+    if white + black >= 1.0 {
+        const gray = floatOf(white / (white + black))
+        return triple(gray, gray, gray)
+    }
+    const rgba = rgbFromHsla(hue, 1.0, 0.5)
+    triple(rgba.first * (1.0 - white - black) + white, rgba.second * (1.0 - white - black) + white, rgba.third * (1.0 - white - black) + white)
+}
+
+fn degreesToRadians(value f64) f64 {
+    value * piValue() / 180.0
+}
+
+fn radiansToDegrees(value f64) f64 {
+    value * 180.0 / piValue()
+}
+
+/// gtk_oklab_to_oklch.
+fn oklabToOklch(l f64, a f64, b f64) colorTriple {
+    const chroma = hypotenuse(a, b)
+    var hue = floatOf(radiansToDegrees(arcTangent2(b, a)))
+    hue = floatOf(floatRemainder(hue, 360.0))
+    if hue < 0.0 {
+        hue += 360.0
+    }
+    triple(l, chroma, hue)
+}
+
+/// gtk_oklch_to_oklab.
+fn oklchToOklab(l f64, c f64, h f64) colorTriple {
+    const angle = floatOf(degreesToRadians(h))
+    const sinus = floatOf(sine(angle))
+    const cosinus = floatOf(cosine(angle))
+    triple(l, cosinus * c, sinus * c)
+}
+
+/// apply_gamma.
+fn applyGamma(v f64) f64 {
+    if v > 0.0031308 return floatOf(1.055 * power(v, 1.0 / 2.4) - 0.055)
+    floatOf(12.92 * v)
+}
+
+/// unapply_gamma.
+fn unapplyGamma(v f64) f64 {
+    if v >= 0.04045 return floatOf(power((v + 0.055) / (1.0 + 0.055), 2.4))
+    floatOf(v / 12.92)
+}
+
+/// gtk_oklab_to_linear_srgb.
+fn oklabToLinearSrgb(lightness f64, a f64, b f64) colorTriple {
+    var l = floatOf(lightness + 0.3963377774 * a + 0.2158037573 * b)
+    var m = floatOf(lightness - 0.1055613458 * a - 0.0638541728 * b)
+    var s = floatOf(lightness - 0.0894841775 * a - 1.2914855480 * b)
+    l = floatOf(power(l, 3.0))
+    m = floatOf(power(m, 3.0))
+    s = floatOf(power(s, 3.0))
+    triple(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+}
+
+/// gtk_oklab_to_rgb.
+fn oklabToRgb(l f64, a f64, b f64) colorTriple {
+    const linear = oklabToLinearSrgb(l, a, b)
+    linearSrgbToRgb(linear.first, linear.second, linear.third)
+}
+
+/// gtk_linear_srgb_to_oklab.
+fn linearSrgbToOklab(red f64, green f64, blue f64) colorTriple {
+    var l = floatOf(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue)
+    var m = floatOf(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue)
+    var s = floatOf(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue)
+    l = floatOf(cubeRoot(l))
+    m = floatOf(cubeRoot(m))
+    s = floatOf(cubeRoot(s))
+    triple(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+}
+
+/// gtk_rgb_to_oklab.
+fn rgbToOklab(red f64, green f64, blue f64) colorTriple {
+    const linear = rgbToLinearSrgb(red, green, blue)
+    linearSrgbToOklab(linear.first, linear.second, linear.third)
+}
+
+/// gtk_rgb_to_linear_srgb.
+fn rgbToLinearSrgb(red f64, green f64, blue f64) colorTriple {
+    triple(unapplyGamma(red), unapplyGamma(green), unapplyGamma(blue))
+}
+
+/// gtk_linear_srgb_to_rgb.
+fn linearSrgbToRgb(red f64, green f64, blue f64) colorTriple {
+    triple(applyGamma(red), applyGamma(green), applyGamma(blue))
+}
+
+/// gtk_linear_srgb_to_xyz.
+fn linearSrgbToXyz(r f64, g f64, b f64) colorTriple {
+    triple((506752.0 / 1228815.0) * r + (87881.0 / 245763.0) * g + (12673.0 / 70218.0) * b, (87098.0 / 409605.0) * r + (175762.0 / 245763.0) * g + (12673.0 / 175545.0) * b, (7918.0 / 409605.0) * r + (87881.0 / 737289.0) * g + (1001167.0 / 1053270.0) * b)
+}
+
+/// gtk_xyz_to_linear_srgb.
+fn xyzToLinearSrgb(x f64, y f64, z f64) colorTriple {
+    triple((12831.0 / 3959.0) * x - (329.0 / 214.0) * y - (1974.0 / 3959.0) * z, 0.0 - (851781.0 / 878810.0) * x + (1648619.0 / 878810.0) * y + (36519.0 / 878810.0) * z, (705.0 / 12673.0) * x - (2585.0 / 12673.0) * y + (705.0 / 667.0) * z)
+}
+
+/// gtk_lin_p3_to_xyz.
+fn linearP3ToXyz(r f64, g f64, b f64) colorTriple {
+    triple((608311.0 / 1250200.0) * r + (189793.0 / 714400.0) * g + (198249.0 / 1000160.0) * b, (35783.0 / 156275.0) * r + (247089.0 / 357200.0) * g + (198249.0 / 2500400.0) * b, 0.0 * r + (32229.0 / 714400.0) * g + (5220557.0 / 5000800.0) * b)
+}
+
+/// gtk_xyz_to_lin_p3.
+fn xyzToLinearP3(x f64, y f64, z f64) colorTriple {
+    triple((446124.0 / 178915.0) * x - (333277.0 / 357830.0) * y - (72051.0 / 178915.0) * z, 0.0 - (14852.0 / 17905.0) * x + (63121.0 / 35810.0) * y + (423.0 / 17905.0) * z, (11844.0 / 330415.0) * x - (50337.0 / 660830.0) * y + (316169.0 / 330415.0) * z)
+}
+
+/// gtk_rgb_to_p3.
+fn rgbToP3(red f64, green f64, blue f64) colorTriple {
+    const linear = rgbToLinearSrgb(red, green, blue)
+    const xyz = linearSrgbToXyz(linear.first, linear.second, linear.third)
+    const p3 = xyzToLinearP3(xyz.first, xyz.second, xyz.third)
+    linearSrgbToRgb(p3.first, p3.second, p3.third)
+}
+
+/// gtk_p3_to_rgb.
+fn p3ToRgb(pr f64, pg f64, pb f64) colorTriple {
+    const linear = rgbToLinearSrgb(pr, pg, pb)
+    const xyz = linearP3ToXyz(linear.first, linear.second, linear.third)
+    const srgb = xyzToLinearSrgb(xyz.first, xyz.second, xyz.third)
+    linearSrgbToRgb(srgb.first, srgb.second, srgb.third)
+}
+
+fn rec2020Alpha() f64 {
+    floatOf(1.09929682680944)
+}
+
+fn rec2020Beta() f64 {
+    floatOf(0.018053968510807)
+}
+
+/// linearize_one.
+fn linearizeOne(value f64) f64 {
+    var sign = 1.0
+    if value < 0.0 {
+        sign = -1.0
+    }
+    const magnitude = floatOf(reals.Abs(value))
+    if magnitude < rec2020Beta() * 4.5 return floatOf(value / 4.5)
+    floatOf(sign * power((magnitude + rec2020Alpha() - 1.0) / rec2020Alpha(), 1.0 / 0.45))
+}
+
+/// gtk_rec2020_to_rec2020_linear.
+fn rec2020ToRec2020Linear(r f64, g f64, b f64) colorTriple {
+    triple(linearizeOne(r), linearizeOne(g), linearizeOne(b))
+}
+
+/// gtk_rec2020_linear_to_xyz.
+fn rec2020LinearToXyz(r f64, g f64, b f64) colorTriple {
+    triple((63426534.0 / 99577255.0) * r + (20160776.0 / 139408157.0) * g + (47086771.0 / 278816314.0) * b, (26158966.0 / 99577255.0) * r + (472592308.0 / 697040785.0) * g + (8267143.0 / 139408157.0) * b, 0.0 * r + (19567812.0 / 697040785.0) * g + (295819943.0 / 278816314.0) * b)
+}
+
+/// gtk_rec2020_to_xyz.
+fn rec2020ToXyz(r f64, g f64, b f64) colorTriple {
+    const linear = rec2020ToRec2020Linear(r, g, b)
+    rec2020LinearToXyz(linear.first, linear.second, linear.third)
+}
+
+/// delinearize_one.
+fn delinearizeOne(value f64) f64 {
+    var sign = 1.0
+    if value < 0.0 {
+        sign = -1.0
+    }
+    const magnitude = floatOf(reals.Abs(value))
+    if magnitude > rec2020Beta() return floatOf(sign * (rec2020Alpha() * power(magnitude, 0.45) - (rec2020Alpha() - 1.0)))
+    floatOf(4.5 * value)
+}
+
+/// gtk_rec2020_linear_to_rec2020.
+fn rec2020LinearToRec2020(r f64, g f64, b f64) colorTriple {
+    triple(delinearizeOne(r), delinearizeOne(g), delinearizeOne(b))
+}
+
+/// gtk_xyz_to_rec2020_linear.
+fn xyzToRec2020Linear(x f64, y f64, z f64) colorTriple {
+    triple((30757411.0 / 17917100.0) * x - (6372589.0 / 17917100.0) * y - (4539589.0 / 17917100.0) * z, 0.0 - (19765991.0 / 29648200.0) * x + (47925759.0 / 29648200.0) * y + (467509.0 / 29648200.0) * z, (792561.0 / 44930125.0) * x - (1921689.0 / 44930125.0) * y + (42328811.0 / 44930125.0) * z)
+}
+
+/// gtk_xyz_to_rec2020.
+fn xyzToRec2020(x f64, y f64, z f64) colorTriple {
+    const linear = xyzToRec2020Linear(x, y, z)
+    rec2020LinearToRec2020(linear.first, linear.second, linear.third)
+}
+
+/// pq_to_linear: maps 0..1 to 0..70.
+fn pqToLinear(v f64) f64 {
+    const ninv = floatOf(16384.0 / 2610.0)
+    const minv = floatOf(32.0 / 2523.0)
+    const c1 = floatOf(3424.0 / 4096.0)
+    const c2 = floatOf(2413.0 / 128.0)
+    const c3 = floatOf(2392.0 / 128.0)
+    const raised = floatOf(power(v, minv))
+    const x = floatOf(power(floatMaximum(raised - c1, 0.0) / (c2 - c3 * raised), ninv))
+    floatOf(x * 10000.0 / 203.0)
+}
+
+/// gtk_rec2100_pq_to_rec2100_linear.
+fn rec2100PqToRec2100Linear(r f64, g f64, b f64) colorTriple {
+    triple(pqToLinear(r), pqToLinear(g), pqToLinear(b))
+}
+
+/// linear_to_pq: maps 0..70 to 0..1.
+fn linearToPq(v f64) f64 {
+    const x = floatOf(v * 203.0 / 10000.0)
+    const n = floatOf(2610.0 / 16384.0)
+    const m = floatOf(2523.0 / 32.0)
+    const c1 = floatOf(3424.0 / 4096.0)
+    const c2 = floatOf(2413.0 / 128.0)
+    const c3 = floatOf(2392.0 / 128.0)
+    const raised = floatOf(power(x, n))
+    floatOf(power((c1 + c2 * raised) / (1.0 + c3 * raised), m))
+}
+
+/// gtk_rec2100_linear_to_rec2100_pq.
+fn rec2100LinearToRec2100Pq(r f64, g f64, b f64) colorTriple {
+    triple(linearToPq(r), linearToPq(g), linearToPq(b))
+}
+
+/// gtk_rec2100_linear_to_rec2020_linear.
+fn rec2100LinearToRec2020Linear(r f64, g f64, b f64) colorTriple {
+    triple(r, g, b)
+}
+
+/// gtk_rec2020_linear_to_rec2100_linear.
+fn rec2020LinearToRec2100Linear(r f64, g f64, b f64) colorTriple {
+    triple(r, g, b)
+}

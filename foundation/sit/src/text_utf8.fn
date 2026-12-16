@@ -1,0 +1,278 @@
+package sit
+
+import std.text
+
+/// The byte at index of value, or zero past its end.
+fn utf8Byte(value String, index u64) u64 {
+    text.ByteAt(value, index) else { 0 }
+}
+
+/// The length in bytes of the UTF-8 sequence that starts with lead, as g_utf8_skip gives it.
+fn utf8SequenceLength(lead u64) u64 {
+    if lead < 128 return 1
+    if lead < 224 return 2
+    if lead < 240 return 3
+    4
+}
+
+/// g_utf8_strlen.
+fn utf8Length(value String) i32 {
+    const total = text.ByteLen(value)
+    var count i32 = 0
+    var index u64 = 0
+    while index < total {
+        index += utf8SequenceLength(utf8Byte(value, index))
+        count += 1
+    }
+    count
+}
+
+/// g_utf8_offset_to_pointer as a byte index; offsets past the end give the byte length.
+fn utf8ByteIndex(value String, offset i32) u64 {
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    var count i32 = 0
+    while index < total && count < offset {
+        index += utf8SequenceLength(utf8Byte(value, index))
+        count += 1
+    }
+    if index > total return total
+    index
+}
+
+/// g_utf8_pointer_to_offset for a byte index.
+fn utf8OffsetOfByte(value String, byteIndex u64) i32 {
+    var index u64 = 0
+    var count i32 = 0
+    while index < byteIndex {
+        index += utf8SequenceLength(utf8Byte(value, index))
+        count += 1
+    }
+    count
+}
+
+/// g_utf8_get_char at a byte index.
+fn utf8DecodeAt(value String, index u64) u32 {
+    const lead = utf8Byte(value, index)
+    const length = utf8SequenceLength(lead)
+    var code u64 = lead
+    if length == 2 {
+        code = lead & 31
+    }
+    if length == 3 {
+        code = lead & 15
+    }
+    if length == 4 {
+        code = lead & 7
+    }
+    var step u64 = 1
+    while step < length {
+        code = (code << 6) | (utf8Byte(value, index + step) & 63)
+        step += 1
+    }
+    u32.From(code) else { 0 }
+}
+
+/// The character at a character offset, or zero past the end.
+fn utf8CharAt(value String, offset i32) u32 {
+    const index = utf8ByteIndex(value, offset)
+    if index >= text.ByteLen(value) return 0
+    utf8DecodeAt(value, index)
+}
+
+/// g_utf8_substring.
+fn utf8Substring(value String, start i32, end i32) String {
+    const first = utf8ByteIndex(value, start)
+    const last = utf8ByteIndex(value, end)
+    if last <= first return ""
+    byteSlice(value, first, last)
+}
+
+/// g_unichar_to_utf8.
+fn utf8Encode(codepoint u32) String {
+    var builder = text.NewBuilder()
+    discard builder.WriteCodePoint(u64.From(codepoint))
+    builder.Finish() else { "" }
+}
+
+/// The text with the characters [start, end) removed.
+fn utf8Remove(value String, start i32, end i32) String {
+    const first = utf8ByteIndex(value, start)
+    const last = utf8ByteIndex(value, end)
+    byteSlice(value, 0, first) + byteSlice(value, last, text.ByteLen(value))
+}
+
+/// The text with insertion placed before the character at offset.
+fn utf8Insert(value String, offset i32, insertion String) String {
+    const at = utf8ByteIndex(value, offset)
+    byteSlice(value, 0, at) + insertion + byteSlice(value, at, text.ByteLen(value))
+}
+
+/// The first count characters of value, as gtk_entry_buffer_insert_text truncates to max-length.
+fn utf8Prefix(value String, count i32) String {
+    byteSlice(value, 0, utf8ByteIndex(value, count))
+}
+
+/// g_unichar_isspace.
+fn unicharIsSpace(codepoint u32) bool {
+    if codepoint == 32 || (codepoint >= 9 && codepoint <= 13) return true
+    if codepoint == 133 || codepoint == 160 || codepoint == 5760 return true
+    if codepoint >= 8192 && codepoint <= 8202 return true
+    codepoint == 8232 || codepoint == 8233 || codepoint == 8239 || codepoint == 8287 || codepoint == 12288
+}
+
+/// g_unichar_ispunct over the ASCII and general punctuation blocks.
+fn unicharIsPunct(codepoint u32) bool {
+    if codepoint >= 33 && codepoint <= 47 return true
+    if codepoint >= 58 && codepoint <= 64 return true
+    if codepoint >= 91 && codepoint <= 96 && codepoint != 95 return true
+    if codepoint >= 123 && codepoint <= 126 return true
+    if codepoint >= 161 && codepoint <= 191 && codepoint != 170 && codepoint != 181 && codepoint != 186 return true
+    if codepoint == 215 || codepoint == 247 return true
+    if codepoint >= 8208 && codepoint <= 8303 return true
+    if codepoint >= 12289 && codepoint <= 12291 return true
+    codepoint >= 12296 && codepoint <= 12305
+}
+
+/// Whether codepoint belongs to a word for the UAX #29 boundaries pango_default_break marks:
+/// letters, marks, digits and connectors.
+fn unicharIsWordChar(codepoint u32) bool {
+    if codepoint == 0 return false
+    if unicharIsSpace(codepoint) return false
+    if codepoint < 128 {
+        if codepoint >= 48 && codepoint <= 57 return true
+        if codepoint >= 65 && codepoint <= 90 return true
+        if codepoint >= 97 && codepoint <= 122 return true
+        return codepoint == 95
+    }
+    if unicharIsPunct(codepoint) return false
+    if codepoint >= 9472 && codepoint <= 11263 return false
+    if codepoint >= 126976 && codepoint <= 129791 return false
+    true
+}
+
+/// Whether a word continues across codepoint between two word characters, as UAX #29 WB6/WB7
+/// keeps "don't" and "3.14" together.
+fn unicharIsMidWord(codepoint u32) bool {
+    codepoint == 39 || codepoint == 46 || codepoint == 58 || codepoint == 8217 || codepoint == 183
+}
+
+/// The word-boundary attributes of every position of value (one more than its characters), as
+/// pango_get_log_attrs reports is_word_start and is_word_end.
+struct wordAttrs {
+    starts own arena<bool>
+    ends own arena<bool>
+}
+
+fn utf8Codepoints(value String) own arena<u32> {
+    var points = newArena<u32>()
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    while index < total {
+        discard points.add(utf8DecodeAt(value, index))
+        index += utf8SequenceLength(utf8Byte(value, index))
+    }
+    points
+}
+
+fn codepointAt(&points arena<u32>, index u64) u32 {
+    if index >= points.len() return 0
+    visitArena<u32, u32>(&points, index, fn(value u32) u32 { value })
+}
+
+/// Whether the character at index is inside a word, counting mid-word punctuation between word characters.
+fn wordCharAt(&points arena<u32>, index u64) bool {
+    const current = codepointAt(&points, index)
+    if unicharIsWordChar(current) return true
+    if !unicharIsMidWord(current) || index == 0 return false
+    unicharIsWordChar(codepointAt(&points, index - 1)) && unicharIsWordChar(codepointAt(&points, index + 1))
+}
+
+fn computeWordAttrs(value String) wordAttrs {
+    var points = utf8Codepoints(value)
+    var starts = newArena<bool>()
+    var ends = newArena<bool>()
+    const count = points.len()
+    var index u64 = 0
+    while index <= count {
+        const inside = index < count && wordCharAt(&points, index)
+        const before = index > 0 && wordCharAt(&points, index - 1)
+        discard starts.add(inside && !before)
+        discard ends.add(before && !inside)
+        index += 1
+    }
+    wordAttrs { starts = starts ends = ends }
+}
+
+fn attrAt(&values arena<bool>, index i32) bool {
+    const at = u64.From(index) else { return false }
+    if at >= values.len() return false
+    visitArena<bool, bool>(&values, at, fn(value bool) bool { value })
+}
+
+/// gtk_text_move_forward_word over log attrs: the next word end after start.
+fn nextWordEnd(value String, start i32, allowWhitespace bool) i32 {
+    var attrs = computeWordAttrs(value)
+    const length = utf8Length(value)
+    var position = start + 1
+    while position < length && !attrAt(&attrs.ends, position) {
+        position += 1
+    }
+    if allowWhitespace {
+        while position < length && unicharIsSpace(utf8CharAt(value, position)) {
+            position += 1
+        }
+    }
+    if position > length return length
+    position
+}
+
+/// gtk_text_move_backward_word over log attrs: the previous word start before start.
+fn previousWordStart(value String, start i32) i32 {
+    var attrs = computeWordAttrs(value)
+    var position = start - 1
+    while position > 0 && !attrAt(&attrs.starts, position) {
+        position -= 1
+    }
+    if position < 0 return 0
+    position
+}
+
+fn isWordStartAt(value String, position i32) bool {
+    var attrs = computeWordAttrs(value)
+    attrAt(&attrs.starts, position)
+}
+
+fn isWordEndAt(value String, position i32) bool {
+    var attrs = computeWordAttrs(value)
+    attrAt(&attrs.ends, position)
+}
+
+/// Whether position lies inside a word, as gtk_text_iter_inside_word reads is_word_start and is_word_end.
+fn isInsideWordAt(value String, position i32) bool {
+    var attrs = computeWordAttrs(value)
+    var start = position
+    while start > 0 && !attrAt(&attrs.starts, start) && !attrAt(&attrs.ends, start) {
+        start -= 1
+    }
+    attrAt(&attrs.starts, start)
+}
+
+/// A nonspacing or enclosing combining mark, which never starts a cursor position.
+fn unicharIsMark(codepoint u32) bool {
+    if codepoint >= 768 && codepoint <= 879 return true
+    if codepoint >= 1155 && codepoint <= 1161 return true
+    if codepoint >= 1425 && codepoint <= 1469 return true
+    if codepoint >= 1552 && codepoint <= 1562 return true
+    if codepoint >= 1611 && codepoint <= 1631 return true
+    if codepoint >= 2304 && codepoint <= 2307 return true
+    if codepoint >= 2362 && codepoint <= 2383 return true
+    if codepoint >= 6832 && codepoint <= 6911 return true
+    if codepoint >= 7616 && codepoint <= 7679 return true
+    if codepoint >= 8400 && codepoint <= 8447 return true
+    if codepoint >= 65024 && codepoint <= 65039 return true
+    if codepoint >= 65056 && codepoint <= 65071 return true
+    if codepoint == 8205 return true
+    if codepoint >= 127995 && codepoint <= 127999 return true
+    codepoint >= 917760 && codepoint <= 917999
+}

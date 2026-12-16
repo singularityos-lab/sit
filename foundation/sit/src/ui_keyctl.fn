@@ -132,18 +132,6 @@ fn crossingDirectionOut(direction CrossingDirection) bool {
     }
 }
 
-/// gtk_shortcut_controller_handle_event over the class shortcuts of the controller's widget.
-fn shortcutHandleEvent(id u32, event InputEvent) bool {
-    if !eventIs(event, .KeyPress) return false
-    const key = event.key
-    ui.Edit(fn(&state UiState) bool capture(id, key) {
-        const widget = controllerWidget(&state, id)
-        if widget == noWidget() return false
-        var delivered = key
-        classShortcuts(&state, widget, &delivered)
-    })
-}
-
 /// gtk_widget_init: a widget whose class has shortcuts gets their controller first, so it runs
 /// after every controller added later.
 fn attachClassShortcuts(widget WidgetId) void {

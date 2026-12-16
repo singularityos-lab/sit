@@ -1,0 +1,85 @@
+package sit
+
+fn eventImageNotifyIconSize() u8 {
+    222
+}
+
+/// GtkIconSize.
+enum IconSize {
+    Inherit
+    Normal
+    Large
+}
+
+fn iconSizeCode(size IconSize) u8 {
+    match size {
+        Inherit: 0
+        Normal: 1
+        Large: 2
+    }
+}
+
+/// gtk_icon_size_set_style_classes: normal-icons for NORMAL, large-icons for LARGE, neither for
+/// INHERIT; the theme rules of those classes set the -gtk-icon-size the icon is looked up at.
+fn iconSizeSetStyleClasses(&state UiState, slot u32, size IconSize) void {
+    const code = iconSizeCode(size)
+    if code == 1 {
+        addWidgetClass(&state, slot, "normal-icons")
+    }
+    if code != 1 {
+        removeWidgetClass(&state, slot, "normal-icons")
+    }
+    if code == 2 {
+        addWidgetClass(&state, slot, "large-icons")
+    }
+    if code != 2 {
+        removeWidgetClass(&state, slot, "large-icons")
+    }
+}
+
+/// gtk_image_set_icon_size.
+fn imageSetIconSize(id WidgetId, iconSize IconSize) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, iconSize) {
+        const slot = liveSlot(&state, id) else { return false }
+        var node = takeWidget(&state, slot)
+        const same = iconSizeCode(node.imageIconSize) == iconSizeCode(iconSize)
+        node.imageIconSize = iconSize
+        restoreWidget(&state, slot, $node)
+        if same return false
+        iconSizeSetStyleClasses(&state, slot, iconSize)
+        true
+    })
+    if !changed return
+    emitEvent(id, eventImageNotifyIconSize())
+}
+
+/// gtk_image_get_icon_size.
+fn imageGetIconSize(id WidgetId) IconSize {
+    ui.Edit(fn(&state UiState) IconSize capture(id) {
+        const slot = liveSlot(&state, id) else { return .Inherit }
+        const node = takeWidget(&state, slot)
+        const size = node.imageIconSize
+        restoreWidget(&state, slot, $node)
+        size
+    })
+}
+
+/// The icon-size surface of GtkImage.
+contract IsImage {
+    fn Id(self) WidgetId
+
+    /// gtk_image_set_icon_size.
+    fn SetIconSize(self, iconSize IconSize) void {
+        imageSetIconSize(self.Id(), iconSize)
+    }
+
+    /// gtk_image_get_icon_size.
+    fn GetIconSize(self) IconSize {
+        imageGetIconSize(self.Id())
+    }
+
+    /// notify::icon-size.
+    fn OnNotifyIconSize(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventImageNotifyIconSize(), $handler)
+    }
+}

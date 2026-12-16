@@ -1,0 +1,74 @@
+package sit
+
+/// The menu model of the menus probe scene: two plain items, a check item, a radio group, a submenu.
+fn menusProbeModel() Menu {
+    const menu = NewMenu()
+    const first = NewMenu()
+    first.Append(.Some("New"), .Some("menu.new"))
+    first.Append(.Some("Open"), .Some("menu.open"))
+    menu.AppendSection(.None, first)
+    const second = NewMenu()
+    second.Append(.Some("Bold"), .Some("menu.bold"))
+    menu.AppendSection(.None, second)
+    const third = NewMenu()
+    third.Append(.Some("Left"), .Some("menu.align::left"))
+    third.Append(.Some("Center"), .Some("menu.align::center"))
+    third.Append(.Some("Right"), .Some("menu.align::right"))
+    menu.AppendSection(.Some("Align"), third)
+    const more = NewMenu()
+    more.Append(.Some("About"), .Some("menu.about"))
+    more.Append(.Some("Help"), .Some("menu.help"))
+    menu.AppendSubmenu(.Some("More"), more)
+    menu
+}
+
+/// The menu bar model of the menus probe scene.
+fn menusProbeBarModel() Menu {
+    const bar = NewMenu()
+    const file = NewMenu()
+    file.Append(.Some("New"), .Some("menu.new"))
+    file.Append(.Some("Open"), .Some("menu.open"))
+    bar.AppendSubmenu(.Some("File"), file)
+    const styles = NewMenu()
+    styles.Append(.Some("Bold"), .Some("menu.bold"))
+    bar.AppendSubmenu(.Some("View"), styles)
+    bar
+}
+
+/// The menus probe scene: a menu bar, and a menu button whose popover menu opens when it maps.
+fn menusScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const status = NewLabel("No action yet")
+    status.SetXalign(0.0)
+    const group = NewActionGroup()
+    const created = NewSimpleAction("new", .None)
+    discard created.OnActivate(fn(parameter Option<Variant>) void capture(status) {
+        discard parameter
+        status.SetLabel("menu.new activated")
+    })
+    group.AddAction(created)
+    const opened = NewSimpleAction("open", .None)
+    discard opened.OnActivate(fn(parameter Option<Variant>) void capture(status) {
+        discard parameter
+        status.SetLabel("menu.open activated")
+    })
+    group.AddAction(opened)
+    group.AddAction(NewSimpleActionStateful("bold", .None, VariantNewBoolean(true)))
+    group.AddAction(NewSimpleActionStateful("align", .Some("s"), VariantNewString("left")))
+    group.AddAction(NewSimpleAction("about", .None))
+    group.AddAction(NewSimpleAction("help", .None))
+    column.InsertActionGroup("menu", group)
+    column.Append(NewPopoverMenuBarFromModel(menusProbeBarModel()))
+    column.Append(status)
+    const button = NewMenuButton()
+    button.SetLabel("Menu")
+    button.SetHalign(.Start)
+    button.SetMenuModel(menusProbeModel())
+    column.Append(button)
+    discard button.OnMap(fn() void capture(button) { button.Popup() })
+    column
+}

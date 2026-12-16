@@ -1,0 +1,2889 @@
+package sit
+
+import reals
+import std.text
+
+fn eventListBoxRowActivated() u8 { 170 }
+fn eventListBoxRowSelected() u8 { 171 }
+fn eventListBoxSelectedRowsChanged() u8 { 172 }
+fn eventListBoxFilterFunc() u8 { 173 }
+fn eventListBoxSortFunc() u8 { 174 }
+fn eventListBoxHeaderFunc() u8 { 175 }
+fn eventListBoxRowActivate() u8 { 176 }
+
+/// GtkSelectionMode.
+enum SelectionMode {
+    None
+    Single
+    Browse
+    Multiple
+}
+
+/// GtkListTabBehavior.
+enum ListTabBehavior {
+    All
+    Item
+    Cell
+}
+
+/// GtkMovementStep, the steps the list and flow box move-cursor signals use.
+enum MovementStep {
+    LogicalPositions
+    VisualPositions
+    Words
+    DisplayLines
+    DisplayLineEnds
+    Paragraphs
+    ParagraphEnds
+    Pages
+    BufferEnds
+    HorizontalPages
+}
+
+fn listSignalRowSelected() u8 { 1 }
+fn listSignalSelectionChanged() u8 { 2 }
+fn listSignalRowActivated() u8 { 3 }
+fn listSignalActionHelper() u8 { 4 }
+
+/// A signal of a list or flow box raised inside the UI borrow and emitted at the next flush.
+struct listSignal {
+    kind u8
+    target WidgetId
+}
+
+/// The GSequence of rows or children of a list or flow box, its header table and its queued signals and binding effects.
+struct listSequence {
+    live bool
+    items own arena<u32>
+    headers own arena<[2]u32>
+    signals own arena<listSignal>
+    effects own arena<u8>
+}
+
+fn newListSequence() listSequence {
+    listSequence {
+        live = true
+        items = newArena<u32>()
+        headers = newArena<[2]u32>()
+        signals = newArena<listSignal>()
+        effects = newArena<u8>()
+    }
+}
+
+/// The sequences of every list and flow box of a UI thread.
+struct listWidgetStore {
+    sequences own arena<listSequence>
+    free own arena<u32>
+}
+
+fn newListWidgetStore() listWidgetStore {
+    listWidgetStore {
+        sequences = newArena<listSequence>()
+        free = newArena<u32>()
+    }
+}
+
+/// g_sequence_new.
+fn createListSequence(&state UiState) u32 {
+    const count = state.lists.free.len()
+    if count > 0 {
+        const reused = visitArena<u32, u32>(&state.lists.free, count - 1, fn(value u32) u32 { value })
+        state.lists.free.truncate(count - 1)
+        discard state.lists.sequences.take(u64.From(reused))
+        state.lists.sequences.restore(u64.From(reused), newListSequence())
+        return reused
+    }
+    const added = state.lists.sequences.add(newListSequence())
+    const index = u32.From(added) else { panic("list table is full") }
+    index
+}
+
+/// g_sequence_free.
+fn releaseListSequence(&state UiState, index u32) void {
+    const found = state.lists.sequences.take(u64.From(index)) else { return }
+    var record = found
+    record.live = false
+    record.items.truncate(0)
+    record.headers.truncate(0)
+    record.signals.truncate(0)
+    record.effects.truncate(0)
+    state.lists.sequences.restore(u64.From(index), $record)
+    discard state.lists.free.add(index)
+}
+
+fn takeSequence(&state UiState, index u32) listSequence {
+    match state.lists.sequences.take(u64.From(index)) {
+        None: panic("list sequence is lent")
+        Some(found): found
+    }
+}
+
+fn restoreSequence(&state UiState, index u32, $record listSequence) void {
+    state.lists.sequences.restore(u64.From(index), $record)
+}
+
+/// g_sequence_get_length.
+fn sequenceLength(&state UiState, index u32) i64 {
+    const record = takeSequence(&state, index)
+    const length = i64.From(record.items.len()) else { 0 }
+    restoreSequence(&state, index, $record)
+    length
+}
+
+/// g_sequence_get: the slot at position, noWidget past the end.
+fn sequenceAt(&state UiState, index u32, position i64) u32 {
+    if position < 0 return noWidget()
+    var record = takeSequence(&state, index)
+    const at = u64.From(position) else { 0 }
+    var slot = noWidget()
+    if at < record.items.len() {
+        slot = visitArena<u32, u32>(&record.items, at, fn(value u32) u32 { value })
+    }
+    restoreSequence(&state, index, $record)
+    slot
+}
+
+/// g_sequence_iter_get_position of the item holding slot, -1 when it is not in the sequence.
+fn sequenceFind(&state UiState, index u32, slot u32) i64 {
+    if slot == noWidget() return -1
+    var record = takeSequence(&state, index)
+    var found i64 = -1
+    var at u64 = 0
+    while at < record.items.len() {
+        if visitArena<u32, u32>(&record.items, at, fn(value u32) u32 { value }) == slot {
+            const position = i64.From(at) else { -1 }
+            found = position
+            break
+        }
+        at += 1
+    }
+    restoreSequence(&state, index, $record)
+    found
+}
+
+/// g_sequence_insert_before the item at position; past the end appends.
+fn sequenceInsert(&state UiState, index u32, position i64, slot u32) i64 {
+    var record = takeSequence(&state, index)
+    const count = record.items.len()
+    var at = count
+    if position >= 0 {
+        const wanted = u64.From(position) else { count }
+        if wanted < count {
+            at = wanted
+        }
+    }
+    discard record.items.add(slot)
+    var cursor = count
+    while cursor > at {
+        const moved = visitArena<u32, u32>(&record.items, cursor - 1, fn(value u32) u32 { value })
+        setArenaValue<u32>(&record.items, cursor, moved)
+        cursor -= 1
+    }
+    setArenaValue<u32>(&record.items, at, slot)
+    restoreSequence(&state, index, $record)
+    const converted = i64.From(at) else { 0 }
+    converted
+}
+
+/// g_sequence_remove.
+fn sequenceRemoveAt(&state UiState, index u32, position i64) void {
+    if position < 0 return
+    var record = takeSequence(&state, index)
+    const count = record.items.len()
+    const at = u64.From(position) else { count }
+    if at < count {
+        var cursor = at
+        while cursor + 1 < count {
+            const moved = visitArena<u32, u32>(&record.items, cursor + 1, fn(value u32) u32 { value })
+            setArenaValue<u32>(&record.items, cursor, moved)
+            cursor += 1
+        }
+        record.items.truncate(count - 1)
+    }
+    restoreSequence(&state, index, $record)
+}
+
+/// Replaces the order of the sequence with slots.
+fn sequenceReplace(&state UiState, index u32, &slots arena<u32>) void {
+    var record = takeSequence(&state, index)
+    record.items.truncate(0)
+    var at u64 = 0
+    while at < slots.len() {
+        discard record.items.add(visitArena<u32, u32>(&slots, at, fn(value u32) u32 { value }))
+        at += 1
+    }
+    restoreSequence(&state, index, $record)
+}
+
+/// A copy of the sequence's slots in order.
+fn sequenceSlots(&state UiState, index u32) own arena<u32> {
+    var copy = newArena<u32>()
+    var record = takeSequence(&state, index)
+    var at u64 = 0
+    while at < record.items.len() {
+        discard copy.add(visitArena<u32, u32>(&record.items, at, fn(value u32) u32 { value }))
+        at += 1
+    }
+    restoreSequence(&state, index, $record)
+    copy
+}
+
+/// g_hash_table_lookup in the header table: the row owning header, noWidget when none.
+fn sequenceHeaderRow(&state UiState, index u32, header u32) u32 {
+    if header == noWidget() return noWidget()
+    var record = takeSequence(&state, index)
+    var row = noWidget()
+    var at u64 = 0
+    while at < record.headers.len() {
+        const pair = visitArena<[2]u32, [2]u32>(&record.headers, at, fn(value [2]u32) [2]u32 { value })
+        if pair[0] == header {
+            row = pair[1]
+            break
+        }
+        at += 1
+    }
+    restoreSequence(&state, index, $record)
+    row
+}
+
+/// g_hash_table_insert into the header table.
+fn sequenceHeaderInsert(&state UiState, index u32, header u32, row u32) void {
+    sequenceHeaderRemove(&state, index, header)
+    var record = takeSequence(&state, index)
+    discard record.headers.add([header, row])
+    restoreSequence(&state, index, $record)
+}
+
+/// g_hash_table_remove from the header table.
+fn sequenceHeaderRemove(&state UiState, index u32, header u32) void {
+    var record = takeSequence(&state, index)
+    const count = record.headers.len()
+    var at u64 = 0
+    while at < count {
+        const pair = visitArena<[2]u32, [2]u32>(&record.headers, at, fn(value [2]u32) [2]u32 { value })
+        if pair[0] == header {
+            const last = visitArena<[2]u32, [2]u32>(&record.headers, count - 1, fn(value [2]u32) [2]u32 { value })
+            setArenaValue<[2]u32>(&record.headers, at, last)
+            record.headers.truncate(count - 1)
+            break
+        }
+        at += 1
+    }
+    restoreSequence(&state, index, $record)
+}
+
+fn sequenceQueueSignal(&state UiState, index u32, kind u8, target WidgetId) void {
+    var record = takeSequence(&state, index)
+    discard record.signals.add(listSignal { kind = kind target = target })
+    restoreSequence(&state, index, $record)
+}
+
+fn sequenceQueueEffect(&state UiState, index u32, effect u8) void {
+    var record = takeSequence(&state, index)
+    discard record.effects.add(effect)
+    restoreSequence(&state, index, $record)
+}
+
+/// Takes the queued signals out of the sequence.
+fn sequenceDrainSignals(&state UiState, index u32) own arena<listSignal> {
+    var taken = newArena<listSignal>()
+    var record = takeSequence(&state, index)
+    var at u64 = 0
+    while at < record.signals.len() {
+        discard taken.add(visitArena<listSignal, listSignal>(&record.signals, at, fn(value listSignal) listSignal { value }))
+        at += 1
+    }
+    record.signals.truncate(0)
+    restoreSequence(&state, index, $record)
+    taken
+}
+
+/// Takes the first queued binding effect out of the sequence, 0 when there is none.
+fn sequenceNextEffect(&state UiState, index u32) u8 {
+    var record = takeSequence(&state, index)
+    const count = record.effects.len()
+    var effect u8 = 0
+    if count > 0 {
+        effect = visitArena<u8, u8>(&record.effects, 0, fn(value u8) u8 { value })
+        var at u64 = 0
+        while at + 1 < count {
+            const moved = visitArena<u8, u8>(&record.effects, at + 1, fn(value u8) u8 { value })
+            setArenaValue<u8>(&record.effects, at, moved)
+            at += 1
+        }
+        record.effects.truncate(count - 1)
+    }
+    restoreSequence(&state, index, $record)
+    effect
+}
+
+/// gtk_widget_real_keynav_failed: Tab lets focus leave, any other direction rings the error bell and stays.
+fn listKeynavFailed(&state UiState, slot u32, direction DirectionType) bool {
+    match direction {
+        TabForward: { return false }
+        TabBackward: { return false }
+        _: {}
+    }
+    listErrorBellIn(&state, slot)
+    true
+}
+
+/// gtk_widget_error_bell inside the UI borrow.
+fn listErrorBellIn(&state UiState, slot u32) void {
+    if !settingFlag(&state, "sit-error-bell") return
+    const window = rootWindowOf(&state, slot)
+    if window == noWidget() return
+    const node = takeWidget(&state, window)
+    const presented = node.presented
+    restoreWidget(&state, window, $node)
+    if !presented return
+    queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
+    state.drawPending = true
+}
+
+/// gtk_adjustment_clamp_page inside the UI borrow.
+fn listClampPageIn(&state UiState, adjustment Adjustment, lower f64, upper f64) void {
+    const recordFound = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return }
+    var record = recordFound
+    const low = reals.Clamped(lower, record.lower, record.upper)
+    const high = reals.Clamped(upper, record.lower, record.upper)
+    var emit = false
+    if record.value + record.pageSize < high {
+        record.value = high - record.pageSize
+        emit = true
+    }
+    if record.value > low {
+        record.value = low
+        emit = true
+    }
+    storeAdjustment(&state, adjustment.index, record)
+    if emit {
+        queueAdjustmentSignal(&state, adjustment.index, adjustment.generation, false)
+    }
+}
+
+/// queue_resize for a list widget inside the UI borrow.
+fn listQueueResize(&state UiState) void {
+    state.layoutValid = false
+}
+
+/// The private fields of GtkListBox.
+struct listBoxState {
+    children u32
+    placeholder u32
+    selectedRow u32
+    cursorRow u32
+    activeRow u32
+    selectionMode SelectionMode
+    scrollableParent u32
+    adjustment Adjustment
+    activateSingleClick bool
+    acceptUnpairedRelease bool
+    showSeparators bool
+    dragHighlightedRow u32
+    nVisibleRows i32
+    tabBehavior ListTabBehavior
+    sortFunc Subscription
+    filterFunc Subscription
+    headerFunc Subscription
+    hasSort bool
+    hasFilter bool
+    hasHeader bool
+    click u32
+}
+
+/// GtkListBoxRowPrivate.
+struct listBoxRowState {
+    child u32
+    header u32
+    y i32
+    height i32
+    visible bool
+    selected bool
+    activatable bool
+    selectable bool
+}
+
+fn listBoxOf(&state UiState, slot u32) listBoxState {
+    const data = takeExtra(&state, slot)
+    match data {
+        ListBox(value): {
+            const copy = value
+            var back extraData = .ListBox(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a list box")
+    }
+}
+
+fn storeListBox(&state UiState, slot u32, value listBoxState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .ListBox(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn listBoxRowOf(&state UiState, slot u32) listBoxRowState {
+    const data = takeExtra(&state, slot)
+    match data {
+        ListBoxRow(value): {
+            const copy = value
+            var back extraData = .ListBoxRow(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a list box row")
+    }
+}
+
+fn storeListBoxRow(&state UiState, slot u32, value listBoxRowState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .ListBoxRow(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isListBoxSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .ListBox
+}
+
+fn isListBoxRowSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .ListBoxRow
+}
+
+/// gtk_list_box_row_get_box.
+fn listBoxRowBox(&state UiState, row u32) u32 {
+    const parent = widgetLink(&state, row, 0)
+    if isListBoxSlot(&state, parent) return parent
+    noWidget()
+}
+
+/// row_is_visible.
+fn listBoxRowIsVisible(&state UiState, row u32) bool {
+    listBoxRowOf(&state, row).visible
+}
+
+/// Queues a list box signal and the flush that emits it.
+fn listBoxQueueSignal(&state UiState, box u32, kind u8, target u32) void {
+    const value = listBoxOf(&state, box)
+    sequenceQueueSignal(&state, value.children, kind, slotIdOrNone(&state, target))
+    discard state.activations.add(widgetIdOf(&state, box))
+}
+
+/// gtk_list_box_get_previous_visible: the position of the previous visible row, -1 when none.
+fn listBoxPreviousVisible(&state UiState, box u32, position i64) i64 {
+    const children = listBoxOf(&state, box).children
+    var at = position
+    while at > 0 {
+        at -= 1
+        if listBoxRowIsVisible(&state, sequenceAt(&state, children, at)) return at
+    }
+    -1
+}
+
+/// gtk_list_box_get_next_visible: the position of the next visible row, the length as the end iter.
+fn listBoxNextVisible(&state UiState, box u32, position i64) i64 {
+    const children = listBoxOf(&state, box).children
+    const length = sequenceLength(&state, children)
+    if position >= length return length
+    var at = position + 1
+    while at < length {
+        if listBoxRowIsVisible(&state, sequenceAt(&state, children, at)) return at
+        at += 1
+    }
+    length
+}
+
+/// gtk_list_box_get_last_visible, -1 when position is the end.
+fn listBoxLastVisible(&state UiState, box u32, position i64) i64 {
+    const children = listBoxOf(&state, box).children
+    const length = sequenceLength(&state, children)
+    if position >= length return -1
+    var at = position
+    while true {
+        const next = listBoxNextVisible(&state, box, at)
+        if next >= length break
+        at = next
+    }
+    at
+}
+
+/// gtk_list_box_get_first_focusable.
+fn listBoxFirstFocusable(&state UiState, box u32) u32 {
+    const children = listBoxOf(&state, box).children
+    const length = sequenceLength(&state, children)
+    var at i64 = 0
+    while at < length {
+        const row = sequenceAt(&state, children, at)
+        if listBoxRowIsVisible(&state, row) && focusSensitive(&state, row) return row
+        at += 1
+    }
+    noWidget()
+}
+
+/// gtk_list_box_get_last_focusable.
+fn listBoxLastFocusable(&state UiState, box u32) u32 {
+    const children = listBoxOf(&state, box).children
+    var at = sequenceLength(&state, children)
+    while at > 0 {
+        at -= 1
+        const row = sequenceAt(&state, children, at)
+        if listBoxRowIsVisible(&state, row) && focusSensitive(&state, row) return row
+    }
+    noWidget()
+}
+
+/// row_y_cmp_func through g_sequence_lookup: the row whose band holds y.
+fn listBoxRowAtY(&state UiState, box u32, y i32) u32 {
+    const children = listBoxOf(&state, box).children
+    var low i64 = 0
+    var high = sequenceLength(&state, children)
+    while low < high {
+        const middle = (low + high) / 2
+        const row = sequenceAt(&state, children, middle)
+        const value = listBoxRowOf(&state, row)
+        if y < value.y {
+            high = middle
+            continue
+        }
+        if y >= value.y + value.height {
+            low = middle + 1
+            continue
+        }
+        return row
+    }
+    noWidget()
+}
+
+/// gtk_list_box_row_set_selected.
+fn listBoxRowSetSelected(&state UiState, row u32, selected bool) bool {
+    var value = listBoxRowOf(&state, row)
+    if !value.selectable return false
+    if value.selected == selected return false
+    value.selected = selected
+    storeListBoxRow(&state, row, value)
+    if selected {
+        widgetUpdateStateFlags(&state, row, StateFlagsSelected(), 0)
+    } else {
+        widgetUpdateStateFlags(&state, row, 0, StateFlagsSelected())
+    }
+    true
+}
+
+/// gtk_list_box_unselect_all_internal.
+fn listBoxUnselectAllInternal(&state UiState, box u32) bool {
+    var value = listBoxOf(&state, box)
+    if value.selectionMode == .None return false
+    var dirty = false
+    const length = sequenceLength(&state, value.children)
+    var at i64 = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        if listBoxRowSetSelected(&state, row, false) {
+            dirty = true
+        }
+        at += 1
+    }
+    value = listBoxOf(&state, box)
+    value.selectedRow = noWidget()
+    storeListBox(&state, box, value)
+    dirty
+}
+
+/// gtk_list_box_unselect_row_internal.
+fn listBoxUnselectRowInternal(&state UiState, box u32, row u32) void {
+    if !listBoxRowOf(&state, row).selected return
+    const mode = listBoxOf(&state, box).selectionMode
+    if mode == .None return
+    if mode != .Multiple {
+        discard listBoxUnselectAllInternal(&state, box)
+    } else {
+        discard listBoxRowSetSelected(&state, row, false)
+    }
+    listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
+    listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+}
+
+/// gtk_list_box_select_row_internal.
+fn listBoxSelectRowInternal(&state UiState, box u32, row u32) void {
+    const rowValue = listBoxRowOf(&state, row)
+    if !rowValue.selectable return
+    if rowValue.selected return
+    const mode = listBoxOf(&state, box).selectionMode
+    if mode == .None return
+    if mode != .Multiple {
+        discard listBoxUnselectAllInternal(&state, box)
+    }
+    discard listBoxRowSetSelected(&state, row, true)
+    var value = listBoxOf(&state, box)
+    value.selectedRow = row
+    storeListBox(&state, box, value)
+    listBoxQueueSignal(&state, box, listSignalRowSelected(), row)
+    listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+}
+
+/// gtk_list_box_select_all_between: rows from row1 to row2, the begin and end iters when none.
+fn listBoxSelectAllBetween(&state UiState, box u32, row1 u32, row2 u32, modify bool) void {
+    const children = listBoxOf(&state, box).children
+    const length = sequenceLength(&state, children)
+    var first i64 = 0
+    if row1 != noWidget() {
+        first = sequenceFind(&state, children, row1)
+    }
+    var second = length
+    if row2 != noWidget() {
+        second = sequenceFind(&state, children, row2)
+    }
+    if second < first {
+        const swap = first
+        first = second
+        second = swap
+    }
+    var at = first
+    while at < length {
+        const row = sequenceAt(&state, children, at)
+        if listBoxRowIsVisible(&state, row) {
+            if modify {
+                discard listBoxRowSetSelected(&state, row, !listBoxRowOf(&state, row).selected)
+            } else {
+                discard listBoxRowSetSelected(&state, row, true)
+            }
+        }
+        if at == second break
+        at += 1
+    }
+}
+
+/// ensure_row_visible: the adjustment scrolls the row and its drawn header into the page.
+fn listBoxEnsureRowVisible(&state UiState, box u32, row u32) void {
+    const value = listBoxOf(&state, box)
+    if value.adjustment.generation == 0 return
+    if row == noWidget() return
+    const bounds = boundsIn(&state, row, box)
+    var y = bounds[1]
+    var height = bounds[3]
+    const header = listBoxRowOf(&state, row).header
+    if header != noWidget() && widgetMapped(&state, header) {
+        const headerBounds = boundsIn(&state, header, box)
+        y = headerBounds[1]
+        height += headerBounds[3]
+    }
+    listClampPageIn(&state, value.adjustment, realOf(wholeInt(y)), realOf(wholeInt(y)) + realOf(wholeInt(height)))
+}
+
+/// gtk_list_box_update_cursor.
+fn listBoxUpdateCursor(&state UiState, box u32, row u32, takeFocus bool) void {
+    var value = listBoxOf(&state, box)
+    value.cursorRow = row
+    storeListBox(&state, box, value)
+    listBoxEnsureRowVisible(&state, box, row)
+    if takeFocus && row != noWidget() {
+        const root = focusRoot(&state, box)
+        var focus = noWidget()
+        if root != noWidget() {
+            focus = windowFocusWidget(&state, root)
+        }
+        if focus == noWidget() || !(focus == row || isAncestorIn(&state, focus, row)) {
+            discard grabFocus(&state, row)
+        }
+    }
+    state.drawPending = true
+}
+
+/// gtk_list_box_update_selection_full.
+fn listBoxUpdateSelection(&state UiState, box u32, row u32, modify bool, extend bool, grabCursor bool) void {
+    listBoxUpdateCursor(&state, box, row, grabCursor)
+    const mode = listBoxOf(&state, box).selectionMode
+    if mode == .None return
+    if !listBoxRowOf(&state, row).selectable return
+    match mode {
+        Browse: {
+            discard listBoxUnselectAllInternal(&state, box)
+            discard listBoxRowSetSelected(&state, row, true)
+            var value = listBoxOf(&state, box)
+            value.selectedRow = row
+            storeListBox(&state, box, value)
+            listBoxQueueSignal(&state, box, listSignalRowSelected(), row)
+        }
+        Single: {
+            const wasSelected = listBoxRowOf(&state, row).selected
+            discard listBoxUnselectAllInternal(&state, box)
+            const wanted = if modify { !wasSelected } else { true }
+            discard listBoxRowSetSelected(&state, row, wanted)
+            var value = listBoxOf(&state, box)
+            value.selectedRow = if listBoxRowOf(&state, row).selected { row } else { noWidget() }
+            const selected = value.selectedRow
+            storeListBox(&state, box, value)
+            listBoxQueueSignal(&state, box, listSignalRowSelected(), selected)
+        }
+        _: { listBoxUpdateMultipleSelection(&state, box, row, modify, extend) }
+    }
+    listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+}
+
+/// The GTK_SELECTION_MULTIPLE branch of gtk_list_box_update_selection_full.
+fn listBoxUpdateMultipleSelection(&state UiState, box u32, row u32, modify bool, extend bool) void {
+    if extend {
+        const selectedRow = listBoxOf(&state, box).selectedRow
+        discard listBoxUnselectAllInternal(&state, box)
+        if selectedRow == noWidget() {
+            discard listBoxRowSetSelected(&state, row, true)
+            var value = listBoxOf(&state, box)
+            value.selectedRow = row
+            storeListBox(&state, box, value)
+            listBoxQueueSignal(&state, box, listSignalRowSelected(), row)
+            return
+        }
+        listBoxSelectAllBetween(&state, box, selectedRow, row, false)
+        var value = listBoxOf(&state, box)
+        value.selectedRow = selectedRow
+        storeListBox(&state, box, value)
+        return
+    }
+    if modify {
+        discard listBoxRowSetSelected(&state, row, !listBoxRowOf(&state, row).selected)
+        const target = if listBoxRowOf(&state, row).selected { row } else { noWidget() }
+        listBoxQueueSignal(&state, box, listSignalRowSelected(), target)
+        return
+    }
+    discard listBoxUnselectAllInternal(&state, box)
+    discard listBoxRowSetSelected(&state, row, !listBoxRowOf(&state, row).selected)
+    var value = listBoxOf(&state, box)
+    value.selectedRow = row
+    storeListBox(&state, box, value)
+    listBoxQueueSignal(&state, box, listSignalRowSelected(), row)
+}
+
+/// gtk_list_box_activate: the row's action, else ::row-activated.
+fn listBoxActivate(&state UiState, box u32, row u32) void {
+    if !listBoxRowOf(&state, row).activatable return
+    const node = takeWidget(&state, row)
+    const helper = node.actionHelper
+    restoreWidget(&state, row, $node)
+    if helper != 0 {
+        listBoxQueueSignal(&state, box, listSignalActionHelper(), row)
+        return
+    }
+    listBoxQueueSignal(&state, box, listSignalRowActivated(), row)
+}
+
+/// gtk_list_box_select_and_activate_full.
+fn listBoxSelectAndActivate(&state UiState, box u32, row u32, takeFocus bool) void {
+    if row == noWidget() return
+    listBoxSelectRowInternal(&state, box, row)
+    listBoxUpdateCursor(&state, box, row, takeFocus)
+    listBoxActivate(&state, box, row)
+}
+
+/// list_box_add_visible_rows: the placeholder shows exactly when no row does.
+fn listBoxAddVisibleRows(&state UiState, box u32, count i32) void {
+    var value = listBoxOf(&state, box)
+    const wasZero = value.nVisibleRows == 0
+    value.nVisibleRows = value.nVisibleRows + count
+    storeListBox(&state, box, value)
+    if value.placeholder != noWidget() && (wasZero || value.nVisibleRows == 0) {
+        setChildVisibleIn(&state, value.placeholder, value.nVisibleRows == 0)
+    }
+}
+
+/// update_row_is_visible.
+fn listBoxUpdateRowIsVisible(&state UiState, box u32, row u32) void {
+    var value = listBoxRowOf(&state, row)
+    const wasVisible = value.visible
+    value.visible = widgetVisibleIn(&state, row) && childIsVisible(&state, row)
+    storeListBoxRow(&state, row, value)
+    if wasVisible && !value.visible {
+        listBoxAddVisibleRows(&state, box, -1)
+    }
+    if !wasVisible && value.visible {
+        listBoxAddVisibleRows(&state, box, 1)
+    }
+}
+
+/// gtk_list_box_apply_filter with the result of the filter function already known.
+fn listBoxApplyFilterResult(&state UiState, box u32, row u32, show bool) void {
+    setChildVisibleIn(&state, row, show)
+    listBoxUpdateRowIsVisible(&state, box, row)
+}
+
+/// gtk_list_box_update_row: activatable rows and rows the box can select carry .activatable.
+fn listBoxUpdateRow(&state UiState, box u32, row u32) void {
+    var canSelect = false
+    if box != noWidget() && listBoxOf(&state, box).selectionMode != .None {
+        canSelect = true
+    }
+    const value = listBoxRowOf(&state, row)
+    if value.activatable || (value.selectable && canSelect) {
+        addWidgetClass(&state, row, "activatable")
+    } else {
+        removeWidgetClass(&state, row, "activatable")
+    }
+}
+
+/// gtk_list_box_update_rows.
+fn listBoxUpdateRows(&state UiState, box u32) void {
+    const children = listBoxOf(&state, box).children
+    const length = sequenceLength(&state, children)
+    var at i64 = 0
+    while at < length {
+        listBoxUpdateRow(&state, box, sequenceAt(&state, children, at))
+        at += 1
+    }
+}
+
+/// gtk_list_box_set_adjustment inside the UI borrow; noAdjustment unsets.
+fn listBoxSetAdjustmentIn(&state UiState, box u32, adjustment Adjustment) void {
+    var value = listBoxOf(&state, box)
+    if adjustment.generation != 0 {
+        adjustmentRetain(&state, adjustment)
+    }
+    if value.adjustment.generation != 0 {
+        adjustmentRelease(&state, value.adjustment)
+    }
+    value.adjustment = adjustment
+    storeListBox(&state, box, value)
+}
+
+/// gtk_list_box_parent_cb: a scrollable parent lends its vertical adjustment.
+fn listBoxParentChanged(&state UiState, box u32) void {
+    var value = listBoxOf(&state, box)
+    const parent = widgetLink(&state, box, 0)
+    if parent != noWidget() && kindIsScrollable(widgetKindOf(&state, parent)) {
+        value.scrollableParent = parent
+        storeListBox(&state, box, value)
+        listBoxSetAdjustmentIn(&state, box, scrollableVadjustmentIn(&state, parent))
+        return
+    }
+    value.scrollableParent = noWidget()
+    storeListBox(&state, box, value)
+    listBoxSetAdjustmentIn(&state, box, noAdjustment())
+}
+
+/// gtk_scrollable_get_vadjustment.
+fn scrollableVadjustmentIn(&state UiState, slot u32) Adjustment {
+    match widgetKindOf(&state, slot) {
+        Viewport: viewportOf(&state, slot).adjustments[1]
+        _: noAdjustment()
+    }
+}
+
+/// notify::vadjustment of a scrollable: the list box inside follows it, as adjustment_changed does.
+fn listScrollableAdjustmentChanged(&state UiState, scrollable u32) void {
+    var child = widgetLink(&state, scrollable, 3)
+    while child != noWidget() {
+        if isListBoxSlot(&state, child) && listBoxOf(&state, child).scrollableParent == scrollable {
+            listBoxSetAdjustmentIn(&state, child, scrollableVadjustmentIn(&state, scrollable))
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// notify::parent of the list widgets.
+fn listWidgetParentChanged(&state UiState, slot u32) void {
+    match widgetKindOf(&state, slot) {
+        ListBox: listBoxParentChanged(&state, slot)
+        _: {}
+    }
+}
+
+/// A child of a list box or row left it from elsewhere: the box forgets it, as unparenting it would leave a dangling iter.
+fn listBoxChildRemoved(&state UiState, box u32, child u32) void {
+    var value = listBoxOf(&state, box)
+    if value.placeholder == child {
+        value.placeholder = noWidget()
+        storeListBox(&state, box, value)
+        return
+    }
+    const header = sequenceHeaderRow(&state, value.children, child)
+    if header != noWidget() {
+        sequenceHeaderRemove(&state, value.children, child)
+        var rowValue = listBoxRowOf(&state, header)
+        rowValue.header = noWidget()
+        storeListBoxRow(&state, header, rowValue)
+        return
+    }
+    const position = sequenceFind(&state, value.children, child)
+    if position < 0 return
+    const rowValue = listBoxRowOf(&state, child)
+    if rowValue.visible {
+        listBoxAddVisibleRows(&state, box, -1)
+    }
+    if rowValue.header != noWidget() {
+        sequenceHeaderRemove(&state, value.children, rowValue.header)
+    }
+    sequenceRemoveAt(&state, value.children, position)
+    value = listBoxOf(&state, box)
+    if value.selectedRow == child {
+        value.selectedRow = noWidget()
+    }
+    if value.cursorRow == child {
+        value.cursorRow = noWidget()
+    }
+    if value.activeRow == child {
+        value.activeRow = noWidget()
+    }
+    if value.dragHighlightedRow == child {
+        value.dragHighlightedRow = noWidget()
+    }
+    storeListBox(&state, box, value)
+    listQueueResize(&state)
+}
+
+fn listBoxRowChildRemoved(&state UiState, row u32, child u32) void {
+    var value = listBoxRowOf(&state, row)
+    if value.child != child return
+    value.child = noWidget()
+    storeListBoxRow(&state, row, value)
+}
+
+/// gtk_list_box_dispose and finalize: the rows go with the box, the adjustment is released.
+fn listBoxDispose(&state UiState, value listBoxState) void {
+    if value.adjustment.generation != 0 {
+        adjustmentRelease(&state, value.adjustment)
+    }
+    releaseListSequence(&state, value.children)
+}
+
+/// gtk_list_box_compute_expand: any child that expands.
+fn listBoxComputeExpand(&state UiState, slot u32) [2]bool {
+    var expand = [false, false]
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        expand[0] = expand[0] || computeExpand(&state, child, .Horizontal)
+        expand[1] = expand[1] || computeExpand(&state, child, .Vertical)
+        child = widgetLink(&state, child, 2)
+    }
+    expand
+}
+
+/// gtk_list_box_get_request_mode.
+fn listBoxRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const value = listBoxOf(&state, slot)
+    if value.placeholder != noWidget() && childIsVisible(&state, value.placeholder) return requestMode(&state, value.placeholder)
+    const length = sequenceLength(&state, value.children)
+    var at i64 = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        at += 1
+        const rowValue = listBoxRowOf(&state, row)
+        if !rowValue.visible continue
+        if rowValue.header != noWidget() && requestMode(&state, rowValue.header) != .ConstantSize return .HeightForWidth
+        if requestMode(&state, row) != .ConstantSize return .HeightForWidth
+    }
+    .ConstantSize
+}
+
+/// gtk_list_box_measure_height_for_width; sizes, when given, gets every header and row request.
+fn listBoxMeasureHeightForWidth(&state UiState, slot u32, forWidth i32, &sizes arena<requestedSize>, collect bool) [2]i32 {
+    const value = listBoxOf(&state, slot)
+    if value.placeholder != noWidget() && childIsVisible(&state, value.placeholder) {
+        const measured = measureWidget(&state, value.placeholder, .Vertical, forWidth)
+        return [measured.minimum, measured.natural]
+    }
+    var minimum = 0
+    var natural = 0
+    const length = sequenceLength(&state, value.children)
+    var at i64 = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        at += 1
+        const rowValue = listBoxRowOf(&state, row)
+        if !rowValue.visible continue
+        if rowValue.header != noWidget() {
+            const header = measureWidget(&state, rowValue.header, .Vertical, forWidth)
+            minimum += header.minimum
+            natural += header.natural
+            if collect {
+                discard sizes.add(requestedSize { slot = rowValue.header minimum = header.minimum natural = header.natural })
+            }
+        }
+        const measured = measureWidget(&state, row, .Vertical, forWidth)
+        minimum += measured.minimum
+        natural += measured.natural
+        if collect {
+            discard sizes.add(requestedSize { slot = row minimum = measured.minimum natural = measured.natural })
+        }
+    }
+    [minimum, natural]
+}
+
+/// gtk_list_box_measure_width_for_height: the widest child, then the narrowest width whose height fits.
+fn listBoxMeasureWidthForHeight(&state UiState, slot u32, forHeight i32) [2]i32 {
+    const value = listBoxOf(&state, slot)
+    if value.placeholder != noWidget() && childIsVisible(&state, value.placeholder) {
+        const measured = measureWidget(&state, value.placeholder, .Horizontal, forHeight)
+        return [measured.minimum, measured.natural]
+    }
+    var minimum = 0
+    var natural = 0
+    var expanding = 0
+    const length = sequenceLength(&state, value.children)
+    var at i64 = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        at += 1
+        if !widgetVisibleIn(&state, row) continue
+        const measured = measureWidget(&state, row, .Horizontal, -1)
+        minimum = largerInt(minimum, measured.minimum)
+        natural = largerInt(natural, measured.natural)
+        if forHeight >= 0 && computeExpand(&state, row, .Vertical) {
+            expanding += 1
+        }
+        const header = listBoxRowOf(&state, row).header
+        if header != noWidget() {
+            const headerSize = measureWidget(&state, header, .Horizontal, -1)
+            minimum = largerInt(minimum, headerSize.minimum)
+            natural = largerInt(natural, headerSize.natural)
+            if forHeight >= 0 && computeExpand(&state, header, .Vertical) {
+                expanding += 1
+            }
+        }
+    }
+    if forHeight < 0 return [minimum, natural]
+    var low = minimum
+    var high = 2147483647
+    var scratch = newArena<requestedSize>()
+    while low < high {
+        var test = 0
+        if low == minimum + 1 && high == natural {
+            test = high - 1
+        } else {
+            test = listBoxNextTest(low, high, minimum, natural)
+        }
+        const heights = listBoxMeasureHeightForWidth(&state, slot, test, &scratch, false)
+        if heights[0] > forHeight {
+            low = test + 1
+        } else {
+            high = test
+        }
+    }
+    var sizes = newArena<requestedSize>()
+    const heights = listBoxMeasureHeightForWidth(&state, slot, -1, &sizes, true)
+    const extra = distributeNaturalAllocation(forHeight - heights[0], &sizes)
+    var widest = 0
+    var index u64 = 0
+    at = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        at += 1
+        if !widgetVisibleIn(&state, row) continue
+        if index < sizes.len() {
+            var rowHeight = requestedAt(&sizes, index).minimum
+            if computeExpand(&state, row, .Vertical) {
+                rowHeight += extra / expanding
+            }
+            widest = largerInt(widest, measureWidget(&state, row, .Horizontal, rowHeight).natural)
+        }
+        index += 1
+        const header = listBoxRowOf(&state, row).header
+        if header != noWidget() {
+            if index < sizes.len() {
+                var headerHeight = requestedAt(&sizes, index).minimum
+                if computeExpand(&state, header, .Vertical) {
+                    headerHeight += extra / expanding
+                }
+                widest = largerInt(widest, measureWidget(&state, header, .Horizontal, headerHeight).natural)
+            }
+            index += 1
+        }
+    }
+    [low, widest]
+}
+
+/// The bisection step of gtk_list_box_measure_width_for_height.
+fn listBoxNextTest(low i32, high i32, minimum i32, natural i32) i32 {
+    if high != 2147483647 return (low + high) / 2
+    if low == minimum return low
+    if low == minimum + 1 && natural >= low return natural
+    low * 2
+}
+
+/// gtk_list_box_measure.
+fn listBoxMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    var sizes = newArena<requestedSize>()
+    const measured = match orientation {
+        Horizontal: listBoxMeasureWidthForHeight(&state, slot, forSize)
+        Vertical: listBoxMeasureHeightForWidth(&state, slot, forSize, &sizes, false)
+    }
+    sizeRequest { minimum = measured[0] natural = measured[1] minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_list_box_size_allocate: headers and rows stacked, the spare height shared among the expanding ones.
+fn listBoxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    const value = listBoxOf(&state, slot)
+    var childY = 0
+    if value.placeholder != noWidget() && childIsVisible(&state, value.placeholder) {
+        const placeholderMin = measureWidget(&state, value.placeholder, .Vertical, width).minimum
+        allocateWidget(&state, value.placeholder, originX, originY, 0, childY, width, height, -1)
+        childY += placeholderMin
+    }
+    var totalMin = 0
+    var totalNat = 0
+    var expanding = 0
+    const length = sequenceLength(&state, value.children)
+    var at i64 = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        at += 1
+        const rowValue = listBoxRowOf(&state, row)
+        if !rowValue.visible continue
+        if rowValue.header != noWidget() {
+            const header = measureWidget(&state, rowValue.header, .Vertical, width)
+            totalMin += header.minimum
+            totalNat += header.natural
+            if computeExpand(&state, rowValue.header, .Vertical) {
+                expanding += 1
+            }
+        }
+        const measured = measureWidget(&state, row, .Vertical, width)
+        totalMin += measured.minimum
+        totalNat += measured.natural
+        if computeExpand(&state, row, .Vertical) {
+            expanding += 1
+        }
+    }
+    var allocateMin = false
+    var allocateNat = false
+    var extra = height
+    var sizes = newArena<requestedSize>()
+    if height == totalMin {
+        allocateMin = true
+        extra = 0
+    } else {
+        if height >= totalNat {
+            allocateNat = true
+            extra = height - totalNat
+        } else {
+            discard listBoxMeasureHeightForWidth(&state, slot, width, &sizes, true)
+            extra = distributeNaturalAllocation(height - totalMin, &sizes)
+        }
+    }
+    var index u64 = 0
+    at = 0
+    while at < length {
+        const row = sequenceAt(&state, value.children, at)
+        at += 1
+        var rowValue = listBoxRowOf(&state, row)
+        if !rowValue.visible {
+            rowValue.y = childY
+            rowValue.height = 0
+            storeListBoxRow(&state, row, rowValue)
+            continue
+        }
+        if rowValue.header != noWidget() {
+            var headerHeight = listBoxAllocatedSize(&state, rowValue.header, width, allocateMin, allocateNat, &sizes, index)
+            if computeExpand(&state, rowValue.header, .Vertical) {
+                headerHeight += extra / expanding
+            }
+            allocateWidget(&state, rowValue.header, originX, originY, 0, childY, width, headerHeight, -1)
+            childY += headerHeight
+            index += 1
+        }
+        var rowHeight = listBoxAllocatedSize(&state, row, width, allocateMin, allocateNat, &sizes, index)
+        if computeExpand(&state, row, .Vertical) {
+            rowHeight += extra / expanding
+        }
+        rowValue = listBoxRowOf(&state, row)
+        rowValue.y = childY
+        rowValue.height = rowHeight
+        storeListBoxRow(&state, row, rowValue)
+        allocateWidget(&state, row, originX, originY, 0, childY, width, rowHeight, -1)
+        childY += rowHeight
+        index += 1
+    }
+}
+
+/// The height gtk_list_box_size_allocate gives one header or row before the expand share.
+fn listBoxAllocatedSize(&state UiState, slot u32, width i32, allocateMin bool, allocateNat bool, &sizes arena<requestedSize>, index u64) i32 {
+    if allocateMin || allocateNat {
+        const measured = measureWidget(&state, slot, .Vertical, width)
+        if allocateMin return measured.minimum
+        return measured.natural
+    }
+    if index < sizes.len() return requestedAt(&sizes, index).minimum
+    0
+}
+
+/// gtk_list_box_focus.
+fn listBoxFocus(&state UiState, box u32, direction DirectionType) bool {
+    const value = listBoxOf(&state, box)
+    const focusChild = focusChildOf(&state, box)
+    var nextFocusRow = noWidget()
+    if focusChild != noWidget() {
+        if childFocus(&state, focusChild, direction) return true
+        const tabAll = value.tabBehavior == .All
+        const backward = direction == .Up || (direction == .TabBackward && tabAll)
+        const forward = direction == .Down || (direction == .TabForward && tabAll)
+        if backward {
+            if isListBoxRowSlot(&state, focusChild) {
+                const header = listBoxRowOf(&state, focusChild).header
+                if header != noWidget() && childFocus(&state, header, direction) return true
+            }
+            var row = focusChild
+            if !isListBoxRowSlot(&state, focusChild) {
+                row = sequenceHeaderRow(&state, value.children, focusChild)
+            }
+            var position i64 = -1
+            if isListBoxRowSlot(&state, row) {
+                position = listBoxPreviousVisible(&state, box, sequenceFind(&state, value.children, row))
+            }
+            while position >= 0 {
+                const candidate = sequenceAt(&state, value.children, position)
+                if focusSensitive(&state, candidate) {
+                    nextFocusRow = candidate
+                    break
+                }
+                position = listBoxPreviousVisible(&state, box, position)
+            }
+        }
+        if forward {
+            const length = sequenceLength(&state, value.children)
+            var position i64 = -1
+            if isListBoxRowSlot(&state, focusChild) {
+                position = listBoxNextVisible(&state, box, sequenceFind(&state, value.children, focusChild))
+            } else {
+                const row = sequenceHeaderRow(&state, value.children, focusChild)
+                if isListBoxRowSlot(&state, row) {
+                    position = sequenceFind(&state, value.children, row)
+                }
+            }
+            while position >= 0 && position < length {
+                const candidate = sequenceAt(&state, value.children, position)
+                if focusSensitive(&state, candidate) {
+                    nextFocusRow = candidate
+                    break
+                }
+                position = listBoxNextVisible(&state, box, position)
+            }
+        }
+    } else {
+        nextFocusRow = value.selectedRow
+        if nextFocusRow == noWidget() {
+            match direction {
+                Up: { nextFocusRow = listBoxLastFocusable(&state, box) }
+                TabBackward: { nextFocusRow = listBoxLastFocusable(&state, box) }
+                _: { nextFocusRow = listBoxFirstFocusable(&state, box) }
+            }
+        }
+    }
+    if nextFocusRow == noWidget() {
+        if direction == .Up || direction == .Down {
+            if listKeynavFailed(&state, box, direction) return true
+        }
+        return false
+    }
+    if direction == .Down || direction == .TabForward {
+        const header = listBoxRowOf(&state, nextFocusRow).header
+        if header != noWidget() && childFocus(&state, header, direction) return true
+    }
+    childFocus(&state, nextFocusRow, direction)
+}
+
+/// gtk_list_box_row_set_focus.
+fn listBoxRowSetFocus(&state UiState, row u32) void {
+    const box = listBoxRowBox(&state, row)
+    if box == noWidget() return
+    listBoxUpdateSelection(&state, box, row, false, false, true)
+}
+
+/// gtk_list_box_row_focus.
+fn listBoxRowFocus(&state UiState, row u32, direction DirectionType) bool {
+    const hadFocus = focusIsFocus(&state, row)
+    const child = listBoxRowOf(&state, row).child
+    const focusChild = focusChildOf(&state, row)
+    if focusChild != noWidget() {
+        if childFocus(&state, focusChild, direction) return true
+    }
+    match direction {
+        Right: { return listBoxRowFocusForward(&state, row, hadFocus, child, focusChild, direction) }
+        TabForward: { return listBoxRowFocusForward(&state, row, hadFocus, child, focusChild, direction) }
+        Down: { return listBoxRowFocusForward(&state, row, hadFocus, child, focusChild, direction) }
+        _: {}
+    }
+    if hadFocus return false
+    if child != noWidget() && childFocus(&state, child, direction) return true
+    if grabFocus(&state, row) {
+        listBoxRowSetFocus(&state, row)
+        return true
+    }
+    false
+}
+
+fn listBoxRowFocusForward(&state UiState, row u32, hadFocus bool, child u32, focusChild u32, direction DirectionType) bool {
+    if focusChild != noWidget() return false
+    if !hadFocus && grabFocus(&state, row) {
+        listBoxRowSetFocus(&state, row)
+        return true
+    }
+    if child != noWidget() && childFocus(&state, child, direction) return true
+    false
+}
+
+/// gtk_list_box_row_grab_focus: the row takes focus itself and becomes the cursor.
+fn listBoxRowGrabFocus(&state UiState, row u32) bool {
+    const box = listBoxRowBox(&state, row)
+    if box == noWidget() return false
+    if !grabFocusSelf(&state, row) return false
+    if listBoxOf(&state, box).cursorRow != row {
+        listBoxUpdateCursor(&state, box, row, false)
+    }
+    true
+}
+
+/// The grab_focus vfuncs of the list widgets.
+fn listGrabFocusOverride(&state UiState, slot u32) Option<bool> {
+    match widgetKindOf(&state, slot) {
+        ListBoxRow: { return .Some(listBoxRowGrabFocus(&state, slot)) }
+        ListView: { return .Some(listBaseGrabFocus(&state, slot)) }
+        GridView: { return .Some(listBaseGrabFocus(&state, slot)) }
+        _: {}
+    }
+    .None
+}
+
+fn listBoxEffectActivateCursorRow() u8 { 100 }
+fn listBoxEffectToggleCursorRow() u8 { 101 }
+fn listBoxEffectSelectAll() u8 { 102 }
+fn listBoxEffectUnselectAll() u8 { 103 }
+
+/// The move-cursor binding of step, count, extend and modify as one effect code.
+fn listMoveEffect(step MovementStep, count i32, extend bool, modify bool) u8 {
+    var code u8 = 110
+    match step {
+        DisplayLines: { code = 118 }
+        Pages: { code = 126 }
+        VisualPositions: { code = 134 }
+        DisplayLineEnds: { code = 142 }
+        _: {}
+    }
+    if count > 0 {
+        code += 4
+    }
+    if extend {
+        code += 2
+    }
+    if modify {
+        code += 1
+    }
+    code
+}
+
+fn listMoveEffectStep(effect u8) MovementStep {
+    const base = (effect - 110) / 8
+    if base == 1 return .DisplayLines
+    if base == 2 return .Pages
+    if base == 3 return .VisualPositions
+    if base == 4 return .DisplayLineEnds
+    .BufferEnds
+}
+
+fn listMoveEffectCount(effect u8) i32 {
+    if ((effect - 110) % 8) >= 4 return 1
+    -1
+}
+
+fn listMoveEffectExtend(effect u8) bool {
+    ((effect - 110) % 4) >= 2
+}
+
+fn listMoveEffectModify(effect u8) bool {
+    ((effect - 110) % 2) == 1
+}
+
+/// gtk_list_box_add_move_binding.
+fn addListMoveBinding(&list arena<classShortcut>, keyval u32, modmask u32, step MovementStep, count i32) void {
+    const shift = ModifierTypeShiftMask()
+    const control = ModifierTypeControlMask()
+    addClassShortcut(&list, keyval, modmask, listMoveEffect(step, count, false, false), .TabForward)
+    addClassShortcut(&list, keyval, modmask | shift, listMoveEffect(step, count, true, false), .TabForward)
+    addClassShortcut(&list, keyval, modmask | control, listMoveEffect(step, count, false, true), .TabForward)
+    addClassShortcut(&list, keyval, modmask | shift | control, listMoveEffect(step, count, true, true), .TabForward)
+}
+
+fn keyvalLowerA() u32 {
+    97
+}
+
+/// The keybindings gtk_list_box_class_init adds.
+fn listBoxClassShortcuts(&list arena<classShortcut>) void {
+    addListMoveBinding(&list, keysymHome(), 0, .BufferEnds, -1)
+    addListMoveBinding(&list, keyvalKpHome(), 0, .BufferEnds, -1)
+    addListMoveBinding(&list, keysymEnd(), 0, .BufferEnds, 1)
+    addListMoveBinding(&list, keyvalKpEnd(), 0, .BufferEnds, 1)
+    addListMoveBinding(&list, keyvalUp(), 0, .DisplayLines, -1)
+    addListMoveBinding(&list, keyvalKpUp(), 0, .DisplayLines, -1)
+    addListMoveBinding(&list, keyvalDown(), 0, .DisplayLines, 1)
+    addListMoveBinding(&list, keyvalKpDown(), 0, .DisplayLines, 1)
+    addListMoveBinding(&list, keysymPageUp(), 0, .Pages, -1)
+    addListMoveBinding(&list, keyvalKpPageUp(), 0, .Pages, -1)
+    addListMoveBinding(&list, keysymPageDown(), 0, .Pages, 1)
+    addListMoveBinding(&list, keyvalKpPageDown(), 0, .Pages, 1)
+    addClassShortcut(&list, keyvalSpace(), ModifierTypeControlMask(), listBoxEffectToggleCursorRow(), .TabForward)
+    addClassShortcut(&list, keyvalKpSpace(), ModifierTypeControlMask(), listBoxEffectToggleCursorRow(), .TabForward)
+    addClassShortcut(&list, keyvalLowerA(), ModifierTypeControlMask(), listBoxEffectSelectAll(), .TabForward)
+    addClassShortcut(&list, keyvalLowerA(), ModifierTypeControlMask() | ModifierTypeShiftMask(), listBoxEffectUnselectAll(), .TabForward)
+}
+
+/// Queues the binding signal of effect on the list box; it runs with the other activations.
+fn listBoxQueueShortcut(&state UiState, box u32, effect u8) bool {
+    const value = listBoxOf(&state, box)
+    sequenceQueueEffect(&state, value.children, effect)
+    discard state.activations.add(widgetIdOf(&state, box))
+    true
+}
+
+/// gtk_widget_activate on a list box emits ::activate-cursor-row.
+fn listBoxActivateSignalIn(&state UiState, box u32) void {
+    discard listBoxQueueShortcut(&state, box, listBoxEffectActivateCursorRow())
+}
+
+/// Emits the queued signals of the list box, then runs its queued binding signals.
+fn listBoxFlush(id WidgetId) void {
+    listBoxEmitQueued(id)
+    while true {
+        const effect = ui.Edit(fn(&state UiState) u8 capture(id) {
+            const box = liveSlot(&state, id) else { return 0 }
+            sequenceNextEffect(&state, listBoxOf(&state, box).children)
+        })
+        if effect == 0 break
+        listBoxRunEffect(id, effect)
+        listBoxEmitQueued(id)
+    }
+}
+
+fn listBoxEmitQueued(id WidgetId) void {
+    var pending = ui.Edit(fn(&state UiState) own arena<listSignal> capture(id) {
+        const box = liveSlot(&state, id) else { return newArena<listSignal>() }
+        sequenceDrainSignals(&state, listBoxOf(&state, box).children)
+    })
+    flushStateChanges()
+    var index u64 = 0
+    while index < pending.len() {
+        const signal = visitArena<listSignal, listSignal>(&pending, index, fn(value listSignal) listSignal { value })
+        index += 1
+        if signal.kind == listSignalRowSelected() {
+            emitTarget(id, eventListBoxRowSelected(), signal.target)
+            continue
+        }
+        if signal.kind == listSignalSelectionChanged() {
+            emitEvent(id, eventListBoxSelectedRowsChanged())
+            continue
+        }
+        if signal.kind == listSignalRowActivated() {
+            emitTarget(id, eventListBoxRowActivated(), signal.target)
+            continue
+        }
+        if signal.kind == listSignalActionHelper() {
+            activateActionHelper(signal.target)
+        }
+    }
+}
+
+/// The class handlers of the list box binding signals.
+fn listBoxRunEffect(id WidgetId, effect u8) void {
+    if effect >= 110 {
+        listBoxMoveCursor(id, listMoveEffectStep(effect), listMoveEffectCount(effect), listMoveEffectExtend(effect), listMoveEffectModify(effect))
+        return
+    }
+    if effect == listBoxEffectSelectAll() {
+        ListBox { id = id thread = currentUiThread() }.SelectAll()
+        return
+    }
+    if effect == listBoxEffectUnselectAll() {
+        ListBox { id = id thread = currentUiThread() }.UnselectAll()
+        return
+    }
+    ui.Edit(fn(&state UiState) void capture(id, effect) {
+        const box = liveSlot(&state, id) else { return }
+        const cursor = listBoxOf(&state, box).cursorRow
+        if effect == listBoxEffectActivateCursorRow() {
+            listBoxSelectAndActivate(&state, box, cursor, true)
+            return
+        }
+        if cursor == noWidget() return
+        const mode = listBoxOf(&state, box).selectionMode
+        if (mode == .Single || mode == .Multiple) && listBoxRowOf(&state, cursor).selected {
+            listBoxUnselectRowInternal(&state, box, cursor)
+            return
+        }
+        listBoxSelectAndActivate(&state, box, cursor, true)
+    })
+}
+
+/// gtk_list_box_move_cursor.
+fn listBoxMoveCursor(id WidgetId, step MovementStep, count i32, extend bool, modify bool) void {
+    var scrollTo = noAdjustment()
+    var target = 0.0
+    ui.Edit(fn(&state UiState) void capture(id, step, count, extend, modify, &scrollTo, &target) {
+        const box = liveSlot(&state, id) else { return }
+        const value = listBoxOf(&state, box)
+        var row = noWidget()
+        match step {
+            BufferEnds: {
+                row = if count < 0 { listBoxFirstFocusable(&state, box) } else { listBoxLastFocusable(&state, box) }
+            }
+            DisplayLines: {
+                if value.cursorRow != noWidget() {
+                    var steps = count
+                    var position = sequenceFind(&state, value.children, value.cursorRow)
+                    while steps < 0 && position >= 0 {
+                        position = listBoxPreviousVisible(&state, box, position)
+                        steps += 1
+                    }
+                    while steps > 0 && position >= 0 {
+                        position = listBoxNextVisible(&state, box, position)
+                        steps -= 1
+                    }
+                    if position >= 0 && position < sequenceLength(&state, value.children) {
+                        row = sequenceAt(&state, value.children, position)
+                    }
+                }
+            }
+            Pages: {
+                const found = listBoxPageRow(&state, box, count, &scrollTo, &target)
+                row = found
+            }
+            _: { return }
+        }
+        if row == noWidget() || row == value.cursorRow {
+            const direction DirectionType = if count < 0 { .Up } else { .Down }
+            if !listKeynavFailed(&state, box, direction) {
+                const toplevel = focusRoot(&state, box)
+                if toplevel != noWidget() {
+                    const tab DirectionType = if direction == .Up { .TabBackward } else { .TabForward }
+                    discard childFocus(&state, toplevel, tab)
+                }
+            }
+            return
+        }
+        listBoxUpdateCursor(&state, box, row, true)
+        if !modify {
+            listBoxUpdateSelection(&state, box, row, false, extend, true)
+        }
+    })
+    if scrollTo.generation != 0 {
+        scrollTo.AnimateToValue(target)
+    }
+    listBoxEmitQueued(id)
+}
+
+/// The GTK_MOVEMENT_PAGES branch of gtk_list_box_move_cursor; the scroll it asks for is returned in scrollTo and target.
+fn listBoxPageRow(&state UiState, box u32, count i32, &scrollTo Adjustment, &target f64) u32 {
+    const value = listBoxOf(&state, box)
+    var pageSize = 100
+    if value.adjustment.generation != 0 {
+        pageSize = wholeInt(adjustmentRecordIn(&state, value.adjustment).pageIncrement)
+    }
+    if value.cursorRow == noWidget() return noWidget()
+    const startY = listBoxRowOf(&state, value.cursorRow).y
+    const height = widgetHeightIn(&state, box)
+    var endY = clampInt(startY + pageSize * count, 0, height - 1)
+    var row = listBoxRowAtY(&state, box, endY)
+    if row == noWidget() {
+        if count > 0 {
+            const last = listBoxLastVisible(&state, box, sequenceFind(&state, value.children, value.cursorRow))
+            if last >= 0 {
+                row = sequenceAt(&state, value.children, last)
+                endY = listBoxRowOf(&state, row).y
+            }
+        } else {
+            row = sequenceAt(&state, value.children, 0)
+            if row != noWidget() {
+                endY = listBoxRowOf(&state, row).y
+            }
+        }
+    } else {
+        if row == value.cursorRow {
+            var position = sequenceFind(&state, value.children, row)
+            if count < 0 {
+                if position > 0 {
+                    position -= 1
+                }
+            } else {
+                position += 1
+            }
+            if position > 0 && position < sequenceLength(&state, value.children) {
+                row = sequenceAt(&state, value.children, position)
+                endY = listBoxRowOf(&state, row).y
+            }
+        }
+    }
+    if endY != startY && value.adjustment.generation != 0 {
+        scrollTo = value.adjustment
+        target = realOf(endY)
+    }
+    row
+}
+
+/// Calls the filter function of the list box on row, true when there is none.
+fn listBoxFilterRow(box WidgetId, row WidgetId) bool {
+    var show = true
+    discard emitEach(box, eventListBoxFilterFunc(), fn(&callback eventCallback) bool capture(row, &show) {
+        match callback {
+            RowTest(call): { show = callRowTest(call, row) }
+            _: {}
+        }
+        true
+    })
+    show
+}
+
+fn callRowTest(call fn(WidgetId) bool, row WidgetId) bool {
+    call(row)
+}
+
+fn callRowCompare(call fn(WidgetId, WidgetId) i32, first WidgetId, second WidgetId) i32 {
+    call(first, second)
+}
+
+fn callRowPair(call fn(WidgetId, WidgetId) void, first WidgetId, second WidgetId) void {
+    call(first, second)
+}
+
+/// do_sort: the sort function of the box on two rows.
+fn listBoxCompareRows(box WidgetId, kind u8, first WidgetId, second WidgetId) i32 {
+    var result = 0
+    discard emitEach(box, kind, fn(&callback eventCallback) bool capture(first, second, &result) {
+        match callback {
+            RowCompare(call): { result = callRowCompare(call, first, second) }
+            _: {}
+        }
+        true
+    })
+    result
+}
+
+/// g_sequence_insert_sorted: the position after every item that does not sort after row.
+fn listSortedPosition(box WidgetId, kind u8, &order arena<WidgetId>, row WidgetId) i64 {
+    var low u64 = 0
+    var high = order.len()
+    while low < high {
+        const middle = (low + high) / 2
+        const other = visitArena<WidgetId, WidgetId>(&order, middle, fn(value WidgetId) WidgetId { value })
+        if listBoxCompareRows(box, kind, row, other) < 0 {
+            high = middle
+        } else {
+            low = middle + 1
+        }
+    }
+    const converted = i64.From(low) else { 0 }
+    converted
+}
+
+/// The rows of a list or flow box as handles, in sequence order.
+fn listSequenceIds(id WidgetId, sequenceOf fn(&UiState, u32) u32) own arena<WidgetId> {
+    ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id, sequenceOf) {
+        var ids = newArena<WidgetId>()
+        const box = liveSlot(&state, id) else { return ids }
+        const sequence = sequenceOf(&state, box)
+        const length = sequenceLength(&state, sequence)
+        var at i64 = 0
+        while at < length {
+            discard ids.add(widgetIdOf(&state, sequenceAt(&state, sequence, at)))
+            at += 1
+        }
+        ids
+    })
+}
+
+/// g_sequence_sort: every item inserted again in order, as g_sequence_insert_sorted places it.
+fn listSortIds(box WidgetId, kind u8, &ids arena<WidgetId>) own arena<WidgetId> {
+    var sorted = newArena<WidgetId>()
+    var index u64 = 0
+    while index < ids.len() {
+        const row = visitArena<WidgetId, WidgetId>(&ids, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        const at = listSortedPosition(box, kind, &sorted, row)
+        discard sorted.add(row)
+        var cursor = sorted.len() - 1
+        const wanted = u64.From(at) else { 0 }
+        while cursor > wanted {
+            const moved = visitArena<WidgetId, WidgetId>(&sorted, cursor - 1, fn(value WidgetId) WidgetId { value })
+            setArenaValue<WidgetId>(&sorted, cursor, moved)
+            cursor -= 1
+        }
+        setArenaValue<WidgetId>(&sorted, wanted, row)
+    }
+    sorted
+}
+
+fn listBoxChildrenOf(&state UiState, box u32) u32 {
+    listBoxOf(&state, box).children
+}
+
+/// gtk_list_box_update_header: the header function decides the header of row from the visible row before it.
+fn listBoxUpdateHeader(id WidgetId, row WidgetId) void {
+    if row.Slot == noWidget() return
+    var before = noWidgetId()
+    var oldHeader = noWidget()
+    const ask = ui.Edit(fn(&state UiState) bool capture(id, row, &before, &oldHeader) {
+        const box = liveSlot(&state, id) else { return false }
+        const rowSlot = liveSlot(&state, row) else { return false }
+        const value = listBoxOf(&state, box)
+        const position = sequenceFind(&state, value.children, rowSlot)
+        if position < 0 return false
+        const beforePosition = listBoxPreviousVisible(&state, box, position)
+        if beforePosition >= 0 {
+            before = widgetIdOf(&state, sequenceAt(&state, value.children, beforePosition))
+        }
+        var rowValue = listBoxRowOf(&state, rowSlot)
+        if value.hasHeader && rowValue.visible {
+            oldHeader = rowValue.header
+            return true
+        }
+        if rowValue.header != noWidget() {
+            const header = rowValue.header
+            sequenceHeaderRemove(&state, value.children, header)
+            rowValue.header = noWidget()
+            storeListBoxRow(&state, rowSlot, rowValue)
+            unparentIn(&state, header)
+            listQueueResize(&state)
+        }
+        false
+    })
+    if !ask return
+    discard emitEach(id, eventListBoxHeaderFunc(), fn(&callback eventCallback) bool capture(row, before) {
+        match callback {
+            RowPair(call): { callRowPair(call, row, before) }
+            _: {}
+        }
+        true
+    })
+    ui.Edit(fn(&state UiState) void capture(id, row, oldHeader) {
+        const box = liveSlot(&state, id) else { return }
+        const rowSlot = liveSlot(&state, row) else { return }
+        const children = listBoxOf(&state, box).children
+        const newHeader = listBoxRowOf(&state, rowSlot).header
+        if oldHeader == newHeader return
+        if oldHeader != noWidget() && sequenceHeaderRow(&state, children, oldHeader) == rowSlot {
+            sequenceHeaderRemove(&state, children, oldHeader)
+            unparentIn(&state, oldHeader)
+        }
+        if newHeader != noWidget() {
+            unparentIn(&state, newHeader)
+            sequenceHeaderInsert(&state, children, newHeader, rowSlot)
+            setParentIn(&state, newHeader, box)
+        }
+        listQueueResize(&state)
+    })
+}
+
+/// The row at position as a handle, none past the end.
+fn listBoxRowIdAt(id WidgetId, position i64) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(id, position) {
+        const box = liveSlot(&state, id) else { return noWidgetId() }
+        const children = listBoxOf(&state, box).children
+        if position < 0 || position >= sequenceLength(&state, children) return noWidgetId()
+        widgetIdOf(&state, sequenceAt(&state, children, position))
+    })
+}
+
+/// The next visible row after row as a handle, none at the end.
+fn listBoxNextVisibleId(id WidgetId, row WidgetId) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(id, row) {
+        const box = liveSlot(&state, id) else { return noWidgetId() }
+        const rowSlot = liveSlot(&state, row) else { return noWidgetId() }
+        const children = listBoxOf(&state, box).children
+        const position = sequenceFind(&state, children, rowSlot)
+        if position < 0 return noWidgetId()
+        const next = listBoxNextVisible(&state, box, position)
+        if next >= sequenceLength(&state, children) return noWidgetId()
+        widgetIdOf(&state, sequenceAt(&state, children, next))
+    })
+}
+
+fn listBoxIsVisible(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const box = liveSlot(&state, id) else { return false }
+        widgetVisibleIn(&state, box)
+    })
+}
+
+/// gtk_list_box_do_reseparate.
+fn listBoxDoReseparate(id WidgetId) void {
+    var rows = listSequenceIds(id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+    var index u64 = 0
+    while index < rows.len() {
+        listBoxUpdateHeader(id, visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value }))
+        index += 1
+    }
+    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+}
+
+/// gtk_list_box_invalidate_headers.
+fn listBoxInvalidateHeaders(id WidgetId) void {
+    if !listBoxIsVisible(id) return
+    listBoxDoReseparate(id)
+}
+
+/// gtk_list_box_apply_filter_all.
+fn listBoxApplyFilterAll(id WidgetId) void {
+    var rows = listSequenceIds(id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+    var index u64 = 0
+    while index < rows.len() {
+        const row = visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        listBoxApplyFilter(id, row)
+    }
+}
+
+/// gtk_list_box_apply_filter.
+fn listBoxApplyFilter(id WidgetId, row WidgetId) void {
+    const show = listBoxFilterRow(id, row)
+    ui.Edit(fn(&state UiState) void capture(id, row, show) {
+        const box = liveSlot(&state, id) else { return }
+        const rowSlot = liveSlot(&state, row) else { return }
+        listBoxApplyFilterResult(&state, box, rowSlot, show)
+    })
+}
+
+/// gtk_list_box_invalidate_filter.
+fn listBoxInvalidateFilter(id WidgetId) void {
+    listBoxApplyFilterAll(id)
+    listBoxInvalidateHeaders(id)
+    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+}
+
+/// gtk_list_box_invalidate_sort: the rows sorted again and the widget children reordered to match.
+fn listBoxInvalidateSort(id WidgetId) void {
+    const sorting = ui.Edit(fn(&state UiState) bool capture(id) {
+        const box = liveSlot(&state, id) else { return false }
+        listBoxOf(&state, box).hasSort
+    })
+    if !sorting return
+    var rows = listSequenceIds(id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+    var sorted = listSortIds(id, eventListBoxSortFunc(), &rows)
+    ui.Edit(fn(&state UiState) void capture(id, &sorted) {
+        const box = liveSlot(&state, id) else { return }
+        var slots = newArena<u32>()
+        var index u64 = 0
+        var previous = noWidget()
+        while index < sorted.len() {
+            const row = visitArena<WidgetId, WidgetId>(&sorted, index, fn(value WidgetId) WidgetId { value })
+            index += 1
+            const rowSlot = liveSlot(&state, row) else { continue }
+            discard slots.add(rowSlot)
+            insertWidgetAfter(&state, rowSlot, box, previous)
+            previous = rowSlot
+        }
+        sequenceReplace(&state, listBoxOf(&state, box).children, &slots)
+    })
+    listBoxInvalidateHeaders(id)
+    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+}
+
+/// gtk_list_box_got_row_changed.
+fn listBoxGotRowChanged(id WidgetId, row WidgetId) void {
+    const prevNext = listBoxNextVisibleId(id, row)
+    const sorting = ui.Edit(fn(&state UiState) bool capture(id) {
+        const box = liveSlot(&state, id) else { return false }
+        listBoxOf(&state, box).hasSort
+    })
+    if sorting {
+        var rows = listSequenceIds(id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+        var others = newArena<WidgetId>()
+        var index u64 = 0
+        while index < rows.len() {
+            const other = visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value })
+            index += 1
+            if other.Slot == row.Slot && other.Generation == row.Generation continue
+            discard others.add(other)
+        }
+        const position = listSortedPosition(id, eventListBoxSortFunc(), &others, row)
+        ui.Edit(fn(&state UiState) void capture(id, row, position) {
+            const box = liveSlot(&state, id) else { return }
+            const rowSlot = liveSlot(&state, row) else { return }
+            const children = listBoxOf(&state, box).children
+            sequenceRemoveAt(&state, children, sequenceFind(&state, children, rowSlot))
+            discard sequenceInsert(&state, children, position, rowSlot)
+            listQueueResize(&state)
+        })
+    }
+    listBoxApplyFilter(id, row)
+    if listBoxIsVisible(id) {
+        const next = listBoxNextVisibleId(id, row)
+        listBoxUpdateHeader(id, row)
+        listBoxUpdateHeader(id, next)
+        listBoxUpdateHeader(id, prevNext)
+    }
+}
+
+/// gtk_list_box_row_visibility_changed.
+fn listBoxRowVisibilityChanged(id WidgetId, row WidgetId) void {
+    const inside = ui.Edit(fn(&state UiState) bool capture(id, row) {
+        const box = liveSlot(&state, id) else { return false }
+        const rowSlot = liveSlot(&state, row) else { return false }
+        listBoxUpdateRowIsVisible(&state, box, rowSlot)
+        sequenceFind(&state, listBoxOf(&state, box).children, rowSlot) >= 0
+    })
+    if listBoxIsVisible(id) && inside {
+        listBoxUpdateHeader(id, row)
+        listBoxUpdateHeader(id, listBoxNextVisibleId(id, row))
+    }
+}
+
+/// The show and hide vfuncs of the list widgets after gtk_widget_set_visible changed widget.
+fn listVisibilityChanged(id WidgetId) void {
+    var kind = 0
+    var parent = noWidgetId()
+    ui.Edit(fn(&state UiState) void capture(id, &kind, &parent) {
+        const slot = liveSlot(&state, id) else { return }
+        match widgetKindOf(&state, slot) {
+            ListBox: {
+                if widgetVisibleIn(&state, slot) {
+                    kind = 1
+                }
+            }
+            ListBoxRow: {
+                const box = listBoxRowBox(&state, slot)
+                if box != noWidget() {
+                    kind = 2
+                    parent = widgetIdOf(&state, box)
+                }
+            }
+            _: {}
+        }
+    })
+    if kind == 1 {
+        listBoxDoReseparate(id)
+    }
+    if kind == 2 {
+        listBoxRowVisibilityChanged(parent, id)
+    }
+}
+
+/// gtk_list_box_insert: a widget that is not a row is wrapped in one; with a sort function the position is ignored.
+fn listBoxInsert(id WidgetId, child WidgetId, position i32) void {
+    const isRow = ui.Edit(fn(&state UiState) bool capture(child) {
+        const slot = liveSlot(&state, child) else { return true }
+        isListBoxRowSlot(&state, slot)
+    })
+    var row = child
+    if !isRow {
+        const wrapper = NewListBoxRow()
+        wrapper.SetChild(WidgetRef { id = child thread = currentUiThread() })
+        row = wrapper.id
+    }
+    const sorting = ui.Edit(fn(&state UiState) bool capture(id) {
+        const box = liveSlot(&state, id) else { return false }
+        listBoxOf(&state, box).hasSort
+    })
+    var at = i64.From(position)
+    if sorting {
+        var rows = listSequenceIds(id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+        at = listSortedPosition(id, eventListBoxSortFunc(), &rows, row)
+    }
+    ui.Edit(fn(&state UiState) void capture(id, row, at, position, sorting) {
+        const box = liveSlot(&state, id) else { return }
+        const rowSlot = liveSlot(&state, row) else { return }
+        const children = listBoxOf(&state, box).children
+        var wanted = at
+        if !sorting && position == -1 {
+            wanted = sequenceLength(&state, children)
+        }
+        const placed = sequenceInsert(&state, children, wanted, rowSlot)
+        var previous = noWidget()
+        if placed > 0 {
+            previous = sequenceAt(&state, children, placed - 1)
+        }
+        insertWidgetAfter(&state, rowSlot, box, previous)
+        setChildVisibleIn(&state, rowSlot, true)
+        var rowValue = listBoxRowOf(&state, rowSlot)
+        rowValue.visible = widgetVisibleIn(&state, rowSlot)
+        storeListBoxRow(&state, rowSlot, rowValue)
+        if rowValue.visible {
+            listBoxAddVisibleRows(&state, box, 1)
+        }
+    })
+    listBoxApplyFilter(id, row)
+    ui.Edit(fn(&state UiState) void capture(id, row) {
+        const box = liveSlot(&state, id) else { return }
+        const rowSlot = liveSlot(&state, row) else { return }
+        listBoxUpdateRow(&state, box, rowSlot)
+    })
+    if listBoxIsVisible(id) {
+        listBoxUpdateHeader(id, row)
+        listBoxUpdateHeader(id, listBoxNextVisibleId(id, row))
+    }
+}
+
+/// gtk_list_box_remove: the placeholder, a header or a row.
+fn listBoxRemove(id WidgetId, child WidgetId) void {
+    var next = noWidgetId()
+    var wasSelected = false
+    var update = false
+    ui.Edit(fn(&state UiState) void capture(id, child, &next, &wasSelected, &update) {
+        const box = liveSlot(&state, id) else { return }
+        const slot = liveSlot(&state, child) else { return }
+        var value = listBoxOf(&state, box)
+        const wasVisible = widgetVisibleIn(&state, slot)
+        if slot == value.placeholder {
+            value.placeholder = noWidget()
+            storeListBox(&state, box, value)
+            unparentIn(&state, slot)
+            if wasVisible && widgetVisibleIn(&state, box) {
+                listQueueResize(&state)
+            }
+            return
+        }
+        if !isListBoxRowSlot(&state, slot) {
+            const owner = sequenceHeaderRow(&state, value.children, slot)
+            if owner == noWidget() return
+            sequenceHeaderRemove(&state, value.children, slot)
+            var ownerValue = listBoxRowOf(&state, owner)
+            ownerValue.header = noWidget()
+            storeListBoxRow(&state, owner, ownerValue)
+            unparentIn(&state, slot)
+            if wasVisible && widgetVisibleIn(&state, box) {
+                listQueueResize(&state)
+            }
+            return
+        }
+        const position = sequenceFind(&state, value.children, slot)
+        if position < 0 return
+        var rowValue = listBoxRowOf(&state, slot)
+        wasSelected = rowValue.selected
+        if rowValue.visible {
+            listBoxAddVisibleRows(&state, box, -1)
+        }
+        if rowValue.header != noWidget() {
+            const header = rowValue.header
+            sequenceHeaderRemove(&state, value.children, header)
+            rowValue.header = noWidget()
+            storeListBoxRow(&state, slot, rowValue)
+            unparentIn(&state, header)
+        }
+        value = listBoxOf(&state, box)
+        if slot == value.selectedRow {
+            value.selectedRow = noWidget()
+        }
+        if slot == value.cursorRow {
+            value.cursorRow = noWidget()
+        }
+        if slot == value.activeRow {
+            value.activeRow = noWidget()
+        }
+        storeListBox(&state, box, value)
+        if slot == value.dragHighlightedRow {
+            listBoxDragUnhighlightIn(&state, box)
+        }
+        const nextPosition = listBoxNextVisible(&state, box, position)
+        if nextPosition < sequenceLength(&state, value.children) {
+            next = widgetIdOf(&state, sequenceAt(&state, value.children, nextPosition))
+        }
+        sequenceRemoveAt(&state, value.children, position)
+        unparentIn(&state, slot)
+        update = widgetVisibleIn(&state, box)
+        if wasVisible && update {
+            listQueueResize(&state)
+        }
+        if wasSelected {
+            listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
+            listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+        }
+    })
+    if update {
+        listBoxUpdateHeader(id, next)
+    }
+    listBoxEmitQueued(id)
+}
+
+/// gtk_list_box_drag_unhighlight_row inside the UI borrow.
+fn listBoxDragUnhighlightIn(&state UiState, box u32) void {
+    var value = listBoxOf(&state, box)
+    if value.dragHighlightedRow == noWidget() return
+    widgetUpdateStateFlags(&state, value.dragHighlightedRow, 0, StateFlagsDropActive())
+    value.dragHighlightedRow = noWidget()
+    storeListBox(&state, box, value)
+}
+
+/// gtk_list_box_click_gesture_pressed.
+fn listBoxClickPressed(id WidgetId, presses i32, y f64) void {
+    ui.Edit(fn(&state UiState) void capture(id, presses, y) {
+        const box = liveSlot(&state, id) else { return }
+        var value = listBoxOf(&state, box)
+        value.activeRow = noWidget()
+        const row = listBoxRowAtY(&state, box, wholeInt(y))
+        if row != noWidget() && focusSensitive(&state, row) {
+            value.activeRow = row
+            storeListBox(&state, box, value)
+            if presses == 2 && !value.activateSingleClick {
+                listBoxActivate(&state, box, row)
+            }
+            return
+        }
+        storeListBox(&state, box, value)
+    })
+    listBoxEmitQueued(id)
+}
+
+/// gtk_list_box_click_unpaired_release.
+fn listBoxClickUnpairedRelease(id WidgetId, y f64) void {
+    ui.Edit(fn(&state UiState) void capture(id, y) {
+        const box = liveSlot(&state, id) else { return }
+        const value = listBoxOf(&state, box)
+        if !value.activateSingleClick || !value.acceptUnpairedRelease return
+        const row = listBoxRowAtY(&state, box, wholeInt(y))
+        if row != noWidget() {
+            listBoxSelectAndActivate(&state, box, row, true)
+        }
+    })
+    listBoxEmitQueued(id)
+}
+
+/// gtk_list_box_click_gesture_released: Shift extends and Control toggles, the other way round on a touchscreen.
+fn listBoxClickReleased(id WidgetId, click u32, presses i32, y f64) void {
+    const event = currentGestureEvent(click)
+    ui.Edit(fn(&state UiState) void capture(id, presses, y, event) {
+        const box = liveSlot(&state, id) else { return }
+        var value = listBoxOf(&state, box)
+        if value.activeRow != noWidget() && value.activeRow == listBoxRowAtY(&state, box, wholeInt(y)) {
+            const node = takeWidget(&state, value.activeRow)
+            const focusOnClick = node.focusOnClick
+            restoreWidget(&state, value.activeRow, $node)
+            if presses == 1 && value.activateSingleClick {
+                listBoxSelectAndActivate(&state, box, value.activeRow, focusOnClick)
+            } else {
+                var extend = false
+                var modify = false
+                match event {
+                    Some(found): {
+                        extend = (found.modifiers & ModifierTypeShiftMask()) != 0
+                        modify = (found.modifiers & ModifierTypeControlMask()) != 0
+                        if found.source == .Touchscreen {
+                            modify = !modify
+                        }
+                    }
+                    None: {}
+                }
+                listBoxUpdateSelection(&state, box, value.activeRow, modify, extend, focusOnClick)
+            }
+        }
+        value = listBoxOf(&state, box)
+        if value.activeRow != noWidget() {
+            value.activeRow = noWidget()
+            storeListBox(&state, box, value)
+        }
+    })
+    listBoxEmitQueued(id)
+}
+
+/// gtk_list_box_click_gesture_stopped.
+fn listBoxClickStopped(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const box = liveSlot(&state, id) else { return }
+        var value = listBoxOf(&state, box)
+        if value.activeRow == noWidget() return
+        value.activeRow = noWidget()
+        storeListBox(&state, box, value)
+        state.drawPending = true
+    })
+}
+
+/// GtkListBoxRow::activate: the class handler gtk_list_box_row_activate runs first, then the handlers.
+fn listBoxRowActivateSignal(id WidgetId) void {
+    const box = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const row = liveSlot(&state, id) else { return noWidgetId() }
+        const owner = listBoxRowBox(&state, row)
+        if owner == noWidget() return noWidgetId()
+        listBoxSelectAndActivate(&state, owner, row, true)
+        widgetIdOf(&state, owner)
+    })
+    if box.Slot != noWidget() {
+        listBoxEmitQueued(box)
+    }
+    emitEvent(id, eventListBoxRowActivate())
+}
+
+/// gtk_widget_activate of a row queues ::activate.
+fn listBoxRowActivateIn(&state UiState, row u32) void {
+    discard state.activations.add(widgetIdOf(&state, row))
+}
+
+fn listBoxValue(id WidgetId) Option<listBoxState> {
+    ui.Edit(fn(&state UiState) Option<listBoxState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(listBoxOf(&state, slot))
+    })
+}
+
+fn listBoxRowValue(id WidgetId) Option<listBoxRowState> {
+    ui.Edit(fn(&state UiState) Option<listBoxRowState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(listBoxRowOf(&state, slot))
+    })
+}
+
+fn listBoxRowHandle(id WidgetId) ListBoxRow {
+    ListBoxRow { id = id thread = currentUiThread() }
+}
+
+fn listBoxRowFromSlot(slot u32) Option<ListBoxRow> {
+    if slot == noWidget() return .None
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(slot) { widgetIdOf(&state, slot) })
+    .Some(listBoxRowHandle(id))
+}
+
+/// GtkListBox: a vertical list of rows that can be selected, activated, sorted, filtered and given headers.
+struct ListBox implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_list_box_bind_model: createWidget returns the id of the widget made for an item.
+    fn BindModel(self, model IsListModel, $createWidget fn(ModelItem) WidgetId) void {
+        var call Option<fn(ModelItem) WidgetId> = .Some(createWidget)
+        bindModel(self.id, false, .Some(model.ModelHandle()), $call)
+    }
+
+    /// gtk_list_box_bind_model with no model.
+    fn UnbindModel(self) void {
+        var call Option<fn(ModelItem) WidgetId> = .None
+        bindModel(self.id, false, .None, $call)
+    }
+
+    fn Prepend(self, child Widget) void {
+        listBoxInsert(self.id, child.Id(), 0)
+    }
+
+    fn Append(self, child Widget) void {
+        listBoxInsert(self.id, child.Id(), -1)
+    }
+
+    fn Insert(self, child Widget, position i32) void {
+        listBoxInsert(self.id, child.Id(), position)
+    }
+
+    fn Remove(self, child Widget) void {
+        listBoxRemove(self.id, child.Id())
+    }
+
+    /// gtk_list_box_remove_all.
+    fn RemoveAll(self) void {
+        while true {
+            const first = ui.Edit(fn(&state UiState) WidgetId capture(self) {
+                const box = liveSlot(&state, self.id) else { return noWidgetId() }
+                const child = widgetLink(&state, box, 3)
+                if child == noWidget() return noWidgetId()
+                widgetIdOf(&state, child)
+            })
+            if first.Slot == noWidget() break
+            listBoxRemove(self.id, first)
+            const still = ui.Edit(fn(&state UiState) bool capture(self, first) {
+                const box = liveSlot(&state, self.id) else { return false }
+                const child = liveSlot(&state, first) else { return false }
+                widgetLink(&state, child, 0) == box
+            })
+            if still {
+                ui.Edit(fn(&state UiState) void capture(first) {
+                    const child = liveSlot(&state, first) else { return }
+                    unparentIn(&state, child)
+                })
+            }
+        }
+    }
+
+    fn GetSelectedRow(self) Option<ListBoxRow> {
+        const value = listBoxValue(self.id) else { return .None }
+        listBoxRowFromSlot(value.selectedRow)
+    }
+
+    fn GetRowAtIndex(self, index i32) Option<ListBoxRow> {
+        const row = listBoxRowIdAt(self.id, i64.From(index))
+        if row.Slot == noWidget() return .None
+        .Some(listBoxRowHandle(row))
+    }
+
+    fn GetRowAtY(self, y i32) Option<ListBoxRow> {
+        const row = ui.Edit(fn(&state UiState) WidgetId capture(self, y) {
+            const box = liveSlot(&state, self.id) else { return noWidgetId() }
+            slotIdOrNone(&state, listBoxRowAtY(&state, box, y))
+        })
+        if row.Slot == noWidget() return .None
+        .Some(listBoxRowHandle(row))
+    }
+
+    /// gtk_list_box_select_row: none unselects every row.
+    fn SelectRow(self, row ListBoxRow) void {
+        ui.Edit(fn(&state UiState) void capture(self, row) {
+            const box = liveSlot(&state, self.id) else { return }
+            match liveSlot(&state, row.id) {
+                Some(rowSlot): { listBoxSelectRowInternal(&state, box, rowSlot) }
+                None: {
+                    if listBoxUnselectAllInternal(&state, box) {
+                        listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
+                        listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+                    }
+                }
+            }
+        })
+        listBoxEmitQueued(self.id)
+    }
+
+    fn UnselectRow(self, row ListBoxRow) void {
+        ui.Edit(fn(&state UiState) void capture(self, row) {
+            const box = liveSlot(&state, self.id) else { return }
+            const rowSlot = liveSlot(&state, row.id) else { return }
+            listBoxUnselectRowInternal(&state, box, rowSlot)
+        })
+        listBoxEmitQueued(self.id)
+    }
+
+    /// gtk_list_box_select_all: only in multiple selection mode.
+    fn SelectAll(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const box = liveSlot(&state, self.id) else { return }
+            const value = listBoxOf(&state, box)
+            if value.selectionMode != .Multiple return
+            if sequenceLength(&state, value.children) > 0 {
+                listBoxSelectAllBetween(&state, box, noWidget(), noWidget(), false)
+                listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+            }
+        })
+        listBoxEmitQueued(self.id)
+    }
+
+    /// gtk_list_box_unselect_all: browse mode keeps its row.
+    fn UnselectAll(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const box = liveSlot(&state, self.id) else { return }
+            if listBoxOf(&state, box).selectionMode == .Browse return
+            if listBoxUnselectAllInternal(&state, box) {
+                listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
+                listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+            }
+        })
+        listBoxEmitQueued(self.id)
+    }
+
+    fn SelectedForeach(self, $func fn(ListBox, ListBoxRow) void) void {
+        var rows = listSequenceIds(self.id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+        var index u64 = 0
+        while index < rows.len() {
+            const row = visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value })
+            index += 1
+            if listBoxRowHandle(row).IsSelected() {
+                func(self, listBoxRowHandle(row))
+            }
+        }
+    }
+
+    /// gtk_list_box_get_selected_rows.
+    fn GetSelectedRows(self) own arena<ListBoxRow> {
+        var selected = newArena<ListBoxRow>()
+        var rows = listSequenceIds(self.id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
+        var index u64 = 0
+        while index < rows.len() {
+            const row = visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value })
+            index += 1
+            if listBoxRowHandle(row).IsSelected() {
+                discard selected.add(listBoxRowHandle(row))
+            }
+        }
+        selected
+    }
+
+    /// gtk_list_box_set_placeholder.
+    fn SetPlaceholder(self, placeholder Widget) void {
+        const target = placeholder.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target) {
+            const box = liveSlot(&state, self.id) else { return }
+            listBoxSetPlaceholderIn(&state, box, slotOrNone(&state, target))
+        })
+    }
+
+    fn UnsetPlaceholder(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const box = liveSlot(&state, self.id) else { return }
+            listBoxSetPlaceholderIn(&state, box, noWidget())
+        })
+    }
+
+    fn SetAdjustment(self, adjustment Adjustment) void {
+        ui.Edit(fn(&state UiState) void capture(self, adjustment) {
+            const box = liveSlot(&state, self.id) else { return }
+            listBoxSetAdjustmentIn(&state, box, adjustment)
+        })
+    }
+
+    fn UnsetAdjustment(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const box = liveSlot(&state, self.id) else { return }
+            listBoxSetAdjustmentIn(&state, box, noAdjustment())
+        })
+    }
+
+    fn GetAdjustment(self) Option<Adjustment> {
+        const value = listBoxValue(self.id) else { return .None }
+        if value.adjustment.generation == 0 return .None
+        .Some(value.adjustment)
+    }
+
+    /// gtk_list_box_set_selection_mode.
+    fn SetSelectionMode(self, mode SelectionMode) void {
+        ui.Edit(fn(&state UiState) void capture(self, mode) {
+            const box = liveSlot(&state, self.id) else { return }
+            var value = listBoxOf(&state, box)
+            if value.selectionMode == mode return
+            var dirty = false
+            if mode == .None || value.selectionMode == .Multiple {
+                dirty = listBoxUnselectAllInternal(&state, box)
+            }
+            value = listBoxOf(&state, box)
+            value.selectionMode = mode
+            storeListBox(&state, box, value)
+            listBoxUpdateRows(&state, box)
+            if dirty {
+                listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
+                listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
+            }
+        })
+        listBoxEmitQueued(self.id)
+    }
+
+    fn GetSelectionMode(self) SelectionMode {
+        const value = listBoxValue(self.id) else { return .None }
+        value.selectionMode
+    }
+
+    /// gtk_list_box_set_filter_func.
+    fn SetFilterFunc(self, $filterFunc fn(ListBoxRow) bool) void {
+        const wrapped = fn(row WidgetId) bool capture($filterFunc) { filterFunc(listBoxRowHandle(row)) }
+        const subscription = subscribeCallback(self.id, eventListBoxFilterFunc(), .RowTest(wrapped))
+        listBoxReplaceFunc(self.id, 0, subscription)
+        listBoxInvalidateFilter(self.id)
+    }
+
+    /// gtk_list_box_set_header_func.
+    fn SetHeaderFunc(self, $updateHeader fn(ListBoxRow, ListBoxRow) void) void {
+        const wrapped = fn(row WidgetId, before WidgetId) void capture($updateHeader) { updateHeader(listBoxRowHandle(row), listBoxRowHandle(before)) }
+        const subscription = subscribeCallback(self.id, eventListBoxHeaderFunc(), .RowPair(wrapped))
+        listBoxReplaceFunc(self.id, 2, subscription)
+        listBoxInvalidateHeaders(self.id)
+    }
+
+    /// gtk_list_box_set_sort_func.
+    fn SetSortFunc(self, $sortFunc fn(ListBoxRow, ListBoxRow) i32) void {
+        const wrapped = fn(first WidgetId, second WidgetId) i32 capture($sortFunc) { sortFunc(listBoxRowHandle(first), listBoxRowHandle(second)) }
+        const subscription = subscribeCallback(self.id, eventListBoxSortFunc(), .RowCompare(wrapped))
+        listBoxReplaceFunc(self.id, 1, subscription)
+        listBoxInvalidateSort(self.id)
+    }
+
+    fn InvalidateFilter(self) void {
+        listBoxInvalidateFilter(self.id)
+    }
+
+    fn InvalidateSort(self) void {
+        listBoxInvalidateSort(self.id)
+    }
+
+    fn InvalidateHeaders(self) void {
+        listBoxInvalidateHeaders(self.id)
+    }
+
+    fn SetActivateOnSingleClick(self, single bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, single) {
+            const box = liveSlot(&state, self.id) else { return }
+            var value = listBoxOf(&state, box)
+            value.activateSingleClick = single
+            storeListBox(&state, box, value)
+        })
+    }
+
+    fn GetActivateOnSingleClick(self) bool {
+        const value = listBoxValue(self.id) else { return false }
+        value.activateSingleClick
+    }
+
+    /// gtk_list_box_set_accept_unpaired_release.
+    fn SetAcceptUnpairedRelease(self, accept bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, accept) {
+            const box = liveSlot(&state, self.id) else { return }
+            var value = listBoxOf(&state, box)
+            value.acceptUnpairedRelease = accept
+            storeListBox(&state, box, value)
+        })
+    }
+
+    /// gtk_list_box_set_show_separators: the .separators class.
+    fn SetShowSeparators(self, showSeparators bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, showSeparators) {
+            const box = liveSlot(&state, self.id) else { return }
+            var value = listBoxOf(&state, box)
+            if value.showSeparators == showSeparators return
+            value.showSeparators = showSeparators
+            storeListBox(&state, box, value)
+            if showSeparators {
+                addWidgetClass(&state, box, "separators")
+            } else {
+                removeWidgetClass(&state, box, "separators")
+            }
+        })
+    }
+
+    fn GetShowSeparators(self) bool {
+        const value = listBoxValue(self.id) else { return false }
+        value.showSeparators
+    }
+
+    fn SetTabBehavior(self, behavior ListTabBehavior) void {
+        ui.Edit(fn(&state UiState) void capture(self, behavior) {
+            const box = liveSlot(&state, self.id) else { return }
+            var value = listBoxOf(&state, box)
+            value.tabBehavior = behavior
+            storeListBox(&state, box, value)
+        })
+    }
+
+    fn GetTabBehavior(self) ListTabBehavior {
+        const value = listBoxValue(self.id) else { return .All }
+        value.tabBehavior
+    }
+
+    /// gtk_list_box_drag_highlight_row: the row shows :drop(active).
+    fn DragHighlightRow(self, row ListBoxRow) void {
+        ui.Edit(fn(&state UiState) void capture(self, row) {
+            const box = liveSlot(&state, self.id) else { return }
+            const rowSlot = liveSlot(&state, row.id) else { return }
+            if listBoxOf(&state, box).dragHighlightedRow == rowSlot return
+            listBoxDragUnhighlightIn(&state, box)
+            widgetUpdateStateFlags(&state, rowSlot, StateFlagsDropActive(), 0)
+            var value = listBoxOf(&state, box)
+            value.dragHighlightedRow = rowSlot
+            storeListBox(&state, box, value)
+        })
+        flushStateChanges()
+    }
+
+    fn DragUnhighlightRow(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const box = liveSlot(&state, self.id) else { return }
+            listBoxDragUnhighlightIn(&state, box)
+        })
+        flushStateChanges()
+    }
+
+    /// ::row-activated.
+    fn OnRowActivated(self, $handler fn(ListBoxRow) void) Subscription {
+        subscribeTarget(self.id, eventListBoxRowActivated(), fn(row WidgetId) void capture($handler) { handler(listBoxRowHandle(row)) })
+    }
+
+    /// ::row-selected: an empty row handle when the selection was cleared.
+    fn OnRowSelected(self, $handler fn(ListBoxRow) void) Subscription {
+        subscribeTarget(self.id, eventListBoxRowSelected(), fn(row WidgetId) void capture($handler) { handler(listBoxRowHandle(row)) })
+    }
+
+    /// ::selected-rows-changed.
+    fn OnSelectedRowsChanged(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventListBoxSelectedRowsChanged(), $handler)
+    }
+}
+
+/// Swaps the filter (0), sort (1) or header (2) function subscription of the box, releasing the old one.
+fn listBoxReplaceFunc(id WidgetId, which u8, subscription Subscription) void {
+    const old = ui.Edit(fn(&state UiState) Subscription capture(id, which, subscription) {
+        const box = liveSlot(&state, id) else { return subscription }
+        var value = listBoxOf(&state, box)
+        var previous = noSubscription()
+        if which == 0 {
+            if value.hasFilter {
+                previous = value.filterFunc
+            }
+            value.filterFunc = subscription
+            value.hasFilter = true
+        }
+        if which == 1 {
+            if value.hasSort {
+                previous = value.sortFunc
+            }
+            value.sortFunc = subscription
+            value.hasSort = true
+        }
+        if which == 2 {
+            if value.hasHeader {
+                previous = value.headerFunc
+            }
+            value.headerFunc = subscription
+            value.hasHeader = true
+        }
+        storeListBox(&state, box, value)
+        previous
+    })
+    old.Cancel()
+}
+
+/// gtk_list_box_set_placeholder inside the UI borrow.
+fn listBoxSetPlaceholderIn(&state UiState, box u32, placeholder u32) void {
+    var value = listBoxOf(&state, box)
+    const old = value.placeholder
+    value.placeholder = noWidget()
+    storeListBox(&state, box, value)
+    if old != noWidget() {
+        unparentIn(&state, old)
+        listQueueResize(&state)
+    }
+    value = listBoxOf(&state, box)
+    value.placeholder = placeholder
+    storeListBox(&state, box, value)
+    if placeholder != noWidget() {
+        setParentIn(&state, placeholder, box)
+        setChildVisibleIn(&state, placeholder, value.nVisibleRows == 0)
+    }
+}
+
+/// gtk_list_box_init.
+fn NewListBox() ListBox {
+    const box = ListBox { id = createHandleId(.ListBox) thread = currentUiThread() }
+    const id = box.id
+    const click = createController(.Click)
+    const clickSlot = click.Slot
+    ui.Edit(fn(&state UiState) void capture(id, clickSlot) {
+        const slot = liveSlot(&state, id) else { return }
+        setFocusableIn(&state, slot, true)
+        var data extraData = .ListBox(listBoxState {
+            children = createListSequence(&state)
+            placeholder = noWidget()
+            selectedRow = noWidget()
+            cursorRow = noWidget()
+            activeRow = noWidget()
+            selectionMode = .Single
+            scrollableParent = noWidget()
+            adjustment = noAdjustment()
+            activateSingleClick = true
+            acceptUnpairedRelease = false
+            showSeparators = false
+            dragHighlightedRow = noWidget()
+            nVisibleRows = 0
+            tabBehavior = .All
+            sortFunc = noSubscription()
+            filterFunc = noSubscription()
+            headerFunc = noSubscription()
+            hasSort = false
+            hasFilter = false
+            hasHeader = false
+            click = clickSlot
+        })
+        attachExtra(&state, slot, $data)
+        const record = takeController(&state, clickSlot) else { return }
+        var updated = record
+        updated.touchOnly = false
+        updated.button = 1
+        updated.phase = .Bubble
+        restoreController(&state, clickSlot, $updated)
+        attachController(&state, slot, clickSlot)
+    })
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id) {
+        discard x
+        listBoxClickPressed(id, presses, y)
+    })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(id, clickSlot) {
+        discard x
+        listBoxClickReleased(id, clickSlot, presses, y)
+    })
+    discard connectVoid(clickSlot, signalStopped(), fn() void capture(id) { listBoxClickStopped(id) })
+    discard connectUnpaired(clickSlot, signalUnpairedRelease(), fn(x f64, y f64, button u32, sequence EventSequence) void capture(id) {
+        discard x
+        discard button
+        discard sequence
+        listBoxClickUnpairedRelease(id, y)
+    })
+    box
+}
+
+fn ListBoxType() usize {
+    160
+}
+
+/// GtkListBoxRow: one row of a list box, selectable and activatable, with an optional header.
+struct ListBoxRow implements Widget, IsActionable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_list_box_row_set_child.
+    fn SetChild(self, child Widget) void {
+        const target = child.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target) {
+            const row = liveSlot(&state, self.id) else { return }
+            listBoxRowSetChildIn(&state, row, slotOrNone(&state, target))
+        })
+    }
+
+    fn UnsetChild(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const row = liveSlot(&state, self.id) else { return }
+            listBoxRowSetChildIn(&state, row, noWidget())
+        })
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const value = listBoxRowValue(self.id) else { return .None }
+        widgetRefOfSlot(value.child)
+    }
+
+    /// gtk_list_box_row_set_header: only stored; the box parents it when it updates the headers.
+    fn SetHeader(self, header Widget) void {
+        const target = header.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target) {
+            const row = liveSlot(&state, self.id) else { return }
+            var value = listBoxRowOf(&state, row)
+            value.header = slotOrNone(&state, target)
+            storeListBoxRow(&state, row, value)
+        })
+    }
+
+    fn UnsetHeader(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const row = liveSlot(&state, self.id) else { return }
+            var value = listBoxRowOf(&state, row)
+            value.header = noWidget()
+            storeListBoxRow(&state, row, value)
+        })
+    }
+
+    fn GetHeader(self) Option<WidgetRef> {
+        const value = listBoxRowValue(self.id) else { return .None }
+        widgetRefOfSlot(value.header)
+    }
+
+    /// gtk_list_box_row_get_index: -1 outside a box.
+    fn GetIndex(self) i32 {
+        ui.Edit(fn(&state UiState) i32 capture(self) {
+            const row = liveSlot(&state, self.id) else { return -1 }
+            const box = listBoxRowBox(&state, row)
+            if box == noWidget() return -1
+            const position = sequenceFind(&state, listBoxOf(&state, box).children, row)
+            const converted = i32.From(position) else { -1 }
+            converted
+        })
+    }
+
+    fn IsSelected(self) bool {
+        const value = listBoxRowValue(self.id) else { return false }
+        value.selected
+    }
+
+    /// gtk_list_box_row_changed: the box sorts, filters and updates headers around the row again.
+    fn Changed(self) void {
+        const box = ui.Edit(fn(&state UiState) WidgetId capture(self) {
+            const row = liveSlot(&state, self.id) else { return noWidgetId() }
+            slotIdOrNone(&state, listBoxRowBox(&state, row))
+        })
+        if box.Slot == noWidget() return
+        listBoxGotRowChanged(box, self.id)
+    }
+
+    fn SetActivatable(self, activatable bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, activatable) {
+            const row = liveSlot(&state, self.id) else { return }
+            var value = listBoxRowOf(&state, row)
+            if value.activatable == activatable return
+            value.activatable = activatable
+            storeListBoxRow(&state, row, value)
+            listBoxUpdateRow(&state, listBoxRowBox(&state, row), row)
+        })
+    }
+
+    fn GetActivatable(self) bool {
+        const value = listBoxRowValue(self.id) else { return true }
+        value.activatable
+    }
+
+    fn SetSelectable(self, selectable bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, selectable) {
+            const row = liveSlot(&state, self.id) else { return }
+            var value = listBoxRowOf(&state, row)
+            if value.selectable == selectable return
+            if !selectable {
+                discard listBoxRowSetSelected(&state, row, false)
+            }
+            value = listBoxRowOf(&state, row)
+            value.selectable = selectable
+            storeListBoxRow(&state, row, value)
+            listBoxUpdateRow(&state, listBoxRowBox(&state, row), row)
+        })
+        flushStateChanges()
+    }
+
+    fn GetSelectable(self) bool {
+        const value = listBoxRowValue(self.id) else { return true }
+        value.selectable
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventListBoxRowActivate(), $handler)
+    }
+}
+
+/// gtk_list_box_row_set_child inside the UI borrow.
+fn listBoxRowSetChildIn(&state UiState, row u32, child u32) void {
+    var value = listBoxRowOf(&state, row)
+    if value.child == child return
+    const old = value.child
+    value.child = noWidget()
+    storeListBoxRow(&state, row, value)
+    unparentIn(&state, old)
+    if child == noWidget() return
+    value = listBoxRowOf(&state, row)
+    value.child = child
+    storeListBoxRow(&state, row, value)
+    setParentIn(&state, child, row)
+}
+
+/// gtk_list_box_row_init.
+fn NewListBoxRow() ListBoxRow {
+    const row = ListBoxRow { id = createHandleId(.ListBoxRow) thread = currentUiThread() }
+    const id = row.id
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .ListBoxRow(listBoxRowState {
+            child = noWidget()
+            header = noWidget()
+            y = 0
+            height = 0
+            visible = false
+            selected = false
+            activatable = true
+            selectable = true
+        })
+        attachExtra(&state, slot, $data)
+        setFocusableIn(&state, slot, true)
+        addWidgetClass(&state, slot, "activatable")
+    })
+    row
+}
+
+fn ListBoxRowType() usize {
+    161
+}
+
+/// A list box handle for widget when it is one.
+fn ListBoxOf(widget Widget) Option<ListBox> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isListBoxSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(ListBox { id = id thread = currentUiThread() })
+}
+
+/// A list box row handle for widget when it is one.
+fn ListBoxRowOf(widget Widget) Option<ListBoxRow> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isListBoxRowSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(listBoxRowHandle(id))
+}

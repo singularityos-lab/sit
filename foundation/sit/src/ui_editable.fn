@@ -1,0 +1,311 @@
+package sit
+
+import std.text
+
+/// GtkAccessiblePlatformState.
+enum AccessiblePlatformState {
+    Focusable
+    Focused
+    Active
+}
+
+/// The bounds gtk_editable_get_selection_bounds returns, start before end.
+struct EditableGetSelectionBoundsResult {
+    StartPos i32
+    EndPos i32
+}
+
+/// The text widget the editable slot works through: a GtkText itself, or the text its editable delegates to.
+fn editableTextSlot(&state UiState, slot u32) u32 {
+    match widgetKindOf(&state, slot) {
+        Text: slot
+        Entry: entryTextOf(&state, slot)
+        PasswordEntry: entryTextOf(&state, slot)
+        SearchEntry: entryTextOf(&state, slot)
+        SpinButton: spinOf(&state, slot).text
+        _: noWidget()
+    }
+}
+
+/// The handle of the text editable id works through, or no widget.
+fn editableTextId(id WidgetId) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const found = editableTextSlot(&state, slot)
+        if found == noWidget() return noWidgetId()
+        widgetIdOf(&state, found)
+    })
+}
+
+/// Runs work on the text editable id delegates to.
+fn editableDo(id WidgetId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        const slot = liveSlot(&state, id) else { return }
+        const found = editableTextSlot(&state, slot)
+        if found == noWidget() return
+        work(&state, found)
+    })
+    flushStateChanges()
+}
+
+/// Reads through the text editable id delegates to.
+fn editableRead<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const target = editableTextSlot(&state, slot)
+        if target == noWidget() return .None
+        .Some(work(&state, target))
+    })
+    const value = found else { return fallback }
+    value
+}
+
+/// The changed handlers an editable connected on its text at init: before the text's own handlers, or after them.
+fn editableOwnerChanged(owner WidgetId, after bool) void {
+    const kind = ui.Edit(fn(&state UiState) Option<widgetKind> capture(owner) {
+        const slot = liveSlot(&state, owner) else { return .None }
+        .Some(widgetKindOf(&state, slot))
+    })
+    const found = kind else { return }
+    match found {
+        SearchEntry: {
+            if after {
+                searchEntryChanged(owner)
+                return
+            }
+            searchEntryTextChanged(owner)
+        }
+        SpinButton: {
+            if !after {
+                spinButtonTextChanged(owner)
+            }
+        }
+        _: {}
+    }
+}
+
+/// The activate handler an editable connected on its text at init.
+fn editableOwnerActivate(owner WidgetId) void {
+    const kind = ui.Edit(fn(&state UiState) Option<widgetKind> capture(owner) {
+        const slot = liveSlot(&state, owner) else { return .None }
+        .Some(widgetKindOf(&state, slot))
+    })
+    const found = kind else { return }
+    match found {
+        SpinButton: { spinButtonActivate(owner) }
+        _: { emitEvent(owner, eventTextActivate()) }
+    }
+}
+
+/// gtk_editable_get_chars.
+fn editableChars(&state UiState, slot u32, startPos i32, endPos i32) String {
+    const content = textBufferText(&state, slot)
+    const length = utf8Length(content)
+    var last = endPos
+    if last < 0 {
+        last = length
+    }
+    const first = smallerInt(length, startPos)
+    last = smallerInt(length, last)
+    if last <= first return ""
+    utf8Substring(content, first, last)
+}
+
+/// GtkEditable: the interface of the widgets that edit one line of text; the wrappers delegate to their GtkText.
+contract Editable {
+    fn Id(self) WidgetId
+
+    /// ::changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventEditableChanged(), $handler)
+    }
+
+    /// gtk_editable_delegate_get_accessible_platform_state.
+    fn DelegateGetAccessiblePlatformState(self, platformState AccessiblePlatformState) bool {
+        editableRead<bool>(self.Id(), false, fn(&state UiState, slot u32) bool capture(platformState) {
+            match platformState {
+                Focusable: focusFocusable(&state, slot)
+                Focused: focusHasFocus(&state, slot)
+                Active: false
+            }
+        })
+    }
+
+    /// gtk_editable_delete_selection.
+    fn DeleteSelection(self) void {
+        const bounds = self.GetSelectionBounds() else { return }
+        self.DeleteText(bounds.StartPos, bounds.EndPos)
+    }
+
+    /// gtk_editable_delete_text.
+    fn DeleteText(self, startPos i32, endPos i32) void {
+        const target = editableTextId(self.Id())
+        if target.Slot == noWidget() return
+        textDeleteText(target, startPos, endPos)
+        flushStateChanges()
+    }
+
+    /// gtk_editable_insert_text: the text goes in at position; the position after it comes back.
+    fn InsertText(self, textValue String, length i32, position i32) i32 {
+        const target = editableTextId(self.Id())
+        if target.Slot == noWidget() return position
+        const after = textInsertText(target, textValue, i64.From(length), position)
+        flushStateChanges()
+        after
+    }
+
+    fn EditableGetAlignment(self) f32 {
+        editableRead<f32>(self.Id(), 0.0, fn(&state UiState, slot u32) f32 { textOf(&state, slot).xalign })
+    }
+
+    fn EditableSetAlignment(self, xalign f32) void {
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(xalign) { textSetAlignment(&state, slot, xalign) })
+    }
+
+    /// gtk_editable_finish_delegate: the text stops forwarding its changes to this editable.
+    fn FinishDelegate(self) void {
+        const owner = self.Id()
+        editableDo(owner, fn(&state UiState, slot u32) void capture(owner) {
+            var value = textOf(&state, slot)
+            if value.owner.Slot == owner.Slot && value.owner.Generation == owner.Generation {
+                value.owner = noWidgetId()
+                storeTextState(&state, slot, value)
+            }
+        })
+    }
+
+    /// gtk_editable_get_chars.
+    fn GetChars(self, startPos i32, endPos i32) String {
+        editableRead<String>(self.Id(), "", fn(&state UiState, slot u32) String capture(startPos, endPos) { editableChars(&state, slot, startPos, endPos) })
+    }
+
+    /// gtk_editable_get_delegate: the GtkText of a wrapper; a GtkText has none.
+    fn GetDelegate(self) Option<EditableRef> {
+        const selfId = self.Id()
+        const target = editableTextId(selfId)
+        if target.Slot == noWidget() || target.Slot == selfId.Slot return .None
+        .Some(EditableRef { id = target thread = currentUiThread() })
+    }
+
+    fn GetEditable(self) bool {
+        editableRead<bool>(self.Id(), false, fn(&state UiState, slot u32) bool { textOf(&state, slot).editable })
+    }
+
+    fn GetEnableUndo(self) bool {
+        editableRead<bool>(self.Id(), false, fn(&state UiState, slot u32) bool { textOf(&state, slot).enableUndo })
+    }
+
+    fn GetMaxWidthChars(self) i32 {
+        editableRead<i32>(self.Id(), -1, fn(&state UiState, slot u32) i32 { textOf(&state, slot).maxWidthChars })
+    }
+
+    /// gtk_editable_get_position: the cursor end of the selection bounds.
+    fn GetPosition(self) i32 {
+        editableRead<i32>(self.Id(), 0, fn(&state UiState, slot u32) i32 { textOf(&state, slot).currentPos })
+    }
+
+    /// gtk_editable_get_selection_bounds: none when nothing is selected.
+    fn GetSelectionBounds(self) Option<EditableGetSelectionBoundsResult> {
+        const bounds = editableRead<[3]i32>(self.Id(), [0, 0, 0], fn(&state UiState, slot u32) [3]i32 {
+            const value = textOf(&state, slot)
+            const selected = if value.selectionBound != value.currentPos { 1 } else { 0 }
+            [value.selectionBound, value.currentPos, selected]
+        })
+        if bounds[2] == 0 return .None
+        .Some(EditableGetSelectionBoundsResult { StartPos = smallerInt(bounds[0], bounds[1]) EndPos = largerInt(bounds[0], bounds[1]) })
+    }
+
+    fn GetText(self) String {
+        editableRead<String>(self.Id(), "", fn(&state UiState, slot u32) String { textBufferText(&state, slot) })
+    }
+
+    fn GetWidthChars(self) i32 {
+        const spin = spinWidthCharsOf(self.Id())
+        const spinChars = spin else {
+            return editableRead<i32>(self.Id(), -1, fn(&state UiState, slot u32) i32 { textOf(&state, slot).widthChars })
+        }
+        spinChars
+    }
+
+    /// gtk_editable_init_delegate: the text forwards its changed signal to this editable.
+    fn InitDelegate(self) void {
+        const owner = self.Id()
+        editableDo(owner, fn(&state UiState, slot u32) void capture(owner) {
+            if widgetIdOf(&state, slot).Slot == owner.Slot return
+            var value = textOf(&state, slot)
+            value.owner = owner
+            storeTextState(&state, slot, value)
+        })
+    }
+
+    /// gtk_editable_select_region.
+    fn SelectRegion(self, startPos i32, endPos i32) void {
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(startPos, endPos) { textSetSelectionBounds(&state, slot, startPos, endPos) })
+    }
+
+    fn SetEditable(self, isEditable bool) void {
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(isEditable) { textSetEditable(&state, slot, isEditable) })
+    }
+
+    /// gtk_text_set_enable_undo.
+    fn SetEnableUndo(self, enableUndo bool) void {
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(enableUndo) {
+            var value = textOf(&state, slot)
+            if value.enableUndo == enableUndo return
+            value.enableUndo = enableUndo
+            storeTextState(&state, slot, value)
+            textUpdateHistory(&state, slot)
+        })
+    }
+
+    /// gtk_text_set_max_width_chars.
+    fn SetMaxWidthChars(self, nChars i32) void {
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(nChars) {
+            var value = textOf(&state, slot)
+            if value.maxWidthChars == nChars return
+            value.maxWidthChars = nChars
+            storeTextState(&state, slot, value)
+            state.layoutValid = false
+        })
+    }
+
+    /// gtk_editable_set_position: an empty selection at position.
+    fn SetPosition(self, position i32) void {
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(position) { textSetSelectionBounds(&state, slot, position, position) })
+    }
+
+    /// gtk_editable_set_text on the text: gtk_text_set_text.
+    fn SetText(self, textValue String) void {
+        const target = editableTextId(self.Id())
+        if target.Slot == noWidget() return
+        textSetText(target, textValue)
+        flushStateChanges()
+    }
+
+    /// gtk_text_set_width_chars.
+    fn SetWidthChars(self, nChars i32) void {
+        if spinSetWidthChars(self.Id(), nChars) return
+        editableDo(self.Id(), fn(&state UiState, slot u32) void capture(nChars) {
+            var value = textOf(&state, slot)
+            if value.widthChars == nChars return
+            value.widthChars = nChars
+            storeTextState(&state, slot, value)
+            state.layoutValid = false
+        })
+    }
+}
+
+/// Any GtkEditable, as gtk_editable_get_delegate returns it.
+struct EditableRef implements Widget, Editable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_editable_insert_text with the whole text; the position after the inserted text.
+fn EditableInsertText(editable Editable, value String, position i32) i32 {
+    editable.InsertText(value, -1, position)
+}

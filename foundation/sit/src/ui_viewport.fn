@@ -1,0 +1,567 @@
+package sit
+
+import reals
+
+/// The fields of GtkViewport.
+struct viewportState {
+    child u32
+    adjustments [2]Adjustment
+    subscriptions [2]Subscription
+    policies [2]ScrollablePolicy
+    scrollToFocus bool
+    pendingFocus bool
+}
+
+/// 0 for horizontal, 1 for vertical.
+fn viewportAxis(orientation Orientation) u64 {
+    match orientation {
+        Horizontal: 0
+        Vertical: 1
+    }
+}
+
+fn viewportOf(&state UiState, slot u32) viewportState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Viewport(value): {
+            const copy = value
+            var back extraData = .Viewport(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a viewport")
+    }
+}
+
+fn storeViewport(&state UiState, slot u32, value viewportState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Viewport(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn viewportValue(id WidgetId) Option<viewportState> {
+    ui.Edit(fn(&state UiState) Option<viewportState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(viewportOf(&state, slot))
+    })
+}
+
+/// Whether widgets of kind implement GtkScrollable.
+fn kindIsScrollable(kind widgetKind) bool {
+    match kind {
+        Viewport: true
+        TextView: true
+        ListView: true
+        GridView: true
+        ColumnView: true
+        _: false
+    }
+}
+
+/// gtk_scrollable_set_hadjustment and gtk_scrollable_set_vadjustment; noAdjustment unsets.
+fn scrollableSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, adjustment Adjustment) void {
+    if slot == noWidget() return
+    match widgetKindOf(&state, slot) {
+        Viewport: viewportSetAdjustmentIn(&state, slot, orientation, adjustment)
+        TextView: textViewSetAdjustmentIn(&state, slot, orientation, adjustment)
+        ListView: listBaseSetAdjustmentIn(&state, slot, orientation, adjustment)
+        GridView: listBaseSetAdjustmentIn(&state, slot, orientation, adjustment)
+        ColumnView: columnViewSetAdjustmentIn(&state, slot, orientation, adjustment)
+        _: {}
+    }
+}
+
+/// gtk_scrollable_get_hscroll_policy and gtk_scrollable_get_vscroll_policy.
+fn scrollablePolicyIn(&state UiState, slot u32, orientation Orientation) ScrollablePolicy {
+    match widgetKindOf(&state, slot) {
+        Viewport: viewportOf(&state, slot).policies[viewportAxis(orientation)]
+        TextView: tvOf(&state, slot).policies[viewportAxis(orientation)]
+        ListView: listBaseOf(&state, slot).policies[viewportAxis(orientation)]
+        GridView: listBaseOf(&state, slot).policies[viewportAxis(orientation)]
+        ColumnView: listBaseOf(&state, columnViewListOf(&state, slot)).policies[viewportAxis(orientation)]
+        _: .Minimum
+    }
+}
+
+/// gtk_scrollable_get_border: top, right, bottom, left when the scrollable has one.
+fn scrollableBorderIn(&state UiState, slot u32) Option<[4]i32> {
+    match widgetKindOf(&state, slot) {
+        TextView: .Some(textViewBorder(&state, slot))
+        _: .None
+    }
+}
+
+/// viewport_set_adjustment: a missing adjustment is replaced by an empty one.
+fn viewportSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, given Adjustment) void {
+    var viewport = viewportOf(&state, slot)
+    const index = viewportAxis(orientation)
+    var adjustment = given
+    const current = viewport.adjustments[index]
+    if given.generation != 0 && sameAdjustment(given, current) return
+    if given.generation == 0 {
+        adjustment = createAdjustment(&state)
+    }
+    if current.generation != 0 {
+        viewport.subscriptions[index].Cancel()
+        adjustmentRelease(&state, current)
+    }
+    adjustmentRetain(&state, adjustment)
+    viewport.adjustments[index] = adjustment
+    const id = widgetIdOf(&state, slot)
+    viewport.subscriptions[index] = adjustment.OnValueChanged(fn() void capture(id) { viewportAdjustmentValueChanged(id) })
+    storeViewport(&state, slot, viewport)
+    state.layoutValid = false
+    listScrollableAdjustmentChanged(&state, slot)
+}
+
+/// gtk_viewport_adjustment_value_changed.
+fn viewportAdjustmentValueChanged(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        discard slot
+        state.layoutValid = false
+    })
+}
+
+/// viewport_set_adjustment_values.
+fn viewportSetAdjustmentValues(&state UiState, slot u32, viewport viewportState, orientation Orientation, viewportSize i32, childSize i32) void {
+    const adjustment = viewport.adjustments[viewportAxis(orientation)]
+    const record = adjustmentRecordIn(&state, adjustment)
+    const upper = realOf(childSize)
+    var value = record.value
+    if orientation == .Horizontal && widgetIsRtl(&state, slot) {
+        const dist = record.upper - value - record.pageSize
+        value = upper - dist - realOf(viewportSize)
+    }
+    const size = realOf(viewportSize)
+    adjustmentConfigureIn(&state, adjustment.index, adjustment.generation, value, 0.0, upper, size * 0.1, size * 0.9, size)
+}
+
+/// gtk_viewport_measure.
+fn viewportMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const viewport = viewportOf(&state, slot)
+    if viewport.child == noWidget() return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const measured = measureWidget(&state, viewport.child, orientation, forSize)
+    sizeRequest { minimum = measured.minimum natural = measured.natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_viewport_get_request_mode.
+fn viewportRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const viewport = viewportOf(&state, slot)
+    if viewport.child == noWidget() return .ConstantSize
+    requestMode(&state, viewport.child)
+}
+
+/// gtk_viewport_size_allocate.
+fn viewportAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    const viewport = viewportOf(&state, slot)
+    var childSize = [width, height]
+    const shown = viewport.child != noWidget() && widgetVisibleIn(&state, viewport.child)
+    if shown {
+        var orientation Orientation = .Horizontal
+        if requestMode(&state, viewport.child) == .WidthForHeight {
+            orientation = .Vertical
+        }
+        const opposite = oppositeOrientation(orientation)
+        const first = viewportAxis(orientation)
+        const second = viewportAxis(opposite)
+        const along = measureWidget(&state, viewport.child, orientation, -1)
+        if viewport.policies[first] == .Minimum {
+            childSize[first] = largerInt(childSize[first], along.minimum)
+        } else {
+            childSize[first] = largerInt(childSize[first], along.natural)
+        }
+        const across = measureWidget(&state, viewport.child, opposite, childSize[first])
+        if viewport.policies[second] == .Minimum {
+            childSize[second] = largerInt(childSize[second], across.minimum)
+        } else {
+            childSize[second] = largerInt(childSize[second], across.natural)
+        }
+    }
+    viewportSetAdjustmentValues(&state, slot, viewport, .Horizontal, width, childSize[0])
+    viewportSetAdjustmentValues(&state, slot, viewport, .Vertical, height, childSize[1])
+    if shown {
+        const x = 0.0 - adjustmentRecordIn(&state, viewport.adjustments[0]).value
+        const y = 0.0 - adjustmentRecordIn(&state, viewport.adjustments[1]).value
+        allocateWidget(&state, viewport.child, originX, originY, wholeInt(x), wholeInt(y), childSize[0], childSize[1], -1)
+    }
+}
+
+/// gtk_viewport_compute_expand.
+fn viewportComputeExpand(&state UiState, slot u32) [2]bool {
+    const viewport = viewportOf(&state, slot)
+    if viewport.child == noWidget() return [false, false]
+    [computeExpand(&state, viewport.child, .Horizontal), computeExpand(&state, viewport.child, .Vertical)]
+}
+
+fn viewportChildIn(&state UiState, slot u32) u32 {
+    viewportOf(&state, slot).child
+}
+
+/// gtk_viewport_set_child.
+fn viewportSetChildIn(&state UiState, slot u32, child u32) void {
+    var viewport = viewportOf(&state, slot)
+    if viewport.child == child return
+    const old = viewport.child
+    viewport.child = noWidget()
+    storeViewport(&state, slot, viewport)
+    unparentIn(&state, old)
+    if child == noWidget() return
+    viewport.child = child
+    storeViewport(&state, slot, viewport)
+    setParentIn(&state, child, slot)
+}
+
+/// gtk_viewport_dispose: both adjustments are unset.
+fn viewportDispose(&state UiState, viewport viewportState) void {
+    var index usize = 0
+    while index < 2 {
+        viewport.subscriptions[index].Cancel()
+        if viewport.adjustments[index].generation != 0 {
+            adjustmentRelease(&state, viewport.adjustments[index])
+        }
+        index += 1
+    }
+}
+
+/// The child of a viewport was unparented from elsewhere.
+fn viewportChildRemoved(&state UiState, slot u32, child u32) void {
+    var viewport = viewportOf(&state, slot)
+    if viewport.child != child return
+    viewport.child = noWidget()
+    storeViewport(&state, slot, viewport)
+}
+
+/// The focus widget of window became focus: every viewport around it scrolling to focus queues
+/// focus_change_handler, as the notify::focus-widget handler of each one does.
+fn viewportsFocusChanged(&state UiState, window u32, focus u32) void {
+    if focus == noWidget() return
+    var current = widgetLink(&state, focus, 0)
+    while current != noWidget() && current != window {
+        if widgetKindOf(&state, current) == .Viewport {
+            var viewport = viewportOf(&state, current)
+            if viewport.scrollToFocus {
+                viewport.pendingFocus = true
+                storeViewport(&state, current, viewport)
+                discard state.activations.add(widgetIdOf(&state, current))
+            }
+        }
+        current = widgetLink(&state, current, 0)
+    }
+}
+
+/// focus_change_handler.
+fn viewportFocusChange(id WidgetId) void {
+    const target = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        var viewport = viewportOf(&state, slot)
+        if !viewport.pendingFocus return noWidgetId()
+        viewport.pendingFocus = false
+        storeViewport(&state, slot, viewport)
+        if (widgetFlagsIn(&state, slot) & StateFlagsFocusWithin()) == 0 return noWidgetId()
+        const root = focusRoot(&state, slot)
+        if root == noWidget() return noWidgetId()
+        var focus = windowFocusWidget(&state, root)
+        if focus == noWidget() return noWidgetId()
+        if widgetCssName(widgetKindOf(&state, focus)) == "text" {
+            focus = widgetLink(&state, focus, 0)
+        }
+        if focusRoot(&state, focus) != root return noWidgetId()
+        widgetIdOf(&state, focus)
+    })
+    if target.Slot == noWidget() return
+    viewportScrollTo(id, target)
+}
+
+/// gtk_viewport_scroll_to with the default GtkScrollInfo.
+fn viewportScrollTo(id WidgetId, descendant WidgetId) void {
+    var targets = [0.0, 0.0]
+    var adjustments = [noAdjustment(), noAdjustment()]
+    const found = ui.Edit(fn(&state UiState) bool capture(id, descendant, &targets, &adjustments) {
+        const slot = liveSlot(&state, id) else { return false }
+        const child = liveSlot(&state, descendant) else { return false }
+        const viewport = viewportOf(&state, slot)
+        const bounds = boundsIn(&state, child, slot)
+        const adjX = adjustmentRecordIn(&state, viewport.adjustments[0]).value
+        const adjY = adjustmentRecordIn(&state, viewport.adjustments[1]).value
+        const areaX = wholeInt(reals.Floor(bounds[0] + adjX))
+        const areaY = wholeInt(reals.Floor(bounds[1] + adjY))
+        const areaWidth = wholeInt(reals.Ceil(bounds[0] + bounds[2]) - reals.Floor(bounds[0]))
+        const areaHeight = wholeInt(reals.Ceil(bounds[1] + bounds[3]) - reals.Floor(bounds[1]))
+        targets[0] = realOf(scrollInfoCompute(areaX, areaWidth, adjX, realOf(widgetWidthIn(&state, slot))))
+        targets[1] = realOf(scrollInfoCompute(areaY, areaHeight, adjY, realOf(widgetHeightIn(&state, slot))))
+        adjustments = viewport.adjustments
+        true
+    })
+    if !found return
+    adjustments[0].AnimateToValue(targets[0])
+    adjustments[1].AnimateToValue(targets[1])
+}
+
+/// gtk_scroll_info_compute_for_orientation with scrolling enabled.
+fn scrollInfoCompute(areaOrigin i32, areaSize i32, viewportOrigin f64, viewportSize f64) i32 {
+    const origin = viewportOrigin
+    const start = wholeInt(viewportOrigin)
+    var delta = 0
+    if realOf(areaOrigin) <= origin {
+        delta = areaOrigin - wholeInt(reals.Ceil(origin))
+    } else {
+        if realOf(areaOrigin + areaSize) > origin + viewportSize {
+            delta = areaOrigin + areaSize - wholeInt(reals.Floor(origin + viewportSize))
+        }
+    }
+    start + delta
+}
+
+/// GtkViewport.
+struct Viewport implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetChild(self, child Widget) void {
+        const target = child.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target) {
+            const slot = liveSlot(&state, self.id) else { return }
+            viewportSetChildIn(&state, slot, slotOrNone(&state, target))
+        })
+    }
+
+    fn UnsetChild(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const slot = liveSlot(&state, self.id) else { return }
+            viewportSetChildIn(&state, slot, noWidget())
+        })
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const viewport = viewportValue(self.id) else { return .None }
+        widgetRefOfSlot(viewport.child)
+    }
+
+    fn SetHadjustment(self, adjustment Adjustment) void {
+        viewportSetAdjustment(self.id, .Horizontal, adjustment)
+    }
+
+    fn GetHadjustment(self) Adjustment {
+        const viewport = viewportValue(self.id) else { return noAdjustment() }
+        viewport.adjustments[0]
+    }
+
+    fn SetVadjustment(self, adjustment Adjustment) void {
+        viewportSetAdjustment(self.id, .Vertical, adjustment)
+    }
+
+    fn GetVadjustment(self) Adjustment {
+        const viewport = viewportValue(self.id) else { return noAdjustment() }
+        viewport.adjustments[1]
+    }
+
+    fn SetHscrollPolicy(self, policy ScrollablePolicy) void {
+        viewportSetPolicy(self.id, .Horizontal, policy)
+    }
+
+    fn GetHscrollPolicy(self) ScrollablePolicy {
+        const viewport = viewportValue(self.id) else { return .Minimum }
+        viewport.policies[0]
+    }
+
+    fn SetVscrollPolicy(self, policy ScrollablePolicy) void {
+        viewportSetPolicy(self.id, .Vertical, policy)
+    }
+
+    fn GetVscrollPolicy(self) ScrollablePolicy {
+        const viewport = viewportValue(self.id) else { return .Minimum }
+        viewport.policies[1]
+    }
+
+    /// gtk_viewport_set_scroll_to_focus.
+    fn SetScrollToFocus(self, scrollToFocus bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, scrollToFocus) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var viewport = viewportOf(&state, slot)
+            viewport.scrollToFocus = scrollToFocus
+            storeViewport(&state, slot, viewport)
+        })
+    }
+
+    fn GetScrollToFocus(self) bool {
+        const viewport = viewportValue(self.id) else { return true }
+        viewport.scrollToFocus
+    }
+
+    fn ScrollTo(self, descendant Widget) void {
+        viewportScrollTo(self.id, descendant.Id())
+    }
+}
+
+fn viewportSetAdjustment(id WidgetId, orientation Orientation, adjustment Adjustment) void {
+    ui.Edit(fn(&state UiState) void capture(id, orientation, adjustment) {
+        const slot = liveSlot(&state, id) else { return }
+        viewportSetAdjustmentIn(&state, slot, orientation, adjustment)
+    })
+    flushAdjustmentSignals()
+}
+
+fn viewportSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePolicy) void {
+    ui.Edit(fn(&state UiState) void capture(id, orientation, policy) {
+        const slot = liveSlot(&state, id) else { return }
+        var viewport = viewportOf(&state, slot)
+        const index = viewportAxis(orientation)
+        if viewport.policies[index] == policy return
+        viewport.policies[index] = policy
+        storeViewport(&state, slot, viewport)
+        state.layoutValid = false
+    })
+}
+
+/// gtk_viewport_new: gtk_viewport_init then the construct adjustments.
+fn NewViewport(hadjustment Option<Adjustment>, vadjustment Option<Adjustment>) Viewport {
+    const created = Viewport { id = createHandleId(.Viewport) thread = currentUiThread() }
+    const horizontal = hadjustment else { noAdjustment() }
+    const vertical = vadjustment else { noAdjustment() }
+    ui.Edit(fn(&state UiState) void capture(created, horizontal, vertical) {
+        const slot = liveSlot(&state, created.id) else { return }
+        var data extraData = .Viewport(viewportState {
+            child = noWidget()
+            adjustments = [noAdjustment(), noAdjustment()]
+            subscriptions = [noSubscription(), noSubscription()]
+            policies = [.Minimum, .Minimum]
+            scrollToFocus = true
+            pendingFocus = false
+        })
+        attachExtra(&state, slot, $data)
+        setOverflowIn(&state, slot, .Hidden)
+        viewportSetAdjustmentIn(&state, slot, .Horizontal, noAdjustment())
+        viewportSetAdjustmentIn(&state, slot, .Vertical, noAdjustment())
+        viewportSetAdjustmentIn(&state, slot, .Horizontal, horizontal)
+        viewportSetAdjustmentIn(&state, slot, .Vertical, vertical)
+    })
+    flushAdjustmentSignals()
+    created
+}
+
+fn ViewportType() usize {
+    91
+}
+
+/// The private fields of GtkScrollbar.
+struct scrollbarState {
+    orientation Orientation
+    range u32
+}
+
+fn scrollbarOf(&state UiState, slot u32) scrollbarState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Scrollbar(value): {
+            const copy = value
+            var back extraData = .Scrollbar(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a scrollbar")
+    }
+}
+
+fn scrollbarRangeId(id WidgetId) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        slotIdOrNone(&state, scrollbarOf(&state, slot).range)
+    })
+}
+
+/// gtk_scrollbar_new: gtk_scrollbar_init, then the orientation and the adjustment.
+fn createScrollbar(orientation Orientation, adjustment Adjustment) WidgetId {
+    const id = createHandleId(.Scrollbar)
+    const range = newRangeWidget()
+    RangeOf(range).SetFlippable(true)
+    ui.Edit(fn(&state UiState) void capture(id, range) {
+        const slot = liveSlot(&state, id) else { return }
+        const rangeSlot = liveSlot(&state, range) else { return }
+        var data extraData = .Scrollbar(scrollbarState { orientation = .Horizontal range = rangeSlot })
+        attachExtra(&state, slot, $data)
+        setExpandIn(&state, rangeSlot, true, true)
+        setParentIn(&state, rangeSlot, slot)
+        var node = takeWidget(&state, slot)
+        node.orientation = .Horizontal
+        restoreWidget(&state, slot, $node)
+        setOrientationClass(&state, slot, .Horizontal)
+    })
+    ScrollbarOf(id).SetOrientation(orientation)
+    ScrollbarOf(id).SetAdjustment(adjustment)
+    id
+}
+
+/// GtkScrollbar: a box holding a GtkRange.
+struct Scrollbar implements Widget, Orientable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// The orientation property setter of GtkScrollbar.
+    fn SetOrientation(self, orientation Orientation) void {
+        const changed = ui.Edit(fn(&state UiState) bool capture(self, orientation) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            const data = scrollbarOf(&state, slot)
+            if data.orientation == orientation return false
+            discard takeExtra(&state, slot)
+            var back extraData = .Scrollbar(scrollbarState { orientation = orientation range = data.range })
+            restoreExtra(&state, slot, $back)
+            var node = takeWidget(&state, slot)
+            node.orientation = orientation
+            restoreWidget(&state, slot, $node)
+            setOrientationClass(&state, slot, orientation)
+            state.layoutValid = false
+            true
+        })
+        if !changed return
+        RangeOf(scrollbarRangeId(self.id)).SetOrientation(orientation)
+    }
+
+    fn GetOrientation(self) Orientation {
+        ui.Edit(fn(&state UiState) Orientation capture(self) {
+            const slot = liveSlot(&state, self.id) else { return .Horizontal }
+            scrollbarOf(&state, slot).orientation
+        })
+    }
+
+    /// gtk_scrollbar_set_adjustment.
+    fn SetAdjustment(self, adjustment Adjustment) void {
+        const range = RangeOf(scrollbarRangeId(self.id))
+        if sameAdjustment(range.GetAdjustment(), adjustment) return
+        range.SetAdjustment(adjustment)
+    }
+
+    /// gtk_scrollbar_get_adjustment.
+    fn GetAdjustment(self) Adjustment {
+        const range = scrollbarRangeId(self.id)
+        if range.Slot == noWidget() return noAdjustment()
+        RangeOf(range).GetAdjustment()
+    }
+}
+
+fn ScrollbarOf(id WidgetId) Scrollbar {
+    Scrollbar { id = id thread = currentUiThread() }
+}
+
+fn NewScrollbar(orientation Orientation, adjustment Option<Adjustment>) Scrollbar {
+    var chosen = noAdjustment()
+    match adjustment {
+        Some(found): { chosen = found }
+        None: {
+            chosen = ui.Edit(fn(&state UiState) Adjustment { createAdjustment(&state) })
+        }
+    }
+    ScrollbarOf(createScrollbar(orientation, chosen))
+}
+
+fn ScrollbarType() usize {
+    92
+}

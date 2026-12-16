@@ -20,6 +20,27 @@ fn eventUnmap() u8 {
 enum eventCallback {
     Plain(fn() void)
     Toggle(fn(bool) bool)
+    Values(fn(i64, i64, i64) void)
+    Text(fn(i64, String) void)
+    Target(fn(WidgetId) void)
+    Real(fn(f64) void)
+    ChangeValue(fn(ScrollType, f64) bool)
+    WindowArg(fn(Window) void)
+    Parameter(fn(Option<Variant>) void)
+    CommandLine(fn(ApplicationCommandLine) i32)
+    Opened(fn(ApplicationCommandLine) void)
+    Name(fn(String) void)
+    NamedFlag(fn(String, bool) void)
+    NamedVariant(fn(String, Variant) void)
+    Predicate(fn() bool)
+    RowTest(fn(WidgetId) bool)
+    RowCompare(fn(WidgetId, WidgetId) i32)
+    RowPair(fn(WidgetId, WidgetId) void)
+    ItemTest(fn(ModelItem) bool)
+    ItemOrder(fn(ModelItem, ModelItem) Ordering)
+    ItemText(fn(ModelItem) String)
+    ItemCell(fn(ListItem) void)
+    ItemWidget(fn(ModelItem) WidgetId)
 }
 
 struct eventHandler {
@@ -193,6 +214,27 @@ fn emitEvent(widget WidgetId, kind u8) void {
                             discard invokeToggle(callback, false)
                             running.callback = .Toggle(callback)
                         }
+                        Values(callback): { running.callback = .Values(callback) }
+                        Text(callback): { running.callback = .Text(callback) }
+                        Target(callback): { running.callback = .Target(callback) }
+                        Real(callback): { running.callback = .Real(callback) }
+                        ChangeValue(callback): { running.callback = .ChangeValue(callback) }
+                        WindowArg(callback): { running.callback = .WindowArg(callback) }
+                        Parameter(callback): { running.callback = .Parameter(callback) }
+                        CommandLine(callback): { running.callback = .CommandLine(callback) }
+                        Opened(callback): { running.callback = .Opened(callback) }
+                        Name(callback): { running.callback = .Name(callback) }
+                        NamedFlag(callback): { running.callback = .NamedFlag(callback) }
+                        NamedVariant(callback): { running.callback = .NamedVariant(callback) }
+                        Predicate(callback): { running.callback = .Predicate(callback) }
+                        RowTest(callback): { running.callback = .RowTest(callback) }
+                        RowCompare(callback): { running.callback = .RowCompare(callback) }
+                        RowPair(callback): { running.callback = .RowPair(callback) }
+                        ItemTest(callback): { running.callback = .ItemTest(callback) }
+                        ItemOrder(callback): { running.callback = .ItemOrder(callback) }
+                        ItemText(callback): { running.callback = .ItemText(callback) }
+                        ItemCell(callback): { running.callback = .ItemCell(callback) }
+                        ItemWidget(callback): { running.callback = .ItemWidget(callback) }
                     }
                 }
                 var back Option<eventHandler> = .Some(running)
@@ -233,7 +275,60 @@ fn emitToggle(widget WidgetId, kind u8, value bool) bool {
                             handled = invokeToggle(callback, value)
                             running.callback = .Toggle(callback)
                         }
+                        Values(callback): { running.callback = .Values(callback) }
+                        Text(callback): { running.callback = .Text(callback) }
+                        Target(callback): { running.callback = .Target(callback) }
+                        Real(callback): { running.callback = .Real(callback) }
+                        ChangeValue(callback): { running.callback = .ChangeValue(callback) }
+                        WindowArg(callback): { running.callback = .WindowArg(callback) }
+                        Parameter(callback): { running.callback = .Parameter(callback) }
+                        CommandLine(callback): { running.callback = .CommandLine(callback) }
+                        Opened(callback): { running.callback = .Opened(callback) }
+                        Name(callback): { running.callback = .Name(callback) }
+                        NamedFlag(callback): { running.callback = .NamedFlag(callback) }
+                        NamedVariant(callback): { running.callback = .NamedVariant(callback) }
+                        Predicate(callback): { running.callback = .Predicate(callback) }
+                        RowTest(callback): { running.callback = .RowTest(callback) }
+                        RowCompare(callback): { running.callback = .RowCompare(callback) }
+                        RowPair(callback): { running.callback = .RowPair(callback) }
+                        ItemTest(callback): { running.callback = .ItemTest(callback) }
+                        ItemOrder(callback): { running.callback = .ItemOrder(callback) }
+                        ItemText(callback): { running.callback = .ItemText(callback) }
+                        ItemCell(callback): { running.callback = .ItemCell(callback) }
+                        ItemWidget(callback): { running.callback = .ItemWidget(callback) }
                     }
+                }
+                var back Option<eventHandler> = .Some(running)
+                events.Edit(fn(&table eventTable) void capture(slot, &back) {
+                    match replace back with .None {
+                        None: {}
+                        Some(restored): table.handlers.restore(u64.From(slot), $restored)
+                    }
+                })
+            }
+        }
+    }
+    handled
+}
+
+/// Lends each live handler of widget for kind to invoke, outside any borrow, until one reports
+/// the emission handled, as the typed signal emissions of g_signal_emit run their handlers.
+fn emitEach(widget WidgetId, kind u8, invoke fn(&eventCallback) bool) bool {
+    var slots = handlersFor(widget, kind)
+    var handled = false
+    var index u64 = 0
+    while index < slots.len() && !handled {
+        const slot = visitArena<u32, u32>(&slots, index, fn(entry u32) u32 { entry })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<eventHandler> capture(slot) {
+            table.handlers.take(u64.From(slot))
+        })
+        match replace taken with .None {
+            None: {}
+            Some(handler): {
+                var running = handler
+                if running.live {
+                    handled = invoke(&running.callback)
                 }
                 var back Option<eventHandler> = .Some(running)
                 events.Edit(fn(&table eventTable) void capture(slot, &back) {

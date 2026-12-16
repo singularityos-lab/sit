@@ -1,0 +1,514 @@
+package sit
+
+fn listBaseFactoryOf(id WidgetId) Option<ListItemFactory> {
+    const value = listBaseValue(id) else { return .None }
+    const live = ui.Edit(fn(&state UiState) bool capture(value) { factoryIsLive(&state, value.factory) })
+    if !live return .None
+    .Some(ListItemFactory { handle = value.factory })
+}
+
+fn listBaseHeaderFactoryOf(id WidgetId) Option<ListItemFactory> {
+    const value = listBaseValue(id) else { return .None }
+    const live = ui.Edit(fn(&state UiState) bool capture(value) { factoryIsLive(&state, value.headerFactory) })
+    if !live return .None
+    .Some(ListItemFactory { handle = value.headerFactory })
+}
+
+fn listBaseModelOf(id WidgetId) Option<SelectionModel> {
+    const value = listBaseValue(id) else { return .None }
+    if !value.hasModel return .None
+    .Some(SelectionModel { handle = value.model })
+}
+
+/// gtk_list_view_set_header_factory: kept for section models; the models here have no sections.
+fn listBaseSetHeaderFactory(id WidgetId, factory WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id, factory) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        value.headerFactory = factory
+        storeListBase(&state, slot, value)
+        state.layoutValid = false
+    })
+}
+
+/// gtk_list_view_set_single_click_activate: every item widget follows.
+fn listBaseSetSingleClickActivate(id WidgetId, singleClickActivate bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, singleClickActivate) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        if value.singleClickActivate == singleClickActivate return
+        value.singleClickActivate = singleClickActivate
+        storeListBase(&state, slot, value)
+        const count = tileCountIn(&state, value.tiles)
+        var position u32 = 0
+        while position < count {
+            const widget = tileWidgetIn(&state, value.tiles, position)
+            position += 1
+            if widget == noWidget() continue
+            var item = listItemOf(&state, widget)
+            item.singleClickActivate = singleClickActivate
+            storeListItem(&state, widget, item)
+        }
+    })
+}
+
+fn listBaseEdit(id WidgetId, change fn(&listBaseState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        change(&value)
+        storeListBase(&state, slot, value)
+        state.layoutValid = false
+    })
+}
+
+/// gtk_list_view_set_show_separators: the separators style class.
+fn listBaseSetShowSeparators(id WidgetId, showSeparators bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, showSeparators) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        if value.showSeparators == showSeparators return
+        value.showSeparators = showSeparators
+        storeListBase(&state, slot, value)
+        if showSeparators {
+            addWidgetClass(&state, slot, "separators")
+        } else {
+            removeWidgetClass(&state, slot, "separators")
+        }
+    })
+}
+
+/// gtk_list_base_scroll_to.
+fn listBaseScrollTo(id WidgetId, position u32, flags u32, axes [2]bool) void {
+    if (flags & ListScrollFocus()) != 0 {
+        const within = ui.Edit(fn(&state UiState) bool capture(id, position) {
+            const slot = liveSlot(&state, id) else { return false }
+            var value = listBaseOf(&state, slot)
+            value.focus = position
+            storeListBase(&state, slot, value)
+            const node = takeWidget(&state, slot)
+            const flagsNow = node.flags
+            restoreWidget(&state, slot, $node)
+            (flagsNow & StateFlagsFocusWithin()) != 0
+        })
+        listBaseSync(id)
+        if within {
+            ui.Edit(fn(&state UiState) void capture(id, position) {
+                const slot = liveSlot(&state, id) else { return }
+                const widget = tileWidgetIn(&state, listBaseOf(&state, slot).tiles, position)
+                if widget != noWidget() {
+                    discard grabFocus(&state, widget)
+                }
+            })
+        }
+    }
+    if (flags & ListScrollSelect()) != 0 {
+        listBaseSelectItem(id, position, false, false)
+    }
+    ui.Edit(fn(&state UiState) void capture(id, position, axes) {
+        const slot = liveSlot(&state, id) else { return }
+        listBaseScrollToItemIn(&state, slot, position, axes)
+    })
+    flushListViews()
+}
+
+fn listBaseSetAdjustment(id WidgetId, orientation Orientation, adjustment Adjustment) void {
+    ui.Edit(fn(&state UiState) void capture(id, orientation, adjustment) {
+        const slot = liveSlot(&state, id) else { return }
+        listBaseSetAdjustmentIn(&state, slot, orientation, adjustment)
+    })
+    flushAdjustmentSignals()
+}
+
+/// gtk_list_base_set_scroll_policy.
+fn listBaseSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePolicy) void {
+    ui.Edit(fn(&state UiState) void capture(id, orientation, policy) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        const axis = listAxisOf(orientation)
+        if value.policies[axis] == policy return
+        value.policies[axis] = policy
+        storeListBase(&state, slot, value)
+        state.layoutValid = false
+    })
+}
+
+/// GtkListView: a list of widgets made by a factory for the items of a selection model.
+struct ListView implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// GtkListView::activate.
+    fn OnActivate(self, $handler fn(u32) void) Subscription {
+        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(valuesToU32(position))
+        })
+    }
+
+    fn GetModel(self) Option<SelectionModel> {
+        listBaseModelOf(self.id)
+    }
+
+    /// gtk_list_view_set_model.
+    fn SetModel(self, model IsSelectionModel) void {
+        discard listBaseSetModel(self.id, .Some(model.ModelHandle()))
+    }
+
+    fn UnsetModel(self) void {
+        discard listBaseSetModel(self.id, .None)
+    }
+
+    fn GetFactory(self) Option<ListItemFactory> {
+        listBaseFactoryOf(self.id)
+    }
+
+    /// gtk_list_view_set_factory.
+    fn SetFactory(self, factory IsListItemFactory) void {
+        listBaseSetFactory(self.id, factory.FactoryHandle())
+    }
+
+    fn UnsetFactory(self) void {
+        listBaseSetFactory(self.id, noFactory())
+    }
+
+    fn GetHeaderFactory(self) Option<ListItemFactory> {
+        listBaseHeaderFactoryOf(self.id)
+    }
+
+    fn SetHeaderFactory(self, factory IsListItemFactory) void {
+        listBaseSetHeaderFactory(self.id, factory.FactoryHandle())
+    }
+
+    fn UnsetHeaderFactory(self) void {
+        listBaseSetHeaderFactory(self.id, noFactory())
+    }
+
+    fn GetShowSeparators(self) bool {
+        const value = listBaseValue(self.id) else { return false }
+        value.showSeparators
+    }
+
+    fn SetShowSeparators(self, showSeparators bool) void {
+        listBaseSetShowSeparators(self.id, showSeparators)
+    }
+
+    fn GetSingleClickActivate(self) bool {
+        const value = listBaseValue(self.id) else { return false }
+        value.singleClickActivate
+    }
+
+    fn SetSingleClickActivate(self, singleClickActivate bool) void {
+        listBaseSetSingleClickActivate(self.id, singleClickActivate)
+    }
+
+    fn GetEnableRubberband(self) bool {
+        const value = listBaseValue(self.id) else { return false }
+        value.enableRubberband
+    }
+
+    fn SetEnableRubberband(self, enableRubberband bool) void {
+        listBaseEdit(self.id, fn(&value listBaseState) void capture(enableRubberband) { value.enableRubberband = enableRubberband })
+    }
+
+    fn GetTabBehavior(self) ListTabBehavior {
+        const value = listBaseValue(self.id) else { return .All }
+        value.tabBehavior
+    }
+
+    fn SetTabBehavior(self, tabBehavior ListTabBehavior) void {
+        listBaseEdit(self.id, fn(&value listBaseState) void capture(tabBehavior) { value.tabBehavior = tabBehavior })
+    }
+
+    /// gtk_list_view_scroll_to.
+    fn ScrollTo(self, pos u32, flags u32, scroll IsScrollInfo) void {
+        listBaseScrollTo(self.id, pos, flags, scroll.ScrollInfoAxes())
+    }
+
+    fn GetHadjustment(self) Option<Adjustment> {
+        const value = listBaseValue(self.id) else { return .None }
+        .Some(value.adjustments[0])
+    }
+
+    fn SetHadjustment(self, adjustment Adjustment) void {
+        listBaseSetAdjustment(self.id, .Horizontal, adjustment)
+    }
+
+    fn UnsetHadjustment(self) void {
+        listBaseSetAdjustment(self.id, .Horizontal, noAdjustment())
+    }
+
+    fn GetVadjustment(self) Option<Adjustment> {
+        const value = listBaseValue(self.id) else { return .None }
+        .Some(value.adjustments[1])
+    }
+
+    fn SetVadjustment(self, adjustment Adjustment) void {
+        listBaseSetAdjustment(self.id, .Vertical, adjustment)
+    }
+
+    fn UnsetVadjustment(self) void {
+        listBaseSetAdjustment(self.id, .Vertical, noAdjustment())
+    }
+
+    fn GetHscrollPolicy(self) ScrollablePolicy {
+        const value = listBaseValue(self.id) else { return .Minimum }
+        value.policies[0]
+    }
+
+    fn SetHscrollPolicy(self, policy ScrollablePolicy) void {
+        listBaseSetPolicy(self.id, .Horizontal, policy)
+    }
+
+    fn GetVscrollPolicy(self) ScrollablePolicy {
+        const value = listBaseValue(self.id) else { return .Minimum }
+        value.policies[1]
+    }
+
+    fn SetVscrollPolicy(self, policy ScrollablePolicy) void {
+        listBaseSetPolicy(self.id, .Vertical, policy)
+    }
+}
+
+/// gtk_list_view_new.
+fn NewListView(model Option<SelectionModel>, factory Option<ListItemFactory>) ListView {
+    const created = ListView { id = createHandleId(.ListView) thread = currentUiThread() }
+    const id = created.id
+    attachClassShortcuts(id)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        initListBaseIn(&state, slot, listBaseKindList(), noWidget())
+    })
+    flushAdjustmentSignals()
+    match factory {
+        Some(found): listBaseSetFactory(id, found.handle)
+        None: {}
+    }
+    match model {
+        Some(found): { discard listBaseSetModel(id, .Some(found.handle)) }
+        None: {}
+    }
+    created
+}
+
+fn ListViewType() usize {
+    171
+}
+
+/// A list view handle for widget when it is one.
+fn ListViewOf(widget Widget) Option<ListView> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .ListView
+    })
+    if !matches return .None
+    .Some(ListView { id = id thread = currentUiThread() })
+}
+
+/// gtk_grid_view_set_max_columns and gtk_grid_view_set_min_columns: the anchor keeps max_columns rows.
+fn gridViewSetColumns(id WidgetId, minimum Option<u32>, maximum Option<u32>) void {
+    ui.Edit(fn(&state UiState) void capture(id, minimum, maximum) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = listBaseOf(&state, slot)
+        match minimum {
+            Some(found): { value.minColumns = largerU32(found, 1) }
+            None: {}
+        }
+        var resize = false
+        match maximum {
+            Some(found): {
+                const wanted = largerU32(found, 1)
+                if value.maxColumns != wanted {
+                    value.maxColumns = wanted
+                    resize = true
+                }
+            }
+            None: {}
+        }
+        storeListBase(&state, slot, value)
+        if resize {
+            listBaseSetAnchorMaxWidgetsIn(&state, slot, value.maxColumns * gridViewMaxVisibleRows(), value.maxColumns)
+        }
+        state.layoutValid = false
+    })
+    flushListViews()
+}
+
+/// GtkGridView: the items of a selection model in a grid of widgets made by a factory.
+struct GridView implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// GtkGridView::activate.
+    fn OnActivate(self, $handler fn(u32) void) Subscription {
+        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture(handler) {
+            discard unused
+            discard other
+            handler(valuesToU32(position))
+        })
+    }
+
+    fn GetModel(self) Option<SelectionModel> {
+        listBaseModelOf(self.id)
+    }
+
+    fn SetModel(self, model IsSelectionModel) void {
+        discard listBaseSetModel(self.id, .Some(model.ModelHandle()))
+    }
+
+    fn UnsetModel(self) void {
+        discard listBaseSetModel(self.id, .None)
+    }
+
+    fn GetFactory(self) Option<ListItemFactory> {
+        listBaseFactoryOf(self.id)
+    }
+
+    fn SetFactory(self, factory IsListItemFactory) void {
+        listBaseSetFactory(self.id, factory.FactoryHandle())
+    }
+
+    fn UnsetFactory(self) void {
+        listBaseSetFactory(self.id, noFactory())
+    }
+
+    fn GetMaxColumns(self) u32 {
+        const value = listBaseValue(self.id) else { return gridViewDefaultMaxColumns() }
+        value.maxColumns
+    }
+
+    fn SetMaxColumns(self, maxColumns u32) void {
+        gridViewSetColumns(self.id, .None, .Some(maxColumns))
+    }
+
+    fn GetMinColumns(self) u32 {
+        const value = listBaseValue(self.id) else { return 1 }
+        value.minColumns
+    }
+
+    fn SetMinColumns(self, minColumns u32) void {
+        gridViewSetColumns(self.id, .Some(minColumns), .None)
+    }
+
+    fn GetSingleClickActivate(self) bool {
+        const value = listBaseValue(self.id) else { return false }
+        value.singleClickActivate
+    }
+
+    fn SetSingleClickActivate(self, singleClickActivate bool) void {
+        listBaseSetSingleClickActivate(self.id, singleClickActivate)
+    }
+
+    fn GetEnableRubberband(self) bool {
+        const value = listBaseValue(self.id) else { return false }
+        value.enableRubberband
+    }
+
+    fn SetEnableRubberband(self, enableRubberband bool) void {
+        listBaseEdit(self.id, fn(&value listBaseState) void capture(enableRubberband) { value.enableRubberband = enableRubberband })
+    }
+
+    fn GetTabBehavior(self) ListTabBehavior {
+        const value = listBaseValue(self.id) else { return .All }
+        value.tabBehavior
+    }
+
+    fn SetTabBehavior(self, tabBehavior ListTabBehavior) void {
+        listBaseEdit(self.id, fn(&value listBaseState) void capture(tabBehavior) { value.tabBehavior = tabBehavior })
+    }
+
+    /// gtk_grid_view_scroll_to.
+    fn ScrollTo(self, pos u32, flags u32, scroll IsScrollInfo) void {
+        listBaseScrollTo(self.id, pos, flags, scroll.ScrollInfoAxes())
+    }
+
+    fn GetHadjustment(self) Option<Adjustment> {
+        const value = listBaseValue(self.id) else { return .None }
+        .Some(value.adjustments[0])
+    }
+
+    fn SetHadjustment(self, adjustment Adjustment) void {
+        listBaseSetAdjustment(self.id, .Horizontal, adjustment)
+    }
+
+    fn UnsetHadjustment(self) void {
+        listBaseSetAdjustment(self.id, .Horizontal, noAdjustment())
+    }
+
+    fn GetVadjustment(self) Option<Adjustment> {
+        const value = listBaseValue(self.id) else { return .None }
+        .Some(value.adjustments[1])
+    }
+
+    fn SetVadjustment(self, adjustment Adjustment) void {
+        listBaseSetAdjustment(self.id, .Vertical, adjustment)
+    }
+
+    fn UnsetVadjustment(self) void {
+        listBaseSetAdjustment(self.id, .Vertical, noAdjustment())
+    }
+
+    fn GetHscrollPolicy(self) ScrollablePolicy {
+        const value = listBaseValue(self.id) else { return .Minimum }
+        value.policies[0]
+    }
+
+    fn SetHscrollPolicy(self, policy ScrollablePolicy) void {
+        listBaseSetPolicy(self.id, .Horizontal, policy)
+    }
+
+    fn GetVscrollPolicy(self) ScrollablePolicy {
+        const value = listBaseValue(self.id) else { return .Minimum }
+        value.policies[1]
+    }
+
+    fn SetVscrollPolicy(self, policy ScrollablePolicy) void {
+        listBaseSetPolicy(self.id, .Vertical, policy)
+    }
+}
+
+/// gtk_grid_view_new.
+fn NewGridView(model Option<SelectionModel>, factory Option<ListItemFactory>) GridView {
+    const created = GridView { id = createHandleId(.GridView) thread = currentUiThread() }
+    const id = created.id
+    attachClassShortcuts(id)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        initListBaseIn(&state, slot, listBaseKindGrid(), noWidget())
+    })
+    flushAdjustmentSignals()
+    match factory {
+        Some(found): listBaseSetFactory(id, found.handle)
+        None: {}
+    }
+    match model {
+        Some(found): { discard listBaseSetModel(id, .Some(found.handle)) }
+        None: {}
+    }
+    created
+}
+
+fn GridViewType() usize {
+    172
+}
+
+/// A grid view handle for widget when it is one.
+fn GridViewOf(widget Widget) Option<GridView> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .GridView
+    })
+    if !matches return .None
+    .Some(GridView { id = id thread = currentUiThread() })
+}

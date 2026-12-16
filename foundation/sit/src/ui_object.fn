@@ -1,0 +1,386 @@
+package sit
+
+import std.text
+
+/// The GtkScrollType value a keybinding or a signal carries as an integer.
+fn scrollTypeCode(scroll ScrollType) u8 {
+    match scroll {
+        None: 0
+        Jump: 1
+        StepBackward: 2
+        StepForward: 3
+        PageBackward: 4
+        PageForward: 5
+        StepUp: 6
+        StepDown: 7
+        PageUp: 8
+        PageDown: 9
+        StepLeft: 10
+        StepRight: 11
+        PageLeft: 12
+        PageRight: 13
+        Start: 14
+        End: 15
+    }
+}
+
+fn scrollTypeFromCode(code u8) ScrollType {
+    const table [16]ScrollType = [.None, .Jump, .StepBackward, .StepForward, .PageBackward, .PageForward, .StepUp, .StepDown, .PageUp, .PageDown, .StepLeft, .StepRight, .PageLeft, .PageRight, .Start, .End]
+    if code > 15 return .None
+    table[usize.From(code)]
+}
+
+/// One GtkScaleMark: its value, side, markup and the gizmos and label that show it.
+struct scaleMark {
+    value f64
+    stopPosition i32
+    position PositionType
+    markup String
+    labelWidget u32
+    indicatorWidget u32
+    widget u32
+}
+
+/// One GtkLevelBarOffset: a named fill value.
+struct levelOffset {
+    name String
+    value f64
+}
+
+/// The variable-length data of one range, scale or level bar.
+struct rangeLists {
+    live bool
+    marks own arena<f64>
+    markPos own arena<i32>
+    scaleMarks own arena<scaleMark>
+    offsets own arena<levelOffset>
+    blocks own arena<u32>
+    icons own arena<String>
+}
+
+fn newRangeLists() rangeLists {
+    rangeLists {
+        live = true
+        marks = newArena<f64>()
+        markPos = newArena<i32>()
+        scaleMarks = newArena<scaleMark>()
+        offsets = newArena<levelOffset>()
+        blocks = newArena<u32>()
+        icons = newArena<String>()
+    }
+}
+
+/// GtkProgressBar, GtkLevelBar, GtkSpinner and GtkScaleButton instance data.
+struct meterState {
+    lists u32
+    trough u32
+    progress u32
+    label u32
+    hasText bool
+    fraction f64
+    pulseFraction f64
+    activityPos f64
+    activityBlocks u32
+    tickId u32
+    tracker progressTracker
+    pulse1 i64
+    pulse2 i64
+    lastIteration f64
+    activityDir u8
+    activityMode bool
+    showText bool
+    inverted bool
+    barMode u8
+    minValue f64
+    maxValue f64
+    curValue f64
+    spinning bool
+    button u32
+    plusButton u32
+    minusButton u32
+    dock u32
+    box u32
+    scale u32
+    adjustmentIndex u32
+    adjustmentGeneration u32
+    appliedOrientation Orientation
+    autoscrollTimeout u32
+    autoscrollStep u8
+    autoscrolling bool
+    pendingBinding u8
+}
+
+fn newMeterState() meterState {
+    meterState {
+        lists = 0
+        trough = noWidget()
+        progress = noWidget()
+        label = noWidget()
+        hasText = false
+        fraction = 0.0
+        pulseFraction = 0.1
+        activityPos = 0.0
+        activityBlocks = 5
+        tickId = 0
+        tracker = newProgressTracker()
+        pulse1 = 0
+        pulse2 = 0
+        lastIteration = 0.0
+        activityDir = 1
+        activityMode = false
+        showText = false
+        inverted = false
+        barMode = 0
+        minValue = 0.0
+        maxValue = 1.0
+        curValue = 0.0
+        spinning = false
+        button = noWidget()
+        plusButton = noWidget()
+        minusButton = noWidget()
+        dock = noWidget()
+        box = noWidget()
+        scale = noWidget()
+        adjustmentIndex = 0
+        adjustmentGeneration = 0
+        appliedOrientation = .Vertical
+        autoscrollTimeout = 0
+        autoscrollStep = 0
+        autoscrolling = false
+        pendingBinding = 0
+    }
+}
+
+fn meterOf(&state UiState, slot u32) meterState {
+    const node = takeWidget(&state, slot)
+    const value = node.meter
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeMeter(&state UiState, slot u32, value meterState) void {
+    var node = takeWidget(&state, slot)
+    node.meter = value
+    restoreWidget(&state, slot, $node)
+}
+
+fn meterValue(id WidgetId) meterState {
+    ui.Edit(fn(&state UiState) meterState capture(id) {
+        const slot = liveSlot(&state, id) else { return newMeterState() }
+        meterOf(&state, slot)
+    })
+}
+
+/// The toolkit objects that are not widgets, and the widget data that does not fit a node.
+struct objectStore {
+    lists own arena<rangeLists>
+    listFree own arena<u32>
+    actions own arena<actionRecord>
+    actionFree own arena<u32>
+    groups own arena<groupRecord>
+    groupFree own arena<u32>
+    muxers own arena<muxerRecord>
+    muxerFree own arena<u32>
+    helpers own arena<helperRecord>
+    actionNotes own arena<actionNote>
+    triggers own arena<triggerRecord>
+    shortcutActions own arena<shortcutActionRecord>
+    shortcuts own arena<shortcutRecord>
+    shortcutControllers own arena<shortcutControllerRecord>
+    managers own arena<shortcutManagerRecord>
+    scopedShortcutControllers u32
+    application applicationRecord
+    appWindows own arena<appWindowRecord>
+    commandLines own arena<commandLineRecord>
+    keynames keynameTables
+    menus own arena<menuRecord>
+    menuItems own arena<menuItemRecord>
+    menuTrackers own arena<trackerRecord>
+    menuSections own arena<trackerSection>
+    trackerItems own arena<trackerItemRecord>
+    itemOwners own arena<itemOwner>
+    menuCustomSlots own arena<menuCustomSlot>
+    popoverMenus own arena<popoverMenuState>
+    sizeGroups own arena<sizeGroupRecord>
+    sizeGroupMembers u32
+    menuEffects own arena<menuEffect>
+    rootedMenus own arena<menuRootEntry>
+    rootedMenuWidgets u32
+    fileFilters own arena<fileFilterRecord>
+    fileDialogs own arena<fileDialogRecord>
+    colorDialogs own arena<colorDialogRecord>
+    colorChoosers own arena<colorChooserRecord>
+    colorEditors own arena<colorEditorRecord>
+    dialogs own arena<dialogRecord>
+    colorTasks own arena<colorTaskHold>
+}
+
+fn newObjectStore() objectStore {
+    objectStore {
+        lists = newArena<rangeLists>()
+        listFree = newArena<u32>()
+        actions = newArena<actionRecord>()
+        actionFree = newArena<u32>()
+        groups = newArena<groupRecord>()
+        groupFree = newArena<u32>()
+        muxers = newArena<muxerRecord>()
+        muxerFree = newArena<u32>()
+        helpers = newArena<helperRecord>()
+        actionNotes = newArena<actionNote>()
+        triggers = newTriggerTable()
+        shortcutActions = newShortcutActionTable()
+        shortcuts = newArena<shortcutRecord>()
+        shortcutControllers = newArena<shortcutControllerRecord>()
+        managers = newArena<shortcutManagerRecord>()
+        scopedShortcutControllers = 0
+        application = newApplicationRecord()
+        appWindows = newArena<appWindowRecord>()
+        commandLines = newArena<commandLineRecord>()
+        keynames = newKeynameTables()
+        menus = newArena<menuRecord>()
+        menuItems = newArena<menuItemRecord>()
+        menuTrackers = newArena<trackerRecord>()
+        menuSections = newArena<trackerSection>()
+        trackerItems = newArena<trackerItemRecord>()
+        itemOwners = newArena<itemOwner>()
+        menuCustomSlots = newArena<menuCustomSlot>()
+        popoverMenus = newArena<popoverMenuState>()
+        sizeGroups = newArena<sizeGroupRecord>()
+        sizeGroupMembers = 0
+        menuEffects = newArena<menuEffect>()
+        rootedMenus = newArena<menuRootEntry>()
+        rootedMenuWidgets = 0
+        fileFilters = newArena<fileFilterRecord>()
+        fileDialogs = newArena<fileDialogRecord>()
+        colorDialogs = newArena<colorDialogRecord>()
+        colorChoosers = newArena<colorChooserRecord>()
+        colorEditors = newArena<colorEditorRecord>()
+        dialogs = newArena<dialogRecord>()
+        colorTasks = newArena<colorTaskHold>()
+    }
+}
+
+/// Allocates the list record of a range-family widget; 0 means none, so indexes are shifted by one.
+fn allocateRangeLists(&state UiState) u32 {
+    const count = state.objects.listFree.len()
+    if count > 0 {
+        const reused = state.objects.listFree.take(count - 1) else { return 0 }
+        state.objects.listFree.truncate(count - 1)
+        discard state.objects.lists.take(u64.From(reused))
+        state.objects.lists.restore(u64.From(reused), newRangeLists())
+        return reused + 1
+    }
+    const added = state.objects.lists.add(newRangeLists())
+    const index = u32.From(added) else { panic("range list table is full") }
+    index + 1
+}
+
+fn releaseRangeLists(&state UiState, lists u32) void {
+    if lists == 0 return
+    const index = u64.From(lists - 1)
+    if index >= state.objects.lists.len() return
+    discard state.objects.lists.take(index)
+    var empty = newRangeLists()
+    empty.live = false
+    state.objects.lists.restore(index, $empty)
+    discard state.objects.listFree.add(lists - 1)
+}
+
+fn takeRangeLists(&state UiState, lists u32) rangeLists {
+    if lists == 0 return newRangeLists()
+    const found = state.objects.lists.take(u64.From(lists - 1)) else { return newRangeLists() }
+    found
+}
+
+fn restoreRangeLists(&state UiState, lists u32, $record rangeLists) void {
+    if lists == 0 return
+    state.objects.lists.restore(u64.From(lists - 1), $record)
+}
+
+/// Calls the handlers of a signal carrying one double.
+fn emitReal(widget WidgetId, kind u8, value f64) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(value) {
+        match callback {
+            Real(handler): { callReal(handler, value) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Calls every handler of a signal that carries a name.
+fn emitName(widget WidgetId, kind u8, name String) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(name) {
+        match callback {
+            Name(handler): { callName(handler, text.Copy(name)) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Calls the handlers of a boolean-accumulated (scroll, value) signal until one returns true.
+fn emitChangeValue(widget WidgetId, kind u8, scroll ScrollType, value f64) bool {
+    emitEach(widget, kind, fn(&callback eventCallback) bool capture(scroll, value) {
+        match callback {
+            ChangeValue(handler): callChangeValue(handler, scroll, value)
+            _: false
+        }
+    })
+}
+
+/// Calls the handlers of a signal carrying a window.
+fn emitWindowArg(widget WidgetId, kind u8, window Window) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(window) {
+        match callback {
+            WindowArg(handler): { callWindowArg(handler, window) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// Calls the handlers of a signal carrying an optional variant; each gets its own copy.
+fn emitParameter(widget WidgetId, kind u8, parameter Option<Variant>) void {
+    discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(parameter) {
+        match callback {
+            Parameter(handler): {
+                callParameter(handler, variantOptionCopy(parameter))
+            }
+            _: {}
+        }
+        false
+    })
+}
+
+fn callReal(call fn(f64) void, value f64) void {
+    call(value)
+}
+
+fn callChangeValue(call fn(ScrollType, f64) bool, scroll ScrollType, value f64) bool {
+    call(scroll, value)
+}
+
+fn callWindowArg(call fn(Window) void, window Window) void {
+    call(window)
+}
+
+fn callParameter(call fn(Option<Variant>) void, value Option<Variant>) void {
+    call(value)
+}
+
+fn callName(call fn(String) void, name String) void {
+    call(name)
+}
+
+fn callNamedFlag(call fn(String, bool) void, name String, flag bool) void {
+    call(name, flag)
+}
+
+fn callNamedVariant(call fn(String, Variant) void, name String, value Variant) void {
+    call(name, value)
+}
+
+fn callPredicate(call fn() bool) bool {
+    call()
+}

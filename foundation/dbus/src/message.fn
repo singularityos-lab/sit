@@ -107,6 +107,12 @@ struct Message {
         narrowed
     }
 
+    fn ReadU16(self, &cursor Cursor) u16 {
+        const value = self.unsigned(&cursor, 2)
+        const narrowed = u16.From(value) else { 0 }
+        narrowed
+    }
+
     fn ReadU64(self, &cursor Cursor) u64 {
         self.unsigned(&cursor, 8)
     }
@@ -221,6 +227,10 @@ struct Message {
         }
         const plain = u64.From(wide) else { 0 }
         self.data.U32(plain)
+    }
+
+    fn WriteU16(&self, value u16) void {
+        self.data.U16(u64.From(value))
     }
 
     fn WriteU64(&self, value u64) void {
@@ -356,6 +366,34 @@ fn emptyMessage(kind u8) own Message {
         bodyStart = 0
         arrays = collections.NewList<[2]u64>()
     }
+}
+
+/// The reply to the call numbered replySerial that destination sent.
+fn NewMethodReturn(destination String, replySerial u64) own Message {
+    var message = emptyMessage(MethodReturnType())
+    message.Destination = text.Copy(destination)
+    message.ReplySerial = replySerial
+    message
+}
+
+/// The error name with its text as the reply to the call numbered replySerial.
+fn NewErrorReply(destination String, replySerial u64, name String, description String) own Message {
+    var message = emptyMessage(ErrorType())
+    message.Destination = text.Copy(destination)
+    message.ReplySerial = replySerial
+    message.ErrorName = text.Copy(name)
+    message.Signature = "s"
+    message.WriteString(description)
+    message
+}
+
+/// A signal member of interface emitted from the object at path.
+fn NewSignal(path String, interface String, member String) own Message {
+    var message = emptyMessage(SignalType())
+    message.Path = text.Copy(path)
+    message.Interface = text.Copy(interface)
+    message.Member = text.Copy(member)
+    message
 }
 
 /// A method call to member of interface on the object at path owned by destination.

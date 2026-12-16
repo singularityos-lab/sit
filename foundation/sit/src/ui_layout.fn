@@ -138,11 +138,13 @@ fn nodeOf(&state UiState, slot u32) nodeInfo {
     info
 }
 
+/// gtk_widget_should_layout: visible and not a GtkNative.
 fn shouldLayout(&state UiState, slot u32) bool {
     const node = takeWidget(&state, slot)
     const visible = node.visible
+    const kind = node.kind
     restoreWidget(&state, slot, $node)
-    visible
+    visible && !kindIsNative(kind)
 }
 
 fn usesLayoutManager(kind widgetKind) bool {
@@ -156,6 +158,52 @@ fn usesLayoutManager(kind widgetKind) bool {
         WindowHandle: true
         Switch: true
         Gizmo: false
+        Notebook: true
+        ScrolledWindow: false
+        Viewport: false
+        Scrollbar: true
+        MenuButton: false
+        DropDown: false
+        Popover: false
+        PopoverMenu: false
+        PopoverMenuBar: true
+        PopoverMenuBarItem: true
+        ModelButton: true
+        Paned: false
+        Expander: false
+        CenterBox: true
+        Frame: false
+        Fixed: true
+        Calendar: true
+        ColorDialogButton: true
+        ColorChooserWidget: true
+        ColorEditor: true
+        FontDialogButton: true
+        Range: false
+        Scale: false
+        ScaleButton: false
+        ProgressBar: true
+        LevelBar: true
+        Spinner: false
+        Picture: false
+        Video: true
+        MediaControls: false
+        GraphicsOffload: true
+        Text: false
+        Entry: false
+        PasswordEntry: false
+        SearchEntry: false
+        SpinButton: true
+        TextView: false
+        TextViewChild: false
+        ListBox: false
+        ListBoxRow: false
+        FlowBox: false
+        FlowBoxChild: false
+        ListView: false
+        GridView: false
+        ColumnView: false
+        ListItemWidget: false
         Window: false
         Label: false
         Image: false
@@ -201,7 +249,53 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         Button: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
         Switch: .ConstantSize
-        Gizmo: .ConstantSize
+        Gizmo: gizmoRequestMode(&state, slot)
+        Notebook: childrenRequestMode(&state, slot)
+        ScrolledWindow: scrolledRequestMode(&state, slot)
+        Viewport: viewportRequestMode(&state, slot)
+        Scrollbar: childrenRequestMode(&state, slot)
+        MenuButton: .ConstantSize
+        DropDown: .ConstantSize
+        Popover: popoverRequestMode(&state, slot)
+        PopoverMenu: popoverRequestMode(&state, slot)
+        PopoverMenuBar: childrenRequestMode(&state, slot)
+        PopoverMenuBarItem: childrenRequestMode(&state, slot)
+        ModelButton: childrenRequestMode(&state, slot)
+        Paned: panedRequestMode(&state, slot)
+        Expander: expanderRequestMode(&state, slot)
+        CenterBox: centerRequestMode(&state, slot)
+        Frame: frameRequestMode(&state, slot)
+        Fixed: fixedRequestMode(&state, slot)
+        Calendar: childrenRequestMode(&state, slot)
+        ColorDialogButton: childrenRequestMode(&state, slot)
+        ColorChooserWidget: childrenRequestMode(&state, slot)
+        ColorEditor: childrenRequestMode(&state, slot)
+        FontDialogButton: childrenRequestMode(&state, slot)
+        Range: .ConstantSize
+        Scale: .ConstantSize
+        ScaleButton: .ConstantSize
+        ProgressBar: childrenRequestMode(&state, slot)
+        LevelBar: childrenRequestMode(&state, slot)
+        Spinner: .ConstantSize
+        Picture: pictureRequestMode()
+        Video: childrenRequestMode(&state, slot)
+        MediaControls: .ConstantSize
+        GraphicsOffload: childrenRequestMode(&state, slot)
+        Text: .ConstantSize
+        Entry: .ConstantSize
+        PasswordEntry: .ConstantSize
+        SearchEntry: .ConstantSize
+        SpinButton: childrenRequestMode(&state, slot)
+        TextView: .ConstantSize
+        TextViewChild: .ConstantSize
+        ListBox: listBoxRequestMode(&state, slot)
+        ListBoxRow: childrenRequestMode(&state, slot)
+        FlowBox: flowBoxRequestMode(&state, slot)
+        FlowBoxChild: childrenRequestMode(&state, slot)
+        ListView: listBaseRequestMode(&state, slot)
+        GridView: listBaseRequestMode(&state, slot)
+        ColumnView: .HeightForWidth
+        ListItemWidget: listItemRequestMode(&state, slot)
         Window: childrenRequestMode(&state, slot)
     }
 }
@@ -264,10 +358,19 @@ fn storeMeasure(&state UiState, slot u32, horizontal bool, forSize i32, request 
     state.measures.restore(u64.From(slot), $cache)
 }
 
-/// gtk_widget_measure, as sit_widget_query_size_for_orientation computes it.
+/// gtk_widget_measure: a hidden widget takes no space and a widget in a size group measures as its peers.
 fn measureWidget(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
     const shown = nodeOf(&state, slot)
     if !shown.visible && !kindIsWindow(shown.kind) return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    match sizeGroupMeasure(&state, slot, orientation, requested) {
+        None: {}
+        Some(found): { return found }
+    }
+    queryWidgetSize(&state, slot, orientation, requested)
+}
+
+/// sit_widget_query_size_for_orientation.
+fn queryWidgetSize(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
     var forSize = requested
     if forSize >= 0 {
         const opposite = measureWidget(&state, slot, oppositeOrientation(orientation), -1)
@@ -396,7 +499,53 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         Button: binMeasure(&state, slot, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
         Switch: switchMeasure(&state, slot, orientation, forSize)
-        Gizmo: sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+        Gizmo: gizmoMeasure(&state, slot, orientation, forSize)
+        Notebook: boxMeasure(&state, slot, orientation, forSize)
+        ScrolledWindow: scrolledMeasure(&state, slot, orientation, forSize)
+        Viewport: viewportMeasure(&state, slot, orientation, forSize)
+        Scrollbar: boxMeasure(&state, slot, orientation, forSize)
+        MenuButton: menuButtonMeasure(&state, slot, orientation, forSize)
+        DropDown: binMeasure(&state, slot, orientation, forSize)
+        Popover: popoverMeasure(&state, slot, orientation, forSize)
+        PopoverMenu: popoverMeasure(&state, slot, orientation, forSize)
+        PopoverMenuBar: boxMeasure(&state, slot, orientation, forSize)
+        PopoverMenuBarItem: binMeasure(&state, slot, orientation, forSize)
+        ModelButton: boxMeasure(&state, slot, orientation, forSize)
+        Paned: panedMeasure(&state, slot, orientation, forSize)
+        Expander: expanderMeasure(&state, slot, orientation, forSize)
+        CenterBox: centerMeasure(&state, slot, orientation, forSize)
+        Frame: frameMeasure(&state, slot, orientation, forSize)
+        Fixed: fixedMeasure(&state, slot, orientation, forSize)
+        Calendar: boxMeasure(&state, slot, orientation, forSize)
+        ColorDialogButton: binMeasure(&state, slot, orientation, forSize)
+        ColorChooserWidget: boxMeasure(&state, slot, orientation, forSize)
+        ColorEditor: boxMeasure(&state, slot, orientation, forSize)
+        FontDialogButton: binMeasure(&state, slot, orientation, forSize)
+        Range: rangeMeasure(&state, slot, orientation, forSize)
+        Scale: scaleMeasure(&state, slot, orientation, forSize)
+        ScaleButton: scaleButtonMeasure(&state, slot, orientation, forSize)
+        ProgressBar: boxMeasureAs(&state, slot, .Vertical, orientation, forSize)
+        LevelBar: binMeasure(&state, slot, orientation, forSize)
+        Spinner: spinnerMeasure(&state, slot, orientation, forSize)
+        Picture: pictureMeasure(&state, slot, orientation, forSize)
+        Video: binMeasure(&state, slot, orientation, forSize)
+        MediaControls: binMeasure(&state, slot, orientation, forSize)
+        GraphicsOffload: binMeasure(&state, slot, orientation, forSize)
+        Text: textMeasure(&state, slot, orientation, forSize)
+        Entry: entryMeasure(&state, slot, orientation, forSize)
+        PasswordEntry: passwordMeasure(&state, slot, orientation, forSize)
+        SearchEntry: searchEntryMeasure(&state, slot, orientation, forSize)
+        SpinButton: spinMeasure(&state, slot, orientation, forSize)
+        TextView: textViewMeasure(&state, slot, orientation, forSize)
+        TextViewChild: textViewChildMeasure(&state, slot, orientation, forSize)
+        ListBox: listBoxMeasure(&state, slot, orientation, forSize)
+        ListBoxRow: binMeasure(&state, slot, orientation, forSize)
+        FlowBox: flowBoxMeasure(&state, slot, orientation, forSize)
+        FlowBoxChild: binMeasure(&state, slot, orientation, forSize)
+        ListView: listBaseMeasure(&state, slot, orientation, forSize)
+        GridView: listBaseMeasure(&state, slot, orientation, forSize)
+        ColumnView: columnViewMeasure(&state, slot, orientation, forSize)
+        ListItemWidget: listItemMeasure(&state, slot, orientation, forSize)
         Window: windowMeasure(&state, slot, orientation, forSize)
         Label: labelMeasure(&state, slot, orientation, forSize)
         Image: imageMeasure(&state, slot, orientation)
@@ -505,12 +654,18 @@ fn boxSpacing(&state UiState, slot u32, orientation Orientation) i32 {
 }
 
 fn boxMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const layoutOrientation = nodeOf(&state, slot).orientation
+    boxMeasureAs(&state, slot, layoutOrientation, orientation, forSize)
+}
+
+/// gtk_box_layout_measure with the layout's own orientation, which may differ from the widget's.
+fn boxMeasureAs(&state UiState, slot u32, layoutOrientation Orientation, orientation Orientation, forSize i32) sizeRequest {
     const node = nodeOf(&state, slot)
-    if !sameOrientation(node.orientation, orientation) {
-        if forSize < 0 return boxOppositeSize(&state, slot, node.orientation)
-        return boxOppositeSizeForSize(&state, slot, node.orientation, node.homogeneous, forSize)
+    if !sameOrientation(layoutOrientation, orientation) {
+        if forSize < 0 return boxOppositeSize(&state, slot, layoutOrientation)
+        return boxOppositeSizeForSize(&state, slot, layoutOrientation, node.homogeneous, forSize)
     }
-    boxSize(&state, slot, node.orientation, node.homogeneous, forSize)
+    boxSize(&state, slot, layoutOrientation, node.homogeneous, forSize)
 }
 
 fn sameOrientation(left Orientation, right Orientation) bool {
@@ -1053,20 +1208,23 @@ fn labelMeasure(&state UiState, slot u32, orientation Orientation, requested i32
 
 /// The index in state.faces of slot's computed font, opening and caching the face on first use.
 fn faceIndexFor(&state UiState, slot u32) u64 {
-    const key = withStyle<String>(&state, slot, fn(&style cssStyle) String {
-        primaryFamily(style.fontFamily) + "|" + format.U32(style.fontWeight) + "|" + format.U8(style.fontStyle) + "|" + reals.Shortest(style.fontSize)
-    })
+    const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
+    const weight = withStyle<u32>(&state, slot, fn(&style cssStyle) u32 { style.fontWeight })
+    const fontStyle = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 { style.fontStyle })
+    const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
+    faceIndexForFont(&state, family, weight, fontStyle, size)
+}
+
+/// The cached face of one family, weight, style and pixel size, opened on first use.
+fn faceIndexForFont(&state UiState, family String, weight u32, fontStyle u8, size f64) u64 {
+    const key = family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size)
     var index u64 = 0
     while index < state.faceKeys.len() {
         const current = visitArena<String, String>(&state.faceKeys, index, fn(item String) String { text.Copy(item) })
         if current == key return index
         index += 1
     }
-    const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
-    const weight = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { f64.From(style.fontWeight) })
-    const italic = withStyle<bool>(&state, slot, fn(&style cssStyle) bool { style.fontStyle != 0 })
-    const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
-    const opened = openTextFace(family, weight, italic, size) else { panic("text: no face for " + key) }
+    const opened = openTextFace(family, f64.From(weight), fontStyle != 0, size) else { panic("text: no face for " + key) }
     discard state.faces.add($opened)
     discard state.faceKeys.add(text.Copy(key))
     state.faces.len() - 1
@@ -1310,7 +1468,53 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Switch: switchAllocate(&state, slot, contentX, contentY, aw, ah)
-        Gizmo: {}
+        Gizmo: gizmoAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Notebook: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ScrolledWindow: scrolledAllocate(&state, slot, contentX, contentY, aw, ah)
+        Viewport: viewportAllocate(&state, slot, contentX, contentY, aw, ah)
+        Scrollbar: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        MenuButton: menuButtonAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        DropDown: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Popover: popoverAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        PopoverMenu: popoverAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        PopoverMenuBar: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        PopoverMenuBarItem: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ModelButton: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Paned: panedAllocate(&state, slot, contentX, contentY, aw, ah)
+        Expander: expanderAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        CenterBox: centerAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Frame: frameAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Fixed: fixedAllocate(&state, slot, contentX, contentY)
+        Calendar: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ColorDialogButton: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ColorChooserWidget: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ColorEditor: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        FontDialogButton: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Range: rangeAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Scale: scaleAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ScaleButton: scaleButtonAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ProgressBar: boxAllocateAs(&state, slot, .Vertical, contentX, contentY, aw, ah, ab)
+        LevelBar: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Spinner: {}
+        Picture: {}
+        Video: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        MediaControls: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        GraphicsOffload: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Text: textAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Entry: entryAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        PasswordEntry: passwordAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        SearchEntry: searchEntryAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        SpinButton: spinAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        TextView: textViewAllocate(&state, slot, contentX, contentY, aw, ah)
+        TextViewChild: textViewChildAllocate(&state, slot, contentX, contentY, aw, ah)
+        ListBox: listBoxAllocate(&state, slot, contentX, contentY, aw, ah)
+        ListBoxRow: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        FlowBox: flowBoxAllocate(&state, slot, contentX, contentY, aw, ah)
+        FlowBoxChild: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ListView: listBaseAllocate(&state, slot, contentX, contentY, aw, ah)
+        GridView: listBaseAllocate(&state, slot, contentX, contentY, aw, ah)
+        ColumnView: columnViewAllocate(&state, slot, contentX, contentY, aw, ah)
+        ListItemWidget: listItemAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
         Label: {}
         Image: {}
@@ -1331,6 +1535,7 @@ fn kindIsWindow(kind widgetKind) bool {
         WindowHandle: false
         Switch: false
         Gizmo: false
+        _: false
     }
 }
 
@@ -1346,8 +1551,14 @@ fn binAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, he
 
 /// sit_box_layout_allocate with the default centred baseline.
 fn boxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, givenBaseline i32) void {
+    const layoutOrientation = nodeOf(&state, slot).orientation
+    boxAllocateAs(&state, slot, layoutOrientation, originX, originY, width, height, givenBaseline)
+}
+
+/// sit_box_layout_allocate with the layout's own orientation.
+fn boxAllocateAs(&state UiState, slot u32, layoutOrientation Orientation, originX i32, originY i32, width i32, height i32, givenBaseline i32) void {
     const node = nodeOf(&state, slot)
-    const orientation = node.orientation
+    const orientation = layoutOrientation
     const counts = countExpand(&state, slot, orientation)
     const visible = counts[0]
     const expanding = counts[1]

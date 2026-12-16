@@ -58,7 +58,7 @@ fn recordFrame(&stats FrameStats, name String, builtAt u64, drawStart u64, waite
     stats = newStats()
 }
 
-task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<Frame>, $ready Sender<i32>) void {
+task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
     ready.send(key) else error {
         discard error
         return
@@ -98,7 +98,7 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<Frame>, $rea
 }
 
 /// The render thread: asks the UI thread for a frame whenever the GPU can take one.
-task RenderLoop(display u64, surface u64, key i32, $frames Receiver<Frame>, $ready Sender<i32>) void {
+task RenderLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
     const running = spawn vulkanLoop(display, surface, key, $frames, $ready)
     $running.wait()
 }

@@ -1,0 +1,1670 @@
+package sit
+
+import reals
+import std.text
+
+/// GtkEntryIconPosition.
+enum EntryIconPosition {
+    Primary
+    Secondary
+}
+
+/// GtkImageType.
+enum ImageType {
+    Empty
+    IconName
+    Gicon
+    Paintable
+}
+
+fn iconIndex(position EntryIconPosition) usize {
+    match position {
+        Primary: 0
+        Secondary: 1
+    }
+}
+
+fn iconPositionOf(index i64) EntryIconPosition {
+    if index == 0 return .Primary
+    .Secondary
+}
+
+/// The private data of GtkEntry, GtkPasswordEntry and GtkSearchEntry, kept in their node.
+struct entryState {
+    text u32
+    icons [2]u32
+    nonactivatable [2]bool
+    inDrag [2]bool
+    storage [2]u8
+    paintables [2]PaintableId
+    progress u32
+    strings u32
+    capsIcon u32
+    peekIcon u32
+    searchIcon u32
+    clearIcon u32
+    searchDelay u32
+    delayedChangedId u32
+    contentChanged bool
+    searchStopped bool
+    captureWidget WidgetId
+    captureController ControllerId
+}
+
+fn newEntryState() entryState {
+    entryState {
+        text = noWidget()
+        icons = [noWidget(), noWidget()]
+        nonactivatable = [false, false]
+        inDrag = [false, false]
+        storage = [0, 0]
+        paintables = [noPaintableId(), noPaintableId()]
+        progress = noWidget()
+        strings = 0
+        capsIcon = noWidget()
+        peekIcon = noWidget()
+        searchIcon = noWidget()
+        clearIcon = noWidget()
+        searchDelay = 150
+        delayedChangedId = 0
+        contentChanged = false
+        searchStopped = false
+        captureWidget = noWidgetId()
+        captureController = ControllerId { Slot = noController() Generation = 0 }
+    }
+}
+
+/// The strings of an entry: the icon tooltips and the menu entry texts of its icons.
+struct entryStrings {
+    tooltips [2]String
+    menuTexts [2]String
+}
+
+fn entryOf(&state UiState, slot u32) entryState {
+    const node = takeWidget(&state, slot)
+    const value = node.entry
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeEntryState(&state UiState, slot u32, value entryState) void {
+    var node = takeWidget(&state, slot)
+    node.entry = value
+    restoreWidget(&state, slot, $node)
+}
+
+/// The GtkText child of an entry-like widget.
+fn entryTextOf(&state UiState, slot u32) u32 {
+    entryOf(&state, slot).text
+}
+
+fn entryWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(work(&state, slot))
+    })
+    const value = found else { return fallback }
+    value
+}
+
+fn entryDo(id WidgetId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        const slot = liveSlot(&state, id) else { return }
+        work(&state, slot)
+    })
+    flushStateChanges()
+}
+
+/// The GtkText handle of the entry id.
+fn entryTextId(id WidgetId) WidgetId {
+    entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const textSlot = entryTextOf(&state, slot)
+        if textSlot == noWidget() return noWidgetId()
+        widgetIdOf(&state, textSlot)
+    })
+}
+
+/// Runs work on the GtkText of the entry id.
+fn entryTextDo(id WidgetId, work fn(&UiState, u32) void) void {
+    entryDo(id, fn(&state UiState, slot u32) void capture(work) {
+        const textSlot = entryTextOf(&state, slot)
+        if textSlot == noWidget() return
+        work(&state, textSlot)
+    })
+}
+
+fn entryTextRead<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const textSlot = entryTextOf(&state, slot)
+        if textSlot == noWidget() return .None
+        .Some(work(&state, textSlot))
+    })
+    const value = found else { return fallback }
+    value
+}
+
+fn allocateEntryStrings(&state UiState) u32 {
+    const added = state.texts.entryStrings.add(entryStrings { tooltips = ["", ""] menuTexts = ["", ""] })
+    const index = u32.From(added) else { panic("entry string table is full") }
+    index + 1
+}
+
+fn entryStringsOf(&state UiState, slot u32) entryStrings {
+    const value = entryOf(&state, slot)
+    if value.strings == 0 return entryStrings { tooltips = ["", ""] menuTexts = ["", ""] }
+    visitArena<entryStrings, entryStrings>(&state.texts.entryStrings, u64.From(value.strings - 1), fn(item entryStrings) entryStrings {
+        entryStrings { tooltips = [text.Copy(item.tooltips[0]), text.Copy(item.tooltips[1])] menuTexts = [text.Copy(item.menuTexts[0]), text.Copy(item.menuTexts[1])] }
+    })
+}
+
+fn storeEntryStrings(&state UiState, slot u32, strings entryStrings) void {
+    var value = entryOf(&state, slot)
+    if value.strings == 0 {
+        value.strings = allocateEntryStrings(&state)
+        storeEntryState(&state, slot, value)
+    }
+    discard editArena<entryStrings, bool>(&state.texts.entryStrings, u64.From(value.strings - 1), fn(&item entryStrings) bool capture(strings) {
+        item.tooltips = [text.Copy(strings.tooltips[0]), text.Copy(strings.tooltips[1])]
+        item.menuTexts = [text.Copy(strings.menuTexts[0]), text.Copy(strings.menuTexts[1])]
+        true
+    })
+}
+
+/// catchall_click_press: a click anywhere in the entry is claimed so it never reaches the parent.
+fn attachCatchallClick(id WidgetId) void {
+    const catchall = createController(.Click)
+    const catchallSlot = catchall.Slot
+    discard connectPress(catchallSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(catchallSlot) {
+        discard presses
+        discard x
+        discard y
+        discard gestureSetState(catchallSlot, .Claimed)
+    })
+    addWidgetController(id, catchall)
+}
+
+/// The text child an entry-like widget delegates to, parented and linked to its owner.
+fn createOwnedText(owner WidgetId) WidgetId {
+    const textId = createTextWidget(owner)
+    appendChild(owner, textId)
+    textId
+}
+
+/// gtk_entry_init.
+fn createEntry() WidgetId {
+    const id = createHandleId(.Entry)
+    const textId = createOwnedText(id)
+    ui.Edit(fn(&state UiState) void capture(id, textId) {
+        const slot = liveSlot(&state, id) else { return }
+        const textSlot = liveSlot(&state, textId) else { return }
+        var value = newEntryState()
+        value.text = textSlot
+        storeEntryState(&state, slot, value)
+    })
+    attachCatchallClick(id)
+    id
+}
+
+/// update_icon_style: the icon on the left gets the left class, the other the right one.
+fn entryUpdateIconStyle(&state UiState, slot u32, index usize) void {
+    const value = entryOf(&state, slot)
+    const icon = value.icons[index]
+    if icon == noWidget() return
+    var side = index
+    if widgetIsRtl(&state, slot) {
+        side = 1 - index
+    }
+    const sides [2]String = ["left", "right"]
+    addWidgetClass(&state, icon, sides[side])
+    removeWidgetClass(&state, icon, sides[1 - side])
+}
+
+/// update_node_ordering: the progress last, the leading icon first, the trailing icon after everything.
+fn entryUpdateNodeOrdering(&state UiState, slot u32) void {
+    const value = entryOf(&state, slot)
+    if value.progress != noWidget() {
+        appendWidget(&state, slot, value.progress)
+    }
+    var first usize = 0
+    var second usize = 1
+    if widgetIsRtl(&state, slot) {
+        first = 1
+        second = 0
+    }
+    if value.icons[first] != noWidget() {
+        insertWidgetAfter(&state, value.icons[first], slot, noWidget())
+    }
+    if value.icons[second] != noWidget() {
+        appendWidget(&state, slot, value.icons[second])
+    }
+}
+
+/// construct_icon_info: an image with the default cursor beside the text, a click and a drag gesture grouped.
+fn entryConstructIcon(id WidgetId, index usize) void {
+    const image = NewImage()
+    const imageId = image.id
+    ui.Edit(fn(&state UiState) void capture(id, imageId, index) {
+        const slot = liveSlot(&state, id) else { return }
+        const imageSlot = liveSlot(&state, imageId) else { return }
+        var node = takeWidget(&state, imageSlot)
+        node.cursor = "default"
+        restoreWidget(&state, imageSlot, $node)
+        var value = entryOf(&state, slot)
+        value.icons[index] = imageSlot
+        storeEntryState(&state, slot, value)
+        const textSlot = value.text
+        if index == 0 {
+            insertWidgetAfter(&state, imageSlot, slot, widgetLink(&state, textSlot, 1))
+        } else {
+            insertWidgetAfter(&state, imageSlot, slot, textSlot)
+        }
+        entryUpdateIconStyle(&state, slot, index)
+        entryUpdateNodeOrdering(&state, slot)
+    })
+    const press = createController(.Click)
+    const pressSlot = press.Slot
+    discard connectPress(pressSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id, index, pressSlot) {
+        discard presses
+        discard x
+        discard y
+        entryIconPressed(id, index, pressSlot)
+    })
+    discard connectPress(pressSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(id, index) {
+        discard presses
+        discard x
+        discard y
+        entryIconReleased(id, index)
+    })
+    addWidgetController(imageId, press)
+    const drag = NewGestureDrag()
+    const dragSlot = drag.id.Slot
+    discard connectPoint(dragSlot, signalDragUpdate(), fn(x f64, y f64) void capture(id, index) { entryIconDragUpdate(id, index, x, y) })
+    addWidgetController(imageId, drag.id)
+    GestureClick { id = press thread = currentUiThread() }.Group(drag.id)
+}
+
+fn entryEnsureIcon(id WidgetId, index usize) void {
+    const missing = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(index) { entryOf(&state, slot).icons[index] == noWidget() })
+    if missing {
+        entryConstructIcon(id, index)
+    }
+}
+
+/// icon_pressed_cb.
+fn entryIconPressed(id WidgetId, index usize, press u32) void {
+    const activatable = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(index) { !entryOf(&state, slot).nonactivatable[index] })
+    if activatable {
+        emitValues(id, eventIconPress(), i64.From(index), 0, 0)
+    }
+    discard gestureSetState(press, .Claimed)
+}
+
+/// icon_released_cb.
+fn entryIconReleased(id WidgetId, index usize) void {
+    const activatable = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(index) { !entryOf(&state, slot).nonactivatable[index] })
+    if activatable {
+        emitValues(id, eventIconRelease(), i64.From(index), 0, 0)
+    }
+}
+
+/// icon_drag_update_cb: past the threshold an icon with a drag source is in a drag.
+fn entryIconDragUpdate(id WidgetId, index usize, offsetX f64, offsetY f64) void {
+    entryDo(id, fn(&state UiState, slot u32) void capture(index, offsetX, offsetY) {
+        var value = entryOf(&state, slot)
+        if !value.inDrag[index] && entryIconHasDragSource(&state, slot, index) && textDragThreshold(&state, offsetX, offsetY) {
+            value.inDrag[index] = true
+            storeEntryState(&state, slot, value)
+        }
+    })
+}
+
+fn entryIconHasDragSource(&state UiState, slot u32, index usize) bool {
+    discard state
+    discard slot
+    discard index
+    false
+}
+
+fn entryIconStorage(code u8) ImageType {
+    if code == 1 return .IconName
+    if code == 2 return .Gicon
+    if code == 3 return .Paintable
+    .Empty
+}
+
+/// gtk_entry_clear_icon.
+fn entryClearIcon(&state UiState, slot u32, index usize) void {
+    var value = entryOf(&state, slot)
+    const icon = value.icons[index]
+    if icon == noWidget() return
+    if value.storage[index] == 0 return
+    var node = takeWidget(&state, icon)
+    node.iconName = ""
+    restoreWidget(&state, icon, $node)
+    if !paintableIsNone(value.paintables[index]) {
+        releasePaintable(&state, value.paintables[index])
+    }
+    value.paintables[index] = noPaintableId()
+    value.storage[index] = 0
+    storeEntryState(&state, slot, value)
+    state.layoutValid = false
+}
+
+/// gtk_entry_measure.
+fn entryMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const value = entryOf(&state, slot)
+    const textSize = measureWidget(&state, value.text, orientation, forSize)
+    var minimum = textSize.minimum
+    var natural = textSize.natural
+    var minimumBaseline = textSize.minimumBaseline
+    var naturalBaseline = textSize.naturalBaseline
+    var index usize = 0
+    while index < 2 {
+        const icon = value.icons[index]
+        index += 1
+        if icon == noWidget() continue
+        const iconSize = measureWidget(&state, icon, .Horizontal, -1)
+        if isHorizontal(orientation) {
+            minimum += iconSize.minimum
+            natural += iconSize.natural
+        } else {
+            minimum = largerInt(minimum, iconSize.minimum)
+            natural = largerInt(natural, iconSize.natural)
+        }
+    }
+    if value.progress != noWidget() && nodeOf(&state, value.progress).visible {
+        const progressSize = measureWidget(&state, value.progress, orientation, forSize)
+        minimum = largerInt(minimum, progressSize.minimum)
+        natural = largerInt(natural, progressSize.natural)
+    }
+    if !isHorizontal(orientation) {
+        if minimumBaseline >= 0 {
+            minimumBaseline += (minimum - textSize.minimum) / 2
+        }
+        if naturalBaseline >= 0 {
+            naturalBaseline += (natural - textSize.natural) / 2
+        }
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = minimumBaseline naturalBaseline = naturalBaseline }
+}
+
+/// The baseline an entry passes down: only a baseline-aligned entry keeps it.
+fn entryBaselineFor(&state UiState, slot u32, baseline i32) i32 {
+    const node = nodeOf(&state, slot)
+    match node.valign {
+        BaselineFill: baseline
+        BaselineCenter: baseline
+        _: -1
+    }
+}
+
+/// gtk_entry_size_allocate.
+fn entryAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const rtl = widgetIsRtl(&state, slot)
+    const value = entryOf(&state, slot)
+    const passed = entryBaselineFor(&state, slot, baseline)
+    var textX = 0
+    var textWidth = width
+    var index usize = 0
+    while index < 2 {
+        const icon = value.icons[index]
+        const current = index
+        index += 1
+        if icon == noWidget() continue
+        const iconWidth = measureWidget(&state, icon, .Horizontal, -1).natural
+        var iconX = 0
+        if (rtl && current == 0) || (!rtl && current == 1) {
+            iconX = width - iconWidth
+        }
+        allocateWidget(&state, icon, x, y, iconX, 0, iconWidth, height, passed)
+        textWidth -= iconWidth
+        if (!rtl && current == 0) || (rtl && current == 1) {
+            textX += iconWidth
+        }
+    }
+    allocateWidget(&state, value.text, x, y, textX, 0, textWidth, height, passed)
+    if value.progress != noWidget() && nodeOf(&state, value.progress).visible {
+        const progressHeight = measureWidget(&state, value.progress, .Vertical, -1).natural
+        allocateWidget(&state, value.progress, x, y, 0, height - progressHeight, width, progressHeight, -1)
+    }
+}
+
+/// gtk_entry_snapshot: the progress under the text, then the text, then the icons.
+fn entrySnapshotChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const value = entryOf(&state, slot)
+    if value.progress != noWidget() && nodeOf(&state, value.progress).visible {
+        snapshotWidget(&state, value.progress, &nodes, &scene, clip)
+    }
+    snapshotWidget(&state, value.text, &nodes, &scene, clip)
+    var index usize = 0
+    while index < 2 {
+        const icon = value.icons[index]
+        index += 1
+        if icon != noWidget() {
+            snapshotWidget(&state, icon, &nodes, &scene, clip)
+        }
+    }
+}
+
+/// gtk_entry_direction_changed.
+fn entryDirectionChanged(&state UiState, slot u32) void {
+    entryUpdateIconStyle(&state, slot, 0)
+    entryUpdateIconStyle(&state, slot, 1)
+    entryUpdateNodeOrdering(&state, slot)
+}
+
+/// gtk_entry_ensure_progress_widget: a progress bar named progress, not a target, drawn last.
+fn entryEnsureProgress(id WidgetId) void {
+    const exists = entryWith<bool>(id, true, fn(&state UiState, slot u32) bool { entryOf(&state, slot).progress != noWidget() })
+    if exists return
+    const bar = NewProgressBar()
+    const barId = bar.id
+    ui.Edit(fn(&state UiState) void capture(id, barId) {
+        const slot = liveSlot(&state, id) else { return }
+        const barSlot = liveSlot(&state, barId) else { return }
+        setCssName(&state.css, widgetCss(&state, barSlot), internName(&state.names, "progress"))
+        invalidateStyle(&state, barSlot)
+        var node = takeWidget(&state, barSlot)
+        node.canTarget = false
+        restoreWidget(&state, barSlot, $node)
+        appendWidget(&state, slot, barSlot)
+        var value = entryOf(&state, slot)
+        value.progress = barSlot
+        storeEntryState(&state, slot, value)
+        entryUpdateNodeOrdering(&state, slot)
+    })
+}
+
+fn entryProgressBar(id WidgetId) Option<ProgressBar> {
+    const barId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const value = entryOf(&state, slot)
+        if value.progress == noWidget() return noWidgetId()
+        widgetIdOf(&state, value.progress)
+    })
+    if barId.Slot == noWidget() return .None
+    .Some(ProgressBar { id = barId thread = currentUiThread() })
+}
+
+/// The icon image of an entry, as its handle.
+fn entryIconImage(id WidgetId, index usize) Option<Image> {
+    const imageId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId capture(index) {
+        const icon = entryOf(&state, slot).icons[index]
+        if icon == noWidget() return noWidgetId()
+        widgetIdOf(&state, icon)
+    })
+    if imageId.Slot == noWidget() return .None
+    .Some(Image { id = imageId thread = currentUiThread() })
+}
+
+/// g_markup_escape_text.
+fn markupEscape(value String) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        const byte = text.ByteAt(value, index) else { break }
+        index += 1
+        if byte == 38 {
+            discard builder.Write("&amp;")
+            continue
+        }
+        if byte == 60 {
+            discard builder.Write("&lt;")
+            continue
+        }
+        if byte == 62 {
+            discard builder.Write("&gt;")
+            continue
+        }
+        if byte == 39 {
+            discard builder.Write("&#39;")
+            continue
+        }
+        if byte == 34 {
+            discard builder.Write("&quot;")
+            continue
+        }
+        discard builder.Write(byteSlice(value, index - 1, index))
+    }
+    builder.Finish() else { text.Copy(value) }
+}
+
+/// GtkEntry: a single line text entry with optional icons and progress.
+struct Entry implements Widget, Editable {
+    id WidgetId
+    thread UiThread
+
+    /// gtk_entry_get_extra_menu.
+    fn GetExtraMenu(self) Option<MenuModel> {
+        contextMenuExtra(entryTextId(self.id))
+    }
+
+    /// gtk_entry_set_extra_menu.
+    fn SetExtraMenu(self, model IsMenuModel) void {
+        const extra = MenuModel { handle = model.MenuModelHandle() }
+        if contextMenuSetExtra(entryTextId(self.id), .Some(extra)) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    /// gtk_entry_set_extra_menu (self, NULL).
+    fn UnsetExtraMenu(self) void {
+        if contextMenuSetExtra(entryTextId(self.id), .None) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventTextActivate(), $handler)
+    }
+
+    /// ::icon-press.
+    fn OnIconPress(self, $handler fn(EntryIconPosition) void) Subscription {
+        subscribeValues(self.id, eventIconPress(), fn(position i64, unused i64, other i64) void capture($handler) {
+            discard unused
+            discard other
+            callIconPosition(handler, iconPositionOf(position))
+        })
+    }
+
+    /// ::icon-release.
+    fn OnIconRelease(self, $handler fn(EntryIconPosition) void) Subscription {
+        subscribeValues(self.id, eventIconRelease(), fn(position i64, unused i64, other i64) void capture($handler) {
+            discard unused
+            discard other
+            callIconPosition(handler, iconPositionOf(position))
+        })
+    }
+
+    fn EntryGetAlignment(self) f32 {
+        entryTextRead<f32>(self.id, 0.0, fn(&state UiState, slot u32) f32 { textOf(&state, slot).xalign })
+    }
+
+    fn EntrySetAlignment(self, xalign f32) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(xalign) { textSetAlignment(&state, slot, xalign) })
+    }
+
+    fn GetActivatesDefault(self) bool {
+        entryTextRead<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).activatesDefault })
+    }
+
+    fn SetActivatesDefault(self, setting bool) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(setting) {
+            var value = textOf(&state, slot)
+            value.activatesDefault = setting
+            storeTextState(&state, slot, value)
+        })
+    }
+
+    fn GetBuffer(self) EntryBuffer {
+        textBufferHandleOf(entryTextId(self.id))
+    }
+
+    fn SetBuffer(self, buffer EntryBuffer) void {
+        textSetBuffer(entryTextId(self.id), buffer)
+        flushStateChanges()
+    }
+
+    /// gtk_entry_get_current_icon_drag_source.
+    fn GetCurrentIconDragSource(self) i32 {
+        entryWith<i32>(self.id, -1, fn(&state UiState, slot u32) i32 {
+            const value = entryOf(&state, slot)
+            if value.icons[0] != noWidget() && value.inDrag[0] return 0
+            if value.icons[1] != noWidget() && value.inDrag[1] return 1
+            -1
+        })
+    }
+
+    /// gtk_entry_get_has_frame: an entry without the flat class.
+    fn GetHasFrame(self) bool {
+        !WidgetRef { id = self.id thread = self.thread }.HasCssClass("flat")
+    }
+
+    /// gtk_entry_set_has_frame.
+    fn SetHasFrame(self, setting bool) void {
+        if setting == self.GetHasFrame() return
+        const handle = WidgetRef { id = self.id thread = self.thread }
+        if setting {
+            handle.RemoveCssClass("flat")
+            return
+        }
+        handle.AddCssClass("flat")
+    }
+
+    fn GetIconActivatable(self, iconPos EntryIconPosition) bool {
+        const index = iconIndex(iconPos)
+        entryWith<bool>(self.id, true, fn(&state UiState, slot u32) bool capture(index) {
+            const value = entryOf(&state, slot)
+            value.icons[index] == noWidget() || !value.nonactivatable[index]
+        })
+    }
+
+    /// gtk_entry_set_icon_activatable.
+    fn SetIconActivatable(self, iconPos EntryIconPosition, activatable bool) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index, activatable) {
+            var value = entryOf(&state, slot)
+            value.nonactivatable[index] = !activatable
+            storeEntryState(&state, slot, value)
+        })
+    }
+
+    /// gtk_entry_get_icon_area: the icon's bounds in entry coordinates, rounded outwards.
+    fn GetIconArea(self, iconPos EntryIconPosition) Rectangle {
+        const index = iconIndex(iconPos)
+        entryWith<Rectangle>(self.id, Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }, fn(&state UiState, slot u32) Rectangle capture(index) {
+            const icon = entryOf(&state, slot).icons[index]
+            if icon == noWidget() || !widgetMapped(&state, icon) return Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+            const origin = widgetGeometry(&state, slot)
+            const bounds = widgetBorderPixels(&state, icon)
+            Rectangle { X = bounds[0] - origin[0] Y = bounds[1] - origin[1] Width = bounds[2] Height = bounds[3] }
+        })
+    }
+
+    /// gtk_entry_get_icon_at_pos.
+    fn GetIconAtPos(self, x i32, y i32) i32 {
+        entryWith<i32>(self.id, -1, fn(&state UiState, slot u32) i32 capture(x, y) {
+            const value = entryOf(&state, slot)
+            const origin = widgetGeometry(&state, slot)
+            var index usize = 0
+            while index < 2 {
+                const icon = value.icons[index]
+                const current = index
+                index += 1
+                if icon == noWidget() continue
+                if widgetContains(&state, icon, realOf(origin[0] + x), realOf(origin[1] + y)) {
+                    const found = i32.From(current) else { -1 }
+                    return found
+                }
+            }
+            -1
+        })
+    }
+
+    fn GetIconName(self, iconPos EntryIconPosition) String {
+        const image = entryIconImage(self.id, iconIndex(iconPos)) else { return "" }
+        image.GetIconName()
+    }
+
+    /// gtk_entry_set_icon_from_icon_name.
+    fn SetIconFromIconName(self, iconPos EntryIconPosition, iconName String) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index, iconName) {
+            if iconName == "" {
+                entryClearIcon(&state, slot, index)
+                return
+            }
+            var value = entryOf(&state, slot)
+            const icon = value.icons[index]
+            if !paintableIsNone(value.paintables[index]) {
+                releasePaintable(&state, value.paintables[index])
+            }
+            value.paintables[index] = noPaintableId()
+            value.storage[index] = 1
+            storeEntryState(&state, slot, value)
+            var node = takeWidget(&state, icon)
+            node.iconName = text.Copy(iconName)
+            restoreWidget(&state, icon, $node)
+            state.layoutValid = false
+            state.drawPending = true
+        })
+    }
+
+    fn GetIconPaintable(self, iconPos EntryIconPosition) Option<Paintable> {
+        const index = iconIndex(iconPos)
+        const found = entryWith<PaintableId>(self.id, noPaintableId(), fn(&state UiState, slot u32) PaintableId capture(index) { entryOf(&state, slot).paintables[index] })
+        if paintableIsNone(found) return .None
+        .Some(Paintable { id = found thread = paintableHandleThread() })
+    }
+
+    /// gtk_entry_set_icon_from_paintable.
+    fn SetIconFromPaintable(self, iconPos EntryIconPosition, paintable Option<Paintable>) void {
+        const index = iconIndex(iconPos)
+        match paintable {
+            None: {
+                entryDo(self.id, fn(&state UiState, slot u32) void capture(index) { entryClearIcon(&state, slot, index) })
+            }
+            Some(given): {
+                entryEnsureIcon(self.id, index)
+                const paintableId = given.PaintableId()
+                entryDo(self.id, fn(&state UiState, slot u32) void capture(index, paintableId) {
+                    var value = entryOf(&state, slot)
+                    retainPaintable(&state, paintableId)
+                    if !paintableIsNone(value.paintables[index]) {
+                        releasePaintable(&state, value.paintables[index])
+                    }
+                    value.paintables[index] = paintableId
+                    value.storage[index] = 3
+                    storeEntryState(&state, slot, value)
+                    var node = takeWidget(&state, value.icons[index])
+                    node.iconName = ""
+                    restoreWidget(&state, value.icons[index], $node)
+                    state.layoutValid = false
+                })
+            }
+        }
+    }
+
+    fn UnsetIconFromPaintable(self, iconPos EntryIconPosition) void {
+        self.SetIconFromPaintable(iconPos, .None)
+    }
+
+    fn GetIconSensitive(self, iconPos EntryIconPosition) bool {
+        const index = iconIndex(iconPos)
+        entryWith<bool>(self.id, true, fn(&state UiState, slot u32) bool capture(index) {
+            const icon = entryOf(&state, slot).icons[index]
+            if icon == noWidget() return true
+            nodeOf(&state, icon).sensitive
+        })
+    }
+
+    /// gtk_entry_set_icon_sensitive.
+    fn SetIconSensitive(self, iconPos EntryIconPosition, sensitive bool) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index, sensitive) {
+            const icon = entryOf(&state, slot).icons[index]
+            if nodeOf(&state, icon).sensitive == sensitive return
+            setWidgetSensitive(&state, icon, sensitive)
+        })
+    }
+
+    fn GetIconStorageType(self, iconPos EntryIconPosition) ImageType {
+        const index = iconIndex(iconPos)
+        const code = entryWith<u8>(self.id, 0, fn(&state UiState, slot u32) u8 capture(index) {
+            const value = entryOf(&state, slot)
+            if value.icons[index] == noWidget() return 0
+            value.storage[index]
+        })
+        entryIconStorage(code)
+    }
+
+    /// gtk_entry_get_icon_tooltip_markup.
+    fn GetIconTooltipMarkup(self, iconPos EntryIconPosition) String {
+        const index = iconIndex(iconPos)
+        entryWith<String>(self.id, "", fn(&state UiState, slot u32) String capture(index) {
+            const strings = entryStringsOf(&state, slot)
+            text.Copy(strings.tooltips[index])
+        })
+    }
+
+    /// gtk_entry_set_icon_tooltip_markup.
+    fn SetIconTooltipMarkup(self, iconPos EntryIconPosition, tooltip String) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index, tooltip) {
+            var strings = entryStringsOf(&state, slot)
+            strings.tooltips[index] = text.Copy(tooltip)
+            storeEntryStrings(&state, slot, strings)
+        })
+    }
+
+    /// gtk_entry_get_icon_tooltip_text: the markup with its tags and entities resolved.
+    fn GetIconTooltipText(self, iconPos EntryIconPosition) String {
+        markupPlainText(self.GetIconTooltipMarkup(iconPos))
+    }
+
+    /// gtk_entry_set_icon_tooltip_text: the text escaped as markup.
+    fn SetIconTooltipText(self, iconPos EntryIconPosition, tooltip String) void {
+        self.SetIconTooltipMarkup(iconPos, markupEscape(tooltip))
+    }
+
+    fn GetInputHints(self) u32 {
+        entryTextRead<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { textOf(&state, slot).inputHints })
+    }
+
+    fn SetInputHints(self, hints u32) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(hints) { textSetInputHints(&state, slot, hints) })
+    }
+
+    fn GetInputPurpose(self) InputPurpose {
+        entryTextRead<InputPurpose>(self.id, .FreeForm, fn(&state UiState, slot u32) InputPurpose { textOf(&state, slot).inputPurpose })
+    }
+
+    fn SetInputPurpose(self, purpose InputPurpose) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(purpose) { textSetInputPurpose(&state, slot, purpose) })
+    }
+
+    fn GetInvisibleChar(self) u32 {
+        entryTextRead<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { textOf(&state, slot).invisibleChar })
+    }
+
+    fn SetInvisibleChar(self, ch u32) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(ch) { textSetInvisibleChar(&state, slot, ch) })
+    }
+
+    fn UnsetInvisibleChar(self) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void { textUnsetInvisibleChar(&state, slot) })
+    }
+
+    fn GetMaxLength(self) i32 {
+        self.GetBuffer().GetMaxLength()
+    }
+
+    fn SetMaxLength(self, max i32) void {
+        self.GetBuffer().SetMaxLength(max)
+    }
+
+    fn GetMenuEntryIconText(self, iconPos EntryIconPosition) String {
+        const index = iconIndex(iconPos)
+        entryWith<String>(self.id, "", fn(&state UiState, slot u32) String capture(index) {
+            const strings = entryStringsOf(&state, slot)
+            text.Copy(strings.menuTexts[index])
+        })
+    }
+
+    fn SetMenuEntryIconText(self, iconPos EntryIconPosition, textValue String) void {
+        const index = iconIndex(iconPos)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index, textValue) {
+            var strings = entryStringsOf(&state, slot)
+            strings.menuTexts[index] = text.Copy(textValue)
+            storeEntryStrings(&state, slot, strings)
+        })
+    }
+
+    fn GetOverwriteMode(self) bool {
+        entryTextRead<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).overwriteMode })
+    }
+
+    fn SetOverwriteMode(self, overwrite bool) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(overwrite) {
+            if textOf(&state, slot).overwriteMode == overwrite return
+            textToggleOverwrite(&state, slot)
+        })
+    }
+
+    fn GetPlaceholderText(self) String {
+        entryTextRead<String>(self.id, "", fn(&state UiState, slot u32) String { textPlaceholderText(&state, slot) })
+    }
+
+    fn SetPlaceholderText(self, textValue String) void {
+        textSetPlaceholderText(entryTextId(self.id), textValue)
+        flushStateChanges()
+    }
+
+    fn GetProgressFraction(self) f64 {
+        const bar = entryProgressBar(self.id) else { return 0.0 }
+        bar.GetFraction()
+    }
+
+    /// gtk_entry_set_progress_fraction: the bar shows while the fraction is above zero.
+    fn SetProgressFraction(self, fraction f64) void {
+        entryEnsureProgress(self.id)
+        const bar = entryProgressBar(self.id) else { return }
+        var clamped = fraction
+        if clamped < 0.0 {
+            clamped = 0.0
+        }
+        if clamped > 1.0 {
+            clamped = 1.0
+        }
+        if clamped == bar.GetFraction() return
+        bar.SetFraction(clamped)
+        bar.SetVisible(clamped > 0.0)
+    }
+
+    fn GetProgressPulseStep(self) f64 {
+        const bar = entryProgressBar(self.id) else { return 0.0 }
+        bar.GetPulseStep()
+    }
+
+    fn SetProgressPulseStep(self, fraction f64) void {
+        var clamped = fraction
+        if clamped < 0.0 {
+            clamped = 0.0
+        }
+        if clamped > 1.0 {
+            clamped = 1.0
+        }
+        entryEnsureProgress(self.id)
+        const bar = entryProgressBar(self.id) else { return }
+        if clamped != bar.GetPulseStep() {
+            bar.SetPulseStep(clamped)
+        }
+    }
+
+    fn ProgressPulse(self) void {
+        const bar = entryProgressBar(self.id) else { return }
+        bar.Pulse()
+    }
+
+    fn GetTextLength(self) u16 {
+        const length = self.GetBuffer().GetLength()
+        u16.From(length) else { 65535 }
+    }
+
+    fn GetVisibility(self) bool {
+        entryTextRead<bool>(self.id, true, fn(&state UiState, slot u32) bool { textOf(&state, slot).textVisible })
+    }
+
+    fn SetVisibility(self, visible bool) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(visible) { textSetVisibility(&state, slot, visible) })
+    }
+
+    fn GrabFocusWithoutSelecting(self) bool {
+        textGrabFocusWithoutSelecting(entryTextId(self.id))
+    }
+
+    /// gtk_entry_reset_im_context.
+    fn ResetImContext(self) void {
+        textResetIm(entryTextId(self.id))
+        flushStateChanges()
+    }
+
+    /// gtk_entry_activate_icon: an activatable icon with an image emits press then release.
+    fn ActivateIcon(self, iconPos EntryIconPosition) bool {
+        const index = iconIndex(iconPos)
+        const activates = entryWith<bool>(self.id, false, fn(&state UiState, slot u32) bool capture(index) {
+            const value = entryOf(&state, slot)
+            value.icons[index] != noWidget() && value.storage[index] != 0 && !value.nonactivatable[index]
+        })
+        if !activates return false
+        emitValues(self.id, eventIconPress(), i64.From(index), 0, 0)
+        emitValues(self.id, eventIconRelease(), i64.From(index), 0, 0)
+        true
+    }
+}
+
+fn callIconPosition(callback fn(EntryIconPosition) void, position EntryIconPosition) void {
+    callback(position)
+}
+
+/// The border box of slot: x, y, width and height rounded outwards as graphene bounds are.
+fn widgetBorderPixels(&state UiState, slot u32) [4]i32 {
+    const bounds = widgetBorderBounds(&state, slot)
+    [clampedInt(reals.Floor(bounds[0])), clampedInt(reals.Floor(bounds[1])), clampedInt(reals.Ceil(bounds[2])), clampedInt(reals.Ceil(bounds[3]))]
+}
+
+/// gtk_entry_new.
+fn NewEntry() Entry {
+    Entry { id = createEntry() thread = currentUiThread() }
+}
+
+/// gtk_entry_new_with_buffer.
+fn NewEntryWithBuffer(buffer EntryBuffer) Entry {
+    const created = NewEntry()
+    created.SetBuffer(buffer)
+    created
+}
+
+/// gtk_text_set_input_hints.
+fn textSetInputHints(&state UiState, slot u32, hints u32) void {
+    var value = textOf(&state, slot)
+    if value.inputHints == hints return
+    value.inputHints = hints
+    storeTextState(&state, slot, value)
+}
+
+/// gtk_text_set_input_purpose.
+fn textSetInputPurpose(&state UiState, slot u32, purpose InputPurpose) void {
+    var value = textOf(&state, slot)
+    value.inputPurpose = purpose
+    storeTextState(&state, slot, value)
+}
+
+/// gtk_password_entry_init: a password buffer, hidden text, the caps lock indicator and the password class.
+fn createPasswordEntry() WidgetId {
+    const id = createHandleId(.PasswordEntry)
+    const textId = createOwnedText(id)
+    textSetBuffer(textId, NewPasswordEntryBuffer())
+    const caps = NewImageFromIconName("caps-lock-symbolic")
+    const capsId = caps.id
+    caps.SetTooltipText("Caps Lock is on")
+    caps.AddCssClass("caps-lock-indicator")
+    ui.Edit(fn(&state UiState) void capture(id, textId, capsId) {
+        const slot = liveSlot(&state, id) else { return }
+        const textSlot = liveSlot(&state, textId) else { return }
+        const capsSlot = liveSlot(&state, capsId) else { return }
+        textSetVisibility(&state, textSlot, false)
+        textSetInputPurpose(&state, textSlot, .Password)
+        const textCursor = text.Copy(nodeOf(&state, textSlot).cursor)
+        var node = takeWidget(&state, capsSlot)
+        node.cursor = textCursor
+        restoreWidget(&state, capsSlot, $node)
+        appendWidget(&state, slot, capsSlot)
+        var value = newEntryState()
+        value.text = textSlot
+        value.capsIcon = capsSlot
+        storeEntryState(&state, slot, value)
+        addWidgetClass(&state, slot, "password")
+    })
+    attachCatchallClick(id)
+    passwordCapsLockChanged(id)
+    id
+}
+
+/// caps_lock_state_changed: the indicator shows while an editable, focused, hidden text meets caps lock.
+fn passwordCapsLockChanged(id WidgetId) void {
+    const show = entryWith<i8>(id, -1, fn(&state UiState, slot u32) i8 {
+        const value = entryOf(&state, slot)
+        if value.capsIcon == noWidget() return -1
+        const textValue = textOf(&state, value.text)
+        const shown = textValue.editable && focusHasFocus(&state, value.text) && !textValue.textVisible && state.texts.capsLock
+        if shown return 1
+        0
+    })
+    if show < 0 return
+    const capsId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { widgetIdOf(&state, entryOf(&state, slot).capsIcon) })
+    WidgetRef { id = capsId thread = currentUiThread() }.SetVisible(show == 1)
+}
+
+/// The keyboard's caps lock state changed: every password entry updates its indicator.
+fn capsLockStateChanged(locked bool) void {
+    var entries = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(locked) {
+        var found = newArena<WidgetId>()
+        if state.texts.capsLock == locked return found
+        state.texts.capsLock = locked
+        var slot u32 = 0
+        const count = u32.From(state.nodes.len()) else { 0 }
+        while slot < count {
+            const current = slot
+            slot += 1
+            if !nodeOf(&state, current).live continue
+            match widgetKindOf(&state, current) {
+                PasswordEntry: { discard found.add(widgetIdOf(&state, current)) }
+                _: {}
+            }
+        }
+        found
+    })
+    var index u64 = 0
+    while index < entries.len() {
+        const entry = visitArena<WidgetId, WidgetId>(&entries, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        passwordCapsLockChanged(entry)
+    }
+}
+
+/// visibility_toggled: the peek icon names the action it would take.
+fn passwordVisibilityToggled(id WidgetId) void {
+    const facts = entryWith<[2]i32>(id, [-1, 0], fn(&state UiState, slot u32) [2]i32 {
+        const value = entryOf(&state, slot)
+        if value.peekIcon == noWidget() return [-1, 0]
+        const peek = i32.From(value.peekIcon) else { -1 }
+        const visible = if textOf(&state, value.text).textVisible { 1 } else { 0 }
+        [peek, visible]
+    })
+    if facts[0] < 0 return
+    const peekId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { widgetIdOf(&state, entryOf(&state, slot).peekIcon) })
+    const image = Image { id = peekId thread = currentUiThread() }
+    if facts[1] == 1 {
+        image.SetFromIconName("view-conceal-symbolic")
+        image.SetTooltipText("Hide Text")
+    } else {
+        image.SetFromIconName("view-reveal-symbolic")
+        image.SetTooltipText("Show Text")
+    }
+    passwordCapsLockChanged(id)
+}
+
+/// gtk_password_entry_toggle_peek.
+fn passwordTogglePeek(id WidgetId) void {
+    entryTextDo(id, fn(&state UiState, slot u32) void { textSetVisibility(&state, slot, !textOf(&state, slot).textVisible) })
+    passwordVisibilityToggled(id)
+}
+
+/// gtk_password_entry_measure: the text alone decides the size.
+fn passwordMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const value = entryOf(&state, slot)
+    measureWidget(&state, value.text, orientation, forSize)
+}
+
+/// gtk_password_entry_size_allocate.
+fn passwordAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const value = entryOf(&state, slot)
+    const spacing = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.borderSpacingX) })
+    var iconNatural = 0
+    var peekNatural = 0
+    const capsShown = value.capsIcon != noWidget() && nodeOf(&state, value.capsIcon).visible
+    const peekShown = value.peekIcon != noWidget() && nodeOf(&state, value.peekIcon).visible
+    if capsShown {
+        iconNatural = measureWidget(&state, value.capsIcon, .Horizontal, -1).natural
+    }
+    if peekShown {
+        peekNatural = measureWidget(&state, value.peekIcon, .Horizontal, -1).natural
+    }
+    const iconGap = if iconNatural > 0 { spacing } else { 0 }
+    const peekGap = if peekNatural > 0 { spacing } else { 0 }
+    const textWidth = width - (iconNatural + iconGap) - (peekNatural + peekGap)
+    allocateWidget(&state, value.text, x, y, 0, 0, textWidth, height, baseline)
+    if capsShown {
+        allocateWidget(&state, value.capsIcon, x, y, textWidth + spacing, 0, iconNatural, height, baseline)
+    }
+    if peekShown {
+        allocateWidget(&state, value.peekIcon, x, y, textWidth + spacing + iconNatural + iconGap, 0, peekNatural, height, baseline)
+    }
+}
+
+/// GtkPasswordEntry: an entry for secrets, with an optional peek icon.
+struct PasswordEntry implements Widget, Editable {
+    id WidgetId
+    thread UiThread
+
+    /// gtk_password_entry_get_extra_menu.
+    fn GetExtraMenu(self) Option<MenuModel> {
+        contextMenuExtra(entryTextId(self.id))
+    }
+
+    /// gtk_password_entry_set_extra_menu.
+    fn SetExtraMenu(self, model IsMenuModel) void {
+        const extra = MenuModel { handle = model.MenuModelHandle() }
+        if contextMenuSetExtra(entryTextId(self.id), .Some(extra)) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    /// gtk_password_entry_set_extra_menu (self, NULL).
+    fn UnsetExtraMenu(self) void {
+        if contextMenuSetExtra(entryTextId(self.id), .None) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventTextActivate(), $handler)
+    }
+
+    fn GetActivatesDefault(self) bool {
+        entryTextRead<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).activatesDefault })
+    }
+
+    fn SetActivatesDefault(self, setting bool) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(setting) {
+            var value = textOf(&state, slot)
+            value.activatesDefault = setting
+            storeTextState(&state, slot, value)
+        })
+    }
+
+    fn GetPlaceholderText(self) String {
+        entryTextRead<String>(self.id, "", fn(&state UiState, slot u32) String { textPlaceholderText(&state, slot) })
+    }
+
+    fn SetPlaceholderText(self, textValue String) void {
+        textSetPlaceholderText(entryTextId(self.id), textValue)
+        flushStateChanges()
+    }
+
+    fn GetShowPeekIcon(self) bool {
+        entryWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { entryOf(&state, slot).peekIcon != noWidget() })
+    }
+
+    /// gtk_password_entry_set_show_peek_icon.
+    fn SetShowPeekIcon(self, showPeekIcon bool) void {
+        if showPeekIcon == self.GetShowPeekIcon() return
+        const id = self.id
+        if showPeekIcon {
+            const peek = NewImageFromIconName("view-reveal-symbolic")
+            peek.SetTooltipText("Show Text")
+            appendChild(id, peek.id)
+            const peekId = peek.id
+            ui.Edit(fn(&state UiState) void capture(id, peekId) {
+                const slot = liveSlot(&state, id) else { return }
+                const peekSlot = liveSlot(&state, peekId) else { return }
+                var value = entryOf(&state, slot)
+                value.peekIcon = peekSlot
+                storeEntryState(&state, slot, value)
+            })
+            const press = createController(.Click)
+            const pressSlot = press.Slot
+            discard connectPress(pressSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(pressSlot) {
+                discard presses
+                discard x
+                discard y
+                discard gestureSetState(pressSlot, .Claimed)
+            })
+            discard connectPress(pressSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(id) {
+                discard presses
+                discard x
+                discard y
+                passwordTogglePeek(id)
+            })
+            addWidgetController(peekId, press)
+            passwordVisibilityToggled(id)
+        } else {
+            const peekId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+                var value = entryOf(&state, slot)
+                const found = widgetIdOf(&state, value.peekIcon)
+                value.peekIcon = noWidget()
+                storeEntryState(&state, slot, value)
+                found
+            })
+            removeChild(id, peekId)
+            entryTextDo(id, fn(&state UiState, slot u32) void { textSetVisibility(&state, slot, false) })
+        }
+        passwordCapsLockChanged(id)
+    }
+}
+
+/// gtk_password_entry_new.
+fn NewPasswordEntry() PasswordEntry {
+    PasswordEntry { id = createPasswordEntry() thread = currentUiThread() }
+}
+
+/// gtk_search_entry_init: the search icon, the text, the hidden clear icon and the search class.
+fn createSearchEntry() WidgetId {
+    const id = createHandleId(.SearchEntry)
+    const search = NewImageFromIconName("system-search-symbolic")
+    appendChild(id, search.id)
+    const textId = createOwnedText(id)
+    WidgetRef { id = textId thread = currentUiThread() }.SetHexpand(true)
+    const clear = NewImageFromIconName("edit-clear-symbolic")
+    clear.SetTooltipText("Clear Entry")
+    appendChild(id, clear.id)
+    const searchId = search.id
+    const clearId = clear.id
+    ui.Edit(fn(&state UiState) void capture(id, textId, searchId, clearId) {
+        const slot = liveSlot(&state, id) else { return }
+        const textSlot = liveSlot(&state, textId) else { return }
+        const searchSlot = liveSlot(&state, searchId) else { return }
+        const clearSlot = liveSlot(&state, clearId) else { return }
+        setChildVisible(&state, clearSlot, false)
+        var value = newEntryState()
+        value.text = textSlot
+        value.searchIcon = searchSlot
+        value.clearIcon = clearSlot
+        storeEntryState(&state, slot, value)
+    })
+    const press = createController(.Click)
+    const pressSlot = press.Slot
+    discard connectPress(pressSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(pressSlot) {
+        discard presses
+        discard x
+        discard y
+        discard gestureSetState(pressSlot, .Claimed)
+    })
+    discard connectPress(pressSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(textId) {
+        discard presses
+        discard x
+        discard y
+        textSetText(textId, "")
+        flushStateChanges()
+    })
+    addWidgetController(clearId, press)
+    attachCatchallClick(id)
+    attachClassShortcuts(id)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        addWidgetClass(&state, slot, "search")
+    })
+    id
+}
+
+/// text_changed.
+fn searchEntryTextChanged(id WidgetId) void {
+    entryDo(id, fn(&state UiState, slot u32) void {
+        var value = entryOf(&state, slot)
+        value.contentChanged = true
+        storeEntryState(&state, slot, value)
+    })
+}
+
+/// reset_timeout: search-changed fires once the delay passes without another change.
+fn searchEntryResetTimeout(id WidgetId) void {
+    const delay = entryWith<u32>(id, 150, fn(&state UiState, slot u32) u32 {
+        const value = entryOf(&state, slot)
+        if value.delayedChangedId > 0 {
+            removeTimeout(value.delayedChangedId)
+        }
+        value.searchDelay
+    })
+    const timer = addTimeout(delay, fn() bool capture(id) {
+        entryDo(id, fn(&state UiState, slot u32) void {
+            var value = entryOf(&state, slot)
+            value.delayedChangedId = 0
+            storeEntryState(&state, slot, value)
+        })
+        emitEvent(id, eventSearchChanged())
+        false
+    })
+    entryDo(id, fn(&state UiState, slot u32) void capture(timer) {
+        var value = entryOf(&state, slot)
+        value.delayedChangedId = timer
+        storeEntryState(&state, slot, value)
+    })
+}
+
+/// gtk_search_entry_changed: an emptied entry hides its clear icon and searches at once.
+fn searchEntryChanged(id WidgetId) void {
+    const empty = entryWith<bool>(id, true, fn(&state UiState, slot u32) bool {
+        const value = entryOf(&state, slot)
+        const isEmpty = textBufferLength(&state, value.text) == 0
+        setChildVisible(&state, value.clearIcon, !isEmpty)
+        state.layoutValid = false
+        isEmpty
+    })
+    if empty {
+        entryDo(id, fn(&state UiState, slot u32) void {
+            var value = entryOf(&state, slot)
+            if value.delayedChangedId > 0 {
+                removeTimeout(value.delayedChangedId)
+                value.delayedChangedId = 0
+                storeEntryState(&state, slot, value)
+            }
+        })
+        emitEvent(id, eventSearchChanged())
+        return
+    }
+    searchEntryResetTimeout(id)
+}
+
+/// get_spacing: the horizontal border-spacing of the entry.
+fn searchEntrySpacing(&state UiState, slot u32) i32 {
+    withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.borderSpacingX) })
+}
+
+/// gtk_search_entry_measure.
+fn searchEntryMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const value = entryOf(&state, slot)
+    const spacing = searchEntrySpacing(&state, slot)
+    const textSize = measureWidget(&state, value.text, orientation, forSize)
+    var minimum = textSize.minimum
+    var natural = textSize.natural
+    var minimumBaseline = textSize.minimumBaseline
+    var naturalBaseline = textSize.naturalBaseline
+    const searchSize = measureWidget(&state, value.searchIcon, .Horizontal, -1)
+    if isHorizontal(orientation) {
+        minimum += searchSize.minimum + spacing
+        natural += searchSize.natural + spacing
+    } else {
+        minimum = largerInt(minimum, searchSize.minimum)
+        natural = largerInt(natural, searchSize.natural)
+    }
+    const clearSize = measureWidget(&state, value.clearIcon, .Horizontal, -1)
+    if isHorizontal(orientation) {
+        minimum += clearSize.minimum + spacing
+        natural += clearSize.natural + spacing
+    } else {
+        minimum = largerInt(minimum, clearSize.minimum)
+        natural = largerInt(natural, clearSize.natural)
+        if minimumBaseline >= 0 {
+            minimumBaseline += (minimum - textSize.minimum) / 2
+        }
+        if naturalBaseline >= 0 {
+            naturalBaseline += (natural - textSize.natural) / 2
+        }
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = minimumBaseline naturalBaseline = naturalBaseline }
+}
+
+/// gtk_search_entry_size_allocate.
+fn searchEntryAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const value = entryOf(&state, slot)
+    const spacing = searchEntrySpacing(&state, slot)
+    const rtl = widgetIsRtl(&state, slot)
+    const passed = entryBaselineFor(&state, slot, baseline)
+    var textX = 0
+    var textWidth = width
+    var iconWidth = measureWidget(&state, value.searchIcon, .Horizontal, -1).natural
+    var iconX = 0
+    if rtl {
+        iconX = width - iconWidth
+    }
+    allocateWidget(&state, value.searchIcon, x, y, iconX, 0, iconWidth, height, passed)
+    textWidth -= iconWidth + spacing
+    if !rtl {
+        textX += iconWidth + spacing
+    }
+    if nodeOf(&state, value.clearIcon).childVisible {
+        iconWidth = measureWidget(&state, value.clearIcon, .Horizontal, -1).natural
+        iconX = width - iconWidth
+        if rtl {
+            iconX = 0
+        }
+        allocateWidget(&state, value.clearIcon, x, y, iconX, 0, iconWidth, height, passed)
+        textWidth -= iconWidth + spacing
+        if rtl {
+            textX += iconWidth + spacing
+        }
+    }
+    allocateWidget(&state, value.text, x, y, textX, 0, textWidth, height, passed)
+}
+
+/// gtk_search_entry_is_keynav.
+fn searchEntryIsKeynav(keyval u32, modifiers u32) bool {
+    if keyval == keyvalTab() || keyval == keyvalKpTab() return true
+    if keyval == 65362 || keyval == 65431 || keyval == 65364 || keyval == 65433 return true
+    if keyval == 65361 || keyval == 65430 || keyval == 65363 || keyval == 65432 return true
+    if keyval == 65360 || keyval == 65429 || keyval == 65367 || keyval == 65436 return true
+    if keyval == 65365 || keyval == 65434 || keyval == 65366 || keyval == 65435 return true
+    (modifiers & (ModifierTypeControlMask() | ModifierTypeAltMask())) != 0
+}
+
+/// gtk_event_controller_key_forward: the event runs through the capture, target and bubble controllers of widget.
+fn keyForward(controller u32, widget u32) bool {
+    const event = controllerCurrentEvent(controller) else { return false }
+    if runControllers(widget, event, widget, 0.0, 0.0, .Capture) return true
+    if runControllers(widget, event, widget, 0.0, 0.0, .Target) return true
+    runControllers(widget, event, widget, 0.0, 0.0, .Bubble)
+}
+
+/// capture_widget_key_handled: typing in the capture widget goes into the search entry.
+fn searchCaptureKey(id WidgetId, controller u32, keyval u32, modifiers u32) bool {
+    if searchEntryIsKeynav(keyval, modifiers) || keyval == keyvalSpace() || keyval == 65383 || keyval == keyvalReturn() || keyval == keyvalKpEnter() || keyval == keyvalIsoEnter() return false
+    const facts = entryWith<[2]i64>(id, [-1, 0], fn(&state UiState, slot u32) [2]i64 {
+        var value = entryOf(&state, slot)
+        value.contentChanged = false
+        value.searchStopped = false
+        storeEntryState(&state, slot, value)
+        const textSlot = i64.From(value.text)
+        const wasEmpty = if textBufferLength(&state, value.text) == 0 { 1 } else { 0 }
+        [textSlot, wasEmpty]
+    })
+    if facts[0] < 0 return false
+    const textSlot = u32.From(facts[0]) else { return false }
+    const handled = keyForward(controller, textSlot)
+    if !handled return false
+    const started = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(facts) {
+        const value = entryOf(&state, slot)
+        facts[1] == 1 && value.contentChanged && !value.searchStopped
+    })
+    if started {
+        emitEvent(id, eventSearchStarted())
+    }
+    flushStateChanges()
+    true
+}
+
+/// The keybinding signals of GtkSearchEntry.
+fn searchEntryClassShortcuts(&list arena<classShortcut>) void {
+    addBindingShortcut(&list, 103, ModifierTypeControlMask(), searchBinding(1))
+    addBindingShortcut(&list, 103, ModifierTypeShiftMask() | ModifierTypeControlMask(), searchBinding(2))
+    addBindingShortcut(&list, 65307, 0, searchBinding(3))
+}
+
+fn searchBinding(operation u32) u32 {
+    (7 << 24) | (operation << 16) | 128
+}
+
+/// next-match, previous-match and stop-search; the class handler of stop-search marks the search stopped.
+fn runSearchBinding(id WidgetId, binding u32) void {
+    const operation = bindingOperation(binding)
+    if operation == 1 {
+        emitEvent(id, eventNextMatch())
+        return
+    }
+    if operation == 2 {
+        emitEvent(id, eventPreviousMatch())
+        return
+    }
+    emitEvent(id, eventStopSearch())
+    entryDo(id, fn(&state UiState, slot u32) void {
+        var value = entryOf(&state, slot)
+        value.searchStopped = true
+        storeEntryState(&state, slot, value)
+    })
+}
+
+/// GtkSearchEntry: an entry for search terms, with a delayed search-changed signal.
+struct SearchEntry implements Widget, Editable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventTextActivate(), $handler)
+    }
+
+    /// ::search-changed.
+    fn OnSearchChanged(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSearchChanged(), $handler)
+    }
+
+    /// ::stop-search.
+    fn OnStopSearch(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventStopSearch(), $handler)
+    }
+
+    /// ::next-match.
+    fn OnNextMatch(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventNextMatch(), $handler)
+    }
+
+    /// ::previous-match.
+    fn OnPreviousMatch(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventPreviousMatch(), $handler)
+    }
+
+    /// ::search-started.
+    fn OnSearchStarted(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventSearchStarted(), $handler)
+    }
+
+    fn GetActivatesDefault(self) bool {
+        entryTextRead<bool>(self.id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).activatesDefault })
+    }
+
+    fn SetActivatesDefault(self, setting bool) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(setting) {
+            var value = textOf(&state, slot)
+            value.activatesDefault = setting
+            storeTextState(&state, slot, value)
+        })
+    }
+
+    fn GetInputHints(self) u32 {
+        entryTextRead<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { textOf(&state, slot).inputHints })
+    }
+
+    fn SetInputHints(self, hints u32) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(hints) { textSetInputHints(&state, slot, hints) })
+    }
+
+    fn GetInputPurpose(self) InputPurpose {
+        entryTextRead<InputPurpose>(self.id, .FreeForm, fn(&state UiState, slot u32) InputPurpose { textOf(&state, slot).inputPurpose })
+    }
+
+    fn SetInputPurpose(self, purpose InputPurpose) void {
+        entryTextDo(self.id, fn(&state UiState, slot u32) void capture(purpose) { textSetInputPurpose(&state, slot, purpose) })
+    }
+
+    fn GetKeyCaptureWidget(self) Option<WidgetRef> {
+        const found = entryWith<WidgetId>(self.id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+            const captured = entryOf(&state, slot).captureWidget
+            const live = liveSlot(&state, captured) else { return noWidgetId() }
+            discard live
+            captured
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = self.thread })
+    }
+
+    /// gtk_search_entry_set_key_capture_widget: a bubble key controller on widget forwards typing here.
+    fn SetKeyCaptureWidget(self, widget Widget) void {
+        searchSetCaptureWidget(self.id, widget.Id())
+    }
+
+    fn UnsetKeyCaptureWidget(self) void {
+        searchSetCaptureWidget(self.id, noWidgetId())
+    }
+
+    fn GetPlaceholderText(self) String {
+        entryTextRead<String>(self.id, "", fn(&state UiState, slot u32) String { textPlaceholderText(&state, slot) })
+    }
+
+    fn SetPlaceholderText(self, textValue String) void {
+        textSetPlaceholderText(entryTextId(self.id), textValue)
+        flushStateChanges()
+    }
+
+    fn GetSearchDelay(self) u32 {
+        entryWith<u32>(self.id, 150, fn(&state UiState, slot u32) u32 { entryOf(&state, slot).searchDelay })
+    }
+
+    /// gtk_search_entry_set_search_delay.
+    fn SetSearchDelay(self, delay u32) void {
+        const changed = entryWith<bool>(self.id, false, fn(&state UiState, slot u32) bool capture(delay) {
+            var value = entryOf(&state, slot)
+            if value.searchDelay == delay return false
+            value.searchDelay = delay
+            storeEntryState(&state, slot, value)
+            true
+        })
+        if changed {
+            searchEntryResetTimeout(self.id)
+        }
+    }
+}
+
+/// gtk_search_entry_set_key_capture_widget.
+fn searchSetCaptureWidget(id WidgetId, widget WidgetId) void {
+    const same = entryWith<bool>(id, true, fn(&state UiState, slot u32) bool capture(widget) {
+        const value = entryOf(&state, slot)
+        value.captureWidget.Slot == widget.Slot && value.captureWidget.Generation == widget.Generation
+    })
+    if same return
+    const old = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { entryOf(&state, slot).captureWidget })
+    const oldController = entryWith<ControllerId>(id, ControllerId { Slot = noController() Generation = 0 }, fn(&state UiState, slot u32) ControllerId { entryOf(&state, slot).captureController })
+    if old.Slot != noWidget() && oldController.Slot != noController() {
+        removeWidgetController(old, oldController)
+    }
+    var controller = ControllerId { Slot = noController() Generation = 0 }
+    if widget.Slot != noWidget() {
+        const key = createController(.Key)
+        controller = key
+        const keySlot = key.Slot
+        ui.Edit(fn(&state UiState) void capture(keySlot) {
+            const record = takeController(&state, keySlot) else { return }
+            var updated = record
+            updated.phase = .Bubble
+            restoreController(&state, keySlot, $updated)
+        })
+        discard connectKey(keySlot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id, keySlot) {
+            discard keycode
+            searchCaptureKey(id, keySlot, keyval, modifiers)
+        })
+        discard connectKeyRelease(keySlot, signalKeyReleased(), fn(keyval u32, keycode u32, modifiers u32) void capture(id, keySlot) {
+            discard keycode
+            discard searchCaptureKey(id, keySlot, keyval, modifiers)
+        })
+        addWidgetController(widget, key)
+    }
+    entryDo(id, fn(&state UiState, slot u32) void capture(widget, controller) {
+        var value = entryOf(&state, slot)
+        value.captureWidget = widget
+        value.captureController = controller
+        storeEntryState(&state, slot, value)
+    })
+}
+
+/// gtk_search_entry_new.
+fn NewSearchEntry() SearchEntry {
+    SearchEntry { id = createSearchEntry() thread = currentUiThread() }
+}

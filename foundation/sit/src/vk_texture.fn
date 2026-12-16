@@ -1,0 +1,257 @@
+package sit
+
+import std.bytes
+
+extern c fn vkTextureDestroyBuffer(device *void, buffer u64, allocator *const VkAllocationCallbacks) void as vkDestroyBuffer
+extern c fn vkTextureUnmapMemory(device *void, memory u64) void as vkUnmapMemory
+
+/// A canvas the render thread keeps as an image of its own, sampled through set.
+struct rendererTexture {
+    key u64
+    image u64
+    memory u64
+    imageView u64
+    set u64
+    width u32
+    height u32
+    used bool
+}
+
+/// The texture state a renderer adds to VulkanRenderer.
+struct rendererTextures {
+    images own arena<rendererTexture>
+    freeSets own arena<u64>
+    frameSets own arena<u64>
+    staging u64
+    stagingMemory u64
+    stagingMap u64
+    stagingSize u64
+}
+
+fn newRendererTextures() own rendererTextures {
+    own rendererTextures { images = newArena<rendererTexture>() freeSets = newArena<u64>() frameSets = newArena<u64>() staging = 0 stagingMemory = 0 stagingMap = 0 stagingSize = 0 }
+}
+
+/// The descriptor set a draw with group index samples: a frame texture for indices from -2 down.
+fn frameTextureSet(&renderer VulkanRenderer, group i32) u64 {
+    const index = u64.From(-2 - group) else { return renderer.descriptorSet }
+    if index >= renderer.textures.frameSets.len() return renderer.descriptorSet
+    visitArena<u64, u64>(&renderer.textures.frameSets, index, fn(item u64) u64 { item })
+}
+
+/// Grows the texture staging buffer to hold length bytes; the frame fence was waited on.
+fn ensureTextureStaging(&renderer VulkanRenderer, length u64) bool {
+    if renderer.textures.stagingSize >= length && renderer.textures.staging != 0 return true
+    // SAFETY: the frame fence was waited on, so no submitted copy still reads the old buffer.
+    unsafe {
+        if renderer.textures.staging != 0 {
+            vkTextureUnmapMemory(renderer.device, renderer.textures.stagingMemory)
+            vkTextureDestroyBuffer(renderer.device, renderer.textures.staging, null<*const VkAllocationCallbacks>())
+            vkFreeMemory(renderer.device, renderer.textures.stagingMemory, null<*const VkAllocationCallbacks>())
+        }
+    }
+    var size u64 = 1048576
+    while size < length {
+        size = size * 2
+    }
+    const created = createBuffer(renderer.device, renderer.physical, size, 1)
+    renderer.textures.staging = created.Handle
+    renderer.textures.stagingMemory = created.Memory
+    renderer.textures.stagingMap = u64.From(pointerAddress(created.Map))
+    renderer.textures.stagingSize = size
+    created.Handle != 0
+}
+
+fn releaseRendererTexture(device *void, texture rendererTexture) void {
+    if texture.image == 0 return
+    // SAFETY: the frame fence was waited on, so no submitted work still samples the image.
+    unsafe {
+        vkDestroyImageView(device, texture.imageView, null<*const VkAllocationCallbacks>())
+        vkDestroyImage(device, texture.image, null<*const VkAllocationCallbacks>())
+        vkFreeMemory(device, texture.memory, null<*const VkAllocationCallbacks>())
+    }
+}
+
+/// A sampled RGBA8 image of width by height with its own descriptor set.
+fn createRendererTexture(&renderer VulkanRenderer, key u64, width u32, height u32) Option<rendererTexture> {
+    var image u64 = 0
+    var memory u64 = 0
+    // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
+    unsafe {
+        const info = VkImageCreateInfo {
+            SType = 14
+            PNext = null<*const void>()
+            Flags = 0
+            ImageType = 1
+            Format = 37
+            Extent = VkExtent3D { Width = width Height = height Depth = 1 }
+            MipLevels = 1
+            ArrayLayers = 1
+            Samples = 1
+            Tiling = 0
+            Usage = 6
+            SharingMode = 0
+            QueueFamilyIndexCount = 0
+            PQueueFamilyIndices = null<*const u32>()
+            InitialLayout = 0
+        }
+        if !vkOk(vkCreateImage(renderer.device, addressOf(info), null<*const VkAllocationCallbacks>(), addressOf(image)), "texture image") {
+            return .None
+        }
+        var needs = VkMemoryRequirements { Size = 0 Alignment = 0 MemoryTypeBits = 0 }
+        vkGetImageMemoryRequirements(renderer.device, image, addressOf(needs))
+        const allocate = VkMemoryAllocateInfo {
+            SType = 5
+            PNext = null<*const void>()
+            AllocationSize = needs.Size
+            MemoryTypeIndex = memoryType(renderer.physical, needs.MemoryTypeBits, 1)
+        }
+        if !vkOk(vkAllocateMemory(renderer.device, addressOf(allocate), null<*const VkAllocationCallbacks>(), addressOf(memory)), "texture memory") {
+            vkDestroyImage(renderer.device, image, null<*const VkAllocationCallbacks>())
+            return .None
+        }
+        discard vkBindImageMemory(renderer.device, image, memory, 0)
+    }
+    const sampled = createView(renderer.device, image, 37)
+    var set u64 = 0
+    const free = renderer.textures.freeSets.len()
+    if free > 0 {
+        set = visitArena<u64, u64>(&renderer.textures.freeSets, free - 1, fn(item u64) u64 { item })
+        renderer.textures.freeSets.truncate(free - 1)
+    }
+    if set == 0 {
+        set = allocateSet(&renderer)
+    }
+    if set == 0 {
+        releaseRendererTexture(renderer.device, rendererTexture { key = key image = image memory = memory imageView = sampled set = 0 width = width height = height used = false })
+        return .None
+    }
+    writeSet(renderer.device, set, renderer.sampler, renderer.atlasView, renderer.groupSampler, sampled, renderer.stops)
+    .Some(rendererTexture { key = key image = image memory = memory imageView = sampled set = set width = width height = height used = true })
+}
+
+/// The renderer image that holds the canvas of key.
+fn rendererTextureIndex(&renderer VulkanRenderer, key u64) Option<u64> {
+    var index u64 = 0
+    while index < renderer.textures.images.len() {
+        const found = visitArena<rendererTexture, rendererTexture>(&renderer.textures.images, index, fn(item rendererTexture) rendererTexture { item })
+        if found.key == key return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// Copies the staged pixels at offset into image and leaves it ready for the fragment shader.
+fn recordTextureUpload(&renderer VulkanRenderer, image u64, offset u64, width u32, height u32) void {
+    imageBarrier(renderer.command, image, 0, 7, 0, 4096, 1, 4096)
+    // SAFETY: the region is a local and the staging buffer holds the pixels at offset.
+    unsafe {
+        const region = VkBufferImageCopy {
+            BufferOffset = offset
+            BufferRowLength = 0
+            BufferImageHeight = 0
+            ImageSubresource = VkImageSubresourceLayers { AspectMask = 1 MipLevel = 0 BaseArrayLayer = 0 LayerCount = 1 }
+            ImageOffset = VkOffset3D { X = 0 Y = 0 Z = 0 }
+            ImageExtent = VkExtent3D { Width = width Height = height Depth = 1 }
+        }
+        vkCmdCopyBufferToImage(renderer.command, renderer.textures.staging, image, 7, 1, addressOf(region))
+    }
+    imageBarrier(renderer.command, image, 7, 5, 4096, 32, 4096, 128)
+}
+
+/// Brings the renderer's images in line with a frame's texture table: images no entry names are
+/// released, new pixels are uploaded, and each entry's descriptor set is listed in table order.
+fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels bytes.Bytes) void {
+    renderer.textures.frameSets.truncate(0)
+    const tableLength = table.Len() else { 0 }
+    const stride = u64.From(sizeOf<GpuTexture>())
+    const count = tableLength / stride
+    const memory = tableMemory(table)
+    const entries = pointerCast<*GpuTexture>(memory)
+    var index u64 = 0
+    while index < renderer.textures.images.len() {
+        const found = renderer.textures.images.take(index) else {
+            index += 1
+            continue
+        }
+        var texture = found
+        texture.used = false
+        var entry u64 = 0
+        while entry < count {
+            // SAFETY: entries holds count records copied out of the table.
+            unsafe {
+                if (*(entries + usize.From(entry))).Key == texture.key {
+                    texture.used = true
+                }
+            }
+            entry += 1
+        }
+        renderer.textures.images.restore(index, texture)
+        index += 1
+    }
+    var kept = newArena<rendererTexture>()
+    var position u64 = 0
+    while position < renderer.textures.images.len() {
+        const texture = visitArena<rendererTexture, rendererTexture>(&renderer.textures.images, position, fn(item rendererTexture) rendererTexture { item })
+        position += 1
+        if texture.used {
+            discard kept.add(texture)
+            continue
+        }
+        releaseRendererTexture(renderer.device, texture)
+        if texture.set != 0 {
+            discard renderer.textures.freeSets.add(texture.set)
+        }
+    }
+    renderer.textures.images = kept
+    const pixelLength = pixels.Len() else { 0 }
+    var staged = false
+    if pixelLength > 0 && ensureTextureStaging(&renderer, pixelLength) {
+        // SAFETY: the staging map holds stagingSize bytes, at least pixelLength.
+        unsafe {
+            discard pixels.CopyToRaw(pointerFromAddress<*u8>(usize.From(renderer.textures.stagingMap)), renderer.textures.stagingSize)
+        }
+        staged = true
+    }
+    var entry u64 = 0
+    while entry < count {
+        var item = GpuTexture { Key = 0 Width = 0 Height = 0 Offset = 0 Length = 0 }
+        // SAFETY: entries holds count records copied out of the table.
+        unsafe {
+            item = *(entries + usize.From(entry))
+        }
+        entry += 1
+        const width = u32.From(item.Width) else { 0 }
+        const height = u32.From(item.Height) else { 0 }
+        if width == 0 || height == 0 {
+            discard renderer.textures.frameSets.add(renderer.descriptorSet)
+            continue
+        }
+        var slot = rendererTextureIndex(&renderer, item.Key)
+        match slot {
+            Some(found): {
+                discard found
+            }
+            None: {
+                if item.Length > 0 && staged {
+                    match createRendererTexture(&renderer, item.Key, width, height) {
+                        None: {}
+                        Some(created): {
+                            slot = .Some(renderer.textures.images.add(created))
+                        }
+                    }
+                }
+            }
+        }
+        const at = slot else {
+            discard renderer.textures.frameSets.add(renderer.descriptorSet)
+            continue
+        }
+        const texture = visitArena<rendererTexture, rendererTexture>(&renderer.textures.images, at, fn(value rendererTexture) rendererTexture { value })
+        if item.Length > 0 && staged {
+            recordTextureUpload(&renderer, texture.image, item.Offset, texture.width, texture.height)
+        }
+        discard renderer.textures.frameSets.add(texture.set)
+    }
+    nativeRelease(memory)
+}

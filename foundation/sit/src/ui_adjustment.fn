@@ -1,0 +1,582 @@
+package sit
+
+import reals
+
+fn eventAdjustmentChanged() u8 {
+    90
+}
+
+fn eventAdjustmentValueChanged() u8 {
+    91
+}
+
+/// The first event handle slot adjustments use, above every widget slot.
+fn adjustmentHandleBase() u32 {
+    2147483648
+}
+
+/// The state of one GtkAdjustment.
+struct adjustmentRecord {
+    generation u32
+    live bool
+    value f64
+    lower f64
+    upper f64
+    stepIncrement f64
+    pageIncrement f64
+    pageSize f64
+    source f64
+    target f64
+    duration u32
+    startTime i64
+    endTime i64
+    tick u32
+    clock WidgetId
+    users u32
+    emitting u8
+    restart u8
+}
+
+/// A queued ::changed (true) or ::value-changed (false) emission.
+struct adjustmentSignal {
+    index u32
+    generation u32
+    changed bool
+}
+
+fn newAdjustmentRecord(generation u32) adjustmentRecord {
+    adjustmentRecord {
+        generation = generation
+        live = true
+        value = 0.0
+        lower = 0.0
+        upper = 0.0
+        stepIncrement = 0.0
+        pageIncrement = 0.0
+        pageSize = 0.0
+        source = 0.0
+        target = 0.0
+        duration = 0
+        startTime = 0
+        endTime = 0
+        tick = 0
+        clock = noWidgetId()
+        users = 0
+        emitting = 0
+        restart = 0
+    }
+}
+
+fn takeAdjustment(&state UiState, index u32) Option<adjustmentRecord> {
+    const position = u64.From(index)
+    if position >= state.adjustments.len() return .None
+    state.adjustments.take(position)
+}
+
+fn restoreAdjustment(&state UiState, index u32, $record adjustmentRecord) void {
+    state.adjustments.restore(u64.From(index), $record)
+}
+
+/// The record of a live adjustment, or none once it is gone.
+fn adjustmentRecordOf(&state UiState, index u32, generation u32) Option<adjustmentRecord> {
+    const found = takeAdjustment(&state, index) else { return .None }
+    const alive = found.live && found.generation == generation
+    const copy = found
+    restoreAdjustment(&state, index, $found)
+    if !alive return .None
+    .Some(copy)
+}
+
+fn storeAdjustment(&state UiState, index u32, record adjustmentRecord) void {
+    discard takeAdjustment(&state, index)
+    restoreAdjustment(&state, index, $record)
+}
+
+fn queueAdjustmentSignal(&state UiState, index u32, generation u32, changed bool) void {
+    discard state.adjustmentSignals.add(adjustmentSignal { index = index generation = generation changed = changed })
+    state.layoutValid = false
+}
+
+/// gtk_adjustment_get_bounded_upper.
+fn adjustmentBoundedUpper(record adjustmentRecord) f64 {
+    reals.Larger(record.lower, record.upper - record.pageSize)
+}
+
+/// gtk_adjustment_sanitize_value.
+fn adjustmentSanitize(record adjustmentRecord, value f64) f64 {
+    reals.Clamped(value, record.lower, adjustmentBoundedUpper(record))
+}
+
+/// adjustment_set_value: sanitizes and emits ::value-changed when the value moved.
+fn adjustmentStoreValue(&state UiState, index u32, generation u32, value f64) void {
+    const recordFound = adjustmentRecordOf(&state, index, generation) else { return }
+    var record = recordFound
+    const sanitized = adjustmentSanitize(record, value)
+    if record.value == sanitized return
+    record.value = sanitized
+    storeAdjustment(&state, index, record)
+    queueAdjustmentSignal(&state, index, generation, false)
+}
+
+/// gtk_adjustment_end_updating: the frame clock stops driving the animation.
+fn adjustmentEndUpdating(&state UiState, index u32, generation u32) u32 {
+    const recordFound = adjustmentRecordOf(&state, index, generation) else { return 0 }
+    var record = recordFound
+    const tick = record.tick
+    record.tick = 0
+    storeAdjustment(&state, index, record)
+    tick
+}
+
+/// ease_out_cubic.
+fn adjustmentEaseOutCubic(t f64) f64 {
+    const p = t - 1.0
+    p * p * p + 1.0
+}
+
+/// gtk_adjustment_on_frame_clock_update.
+fn adjustmentTick(index u32, generation u32, clock FrameClock) bool {
+    const now = clock.GetFrameTime()
+    const going = ui.Edit(fn(&state UiState) bool capture(index, generation, now) {
+        const record = adjustmentRecordOf(&state, index, generation) else { return false }
+        if record.tick == 0 return false
+        if now < record.endTime {
+            const span = reals.Of(record.endTime - record.startTime)
+            const t = adjustmentEaseOutCubic(reals.Of(now - record.startTime) / span)
+            adjustmentStoreValue(&state, index, generation, record.source + t * (record.target - record.source))
+            return true
+        }
+        adjustmentStoreValue(&state, index, generation, record.target)
+        discard adjustmentEndUpdating(&state, index, generation)
+        false
+    })
+    flushAdjustmentSignals()
+    going
+}
+
+/// gtk_adjustment_set_value_internal: animated when the adjustment has a clock and a duration.
+fn adjustmentSetValueInternal(index u32, generation u32, value f64, animate bool) void {
+    const clockWidget = ui.Edit(fn(&state UiState) WidgetId capture(index, generation) {
+        const record = adjustmentRecordOf(&state, index, generation) else { return noWidgetId() }
+        match liveSlot(&state, record.clock) {
+            None: noWidgetId()
+            Some(slot): widgetIdOf(&state, slot)
+        }
+    })
+    var frameTime i64 = 0
+    var hasClock = false
+    match widgetFrameClock(clockWidget) {
+        None: {}
+        Some(clock): {
+            frameTime = clock.GetFrameTime()
+            hasClock = clockWidget.Slot != noWidget()
+        }
+    }
+    var begin = false
+    const stopped = ui.Edit(fn(&state UiState) u32 capture(index, generation, value, animate, hasClock, frameTime, &begin) {
+        const recordFound = adjustmentRecordOf(&state, index, generation) else { return 0 }
+        var record = recordFound
+        const sanitized = adjustmentSanitize(record, value)
+        if animate && record.duration != 0 && hasClock {
+            if record.tick != 0 && record.target == sanitized return 0
+            record.source = record.value
+            record.target = sanitized
+            record.startTime = frameTime
+            record.endTime = frameTime + 1000 * i64.From(record.duration)
+            begin = record.tick == 0
+            storeAdjustment(&state, index, record)
+            return 0
+        }
+        const tick = adjustmentEndUpdating(&state, index, generation)
+        adjustmentStoreValue(&state, index, generation, sanitized)
+        tick
+    })
+    if stopped != 0 {
+        removeTickCallback(stopped)
+    }
+    if begin {
+        const tick = addTickCallback(clockWidget, fn(frame FrameClock) bool capture(index, generation) { adjustmentTick(index, generation, frame) })
+        ui.Edit(fn(&state UiState) void capture(index, generation, tick) {
+            const recordFound = adjustmentRecordOf(&state, index, generation) else { return }
+            var record = recordFound
+            record.tick = tick
+            storeAdjustment(&state, index, record)
+        })
+    }
+    flushAdjustmentSignals()
+}
+
+/// isfinite: neither infinite nor NaN.
+fn finiteReal(value f64) bool {
+    value == value && value - value == 0.0
+}
+
+/// Emits the queued ::changed and ::value-changed signals outside the UI borrow.
+fn flushAdjustmentSignals() void {
+    var pending = ui.Edit(fn(&state UiState) own arena<adjustmentSignal> {
+        var taken = newArena<adjustmentSignal>()
+        var index u64 = 0
+        while index < state.adjustmentSignals.len() {
+            discard taken.add(visitArena<adjustmentSignal, adjustmentSignal>(&state.adjustmentSignals, index, fn(item adjustmentSignal) adjustmentSignal { item }))
+            index += 1
+        }
+        state.adjustmentSignals.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const signal = visitArena<adjustmentSignal, adjustmentSignal>(&pending, index, fn(item adjustmentSignal) adjustmentSignal { item })
+        index += 1
+        emitAdjustmentSignal(signal.index, signal.generation, signal.changed)
+    }
+}
+
+/// G_SIGNAL_NO_RECURSE emission of ::changed or ::value-changed: one raised during its own emission restarts it.
+fn emitAdjustmentSignal(index u32, generation u32, changed bool) void {
+    var bit u8 = 2
+    var kind = eventAdjustmentValueChanged()
+    if changed {
+        bit = 1
+        kind = eventAdjustmentChanged()
+    }
+    const begin = ui.Edit(fn(&state UiState) bool capture(index, generation, bit) {
+        const recordFound = adjustmentRecordOf(&state, index, generation) else { return true }
+        var record = recordFound
+        if (record.emitting & bit) != 0 {
+            record.restart = record.restart | bit
+            storeAdjustment(&state, index, record)
+            return false
+        }
+        record.emitting = record.emitting | bit
+        storeAdjustment(&state, index, record)
+        true
+    })
+    if !begin return
+    const handle = adjustmentHandleId(index, generation)
+    while true {
+        emitEvent(handle, kind)
+        const again = ui.Edit(fn(&state UiState) bool capture(index, generation, bit) {
+            const recordFound = adjustmentRecordOf(&state, index, generation) else { return false }
+            var record = recordFound
+            if (record.restart & bit) != 0 {
+                record.restart = record.restart & ~bit
+                storeAdjustment(&state, index, record)
+                return true
+            }
+            record.emitting = record.emitting & ~bit
+            storeAdjustment(&state, index, record)
+            false
+        })
+        if !again break
+    }
+}
+
+fn adjustmentHandleId(index u32, generation u32) WidgetId {
+    WidgetId { Slot = adjustmentHandleBase() + index Generation = generation }
+}
+
+/// Changes one bound or increment; ::changed follows when it moved, as dispatch_properties_changed emits it.
+fn adjustmentSetField(index u32, generation u32, field u8, value f64) void {
+    ui.Edit(fn(&state UiState) void capture(index, generation, field, value) {
+        adjustmentSetFieldIn(&state, index, generation, field, value, true)
+    })
+    flushAdjustmentSignals()
+}
+
+/// Sets lower (0), upper (1), step increment (2), page increment (3) or page size (4).
+fn adjustmentSetFieldIn(&state UiState, index u32, generation u32, field u8, value f64, notify bool) bool {
+    const recordFound = adjustmentRecordOf(&state, index, generation) else { return false }
+    var record = recordFound
+    var current = record.lower
+    if field == 1 {
+        current = record.upper
+    }
+    if field == 2 {
+        current = record.stepIncrement
+    }
+    if field == 3 {
+        current = record.pageIncrement
+    }
+    if field == 4 {
+        current = record.pageSize
+    }
+    if current == value return false
+    if field == 0 {
+        record.lower = value
+    }
+    if field == 1 {
+        record.upper = value
+    }
+    if field == 2 {
+        record.stepIncrement = value
+    }
+    if field == 3 {
+        record.pageIncrement = value
+    }
+    if field == 4 {
+        record.pageSize = value
+    }
+    storeAdjustment(&state, index, record)
+    if notify {
+        queueAdjustmentSignal(&state, index, generation, true)
+    }
+    true
+}
+
+/// gtk_adjustment_configure: ::changed is emitted before ::value-changed, with the new value in place.
+fn adjustmentConfigureIn(&state UiState, index u32, generation u32, value f64, lower f64, upper f64, stepIncrement f64, pageIncrement f64, pageSize f64) void {
+    var changed = false
+    if adjustmentSetFieldIn(&state, index, generation, 0, lower, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, index, generation, 1, upper, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, index, generation, 2, stepIncrement, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, index, generation, 3, pageIncrement, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, index, generation, 4, pageSize, false) {
+        changed = true
+    }
+    const recordFound = adjustmentRecordOf(&state, index, generation) else { return }
+    var record = recordFound
+    const sanitized = adjustmentSanitize(record, value)
+    var valueChanged = false
+    if sanitized != record.value {
+        record.value = sanitized
+        storeAdjustment(&state, index, record)
+        valueChanged = true
+    }
+    if changed {
+        queueAdjustmentSignal(&state, index, generation, true)
+    }
+    if valueChanged {
+        queueAdjustmentSignal(&state, index, generation, false)
+    }
+}
+
+/// gtk_adjustment_enable_animation: the widget whose frame clock animates the value and the duration.
+fn adjustmentEnableAnimation(&state UiState, index u32, generation u32, clock WidgetId, duration u32) u32 {
+    const recordFound = adjustmentRecordOf(&state, index, generation) else { return 0 }
+    var record = recordFound
+    var stopped u32 = 0
+    if !sameWidget(record.clock, clock) {
+        if record.tick != 0 {
+            stopped = record.tick
+            record.tick = 0
+            storeAdjustment(&state, index, record)
+            adjustmentStoreValue(&state, index, generation, record.target)
+            const refreshed = adjustmentRecordOf(&state, index, generation) else { return stopped }
+            record = refreshed
+        }
+        record.clock = clock
+    }
+    record.duration = duration
+    storeAdjustment(&state, index, record)
+    stopped
+}
+
+fn createAdjustment(&state UiState) Adjustment {
+    var index u64 = 0
+    while index < state.adjustments.len() {
+        const found = state.adjustments.take(index) else {
+            index += 1
+            continue
+        }
+        if !found.live && found.users == 0 {
+            const generation = found.generation + 1
+            state.adjustments.restore(index, newAdjustmentRecord(generation))
+            const slot = u32.From(index) else { 0 }
+            return Adjustment { index = slot generation = generation thread = currentUiThread() }
+        }
+        state.adjustments.restore(index, $found)
+        index += 1
+    }
+    const added = state.adjustments.add(newAdjustmentRecord(1))
+    const slot = u32.From(added) else { panic("adjustment table is full") }
+    Adjustment { index = slot generation = 1 thread = currentUiThread() }
+}
+
+/// Marks an adjustment used by one more widget, as g_object_ref_sink does.
+fn adjustmentRetain(&state UiState, adjustment Adjustment) void {
+    const recordFound = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return }
+    var record = recordFound
+    record.users = record.users + 1
+    storeAdjustment(&state, adjustment.index, record)
+}
+
+/// Drops one widget's use of an adjustment, as g_object_unref does.
+fn adjustmentRelease(&state UiState, adjustment Adjustment) void {
+    const recordFound = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return }
+    var record = recordFound
+    if record.users > 0 {
+        record.users = record.users - 1
+    }
+    storeAdjustment(&state, adjustment.index, record)
+}
+
+fn noAdjustment() Adjustment {
+    Adjustment { index = 0 generation = 0 thread = currentUiThread() }
+}
+
+fn adjustmentFacts(adjustment Adjustment) adjustmentRecord {
+    ui.Edit(fn(&state UiState) adjustmentRecord capture(adjustment) {
+        match adjustmentRecordOf(&state, adjustment.index, adjustment.generation) {
+            None: newAdjustmentRecord(0)
+            Some(found): found
+        }
+    })
+}
+
+/// GtkAdjustment: a value with bounds, steps and a page size, as scrolling widgets share it.
+struct Adjustment {
+    index u32
+    generation u32
+    thread UiThread
+
+    fn GetValue(self) f64 {
+        adjustmentFacts(self).value
+    }
+
+    fn SetValue(self, valueValue f64) void {
+        if !finiteReal(valueValue) return
+        adjustmentSetValueInternal(self.index, self.generation, valueValue, false)
+    }
+
+    /// gtk_adjustment_animate_to_value.
+    fn AnimateToValue(self, valueValue f64) void {
+        if !finiteReal(valueValue) return
+        adjustmentSetValueInternal(self.index, self.generation, valueValue, true)
+    }
+
+    /// gtk_adjustment_get_target_value: where an animation ends, else the value.
+    fn GetTargetValue(self) f64 {
+        const facts = adjustmentFacts(self)
+        if facts.tick != 0 return facts.target
+        facts.value
+    }
+
+    fn GetLower(self) f64 {
+        adjustmentFacts(self).lower
+    }
+
+    fn SetLower(self, lower f64) void {
+        if !finiteReal(lower) return
+        adjustmentSetField(self.index, self.generation, 0, lower)
+    }
+
+    fn GetUpper(self) f64 {
+        adjustmentFacts(self).upper
+    }
+
+    fn SetUpper(self, upper f64) void {
+        if !finiteReal(upper) return
+        adjustmentSetField(self.index, self.generation, 1, upper)
+    }
+
+    fn GetStepIncrement(self) f64 {
+        adjustmentFacts(self).stepIncrement
+    }
+
+    fn SetStepIncrement(self, stepIncrement f64) void {
+        if !finiteReal(stepIncrement) return
+        adjustmentSetField(self.index, self.generation, 2, stepIncrement)
+    }
+
+    fn GetPageIncrement(self) f64 {
+        adjustmentFacts(self).pageIncrement
+    }
+
+    fn SetPageIncrement(self, pageIncrement f64) void {
+        if !finiteReal(pageIncrement) return
+        adjustmentSetField(self.index, self.generation, 3, pageIncrement)
+    }
+
+    fn GetPageSize(self) f64 {
+        adjustmentFacts(self).pageSize
+    }
+
+    fn SetPageSize(self, pageSize f64) void {
+        if !finiteReal(pageSize) return
+        adjustmentSetField(self.index, self.generation, 4, pageSize)
+    }
+
+    fn Configure(self, valueValue f64, lower f64, upper f64, stepIncrement f64, pageIncrement f64, pageSize f64) void {
+        if lower + pageSize > upper return
+        const index = self.index
+        const generation = self.generation
+        ui.Edit(fn(&state UiState) void capture(index, generation, valueValue, lower, upper, stepIncrement, pageIncrement, pageSize) {
+            adjustmentConfigureIn(&state, index, generation, valueValue, lower, upper, stepIncrement, pageIncrement, pageSize)
+        })
+        flushAdjustmentSignals()
+    }
+
+    /// gtk_adjustment_clamp_page: moves the value so lower to upper shows within the page.
+    fn ClampPage(self, lower f64, upper f64) void {
+        if !finiteReal(lower) || !finiteReal(upper) return
+        const index = self.index
+        const generation = self.generation
+        ui.Edit(fn(&state UiState) void capture(index, generation, lower, upper) {
+            const recordFound = adjustmentRecordOf(&state, index, generation) else { return }
+            var record = recordFound
+            const low = reals.Clamped(lower, record.lower, record.upper)
+            const high = reals.Clamped(upper, record.lower, record.upper)
+            var emit = false
+            if record.value + record.pageSize < high {
+                record.value = high - record.pageSize
+                emit = true
+            }
+            if record.value > low {
+                record.value = low
+                emit = true
+            }
+            storeAdjustment(&state, index, record)
+            if emit {
+                queueAdjustmentSignal(&state, index, generation, false)
+            }
+        })
+        flushAdjustmentSignals()
+    }
+
+    /// gtk_adjustment_get_minimum_increment: the smaller nonzero of the step and page increments.
+    fn GetMinimumIncrement(self) f64 {
+        const facts = adjustmentFacts(self)
+        if facts.stepIncrement != 0.0 && facts.pageIncrement != 0.0 {
+            if reals.Abs(facts.stepIncrement) < reals.Abs(facts.pageIncrement) return facts.stepIncrement
+            return facts.pageIncrement
+        }
+        if facts.stepIncrement == 0.0 && facts.pageIncrement == 0.0 return 0.0
+        if facts.stepIncrement == 0.0 return facts.pageIncrement
+        facts.stepIncrement
+    }
+
+    /// ::changed: a bound, an increment or the page size changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribe(adjustmentHandleId(self.index, self.generation), eventAdjustmentChanged(), $handler)
+    }
+
+    /// ::value-changed.
+    fn OnValueChanged(self, $handler fn() void) Subscription {
+        subscribe(adjustmentHandleId(self.index, self.generation), eventAdjustmentValueChanged(), $handler)
+    }
+}
+
+/// gtk_adjustment_new: the bounds and increments first, then the value, as the construct properties apply.
+fn NewAdjustment(valueValue f64, lower f64, upper f64, stepIncrement f64, pageIncrement f64, pageSize f64) Adjustment {
+    ui.Edit(fn(&state UiState) Adjustment capture(valueValue, lower, upper, stepIncrement, pageIncrement, pageSize) {
+        const created = createAdjustment(&state)
+        const recordFound = adjustmentRecordOf(&state, created.index, created.generation) else { return created }
+        var record = recordFound
+        record.lower = lower
+        record.upper = upper
+        record.stepIncrement = stepIncrement
+        record.pageIncrement = pageIncrement
+        record.pageSize = pageSize
+        record.value = adjustmentSanitize(record, valueValue)
+        storeAdjustment(&state, created.index, record)
+        created
+    })
+}

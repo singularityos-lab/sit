@@ -1,0 +1,357 @@
+package sit
+
+import std.env
+import std.format as fmt
+import std.io
+import std.text
+
+/// A GIOExtension of the gtk-media-file extension point: a name, a priority and the type it makes.
+struct mediaExtension {
+    name String
+    priority i32
+    typeName String
+    create fn() own MediaStreamImplementation
+}
+
+/// G_MININT.
+fn mediaPriorityMinimum() i32 {
+    -2147483648
+}
+
+/// GtkNoMediaFile: the extension that is always there, at the lowest priority.
+struct noMediaFile implements MediaStreamImplementation {
+    unused bool
+
+    /// gtk_no_media_file_open.
+    fn Open(&self, stream MediaStream) void {
+        stream.Error(MediaIoErrorDomain(), MediaIoErrorNotSupported(), "GTK could not find a media module. Check your installation.")
+    }
+}
+
+fn createNoMediaFile() own MediaStreamImplementation {
+    own noMediaFile { unused = true }
+}
+
+/// g_io_extension_point_implement: the list stays sorted by priority, highest first, and a new
+/// extension goes before the ones of the same priority.
+fn insertMediaExtension(&state UiState, $extension mediaExtension) void {
+    var sorted = newArena<mediaExtension>()
+    var pending Option<mediaExtension> = .Some(extension)
+    var index u64 = 0
+    while index < state.paint.extensions.len() {
+        const item = state.paint.extensions.take(index) else {
+            index += 1
+            continue
+        }
+        const waiting = match pending {
+            None: false
+            Some(value): {
+                const before = value.priority >= item.priority
+                pending = .Some(value)
+                before
+            }
+        }
+        if waiting {
+            const moved = replace pending with .None
+            match moved {
+                None: {}
+                Some(value): {
+                    discard sorted.add(value)
+                }
+            }
+        }
+        discard sorted.add(item)
+        index += 1
+    }
+    const rest = replace pending with .None
+    match rest {
+        None: {}
+        Some(value): {
+            discard sorted.add(value)
+        }
+    }
+    state.paint.extensions = sorted
+}
+
+/// gtk_media_file_extension_init: the extension point with the extensions linked into sit.
+fn ensureMediaExtensions(&state UiState) void {
+    if state.paint.extensionsReady return
+    state.paint.extensionsReady = true
+    insertMediaExtension(&state, mediaExtension { name = "none" priority = mediaPriorityMinimum() typeName = "SitNoMediaFile" create = createNoMediaFile })
+    insertMediaExtension(&state, mediaExtension { name = "webp" priority = 0 typeName = "SitWebpMediaFile" create = createWebpMediaFile })
+}
+
+/// g_io_extension_point_implement on the gtk-media-file extension point.
+fn RegisterMediaFileExtension(name String, priority i32, typeName String, $create fn() own MediaStreamImplementation) void {
+    var pending Option<fn() own MediaStreamImplementation> = .Some(create)
+    ui.Edit(fn(&state UiState) void capture(name, priority, typeName, &pending) {
+        ensureMediaExtensions(&state)
+        const moved = replace pending with .None
+        const factory = moved else { return }
+        insertMediaExtension(&state, mediaExtension { name = name priority = priority typeName = typeName create = factory })
+    })
+}
+
+/// gtk_media_file_get_extension and gtk_media_file_get_impl_type: GTK_MEDIA picks an extension by
+/// name, "help" lists them, and the first one in priority order is used otherwise; the choice is
+/// made once.
+fn chooseMediaExtension() u64 {
+    const known = ui.Edit(fn(&state UiState) u64 {
+        ensureMediaExtensions(&state)
+        state.paint.chosenExtension
+    })
+    if known != noIndex() return known
+    const listing = ui.Edit(fn(&state UiState) String {
+        var lines = ""
+        var index u64 = 0
+        while index < state.paint.extensions.len() {
+            const item = visitArena<mediaExtension, mediaExtension>(&state.paint.extensions, index, fn(value mediaExtension) mediaExtension { value })
+            lines = lines + paddedName(item.name, 10) + " - " + fmt.I32(item.priority) + "\n"
+            index += 1
+        }
+        lines
+    })
+    var chosen = noIndex()
+    const requested = mediaEnvironment("GTK_MEDIA")
+    if requested == "help" {
+        discard io.WriteStdoutText("Supported arguments for GTK_MEDIA environment variable:\n" + listing)
+    }
+    if requested != "" && requested != "help" {
+        chosen = ui.Edit(fn(&state UiState) u64 capture(requested) {
+            var index u64 = 0
+            while index < state.paint.extensions.len() {
+                const item = visitArena<mediaExtension, mediaExtension>(&state.paint.extensions, index, fn(value mediaExtension) mediaExtension { value })
+                if item.name == requested return index
+                index += 1
+            }
+            noIndex()
+        })
+        if chosen == noIndex() {
+            mediaWarning("Media extension \"" + requested + "\" from GTK_MEDIA environment variable not found.")
+        }
+    }
+    if chosen == noIndex() {
+        chosen = 0
+    }
+    const fixed = chosen
+    ui.Edit(fn(&state UiState) void capture(fixed) { state.paint.chosenExtension = fixed })
+    fixed
+}
+
+/// g_getenv, with an unset variable as the empty string.
+fn mediaEnvironment(name String) String {
+    const found = env.Get(name) else { return "" }
+    const value = found else { return "" }
+    value
+}
+
+/// printf ("%10s"): right aligned in width columns.
+fn paddedName(name String, width u64) String {
+    var padded = name
+    var length = text.ByteLen(name)
+    while length < width {
+        padded = " " + padded
+        length += 1
+    }
+    padded
+}
+
+/// g_object_new of the chosen GtkMediaFile implementation.
+fn createMediaFile(external bool) PaintableId {
+    const chosen = chooseMediaExtension()
+    ui.Edit(fn(&state UiState) PaintableId capture(chosen, external) {
+        if chosen >= state.paint.extensions.len() {
+            return createMediaStream(&state, true, "SitNoMediaFile", external)
+        }
+        const item = state.paint.extensions.take(chosen) else { return createMediaStream(&state, true, "SitNoMediaFile", external) }
+        const factory = item.create
+        const typeName = item.typeName
+        state.paint.extensions.restore(chosen, $item)
+        const id = createMediaStream(&state, true, typeName, external)
+        attachMediaBackend(&state, id, factory())
+        id
+    })
+}
+
+/// g_uri_escape_string with G_URI_RESERVED_CHARS_ALLOWED_IN_PATH, for resource URIs.
+fn escapeResourcePath(path String) String {
+    const allowed = "!$&'()*+,;=:@/"
+    var result = ""
+    const length = text.ByteLen(path)
+    var index u64 = 0
+    while index < length {
+        const piece = text.Slice(path, index, index + 1) else { "" }
+        const code = text.ByteAt(path, index) else { 0 }
+        const unreserved = (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code == 45 || code == 46 || code == 95 || code == 126
+        if unreserved || text.Contains(allowed, piece) {
+            result = result + piece
+            index += 1
+            continue
+        }
+        result = result + "%" + hexDigit(code / 16) + hexDigit(code % 16)
+        index += 1
+    }
+    result
+}
+
+fn hexDigit(value u64) String {
+    const digits = "0123456789ABCDEF"
+    text.Slice(digits, value, value + 1) else { "0" }
+}
+
+/// The URI a resource path becomes and the location the loaders read.
+fn resourceNames(resourcePath String) [2]String {
+    ["resource://" + escapeResourcePath(resourcePath), "resource://" + resourcePath]
+}
+
+/// A file path or location, kept as given for both.
+fn fileNames(file String) [2]String {
+    [file, file]
+}
+
+/// The path or resource location a media file reads, as the loaders take it.
+fn mediaFileLocation(stream MediaStream) Option<String> {
+    const record = mediaRead(stream.id) else { return .None }
+    if !record.hasFile return .None
+    .Some(record.location)
+}
+
+/// gtk_media_file_clear: closes an open file and forgets it.
+fn mediaFileClear(id PaintableId) void {
+    const record = mediaRead(id) else { return }
+    if !record.hasFile return
+    mediaCallClose(id)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const found = mediaOf(&state, id) else { return }
+        if !found.hasFile return
+        var changed = found
+        changed.hasFile = false
+        changed.file = ""
+        changed.location = ""
+        storeMedia(&state, id, changed)
+        mediaNotify(&state, id, eventMediaFile())
+    })
+    flushMediaSignals()
+}
+
+/// gtk_media_file_set_file.
+fn mediaFileSetFile(id PaintableId, location Option<[2]String>) void {
+    mediaEditFreeze(id)
+    mediaFileClear(id)
+    match location {
+        None: {}
+        Some(names): {
+            ui.Edit(fn(&state UiState) void capture(id, names) {
+                const found = mediaOf(&state, id) else { return }
+                var changed = found
+                changed.hasFile = true
+                changed.file = names[0]
+                changed.location = names[1]
+                storeMedia(&state, id, changed)
+                mediaNotify(&state, id, eventMediaFile())
+            })
+            mediaCallOpen(id)
+        }
+    }
+    mediaEditThaw(id)
+}
+
+/// GtkMediaFile: a media stream that plays a file or resource through the chosen extension.
+contract IsMediaFile {
+    fn MediaStreamId(self) PaintableId
+
+    /// gtk_media_file_clear.
+    fn Clear(self) void {
+        mediaFileClear(self.MediaStreamId())
+    }
+
+    /// gtk_media_file_set_filename.
+    fn SetFilename(self, filename String) void {
+        mediaFileSetFile(self.MediaStreamId(), .Some(fileNames(filename)))
+    }
+
+    /// gtk_media_file_set_resource.
+    fn SetResource(self, resourcePath String) void {
+        mediaFileSetFile(self.MediaStreamId(), .Some(resourceNames(resourcePath)))
+    }
+
+    /// gtk_media_file_set_file: the file is a path or a resource:// location.
+    fn SetFile(self, file String) void {
+        mediaFileSetFile(self.MediaStreamId(), .Some(fileNames(file)))
+    }
+
+    /// gtk_media_file_set_file (self, NULL).
+    fn UnsetFile(self) void {
+        mediaFileSetFile(self.MediaStreamId(), .None)
+    }
+
+    /// gtk_media_file_get_file.
+    fn GetFile(self) Option<String> {
+        const record = mediaRead(self.MediaStreamId()) else { return .None }
+        if !record.hasFile return .None
+        .Some(record.file)
+    }
+
+    /// notify::file.
+    fn OnNotifyFile(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaFile(), $handler)
+    }
+}
+
+/// GtkMediaFile.
+struct MediaFile implements IsPaintable, IsMediaStream, IsMediaFile {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+
+    fn MediaStreamId(self) PaintableId {
+        self.id
+    }
+
+    /// The stream this file is.
+    fn Stream(self) MediaStream {
+        MediaStream { id = self.id thread = self.thread }
+    }
+}
+
+/// The media file behind a stream, when the stream is one.
+fn MediaFileOf(stream IsMediaStream) Option<MediaFile> {
+    const id = stream.MediaStreamId()
+    const record = mediaRead(id) else { return .None }
+    if !record.isFile return .None
+    .Some(MediaFile { id = id thread = currentUiThread() })
+}
+
+/// gtk_media_file_new.
+fn NewMediaFile() MediaFile {
+    MediaFile { id = createMediaFile(true) thread = currentUiThread() }
+}
+
+/// gtk_media_file_new_for_filename.
+fn NewMediaFileForFilename(filename String) MediaFile {
+    const file = NewMediaFile()
+    mediaFileSetFile(file.id, .Some(fileNames(filename)))
+    file
+}
+
+/// gtk_media_file_new_for_resource.
+fn NewMediaFileForResource(resourcePath String) MediaFile {
+    const file = NewMediaFile()
+    mediaFileSetFile(file.id, .Some(resourceNames(resourcePath)))
+    file
+}
+
+/// gtk_media_file_new_for_file.
+fn NewMediaFileForFile(file String) MediaFile {
+    const created = NewMediaFile()
+    mediaFileSetFile(created.id, .Some(fileNames(file)))
+    created
+}
+
+/// The type id of GtkMediaFile.
+fn MediaFileType() usize {
+    197
+}

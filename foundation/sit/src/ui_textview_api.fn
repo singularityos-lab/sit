@@ -1,0 +1,892 @@
+package sit
+
+import reals
+import std.text
+
+/// GtkTextView as a contract.
+contract IsTextView {
+    fn AsTextView(self) TextView
+}
+
+/// gtk_text_view_new.
+fn NewTextView() TextView {
+    TextView { id = createTextView() thread = currentUiThread() }
+}
+
+/// gtk_text_view_new_with_buffer.
+fn NewTextViewWithBuffer(buffer TextBuffer) TextView {
+    const created = NewTextView()
+    created.SetBuffer(buffer)
+    created
+}
+
+fn TextViewType() usize {
+    45
+}
+
+fn TextType() usize {
+    40
+}
+
+fn EntryType() usize {
+    41
+}
+
+fn PasswordEntryType() usize {
+    42
+}
+
+fn SearchEntryType() usize {
+    43
+}
+
+fn EditableType() usize {
+    180
+}
+
+/// gtk_text_view_get_iter_at_location: the position under a buffer point, when it is over text.
+fn TextViewIterAtLocation(textView IsTextView, x i32, y i32) Option<TextIter> {
+    const id = textView.AsTextView().id
+    const tv = tvValue(id) else { return .None }
+    if !tv.hasBuffer return .None
+    const found = tvWith<[3]i32>(id, [0, 0, 0], fn(&state UiState, slot u32) [3]i32 capture(x, y) {
+        tvEnsureValid(&state, slot)
+        tvWithLayout<[3]i32>(&state, slot, fn(&layout textViewLayout) [3]i32 capture(x, y) { tvIterAtPosition(&layout, x, y) })
+    })
+    if found[2] == 0 return .None
+    .Some(iterIn(tv.buffer, found[0] + found[1]))
+}
+
+/// gtk_text_view_get_iter_location.
+fn TextViewIterLocation(textView IsTextView, iter TextIter) Rectangle {
+    const offset = iter.offset
+    const location = tvWith<[4]i32>(textView.AsTextView().id, [0, 0, 0, 0], fn(&state UiState, slot u32) [4]i32 capture(offset) {
+        tvEnsureValid(&state, slot)
+        tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(offset) { tvIterLocation(&layout, offset) })
+    })
+    Rectangle { X = location[0] Y = location[1] Width = location[2] Height = location[3] }
+}
+
+/// gtk_text_view_get_line_at_y.
+fn TextViewLineAtY(textView IsTextView, y i32) TextLineAt {
+    const id = textView.AsTextView().id
+    const buffer = tvBuffer(id)
+    const found = tvWith<[2]i32>(id, [0, 0], fn(&state UiState, slot u32) [2]i32 capture(y) {
+        tvEnsureValid(&state, slot)
+        tvWithLayout<[2]i32>(&state, slot, fn(&layout textViewLayout) [2]i32 capture(y) {
+            if layout.displays.len() == 0 return [0, 0]
+            const line = tvLineAtY(&layout, y)
+            const index = u64.From(line[0]) else { 0 }
+            [tvDisplayFacts(&layout, index)[0], tvIntOfLong(line[1])]
+        })
+    })
+    TextLineAt { At = iterIn(buffer, found[0]) Top = found[1] }
+}
+
+/// gtk_text_view_get_line_yrange.
+fn TextViewLineYrange(textView IsTextView, iter TextIter) TextLineSpan {
+    const offset = iter.offset
+    const span = tvWith<[2]i32>(textView.AsTextView().id, [0, 0], fn(&state UiState, slot u32) [2]i32 capture(offset) {
+        tvEnsureValid(&state, slot)
+        tvWithLayout<[2]i32>(&state, slot, fn(&layout textViewLayout) [2]i32 capture(offset) { tvLineYrange(&layout, offset) })
+    })
+    TextLineSpan { Y = span[0] Height = span[1] }
+}
+
+/// Tab stops every chars spaces of the view's font: gtk_text_view_set_tabs with one stop at that width.
+fn TextViewSetTabWidth(textView IsTextView, chars i32) void {
+    if chars <= 0 return
+    const id = textView.AsTextView().id
+    tvApi(id, fn(&state UiState, slot u32) void capture(chars) {
+        const tv = tvOf(&state, slot)
+        const params = tvParamsOf(&state, slot, tv, tv.layoutScreenWidth)
+        const base = tvDefaultAttrs(&state, slot, params)
+        const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
+        const style = tvStyleOf(&state, base, family)
+        var updated = tvOf(&state, slot)
+        updated.tabWidth = roundPixels(style.spaceWidth * i64.From(chars))
+        storeTextView(&state, slot, updated)
+        tvDefaultStyleChanged(&state, slot)
+    })
+    notifyProperty(id, "tabs")
+}
+
+/// GTK_TEXT_VIEW (text_view)->priv->xoffset and yoffset in whole pixels.
+fn tvOffsetsIn(tv textViewState) [2]i32 {
+    [clampedInt(tv.xoffset), clampedInt(tv.yoffset)]
+}
+
+/// gtk_text_view_get_visible_rect.
+fn tvVisibleRectIn(&state UiState, slot u32) [4]i32 {
+    const tv = tvOf(&state, slot)
+    const offsets = tvOffsetsIn(tv)
+    [offsets[0], offsets[1], tvScreenWidth(tv), tvScreenHeight(tv)]
+}
+
+/// gtk_text_view_buffer_to_window_coords.
+fn tvBufferToWindowIn(&state UiState, slot u32, win TextWindowType, bufferX i32, bufferY i32) [2]i32 {
+    const tv = tvOf(&state, slot)
+    const offsets = tvOffsetsIn(tv)
+    var x = bufferX - offsets[0]
+    var y = bufferY - offsets[1]
+    match win {
+        Widget: {
+            x += tv.borders[0]
+            y += tv.borders[2]
+        }
+        Text: {}
+        Left: { x += tv.borders[0] }
+        Right: { x -= tv.textRect[2] }
+        Top: { y += tv.borders[2] }
+        Bottom: { y -= tv.textRect[3] }
+    }
+    [x, y]
+}
+
+/// gtk_text_view_window_to_buffer_coords.
+fn tvWindowToBufferIn(&state UiState, slot u32, win TextWindowType, windowX i32, windowY i32) [2]i32 {
+    const tv = tvOf(&state, slot)
+    const offsets = tvOffsetsIn(tv)
+    var x = windowX
+    var y = windowY
+    match win {
+        Widget: {
+            x -= tv.borders[0]
+            y -= tv.borders[2]
+        }
+        Text: {}
+        Left: { x -= tv.borders[0] }
+        Right: { x += tv.textRect[2] }
+        Top: { y -= tv.borders[2] }
+        Bottom: { y += tv.textRect[3] }
+    }
+    [x + offsets[0], y + offsets[1]]
+}
+
+/// clamp_iter_onscreen: the offset moved into the visible lines, or none when it already is there.
+fn tvClampOnscreen(id WidgetId, offset i32) Option<i32> {
+    ui.Edit(fn(&state UiState) Option<i32> capture(id, offset) {
+        const slot = tvSlotIn(&state, id)
+        if slot == noWidget() return .None
+        tvEnsureValid(&state, slot)
+        const visible = tvVisibleRectIn(&state, slot)
+        tvWithLayout<Option<i32>>(&state, slot, fn(&layout textViewLayout) Option<i32> capture(offset, visible) {
+            tvClampToVrange(&layout, offset, visible[1], visible[1] + visible[3])
+        })
+    })
+}
+
+/// gtk_text_view_set_gutter: the old gutter goes, a new GtkTextViewChild of win holds widget.
+fn tvSetGutter(id WidgetId, win TextWindowType, widget Option<WidgetId>) void {
+    tvApi(id, fn(&state UiState, slot u32) void capture(win, widget) {
+        const index = tvChildIndex(win)
+        if index > 3 return
+        const old = tvOf(&state, slot).children[index]
+        if old != noWidget() {
+            var tv = tvOf(&state, slot)
+            tv.children[index] = noWidget()
+            storeTextView(&state, slot, tv)
+            unparentIn(&state, old)
+        }
+        const given = widget else { return }
+        const childSlot = liveSlot(&state, given) else { return }
+        const holder = createTextViewChild(&state, win)
+        if holder == noWidget() return
+        tvChildAdd(&state, holder, childSlot)
+        setParentIn(&state, holder, slot)
+        var updated = tvOf(&state, slot)
+        updated.children[index] = holder
+        storeTextView(&state, slot, updated)
+        state.layoutValid = false
+    })
+}
+
+/// ensure_child for the center child holding the overlays.
+fn tvEnsureCenter(&state UiState, slot u32) u32 {
+    const index = tvChildIndex(.Text)
+    const existing = tvOf(&state, slot).children[index]
+    if existing != noWidget() return existing
+    const holder = createTextViewChild(&state, .Text)
+    if holder == noWidget() return noWidget()
+    setParentIn(&state, holder, slot)
+    var tv = tvOf(&state, slot)
+    tv.children[index] = holder
+    storeTextView(&state, slot, tv)
+    holder
+}
+
+/// gtk_text_child_anchor_register_child and unregister_child: the widgets an anchor shows in its views.
+fn tvAnchorWidgetsChange(&state UiState, buffer TextBuffer, anchor u64, widget WidgetId, register bool) void {
+    if !textBufferLive(&state, buffer.index, buffer.generation) return
+    var record = takeTextBuffer(&state, buffer.index)
+    match record.anchors.take(anchor) {
+        None: {}
+        Some(found): {
+            var slotData = found
+            var kept = newArena<WidgetId>()
+            var index u64 = 0
+            while index < slotData.widgets.len() {
+                const existing = visitArena<WidgetId, WidgetId>(&slotData.widgets, index, fn(value WidgetId) WidgetId { value })
+                index += 1
+                if !tvSameWidget(existing, widget) {
+                    discard kept.add(existing)
+                }
+            }
+            if register {
+                discard kept.add(widget)
+            }
+            slotData.widgets = kept
+            record.anchors.restore(anchor, $slotData)
+        }
+    }
+    restoreTextBuffer(&state, buffer.index, $record)
+}
+
+/// gtk_text_view_add_child_at_anchor: anchored_child_new, then add_child pushes it first and parents it.
+fn tvAddChildAtAnchor(id WidgetId, child WidgetId, anchor TextChildAnchor) void {
+    const buffer = tvBuffer(id)
+    tvApi(id, fn(&state UiState, slot u32) void capture(child, anchor, buffer) {
+        const childSlot = liveSlot(&state, child) else { return }
+        tvAnchorWidgetsChange(&state, buffer, anchor.index, child, true)
+        const index = tvOf(&state, slot).record
+        var record = takeViewRecord(&state, index)
+        var anchored = newArena<tvAnchored>()
+        discard anchored.add(tvAnchored { widget = child anchor = anchor.index fromTop = 0 fromLeft = 0 })
+        var position u64 = 0
+        while position < record.anchored.len() {
+            discard anchored.add(visitArena<tvAnchored, tvAnchored>(&record.anchored, position, fn(item tvAnchored) tvAnchored { item }))
+            position += 1
+        }
+        record.anchored = anchored
+        restoreViewRecord(&state, index, $record)
+        setParentIn(&state, childSlot, slot)
+        textViewInvalidate(&state, slot)
+    })
+}
+
+/// gtk_text_view_remove: a gutter or the center child, else an anchored child; anything else is not a child.
+fn tvRemove(id WidgetId, child WidgetId) void {
+    tvApi(id, fn(&state UiState, slot u32) void capture(child) {
+        const childSlot = liveSlot(&state, child) else { return }
+        if widgetLink(&state, childSlot, 0) != slot return
+        const tv = tvOf(&state, slot)
+        var index u64 = 0
+        while index < 5 {
+            if tv.children[index] == childSlot {
+                unparentIn(&state, childSlot)
+                return
+            }
+            index += 1
+        }
+        if tvAnchoredIndex(&state, tv, child) < 0 return
+        unparentIn(&state, childSlot)
+    })
+}
+
+fn tvAnchoredIndex(&state UiState, tv textViewState, child WidgetId) i64 {
+    var record = takeViewRecord(&state, tv.record)
+    var found i64 = -1
+    var position u64 = 0
+    while position < record.anchored.len() && found < 0 {
+        const entry = visitArena<tvAnchored, tvAnchored>(&record.anchored, position, fn(item tvAnchored) tvAnchored { item })
+        if tvSameWidget(entry.widget, child) {
+            found = i64.From(position)
+        }
+        position += 1
+    }
+    restoreViewRecord(&state, tv.record, $record)
+    found
+}
+
+/// The bookkeeping of gtk_text_view_remove once a child left the view: its gutter slot or anchored entry goes.
+fn textViewChildRemoved(&state UiState, parent u32, child u32) void {
+    var tv = tvOf(&state, parent)
+    var index u64 = 0
+    while index < 5 {
+        if tv.children[index] == child {
+            tv.children[index] = noWidget()
+            storeTextView(&state, parent, tv)
+            state.layoutValid = false
+            return
+        }
+        index += 1
+    }
+    const childId = widgetIdOf(&state, child)
+    const found = tvAnchoredIndex(&state, tv, childId)
+    if found < 0 return
+    var record = takeViewRecord(&state, tv.record)
+    var kept = newArena<tvAnchored>()
+    var anchor u64 = 0
+    var position u64 = 0
+    while position < record.anchored.len() {
+        const entry = visitArena<tvAnchored, tvAnchored>(&record.anchored, position, fn(item tvAnchored) tvAnchored { item })
+        if i64.From(position) == found {
+            anchor = entry.anchor
+        } else {
+            discard kept.add(entry)
+        }
+        position += 1
+    }
+    record.anchored = kept
+    restoreViewRecord(&state, tv.record, $record)
+    if tv.hasBuffer {
+        tvAnchorWidgetsChange(&state, tv.buffer, anchor, childId, false)
+    }
+    textViewInvalidate(&state, parent)
+}
+
+/// A property setter of GtkTextView: change returns the new state when the value differs; the default style
+/// is changed when restyle is set, and the property is notified.
+fn tvSetProperty(id WidgetId, property String, restyle bool, change fn(textViewState) Option<textViewState>) void {
+    const changed = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(restyle, change) {
+        const next = change(tvOf(&state, slot)) else { return false }
+        storeTextView(&state, slot, next)
+        if restyle {
+            tvDefaultStyleChanged(&state, slot)
+        }
+        state.drawPending = true
+        true
+    })
+    flushAdjustmentSignals()
+    flushStateChanges()
+    if changed {
+        notifyProperty(id, property)
+    }
+}
+
+/// gtk_text_view_set_cursor_visible.
+fn tvSetCursorVisible(id WidgetId, setting bool) void {
+    const changed = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(setting) {
+        var tv = tvOf(&state, slot)
+        if tv.cursorVisible == setting return false
+        tv.cursorVisible = setting
+        storeTextView(&state, slot, tv)
+        if widgetHasFocusIn(&state, slot) {
+            tvSetLayoutCursorVisible(&state, slot, setting)
+            tvCheckCursorBlink(&state, slot)
+        }
+        true
+    })
+    flushStateChanges()
+    if changed {
+        notifyProperty(id, "cursor-visible")
+    }
+}
+
+/// gtk_text_view_set_overwrite.
+fn tvSetOverwrite(id WidgetId, overwrite bool) void {
+    tvSetProperty(id, "overwrite", false, fn(tv textViewState) Option<textViewState> capture(overwrite) {
+        if tv.overwriteMode == overwrite return .None
+        var next = tv
+        next.overwriteMode = overwrite
+        next.cursorsStale = true
+        .Some(next)
+    })
+}
+
+/// gtk_text_view_set_editable.
+fn tvSetEditable(id WidgetId, setting bool) void {
+    const changed = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(setting) {
+        var tv = tvOf(&state, slot)
+        if tv.editable == setting return false
+        if !setting {
+            tvResetImContext(&state, slot)
+        }
+        tv = tvOf(&state, slot)
+        tv.editable = setting
+        storeTextView(&state, slot, tv)
+        tvDefaultStyleChanged(&state, slot)
+        true
+    })
+    flushStateChanges()
+    if !changed return
+    tvUpdateEmojiAction(id)
+    tvUpdateClearAction(id)
+    notifyProperty(id, "editable")
+}
+
+/// gtk_text_view_set_top_margin: the scroll offset keeps the text where it was.
+fn tvSetTopMargin(id WidgetId, topMargin i32) void {
+    const changed = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(topMargin) {
+        var tv = tvOf(&state, slot)
+        if tv.topMargin == topMargin return false
+        tv.yoffset += realOf(tv.topMargin - topMargin)
+        tv.topMargin = topMargin
+        storeTextView(&state, slot, tv)
+        tvDefaultStyleChanged(&state, slot)
+        textViewInvalidate(&state, slot)
+        true
+    })
+    flushStateChanges()
+    if changed {
+        notifyProperty(id, "top-margin")
+    }
+}
+
+/// A GtkTextView.
+struct TextView implements Widget, IsTextView {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn AsTextView(self) TextView {
+        self
+    }
+
+    /// gtk_text_view_add_child_at_anchor.
+    fn AddChildAtAnchor(self, child Widget, anchor IsTextChildAnchor) void {
+        tvAddChildAtAnchor(self.id, child.Id(), anchor.Anchor())
+    }
+
+    /// gtk_text_view_add_overlay.
+    fn AddOverlay(self, child Widget, xpos i32, ypos i32) void {
+        const widget = child.Id()
+        tvApi(self.id, fn(&state UiState, slot u32) void capture(widget, xpos, ypos) {
+            const childSlot = liveSlot(&state, widget) else { return }
+            const center = tvEnsureCenter(&state, slot)
+            if center == noWidget() return
+            tvChildAddOverlay(&state, center, childSlot, xpos, ypos)
+        })
+    }
+
+    /// gtk_text_view_move_overlay.
+    fn MoveOverlay(self, child Widget, xpos i32, ypos i32) void {
+        const widget = child.Id()
+        tvApi(self.id, fn(&state UiState, slot u32) void capture(widget, xpos, ypos) {
+            const childSlot = liveSlot(&state, widget) else { return }
+            const center = tvOf(&state, slot).children[tvChildIndex(.Text)]
+            if center == noWidget() return
+            tvChildMoveOverlay(&state, center, childSlot, xpos, ypos)
+        })
+    }
+
+    /// gtk_text_view_remove.
+    fn Remove(self, child Widget) void {
+        tvRemove(self.id, child.Id())
+    }
+
+    /// gtk_text_view_buffer_to_window_coords.
+    fn BufferToWindowCoords(self, win TextWindowType, bufferX i32, bufferY i32) TextViewBufferToWindowCoordsResult {
+        const coords = tvWith<[2]i32>(self.id, [bufferX, bufferY], fn(&state UiState, slot u32) [2]i32 capture(win, bufferX, bufferY) {
+            tvBufferToWindowIn(&state, slot, win, bufferX, bufferY)
+        })
+        TextViewBufferToWindowCoordsResult { WindowX = coords[0] WindowY = coords[1] }
+    }
+
+    /// gtk_text_view_window_to_buffer_coords.
+    fn WindowToBufferCoords(self, win TextWindowType, windowX i32, windowY i32) TextViewWindowToBufferCoordsResult {
+        const coords = tvWith<[2]i32>(self.id, [windowX, windowY], fn(&state UiState, slot u32) [2]i32 capture(win, windowX, windowY) {
+            tvWindowToBufferIn(&state, slot, win, windowX, windowY)
+        })
+        TextViewWindowToBufferCoordsResult { BufferX = coords[0] BufferY = coords[1] }
+    }
+
+    /// GtkTextView::preedit-changed.
+    fn OnPreeditChanged(self, $handler fn(String) void) Subscription {
+        subscribeText(self.id, eventPreeditChanged(), fn(unused i64, chars String) void capture($handler) {
+            discard unused
+            handler(chars)
+        })
+    }
+
+    /// gtk_text_view_get_accepts_tab.
+    fn GetAcceptsTab(self) bool {
+        tvWith<bool>(self.id, true, fn(&state UiState, slot u32) bool { tvOf(&state, slot).acceptsTab })
+    }
+
+    /// gtk_text_view_set_accepts_tab.
+    fn SetAcceptsTab(self, acceptsTab bool) void {
+        tvSetProperty(self.id, "accepts-tab", false, fn(tv textViewState) Option<textViewState> capture(acceptsTab) {
+            if tv.acceptsTab == acceptsTab return .None
+            var next = tv
+            next.acceptsTab = acceptsTab
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_bottom_margin.
+    fn GetBottomMargin(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).bottomMargin })
+    }
+
+    /// gtk_text_view_set_bottom_margin.
+    fn SetBottomMargin(self, bottomMargin i32) void {
+        tvSetProperty(self.id, "bottom-margin", true, fn(tv textViewState) Option<textViewState> capture(bottomMargin) {
+            if tv.bottomMargin == bottomMargin return .None
+            var next = tv
+            next.bottomMargin = bottomMargin
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_top_margin.
+    fn GetTopMargin(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).topMargin })
+    }
+
+    /// gtk_text_view_set_top_margin.
+    fn SetTopMargin(self, topMargin i32) void {
+        tvSetTopMargin(self.id, topMargin)
+    }
+
+    /// gtk_text_view_get_left_margin.
+    fn GetLeftMargin(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).leftMargin })
+    }
+
+    /// gtk_text_view_set_left_margin.
+    fn SetLeftMargin(self, leftMargin i32) void {
+        tvSetProperty(self.id, "left-margin", true, fn(tv textViewState) Option<textViewState> capture(leftMargin) {
+            if tv.leftMargin == leftMargin return .None
+            var next = tv
+            next.leftMargin = leftMargin
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_right_margin.
+    fn GetRightMargin(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).rightMargin })
+    }
+
+    /// gtk_text_view_set_right_margin.
+    fn SetRightMargin(self, rightMargin i32) void {
+        tvSetProperty(self.id, "right-margin", true, fn(tv textViewState) Option<textViewState> capture(rightMargin) {
+            if tv.rightMargin == rightMargin return .None
+            var next = tv
+            next.rightMargin = rightMargin
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_indent.
+    fn GetIndent(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).indent })
+    }
+
+    /// gtk_text_view_set_indent.
+    fn SetIndent(self, indent i32) void {
+        tvSetProperty(self.id, "indent", true, fn(tv textViewState) Option<textViewState> capture(indent) {
+            if tv.indent == indent return .None
+            var next = tv
+            next.indent = indent
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_pixels_above_lines.
+    fn GetPixelsAboveLines(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).pixelsAbove })
+    }
+
+    /// gtk_text_view_set_pixels_above_lines.
+    fn SetPixelsAboveLines(self, pixelsAboveLines i32) void {
+        tvSetProperty(self.id, "pixels-above-lines", true, fn(tv textViewState) Option<textViewState> capture(pixelsAboveLines) {
+            if tv.pixelsAbove == pixelsAboveLines return .None
+            var next = tv
+            next.pixelsAbove = pixelsAboveLines
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_pixels_below_lines.
+    fn GetPixelsBelowLines(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).pixelsBelow })
+    }
+
+    /// gtk_text_view_set_pixels_below_lines.
+    fn SetPixelsBelowLines(self, pixelsBelowLines i32) void {
+        tvSetProperty(self.id, "pixels-below-lines", true, fn(tv textViewState) Option<textViewState> capture(pixelsBelowLines) {
+            if tv.pixelsBelow == pixelsBelowLines return .None
+            var next = tv
+            next.pixelsBelow = pixelsBelowLines
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_pixels_inside_wrap.
+    fn GetPixelsInsideWrap(self) i32 {
+        tvWith<i32>(self.id, 0, fn(&state UiState, slot u32) i32 { tvOf(&state, slot).pixelsInside })
+    }
+
+    /// gtk_text_view_set_pixels_inside_wrap.
+    fn SetPixelsInsideWrap(self, pixelsInsideWrap i32) void {
+        tvSetProperty(self.id, "pixels-inside-wrap", true, fn(tv textViewState) Option<textViewState> capture(pixelsInsideWrap) {
+            if tv.pixelsInside == pixelsInsideWrap return .None
+            var next = tv
+            next.pixelsInside = pixelsInsideWrap
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_justification.
+    fn GetJustification(self) Justification {
+        tvWith<Justification>(self.id, .Left, fn(&state UiState, slot u32) Justification { tvOf(&state, slot).justify })
+    }
+
+    /// gtk_text_view_set_justification.
+    fn SetJustification(self, justification Justification) void {
+        tvSetProperty(self.id, "justification", true, fn(tv textViewState) Option<textViewState> capture(justification) {
+            if tvSameJustification(tv.justify, justification) return .None
+            var next = tv
+            next.justify = justification
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_wrap_mode.
+    fn GetWrapMode(self) WrapMode {
+        tvWith<WrapMode>(self.id, .None, fn(&state UiState, slot u32) WrapMode { tvOf(&state, slot).wrapMode })
+    }
+
+    /// gtk_text_view_set_wrap_mode.
+    fn SetWrapMode(self, wrapMode WrapMode) void {
+        tvSetProperty(self.id, "wrap-mode", true, fn(tv textViewState) Option<textViewState> capture(wrapMode) {
+            if tvWrapCode(tv.wrapMode) == tvWrapCode(wrapMode) return .None
+            var next = tv
+            next.wrapMode = wrapMode
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_buffer.
+    fn GetBuffer(self) TextBuffer {
+        tvBuffer(self.id)
+    }
+
+    /// gtk_text_view_set_buffer.
+    fn SetBuffer(self, buffer TextBuffer) void {
+        tvSetBuffer(self.id, .Some(buffer))
+        notifyProperty(self.id, "buffer")
+    }
+
+    /// gtk_text_view_set_buffer (text_view, NULL).
+    fn UnsetBuffer(self) void {
+        tvSetBuffer(self.id, .None)
+        notifyProperty(self.id, "buffer")
+    }
+
+    /// gtk_text_view_get_cursor_visible.
+    fn GetCursorVisible(self) bool {
+        tvWith<bool>(self.id, true, fn(&state UiState, slot u32) bool { tvOf(&state, slot).cursorVisible })
+    }
+
+    /// gtk_text_view_set_cursor_visible.
+    fn SetCursorVisible(self, setting bool) void {
+        tvSetCursorVisible(self.id, setting)
+    }
+
+    /// gtk_text_view_get_editable.
+    fn GetEditable(self) bool {
+        tvEditable(self.id)
+    }
+
+    /// gtk_text_view_set_editable.
+    fn SetEditable(self, setting bool) void {
+        tvSetEditable(self.id, setting)
+    }
+
+    /// gtk_text_view_get_overwrite.
+    fn GetOverwrite(self) bool {
+        tvWith<bool>(self.id, false, fn(&state UiState, slot u32) bool { tvOf(&state, slot).overwriteMode })
+    }
+
+    /// gtk_text_view_set_overwrite.
+    fn SetOverwrite(self, overwrite bool) void {
+        tvSetOverwrite(self.id, overwrite)
+    }
+
+    /// gtk_text_view_get_extra_menu.
+    fn GetExtraMenu(self) Option<MenuModel> {
+        contextMenuExtra(self.id)
+    }
+
+    /// gtk_text_view_set_extra_menu.
+    fn SetExtraMenu(self, model IsMenuModel) void {
+        const extra = MenuModel { handle = model.MenuModelHandle() }
+        if contextMenuSetExtra(self.id, .Some(extra)) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    /// gtk_text_view_set_extra_menu (text_view, NULL).
+    fn UnsetExtraMenu(self) void {
+        if contextMenuSetExtra(self.id, .None) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    /// gtk_text_view_get_gutter: the widget the gutter of win holds.
+    fn GetGutter(self, win TextWindowType) Option<WidgetRef> {
+        const found = tvWith<Option<WidgetId>>(self.id, .None, fn(&state UiState, slot u32) Option<WidgetId> capture(win) {
+            const index = tvChildIndex(win)
+            if index > 3 return .None
+            const holder = tvOf(&state, slot).children[index]
+            if holder == noWidget() return .None
+            const child = tvChildOf(&state, holder).child
+            if child == noWidget() return .None
+            .Some(widgetIdOf(&state, child))
+        }) else { return .None }
+        .Some(WidgetRef { id = found thread = self.thread })
+    }
+
+    /// gtk_text_view_set_gutter.
+    fn SetGutter(self, win TextWindowType, widget Widget) void {
+        tvSetGutter(self.id, win, .Some(widget.Id()))
+    }
+
+    /// gtk_text_view_set_gutter (text_view, win, NULL).
+    fn UnsetGutter(self, win TextWindowType) void {
+        tvSetGutter(self.id, win, .None)
+    }
+
+    /// gtk_text_view_get_input_hints.
+    fn GetInputHints(self) u32 {
+        tvWith<u32>(self.id, 0, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).inputHints })
+    }
+
+    /// gtk_text_view_set_input_hints.
+    fn SetInputHints(self, hints u32) void {
+        tvSetProperty(self.id, "input-hints", false, fn(tv textViewState) Option<textViewState> capture(hints) {
+            if tv.inputHints == hints return .None
+            var next = tv
+            next.inputHints = hints
+            .Some(next)
+        })
+        tvUpdateEmojiAction(self.id)
+    }
+
+    /// gtk_text_view_get_input_purpose.
+    fn GetInputPurpose(self) InputPurpose {
+        tvWith<InputPurpose>(self.id, .FreeForm, fn(&state UiState, slot u32) InputPurpose { tvOf(&state, slot).inputPurpose })
+    }
+
+    /// gtk_text_view_set_input_purpose.
+    fn SetInputPurpose(self, purpose InputPurpose) void {
+        tvSetProperty(self.id, "input-purpose", false, fn(tv textViewState) Option<textViewState> capture(purpose) {
+            if inputPurposeCode(tv.inputPurpose) == inputPurposeCode(purpose) return .None
+            var next = tv
+            next.inputPurpose = purpose
+            .Some(next)
+        })
+    }
+
+    /// gtk_text_view_get_monospace: whether the view has the monospace style class.
+    fn GetMonospace(self) bool {
+        WidgetRef { id = self.id thread = self.thread }.HasCssClass("monospace")
+    }
+
+    /// gtk_text_view_set_monospace.
+    fn SetMonospace(self, monospace bool) void {
+        const widget = WidgetRef { id = self.id thread = self.thread }
+        if widget.HasCssClass("monospace") == monospace return
+        if monospace {
+            widget.AddCssClass("monospace")
+        } else {
+            widget.RemoveCssClass("monospace")
+        }
+        notifyProperty(self.id, "monospace")
+    }
+
+    /// gtk_text_view_get_visible_offset.
+    fn GetVisibleOffset(self) TextViewGetVisibleOffsetResult {
+        const offsets = tvWith<[2]f64>(self.id, [0.0, 0.0], fn(&state UiState, slot u32) [2]f64 {
+            const tv = tvOf(&state, slot)
+            [tv.xoffset, tv.yoffset]
+        })
+        TextViewGetVisibleOffsetResult { XOffset = offsets[0] YOffset = offsets[1] }
+    }
+
+    /// gtk_text_view_get_visible_rect.
+    fn GetVisibleRect(self) Rectangle {
+        const rect = tvWith<[4]i32>(self.id, [0, 0, 0, 0], fn(&state UiState, slot u32) [4]i32 { tvVisibleRectIn(&state, slot) })
+        Rectangle { X = rect[0] Y = rect[1] Width = rect[2] Height = rect[3] }
+    }
+
+    /// gtk_text_view_im_context_filter_keypress: the simple input method commits the character of a plain key press.
+    fn ImContextFilterKeypress(self, event InputEvent) bool {
+        match event.kind {
+            KeyPress: {}
+            _: { return false }
+        }
+        const unichar = keyvalToUnicode(event.keyval)
+        if (event.modifiers & textNoInputModifiers()) != 0 || unichar == 0 || unicharIsControl(unichar) return false
+        tvCommitText(self.id, utf8Encode(unichar))
+        true
+    }
+
+    /// gtk_text_view_move_mark_onscreen.
+    fn MoveMarkOnscreen(self, mark TextMark) bool {
+        const buffer = tvBuffer(self.id)
+        const offset = bufferMarkOffset(buffer, mark.index)
+        const clamped = tvClampOnscreen(self.id, offset) else { return false }
+        bufferMoveMarkTo(buffer, mark.index, clamped)
+        true
+    }
+
+    /// gtk_text_view_place_cursor_onscreen.
+    fn PlaceCursorOnscreen(self) bool {
+        const buffer = tvBuffer(self.id)
+        const offset = bufferMarkOffset(buffer, bufferInsertMark(buffer))
+        const clamped = tvClampOnscreen(self.id, offset) else { return false }
+        bufferSelectRange(buffer, clamped, clamped)
+        true
+    }
+
+    /// gtk_text_view_reset_cursor_blink.
+    fn ResetCursorBlink(self) void {
+        tvApi(self.id, fn(&state UiState, slot u32) void { tvResetBlinkTime(&state, slot) })
+    }
+
+    /// gtk_text_view_reset_im_context.
+    fn ResetImContext(self) void {
+        tvApi(self.id, fn(&state UiState, slot u32) void {
+            var tv = tvOf(&state, slot)
+            tv.needImReset = true
+            storeTextView(&state, slot, tv)
+            tvResetImContext(&state, slot)
+        })
+    }
+
+    /// gtk_text_view_scroll_mark_onscreen.
+    fn ScrollMarkOnscreen(self, mark TextMark) void {
+        tvScrollMarkOnscreen(self.id, mark.index)
+    }
+
+    /// gtk_text_view_scroll_to_mark.
+    fn ScrollToMark(self, mark TextMark, withinMargin f64, useAlign bool, xalign f64, yalign f64) void {
+        tvScrollToMark(self.id, mark.index, withinMargin, useAlign, xalign, yalign)
+    }
+}
+
+fn tvWrapCode(mode WrapMode) u8 {
+    match mode {
+        None: 0
+        Char: 1
+        Word: 2
+        WordChar: 3
+    }
+}
+
+fn tvSameJustification(first Justification, second Justification) bool {
+    justificationCode(first) == justificationCode(second)
+}
+
+fn inputPurposeCode(purpose InputPurpose) u8 {
+    match purpose {
+        FreeForm: 0
+        Alpha: 1
+        Digits: 2
+        Number: 3
+        Phone: 4
+        Url: 5
+        Email: 6
+        Name: 7
+        Password: 8
+        Pin: 9
+        Terminal: 10
+    }
+}

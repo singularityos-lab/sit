@@ -1,0 +1,1482 @@
+package sit
+
+import std.text
+
+/// A GtkActionObserver: a muxer (kind 0), an action helper (kind 1), a menu tracker item (kind 2) or the
+/// submenu opener of one (kind 3), by index.
+struct observerRef {
+    kind u8
+    id u32
+}
+
+/// The watchers of one action name in a muxer.
+struct observedAction {
+    fullname String
+    watchers own arena<observerRef>
+}
+
+/// One entry of a muxer's primary accels.
+struct primaryAccel {
+    actionAndTarget String
+    accel String
+}
+
+/// One GtkActionMuxer: its widget, parent, inserted groups, observers, accels and disabled class actions.
+struct muxerRecord {
+    live bool
+    widget u32
+    parent u32
+    groups own arena<muxerGroup>
+    observed own arena<observedAction>
+    accels own arena<primaryAccel>
+    disabled own arena<String>
+}
+
+/// One GtkActionHelper.
+struct helperRecord {
+    live bool
+    widget u32
+    context u32
+    hasName bool
+    name String
+    target Option<Variant>
+    canActivate bool
+    enabled bool
+    active bool
+    role u8
+    reporting i32
+}
+
+/// One gtk_widget_class_install_action entry.
+struct classAction {
+    name String
+    hasParameter bool
+    parameterType String
+}
+
+/// What gtk_action_muxer_query_action reports.
+struct actionQuery {
+    found bool
+    enabled bool
+    hasParameter bool
+    parameterType String
+    state Option<Variant>
+}
+
+fn missingQuery() actionQuery {
+    actionQuery { found = false enabled = false hasParameter = false parameterType = "" state = .None }
+}
+
+fn buttonRoleNormal() u8 { 0 }
+
+fn buttonRoleCheck() u8 { 1 }
+
+fn buttonRoleRadio() u8 { 2 }
+
+fn addClassAction(&list arena<classAction>, name String) void {
+    discard list.add(classAction { name = name hasParameter = false parameterType = "" })
+}
+
+/// The actions each widget class installs with gtk_widget_class_install_action.
+fn classActionsOf(kind widgetKind) own arena<classAction> {
+    var list = newArena<classAction>()
+    match kind {
+        Text: { textClassActions(&list) }
+        TextView: { textViewClassActions(&list) }
+        Window: {
+            addClassAction(&list, "default.activate")
+            addClassAction(&list, "window.minimize")
+            addClassAction(&list, "window.toggle-maximized")
+            addClassAction(&list, "window.close")
+        }
+        ColorChooserWidget: {
+            addClassParameterAction(&list, "color.select", "s")
+            addClassParameterAction(&list, "color.customize", "s")
+        }
+        ColorEditor: {
+            addClassParameterAction(&list, "color.edit", "s")
+        }
+        _: {}
+    }
+    list
+}
+
+/// gtk_widget_class_install_action with a parameter type; the color tuples travel as their text.
+fn addClassParameterAction(&list arena<classAction>, name String, parameterType String) void {
+    discard list.add(classAction { name = name hasParameter = true parameterType = parameterType })
+}
+
+fn classActionFind(kind widgetKind, name String) Option<classAction> {
+    var list = classActionsOf(kind)
+    var index u64 = 0
+    while index < list.len() {
+        const entry = visitArena<classAction, classAction>(&list, index, fn(item classAction) classAction { classAction { name = text.Copy(item.name) hasParameter = item.hasParameter parameterType = text.Copy(item.parameterType) } })
+        index += 1
+        if text.Equal(entry.name, name) return .Some(entry)
+    }
+    .None
+}
+
+/// Runs a class action's activate function outside the state borrow.
+fn runClassAction(widget WidgetId, name String, parameter Option<Variant>) void {
+    if runTextKindClassAction(widget, name) return
+    if text.Equal(name, "color.select") {
+        colorChooserActivateSelect(widget, parameter)
+        return
+    }
+    if text.Equal(name, "color.customize") {
+        colorChooserActivateCustomize(widget, parameter)
+        return
+    }
+    if text.Equal(name, "color.edit") {
+        colorEditorPopupEdit(widget, parameter)
+        return
+    }
+    if text.Equal(name, "default.activate") {
+        windowActivateDefaultAction(widget)
+        return
+    }
+    if text.Equal(name, "window.minimize") {
+        requestWindowState(widget, windowRequestMinimize())
+        return
+    }
+    if text.Equal(name, "window.toggle-maximized") {
+        requestWindowState(widget, windowRequestToggleMaximize())
+        return
+    }
+    if text.Equal(name, "window.close") {
+        Window { id = widget thread = currentUiThread() }.Close()
+    }
+}
+
+/// gtk_window_activate_default_activate through gtk_window_real_activate_default: the focus widget when sensitive.
+fn windowActivateDefaultAction(window WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(window) {
+        const slot = liveSlot(&state, window) else { return }
+        const focus = windowFocusWidget(&state, slot)
+        if focus != noWidget() && focusSensitive(&state, focus) {
+            activateWidget(&state, focus)
+        }
+    })
+    flushStateChanges()
+}
+
+fn newMuxerRecord(widget u32) muxerRecord {
+    muxerRecord {
+        live = true
+        widget = widget
+        parent = 0
+        groups = newArena<muxerGroup>()
+        observed = newArena<observedAction>()
+        accels = newArena<primaryAccel>()
+        disabled = newArena<String>()
+    }
+}
+
+/// gtk_action_muxer_new.
+fn allocateMuxer(&state UiState, widget u32) u32 {
+    const count = state.objects.muxerFree.len()
+    if count > 0 {
+        const reused = state.objects.muxerFree.take(count - 1) else { panic("free muxer slot is empty") }
+        state.objects.muxerFree.truncate(count - 1)
+        discard state.objects.muxers.take(u64.From(reused))
+        state.objects.muxers.restore(u64.From(reused), newMuxerRecord(widget))
+        return reused
+    }
+    const added = state.objects.muxers.add(newMuxerRecord(widget))
+    const index = u32.From(added) else { panic("muxer table is full") }
+    index
+}
+
+fn muxerWidget(&state UiState, muxer u32) u32 {
+    editArena<muxerRecord, u32>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) u32 { record.widget })
+}
+
+fn muxerParent(&state UiState, muxer u32) u32 {
+    editArena<muxerRecord, u32>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) u32 { record.parent })
+}
+
+fn nodeMuxer(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const muxer = node.muxer
+    restoreWidget(&state, slot, $node)
+    muxer
+}
+
+fn hasClassActions(kind widgetKind) bool {
+    classActionsOf(kind).len() > 0
+}
+
+/// _gtk_widget_get_action_muxer: the muxer index plus one, or 0.
+fn widgetMuxer(&state UiState, slot u32, create bool) u32 {
+    const existing = nodeMuxer(&state, slot)
+    if existing != 0 return existing
+    if create || hasClassActions(widgetKindOf(&state, slot)) {
+        const created = allocateMuxer(&state, slot)
+        var node = takeWidget(&state, slot)
+        node.muxer = created + 1
+        restoreWidget(&state, slot, $node)
+        updateParentMuxer(&state, slot)
+        return created + 1
+    }
+    parentMuxerOf(&state, slot, false)
+}
+
+/// gtk_widget_get_parent_muxer: a window's comes from its application.
+fn parentMuxerOf(&state UiState, slot u32, create bool) u32 {
+    if widgetKindIsWindow(&state, slot) return applicationMuxerForWindow(&state, slot)
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return 0
+    widgetMuxer(&state, parent, create)
+}
+
+fn widgetKindIsWindow(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        Window: true
+        _: false
+    }
+}
+
+/// _gtk_widget_update_parent_muxer: only widgets that have a muxer are walked.
+fn updateParentMuxer(&state UiState, slot u32) void {
+    const muxer = nodeMuxer(&state, slot)
+    if muxer == 0 return
+    const parent = parentMuxerOf(&state, slot, false)
+    muxerSetParent(&state, muxer - 1, parent)
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        updateParentMuxer(&state, child)
+        child = following
+    }
+}
+
+/// gtk_action_muxer_set_parent; parent is an index plus one.
+fn muxerSetParent(&state UiState, muxer u32, parent u32) void {
+    const current = muxerParent(&state, muxer)
+    if current == parent return
+    if current != 0 {
+        notifyObserversRemoved(&state, muxer, current - 1)
+    }
+    editArena<muxerRecord, void>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) void capture(parent) { record.parent = parent })
+    if parent != 0 {
+        notifyObserversAdded(&state, muxer, parent - 1)
+    }
+}
+
+fn observedNames(&state UiState, muxer u32) own arena<String> {
+    var names = newArena<String>()
+    const record = state.objects.muxers.take(u64.From(muxer)) else { return names }
+    var index u64 = 0
+    while index < record.observed.len() {
+        discard names.add(visitArena<observedAction, String>(&record.observed, index, fn(item observedAction) String { text.Copy(item.fullname) }))
+        index += 1
+    }
+    state.objects.muxers.restore(u64.From(muxer), $record)
+    names
+}
+
+/// The watchers of name in muxer, copied so callbacks may change the list.
+fn watchersOf(&state UiState, muxer u32, name String) own arena<observerRef> {
+    var copies = newArena<observerRef>()
+    const record = state.objects.muxers.take(u64.From(muxer)) else { return copies }
+    var index u64 = 0
+    while index < record.observed.len() {
+        const matches = visitArena<observedAction, bool>(&record.observed, index, fn(item observedAction) bool capture(name) { text.Equal(item.fullname, name) })
+        if matches {
+            const taken = record.observed.take(index) else { break }
+            var entry = taken
+            var at u64 = 0
+            while at < entry.watchers.len() {
+                discard copies.add(visitArena<observerRef, observerRef>(&entry.watchers, at, fn(item observerRef) observerRef { item }))
+                at += 1
+            }
+            record.observed.restore(index, $entry)
+            break
+        }
+        index += 1
+    }
+    state.objects.muxers.restore(u64.From(muxer), $record)
+    copies
+}
+
+fn observerAt(&list arena<observerRef>, index u64) observerRef {
+    visitArena<observerRef, observerRef>(&list, index, fn(item observerRef) observerRef { item })
+}
+
+/// notify_observers_added.
+fn notifyObserversAdded(&state UiState, muxer u32, parent u32) void {
+    var names = observedNames(&state, muxer)
+    var index u64 = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        var watchers = watchersOf(&state, muxer, name)
+        if watchers.len() == 0 continue
+        var at u64 = 0
+        while at < watchers.len() {
+            observerPrimaryAccelChanged(&state, observerAt(&watchers, at), name, "")
+            at += 1
+        }
+        registerObserver(&state, parent, name, observerRef { kind = 0 id = muxer })
+        const query = muxerQuery(&state, muxer, name, true)
+        if !query.found continue
+        at = 0
+        while at < watchers.len() {
+            observerActionAdded(&state, observerAt(&watchers, at), name, query)
+            at += 1
+        }
+    }
+}
+
+/// notify_observers_removed.
+fn notifyObserversRemoved(&state UiState, muxer u32, parent u32) void {
+    var names = observedNames(&state, muxer)
+    var index u64 = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        unregisterObserver(&state, parent, name, observerRef { kind = 0 id = muxer })
+        var watchers = watchersOf(&state, muxer, name)
+        var at u64 = 0
+        while at < watchers.len() {
+            observerActionRemoved(&state, observerAt(&watchers, at), name)
+            at += 1
+        }
+    }
+}
+
+fn muxerClassActionDisabled(&state UiState, muxer u32, name String) bool {
+    editArena<muxerRecord, bool>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) bool capture(name) {
+        var index u64 = 0
+        while index < record.disabled.len() {
+            const matches = visitArena<String, bool>(&record.disabled, index, fn(item String) bool capture(name) { text.Equal(item, name) })
+            if matches return true
+            index += 1
+        }
+        false
+    })
+}
+
+/// The group a full "prefix.name" resolves to in one muxer, when that group has the action.
+struct groupMatch {
+    found bool
+    group u32
+    name String
+    actionIndex u32
+}
+
+/// gtk_action_muxer_find_group.
+fn muxerFindGroup(&state UiState, muxer u32, fullname String) groupMatch {
+    const missing = groupMatch { found = false group = 0 name = "" actionIndex = 0 }
+    const dot = match text.Find(fullname, ".") {
+        Some(position): position
+        None: { return missing }
+    }
+    const prefix = sliceOrEmpty(fullname, 0, dot)
+    const name = sliceOrEmpty(fullname, dot + 1, text.ByteLen(fullname))
+    const group = editArena<muxerRecord, Option<u32>>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) Option<u32> capture(prefix) {
+        var index u64 = 0
+        while index < record.groups.len() {
+            const entry = visitArena<muxerGroup, muxerGroup>(&record.groups, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+            if text.Equal(entry.prefix, prefix) return .Some(entry.group)
+            index += 1
+        }
+        .None
+    })
+    const found = group else { return missing }
+    const actionIndex = groupLookup(&state, found, name) else { return missing }
+    groupMatch { found = true group = found name = name actionIndex = actionIndex }
+}
+
+/// action_muxer_query_action.
+fn muxerQuery(&state UiState, muxer u32, name String, recurse bool) actionQuery {
+    const widget = muxerWidget(&state, muxer)
+    if widget != noWidget() {
+        match classActionFind(widgetKindOf(&state, widget), name) {
+            None: {}
+            Some(entry): {
+                return actionQuery {
+                    found = true
+                    enabled = !muxerClassActionDisabled(&state, muxer, name)
+                    hasParameter = entry.hasParameter
+                    parameterType = text.Copy(entry.parameterType)
+                    state = .None
+                }
+            }
+        }
+    }
+    const matched = muxerFindGroup(&state, muxer, name)
+    if matched.found {
+        var query = actionQuery { found = true enabled = actionEnabled(&state, matched.actionIndex) hasParameter = false parameterType = "" state = actionState(&state, matched.actionIndex) }
+        match actionParameterType(&state, matched.actionIndex) {
+            None: {}
+            Some(spelled): {
+                query.hasParameter = true
+                query.parameterType = spelled
+            }
+        }
+        return query
+    }
+    const parent = muxerParent(&state, muxer)
+    if parent != 0 && recurse return muxerQuery(&state, parent - 1, name, true)
+    missingQuery()
+}
+
+/// gtk_action_muxer_action_added.
+fn muxerActionAdded(&state UiState, muxer u32, name String, query actionQuery) void {
+    var watchers = watchersOf(&state, muxer, name)
+    var index u64 = 0
+    while index < watchers.len() {
+        observerActionAdded(&state, observerAt(&watchers, index), name, query)
+        index += 1
+    }
+}
+
+/// gtk_action_muxer_action_removed.
+fn muxerActionRemoved(&state UiState, muxer u32, name String) void {
+    var watchers = watchersOf(&state, muxer, name)
+    var index u64 = 0
+    while index < watchers.len() {
+        observerActionRemoved(&state, observerAt(&watchers, index), name)
+        index += 1
+    }
+}
+
+/// gtk_action_muxer_action_enabled_changed: a class action's flag is recorded first.
+fn muxerActionEnabledChanged(&state UiState, muxer u32, name String, enabled bool) void {
+    const widget = muxerWidget(&state, muxer)
+    if widget != noWidget() {
+        match classActionFind(widgetKindOf(&state, widget), name) {
+            None: {}
+            Some(entry): {
+                discard entry
+                editArena<muxerRecord, void>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) void capture(name, enabled) {
+                    var kept = newArena<String>()
+                    var index u64 = 0
+                    while index < record.disabled.len() {
+                        const item = visitArena<String, String>(&record.disabled, index, fn(value String) String { text.Copy(value) })
+                        index += 1
+                        if !text.Equal(item, name) {
+                            discard kept.add(item)
+                        }
+                    }
+                    if !enabled {
+                        discard kept.add(text.Copy(name))
+                    }
+                    record.disabled = kept
+                })
+            }
+        }
+    }
+    var watchers = watchersOf(&state, muxer, name)
+    var index u64 = 0
+    while index < watchers.len() {
+        observerEnabledChanged(&state, observerAt(&watchers, index), name, enabled)
+        index += 1
+    }
+}
+
+/// gtk_action_muxer_action_state_changed.
+fn muxerActionStateChanged(&state UiState, muxer u32, name String, value Variant) void {
+    var watchers = watchersOf(&state, muxer, name)
+    var index u64 = 0
+    while index < watchers.len() {
+        observerStateChanged(&state, observerAt(&watchers, index), name, value)
+        index += 1
+    }
+}
+
+/// gtk_action_muxer_primary_accel_changed: without a name, the one after the last '|' of the key.
+fn muxerPrimaryAccelChanged(&state UiState, muxer u32, name String, actionAndTarget String) void {
+    var actionName = text.Copy(name)
+    if text.ByteLen(actionName) == 0 {
+        var bar = text.ByteLen(actionAndTarget)
+        var index u64 = 0
+        while index < text.ByteLen(actionAndTarget) {
+            if utf8Byte(actionAndTarget, index) == 124 {
+                bar = index
+            }
+            index += 1
+        }
+        actionName = sliceOrEmpty(actionAndTarget, bar + 1, text.ByteLen(actionAndTarget))
+    }
+    var watchers = watchersOf(&state, muxer, actionName)
+    var at u64 = 0
+    while at < watchers.len() {
+        observerPrimaryAccelChanged(&state, observerAt(&watchers, at), actionName, actionAndTarget)
+        at += 1
+    }
+}
+
+/// gtk_action_muxer_action_added_to_group.
+fn muxerActionAddedToGroup(&state UiState, entry muxerGroup, name String) void {
+    const fullname = entry.prefix + "." + name
+    const parent = muxerParent(&state, entry.muxer)
+    if parent != 0 {
+        unregisterObserver(&state, parent - 1, fullname, observerRef { kind = 0 id = entry.muxer })
+    }
+    if watchersOf(&state, entry.muxer, fullname).len() == 0 return
+    const actionIndex = groupLookup(&state, entry.group, name) else { return }
+    var query = actionQuery { found = true enabled = actionEnabled(&state, actionIndex) hasParameter = false parameterType = "" state = actionState(&state, actionIndex) }
+    match actionParameterType(&state, actionIndex) {
+        None: {}
+        Some(spelled): {
+            query.hasParameter = true
+            query.parameterType = spelled
+        }
+    }
+    muxerActionAdded(&state, entry.muxer, fullname, query)
+}
+
+/// gtk_action_muxer_action_removed_from_group, which looks its observers up by the unprefixed name.
+fn muxerActionRemovedFromGroup(&state UiState, entry muxerGroup, name String) void {
+    const fullname = entry.prefix + "." + name
+    muxerActionRemoved(&state, entry.muxer, fullname)
+    if watchersOf(&state, entry.muxer, name).len() == 0 return
+    if muxerQuery(&state, entry.muxer, name, false).found return
+    const parent = muxerParent(&state, entry.muxer)
+    if parent != 0 {
+        registerObserver(&state, parent - 1, name, observerRef { kind = 0 id = entry.muxer })
+    }
+}
+
+/// gtk_action_muxer_register_observer: watchers are prepended; a new one hears action-added and climbs to the parent.
+fn registerObserver(&state UiState, muxer u32, name String, observer observerRef) void {
+    const duplicate = editArena<muxerRecord, bool>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) bool capture(name, observer) {
+        var index u64 = 0
+        while index < record.observed.len() {
+            const matches = visitArena<observedAction, bool>(&record.observed, index, fn(item observedAction) bool capture(name) { text.Equal(item.fullname, name) })
+            if matches break
+            index += 1
+        }
+        if index == record.observed.len() {
+            discard record.observed.add(observedAction { fullname = text.Copy(name) watchers = newArena<observerRef>() })
+        }
+        const taken = record.observed.take(index) else { return false }
+        var entry = taken
+        var seen = false
+        var reordered = newArena<observerRef>()
+        discard reordered.add(observer)
+        var at u64 = 0
+        while at < entry.watchers.len() {
+            const item = visitArena<observerRef, observerRef>(&entry.watchers, at, fn(value observerRef) observerRef { value })
+            if item.kind == observer.kind && item.id == observer.id {
+                seen = true
+            }
+            discard reordered.add(item)
+            at += 1
+        }
+        entry.watchers = reordered
+        record.observed.restore(index, $entry)
+        seen
+    })
+    if duplicate return
+    const query = muxerQuery(&state, muxer, name, true)
+    if query.found {
+        muxerActionAdded(&state, muxer, name, query)
+    }
+    const parent = muxerParent(&state, muxer)
+    if parent != 0 {
+        registerObserver(&state, parent - 1, name, observerRef { kind = 0 id = muxer })
+    }
+}
+
+/// gtk_action_muxer_unregister_observer: the last watcher gone, the parent forgets this muxer too.
+fn unregisterObserver(&state UiState, muxer u32, name String, observer observerRef) void {
+    const emptied = editArena<muxerRecord, u8>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) u8 capture(name, observer) {
+        var index u64 = 0
+        while index < record.observed.len() {
+            const matches = visitArena<observedAction, bool>(&record.observed, index, fn(item observedAction) bool capture(name) { text.Equal(item.fullname, name) })
+            if matches break
+            index += 1
+        }
+        if index == record.observed.len() return 0
+        const taken = record.observed.take(index) else { return 0 }
+        var entry = taken
+        var kept = newArena<observerRef>()
+        var removed = false
+        var at u64 = 0
+        while at < entry.watchers.len() {
+            const item = visitArena<observerRef, observerRef>(&entry.watchers, at, fn(value observerRef) observerRef { value })
+            at += 1
+            if !removed && item.kind == observer.kind && item.id == observer.id {
+                removed = true
+                continue
+            }
+            discard kept.add(item)
+        }
+        entry.watchers = kept
+        const empty = removed && entry.watchers.len() == 0
+        record.observed.restore(index, $entry)
+        if !removed return 0
+        if !empty return 1
+        var remaining = newArena<observedAction>()
+        var position u64 = 0
+        while position < record.observed.len() {
+            if position != index {
+                const moved = record.observed.take(position) else {
+                    position += 1
+                    continue
+                }
+                discard remaining.add(moved)
+            }
+            position += 1
+        }
+        record.observed = remaining
+        2
+    })
+    if emptied != 2 return
+    const parent = muxerParent(&state, muxer)
+    if parent != 0 {
+        unregisterObserver(&state, parent - 1, name, observerRef { kind = 0 id = muxer })
+    }
+}
+
+/// GtkActionObserver::action_added.
+fn observerActionAdded(&state UiState, observer observerRef, name String, query actionQuery) void {
+    if observer.kind >= 2 {
+        trackerObserverAdded(&state, observer, query)
+        return
+    }
+    if observer.kind == 0 {
+        if muxerQuery(&state, observer.id, name, false).found return
+        muxerActionAdded(&state, observer.id, name, query)
+        return
+    }
+    helperActionAdded(&state, observer.id, query, true)
+}
+
+/// GtkActionObserver::action_removed.
+fn observerActionRemoved(&state UiState, observer observerRef, name String) void {
+    if observer.kind >= 2 {
+        trackerObserverRemoved(&state, observer)
+        return
+    }
+    if observer.kind == 0 {
+        if muxerQuery(&state, observer.id, name, false).found return
+        muxerActionRemoved(&state, observer.id, name)
+        return
+    }
+    helperActionRemoved(&state, observer.id, true)
+}
+
+/// GtkActionObserver::action_enabled_changed.
+fn observerEnabledChanged(&state UiState, observer observerRef, name String, enabled bool) void {
+    if observer.kind >= 2 {
+        trackerObserverEnabledChanged(&state, observer, enabled)
+        return
+    }
+    if observer.kind == 0 {
+        if muxerQuery(&state, observer.id, name, false).found return
+        muxerActionEnabledChanged(&state, observer.id, name, enabled)
+        return
+    }
+    helperEnabledChanged(&state, observer.id, enabled)
+}
+
+/// GtkActionObserver::action_state_changed.
+fn observerStateChanged(&state UiState, observer observerRef, name String, value Variant) void {
+    if observer.kind >= 2 {
+        trackerObserverStateChanged(&state, observer, value)
+        return
+    }
+    if observer.kind == 0 {
+        if muxerQuery(&state, observer.id, name, false).found return
+        muxerActionStateChanged(&state, observer.id, name, value)
+        return
+    }
+    helperStateChanged(&state, observer.id, value)
+}
+
+/// GtkActionObserver::primary_accel_changed; action helpers and submenu openers do not implement it.
+fn observerPrimaryAccelChanged(&state UiState, observer observerRef, name String, actionAndTarget String) void {
+    if observer.kind >= 2 {
+        trackerObserverPrimaryAccelChanged(&state, observer, name, actionAndTarget)
+        return
+    }
+    if observer.kind != 0 return
+    muxerPrimaryAccelChanged(&state, observer.id, name, actionAndTarget)
+}
+
+/// gtk_action_muxer_insert.
+fn muxerInsert(&state UiState, muxer u32, prefix String, group u32) void {
+    muxerRemove(&state, muxer, prefix)
+    const entry = muxerGroup { muxer = muxer prefix = text.Copy(prefix) group = group }
+    editArena<muxerRecord, void>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) void capture(entry) {
+        discard record.groups.add(muxerGroup { muxer = entry.muxer prefix = text.Copy(entry.prefix) group = entry.group })
+    })
+    var names = groupNames(&state, group)
+    var index u64 = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        muxerActionAddedToGroup(&state, entry, name)
+    }
+    editArena<groupRecord, void>(&state.objects.groups, u64.From(group), fn(&record groupRecord) void capture(entry) {
+        discard record.insertions.add(muxerGroup { muxer = entry.muxer prefix = text.Copy(entry.prefix) group = entry.group })
+    })
+}
+
+/// gtk_action_muxer_remove.
+fn muxerRemove(&state UiState, muxer u32, prefix String) void {
+    const removed = editArena<muxerRecord, Option<u32>>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) Option<u32> capture(prefix) {
+        var found Option<u32> = .None
+        var kept = newArena<muxerGroup>()
+        var index u64 = 0
+        while index < record.groups.len() {
+            const entry = visitArena<muxerGroup, muxerGroup>(&record.groups, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+            index += 1
+            if text.Equal(entry.prefix, prefix) {
+                found = .Some(entry.group)
+                continue
+            }
+            discard kept.add(entry)
+        }
+        record.groups = kept
+        found
+    })
+    const group = removed else { return }
+    const entry = muxerGroup { muxer = muxer prefix = text.Copy(prefix) group = group }
+    var names = groupNames(&state, group)
+    var index u64 = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        muxerActionRemovedFromGroup(&state, entry, name)
+    }
+    editArena<groupRecord, void>(&state.objects.groups, u64.From(group), fn(&record groupRecord) void capture(muxer, prefix) {
+        var kept = newArena<muxerGroup>()
+        var at u64 = 0
+        while at < record.insertions.len() {
+            const item = visitArena<muxerGroup, muxerGroup>(&record.insertions, at, fn(value muxerGroup) muxerGroup { muxerGroup { muxer = value.muxer prefix = text.Copy(value.prefix) group = value.group } })
+            at += 1
+            if item.muxer == muxer && text.Equal(item.prefix, prefix) continue
+            discard kept.add(item)
+        }
+        record.insertions = kept
+    })
+}
+
+/// gtk_action_muxer_set_primary_accel.
+fn muxerSetPrimaryAccel(&state UiState, muxer u32, actionAndTarget String, accel Option<String>) void {
+    editArena<muxerRecord, void>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) void capture(actionAndTarget, accel) {
+        var kept = newArena<primaryAccel>()
+        var replaced = false
+        var index u64 = 0
+        while index < record.accels.len() {
+            const item = visitArena<primaryAccel, primaryAccel>(&record.accels, index, fn(value primaryAccel) primaryAccel { primaryAccel { actionAndTarget = text.Copy(value.actionAndTarget) accel = text.Copy(value.accel) } })
+            index += 1
+            if text.Equal(item.actionAndTarget, actionAndTarget) {
+                match accel {
+                    None: {}
+                    Some(spelled): {
+                        discard kept.add(primaryAccel { actionAndTarget = item.actionAndTarget accel = text.Copy(spelled) })
+                    }
+                }
+                replaced = true
+                continue
+            }
+            discard kept.add(item)
+        }
+        if !replaced {
+            match accel {
+                None: {}
+                Some(spelled): {
+                    discard kept.add(primaryAccel { actionAndTarget = text.Copy(actionAndTarget) accel = text.Copy(spelled) })
+                }
+            }
+        }
+        record.accels = kept
+    })
+    muxerPrimaryAccelChanged(&state, muxer, "", actionAndTarget)
+}
+
+/// gtk_action_muxer_get_primary_accel.
+fn muxerGetPrimaryAccel(&state UiState, muxer u32, actionAndTarget String) Option<String> {
+    const found = editArena<muxerRecord, Option<String>>(&state.objects.muxers, u64.From(muxer), fn(&record muxerRecord) Option<String> capture(actionAndTarget) {
+        var index u64 = 0
+        while index < record.accels.len() {
+            const item = visitArena<primaryAccel, primaryAccel>(&record.accels, index, fn(value primaryAccel) primaryAccel { primaryAccel { actionAndTarget = text.Copy(value.actionAndTarget) accel = text.Copy(value.accel) } })
+            if text.Equal(item.actionAndTarget, actionAndTarget) return .Some(item.accel)
+            index += 1
+        }
+        .None
+    })
+    match found {
+        Some(accel): .Some(accel)
+        None: {
+            const parent = muxerParent(&state, muxer)
+            if parent == 0 return .None
+            muxerGetPrimaryAccel(&state, parent - 1, actionAndTarget)
+        }
+    }
+}
+
+/// gtk_action_muxer_list_actions.
+fn muxerListActions(&state UiState, muxer u32, localOnly bool) own arena<String> {
+    var names = newArena<String>()
+    var current = muxer + 1
+    while current != 0 {
+        const index = current - 1
+        const widget = muxerWidget(&state, index)
+        if widget != noWidget() {
+            var list = classActionsOf(widgetKindOf(&state, widget))
+            var at u64 = 0
+            while at < list.len() {
+                addUniqueName(&names, visitArena<classAction, String>(&list, at, fn(item classAction) String { text.Copy(item.name) }))
+                at += 1
+            }
+        }
+        var groups = newArena<muxerGroup>()
+        const record = state.objects.muxers.take(u64.From(index)) else { break }
+        var at u64 = 0
+        while at < record.groups.len() {
+            discard groups.add(visitArena<muxerGroup, muxerGroup>(&record.groups, at, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } }))
+            at += 1
+        }
+        const parent = record.parent
+        state.objects.muxers.restore(u64.From(index), $record)
+        at = 0
+        while at < groups.len() {
+            const entry = visitArena<muxerGroup, muxerGroup>(&groups, at, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } })
+            at += 1
+            var members = groupNames(&state, entry.group)
+            var member u64 = 0
+            while member < members.len() {
+                addUniqueName(&names, entry.prefix + "." + visitArena<String, String>(&members, member, fn(item String) String { text.Copy(item) }))
+                member += 1
+            }
+        }
+        if localOnly break
+        current = parent
+    }
+    names
+}
+
+fn addUniqueName(&names arena<String>, name String) void {
+    var index u64 = 0
+    while index < names.len() {
+        const matches = visitArena<String, bool>(&names, index, fn(item String) bool capture(name) { text.Equal(item, name) })
+        if matches return
+        index += 1
+    }
+    discard names.add(name)
+}
+
+/// The target gtk_action_muxer_activate_action reaches, resolved inside the borrow.
+struct activationTarget {
+    kind u8
+    widget WidgetId
+    actionHandle WidgetId
+}
+
+fn noActivationTarget() activationTarget {
+    activationTarget { kind = 0 widget = WidgetId { Slot = noWidget() Generation = 0 } actionHandle = WidgetId { Slot = noWidget() Generation = 0 } }
+}
+
+/// The walk of gtk_action_muxer_activate_action: class action, inserted group, then the parent.
+fn resolveMuxerAction(&state UiState, muxer u32, name String) activationTarget {
+    var current = muxer + 1
+    while current != 0 {
+        const index = current - 1
+        const widget = muxerWidget(&state, index)
+        if widget != noWidget() {
+            match classActionFind(widgetKindOf(&state, widget), name) {
+                None: {}
+                Some(entry): {
+                    discard entry
+                    if muxerClassActionDisabled(&state, index, name) return noActivationTarget()
+                    var target = noActivationTarget()
+                    target.kind = 1
+                    target.widget = widgetIdOf(&state, widget)
+                    return target
+                }
+            }
+        }
+        const matched = muxerFindGroup(&state, index, name)
+        if matched.found {
+            var target = noActivationTarget()
+            target.kind = 2
+            target.actionHandle = actionHandleOf(&state, matched.actionIndex)
+            return target
+        }
+        current = muxerParent(&state, index)
+    }
+    noActivationTarget()
+}
+
+/// gtk_action_muxer_activate_action, run outside the borrow.
+fn runActivationTarget(target activationTarget, name String, parameter Option<Variant>) void {
+    if target.kind == 1 {
+        runClassAction(target.widget, name, parameter)
+        return
+    }
+    if target.kind == 2 {
+        simpleActionActivate(target.actionHandle, parameter)
+    }
+}
+
+/// gtk_action_muxer_change_action_state: class actions without a property ignore it.
+fn runChangeStateTarget(target activationTarget, value Variant) void {
+    if target.kind == 2 {
+        simpleActionChangeState(target.actionHandle, value)
+    }
+}
+
+fn newHelperRecord(widget u32, context u32, enabled bool) helperRecord {
+    helperRecord {
+        live = true
+        widget = widget
+        context = context
+        hasName = false
+        name = ""
+        target = .None
+        canActivate = false
+        enabled = enabled
+        active = false
+        role = buttonRoleNormal()
+        reporting = 0
+    }
+}
+
+fn takeHelper(&state UiState, helper u32) helperRecord {
+    const taken = state.objects.helpers.take(u64.From(helper)) else { panic("action helper slot is empty") }
+    taken
+}
+
+fn restoreHelper(&state UiState, helper u32, $record helperRecord) void {
+    state.objects.helpers.restore(u64.From(helper), $record)
+}
+
+/// gtk_action_helper_new: enabled from the widget's sensitivity, its context the widget's own muxer.
+fn ensureActionHelper(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const existing = node.actionHelper
+    const sensitive = node.sensitive
+    restoreWidget(&state, slot, $node)
+    if existing != 0 return existing - 1
+    const context = widgetMuxer(&state, slot, true) - 1
+    var record = newHelperRecord(slot, context, sensitive)
+    match actionableActive(&state, slot) {
+        None: {}
+        Some(active): {
+            record.active = active
+        }
+    }
+    const added = state.objects.helpers.add($record)
+    const helper = u32.From(added) else { panic("action helper table is full") }
+    var updated = takeWidget(&state, slot)
+    updated.actionHelper = helper + 1
+    restoreWidget(&state, slot, $updated)
+    helper
+}
+
+/// The "active" property of an actionable widget, for the kinds that have one.
+fn actionableActive(&state UiState, slot u32) Option<bool> {
+    match widgetKindOf(&state, slot) {
+        Switch: .Some(switchOf(&state, slot).isActive)
+        ModelButton: .Some(modelButtonOf(&state, slot).active)
+        _: .None
+    }
+}
+
+/// Whether the widget class has a boolean "active" property.
+fn actionableHasActive(kind widgetKind) bool {
+    match kind {
+        Switch: true
+        ModelButton: true
+        _: false
+    }
+}
+
+/// Whether the widget class has a GtkButtonRole "role" property.
+fn actionableHasRole(kind widgetKind) bool {
+    match kind {
+        ModelButton: true
+        _: false
+    }
+}
+
+/// g_object_set "active" on the widget, run with the helper reporting so its own activation is ignored.
+fn actionableSetActive(widget WidgetId, kind widgetKind, active bool) void {
+    match kind {
+        Switch: switchSetActive(widget, active)
+        ModelButton: modelButtonSetActive(widget, active)
+        _: {}
+    }
+}
+
+/// g_object_set "role" on the widget.
+fn actionableSetRole(widget WidgetId, kind widgetKind, role u8) void {
+    match kind {
+        ModelButton: modelButtonSetRole(widget, role)
+        _: {}
+    }
+}
+
+fn noteHelperActive() u8 { 250 }
+
+fn noteHelperRole() u8 { 251 }
+
+/// The PROP_ACTIVE and PROP_ROLE arms of gtk_action_helper_report_change, run outside the state borrow.
+fn applyHelperReport(note actionNote) void {
+    const kind = ui.Edit(fn(&state UiState) Option<widgetKind> capture(note) {
+        const slot = liveSlot(&state, note.handle) else { return .None }
+        var record = takeHelper(&state, note.helper)
+        record.reporting += 1
+        restoreHelper(&state, note.helper, $record)
+        .Some(widgetKindOf(&state, slot))
+    })
+    const found = kind else { return }
+    if note.kind == noteHelperActive() {
+        actionableSetActive(note.handle, found, note.flag)
+    } else {
+        actionableSetRole(note.handle, found, note.role)
+    }
+    ui.Edit(fn(&state UiState) void capture(note) {
+        var record = takeHelper(&state, note.helper)
+        record.reporting -= 1
+        restoreHelper(&state, note.helper, $record)
+    })
+    flushStateChanges()
+}
+
+fn helperPropEnabled() u8 { 0 }
+
+fn helperPropActive() u8 { 1 }
+
+fn helperPropRole() u8 { 2 }
+
+/// gtk_action_helper_report_change.
+fn helperReportChange(&state UiState, helper u32, prop u8) void {
+    var record = takeHelper(&state, helper)
+    record.reporting += 1
+    const widget = record.widget
+    const enabled = record.enabled
+    const active = record.active
+    const role = record.role
+    restoreHelper(&state, helper, $record)
+    if prop == helperPropEnabled() {
+        setWidgetSensitive(&state, widget, enabled)
+    }
+    const kind = widgetKindOf(&state, widget)
+    if prop == helperPropActive() && actionableHasActive(kind) {
+        discard state.objects.actionNotes.add(actionNote { handle = widgetIdOf(&state, widget) kind = noteHelperActive() name = "" flag = active value = .None helper = helper role = 0 })
+    }
+    if prop == helperPropRole() && actionableHasRole(kind) {
+        discard state.objects.actionNotes.add(actionNote { handle = widgetIdOf(&state, widget) kind = noteHelperRole() name = "" flag = false value = .None helper = helper role = role })
+    }
+    var after = takeHelper(&state, helper)
+    after.reporting -= 1
+    restoreHelper(&state, helper, $after)
+}
+
+/// gtk_action_helper_action_added.
+fn helperActionAdded(&state UiState, helper u32, query actionQuery, emit bool) void {
+    var record = takeHelper(&state, helper)
+    const targetMatches = match record.target {
+        None: !query.hasParameter
+        Some(value): query.hasParameter && variantIsOfType(value, query.parameterType)
+    }
+    record.canActivate = targetMatches
+    if !record.canActivate {
+        restoreHelper(&state, helper, $record)
+        return
+    }
+    record.enabled = query.enabled
+    var hasTarget = false
+    match record.target {
+        None: {}
+        Some(value): {
+            hasTarget = true
+            match query.state {
+                None: {}
+                Some(current): {
+                    record.active = variantEqual(current, value)
+                    record.role = buttonRoleRadio()
+                }
+            }
+        }
+    }
+    const stateful = match query.state {
+        None: false
+        Some(current): {
+            discard current
+            true
+        }
+    }
+    if !(hasTarget && stateful) {
+        if optionalTypeIs(query.state, "b") {
+            match query.state {
+                None: {}
+                Some(current): {
+                    record.active = variantBoolean(current)
+                }
+            }
+            record.role = buttonRoleCheck()
+        } else {
+            record.role = buttonRoleNormal()
+        }
+    }
+    const enabled = record.enabled
+    const active = record.active
+    restoreHelper(&state, helper, $record)
+    if !emit return
+    if enabled {
+        helperReportChange(&state, helper, helperPropEnabled())
+    }
+    if active {
+        helperReportChange(&state, helper, helperPropActive())
+    }
+    helperReportChange(&state, helper, helperPropRole())
+}
+
+/// gtk_action_helper_action_removed.
+fn helperActionRemoved(&state UiState, helper u32, emit bool) void {
+    var record = takeHelper(&state, helper)
+    if !record.canActivate {
+        restoreHelper(&state, helper, $record)
+        return
+    }
+    record.canActivate = false
+    const wasEnabled = record.enabled
+    const wasActive = record.active
+    record.enabled = false
+    record.active = false
+    restoreHelper(&state, helper, $record)
+    if wasEnabled && emit {
+        helperReportChange(&state, helper, helperPropEnabled())
+    }
+    if wasActive && emit {
+        helperReportChange(&state, helper, helperPropActive())
+    }
+}
+
+/// gtk_action_helper_action_enabled_changed.
+fn helperEnabledChanged(&state UiState, helper u32, enabled bool) void {
+    var record = takeHelper(&state, helper)
+    if !record.canActivate || record.enabled == enabled {
+        restoreHelper(&state, helper, $record)
+        return
+    }
+    record.enabled = enabled
+    restoreHelper(&state, helper, $record)
+    helperReportChange(&state, helper, helperPropEnabled())
+}
+
+/// gtk_action_helper_action_state_changed.
+fn helperStateChanged(&state UiState, helper u32, value Variant) void {
+    var record = takeHelper(&state, helper)
+    if !record.canActivate {
+        restoreHelper(&state, helper, $record)
+        return
+    }
+    const wasActive = record.active
+    var active = false
+    match record.target {
+        Some(target): {
+            active = variantEqual(value, target)
+        }
+        None: {
+            if variantIsOfType(value, "b") {
+                active = variantBoolean(value)
+            }
+        }
+    }
+    record.active = active
+    restoreHelper(&state, helper, $record)
+    if active != wasActive {
+        helperReportChange(&state, helper, helperPropActive())
+    }
+}
+
+/// gtk_action_helper_set_action_name.
+fn helperSetActionName(&state UiState, helper u32, name Option<String>) void {
+    var record = takeHelper(&state, helper)
+    const same = match name {
+        None: !record.hasName
+        Some(spelled): record.hasName && text.Equal(spelled, record.name)
+    }
+    const wasEnabled = record.enabled
+    const wasActive = record.active
+    const hadName = record.hasName
+    const oldName = text.Copy(record.name)
+    const context = record.context
+    restoreHelper(&state, helper, $record)
+    if same return
+    if hadName {
+        helperActionRemoved(&state, helper, false)
+        unregisterObserver(&state, context, oldName, observerRef { kind = 1 id = helper })
+        var cleared = takeHelper(&state, helper)
+        cleared.hasName = false
+        cleared.name = ""
+        restoreHelper(&state, helper, $cleared)
+    }
+    match name {
+        None: {}
+        Some(spelled): {
+            var named = takeHelper(&state, helper)
+            named.hasName = true
+            named.name = text.Copy(spelled)
+            restoreHelper(&state, helper, $named)
+            registerObserver(&state, context, spelled, observerRef { kind = 1 id = helper })
+            const query = muxerQuery(&state, context, spelled, true)
+            if query.found {
+                helperActionAdded(&state, helper, query, false)
+            } else {
+                var missing = takeHelper(&state, helper)
+                missing.enabled = false
+                restoreHelper(&state, helper, $missing)
+            }
+        }
+    }
+    helperReportDifferences(&state, helper, wasEnabled, wasActive)
+}
+
+fn helperReportDifferences(&state UiState, helper u32, wasEnabled bool, wasActive bool) void {
+    var record = takeHelper(&state, helper)
+    const enabled = record.enabled
+    const active = record.active
+    restoreHelper(&state, helper, $record)
+    if enabled != wasEnabled {
+        helperReportChange(&state, helper, helperPropEnabled())
+    }
+    if active != wasActive {
+        helperReportChange(&state, helper, helperPropActive())
+    }
+}
+
+/// gtk_action_helper_set_action_target_value: an equal target changes nothing; otherwise the action is re-added.
+fn helperSetTarget(&state UiState, helper u32, target Option<Variant>) void {
+    var record = takeHelper(&state, helper)
+    if optionalVariantEqual(record.target, target) {
+        restoreHelper(&state, helper, $record)
+        return
+    }
+    record.target = variantOptionCopy(target)
+    if !record.hasName {
+        restoreHelper(&state, helper, $record)
+        return
+    }
+    const wasEnabled = record.enabled
+    const wasActive = record.active
+    record.canActivate = false
+    record.enabled = false
+    record.active = false
+    const context = record.context
+    const name = text.Copy(record.name)
+    restoreHelper(&state, helper, $record)
+    const query = muxerQuery(&state, context, name, true)
+    if query.found {
+        helperActionAdded(&state, helper, query, false)
+    }
+    helperReportDifferences(&state, helper, wasEnabled, wasActive)
+}
+
+/// gtk_action_helper_activate, resolved inside the borrow.
+fn helperActivationTarget(&state UiState, slot u32) Option<activationTarget> {
+    const node = takeWidget(&state, slot)
+    const helper = node.actionHelper
+    restoreWidget(&state, slot, $node)
+    if helper == 0 return .None
+    const record = takeHelper(&state, helper - 1)
+    const ready = record.canActivate && record.reporting == 0
+    const context = record.context
+    const name = text.Copy(record.name)
+    restoreHelper(&state, helper - 1, $record)
+    if !ready return .None
+    .Some(resolveMuxerAction(&state, context, name))
+}
+
+struct helperActivation {
+    target activationTarget
+    name String
+    parameter Option<Variant>
+}
+
+/// gtk_action_helper_activate for the widget behind id, when it has a helper that can activate.
+fn activateActionHelper(id WidgetId) void {
+    const plan = ui.Edit(fn(&state UiState) Option<helperActivation> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const target = helperActivationTarget(&state, slot) else { return .None }
+        const node = takeWidget(&state, slot)
+        const helper = node.actionHelper - 1
+        restoreWidget(&state, slot, $node)
+        const record = takeHelper(&state, helper)
+        const name = text.Copy(record.name)
+        const parameter = variantOptionCopy(record.target)
+        restoreHelper(&state, helper, $record)
+        .Some(helperActivation { target = target name = name parameter = parameter })
+    })
+    match plan {
+        None: {}
+        Some(found): runActivationTarget(found.target, found.name, found.parameter)
+    }
+}
+
+/// GtkButton::clicked: gtk_real_button_clicked runs first and activates the action helper.
+fn emitButtonClicked(button WidgetId) void {
+    activateActionHelper(button)
+    emitEvent(button, eventClicked())
+}
+
+/// Frees the muxer and action helper of a destroyed widget.
+fn releaseActionData(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    const muxer = node.muxer
+    const helper = node.actionHelper
+    node.muxer = 0
+    node.actionHelper = 0
+    restoreWidget(&state, slot, $node)
+    if helper != 0 {
+        var record = takeHelper(&state, helper - 1)
+        const named = record.hasName
+        const name = text.Copy(record.name)
+        const context = record.context
+        record.live = false
+        restoreHelper(&state, helper - 1, $record)
+        if named {
+            unregisterObserver(&state, context, name, observerRef { kind = 1 id = helper - 1 })
+        }
+    }
+    if muxer != 0 {
+        muxerSetParent(&state, muxer - 1, 0)
+        editArena<muxerRecord, void>(&state.objects.muxers, u64.From(muxer - 1), fn(&record muxerRecord) void {
+            record.live = false
+            record.widget = noWidget()
+            record.groups = newArena<muxerGroup>()
+            record.observed = newArena<observedAction>()
+            record.accels = newArena<primaryAccel>()
+            record.disabled = newArena<String>()
+        })
+        discard state.objects.muxerFree.add(muxer - 1)
+    }
+}
+
+/// The GtkActionable methods.
+contract IsActionable {
+    fn Id(self) WidgetId
+
+    /// gtk_actionable_get_action_name.
+    fn GetActionName(self) String {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) String capture(id) {
+            const slot = liveSlot(&state, id) else { return "" }
+            const node = takeWidget(&state, slot)
+            const helper = node.actionHelper
+            restoreWidget(&state, slot, $node)
+            if helper == 0 return ""
+            const record = takeHelper(&state, helper - 1)
+            const name = text.Copy(record.name)
+            restoreHelper(&state, helper - 1, $record)
+            name
+        })
+    }
+
+    /// gtk_actionable_set_action_name; an empty name unsets it.
+    fn SetActionName(self, actionName String) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, actionName) {
+            const slot = liveSlot(&state, id) else { return }
+            const helper = ensureActionHelper(&state, slot)
+            if text.ByteLen(actionName) == 0 {
+                helperSetActionName(&state, helper, .None)
+                return
+            }
+            helperSetActionName(&state, helper, .Some(actionName))
+        })
+        flushActionNotes()
+    }
+
+    /// gtk_actionable_get_action_target_value.
+    fn GetActionTargetValue(self) Option<Variant> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<Variant> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const node = takeWidget(&state, slot)
+            const helper = node.actionHelper
+            restoreWidget(&state, slot, $node)
+            if helper == 0 return .None
+            const record = takeHelper(&state, helper - 1)
+            const target = variantOptionCopy(record.target)
+            restoreHelper(&state, helper - 1, $record)
+            target
+        })
+    }
+
+    /// gtk_actionable_set_action_target_value.
+    fn SetActionTargetValue(self, target Option<Variant>) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, target) {
+            const slot = liveSlot(&state, id) else { return }
+            const helper = ensureActionHelper(&state, slot)
+            helperSetTarget(&state, helper, target)
+        })
+        flushActionNotes()
+    }
+
+    /// gtk_actionable_set_detailed_action_name.
+    fn SetDetailedActionName(self, detailedActionName String) void {
+        if text.ByteLen(detailedActionName) == 0 {
+            self.SetActionName("")
+            self.SetActionTargetValue(.None)
+            return
+        }
+        const parsed = parseDetailedName(detailedActionName)
+        if !parsed.ok {
+            panic("gtk_actionable_set_detailed_action_name: invalid detailed action name")
+        }
+        self.SetActionName(parsed.name)
+        self.SetActionTargetValue(parsed.target)
+    }
+}
+
+/// gtk_widget_insert_action_group; no group removes the prefix.
+fn widgetInsertActionGroup(id WidgetId, name String, group Option<WidgetId>) void {
+    ui.Edit(fn(&state UiState) void capture(id, name, group) {
+        const slot = liveSlot(&state, id) else { return }
+        const muxer = widgetMuxer(&state, slot, true) - 1
+        match group {
+            None: muxerRemove(&state, muxer, name)
+            Some(handle): {
+                const index = liveGroup(&state, handle) else { return }
+                muxerInsert(&state, muxer, name, index)
+            }
+        }
+    })
+    flushActionNotes()
+}
+
+/// gtk_widget_action_set_enabled.
+fn widgetActionSetEnabled(id WidgetId, actionName String, enabled bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, actionName, enabled) {
+        const slot = liveSlot(&state, id) else { return }
+        const muxer = widgetMuxer(&state, slot, true) - 1
+        muxerActionEnabledChanged(&state, muxer, actionName, enabled)
+    })
+    flushActionNotes()
+}
+
+/// gtk_widget_activate_action_variant.
+fn widgetActivateActionVariant(id WidgetId, name String, parameter Option<Variant>) bool {
+    const target = ui.Edit(fn(&state UiState) Option<activationTarget> capture(id, name) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const muxer = widgetMuxer(&state, slot, false)
+        if muxer == 0 return .None
+        if !muxerQuery(&state, muxer - 1, name, true).found return .None
+        .Some(resolveMuxerAction(&state, muxer - 1, name))
+    })
+    match target {
+        None: false
+        Some(found): {
+            runActivationTarget(found, name, parameter)
+            true
+        }
+    }
+}
+
+/// gtk_widget_activate_action without parameters.
+fn WidgetActivateAction(widget Widget, name String) bool {
+    widgetActivateActionVariant(widget.Id(), name, .None)
+}

@@ -1,0 +1,1143 @@
+package sit
+
+import reals
+import std.text
+
+/// GtkWrapMode.
+enum WrapMode {
+    None
+    Char
+    Word
+    WordChar
+}
+
+/// GtkTextWindowType.
+enum TextWindowType {
+    Widget
+    Text
+    Left
+    Right
+    Top
+    Bottom
+}
+
+/// The window coordinates gtk_text_view_buffer_to_window_coords returns.
+struct TextViewBufferToWindowCoordsResult {
+    WindowX i32
+    WindowY i32
+}
+
+/// The buffer coordinates gtk_text_view_window_to_buffer_coords returns.
+struct TextViewWindowToBufferCoordsResult {
+    BufferX i32
+    BufferY i32
+}
+
+/// The scroll offsets gtk_text_view_get_visible_offset returns.
+struct TextViewGetVisibleOffsetResult {
+    XOffset f64
+    YOffset f64
+}
+
+/// The vertical span of a line in buffer coordinates.
+struct TextLineSpan {
+    Y i32
+    Height i32
+}
+
+/// The line found at a height of a text view, with its top in buffer coordinates.
+struct TextLineAt {
+    At TextIter
+    Top i32
+}
+
+/// An AnchoredChild: a child widget placed at a child anchor, with its offsets from the layout.
+struct tvAnchored {
+    widget WidgetId
+    anchor u64
+    fromTop i32
+    fromLeft i32
+}
+
+/// The layout of a text view and its anchored children, kept in the text store.
+struct textViewRecord {
+    layout own textViewLayout
+    anchored own arena<tvAnchored>
+    live bool
+}
+
+/// GtkTextViewPrivate, kept beside the node.
+struct textViewState {
+    buffer TextBuffer
+    hasBuffer bool
+    record u32
+    adjustments [2]Adjustment
+    subscriptions [2]Subscription
+    policies [2]ScrollablePolicy
+    pasteDone Subscription
+    xoffset f64
+    yoffset f64
+    width i32
+    height i32
+    virtualCursorX i32
+    virtualCursorY i32
+    firstParaMark u32
+    dndMark u32
+    firstParaPixels i32
+    blinkStartTime i64
+    blinkTick u32
+    blinkDataStart i64
+    blinkDataEnd i64
+    cursorAlpha f64
+    scrollTimeout u32
+    layoutScreenWidth i32
+    firstValidatePending bool
+    onscreenValidated bool
+    layoutStale bool
+    cursorsStale bool
+    layoutCursorVisible bool
+    pendingScroll bool
+    pendingMark u32
+    pendingWithinMargin f64
+    pendingUseAlign bool
+    pendingXalign f64
+    pendingYalign f64
+    pixelsAbove i32
+    pixelsBelow i32
+    pixelsInside i32
+    wrapMode WrapMode
+    justify Justification
+    leftMargin i32
+    rightMargin i32
+    topMargin i32
+    bottomMargin i32
+    indent i32
+    tabWidth i32
+    editable bool
+    overwriteMode bool
+    cursorVisible bool
+    needImReset bool
+    acceptsTab bool
+    mouseCursorObscured bool
+    scrollAfterPaste bool
+    selectionStyleChanged bool
+    inputPurpose InputPurpose
+    inputHints u32
+    borders [4]i32
+    textRect [4]i32
+    textCss u32
+    selectionCss u32
+    children [5]u32
+    click u32
+    drag u32
+    key u32
+    focus u32
+    motion u32
+    dragData bool
+    dragGranularity u8
+    dragOrigStart u32
+    dragOrigEnd u32
+}
+
+fn tvSpaceForCursor() i32 { 1 }
+
+fn tvSelectCharacters() u8 { 0 }
+fn tvSelectWords() u8 { 1 }
+fn tvSelectLines() u8 { 2 }
+
+/// The index of a gutter or the center child in textViewState.children: left, right, top, bottom, text.
+fn tvChildIndex(win TextWindowType) u64 {
+    match win {
+        Left: 0
+        Right: 1
+        Top: 2
+        Bottom: 3
+        Text: 4
+        Widget: 5
+    }
+}
+
+fn newTextViewState() textViewState {
+    textViewState {
+        buffer = TextBuffer { index = 0 generation = 0 thread = currentUiThread() }
+        hasBuffer = false
+        record = 0
+        adjustments = [noAdjustment(), noAdjustment()]
+        subscriptions = [noSubscription(), noSubscription()]
+        policies = [.Minimum, .Minimum]
+        pasteDone = noSubscription()
+        xoffset = 0.0
+        yoffset = 0.0
+        width = 0
+        height = 0
+        virtualCursorX = -1
+        virtualCursorY = -1
+        firstParaMark = 0
+        dndMark = 0
+        firstParaPixels = 0
+        blinkStartTime = 0
+        blinkTick = 0
+        blinkDataStart = 0
+        blinkDataEnd = 0
+        cursorAlpha = 1.0
+        scrollTimeout = 0
+        layoutScreenWidth = 0
+        firstValidatePending = false
+        onscreenValidated = false
+        layoutStale = true
+        cursorsStale = false
+        layoutCursorVisible = false
+        pendingScroll = false
+        pendingMark = 0
+        pendingWithinMargin = 0.0
+        pendingUseAlign = false
+        pendingXalign = 0.0
+        pendingYalign = 0.0
+        pixelsAbove = 0
+        pixelsBelow = 0
+        pixelsInside = 0
+        wrapMode = .None
+        justify = .Left
+        leftMargin = 0
+        rightMargin = 0
+        topMargin = 0
+        bottomMargin = 0
+        indent = 0
+        tabWidth = 0
+        editable = true
+        overwriteMode = false
+        cursorVisible = true
+        needImReset = false
+        acceptsTab = true
+        mouseCursorObscured = false
+        scrollAfterPaste = false
+        selectionStyleChanged = false
+        inputPurpose = .FreeForm
+        inputHints = 0
+        borders = [0, 0, 0, 0]
+        textRect = [0, 0, 0, 0]
+        textCss = 0
+        selectionCss = 0
+        children = [noWidget(), noWidget(), noWidget(), noWidget(), noWidget()]
+        click = noController()
+        drag = noController()
+        key = noController()
+        focus = noController()
+        motion = noController()
+        dragData = false
+        dragGranularity = 0
+        dragOrigStart = 0
+        dragOrigEnd = 0
+    }
+}
+
+fn tvOf(&state UiState, slot u32) textViewState {
+    const data = takeExtra(&state, slot)
+    match data {
+        TextView(value): {
+            const copy = value
+            var back extraData = .TextView(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a text view")
+    }
+}
+
+fn storeTextView(&state UiState, slot u32, value textViewState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .TextView(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn takeViewRecord(&state UiState, index u32) textViewRecord {
+    match state.texts.viewRecords.take(u64.From(index)) {
+        None: panic("text view record is lent")
+        Some(found): found
+    }
+}
+
+fn restoreViewRecord(&state UiState, index u32, $record textViewRecord) void {
+    state.texts.viewRecords.restore(u64.From(index), $record)
+}
+
+/// A fresh layout record for a new tv, reusing a released one when free.
+fn createViewRecord(&state UiState) u32 {
+    const fresh = textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = true }
+    const count = state.texts.freeViewRecords.len()
+    if count > 0 {
+        const reused = u32Of(&state.texts.freeViewRecords, count - 1)
+        state.texts.freeViewRecords.truncate(count - 1)
+        discard takeViewRecord(&state, reused)
+        restoreViewRecord(&state, reused, $fresh)
+        return reused
+    }
+    const added = state.texts.viewRecords.add($fresh)
+    u32.From(added) else { panic("text view table is full") }
+}
+
+fn releaseViewRecord(&state UiState, index u32) void {
+    discard takeViewRecord(&state, index)
+    restoreViewRecord(&state, index, $textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = false })
+    discard state.texts.freeViewRecords.add(index)
+}
+
+/// Lends the layout of the tv at slot to visitor.
+fn tvWithLayout<R>(&state UiState, slot u32, visitor fn(&textViewLayout) R) R {
+    const index = tvOf(&state, slot).record
+    var record = takeViewRecord(&state, index)
+    const result = visitor(&record.layout)
+    restoreViewRecord(&state, index, $record)
+    result
+}
+
+fn tvIsTextView(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        TextView: true
+        _: false
+    }
+}
+
+/// SCREEN_WIDTH and SCREEN_HEIGHT: the size of the text window.
+fn tvScreenWidth(tv textViewState) i32 {
+    tv.textRect[2]
+}
+
+fn tvScreenHeight(tv textViewState) i32 {
+    tv.textRect[3]
+}
+
+/// The layout fields gtk_text_view_ensure_layout and the setters copy into the default style.
+fn tvParamsOf(&state UiState, slot u32, tv textViewState, previousWidth i32) tvLayoutParams {
+    tvLayoutParams {
+        screenWidth = tv.layoutScreenWidth
+        previousWidth = previousWidth
+        wrapMode = tv.wrapMode
+        justification = tv.justify
+        pixelsAbove = tv.pixelsAbove
+        pixelsBelow = tv.pixelsBelow
+        pixelsInside = tv.pixelsInside
+        leftMargin = tv.leftMargin
+        rightMargin = tv.rightMargin
+        indent = tv.indent
+        tabWidth = tv.tabWidth
+        rtl = widgetIsRtl(&state, slot)
+        cursorVisible = tv.layoutCursorVisible
+        overwrite = tv.overwriteMode && tv.editable
+    }
+}
+
+/// gtk_text_view_invalidate, as the layout's ::invalidated handler: the paragraphs are laid out again
+/// before the next frame.
+fn textViewInvalidate(&state UiState, slot u32) void {
+    if !tvIsTextView(&state, slot) return
+    var tv = tvOf(&state, slot)
+    tv.onscreenValidated = false
+    tv.layoutStale = true
+    tv.firstValidatePending = true
+    storeTextView(&state, slot, tv)
+    state.layoutValid = false
+    state.drawPending = true
+}
+
+/// gtk_text_layout_default_style_changed: every paragraph is laid out again.
+fn tvDefaultStyleChanged(&state UiState, slot u32) void {
+    textViewInvalidate(&state, slot)
+}
+
+/// gtk_text_layout_invalidate_cursors: the paragraphs keep their lines, their cursors are placed again.
+fn tvInvalidateCursors(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    tv.cursorsStale = true
+    storeTextView(&state, slot, tv)
+    state.drawPending = true
+}
+
+/// gtk_text_layout_validate over the whole buffer: the stale layout is rebuilt, else only its cursors move;
+/// the anchored children get their offsets as the layout's ::allocate-child places them.
+fn tvEnsureValid(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    if !tv.layoutStale && !tv.cursorsStale return
+    var record = takeViewRecord(&state, tv.record)
+    const params = tvParamsOf(&state, slot, tv, record.layout.width)
+    if tv.layoutStale {
+        if tv.hasBuffer && textBufferLive(&state, tv.buffer.index, tv.buffer.generation) {
+            record.layout = tvLayoutBuild(&state, slot, tv.buffer, params)
+        } else {
+            record.layout = emptyTextViewLayout()
+        }
+        tvPlaceAnchored(&state, &record)
+    } else {
+        if tv.hasBuffer && textBufferLive(&state, tv.buffer.index, tv.buffer.generation) {
+            tvLayoutRefreshCursors(&state, &record.layout, tv.buffer, params)
+        }
+    }
+    restoreViewRecord(&state, tv.record, $record)
+    tv.layoutStale = false
+    tv.cursorsStale = false
+    storeTextView(&state, slot, tv)
+}
+
+/// gtk_text_layout_update_cursors for every paragraph: the cursors of the visible marks placed again.
+fn tvLayoutRefreshCursors(&state UiState, &layout textViewLayout, buffer TextBuffer, params tvLayoutParams) void {
+    var bufferRecord = takeTextBuffer(&state, buffer.index)
+    var index u64 = 0
+    while index < layout.displays.len() {
+        const taken = layout.displays.take(index) else { break }
+        var display = taken
+        display.cursors = newArena<tvCursor>()
+        display.insertIndex = -1
+        display.hasBlockCursor = false
+        display.cursorAtLineEnd = false
+        if !display.invisible {
+            tvAddCursors(&state, &bufferRecord, &display, params)
+        }
+        layout.displays.restore(index, $display)
+        index += 1
+    }
+    restoreTextBuffer(&state, buffer.index, $bufferRecord)
+}
+
+/// allocate_child_widgets: each child shape of a paragraph gives its child the x of its run and the top of its line.
+fn tvPlaceAnchored(&state UiState, &record textViewRecord) void {
+    var index u64 = 0
+    while index < record.layout.displays.len() {
+        const taken = record.layout.displays.take(index) else { break }
+        var display = taken
+        if display.hasChildren {
+            var line u64 = 0
+            while line < display.lines.len() {
+                const facts = tvLineAt(&display.lines, line)
+                line += 1
+                var position = facts.first
+                while position < facts.last {
+                    const cluster = tvClusterAt(&display.clusters, position)
+                    position += 1
+                    if cluster.shape != tvShapeChild() continue
+                    const x = roundPixels(facts.x + cluster.x) + display.xOffset
+                    const y = roundPixels(facts.y + facts.ascent - cluster.shapeHeight) + display.topMargin
+                    tvSetAnchoredOffsets(&state, &record.anchored, cluster.anchor, x, y)
+                }
+            }
+        }
+        record.layout.displays.restore(index, $display)
+        index += 1
+    }
+}
+
+/// gtk_anchored_child_allocated: the offsets of the children registered at anchor.
+fn tvSetAnchoredOffsets(&state UiState, &anchored arena<tvAnchored>, anchor u64, x i32, y i32) void {
+    var index u64 = 0
+    while index < anchored.len() {
+        const taken = anchored.take(index) else { break }
+        var child = taken
+        if child.anchor == anchor {
+            child.fromLeft = x
+            child.fromTop = y
+        }
+        anchored.restore(index, child)
+        index += 1
+    }
+}
+
+/// gtk_text_view_update_layout_width with gtk_text_layout_set_screen_width: a new width lays every paragraph out again.
+fn tvUpdateLayoutWidth(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    const width = largerInt(1, tvScreenWidth(tv) - tvSpaceForCursor())
+    if tv.layoutScreenWidth == width return
+    tv.layoutScreenWidth = width
+    storeTextView(&state, slot, tv)
+    textViewInvalidate(&state, slot)
+}
+
+/// gtk_text_view_validate_onscreen.
+fn tvValidateOnscreen(&state UiState, slot u32) void {
+    tvEnsureValid(&state, slot)
+    var tv = tvOf(&state, slot)
+    tv.onscreenValidated = true
+    storeTextView(&state, slot, tv)
+    tvUpdateAdjustments(&state, slot)
+}
+
+/// gtk_text_view_flush_first_validate.
+fn tvFlushFirstValidate(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    if !tv.firstValidatePending return
+    tv.firstValidatePending = false
+    storeTextView(&state, slot, tv)
+    tvUpdateLayoutWidth(&state, slot)
+    if tvOf(&state, slot).firstValidatePending return
+    if !tvFlushScroll(&state, slot) || !tvOf(&state, slot).onscreenValidated {
+        tvValidateOnscreen(&state, slot)
+    }
+}
+
+/// gtk_text_view_update_adjustments.
+fn tvUpdateAdjustments(&state UiState, slot u32) void {
+    tvEnsureValid(&state, slot)
+    var tv = tvOf(&state, slot)
+    const size = tvWithLayout<[2]i32>(&state, slot, fn(&layout textViewLayout) [2]i32 { [layout.width, layout.height] })
+    const width = size[0] + tvSpaceForCursor()
+    const height = size[1] + tv.topMargin + tv.bottomMargin
+    if tv.width == width && tv.height == height return
+    tv.width = width
+    tv.height = height
+    storeTextView(&state, slot, tv)
+    tvSetHadjustmentValues(&state, slot)
+    tvSetVadjustmentValues(&state, slot)
+}
+
+/// quantize_value: the adjustment value on the device pixel grid of the window, else truncated.
+fn tvQuantizeValue(&state UiState, slot u32, adjustment Adjustment) f64 {
+    const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return 0.0 }
+    if rootWindowOf(&state, slot) == noWidget() return reals.Whole(record.value)
+    const scale = realOf(largerInt(1, state.scale))
+    reals.Rounded(record.value * scale) / scale
+}
+
+/// The properties g_object_set changes at once on an adjustment, then one ::changed.
+fn tvConfigureAdjustment(&state UiState, adjustment Adjustment, upper f64, size f64) void {
+    var changed = false
+    if adjustmentSetFieldIn(&state, adjustment.index, adjustment.generation, 0, 0.0, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, adjustment.index, adjustment.generation, 1, upper, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, adjustment.index, adjustment.generation, 4, size, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, adjustment.index, adjustment.generation, 2, size * 0.1, false) {
+        changed = true
+    }
+    if adjustmentSetFieldIn(&state, adjustment.index, adjustment.generation, 3, size * 0.9, false) {
+        changed = true
+    }
+    if changed {
+        queueAdjustmentSignal(&state, adjustment.index, adjustment.generation, true)
+    }
+}
+
+/// gtk_adjustment_is_animating.
+fn tvAdjustmentAnimating(&state UiState, adjustment Adjustment) bool {
+    const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return false }
+    record.tick != 0
+}
+
+/// gtk_text_view_set_hadjustment_values.
+fn tvSetHadjustmentValues(&state UiState, slot u32) void {
+    const tv = tvOf(&state, slot)
+    const adjustment = tv.adjustments[0]
+    if adjustment.generation == 0 return
+    const screenWidth = realOf(tvScreenWidth(tv))
+    const oldValue = tvQuantizeValue(&state, slot, adjustment)
+    const newUpper = reals.Larger(screenWidth, realOf(tv.width))
+    tvConfigureAdjustment(&state, adjustment, newUpper, screenWidth)
+    const newValue = reals.Clamped(oldValue, 0.0, reals.Larger(0.0, newUpper - screenWidth))
+    if newValue != oldValue {
+        adjustmentStoreValue(&state, adjustment.index, adjustment.generation, newValue)
+    }
+}
+
+/// gtk_text_view_set_vadjustment_values: the value follows the first paragraph on screen.
+fn tvSetVadjustmentValues(&state UiState, slot u32) void {
+    const tv = tvOf(&state, slot)
+    const adjustment = tv.adjustments[1]
+    if adjustment.generation == 0 return
+    const screenHeight = realOf(tvScreenHeight(tv))
+    const oldValue = tvQuantizeValue(&state, slot, adjustment)
+    const newUpper = reals.Larger(screenHeight, realOf(tv.height))
+    tvConfigureAdjustment(&state, adjustment, newUpper, screenHeight)
+    tvEnsureValid(&state, slot)
+    const firstPara = tvMarkOffsetIn(&state, tv, tv.firstParaMark)
+    const top = tvWithLayout<i32>(&state, slot, fn(&layout textViewLayout) i32 capture(firstPara) { tvLineYrange(&layout, firstPara)[0] })
+    const y = realOf(top + tv.firstParaPixels)
+    const newValue = reals.Clamped(y, 0.0, reals.Larger(0.0, newUpper - screenHeight))
+    if newValue != oldValue {
+        adjustmentStoreValue(&state, adjustment.index, adjustment.generation, newValue)
+    }
+}
+
+/// The offset of a mark of the tv's buffer, 0 without a buffer.
+fn tvMarkOffsetIn(&state UiState, tv textViewState, mark u32) i32 {
+    if !tv.hasBuffer || mark == 0 return 0
+    if !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return 0
+    markOffsetIn(&state, mark)
+}
+
+fn tvInsertMarkIn(&state UiState, tv textViewState) u32 {
+    if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return 0
+    const record = takeTextBuffer(&state, tv.buffer.index)
+    const mark = record.insertMark
+    restoreTextBuffer(&state, tv.buffer.index, $record)
+    mark
+}
+
+fn tvSelectionMarkIn(&state UiState, tv textViewState) u32 {
+    if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return 0
+    const record = takeTextBuffer(&state, tv.buffer.index)
+    const mark = record.selectionMark
+    restoreTextBuffer(&state, tv.buffer.index, $record)
+    mark
+}
+
+fn tvCharCountIn(&state UiState, tv textViewState) i32 {
+    if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return 0
+    const record = takeTextBuffer(&state, tv.buffer.index)
+    const chars = record.chars
+    restoreTextBuffer(&state, tv.buffer.index, $record)
+    chars
+}
+
+/// gtk_adjustment_animate_to_value inside the UI borrow: an adjustment with a frame clock and a duration
+/// eases towards the value from the next frame, any other jumps to it.
+fn tvAnimateTo(&state UiState, adjustment Adjustment, value f64) void {
+    if !finiteReal(value) return
+    const recordFound = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return }
+    var record = recordFound
+    const sanitized = adjustmentSanitize(record, value)
+    var clockSlot = noWidget()
+    match liveSlot(&state, record.clock) {
+        None: {}
+        Some(found): { clockSlot = found }
+    }
+    var window = noWidget()
+    if clockSlot != noWidget() {
+        window = rootWindowOf(&state, clockSlot)
+    }
+    if record.duration != 0 && window != noWidget() {
+        if record.tick != 0 && record.target == sanitized return
+        const frameTime = FrameClock { window = widgetIdOf(&state, window) thread = currentUiThread() }.GetFrameTime()
+        record.source = record.value
+        record.target = sanitized
+        record.startTime = frameTime
+        record.endTime = frameTime + 1000 * i64.From(record.duration)
+        const begin = record.tick == 0
+        storeAdjustment(&state, adjustment.index, record)
+        if begin {
+            const index = adjustment.index
+            const generation = adjustment.generation
+            const tick = addTickCallbackIn(&state, record.clock, fn(frame FrameClock) bool capture(index, generation) { adjustmentTick(index, generation, frame) })
+            const startedFound = adjustmentRecordOf(&state, index, generation) else { return }
+            var started = startedFound
+            started.tick = tick
+            storeAdjustment(&state, index, started)
+        }
+        return
+    }
+    const stopped = adjustmentEndUpdating(&state, adjustment.index, adjustment.generation)
+    if stopped != 0 {
+        removeTickCallback(stopped)
+    }
+    adjustmentStoreValue(&state, adjustment.index, adjustment.generation, sanitized)
+}
+
+/// gtk_adjustment_get_target_value inside the UI borrow.
+fn tvTargetValue(&state UiState, adjustment Adjustment) f64 {
+    const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return 0.0 }
+    if record.tick != 0 return record.target
+    record.value
+}
+
+fn tvSlotIn(&state UiState, id WidgetId) u32 {
+    const found = liveSlot(&state, id) else { return noWidget() }
+    if !tvIsTextView(&state, found) return noWidget()
+    found
+}
+
+fn tvWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+    const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
+        const slot = tvSlotIn(&state, id)
+        if slot == noWidget() return .None
+        .Some(work(&state, slot))
+    })
+    const value = found else { return fallback }
+    value
+}
+
+fn tvWithVoid(id WidgetId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        const slot = tvSlotIn(&state, id)
+        if slot == noWidget() return
+        work(&state, slot)
+    })
+}
+
+/// A public call on the view: its work, then the signals and state changes it queued.
+fn tvApi(id WidgetId, work fn(&UiState, u32) void) void {
+    tvWithVoid(id, work)
+    flushAdjustmentSignals()
+    flushStateChanges()
+}
+
+fn tvValue(id WidgetId) Option<textViewState> {
+    ui.Edit(fn(&state UiState) Option<textViewState> capture(id) {
+        const slot = tvSlotIn(&state, id)
+        if slot == noWidget() return .None
+        .Some(tvOf(&state, slot))
+    })
+}
+
+/// get_buffer: the view's buffer, made on first use.
+fn tvBuffer(id WidgetId) TextBuffer {
+    const tv = tvValue(id) else { return TextBuffer { index = 0 generation = 0 thread = currentUiThread() } }
+    if tv.hasBuffer return tv.buffer
+    const buffer = NewTextBuffer(.None)
+    tvSetBuffer(id, .Some(buffer))
+    buffer
+}
+
+/// gtk_text_view_init: the text window and selection nodes, the controllers in their order, the default buffer.
+fn createTextView() WidgetId {
+    const id = createHandleId(.TextView)
+    attachClassShortcuts(id)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        node.focusable = true
+        node.overflow = .Hidden
+        node.cursor = "text"
+        restoreWidget(&state, slot, $node)
+        addWidgetClass(&state, slot, "view")
+        var tv = newTextViewState()
+        tv.record = createViewRecord(&state)
+        tv.textCss = addCssChildNode(&state, slot, "text")
+        setCssStates(&state.css, tv.textCss, cssStatesFromFlags(widgetFlagsIn(&state, slot)))
+        tv.selectionCss = addCssNode(&state.css, internName(&state.names, "selection"), tv.textCss)
+        setCssStates(&state.css, tv.selectionCss, cssStatesFromFlags(widgetFlagsIn(&state, slot) & (4294967295 - StateFlagsDropActive())))
+        setCssVisible(&state.css, tv.selectionCss, false)
+        var data extraData = .TextView(tv)
+        attachExtra(&state, slot, $data)
+        invalidateStyle(&state, slot)
+    })
+    const click = createController(.Click)
+    const clickSlot = click.Slot
+    ui.Edit(fn(&state UiState) void capture(clickSlot) {
+        const record = takeController(&state, clickSlot) else { return }
+        var updated = record
+        updated.button = 0
+        updated.exclusive = false
+        restoreController(&state, clickSlot, $updated)
+    })
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id, clickSlot) { tvClickPressed(id, clickSlot, presses, x, y) })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void {
+        discard presses
+        discard x
+        discard y
+    })
+    addWidgetController(id, click)
+    const drag = NewGestureDrag()
+    const dragSlot = drag.id.Slot
+    discard connectPoint(dragSlot, signalDragUpdate(), fn(x f64, y f64) void capture(id, dragSlot) { tvDragUpdate(id, dragSlot, x, y) })
+    discard connectPoint(dragSlot, signalDragEnd(), fn(x f64, y f64) void capture(id, dragSlot) { tvDragEnd(id, dragSlot, x, y) })
+    addWidgetController(id, drag.id)
+    const motion = NewEventControllerMotion()
+    discard connectPoint(motion.id.Slot, signalMotion(), fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        tvUnobscureMouseCursor(id)
+    })
+    addWidgetController(id, motion.id)
+    const key = createController(.Key)
+    const keySlot = key.Slot
+    discard connectKey(keySlot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
+        discard keycode
+        tvKeyPressed(id, keyval, modifiers)
+    })
+    addWidgetController(id, key)
+    const focus = createController(.Focus)
+    discard connectVoid(focus.Slot, signalFocusEnter(), fn() void capture(id) { tvFocusIn(id) })
+    discard connectVoid(focus.Slot, signalFocusLeave(), fn() void capture(id) { tvFocusOut(id) })
+    addWidgetController(id, focus)
+    ui.Edit(fn(&state UiState) void capture(id, clickSlot, dragSlot, motion, keySlot, focus) {
+        const slot = liveSlot(&state, id) else { return }
+        var tv = tvOf(&state, slot)
+        tv.click = clickSlot
+        tv.drag = dragSlot
+        tv.motion = motion.id.Slot
+        tv.key = keySlot
+        tv.focus = focus.Slot
+        storeTextView(&state, slot, tv)
+    })
+    discard subscribe(id, eventMap(), fn() void capture(id) { tvRealize(id) })
+    discard subscribe(id, eventUnmap(), fn() void capture(id) { tvUnrealize(id) })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { tvDispose(id) })
+    id
+}
+
+/// gtk_text_view_realize: the buffer provides the primary selection while the view is realized.
+fn tvRealize(id WidgetId) void {
+    const tv = tvValue(id) else { return }
+    if !tv.hasBuffer return
+    tv.buffer.AddSelectionClipboard(displayPrimaryClipboard())
+}
+
+/// gtk_text_view_unrealize.
+fn tvUnrealize(id WidgetId) void {
+    const tv = tvValue(id) else { return }
+    tvRemoveBlinkTimeoutOf(id)
+    if !tv.hasBuffer return
+    tv.buffer.RemoveSelectionClipboard(displayPrimaryClipboard())
+}
+
+fn tvRemoveBlinkTimeoutOf(id WidgetId) void {
+    tvWithVoid(id, fn(&state UiState, slot u32) void { tvRemoveBlinkTimeout(&state, slot) })
+}
+
+/// gtk_text_view_dispose and finalize: the sources stop, the buffer is unset, the layout record is freed.
+fn tvDispose(id WidgetId) void {
+    const tv = ui.Edit(fn(&state UiState) Option<textViewState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !tvIsTextView(&state, slot) return .None
+        const value = tvOf(&state, slot)
+        tvRemoveBlinkTimeout(&state, slot)
+        .Some(value)
+    }) else { return }
+    if tv.scrollTimeout != 0 {
+        removeTimeout(tv.scrollTimeout)
+    }
+    tvSetBuffer(id, .None)
+    ui.Edit(fn(&state UiState) void capture(id, tv) {
+        var index usize = 0
+        while index < 2 {
+            tv.subscriptions[index].Cancel()
+            if tv.adjustments[index].generation != 0 {
+                adjustmentRelease(&state, tv.adjustments[index])
+            }
+            index += 1
+        }
+        releaseViewRecord(&state, tv.record)
+        discard id
+    })
+}
+
+/// gtk_text_view_set_buffer.
+fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
+    const tv = tvValue(id) else { return }
+    var same = false
+    match buffer {
+        None: { same = !tv.hasBuffer }
+        Some(next): { same = tv.hasBuffer && tv.buffer.index == next.index && tv.buffer.generation == next.generation }
+    }
+    if same return
+    const mapped = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetMapped(&state, slot)
+    })
+    if tv.hasBuffer {
+        const old = tv.buffer
+        var anchored = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id) {
+            var widgets = newArena<WidgetId>()
+            const slot = tvSlotIn(&state, id)
+            if slot == noWidget() return widgets
+            const index = tvOf(&state, slot).record
+            var record = takeViewRecord(&state, index)
+            var position u64 = 0
+            while position < record.anchored.len() {
+                discard widgets.add(visitArena<tvAnchored, WidgetId>(&record.anchored, position, fn(item tvAnchored) WidgetId { item.widget }))
+                position += 1
+            }
+            restoreViewRecord(&state, index, $record)
+            widgets
+        })
+        var position u64 = 0
+        while position < anchored.len() {
+            const child = visitArena<WidgetId, WidgetId>(&anchored, position, fn(value WidgetId) WidgetId { value })
+            tvRemove(id, child)
+            position += 1
+        }
+        tv.pasteDone.Cancel()
+        if mapped {
+            old.RemoveSelectionClipboard(displayPrimaryClipboard())
+        }
+        ui.Edit(fn(&state UiState) void capture(id, old) {
+            const slot = tvSlotIn(&state, id)
+            if slot == noWidget() return
+            bufferRemoveView(&state, old, id)
+            var updated = tvOf(&state, slot)
+            updated.hasBuffer = false
+            updated.dndMark = 0
+            updated.firstParaMark = 0
+            updated.pendingScroll = false
+            storeTextView(&state, slot, updated)
+            discard takeViewRecord(&state, updated.record)
+            restoreViewRecord(&state, updated.record, $textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = true })
+        })
+        tvCancelPendingScroll(id, tv)
+    }
+    match buffer {
+        None: {}
+        Some(next): {
+            const dnd = bufferSetMark(next, 0, "gtk_drag_target", 0, false, false)
+            const firstPara = bufferSetMark(next, 0, "", 0, true, false)
+            const pasteDone = subscribe(textBufferEventId(next.index, next.generation), eventTextBufferPasteDone(), fn() void capture(id) { tvPasteDone(id) })
+            ui.Edit(fn(&state UiState) void capture(id, next, dnd, firstPara, pasteDone) {
+                const slot = tvSlotIn(&state, id)
+                if slot == noWidget() return
+                var updated = tvOf(&state, slot)
+                updated.buffer = next
+                updated.hasBuffer = true
+                updated.dndMark = dnd
+                updated.firstParaMark = firstPara
+                updated.firstParaPixels = 0
+                updated.pasteDone = pasteDone
+                storeTextView(&state, slot, updated)
+                bufferAddView(&state, next, id)
+            })
+            if mapped {
+                next.AddSelectionClipboard(displayPrimaryClipboard())
+            }
+        }
+    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        state.drawPending = true
+        textViewInvalidate(&state, slot)
+    })
+    flushStateChanges()
+}
+
+/// The pending scroll's temporary mark is deleted.
+fn tvCancelPendingScroll(id WidgetId, tv textViewState) void {
+    if !tv.pendingScroll || tv.pendingMark == 0 return
+    bufferDeleteMark(tv.buffer, tv.pendingMark)
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        var updated = tvOf(&state, slot)
+        updated.pendingScroll = false
+        updated.pendingMark = 0
+        storeTextView(&state, slot, updated)
+    })
+}
+
+/// gtk_text_view_buffer_changed_handler: only the selection handles follow the buffer, and the view has none.
+fn textViewBufferChanged(viewer WidgetId) void {
+    discard viewer
+}
+
+/// gtk_text_view_mark_set_handler, with the layout's own mark-set handler placing the cursors again.
+fn textViewMarkSet(viewer WidgetId, mark u32) void {
+    const tv = tvValue(viewer) else { return }
+    if !tv.hasBuffer return
+    const insert = bufferInsertMark(tv.buffer)
+    const bound = bufferSelectionMark(tv.buffer)
+    const selection = bufferSelectionOffsets(tv.buffer)
+    tvWithVoid(viewer, fn(&state UiState, slot u32) void capture(mark, insert, bound, selection) {
+        var updated = tvOf(&state, slot)
+        var needReset = false
+        if mark == insert {
+            updated.virtualCursorX = -1
+            updated.virtualCursorY = -1
+            needReset = true
+        }
+        if mark == bound {
+            needReset = true
+        }
+        storeTextView(&state, slot, updated)
+        tvInvalidateCursors(&state, slot)
+        if needReset {
+            tvResetImContext(&state, slot)
+            setCssVisible(&state.css, updated.selectionCss, selection[2] != 0)
+            invalidateStyle(&state, slot)
+        }
+    })
+}
+
+/// gtk_text_view_paste_done_handler.
+fn tvPasteDone(id WidgetId) void {
+    const tv = tvValue(id) else { return }
+    if tv.scrollAfterPaste && tv.hasBuffer {
+        tvScrollMarkOnscreen(id, bufferInsertMark(tv.buffer))
+    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        var updated = tvOf(&state, slot)
+        updated.scrollAfterPaste = false
+        storeTextView(&state, slot, updated)
+    })
+}
+
+/// gtk_text_view_reset_im_context: the simple input method keeps no preedit, so a reset only clears the flag.
+fn tvResetImContext(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    if !tv.needImReset return
+    tv.needImReset = false
+    storeTextView(&state, slot, tv)
+}
+
+/// cursor_visible: the caret setting or the view's own flag.
+fn tvCursorVisible(&state UiState, tv textViewState) bool {
+    propertyNumber(&state, "sit-keynav-use-caret") != 0 || tv.cursorVisible
+}
+
+/// cursor_blinks.
+fn tvCursorBlinks(&state UiState, slot u32) bool {
+    const root = rootWindowOf(&state, slot)
+    if root == noWidget() return false
+    if !widgetMapped(&state, slot) return false
+    const window = takeWidget(&state, root)
+    const active = window.isActive
+    restoreWidget(&state, root, $window)
+    if !active || !focusHasFocus(&state, slot) return false
+    if propertyNumber(&state, "sit-cursor-blink") == 0 return false
+    const tv = tvOf(&state, slot)
+    if !tv.editable || !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return false
+    var record = takeTextBuffer(&state, tv.buffer.index)
+    const insert = markOffsetIn(&state, record.insertMark)
+    const editable = bufferRecordEditableAt(&state, &record, insert, tv.editable)
+    restoreTextBuffer(&state, tv.buffer.index, $record)
+    editable
+}
+
+/// add_blink_timeout.
+fn tvAddBlinkTimeout(&state UiState, slot u32, delay bool) void {
+    var tv = tvOf(&state, slot)
+    const now = nowMicroseconds()
+    tv.blinkStartTime = now
+    tv.cursorAlpha = 1.0
+    const blinkTime = textSettingNumber(&state, "sit-cursor-blink-time")
+    tv.blinkDataStart = now
+    if delay {
+        tv.blinkDataStart += blinkTime * 1000 / 2
+    }
+    tv.blinkDataEnd = tv.blinkDataStart + blinkTime * 1000
+    const id = widgetIdOf(&state, slot)
+    tv.blinkTick = addTickCallbackIn(&state, id, fn(clock FrameClock) bool capture(id) {
+        discard clock
+        tvBlinkTick(id)
+    })
+    storeTextView(&state, slot, tv)
+}
+
+/// remove_blink_timeout.
+fn tvRemoveBlinkTimeout(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    if tv.blinkTick == 0 return
+    removeTickCallback(tv.blinkTick)
+    tv.blinkTick = 0
+    storeTextView(&state, slot, tv)
+}
+
+/// blink_cb.
+fn tvBlinkTick(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = tvSlotIn(&state, id)
+        if slot == noWidget() return false
+        var tv = tvOf(&state, slot)
+        const blinkTimeout = textSettingNumber(&state, "sit-cursor-blink-timeout")
+        const blinkTime = textSettingNumber(&state, "sit-cursor-blink-time")
+        const now = nowMicroseconds()
+        if now > tv.blinkStartTime + blinkTimeout * 1000000 {
+            tv.cursorAlpha = 1.0
+            tv.blinkTick = 0
+            storeTextView(&state, slot, tv)
+            state.drawPending = true
+            return false
+        }
+        const span = tv.blinkDataEnd - tv.blinkDataStart
+        var phase = 0.0
+        if span != 0 {
+            phase = reals.Of(now - tv.blinkDataStart) / reals.Of(span)
+        }
+        if now >= tv.blinkDataEnd {
+            tv.blinkDataStart = tv.blinkDataEnd
+            tv.blinkDataEnd = tv.blinkDataStart + blinkTime * 1000
+        }
+        const alpha = gpuRealRound(textBlinkAlpha(gpuRealRound(phase)))
+        if tv.cursorAlpha != alpha {
+            tv.cursorAlpha = alpha
+            state.drawPending = true
+        }
+        storeTextView(&state, slot, tv)
+        true
+    })
+}
+
+/// gtk_text_view_check_cursor_blink.
+fn tvCheckCursorBlink(&state UiState, slot u32) void {
+    if tvCursorBlinks(&state, slot) && tvCursorVisible(&state, tvOf(&state, slot)) {
+        if tvOf(&state, slot).blinkTick == 0 {
+            tvAddBlinkTimeout(&state, slot, false)
+        }
+        return
+    }
+    tvRemoveBlinkTimeout(&state, slot)
+}
+
+/// gtk_text_view_pend_cursor_blink.
+fn tvPendCursorBlink(&state UiState, slot u32) void {
+    if !tvCursorBlinks(&state, slot) || !tvCursorVisible(&state, tvOf(&state, slot)) return
+    tvRemoveBlinkTimeout(&state, slot)
+    tvAddBlinkTimeout(&state, slot, true)
+}
+
+/// gtk_text_view_reset_blink_time.
+fn tvResetBlinkTime(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    tv.blinkStartTime = nowMicroseconds()
+    storeTextView(&state, slot, tv)
+}
+
+/// gtk_text_layout_set_cursor_visible: the cursors of every paragraph appear or go.
+fn tvSetLayoutCursorVisible(&state UiState, slot u32, visible bool) void {
+    var tv = tvOf(&state, slot)
+    if tv.layoutCursorVisible == visible return
+    tv.layoutCursorVisible = visible
+    storeTextView(&state, slot, tv)
+    tvInvalidateCursors(&state, slot)
+}
+
+/// gtk_text_view_focus_in.
+fn tvFocusIn(id WidgetId) void {
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        state.drawPending = true
+        tvResetBlinkTime(&state, slot)
+        if tvCursorVisible(&state, tvOf(&state, slot)) {
+            tvSetLayoutCursorVisible(&state, slot, true)
+            tvCheckCursorBlink(&state, slot)
+        }
+        var tv = tvOf(&state, slot)
+        if tv.editable {
+            tv.needImReset = true
+            storeTextView(&state, slot, tv)
+        }
+    })
+}
+
+/// gtk_text_view_focus_out.
+fn tvFocusOut(id WidgetId) void {
+    tvEndSelectionDrag(id)
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        state.drawPending = true
+        if tvCursorVisible(&state, tvOf(&state, slot)) {
+            tvCheckCursorBlink(&state, slot)
+            tvSetLayoutCursorVisible(&state, slot, false)
+        }
+        var tv = tvOf(&state, slot)
+        if tv.editable {
+            tv.needImReset = true
+            storeTextView(&state, slot, tv)
+        }
+    })
+}
+
+/// gtk_text_view_obscure_mouse_cursor.
+fn tvObscureMouseCursor(&state UiState, slot u32) void {
+    var tv = tvOf(&state, slot)
+    if tv.mouseCursorObscured return
+    var node = takeWidget(&state, slot)
+    node.cursor = "none"
+    restoreWidget(&state, slot, $node)
+    tv.mouseCursorObscured = true
+    storeTextView(&state, slot, tv)
+}
+
+/// gtk_text_view_unobscure_mouse_cursor.
+fn tvUnobscureMouseCursor(id WidgetId) void {
+    tvWithVoid(id, fn(&state UiState, slot u32) void {
+        var tv = tvOf(&state, slot)
+        if !tv.mouseCursorObscured return
+        var node = takeWidget(&state, slot)
+        node.cursor = "text"
+        restoreWidget(&state, slot, $node)
+        tv.mouseCursorObscured = false
+        storeTextView(&state, slot, tv)
+    })
+}

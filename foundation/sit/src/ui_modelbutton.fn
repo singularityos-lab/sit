@@ -1,0 +1,1185 @@
+package sit
+
+import std.text
+
+/// GtkModelButton::clicked.
+fn eventModelButtonClicked() u8 { 111 }
+
+/// GtkButtonRole.
+fn buttonRoleTitle() u8 { 3 }
+
+fn modelButtonEffectClicked() u8 { 110 }
+
+fn modelButtonEffectToggle() u8 { 111 }
+
+/// The "clicked" handlers GtkMenuSectionBox connects: 1 activates the item, 2 opens its submenu, 3 closes it.
+fn modelClickActivate() u8 { 1 }
+
+fn modelClickOpenSubmenu() u8 { 2 }
+
+fn modelClickCloseSubmenu() u8 { 3 }
+
+/// The fields of GtkModelButton, with the "focus" data and the clicked handler the section box attaches.
+struct modelButtonState {
+    image u32
+    label u32
+    accelLabel u32
+    startBox u32
+    startIndicator u32
+    endIndicator u32
+    popover u32
+    menuName Option<String>
+    role u8
+    indicators u32
+    accel Option<String>
+    openTimeout u32
+    accelController ControllerId
+    hasAccelController bool
+    accelShortcut u32
+    hasAccelShortcut bool
+    active bool
+    iconic bool
+    keepOpen bool
+    icon Option<String>
+    focusPartner WidgetId
+    clickKind u8
+    clickItem u32
+}
+
+fn modelButtonOf(&state UiState, slot u32) modelButtonState {
+    const data = takeExtra(&state, slot)
+    match data {
+        ModelButton(value): {
+            const copy = value
+            var back extraData = .ModelButton(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a model button")
+    }
+}
+
+fn storeModelButton(&state UiState, slot u32, value modelButtonState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .ModelButton(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isModelButtonSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    match widgetKindOf(&state, slot) {
+        ModelButton: true
+        _: false
+    }
+}
+
+/// gtk_box_new inside a UI borrow.
+fn menuBoxIn(&state UiState, orientation Orientation, spacing i32) u32 {
+    const created = createWidget(&state, .Box)
+    var node = takeWidget(&state, created.Slot)
+    node.orientation = orientation
+    node.spacing = spacing
+    restoreWidget(&state, created.Slot, $node)
+    setOrientationClass(&state, created.Slot, orientation)
+    created.Slot
+}
+
+/// gtk_widget_set_halign inside a UI borrow.
+fn widgetSetHalignIn(&state UiState, slot u32, align Align) void {
+    var node = takeWidget(&state, slot)
+    node.halign = align
+    restoreWidget(&state, slot, $node)
+    state.layoutValid = false
+}
+
+/// gtk_widget_set_valign inside a UI borrow.
+fn widgetSetValignIn(&state UiState, slot u32, align Align) void {
+    var node = takeWidget(&state, slot)
+    node.valign = align
+    restoreWidget(&state, slot, $node)
+    state.layoutValid = false
+}
+
+/// gtk_widget_set_hexpand inside a UI borrow.
+fn widgetSetHexpandIn(&state UiState, slot u32, expand bool) void {
+    var node = takeWidget(&state, slot)
+    node.hexpand = expand
+    node.hexpandSet = true
+    restoreWidget(&state, slot, $node)
+    invalidateExpand(&state, slot)
+}
+
+/// gtk_widget_set_visible inside a UI borrow, for widgets that are neither natives nor stack pages.
+fn widgetSetVisibleIn(&state UiState, slot u32, visible bool) void {
+    var node = takeWidget(&state, slot)
+    const changed = node.visible != visible
+    node.visible = visible
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    if !changed return
+    if !visible {
+        unsetFocusFor(&state, slot)
+    }
+    setCssVisible(&state.css, css, visible)
+    const parent = widgetLink(&state, slot, 0)
+    if parent != noWidget() {
+        invalidateChildrenStyle(&state, parent)
+    }
+    state.layoutValid = false
+}
+
+/// gtk_widget_set_margin_top inside a UI borrow.
+fn widgetSetMarginTopIn(&state UiState, slot u32, margin i32) void {
+    var node = takeWidget(&state, slot)
+    const changed = node.margin[0] != margin
+    node.margin[0] = margin
+    restoreWidget(&state, slot, $node)
+    if changed {
+        forgetMeasures(&state, slot)
+    }
+}
+
+/// gtk_widget_set_tooltip_text inside a UI borrow; no text clears it.
+fn widgetSetTooltipIn(&state UiState, slot u32, value Option<String>) void {
+    var node = takeWidget(&state, slot)
+    match value {
+        None: { node.tooltip = "" }
+        Some(found): { node.tooltip = text.Copy(found) }
+    }
+    restoreWidget(&state, slot, $node)
+}
+
+/// gtk_widget_set_state_flags inside a UI borrow.
+fn widgetSetStateFlagsIn(&state UiState, slot u32, flags u32, clear bool) void {
+    const node = takeWidget(&state, slot)
+    const current = node.flags
+    restoreWidget(&state, slot, $node)
+    if (!clear && (current & flags) == flags) || (clear && current == flags) return
+    const allowed = ~(StateFlagsDirLtr() | StateFlagsDirRtl())
+    if clear {
+        widgetUpdateStateFlags(&state, slot, flags & allowed, ~flags & allowed)
+        return
+    }
+    widgetUpdateStateFlags(&state, slot, flags & allowed, 0)
+}
+
+/// gtk_widget_unset_state_flags inside a UI borrow.
+fn widgetUnsetStateFlagsIn(&state UiState, slot u32, flags u32) void {
+    const node = takeWidget(&state, slot)
+    const current = node.flags
+    restoreWidget(&state, slot, $node)
+    if (current & flags) == 0 return
+    const allowed = ~(StateFlagsDirLtr() | StateFlagsDirRtl())
+    widgetUpdateStateFlags(&state, slot, 0, flags & allowed)
+}
+
+fn widgetStateFlagsIn(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    restoreWidget(&state, slot, $node)
+    flags
+}
+
+/// gtk_widget_insert_before: next to sibling, or last when there is none.
+fn widgetInsertBeforeIn(&state UiState, child u32, parent u32, sibling u32) void {
+    if sibling == noWidget() {
+        insertWidgetAfter(&state, child, parent, widgetLink(&state, parent, 4))
+        return
+    }
+    var previous = widgetLink(&state, sibling, 1)
+    if previous == child {
+        previous = widgetLink(&state, child, 1)
+    }
+    insertWidgetAfter(&state, child, parent, previous)
+}
+
+/// gtk_widget_insert_after: next after sibling, or first when there is none.
+fn widgetInsertAfterIn(&state UiState, child u32, parent u32, sibling u32) void {
+    insertWidgetAfter(&state, child, parent, sibling)
+}
+
+/// gtk_widget_get_ancestor for GTK_TYPE_POPOVER, the widget itself included.
+fn ancestorPopover(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if kindIsPopover(widgetKindOf(&state, current)) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// gtk_widget_get_ancestor for GTK_TYPE_POPOVER_MENU.
+fn ancestorPopoverMenu(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        match widgetKindOf(&state, current) {
+            PopoverMenu: { return current }
+            _: {}
+        }
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// gtk_widget_get_ancestor for GTK_TYPE_STACK.
+fn ancestorStack(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if kindIsStack(widgetKindOf(&state, current)) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// gtk_builtin_icon_new.
+fn builtinIconIn(&state UiState, name String) u32 {
+    createGizmoIn(&state, name, gizmoRoleBuiltinIcon())
+}
+
+/// gtk_image_get_storage_type != GTK_IMAGE_EMPTY.
+fn imageHasContent(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const has = text.ByteLen(node.iconName) > 0
+    restoreWidget(&state, slot, $node)
+    has
+}
+
+/// gtk_label_get_text: the text without markup.
+fn labelPlainText(&state UiState, slot u32) String {
+    const node = takeWidget(&state, slot)
+    var value = text.Copy(node.text)
+    if node.useMarkup {
+        value = markupPlainText(node.text)
+    }
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn labelUsesMarkup(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const markup = node.useMarkup
+    restoreWidget(&state, slot, $node)
+    markup
+}
+
+/// gtk_model_button_init.
+fn createModelButtonIn(&state UiState) u32 {
+    const slot = createWidget(&state, .ModelButton).Slot
+    const id = widgetIdOf(&state, slot)
+    setFocusableIn(&state, slot, true)
+    const label = createLabelIn(&state, "")
+    widgetSetHalignIn(&state, label, .Start)
+    setParentIn(&state, label, slot)
+    const startBox = menuBoxIn(&state, .Horizontal, 0)
+    widgetInsertAfterIn(&state, startBox, slot, noWidget())
+    var data extraData = .ModelButton(modelButtonState {
+        image = noWidget()
+        label = label
+        accelLabel = noWidget()
+        startBox = startBox
+        startIndicator = noWidget()
+        endIndicator = noWidget()
+        popover = noWidget()
+        menuName = .None
+        role = buttonRoleNormal()
+        indicators = noWidget()
+        accel = .None
+        openTimeout = 0
+        accelController = ControllerId { Slot = 0 Generation = 0 }
+        hasAccelController = false
+        accelShortcut = 0
+        hasAccelShortcut = false
+        active = false
+        iconic = false
+        keepOpen = false
+        icon = .None
+        focusPartner = noWidgetId()
+        clickKind = 0
+        clickItem = noWidget()
+    })
+    attachExtra(&state, slot, $data)
+    updateNodeOrdering(&state, slot)
+    addWidgetClass(&state, slot, "flat")
+    const motion = createControllerIn(&state, slot, .Motion, .Bubble)
+    discard connectPoint(motion.Slot, signalEnter(), fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        modelButtonPointerChanged(id, true)
+    })
+    discard connectVoid(motion.Slot, signalLeave(), fn() void capture(id) { modelButtonPointerChanged(id, false) })
+    discard connectPoint(motion.Slot, signalMotion(), fn(x f64, y f64) void capture(id) {
+        discard x
+        discard y
+        modelButtonStartOpen(id)
+    })
+    const focus = createControllerIn(&state, slot, .Focus, .Bubble)
+    setControllerLimitIn(&state, focus.Slot, .None)
+    discard connectVoid(focus.Slot, signalFocusEnter(), fn() void capture(id) { modelButtonFocusIn(id) })
+    const click = createControllerIn(&state, slot, .Click, .Capture)
+    const clickSlot = click.Slot
+    const record = takeController(&state, clickSlot) else { return slot }
+    var updated = record
+    updated.touchOnly = false
+    updated.exclusive = true
+    updated.button = 1
+    restoreController(&state, clickSlot, $updated)
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id, clickSlot) {
+        discard presses
+        discard x
+        discard y
+        modelButtonGesturePressed(id, clickSlot)
+    })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(id) {
+        discard presses
+        modelButtonGestureReleased(id, x, y)
+    })
+    discard connectUnpaired(clickSlot, signalUnpairedRelease(), fn(x f64, y f64, button u32, sequence EventSequence) void capture(id) {
+        discard button
+        discard sequence
+        modelButtonGestureReleased(id, x, y)
+    })
+    slot
+}
+
+/// gtk_event_controller_set_propagation_limit inside a UI borrow.
+fn setControllerLimitIn(&state UiState, controller u32, limit PropagationLimit) void {
+    const record = takeController(&state, controller) else { return }
+    var updated = record
+    updated.limit = limit
+    restoreController(&state, controller, $updated)
+}
+
+/// update_node_ordering.
+fn updateNodeOrdering(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    if !widgetIsRtl(&state, slot) {
+        if button.startIndicator != noWidget() {
+            addWidgetClass(&state, button.startIndicator, "left")
+            removeWidgetClass(&state, button.startIndicator, "right")
+        }
+        if button.endIndicator != noWidget() {
+            addWidgetClass(&state, button.endIndicator, "right")
+            removeWidgetClass(&state, button.endIndicator, "left")
+        }
+        const first = widgetLink(&state, slot, 3)
+        if button.startIndicator != noWidget() && first != button.startBox {
+            widgetInsertBeforeIn(&state, button.startBox, slot, first)
+        }
+        const last = widgetLink(&state, slot, 4)
+        if button.endIndicator != noWidget() && last != button.endIndicator {
+            widgetInsertAfterIn(&state, button.endIndicator, slot, last)
+        }
+        return
+    }
+    if button.startIndicator != noWidget() {
+        addWidgetClass(&state, button.startIndicator, "right")
+        removeWidgetClass(&state, button.startIndicator, "left")
+    }
+    if button.endIndicator != noWidget() {
+        addWidgetClass(&state, button.endIndicator, "left")
+        removeWidgetClass(&state, button.endIndicator, "right")
+    }
+    const first = widgetLink(&state, slot, 3)
+    if button.endIndicator != noWidget() && first != button.endIndicator {
+        widgetInsertBeforeIn(&state, button.endIndicator, slot, first)
+    }
+    const last = widgetLink(&state, slot, 4)
+    if button.endIndicator != noWidget() && last != button.endIndicator {
+        widgetInsertAfterIn(&state, button.endIndicator, slot, last)
+    }
+}
+
+/// update_end_indicator.
+fn updateEndIndicator(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    if button.endIndicator == noWidget() return
+    if !widgetIsRtl(&state, slot) {
+        addWidgetClass(&state, button.endIndicator, "right")
+        removeWidgetClass(&state, button.endIndicator, "left")
+        return
+    }
+    addWidgetClass(&state, button.endIndicator, "left")
+    removeWidgetClass(&state, button.endIndicator, "right")
+}
+
+/// get_start_indicator_state.
+fn startIndicatorState(&state UiState, slot u32) u32 {
+    const button = modelButtonOf(&state, slot)
+    var flags = widgetStateFlagsIn(&state, slot)
+    if button.role == buttonRoleCheck() || button.role == buttonRoleRadio() {
+        if button.active {
+            flags = flags | StateFlagsChecked()
+        } else {
+            flags = flags & ~StateFlagsChecked()
+        }
+    }
+    flags
+}
+
+/// update_start_indicator.
+fn updateStartIndicator(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    if button.startIndicator == noWidget() return
+    widgetSetStateFlagsIn(&state, button.startIndicator, startIndicatorState(&state, slot), true)
+    if !widgetIsRtl(&state, slot) {
+        addWidgetClass(&state, button.startIndicator, "left")
+        removeWidgetClass(&state, button.startIndicator, "right")
+        return
+    }
+    addWidgetClass(&state, button.startIndicator, "right")
+    removeWidgetClass(&state, button.startIndicator, "left")
+}
+
+/// gtk_model_button_update_state.
+fn modelButtonUpdateState(&state UiState, slot u32) void {
+    updateStartIndicator(&state, slot)
+    updateEndIndicator(&state, slot)
+    const indicatorState = startIndicatorState(&state, slot)
+    if modelButtonOf(&state, slot).iconic {
+        widgetSetStateFlagsIn(&state, slot, indicatorState, true)
+    }
+}
+
+/// gtk_model_button_state_flags_changed.
+fn modelButtonStateFlagsChanged(&state UiState, slot u32) void {
+    modelButtonUpdateState(&state, slot)
+}
+
+/// gtk_model_button_direction_changed.
+fn modelButtonDirectionChanged(&state UiState, slot u32) void {
+    modelButtonUpdateState(&state, slot)
+    updateNodeOrdering(&state, slot)
+}
+
+/// update_node_name.
+fn updateNodeName(&state UiState, slot u32) void {
+    var button = modelButtonOf(&state, slot)
+    var startName = ""
+    var endName = ""
+    var hasStart = false
+    var hasEnd = false
+    const hasMenu = button.popover != noWidget() || optionalTextSet(button.menuName)
+    if button.role == buttonRoleTitle() {
+        startName = "arrow"
+        hasStart = true
+        endName = ""
+        hasEnd = true
+    }
+    if button.role == buttonRoleNormal() && hasMenu {
+        endName = "arrow"
+        hasEnd = true
+    }
+    if button.role == buttonRoleCheck() {
+        startName = "check"
+        hasStart = true
+    }
+    if button.role == buttonRoleRadio() {
+        startName = "radio"
+        hasStart = true
+    }
+    if button.iconic {
+        hasStart = false
+        hasEnd = false
+    }
+    if hasStart && button.startIndicator == noWidget() {
+        const indicator = builtinIconIn(&state, startName)
+        widgetSetHalignIn(&state, indicator, .Center)
+        widgetSetValignIn(&state, indicator, .Center)
+        button.startIndicator = indicator
+        storeModelButton(&state, slot, button)
+        updateStartIndicator(&state, slot)
+        appendWidget(&state, button.startBox, indicator)
+    } else {
+        if hasStart {
+            setWidgetCssName(&state, button.startIndicator, startName)
+        } else {
+            if button.startIndicator != noWidget() {
+                const removed = button.startIndicator
+                button.startIndicator = noWidget()
+                storeModelButton(&state, slot, button)
+                unparentIn(&state, removed)
+                destroyWidget(&state, removed)
+            }
+        }
+    }
+    button = modelButtonOf(&state, slot)
+    if hasEnd && button.endIndicator == noWidget() {
+        const indicator = builtinIconIn(&state, endName)
+        widgetSetHalignIn(&state, indicator, .Center)
+        widgetSetValignIn(&state, indicator, .Center)
+        setParentIn(&state, indicator, slot)
+        button.endIndicator = indicator
+        storeModelButton(&state, slot, button)
+        updateEndIndicator(&state, slot)
+        return
+    }
+    if hasEnd {
+        setWidgetCssName(&state, button.endIndicator, endName)
+        return
+    }
+    if button.endIndicator != noWidget() {
+        const removed = button.endIndicator
+        button.endIndicator = noWidget()
+        storeModelButton(&state, slot, button)
+        unparentIn(&state, removed)
+        destroyWidget(&state, removed)
+    }
+}
+
+fn optionalTextSet(value Option<String>) bool {
+    match value {
+        None: false
+        Some(found): {
+            discard found
+            true
+        }
+    }
+}
+
+/// gtk_model_button_set_role.
+fn modelButtonSetRoleIn(&state UiState, slot u32, role u8) void {
+    var button = modelButtonOf(&state, slot)
+    if role == button.role return
+    button.role = role
+    storeModelButton(&state, slot, button)
+    if role == buttonRoleTitle() {
+        addWidgetClass(&state, slot, "title")
+        widgetSetHalignIn(&state, button.label, .Center)
+    } else {
+        removeWidgetClass(&state, slot, "title")
+        widgetSetHalignIn(&state, button.label, .Start)
+    }
+    updateNodeName(&state, slot)
+    modelButtonUpdateState(&state, slot)
+}
+
+/// update_visibility.
+fn modelButtonUpdateVisibility(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    const hasIcon = button.image != noWidget() && imageHasContent(&state, button.image)
+    const hasText = text.ByteLen(labelPlainText(&state, button.label)) > 0
+    widgetSetVisibleIn(&state, button.label, hasText && (!button.iconic || !hasIcon))
+    widgetSetHexpandIn(&state, button.label, widgetVisibleIn(&state, button.label) && !hasIcon)
+    if button.accelLabel != noWidget() {
+        widgetSetVisibleIn(&state, button.accelLabel, hasText && (!button.iconic || !hasIcon))
+    }
+    if button.image != noWidget() {
+        widgetSetVisibleIn(&state, button.image, hasIcon && (button.iconic || !hasText))
+        widgetSetHexpandIn(&state, button.image, hasIcon && (!hasText || !widgetVisibleIn(&state, button.label)))
+    }
+}
+
+/// update_tooltip; a markup label gives its text, which gtk_widget_set_tooltip_markup would show.
+fn modelButtonUpdateTooltip(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    if button.iconic {
+        widgetSetTooltipIn(&state, slot, .Some(labelPlainText(&state, button.label)))
+        return
+    }
+    widgetSetTooltipIn(&state, slot, .None)
+}
+
+/// gtk_model_button_set_icon with a deserialized icon: a themed name or a file path.
+fn modelButtonSetIconIn(&state UiState, slot u32, icon Option<String>) void {
+    var button = modelButtonOf(&state, slot)
+    button.icon = optionalText(icon)
+    match icon {
+        None: {
+            if button.image != noWidget() {
+                const removed = button.image
+                button.image = noWidget()
+                storeModelButton(&state, slot, button)
+                unparentIn(&state, removed)
+                destroyWidget(&state, removed)
+            } else {
+                storeModelButton(&state, slot, button)
+            }
+        }
+        Some(name): {
+            if button.image == noWidget() {
+                const image = createWidget(&state, .Image).Slot
+                var node = takeWidget(&state, image)
+                node.iconName = text.Copy(name)
+                restoreWidget(&state, image, $node)
+                button.image = image
+                storeModelButton(&state, slot, button)
+                widgetInsertBeforeIn(&state, image, slot, button.label)
+            } else {
+                storeModelButton(&state, slot, button)
+                var node = takeWidget(&state, button.image)
+                node.iconName = text.Copy(name)
+                restoreWidget(&state, button.image, $node)
+                forgetMeasures(&state, button.image)
+            }
+        }
+    }
+    modelButtonUpdateVisibility(&state, slot)
+    modelButtonUpdateTooltip(&state, slot)
+}
+
+/// gtk_model_button_set_text: the text keeps its mnemonic.
+fn modelButtonSetTextIn(&state UiState, slot u32, value Option<String>) void {
+    const button = modelButtonOf(&state, slot)
+    var node = takeWidget(&state, button.label)
+    match value {
+        None: { node.text = "" }
+        Some(found): { node.text = text.Copy(found) }
+    }
+    node.useMarkup = false
+    node.useUnderline = true
+    restoreWidget(&state, button.label, $node)
+    forgetMeasures(&state, button.label)
+    modelButtonUpdateVisibility(&state, slot)
+    modelButtonUpdateTooltip(&state, slot)
+}
+
+/// gtk_model_button_set_use_markup.
+fn modelButtonSetUseMarkupIn(&state UiState, slot u32, useMarkup bool) void {
+    const button = modelButtonOf(&state, slot)
+    if labelUsesMarkup(&state, button.label) == useMarkup return
+    var node = takeWidget(&state, button.label)
+    node.useMarkup = useMarkup
+    restoreWidget(&state, button.label, $node)
+    forgetMeasures(&state, button.label)
+    modelButtonUpdateVisibility(&state, slot)
+    modelButtonUpdateTooltip(&state, slot)
+}
+
+/// gtk_model_button_set_active.
+fn modelButtonSetActiveIn(&state UiState, slot u32, active bool) void {
+    var button = modelButtonOf(&state, slot)
+    if button.active == active return
+    button.active = active
+    storeModelButton(&state, slot, button)
+    modelButtonUpdateState(&state, slot)
+    state.drawPending = true
+}
+
+/// gtk_model_button_set_menu_name.
+fn modelButtonSetMenuNameIn(&state UiState, slot u32, menuName Option<String>) void {
+    var button = modelButtonOf(&state, slot)
+    button.menuName = optionalText(menuName)
+    storeModelButton(&state, slot, button)
+    updateNodeName(&state, slot)
+    modelButtonUpdateState(&state, slot)
+    forgetMeasures(&state, slot)
+}
+
+/// gtk_model_button_set_iconic.
+fn modelButtonSetIconicIn(&state UiState, slot u32, iconic bool) void {
+    var button = modelButtonOf(&state, slot)
+    if button.iconic == iconic return
+    button.iconic = iconic
+    storeModelButton(&state, slot, button)
+    widgetSetVisibleIn(&state, button.startBox, !iconic)
+    if iconic {
+        setWidgetCssName(&state, slot, "button")
+        addWidgetClass(&state, slot, "model")
+        addWidgetClass(&state, slot, "image-button")
+        removeWidgetClass(&state, slot, "flat")
+    } else {
+        setWidgetCssName(&state, slot, "modelbutton")
+        removeWidgetClass(&state, slot, "model")
+        removeWidgetClass(&state, slot, "image-button")
+        addWidgetClass(&state, slot, "flat")
+    }
+    if !iconic {
+        button = modelButtonOf(&state, slot)
+        if button.startIndicator != noWidget() {
+            const start = button.startIndicator
+            button.startIndicator = noWidget()
+            storeModelButton(&state, slot, button)
+            unparentIn(&state, start)
+            destroyWidget(&state, start)
+        }
+        button = modelButtonOf(&state, slot)
+        if button.endIndicator != noWidget() {
+            const end = button.endIndicator
+            button.endIndicator = noWidget()
+            storeModelButton(&state, slot, button)
+            unparentIn(&state, end)
+            destroyWidget(&state, end)
+        }
+    }
+    updateNodeName(&state, slot)
+    modelButtonUpdateVisibility(&state, slot)
+    modelButtonUpdateTooltip(&state, slot)
+}
+
+/// gtk_model_button_set_popover.
+fn modelButtonSetPopoverIn(&state UiState, slot u32, popover u32) void {
+    var button = modelButtonOf(&state, slot)
+    if button.popover != noWidget() {
+        unparentIn(&state, button.popover)
+    }
+    button.popover = popover
+    storeModelButton(&state, slot, button)
+    if popover != noWidget() {
+        setParentIn(&state, popover, slot)
+        popoverSetPositionIn(&state, popover, .Right)
+    }
+    updateNodeName(&state, slot)
+    modelButtonUpdateState(&state, slot)
+    forgetMeasures(&state, slot)
+}
+
+/// update_accel: the accelerator label; the shortcut controller follows once the state is released.
+fn modelButtonUpdateAccel(&state UiState, slot u32, accel Option<String>) void {
+    var button = modelButtonOf(&state, slot)
+    match accel {
+        Some(value): {
+            if button.accelLabel == noWidget() {
+                const label = createLabelIn(&state, "")
+                setWidgetCssName(&state, label, "accelerator")
+                widgetInsertBeforeIn(&state, label, slot, noWidget())
+                widgetSetHexpandIn(&state, label, true)
+                widgetSetHalignIn(&state, label, .End)
+                button.accelLabel = label
+                storeModelButton(&state, slot, button)
+            }
+            const parsed = acceleratorParseIn(&state, value)
+            var keyval u32 = 0
+            var mods u32 = 0
+            if parsed.ok {
+                keyval = parsed.keyval
+                mods = parsed.mods
+            }
+            setLabelTextIn(&state, button.accelLabel, acceleratorLabelIn(&state, keyval, mods))
+        }
+        None: {
+            if button.accelLabel != noWidget() {
+                const removed = button.accelLabel
+                button.accelLabel = noWidget()
+                storeModelButton(&state, slot, button)
+                unparentIn(&state, removed)
+                destroyWidget(&state, removed)
+            }
+        }
+    }
+    queueWidgetEffect(&state, menuEffectAccel(), slot)
+}
+
+/// gtk_model_button_set_accel.
+fn modelButtonSetAccelIn(&state UiState, slot u32, accel Option<String>) void {
+    var button = modelButtonOf(&state, slot)
+    button.accel = optionalText(accel)
+    storeModelButton(&state, slot, button)
+    modelButtonUpdateAccel(&state, slot, accel)
+    modelButtonUpdateVisibility(&state, slot)
+}
+
+/// The "indicator-size-group" property: the start box joins the group.
+fn modelButtonSetIndicatorSizeGroupIn(&state UiState, slot u32, group u32) void {
+    var button = modelButtonOf(&state, slot)
+    if button.indicators != noWidget() {
+        sizeGroupRemoveWidget(&state, button.indicators, button.startBox)
+    }
+    button.indicators = group
+    storeModelButton(&state, slot, button)
+    if group != noWidget() {
+        sizeGroupAddWidget(&state, group, button.startBox)
+    }
+}
+
+/// The GTK_IS_POPOVER (gtk_widget_get_native) branch of update_accel: a managed shortcut controller that
+/// emits ::clicked on the accelerator, or none without one.
+fn modelButtonUpdateAccelController(id WidgetId) void {
+    const current = ui.Edit(fn(&state UiState) Option<modelButtonState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !isModelButtonSlot(&state, slot) return .None
+        .Some(modelButtonOf(&state, slot))
+    })
+    const button = current else { return }
+    const widget = WidgetRef { id = id thread = currentUiThread() }
+    match button.accel {
+        None: {
+            if button.hasAccelController {
+                widget.RemoveController(ShortcutController { id = button.accelController thread = currentUiThread() })
+                ui.Edit(fn(&state UiState) void capture(id) {
+                    const slot = liveSlot(&state, id) else { return }
+                    var updated = modelButtonOf(&state, slot)
+                    updated.hasAccelController = false
+                    updated.hasAccelShortcut = false
+                    storeModelButton(&state, slot, updated)
+                })
+            }
+        }
+        Some(value): {
+            const inPopover = ui.Edit(fn(&state UiState) bool capture(id) {
+                const slot = liveSlot(&state, id) else { return false }
+                kindIsPopover(widgetKindOf(&state, nativeOf(&state, slot)))
+            })
+            if !inPopover return
+            const parsed = AcceleratorParse(value)
+            var keyval u32 = 0
+            var mods u32 = 0
+            match parsed {
+                None: {}
+                Some(found): {
+                    keyval = found.AcceleratorKey
+                    mods = found.AcceleratorMods
+                }
+            }
+            var controller = ShortcutController { id = button.accelController thread = currentUiThread() }
+            if button.hasAccelController {
+                if button.hasAccelShortcut {
+                    controller.RemoveShortcut(Shortcut { handle = button.accelShortcut })
+                }
+            } else {
+                controller = NewShortcutController()
+                controller.SetScope(.Managed)
+                widget.AddController(controller)
+            }
+            const trigger = NewKeyvalTrigger(keyval, mods)
+            const run = NewCallbackAction(fn() bool capture(id) {
+                modelButtonEmitClicked(id, false)
+                true
+            })
+            const shortcut = NewShortcut(trigger, run)
+            controller.AddShortcut(shortcut)
+            const controllerId = controller.id
+            const shortcutHandle = shortcut.handle
+            ui.Edit(fn(&state UiState) void capture(id, controllerId, shortcutHandle) {
+                const slot = liveSlot(&state, id) else { return }
+                var updated = modelButtonOf(&state, slot)
+                updated.accelController = controllerId
+                updated.hasAccelController = true
+                updated.accelShortcut = shortcutHandle
+                updated.hasAccelShortcut = true
+                storeModelButton(&state, slot, updated)
+            })
+        }
+    }
+}
+
+/// gtk_widget_get_native: the nearest window or popover, the widget itself included.
+fn nativeOf(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if kindIsNative(widgetKindOf(&state, current)) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// gtk_model_button_finalize: the open timeout goes; the children go with the widget.
+fn modelButtonDispose(&state UiState, value modelButtonState) void {
+    discard state
+    if value.openTimeout != 0 {
+        removeTimeout(value.openTimeout)
+    }
+}
+
+/// switch_menu: the stack of the popover menu shows the submenu named by the button.
+fn modelButtonSwitchMenu(&state UiState, slot u32) void {
+    const stack = ancestorStack(&state, slot)
+    if stack == noWidget() return
+    const button = modelButtonOf(&state, slot)
+    const name = button.menuName else { return }
+    queueMenuEffect(&state, menuEffectOpenSubmenu(), widgetIdOf(&state, stack), name, .None, false, 0)
+}
+
+/// What gtk_model_button_clicked does outside the borrow.
+struct modelClickPlan {
+    popup WidgetId
+    popdown WidgetId
+    helper bool
+}
+
+/// gtk_model_button_clicked, then the ::clicked handlers the section box connected, then the user handlers.
+fn modelButtonEmitClicked(id WidgetId, keepOpen bool) void {
+    const plan = ui.Edit(fn(&state UiState) modelClickPlan capture(id, keepOpen) {
+        var result = modelClickPlan { popup = noWidgetId() popdown = noWidgetId() helper = false }
+        const slot = liveSlot(&state, id) else { return result }
+        if !isModelButtonSlot(&state, slot) return result
+        var button = modelButtonOf(&state, slot)
+        button.keepOpen = keepOpen
+        storeModelButton(&state, slot, button)
+        const node = takeWidget(&state, slot)
+        result.helper = node.actionHelper != 0
+        restoreWidget(&state, slot, $node)
+        if optionalTextSet(button.menuName) {
+            modelButtonSwitchMenu(&state, slot)
+            return result
+        }
+        if button.popover != noWidget() {
+            const menu = ancestorPopoverMenu(&state, slot)
+            const submenu = button.popover
+            result.popup = widgetIdOf(&state, submenu)
+            if menu != noWidget() {
+                popoverMenuSetOpenSubmenuIn(&state, menu, submenu)
+            }
+            popoverMenuSetParentMenuIn(&state, submenu, menu)
+            return result
+        }
+        if !button.keepOpen {
+            const popover = ancestorPopover(&state, slot)
+            if popover != noWidget() {
+                result.popdown = widgetIdOf(&state, popover)
+            }
+        }
+        result
+    })
+    if plan.popup.Slot != noWidget() {
+        popoverPopup(plan.popup)
+    }
+    if plan.popdown.Slot != noWidget() {
+        popoverPopdown(plan.popdown)
+    }
+    if plan.helper {
+        activateActionHelper(id)
+    }
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        if !isModelButtonSlot(&state, slot) return
+        modelButtonRunClickHandler(&state, slot)
+    })
+    flushStateChanges()
+    emitEvent(id, eventModelButtonClicked())
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        if !isModelButtonSlot(&state, slot) return
+        var button = modelButtonOf(&state, slot)
+        button.keepOpen = false
+        storeModelButton(&state, slot, button)
+    })
+}
+
+/// The ::clicked handler GtkMenuSectionBox connected: gtk_popover_item_activate, open_submenu or close_submenu.
+fn modelButtonRunClickHandler(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    if button.clickKind == 0 || !trackerItemLive(&state, button.clickItem) return
+    const item = button.clickItem
+    if button.clickKind == modelClickActivate() {
+        var popover = noWidget()
+        if trackerItemRole(&state, item) == itemRoleNormal() {
+            popover = ancestorPopover(&state, slot)
+        }
+        trackerItemActivated(&state, item)
+        if popover != noWidget() {
+            queueWidgetEffect(&state, menuEffectHide(), popover)
+        }
+        return
+    }
+    if trackerItemShouldRequestShow(&state, item) {
+        trackerItemRequestSubmenuShown(&state, item, button.clickKind == modelClickOpenSubmenu())
+    }
+    const focus = liveSlot(&state, button.focusPartner) else { return }
+    discard grabFocus(&state, focus)
+}
+
+/// toggle_cb and the "clicked" signal action of the class shortcuts.
+fn modelButtonRunShortcut(&state UiState, widget u32, entry classShortcut) bool {
+    if entry.effect == modelButtonEffectClicked() {
+        queueMenuEffect(&state, menuEffectClicked(), widgetIdOf(&state, widget), "", .None, false, 0)
+        return true
+    }
+    if entry.effect == modelButtonEffectToggle() {
+        const keepOpen = modelButtonOf(&state, widget).role != buttonRoleNormal()
+        queueMenuEffect(&state, menuEffectClicked(), widgetIdOf(&state, widget), "", .None, keepOpen, 0)
+        return true
+    }
+    false
+}
+
+/// gtk_model_button_class_init's shortcuts: Return, ISO_Enter and KP_Enter emit ::clicked, space and
+/// KP_Space toggle.
+fn modelButtonClassShortcuts(&list arena<classShortcut>) void {
+    addClassShortcut(&list, keyvalReturn(), 0, modelButtonEffectClicked(), .TabForward)
+    addClassShortcut(&list, keyvalIsoEnter(), 0, modelButtonEffectClicked(), .TabForward)
+    addClassShortcut(&list, keyvalKpEnter(), 0, modelButtonEffectClicked(), .TabForward)
+    addClassShortcut(&list, keyvalSpace(), 0, modelButtonEffectToggle(), .TabForward)
+    addClassShortcut(&list, keyvalKpSpace(), 0, modelButtonEffectToggle(), .TabForward)
+}
+
+/// Opens the submenu popover of a model button from the popover menu it sits in.
+fn modelButtonPopupSubmenuIn(&state UiState, slot u32, menu u32) void {
+    const submenu = modelButtonOf(&state, slot).popover
+    queueWidgetEffect(&state, menuEffectPopup(), submenu)
+    popoverMenuSetOpenSubmenuIn(&state, menu, submenu)
+    popoverMenuSetParentMenuIn(&state, submenu, menu)
+}
+
+/// gtk_model_button_focus.
+fn modelButtonFocus(&state UiState, slot u32, direction DirectionType) bool {
+    if !focusIsFocus(&state, slot) {
+        discard grabFocus(&state, slot)
+        return true
+    }
+    const button = modelButtonOf(&state, slot)
+    const hasMenuName = optionalTextSet(button.menuName)
+    match direction {
+        Left: {
+            if button.role == buttonRoleTitle() && hasMenuName {
+                modelButtonSwitchMenu(&state, slot)
+                return true
+            }
+        }
+        Right: {
+            if button.role == buttonRoleNormal() && hasMenuName {
+                modelButtonSwitchMenu(&state, slot)
+                return true
+            }
+            if button.role == buttonRoleNormal() && button.popover != noWidget() {
+                modelButtonPopupSubmenuIn(&state, slot, ancestorPopoverMenu(&state, slot))
+                return true
+            }
+        }
+        _: {}
+    }
+    false
+}
+
+/// open_submenu, run by the open timeout or at once when no submenu is open.
+fn modelButtonOpenSubmenu(id WidgetId) void {
+    const popup = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        if !isModelButtonSlot(&state, slot) return noWidgetId()
+        var button = modelButtonOf(&state, slot)
+        button.openTimeout = 0
+        storeModelButton(&state, slot, button)
+        const popover = ancestorPopover(&state, slot)
+        if popover == noWidget() return noWidgetId()
+        match widgetKindOf(&state, popover) {
+            PopoverMenu: {}
+            _: { return noWidgetId() }
+        }
+        popoverMenuSetActiveItemIn(&state, popover, slot)
+        if button.popover == noWidget() {
+            popoverMenuCloseSubmenusIn(&state, popover)
+            return noWidgetId()
+        }
+        const submenu = button.popover
+        if popoverMenuOpenSubmenuOf(&state, popover) != submenu {
+            popoverMenuCloseSubmenusIn(&state, popover)
+        }
+        popoverMenuSetOpenSubmenuIn(&state, popover, submenu)
+        popoverMenuSetParentMenuIn(&state, submenu, popover)
+        widgetIdOf(&state, submenu)
+    })
+    flushStateChanges()
+    if popup.Slot != noWidget() {
+        popoverPopup(popup)
+    }
+}
+
+/// start_open.
+fn modelButtonStartOpen(id WidgetId) void {
+    const proceed = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !isModelButtonSlot(&state, slot) return false
+        var button = modelButtonOf(&state, slot)
+        if button.openTimeout != 0 {
+            removeTimeout(button.openTimeout)
+            button.openTimeout = 0
+            storeModelButton(&state, slot, button)
+        }
+        if button.popover != noWidget() && widgetVisibleIn(&state, button.popover) return false
+        true
+    })
+    if !proceed return
+    const source = addTimeout(80, fn() bool capture(id) {
+        modelButtonOpenSubmenu(id)
+        false
+    })
+    ui.Edit(fn(&state UiState) void capture(id, source) {
+        const slot = liveSlot(&state, id) else { return }
+        var button = modelButtonOf(&state, slot)
+        button.openTimeout = source
+        storeModelButton(&state, slot, button)
+    })
+}
+
+/// stop_open.
+fn modelButtonStopOpen(&state UiState, slot u32) void {
+    var button = modelButtonOf(&state, slot)
+    if button.openTimeout == 0 return
+    removeTimeout(button.openTimeout)
+    button.openTimeout = 0
+    storeModelButton(&state, slot, button)
+}
+
+/// pointer_cb on notify::contains-pointer.
+fn modelButtonPointerChanged(id WidgetId, contains bool) void {
+    const step = ui.Edit(fn(&state UiState) u8 capture(id, contains) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        if !isModelButtonSlot(&state, slot) return 0
+        const popover = ancestorPopoverMenu(&state, slot)
+        if contains {
+            if popover == noWidget() return 0
+            if popoverMenuOpenSubmenuOf(&state, popover) != noWidget() return 1
+            return 2
+        }
+        modelButtonStopOpen(&state, slot)
+        if popover != noWidget() {
+            popoverMenuSetActiveItemIn(&state, popover, noWidget())
+        }
+        0
+    })
+    flushStateChanges()
+    if step == 1 {
+        modelButtonStartOpen(id)
+        return
+    }
+    if step == 2 {
+        modelButtonOpenSubmenu(id)
+    }
+}
+
+/// focus_in_cb.
+fn modelButtonFocusIn(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const popover = ancestorPopoverMenu(&state, slot)
+        if popover != noWidget() {
+            popoverMenuSetActiveItemIn(&state, popover, slot)
+        }
+    })
+}
+
+/// gesture_pressed.
+fn modelButtonGesturePressed(id WidgetId, click u32) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const node = takeWidget(&state, slot)
+        const focusOnClick = node.focusOnClick
+        restoreWidget(&state, slot, $node)
+        if focusOnClick && !widgetHasFocusIn(&state, slot) {
+            discard grabFocus(&state, slot)
+        }
+    })
+    discard gestureSetState(click, .Claimed)
+}
+
+/// gesture_released and gesture_unpaired_release.
+fn modelButtonGestureReleased(id WidgetId, x f64, y f64) void {
+    const inside = ui.Edit(fn(&state UiState) bool capture(id, x, y) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetContainsLocal(&state, slot, x, y)
+    })
+    if inside {
+        modelButtonEmitClicked(id, false)
+    }
+}
+
+/// gtk_widget_has_focus: the focus of a window that is active.
+fn widgetHasFocusIn(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const has = node.hasFocus
+    restoreWidget(&state, slot, $node)
+    has
+}
+
+/// g_object_set (button, "active", ...) outside a borrow.
+fn modelButtonSetActive(widget WidgetId, active bool) void {
+    widgetDo(widget, fn(&state UiState, slot u32) void capture(active) {
+        if !isModelButtonSlot(&state, slot) return
+        modelButtonSetActiveIn(&state, slot, active)
+    })
+}
+
+/// g_object_set (button, "role", ...) outside a borrow.
+fn modelButtonSetRole(widget WidgetId, role u8) void {
+    widgetDo(widget, fn(&state UiState, slot u32) void capture(role) {
+        if !isModelButtonSlot(&state, slot) return
+        modelButtonSetRoleIn(&state, slot, role)
+    })
+}

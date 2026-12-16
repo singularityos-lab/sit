@@ -69,6 +69,7 @@ struct VulkanRenderer {
     groupSampler u64
     targets own arena<groupTarget>
     setPools own arena<u64>
+    textures own rendererTextures
 }
 
 /// An offscreen a group renders into, kept across frames and grown in steps of 64 pixels.
@@ -761,6 +762,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         groupSampler = 0
         targets = newArena<groupTarget>()
         setPools = newArena<u64>()
+        textures = newRendererTextures()
     }
     // SAFETY: the Wayland display and surface stay alive for the whole process.
     unsafe {
@@ -1050,6 +1052,7 @@ fn targetView(&renderer VulkanRenderer, index u64) u64 {
 }
 
 fn targetSet(&renderer VulkanRenderer, index i32) u64 {
+    if index <= -2 return frameTextureSet(&renderer, index)
     const slot = u64.From(index) else { return renderer.descriptorSet }
     const target = match renderer.targets.take(slot) {
         None: {
@@ -1137,7 +1140,7 @@ fn tableMemory(table bytes.Bytes) *void {
 }
 
 /// Draws one frame and presents it; returns microseconds spent waiting for the swapchain.
-fn DrawVulkan(&renderer VulkanRenderer, frame Frame) u64 {
+fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
     const width = u32.From(frame.Width) else { return 0 }
     const height = u32.From(frame.Height) else { return 0 }
     if width == 0 || height == 0 return 0
@@ -1177,6 +1180,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame Frame) u64 {
             recordAtlasUpload(&renderer)
             renderer.atlasFresh = false
         }
+        prepareFrameTextures(&renderer, frame.Textures, frame.TexturePixels)
         const slot = sizeFromWord(index)
         const image = renderer.images[slot]
         const groupLength = frame.Groups.Len() else { 0 }

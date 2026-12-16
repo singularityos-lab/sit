@@ -1,0 +1,483 @@
+package sit
+
+import std.concurrent
+import std.text
+
+fn eventDialogResponse() u8 {
+    224
+}
+
+fn ColorChooserDialogType() usize {
+    122
+}
+
+/// GTK_RESPONSE_NONE.
+fn ResponseNone() i32 {
+    -1
+}
+
+/// GTK_RESPONSE_DELETE_EVENT.
+fn ResponseDeleteEvent() i32 {
+    -4
+}
+
+/// GTK_RESPONSE_OK.
+fn ResponseOk() i32 {
+    -5
+}
+
+/// GTK_RESPONSE_CANCEL.
+fn ResponseCancel() i32 {
+    -6
+}
+
+/// GTK_RESPONSE_CLOSE.
+fn ResponseClose() i32 {
+    -7
+}
+
+/// The GtkDialog fields of a dialog window, with the chooser of a GtkColorChooserDialog.
+struct dialogRecord {
+    window WidgetId
+    contentArea WidgetId
+    actionArea WidgetId
+    actionBox WidgetId
+    defaultWidget WidgetId
+    chooser WidgetId
+}
+
+fn dialogIndex(&state UiState, window WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < state.objects.dialogs.len() {
+        const widget = visitArena<dialogRecord, WidgetId>(&state.objects.dialogs, index, fn(entry dialogRecord) WidgetId { entry.window })
+        if sameWidget(widget, window) return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn dialogValue(window WidgetId) Option<dialogRecord> {
+    ui.Edit(fn(&state UiState) Option<dialogRecord> capture(window) {
+        const index = dialogIndex(&state, window) else { return .None }
+        .Some(visitArena<dialogRecord, dialogRecord>(&state.objects.dialogs, index, fn(entry dialogRecord) dialogRecord { entry }))
+    })
+}
+
+/// Stores record in a released dialog entry, else in a new one.
+fn addDialogRecord(record dialogRecord) void {
+    ui.Edit(fn(&state UiState) void capture(record) {
+        var index u64 = 0
+        while index < state.objects.dialogs.len() {
+            const widget = visitArena<dialogRecord, WidgetId>(&state.objects.dialogs, index, fn(entry dialogRecord) WidgetId { entry.window })
+            if widget.Slot == noWidget() {
+                editArena<dialogRecord, void>(&state.objects.dialogs, index, fn(&entry dialogRecord) void capture(record) { entry = record })
+                return
+            }
+            index += 1
+        }
+        discard state.objects.dialogs.add(record)
+    })
+}
+
+/// gtk_dialog_response: the response signal with response.
+fn dialogResponse(window WidgetId, response i32) void {
+    emitValues(window, eventDialogResponse(), i64.From(response), 0, 0)
+}
+
+/// gtk_dialog_close through gtk_window_close: the close request answers DELETE_EVENT and the
+/// window goes.
+fn dialogClose(window WidgetId) void {
+    dialogCloseRequest(window)
+    if !widgetAlive(window) return
+    Window { id = window thread = currentUiThread() }.Destroy()
+}
+
+/// gtk_dialog_close_request: a dialog answers a close request with DELETE_EVENT.
+fn dialogCloseRequest(window WidgetId) void {
+    const record = dialogValue(window) else { return }
+    discard record
+    dialogResponse(window, ResponseDeleteEvent())
+}
+
+/// gtk_dialog_add_action_widget: the widget joins the action area and answers response on click.
+fn dialogAddActionWidget(window WidgetId, child Button, response i32) void {
+    const record = dialogValue(window) else { return }
+    discard child.OnClicked(fn() void capture(window, response) { dialogResponse(window, response) })
+    child.SetValign(.BaselineFill)
+    Box { id = record.actionArea thread = currentUiThread() }.Append(child)
+}
+
+/// get_action_children.
+fn dialogActionChildren(record dialogRecord) own arena<WidgetId> {
+    var children = newArena<WidgetId>()
+    var child = childIdOf(record.actionArea, true)
+    while child.Slot != noWidget() {
+        discard children.add(child)
+        child = childIdOf(child, false)
+    }
+    children
+}
+
+/// gtk_dialog_map: without a focus widget the focus moves forward past plain labels, and an
+/// action widget other than the default one hands the focus to the default widget.
+fn dialogMap(window WidgetId) void {
+    const record = dialogValue(window) else { return }
+    const hasFocus = ui.Edit(fn(&state UiState) bool capture(window) {
+        const slot = liveSlot(&state, window) else { return true }
+        windowFocusWidget(&state, slot) != noWidget()
+    })
+    if hasFocus return
+    var firstFocus = noWidgetId()
+    var focus = noWidgetId()
+    while true {
+        focus = ui.Edit(fn(&state UiState) WidgetId capture(window) {
+            const slot = liveSlot(&state, window) else { return noWidgetId() }
+            windowMoveFocus(&state, slot, .TabForward)
+            const found = windowFocusWidget(&state, slot)
+            if found == noWidget() return noWidgetId()
+            widgetIdOf(&state, found)
+        })
+        const kind = widgetKindOfId(focus) else { break }
+        if firstFocus.Slot == noWidget() {
+            firstFocus = focus
+        } else {
+            if sameWidget(firstFocus, focus) break
+        }
+        if kind != .Label break
+    }
+    var children = dialogActionChildren(record)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<WidgetId, WidgetId>(&children, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        if (focus.Slot == noWidget() || sameWidget(child, focus)) && !sameWidget(child, record.defaultWidget) && record.defaultWidget.Slot != noWidget() {
+            discard widgetRefOfId(record.defaultWidget).GrabFocus()
+            break
+        }
+    }
+}
+
+/// gtk_dialog_init with gtkdialog.ui and gtk_dialog_constructed without a header bar: the content
+/// area above the action area, Escape bound to close.
+fn newDialogWindow() Window {
+    const window = NewWindow()
+    window.AddCssClass("dialog")
+    const vbox = NewBox(.Vertical, 0)
+    vbox.AddCssClass("dialog-vbox")
+    const content = NewBox(.Vertical, 0)
+    vbox.Append(content)
+    const actionBox = NewBox(.Horizontal, 0)
+    actionBox.AddCssClass("dialog-action-box")
+    const actionArea = NewBox(.Horizontal, 0)
+    actionArea.SetHexpand(true)
+    actionArea.SetHalign(.End)
+    actionArea.AddCssClass("dialog-action-area")
+    actionBox.Append(actionArea)
+    vbox.Append(actionBox)
+    window.SetChild(vbox)
+    window.UnsetTitlebar()
+    actionBox.SetVisible(true)
+    const id = window.id
+    addDialogRecord(dialogRecord { window = id contentArea = content.id actionArea = actionArea.id actionBox = actionBox.id defaultWidget = noWidgetId() chooser = noWidgetId() })
+    const controller = NewShortcutController()
+    controller.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalEscape(), 0), NewCallbackAction(fn() bool capture(id) {
+        dialogClose(id)
+        true
+    })))
+    window.AddController(controller)
+    discard subscribe(id, eventMap(), fn() void capture(id) { dialogMap(id) })
+    window
+}
+
+/// gtk_dialog_finalize: the record goes with the window.
+fn dialogDispose(&state UiState, slot u32) void {
+    const index = dialogIndex(&state, widgetIdOf(&state, slot)) else { return }
+    editArena<dialogRecord, void>(&state.objects.dialogs, index, fn(&record dialogRecord) void {
+        record.window = noWidgetId()
+        record.chooser = noWidgetId()
+        record.defaultWidget = noWidgetId()
+    })
+}
+
+/// save_color: getting and setting the color makes the chooser save its colors.
+fn colorChooserDialogSaveColor(chooser WidgetId) void {
+    colorChooserSetRgba(chooser, colorChooserGetRgba(chooser))
+}
+
+/// gtk_color_chooser_dialog_init with gtkcolorchooserdialog.ui, titled and modal as
+/// gtk_color_chooser_dialog_new and create_color_chooser make it.
+fn newColorChooserDialog(title String) ColorChooserDialog {
+    const window = newDialogWindow()
+    const id = window.id
+    window.SetTitle(title)
+    window.SetHalign(.Center)
+    window.SetValign(.Center)
+    window.AddCssClass("colorchooser")
+    const record = dialogValue(id) else { panic("dialog record is missing") }
+    const content = Box { id = record.contentArea thread = currentUiThread() }
+    content.SetSpacing(2)
+    content.SetMarginStart(5)
+    content.SetMarginEnd(5)
+    content.SetMarginTop(5)
+    content.SetMarginBottom(5)
+    const scroller = NewScrolledWindow()
+    scroller.SetMaxContentHeight(262)
+    scroller.SetPropagateNaturalWidth(true)
+    scroller.SetPropagateNaturalHeight(true)
+    const chooser = NewColorChooserWidget()
+    chooser.SetMarginStart(5)
+    chooser.SetMarginEnd(5)
+    chooser.SetMarginTop(5)
+    chooser.SetMarginBottom(5)
+    chooser.SetRgba(Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 })
+    chooser.SetHexpand(true)
+    chooser.SetVexpand(true)
+    const chooserId = chooser.id
+    discard chooser.OnColorActivated(fn(color Rgba) void capture(id, chooserId) {
+        discard color
+        colorChooserDialogSaveColor(chooserId)
+        dialogResponse(id, ResponseOk())
+    })
+    discard subscribeNotify(chooserId, "rgba", fn() void capture(id) { notifyProperty(id, "rgba") })
+    discard subscribeNotify(chooserId, "show-editor", fn() void capture(id) { notifyProperty(id, "show-editor") })
+    scroller.SetChild(chooser)
+    content.Append(scroller)
+    const cancelButton = NewButtonWithMnemonic("_Cancel")
+    const okButton = NewButtonWithMnemonic("_Select")
+    dialogAddActionWidget(id, cancelButton, ResponseCancel())
+    dialogAddActionWidget(id, okButton, ResponseOk())
+    okButton.AddCssClass("default")
+    const okId = okButton.id
+    ui.Edit(fn(&state UiState) void capture(id, chooserId, okId) {
+        const index = dialogIndex(&state, id) else { return }
+        editArena<dialogRecord, void>(&state.objects.dialogs, index, fn(&entry dialogRecord) void capture(chooserId, okId) {
+            entry.chooser = chooserId
+            entry.defaultWidget = okId
+        })
+    })
+    discard subscribeValues(id, eventDialogResponse(), fn(response i64, second i64, third i64) void capture(chooserId) {
+        discard second
+        discard third
+        if response == i64.From(ResponseOk()) {
+            colorChooserDialogSaveColor(chooserId)
+        }
+    })
+    discard subscribe(id, eventUnmap(), fn() void capture(chooserId) { colorChooserSetShowEditor(chooserId, false) })
+    ColorChooserDialog { id = id thread = currentUiThread() }
+}
+
+/// GtkColorChooserDialog: a dialog around a GtkColorChooserWidget.
+struct ColorChooserDialog implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn chooserId(self) WidgetId {
+        const record = dialogValue(self.id) else { return noWidgetId() }
+        record.chooser
+    }
+
+    /// The dialog window.
+    fn AsWindow(self) Window {
+        Window { id = self.id thread = self.thread }
+    }
+
+    /// gtk_color_chooser_get_rgba.
+    fn GetRgba(self) Rgba {
+        colorChooserGetRgba(self.chooserId())
+    }
+
+    /// gtk_color_chooser_set_rgba.
+    fn SetRgba(self, color Rgba) void {
+        colorChooserSetRgba(self.chooserId(), color)
+    }
+
+    /// gtk_color_chooser_get_use_alpha.
+    fn GetUseAlpha(self) bool {
+        const cc = colorChooserValue(self.chooserId()) else { return true }
+        cc.useAlpha
+    }
+
+    /// gtk_color_chooser_set_use_alpha.
+    fn SetUseAlpha(self, useAlpha bool) void {
+        colorChooserSetUseAlpha(self.chooserId(), useAlpha)
+    }
+
+    /// The show-editor property.
+    fn GetShowEditor(self) bool {
+        colorChooserGetShowEditor(self.chooserId())
+    }
+
+    /// The show-editor property.
+    fn SetShowEditor(self, showEditor bool) void {
+        colorChooserSetShowEditor(self.chooserId(), showEditor)
+    }
+
+    /// gtk_color_chooser_add_palette.
+    fn AddPalette(self, orientation Orientation, colorsPerLine i32, colors [Rgba]) void {
+        colorChooserAddCustomPalette(self.chooserId(), orientation, colorsPerLine, colors)
+    }
+
+    /// gtk_dialog_response.
+    fn Response(self, response i32) void {
+        dialogResponse(self.id, response)
+    }
+
+    /// The response signal.
+    fn OnResponse(self, $handler fn(i32) void) Subscription {
+        subscribeValues(self.id, eventDialogResponse(), fn(response i64, second i64, third i64) void capture($handler) {
+            discard second
+            discard third
+            const narrowed = i32.From(response) else { return }
+            handler(narrowed)
+        })
+    }
+}
+
+/// gtk_color_chooser_dialog_new.
+fn NewColorChooserDialog(title Option<String>, parent Option<Window>) ColorChooserDialog {
+    discard parent
+    var shown = "Select a Color"
+    match title {
+        None: {}
+        Some(given): {
+            shown = text.Copy(given)
+        }
+    }
+    newColorChooserDialog(shown)
+}
+
+/// The response of a color chooser dialog with the color it held then.
+struct colorChoice {
+    response i32
+    color Rgba
+}
+
+/// create_color_chooser: the dialog with the dialog's title or "Pick a Color", the initial
+/// color, the alpha setting and the modality.
+fn colorDialogCreateChooser(index u32, initialColor Option<Rgba>) ColorChooserDialog {
+    const settings = colorDialogValue(index)
+    var title = "Pick a Color"
+    if settings.hasTitle {
+        title = text.Copy(settings.title)
+    }
+    const dialog = newColorChooserDialog(title)
+    match initialColor {
+        None: {}
+        Some(color): dialog.SetRgba(color)
+    }
+    dialog.SetUseAlpha(settings.withAlpha)
+    dialog.AsWindow().SetModal(settings.modal)
+    dialog
+}
+
+/// response_cb of gtkcolordialog.c: the color of an OK response, else the dialog error.
+fn colorChoiceResult(choice colorChoice) Result<Rgba, DialogError> {
+    if choice.response == ResponseOk() return .Ok(choice.color)
+    if choice.response == ResponseClose() return .Err(.Cancelled)
+    if choice.response == ResponseCancel() || choice.response == ResponseDeleteEvent() return .Err(.Dismissed)
+    .Err(.Failed("Unknown failure (" + decimalSigned(i64.From(choice.response)) + ")"))
+}
+
+/// The task of gtk_color_dialog_choose_rgba: waits for the response, turns a cancellation into
+/// GTK_RESPONSE_CLOSE as cancelled_cb does, and destroys the dialog as the task data does.
+task colorDialogAwait(window WidgetId, $receiver Receiver<colorChoice>, $cancellation Option<concurrent.Cancellation>) Result<Rgba, DialogError> {
+    var result Result<Rgba, DialogError> = .Err(.Dismissed)
+    var cancelled = false
+    while true {
+        var waitMilliseconds i32 = -1
+        match cancellation {
+            None: {}
+            Some(token): {
+                if token.IsRequested() && !cancelled {
+                    cancelled = true
+                    dialogResponse(window, ResponseClose())
+                }
+                waitMilliseconds = 100
+            }
+        }
+        select {
+            const choice = receiver.receive(): {
+                result = colorChoiceResult(choice)
+                break
+            }
+            timeout waitMilliseconds: {}
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    if widgetAlive(window) {
+        Window { id = window thread = currentUiThread() }.Destroy()
+    }
+    result
+}
+
+/// gtk_color_dialog_choose_rgba with gtk_color_dialog_choose_rgba_finish: the chosen color,
+/// or why there is none.
+fn colorDialogChooseRgba(index u32, parent Option<Window>, initialColor Option<Rgba>, $cancellation Option<concurrent.Cancellation>) Task<Result<Rgba, DialogError>> {
+    discard parent
+    const dialog = colorDialogCreateChooser(index, initialColor)
+    const window = dialog.id
+    const Channel { sender receiver } = channel<colorChoice>(1)
+    discard subscribeValues(window, eventDialogResponse(), fn(response i64, second i64, third i64) void capture(window, $sender) {
+        discard second
+        discard third
+        const narrowed = i32.From(response) else { return }
+        const color = ColorChooserDialog { id = window thread = currentUiThread() }.GetRgba()
+        sender.send(colorChoice { response = narrowed color = color }) else error {
+            discard error
+        }
+    })
+    dialog.AsWindow().Present()
+    spawn colorDialogAwait(window, $receiver, $cancellation)
+}
+
+/// button_clicked of gtkcolordialogbutton.c with color_chosen: the button waits on a dialog of
+/// its own, takes an OK color and becomes sensitive again.
+fn colorButtonClicked(button WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<colorButtonState> capture(button) {
+        const slot = liveSlot(&state, button) else { return .None }
+        colorButtonOf(&state, slot)
+    })
+    const value = found else { return }
+    if !value.hasDialog || value.pending return
+    const dialog = colorDialogCreateChooser(value.dialog, .Some(value.color))
+    const window = dialog.id
+    ui.Edit(fn(&state UiState) void capture(button, window) {
+        const slot = liveSlot(&state, button) else { return }
+        const current = colorButtonOf(&state, slot) else { return }
+        var changed = current
+        changed.pending = true
+        changed.chooser = window
+        storeColorButton(&state, slot, changed)
+        colorButtonUpdateSensitivity(&state, slot)
+    })
+    discard subscribeValues(window, eventDialogResponse(), fn(response i64, second i64, third i64) void capture(window, button) {
+        discard second
+        discard third
+        const color = ColorChooserDialog { id = window thread = currentUiThread() }.GetRgba()
+        ui.Edit(fn(&state UiState) void capture(button, response, color) {
+            const slot = liveSlot(&state, button) else { return }
+            if response == i64.From(ResponseOk()) {
+                colorButtonSetRgbaIn(&state, slot, color)
+            }
+            const current = colorButtonOf(&state, slot) else { return }
+            var changed = current
+            changed.pending = false
+            changed.chooser = noWidgetId()
+            storeColorButton(&state, slot, changed)
+            colorButtonUpdateSensitivity(&state, slot)
+        })
+        Window { id = window thread = currentUiThread() }.Destroy()
+    })
+    discard subscribe(button, eventDestroy(), fn() void capture(window) {
+        if !widgetAlive(window) return
+        dialogResponse(window, ResponseClose())
+    })
+    dialog.AsWindow().Present()
+}

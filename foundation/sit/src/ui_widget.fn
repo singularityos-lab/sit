@@ -137,6 +137,26 @@ struct WidgetRef implements Widget {
 contract Widget {
     fn Id(self) WidgetId
 
+    /// gtk_widget_insert_action_group.
+    fn InsertActionGroup(self, name String, group IsActionGroup) void {
+        widgetInsertActionGroup(self.Id(), name, .Some(group.GroupHandle()))
+    }
+
+    /// gtk_widget_insert_action_group with a NULL group.
+    fn RemoveActionGroup(self, name String) void {
+        widgetInsertActionGroup(self.Id(), name, .None)
+    }
+
+    /// gtk_widget_action_set_enabled.
+    fn ActionSetEnabled(self, actionName String, enabled bool) void {
+        widgetActionSetEnabled(self.Id(), actionName, enabled)
+    }
+
+    /// gtk_widget_activate_action_variant.
+    fn ActivateActionVariant(self, name String, parameter Option<Variant>) bool {
+        widgetActivateActionVariant(self.Id(), name, parameter)
+    }
+
     fn AddCssClass(self, cssClass String) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cssClass) {
             addWidgetClass(&state, slot, cssClass)
@@ -188,6 +208,8 @@ contract Widget {
 
     fn SetVisible(self, visible bool) void {
         const id = self.Id()
+        const toggled = visible != self.GetVisible()
+        const hiding = !visible && self.GetVisible()
         const stack = ui.Edit(fn(&state UiState) WidgetId capture(id, visible) {
             const slot = liveSlot(&state, id) else { return noWidgetId() }
             var node = takeWidget(&state, slot)
@@ -207,8 +229,16 @@ contract Widget {
             state.layoutValid = false
             stackParentId(&state, slot)
         })
+        if hiding {
+            mediaWidgetHidden(id)
+        }
+        nativeVisibilityChanged(id)
+        if toggled {
+            listVisibilityChanged(id)
+        }
         if stack.Slot != noWidget() {
             stackChildVisibilityChanged(stack, id)
+            notebookChildVisibilityChanged(stack, id)
         }
     }
 
@@ -508,6 +538,7 @@ contract Widget {
 
     fn SetFocusOnClick(self, focusOnClick bool) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(focusOnClick) { node.focusOnClick = focusOnClick })
+        menuButtonFocusOnClickChanged(self.Id())
     }
 
     fn GetFocusOnClick(self) bool {
@@ -627,6 +658,23 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_set_parent: appends the widget as the last child of parent.
+    fn SetParent(self, parent Widget) void {
+        const owner = parent.Id()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(owner) {
+            const ownerSlot = liveSlot(&state, owner) else { return }
+            setParentIn(&state, slot, ownerSlot)
+        })
+    }
+
+    fn OnMap(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventMap(), $handler)
+    }
+
+    fn OnUnmap(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventUnmap(), $handler)
+    }
+
     fn InsertAfter(self, parent Widget, previousSibling Widget) void {
         const child = self.Id()
         const owner = parent.Id()
@@ -725,6 +773,52 @@ fn widgetTypeName(kind widgetKind) String {
         WindowHandle: "SitWindowHandle"
         Switch: "SitSwitch"
         Gizmo: "SitGizmo"
+        Notebook: "SitNotebook"
+        ScrolledWindow: "SitScrolledWindow"
+        Viewport: "SitViewport"
+        Scrollbar: "SitScrollbar"
+        MenuButton: "SitMenuButton"
+        DropDown: "SitDropDown"
+        Popover: "SitPopover"
+        PopoverMenu: "SitPopoverMenu"
+        PopoverMenuBar: "SitPopoverMenuBar"
+        PopoverMenuBarItem: "SitPopoverMenuBarItem"
+        ModelButton: "SitModelButton"
+        Paned: "SitPaned"
+        Expander: "SitExpander"
+        CenterBox: "SitCenterBox"
+        Frame: "SitFrame"
+        Fixed: "SitFixed"
+        Calendar: "SitCalendar"
+        ColorDialogButton: "SitColorDialogButton"
+        ColorChooserWidget: "SitColorChooserWidget"
+        ColorEditor: "SitColorEditor"
+        FontDialogButton: "SitFontDialogButton"
+        Range: "SitRange"
+        Scale: "SitScale"
+        ScaleButton: "SitScaleButton"
+        ProgressBar: "SitProgressBar"
+        LevelBar: "SitLevelBar"
+        Spinner: "SitSpinner"
+        Picture: "SitPicture"
+        Video: "SitVideo"
+        MediaControls: "SitMediaControls"
+        GraphicsOffload: "SitGraphicsOffload"
+        Text: "SitText"
+        Entry: "SitEntry"
+        PasswordEntry: "SitPasswordEntry"
+        SearchEntry: "SitSearchEntry"
+        SpinButton: "SitSpinButton"
+        TextView: "SitTextView"
+        TextViewChild: "SitTextViewChild"
+        ListBox: "SitListBox"
+        ListBoxRow: "SitListBoxRow"
+        FlowBox: "SitFlowBox"
+        FlowBoxChild: "SitFlowBoxChild"
+        ListView: "SitListView"
+        GridView: "SitGridView"
+        ColumnView: "SitColumnView"
+        ListItemWidget: "SitListItemWidget"
     }
 }
 
@@ -798,6 +892,14 @@ fn refreshExpand(&state UiState, slot u32) void {
             vertical = computeExpand(&state, main, .Vertical)
         }
         child = noWidget()
+    }
+    match extraComputeExpand(&state, slot) {
+        None: {}
+        Some(pair): {
+            horizontal = pair[0]
+            vertical = pair[1]
+            child = noWidget()
+        }
     }
     while child != noWidget() {
         const childNode = takeWidget(&state, child)

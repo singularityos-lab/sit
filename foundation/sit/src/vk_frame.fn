@@ -34,7 +34,7 @@ struct GpuDraw {
 }
 
 /// Everything the render thread needs to draw one frame.
-struct Frame {
+struct RenderFrame {
     Width i32
     Height i32
     Count i32
@@ -48,6 +48,8 @@ struct Frame {
     BuiltAt u64
     Sequence u64
     Opaque [4]i32
+    Textures own bytes.Bytes
+    TexturePixels own bytes.Bytes
 }
 
 fn sizeFrom(value u64) usize {

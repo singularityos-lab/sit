@@ -61,6 +61,52 @@ enum widgetKind {
     Stack
     Switch
     Gizmo
+    Notebook
+    ScrolledWindow
+    Viewport
+    Scrollbar
+    MenuButton
+    DropDown
+    Popover
+    PopoverMenu
+    PopoverMenuBar
+    PopoverMenuBarItem
+    ModelButton
+    Paned
+    Expander
+    CenterBox
+    Frame
+    Fixed
+    Calendar
+    ColorDialogButton
+    ColorChooserWidget
+    ColorEditor
+    FontDialogButton
+    Range
+    Scale
+    ScaleButton
+    ProgressBar
+    LevelBar
+    Spinner
+    Picture
+    Video
+    MediaControls
+    GraphicsOffload
+    Text
+    Entry
+    PasswordEntry
+    SearchEntry
+    SpinButton
+    TextView
+    TextViewChild
+    ListBox
+    ListBoxRow
+    FlowBox
+    FlowBoxChild
+    ListView
+    GridView
+    ColumnView
+    ListItemWidget
 }
 
 enum BaselinePosition {
@@ -260,13 +306,26 @@ struct widgetNode {
     projectionOrigin [2]i32
     revealer revealerState
     toggle switchState
+    gizmoRole u8
+    extra u32
+    fixedTransform [16]f64
     stack stackState
     page stackPageInfo
+    range rangeState
+    meter meterState
+    mapped bool
+    muxer u32
+    actionHelper u32
+    media mediaWidgetState
+    imageIconSize IconSize
     activeCount u32
     buttonDown bool
     hasFocus bool
     isActive bool
     activateTimeout u32
+    textEdit textState
+    entry entryState
+    spin spinState
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -374,8 +433,21 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         projectionOrigin = [0, 0]
         revealer = newRevealerState()
         toggle = newSwitchState()
+        gizmoRole = 0
+        extra = noWidget()
+        fixedTransform = transformIdentity()
         stack = newStackState()
         page = newStackPageInfo()
+        range = newRangeState()
+        meter = newMeterState()
+        mapped = false
+        muxer = 0
+        actionHelper = 0
+        media = newMediaWidgetState()
+        imageIconSize = .Inherit
+        textEdit = newTextState()
+        entry = newEntryState()
+        spin = newSpinState()
     }
 }
 
@@ -389,6 +461,52 @@ fn widgetCssName(kind widgetKind) String {
         Stack: "stack"
         Switch: "switch"
         Gizmo: "gizmo"
+        Notebook: "notebook"
+        ScrolledWindow: "scrolledwindow"
+        Viewport: "viewport"
+        Scrollbar: "scrollbar"
+        MenuButton: "menubutton"
+        DropDown: "dropdown"
+        Popover: "popover"
+        PopoverMenu: "popover"
+        PopoverMenuBar: "menubar"
+        PopoverMenuBarItem: "item"
+        ModelButton: "modelbutton"
+        Paned: "paned"
+        Expander: "expander-widget"
+        CenterBox: "box"
+        Frame: "frame"
+        Fixed: "fixed"
+        Calendar: "calendar"
+        ColorDialogButton: "colorbutton"
+        ColorChooserWidget: "colorchooser"
+        ColorEditor: "box"
+        FontDialogButton: "fontbutton"
+        Range: "range"
+        Scale: "scale"
+        ScaleButton: "scalebutton"
+        ProgressBar: "progressbar"
+        LevelBar: "levelbar"
+        Spinner: "spinner"
+        Picture: "picture"
+        Video: "video"
+        MediaControls: "controls"
+        GraphicsOffload: "graphicsoffload"
+        Text: "text"
+        Entry: "entry"
+        PasswordEntry: "entry"
+        SearchEntry: "entry"
+        SpinButton: "spinbutton"
+        TextView: "textview"
+        TextViewChild: "border"
+        ListBox: "list"
+        ListBoxRow: "row"
+        FlowBox: "flowbox"
+        FlowBoxChild: "flowboxchild"
+        ListView: "listview"
+        GridView: "gridview"
+        ColumnView: "columnview"
+        ListItemWidget: "row"
         Label: "label"
         Button: "button"
         Image: "image"

@@ -1,0 +1,80 @@
+package sit
+
+/// The lists probe scene: a list box of five rows with the second selected, a flow box of six
+/// children in lines of at most three, a list view of fifty entries and a grid view of six cells.
+fn listsScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const list = NewListBox()
+    var index i32 = 1
+    while index <= 5 {
+        const label = NewLabel("Row " + lookIntText(index))
+        label.SetXalign(0.0)
+        label.SetMarginTop(8)
+        label.SetMarginBottom(8)
+        label.SetMarginStart(12)
+        label.SetMarginEnd(12)
+        list.Append(label)
+        index += 1
+    }
+    match list.GetRowAtIndex(1) {
+        Some(row): { list.SelectRow(row) }
+        None: {}
+    }
+    column.Append(list)
+    const flow = NewFlowBox()
+    flow.SetMaxChildrenPerLine(3)
+    flow.SetSelectionMode(.None)
+    flow.SetRowSpacing(6)
+    flow.SetColumnSpacing(6)
+    index = 1
+    while index <= 6 {
+        flow.Append(NewButtonWithLabel("Item " + lookIntText(index)))
+        index += 1
+    }
+    column.Append(flow)
+    const strings = NewStringList(["Entry 1"])
+    index = 2
+    while index <= 50 {
+        strings.Append("Entry " + lookIntText(index))
+        index += 1
+    }
+    const factory = NewSignalListItemFactory()
+    discard factory.OnSetup(fn(item ListItem) void {
+        const label = NewLabel("")
+        label.SetXalign(0.0)
+        label.SetMarginTop(4)
+        label.SetMarginBottom(4)
+        label.SetMarginStart(12)
+        label.SetMarginEnd(12)
+        item.SetChild(label)
+    })
+    discard factory.OnBind(fn(item ListItem) void {
+        const child = item.GetChild() else { return }
+        const found = item.GetItem() else { return }
+        match found {
+            Text(value): { Label { id = child.id thread = child.thread }.SetLabel(value) }
+            _: {}
+        }
+    })
+    const listView = NewListView(.Some(NewSingleSelection(strings).AsSelectionModel()), .Some(factory.AsListItemFactory()))
+    const scroller = NewScrolledWindow()
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetMinContentHeight(160)
+    scroller.SetChild(listView)
+    column.Append(scroller)
+    const cells = NewStringList(["A", "B", "C", "D", "E", "F"])
+    const gridView = NewGridView(.Some(NewNoSelection(cells).AsSelectionModel()), .Some(factory.AsListItemFactory()))
+    gridView.SetMaxColumns(3)
+    column.Append(gridView)
+    const status = NewLabel("No row activated")
+    status.SetXalign(0.0)
+    discard list.OnRowActivated(fn(row ListBoxRow) void capture(status) {
+        status.SetLabel("Activated row " + lookIntText(row.GetIndex() + 1))
+    })
+    column.Append(status)
+    column
+}

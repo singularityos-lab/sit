@@ -1,0 +1,575 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+fn eventWidgetPaintableNotifyWidget() u8 {
+    223
+}
+
+/// The window slot a widget is drawn in, or none when it is not in a window.
+fn rootWindowSlot(&state UiState, slot u32) u32 {
+    var current = slot
+    while widgetLink(&state, current, 0) != noWidget() {
+        current = widgetLink(&state, current, 0)
+    }
+    if !kindIsWindow(widgetKindOf(&state, current)) return noWidget()
+    current
+}
+
+/// gtk_widget_compute_bounds (widget, widget): the border box, in window coordinates.
+fn widgetBorderBounds(&state UiState, slot u32) [4]f64 {
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    [f64.From(boxes.border.X), f64.From(boxes.border.Y), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
+}
+
+fn largerInt(first i32, second i32) i32 {
+    if first > second return first
+    second
+}
+
+/// _gtk_widget_get_visual_node: the widget drawn into a scene of its own, kept with the
+/// offscreens, gradient stops and texture canvases it uses.
+fn captureWidgetImage(&state UiState, slot u32, bounds [4]f64) own capturedImage {
+    const root = rootWindowSlot(&state, slot)
+    var sceneWidth = ceilInt(bounds[0] + bounds[2])
+    var sceneHeight = ceilInt(bounds[1] + bounds[3])
+    if root != noWidget() {
+        const rootGeometry = widgetGeometry(&state, root)
+        sceneWidth = largerInt(sceneWidth, rootGeometry[0] + rootGeometry[2])
+        sceneHeight = largerInt(sceneHeight, rootGeometry[1] + rootGeometry[3])
+    }
+    var nodes = newArena<GpuNode>()
+    var scene = newSnapshotScene(sceneWidth, sceneHeight, 1.0)
+    snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+    const snapshotScene { groups stops textures width height scale } = scene
+    discard width
+    discard height
+    var canvases = newArena<own textureCanvas>()
+    var keys = newArena<u64>()
+    var index u64 = 0
+    while index < textures.len() {
+        const key = visitArena<u64, u64>(&textures, index, fn(item u64) u64 { item })
+        discard keys.add(key)
+        match canvasIndexOf(&state, key) {
+            None: {}
+            Some(found): {
+                const taken = state.paint.canvases.take(found) else { panic("canvas slot is lent") }
+                const copy = copyTexturePixels(&taken.pixels)
+                state.paint.canvases.restore(found, $taken)
+                discard canvases.add(own textureCanvas { key = key pixels = copy })
+            }
+        }
+        index += 1
+    }
+    own capturedImage { nodes = nodes groups = groups stops = stops canvases = canvases keys = keys scale = scale live = true }
+}
+
+/// gtk_widget_paintable_snapshot_widget: an empty paintable without a widget, one of the
+/// widget's size when it has no render node, else a render node paintable over its bounds.
+fn widgetPaintableSnapshotWidget(&state UiState, widget WidgetId) PaintableId {
+    const slot = liveSlot(&state, widget) else { return createEmptyPaintable(&state, 0, 0, false) }
+    const bounds = widgetBorderBounds(&state, slot)
+    if !widgetIsMapped(&state, slot) || !nodeOf(&state, slot).visible return createEmptyPaintable(&state, wholeInt(reals.Truncated(bounds[2])), wholeInt(reals.Truncated(bounds[3])), false)
+    const image = captureWidgetImage(&state, slot, bounds)
+    const index = storeCapture(&state, $image)
+    const id = createPaintable(&state, paintableKindNodes(), false)
+    const found = paintableRecordOf(&state, id) else { return id }
+    var record = found
+    record.captured = index
+    record.bounds = bounds
+    storePaintable(&state, id.Slot, record)
+    id
+}
+
+/// gtk_widget_paintable_unset_widget, for a paintable being finalized.
+fn widgetPaintableUnsetWidget(&state UiState, record paintableRecord) void {
+    if record.updateSource != 0 {
+        removeTimeout(record.updateSource)
+    }
+    if sameWidget(record.widget, noWidgetId()) return
+    if state.paint.widgetPaintables > 0 {
+        state.paint.widgetPaintables -= 1
+    }
+}
+
+/// gtk_widget_paintable_unset_widget: the widget forgets the paintable, the pending image and
+/// the update source go.
+fn widgetPaintableClearWidget(&state UiState, id PaintableId) void {
+    const found = paintableRecordOf(&state, id) else { return }
+    if sameWidget(found.widget, noWidgetId()) return
+    var record = found
+    const pending = record.pending
+    if record.updateSource != 0 {
+        removeTimeout(record.updateSource)
+    }
+    record.widget = noWidgetId()
+    record.pending = noPaintableId()
+    record.pendingUpdate = false
+    record.updateSource = 0
+    storePaintable(&state, id.Slot, record)
+    if state.paint.widgetPaintables > 0 {
+        state.paint.widgetPaintables -= 1
+    }
+    releasePaintable(&state, pending)
+}
+
+/// gtk_widget_paintable_set_widget: the widget is captured at once; the caller notifies and
+/// invalidates size and contents.
+fn widgetPaintableSetWidget(&state UiState, id PaintableId, widget WidgetId) bool {
+    const found = paintableRecordOf(&state, id) else { return false }
+    if sameWidget(found.widget, widget) return false
+    widgetPaintableClearWidget(&state, id)
+    const latest = paintableRecordOf(&state, id) else { return false }
+    var record = latest
+    record.widget = widget
+    const previous = record.inner
+    storePaintable(&state, id.Slot, record)
+    if !sameWidget(widget, noWidgetId()) {
+        state.paint.widgetPaintables += 1
+    }
+    releasePaintable(&state, previous)
+    const image = widgetPaintableSnapshotWidget(&state, widget)
+    retainPaintable(&state, image)
+    const updated = paintableRecordOf(&state, id) else { return false }
+    var stored = updated
+    stored.inner = image
+    storePaintable(&state, id.Slot, stored)
+    true
+}
+
+/// The paintables of widget, as priv->paintables lists them.
+fn widgetPaintablesOf(&state UiState, widget WidgetId) own arena<PaintableId> {
+    var found = newArena<PaintableId>()
+    if state.paint.widgetPaintables == 0 return found
+    var index u64 = 0
+    while index < state.paint.paintables.len() {
+        const taken = state.paint.paintables.take(index) else {
+            index += 1
+            continue
+        }
+        const record = taken
+        state.paint.paintables.restore(index, $taken)
+        if record.live && record.kind == paintableKindWidget() && sameWidget(record.widget, widget) {
+            discard found.add(PaintableId { Slot = slotOfIndex(index) Generation = record.generation })
+        }
+        index += 1
+    }
+    found
+}
+
+fn adjustSnapshotCount(&state UiState, slot u32, step i32) void {
+    if state.paint.widgetPaintables == 0 return
+    var list = widgetPaintablesOf(&state, widgetIdOf(&state, slot))
+    var index u64 = 0
+    while index < list.len() {
+        const id = visitArena<PaintableId, PaintableId>(&list, index, fn(item PaintableId) PaintableId { item })
+        index += 1
+        const found = paintableRecordOf(&state, id) else { continue }
+        var record = found
+        if step > 0 {
+            record.snapshotCount += 1
+        }
+        if step < 0 && record.snapshotCount > 0 {
+            record.snapshotCount -= 1
+        }
+        storePaintable(&state, id.Slot, record)
+    }
+}
+
+/// gtk_widget_push_paintables.
+fn pushWidgetPaintables(&state UiState, slot u32) void {
+    adjustSnapshotCount(&state, slot, 1)
+}
+
+/// gtk_widget_pop_paintables.
+fn popWidgetPaintables(&state UiState, slot u32) void {
+    adjustSnapshotCount(&state, slot, -1)
+}
+
+fn sameBytes(first bytes.Bytes, second bytes.Bytes) bool {
+    const firstLength = first.Len() else { return false }
+    const secondLength = second.Len() else { return false }
+    if firstLength != secondLength return false
+    var index u64 = 0
+    while index < firstLength {
+        const one = first.At(index) else { return false }
+        const two = second.At(index) else { return false }
+        if one != two return false
+        index += 1
+    }
+    true
+}
+
+fn sameNodeGroups(&first arena<nodeGroup>, &second arena<nodeGroup>) bool {
+    if first.len() != second.len() return false
+    var index u64 = 0
+    var same = true
+    while same && index < first.len() {
+        const one = first.take(index) else { return false }
+        match second.take(index) {
+            None: {
+                same = false
+            }
+            Some(two): {
+                same = one.x == two.x && one.y == two.y && one.width == two.width && one.height == two.height
+                if same {
+                    same = sameBytes(gpuNodeBytes(&one.nodes), gpuNodeBytes(&two.nodes))
+                }
+                second.restore(index, $two)
+            }
+        }
+        first.restore(index, $one)
+        index += 1
+    }
+    same
+}
+
+fn sameKeys(&first arena<u64>, &second arena<u64>) bool {
+    if first.len() != second.len() return false
+    var index u64 = 0
+    while index < first.len() {
+        const one = visitArena<u64, u64>(&first, index, fn(item u64) u64 { item })
+        const two = visitArena<u64, u64>(&second, index, fn(item u64) u64 { item })
+        if one != two return false
+        index += 1
+    }
+    true
+}
+
+/// Whether two captures hold the same render nodes; this stands for a widget that drew again.
+fn sameCaptures(&state UiState, first u64, second u64) bool {
+    if first == second return true
+    if first >= state.paint.captures.len() || second >= state.paint.captures.len() return false
+    var one = match state.paint.captures.take(first) {
+        None: {
+            return false
+        }
+        Some(found): found
+    }
+    var same = false
+    match state.paint.captures.take(second) {
+        None: {}
+        Some(found): {
+            var two = found
+            same = sameBytes(gpuNodeBytes(&one.nodes), gpuNodeBytes(&two.nodes)) && sameBytes(gpuStopBytes(&one.stops), gpuStopBytes(&two.stops)) && sameKeys(&one.keys, &two.keys) && sameNodeGroups(&one.groups, &two.groups)
+            state.paint.captures.restore(second, $two)
+        }
+    }
+    state.paint.captures.restore(first, $one)
+    same
+}
+
+fn sameWidgetImages(&state UiState, first PaintableId, second PaintableId) bool {
+    const one = paintableRecordOf(&state, first) else { return false }
+    const two = paintableRecordOf(&state, second) else { return false }
+    if one.kind != two.kind return false
+    if one.kind == paintableKindEmpty() return one.width == two.width && one.height == two.height
+    if one.kind != paintableKindNodes() return false
+    if one.bounds[0] != two.bounds[0] || one.bounds[1] != two.bounds[1] || one.bounds[2] != two.bounds[2] || one.bounds[3] != two.bounds[3] return false
+    sameCaptures(&state, one.captured, two.captured)
+}
+
+/// gtk_widget_paintable_update_image: the new capture becomes the pending image and the
+/// update runs at idle.
+fn widgetPaintableUpdateImage(&state UiState, id PaintableId) void {
+    const found = paintableRecordOf(&state, id) else { return }
+    const image = widgetPaintableSnapshotWidget(&state, found.widget)
+    var compare = found.inner
+    if !paintableIsNone(found.pending) {
+        compare = found.pending
+    }
+    retainPaintable(&state, image)
+    if sameWidgetImages(&state, image, compare) {
+        releasePaintable(&state, image)
+        return
+    }
+    const latest = paintableRecordOf(&state, id) else {
+        releasePaintable(&state, image)
+        return
+    }
+    var record = latest
+    const previous = record.pending
+    record.pending = image
+    if record.updateSource == 0 {
+        record.updateSource = addTimeout(0, fn() bool capture(id) { widgetPaintableUpdateFunc(id) })
+    }
+    storePaintable(&state, id.Slot, record)
+    releasePaintable(&state, previous)
+}
+
+/// gtk_widget_update_paintables for every widget with paintables in the window just drawn,
+/// and for widgets out of any window.
+fn captureWidgetPaintables(&state UiState, window u32) void {
+    if state.paint.widgetPaintables == 0 return
+    var list = newArena<PaintableId>()
+    var index u64 = 0
+    while index < state.paint.paintables.len() {
+        const taken = state.paint.paintables.take(index) else {
+            index += 1
+            continue
+        }
+        const record = taken
+        state.paint.paintables.restore(index, $taken)
+        if record.live && record.kind == paintableKindWidget() && !sameWidget(record.widget, noWidgetId()) {
+            discard list.add(PaintableId { Slot = slotOfIndex(index) Generation = record.generation })
+        }
+        index += 1
+    }
+    index = 0
+    while index < list.len() {
+        const id = visitArena<PaintableId, PaintableId>(&list, index, fn(item PaintableId) PaintableId { item })
+        index += 1
+        const record = paintableRecordOf(&state, id) else { continue }
+        const widgetSlot = liveSlot(&state, record.widget) else { continue }
+        const root = rootWindowSlot(&state, widgetSlot)
+        if root != window && root != noWidget() continue
+        widgetPaintableUpdateImage(&state, id)
+    }
+}
+
+/// gtk_widget_paintable_update_func: a pending image becomes the current one; a new size
+/// invalidates the size, every swap the contents.
+fn widgetPaintableUpdateFunc(id PaintableId) bool {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const found = paintableRecordOf(&state, id) else { return }
+        var record = found
+        record.updateSource = 0
+        if paintableIsNone(record.pending) {
+            storePaintable(&state, id.Slot, record)
+            return
+        }
+        const old = record.inner
+        record.inner = record.pending
+        record.pending = noPaintableId()
+        storePaintable(&state, id.Slot, record)
+        if paintableIntrinsicWidth(&state, record.inner) != paintableIntrinsicWidth(&state, old) || paintableIntrinsicHeight(&state, record.inner) != paintableIntrinsicHeight(&state, old) {
+            invalidatePaintableSize(&state, id)
+        }
+        releasePaintable(&state, old)
+        invalidatePaintableContents(&state, id)
+    })
+    flushMediaSignals()
+    false
+}
+
+/// gtk_widget_paintable_paintable_snapshot: past four nested draws nothing; drawn inside its
+/// own widget the widget is drawn live, clipped and scaled to the size; else the current image.
+fn widgetPaintableSnapshot(&state UiState, id PaintableId, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+    discard id
+    if record.snapshotCount > 4 return
+    if record.snapshotCount == 0 {
+        snapshotPaintable(&state, record.inner, &nodes, &scene, clip, placement, width, height, color)
+        return
+    }
+    const slot = liveSlot(&state, record.widget) else { return }
+    const bounds = widgetBorderBounds(&state, slot)
+    if bounds[2] <= 0.0 || bounds[3] <= 0.0 return
+    const image = captureWidgetImage(&state, slot, bounds)
+    const index = storeCapture(&state, $image)
+    var live = record
+    live.kind = paintableKindNodes()
+    live.captured = index
+    live.bounds = [bounds[0], bounds[1], reals.Ceil(bounds[2]), reals.Ceil(bounds[3])]
+    const sizeClip = intersectClipRect(clip, gpuReal(placement.x), gpuReal(placement.y), gpuReal(width * placement.scaleX), gpuReal(height * placement.scaleY))
+    capturedSnapshot(&state, live, &nodes, &scene, sizeClip, placement, width, height)
+    releaseCapture(&state, index)
+}
+
+/// The widget of each paintable drawing a destroyed widget is unset, as gtk_widget_finalize does.
+fn widgetPaintablesWidgetDestroyed(&state UiState, slot u32) void {
+    if state.paint.widgetPaintables == 0 return
+    var list = widgetPaintablesOf(&state, widgetIdOf(&state, slot))
+    var index u64 = 0
+    while index < list.len() {
+        const id = visitArena<PaintableId, PaintableId>(&list, index, fn(item PaintableId) PaintableId { item })
+        index += 1
+        if !widgetPaintableSetWidget(&state, id, noWidgetId()) continue
+        queueMediaSignal(&state, id, eventWidgetPaintableNotifyWidget())
+        invalidatePaintableSize(&state, id)
+        invalidatePaintableContents(&state, id)
+    }
+}
+
+fn widgetPaintableChange(id PaintableId, widget WidgetId) void {
+    flushStateChanges()
+    ui.Edit(fn(&state UiState) void capture(id, widget) {
+        if !widgetPaintableSetWidget(&state, id, widget) return
+        queueMediaSignal(&state, id, eventWidgetPaintableNotifyWidget())
+        invalidatePaintableSize(&state, id)
+        invalidatePaintableContents(&state, id)
+    })
+    flushMediaSignals()
+}
+
+/// GtkWidgetPaintable.
+contract IsWidgetPaintable {
+    fn PaintableId(self) PaintableId
+
+    /// gtk_widget_paintable_get_widget.
+    fn GetWidget(self) Option<WidgetRef> {
+        const id = self.PaintableId()
+        const widget = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const record = paintableRecordOf(&state, id) else { return noWidgetId() }
+            record.widget
+        })
+        if sameWidget(widget, noWidgetId()) return .None
+        .Some(WidgetRef { id = widget thread = currentUiThread() })
+    }
+
+    /// gtk_widget_paintable_set_widget.
+    fn SetWidget(self, widget Widget) void {
+        widgetPaintableChange(self.PaintableId(), widget.Id())
+    }
+
+    /// gtk_widget_paintable_set_widget (self, NULL).
+    fn UnsetWidget(self) void {
+        widgetPaintableChange(self.PaintableId(), noWidgetId())
+    }
+
+    /// notify::widget.
+    fn OnNotifyWidget(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.PaintableId()), eventWidgetPaintableNotifyWidget(), $handler)
+    }
+}
+
+/// GtkWidgetPaintable.
+struct WidgetPaintable implements IsPaintable, IsWidgetPaintable {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+}
+
+/// gtk_widget_paintable_init: the current image starts as an empty paintable.
+fn createWidgetPaintable() PaintableId {
+    ui.Edit(fn(&state UiState) PaintableId {
+        const created = createPaintable(&state, paintableKindWidget(), true)
+        const empty = createEmptyPaintable(&state, 0, 0, false)
+        retainPaintable(&state, empty)
+        const found = paintableRecordOf(&state, created) else { return created }
+        var record = found
+        record.inner = empty
+        storePaintable(&state, created.Slot, record)
+        created
+    })
+}
+
+/// gtk_widget_paintable_new.
+fn NewWidgetPaintable(widget Widget) WidgetPaintable {
+    const id = createWidgetPaintable()
+    widgetPaintableChange(id, widget.Id())
+    WidgetPaintable { id = id thread = currentUiThread() }
+}
+
+/// gtk_widget_paintable_new (NULL).
+fn NewEmptyWidgetPaintable() WidgetPaintable {
+    WidgetPaintable { id = createWidgetPaintable() thread = currentUiThread() }
+}
+
+/// The type id of GtkWidgetPaintable.
+fn WidgetPaintableType() usize {
+    195
+}
+
+/// gtk_icon_paintable_snapshot through gtk_symbolic_paintable_snapshot_symbolic: the icon file
+/// rendered over width by height, recolored with color when it is symbolic.
+fn iconPaintableSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+    if record.path == "" return
+    const cached = resolveIcon(&state, record.path, record.iconSize, record.iconScale) else { return }
+    const facts = iconFacts(&state, cached)
+    if facts.path == "" return
+    if facts.symbolic && color.Alpha <= 0.0 return
+    const palette = symbolicPalette(&state, color)
+    const device = scene.scale
+    const originX = placement.x * device
+    const originY = placement.y * device
+    const left = reals.Floor(originX)
+    const top = reals.Floor(originY)
+    const box = [originX - left, originY - top, width * placement.scaleX * device, height * placement.scaleY * device]
+    const canvasWidth = ceilInt(box[0] + box[2])
+    const canvasHeight = ceilInt(box[1] + box[3])
+    if canvasWidth <= 0 || canvasHeight <= 0 return
+    var key = "icon|" + text.Copy(facts.path) + "|" + formatReal(box[0]) + "," + formatReal(box[1]) + "," + formatReal(box[2]) + "," + formatReal(box[3])
+    if facts.symbolic {
+        key = key + "|" + colorKey(palette[0]) + "|" + colorKey(palette[1]) + "|" + colorKey(palette[2]) + "|" + colorKey(palette[3])
+    }
+    const canvasKey = imageAtlasKey(key)
+    match canvasIndexOf(&state, canvasKey) {
+        Some(found): {
+            discard found
+        }
+        None: {
+            const drawn = rasterizeIcon(&state, cached, canvasWidth, canvasHeight, box, palette) else { return }
+            var layer = drawn
+            discard state.paint.canvases.add(own textureCanvas { key = canvasKey pixels = layerTexturePixels(&layer) })
+        }
+    }
+    appendCanvasNode(&nodes, &scene, canvasKey, wholeInt(left), wholeInt(top), canvasWidth, canvasHeight, clip)
+}
+
+/// icon_uri_is_symbolic.
+fn iconFileIsSymbolic(file String) bool {
+    text.EndsWith(file, "-symbolic.svg") || text.EndsWith(file, "-symbolic-ltr.svg") || text.EndsWith(file, "-symbolic-rtl.svg") || text.EndsWith(file, ".symbolic.png")
+}
+
+/// GtkIconPaintable.
+contract IsIconPaintable {
+    fn PaintableId(self) PaintableId
+
+    /// gtk_icon_paintable_get_file.
+    fn GetFile(self) Option<String> {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) Option<String> capture(id) {
+            const record = paintableRecordOf(&state, id) else { return .None }
+            if record.path == "" return .None
+            .Some(record.path)
+        })
+    }
+
+    /// gtk_icon_paintable_is_symbolic.
+    fn IsSymbolic(self) bool {
+        const id = self.PaintableId()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const record = paintableRecordOf(&state, id) else { return false }
+            record.symbolic
+        })
+    }
+}
+
+/// GtkIconPaintable.
+struct IconPaintable implements IsPaintable, IsIconPaintable {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+}
+
+/// gtk_icon_paintable_new_for_file.
+fn NewIconPaintableForFile(file String, size i32, scale i32) IconPaintable {
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(file, size, scale) {
+        const created = createPaintable(&state, paintableKindIcon(), true)
+        const found = paintableRecordOf(&state, created) else { return created }
+        var record = found
+        record.path = file
+        record.iconSize = size
+        record.iconScale = scale
+        record.symbolic = iconFileIsSymbolic(file)
+        storePaintable(&state, created.Slot, record)
+        created
+    })
+    IconPaintable { id = id thread = currentUiThread() }
+}
+
+/// The type id of GtkIconPaintable.
+fn IconPaintableType() usize {
+    192
+}

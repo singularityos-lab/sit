@@ -1,0 +1,35 @@
+package sit
+
+/// The media probe scene: pictures over a file and a widget paintable, an empty video and media controls.
+fn mediaScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const pictures = NewBox(.Horizontal, 12)
+    const image = environmentValue("SIT_PROBE_IMAGE")
+    const contain = NewPictureForFilename(image)
+    contain.SetSizeRequest(96, 96)
+    pictures.Append(contain)
+    const cover = NewPictureForFilename(image)
+    cover.SetContentFit(.Cover)
+    cover.SetSizeRequest(96, 64)
+    pictures.Append(cover)
+    const shrink = NewPictureForFilename(image)
+    shrink.SetContentFit(.ScaleDown)
+    shrink.SetCanShrink(false)
+    pictures.Append(shrink)
+    const source = NewButtonWithLabel("Painted")
+    pictures.Append(source)
+    const mirror = NewPictureForPaintable(NewWidgetPaintable(source))
+    mirror.SetSizeRequest(96, 48)
+    pictures.Append(mirror)
+    column.Append(pictures)
+    const video = NewVideo()
+    video.SetSizeRequest(320, 180)
+    column.Append(video)
+    const controls = NewMediaControls(.None)
+    column.Append(controls)
+    column
+}

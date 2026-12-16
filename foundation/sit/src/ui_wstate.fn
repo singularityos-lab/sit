@@ -324,6 +324,8 @@ fn stateFlagsChanged(&state UiState, slot u32, old u32, flags u32) void {
     if insensitive && kindIsButton(widgetKindOf(&state, slot)) {
         discard buttonDoRelease(&state, slot, false)
     }
+    menuStateFlagsChanged(&state, slot, flags)
+    textKindsStateFlagsChanged(&state, slot, flags)
     if insensitive == ((old & StateFlagsInsensitive()) != 0) return
     discard state.stateChanges.add(stateChange { widget = widgetIdOf(&state, slot) insensitive = insensitive })
 }
@@ -338,8 +340,14 @@ fn kindIsButton(kind widgetKind) bool {
 /// Runs the queued sensitivity changes: _gtk_widget_synthesize_crossing for every pointer on the
 /// widget, then gtk_widget_reset_controllers when it became insensitive.
 fn flushStateChanges() void {
+    drainActionNotes()
     flushFocusCrossings()
     flushActivations()
+    flushTextBindings()
+    flushMenuEffects()
+    flushAdjustmentSignals()
+    flushListViews()
+    flushMediaSignals()
     flushDestroyedWidgets()
     var changes = ui.Edit(fn(&state UiState) own arena<stateChange> {
         var taken = newArena<stateChange>()
@@ -456,7 +464,7 @@ fn flushActivations() void {
             Some(found): {
                 match found {
                     Switch: { switchActivate(id) }
-                    _: {}
+                    _: { extraActivate(id, found) }
                 }
             }
             None: {}

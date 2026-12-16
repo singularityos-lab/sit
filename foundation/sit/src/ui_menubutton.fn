@@ -1,0 +1,765 @@
+package sit
+
+/// GtkMenuButton::activate.
+fn eventMenuButtonActivate() u8 { 112 }
+
+/// The create_popup_func of a menu button, run as a handler of this private event.
+fn eventMenuButtonCreatePopup() u8 { 115 }
+
+/// GtkArrowType.
+enum ArrowType {
+    Up
+    Down
+    Left
+    Right
+    None
+}
+
+/// The fields of GtkMenuButton, with the "closed" and "destroy" handlers it connects to its popover.
+struct menuButtonState {
+    button u32
+    popover u32
+    model u32
+    createPopup Subscription
+    hasCreatePopup bool
+    labelWidget u32
+    imageWidget u32
+    arrowWidget u32
+    child u32
+    contents u32
+    arrowType ArrowType
+    alwaysShowArrow bool
+    primary bool
+    canShrink bool
+    closedHandler Subscription
+    destroyHandler Subscription
+}
+
+fn menuButtonOf(&state UiState, slot u32) menuButtonState {
+    const data = takeExtra(&state, slot)
+    match data {
+        MenuButton(value): {
+            const copy = value
+            var back extraData = .MenuButton(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a menu button")
+    }
+}
+
+fn storeMenuButton(&state UiState, slot u32, value menuButtonState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .MenuButton(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isMenuButtonSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .MenuButton
+}
+
+fn menuButtonValue(id WidgetId) Option<menuButtonState> {
+    ui.Edit(fn(&state UiState) Option<menuButtonState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !isMenuButtonSlot(&state, slot) return .None
+        .Some(menuButtonOf(&state, slot))
+    })
+}
+
+/// gtk_menu_button_measure.
+fn menuButtonMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const button = menuButtonOf(&state, slot).button
+    if button == noWidget() return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    measureWidget(&state, button, orientation, forSize)
+}
+
+/// gtk_menu_button_size_allocate.
+fn menuButtonAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const value = menuButtonOf(&state, slot)
+    if value.button != noWidget() {
+        allocateWidget(&state, value.button, x, y, 0, 0, width, height, baseline)
+    }
+    if value.popover != noWidget() {
+        popoverPresentIn(&state, value.popover)
+    }
+}
+
+/// gtk_menu_button_focus.
+fn menuButtonFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const value = menuButtonOf(&state, slot)
+    if value.popover != noWidget() && widgetVisibleIn(&state, value.popover) return childFocus(&state, value.popover, direction)
+    if value.button == noWidget() return false
+    childFocus(&state, value.button, direction)
+}
+
+/// The state_flags_changed vfuncs of GtkModelButton and GtkMenuButton.
+fn menuStateFlagsChanged(&state UiState, slot u32, flags u32) void {
+    match widgetKindOf(&state, slot) {
+        ModelButton: { modelButtonStateFlagsChanged(&state, slot) }
+        MenuButton: {
+            if (flags & StateFlagsInsensitive()) == 0 return
+            const popover = menuButtonOf(&state, slot).popover
+            if popover != noWidget() {
+                queueWidgetEffect(&state, menuEffectHide(), popover)
+            }
+        }
+        _: {}
+    }
+}
+
+/// gtk_menu_button_dispose: the popover and the toggle button go with the widget.
+fn menuButtonDispose(&state UiState, value menuButtonState) void {
+    if value.primary {
+        state.objects.rootedMenuWidgets -= 1
+    }
+}
+
+/// set_arrow_type.
+fn setArrowTypeIn(&state UiState, arrow u32, arrowType ArrowType, visible bool) void {
+    removeWidgetClass(&state, arrow, "none")
+    removeWidgetClass(&state, arrow, "down")
+    removeWidgetClass(&state, arrow, "up")
+    removeWidgetClass(&state, arrow, "left")
+    removeWidgetClass(&state, arrow, "right")
+    match arrowType {
+        None: addWidgetClass(&state, arrow, "none")
+        Down: addWidgetClass(&state, arrow, "down")
+        Up: addWidgetClass(&state, arrow, "up")
+        Left: addWidgetClass(&state, arrow, "left")
+        Right: addWidgetClass(&state, arrow, "right")
+    }
+    widgetSetVisibleIn(&state, arrow, visible)
+}
+
+/// update_style_classes.
+fn menuButtonUpdateStyleClasses(&state UiState, slot u32) void {
+    const value = menuButtonOf(&state, slot)
+    const hasIcon = value.imageWidget != noWidget()
+    const hasLabel = value.labelWidget != noWidget()
+    const hasOnlyArrow = value.arrowWidget == widgetLink(&state, value.button, 3)
+    const hasArrow = widgetVisibleIn(&state, value.arrowWidget)
+    setWidgetClassIf(&state, value.button, "image-button", hasOnlyArrow || hasIcon)
+    setWidgetClassIf(&state, value.button, "text-button", hasLabel)
+    setWidgetClassIf(&state, value.button, "arrow-button", hasArrow && !hasOnlyArrow)
+}
+
+/// update_arrow.
+fn menuButtonUpdateArrow(&state UiState, slot u32) void {
+    const value = menuButtonOf(&state, slot)
+    if value.arrowWidget == noWidget() return
+    const hasOnlyArrow = value.arrowWidget == widgetLink(&state, value.button, 3)
+    const isTextButton = value.labelWidget != noWidget()
+    var notNone = true
+    match value.arrowType {
+        None: { notNone = false }
+        _: {}
+    }
+    setArrowTypeIn(&state, value.arrowWidget, value.arrowType, hasOnlyArrow || ((isTextButton || value.alwaysShowArrow) && notNone))
+    menuButtonUpdateStyleClasses(&state, slot)
+}
+
+/// update_popover_direction.
+fn menuButtonUpdatePopoverDirection(&state UiState, slot u32) void {
+    const value = menuButtonOf(&state, slot)
+    if value.popover == noWidget() return
+    match value.arrowType {
+        Up: popoverSetPositionIn(&state, value.popover, .Top)
+        Down: popoverSetPositionIn(&state, value.popover, .Bottom)
+        None: popoverSetPositionIn(&state, value.popover, .Bottom)
+        Left: popoverSetPositionIn(&state, value.popover, .Left)
+        Right: popoverSetPositionIn(&state, value.popover, .Right)
+    }
+}
+
+/// update_sensitivity.
+fn menuButtonUpdateSensitivity(&state UiState, slot u32) void {
+    const value = menuButtonOf(&state, slot)
+    setWidgetSensitive(&state, value.button, value.popover != noWidget() || value.hasCreatePopup)
+}
+
+/// gtk_menu_button_toggled.
+fn menuButtonToggled(id WidgetId) void {
+    const value = menuButtonValue(id) else { return }
+    const active = toggleButtonActive(widgetIdOfSlot(value.button))
+    if active && value.hasCreatePopup {
+        emitEvent(id, eventMenuButtonCreatePopup())
+    }
+    const current = menuButtonValue(id) else { return }
+    if current.popover == noWidget() return
+    const popover = widgetIdOfSlot(current.popover)
+    if active {
+        popoverPopup(popover)
+        return
+    }
+    popoverPopdown(popover)
+}
+
+/// The id of a live slot, for handles taken out of a state copy.
+fn widgetIdOfSlot(slot u32) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(slot) { slotIdOrNone(&state, slot) })
+}
+
+/// menu_deactivate_cb.
+fn menuButtonDeactivate(id WidgetId) void {
+    const value = menuButtonValue(id) else { return }
+    toggleButtonSetActive(widgetIdOfSlot(value.button), false)
+}
+
+/// popover_destroy_cb.
+fn menuButtonPopoverDestroyed(id WidgetId, popover WidgetId) void {
+    const value = menuButtonValue(id) else { return }
+    if value.popover != popover.Slot return
+    menuButtonSetPopover(id, noWidgetId())
+}
+
+/// gtk_menu_button_set_popover; a popover the button made from a menu model is destroyed when it goes.
+fn menuButtonSetPopover(id WidgetId, popover WidgetId) void {
+    const value = menuButtonValue(id) else { return }
+    if value.popover != noWidget() {
+        const old = widgetIdOfSlot(value.popover)
+        setWidgetVisible(old, false)
+        value.closedHandler.Cancel()
+        value.destroyHandler.Cancel()
+        const owned = value.model != noWidget()
+        ui.Edit(fn(&state UiState) void capture(id, old, owned) {
+            const slot = liveSlot(&state, id) else { return }
+            var updated = menuButtonOf(&state, slot)
+            updated.model = noWidget()
+            updated.popover = noWidget()
+            updated.closedHandler = noSubscription()
+            updated.destroyHandler = noSubscription()
+            storeMenuButton(&state, slot, updated)
+            const oldSlot = liveSlot(&state, old) else { return }
+            unparentIn(&state, oldSlot)
+            if owned {
+                destroyWidget(&state, oldSlot)
+            }
+        })
+    } else {
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            var updated = menuButtonOf(&state, slot)
+            updated.model = noWidget()
+            storeMenuButton(&state, slot, updated)
+        })
+    }
+    const attached = ui.Edit(fn(&state UiState) bool capture(id, popover) {
+        const slot = liveSlot(&state, id) else { return false }
+        const child = liveSlot(&state, popover) else {
+            menuButtonUpdateSensitivity(&state, slot)
+            return false
+        }
+        var updated = menuButtonOf(&state, slot)
+        updated.popover = child
+        storeMenuButton(&state, slot, updated)
+        setParentIn(&state, child, slot)
+        menuButtonUpdatePopoverDirection(&state, slot)
+        menuButtonUpdateSensitivity(&state, slot)
+        true
+    })
+    flushStateChanges()
+    if !attached return
+    const closed = subscribe(popover, eventPopoverClosed(), fn() void capture(id) { menuButtonDeactivate(id) })
+    const destroyed = subscribe(popover, eventDestroy(), fn() void capture(id, popover) { menuButtonPopoverDestroyed(id, popover) })
+    ui.Edit(fn(&state UiState) void capture(id, closed, destroyed) {
+        const slot = liveSlot(&state, id) else { return }
+        var updated = menuButtonOf(&state, slot)
+        updated.closedHandler = closed
+        updated.destroyHandler = destroyed
+        storeMenuButton(&state, slot, updated)
+    })
+}
+
+/// gtk_menu_button_set_menu_model.
+fn menuButtonSetMenuModel(id WidgetId, model u32) void {
+    if model != noWidget() {
+        const popover = popoverMenuNewFromModelFull(model, PopoverMenuFlagsSliding())
+        menuButtonSetPopover(id, popover)
+    } else {
+        menuButtonSetPopover(id, noWidgetId())
+    }
+    widgetDo(id, fn(&state UiState, slot u32) void capture(model) {
+        var updated = menuButtonOf(&state, slot)
+        updated.model = model
+        storeMenuButton(&state, slot, updated)
+    })
+}
+
+/// The old content of the toggle button goes once a new one replaced it; a child the caller set leaves
+/// it first.
+fn menuButtonDropContent(&state UiState, slot u32, old u32) void {
+    if old == noWidget() return
+    const value = menuButtonOf(&state, slot)
+    if value.child != noWidget() && widgetLink(&state, value.child, 0) != noWidget() && focusIsAncestor(&state, value.child, old) {
+        unparentIn(&state, value.child)
+    }
+    if widgetLink(&state, old, 0) == noWidget() {
+        destroyWidget(&state, old)
+    }
+}
+
+fn menuButtonContent(id WidgetId) u32 {
+    const value = menuButtonValue(id) else { return noWidget() }
+    ui.Edit(fn(&state UiState) u32 capture(value) { widgetLink(&state, value.button, 3) })
+}
+
+/// Puts a new content box into the toggle button and records its parts.
+fn menuButtonInstallContent(id WidgetId, box WidgetId, image u32, label u32, arrow u32, child u32, contents u32) void {
+    const value = menuButtonValue(id) else { return }
+    const old = menuButtonContent(id)
+    Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }.SetChild(WidgetRef { id = box thread = currentUiThread() })
+    widgetDo(id, fn(&state UiState, slot u32) void capture(old, image, label, arrow, child, contents) {
+        menuButtonDropContent(&state, slot, old)
+        var updated = menuButtonOf(&state, slot)
+        updated.imageWidget = image
+        updated.labelWidget = label
+        updated.arrowWidget = arrow
+        updated.child = child
+        updated.contents = contents
+        storeMenuButton(&state, slot, updated)
+        menuButtonUpdateArrow(&state, slot)
+    })
+}
+
+/// add_arrow.
+fn menuButtonAddArrow(id WidgetId) void {
+    const value = menuButtonValue(id) else { return }
+    const arrow = createGizmoWithRole("arrow", gizmoRoleBuiltinIcon())
+    widgetDo(arrow, fn(&state UiState, slot u32) void capture(value) {
+        widgetSetHalignIn(&state, slot, .Center)
+        setArrowTypeIn(&state, slot, value.arrowType, true)
+    })
+    const old = menuButtonContent(id)
+    Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }.SetChild(WidgetRef { id = arrow thread = currentUiThread() })
+    widgetDo(id, fn(&state UiState, slot u32) void capture(old, arrow) {
+        menuButtonDropContent(&state, slot, old)
+        var updated = menuButtonOf(&state, slot)
+        updated.arrowWidget = slotOrNone(&state, arrow)
+        storeMenuButton(&state, slot, updated)
+    })
+}
+
+/// gtk_menu_button_init.
+fn NewMenuButton() MenuButton {
+    const id = createHandleId(.MenuButton)
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .MenuButton(menuButtonState {
+            button = noWidget()
+            popover = noWidget()
+            model = noWidget()
+            createPopup = noSubscription()
+            hasCreatePopup = false
+            labelWidget = noWidget()
+            imageWidget = noWidget()
+            arrowWidget = noWidget()
+            child = noWidget()
+            contents = noWidget()
+            arrowType = .Down
+            alwaysShowArrow = false
+            primary = false
+            canShrink = false
+            closedHandler = noSubscription()
+            destroyHandler = noSubscription()
+        })
+        attachExtra(&state, slot, $data)
+    })
+    const toggle = NewToggleButton()
+    const toggleId = toggle.Id()
+    ui.Edit(fn(&state UiState) void capture(id, toggleId) {
+        const slot = liveSlot(&state, id) else { return }
+        const button = liveSlot(&state, toggleId) else { return }
+        setParentIn(&state, button, slot)
+        var updated = menuButtonOf(&state, slot)
+        updated.button = button
+        storeMenuButton(&state, slot, updated)
+    })
+    discard toggle.OnToggled(fn() void capture(id) { menuButtonToggled(id) })
+    menuButtonAddArrow(id)
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        menuButtonUpdateStyleClasses(&state, slot)
+        setWidgetSensitive(&state, menuButtonOf(&state, slot).button, false)
+        addWidgetClass(&state, slot, "popup")
+    })
+    MenuButton { id = id thread = currentUiThread() }
+}
+
+/// gtk_menu_button_activate, the class handler of ::activate, then its handlers.
+fn menuButtonActivateSignal(id WidgetId) void {
+    const value = menuButtonValue(id) else { return }
+    discard widgetActivate(widgetIdOfSlot(value.button))
+    emitEvent(id, eventMenuButtonActivate())
+}
+
+/// notify::focus-on-click: the toggle button follows.
+fn menuButtonFocusOnClickChanged(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        if !isMenuButtonSlot(&state, slot) return
+        const node = takeWidget(&state, slot)
+        const focusOnClick = node.focusOnClick
+        restoreWidget(&state, slot, $node)
+        const button = menuButtonOf(&state, slot).button
+        if button == noWidget() return
+        var inner = takeWidget(&state, button)
+        inner.focusOnClick = focusOnClick
+        restoreWidget(&state, button, $inner)
+    })
+}
+
+/// gtk_menu_button_set_primary inside a UI borrow.
+fn menuButtonSetPrimaryIn(&state UiState, slot u32, primary bool) void {
+    var value = menuButtonOf(&state, slot)
+    if value.primary == primary return
+    value.primary = primary
+    storeMenuButton(&state, slot, value)
+    if primary {
+        state.objects.rootedMenuWidgets += 1
+    }
+    const window = rootWindowOf(&state, slot)
+    if window != noWidget() {
+        if primary {
+            menuRootAdd(&state, window, slot)
+        } else {
+            menuRootRemove(&state, window, slot)
+        }
+    }
+    if !primary {
+        state.objects.rootedMenuWidgets -= 1
+    }
+}
+
+/// GtkMenuButton.
+contract IsMenuButton {
+    fn Id(self) WidgetId
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventMenuButtonActivate(), $handler)
+    }
+
+    /// gtk_menu_button_get_active.
+    fn GetActive(self) bool {
+        const value = menuButtonValue(self.Id()) else { return false }
+        toggleButtonActive(widgetIdOfSlot(value.button))
+    }
+
+    /// gtk_menu_button_get_always_show_arrow.
+    fn GetAlwaysShowArrow(self) bool {
+        const value = menuButtonValue(self.Id()) else { return false }
+        value.alwaysShowArrow
+    }
+
+    /// gtk_menu_button_get_can_shrink.
+    fn GetCanShrink(self) bool {
+        const value = menuButtonValue(self.Id()) else { return false }
+        value.canShrink
+    }
+
+    /// gtk_menu_button_get_child.
+    fn GetChild(self) Option<WidgetRef> {
+        const value = menuButtonValue(self.Id()) else { return .None }
+        if value.child == noWidget() return .None
+        .Some(WidgetRef { id = widgetIdOfSlot(value.child) thread = currentUiThread() })
+    }
+
+    /// gtk_menu_button_get_has_frame.
+    fn GetHasFrame(self) bool {
+        const value = menuButtonValue(self.Id()) else { return true }
+        Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }.GetHasFrame()
+    }
+
+    /// gtk_menu_button_get_icon_name.
+    fn GetIconName(self) String {
+        const value = menuButtonValue(self.Id()) else { return "" }
+        if value.imageWidget == noWidget() return ""
+        Image { id = widgetIdOfSlot(value.imageWidget) thread = currentUiThread() }.GetIconName()
+    }
+
+    /// gtk_menu_button_get_label.
+    fn GetLabel(self) String {
+        const value = menuButtonValue(self.Id()) else { return "" }
+        if value.labelWidget == noWidget() return ""
+        Label { id = widgetIdOfSlot(value.labelWidget) thread = currentUiThread() }.GetLabel()
+    }
+
+    /// gtk_menu_button_get_menu_model.
+    fn GetMenuModel(self) Option<MenuModel> {
+        const value = menuButtonValue(self.Id()) else { return .None }
+        if value.model == noWidget() return .None
+        .Some(MenuModel { handle = menuHandleOf(value.model) })
+    }
+
+    /// gtk_menu_button_get_popover.
+    fn GetPopover(self) Option<Popover> {
+        const value = menuButtonValue(self.Id()) else { return .None }
+        if value.popover == noWidget() return .None
+        .Some(Popover { id = widgetIdOfSlot(value.popover) thread = currentUiThread() })
+    }
+
+    /// gtk_menu_button_get_primary.
+    fn GetPrimary(self) bool {
+        const value = menuButtonValue(self.Id()) else { return false }
+        value.primary
+    }
+
+    /// gtk_menu_button_get_use_underline.
+    fn GetUseUnderline(self) bool {
+        const value = menuButtonValue(self.Id()) else { return false }
+        Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }.GetUseUnderline()
+    }
+
+    /// gtk_menu_button_get_direction.
+    fn MenuButtonGetDirection(self) ArrowType {
+        const value = menuButtonValue(self.Id()) else { return .Down }
+        value.arrowType
+    }
+
+    /// gtk_menu_button_set_direction.
+    fn MenuButtonSetDirection(self, direction ArrowType) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(direction) {
+            var value = menuButtonOf(&state, slot)
+            if value.arrowType == direction return
+            value.arrowType = direction
+            storeMenuButton(&state, slot, value)
+            menuButtonUpdateArrow(&state, slot)
+            menuButtonUpdatePopoverDirection(&state, slot)
+        })
+    }
+
+    /// gtk_menu_button_popdown.
+    fn Popdown(self) void {
+        const value = menuButtonValue(self.Id()) else { return }
+        toggleButtonSetActive(widgetIdOfSlot(value.button), false)
+    }
+
+    /// gtk_menu_button_popup.
+    fn Popup(self) void {
+        const value = menuButtonValue(self.Id()) else { return }
+        toggleButtonSetActive(widgetIdOfSlot(value.button), true)
+    }
+
+    /// gtk_menu_button_set_active.
+    fn SetActive(self, active bool) void {
+        const value = menuButtonValue(self.Id()) else { return }
+        const button = widgetIdOfSlot(value.button)
+        if active == toggleButtonActive(button) return
+        toggleButtonSetActive(button, active)
+    }
+
+    /// gtk_menu_button_set_always_show_arrow.
+    fn SetAlwaysShowArrow(self, alwaysShowArrow bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(alwaysShowArrow) {
+            var value = menuButtonOf(&state, slot)
+            if value.alwaysShowArrow == alwaysShowArrow return
+            value.alwaysShowArrow = alwaysShowArrow
+            storeMenuButton(&state, slot, value)
+            menuButtonUpdateArrow(&state, slot)
+        })
+    }
+
+    /// gtk_menu_button_set_can_shrink.
+    fn SetCanShrink(self, canShrink bool) void {
+        const value = menuButtonValue(self.Id()) else { return }
+        if value.canShrink == canShrink return
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(canShrink) {
+            var updated = menuButtonOf(&state, slot)
+            updated.canShrink = canShrink
+            storeMenuButton(&state, slot, updated)
+        })
+        if value.labelWidget == noWidget() return
+        const label = Label { id = widgetIdOfSlot(value.labelWidget) thread = currentUiThread() }
+        if canShrink {
+            label.SetEllipsize(.End)
+            return
+        }
+        label.SetEllipsize(.None)
+    }
+
+    /// gtk_menu_button_set_child.
+    fn SetChild(self, child Widget) void {
+        const id = self.Id()
+        const added = child.Id()
+        const value = menuButtonValue(id) else { return }
+        const same = ui.Edit(fn(&state UiState) bool capture(value, added) { value.child == slotOrNone(&state, added) })
+        if same return
+        const box = NewBox(.Horizontal, 0)
+        box.SetHexpand(false)
+        const arrow = createGizmoWithRole("arrow", gizmoRoleBuiltinIcon())
+        const inner = createGizmoWithRole("contents", gizmoRoleFocusBin())
+        const innerId = inner
+        const boxId = box.Id()
+        const parts = ui.Edit(fn(&state UiState) [3]u32 capture(innerId, boxId, arrow, added) {
+            const contents = liveSlot(&state, innerId) else { return [noWidget(), noWidget(), noWidget()] }
+            const holder = liveSlot(&state, boxId) else { return [noWidget(), noWidget(), noWidget()] }
+            const icon = liveSlot(&state, arrow) else { return [noWidget(), noWidget(), noWidget()] }
+            widgetSetHexpandIn(&state, contents, true)
+            const childSlot = slotOrNone(&state, added)
+            if childSlot != noWidget() {
+                setParentIn(&state, childSlot, contents)
+            }
+            appendWidget(&state, holder, contents)
+            appendWidget(&state, holder, icon)
+            [icon, childSlot, contents]
+        })
+        menuButtonInstallContent(id, boxId, noWidget(), noWidget(), parts[0], parts[1], parts[2])
+    }
+
+    /// gtk_menu_button_set_child with no child.
+    fn UnsetChild(self) void {
+        const id = self.Id()
+        const value = menuButtonValue(id) else { return }
+        if value.child == noWidget() return
+        const box = NewBox(.Horizontal, 0)
+        box.SetHexpand(false)
+        const arrow = createGizmoWithRole("arrow", gizmoRoleBuiltinIcon())
+        const inner = createGizmoWithRole("contents", gizmoRoleFocusBin())
+        const boxId = box.Id()
+        const parts = ui.Edit(fn(&state UiState) [2]u32 capture(inner, boxId, arrow) {
+            const contents = liveSlot(&state, inner) else { return [noWidget(), noWidget()] }
+            const holder = liveSlot(&state, boxId) else { return [noWidget(), noWidget()] }
+            const icon = liveSlot(&state, arrow) else { return [noWidget(), noWidget()] }
+            widgetSetHexpandIn(&state, contents, true)
+            appendWidget(&state, holder, contents)
+            appendWidget(&state, holder, icon)
+            [icon, contents]
+        })
+        menuButtonInstallContent(id, boxId, noWidget(), noWidget(), parts[0], noWidget(), parts[1])
+    }
+
+    /// gtk_menu_button_set_create_popup_func.
+    fn SetCreatePopupFunc(self, $func fn(MenuButton) void) void {
+        const id = self.Id()
+        const value = menuButtonValue(id) else { return }
+        if value.hasCreatePopup {
+            value.createPopup.Cancel()
+        }
+        const handler = subscribe(id, eventMenuButtonCreatePopup(), fn() void capture(id, func) { func(MenuButton { id = id thread = currentUiThread() }) })
+        widgetDo(id, fn(&state UiState, slot u32) void capture(handler) {
+            var updated = menuButtonOf(&state, slot)
+            updated.createPopup = handler
+            updated.hasCreatePopup = true
+            storeMenuButton(&state, slot, updated)
+            menuButtonUpdateSensitivity(&state, slot)
+        })
+    }
+
+    /// gtk_menu_button_set_has_frame.
+    fn SetHasFrame(self, hasFrame bool) void {
+        const value = menuButtonValue(self.Id()) else { return }
+        const button = Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }
+        if button.GetHasFrame() == hasFrame return
+        button.SetHasFrame(hasFrame)
+    }
+
+    /// gtk_menu_button_set_icon_name.
+    fn SetIconName(self, iconName String) void {
+        const id = self.Id()
+        const box = NewBox(.Horizontal, 0)
+        box.SetHalign(.Center)
+        const image = NewImageFromIconName(iconName)
+        const arrow = createGizmoWithRole("arrow", gizmoRoleBuiltinIcon())
+        const boxId = box.Id()
+        const imageId = image.Id()
+        const parts = ui.Edit(fn(&state UiState) [2]u32 capture(boxId, imageId, arrow) {
+            const holder = liveSlot(&state, boxId) else { return [noWidget(), noWidget()] }
+            const picture = liveSlot(&state, imageId) else { return [noWidget(), noWidget()] }
+            const icon = liveSlot(&state, arrow) else { return [noWidget(), noWidget()] }
+            appendWidget(&state, holder, picture)
+            appendWidget(&state, holder, icon)
+            [picture, icon]
+        })
+        menuButtonInstallContent(id, boxId, parts[0], noWidget(), parts[1], noWidget(), noWidget())
+    }
+
+    /// gtk_menu_button_set_label.
+    fn SetLabel(self, label String) void {
+        const id = self.Id()
+        const value = menuButtonValue(id) else { return }
+        const button = Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }
+        const box = NewBox(.Horizontal, 0)
+        box.SetHexpand(false)
+        const caption = NewLabel(label)
+        caption.SetUseUnderline(button.GetUseUnderline())
+        if value.canShrink {
+            caption.SetEllipsize(.End)
+        } else {
+            caption.SetEllipsize(.None)
+        }
+        caption.SetHexpand(true)
+        const arrow = createGizmoWithRole("arrow", gizmoRoleBuiltinIcon())
+        const boxId = box.Id()
+        const labelId = caption.Id()
+        const parts = ui.Edit(fn(&state UiState) [2]u32 capture(boxId, labelId, arrow) {
+            const holder = liveSlot(&state, boxId) else { return [noWidget(), noWidget()] }
+            const caption = liveSlot(&state, labelId) else { return [noWidget(), noWidget()] }
+            const icon = liveSlot(&state, arrow) else { return [noWidget(), noWidget()] }
+            appendWidget(&state, holder, caption)
+            appendWidget(&state, holder, icon)
+            [caption, icon]
+        })
+        menuButtonInstallContent(id, boxId, noWidget(), parts[0], parts[1], noWidget(), noWidget())
+    }
+
+    /// gtk_menu_button_set_menu_model.
+    fn SetMenuModel(self, menuModel IsMenuModel) void {
+        const handle = menuModel.MenuModelHandle()
+        const index = ui.Edit(fn(&state UiState) u32 capture(handle) { menuIndexOf(&state, handle) })
+        menuButtonSetMenuModel(self.Id(), index)
+    }
+
+    /// gtk_menu_button_set_popover.
+    fn SetPopover(self, popover IsPopover) void {
+        menuButtonSetPopover(self.Id(), popover.Id())
+    }
+
+    /// gtk_menu_button_set_primary.
+    fn SetPrimary(self, primary bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(primary) { menuButtonSetPrimaryIn(&state, slot, primary) })
+    }
+
+    /// gtk_menu_button_set_use_underline.
+    fn SetUseUnderline(self, useUnderline bool) void {
+        const value = menuButtonValue(self.Id()) else { return }
+        const button = Button { id = widgetIdOfSlot(value.button) thread = currentUiThread() }
+        if button.GetUseUnderline() == useUnderline return
+        button.SetUseUnderline(useUnderline)
+        if value.labelWidget == noWidget() return
+        Label { id = widgetIdOfSlot(value.labelWidget) thread = currentUiThread() }.SetUseUnderline(useUnderline)
+    }
+
+    /// gtk_menu_button_set_menu_model with no model.
+    fn UnsetMenuModel(self) void {
+        menuButtonSetMenuModel(self.Id(), noWidget())
+    }
+
+    /// gtk_menu_button_set_popover with no popover.
+    fn UnsetPopover(self) void {
+        menuButtonSetPopover(self.Id(), noWidgetId())
+    }
+}
+
+/// GtkMenuButton.
+struct MenuButton implements Widget, IsMenuButton {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// GTK_MENU_BUTTON: the menu button behind a widget handle, when it is one.
+fn MenuButtonOf(widget Widget) Option<MenuButton> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isMenuButtonSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(MenuButton { id = id thread = currentUiThread() })
+}
+
+fn MenuButtonType() usize {
+    105
+}

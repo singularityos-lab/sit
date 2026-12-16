@@ -1,0 +1,1290 @@
+package sit
+
+import reals
+import std.io
+
+fn eventMediaPrepared() u8 {
+    192
+}
+
+fn eventMediaError() u8 {
+    193
+}
+
+fn eventMediaHasAudio() u8 {
+    194
+}
+
+fn eventMediaHasVideo() u8 {
+    195
+}
+
+fn eventMediaPlaying() u8 {
+    196
+}
+
+fn eventMediaEnded() u8 {
+    197
+}
+
+fn eventMediaTimestamp() u8 {
+    198
+}
+
+fn eventMediaDuration() u8 {
+    199
+}
+
+fn eventMediaSeekable() u8 {
+    200
+}
+
+fn eventMediaSeeking() u8 {
+    201
+}
+
+fn eventMediaLoop() u8 {
+    202
+}
+
+fn eventMediaMuted() u8 {
+    203
+}
+
+fn eventMediaVolume() u8 {
+    204
+}
+
+fn eventMediaFile() u8 {
+    205
+}
+
+/// The GError a media stream reports: its domain, code and message.
+struct MediaError {
+    Domain String
+    Code i32
+    Message String
+}
+
+/// G_IO_ERROR.
+fn MediaIoErrorDomain() String {
+    "g-io-error-quark"
+}
+
+/// G_IO_ERROR_NOT_SUPPORTED.
+fn MediaIoErrorNotSupported() i32 {
+    15
+}
+
+/// GtkMediaStreamPrivate and GtkMediaFilePrivate, with the implementation behind the vfuncs.
+struct mediaRecord {
+    live bool
+    paintable PaintableId
+    timestamp i64
+    duration i64
+    hasError bool
+    error MediaError
+    volume f64
+    hasAudio bool
+    hasVideo bool
+    playing bool
+    ended bool
+    seekable bool
+    seeking bool
+    loop bool
+    prepared bool
+    muted bool
+    isFile bool
+    file String
+    location String
+    hasFile bool
+    backend u64
+    typeName String
+    frame PaintableId
+    freeze u32
+}
+
+fn newMediaRecord(paintable PaintableId, isFile bool, typeName String) mediaRecord {
+    mediaRecord {
+        live = true
+        paintable = paintable
+        timestamp = 0
+        duration = 0
+        hasError = false
+        error = MediaError { Domain = "" Code = 0 Message = "" }
+        volume = 1.0
+        hasAudio = false
+        hasVideo = false
+        playing = false
+        ended = false
+        seekable = false
+        seeking = false
+        loop = false
+        prepared = false
+        muted = false
+        isFile = isFile
+        file = ""
+        location = ""
+        hasFile = false
+        backend = noIndex()
+        typeName = typeName
+        frame = noPaintableId()
+        freeze = 0
+    }
+}
+
+/// The class vfuncs of GtkMediaStream and GtkMediaFile a stream implementation overrides; the
+/// defaults are the ones the base classes install.
+contract MediaStreamImplementation {
+    /// GtkMediaFileClass.open.
+    fn Open(&self, stream MediaStream) void {
+        mediaCritical("Media file of type '" + stream.TypeName() + "' does not implement GtkMediaFile::open")
+    }
+
+    /// GtkMediaFileClass.close.
+    fn Close(&self, stream MediaStream) void {
+        stream.StreamUnprepared()
+    }
+
+    /// GtkMediaStreamClass.play.
+    fn Play(&self, stream MediaStream) bool {
+        mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::play")
+        false
+    }
+
+    /// GtkMediaStreamClass.pause.
+    fn Pause(&self, stream MediaStream) void {
+        mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::pause")
+    }
+
+    /// GtkMediaStreamClass.seek.
+    fn Seek(&self, stream MediaStream, timestamp i64) void {
+        discard timestamp
+        stream.SeekFailed()
+    }
+
+    /// GtkMediaStreamClass.update_audio.
+    fn UpdateAudio(&self, stream MediaStream, muted bool, volume f64) void {
+        discard stream
+        discard muted
+        discard volume
+    }
+
+    /// GtkMediaStreamClass.realize.
+    fn Realize(&self, stream MediaStream, surface WidgetRef) void {
+        discard stream
+        discard surface
+    }
+
+    /// GtkMediaStreamClass.unrealize.
+    fn Unrealize(&self, stream MediaStream, surface WidgetRef) void {
+        discard stream
+        discard surface
+    }
+
+    /// A timer the implementation armed through ScheduleBackendTimeout ran out.
+    fn Timeout(&self, stream MediaStream) bool {
+        discard stream
+        false
+    }
+}
+
+/// The implementation of a stream and whether one of its vfuncs is running.
+struct mediaBackendCell {
+    implementation own MediaStreamImplementation
+}
+
+/// A vfunc call that reached an implementation while it was already running one of its own.
+enum mediaDeferredCall {
+    Open
+    Close
+    Play
+    Pause
+    Seek(i64)
+    UpdateAudio(bool)
+    Realize(WidgetRef)
+    Unrealize(WidgetRef)
+    Timeout
+}
+
+/// A deferred call and the stream it is for.
+struct mediaDeferred {
+    stream PaintableId
+    call mediaDeferredCall
+}
+
+fn mediaCritical(message String) void {
+    discard io.WriteStderrText("Gtk-CRITICAL **: " + message + "\n")
+}
+
+fn mediaWarning(message String) void {
+    discard io.WriteStderrText("Gtk-WARNING **: " + message + "\n")
+}
+
+fn mediaAssertion(function String, expression String) void {
+    mediaCritical(function + ": assertion '" + expression + "' failed")
+}
+
+fn mediaIndexOf(&state UiState, id PaintableId) u64 {
+    const record = paintableRecordOf(&state, id) else { return noIndex() }
+    if record.kind != paintableKindMedia() return noIndex()
+    record.media
+}
+
+/// The stream record behind id, when it is still alive.
+fn mediaOf(&state UiState, id PaintableId) Option<mediaRecord> {
+    const index = mediaIndexOf(&state, id)
+    if index == noIndex() || index >= state.paint.streams.len() return .None
+    const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    if !found.live return .None
+    .Some(found)
+}
+
+fn storeMedia(&state UiState, id PaintableId, record mediaRecord) void {
+    const index = mediaIndexOf(&state, id)
+    if index == noIndex() || index >= state.paint.streams.len() return
+    discard state.paint.streams.take(index)
+    state.paint.streams.restore(index, record)
+}
+
+/// A new stream paintable with its record; file streams are GtkMediaFile instances.
+fn createMediaStream(&state UiState, isFile bool, typeName String, external bool) PaintableId {
+    const id = createPaintable(&state, paintableKindMedia(), external)
+    var index u64 = 0
+    var placed = noIndex()
+    while index < state.paint.streams.len() && placed == noIndex() {
+        const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+        if !found.live {
+            discard state.paint.streams.take(index)
+            state.paint.streams.restore(index, newMediaRecord(id, isFile, typeName))
+            placed = index
+        }
+        index += 1
+    }
+    if placed == noIndex() {
+        placed = state.paint.streams.add(newMediaRecord(id, isFile, typeName))
+    }
+    const found = paintableRecordOf(&state, id) else { return id }
+    var record = found
+    record.media = placed
+    storePaintable(&state, id.Slot, record)
+    id
+}
+
+/// Gives a stream its implementation.
+fn attachMediaBackend(&state UiState, id PaintableId, $implementation own MediaStreamImplementation) void {
+    var pending Option<own mediaBackendCell> = .Some(own mediaBackendCell { implementation = implementation })
+    var placed = noIndex()
+    const free = state.paint.backendFree.len()
+    if free > 0 {
+        placed = visitArena<u64, u64>(&state.paint.backendFree, free - 1, fn(item u64) u64 { item })
+        state.paint.backendFree.truncate(free - 1)
+        const moved = replace pending with .None
+        const cell = moved else { return }
+        const previous = state.paint.backends.take(placed)
+        discard previous
+        state.paint.backends.restore(placed, $cell)
+    }
+    if placed == noIndex() {
+        const moved = replace pending with .None
+        const cell = moved else { return }
+        placed = state.paint.backends.add($cell)
+    }
+    const found = mediaOf(&state, id) else { return }
+    var record = found
+    record.backend = placed
+    storeMedia(&state, id, record)
+}
+
+/// What a released backend slot holds until another stream takes it.
+struct vacantMediaBackend implements MediaStreamImplementation {
+    unused bool
+}
+
+fn vacantBackendCell() own mediaBackendCell {
+    own mediaBackendCell { implementation = own vacantMediaBackend { unused = true } }
+}
+
+/// The dispose and finalize of a stream: the implementation is dropped, the frame released.
+fn mediaFinalize(&state UiState, index u64) void {
+    if index >= state.paint.streams.len() return
+    const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    var record = found
+    record.live = false
+    const backend = record.backend
+    const frame = record.frame
+    record.frame = noPaintableId()
+    record.backend = noIndex()
+    discard state.paint.streams.take(index)
+    state.paint.streams.restore(index, record)
+    releasePaintable(&state, frame)
+    if backend != noIndex() && backend < state.paint.backends.len() {
+        const taken = state.paint.backends.take(backend)
+        state.paint.backends.restore(backend, vacantBackendCell())
+        discard taken
+        discard state.paint.backendFree.add(backend)
+    }
+    var kept = newArena<frozenNotify>()
+    var position u64 = 0
+    while position < state.paint.frozen.len() {
+        const item = visitArena<frozenNotify, frozenNotify>(&state.paint.frozen, position, fn(value frozenNotify) frozenNotify { value })
+        position += 1
+        if item.slot == found.paintable.Slot && item.generation == found.paintable.Generation continue
+        discard kept.add(item)
+    }
+    state.paint.frozen = kept
+}
+
+/// The intrinsic size of a stream is the one of the frame it shows.
+fn mediaIntrinsicWidth(&state UiState, record paintableRecord) i32 {
+    const index = record.media
+    if index >= state.paint.streams.len() return 0
+    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    if !stream.live return 0
+    paintableIntrinsicWidth(&state, stream.frame)
+}
+
+fn mediaIntrinsicHeight(&state UiState, record paintableRecord) i32 {
+    const index = record.media
+    if index >= state.paint.streams.len() return 0
+    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    if !stream.live return 0
+    paintableIntrinsicHeight(&state, stream.frame)
+}
+
+/// gdk_paintable_get_current_image of a stream: its frame's image, else an empty paintable.
+fn mediaCurrentImage(&state UiState, record paintableRecord) PaintableId {
+    const index = record.media
+    if index < state.paint.streams.len() {
+        const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+        if stream.live && paintableLive(&state, stream.frame) {
+            const image = paintableCurrentImage(&state, stream.frame)
+            markExternal(&state, image)
+            return image
+        }
+    }
+    createEmptyPaintable(&state, 0, 0, true)
+}
+
+/// gtk_media_stream_paintable_snapshot draws nothing; a stream with a frame draws the frame.
+fn mediaSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
+    const index = record.media
+    if index >= state.paint.streams.len() return
+    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    if !stream.live || paintableIsNone(stream.frame) return
+    snapshotPaintable(&state, stream.frame, &nodes, &scene, clip, placement, width, height, color)
+}
+
+/// Shows frame as the stream's picture: a new size invalidates the size, every frame the contents.
+fn mediaSetFrame(&state UiState, id PaintableId, frame PaintableId) void {
+    const found = mediaOf(&state, id) else { return }
+    var record = found
+    const previous = record.frame
+    const oldWidth = paintableIntrinsicWidth(&state, previous)
+    const oldHeight = paintableIntrinsicHeight(&state, previous)
+    retainPaintable(&state, frame)
+    record.frame = frame
+    storeMedia(&state, id, record)
+    releasePaintable(&state, previous)
+    if oldWidth != paintableIntrinsicWidth(&state, frame) || oldHeight != paintableIntrinsicHeight(&state, frame) {
+        invalidatePaintableSize(&state, id)
+    }
+    invalidatePaintableContents(&state, id)
+}
+
+/// g_object_notify_by_pspec: queued, or held back while the stream's notifications are frozen.
+fn mediaNotify(&state UiState, id PaintableId, event u8) void {
+    const record = mediaOf(&state, id) else { return }
+    if record.freeze == 0 {
+        queueMediaSignal(&state, id, event)
+        return
+    }
+    var index u64 = 0
+    while index < state.paint.frozen.len() {
+        const item = visitArena<frozenNotify, frozenNotify>(&state.paint.frozen, index, fn(value frozenNotify) frozenNotify { value })
+        if item.slot == id.Slot && item.generation == id.Generation && item.event == event return
+        index += 1
+    }
+    discard state.paint.frozen.add(frozenNotify { slot = id.Slot generation = id.Generation event = event })
+}
+
+/// g_object_freeze_notify.
+fn mediaFreeze(&state UiState, id PaintableId) void {
+    const found = mediaOf(&state, id) else { return }
+    var record = found
+    record.freeze = record.freeze + 1
+    storeMedia(&state, id, record)
+}
+
+/// g_object_thaw_notify: the last thaw sends the held notifications in the order they came.
+fn mediaThaw(&state UiState, id PaintableId) void {
+    const found = mediaOf(&state, id) else { return }
+    var record = found
+    if record.freeze == 0 return
+    record.freeze = record.freeze - 1
+    storeMedia(&state, id, record)
+    if record.freeze > 0 return
+    var kept = newArena<frozenNotify>()
+    var index u64 = 0
+    while index < state.paint.frozen.len() {
+        const item = visitArena<frozenNotify, frozenNotify>(&state.paint.frozen, index, fn(value frozenNotify) frozenNotify { value })
+        index += 1
+        if item.slot == id.Slot && item.generation == id.Generation {
+            queueMediaSignal(&state, id, item.event)
+            continue
+        }
+        discard kept.add(item)
+    }
+    state.paint.frozen = kept
+}
+
+fn mediaEditFreeze(id PaintableId) void {
+    ui.Edit(fn(&state UiState) void capture(id) { mediaFreeze(&state, id) })
+}
+
+fn mediaEditThaw(id PaintableId) void {
+    ui.Edit(fn(&state UiState) void capture(id) { mediaThaw(&state, id) })
+    flushMediaSignals()
+}
+
+fn mediaRead(id PaintableId) Option<mediaRecord> {
+    ui.Edit(fn(&state UiState) Option<mediaRecord> capture(id) { mediaOf(&state, id) })
+}
+
+/// Lends a stream's implementation out of the store for one vfunc call; a call that comes while
+/// the implementation is already running is deferred until it returns.
+fn mediaTakeBackend(id PaintableId) Option<own mediaBackendCell> {
+    ui.Edit(fn(&state UiState) Option<own mediaBackendCell> capture(id) {
+        const record = mediaOf(&state, id) else { return .None }
+        if record.backend == noIndex() || record.backend >= state.paint.backends.len() return .None
+        state.paint.backends.take(record.backend)
+    })
+}
+
+fn mediaReturnBackend(id PaintableId, $cell own mediaBackendCell) void {
+    var pending Option<own mediaBackendCell> = .Some(cell)
+    ui.Edit(fn(&state UiState) void capture(id, &pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        const record = mediaOf(&state, id) else { return }
+        if record.backend == noIndex() || record.backend >= state.paint.backends.len() return
+        state.paint.backends.restore(record.backend, $value)
+    })
+    mediaRunDeferred(id)
+}
+
+/// Whether the stream has an implementation that is out on a call right now.
+fn mediaBackendBusy(id PaintableId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const record = mediaOf(&state, id) else { return false }
+        if record.backend == noIndex() || record.backend >= state.paint.backends.len() return false
+        match state.paint.backends.take(record.backend) {
+            None: true
+            Some(found): {
+                state.paint.backends.restore(record.backend, $found)
+                false
+            }
+        }
+    })
+}
+
+fn mediaDefer(id PaintableId, call mediaDeferredCall) void {
+    ui.Edit(fn(&state UiState) void capture(id, call) {
+        discard state.paint.deferred.add(mediaDeferred { stream = id call = call })
+    })
+}
+
+fn mediaRunDeferred(id PaintableId) void {
+    while true {
+        const next = ui.Edit(fn(&state UiState) Option<mediaDeferredCall> capture(id) {
+            var index u64 = 0
+            while index < state.paint.deferred.len() {
+                const item = visitArena<mediaDeferred, mediaDeferred>(&state.paint.deferred, index, fn(value mediaDeferred) mediaDeferred { value })
+                if samePaintable(item.stream, id) {
+                    var kept = newArena<mediaDeferred>()
+                    var position u64 = 0
+                    while position < state.paint.deferred.len() {
+                        if position != index {
+                            discard kept.add(visitArena<mediaDeferred, mediaDeferred>(&state.paint.deferred, position, fn(value mediaDeferred) mediaDeferred { value }))
+                        }
+                        position += 1
+                    }
+                    state.paint.deferred = kept
+                    return .Some(item.call)
+                }
+                index += 1
+            }
+            .None
+        })
+        const call = next else { return }
+        match call {
+            Open: mediaCallOpen(id)
+            Close: mediaCallClose(id)
+            Play: streamOf(id).Play()
+            Pause: mediaCallPause(id)
+            Seek(timestamp): mediaCallSeek(id, timestamp)
+            UpdateAudio(flag): {
+                discard flag
+                mediaCallUpdateAudio(id)
+            }
+            Realize(surface): mediaCallRealize(id, surface)
+            Unrealize(surface): mediaCallUnrealize(id, surface)
+            Timeout: {
+                discard mediaCallTimeout(id)
+            }
+        }
+    }
+}
+
+/// The handle of the stream behind id.
+fn streamOf(id PaintableId) MediaStream {
+    MediaStream { id = id thread = currentUiThread() }
+}
+
+/// Runs a vfunc with the base class default when the stream has no implementation of its own.
+fn mediaCallPlay(id PaintableId) bool {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Play)
+        return false
+    }
+    const stream = streamOf(id)
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::play")
+            return false
+        }
+        Some(found): found
+    }
+    const started = cell.implementation.Play(stream)
+    mediaReturnBackend(id, $cell)
+    started
+}
+
+fn mediaCallPause(id PaintableId) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Pause)
+        return
+    }
+    const stream = streamOf(id)
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::pause")
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.Pause(stream)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallSeek(id PaintableId, timestamp i64) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Seek(timestamp))
+        return
+    }
+    const stream = streamOf(id)
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            stream.SeekFailed()
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.Seek(stream, timestamp)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallUpdateAudio(id PaintableId) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .UpdateAudio(true))
+        return
+    }
+    const record = mediaRead(id) else { return }
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.UpdateAudio(streamOf(id), record.muted, record.volume)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallRealize(id PaintableId, surface WidgetRef) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Realize(surface))
+        return
+    }
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.Realize(streamOf(id), surface)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallUnrealize(id PaintableId, surface WidgetRef) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Unrealize(surface))
+        return
+    }
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.Unrealize(streamOf(id), surface)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallOpen(id PaintableId) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Open)
+        return
+    }
+    const stream = streamOf(id)
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            mediaCritical("Media file of type '" + stream.TypeName() + "' does not implement GtkMediaFile::open")
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.Open(stream)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallClose(id PaintableId) void {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Close)
+        return
+    }
+    const stream = streamOf(id)
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            stream.StreamUnprepared()
+            return
+        }
+        Some(found): found
+    }
+    cell.implementation.Close(stream)
+    mediaReturnBackend(id, $cell)
+}
+
+fn mediaCallTimeout(id PaintableId) bool {
+    if mediaBackendBusy(id) {
+        mediaDefer(id, .Timeout)
+        return false
+    }
+    var cell = match mediaTakeBackend(id) {
+        None: {
+            return false
+        }
+        Some(found): found
+    }
+    const again = cell.implementation.Timeout(streamOf(id))
+    mediaReturnBackend(id, $cell)
+    again
+}
+
+/// g_timeout_add for an implementation: its Timeout runs every milliseconds while it returns true.
+fn ScheduleBackendTimeout(stream MediaStream, milliseconds u32) u32 {
+    const id = stream.id
+    addTimeout(milliseconds, fn() bool capture(id) { mediaCallTimeout(id) })
+}
+
+/// g_source_remove for a timer armed by ScheduleBackendTimeout.
+fn CancelBackendTimeout(source u32) void {
+    removeTimeout(source)
+}
+
+/// GtkMediaStream: the state machine shared by every media stream.
+contract IsMediaStream {
+    fn MediaStreamId(self) PaintableId
+
+    /// gtk_media_stream_is_prepared.
+    fn IsPrepared(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.prepared
+    }
+
+    /// gtk_media_stream_get_error.
+    fn GetError(self) Option<MediaError> {
+        const record = mediaRead(self.MediaStreamId()) else { return .None }
+        if !record.hasError return .None
+        .Some(record.error)
+    }
+
+    /// gtk_media_stream_has_audio.
+    fn HasAudio(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.hasAudio
+    }
+
+    /// gtk_media_stream_has_video.
+    fn HasVideo(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.hasVideo
+    }
+
+    /// gtk_media_stream_play.
+    fn Play(self) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if record.hasError return
+        if record.playing return
+        if !mediaCallPlay(id) return
+        ui.Edit(fn(&state UiState) void capture(id) {
+            mediaFreeze(&state, id)
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            changed.playing = true
+            const wasEnded = changed.ended
+            changed.ended = false
+            storeMedia(&state, id, changed)
+            mediaNotify(&state, id, eventMediaPlaying())
+            if wasEnded {
+                mediaNotify(&state, id, eventMediaEnded())
+            }
+            mediaThaw(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_pause.
+    fn Pause(self) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if !record.playing return
+        mediaCallPause(id)
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            changed.playing = false
+            storeMedia(&state, id, changed)
+            mediaNotify(&state, id, eventMediaPlaying())
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_get_playing.
+    fn GetPlaying(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.playing
+    }
+
+    /// gtk_media_stream_set_playing.
+    fn SetPlaying(self, playing bool) void {
+        if playing {
+            self.Play()
+            return
+        }
+        self.Pause()
+    }
+
+    /// gtk_media_stream_get_ended.
+    fn GetEnded(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.ended
+    }
+
+    /// gtk_media_stream_get_timestamp.
+    fn GetTimestamp(self) i64 {
+        const record = mediaRead(self.MediaStreamId()) else { return 0 }
+        record.timestamp
+    }
+
+    /// gtk_media_stream_get_duration.
+    fn GetDuration(self) i64 {
+        const record = mediaRead(self.MediaStreamId()) else { return 0 }
+        record.duration
+    }
+
+    /// gtk_media_stream_is_seekable.
+    fn IsSeekable(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.seekable
+    }
+
+    /// gtk_media_stream_is_seeking.
+    fn IsSeeking(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.seeking
+    }
+
+    /// gtk_media_stream_seek.
+    fn Seek(self, timestamp i64) void {
+        if timestamp < 0 {
+            mediaAssertion("gtk_media_stream_seek", "timestamp >= 0")
+            return
+        }
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if record.hasError return
+        if !record.seekable return
+        const wasSeeking = ui.Edit(fn(&state UiState) bool capture(id) {
+            mediaFreeze(&state, id)
+            const found = mediaOf(&state, id) else { return false }
+            var changed = found
+            const before = changed.seeking
+            changed.seeking = true
+            storeMedia(&state, id, changed)
+            before
+        })
+        mediaCallSeek(id, timestamp)
+        ui.Edit(fn(&state UiState) void capture(id, wasSeeking) {
+            const found = mediaOf(&state, id) else { return }
+            if wasSeeking != found.seeking {
+                mediaNotify(&state, id, eventMediaSeeking())
+            }
+            mediaThaw(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_get_loop.
+    fn GetLoop(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.loop
+    }
+
+    /// gtk_media_stream_set_loop.
+    fn SetLoop(self, loop bool) void {
+        const id = self.MediaStreamId()
+        ui.Edit(fn(&state UiState) void capture(id, loop) {
+            const found = mediaOf(&state, id) else { return }
+            if found.loop == loop return
+            var changed = found
+            changed.loop = loop
+            storeMedia(&state, id, changed)
+            mediaNotify(&state, id, eventMediaLoop())
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_get_muted.
+    fn GetMuted(self) bool {
+        const record = mediaRead(self.MediaStreamId()) else { return false }
+        record.muted
+    }
+
+    /// gtk_media_stream_set_muted.
+    fn SetMuted(self, muted bool) void {
+        const id = self.MediaStreamId()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, muted) {
+            const found = mediaOf(&state, id) else { return false }
+            if found.muted == muted return false
+            var record = found
+            record.muted = muted
+            storeMedia(&state, id, record)
+            true
+        })
+        if !changed return
+        mediaCallUpdateAudio(id)
+        ui.Edit(fn(&state UiState) void capture(id) { mediaNotify(&state, id, eventMediaMuted()) })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_get_volume.
+    fn GetVolume(self) f64 {
+        const record = mediaRead(self.MediaStreamId()) else { return 0.0 }
+        record.volume
+    }
+
+    /// gtk_media_stream_set_volume.
+    fn SetVolume(self, volume f64) void {
+        const id = self.MediaStreamId()
+        const clamped = reals.Clamped(volume, 0.0, 1.0)
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, clamped) {
+            const found = mediaOf(&state, id) else { return false }
+            if found.volume == clamped return false
+            var record = found
+            record.volume = clamped
+            storeMedia(&state, id, record)
+            true
+        })
+        if !changed return
+        mediaCallUpdateAudio(id)
+        ui.Edit(fn(&state UiState) void capture(id) { mediaNotify(&state, id, eventMediaVolume()) })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_realize: the stream stays alive until the matching unrealize.
+    fn Realize(self, surface Widget) void {
+        const id = self.MediaStreamId()
+        ui.Edit(fn(&state UiState) void capture(id) { retainPaintable(&state, id) })
+        mediaCallRealize(id, WidgetRef { id = surface.Id() thread = currentUiThread() })
+    }
+
+    /// gtk_media_stream_unrealize.
+    fn Unrealize(self, surface Widget) void {
+        const id = self.MediaStreamId()
+        mediaCallUnrealize(id, WidgetRef { id = surface.Id() thread = currentUiThread() })
+        ui.Edit(fn(&state UiState) void capture(id) { releasePaintable(&state, id) })
+    }
+
+    /// gtk_media_stream_stream_prepared.
+    fn StreamPrepared(self, hasAudio bool, hasVideo bool, seekable bool, duration i64) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if record.prepared {
+            mediaAssertion("gtk_media_stream_stream_prepared", "!gtk_media_stream_is_prepared (self)")
+            return
+        }
+        ui.Edit(fn(&state UiState) void capture(id, hasAudio, hasVideo, seekable, duration) {
+            mediaFreeze(&state, id)
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            var notes = newArena<u8>()
+            if changed.hasAudio != hasAudio {
+                changed.hasAudio = hasAudio
+                discard notes.add(eventMediaHasAudio())
+            }
+            if changed.hasVideo != hasVideo {
+                changed.hasVideo = hasVideo
+                discard notes.add(eventMediaHasVideo())
+            }
+            if changed.seekable != seekable {
+                changed.seekable = seekable
+                discard notes.add(eventMediaSeekable())
+            }
+            if changed.duration != duration {
+                changed.duration = duration
+                discard notes.add(eventMediaDuration())
+            }
+            changed.prepared = true
+            discard notes.add(eventMediaPrepared())
+            storeMedia(&state, id, changed)
+            mediaNotifyAll(&state, id, &notes)
+            mediaThaw(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_prepared.
+    fn Prepared(self, hasAudio bool, hasVideo bool, seekable bool, duration i64) void {
+        self.StreamPrepared(hasAudio, hasVideo, seekable, duration)
+    }
+
+    /// gtk_media_stream_stream_unprepared.
+    fn StreamUnprepared(self) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if !record.prepared {
+            mediaAssertion("gtk_media_stream_stream_unprepared", "gtk_media_stream_is_prepared (self)")
+            return
+        }
+        mediaEditFreeze(id)
+        self.Pause()
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            var notes = newArena<u8>()
+            if changed.hasAudio {
+                changed.hasAudio = false
+                discard notes.add(eventMediaHasAudio())
+            }
+            if changed.hasVideo {
+                changed.hasVideo = false
+                discard notes.add(eventMediaHasVideo())
+            }
+            if changed.seekable {
+                changed.seekable = false
+                discard notes.add(eventMediaSeekable())
+            }
+            if changed.seeking {
+                changed.seeking = false
+                discard notes.add(eventMediaSeeking())
+            }
+            if changed.duration != 0 {
+                changed.duration = 0
+                discard notes.add(eventMediaDuration())
+            }
+            if changed.timestamp != 0 {
+                changed.timestamp = 0
+                discard notes.add(eventMediaTimestamp())
+            }
+            if changed.hasError {
+                changed.hasError = false
+                changed.error = MediaError { Domain = "" Code = 0 Message = "" }
+                discard notes.add(eventMediaError())
+            }
+            changed.prepared = false
+            discard notes.add(eventMediaPrepared())
+            storeMedia(&state, id, changed)
+            mediaNotifyAll(&state, id, &notes)
+        })
+        mediaEditThaw(id)
+    }
+
+    /// gtk_media_stream_unprepared.
+    fn Unprepared(self) void {
+        self.StreamUnprepared()
+    }
+
+    /// gtk_media_stream_gerror: the first error sticks, playback pauses and a seek fails.
+    fn Gerror(self, error MediaError) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if record.hasError return
+        const seeking = ui.Edit(fn(&state UiState) bool capture(id, error) {
+            mediaFreeze(&state, id)
+            const found = mediaOf(&state, id) else { return false }
+            var changed = found
+            changed.hasError = true
+            changed.error = error
+            storeMedia(&state, id, changed)
+            false
+        })
+        discard seeking
+        self.Pause()
+        const stillSeeking = ui.Edit(fn(&state UiState) bool capture(id) {
+            const found = mediaOf(&state, id) else { return false }
+            var changed = found
+            if !changed.prepared {
+                changed.prepared = true
+                storeMedia(&state, id, changed)
+                mediaNotify(&state, id, eventMediaPrepared())
+            }
+            changed.seeking
+        })
+        if stillSeeking {
+            self.SeekFailed()
+        }
+        ui.Edit(fn(&state UiState) void capture(id) {
+            mediaNotify(&state, id, eventMediaError())
+        })
+        mediaEditThaw(id)
+    }
+
+    /// gtk_media_stream_error.
+    fn Error(self, domain String, code i32, message String) void {
+        if domain == "" {
+            mediaAssertion("gtk_media_stream_error", "domain != 0")
+            return
+        }
+        self.Gerror(MediaError { Domain = domain Code = code Message = message })
+    }
+
+    /// gtk_media_stream_update.
+    fn Update(self, timestamp i64) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if !record.prepared {
+            mediaAssertion("gtk_media_stream_update", "gtk_media_stream_is_prepared (self)")
+            return
+        }
+        ui.Edit(fn(&state UiState) void capture(id, timestamp) {
+            mediaFreeze(&state, id)
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            var notes = newArena<u8>()
+            if changed.timestamp != timestamp {
+                changed.timestamp = timestamp
+                discard notes.add(eventMediaTimestamp())
+            }
+            if changed.duration > 0 && timestamp > changed.duration {
+                changed.duration = changed.timestamp
+                discard notes.add(eventMediaDuration())
+            }
+            storeMedia(&state, id, changed)
+            mediaNotifyAll(&state, id, &notes)
+            mediaThaw(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_stream_ended.
+    fn StreamEnded(self) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if !record.prepared {
+            mediaAssertion("gtk_media_stream_stream_ended", "gtk_media_stream_is_prepared (self)")
+            return
+        }
+        if record.ended {
+            mediaAssertion("gtk_media_stream_stream_ended", "!gtk_media_stream_get_ended (self)")
+            return
+        }
+        mediaEditFreeze(id)
+        self.Pause()
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            changed.ended = true
+            storeMedia(&state, id, changed)
+            mediaNotify(&state, id, eventMediaEnded())
+        })
+        mediaEditThaw(id)
+    }
+
+    /// gtk_media_stream_ended.
+    fn Ended(self) void {
+        self.StreamEnded()
+    }
+
+    /// gtk_media_stream_seek_success.
+    fn SeekSuccess(self) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if !record.seeking {
+            mediaAssertion("gtk_media_stream_seek_success", "gtk_media_stream_is_seeking (self)")
+            return
+        }
+        ui.Edit(fn(&state UiState) void capture(id) {
+            mediaFreeze(&state, id)
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            changed.seeking = false
+            const wasEnded = changed.ended
+            changed.ended = false
+            storeMedia(&state, id, changed)
+            mediaNotify(&state, id, eventMediaSeeking())
+            if wasEnded {
+                mediaNotify(&state, id, eventMediaEnded())
+            }
+            mediaThaw(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// gtk_media_stream_seek_failed.
+    fn SeekFailed(self) void {
+        const id = self.MediaStreamId()
+        const record = mediaRead(id) else { return }
+        if !record.seeking {
+            mediaAssertion("gtk_media_stream_seek_failed", "gtk_media_stream_is_seeking (self)")
+            return
+        }
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const found = mediaOf(&state, id) else { return }
+            var changed = found
+            changed.seeking = false
+            storeMedia(&state, id, changed)
+            mediaNotify(&state, id, eventMediaSeeking())
+        })
+        flushMediaSignals()
+    }
+
+    /// G_OBJECT_TYPE_NAME of the stream.
+    fn TypeName(self) String {
+        const record = mediaRead(self.MediaStreamId()) else { return "GtkMediaStream" }
+        record.typeName
+    }
+
+    /// The paintable that shows the stream's current frame; implementations call it per frame.
+    fn SetFramePaintable(self, frame IsPaintable) void {
+        const id = self.MediaStreamId()
+        const image = frame.PaintableId()
+        ui.Edit(fn(&state UiState) void capture(id, image) { mediaSetFrame(&state, id, image) })
+        flushMediaSignals()
+    }
+
+    /// notify::prepared.
+    fn OnNotifyPrepared(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaPrepared(), $handler)
+    }
+
+    /// notify::error.
+    fn OnNotifyError(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaError(), $handler)
+    }
+
+    /// notify::has-audio.
+    fn OnNotifyHasAudio(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaHasAudio(), $handler)
+    }
+
+    /// notify::has-video.
+    fn OnNotifyHasVideo(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaHasVideo(), $handler)
+    }
+
+    /// notify::playing.
+    fn OnNotifyPlaying(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaPlaying(), $handler)
+    }
+
+    /// notify::ended.
+    fn OnNotifyEnded(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaEnded(), $handler)
+    }
+
+    /// notify::timestamp.
+    fn OnNotifyTimestamp(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaTimestamp(), $handler)
+    }
+
+    /// notify::duration.
+    fn OnNotifyDuration(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaDuration(), $handler)
+    }
+
+    /// notify::seekable.
+    fn OnNotifySeekable(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaSeekable(), $handler)
+    }
+
+    /// notify::seeking.
+    fn OnNotifySeeking(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaSeeking(), $handler)
+    }
+
+    /// notify::loop.
+    fn OnNotifyLoop(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaLoop(), $handler)
+    }
+
+    /// notify::muted.
+    fn OnNotifyMuted(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaMuted(), $handler)
+    }
+
+    /// notify::volume.
+    fn OnNotifyVolume(self, $handler fn() void) Subscription {
+        subscribe(paintableEventId(self.MediaStreamId()), eventMediaVolume(), $handler)
+    }
+}
+
+fn mediaNotifyAll(&state UiState, id PaintableId, &notes arena<u8>) void {
+    var index u64 = 0
+    while index < notes.len() {
+        mediaNotify(&state, id, visitArena<u8, u8>(&notes, index, fn(item u8) u8 { item }))
+        index += 1
+    }
+}
+
+/// GtkMediaStream: a stream of any implementation, as GtkVideo hands it out.
+struct MediaStream implements IsPaintable, IsMediaStream {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+
+    fn MediaStreamId(self) PaintableId {
+        self.id
+    }
+}
+
+/// A stream subclass made by the application: its implementation supplies the vfuncs.
+fn NewMediaStream(typeName String, $implementation own MediaStreamImplementation) MediaStream {
+    var pending Option<own MediaStreamImplementation> = .Some(implementation)
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(typeName, &pending) {
+        const created = createMediaStream(&state, false, typeName, true)
+        const moved = replace pending with .None
+        const value = moved else { return created }
+        attachMediaBackend(&state, created, $value)
+        created
+    })
+    MediaStream { id = id thread = currentUiThread() }
+}
+
+/// The type id of GtkMediaStream.
+fn MediaStreamType() usize {
+    196
+}

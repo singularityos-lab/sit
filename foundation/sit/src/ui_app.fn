@@ -14,38 +14,6 @@ fn applicationHandle() WidgetId {
     WidgetId { Slot = noWidget() Generation = 1 }
 }
 
-/// The process-wide application: owns the main loop and the toplevel surfaces.
-struct Application {
-    identifier String
-    flags u32
-
-    fn GetApplicationId(self) String {
-        text.Copy(self.identifier)
-    }
-
-    fn OnActivate(self, $handler fn() void) Subscription {
-        subscribe(applicationHandle(), eventActivate(), $handler)
-    }
-
-    /// Runs the main loop until Quit is called or the last presented window closes.
-    fn Run(self, args [String]) i32 {
-        discard args
-        const identifier = text.Copy(self.identifier)
-        const running = spawn uiLoop($identifier)
-        $running.wait()
-    }
-
-    fn Quit(self) void {
-        ui.Edit(fn(&state UiState) void {
-            state.quitRequested = true
-        })
-    }
-}
-
-fn NewApplication(identifier String, flags u32) Application {
-    Application { identifier = text.Copy(identifier) flags = flags }
-}
-
 /// The Wayland globals the loop binds once.
 struct platformGlobals {
     compositor wlCompositor
@@ -59,6 +27,9 @@ struct platformGlobals {
     cursorShapes Option<wpCursorShapeManagerV1>
     cursorShapesVersion u32
     cursorDevice Option<wpCursorShapeDeviceV1>
+    systemBell Option<xdgSystemBellV1>
+    lastBell u64
+    idleInhibitManager Option<zwpIdleInhibitManagerV1>
 }
 
 fn serverDecorationModeServer() u32 {
@@ -95,7 +66,7 @@ struct windowRecord {
     dirty bool
     sentAtlas u32
     sequence u64
-    frames Sender<Frame>
+    frames Sender<RenderFrame>
     pool own worker.Pool
     decoration Option<orgKdeKwinServerDecoration>
     geometry [4]i32
@@ -103,6 +74,7 @@ struct windowRecord {
     opaque [4]i32
     bounds [2]i32
     hints [4]i32
+    popup popupSurface
 }
 
 fn smallerVersion(left u32, right u32) u32 {
@@ -122,6 +94,8 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var decorationName u32 = 0
     var cursorName u32 = 0
     var cursorVersion u32 = 0
+    var bellName u32 = 0
+    var idleName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -144,6 +118,12 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 if global.interface == "wp_cursor_shape_manager_v1" {
                     cursorName = global.name
                     cursorVersion = global.version
+                }
+                if global.interface == "xdg_system_bell_v1" {
+                    bellName = global.name
+                }
+                if global.interface == "zwp_idle_inhibit_manager_v1" {
+                    idleName = global.name
                 }
             }
             _: {}
@@ -180,6 +160,16 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
         seat = .Some(wlSeat { raw = bound.raw })
     }
+    var systemBell Option<xdgSystemBellV1> = .None
+    if bellName > 0 {
+        const bound = connection.Bind(bellName, xdgSystemBellV1Id(), 1)
+        systemBell = .Some(xdgSystemBellV1 { raw = bound.raw })
+    }
+    var idleInhibitManager Option<zwpIdleInhibitManagerV1> = .None
+    if idleName > 0 {
+        const bound = connection.Bind(idleName, zwpIdleInhibitManagerV1Id(), 1)
+        idleInhibitManager = .Some(zwpIdleInhibitManagerV1 { raw = bound.raw })
+    }
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
@@ -192,6 +182,9 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         cursorShapes = cursorShapes
         cursorShapesVersion = shapesVersion
         cursorDevice = .None
+        systemBell = systemBell
+        lastBell = 0
+        idleInhibitManager = idleInhibitManager
     })
 }
 
@@ -241,7 +234,7 @@ fn recordIndexOfSurface(&records arena<windowRecord>, raw u64) Option<u64> {
             index += 1
             continue
         }
-        const matches = record.surface.raw == raw || record.shell.raw == raw || record.toplevel.raw == raw
+        const matches = record.surface.raw == raw || record.shell.raw == raw || (record.toplevel.raw != 0 && record.toplevel.raw == raw)
         records.restore(index, $record)
         if matches return .Some(index)
         index += 1
@@ -309,7 +302,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     }
     sendPendingRequests(toplevel, globals.seat, id.Slot)
     surface.Commit()
-    const Channel { sender receiver } = channel<Frame>(1)
+    const Channel { sender receiver } = channel<RenderFrame>(1)
     const pool = worker.NewPool(1)
     pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
     windowRecord {
@@ -334,18 +327,20 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         opaque = [0, 0, 0, 0]
         bounds = [0, 0]
         hints = [0, 0, 0, 0]
+        popup = noPopupSurface()
     }
 }
 
 /// Lays out and snapshots one window into a frame for its render thread.
-fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64) Frame {
+fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64) RenderFrame {
     const surfaceWidth = width + shadow.left + shadow.right
     const surfaceHeight = height + shadow.top + shadow.bottom
-    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, shadow, surfaceWidth, surfaceHeight, sent) {
-        layoutWindowAt(&state, slot, shadow.left, shadow.top, width, height)
+    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence) {
+        layoutSurfaceAt(&state, slot, shadow, width, height)
         var nodes = newArena<GpuNode>()
         var scene = newSnapshotScene(surfaceWidth, surfaceHeight, 1.0)
         snapshotWindow(&state, slot, &nodes, &scene)
+        captureWidgetPaintables(&state, slot)
         settleMovedFocus(&state, slot)
         var atlasBytes = bytes.FromText("")
         const version = state.atlas.Version()
@@ -353,6 +348,7 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
             atlasBytes = state.atlas.Snapshot()
         }
         const opaque = opaquePixels(framesOpaqueRect(&nodes, &scene.stops))
+        const textures = frameTextureTables(&state, slot, sequence == 0, &scene)
         var passes = framePasses(&scene, $nodes)
         const count = i32.From(passes.nodes.len()) else { 0 }
         builtFrame {
@@ -364,10 +360,12 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
             atlas = atlasBytes
             version = version
             count = count
+            textures = textures
         }
     })
-    const builtFrame { quads stops groups draws atlas version count opaque } = built
-    Frame {
+    const builtFrame { quads stops groups draws atlas version count opaque textures } = built
+    const frameTextures { table pixels } = textures
+    RenderFrame {
         Width = surfaceWidth
         Height = surfaceHeight
         Count = count
@@ -381,6 +379,8 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
         BuiltAt = monotonicNanoseconds()
         Sequence = sequence
         Opaque = opaque
+        Textures = table
+        TexturePixels = pixels
     }
 }
 
@@ -393,6 +393,7 @@ struct builtFrame {
     atlas own bytes.Bytes
     version u32
     count i32
+    textures frameTextures
 }
 
 /// The instances of every offscreen, innermost first, then of the window, with the draws that render them.
@@ -568,7 +569,11 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
             continue
         }
         const record = records.take(position) else { continue }
-        sendWindowRequest(record.toplevel, globals.seat, request)
+        if request.kind == windowRequestBell() {
+            ringSystemBell(&globals, record.surface)
+        } else {
+            sendWindowRequest(record.toplevel, globals.seat, request)
+        }
         records.restore(position, $record)
     }
 }
@@ -628,6 +633,9 @@ fn setWindowActive(window WidgetId, active bool) void {
     ui.Edit(fn(&state UiState) void capture(window, active) {
         const slot = liveSlot(&state, window) else { return }
         windowSetIsActive(&state, slot, active)
+        if active {
+            applicationWindowFocused(&state, slot)
+        }
     })
     flushStateChanges()
 }
@@ -705,8 +713,48 @@ fn withResume($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>, $resumeSende
     }
 }
 
+/// The channels between the UI thread and the application's bus task.
+struct busLinks {
+    requestSender Sender<own bytes.Bytes>
+    busRequests Receiver<own bytes.Bytes>
+    busSender Sender<own bytes.Bytes>
+    outgoingReceiver Receiver<own bytes.Bytes>
+}
+
+fn openBusLinks() busLinks {
+    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    withBusRequests($sender, $receiver)
+}
+
+fn withBusRequests($requestSender Sender<own bytes.Bytes>, $busRequests Receiver<own bytes.Bytes>) busLinks {
+    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    busLinks {
+        requestSender = requestSender
+        busRequests = busRequests
+        busSender = sender
+        outgoingReceiver = receiver
+    }
+}
+
 /// The UI thread: dispatches Wayland, keeps toplevels in step with the widget tree and feeds render threads.
 task uiLoop($identifier String) i32 {
+    const flags = ui.Edit(fn(&state UiState) u32 { state.objects.application.flags })
+    const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus(identifier, flags)
+    discard primary
+    if remote {
+        const remoteConnection = sessionBus else { return 1 }
+        ui.Edit(fn(&state UiState) void {
+            state.objects.application.registered = true
+            state.objects.application.remote = true
+        })
+        return applicationRunRemote($remoteConnection, identifier, flags)
+    }
+    ui.Edit(fn(&state UiState) void capture(identifier, available, unique) {
+        state.objects.application.registered = true
+        state.objects.application.objectPath = applicationObjectPath(identifier)
+        state.objects.application.busAvailable = available
+        state.objects.application.busUnique = text.Copy(unique)
+    })
     var connection = match wlConnect() {
         None: {
             print("sit: cannot connect to the Wayland display")
@@ -737,13 +785,23 @@ task uiLoop($identifier String) i32 {
         rebuildCascade(&state)
     })
     flushLookNotifications()
-    emitEvent(applicationHandle(), eventActivate())
+    const idleAvailable = match globals.idleInhibitManager {
+        None: false
+        Some(manager): {
+            discard manager
+            true
+        }
+    }
+    ui.Edit(fn(&state UiState) void capture(idleAvailable) { state.objects.application.idleInhibitAvailable = idleAvailable })
+    const busLinks { requestSender busRequests busSender outgoingReceiver } = openBusLinks()
+    const busTask = spawn applicationBusLoop($sessionBus, $requestSender, $outgoingReceiver)
+    applicationStartup()
+    const exitStatus = applicationLocalCommandLine()
     const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
     const reader = spawn wlReadLoop(connection.display, $wakeSender, $resumeReceiver)
     var records = newArena<windowRecord>()
+    var idleInhibitors = newArena<idleInhibitorRecord>()
     var nextKey i32 = 1
-    var everPresented = false
-    var openCount = 0
     var pointerWindow Option<u64> = .None
     var pointerSerial u32 = 0
     var pointerX f64 = 0.0
@@ -752,6 +810,7 @@ task uiLoop($identifier String) i32 {
     var buttonMask u32 = 0
     var implicitGrab = false
     var pressSerial u32 = 0
+    var grabSerial u32 = 0
     var axes = newAxisFrame()
     var cursorShown u32 = 0
     var keyboard = newKeyboardSeat()
@@ -821,11 +880,27 @@ task uiLoop($identifier String) i32 {
                             const taken = records.take(index) else { continue }
                             var record = taken
                             record.shell.AckConfigure(configure.serial)
-                            record.configured = true
-                            record.dirty = true
+                            record.popup.lastSerial = configure.serial
+                            const isPopup = record.popup.active
+                            if !isPopup {
+                                record.configured = true
+                                record.dirty = true
+                            }
                             records.restore(index, $record)
+                            if isPopup {
+                                popupSurfaceConfigured(&records, index)
+                            }
                         }
                     }
+                }
+                XdgPopupConfigure(placed): {
+                    popupConfigureEvent(&records, placed.proxy, placed.x, placed.y, placed.width, placed.height)
+                }
+                XdgPopupRepositioned(moved): {
+                    popupRepositionedEvent(&records, moved.proxy, moved.token)
+                }
+                XdgPopupPopupDone(done): {
+                    popupDoneEvent(&records, done.proxy)
                 }
                 XdgToplevelClose(close): {
                     match recordIndexOfSurface(&records, close.proxy) {
@@ -834,6 +909,7 @@ task uiLoop($identifier String) i32 {
                             const record = records.take(index) else { continue }
                             const id = WidgetId { Slot = record.slot Generation = record.generation }
                             records.restore(index, $record)
+                            dialogCloseRequest(id)
                             releaseWindowSurface(id)
                         }
                     }
@@ -926,7 +1002,7 @@ task uiLoop($identifier String) i32 {
                     discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
                 }
                 WlKeyboardEnter(enter): {
-                    match recordIdOfSurface(&records, enter.surface) {
+                    match keyboardWindowOf(&records, enter.surface) {
                         None: {}
                         Some(window): {
                             keyboard.focus = enter.surface
@@ -937,7 +1013,7 @@ task uiLoop($identifier String) i32 {
                 }
                 WlKeyboardLeave(leave): {
                     discard leave
-                    match recordIdOfSurface(&records, keyboard.focus) {
+                    match keyboardWindowOf(&records, keyboard.focus) {
                         None: {}
                         Some(window): { setWindowActive(window, false) }
                     }
@@ -953,7 +1029,11 @@ task uiLoop($identifier String) i32 {
                 }
                 WlKeyboardKey(key): {
                     if keyboard.focus == 0 continue
-                    const window = recordSlotOfSurface(&records, keyboard.focus) else { continue }
+                    const focused = keyboardWindowOf(&records, keyboard.focus) else { continue }
+                    const window = focused.Slot
+                    if key.stateValue == 1 {
+                        grabSerial = key.serial
+                    }
                     keyboard.keyTime = key.time
                     deliverKey(&keyboard, window, key.key + 8, key.stateValue == 1 || key.stateValue == 2, false, buttonMask)
                 }
@@ -962,7 +1042,8 @@ task uiLoop($identifier String) i32 {
                     wlProxyDestroyRaw(keyboard.repeatCallback)
                     keyboard.repeatCallback = 0
                     if keyboard.focus == 0 || keyboard.repeatKey == 0 continue
-                    const window = recordSlotOfSurface(&records, keyboard.focus) else { continue }
+                    const focused = keyboardWindowOf(&records, keyboard.focus) else { continue }
+                    const window = focused.Slot
                     const repeated = keyboard.repeatKey
                     deliverKey(&keyboard, window, repeated, true, true, buttonMask)
                 }
@@ -971,6 +1052,7 @@ task uiLoop($identifier String) i32 {
                     const pressed = button.stateValue == 1
                     if pressed {
                         pressSerial = button.serial
+                        grabSerial = button.serial
                     }
                     var kind EventType = .ButtonRelease
                     if pressed {
@@ -1009,11 +1091,10 @@ task uiLoop($identifier String) i32 {
                     const ready = readySender.clone()
                     discard records.add(openWindowRecord(&connection, &globals, id, nextKey, identifier, $ready))
                     nextKey += 1
-                    openCount += 1
-                    everPresented = true
                 }
             }
         }
+        syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, &readySender)
         index = 0
         while index < records.len() {
             const record = records.take(index) else {
@@ -1021,7 +1102,7 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             const id = WidgetId { Slot = record.slot Generation = record.generation }
-            var keep = false
+            var keep = record.popup.active
             var probe u64 = 0
             while probe < wanted.len() {
                 const other = visitArena<WidgetId, WidgetId>(&wanted, probe, fn(value WidgetId) WidgetId { value })
@@ -1035,12 +1116,14 @@ task uiLoop($identifier String) i32 {
                 index += 1
                 continue
             }
+            dropIdleInhibitor(&idleInhibitors, id)
             closeWindowRecord($record)
             setWindowActive(id, false)
             pointerWindow = .None
-            openCount -= 1
             index += 1
         }
+        flushMapChanges()
+        drainWindowRequests(&records, &globals)
         if takeDrawRequest() {
             markAllDirty(&records)
         }
@@ -1061,7 +1144,8 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             beginWindowFrame(clockWindow)
-            const shadow = windowShadowOf(record.slot)
+            const shadow = surfaceShadowOf(record.slot)
+            settleListViews(record.slot, shadow, record.width, record.height)
             const wanted = [shadow.left, shadow.top, record.width, record.height]
             if wanted[0] != record.geometry[0] || wanted[1] != record.geometry[1] || wanted[2] != record.geometry[2] || wanted[3] != record.geometry[3] {
                 record.shell.SetWindowGeometry(wanted[0], wanted[1], wanted[2], wanted[3])
@@ -1069,12 +1153,12 @@ task uiLoop($identifier String) i32 {
             }
             const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence)
             const wantedHints = windowHintsOf(record.slot, record.bounds)
-            if wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3] {
+            if !record.popup.active && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
                 record.toplevel.SetMinSize(wantedHints[0], wantedHints[1])
                 record.toplevel.SetMaxSize(wantedHints[2], wantedHints[3])
                 record.hints = wantedHints
             }
-            var input = windowInputRegion(record.slot, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
+            var input = surfaceInputRegion(record.slot, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
             if !sameRegion(&input, &record.inputRegion) {
                 if input.len() > 0 {
                     const region = globals.compositor.CreateRegion()
@@ -1104,7 +1188,7 @@ task uiLoop($identifier String) i32 {
                 record.opaque = frameOpaque
             }
             const atlasVersion = frame.AtlasVersion
-            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints } = record
+            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup } = record
             discard renderReady
             discard dirty
             discard sentAtlas
@@ -1131,15 +1215,21 @@ task uiLoop($identifier String) i32 {
                 opaque = opaque
                 bounds = bounds
                 hints = hints
+                popup = popupFrameSent(popup)
             })
             endWindowFrame(clockWindow)
             index += 1
         }
+        flushPopdowns(&records)
+        syncIdleInhibitors(&records, &globals, &idleInhibitors)
+        sendApplicationOutbox(&busSender)
         discard connection.Flush()
-        if quitRequested() break
-        if everPresented && openCount == 0 break
+        if !applicationKeepsRunning() break
         dispatchTimeouts()
         var lookWait = uiDeadlineWait()
+        if popupWorkPending(&records) {
+            lookWait = 0
+        }
         const repeatWait = keyRepeatWait(&keyboard)
         if repeatWait < lookWait {
             lookWait = repeatWait
@@ -1155,6 +1245,10 @@ task uiLoop($identifier String) i32 {
             }
             const changed = settingsReceiver.receive(): {
                 applySettingsBytes(changed)
+                markWindowsDirty(&records)
+            }
+            const request = busRequests.receive(): {
+                handleApplicationBusMessage(request)
                 markWindowsDirty(&records)
             }
             const key = readyReceiver.receive(): {
@@ -1187,13 +1281,34 @@ task uiLoop($identifier String) i32 {
             remaining += 1
             continue
         }
+        dropIdleInhibitor(&idleInhibitors, WidgetId { Slot = record.slot Generation = record.generation })
         closeWindowRecord($record)
         remaining += 1
     }
     discard connection.Flush()
+    applicationShutdown()
+    sendApplicationOutbox(&busSender)
     discard reader
     discard settings
-    0
+    discard busTask
+    exitStatus
+}
+
+/// Hands the D-Bus messages the application queued to the bus task.
+fn sendApplicationOutbox(&outgoing Sender<own bytes.Bytes>) void {
+    var queued = takeApplicationOutbox()
+    var index u64 = 0
+    while index < queued.len() {
+        const taken = queued.take(index) else {
+            index += 1
+            continue
+        }
+        outgoing.send(taken) else error {
+            discard error
+            return
+        }
+        index += 1
+    }
 }
 
 fn applySettingsBytes(value bytes.Bytes) void {
@@ -1225,7 +1340,7 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
-    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints } = record
+    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup } = record
     discard bounds
     discard hints
     discard geometry
@@ -1247,7 +1362,12 @@ fn closeWindowRecord($record windowRecord) void {
         None: {}
         Some(found): found.Release()
     }
-    toplevel.Destroy()
+    if popup.active {
+        popup.proxy.Destroy()
+    }
+    if toplevel.raw != 0 {
+        toplevel.Destroy()
+    }
     shell.Destroy()
     surface.Destroy()
 }

@@ -71,6 +71,7 @@ fn keyboardLeft(&seat keyboardSeat) void {
 fn keyboardModifiers(&seat keyboardSeat, depressed u32, latched u32, locked u32, group u32) void {
     updateXkbModifiers(&seat.xkb, depressed, latched, locked, group)
     seat.modifiers = xkbModifierState(&seat.xkb)
+    capsLockStateChanged(xkbCapsLockActive(&seat.xkb))
 }
 
 /// deliver_key_event: hands the translated key to the window, then arms or stops the repeat.

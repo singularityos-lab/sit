@@ -1,0 +1,1724 @@
+package sit
+
+import reals
+import std.text
+
+fn eventNotebookSwitchPage() u8 {
+    130
+}
+
+fn eventNotebookPageAdded() u8 {
+    131
+}
+
+fn eventNotebookPageRemoved() u8 {
+    132
+}
+
+fn eventNotebookPageReordered() u8 {
+    133
+}
+
+/// GtkPackType: the end of a box or header a widget is packed at.
+enum PackType {
+    Start
+    End
+}
+
+/// The tabs gizmo of a notebook: gtk_notebook_measure_tabs, gtk_notebook_allocate_tabs, gtk_notebook_snapshot_tabs.
+fn gizmoRoleNotebookTabs() u8 {
+    200
+}
+
+/// The tab gizmo of a notebook page: measure_tab and allocate_tab.
+fn gizmoRoleNotebookTab() u8 {
+    201
+}
+
+fn notebookStepPrev() u8 {
+    0
+}
+
+fn notebookStepNext() u8 {
+    1
+}
+
+fn notebookArrowNone() u32 {
+    4
+}
+
+fn notebookDragNone() u8 {
+    0
+}
+
+fn notebookDragReorder() u8 {
+    1
+}
+
+fn notebookDragDetach() u8 {
+    2
+}
+
+fn notebookPointerBefore() u8 {
+    0
+}
+
+fn notebookPointerAfter() u8 {
+    1
+}
+
+fn notebookPointerBetween() u8 {
+    2
+}
+
+fn notebookScrollThreshold() i32 {
+    12
+}
+
+fn notebookTimeoutInitial() u32 {
+    500
+}
+
+fn notebookTimeoutRepeat() u32 {
+    50
+}
+
+fn notebookScrollDelayFactor() u32 {
+    5
+}
+
+/// GtkNotebookPage: a page record kept on the tab gizmo, which also stands for the GList link of the page.
+struct notebookPageState {
+    child WidgetId
+    tabLabel WidgetId
+    menuLabel WidgetId
+    lastFocusChild WidgetId
+    defaultMenu bool
+    defaultTab bool
+    expand bool
+    fill bool
+    reorderable bool
+    detachable bool
+    requisitionWidth i32
+    requisitionHeight i32
+    prev u32
+    next u32
+}
+
+/// GtkNotebook: pages are the slots of their tab gizmos, linked in the order of notebook->children.
+struct notebookState {
+    children u32
+    curPage u32
+    focusTab u32
+    firstTab u32
+    detachedTab u32
+    switchPage u32
+    actionWidget [2]WidgetId
+    menu WidgetId
+    menuBox WidgetId
+    stackWidget WidgetId
+    headerWidget WidgetId
+    tabsWidget WidgetId
+    arrowWidget [4]WidgetId
+    operation u8
+    pressedButton u32
+    hasGroup bool
+    group u32
+    dndTimer u32
+    timer u32
+    mouseX i32
+    mouseY i32
+    dragBeginX i32
+    dragBeginY i32
+    dragOffsetX i32
+    dragOffsetY i32
+    dragSurfaceX i32
+    dragSurfaceY i32
+    clickChild u32
+    childHasFocus bool
+    focusOut bool
+    hasScrolled bool
+    needTimer bool
+    showBorder bool
+    showTabs bool
+    scrollable bool
+    removeInDetach bool
+    tabPos PositionType
+}
+
+/// A signal or deferred step raised inside a UI borrow and delivered once the borrow ends.
+struct notebookSignal {
+    target WidgetId
+    kind u8
+    child WidgetId
+    number i32
+    effects stackEffects
+}
+
+struct notebookSignalQueue {
+    items own arena<notebookSignal>
+}
+
+@threadlocal
+var notebookQueue notebookSignalQueue = notebookSignalQueue { items = newArena<notebookSignal>() }
+
+fn notebookKindStackEffects() u8 {
+    0
+}
+
+fn notebookKindStackPages() u8 {
+    1
+}
+
+fn notebookKindBell() u8 {
+    2
+}
+
+fn notebookKindMenuItem() u8 {
+    3
+}
+
+fn notebookKindNotify() u8 {
+    4
+}
+
+fn notebookKindArrowNodes() u8 {
+    5
+}
+
+fn notebookKindPopupMenu() u8 {
+    6
+}
+
+fn notebookKindMenuItemRecreate() u8 {
+    7
+}
+
+fn notebookPropertyName(code i32) String {
+    if code == 1 return "page"
+    if code == 2 return "show-tabs"
+    if code == 3 return "show-border"
+    if code == 4 return "tab-pos"
+    if code == 5 return "scrollable"
+    if code == 6 return "enable-popup"
+    if code == 7 return "group-name"
+    ""
+}
+
+fn notebookQueueSignal(&state UiState, slot u32, kind u8, child WidgetId, number i32) void {
+    const target = widgetIdOf(&state, slot)
+    notebookQueue.Edit(fn(&queue notebookSignalQueue) void capture(target, kind, child, number) {
+        discard queue.items.add(notebookSignal { target = target kind = kind child = child number = number effects = noStackEffects() })
+    })
+    discard state.activations.add(target)
+}
+
+fn notebookQueueEffects(&state UiState, slot u32, stack u32, effects stackEffects) void {
+    const target = widgetIdOf(&state, stack)
+    notebookQueue.Edit(fn(&queue notebookSignalQueue) void capture(target, effects) {
+        discard queue.items.add(notebookSignal { target = target kind = notebookKindStackEffects() child = noWidgetId() number = 0 effects = effects })
+    })
+    discard state.activations.add(widgetIdOf(&state, slot))
+}
+
+fn notebookNotify(&state UiState, slot u32, code i32) void {
+    notebookQueueSignal(&state, slot, notebookKindNotify(), noWidgetId(), code)
+}
+
+/// Delivers the signals queued while the UI was borrowed, in the order they were raised.
+fn notebookFlush() void {
+    var items = notebookQueue.Edit(fn(&queue notebookSignalQueue) own arena<notebookSignal> {
+        replace queue.items with newArena<notebookSignal>()
+    })
+    if items.len() == 0 return
+    var index u64 = 0
+    while index < items.len() {
+        const item = visitArena<notebookSignal, notebookSignal>(&items, index, fn(entry notebookSignal) notebookSignal { entry })
+        index += 1
+        notebookDeliver(item)
+    }
+    notebookFlush()
+}
+
+fn notebookDeliver(item notebookSignal) void {
+    if item.kind == notebookKindStackEffects() {
+        stackApply(item.target, item.effects)
+        return
+    }
+    if item.kind == notebookKindStackPages() {
+        emitEvent(item.target, eventStackPagesChanged())
+        return
+    }
+    if item.kind == notebookKindBell() {
+        widgetErrorBell(item.target)
+        return
+    }
+    if item.kind == notebookKindMenuItem() {
+        notebookMenuItemCreate(item.target, item.child)
+        return
+    }
+    if item.kind == notebookKindMenuItemRecreate() {
+        notebookMenuItemRecreate(item.target, item.child)
+        return
+    }
+    if item.kind == notebookKindNotify() {
+        notifyProperty(item.target, notebookPropertyName(item.number))
+        return
+    }
+    if item.kind == notebookKindArrowNodes() {
+        notebookUpdateArrowNodes(item.target)
+        return
+    }
+    if item.kind == notebookKindPopupMenu() {
+        popoverPopup(item.child)
+        return
+    }
+    emitValues(item.target, item.kind, i64.From(item.child.Slot), i64.From(item.child.Generation), i64.From(item.number))
+}
+
+fn notebookOf(&state UiState, slot u32) notebookState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Notebook(value): {
+            const copy = value
+            var back extraData = .Notebook(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a notebook")
+    }
+}
+
+fn storeNotebook(&state UiState, slot u32, value notebookState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Notebook(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn notebookPageOf(&state UiState, tab u32) notebookPageState {
+    const data = takeExtra(&state, tab)
+    match data {
+        NotebookPage(value): {
+            const copy = value
+            var back extraData = .NotebookPage(value)
+            restoreExtra(&state, tab, $back)
+            copy
+        }
+        _: panic("widget is not a notebook tab")
+    }
+}
+
+fn storeNotebookPage(&state UiState, tab u32, value notebookPageState) void {
+    discard takeExtra(&state, tab)
+    var back extraData = .NotebookPage(value)
+    restoreExtra(&state, tab, $back)
+}
+
+fn notebookIsTab(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    if widgetKindOf(&state, slot) != .Gizmo return false
+    gizmoRoleOf(&state, slot) == gizmoRoleNotebookTab()
+}
+
+/// The notebook a tabs or tab gizmo belongs to.
+fn notebookOfTabs(&state UiState, tabs u32) u32 {
+    const header = widgetLink(&state, tabs, 0)
+    if header == noWidget() return noWidget()
+    widgetLink(&state, header, 0)
+}
+
+fn notebookChildSlot(&state UiState, tab u32) u32 {
+    slotOrNone(&state, notebookPageOf(&state, tab).child)
+}
+
+fn notebookTabLabelSlot(&state UiState, tab u32) u32 {
+    slotOrNone(&state, notebookPageOf(&state, tab).tabLabel)
+}
+
+fn notebookNext(&state UiState, tab u32) u32 {
+    if tab == noWidget() return noWidget()
+    notebookPageOf(&state, tab).next
+}
+
+fn notebookPrev(&state UiState, tab u32) u32 {
+    if tab == noWidget() return noWidget()
+    notebookPageOf(&state, tab).prev
+}
+
+fn notebookSetLinks(&state UiState, tab u32, prev u32, next u32) void {
+    var page = notebookPageOf(&state, tab)
+    page.prev = prev
+    page.next = next
+    storeNotebookPage(&state, tab, page)
+}
+
+fn notebookSetNext(&state UiState, tab u32, next u32) void {
+    var page = notebookPageOf(&state, tab)
+    page.next = next
+    storeNotebookPage(&state, tab, page)
+}
+
+fn notebookSetPrev(&state UiState, tab u32, prev u32) void {
+    var page = notebookPageOf(&state, tab)
+    page.prev = prev
+    storeNotebookPage(&state, tab, page)
+}
+
+/// g_list_length.
+fn notebookLength(&state UiState, slot u32) i32 {
+    var count = 0
+    var list = notebookOf(&state, slot).children
+    while list != noWidget() {
+        count += 1
+        list = notebookNext(&state, list)
+    }
+    count
+}
+
+/// g_list_nth.
+fn notebookNth(&state UiState, slot u32, n i32) u32 {
+    var list = notebookOf(&state, slot).children
+    var index = 0
+    while list != noWidget() && index < n {
+        list = notebookNext(&state, list)
+        index += 1
+    }
+    list
+}
+
+/// g_list_last.
+fn notebookLast(&state UiState, slot u32) u32 {
+    var list = notebookOf(&state, slot).children
+    if list == noWidget() return noWidget()
+    while notebookNext(&state, list) != noWidget() {
+        list = notebookNext(&state, list)
+    }
+    list
+}
+
+/// g_list_index and g_list_position.
+fn notebookIndex(&state UiState, slot u32, tab u32) i32 {
+    if tab == noWidget() return -1
+    var list = notebookOf(&state, slot).children
+    var index = 0
+    while list != noWidget() {
+        if list == tab return index
+        list = notebookNext(&state, list)
+        index += 1
+    }
+    -1
+}
+
+/// g_list_insert: a position out of range appends.
+fn notebookInsertLink(&state UiState, slot u32, tab u32, position i32) void {
+    var nb = notebookOf(&state, slot)
+    if position < 0 || position >= notebookLength(&state, slot) {
+        const last = notebookLast(&state, slot)
+        notebookSetLinks(&state, tab, last, noWidget())
+        if last == noWidget() {
+            nb.children = tab
+            storeNotebook(&state, slot, nb)
+            return
+        }
+        notebookSetNext(&state, last, tab)
+        return
+    }
+    const sibling = notebookNth(&state, slot, position)
+    const before = notebookPrev(&state, sibling)
+    notebookSetLinks(&state, tab, before, sibling)
+    notebookSetPrev(&state, sibling, tab)
+    if before == noWidget() {
+        nb.children = tab
+        storeNotebook(&state, slot, nb)
+        return
+    }
+    notebookSetNext(&state, before, tab)
+}
+
+/// g_list_remove_link.
+fn notebookRemoveLink(&state UiState, slot u32, tab u32) void {
+    const page = notebookPageOf(&state, tab)
+    if page.prev != noWidget() {
+        notebookSetNext(&state, page.prev, page.next)
+    } else {
+        var nb = notebookOf(&state, slot)
+        nb.children = page.next
+        storeNotebook(&state, slot, nb)
+    }
+    if page.next != noWidget() {
+        notebookSetPrev(&state, page.next, page.prev)
+    }
+    notebookSetLinks(&state, tab, noWidget(), noWidget())
+}
+
+/// gtk_notebook_find_child.
+fn notebookFindChild(&state UiState, slot u32, child WidgetId) u32 {
+    var list = notebookOf(&state, slot).children
+    while list != noWidget() {
+        if sameWidget(notebookPageOf(&state, list).child, child) return list
+        list = notebookNext(&state, list)
+    }
+    noWidget()
+}
+
+/// NOTEBOOK_IS_TAB_LABEL_PARENT: the tab label hangs in this notebook's tab.
+fn notebookIsTabLabelParent(&state UiState, tab u32) bool {
+    const label = notebookTabLabelSlot(&state, tab)
+    if label == noWidget() return false
+    widgetLink(&state, label, 0) == tab
+}
+
+fn notebookPageFindable(&state UiState, tab u32) bool {
+    if !widgetVisibleIn(&state, notebookChildSlot(&state, tab)) return false
+    if notebookTabLabelSlot(&state, tab) == noWidget() return true
+    notebookIsTabLabelParent(&state, tab)
+}
+
+/// gtk_notebook_search_page.
+fn notebookSearchPage(&state UiState, slot u32, list u32, direction u8, findVisible bool) u32 {
+    var current = list
+    if list == noWidget() || direction == notebookStepNext() {
+        var old = noWidget()
+        if list != noWidget() {
+            old = list
+            current = notebookNext(&state, list)
+        } else {
+            current = notebookOf(&state, slot).children
+        }
+        while current != noWidget() {
+            if direction == notebookStepNext() && (!findVisible || notebookPageFindable(&state, current)) return current
+            old = current
+            current = notebookNext(&state, current)
+        }
+        current = old
+    } else {
+        current = notebookPrev(&state, list)
+    }
+    while current != noWidget() {
+        if direction == notebookStepPrev() && (!findVisible || notebookPageFindable(&state, current)) return current
+        current = notebookPrev(&state, current)
+    }
+    noWidget()
+}
+
+/// gtk_widget_set_visible inside a UI borrow, for the notebook's own parts and tab labels.
+fn notebookSetVisibleIn(&state UiState, slot u32, visible bool) void {
+    if slot == noWidget() return
+    var node = takeWidget(&state, slot)
+    const changed = node.visible != visible
+    node.visible = visible
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    if !changed return
+    if !visible {
+        unsetFocusFor(&state, slot)
+    }
+    setCssVisible(&state.css, css, visible)
+    const parent = widgetLink(&state, slot, 0)
+    if parent != noWidget() {
+        invalidateChildrenStyle(&state, parent)
+    }
+    state.layoutValid = false
+}
+
+fn notebookSetHexpandIn(&state UiState, slot u32, horizontal bool, vertical bool) void {
+    var node = takeWidget(&state, slot)
+    node.hexpand = horizontal
+    node.hexpandSet = true
+    node.vexpand = vertical
+    node.vexpandSet = true
+    restoreWidget(&state, slot, $node)
+    invalidateExpand(&state, slot)
+}
+
+/// gtk_widget_insert_before.
+fn notebookInsertBefore(&state UiState, slot u32, parent u32, next u32) void {
+    var previous = widgetLink(&state, parent, 4)
+    if next != noWidget() {
+        previous = widgetLink(&state, next, 1)
+    }
+    if previous == slot && widgetLink(&state, slot, 0) == parent return
+    insertWidgetAfter(&state, slot, parent, previous)
+}
+
+/// gtk_widget_insert_after.
+fn notebookInsertAfter(&state UiState, slot u32, parent u32, previous u32) void {
+    if previous == slot return
+    if widgetLink(&state, slot, 0) == parent && widgetLink(&state, slot, 1) == previous return
+    insertWidgetAfter(&state, slot, parent, previous)
+}
+
+/// gtk_stack_add_named with no name, inside a UI borrow.
+fn notebookStackAdd(&state UiState, slot u32, stack u32, child u32) void {
+    const tail = widgetLink(&state, stack, 4)
+    insertWidgetAfter(&state, child, stack, tail)
+    storeStackPage(&state, child, newStackPageInfo())
+    setChildVisible(&state, child, false)
+    state.layoutValid = false
+    if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
+        const value = stackOf(&state, stack)
+        notebookQueueEffects(&state, slot, stack, stackSetVisibleChild(&state, stack, child, value.transition))
+    }
+    notebookQueueSignal(&state, slot, notebookKindStackPages(), widgetIdOf(&state, stack), 0)
+}
+
+fn notebookStackRemove(&state UiState, slot u32, stack u32, child u32) void {
+    if widgetLink(&state, child, 0) != stack return
+    detachWidget(&state, child)
+    const target = widgetIdOf(&state, stack)
+    notebookQueue.Edit(fn(&queue notebookSignalQueue) void capture(target) {
+        discard queue.items.add(notebookSignal { target = target kind = notebookKindStackPages() child = noWidgetId() number = 0 effects = noStackEffects() })
+    })
+}
+
+fn notebookPosCode(position PositionType) u64 {
+    match position {
+        Left: 0
+        Right: 1
+        Top: 2
+        Bottom: 3
+    }
+}
+
+fn notebookDirCode(direction DirectionType) u64 {
+    match direction {
+        TabForward: 0
+        TabBackward: 1
+        Up: 2
+        Down: 3
+        Left: 4
+        Right: 5
+    }
+}
+
+fn notebookDirOf(code u8) DirectionType {
+    if code == 1 return .TabBackward
+    if code == 2 return .Up
+    if code == 3 return .Down
+    if code == 4 return .Left
+    if code == 5 return .Right
+    .TabForward
+}
+
+fn notebookIsVertical(position PositionType) bool {
+    match position {
+        Left: true
+        Right: true
+        _: false
+    }
+}
+
+/// get_effective_direction.
+fn notebookEffectiveDirection(&state UiState, slot u32, direction DirectionType) DirectionType {
+    const table [48]u8 = [0, 1, 4, 5, 2, 3, 1, 0, 4, 5, 3, 2, 0, 1, 2, 3, 4, 5, 1, 0, 3, 2, 4, 5, 1, 0, 4, 5, 3, 2, 0, 1, 4, 5, 2, 3, 0, 1, 2, 3, 5, 4, 1, 0, 3, 2, 5, 4]
+    var textDir u64 = 0
+    if widgetIsRtl(&state, slot) {
+        textDir = 1
+    }
+    const index = textDir * 24 + notebookPosCode(notebookOf(&state, slot).tabPos) * 6 + notebookDirCode(direction)
+    notebookDirOf(table[index])
+}
+
+/// get_effective_tab_pos.
+fn notebookEffectiveTabPos(&state UiState, slot u32) PositionType {
+    const position = notebookOf(&state, slot).tabPos
+    if widgetIsRtl(&state, slot) {
+        match position {
+            Left: { return .Right }
+            Right: { return .Left }
+            _: {}
+        }
+    }
+    position
+}
+
+fn notebookIsDirection(direction DirectionType, code u64) bool {
+    notebookDirCode(direction) == code
+}
+
+fn notebookArrowIsLeft(arrow u32) bool {
+    arrow == 0 || arrow == 2
+}
+
+/// gtk_notebook_has_current_page.
+fn notebookHasCurrentPage(&state UiState, slot u32) bool {
+    const cur = notebookOf(&state, slot).curPage
+    if cur == noWidget() return false
+    widgetVisibleIn(&state, notebookChildSlot(&state, cur))
+}
+
+/// gtk_notebook_switch_page: emits switch-page, whose class handler is gtk_notebook_real_switch_page.
+fn notebookSwitchPage(&state UiState, slot u32, page u32) void {
+    if notebookOf(&state, slot).curPage == page return
+    const pageNum = notebookIndex(&state, slot, page)
+    notebookQueueSignal(&state, slot, eventNotebookSwitchPage(), notebookPageOf(&state, page).child, pageNum)
+    notebookRealSwitchPage(&state, slot, page)
+}
+
+/// gtk_notebook_real_switch_page.
+fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
+    var nb = notebookOf(&state, slot)
+    const child = notebookChildSlot(&state, page)
+    if nb.curPage == page || !widgetVisibleIn(&state, child) return
+    var childHasFocus = nb.childHasFocus
+    if nb.curPage != noWidget() {
+        const root = focusRoot(&state, slot)
+        var focus = noWidget()
+        if root != noWidget() {
+            focus = windowFocusWidget(&state, root)
+        }
+        if focus != noWidget() {
+            childHasFocus = isAncestorIn(&state, focus, notebookChildSlot(&state, nb.curPage))
+        }
+        widgetUpdateStateFlags(&state, nb.curPage, 0, StateFlagsChecked())
+    }
+    nb.curPage = page
+    storeNotebook(&state, slot, nb)
+    widgetUpdateStateFlags(&state, page, StateFlagsChecked(), 0)
+    notebookSetVisibleIn(&state, slotOrNone(&state, nb.headerWidget), nb.showTabs)
+    nb = notebookOf(&state, slot)
+    if nb.focusTab == noWidget() || nb.focusTab != nb.curPage {
+        nb.focusTab = nb.curPage
+        storeNotebook(&state, slot, nb)
+    }
+    const stack = slotOrNone(&state, nb.stackWidget)
+    if stack != noWidget() && widgetLink(&state, child, 0) == stack && shouldLayout(&state, child) {
+        const value = stackOf(&state, stack)
+        notebookQueueEffects(&state, slot, stack, stackSetVisibleChild(&state, stack, child, value.transition))
+    }
+    setChildVisibleIn(&state, page, true)
+    if childHasFocus {
+        const last = slotOrNone(&state, notebookPageOf(&state, page).lastFocusChild)
+        if last != noWidget() && isAncestorIn(&state, last, child) {
+            discard grabFocus(&state, last)
+        } else {
+            if !childFocus(&state, child, .TabForward) {
+                discard grabFocus(&state, slot)
+            }
+        }
+    }
+    notebookUpdateArrowState(&state, slot)
+    forgetMeasures(&state, slot)
+    forgetMeasures(&state, slotOrNone(&state, nb.tabsWidget))
+    notebookNotify(&state, slot, 1)
+}
+
+/// gtk_notebook_page_select.
+fn notebookPageSelect(&state UiState, slot u32, moveFocus bool) bool {
+    const focusTab = notebookOf(&state, slot).focusTab
+    if focusTab == noWidget() return false
+    notebookSwitchPage(&state, slot, focusTab)
+    if moveFocus {
+        var direction DirectionType = .Down
+        match notebookEffectiveTabPos(&state, slot) {
+            Top: { direction = .Down }
+            Bottom: { direction = .Up }
+            Left: { direction = .Right }
+            Right: { direction = .Left }
+        }
+        if childFocus(&state, notebookChildSlot(&state, focusTab), direction) return true
+    }
+    false
+}
+
+/// gtk_notebook_switch_focus_tab.
+fn notebookSwitchFocusTab(&state UiState, slot u32, newChild u32) void {
+    var nb = notebookOf(&state, slot)
+    if nb.focusTab == newChild return
+    nb.focusTab = newChild
+    storeNotebook(&state, slot, nb)
+    if !nb.showTabs || nb.focusTab == noWidget() return
+    notebookSwitchPage(&state, slot, newChild)
+}
+
+/// gtk_notebook_select_page.
+fn notebookSelectPage(&state UiState, slot u32, moveFocus bool) bool {
+    if focusIsFocus(&state, slot) && notebookOf(&state, slot).showTabs {
+        discard notebookPageSelect(&state, slot, moveFocus)
+        return true
+    }
+    false
+}
+
+/// gtk_notebook_focus_tab.
+fn notebookFocusTab(&state UiState, slot u32, last bool) bool {
+    if focusIsFocus(&state, slot) && notebookOf(&state, slot).showTabs {
+        var direction = notebookStepNext()
+        if last {
+            direction = notebookStepPrev()
+        }
+        const list = notebookSearchPage(&state, slot, noWidget(), direction, true)
+        if list != noWidget() {
+            notebookSwitchFocusTab(&state, slot, list)
+        }
+        return true
+    }
+    false
+}
+
+/// gtk_notebook_change_current_page.
+fn notebookChangeCurrentPage(&state UiState, slot u32, offset i32) bool {
+    const nb = notebookOf(&state, slot)
+    if !nb.showTabs return false
+    var current = nb.curPage
+    var remaining = offset
+    while remaining != 0 {
+        var direction = notebookStepNext()
+        if remaining < 0 {
+            direction = notebookStepPrev()
+        }
+        current = notebookSearchPage(&state, slot, current, direction, true)
+        if current == noWidget() {
+            current = notebookSearchPage(&state, slot, noWidget(), direction, true)
+        }
+        if remaining < 0 {
+            remaining += 1
+        } else {
+            remaining -= 1
+        }
+    }
+    if current != noWidget() {
+        notebookSwitchPage(&state, slot, current)
+    } else {
+        notebookQueueSignal(&state, slot, notebookKindBell(), noWidgetId(), 0)
+    }
+    true
+}
+
+/// gtk_notebook_move_focus_out: the window moves the focus while the notebook refuses it.
+fn notebookMoveFocusOut(&state UiState, slot u32, direction DirectionType) void {
+    const effective = notebookEffectiveDirection(&state, slot, direction)
+    if focusChildOf(&state, slot) != noWidget() && notebookIsDirection(effective, 2) {
+        if notebookFocusTabsIn(&state, slot) return
+    }
+    if focusIsFocus(&state, slot) && notebookIsDirection(effective, 3) {
+        if notebookFocusChildIn(&state, slot, .TabForward) return
+    }
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return
+    var nb = notebookOf(&state, slot)
+    nb.focusOut = true
+    storeNotebook(&state, slot, nb)
+    windowMoveFocus(&state, root, direction)
+    nb = notebookOf(&state, slot)
+    nb.focusOut = false
+    storeNotebook(&state, slot, nb)
+}
+
+/// reorder_tab: moves tab before position, or to the end when position is none.
+fn notebookReorderTabLink(&state UiState, slot u32, position u32, tab u32) i32 {
+    if position == tab return notebookIndex(&state, slot, tab)
+    var element = notebookLast(&state, slot)
+    if position != noWidget() {
+        element = notebookPrev(&state, position)
+    }
+    if element == tab return notebookIndex(&state, slot, tab)
+    var nb = notebookOf(&state, slot)
+    if nb.firstTab == tab {
+        nb.firstTab = notebookSearchPage(&state, slot, nb.firstTab, notebookStepNext(), true)
+        storeNotebook(&state, slot, nb)
+    }
+    notebookRemoveLink(&state, slot, tab)
+    if position == noWidget() {
+        notebookInsertLink(&state, slot, tab, -1)
+    } else {
+        notebookInsertLink(&state, slot, tab, notebookIndex(&state, slot, position))
+    }
+    notebookIndex(&state, slot, tab)
+}
+
+/// gtk_notebook_reorder_tab.
+fn notebookReorderTab(&state UiState, slot u32, direction DirectionType, moveToLast bool) bool {
+    const effective = notebookEffectiveDirection(&state, slot, direction)
+    const nb = notebookOf(&state, slot)
+    if !focusIsFocus(&state, slot) || !nb.showTabs return false
+    if !notebookHasCurrentPage(&state, slot) || !notebookPageOf(&state, nb.curPage).reorderable return false
+    const right = notebookIsDirection(effective, 5)
+    if !notebookIsDirection(effective, 4) && !right return false
+    var step = notebookStepPrev()
+    if right {
+        step = notebookStepNext()
+    }
+    var child = noWidget()
+    if moveToLast {
+        child = nb.focusTab
+        var last = child
+        while child != noWidget() {
+            last = child
+            child = notebookSearchPage(&state, slot, last, step, true)
+        }
+        child = last
+    } else {
+        child = notebookSearchPage(&state, slot, nb.focusTab, step, true)
+    }
+    if child == noWidget() || child == nb.curPage return false
+    var pageNum = 0
+    if right {
+        pageNum = notebookReorderTabLink(&state, slot, notebookNext(&state, child), nb.focusTab)
+    } else {
+        pageNum = notebookReorderTabLink(&state, slot, child, nb.focusTab)
+    }
+    notebookChildReordered(&state, slot, nb.focusTab)
+    notebookQueueSignal(&state, slot, eventNotebookPageReordered(), notebookPageOf(&state, nb.focusTab).child, pageNum)
+    true
+}
+
+/// gtk_notebook_child_reordered.
+fn notebookChildReordered(&state UiState, slot u32, page u32) void {
+    const nb = notebookOf(&state, slot)
+    if slotOrNone(&state, nb.menu) != noWidget() {
+        notebookQueueSignal(&state, slot, notebookKindMenuItemRecreate(), widgetIdOf(&state, page), 0)
+    }
+    const tabs = slotOrNone(&state, nb.tabsWidget)
+    const before = notebookPrev(&state, page)
+    var sibling = noWidget()
+    if before != noWidget() {
+        sibling = before
+    } else {
+        sibling = slotOrNone(&state, nb.arrowWidget[1])
+        if sibling == noWidget() {
+            sibling = slotOrNone(&state, nb.arrowWidget[0])
+        }
+    }
+    notebookInsertAfter(&state, page, tabs, sibling)
+    notebookUpdateArrowState(&state, slot)
+    notebookUpdateLabels(&state, slot)
+    state.layoutValid = false
+}
+
+/// update_arrow_state.
+fn notebookUpdateArrowState(&state UiState, slot u32) void {
+    const nb = notebookOf(&state, slot)
+    const isRtl = widgetIsRtl(&state, slot)
+    var index u64 = 0
+    while index < 4 {
+        const arrow = slotOrNone(&state, nb.arrowWidget[index])
+        const code = u32.From(index) else { 0 }
+        index += 1
+        if arrow == noWidget() continue
+        const left = (notebookArrowIsLeft(code) && !isRtl) || (!notebookArrowIsLeft(code) && isRtl)
+        var sensitive = true
+        var step = notebookStepNext()
+        if left {
+            step = notebookStepPrev()
+        }
+        if nb.focusTab != noWidget() && notebookSearchPage(&state, slot, nb.focusTab, step, true) == noWidget() {
+            sensitive = false
+        }
+        setWidgetSensitive(&state, arrow, sensitive)
+    }
+}
+
+/// gtk_notebook_update_labels: default tab labels read "Page n".
+fn notebookUpdateLabels(&state UiState, slot u32) void {
+    const nb = notebookOf(&state, slot)
+    if !nb.showTabs && slotOrNone(&state, nb.menu) == noWidget() return
+    var pageNum = 1
+    var list = notebookSearchPage(&state, slot, noWidget(), notebookStepNext(), false)
+    while list != noWidget() {
+        var page = notebookPageOf(&state, list)
+        const caption = text.Concat("Page ", decimalSigned(i64.From(pageNum)))
+        pageNum += 1
+        if nb.showTabs {
+            if page.defaultTab {
+                if slotOrNone(&state, page.tabLabel) == noWidget() {
+                    const label = createLabelIn(&state, "")
+                    setParentIn(&state, label, list)
+                    page.tabLabel = widgetIdOf(&state, label)
+                    storeNotebookPage(&state, list, page)
+                }
+                setLabelTextIn(&state, slotOrNone(&state, page.tabLabel), caption)
+            }
+            const label = slotOrNone(&state, page.tabLabel)
+            if notebookChildSlot(&state, list) != noWidget() && label != noWidget() {
+                notebookSetVisibleIn(&state, label, widgetVisibleIn(&state, notebookChildSlot(&state, list)))
+            }
+        }
+        const menuLabel = slotOrNone(&state, page.menuLabel)
+        if slotOrNone(&state, nb.menu) != noWidget() && page.defaultMenu && menuLabel != noWidget() {
+            const fromTab = labelTextIn(&state, slotOrNone(&state, page.tabLabel))
+            match fromTab {
+                Some(value): setLabelTextIn(&state, menuLabel, value)
+                None: setLabelTextIn(&state, menuLabel, caption)
+            }
+        }
+        list = notebookSearchPage(&state, slot, list, notebookStepNext(), false)
+    }
+}
+
+/// gtk_notebook_remove_tab_label: a default label belongs to the page and goes with it.
+fn notebookRemoveTabLabel(&state UiState, tab u32) void {
+    var page = notebookPageOf(&state, tab)
+    const label = slotOrNone(&state, page.tabLabel)
+    if label == noWidget() return
+    unparentIn(&state, label)
+    if page.defaultTab {
+        destroyWidget(&state, label)
+    }
+    page.tabLabel = noWidgetId()
+    storeNotebookPage(&state, tab, page)
+}
+
+/// gtk_notebook_set_scroll_timer.
+fn notebookSetScrollTimer(&state UiState, slot u32) void {
+    var nb = notebookOf(&state, slot)
+    if nb.timer != 0 return
+    const id = widgetIdOf(&state, slot)
+    nb.timer = addTimeout(notebookTimeoutInitial(), fn() bool capture(id) { notebookTimer(id) })
+    nb.needTimer = true
+    storeNotebook(&state, slot, nb)
+}
+
+/// gtk_notebook_timer.
+fn notebookTimer(id WidgetId) bool {
+    const retval = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        var nb = notebookOf(&state, slot)
+        if nb.timer == 0 return false
+        notebookDoArrow(&state, slot, nb.clickChild)
+        nb = notebookOf(&state, slot)
+        if nb.needTimer {
+            nb.needTimer = false
+            nb.timer = addTimeout(notebookTimeoutRepeat() * notebookScrollDelayFactor(), fn() bool capture(id) { notebookTimer(id) })
+            storeNotebook(&state, slot, nb)
+            return false
+        }
+        true
+    })
+    notebookFlush()
+    retval
+}
+
+/// stop_scrolling.
+fn notebookStopScrolling(&state UiState, slot u32) void {
+    var nb = notebookOf(&state, slot)
+    if nb.timer != 0 {
+        removeTimeout(nb.timer)
+        nb.timer = 0
+        nb.needTimer = false
+    }
+    nb.clickChild = notebookArrowNone()
+    nb.pressedButton = 0
+    storeNotebook(&state, slot, nb)
+}
+
+/// gtk_notebook_do_arrow.
+fn notebookDoArrow(&state UiState, slot u32, arrow u32) void {
+    const isRtl = widgetIsRtl(&state, slot)
+    const left = (notebookArrowIsLeft(arrow) && !isRtl) || (!notebookArrowIsLeft(arrow) && isRtl)
+    var step = notebookStepNext()
+    var offset = 1
+    if left {
+        step = notebookStepPrev()
+        offset = -1
+    }
+    const focusTab = notebookOf(&state, slot).focusTab
+    if focusTab == noWidget() || notebookSearchPage(&state, slot, focusTab, step, true) != noWidget() {
+        discard notebookChangeCurrentPage(&state, slot, offset)
+        discard grabFocus(&state, slot)
+    }
+}
+
+/// gtk_notebook_arrow_button_press.
+fn notebookArrowButtonPress(&state UiState, slot u32, arrow u32, button u32) bool {
+    const isRtl = widgetIsRtl(&state, slot)
+    const left = (notebookArrowIsLeft(arrow) && !isRtl) || (!notebookArrowIsLeft(arrow) && isRtl)
+    var nb = notebookOf(&state, slot)
+    if nb.pressedButton != 0 return false
+    if !focusHasFocus(&state, slot) {
+        discard grabFocus(&state, slot)
+    }
+    nb = notebookOf(&state, slot)
+    nb.pressedButton = button
+    nb.clickChild = arrow
+    storeNotebook(&state, slot, nb)
+    if button == 1 {
+        notebookDoArrow(&state, slot, arrow)
+        notebookSetScrollTimer(&state, slot)
+        return true
+    }
+    if button == 2 {
+        discard notebookPageSelect(&state, slot, true)
+        return true
+    }
+    if button == 3 {
+        var step = notebookStepPrev()
+        if left {
+            step = notebookStepNext()
+        }
+        notebookSwitchFocusTab(&state, slot, notebookSearchPage(&state, slot, noWidget(), step, true))
+    }
+    true
+}
+
+/// gtk_notebook_show_arrows.
+fn notebookShowArrows(&state UiState, slot u32) bool {
+    const nb = notebookOf(&state, slot)
+    if !nb.scrollable return false
+    var children = nb.children
+    while children != noWidget() {
+        if !childIsVisible(&state, children) return true
+        children = notebookNext(&state, children)
+    }
+    false
+}
+
+fn notebookContains(bounds [4]f64, x f64, y f64) bool {
+    x >= bounds[0] && x <= bounds[0] + bounds[2] && y >= bounds[1] && y <= bounds[1] + bounds[3]
+}
+
+/// gtk_notebook_get_arrow.
+fn notebookGetArrow(&state UiState, slot u32, x f64, y f64) u32 {
+    if !notebookShowArrows(&state, slot) return notebookArrowNone()
+    const nb = notebookOf(&state, slot)
+    var index u64 = 0
+    while index < 4 {
+        const arrow = slotOrNone(&state, nb.arrowWidget[index])
+        const code = u32.From(index) else { 0 }
+        index += 1
+        if arrow == noWidget() || !widgetMapped(&state, arrow) continue
+        if notebookContains(boundsIn(&state, arrow, slot), x, y) return code
+    }
+    notebookArrowNone()
+}
+
+/// gtk_notebook_page_tab_label_is_visible.
+fn notebookTabLabelIsVisible(&state UiState, tab u32) bool {
+    const label = notebookTabLabelSlot(&state, tab)
+    if label == noWidget() return false
+    widgetVisibleIn(&state, tab) && childIsVisible(&state, tab) && widgetVisibleIn(&state, label) && childIsVisible(&state, label)
+}
+
+/// in_tabs.
+fn notebookInTabs(&state UiState, slot u32, x f64, y f64) bool {
+    const tabs = slotOrNone(&state, notebookOf(&state, slot).tabsWidget)
+    if tabs == noWidget() || !widgetMapped(&state, tabs) return false
+    notebookContains(boundsIn(&state, tabs, slot), x, y)
+}
+
+/// get_tab_at_pos.
+fn notebookTabAtPos(&state UiState, slot u32, x f64, y f64) u32 {
+    var children = notebookOf(&state, slot).children
+    while children != noWidget() {
+        if notebookTabLabelIsVisible(&state, children) && widgetMapped(&state, children) {
+            if notebookContains(boundsIn(&state, children, slot), x, y) return children
+        }
+        children = notebookNext(&state, children)
+    }
+    noWidget()
+}
+
+/// gtk_notebook_gesture_pressed.
+fn notebookGesturePressed(id WidgetId, button u32, x f64, y f64) bool {
+    const claimed = ui.Edit(fn(&state UiState) bool capture(id, button, x, y) {
+        const slot = liveSlot(&state, id) else { return false }
+        var nb = notebookOf(&state, slot)
+        if nb.children == noWidget() return false
+        const arrow = notebookGetArrow(&state, slot, x, y)
+        if arrow != notebookArrowNone() {
+            discard notebookArrowButtonPress(&state, slot, arrow, button)
+            return true
+        }
+        const menu = slotOrNone(&state, nb.menu)
+        if notebookInTabs(&state, slot, x, y) && menu != noWidget() && button == 3 {
+            popoverSetPointingToIn(&state, menu, .Some(Rectangle { X = wholeOf(x) Y = wholeOf(y) Width = 1 Height = 1 }))
+            notebookQueueSignal(&state, slot, notebookKindPopupMenu(), nb.menu, 0)
+            return false
+        }
+        if button != 1 return false
+        const tab = notebookTabAtPos(&state, slot, x, y)
+        if tab == noWidget() return false
+        const page = notebookPageOf(&state, tab)
+        const pageChanged = tab != nb.curPage
+        const wasFocus = focusIsFocus(&state, slot)
+        notebookSwitchFocusTab(&state, slot, tab)
+        discard grabFocus(&state, slot)
+        if pageChanged && !wasFocus {
+            discard childFocus(&state, slotOrNone(&state, page.child), .TabForward)
+        }
+        if page.reorderable || page.detachable {
+            nb = notebookOf(&state, slot)
+            nb.pressedButton = button
+            nb.mouseX = wholeOf(x)
+            nb.mouseY = wholeOf(y)
+            nb.dragBeginX = nb.mouseX
+            nb.dragBeginY = nb.mouseY
+            nb.dragOffsetX = nb.dragBeginX
+            nb.dragOffsetY = nb.dragBeginY
+            const bounds = boundsIn(&state, tab, slot)
+            nb.dragOffsetX -= wholeOf(bounds[0])
+            nb.dragOffsetY -= wholeOf(bounds[1])
+            storeNotebook(&state, slot, nb)
+        }
+        false
+    })
+    notebookFlush()
+    claimed
+}
+
+/// get_drop_position.
+fn notebookDropPosition(&state UiState, slot u32) u32 {
+    const nb = notebookOf(&state, slot)
+    const x = realOf(nb.mouseX)
+    const y = realOf(nb.mouseY)
+    const isRtl = widgetIsRtl(&state, slot)
+    var lastChild = noWidget()
+    var children = nb.children
+    while children != noWidget() {
+        const label = notebookTabLabelSlot(&state, children)
+        if (nb.operation != notebookDragReorder() || children != nb.curPage) && widgetVisibleIn(&state, notebookChildSlot(&state, children)) && label != noWidget() && widgetMapped(&state, label) {
+            const bounds = boundsIn(&state, children, slot)
+            if notebookIsVertical(nb.tabPos) {
+                if bounds[1] + bounds[3] / 2.0 > y return children
+            } else {
+                if !isRtl {
+                    if bounds[0] + bounds[2] / 2.0 > x return children
+                } else {
+                    if bounds[0] + bounds[2] / 2.0 < x return children
+                }
+            }
+            lastChild = notebookNext(&state, children)
+        }
+        children = notebookNext(&state, children)
+    }
+    lastChild
+}
+
+/// tab_drag_end: the tab label is back in its tab and the dnd style goes.
+fn notebookTabDragEnd(&state UiState, tab u32) void {
+    if !notebookIsTabLabelParent(&state, tab) {
+        const label = notebookTabLabelSlot(&state, tab)
+        if label != noWidget() {
+            unparentIn(&state, label)
+            setParentIn(&state, label, tab)
+        }
+    }
+    removeWidgetClass(&state, tab, "dnd")
+}
+
+/// gtk_notebook_stop_reorder.
+fn notebookStopReorder(&state UiState, slot u32) void {
+    var nb = notebookOf(&state, slot)
+    var page = nb.curPage
+    if nb.operation == notebookDragDetach() {
+        page = nb.detachedTab
+    }
+    if page == noWidget() || notebookTabLabelSlot(&state, page) == noWidget() return
+    nb.pressedButton = 0
+    storeNotebook(&state, slot, nb)
+    const record = notebookPageOf(&state, page)
+    if !record.reorderable && !record.detachable return
+    if nb.operation == notebookDragReorder() {
+        const element = notebookDropPosition(&state, slot)
+        const oldPageNum = notebookIndex(&state, slot, nb.focusTab)
+        const pageNum = notebookReorderTabLink(&state, slot, element, nb.focusTab)
+        notebookChildReordered(&state, slot, page)
+        if nb.hasScrolled || oldPageNum != pageNum {
+            notebookQueueSignal(&state, slot, eventNotebookPageReordered(), record.child, pageNum)
+        }
+    }
+    nb = notebookOf(&state, slot)
+    nb.hasScrolled = false
+    storeNotebook(&state, slot, nb)
+    notebookTabDragEnd(&state, page)
+    nb = notebookOf(&state, slot)
+    nb.operation = notebookDragNone()
+    if nb.dndTimer != 0 {
+        removeTimeout(nb.dndTimer)
+        nb.dndTimer = 0
+    }
+    storeNotebook(&state, slot, nb)
+    state.layoutValid = false
+}
+
+/// gtk_notebook_gesture_released.
+fn notebookGestureReleased(id WidgetId, button u32) void {
+    ui.Edit(fn(&state UiState) void capture(id, button) {
+        const slot = liveSlot(&state, id) else { return }
+        const nb = notebookOf(&state, slot)
+        if nb.pressedButton != button return
+        if nb.operation == notebookDragReorder() && nb.curPage != noWidget() && notebookPageOf(&state, nb.curPage).reorderable {
+            notebookStopReorder(&state, slot)
+        }
+        notebookStopScrolling(&state, slot)
+    })
+    notebookFlush()
+}
+
+/// gtk_notebook_gesture_cancel.
+fn notebookGestureCancel(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        notebookStopReorder(&state, slot)
+        notebookStopScrolling(&state, slot)
+    })
+    notebookFlush()
+}
+
+/// get_pointer_position.
+fn notebookPointerPosition(&state UiState, slot u32) u8 {
+    const nb = notebookOf(&state, slot)
+    if !nb.scrollable return notebookPointerBetween()
+    var area [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    if nb.showTabs && notebookHasCurrentPage(&state, slot) {
+        area = boundsIn(&state, slotOrNone(&state, nb.headerWidget), slot)
+    }
+    const width = wholeOf(area[2])
+    const height = wholeOf(area[3])
+    if !notebookIsVertical(nb.tabPos) {
+        const isRtl = widgetIsRtl(&state, slot)
+        if nb.mouseX > width - notebookScrollThreshold() {
+            if isRtl return notebookPointerBefore()
+            return notebookPointerAfter()
+        }
+        if nb.mouseX < notebookScrollThreshold() {
+            if isRtl return notebookPointerAfter()
+            return notebookPointerBefore()
+        }
+        return notebookPointerBetween()
+    }
+    if nb.mouseY > height - notebookScrollThreshold() return notebookPointerAfter()
+    if nb.mouseY < notebookScrollThreshold() return notebookPointerBefore()
+    notebookPointerBetween()
+}
+
+/// scroll_notebook_timer.
+fn notebookScrollTimer(id WidgetId) bool {
+    const kept = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        const pointer = notebookPointerPosition(&state, slot)
+        const element = notebookDropPosition(&state, slot)
+        var nb = notebookOf(&state, slot)
+        discard notebookReorderTabLink(&state, slot, element, nb.focusTab)
+        nb = notebookOf(&state, slot)
+        var step = notebookStepNext()
+        if pointer == notebookPointerBefore() {
+            step = notebookStepPrev()
+        }
+        const firstTab = notebookSearchPage(&state, slot, nb.firstTab, step, true)
+        if firstTab != noWidget() && nb.curPage != noWidget() {
+            nb.firstTab = firstTab
+            storeNotebook(&state, slot, nb)
+            state.layoutValid = false
+        }
+        true
+    })
+    notebookFlush()
+    kept
+}
+
+/// gtk_notebook_motion: dragging a reorderable tab past the threshold starts the reorder.
+fn notebookMotion(id WidgetId, x f64, y f64, modifiers u32) void {
+    ui.Edit(fn(&state UiState) void capture(id, x, y, modifiers) {
+        const slot = liveSlot(&state, id) else { return }
+        var nb = notebookOf(&state, slot)
+        const page = nb.curPage
+        if page == noWidget() return
+        if (modifiers & ModifierTypeButton1Mask()) == 0 && nb.pressedButton != 0 {
+            notebookStopReorder(&state, slot)
+            notebookStopScrolling(&state, slot)
+        }
+        nb = notebookOf(&state, slot)
+        nb.mouseX = wholeOf(x)
+        nb.mouseY = wholeOf(y)
+        storeNotebook(&state, slot, nb)
+        if nb.pressedButton == 0 return
+        const record = notebookPageOf(&state, page)
+        if record.reorderable && (nb.operation == notebookDragReorder() || dragCheckThreshold(realOf(nb.dragBeginX), realOf(nb.dragBeginY), realOf(nb.mouseX), realOf(nb.mouseY))) {
+            const pointer = notebookPointerPosition(&state, slot)
+            if pointer != notebookPointerBetween() && notebookShowArrows(&state, slot) {
+                if nb.dndTimer == 0 {
+                    nb.hasScrolled = true
+                    nb.dndTimer = addTimeout(notebookTimeoutRepeat() * notebookScrollDelayFactor(), fn() bool capture(id) { notebookScrollTimer(id) })
+                    storeNotebook(&state, slot, nb)
+                }
+            } else {
+                if nb.dndTimer != 0 {
+                    removeTimeout(nb.dndTimer)
+                    nb.dndTimer = 0
+                    storeNotebook(&state, slot, nb)
+                }
+            }
+            if nb.operation != notebookDragReorder() {
+                nb.operation = notebookDragReorder()
+                storeNotebook(&state, slot, nb)
+                addWidgetClass(&state, page, "dnd")
+            }
+        }
+        if nb.operation == notebookDragReorder() {
+            state.layoutValid = false
+        }
+    })
+    notebookFlush()
+}
+
+/// focus_tabs_in.
+fn notebookFocusTabsIn(&state UiState, slot u32) bool {
+    if notebookOf(&state, slot).showTabs && notebookHasCurrentPage(&state, slot) {
+        discard grabFocus(&state, slot)
+        notebookSetFocusChild(&state, slot, noWidget())
+        setFocusChildOf(&state, slot, noWidget())
+        notebookSwitchFocusTab(&state, slot, notebookOf(&state, slot).curPage)
+        return true
+    }
+    false
+}
+
+/// focus_tabs_move.
+fn notebookFocusTabsMove(&state UiState, slot u32, searchDirection u8) bool {
+    var newPage = notebookSearchPage(&state, slot, notebookOf(&state, slot).focusTab, searchDirection, true)
+    if newPage == noWidget() {
+        newPage = notebookSearchPage(&state, slot, noWidget(), searchDirection, true)
+    }
+    if newPage != noWidget() {
+        notebookSwitchFocusTab(&state, slot, newPage)
+    } else {
+        notebookQueueSignal(&state, slot, notebookKindBell(), noWidgetId(), 0)
+    }
+    true
+}
+
+/// focus_child_in.
+fn notebookFocusChildIn(&state UiState, slot u32, direction DirectionType) bool {
+    const cur = notebookOf(&state, slot).curPage
+    if cur == noWidget() return false
+    childFocus(&state, notebookChildSlot(&state, cur), direction)
+}
+
+/// focus_action_in.
+fn notebookFocusActionIn(&state UiState, slot u32, which u64, direction DirectionType) bool {
+    const widget = slotOrNone(&state, notebookOf(&state, slot).actionWidget[which])
+    if widget != noWidget() && widgetVisibleIn(&state, widget) return childFocus(&state, widget, direction)
+    false
+}
+
+/// gtk_notebook_focus.
+fn notebookFocus(&state UiState, slot u32, direction DirectionType) bool {
+    var nb = notebookOf(&state, slot)
+    var firstAction u64 = 1
+    var lastAction u64 = 0
+    match nb.tabPos {
+        Top: {
+            firstAction = 0
+            lastAction = 1
+        }
+        Left: {
+            firstAction = 0
+            lastAction = 1
+        }
+        _: {}
+    }
+    if nb.focusOut {
+        nb.focusOut = false
+        storeNotebook(&state, slot, nb)
+        return false
+    }
+    const widgetIsFocus = focusIsFocus(&state, slot)
+    var oldFocusChild = focusChildOf(&state, slot)
+    if oldFocusChild != noWidget() {
+        oldFocusChild = focusChildOf(&state, oldFocusChild)
+    }
+    const effective = notebookDirCode(notebookEffectiveDirection(&state, slot, direction))
+    const given = notebookDirCode(direction)
+    if oldFocusChild != noWidget() {
+        if childFocus(&state, oldFocusChild, direction) return true
+        if oldFocusChild == slotOrNone(&state, nb.actionWidget[0]) {
+            if effective == 3 return notebookFocusChildIn(&state, slot, .TabForward)
+            if effective == 5 return notebookFocusTabsIn(&state, slot)
+            if effective == 4 || effective == 2 return false
+            if given == 0 {
+                if (notebookIsVertical(nb.tabPos) && notebookPosCode(nb.tabPos) == 1 || notebookPosCode(nb.tabPos) == 3) && notebookFocusChildIn(&state, slot, direction) return true
+                return notebookFocusTabsIn(&state, slot)
+            }
+            return false
+        }
+        if oldFocusChild == slotOrNone(&state, nb.actionWidget[1]) {
+            if effective == 3 return notebookFocusChildIn(&state, slot, .TabForward)
+            if effective == 5 || effective == 2 return false
+            if effective == 4 return notebookFocusTabsIn(&state, slot)
+            if given == 0 return false
+            if (notebookPosCode(nb.tabPos) == 2 || notebookPosCode(nb.tabPos) == 0) && notebookFocusChildIn(&state, slot, direction) return true
+            return notebookFocusTabsIn(&state, slot)
+        }
+        if effective == 1 || effective == 2 return notebookFocusTabsIn(&state, slot)
+        if effective == 3 || effective == 4 || effective == 5 return false
+        return notebookFocusActionIn(&state, slot, lastAction, direction)
+    }
+    if widgetIsFocus {
+        if effective == 1 return notebookFocusActionIn(&state, slot, firstAction, direction)
+        if effective == 2 return false
+        if effective == 0 {
+            if notebookFocusChildIn(&state, slot, .TabForward) return true
+            return notebookFocusActionIn(&state, slot, lastAction, direction)
+        }
+        if effective == 3 return notebookFocusChildIn(&state, slot, .TabForward)
+        if effective == 4 return notebookFocusTabsMove(&state, slot, notebookStepPrev())
+        return notebookFocusTabsMove(&state, slot, notebookStepNext())
+    }
+    if effective == 0 || effective == 3 {
+        if notebookFocusActionIn(&state, slot, firstAction, direction) return true
+        if notebookFocusTabsIn(&state, slot) return true
+        if notebookFocusActionIn(&state, slot, lastAction, direction) return true
+        if notebookFocusChildIn(&state, slot, direction) return true
+        return false
+    }
+    if effective == 1 {
+        if notebookFocusActionIn(&state, slot, lastAction, direction) return true
+        if notebookFocusChildIn(&state, slot, direction) return true
+        if notebookFocusTabsIn(&state, slot) return true
+        if notebookFocusActionIn(&state, slot, firstAction, direction) return true
+        return false
+    }
+    notebookFocusChildIn(&state, slot, direction)
+}
+
+/// gtk_notebook_grab_focus: with tabs the notebook itself, else its first focusable child.
+fn notebookGrabsFocusChild(&state UiState, slot u32) bool {
+    !notebookOf(&state, slot).showTabs
+}
+
+/// gtk_notebook_set_focus_child: remembers the focus inside each page and follows it with the focus tab.
+fn notebookSetFocusChild(&state UiState, slot u32, child u32) void {
+    const root = focusRoot(&state, slot)
+    if root != noWidget() {
+        const focus = windowFocusWidget(&state, root)
+        var pageChild = focus
+        while pageChild != noWidget() {
+            if widgetLink(&state, pageChild, 0) == slotOrNone(&state, notebookOf(&state, slot).stackWidget) {
+                const list = notebookFindChild(&state, slot, widgetIdOf(&state, pageChild))
+                if list != noWidget() {
+                    var page = notebookPageOf(&state, list)
+                    page.lastFocusChild = widgetIdOf(&state, focus)
+                    storeNotebookPage(&state, list, page)
+                    break
+                }
+            }
+            pageChild = widgetLink(&state, pageChild, 0)
+        }
+    }
+    var nb = notebookOf(&state, slot)
+    if child == noWidget() {
+        nb.childHasFocus = false
+        storeNotebook(&state, slot, nb)
+        return
+    }
+    nb.childHasFocus = true
+    storeNotebook(&state, slot, nb)
+    if nb.focusTab != noWidget() return
+    var children = nb.children
+    while children != noWidget() {
+        const page = notebookPageOf(&state, children)
+        if slotOrNone(&state, page.child) == child || slotOrNone(&state, page.tabLabel) == child {
+            notebookSwitchFocusTab(&state, slot, children)
+        }
+        children = notebookNext(&state, children)
+    }
+}
+
+/// gtk_notebook_compute_expand: the notebook expands as any of its pages does.
+fn notebookComputeExpand(&state UiState, slot u32) [2]bool {
+    var hexpand = false
+    var vexpand = false
+    var list = notebookOf(&state, slot).children
+    while list != noWidget() {
+        const child = notebookChildSlot(&state, list)
+        hexpand = hexpand || computeExpand(&state, child, .Horizontal)
+        vexpand = vexpand || computeExpand(&state, child, .Vertical)
+        if hexpand && vexpand break
+        list = notebookNext(&state, list)
+    }
+    [hexpand, vexpand]
+}
+
+/// page_visible_cb: a page shown or hidden shows or hides its tab and can move the current page.
+fn notebookPageVisibleIn(&state UiState, slot u32, child WidgetId) void {
+    const list = notebookFindChild(&state, slot, child)
+    if list == noWidget() return
+    const page = notebookPageOf(&state, list)
+    const childSlot = slotOrNone(&state, child)
+    const visible = widgetVisibleIn(&state, childSlot)
+    const nb = notebookOf(&state, slot)
+    const menuLabel = slotOrNone(&state, page.menuLabel)
+    if slotOrNone(&state, nb.menu) != noWidget() && menuLabel != noWidget() {
+        const parent = widgetLink(&state, menuLabel, 0)
+        if parent != noWidget() {
+            notebookSetVisibleIn(&state, parent, visible)
+        }
+    }
+    notebookSetVisibleIn(&state, list, visible)
+    if nb.curPage == list {
+        if !visible {
+            var next = notebookSearchPage(&state, slot, list, notebookStepNext(), true)
+            if next == noWidget() {
+                next = notebookSearchPage(&state, slot, list, notebookStepPrev(), true)
+            }
+            if next != noWidget() {
+                notebookSwitchPage(&state, slot, next)
+            }
+        }
+        notebookSetVisibleIn(&state, slotOrNone(&state, nb.headerWidget), nb.showTabs && notebookHasCurrentPage(&state, slot))
+    }
+    if !notebookHasCurrentPage(&state, slot) && visible {
+        notebookSwitchPage(&state, slot, list)
+        notebookSwitchFocusTab(&state, slot, notebookOf(&state, slot).focusTab)
+    }
+}
+
+/// The notify::visible handler on page children: the stack a child sits in belongs to a notebook.
+fn notebookChildVisibilityChanged(stack WidgetId, child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(stack, child) {
+        const stackSlot = liveSlot(&state, stack) else { return }
+        const notebook = widgetLink(&state, stackSlot, 0)
+        if notebook == noWidget() || widgetKindOf(&state, notebook) != .Notebook return
+        if slotOrNone(&state, notebookOf(&state, notebook).stackWidget) != stackSlot return
+        notebookPageVisibleIn(&state, notebook, child)
+    })
+    notebookFlush()
+}
+
+/// gtk_notebook_mnemonic_activate_switch_page, connected to every tab label.
+fn notebookTabLabelMnemonic(widget WidgetId) bool {
+    const handled = ui.Edit(fn(&state UiState) bool capture(widget) {
+        const label = liveSlot(&state, widget) else { return false }
+        const tab = widgetLink(&state, label, 0)
+        if !notebookIsTab(&state, tab) return false
+        const slot = notebookOfTabs(&state, widgetLink(&state, tab, 0))
+        if slot == noWidget() || widgetKindOf(&state, slot) != .Notebook return false
+        var list = notebookOf(&state, slot).children
+        while list != noWidget() {
+            if notebookTabLabelSlot(&state, list) == label {
+                discard grabFocus(&state, slot)
+                notebookSwitchPage(&state, slot, list)
+                discard notebookFocusTabsIn(&state, slot)
+                return true
+            }
+            list = notebookNext(&state, list)
+        }
+        false
+    })
+    notebookFlush()
+    handled
+}
+
+/// The direction_changed vfunc: the arrows swap their icons.
+fn notebookDirectionChanged(&state UiState, slot u32) void {
+    notebookQueueSignal(&state, slot, notebookKindArrowNodes(), noWidgetId(), 0)
+}
+
+/// The class keybindings, as shortcut effects from 100 up.
+fn notebookShortcutSelectPage() u8 {
+    100
+}
+
+fn notebookShortcutFocusFirst() u8 {
+    101
+}
+
+fn notebookShortcutFocusLast() u8 {
+    102
+}
+
+fn notebookShortcutPagePrev() u8 {
+    103
+}
+
+fn notebookShortcutPageNext() u8 {
+    104
+}
+
+fn notebookShortcutFocusOut() u8 {
+    105
+}
+
+fn notebookShortcutReorder() u8 {
+    106
+}
+
+fn notebookShortcutReorderLast() u8 {
+    107
+}
+
+fn notebookShortcutMenuPopup() u8 {
+    108
+}
+
+fn notebookKpOf(keyval u32) u32 {
+    keyval - keyvalLeft() + keyvalKpLeft()
+}
+
+/// gtk_notebook_class_init: the bindings of select-page, focus-tab, menu.popup, change-current-page,
+/// move-focus-out and reorder-tab.
+fn notebookClassShortcuts(&list arena<classShortcut>) void {
+    const control = ModifierTypeControlMask()
+    const alt = ModifierTypeAltMask()
+    const shift = ModifierTypeShiftMask()
+    addClassShortcut(&list, keyvalSpace(), 0, notebookShortcutSelectPage(), .TabForward)
+    addClassShortcut(&list, keyvalKpSpace(), 0, notebookShortcutSelectPage(), .TabForward)
+    addClassShortcut(&list, keysymHome(), 0, notebookShortcutFocusFirst(), .TabForward)
+    addClassShortcut(&list, keyvalKpHome(), 0, notebookShortcutFocusFirst(), .TabForward)
+    addClassShortcut(&list, keysymEnd(), 0, notebookShortcutFocusLast(), .TabForward)
+    addClassShortcut(&list, keyvalKpEnd(), 0, notebookShortcutFocusLast(), .TabForward)
+    addClassShortcut(&list, 65479, shift, notebookShortcutMenuPopup(), .TabForward)
+    addClassShortcut(&list, 65383, 0, notebookShortcutMenuPopup(), .TabForward)
+    addClassShortcut(&list, keysymPageUp(), control, notebookShortcutPagePrev(), .TabForward)
+    addClassShortcut(&list, keysymPageDown(), control, notebookShortcutPageNext(), .TabForward)
+    addClassShortcut(&list, keysymPageUp(), control | alt, notebookShortcutPagePrev(), .TabForward)
+    addClassShortcut(&list, keysymPageDown(), control | alt, notebookShortcutPageNext(), .TabForward)
+    notebookArrowBindings(&list, keyvalUp(), .Up)
+    notebookArrowBindings(&list, keyvalDown(), .Down)
+    notebookArrowBindings(&list, keyvalLeft(), .Left)
+    notebookArrowBindings(&list, keyvalRight(), .Right)
+    notebookReorderBindings(&list, keyvalUp(), keyvalKpUp(), .Up, false)
+    notebookReorderBindings(&list, keyvalDown(), keyvalKpDown(), .Down, false)
+    notebookReorderBindings(&list, keyvalLeft(), keyvalKpLeft(), .Left, false)
+    notebookReorderBindings(&list, keyvalRight(), keyvalKpRight(), .Right, false)
+    notebookReorderBindings(&list, keysymHome(), keyvalKpHome(), .Left, true)
+    notebookReorderBindings(&list, keysymHome(), keyvalKpHome(), .Up, true)
+    notebookReorderBindings(&list, keysymEnd(), keyvalKpEnd(), .Right, true)
+    notebookReorderBindings(&list, keysymEnd(), keyvalKpEnd(), .Down, true)
+    addClassShortcut(&list, keyvalTab(), control, notebookShortcutFocusOut(), .TabForward)
+    addClassShortcut(&list, keyvalKpTab(), control, notebookShortcutFocusOut(), .TabForward)
+    addClassShortcut(&list, keyvalTab(), control | shift, notebookShortcutFocusOut(), .TabBackward)
+    addClassShortcut(&list, keyvalKpTab(), control | shift, notebookShortcutFocusOut(), .TabBackward)
+}
+
+/// add_arrow_bindings.
+fn notebookArrowBindings(&list arena<classShortcut>, keyval u32, direction DirectionType) void {
+    addClassShortcut(&list, keyval, ModifierTypeControlMask(), notebookShortcutFocusOut(), direction)
+    addClassShortcut(&list, notebookKpOf(keyval), ModifierTypeControlMask(), notebookShortcutFocusOut(), direction)
+}
+
+/// add_reorder_bindings: the keypad keysym of Home and End is computed as GTK computes it.
+fn notebookReorderBindings(&list arena<classShortcut>, keyval u32, keypad u32, direction DirectionType, moveToLast bool) void {
+    discard keypad
+    var effect = notebookShortcutReorder()
+    if moveToLast {
+        effect = notebookShortcutReorderLast()
+    }
+    addClassShortcut(&list, keyval, ModifierTypeAltMask(), effect, direction)
+    addClassShortcut(&list, notebookKpOf(keyval), ModifierTypeAltMask(), effect, direction)
+}
+
+/// Runs a class keybinding signal; the result is the signal's return value.
+fn notebookRunShortcut(&state UiState, slot u32, entry classShortcut) bool {
+    const effect = entry.effect
+    if effect == notebookShortcutSelectPage() return notebookSelectPage(&state, slot, false)
+    if effect == notebookShortcutFocusFirst() return notebookFocusTab(&state, slot, false)
+    if effect == notebookShortcutFocusLast() return notebookFocusTab(&state, slot, true)
+    if effect == notebookShortcutPagePrev() return notebookChangeCurrentPage(&state, slot, -1)
+    if effect == notebookShortcutPageNext() return notebookChangeCurrentPage(&state, slot, 1)
+    if effect == notebookShortcutFocusOut() {
+        notebookMoveFocusOut(&state, slot, entry.direction)
+        return true
+    }
+    if effect == notebookShortcutReorder() return notebookReorderTab(&state, slot, entry.direction, false)
+    if effect == notebookShortcutReorderLast() return notebookReorderTab(&state, slot, entry.direction, true)
+    if effect == notebookShortcutMenuPopup() {
+        const menu = notebookOf(&state, slot).menu
+        if slotOrNone(&state, menu) != noWidget() {
+            notebookQueueSignal(&state, slot, notebookKindPopupMenu(), menu, 0)
+        }
+        return true
+    }
+    false
+}

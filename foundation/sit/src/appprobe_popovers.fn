@@ -1,0 +1,86 @@
+package sit
+
+/// The containers2 probe scene: paned, frame, scrolled window, center box, expander and fixed.
+fn containers2Scene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const paned = NewPaned(.Horizontal)
+    paned.SetVexpand(true)
+    paned.SetPosition(220)
+    const frame = NewFrame("Frame label")
+    const scrolled = NewScrolledWindow()
+    scrolled.SetPolicy(.Never, .Automatic)
+    scrolled.SetMinContentHeight(160)
+    const rows = NewBox(.Vertical, 6)
+    var index i32 = 1
+    while index <= 30 {
+        const row = NewLabel("Row " + lookIntText(index))
+        row.SetXalign(0.0)
+        rows.Append(row)
+        index += 1
+    }
+    scrolled.SetChild(rows)
+    frame.SetChild(scrolled)
+    paned.SetStartChild(frame)
+    const center = NewCenterBox()
+    center.SetStartWidget(NewLabel("Start"))
+    center.SetCenterWidget(NewButtonWithLabel("Center"))
+    center.SetEndWidget(NewLabel("End"))
+    paned.SetEndChild(center)
+    column.Append(paned)
+    const expander = NewExpander("Details")
+    expander.SetChild(NewLabel("Expanded content"))
+    expander.SetExpanded(true)
+    column.Append(expander)
+    const fixed = NewFixed()
+    fixed.SetSizeRequest(-1, 48)
+    fixed.Put(NewButtonWithLabel("Fixed"), 10.0, 5.0)
+    fixed.Put(NewLabel("at 140, 12"), 140.0, 12.0)
+    column.Append(fixed)
+    column
+}
+
+fn popoverProbeContent(text String) Box {
+    const content = NewBox(.Vertical, 6)
+    content.SetMarginTop(12)
+    content.SetMarginBottom(12)
+    content.SetMarginStart(12)
+    content.SetMarginEnd(12)
+    content.Append(NewLabel(text))
+    content.Append(NewButtonWithLabel("Inside"))
+    content
+}
+
+/// The popovers probe scene: an arrowed popover below one button and one without arrow right of another.
+fn popoversScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    column.Append(NewLabel("Popovers"))
+    const row = NewBox(.Horizontal, 12)
+    const below = NewButtonWithLabel("Below")
+    below.SetHalign(.Start)
+    row.Append(below)
+    const right = NewButtonWithLabel("Right")
+    right.SetHalign(.Start)
+    row.Append(right)
+    column.Append(row)
+    const first = NewPopover()
+    first.SetChild(popoverProbeContent("Popover content"))
+    first.SetParent(below)
+    first.SetAutohide(false)
+    const second = NewPopover()
+    second.SetChild(popoverProbeContent("No arrow"))
+    second.SetPosition(.Right)
+    second.SetHasArrow(false)
+    second.SetAutohide(false)
+    second.SetParent(right)
+    discard below.OnMap(fn() void capture(first) { first.Popup() })
+    discard right.OnMap(fn() void capture(second) { second.Popup() })
+    column
+}

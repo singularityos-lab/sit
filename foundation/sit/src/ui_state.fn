@@ -48,6 +48,15 @@ struct UiState {
     focusCrossings own arena<queuedCrossing>
     destroyed own arena<WidgetId>
     activations own arena<WidgetId>
+    lists own listWidgetStore
+    listModels own listModelStore
+    adjustments own arena<adjustmentRecord>
+    adjustmentSignals own arena<adjustmentSignal>
+    objects own objectStore
+    extras own arena<extraData>
+    extraFree own arena<u32>
+    paint own paintState
+    texts own textStore
 }
 
 fn newUiState() UiState {
@@ -111,6 +120,15 @@ fn newUiState() UiState {
         focusCrossings = newArena<queuedCrossing>()
         destroyed = newArena<WidgetId>()
         activations = newArena<WidgetId>()
+        lists = newListWidgetStore()
+        listModels = newListModelStore()
+        adjustments = newArena<adjustmentRecord>()
+        adjustmentSignals = newArena<adjustmentSignal>()
+        objects = newObjectStore()
+        extras = newArena<extraData>()
+        extraFree = newArena<u32>()
+        texts = newTextStore()
+        paint = newPaintState()
     }
 }
 
@@ -262,9 +280,12 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
 fn detachWidget(&state UiState, slot u32) void {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return
+    shortcutsWidgetUnparenting(&state, slot)
+    menuWidgetsUnparenting(&state, slot)
     if kindIsStack(widgetKindOf(&state, parent)) {
         stackChildRemoved(&state, parent, slot)
     }
+    extraChildRemoved(&state, parent, slot)
     resetLayoutChild(&state, slot)
     unsetFocusFor(&state, slot)
     if focusChildOf(&state, parent) == slot {
@@ -275,6 +296,8 @@ fn detachWidget(&state UiState, slot u32) void {
     node.childVisible = true
     node.projected = false
     restoreWidget(&state, slot, $node)
+    updateParentMuxer(&state, slot)
+    listWidgetParentChanged(&state, slot)
 }
 
 fn unlinkWidget(&state UiState, slot u32) void {
@@ -336,6 +359,10 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     insertCssNodeAfter(&state.css, css, parentCss, previousCss)
     invalidateChildrenStyle(&state, parent)
     inheritParentState(&state, slot)
+    updateParentMuxer(&state, slot)
+    shortcutsWidgetParented(&state, slot)
+    menuWidgetsParented(&state, slot)
+    listWidgetParentChanged(&state, slot)
 }
 
 fn appendWidget(&state UiState, parent u32, slot u32) void {
@@ -346,6 +373,8 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 /// Destroys slot and its subtree: handles to them stop working and the slots are reused.
 fn destroyWidget(&state UiState, slot u32) void {
     discard state.destroyed.add(widgetIdOf(&state, slot))
+    releaseShortcutData(&state, slot)
+    applicationForgetWindow(&state, slot)
     forgetWidgetInput(&state, slot)
     detachWidget(&state, slot)
     var child = widgetLink(&state, slot, 3)
@@ -354,6 +383,11 @@ fn destroyWidget(&state UiState, slot u32) void {
         destroyWidget(&state, child)
         child = following
     }
+    mediaWidgetDispose(&state, slot)
+    releaseActionData(&state, slot)
+    releaseMenuData(&state, slot)
+    colorWidgetDispose(&state, slot)
+    releaseExtra(&state, slot)
     const css = widgetCss(&state, slot)
     removeCssNode(&state.css, css)
     var node = takeWidget(&state, slot)
@@ -519,7 +553,11 @@ fn applyDirection(&state UiState, slot u32) void {
 fn widgetDirectionChanged(&state UiState, slot u32) void {
     match widgetKindOf(&state, slot) {
         Switch: { switchDirectionChanged(&state, slot) }
-        _: {}
+        Range: { rangeDirectionChanged(&state, slot) }
+        Scale: { rangeDirectionChanged(&state, slot) }
+        ProgressBar: { progressBarDirectionChanged(&state, slot) }
+        LevelBar: { levelBarDirectionChanged(&state, slot) }
+        _: { extraDirectionChanged(&state, slot) }
     }
 }
 
@@ -529,5 +567,6 @@ fn resetLayoutChild(&state UiState, slot u32) void {
     node.gridAttach = [0, 1, 0, 1]
     node.overlayMeasure = false
     node.overlayClip = false
+    node.fixedTransform = transformIdentity()
     restoreWidget(&state, slot, $node)
 }

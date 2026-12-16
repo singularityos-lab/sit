@@ -1,0 +1,1710 @@
+package sit
+
+import reals
+import std.text
+
+fn eventPopoverClosed() u8 {
+    95
+}
+
+fn eventPopoverActivateDefault() u8 {
+    96
+}
+
+fn popoverTailGapWidth() i32 {
+    24
+}
+
+fn popoverTailHeight() i32 {
+    12
+}
+
+fn popoverMnemonicsDelay() u32 {
+    300
+}
+
+fn gravityNorthWest() u8 { 1 }
+
+fn gravityNorth() u8 { 2 }
+
+fn gravityNorthEast() u8 { 3 }
+
+fn gravityWest() u8 { 4 }
+
+fn gravityCenter() u8 { 5 }
+
+fn gravityEast() u8 { 6 }
+
+fn gravitySouthWest() u8 { 7 }
+
+fn gravitySouth() u8 { 8 }
+
+fn gravitySouthEast() u8 { 9 }
+
+fn gravityStatic() u8 { 10 }
+
+fn anchorFlipX() u32 { 1 }
+
+fn anchorFlipY() u32 { 2 }
+
+fn anchorSlideX() u32 { 4 }
+
+fn anchorSlideY() u32 { 8 }
+
+fn anchorResizeX() u32 { 16 }
+
+fn anchorResizeY() u32 { 32 }
+
+/// GdkPopupLayout: the anchor rectangle in the parent surface, the two anchors, the hints, the offset
+/// and the shadow widths left, right, top, bottom.
+struct popupLayout {
+    anchorRect [4]i32
+    rectAnchor u8
+    surfaceAnchor u8
+    anchorHints u32
+    dx i32
+    dy i32
+    shadow [4]i32
+}
+
+fn noPopupLayout() popupLayout {
+    popupLayout { anchorRect = [0, 0, 1, 1] rectAnchor = gravityNorthWest() surfaceAnchor = gravityNorthWest() anchorHints = 0 dx = 0 dy = 0 shadow = [0, 0, 0, 0] }
+}
+
+/// gdk_popup_layout_equal.
+fn popupLayoutEqual(first popupLayout, second popupLayout) bool {
+    first.anchorRect[0] == second.anchorRect[0] && first.anchorRect[1] == second.anchorRect[1] && first.anchorRect[2] == second.anchorRect[2] && first.anchorRect[3] == second.anchorRect[3] && first.rectAnchor == second.rectAnchor && first.surfaceAnchor == second.surfaceAnchor && first.anchorHints == second.anchorHints && first.dx == second.dx && first.dy == second.dy && first.shadow[0] == second.shadow[0] && first.shadow[1] == second.shadow[1] && first.shadow[2] == second.shadow[2] && first.shadow[3] == second.shadow[3]
+}
+
+/// What the popup GdkSurface of a popover knows: whether it is wanted and mapped, the size and layout
+/// last presented, and the position and anchors the compositor chose.
+struct popoverSurfaceState {
+    wanted bool
+    failed bool
+    mapped bool
+    requestWidth i32
+    requestHeight i32
+    requestLayout popupLayout
+    x i32
+    y i32
+    width i32
+    height i32
+    rectAnchor u8
+    surfaceAnchor u8
+    autohide bool
+    popdownQueued bool
+}
+
+fn newPopoverSurfaceState() popoverSurfaceState {
+    popoverSurfaceState {
+        wanted = false
+        failed = false
+        mapped = false
+        requestWidth = 0
+        requestHeight = 0
+        requestLayout = noPopupLayout()
+        x = 0
+        y = 0
+        width = 0
+        height = 0
+        rectAnchor = gravityNorthWest()
+        surfaceAnchor = gravityNorthWest()
+        autohide = true
+        popdownQueued = false
+    }
+}
+
+/// The fields of GtkPopoverPrivate.
+struct popoverState {
+    child u32
+    contents u32
+    arrowCss u32
+    defaultWidget u32
+    pointingTo [4]i32
+    hasPointingTo bool
+    position PositionType
+    finalPosition PositionType
+    autohide bool
+    hasArrow bool
+    mnemonicsVisible bool
+    cascadePopdown bool
+    xOffset i32
+    yOffset i32
+    mnemonicsTimeout u32
+    shown bool
+    layout popupLayout
+    hasLayout bool
+    finalRect [4]i32
+    surface popoverSurfaceState
+    keyModifiers u32
+    menu u32
+}
+
+fn popoverOf(&state UiState, slot u32) popoverState {
+    const data = takeExtra(&state, slot)
+    match data {
+        Popover(value): {
+            const copy = value
+            var back extraData = .Popover(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a popover")
+    }
+}
+
+fn storePopover(&state UiState, slot u32, value popoverState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .Popover(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn popoverValue(id WidgetId) Option<popoverState> {
+    ui.Edit(fn(&state UiState) Option<popoverState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !kindIsPopover(widgetKindOf(&state, slot)) return .None
+        .Some(popoverOf(&state, slot))
+    })
+}
+
+/// GTK_IS_POPOVER.
+fn kindIsPopover(kind widgetKind) bool {
+    match kind {
+        Popover: true
+        PopoverMenu: true
+        _: false
+    }
+}
+
+fn isPopoverSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    kindIsPopover(widgetKindOf(&state, slot))
+}
+
+fn posIsVertical(position PositionType) bool {
+    match position {
+        Top: true
+        Bottom: true
+        Left: false
+        Right: false
+    }
+}
+
+/// CLAMP as the GLib macro evaluates it: the high bound wins when the bounds cross.
+fn gtkClamp(value i32, low i32, high i32) i32 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+fn gravityFacingNorth(gravity u8) bool {
+    gravity == gravityNorthEast() || gravity == gravityNorth() || gravity == gravityNorthWest() || gravity == gravityStatic()
+}
+
+fn gravityFacingSouth(gravity u8) bool {
+    gravity == gravitySouthWest() || gravity == gravitySouthEast() || gravity == gravitySouth()
+}
+
+fn gravityFacingWest(gravity u8) bool {
+    gravity == gravityNorthWest() || gravity == gravityStatic() || gravity == gravitySouthWest() || gravity == gravityWest()
+}
+
+fn gravityFacingEast(gravity u8) bool {
+    gravity == gravityNorthEast() || gravity == gravitySouthEast() || gravity == gravityEast()
+}
+
+/// did_flip_horizontally.
+fn didFlipHorizontally(original u8, final u8) bool {
+    if gravityFacingEast(original) && gravityFacingWest(final) return true
+    if gravityFacingWest(original) && gravityFacingEast(final) return true
+    false
+}
+
+/// did_flip_vertically.
+fn didFlipVertically(original u8, final u8) bool {
+    if gravityFacingNorth(original) && gravityFacingSouth(final) return true
+    if gravityFacingSouth(original) && gravityFacingNorth(final) return true
+    false
+}
+
+/// gdk_gravity_flip_horizontally.
+fn gravityFlipHorizontally(gravity u8) u8 {
+    if gravity == gravityStatic() || gravity == gravityNorthWest() return gravityNorthEast()
+    if gravity == gravityNorthEast() return gravityNorthWest()
+    if gravity == gravityWest() return gravityEast()
+    if gravity == gravityEast() return gravityWest()
+    if gravity == gravitySouthWest() return gravitySouthEast()
+    if gravity == gravitySouthEast() return gravitySouthWest()
+    gravity
+}
+
+/// gdk_gravity_flip_vertically.
+fn gravityFlipVertically(gravity u8) u8 {
+    if gravity == gravityStatic() || gravity == gravityNorthWest() return gravitySouthWest()
+    if gravity == gravityNorth() return gravitySouth()
+    if gravity == gravityNorthEast() return gravitySouthEast()
+    if gravity == gravitySouthWest() return gravityNorthWest()
+    if gravity == gravitySouth() return gravityNorth()
+    if gravity == gravitySouthEast() return gravityNorthEast()
+    gravity
+}
+
+/// gtk_css_shadow_value_get_extents of the outset box shadows of slot.
+fn outsetShadowExtents(&state UiState, slot u32) windowBorder {
+    withStyle<windowBorder>(&state, slot, fn(&style cssStyle) windowBorder {
+        var border = noWindowBorder()
+        var index u64 = 0
+        while index < style.boxShadows.len() {
+            const shadow = visitArena<cssShadow, cssShadow>(&style.boxShadows, index, fn(item cssShadow) cssShadow { item })
+            index += 1
+            if shadow.inset continue
+            const clip = blurComputePixels(shadow.blur / 2.0)
+            border.top = largerBorder(border.top, clip + shadow.spread - shadow.y)
+            border.right = largerBorder(border.right, clip + shadow.spread + shadow.x)
+            border.bottom = largerBorder(border.bottom, clip + shadow.spread + shadow.y)
+            border.left = largerBorder(border.left, clip + shadow.spread - shadow.x)
+        }
+        border
+    })
+}
+
+/// The shadow extents of the contents widget the popover reserves around itself.
+fn popoverShadowWidth(&state UiState, slot u32) windowBorder {
+    const popover = popoverOf(&state, slot)
+    if popover.contents == noWidget() return noWindowBorder()
+    outsetShadowExtents(&state, popover.contents)
+}
+
+/// get_border_radius: the larger radius of the top-left corner, percentages against 100.
+fn popoverBorderRadius(&state UiState, slot u32) f64 {
+    withStyle<f64>(&state, slot, fn(&style cssStyle) f64 {
+        const horizontal = resolveCssLength(style.borderTopLeft.horizontal, style.fontSize, 100.0)
+        const vertical = resolveCssLength(style.borderTopLeft.vertical, style.fontSize, 100.0)
+        if horizontal > vertical return horizontal
+        vertical
+    })
+}
+
+fn roundedInt(value f64) i32 {
+    clampedInt(reals.Rounded(value))
+}
+
+/// The border widths of a CSS style, top, right, bottom, left, truncated as gtk_css_number_value_get is.
+fn styleBorderInts(&style cssStyle) [4]i32 {
+    [wholeInt(style.borderWidth.top), wholeInt(style.borderWidth.right), wholeInt(style.borderWidth.bottom), wholeInt(style.borderWidth.left)]
+}
+
+/// The native widget a widget draws into: the nearest window or popover above it.
+fn nativeOf(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if kindIsNative(widgetKindOf(&state, current)) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// The border box of slot in the coordinates of the surface it draws into.
+fn surfaceBorderBox(&state UiState, slot u32) [4]f64 {
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    [f64.From(boxes.border.X), f64.From(boxes.border.Y), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
+}
+
+/// compute_surface_pointing_to: the pointed rectangle, or the parent's bounds, in the parent surface.
+fn popoverSurfacePointingTo(&state UiState, slot u32, popover popoverState) [4]i32 {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return [0, 0, 0, 0]
+    var bounds = surfaceBorderBox(&state, parent)
+    if popover.hasPointingTo {
+        const geometry = widgetGeometry(&state, parent)
+        bounds = [realOf(geometry[0] + popover.pointingTo[0]), realOf(geometry[1] + popover.pointingTo[1]), realOf(popover.pointingTo[2]), realOf(popover.pointingTo[3])]
+    }
+    [clampedInt(reals.Floor(bounds[0])), clampedInt(reals.Floor(bounds[1])), clampedInt(reals.Ceil(bounds[2])), clampedInt(reals.Ceil(bounds[3]))]
+}
+
+/// The anchors along the side the popover sits on, by the popover's alignment across it.
+fn popoverAnchorsFor(position PositionType, align Align, ltr bool) [2]u8 {
+    match position {
+        Left: {
+            if align == .Start return [gravityNorthWest(), gravityNorthEast()]
+            if align == .End return [gravitySouthWest(), gravitySouthEast()]
+            [gravityWest(), gravityEast()]
+        }
+        Right: {
+            if align == .Start return [gravityNorthEast(), gravityNorthWest()]
+            if align == .End return [gravitySouthEast(), gravitySouthWest()]
+            [gravityEast(), gravityWest()]
+        }
+        Top: {
+            if align == .Start {
+                if ltr return [gravityNorthWest(), gravitySouthWest()]
+                return [gravityNorthEast(), gravitySouthEast()]
+            }
+            if align == .End {
+                if ltr return [gravityNorthEast(), gravitySouthEast()]
+                return [gravityNorthWest(), gravitySouthWest()]
+            }
+            [gravityNorth(), gravitySouth()]
+        }
+        Bottom: {
+            if align == .Start {
+                if ltr return [gravitySouthWest(), gravityNorthWest()]
+                return [gravitySouthEast(), gravityNorthEast()]
+            }
+            if align == .End {
+                if ltr return [gravitySouthEast(), gravityNorthEast()]
+                return [gravitySouthWest(), gravityNorthWest()]
+            }
+            [gravitySouth(), gravityNorth()]
+        }
+    }
+}
+
+/// create_popup_layout.
+fn createPopupLayout(&state UiState, slot u32) popupLayout {
+    const popover = popoverOf(&state, slot)
+    const ltr = !widgetIsRtl(&state, slot)
+    const rect = popoverSurfacePointingTo(&state, slot, popover)
+    const shadow = popoverShadowWidth(&state, slot)
+    const node = takeWidget(&state, slot)
+    const halign = node.halign
+    const valign = node.valign
+    restoreWidget(&state, slot, $node)
+    var anchors [2]u8 = [gravitySouth(), gravityNorth()]
+    var hints u32 = 0
+    match popover.position {
+        Left: {
+            anchors = popoverAnchorsFor(.Left, valign, ltr)
+            hints = anchorFlipX() | anchorSlideY()
+        }
+        Right: {
+            anchors = popoverAnchorsFor(.Right, valign, ltr)
+            hints = anchorFlipX() | anchorSlideY()
+        }
+        Top: {
+            anchors = popoverAnchorsFor(.Top, halign, ltr)
+            hints = anchorFlipY() | anchorSlideX()
+        }
+        Bottom: {
+            anchors = popoverAnchorsFor(.Bottom, halign, ltr)
+            hints = anchorFlipY() | anchorSlideX()
+        }
+    }
+    hints = hints | anchorResizeX() | anchorResizeY()
+    var layout = popupLayout {
+        anchorRect = rect
+        rectAnchor = anchors[0]
+        surfaceAnchor = anchors[1]
+        anchorHints = hints
+        dx = 0
+        dy = 0
+        shadow = [shadow.left, shadow.right, shadow.top, shadow.bottom]
+    }
+    if popover.xOffset != 0 || popover.yOffset != 0 {
+        layout.dx = popover.xOffset
+        layout.dy = popover.yOffset
+    }
+    layout
+}
+
+/// update_popover_layout: the final rectangle and side from where the compositor put the popup.
+fn popoverUpdateLayout(&state UiState, slot u32, layout popupLayout, width i32, height i32) void {
+    var popover = popoverOf(&state, slot)
+    popover.layout = layout
+    popover.hasLayout = true
+    const surface = popover.surface
+    const finalRect = [surface.x, surface.y, surface.width, surface.height]
+    const flippedX = didFlipHorizontally(layout.rectAnchor, surface.rectAnchor) && didFlipHorizontally(layout.surfaceAnchor, surface.surfaceAnchor)
+    const flippedY = didFlipVertically(layout.rectAnchor, surface.rectAnchor) && didFlipVertically(layout.surfaceAnchor, surface.surfaceAnchor)
+    const attachmentPointChanged = finalRect[0] != popover.finalRect[0] || finalRect[1] != popover.finalRect[1]
+    popover.finalRect = finalRect
+    const previous = popover.finalPosition
+    popover.finalPosition = flippedPosition(popover.position, flippedX, flippedY)
+    const changed = popover.finalPosition != previous || popover.finalRect[2] != width || popover.finalRect[3] != height || attachmentPointChanged
+    storePopover(&state, slot, popover)
+    if changed {
+        state.layoutValid = false
+    }
+    state.drawPending = true
+}
+
+/// The side a popover ends on after the compositor flipped it.
+fn flippedPosition(position PositionType, flippedX bool, flippedY bool) PositionType {
+    match position {
+        Left: {
+            if flippedX return .Right
+            .Left
+        }
+        Right: {
+            if flippedX return .Left
+            .Right
+        }
+        Top: {
+            if flippedY return .Bottom
+            .Top
+        }
+        Bottom: {
+            if flippedY return .Top
+            .Bottom
+        }
+    }
+}
+
+/// present_popup: lays the popup out against its parent and asks for it at its natural size.
+fn popoverPresentPopup(&state UiState, slot u32) bool {
+    const layout = createPopupLayout(&state, slot)
+    const size = widgetPreferredSize(&state, slot)
+    var popover = popoverOf(&state, slot)
+    popover.surface.wanted = true
+    popover.surface.requestWidth = size[2]
+    popover.surface.requestHeight = size[3]
+    popover.surface.requestLayout = layout
+    storePopover(&state, slot, popover)
+    if !popover.surface.mapped return false
+    popoverUpdateLayout(&state, slot, layout, size[2], size[3])
+    true
+}
+
+/// gtk_popover_present.
+fn popoverPresentIn(&state UiState, slot u32) void {
+    if !isPopoverSlot(&state, slot) return
+    if !widgetVisibleIn(&state, slot) return
+    discard popoverPresentPopup(&state, slot)
+}
+
+/// is_acceptable_size.
+fn popoverAcceptableSize(&state UiState, slot u32, width i32, height i32) bool {
+    match requestMode(&state, slot) {
+        WidthForHeight: {
+            const minHeight = measureWidget(&state, slot, .Vertical, -1).minimum
+            if height < minHeight return false
+            const minWidth = measureWidget(&state, slot, .Horizontal, height).minimum
+            if width < minWidth return false
+            true
+        }
+        HeightForWidth: popoverAcceptableByWidth(&state, slot, width, height)
+        ConstantSize: popoverAcceptableByWidth(&state, slot, width, height)
+    }
+}
+
+fn popoverAcceptableByWidth(&state UiState, slot u32, width i32, height i32) bool {
+    const minWidth = measureWidget(&state, slot, .Horizontal, -1).minimum
+    if width < minWidth return false
+    const minHeight = measureWidget(&state, slot, .Vertical, width).minimum
+    if height < minHeight return false
+    true
+}
+
+/// gtk_popover_native_layout: a surface too small for the popover pops it down, else it is allocated
+/// at the surface size.
+fn popoverNativeLayout(&state UiState, slot u32, width i32, height i32) void {
+    if !popoverAcceptableSize(&state, slot, width, height) {
+        var popover = popoverOf(&state, slot)
+        popover.surface.popdownQueued = true
+        storePopover(&state, slot, popover)
+        return
+    }
+    const popover = popoverOf(&state, slot)
+    popoverUpdateLayout(&state, slot, popover.layout, width, height)
+    state.layoutGeneration += 1
+    allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
+    state.layoutValid = true
+}
+
+/// gtk_popover_dispose: the pending mnemonics timeout goes with the popover.
+fn popoverDispose(value popoverState) void {
+    if value.mnemonicsTimeout != 0 {
+        removeTimeout(value.mnemonicsTimeout)
+    }
+}
+
+/// Takes the popdown a too small surface queued during layout.
+fn popoverTakeQueuedPopdown(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !isPopoverSlot(&state, slot) return false
+        var popover = popoverOf(&state, slot)
+        const queued = popover.surface.popdownQueued
+        popover.surface.popdownQueued = false
+        storePopover(&state, slot, popover)
+        queued
+    })
+}
+
+/// get_minimal_size.
+fn popoverMinimalSize(&state UiState, slot u32, orientation Orientation) i32 {
+    const popover = popoverOf(&state, slot)
+    var tailGapWidth = 0
+    if popover.hasArrow {
+        tailGapWidth = popoverTailGapWidth()
+    }
+    var minimal = 2 * roundedInt(popoverBorderRadius(&state, popover.contents))
+    const vertical = posIsVertical(popover.position)
+    if (orientation == .Horizontal && vertical) || (orientation == .Vertical && !vertical) {
+        minimal += tailGapWidth
+    }
+    const node = takeWidget(&state, slot)
+    var request = node.heightRequest
+    if orientation == .Horizontal {
+        request = node.widthRequest
+    }
+    restoreWidget(&state, slot, $node)
+    largerInt(minimal, request)
+}
+
+/// gtk_popover_measure.
+fn popoverMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const popover = popoverOf(&state, slot)
+    var tailHeight = 0
+    if popover.hasArrow {
+        tailHeight = popoverTailHeight()
+    }
+    const shadow = popoverShadowWidth(&state, slot)
+    var size = forSize
+    if size >= 0 {
+        if posIsVertical(popover.position) == (orientation == .Horizontal) {
+            size -= tailHeight
+        }
+        if orientation == .Horizontal {
+            size -= shadow.top + shadow.bottom
+        } else {
+            size -= shadow.left + shadow.right
+        }
+    }
+    var measured = measureWidget(&state, popover.contents, orientation, size)
+    const minimal = popoverMinimalSize(&state, slot, orientation)
+    measured.minimum = largerInt(measured.minimum, minimal)
+    measured.natural = largerInt(measured.natural, minimal)
+    if orientation == .Horizontal {
+        measured.minimum += shadow.left + shadow.right
+        measured.natural += shadow.left + shadow.right
+    } else {
+        measured.minimum += shadow.top + shadow.bottom
+        measured.natural += shadow.top + shadow.bottom
+    }
+    if posIsVertical(popover.position) == (orientation == .Vertical) {
+        measured.minimum += tailHeight
+        measured.natural += tailHeight
+    }
+    measured
+}
+
+/// gtk_popover_size_allocate.
+fn popoverAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    const popover = popoverOf(&state, slot)
+    var tailHeight = 0
+    if popover.hasArrow {
+        tailHeight = popoverTailHeight()
+    }
+    const shadow = popoverShadowWidth(&state, slot)
+    var child [4]i32 = [0, 0, 0, 0]
+    match popover.finalPosition {
+        Top: {
+            child = [shadow.left, shadow.top, width - (shadow.left + shadow.right), height - (shadow.top + shadow.bottom + tailHeight)]
+        }
+        Bottom: {
+            child = [shadow.left, shadow.top + tailHeight, width - (shadow.left + shadow.right), height - (shadow.top + shadow.bottom + tailHeight)]
+        }
+        Left: {
+            child = [shadow.left, shadow.top, width - (shadow.left + shadow.right + tailHeight), height - (shadow.top + shadow.bottom)]
+        }
+        Right: {
+            child = [shadow.left + tailHeight, shadow.top, width - (shadow.left + shadow.right + tailHeight), height - (shadow.top + shadow.bottom)]
+        }
+    }
+    allocateWidget(&state, popover.contents, originX, originY, child[0], child[1], child[2], child[3], baseline)
+}
+
+/// gtk_popover_get_request_mode.
+fn popoverRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const popover = popoverOf(&state, slot)
+    if popover.child == noWidget() return .ConstantSize
+    requestMode(&state, popover.child)
+}
+
+/// gtk_popover_compute_expand.
+fn popoverComputeExpand(&state UiState, slot u32) [2]bool {
+    const popover = popoverOf(&state, slot)
+    if popover.child == noWidget() return [false, false]
+    [computeExpand(&state, popover.child, .Horizontal), computeExpand(&state, popover.child, .Vertical)]
+}
+
+/// gtk_popover_get_gap_coords: initial, tip and final points of the tail in popover coordinates.
+fn popoverGapCoords(&state UiState, slot u32) [6]i32 {
+    const popover = popoverOf(&state, slot)
+    const node = takeWidget(&state, slot)
+    const popoverWidth = node.width
+    const popoverHeight = node.height
+    restoreWidget(&state, slot, $node)
+    var rect = popoverSurfacePointingTo(&state, slot, popover)
+    rect[0] -= popover.finalRect[0]
+    rect[1] -= popover.finalRect[1]
+    const position = popover.finalPosition
+    const borderRadius = roundedInt(popoverBorderRadius(&state, slot))
+    const borders = withStyle<[4]i32>(&state, popover.contents, fn(&style cssStyle) [4]i32 { styleBorderInts(&style) })
+    const borderTop = borders[0]
+    const borderRight = borders[1]
+    const borderBottom = borders[2]
+    const shadow = outsetShadowExtents(&state, popover.contents)
+    var tip = 0
+    var base = 0
+    match position {
+        Bottom: {
+            tip = shadow.top
+            base = tip + popoverTailHeight() + borderTop
+        }
+        Right: {
+            tip = shadow.left
+            base = tip + popoverTailHeight() + borderTop
+        }
+        Top: {
+            tip = popoverHeight - shadow.bottom
+            base = tip - borderBottom - popoverTailHeight()
+        }
+        Left: {
+            tip = popoverWidth - shadow.right
+            base = tip - borderRight - popoverTailHeight()
+        }
+    }
+    const gap = popoverTailGapWidth()
+    if posIsVertical(position) {
+        const tipPos = rect[0] + (rect[2] / 2)
+        const initialX = gtkClamp(tipPos - gap / 2, borderRadius, popoverWidth - gap - borderRadius)
+        const tipX = gtkClamp(tipPos, 0, popoverWidth)
+        const finalX = gtkClamp(tipPos + gap / 2, borderRadius + gap, popoverWidth - borderRadius)
+        return [initialX, base, tipX, tip, finalX, base]
+    }
+    const tipPos = rect[1] + (rect[3] / 2)
+    const initialY = gtkClamp(tipPos - gap / 2, borderRadius, popoverHeight - gap - borderRadius)
+    const tipY = gtkClamp(tipPos, 0, popoverHeight)
+    const finalY = gtkClamp(tipPos + gap / 2, borderRadius + gap, popoverHeight - borderRadius)
+    [base, initialY, tip, tipY, base, finalY]
+}
+
+fn contourOf(points [6]f64, closed bool) flatContour {
+    var list = newArena<[2]f64>()
+    discard list.add([points[0], points[1]])
+    discard list.add([points[2], points[3]])
+    discard list.add([points[4], points[5]])
+    flatContour { points = list closed = closed }
+}
+
+/// Grid levels from rasterizeContours as the integer levels the atlas stores, kept inside the rectangle
+/// box given as left, top, right, bottom in mask pixels.
+fn maskLevels(&coverage nativeGrid, width i32, height i32, box [4]f64) own nativeGrid {
+    var cells = newNativeGrid(width, height)
+    var row = 0
+    while row < height {
+        var column = 0
+        while column < width {
+            const cell = gridIndex(&coverage, column, row)
+            const inside = rectCoverage(box, column, row)
+            setGridI32(&cells, cellIndex(width, column, row), wholeOf(f64.From(gridF32(&coverage, cell)) * inside))
+            column += 1
+        }
+        row += 1
+    }
+    cells
+}
+
+/// The share of the pixel at column, row inside the rectangle box.
+fn rectCoverage(box [4]f64, column i32, row i32) f64 {
+    const left = reals.Larger(box[0], realOf(column))
+    const right = reals.Smaller(box[2], realOf(column + 1))
+    const top = reals.Larger(box[1], realOf(row))
+    const bottom = reals.Smaller(box[3], realOf(row + 1))
+    if right <= left || bottom <= top return 0.0
+    (right - left) * (bottom - top)
+}
+
+fn clippedMaskLevels(&coverage nativeGrid, &clip nativeGrid, width i32, height i32) own nativeGrid {
+    var cells = newNativeGrid(width, height)
+    var row = 0
+    while row < height {
+        var column = 0
+        while column < width {
+            const cell = gridIndex(&coverage, column, row)
+            const level = f64.From(gridF32(&coverage, cell)) * f64.From(gridF32(&clip, cell)) / 255.0
+            setGridI32(&cells, cellIndex(width, column, row), wholeOf(level))
+            column += 1
+        }
+        row += 1
+    }
+    cells
+}
+
+fn atlasUv(&atlas GlyphAtlas, slot GlyphSlot) [4]f32 {
+    const size = realOf(atlas.Size())
+    [
+        gpuReal(realOf(slot.X) / size),
+        gpuReal(realOf(slot.Y) / size),
+        gpuReal(realOf(slot.X + slot.Width) / size),
+        gpuReal(realOf(slot.Y + slot.Height) / size)
+    ]
+}
+
+fn storeArrowMask(&state UiState, key u64, &levels nativeGrid, width i32, height i32) Option<GlyphSlot> {
+    match state.atlas.Cached(key) {
+        Some(found): .Some(found)
+        None: state.atlas.StoreMask(key, &levels, width, height)
+    }
+}
+
+/// create_arrow_render_node and gtk_popover_snapshot's arrow: the arrow node's background clipped to
+/// the tail, then the tail stroked with its left border color at the bottom border width plus one.
+fn popoverSnapshotArrow(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip) void {
+    const popover = popoverOf(&state, slot)
+    if !popover.hasArrow return
+    if widgetLink(&state, slot, 0) == noWidget() return
+    const geometry = widgetGeometry(&state, slot)
+    if geometry[2] <= 0 || geometry[3] <= 0 return
+    const coords = popoverGapCoords(&state, slot)
+    var style = cssNodeStyleIn(&state, slot, popover.arrowCss)
+    const borders = styleBorderInts(&style)
+    const boxes = cssNodeBoxes(&style, 0.0, 0.0, realOf(geometry[2]), realOf(geometry[3]))
+    const background = style.backgroundColor
+    const strokeColor = style.borderLeftColor
+    const lineWidth = realOf(borders[2] + 1)
+    const reach = borders[2] + 2
+    const minX = largerInt(0, smallerInt(coords[0], smallerInt(coords[2], coords[4])) - reach)
+    const minY = largerInt(0, smallerInt(coords[1], smallerInt(coords[3], coords[5])) - reach)
+    const maxX = smallerInt(geometry[2], largerInt(coords[0], largerInt(coords[2], coords[4])) + reach)
+    const maxY = smallerInt(geometry[3], largerInt(coords[1], largerInt(coords[3], coords[5])) + reach)
+    const width = maxX - minX
+    const height = maxY - minY
+    if width <= 0 || height <= 0 return
+    const points = [realOf(coords[0] - minX), realOf(coords[1] - minY), realOf(coords[2] - minX), realOf(coords[3] - minY), realOf(coords[4] - minX), realOf(coords[5] - minY)]
+    const padding = boxes.padding
+    const paddingBox = [f64.From(padding.X) - realOf(minX), f64.From(padding.Y) - realOf(minY), f64.From(padding.X + padding.Width) - realOf(minX), f64.From(padding.Y + padding.Height) - realOf(minY)]
+    var tail = newArena<flatContour>()
+    discard tail.add(contourOf(points, true))
+    var fill = rasterizeContours(&tail, width, height, false)
+    var hash [2]u64 = [2166136261, 5381]
+    hash = shadowHashStep(hash, 7368816)
+    hash = shadowHashStep(hash, shadowWord(width))
+    hash = shadowHashStep(hash, shadowWord(height))
+    hash = shadowHashStep(hash, shadowWord(coords[0] - minX))
+    hash = shadowHashStep(hash, shadowWord(coords[1] - minY))
+    hash = shadowHashStep(hash, shadowWord(coords[2] - minX))
+    hash = shadowHashStep(hash, shadowWord(coords[3] - minY))
+    hash = shadowHashStep(hash, shadowWord(coords[4] - minX))
+    hash = shadowHashStep(hash, shadowWord(coords[5] - minY))
+    hash = shadowHashStep(hash, shadowWord(wholeOf(paddingBox[0] * 64.0)))
+    hash = shadowHashStep(hash, shadowWord(wholeOf(paddingBox[1] * 64.0)))
+    hash = shadowHashStep(hash, shadowWord(wholeOf(paddingBox[2] * 64.0)))
+    hash = shadowHashStep(hash, shadowWord(wholeOf(paddingBox[3] * 64.0)))
+    const fillKey = shadowKey(shadowHashStep(hash, 1))
+    const strokeKey = shadowKey(shadowHashStep(shadowHashStep(hash, 2), shadowWord(borders[2])))
+    const x = gpuReal(realOf(geometry[0] + minX))
+    const y = gpuReal(realOf(geometry[1] + minY))
+    const size = [gpuReal(realOf(width)), gpuReal(realOf(height))]
+    var levels = maskLevels(&fill, width, height, paddingBox)
+    match storeArrowMask(&state, fillKey, &levels, width, height) {
+        None: {}
+        Some(found): {
+            discard nodes.add(GlyphNode(x, y, size[0], size[1], atlasUv(&state.atlas, found), background, clip))
+        }
+    }
+    if borders[2] <= 0 return
+    var line = newArena<flatContour>()
+    discard line.add(contourOf(points, false))
+    var outline = strokeContours(&line, strokeStyle { width = lineWidth cap = capButt() join = joinMiter() miterLimit = 10.0 })
+    var stroke = rasterizeContours(&outline, width, height, false)
+    var outlineLevels = clippedMaskLevels(&stroke, &fill, width, height)
+    match storeArrowMask(&state, strokeKey, &outlineLevels, width, height) {
+        None: {}
+        Some(found): {
+            discard nodes.add(GlyphNode(x, y, size[0], size[1], atlasUv(&state.atlas, found), strokeColor, clip))
+        }
+    }
+}
+
+/// The horizontal span of a rounded box on the row through y, or nothing when the row misses it.
+fn roundedBoxSpan(box RoundedBox, y f64) Option<[2]f64> {
+    const top = f64.From(box.Y)
+    const bottom = top + f64.From(box.Height)
+    if y < top || y >= bottom return .None
+    var left = f64.From(box.X)
+    var right = left + f64.From(box.Width)
+    const topLeft = [f64.From(box.Widths[0]), f64.From(box.Heights[0])]
+    const topRight = [f64.From(box.Widths[1]), f64.From(box.Heights[1])]
+    const bottomRight = [f64.From(box.Widths[2]), f64.From(box.Heights[2])]
+    const bottomLeft = [f64.From(box.Widths[3]), f64.From(box.Heights[3])]
+    left = left + cornerInset(topLeft, y - top) + cornerInset(bottomLeft, bottom - y)
+    right = right - cornerInset(topRight, y - top) - cornerInset(bottomRight, bottom - y)
+    if right <= left return .None
+    .Some([left, right])
+}
+
+/// How far an elliptic corner of radii size pushes the edge in, at distance from its straight side.
+fn cornerInset(size [2]f64, distance f64) f64 {
+    if size[0] <= 0.0 || size[1] <= 0.0 || distance >= size[1] return 0.0
+    const offset = (size[1] - distance) / size[1]
+    size[0] - size[0] * reals.Sqrt(reals.Larger(0.0, 1.0 - offset * offset))
+}
+
+/// The horizontal span of a triangle on the row through y.
+fn triangleSpan(points [6]f64, y f64) Option<[2]f64> {
+    var found = false
+    var low = 0.0
+    var high = 0.0
+    var index = 0
+    while index < 3 {
+        const next = (index + 1) % 3
+        const x1 = points[index * 2]
+        const y1 = points[index * 2 + 1]
+        const x2 = points[next * 2]
+        const y2 = points[next * 2 + 1]
+        index += 1
+        if y1 == y2 continue
+        const lower = reals.Smaller(y1, y2)
+        const upper = reals.Larger(y1, y2)
+        if y < lower || y > upper continue
+        const x = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+        if !found {
+            low = x
+            high = x
+            found = true
+            continue
+        }
+        low = reals.Smaller(low, x)
+        high = reals.Larger(high, x)
+    }
+    if !found || high <= low return .None
+    .Some([low, high])
+}
+
+fn addPixelSpan(&rects arena<regionRect>, row i32, span [2]f64) void {
+    const first = clampedInt(reals.Ceil(span[0] - 0.5))
+    const last = clampedInt(reals.Floor(span[1] - 0.5))
+    if last < first return
+    discard rects.add(regionRect { X = first Y = row Width = last - first + 1 Height = 1 })
+}
+
+/// Merges row runs that repeat on consecutive rows into bands, as cairo regions keep them.
+fn mergedRows(&rows arena<regionRect>) own arena<regionRect> {
+    var merged = newArena<regionRect>()
+    var index u64 = 0
+    while index < rows.len() {
+        const rect = visitArena<regionRect, regionRect>(&rows, index, fn(item regionRect) regionRect { item })
+        index += 1
+        var joined = false
+        var probe u64 = 0
+        while probe < merged.len() {
+            var candidate = visitArena<regionRect, regionRect>(&merged, probe, fn(item regionRect) regionRect { item })
+            if candidate.X == rect.X && candidate.Width == rect.Width && candidate.Y + candidate.Height == rect.Y {
+                candidate.Height += 1
+                discard merged.take(probe)
+                merged.restore(probe, $candidate)
+                joined = true
+                break
+            }
+            probe += 1
+        }
+        if !joined {
+            discard merged.add(rect)
+        }
+    }
+    merged
+}
+
+/// gtk_popover_update_shape: with an arrow the tail and the contents' border box, else the surface
+/// minus the shadow.
+fn popoverInputRegion(&state UiState, slot u32, width i32, height i32) own arena<regionRect> {
+    var rects = newArena<regionRect>()
+    const popover = popoverOf(&state, slot)
+    if !popover.hasArrow {
+        const shadow = outsetShadowExtents(&state, popover.contents)
+        discard rects.add(regionRect { X = shadow.left Y = shadow.top Width = width - (shadow.left + shadow.right) Height = height - (shadow.top + shadow.bottom) })
+        return rects
+    }
+    const coords = popoverGapCoords(&state, slot)
+    const origin = widgetGeometry(&state, slot)
+    const tail = [realOf(origin[0] + coords[0]), realOf(origin[1] + coords[1]), realOf(origin[0] + coords[2]), realOf(origin[1] + coords[3]), realOf(origin[0] + coords[4]), realOf(origin[1] + coords[5])]
+    const geometry = widgetGeometry(&state, popover.contents)
+    var style = takeStyle(&state, popover.contents)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, popover.contents, $style)
+    var rows = newArena<regionRect>()
+    var row = 0
+    while row < height {
+        const center = realOf(row) + 0.5
+        row += 1
+        const boxSpan = roundedBoxSpan(boxes.border, center)
+        const tailSpan = triangleSpan(tail, center)
+        match boxSpan {
+            None: {
+                match tailSpan {
+                    None: {}
+                    Some(span): addPixelSpan(&rows, row - 1, span)
+                }
+            }
+            Some(first): {
+                match tailSpan {
+                    None: addPixelSpan(&rows, row - 1, first)
+                    Some(second): {
+                        if second[0] <= first[1] && first[0] <= second[1] {
+                            addPixelSpan(&rows, row - 1, [reals.Smaller(first[0], second[0]), reals.Larger(first[1], second[1])])
+                        } else {
+                            addPixelSpan(&rows, row - 1, first)
+                            addPixelSpan(&rows, row - 1, second)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    mergedRows(&rows)
+}
+
+/// gtk_root_get_focus of the root of slot, or none when it has no root.
+fn rootFocusOf(&state UiState, slot u32) u32 {
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return noWidget()
+    windowFocusWidget(&state, root)
+}
+
+/// gtk_popover_focus.
+fn popoverFocus(&state UiState, slot u32, direction DirectionType) bool {
+    if !widgetVisibleIn(&state, slot) return false
+    if widgetLink(&state, slot, 3) == noWidget() return false
+    if focusMove(&state, slot, direction) return true
+    const popover = popoverOf(&state, slot)
+    if !popover.autohide return false
+    var current = rootFocusOf(&state, slot)
+    if !focusIsAncestor(&state, current, slot) && current != slot return true
+    if direction == .TabForward || direction == .TabBackward {
+        while current != slot && current != noWidget() {
+            setFocusChildOf(&state, current, noWidget())
+            current = focusParent(&state, current)
+        }
+    }
+    discard focusMove(&state, slot, direction)
+    true
+}
+
+/// gtk_popover_activate_default.
+fn popoverActivateDefault(&state UiState, slot u32) void {
+    const popover = popoverOf(&state, slot)
+    var focus = rootFocusOf(&state, slot)
+    if focus != noWidget() && !focusIsAncestor(&state, focus, slot) {
+        focus = noWidget()
+    }
+    if popover.defaultWidget != noWidget() && focusSensitive(&state, popover.defaultWidget) && (focus == noWidget() || !widgetReceivesDefault(&state, focus)) {
+        activateWidget(&state, popover.defaultWidget)
+        return
+    }
+    if focus != noWidget() && focusSensitive(&state, focus) {
+        activateWidget(&state, focus)
+    }
+}
+
+/// The focus vfunc of gizmos: the contents of a popover moves focus among its children as
+/// gtk_widget_focus_child does.
+fn gizmoFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const role = gizmoRoleOf(&state, slot)
+    if role == gizmoRoleFocusBin() || role == gizmoRoleMenuSlot() return focusMove(&state, slot, direction)
+    if !isPopoverSlot(&state, widgetLink(&state, slot, 0)) return false
+    focusMove(&state, slot, direction)
+}
+
+/// gtk_widget_get_receives_default; no widget of this toolkit sets it.
+fn widgetReceivesDefault(&state UiState, slot u32) bool {
+    discard state
+    discard slot
+    false
+}
+
+fn popoverEffectMoveFocus() u8 {
+    100
+}
+
+fn popoverEffectActivateDefault() u8 {
+    101
+}
+
+/// add_arrow_bindings as gtk_popover_class_init routes them to ::move-focus.
+fn addPopoverArrowShortcuts(&list arena<classShortcut>, keyval u32, direction DirectionType) void {
+    const keypad = keyval - keyvalLeft() + keyvalKpLeft()
+    addClassShortcut(&list, keyval, 0, popoverEffectMoveFocus(), direction)
+    addClassShortcut(&list, keyval, ModifierTypeControlMask(), popoverEffectMoveFocus(), direction)
+    addClassShortcut(&list, keypad, 0, popoverEffectMoveFocus(), direction)
+    addClassShortcut(&list, keypad, ModifierTypeControlMask(), popoverEffectMoveFocus(), direction)
+}
+
+fn addPopoverTabShortcuts(&list arena<classShortcut>, modifiers u32, direction DirectionType) void {
+    addClassShortcut(&list, keyvalTab(), modifiers, popoverEffectMoveFocus(), direction)
+    addClassShortcut(&list, keyvalKpTab(), modifiers, popoverEffectMoveFocus(), direction)
+}
+
+/// The keybindings of gtk_popover_class_init, in its order.
+fn popoverClassShortcuts(&list arena<classShortcut>) void {
+    addPopoverArrowShortcuts(&list, keyvalUp(), .Up)
+    addPopoverArrowShortcuts(&list, keyvalDown(), .Down)
+    addPopoverArrowShortcuts(&list, keyvalLeft(), .Left)
+    addPopoverArrowShortcuts(&list, keyvalRight(), .Right)
+    addPopoverTabShortcuts(&list, 0, .TabForward)
+    addPopoverTabShortcuts(&list, ModifierTypeControlMask(), .TabForward)
+    addPopoverTabShortcuts(&list, ModifierTypeShiftMask(), .TabBackward)
+    addPopoverTabShortcuts(&list, ModifierTypeControlMask() | ModifierTypeShiftMask(), .TabBackward)
+    addClassShortcut(&list, keyvalReturn(), 0, popoverEffectActivateDefault(), .TabForward)
+    addClassShortcut(&list, keyvalIsoEnter(), 0, popoverEffectActivateDefault(), .TabForward)
+    addClassShortcut(&list, keyvalKpEnter(), 0, popoverEffectActivateDefault(), .TabForward)
+}
+
+/// ::move-focus runs gtk_widget_real_move_focus, which re-emits it on the root window; ::activate-default
+/// runs its class handler.
+fn popoverRunShortcut(&state UiState, widget u32, entry classShortcut) bool {
+    if entry.effect == popoverEffectMoveFocus() {
+        const root = focusRoot(&state, widget)
+        if root != noWidget() {
+            windowMoveFocus(&state, root, entry.direction)
+        }
+        return true
+    }
+    if entry.effect == popoverEffectActivateDefault() {
+        popoverActivateDefault(&state, widget)
+        return true
+    }
+    false
+}
+
+/// gtk_popover_set_mnemonics_visible inside a UI borrow.
+fn popoverSetMnemonicsVisibleIn(&state UiState, slot u32, visible bool) void {
+    var popover = popoverOf(&state, slot)
+    if popover.mnemonicsVisible == visible return
+    popover.mnemonicsVisible = visible
+    const pending = popover.mnemonicsTimeout
+    popover.mnemonicsTimeout = 0
+    storePopover(&state, slot, popover)
+    state.layoutValid = false
+    if pending != 0 {
+        removeTimeout(pending)
+    }
+}
+
+/// gtk_popover_schedule_mnemonics_visible.
+fn popoverScheduleMnemonics(&state UiState, slot u32) void {
+    var popover = popoverOf(&state, slot)
+    if popover.mnemonicsTimeout != 0 return
+    const id = widgetIdOf(&state, slot)
+    popover.mnemonicsTimeout = addTimeout(popoverMnemonicsDelay(), fn() bool capture(id) {
+        widgetDo(id, fn(&state UiState, slot u32) void {
+            var popover = popoverOf(&state, slot)
+            popover.mnemonicsTimeout = 0
+            storePopover(&state, slot, popover)
+            popoverSetMnemonicsVisibleIn(&state, slot, true)
+        })
+        false
+    })
+    storePopover(&state, slot, popover)
+}
+
+/// update_mnemonics_visible.
+fn popoverUpdateMnemonics(&state UiState, slot u32, keyval u32, modifiers u32, visible bool) void {
+    if keyval != keyvalAltL() && keyval != keyvalAltR() return
+    if (modifiers & acceleratorMatchMask() & ~ModifierTypeAltMask()) != 0 return
+    if visible {
+        popoverScheduleMnemonics(&state, slot)
+        return
+    }
+    popoverSetMnemonicsVisibleIn(&state, slot, false)
+}
+
+/// gtk_popover_key_pressed.
+fn popoverKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
+    if keyval == keyvalEscape() {
+        popoverPopdown(id)
+        return true
+    }
+    widgetDo(id, fn(&state UiState, slot u32) void capture(keyval, modifiers) {
+        var popover = popoverOf(&state, slot)
+        popover.keyModifiers = modifiers
+        storePopover(&state, slot, popover)
+        const root = focusRoot(&state, slot)
+        if root != noWidget() {
+            windowVisibleFocusKey(&state, root, keyval, modifiers, true)
+        }
+        popoverUpdateMnemonics(&state, slot, keyval, modifiers, true)
+    })
+    false
+}
+
+/// gtk_popover_key_released.
+fn popoverKeyReleased(id WidgetId, keyval u32, modifiers u32) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(keyval, modifiers) {
+        var popover = popoverOf(&state, slot)
+        popover.keyModifiers = modifiers
+        storePopover(&state, slot, popover)
+        const root = focusRoot(&state, slot)
+        if root != noWidget() {
+            windowVisibleFocusKey(&state, root, keyval, modifiers, false)
+        }
+        popoverUpdateMnemonics(&state, slot, keyval, modifiers, false)
+    })
+}
+
+/// gtk_popover_focus_in: Alt held as focus enters schedules the mnemonics.
+fn popoverFocusIn(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        if !widgetVisibleIn(&state, slot) return
+        const popover = popoverOf(&state, slot)
+        if (popover.keyModifiers & acceleratorMatchMask()) == ModifierTypeAltMask() {
+            popoverScheduleMnemonics(&state, slot)
+        }
+    })
+}
+
+/// gtk_popover_focus_out.
+fn popoverFocusOut(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void { popoverSetMnemonicsVisibleIn(&state, slot, false) })
+}
+
+/// gtk_event_controller_*_new and gtk_widget_add_controller inside a UI borrow.
+fn createControllerIn(&state UiState, slot u32, kind controllerKind, phase PropagationPhase) ControllerId {
+    state.controllerSequence = state.controllerSequence + 1
+    const generation = state.controllerSequence
+    const index = state.controllers.len()
+    const id = u32.From(index) else { panic("controller table is full") }
+    var record = newControllerRecord(kind, generation, id)
+    record.phase = phase
+    if controllerKindCode(kind) == controllerKindCode(.Pan) {
+        record.orientation = .Horizontal
+    }
+    discard state.controllers.add($record)
+    attachController(&state, slot, id)
+    ControllerId { Slot = id Generation = generation }
+}
+
+/// gtk_popover_init: the key and focus controllers, the arrow node, the contents widget and the
+/// default action group's activate.
+fn popoverInitIn(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.visible = false
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    setCssVisible(&state.css, css, false)
+    const id = widgetIdOf(&state, slot)
+    const key = createControllerIn(&state, slot, .Key, .Bubble)
+    discard connectKey(key.Slot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
+        discard keycode
+        popoverKeyPressed(id, keyval, modifiers)
+    })
+    discard connectKeyRelease(key.Slot, signalKeyReleased(), fn(keyval u32, keycode u32, modifiers u32) void capture(id) {
+        discard keycode
+        popoverKeyReleased(id, keyval, modifiers)
+    })
+    const focus = createControllerIn(&state, slot, .Focus, .Bubble)
+    discard connectVoid(focus.Slot, signalFocusEnter(), fn() void capture(id) { popoverFocusIn(id) })
+    discard connectVoid(focus.Slot, signalFocusLeave(), fn() void capture(id) { popoverFocusOut(id) })
+    const arrow = addCssChildNode(&state, slot, "arrow")
+    const contents = createGizmoIn(&state, "contents", gizmoRoleBin())
+    setParentIn(&state, contents, slot)
+    setOverflowIn(&state, contents, .Hidden)
+    addWidgetClass(&state, slot, "background")
+    var data extraData = .Popover(popoverState {
+        child = noWidget()
+        contents = contents
+        arrowCss = arrow
+        defaultWidget = noWidget()
+        pointingTo = [0, 0, 0, 0]
+        hasPointingTo = false
+        position = .Bottom
+        finalPosition = .Bottom
+        autohide = true
+        hasArrow = true
+        mnemonicsVisible = false
+        cascadePopdown = false
+        xOffset = 0
+        yOffset = 0
+        mnemonicsTimeout = 0
+        shown = false
+        layout = noPopupLayout()
+        hasLayout = false
+        finalRect = [0, 0, 0, 0]
+        surface = newPopoverSurfaceState()
+        keyModifiers = 0
+        menu = noWidget()
+    })
+    attachExtra(&state, slot, $data)
+}
+
+/// gtk_popover_new inside a UI borrow, for the widgets that own a popover.
+fn createPopoverIn(&state UiState) u32 {
+    const created = createWidget(&state, .Popover).Slot
+    popoverInitIn(&state, created)
+    created
+}
+
+/// gtk_popover_set_child inside a UI borrow.
+fn popoverSetChildIn(&state UiState, slot u32, child u32) void {
+    var popover = popoverOf(&state, slot)
+    if popover.child == child return
+    const old = popover.child
+    popover.child = noWidget()
+    storePopover(&state, slot, popover)
+    unparentIn(&state, old)
+    if child == noWidget() return
+    popover.child = child
+    storePopover(&state, slot, popover)
+    setParentIn(&state, child, popover.contents)
+}
+
+/// gtk_popover_set_child for the widgets that own a popover; child may be noWidget.
+fn popoverSetChild(&state UiState, slot u32, child u32) void {
+    popoverSetChildIn(&state, slot, child)
+}
+
+/// Clears the child pointer when the child leaves the contents widget.
+fn popoverChildRemoved(&state UiState, slot u32, child u32) void {
+    var popover = popoverOf(&state, slot)
+    if popover.contents == child {
+        popover.contents = noWidget()
+    }
+    storePopover(&state, slot, popover)
+}
+
+/// The contents widget lost a child: the popover's child pointer follows.
+fn popoverContentsChildRemoved(&state UiState, contents u32, child u32) void {
+    const popover = widgetLink(&state, contents, 0)
+    if !isPopoverSlot(&state, popover) return
+    var data = popoverOf(&state, popover)
+    if data.child != child return
+    data.child = noWidget()
+    storePopover(&state, popover, data)
+}
+
+/// gtk_popover_set_default_widget.
+fn popoverSetDefaultWidgetIn(&state UiState, slot u32, widget u32) void {
+    var popover = popoverOf(&state, slot)
+    if popover.defaultWidget == widget return
+    popover.defaultWidget = widget
+    storePopover(&state, slot, popover)
+    state.drawPending = true
+}
+
+/// gtk_popover_show: the surface is realized and presented; it maps once the compositor configures it.
+fn popoverShow(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        var popover = popoverOf(&state, slot)
+        if popover.shown return
+        popoverMenuShowing(&state, slot)
+        popover = popoverOf(&state, slot)
+        popover.shown = true
+        popover.surface.failed = false
+        popover.surface.autohide = popover.autohide
+        storePopover(&state, slot, popover)
+        discard popoverPresentPopup(&state, slot)
+    })
+    widgetDo(id, fn(&state UiState, slot u32) void { popoverMenuAfterShow(&state, slot) })
+}
+
+/// gtk_popover_hide: mnemonics off, unmapped, then ::closed.
+fn popoverHide(id WidgetId) void {
+    const hidden = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !isPopoverSlot(&state, slot) return false
+        var popover = popoverOf(&state, slot)
+        if !popover.shown return false
+        popover.shown = false
+        storePopover(&state, slot, popover)
+        popoverSetMnemonicsVisibleIn(&state, slot, false)
+        popoverUnmapIn(&state, slot)
+        popoverMenuUnmapped(&state, slot)
+        true
+    })
+    if !hidden return
+    flushStateChanges()
+    flushMapChanges()
+    emitEvent(id, eventPopoverClosed())
+    widgetDo(id, fn(&state UiState, slot u32) void { popoverMenuHidden(&state, slot) })
+}
+
+/// gtk_popover_unmap: the surface goes away.
+fn popoverUnmapIn(&state UiState, slot u32) void {
+    var popover = popoverOf(&state, slot)
+    popover.surface.wanted = false
+    popover.surface.mapped = false
+    storePopover(&state, slot, popover)
+    var node = takeWidget(&state, slot)
+    node.presented = false
+    restoreWidget(&state, slot, $node)
+    state.drawPending = true
+}
+
+/// A popover maps with its parent only once its popup surface is presented.
+fn nativeChildPresented(&state UiState, slot u32) bool {
+    if !isPopoverSlot(&state, slot) return true
+    const node = takeWidget(&state, slot)
+    const presented = node.presented
+    restoreWidget(&state, slot, $node)
+    presented
+}
+
+/// Called after the visible flag of a widget changed: runs the show and hide vfuncs of a popover.
+fn nativeVisibilityChanged(id WidgetId) void {
+    const change = ui.Edit(fn(&state UiState) u8 capture(id) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        if !isPopoverSlot(&state, slot) return 0
+        const popover = popoverOf(&state, slot)
+        const visible = widgetVisibleIn(&state, slot)
+        if visible && !popover.shown return 1
+        if !visible && popover.shown return 2
+        0
+    })
+    if change == 1 {
+        popoverShow(id)
+        return
+    }
+    if change == 2 {
+        popoverHide(id)
+    }
+}
+
+/// gtk_widget_set_visible on any widget handle.
+fn setWidgetVisible(id WidgetId, visible bool) void {
+    WidgetRef { id = id thread = currentUiThread() }.SetVisible(visible)
+}
+
+/// gtk_popover_popup.
+fn popoverPopup(id WidgetId) void {
+    setWidgetVisible(id, true)
+}
+
+/// cascade_popdown: popovers above with cascade-popdown hide too, and focus goes to the widget the
+/// last of them hangs from.
+fn popoverCascadePopdown(id WidgetId) void {
+    const plan = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id) {
+        var hide = newArena<WidgetId>()
+        const slot = liveSlot(&state, id) else { return hide }
+        if !popoverOf(&state, slot).autohide return hide
+        var parent = widgetLink(&state, slot, 0)
+        var newFocus = parent
+        while parent != noWidget() {
+            if isPopoverSlot(&state, parent) {
+                newFocus = widgetLink(&state, parent, 0)
+                if popoverOf(&state, parent).cascadePopdown {
+                    discard hide.add(widgetIdOf(&state, parent))
+                } else {
+                    break
+                }
+            }
+            parent = widgetLink(&state, parent, 0)
+        }
+        discard hide.add(slotIdOrNone(&state, newFocus))
+        hide
+    })
+    const count = plan.len()
+    if count == 0 return
+    var index u64 = 0
+    while index + 1 < count {
+        const target = visitArena<WidgetId, WidgetId>(&plan, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        setWidgetVisible(target, false)
+    }
+    const focus = visitArena<WidgetId, WidgetId>(&plan, count - 1, fn(value WidgetId) WidgetId { value })
+    if focus.Slot == noWidget() return
+    widgetDo(focus, fn(&state UiState, slot u32) void { discard grabFocus(&state, slot) })
+}
+
+/// gtk_popover_popdown.
+fn popoverPopdown(id WidgetId) void {
+    const visible = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetVisibleIn(&state, slot)
+    })
+    if !visible return
+    setWidgetVisible(id, false)
+    popoverCascadePopdown(id)
+}
+
+/// The popup surface was configured for the first time: the popover maps and, when it hides
+/// automatically, focus moves into it.
+fn popoverSurfaceMapped(id WidgetId) void {
+    popoverMenuMapping(id)
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        var popover = popoverOf(&state, slot)
+        if popover.surface.mapped return
+        popover.surface.mapped = true
+        storePopover(&state, slot, popover)
+        var node = takeWidget(&state, slot)
+        node.presented = true
+        restoreWidget(&state, slot, $node)
+        popoverUpdateLayout(&state, slot, popover.surface.requestLayout, popover.surface.requestWidth, popover.surface.requestHeight)
+    })
+    flushMapChanges()
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const popover = popoverOf(&state, slot)
+        if !popover.autohide return
+        if focusChildOf(&state, slot) == noWidget() {
+            discard childFocus(&state, slot, .TabForward)
+        }
+    })
+}
+
+/// surface_mapped_changed after the surface went away underneath the popover: it hides.
+fn popoverSurfaceUnmapped(id WidgetId) void {
+    const shown = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !isPopoverSlot(&state, slot) return false
+        var popover = popoverOf(&state, slot)
+        popover.surface.mapped = false
+        popover.surface.wanted = false
+        storePopover(&state, slot, popover)
+        widgetVisibleIn(&state, slot)
+    })
+    if shown {
+        setWidgetVisible(id, false)
+    }
+}
+
+/// The compositor refused the popup: it stays visible but unmapped, as when gdk_popup_present fails.
+fn popoverSurfaceFailed(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        var popover = popoverOf(&state, slot)
+        popover.surface.failed = true
+        storePopover(&state, slot, popover)
+    })
+}
+
+/// gdk_wayland_popup_handle_configure as far as GtkPopover sees it: the surface position and size and
+/// the anchors after flipping.
+fn popoverSurfaceConfigured(id WidgetId, x i32, y i32, width i32, height i32, rectAnchor u8, surfaceAnchor u8) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(x, y, width, height, rectAnchor, surfaceAnchor) {
+        var popover = popoverOf(&state, slot)
+        popover.surface.x = x
+        popover.surface.y = y
+        popover.surface.width = width
+        popover.surface.height = height
+        popover.surface.rectAnchor = rectAnchor
+        popover.surface.surfaceAnchor = surfaceAnchor
+        storePopover(&state, slot, popover)
+        state.layoutValid = false
+    })
+}
+
+/// gtk_popover_set_pointing_to inside a UI borrow; width and height are at least one.
+fn popoverSetPointingToIn(&state UiState, slot u32, rect Option<Rectangle>) void {
+    var popover = popoverOf(&state, slot)
+    match rect {
+        None: {
+            popover.hasPointingTo = false
+            popover.pointingTo = [0, 0, 0, 0]
+        }
+        Some(value): {
+            popover.hasPointingTo = true
+            popover.pointingTo = [value.X, value.Y, largerInt(value.Width, 1), largerInt(value.Height, 1)]
+        }
+    }
+    storePopover(&state, slot, popover)
+    popoverPresentIn(&state, slot)
+}
+
+/// gtk_popover_set_position: the final position follows and the layout is redone.
+fn popoverSetPositionIn(&state UiState, slot u32, position PositionType) void {
+    var popover = popoverOf(&state, slot)
+    if popover.position == position return
+    popover.position = position
+    popover.finalPosition = position
+    storePopover(&state, slot, popover)
+    state.layoutValid = false
+    popoverPresentIn(&state, slot)
+    popoverMenuPositionChanged(&state, slot)
+}
+
+/// gtk_popover_set_autohide: a shown popover's surface is recreated with or without its grab.
+fn popoverSetAutohideIn(&state UiState, slot u32, autohide bool) void {
+    var popover = popoverOf(&state, slot)
+    if popover.autohide == autohide return
+    popover.autohide = autohide
+    storePopover(&state, slot, popover)
+    if popover.shown {
+        popover.surface.autohide = autohide
+        storePopover(&state, slot, popover)
+    }
+}
+
+/// gtk_popover_set_has_arrow.
+fn popoverSetHasArrowIn(&state UiState, slot u32, hasArrow bool) void {
+    var popover = popoverOf(&state, slot)
+    if popover.hasArrow == hasArrow return
+    popover.hasArrow = hasArrow
+    storePopover(&state, slot, popover)
+    state.layoutValid = false
+}
+
+/// gtk_popover_set_offset.
+fn popoverSetOffsetIn(&state UiState, slot u32, xOffset i32, yOffset i32) void {
+    var popover = popoverOf(&state, slot)
+    if popover.xOffset == xOffset && popover.yOffset == yOffset return
+    popover.xOffset = xOffset
+    popover.yOffset = yOffset
+    storePopover(&state, slot, popover)
+    popoverPresentIn(&state, slot)
+}
+
+/// gtk_popover_get_offset.
+struct PopoverGetOffsetResult {
+    XOffset i32
+    YOffset i32
+}
+
+/// The GtkPopover methods; PopoverMenu shares them.
+contract IsPopover {
+    fn Id(self) WidgetId
+
+    fn OnClosed(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventPopoverClosed(), $handler)
+    }
+
+    fn GetAutohide(self) bool {
+        const popover = popoverValue(self.Id()) else { return true }
+        popover.autohide
+    }
+
+    fn SetAutohide(self, autohide bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(autohide) { popoverSetAutohideIn(&state, slot, autohide) })
+    }
+
+    fn GetCascadePopdown(self) bool {
+        const popover = popoverValue(self.Id()) else { return false }
+        popover.cascadePopdown
+    }
+
+    fn SetCascadePopdown(self, cascadePopdown bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cascadePopdown) {
+            var popover = popoverOf(&state, slot)
+            popover.cascadePopdown = cascadePopdown
+            storePopover(&state, slot, popover)
+        })
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const popover = popoverValue(self.Id()) else { return .None }
+        widgetRefOfSlot(popover.child)
+    }
+
+    fn SetChild(self, child Widget) void {
+        const target = child.Id()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) { popoverSetChildIn(&state, slot, slotOrNone(&state, target)) })
+    }
+
+    fn UnsetChild(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { popoverSetChildIn(&state, slot, noWidget()) })
+    }
+
+    fn GetHasArrow(self) bool {
+        const popover = popoverValue(self.Id()) else { return true }
+        popover.hasArrow
+    }
+
+    fn SetHasArrow(self, hasArrow bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(hasArrow) { popoverSetHasArrowIn(&state, slot, hasArrow) })
+    }
+
+    fn GetMnemonicsVisible(self) bool {
+        const popover = popoverValue(self.Id()) else { return false }
+        popover.mnemonicsVisible
+    }
+
+    fn SetMnemonicsVisible(self, mnemonicsVisible bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(mnemonicsVisible) { popoverSetMnemonicsVisibleIn(&state, slot, mnemonicsVisible) })
+    }
+
+    fn GetOffset(self) PopoverGetOffsetResult {
+        const popover = popoverValue(self.Id()) else { return PopoverGetOffsetResult { XOffset = 0 YOffset = 0 } }
+        PopoverGetOffsetResult { XOffset = popover.xOffset YOffset = popover.yOffset }
+    }
+
+    fn SetOffset(self, xOffset i32, yOffset i32) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(xOffset, yOffset) { popoverSetOffsetIn(&state, slot, xOffset, yOffset) })
+    }
+
+    fn GetPosition(self) PositionType {
+        const popover = popoverValue(self.Id()) else { return .Bottom }
+        popover.position
+    }
+
+    fn SetPosition(self, position PositionType) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(position) { popoverSetPositionIn(&state, slot, position) })
+    }
+
+    /// gtk_popover_get_pointing_to: the rectangle, or nothing when the popover points at its whole parent.
+    fn GetPointingTo(self) Option<Rectangle> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<Rectangle> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const popover = popoverOf(&state, slot)
+            if popover.hasPointingTo {
+                return .Some(Rectangle { X = popover.pointingTo[0] Y = popover.pointingTo[1] Width = popover.pointingTo[2] Height = popover.pointingTo[3] })
+            }
+            const parent = widgetLink(&state, slot, 0)
+            if parent == noWidget() return .None
+            const node = takeWidget(&state, parent)
+            const rect = Rectangle { X = 0 Y = 0 Width = node.width Height = node.height }
+            restoreWidget(&state, parent, $node)
+            .Some(rect)
+        })
+    }
+
+    fn SetPointingTo(self, rect Option<Rectangle>) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(rect) { popoverSetPointingToIn(&state, slot, rect) })
+    }
+
+    fn Popdown(self) void {
+        popoverPopdown(self.Id())
+    }
+
+    fn Popup(self) void {
+        popoverPopup(self.Id())
+    }
+
+    fn Present(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { popoverPresentIn(&state, slot) })
+    }
+
+    fn SetDefaultWidget(self, widget Widget) void {
+        const target = widget.Id()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) { popoverSetDefaultWidgetIn(&state, slot, slotOrNone(&state, target)) })
+    }
+
+    fn UnsetDefaultWidget(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { popoverSetDefaultWidgetIn(&state, slot, noWidget()) })
+    }
+}
+
+/// GtkPopover.
+struct Popover implements Widget, IsPopover {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_popover_new: gtk_popover_init on a hidden native.
+fn NewPopover() Popover {
+    const id = ui.Edit(fn(&state UiState) WidgetId {
+        widgetIdOf(&state, createPopoverIn(&state))
+    })
+    Popover { id = id thread = currentUiThread() }
+}
+
+/// GTK_POPOVER: the popover behind a widget handle, when it is one.
+fn PopoverOf(widget Widget) Option<Popover> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isPopoverSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(Popover { id = id thread = currentUiThread() })
+}
+
+fn PopoverType() usize {
+    104
+}

@@ -1,0 +1,684 @@
+package sit
+
+fn eventFactorySetup() u8 { 185 }
+fn eventFactoryBind() u8 { 186 }
+fn eventFactoryUnbind() u8 { 187 }
+fn eventFactoryTeardown() u8 { 188 }
+
+/// GTK_LIST_SCROLL_NONE.
+fn ListScrollNone() u32 { 0 }
+
+/// GTK_LIST_SCROLL_FOCUS.
+fn ListScrollFocus() u32 { 1 }
+
+/// GTK_LIST_SCROLL_SELECT.
+fn ListScrollSelect() u32 { 2 }
+
+/// The list item widget of a list or grid view.
+fn listItemRoleItem() u8 { 1 }
+
+/// The row widget of a column view, laying its cells out by column.
+fn listItemRoleColumnRow() u8 { 2 }
+
+/// One cell of a column view row.
+fn listItemRoleCell() u8 { 3 }
+
+/// One GtkListItemFactory of the thread.
+struct factoryRecord {
+    generation u32
+    live bool
+}
+
+/// The item a GtkListItem holds, kept so unbind still sees the item it was bound to.
+struct cellRecord {
+    live bool
+    item Option<ModelItem>
+}
+
+/// GtkListItemBase, GtkListFactoryWidget and GtkListItem of one item widget.
+struct listItemState {
+    owner u32
+    role u8
+    child u32
+    position u32
+    serial u64
+    cell u32
+    selected bool
+    selectable bool
+    activatable bool
+    focusable bool
+    singleClickActivate bool
+    setUp bool
+    bound bool
+    factory WidgetId
+    click u32
+}
+
+fn factoryHandleId(index u32, generation u32) WidgetId {
+    objectEventId(objectListFactory(), index, generation)
+}
+
+fn createFactoryIn(&state UiState) WidgetId {
+    const added = state.listModels.factories.add(factoryRecord { generation = 1 live = true })
+    const index = u32.From(added) else { panic("factory table is full") }
+    factoryHandleId(index, 1)
+}
+
+fn factoryIsLive(&state UiState, handle WidgetId) bool {
+    const index = objectIndexOf(objectListFactory(), handle) else { return false }
+    const position = u64.From(index)
+    if position >= state.listModels.factories.len() return false
+    editArena<factoryRecord, bool>(&state.listModels.factories, position, fn(&record factoryRecord) bool capture(handle) {
+        record.live && record.generation == handle.Generation
+    })
+}
+
+fn noFactory() WidgetId {
+    WidgetId { Slot = noWidget() Generation = 0 }
+}
+
+/// Runs the callbacks one factory signal has for item, outside any borrow.
+fn runFactorySignal(factory WidgetId, kind u8, item ListItem) void {
+    discard emitEach(factory, kind, fn(&callback eventCallback) bool capture(item) {
+        match callback {
+            ItemCell(call): { callListItem(call, item) }
+            _: {}
+        }
+        false
+    })
+}
+
+fn callListItem(call fn(ListItem) void, item ListItem) void {
+    call(item)
+}
+
+/// GtkListItemFactory: makes and updates the widgets of list items.
+contract IsListItemFactory {
+    fn FactoryHandle(self) WidgetId
+
+    /// The factory as a plain GtkListItemFactory handle.
+    fn AsListItemFactory(self) ListItemFactory {
+        ListItemFactory { handle = self.FactoryHandle() }
+    }
+}
+
+/// A GtkListItemFactory.
+struct ListItemFactory implements IsListItemFactory {
+    handle WidgetId
+
+    fn FactoryHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// GtkSignalListItemFactory: setup, bind, unbind and teardown run the connected handlers.
+struct SignalListItemFactory implements IsListItemFactory {
+    handle WidgetId
+
+    fn FactoryHandle(self) WidgetId {
+        self.handle
+    }
+
+    /// GtkSignalListItemFactory::setup.
+    fn OnSetup(self, $handler fn(ListItem) void) Subscription {
+        subscribeCallback(self.handle, eventFactorySetup(), .ItemCell(handler))
+    }
+
+    /// GtkSignalListItemFactory::bind.
+    fn OnBind(self, $handler fn(ListItem) void) Subscription {
+        subscribeCallback(self.handle, eventFactoryBind(), .ItemCell(handler))
+    }
+
+    /// GtkSignalListItemFactory::unbind.
+    fn OnUnbind(self, $handler fn(ListItem) void) Subscription {
+        subscribeCallback(self.handle, eventFactoryUnbind(), .ItemCell(handler))
+    }
+
+    /// GtkSignalListItemFactory::teardown.
+    fn OnTeardown(self, $handler fn(ListItem) void) Subscription {
+        subscribeCallback(self.handle, eventFactoryTeardown(), .ItemCell(handler))
+    }
+}
+
+/// gtk_signal_list_item_factory_new.
+fn NewSignalListItemFactory() SignalListItemFactory {
+    SignalListItemFactory { handle = ui.Edit(fn(&state UiState) WidgetId { createFactoryIn(&state) }) }
+}
+
+fn ListItemFactoryType() usize {
+    168
+}
+
+fn SignalListItemFactoryType() usize {
+    169
+}
+
+/// gtk_scroll_info_compute_for_orientation's two switches.
+contract IsScrollInfo {
+    fn ScrollInfoAxes(self) [2]bool
+
+    /// gtk_scroll_info_get_enable_horizontal.
+    fn GetEnableHorizontal(self) bool {
+        self.ScrollInfoAxes()[0]
+    }
+
+    /// gtk_scroll_info_get_enable_vertical.
+    fn GetEnableVertical(self) bool {
+        self.ScrollInfoAxes()[1]
+    }
+}
+
+/// GtkScrollInfo.
+struct ScrollInfo implements IsScrollInfo {
+    horizontal bool
+    vertical bool
+
+    fn ScrollInfoAxes(self) [2]bool {
+        [self.horizontal, self.vertical]
+    }
+
+    /// gtk_scroll_info_set_enable_horizontal.
+    fn SetEnableHorizontal(&self, horizontal bool) void {
+        self.horizontal = horizontal
+    }
+
+    /// gtk_scroll_info_set_enable_vertical.
+    fn SetEnableVertical(&self, vertical bool) void {
+        self.vertical = vertical
+    }
+}
+
+/// gtk_scroll_info_new.
+fn NewScrollInfo() ScrollInfo {
+    ScrollInfo { horizontal = true vertical = true }
+}
+
+/// gtk_scroll_info_compute_for_orientation.
+fn scrollInfoAxisCompute(enabled bool, areaOrigin i32, areaSize i32, viewportOrigin i32, viewportSize i32) i32 {
+    if !enabled return viewportOrigin
+    var delta = 0
+    if areaOrigin <= viewportOrigin {
+        delta = areaOrigin - viewportOrigin
+    } else {
+        if areaOrigin + areaSize > viewportOrigin + viewportSize {
+            delta = areaOrigin + areaSize - (viewportOrigin + viewportSize)
+        }
+    }
+    viewportOrigin + delta
+}
+
+fn createCellIn(&state UiState) u32 {
+    const added = state.listModels.cells.add(cellRecord { live = true item = .None })
+    u32.From(added) else { panic("list item table is full") }
+}
+
+fn cellItemIn(&state UiState, cell u32) Option<ModelItem> {
+    const at = u64.From(cell)
+    if at >= state.listModels.cells.len() return .None
+    editArena<cellRecord, Option<ModelItem>>(&state.listModels.cells, at, fn(&record cellRecord) Option<ModelItem> {
+        match record.item {
+            None: .None
+            Some(found): .Some(copyModelItem(found))
+        }
+    })
+}
+
+fn setCellItemIn(&state UiState, cell u32, $item Option<ModelItem>) void {
+    const at = u64.From(cell)
+    if at >= state.listModels.cells.len() return
+    var pending Option<Option<ModelItem>> = .Some(item)
+    editArena<cellRecord, void>(&state.listModels.cells, at, fn(&record cellRecord) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        record.item = value
+    })
+}
+
+fn releaseCellIn(&state UiState, cell u32) void {
+    var empty Option<ModelItem> = .None
+    setCellItemIn(&state, cell, $empty)
+    const at = u64.From(cell)
+    if at >= state.listModels.cells.len() return
+    editArena<cellRecord, void>(&state.listModels.cells, at, fn(&record cellRecord) void { record.live = false })
+}
+
+fn listItemOf(&state UiState, slot u32) listItemState {
+    const data = takeExtra(&state, slot)
+    match data {
+        ListItem(value): {
+            const copy = value
+            var back extraData = .ListItem(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a list item")
+    }
+}
+
+fn storeListItem(&state UiState, slot u32, value listItemState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .ListItem(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isListItemSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .ListItemWidget
+}
+
+/// gtk_list_item_widget_new: the widget named name a factory fills, with its click and hover controllers.
+fn createListItemWidgetIn(&state UiState, owner u32, name String, role u8, factory WidgetId, singleClickActivate bool) u32 {
+    const created = createWidget(&state, .ListItemWidget)
+    const slot = created.Slot
+    const css = widgetCss(&state, slot)
+    const element = internName(&state.names, name)
+    setCssName(&state.css, css, element)
+    var click = noWidget()
+    if name != "header" {
+        const controller = createControllerIn(&state, slot, .Click, .Bubble)
+        click = controller.Slot
+        const record = takeController(&state, click) else { panic("click controller is missing") }
+        var updated = record
+        updated.touchOnly = false
+        updated.button = 1
+        restoreController(&state, click, $updated)
+        const motion = createControllerIn(&state, slot, .Motion, .Bubble)
+        discard motion
+    }
+    var data extraData = .ListItem(listItemState {
+        owner = owner
+        role = role
+        child = noWidget()
+        position = InvalidListPosition()
+        serial = 0
+        cell = createCellIn(&state)
+        selected = false
+        selectable = true
+        activatable = true
+        focusable = true
+        singleClickActivate = singleClickActivate
+        setUp = false
+        bound = false
+        factory = factory
+        click = click
+    })
+    attachExtra(&state, slot, $data)
+    setFocusableIn(&state, slot, role != listItemRoleCell())
+    if role != listItemRoleCell() {
+        addWidgetClass(&state, slot, "activatable")
+    }
+    slot
+}
+
+/// Connects the click and hover handlers of a list item widget made inside a borrow.
+fn connectListItemWidget(id WidgetId) void {
+    const controllers = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return [noWidget(), noWidget()] }
+        const value = listItemOf(&state, slot)
+        if value.click == noWidget() return [noWidget(), noWidget()]
+        [value.click, controllerAfter(&state, slot, value.click)]
+    })
+    const click = controllers[0]
+    if click == noWidget() return
+    discard connectPress(click, signalPressed(), fn(presses i32, x f64, y f64) void capture(id, click) {
+        discard x
+        discard y
+        listItemClickPressed(id, click, presses)
+    })
+    discard connectPress(click, signalReleased(), fn(presses i32, x f64, y f64) void capture(id, click) {
+        discard x
+        discard y
+        listItemClickReleased(id, click, presses)
+    })
+    if controllers[1] != noWidget() {
+        discard connectCrossing(controllers[1], signalEnter(), fn(crossing CrossingData) void capture(id) {
+            discard crossing
+            listItemHover(id)
+        })
+    }
+}
+
+/// The controller attached to slot right after controller, or noWidget.
+fn controllerAfter(&state UiState, slot u32, controller u32) u32 {
+    var ids = widgetControllers(&state, slot)
+    var index u64 = 0
+    while index + 1 < ids.len() {
+        const id = visitArena<u32, u32>(&ids, index, fn(value u32) u32 { value })
+        index += 1
+        if id == controller return visitArena<u32, u32>(&ids, index, fn(value u32) u32 { value })
+    }
+    noWidget()
+}
+
+/// gtk_list_factory_widget_click_gesture_pressed.
+fn listItemClickPressed(id WidgetId, click u32, presses i32) void {
+    const decision = ui.Edit(fn(&state UiState) [3]bool capture(id, presses) {
+        const slot = liveSlot(&state, id) else { return [false, false, false] }
+        const value = listItemOf(&state, slot)
+        if !value.selectable && !value.activatable return [false, false, false]
+        const node = takeWidget(&state, slot)
+        const focusOnClick = node.focusOnClick
+        restoreWidget(&state, slot, $node)
+        [true, value.activatable && presses == 2 && !value.singleClickActivate, focusOnClick]
+    })
+    if !decision[0] {
+        discard gestureSetState(click, .Denied)
+        return
+    }
+    if decision[1] {
+        discard gestureSetState(click, .Claimed)
+        listItemActivateItem(id)
+    }
+    if decision[2] {
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            discard grabFocus(&state, slot)
+        })
+        flushListViews()
+    }
+}
+
+/// gtk_list_factory_widget_click_gesture_released.
+fn listItemClickReleased(id WidgetId, click u32, presses i32) void {
+    const event = currentGestureEvent(click)
+    var extend = false
+    var modify = false
+    match event {
+        Some(found): {
+            extend = (found.modifiers & ModifierTypeShiftMask()) != 0
+            modify = (found.modifiers & ModifierTypeControlMask()) != 0
+        }
+        None: {}
+    }
+    const facts = ui.Edit(fn(&state UiState) [3]bool capture(id) {
+        const slot = liveSlot(&state, id) else { return [false, false, false] }
+        const value = listItemOf(&state, slot)
+        [value.selectable, value.activatable, value.singleClickActivate]
+    })
+    if facts[0] {
+        listItemSelectItem(id, modify, extend)
+    }
+    if facts[1] && presses == 1 && facts[2] {
+        discard gestureSetState(click, .Claimed)
+        listItemActivateItem(id)
+    }
+}
+
+/// gtk_list_factory_widget_hover_cb.
+fn listItemHover(id WidgetId) void {
+    const facts = ui.Edit(fn(&state UiState) [2]bool capture(id) {
+        const slot = liveSlot(&state, id) else { return [false, false] }
+        const value = listItemOf(&state, slot)
+        [value.singleClickActivate, value.selectable]
+    })
+    if !facts[0] return
+    if facts[1] {
+        listItemSelectItem(id, false, false)
+    }
+}
+
+/// The list.select-item action the item widget activates on its list view.
+fn listItemSelectItem(id WidgetId, modify bool, extend bool) void {
+    const target = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return [noWidget(), 0] }
+        const value = listItemOf(&state, slot)
+        const owner = listItemViewOf(&state, slot)
+        if owner == noWidget() return [noWidget(), 0]
+        [owner, value.position]
+    })
+    if target[0] == noWidget() return
+    const owner = widgetIdOfSlot(target[0])
+    listBaseSelectItem(owner, target[1], modify, extend)
+}
+
+/// The list.activate-item action the item widget activates on its list view.
+fn listItemActivateItem(id WidgetId) void {
+    const target = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const slot = liveSlot(&state, id) else { return [noWidget(), 0] }
+        const value = listItemOf(&state, slot)
+        const owner = listItemViewOf(&state, slot)
+        if owner == noWidget() return [noWidget(), 0]
+        [owner, value.position]
+    })
+    if target[0] == noWidget() return
+    listBaseActivateItem(widgetIdOfSlot(target[0]), target[1])
+}
+
+/// The list view, grid view or column view an item widget belongs to.
+fn listItemViewOf(&state UiState, slot u32) u32 {
+    const value = listItemOf(&state, slot)
+    var owner = value.owner
+    if value.role == listItemRoleCell() && isListItemSlot(&state, owner) {
+        owner = listItemOf(&state, owner).owner
+    }
+    owner
+}
+
+/// gtk_list_factory_widget_activate_signal: Return activates the item when it is activatable.
+fn listItemActivateSignal(id WidgetId) void {
+    const activatable = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        listItemOf(&state, slot).activatable
+    })
+    if activatable {
+        listItemActivateItem(id)
+    }
+}
+
+/// gtk_list_factory_widget_select_action: listitem.select from the keyboard.
+fn listItemSelectAction(id WidgetId, modify bool, extend bool) void {
+    const selectable = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        listItemOf(&state, slot).selectable
+    })
+    if selectable {
+        listItemSelectItem(id, modify, extend)
+    }
+}
+
+/// The class bindings gtk_list_factory_widget_class_init adds.
+fn listItemClassShortcuts(&list arena<classShortcut>) void {
+    addBindingShortcut(&list, keyvalReturn(), 0, listBaseBinding(listOpActivateItem(), 0, 0))
+    addBindingShortcut(&list, keyvalIsoEnter(), 0, listBaseBinding(listOpActivateItem(), 0, 0))
+    addBindingShortcut(&list, keyvalKpEnter(), 0, listBaseBinding(listOpActivateItem(), 0, 0))
+    const modifiers = [0, ModifierTypeControlMask(), ModifierTypeShiftMask(), ModifierTypeControlMask() | ModifierTypeShiftMask()]
+    var index u64 = 0
+    while index < 4 {
+        addBindingShortcut(&list, keyvalSpace(), modifiers[index], listBaseBinding(listOpSelectThis(), 1, 0))
+        index += 1
+    }
+    index = 0
+    while index < 4 {
+        addBindingShortcut(&list, keyvalKpSpace(), modifiers[index], listBaseBinding(listOpSelectThis(), 1, 0))
+        index += 1
+    }
+}
+
+/// gtk_list_item_widget_measure: the child for items and cells, the cells by column for column rows.
+fn listItemMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const value = listItemOf(&state, slot)
+    if value.role == listItemRoleColumnRow() return columnRowMeasure(&state, slot, orientation, forSize)
+    binMeasure(&state, slot, orientation, forSize)
+}
+
+fn listItemRequestMode(&state UiState, slot u32) SizeRequestMode {
+    childrenRequestMode(&state, slot)
+}
+
+fn listItemAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    const value = listItemOf(&state, slot)
+    if value.role == listItemRoleColumnRow() {
+        columnRowAllocate(&state, slot, originX, originY, width, height)
+        return
+    }
+    binAllocate(&state, slot, originX, originY, width, height, baseline)
+}
+
+fn listItemChildRemoved(&state UiState, slot u32, child u32) void {
+    var value = listItemOf(&state, slot)
+    if value.child != child return
+    value.child = noWidget()
+    storeListItem(&state, slot, value)
+}
+
+/// gtk_list_item_base_update and gtk_list_factory_widget_update: position, item and selected state.
+fn listItemUpdateIn(&state UiState, slot u32, position u32, serial u64, selected bool) void {
+    var value = listItemOf(&state, slot)
+    value.position = position
+    value.serial = serial
+    if value.selected != selected {
+        value.selected = selected
+        if selected {
+            widgetSetStateFlagsIn(&state, slot, StateFlagsSelected(), false)
+        } else {
+            widgetUnsetStateFlagsIn(&state, slot, StateFlagsSelected())
+        }
+    }
+    storeListItem(&state, slot, value)
+}
+
+/// gtk_list_item_set_child inside a UI borrow.
+fn listItemSetChildIn(&state UiState, slot u32, child u32) void {
+    var value = listItemOf(&state, slot)
+    if value.child == child return
+    const old = value.child
+    value.child = noWidget()
+    storeListItem(&state, slot, value)
+    if old != noWidget() {
+        unparentIn(&state, old)
+    }
+    if child != noWidget() {
+        setParentIn(&state, child, slot)
+    }
+    value = listItemOf(&state, slot)
+    value.child = child
+    storeListItem(&state, slot, value)
+    state.layoutValid = false
+}
+
+/// GtkListItem: the object a factory fills for one item of a list view.
+struct ListItem {
+    id WidgetId
+    thread UiThread
+
+    /// gtk_list_item_get_item.
+    fn GetItem(self) Option<ModelItem> {
+        ui.Edit(fn(&state UiState) Option<ModelItem> capture(self) {
+            const slot = liveSlot(&state, self.id) else { return .None }
+            cellItemIn(&state, listItemOf(&state, slot).cell)
+        })
+    }
+
+    /// gtk_list_item_get_position.
+    fn GetPosition(self) u32 {
+        ui.Edit(fn(&state UiState) u32 capture(self) {
+            const slot = liveSlot(&state, self.id) else { return InvalidListPosition() }
+            const value = listItemOf(&state, slot)
+            if !value.bound return InvalidListPosition()
+            value.position
+        })
+    }
+
+    /// gtk_list_item_get_selected.
+    fn GetSelected(self) bool {
+        ui.Edit(fn(&state UiState) bool capture(self) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            listItemOf(&state, slot).selected
+        })
+    }
+
+    /// gtk_list_item_get_child.
+    fn GetChild(self) Option<WidgetRef> {
+        const child = ui.Edit(fn(&state UiState) u32 capture(self) {
+            const slot = liveSlot(&state, self.id) else { return noWidget() }
+            listItemOf(&state, slot).child
+        })
+        widgetRefOfSlot(child)
+    }
+
+    /// gtk_list_item_set_child.
+    fn SetChild(self, child Widget) void {
+        const target = child.Id()
+        ui.Edit(fn(&state UiState) void capture(self, target) {
+            const slot = liveSlot(&state, self.id) else { return }
+            listItemSetChildIn(&state, slot, slotOrNone(&state, target))
+        })
+    }
+
+    fn UnsetChild(self) void {
+        ui.Edit(fn(&state UiState) void capture(self) {
+            const slot = liveSlot(&state, self.id) else { return }
+            listItemSetChildIn(&state, slot, noWidget())
+        })
+    }
+
+    /// gtk_list_item_get_selectable.
+    fn GetSelectable(self) bool {
+        ui.Edit(fn(&state UiState) bool capture(self) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            listItemOf(&state, slot).selectable
+        })
+    }
+
+    /// gtk_list_item_set_selectable.
+    fn SetSelectable(self, selectable bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, selectable) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var value = listItemOf(&state, slot)
+            value.selectable = selectable
+            storeListItem(&state, slot, value)
+        })
+    }
+
+    /// gtk_list_item_get_activatable.
+    fn GetActivatable(self) bool {
+        ui.Edit(fn(&state UiState) bool capture(self) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            listItemOf(&state, slot).activatable
+        })
+    }
+
+    /// gtk_list_item_set_activatable: the activatable style class follows it.
+    fn SetActivatable(self, activatable bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, activatable) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var value = listItemOf(&state, slot)
+            if value.activatable == activatable return
+            value.activatable = activatable
+            storeListItem(&state, slot, value)
+            if activatable {
+                addWidgetClass(&state, slot, "activatable")
+            } else {
+                removeWidgetClass(&state, slot, "activatable")
+            }
+        })
+    }
+
+    /// gtk_list_item_get_focusable.
+    fn GetFocusable(self) bool {
+        ui.Edit(fn(&state UiState) bool capture(self) {
+            const slot = liveSlot(&state, self.id) else { return false }
+            listItemOf(&state, slot).focusable
+        })
+    }
+
+    /// gtk_list_item_set_focusable.
+    fn SetFocusable(self, focusable bool) void {
+        ui.Edit(fn(&state UiState) void capture(self, focusable) {
+            const slot = liveSlot(&state, self.id) else { return }
+            var value = listItemOf(&state, slot)
+            value.focusable = focusable
+            storeListItem(&state, slot, value)
+            setFocusableIn(&state, slot, focusable)
+        })
+    }
+
+    /// The item widget as a plain widget.
+    fn AsWidget(self) WidgetRef {
+        WidgetRef { id = self.id thread = self.thread }
+    }
+}
+
+fn ListItemType() usize {
+    170
+}

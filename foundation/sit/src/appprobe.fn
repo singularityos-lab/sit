@@ -207,7 +207,7 @@ fn appProbe(path String) i32 {
     }
     const app = NewApplication("dev.sinty.sit.probe", 0)
     const stylesheet = text.Copy(path)
-    discard app.OnActivate(fn() void capture($stylesheet) {
+    discard app.OnActivate(fn() void capture($stylesheet, app) {
         if stylesheet != "none" {
             const provider = NewCssProvider()
             provider.LoadFromPath(stylesheet)
@@ -217,6 +217,7 @@ fn appProbe(path String) i32 {
             }
         }
         const window = NewWindow()
+        windowSetApplication(window.Id(), app)
         window.SetTitle("sit")
         window.SetDefaultSize(420, 320)
         const column = NewBox(.Vertical, 12)
@@ -285,7 +286,43 @@ fn appProbe(path String) i32 {
                     if environmentValue("SIT_PROBE_SCENE") == "switch" {
                         window.SetChild(switchScene())
                     } else {
-                        window.SetChild(column)
+                        if environmentValue("SIT_PROBE_SCENE") == "containers2" {
+                            window.SetChild(containers2Scene())
+                        } else {
+                            if environmentValue("SIT_PROBE_SCENE") == "media" {
+                                window.SetChild(mediaScene())
+                            } else {
+                                if environmentValue("SIT_PROBE_SCENE") == "popovers" {
+                                    window.SetChild(popoversScene())
+                                } else {
+                                    if environmentValue("SIT_PROBE_SCENE") == "actions" {
+                                        window.SetChild(actionsScene(app))
+                                    } else {
+                                        if environmentValue("SIT_PROBE_SCENE") == "ranges" {
+                                            window.SetChild(rangesScene())
+                                        } else {
+                                            if environmentValue("SIT_PROBE_SCENE") == "dialogs" {
+                                                window.SetChild(dialogsScene())
+                                            } else {
+                                                if environmentValue("SIT_PROBE_SCENE") == "menus" {
+                                                    window.SetChild(menusScene())
+                                                } else {
+                                                    if environmentValue("SIT_PROBE_SCENE") == "lists" {
+                                                        window.SetChild(listsScene())
+                                                    } else {
+                                                        if environmentValue("SIT_PROBE_SCENE") == "text" {
+                                                            window.SetChild(textScene())
+                                                        } else {
+                                                            window.SetChild(column)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -357,6 +394,8 @@ fn dumpLook(directory String) void {
 /// relative to the window's content box, as geometry.txt.
 fn dumpGeometry(directory String, window Window) void {
     const root = window.id.Slot
+    const defaultSize = ui.Edit(fn(&state UiState) [2]i32 capture(root) { windowDefaultSize(&state, root) })
+    settleListViews(root, windowBorder { left = 0 top = 0 right = 0 bottom = 0 }, defaultSize[0], defaultSize[1])
     ui.Edit(fn(&state UiState) void capture(directory, root) {
         const size = windowDefaultSize(&state, root)
         layoutWindow(&state, root, size[0], size[1])
@@ -398,6 +437,48 @@ fn widgetKindName(kind widgetKind) String {
         WindowHandle: "SitWindowHandle"
         Switch: "SitSwitch"
         Gizmo: "SitGizmo"
+        Notebook: "SitNotebook"
+        ScrolledWindow: "SitScrolledWindow"
+        Viewport: "SitViewport"
+        Scrollbar: "SitScrollbar"
+        MenuButton: "SitMenuButton"
+        DropDown: "SitDropDown"
+        Popover: "SitPopover"
+        PopoverMenu: "SitPopoverMenu"
+        PopoverMenuBar: "SitPopoverMenuBar"
+        PopoverMenuBarItem: "SitPopoverMenuBarItem"
+        ModelButton: "SitModelButton"
+        Paned: "SitPaned"
+        Expander: "SitExpander"
+        CenterBox: "SitCenterBox"
+        Frame: "SitFrame"
+        Fixed: "SitFixed"
+        Calendar: "SitCalendar"
+        ColorDialogButton: "SitColorDialogButton"
+        ColorChooserWidget: "SitColorChooserWidget"
+        ColorEditor: "SitColorEditor"
+        FontDialogButton: "SitFontDialogButton"
+        Range: "SitRange"
+        Scale: "SitScale"
+        ScaleButton: "SitScaleButton"
+        ProgressBar: "SitProgressBar"
+        LevelBar: "SitLevelBar"
+        Spinner: "SitSpinner"
+        Picture: "SitPicture"
+        Video: "SitVideo"
+        MediaControls: "SitMediaControls"
+        GraphicsOffload: "SitGraphicsOffload"
+        Text: "SitText"
+        Entry: "SitEntry"
+        PasswordEntry: "SitPasswordEntry"
+        SearchEntry: "SitSearchEntry"
+        SpinButton: "SitSpinButton"
+        TextView: "SitTextView"
+        TextViewChild: "SitTextViewChild"
+        ListBox: "SitListBox"
+        ListBoxRow: "SitListBoxRow"
+        FlowBox: "SitFlowBox"
+        FlowBoxChild: "SitFlowBoxChild"
     }
 }
 

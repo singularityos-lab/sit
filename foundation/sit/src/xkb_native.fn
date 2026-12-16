@@ -22,6 +22,7 @@ extern c fn xkbStateKeyGetConsumedMods2Native(state *void, key u32, mode u32) u3
 extern c fn xkbStateModMaskRemoveConsumedNative(state *void, key u32, mask u32) u32 as xkb_state_mod_mask_remove_consumed
 extern c fn xkbStateKeyGetLayoutNative(state *void, key u32) u32 as xkb_state_key_get_layout
 extern c fn xkbStateKeyGetLevelNative(state *void, key u32, layout u32) u32 as xkb_state_key_get_level
+extern c fn xkbStateLedNameIsActiveNative(state *void, name *const u8) i32 as xkb_state_led_name_is_active
 extern c fn xkbKeysymToUtf32Native(keysym u32) u32 as xkb_keysym_to_utf32
 extern c fn xkbUtf32ToKeysymNative(codepoint u32) u32 as xkb_utf32_to_keysym
 extern c fn xkbKeysymToUpperNative(keysym u32) u32 as xkb_keysym_to_upper
@@ -148,6 +149,18 @@ fn xkbModIndex(&keyboard xkbKeyboard, name String) u32 {
         index = xkbKeymapModGetIndexNative(xkbPointer(keyboard.keymap), pointerFromAddress<*const u8>(usize.From(label.address)))
     }
     index
+}
+
+/// gdk_wayland_device_get_caps_lock_state: the Caps Lock LED of the keyboard state.
+fn xkbCapsLockActive(&keyboard xkbKeyboard) bool {
+    if keyboard.state == 0 return false
+    var active i32 = 0
+    const label = wlCString("Caps Lock")
+    // SAFETY: the state belongs to keyboard and label is NUL-terminated for the call.
+    unsafe {
+        active = xkbStateLedNameIsActiveNative(xkbPointer(keyboard.state), pointerFromAddress<*const u8>(usize.From(label.address)))
+    }
+    active > 0
 }
 
 fn xkbModBit(&keyboard xkbKeyboard, name String) u32 {

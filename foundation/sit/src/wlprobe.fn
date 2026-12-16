@@ -278,7 +278,7 @@ fn vkProbe() i32 {
             atlasBytes = atlas.Snapshot()
             sentAtlas = atlas.Version()
         }
-        const frame = Frame {
+        const frame = RenderFrame {
             Width = width
             Height = height
             Count = count
@@ -292,6 +292,8 @@ fn vkProbe() i32 {
             BuiltAt = monotonicNanoseconds()
             Sequence = frames
             Opaque = [0, 0, 0, 0]
+            Textures = bytes.FromText("")
+            TexturePixels = bytes.FromText("")
         }
         discard DrawVulkan(&renderer, frame)
         frames += 1

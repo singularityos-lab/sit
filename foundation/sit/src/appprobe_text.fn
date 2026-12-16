@@ -1,0 +1,29 @@
+package sit
+
+/// The text scene: an entry, a password entry, a search entry, a spin button and a three-line text view.
+fn textScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const entry = NewEntry()
+    entry.SetText("Hello, world")
+    column.Append(entry)
+    const password = NewPasswordEntry()
+    password.SetText("secret")
+    column.Append(password)
+    const search = NewSearchEntry()
+    search.SetText("query")
+    column.Append(search)
+    const spin = NewSpinButtonWithRange(0.0, 100.0, 1.0)
+    spin.SetValue(42.0)
+    column.Append(spin)
+    const scrolled = NewScrolledWindow()
+    scrolled.SetMinContentHeight(120)
+    const textView = NewTextView()
+    textView.GetBuffer().SetText("First line\nSecond line\nThird line", -1)
+    scrolled.SetChild(textView)
+    column.Append(scrolled)
+    column
+}

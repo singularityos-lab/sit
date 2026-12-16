@@ -1,0 +1,87 @@
+package sit
+
+/// One map or unmap the sweep found, in the order GTK emits them.
+struct mapChange {
+    widget WidgetId
+    mapped bool
+}
+
+/// Whether a toplevel is mapped: shown with a surface requested.
+fn rootMapped(&state UiState, slot u32) bool {
+    if !kindIsWindow(widgetKindOf(&state, slot)) return false
+    const node = takeWidget(&state, slot)
+    const mapped = node.live && node.visible && node.presented
+    restoreWidget(&state, slot, $node)
+    mapped
+}
+
+fn nodeShownIn(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const shown = node.live && node.visible && node.childVisible
+    restoreWidget(&state, slot, $node)
+    shown
+}
+
+/// gtk_widget_map and gtk_widget_unmap over a subtree: a widget is mapped when it is shown and its
+/// parent is; the class handler maps the children first, so the changes are recorded children first.
+fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapChange>) void {
+    var mapped = parentMapped && nodeShownIn(&state, slot)
+    if widgetLink(&state, slot, 0) == noWidget() {
+        mapped = rootMapped(&state, slot)
+    }
+    if mapped && !nativeChildPresented(&state, slot) {
+        mapped = false
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        sweepMapped(&state, child, mapped, &changes)
+        child = widgetLink(&state, child, 2)
+    }
+    var node = takeWidget(&state, slot)
+    const was = node.mapped
+    node.mapped = mapped
+    restoreWidget(&state, slot, $node)
+    if was == mapped return
+    discard changes.add(mapChange { widget = widgetIdOf(&state, slot) mapped = mapped })
+}
+
+/// Brings every widget's mapped state up to date and emits ::map and ::unmap for those that changed.
+fn flushMapChanges() void {
+    var changes = ui.Edit(fn(&state UiState) own arena<mapChange> {
+        var found = newArena<mapChange>()
+        var slot u64 = 0
+        while slot < state.nodes.len() {
+            const index = u32.From(slot) else { break }
+            slot += 1
+            var node = takeWidget(&state, index)
+            const live = node.live
+            const mapped = node.mapped
+            if !live && mapped {
+                node.mapped = false
+            }
+            restoreWidget(&state, index, $node)
+            if !live continue
+            if widgetLink(&state, index, 0) != noWidget() continue
+            sweepMapped(&state, index, false, &found)
+        }
+        found
+    })
+    var index u64 = 0
+    while index < changes.len() {
+        const change = visitArena<mapChange, mapChange>(&changes, index, fn(item mapChange) mapChange { item })
+        index += 1
+        if change.mapped {
+            emitEvent(change.widget, eventMap())
+        } else {
+            emitEvent(change.widget, eventUnmap())
+        }
+    }
+}
+
+/// gtk_widget_get_mapped.
+fn widgetIsMapped(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const mapped = node.mapped
+    restoreWidget(&state, slot, $node)
+    mapped
+}

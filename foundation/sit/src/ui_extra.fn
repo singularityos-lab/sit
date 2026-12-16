@@ -1,0 +1,441 @@
+package sit
+
+import reals
+
+/// The private instance data of the container, navigation and dialog widgets, kept beside the node.
+enum extraData {
+    None
+    Scrolled(scrolledState)
+    Viewport(viewportState)
+    Scrollbar(scrollbarState)
+    Frame(frameState)
+    CenterBox(centerState)
+    Expander(expanderState)
+    Paned(panedState)
+    Popover(popoverState)
+    Calendar(calendarState)
+    Notebook(notebookState)
+    NotebookPage(notebookPageState)
+    ColorSwatch(colorSwatchState)
+    ColorDialogButton(colorButtonState)
+    FontDialogButton(fontButtonState)
+    ModelButton(modelButtonState)
+    MenuSection(menuSectionState)
+    MenuButton(menuButtonState)
+    MenuBar(menuBarState)
+    MenuBarItem(menuBarItemState)
+    TextView(textViewState)
+    TextViewChild(tvChildState)
+    ListBox(listBoxState)
+    ListBoxRow(listBoxRowState)
+    FlowBox(flowBoxState)
+    FlowBoxChild(flowBoxChildState)
+    ListBase(listBaseState)
+    ListItem(listItemState)
+    ColumnView(columnViewState)
+    ColorScale(colorScaleState)
+    ColorPlane(colorPlaneState)
+}
+
+/// The index of the private data of slot in the extras table, or noWidget when it has none.
+fn extraIndexOf(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const index = node.extra
+    restoreWidget(&state, slot, $node)
+    index
+}
+
+/// Stores data as the private data of slot, reusing a released record when one is free.
+fn attachExtra(&state UiState, slot u32, $data extraData) void {
+    const count = state.extraFree.len()
+    var index = noWidget()
+    if count > 0 {
+        const reused = match state.extraFree.take(count - 1) {
+            None: panic("free extra slot is empty")
+            Some(found): found
+        }
+        state.extraFree.truncate(count - 1)
+        discard state.extras.take(u64.From(reused))
+        state.extras.restore(u64.From(reused), $data)
+        index = reused
+    } else {
+        const added = state.extras.add($data)
+        const narrowed = u32.From(added) else { panic("extra table is full") }
+        index = narrowed
+    }
+    var node = takeWidget(&state, slot)
+    node.extra = index
+    restoreWidget(&state, slot, $node)
+}
+
+/// Lends the private data of slot out of the table; restoreExtra puts it back.
+fn takeExtra(&state UiState, slot u32) extraData {
+    const index = extraIndexOf(&state, slot)
+    if index == noWidget() return .None
+    match state.extras.take(u64.From(index)) {
+        None: .None
+        Some(found): found
+    }
+}
+
+fn restoreExtra(&state UiState, slot u32, $data extraData) void {
+    const index = extraIndexOf(&state, slot)
+    if index == noWidget() return
+    state.extras.restore(u64.From(index), $data)
+}
+
+/// Frees the private data of a destroyed widget.
+fn releaseExtra(&state UiState, slot u32) void {
+    const index = extraIndexOf(&state, slot)
+    if index == noWidget() return
+    const data = state.extras.take(u64.From(index)) else { panic("extra record is lent") }
+    state.extras.restore(u64.From(index), $extraData.None)
+    disposeExtra(&state, data)
+    discard state.extraFree.add(index)
+    var node = takeWidget(&state, slot)
+    node.extra = noWidget()
+    restoreWidget(&state, slot, $node)
+}
+
+/// The slot of id inside a UI borrow, or noWidget once it is gone.
+fn slotOrNone(&state UiState, id WidgetId) u32 {
+    match liveSlot(&state, id) {
+        None: noWidget()
+        Some(slot): slot
+    }
+}
+
+fn slotIdOrNone(&state UiState, slot u32) WidgetId {
+    if slot == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+    widgetIdOf(&state, slot)
+}
+
+/// A widget handle for slot, or none when slot is noWidget.
+fn widgetRefIn(&state UiState, slot u32) Option<WidgetRef> {
+    if slot == noWidget() return .None
+    .Some(WidgetRef { id = widgetIdOf(&state, slot) thread = currentUiThread() })
+}
+
+fn widgetRefOfSlot(slot u32) Option<WidgetRef> {
+    ui.Edit(fn(&state UiState) Option<WidgetRef> capture(slot) { widgetRefIn(&state, slot) })
+}
+
+/// gtk_widget_set_parent through the handle layer: appends child under parent.
+fn setParentIn(&state UiState, child u32, parent u32) void {
+    appendWidget(&state, parent, child)
+}
+
+/// gtk_widget_unparent.
+fn unparentIn(&state UiState, child u32) void {
+    if child == noWidget() return
+    detachWidget(&state, child)
+}
+
+fn widgetVisibleIn(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    const node = takeWidget(&state, slot)
+    const visible = node.visible
+    restoreWidget(&state, slot, $node)
+    visible
+}
+
+/// gtk_widget_set_child_visible.
+fn setChildVisibleIn(&state UiState, slot u32, visible bool) void {
+    if slot == noWidget() return
+    var node = takeWidget(&state, slot)
+    const changed = node.childVisible != visible
+    node.childVisible = visible
+    restoreWidget(&state, slot, $node)
+    if changed {
+        state.layoutValid = false
+    }
+}
+
+fn widgetWidthIn(&state UiState, slot u32) i32 {
+    const node = takeWidget(&state, slot)
+    const width = node.width
+    restoreWidget(&state, slot, $node)
+    width
+}
+
+fn widgetHeightIn(&state UiState, slot u32) i32 {
+    const node = takeWidget(&state, slot)
+    const height = node.height
+    restoreWidget(&state, slot, $node)
+    height
+}
+
+/// gtk_widget_set_opacity.
+fn setOpacityIn(&state UiState, slot u32, opacity f64) void {
+    var node = takeWidget(&state, slot)
+    node.opacity = reals.Clamped(opacity, 0.0, 1.0)
+    restoreWidget(&state, slot, $node)
+    state.layoutValid = false
+}
+
+fn setFocusableIn(&state UiState, slot u32, focusable bool) void {
+    var node = takeWidget(&state, slot)
+    node.focusable = focusable
+    restoreWidget(&state, slot, $node)
+}
+
+fn setExpandIn(&state UiState, slot u32, horizontal bool, vertical bool) void {
+    var node = takeWidget(&state, slot)
+    node.hexpand = horizontal
+    node.hexpandSet = true
+    node.vexpand = vertical
+    node.vexpandSet = true
+    restoreWidget(&state, slot, $node)
+    invalidateExpand(&state, slot)
+}
+
+fn setOverflowIn(&state UiState, slot u32, overflow Overflow) void {
+    var node = takeWidget(&state, slot)
+    node.overflow = overflow
+    restoreWidget(&state, slot, $node)
+}
+
+/// gtk_widget_is_ancestor, true for slot itself too when orSelf.
+fn isAncestorIn(&state UiState, slot u32, ancestor u32) bool {
+    if ancestor == noWidget() || slot == noWidget() return false
+    var current = widgetLink(&state, slot, 0)
+    while current != noWidget() {
+        if current == ancestor return true
+        current = widgetLink(&state, current, 0)
+    }
+    false
+}
+
+/// gtk_widget_compute_bounds against an ancestor: the border box of slot relative to the content box of target.
+fn boundsIn(&state UiState, slot u32, target u32) [4]f64 {
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    const origin = widgetGeometry(&state, target)
+    [f64.From(boxes.border.X) - realOf(origin[0]), f64.From(boxes.border.Y) - realOf(origin[1]), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
+}
+
+/// gtk_drag_check_threshold_double.
+fn dragCheckThreshold(startX f64, startY f64, currentX f64, currentY f64) bool {
+    const threshold = reals.Of(clickSetting("sit-dnd-drag-threshold"))
+    reals.Abs(currentX - startX) > threshold || reals.Abs(currentY - startY) > threshold
+}
+
+/// gtk_widget_should_animate: mapped, and the toolkit runs animations.
+fn widgetShouldAnimateIn(&state UiState, slot u32) bool {
+    if !widgetMapped(&state, slot) return false
+    animationsEnabled(&state)
+}
+
+fn settingFlag(&state UiState, name String) bool {
+    const index = propertyIndex(&state, name) else { return true }
+    discard updateFromDisplay(&state, index, false)
+    const taken = state.properties.take(index) else { return true }
+    const enabled = taken.number != 0
+    state.properties.restore(index, $taken)
+    enabled
+}
+
+/// A CSS node that is not a widget, under the CSS node of slot, named name.
+fn addCssChildNode(&state UiState, slot u32, name String) u32 {
+    const element = internName(&state.names, name)
+    addCssNode(&state.css, element, widgetCss(&state, slot))
+}
+
+fn addCssNodeClass(&state UiState, css u32, name String) void {
+    addCssClass(&state.css, css, internName(&state.names, name))
+}
+
+/// gtk_css_node_get_style for a CSS node that is not a widget: computed against the style of its owner.
+fn cssNodeStyleIn(&state UiState, owner u32, css u32) cssStyle {
+    ensureStyle(&state, owner)
+    var parentStyle = takeStyle(&state, owner)
+    setCssStates(&state.css, css, cssStatesFromFlags(widgetFlagsIn(&state, owner)))
+    const computed = computeUiStyle(&state, css, &parentStyle)
+    restoreStyle(&state, owner, $parentStyle)
+    computed
+}
+
+fn widgetFlagsIn(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    restoreWidget(&state, slot, $node)
+    flags
+}
+
+/// gtk_css_boxes_init_border_box then gtk_css_style_snapshot_background and _border.
+fn snapshotCssNodeBox(&state UiState, owner u32, css u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, x i32, y i32, width i32, height i32) void {
+    var style = cssNodeStyleIn(&state, owner, css)
+    var boxes = cssNodeBoxes(&style, realOf(x), realOf(y), realOf(width), realOf(height))
+    AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+    AppendCssBorder(&nodes, &style, &boxes, clip)
+}
+
+fn keysymHome() u32 {
+    65360
+}
+
+fn keysymPageUp() u32 {
+    65365
+}
+
+fn keysymPageDown() u32 {
+    65366
+}
+
+fn keysymEnd() u32 {
+    65367
+}
+
+/// The dispose vfuncs: drops the subscriptions, ticks and adjustments the private data holds.
+fn disposeExtra(&state UiState, data extraData) void {
+    match data {
+        Scrolled(value): scrolledDispose(&state, value)
+        Viewport(value): viewportDispose(&state, value)
+        Expander(value): expanderDispose(&state, value)
+        Popover(value): {
+            popoverMenuDispose(&state, value.menu)
+            popoverDispose(value)
+        }
+        ModelButton(value): modelButtonDispose(&state, value)
+        MenuSection(value): menuSectionDispose(&state, value)
+        MenuButton(value): menuButtonDispose(&state, value)
+        MenuBar(value): menuBarDispose(&state, value)
+        MenuBarItem(value): menuBarItemDispose(&state, value)
+        ListBox(value): listBoxDispose(&state, value)
+        FlowBox(value): flowBoxDispose(&state, value)
+        ListBase(value): listBaseDispose(&state, value)
+        ListItem(value): releaseCellIn(&state, value.cell)
+        ColumnView(value): columnViewDispose(&state, value)
+        ColorScale(value): colorScaleDispose(&state, value)
+        ColorPlane(value): colorPlaneDispose(&state, value)
+        _: {}
+    }
+}
+
+/// GTK_IS_NATIVE: windows and popovers have their own surface and are skipped by their parent.
+fn kindIsNative(kind widgetKind) bool {
+    match kind {
+        Window: true
+        Popover: true
+        PopoverMenu: true
+        _: false
+    }
+}
+
+/// The direction_changed vfuncs of the container and navigation widgets.
+fn extraDirectionChanged(&state UiState, slot u32) void {
+    match widgetKindOf(&state, slot) {
+        ScrolledWindow: scrolledDirectionChanged(&state, slot)
+        Notebook: notebookDirectionChanged(&state, slot)
+        ModelButton: modelButtonDirectionChanged(&state, slot)
+        Text: textDirectionChanged(&state, slot)
+        Entry: entryDirectionChanged(&state, slot)
+        _: {}
+    }
+}
+
+/// Clears the child pointer a container keeps when that child is unparented.
+fn extraChildRemoved(&state UiState, parent u32, child u32) void {
+    match widgetKindOf(&state, parent) {
+        ScrolledWindow: scrolledChildRemoved(&state, parent, child)
+        Viewport: viewportChildRemoved(&state, parent, child)
+        Paned: panedChildRemoved(&state, parent, child)
+        Expander: expanderChildRemoved(&state, parent, child)
+        CenterBox: centerChildRemoved(&state, parent, child)
+        Frame: frameChildRemoved(&state, parent, child)
+        TextView: textViewChildRemoved(&state, parent, child)
+        TextViewChild: textViewChildChildRemoved(&state, parent, child)
+        Popover: popoverChildRemoved(&state, parent, child)
+        PopoverMenu: popoverChildRemoved(&state, parent, child)
+        Gizmo: popoverContentsChildRemoved(&state, parent, child)
+        ListBox: listBoxChildRemoved(&state, parent, child)
+        ListBoxRow: listBoxRowChildRemoved(&state, parent, child)
+        FlowBox: flowBoxChildRemoved(&state, parent, child)
+        FlowBoxChild: flowBoxChildChildRemoved(&state, parent, child)
+        ListView: listBaseChildRemoved(&state, parent, child)
+        GridView: listBaseChildRemoved(&state, parent, child)
+        ListItemWidget: listItemChildRemoved(&state, parent, child)
+        _: {}
+    }
+}
+
+/// The compute_expand vfuncs that look only at the content child.
+fn extraComputeExpand(&state UiState, slot u32) Option<[2]bool> {
+    match widgetKindOf(&state, slot) {
+        ScrolledWindow: .Some(scrolledComputeExpand(&state, slot))
+        Viewport: .Some(viewportComputeExpand(&state, slot))
+        Paned: .Some(panedComputeExpand(&state, slot))
+        Expander: .Some(expanderComputeExpand(&state, slot))
+        Frame: .Some(frameComputeExpand(&state, slot))
+        Fixed: .Some(fixedComputeExpand(&state, slot))
+        Notebook: .Some(notebookComputeExpand(&state, slot))
+        Popover: .Some(popoverComputeExpand(&state, slot))
+        PopoverMenu: .Some(popoverComputeExpand(&state, slot))
+        ListBox: .Some(listBoxComputeExpand(&state, slot))
+        FlowBox: .Some(flowBoxComputeExpand(&state, slot))
+        FlowBoxChild: .Some(flowBoxChildComputeExpand(&state, slot))
+        _: .None
+    }
+}
+
+/// Runs the queued activate or binding signal of a container or navigation widget.
+fn extraActivate(id WidgetId, kind widgetKind) void {
+    match kind {
+        ScrolledWindow: scrolledRunPending(id)
+        Viewport: viewportFocusChange(id)
+        Expander: expanderActivate(id)
+        Notebook: notebookFlush()
+        ColorDialogButton: colorButtonActivate(id)
+        FontDialogButton: fontButtonActivate(id)
+        Scale: rangeRunPending(id)
+        Range: rangeRunPending(id)
+        ScaleButton: scaleButtonRunPending(id)
+        ModelButton: modelButtonEmitClicked(id, false)
+        MenuButton: menuButtonActivateSignal(id)
+        PopoverMenuBarItem: menuBarItemActivateSignal(id)
+        SpinButton: spinEmitActivate(id)
+        ListBox: listBoxFlush(id)
+        ListBoxRow: listBoxRowActivateSignal(id)
+        FlowBox: flowBoxFlush(id)
+        FlowBoxChild: flowBoxChildActivateSignal(id)
+        ListItemWidget: listItemActivateSignal(id)
+        _: {}
+    }
+}
+
+/// The class keybinding signals of the container and navigation widgets, effects from 100 up.
+fn extraClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
+    match widgetKindOf(&state, widget) {
+        ScrolledWindow: scrolledQueueShortcut(&state, widget, entry.effect, entry.direction)
+        Paned: panedRunShortcut(&state, widget, entry.effect)
+        Notebook: notebookRunShortcut(&state, widget, entry)
+        Scale: rangeQueueShortcut(&state, widget, entry.effect)
+        ScaleButton: scaleButtonQueueShortcut(&state, widget, entry.effect)
+        Popover: popoverRunShortcut(&state, widget, entry)
+        PopoverMenu: popoverMenuRunShortcut(&state, widget, entry)
+        ModelButton: modelButtonRunShortcut(&state, widget, entry)
+        ListBox: listBoxQueueShortcut(&state, widget, entry.effect)
+        FlowBox: flowBoxQueueShortcut(&state, widget, entry.effect)
+        _: false
+    }
+}
+
+/// The snapshot vfuncs drawn between the CSS boxes and the children.
+fn extraSnapshotContents(&state UiState, slot u32, kind widgetKind, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    match kind {
+        ScrolledWindow: scrolledSnapshotBefore(&state, slot, &nodes, &scene, clip)
+        _: {}
+    }
+}
+
+/// The snapshot vfuncs drawn after the children.
+fn extraSnapshotAfterChildren(&state UiState, slot u32, kind widgetKind, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    match kind {
+        ScrolledWindow: scrolledSnapshotAfter(&state, slot, &nodes, &scene, clip)
+        Popover: popoverSnapshotArrow(&state, slot, &nodes, clip)
+        PopoverMenu: popoverSnapshotArrow(&state, slot, &nodes, clip)
+        _: {}
+    }
+}

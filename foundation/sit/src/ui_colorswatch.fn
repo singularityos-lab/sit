@@ -1,0 +1,346 @@
+package sit
+
+import reals
+import std.text
+
+fn keyvalF10() u32 {
+    65479
+}
+
+fn keyvalMenu() u32 {
+    65383
+}
+
+fn gdkButtonPrimary() u32 {
+    1
+}
+
+fn gdkButtonSecondary() u32 {
+    3
+}
+
+fn swatchValue(swatch WidgetId) colorSwatchState {
+    ui.Edit(fn(&state UiState) colorSwatchState capture(swatch) {
+        const slot = liveSlot(&state, swatch) else { return newColorSwatchState(noWidgetId()) }
+        colorSwatchOf(&state, slot)
+    })
+}
+
+fn editSwatch(swatch WidgetId, work fn(&colorSwatchState) void) void {
+    ui.Edit(fn(&state UiState) void capture(swatch, work) {
+        const slot = liveSlot(&state, swatch) else { return }
+        var value = colorSwatchOf(&state, slot)
+        work(&value)
+        storeColorSwatch(&state, slot, value)
+    })
+}
+
+/// gtk_color_swatch_new: the swatch with its long press, click and key controllers.
+fn newColorSwatch() WidgetId {
+    const swatch = ui.Edit(fn(&state UiState) WidgetId {
+        const slot = createColorSwatchIn(&state)
+        widgetIdOf(&state, slot)
+    })
+    attachColorSwatchControllers(swatch)
+    swatch
+}
+
+/// The controllers gtk_color_swatch_init adds, and the menu.popup bindings of its class.
+fn attachColorSwatchControllers(swatch WidgetId) void {
+    const target = WidgetRef { id = swatch thread = currentUiThread() }
+    const hold = NewGestureLongPress()
+    hold.SetTouchOnly(true)
+    const holdHandle = hold
+    discard hold.OnPressed(fn(x f64, y f64) void capture(swatch, holdHandle) {
+        discard x
+        discard y
+        colorSwatchPopup(swatch)
+        discard holdHandle.SetState(.Claimed)
+    })
+    target.AddController(hold)
+    const click = NewGestureClick()
+    click.SetButton(0)
+    const clickHandle = click
+    discard click.OnPressed(fn(nPress i32, x f64, y f64) void capture(swatch, clickHandle) {
+        discard x
+        discard y
+        colorSwatchTap(swatch, clickHandle.GetCurrentButton(), nPress)
+    })
+    target.AddController(click)
+    const keys = NewEventControllerKey()
+    discard keys.OnKeyPressed(fn(keyval u32, keycode u32, modifiers u32) bool capture(swatch) {
+        discard keycode
+        discard modifiers
+        colorSwatchKeyPressed(swatch, keyval)
+    })
+    target.AddController(keys)
+    const bindings = NewShortcutController()
+    bindings.SetScope(.Managed)
+    bindings.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalF10(), ModifierTypeShiftMask()), NewCallbackAction(fn() bool capture(swatch) {
+        colorSwatchPopup(swatch)
+        true
+    })))
+    bindings.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalMenu(), 0), NewCallbackAction(fn() bool capture(swatch) {
+        colorSwatchPopup(swatch)
+        true
+    })))
+    target.AddController(bindings)
+}
+
+/// tap_action.
+fn colorSwatchTap(swatch WidgetId, button u32, nPress i32) void {
+    if button == gdkButtonPrimary() {
+        if nPress == 1 {
+            discard colorSwatchPrimaryAction(swatch)
+            return
+        }
+        if nPress > 1 {
+            colorSwatchActivate(swatch)
+        }
+        return
+    }
+    if button == gdkButtonSecondary() {
+        const value = swatchValue(swatch)
+        if value.hasColor && value.hasMenu {
+            colorSwatchPopup(swatch)
+        }
+    }
+}
+
+/// key_controller_key_pressed.
+fn colorSwatchKeyPressed(swatch WidgetId, keyval u32) bool {
+    if keyval != keyvalSpace() && keyval != keyvalReturn() && keyval != keyvalIsoEnter() && keyval != keyvalKpEnter() && keyval != keyvalKpSpace() return false
+    const value = swatchValue(swatch)
+    if value.hasColor && value.selectable && !colorSwatchIsSelected(swatch) {
+        colorSwatchSelect(swatch)
+    } else {
+        colorSwatchCustomize(swatch)
+    }
+    true
+}
+
+/// swatch_primary_action.
+fn colorSwatchPrimaryAction(swatch WidgetId) bool {
+    const value = swatchValue(swatch)
+    if !value.hasColor {
+        colorSwatchCustomize(swatch)
+        return true
+    }
+    if value.selectable && !colorSwatchIsSelected(swatch) {
+        colorSwatchSelect(swatch)
+        return true
+    }
+    false
+}
+
+/// The "(dddd)" parameter of the color actions, in GVariant text form.
+fn colorActionParameter(color Rgba) Variant {
+    .Str("(" + variantDoubleText(color.Red) + ", " + variantDoubleText(color.Green) + ", " + variantDoubleText(color.Blue) + ", " + variantDoubleText(color.Alpha) + ")")
+}
+
+/// The four doubles of a color action parameter.
+fn colorFromActionParameter(parameter Option<Variant>) Rgba {
+    var color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    const value = parameter else { return color }
+    const source = variantString(value)
+    var numbers = scanColorNumbers(source)
+    if numbers.len() < 4 return color
+    color.Red = visitArena<f64, f64>(&numbers, 0, fn(item f64) f64 { item })
+    color.Green = visitArena<f64, f64>(&numbers, 1, fn(item f64) f64 { item })
+    color.Blue = visitArena<f64, f64>(&numbers, 2, fn(item f64) f64 { item })
+    color.Alpha = visitArena<f64, f64>(&numbers, 3, fn(item f64) f64 { item })
+    color
+}
+
+/// Every number of a GVariant text value, in order.
+fn scanColorNumbers(source String) own arena<f64> {
+    var numbers = newArena<f64>()
+    const length = text.ByteLen(source)
+    var index u64 = 0
+    while index < length {
+        const byte = utf8Byte(source, index)
+        const starts = (byte >= 48 && byte <= 57) || byte == 45 || byte == 46
+        if !starts {
+            index += 1
+            continue
+        }
+        var end = index
+        while end < length {
+            const inner = utf8Byte(source, end)
+            const part = (inner >= 48 && inner <= 57) || inner == 45 || inner == 43 || inner == 46 || inner == 101 || inner == 69
+            if !part break
+            end += 1
+        }
+        const word = byteSlice(source, index, end)
+        const scanned = reals.Scan(word)
+        if scanned.Used == text.ByteLen(word) {
+            discard numbers.add(scanned.Value)
+        }
+        index = end
+    }
+    numbers
+}
+
+/// gtk_color_swatch_activate: color.select with the swatch color.
+fn colorSwatchActivate(swatch WidgetId) void {
+    const value = swatchValue(swatch)
+    discard widgetActivateActionVariant(swatch, "color.select", .Some(colorActionParameter(value.color)))
+}
+
+/// gtk_color_swatch_customize: color.customize with the swatch color.
+fn colorSwatchCustomize(swatch WidgetId) void {
+    const value = swatchValue(swatch)
+    discard widgetActivateActionVariant(swatch, "color.customize", .Some(colorActionParameter(value.color)))
+}
+
+/// gtk_color_swatch_select.
+fn colorSwatchSelect(swatch WidgetId) void {
+    colorSwatchChangeSelected(swatch, true)
+}
+
+/// gtk_color_swatch_is_selected.
+fn colorSwatchIsSelected(swatch WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(swatch) {
+        const slot = liveSlot(&state, swatch) else { return false }
+        (widgetFlagsIn(&state, slot) & StateFlagsSelected()) != 0
+    })
+}
+
+/// Sets or unsets GTK_STATE_FLAG_SELECTED and runs swatch_state_flags_changed and the
+/// state-flags-changed handler of the chooser that holds the swatch.
+fn colorSwatchChangeSelected(swatch WidgetId, selected bool) void {
+    const was = colorSwatchIsSelected(swatch)
+    const target = WidgetRef { id = swatch thread = currentUiThread() }
+    if selected {
+        target.SetStateFlags(StateFlagsSelected(), false)
+    } else {
+        target.UnsetStateFlags(StateFlagsSelected())
+    }
+    const now = colorSwatchIsSelected(swatch)
+    if was == now return
+    colorSwatchUpdateIcon(swatch)
+    if now {
+        colorChooserSwatchSelected(swatch)
+    }
+}
+
+/// update_icon: the icon, a check mark when selected, else nothing.
+fn colorSwatchUpdateIcon(swatch WidgetId) void {
+    const value = swatchValue(swatch)
+    if value.hasIcon return
+    const image = Image { id = value.overlay thread = currentUiThread() }
+    if colorSwatchIsSelected(swatch) {
+        image.SetFromIconName("object-select-symbolic")
+        return
+    }
+    image.Clear()
+}
+
+/// gtk_color_swatch_get_menu_model: one section with Customize on color.customize.
+fn colorSwatchMenuModel(color Rgba) Menu {
+    const menu = NewMenu()
+    const section = NewMenu()
+    const item = NewMenuItem(.Some("Customize"), .None)
+    item.SetActionAndTargetValue(.Some("color.customize"), .Some(colorActionParameter(color)))
+    section.AppendItem(item)
+    menu.AppendSection(.None, section)
+    menu
+}
+
+/// do_popup: a new popover menu for the swatch, popped up.
+fn colorSwatchPopup(swatch WidgetId) void {
+    const value = swatchValue(swatch)
+    match liveWidget(value.popover) {
+        None: {}
+        Some(old): old.Unparent()
+    }
+    const popover = NewPopoverMenuFromModel(colorSwatchMenuModel(value.color))
+    popover.SetParent(WidgetRef { id = swatch thread = currentUiThread() })
+    const popoverId = popover.id
+    editSwatch(swatch, fn(&entry colorSwatchState) void capture(popoverId) { entry.popover = popoverId })
+    popover.Popup()
+}
+
+fn liveWidget(id WidgetId) Option<WidgetRef> {
+    const alive = ui.Edit(fn(&state UiState) bool capture(id) {
+        match liveSlot(&state, id) {
+            None: false
+            Some(slot): {
+                discard slot
+                true
+            }
+        }
+    })
+    if !alive return .None
+    .Some(WidgetRef { id = id thread = currentUiThread() })
+}
+
+/// swatch_size_allocate: a popped up popover follows the swatch.
+fn colorSwatchPresentPopover(&state UiState, slot u32) void {
+    const value = colorSwatchOf(&state, slot)
+    const popover = liveSlot(&state, value.popover) else { return }
+    popoverPresentIn(&state, popover)
+}
+
+/// gtk_color_swatch_set_rgba.
+fn colorSwatchSetRgba(swatch WidgetId, color Rgba) void {
+    ui.Edit(fn(&state UiState) void capture(swatch, color) {
+        const slot = liveSlot(&state, swatch) else { return }
+        colorSwatchSetRgbaIn(&state, slot, color)
+    })
+    notifyProperty(swatch, "rgba")
+}
+
+/// gtk_color_swatch_get_rgba: white and false without a color.
+fn colorSwatchGetRgba(swatch WidgetId) Option<Rgba> {
+    const value = swatchValue(swatch)
+    if !value.hasColor return .None
+    .Some(value.color)
+}
+
+fn colorSwatchRgbaOrWhite(swatch WidgetId) Rgba {
+    colorSwatchGetRgba(swatch) else { Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 } }
+}
+
+/// gtk_color_swatch_set_icon.
+fn colorSwatchSetIcon(swatch WidgetId, icon String) void {
+    const value = swatchValue(swatch)
+    editSwatch(swatch, fn(&entry colorSwatchState) void { entry.hasIcon = true })
+    Image { id = value.overlay thread = currentUiThread() }.SetFromIconName(icon)
+    WidgetRef { id = swatch thread = currentUiThread() }.QueueDraw()
+}
+
+/// gtk_color_swatch_set_use_alpha.
+fn colorSwatchSetUseAlpha(swatch WidgetId, useAlpha bool) void {
+    editSwatch(swatch, fn(&entry colorSwatchState) void capture(useAlpha) { entry.useAlpha = useAlpha })
+    WidgetRef { id = swatch thread = currentUiThread() }.QueueDraw()
+}
+
+/// gtk_color_swatch_set_selectable.
+fn colorSwatchSetSelectable(swatch WidgetId, selectable bool) void {
+    const value = swatchValue(swatch)
+    if value.selectable == selectable return
+    editSwatch(swatch, fn(&entry colorSwatchState) void capture(selectable) { entry.selectable = selectable })
+    notifyProperty(swatch, "selectable")
+}
+
+/// The has-menu property.
+fn colorSwatchSetHasMenu(swatch WidgetId, hasMenu bool) void {
+    editSwatch(swatch, fn(&entry colorSwatchState) void capture(hasMenu) { entry.hasMenu = hasMenu })
+}
+
+/// gtk_color_swatch_set_can_drop: kept as the property; the toolkit has no drop target controller.
+fn colorSwatchSetCanDrop(swatch WidgetId, canDrop bool) void {
+    const value = swatchValue(swatch)
+    if value.canDrop == canDrop return
+    editSwatch(swatch, fn(&entry colorSwatchState) void capture(canDrop) { entry.canDrop = canDrop })
+    notifyProperty(swatch, "can-drop")
+}
+
+/// gtk_color_swatch_set_can_drag: kept as the property; the toolkit has no drag source controller.
+fn colorSwatchSetCanDrag(swatch WidgetId, canDrag bool) void {
+    const value = swatchValue(swatch)
+    if value.canDrag == canDrag return
+    editSwatch(swatch, fn(&entry colorSwatchState) void capture(canDrag) { entry.canDrag = canDrag })
+    notifyProperty(swatch, "can-drag")
+}

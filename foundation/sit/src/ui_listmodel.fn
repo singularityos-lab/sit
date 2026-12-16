@@ -1,0 +1,2067 @@
+package sit
+
+import std.text
+
+fn eventSelectedNotify() u8 { 189 }
+
+/// GTK_INVALID_LIST_POSITION.
+fn InvalidListPosition() u32 {
+    4294967295
+}
+
+/// One item of a list model; the item types the consumers keep in GListModel.
+enum ModelItem {
+    None
+    Text(String)
+    Widget(WidgetId)
+    Number(i64)
+    Key(u64)
+}
+
+fn copyModelItem(item ModelItem) ModelItem {
+    match item {
+        None: .None
+        Text(value): .Text(text.Copy(value))
+        Widget(id): .Widget(id)
+        Number(value): .Number(value)
+        Key(value): .Key(value)
+    }
+}
+
+/// Whether two items hold the same value, as g_list_store_find compares items.
+fn sameModelItem(first ModelItem, second ModelItem) bool {
+    match first {
+        None: {
+            match second {
+                None: true
+                _: false
+            }
+        }
+        Text(value): {
+            match second {
+                Text(other): value == other
+                _: false
+            }
+        }
+        Widget(id): {
+            match second {
+                Widget(other): sameWidget(id, other)
+                _: false
+            }
+        }
+        Number(value): {
+            match second {
+                Number(other): value == other
+                _: false
+            }
+        }
+        Key(value): {
+            match second {
+                Key(other): value == other
+                _: false
+            }
+        }
+    }
+}
+
+/// One stored item with the identity a GObject pointer gives it.
+struct modelEntry {
+    serial u64
+    item ModelItem
+}
+
+fn copyModelEntry(entry modelEntry) modelEntry {
+    modelEntry { serial = entry.serial item = copyModelItem(entry.item) }
+}
+
+fn modelKindStore() u8 { 1 }
+fn modelKindStrings() u8 { 2 }
+fn modelKindSingle() u8 { 3 }
+fn modelKindMulti() u8 { 4 }
+fn modelKindNone() u8 { 5 }
+fn modelKindFilter() u8 { 6 }
+fn modelKindSort() u8 { 7 }
+
+fn strictnessNone() u8 { 0 }
+fn strictnessAll() u8 { 1 }
+fn strictnessSome() u8 { 2 }
+
+/// One GListModel: GListStore, GtkStringList, a selection model, GtkFilterListModel or GtkSortListModel.
+struct modelRecord {
+    generation u32
+    live bool
+    kind u8
+    entries own arena<modelEntry>
+    source WidgetId
+    hasSource bool
+    sourceItems Subscription
+    sourceSections Subscription
+    selected u32
+    selectedSerial u64
+    autoselect bool
+    canUnselect bool
+    selection rangeSet
+    selectedItems own arena<[2]u64>
+    filter WidgetId
+    hasFilter bool
+    filterSub Subscription
+    strictness u8
+    matches rangeSet
+    sorter WidgetId
+    hasSorter bool
+    sorterSub Subscription
+    mapping own arena<u32>
+}
+
+fn newModelRecord(generation u32, kind u8) modelRecord {
+    modelRecord {
+        generation = generation
+        live = true
+        kind = kind
+        entries = newArena<modelEntry>()
+        source = noWidgetId()
+        hasSource = false
+        sourceItems = noSubscription()
+        sourceSections = noSubscription()
+        selected = InvalidListPosition()
+        selectedSerial = 0
+        autoselect = true
+        canUnselect = false
+        selection = newRangeSet()
+        selectedItems = newArena<[2]u64>()
+        filter = noWidgetId()
+        hasFilter = false
+        filterSub = noSubscription()
+        strictness = strictnessAll()
+        matches = newRangeSet()
+        sorter = noWidgetId()
+        hasSorter = false
+        sorterSub = noSubscription()
+        mapping = newArena<u32>()
+    }
+}
+
+/// The list models, bitsets, filters, sorters, item factories and list view items of a UI thread.
+struct listModelStore {
+    models own arena<modelRecord>
+    bitsets own arena<bitsetRecord>
+    filters own arena<filterRecord>
+    sorters own arena<sorterRecord>
+    factories own arena<factoryRecord>
+    tiles own arena<tileSet>
+    cells own arena<cellRecord>
+    columns own arena<columnRecord>
+    pendingViews own arena<WidgetId>
+    bindings own arena<boundModelRecord>
+    serial u64
+}
+
+fn newListModelStore() listModelStore {
+    listModelStore {
+        models = newArena<modelRecord>()
+        bitsets = newArena<bitsetRecord>()
+        filters = newArena<filterRecord>()
+        sorters = newArena<sorterRecord>()
+        factories = newArena<factoryRecord>()
+        tiles = newArena<tileSet>()
+        cells = newArena<cellRecord>()
+        columns = newArena<columnRecord>()
+        pendingViews = newArena<WidgetId>()
+        bindings = newArena<boundModelRecord>()
+        serial = 0
+    }
+}
+
+fn modelHandleId(index u32, generation u32) WidgetId {
+    objectEventId(objectListModel(), index, generation)
+}
+
+fn liveModel(&state UiState, handle WidgetId) Option<u32> {
+    const index = objectIndexOf(objectListModel(), handle) else { return .None }
+    const position = u64.From(index)
+    if position >= state.listModels.models.len() return .None
+    const alive = editArena<modelRecord, bool>(&state.listModels.models, position, fn(&record modelRecord) bool capture(handle) {
+        record.live && record.generation == handle.Generation
+    })
+    if !alive return .None
+    .Some(index)
+}
+
+fn editModel<R>(&state UiState, index u32, visitor fn(&modelRecord) R) R {
+    editArena<modelRecord, R>(&state.listModels.models, u64.From(index), visitor)
+}
+
+fn createModelIn(&state UiState, kind u8) WidgetId {
+    const added = state.listModels.models.add(newModelRecord(1, kind))
+    const index = u32.From(added) else { panic("list model table is full") }
+    modelHandleId(index, 1)
+}
+
+fn nextItemSerial(&state UiState) u64 {
+    state.listModels.serial = state.listModels.serial + 1
+    state.listModels.serial
+}
+
+fn modelKindIn(&state UiState, handle WidgetId) u8 {
+    const index = liveModel(&state, handle) else { return 0 }
+    editModel<u8>(&state, index, fn(&record modelRecord) u8 { record.kind })
+}
+
+/// The child model a wrapping model shows, or none.
+fn modelSourceIn(&state UiState, handle WidgetId) Option<WidgetId> {
+    const index = liveModel(&state, handle) else { return .None }
+    editModel<Option<WidgetId>>(&state, index, fn(&record modelRecord) Option<WidgetId> {
+        if !record.hasSource return .None
+        .Some(record.source)
+    })
+}
+
+/// g_list_model_get_n_items.
+fn modelCountIn(&state UiState, handle WidgetId) u32 {
+    const index = liveModel(&state, handle) else { return 0 }
+    const facts = editModel<[3]u64>(&state, index, fn(&record modelRecord) [3]u64 {
+        const stored = record.entries.len()
+        const mapped = record.mapping.len()
+        const matched = rangeSetSize(&record.matches)
+        if record.kind == modelKindStore() || record.kind == modelKindStrings() return [u64.From(record.kind), stored, 0]
+        if record.kind == modelKindFilter() return [u64.From(record.kind), matched, u64.From(record.strictness)]
+        const sorted u64 = if record.hasSorter { 1 } else { 0 }
+        [u64.From(record.kind), mapped, sorted]
+    })
+    const kind = u8.From(facts[0]) else { 0 }
+    if kind == modelKindStore() || kind == modelKindStrings() {
+        const returned = u32.From(facts[1]) else { 0 }
+        return returned
+    }
+    const source = modelSourceIn(&state, handle) else { return 0 }
+    const sourceCount = modelCountIn(&state, source)
+    if kind == modelKindFilter() {
+        if facts[2] == u64.From(strictnessNone()) return 0
+        if facts[2] == u64.From(strictnessAll()) return sourceCount
+        const returned = u32.From(facts[1]) else { 0 }
+        return returned
+    }
+    sourceCount
+}
+
+/// The source position behind position in a filter or sort model.
+fn modelSourcePosition(&state UiState, handle WidgetId, position u32) Option<u32> {
+    const index = liveModel(&state, handle) else { return .None }
+    editModel<Option<u32>>(&state, index, fn(&record modelRecord) Option<u32> capture(position) {
+        const at = u64.From(position)
+        if record.kind == modelKindFilter() {
+            if record.strictness == strictnessAll() return .Some(position)
+            if record.strictness == strictnessNone() return .None
+            const found = rangeSetNth(&record.matches, at) else { return .None }
+            const returned = u32.From(found) else { .None }
+            return returned
+        }
+        if record.kind == modelKindSort() {
+            if at >= record.mapping.len() return .None
+            return .Some(visitArena<u32, u32>(&record.mapping, at, fn(value u32) u32 { value }))
+        }
+        .Some(position)
+    })
+}
+
+/// g_list_model_get_item: a copy of the entry at position, with its identity.
+fn modelEntryIn(&state UiState, handle WidgetId, position u32) Option<modelEntry> {
+    const index = liveModel(&state, handle) else { return .None }
+    const kind = modelKindIn(&state, handle)
+    if kind == modelKindStore() || kind == modelKindStrings() {
+        return editModel<Option<modelEntry>>(&state, index, fn(&record modelRecord) Option<modelEntry> capture(position) {
+            const at = u64.From(position)
+            if at >= record.entries.len() return .None
+            .Some(editArena<modelEntry, modelEntry>(&record.entries, at, fn(&entry modelEntry) modelEntry { copyModelEntry(entry) }))
+        })
+    }
+    const source = modelSourceIn(&state, handle) else { return .None }
+    if kind == modelKindFilter() || kind == modelKindSort() {
+        if position >= modelCountIn(&state, handle) return .None
+        const mapped = modelSourcePosition(&state, handle, position) else { return .None }
+        return modelEntryIn(&state, source, mapped)
+    }
+    modelEntryIn(&state, source, position)
+}
+
+fn modelSerialIn(&state UiState, handle WidgetId, position u32) u64 {
+    const entry = modelEntryIn(&state, handle, position) else { return 0 }
+    entry.serial
+}
+
+fn modelItemIn(&state UiState, handle WidgetId, position u32) Option<ModelItem> {
+    const entry = modelEntryIn(&state, handle, position) else { return .None }
+    .Some(copyModelItem(entry.item))
+}
+
+fn emitItemsChanged(handle WidgetId, position u32, removed u32, added u32) void {
+    emitValues(handle, eventItemsChanged(), i64.From(position), i64.From(removed), i64.From(added))
+}
+
+fn emitSelectionChanged(handle WidgetId, position u32, count u32) void {
+    emitValues(handle, eventSelectionChanged(), i64.From(position), i64.From(count), 0)
+}
+
+fn emitSectionsChanged(handle WidgetId, position u32, count u32) void {
+    emitValues(handle, eventSectionsChanged(), i64.From(position), i64.From(count), 0)
+}
+
+fn valuesToU32(value i64) u32 {
+    const narrowed1 = u32.From(value) else { 0 }
+    narrowed1
+}
+
+/// Splices entries into a GListStore or GtkStringList: removes removed at position and inserts additions there.
+fn storeSpliceIn(&state UiState, handle WidgetId, position u32, removed u32, &additions arena<ModelItem>) [2]u32 {
+    const index = liveModel(&state, handle) else { return [0, 0] }
+    var serials = newArena<u64>()
+    var count u64 = 0
+    while count < additions.len() {
+        discard serials.add(nextItemSerial(&state))
+        count += 1
+    }
+    var fresh = newArena<modelEntry>()
+    var at u64 = 0
+    while at < additions.len() {
+        const item = editArena<ModelItem, ModelItem>(&additions, at, fn(&value ModelItem) ModelItem { copyModelItem(value) })
+        const serial = visitArena<u64, u64>(&serials, at, fn(value u64) u64 { value })
+        discard fresh.add(modelEntry { serial = serial item = item })
+        at += 1
+    }
+    editModel<[2]u32>(&state, index, fn(&record modelRecord) [2]u32 capture(position, removed, &fresh) {
+        const total = record.entries.len()
+        var start = u64.From(position)
+        if start > total {
+            start = total
+        }
+        var end = start + u64.From(removed)
+        if end > total {
+            end = total
+        }
+        var rebuilt = newArena<modelEntry>()
+        var cursor u64 = 0
+        while cursor < start {
+            discard rebuilt.add(editArena<modelEntry, modelEntry>(&record.entries, cursor, fn(&entry modelEntry) modelEntry { copyModelEntry(entry) }))
+            cursor += 1
+        }
+        var inserted u64 = 0
+        while inserted < fresh.len() {
+            discard rebuilt.add(editArena<modelEntry, modelEntry>(&fresh, inserted, fn(&entry modelEntry) modelEntry { copyModelEntry(entry) }))
+            inserted += 1
+        }
+        cursor = end
+        while cursor < total {
+            discard rebuilt.add(editArena<modelEntry, modelEntry>(&record.entries, cursor, fn(&entry modelEntry) modelEntry { copyModelEntry(entry) }))
+            cursor += 1
+        }
+        record.entries = rebuilt
+        const first = u32.From(start) else { 0 }
+        const gone = u32.From(end - start) else { 0 }
+        [first, gone]
+    })
+}
+
+/// Splices a store and emits ::items-changed.
+fn storeSplice(handle WidgetId, position u32, removed u32, $additions own arena<ModelItem>) void {
+    var pending Option<own arena<ModelItem>> = .Some(additions)
+    const change = ui.Edit(fn(&state UiState) [3]u32 capture(handle, position, removed, &pending) {
+        match replace pending with .None {
+            None: [0, 0, 0]
+            Some(moved): {
+                var items = moved
+                const added = u32.From(items.len()) else { 0 }
+                const done = storeSpliceIn(&state, handle, position, removed, &items)
+                [done[0], done[1], added]
+            }
+        }
+    })
+    if change[1] == 0 && change[2] == 0 return
+    emitItemsChanged(handle, change[0], change[1], change[2])
+}
+
+fn singleItemArena($item ModelItem) own arena<ModelItem> {
+    var items = newArena<ModelItem>()
+    discard items.add(item)
+    items
+}
+
+/// The GListModel methods every list model shares.
+contract IsListModel {
+    fn ModelHandle(self) WidgetId
+
+    /// g_list_model_get_n_items.
+    fn GetNItems(self) u32 {
+        const handle = self.ModelHandle()
+        ui.Edit(fn(&state UiState) u32 capture(handle) { modelCountIn(&state, handle) })
+    }
+
+    /// g_list_model_get_item.
+    fn GetItem(self, position u32) Option<ModelItem> {
+        const handle = self.ModelHandle()
+        ui.Edit(fn(&state UiState) Option<ModelItem> capture(handle, position) { modelItemIn(&state, handle, position) })
+    }
+
+    /// g_list_model_get_object.
+    fn GetObject(self, position u32) Option<ModelItem> {
+        self.GetItem(position)
+    }
+
+    /// g_list_model_items_changed.
+    fn ItemsChanged(self, position u32, removed u32, added u32) void {
+        emitItemsChanged(self.ModelHandle(), position, removed, added)
+    }
+
+    /// GListModel::items-changed.
+    fn OnItemsChanged(self, $handler fn(u32, u32, u32) void) Subscription {
+        subscribeValues(self.ModelHandle(), eventItemsChanged(), fn(position i64, removed i64, added i64) void capture(handler) {
+            handler(valuesToU32(position), valuesToU32(removed), valuesToU32(added))
+        })
+    }
+
+    /// gtk_section_model_get_section: models without sections are one section.
+    fn GetSection(self, position u32) SectionModelGetSectionResult {
+        const count = self.GetNItems()
+        if position >= count return SectionModelGetSectionResult { OutStart = count OutEnd = InvalidListPosition() }
+        SectionModelGetSectionResult { OutStart = 0 OutEnd = count }
+    }
+
+    /// gtk_section_model_sections_changed.
+    fn SectionsChanged(self, position u32, nItems u32) void {
+        emitSectionsChanged(self.ModelHandle(), position, nItems)
+    }
+
+    /// GtkSectionModel::sections-changed.
+    fn OnSectionsChanged(self, $handler fn(u32, u32) void) Subscription {
+        subscribeValues(self.ModelHandle(), eventSectionsChanged(), fn(position i64, count i64, unused i64) void capture(handler) {
+            discard unused
+            handler(valuesToU32(position), valuesToU32(count))
+        })
+    }
+
+    /// The model as a plain GListModel handle.
+    fn AsListModel(self) ListModel {
+        ListModel { handle = self.ModelHandle() }
+    }
+}
+
+/// gtk_section_model_get_section's two out positions.
+struct SectionModelGetSectionResult {
+    OutStart u32
+    OutEnd u32
+}
+
+/// A GListModel.
+struct ListModel implements IsListModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// GListStore.
+struct ListStore implements IsListModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    /// g_list_store_append.
+    fn Append(self, item ModelItem) void {
+        const count = self.GetNItems()
+        const copied = copyModelItem(item)
+        var items = singleItemArena($copied)
+        storeSplice(self.handle, count, 0, $items)
+    }
+
+    /// g_list_store_insert.
+    fn Insert(self, position u32, item ModelItem) void {
+        const count = self.GetNItems()
+        if position > count return
+        const copied = copyModelItem(item)
+        var items = singleItemArena($copied)
+        storeSplice(self.handle, position, 0, $items)
+    }
+
+    /// g_list_store_remove.
+    fn Remove(self, position u32) void {
+        const count = self.GetNItems()
+        if position >= count return
+        var items = newArena<ModelItem>()
+        storeSplice(self.handle, position, 1, $items)
+    }
+
+    /// g_list_store_remove_all.
+    fn RemoveAll(self) void {
+        const count = self.GetNItems()
+        var items = newArena<ModelItem>()
+        storeSplice(self.handle, 0, count, $items)
+    }
+
+    /// g_list_store_splice.
+    fn Splice(self, position u32, nRemovals u32, additions [ModelItem]) void {
+        var items = newArena<ModelItem>()
+        var index usize = 0
+        while index < len(additions) {
+            discard items.add(copyModelItem(additions[index]))
+            index += 1
+        }
+        storeSplice(self.handle, position, nRemovals, $items)
+    }
+
+    /// g_list_store_find: the first position holding item.
+    fn Find(self, item ModelItem) Option<u32> {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) Option<u32> capture(handle, item) {
+            const count = modelCountIn(&state, handle)
+            var position u32 = 0
+            while position < count {
+                const found = modelItemIn(&state, handle, position) else { return .None }
+                if sameModelItem(found, item) return .Some(position)
+                position += 1
+            }
+            .None
+        })
+    }
+
+    /// g_list_store_sort: a stable merge sort with compare, then one ::items-changed over every item.
+    fn Sort(self, compare fn(ModelItem, ModelItem) i32) void {
+        const handle = self.handle
+        var entries = ui.Edit(fn(&state UiState) own arena<modelEntry> capture(handle) {
+            var copied = newArena<modelEntry>()
+            const count = modelCountIn(&state, handle)
+            var position u32 = 0
+            while position < count {
+                const entry = modelEntryIn(&state, handle, position) else { break }
+                discard copied.add(entry)
+                position += 1
+            }
+            copied
+        })
+        const count = u32.From(entries.len()) else { 0 }
+        if count == 0 return
+        var order = stableSortEntries(&entries, fn(first ModelItem, second ModelItem) i32 capture(compare) { compare(first, second) })
+        ui.Edit(fn(&state UiState) void capture(handle, &entries, &order) {
+            const index = liveModel(&state, handle) else { return }
+            var rebuilt = newArena<modelEntry>()
+            var at u64 = 0
+            while at < order.len() {
+                const from = visitArena<u32, u32>(&order, at, fn(value u32) u32 { value })
+                discard rebuilt.add(editArena<modelEntry, modelEntry>(&entries, u64.From(from), fn(&entry modelEntry) modelEntry { copyModelEntry(entry) }))
+                at += 1
+            }
+            editModel<void>(&state, index, fn(&record modelRecord) void capture(&rebuilt) {
+                record.entries = replace rebuilt with newArena<modelEntry>()
+            })
+        })
+        emitItemsChanged(handle, 0, count, count)
+    }
+}
+
+/// g_list_store_new: the item type is the ModelItem enum.
+fn NewListStore() ListStore {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindStore()) })
+    ListStore { handle = handle }
+}
+
+/// The stable order of entries under compare, as positions into entries; compare runs outside the UI borrow.
+fn stableSortEntries(&entries arena<modelEntry>, compare fn(ModelItem, ModelItem) i32) own arena<u32> {
+    var order = newArena<u32>()
+    var index u64 = 0
+    while index < entries.len() {
+        const narrowed = u32.From(index) else { 0 }
+        discard order.add(narrowed)
+        index += 1
+    }
+    var width u64 = 1
+    const count = order.len()
+    while width < count {
+        var merged = newArena<u32>()
+        var start u64 = 0
+        while start < count {
+            var middle = start + width
+            if middle > count {
+                middle = count
+            }
+            var end = start + width * 2
+            if end > count {
+                end = count
+            }
+            var left = start
+            var right = middle
+            while left < middle || right < end {
+                if left >= middle {
+                    discard merged.add(visitArena<u32, u32>(&order, right, fn(value u32) u32 { value }))
+                    right += 1
+                    continue
+                }
+                if right >= end {
+                    discard merged.add(visitArena<u32, u32>(&order, left, fn(value u32) u32 { value }))
+                    left += 1
+                    continue
+                }
+                const a = visitArena<u32, u32>(&order, left, fn(value u32) u32 { value })
+                const b = visitArena<u32, u32>(&order, right, fn(value u32) u32 { value })
+                const itemA = editArena<modelEntry, ModelItem>(&entries, u64.From(a), fn(&entry modelEntry) ModelItem { copyModelItem(entry.item) })
+                const itemB = editArena<modelEntry, ModelItem>(&entries, u64.From(b), fn(&entry modelEntry) ModelItem { copyModelItem(entry.item) })
+                if compare(itemB, itemA) < 0 {
+                    discard merged.add(b)
+                    right += 1
+                } else {
+                    discard merged.add(a)
+                    left += 1
+                }
+            }
+            start = end
+        }
+        order = merged
+        width = width * 2
+    }
+    order
+}
+
+/// GtkStringObject: the item a GtkStringList holds.
+struct StringObject {
+    text String
+
+    /// gtk_string_object_get_string.
+    fn GetString(self) String {
+        text.Copy(self.text)
+    }
+}
+
+/// gtk_string_object_new.
+fn NewStringObject(string String) StringObject {
+    StringObject { text = text.Copy(string) }
+}
+
+fn StringObjectType() usize {
+    164
+}
+
+/// GtkStringList: a list model of strings.
+struct StringList implements IsListModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    /// gtk_string_list_append.
+    fn Append(self, string String) void {
+        const count = self.GetNItems()
+        const added ModelItem = .Text(text.Copy(string))
+        var items = singleItemArena($added)
+        storeSplice(self.handle, count, 0, $items)
+    }
+
+    /// gtk_string_list_take.
+    fn Take(self, string String) void {
+        self.Append(string)
+    }
+
+    /// gtk_string_list_remove.
+    fn Remove(self, position u32) void {
+        var items = newArena<ModelItem>()
+        storeSplice(self.handle, position, 1, $items)
+    }
+
+    /// gtk_string_list_splice.
+    fn Splice(self, position u32, nRemovals u32, additions [String]) void {
+        const count = self.GetNItems()
+        if position > count return
+        if position + nRemovals > count return
+        var items = newArena<ModelItem>()
+        var index usize = 0
+        while index < len(additions) {
+            discard items.add(.Text(text.Copy(additions[index])))
+            index += 1
+        }
+        storeSplice(self.handle, position, nRemovals, $items)
+    }
+
+    /// gtk_string_list_get_string: empty past the end, where GTK returns NULL.
+    fn GetString(self, position u32) String {
+        const found = self.GetItem(position) else { return "" }
+        match found {
+            Text(value): text.Copy(value)
+            _: ""
+        }
+    }
+
+    /// The GtkStringObject at position.
+    fn GetStringObject(self, position u32) Option<StringObject> {
+        const found = self.GetItem(position) else { return .None }
+        match found {
+            Text(value): .Some(StringObject { text = text.Copy(value) })
+            _: .None
+        }
+    }
+
+    /// gtk_string_list_find: GTK_INVALID_LIST_POSITION when absent.
+    fn Find(self, string String) u32 {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) u32 capture(handle, string) {
+            const count = modelCountIn(&state, handle)
+            var position u32 = 0
+            while position < count {
+                const found = modelItemIn(&state, handle, position) else { return InvalidListPosition() }
+                match found {
+                    Text(value): {
+                        if value == string return position
+                    }
+                    _: {}
+                }
+                position += 1
+            }
+            InvalidListPosition()
+        })
+    }
+}
+
+/// gtk_string_list_new.
+fn NewStringList(strings [String]) StringList {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindStrings()) })
+    var items = newArena<ModelItem>()
+    var index usize = 0
+    while index < len(strings) {
+        discard items.add(.Text(text.Copy(strings[index])))
+        index += 1
+    }
+    ui.Edit(fn(&state UiState) void capture(handle, &items) {
+        discard storeSpliceIn(&state, handle, 0, 0, &items)
+    })
+    StringList { handle = handle }
+}
+
+/// Detaches a wrapping model from its source.
+fn modelClearSource(handle WidgetId) void {
+    const subscriptions = ui.Edit(fn(&state UiState) [2]Subscription capture(handle) {
+        const index = liveModel(&state, handle) else { return [noSubscription(), noSubscription()] }
+        editModel<[2]Subscription>(&state, index, fn(&record modelRecord) [2]Subscription {
+            const old = [record.sourceItems, record.sourceSections]
+            record.hasSource = false
+            record.source = noWidgetId()
+            record.sourceItems = noSubscription()
+            record.sourceSections = noSubscription()
+            old
+        })
+    })
+    subscriptions[0].Cancel()
+    subscriptions[1].Cancel()
+}
+
+/// Attaches source to a wrapping model and routes its ::items-changed and ::sections-changed.
+fn modelAttachSource(handle WidgetId, source WidgetId) void {
+    const items = subscribeValues(source, eventItemsChanged(), fn(position i64, removed i64, added i64) void capture(handle) {
+        modelSourceItemsChanged(handle, valuesToU32(position), valuesToU32(removed), valuesToU32(added))
+    })
+    const sections = subscribeValues(source, eventSectionsChanged(), fn(position i64, count i64, unused i64) void capture(handle) {
+        discard unused
+        emitSectionsChanged(handle, valuesToU32(position), valuesToU32(count))
+    })
+    ui.Edit(fn(&state UiState) void capture(handle, source, items, sections) {
+        const index = liveModel(&state, handle) else { return }
+        editModel<void>(&state, index, fn(&record modelRecord) void capture(source, items, sections) {
+            record.hasSource = true
+            record.source = source
+            record.sourceItems = items
+            record.sourceSections = sections
+        })
+    })
+}
+
+/// The ::items-changed handler of every wrapping model.
+fn modelSourceItemsChanged(handle WidgetId, position u32, removed u32, added u32) void {
+    const kind = ui.Edit(fn(&state UiState) u8 capture(handle) { modelKindIn(&state, handle) })
+    if kind == modelKindSingle() {
+        singleSelectionItemsChanged(handle, position, removed, added)
+        return
+    }
+    if kind == modelKindMulti() {
+        multiSelectionItemsChanged(handle, position, removed, added)
+        return
+    }
+    if kind == modelKindFilter() {
+        filterModelItemsChanged(handle, position, removed, added)
+        return
+    }
+    if kind == modelKindSort() {
+        sortModelItemsChanged(handle, position, removed, added)
+        return
+    }
+    if kind == modelKindNone() {
+        emitItemsChanged(handle, position, removed, added)
+    }
+}
+
+/// The facts of a GtkSingleSelection.
+struct singleFacts {
+    selected u32
+    serial u64
+    autoselect bool
+    canUnselect bool
+}
+
+fn singleFactsIn(&state UiState, handle WidgetId) singleFacts {
+    const index = liveModel(&state, handle) else { return singleFacts { selected = InvalidListPosition() serial = 0 autoselect = true canUnselect = false } }
+    editModel<singleFacts>(&state, index, fn(&record modelRecord) singleFacts {
+        singleFacts { selected = record.selected serial = record.selectedSerial autoselect = record.autoselect canUnselect = record.canUnselect }
+    })
+}
+
+fn storeSingle(&state UiState, handle WidgetId, selected u32, serial u64) void {
+    const index = liveModel(&state, handle) else { return }
+    editModel<void>(&state, index, fn(&record modelRecord) void capture(selected, serial) {
+        record.selected = selected
+        record.selectedSerial = serial
+    })
+}
+
+/// The source item serial at position, 0 when there is none.
+fn sourceSerialIn(&state UiState, handle WidgetId, position u32) u64 {
+    const source = modelSourceIn(&state, handle) else { return 0 }
+    modelSerialIn(&state, source, position)
+}
+
+/// gtk_single_selection_items_changed_cb.
+fn singleSelectionItemsChanged(handle WidgetId, position u32, removed u32, added u32) void {
+    const change = ui.Edit(fn(&state UiState) [4]u32 capture(handle, position, removed, added) {
+        var outPosition = position
+        var outRemoved = removed
+        var outAdded = added
+        var notify u32 = 0
+        const facts = singleFactsIn(&state, handle)
+        if facts.serial == 0 {
+            if facts.autoselect {
+                const serial = sourceSerialIn(&state, handle, 0)
+                if serial != 0 {
+                    storeSingle(&state, handle, 0, serial)
+                    notify = 1
+                }
+            }
+            return [outPosition, outRemoved, outAdded, notify]
+        }
+        if facts.selected < position return [outPosition, outRemoved, outAdded, notify]
+        if facts.selected >= position + removed {
+            storeSingle(&state, handle, facts.selected + added - removed, facts.serial)
+            return [outPosition, outRemoved, outAdded, 1]
+        }
+        var i u32 = 0
+        while i < added {
+            if sourceSerialIn(&state, handle, position + i) == facts.serial {
+                if facts.selected != position + i {
+                    storeSingle(&state, handle, position + i, facts.serial)
+                    notify = 1
+                }
+                break
+            }
+            i += 1
+        }
+        if i == added {
+            if facts.autoselect {
+                const scaled = u64.From(position) + u64.From(facts.selected - position) * u64.From(added) / u64.From(removed)
+                const narrowedSelected = u32.From(scaled) else { InvalidListPosition() }
+                var selected = narrowedSelected
+                var serial = sourceSerialIn(&state, handle, selected)
+                if serial == 0 {
+                    if position > 0 {
+                        selected = position - 1
+                        serial = sourceSerialIn(&state, handle, selected)
+                        outPosition = position - 1
+                        outRemoved = removed + 1
+                        outAdded = added + 1
+                    } else {
+                        selected = InvalidListPosition()
+                    }
+                } else {
+                    if selected == position + added {
+                        outRemoved = removed + 1
+                        outAdded = added + 1
+                    }
+                }
+                storeSingle(&state, handle, selected, serial)
+            } else {
+                storeSingle(&state, handle, InvalidListPosition(), 0)
+            }
+            notify = 1
+        }
+        [outPosition, outRemoved, outAdded, notify]
+    })
+    emitItemsChanged(handle, change[0], change[1], change[2])
+    if change[3] != 0 {
+        emitValues(handle, eventSelectedNotify(), 0, 0, 0)
+    }
+}
+
+/// gtk_single_selection_set_selected inside the UI borrow; reports the changed range and whether it changed.
+fn singleSetSelectedIn(&state UiState, handle WidgetId, wanted u32) [3]u32 {
+    const facts = singleFactsIn(&state, handle)
+    if facts.selected == wanted return [0, 0, 0]
+    var position = wanted
+    const serial = sourceSerialIn(&state, handle, wanted)
+    if serial == 0 {
+        if !facts.canUnselect || facts.autoselect return [0, 0, 0]
+        position = InvalidListPosition()
+    }
+    if facts.selected == position return [0, 0, 0]
+    const old = facts.selected
+    storeSingle(&state, handle, position, serial)
+    if old == InvalidListPosition() return [position, 1, 1]
+    if position == InvalidListPosition() return [old, 1, 1]
+    if position < old return [position, old - position + 1, 1]
+    [old, position - old + 1, 1]
+}
+
+fn singleSetSelected(handle WidgetId, wanted u32) void {
+    const change = ui.Edit(fn(&state UiState) [3]u32 capture(handle, wanted) { singleSetSelectedIn(&state, handle, wanted) })
+    if change[2] == 0 return
+    emitSelectionChanged(handle, change[0], change[1])
+    emitValues(handle, eventSelectedNotify(), 0, 0, 0)
+}
+
+/// gtk_multi_selection_items_changed_cb.
+fn multiSelectionItemsChanged(handle WidgetId, position u32, removed u32, added u32) void {
+    ui.Edit(fn(&state UiState) void capture(handle, position, removed, added) {
+        const index = liveModel(&state, handle) else { return }
+        var pending = newArena<u64>()
+        editModel<void>(&state, index, fn(&record modelRecord) void capture(position, removed, added, &pending) {
+            rangeSetSplice(&record.selection, u64.From(position), u64.From(removed), u64.From(added))
+            var kept = newArena<[2]u64>()
+            var at u64 = 0
+            const start = u64.From(position)
+            const end = start + u64.From(removed)
+            while at < record.selectedItems.len() {
+                const pair = visitArena<[2]u64, [2]u64>(&record.selectedItems, at, fn(value [2]u64) [2]u64 { value })
+                at += 1
+                if pair[1] < start {
+                    discard kept.add(pair)
+                    continue
+                }
+                if pair[1] >= end {
+                    discard kept.add([pair[0], pair[1] - u64.From(removed) + u64.From(added)])
+                    continue
+                }
+                if added > 0 {
+                    discard pending.add(pair[0])
+                }
+            }
+            record.selectedItems = kept
+        })
+        if pending.len() == 0 return
+        var i u32 = 0
+        while i < added && pending.len() > 0 {
+            const serial = sourceSerialIn(&state, handle, position + i)
+            var hit u64 = 0
+            var found = false
+            while hit < pending.len() {
+                if visitArena<u64, u64>(&pending, hit, fn(value u64) u64 { value }) == serial {
+                    found = true
+                    break
+                }
+                hit += 1
+            }
+            if found {
+                var rest = newArena<u64>()
+                var copy u64 = 0
+                while copy < pending.len() {
+                    if copy != hit {
+                        discard rest.add(visitArena<u64, u64>(&pending, copy, fn(value u64) u64 { value }))
+                    }
+                    copy += 1
+                }
+                pending = rest
+                const at = u64.From(position + i)
+                editModel<void>(&state, index, fn(&record modelRecord) void capture(serial, at) {
+                    rangeSetInsert(&record.selection, at, at)
+                    discard record.selectedItems.add([serial, at])
+                })
+            }
+            i += 1
+        }
+    })
+    emitItemsChanged(handle, position, removed, added)
+}
+
+/// gtk_multi_selection_set_selection inside the UI borrow; reports the changed range.
+fn multiSetSelectionIn(&state UiState, handle WidgetId, &selected rangeSet, &mask rangeSet) [3]u32 {
+    const index = liveModel(&state, handle) else { return [0, 0, 0] }
+    const count = u64.From(modelCountIn(&state, handle))
+    var changes = rangeSetCopy(&selected)
+    var current = editModel<rangeSet>(&state, index, fn(&record modelRecord) rangeSet { rangeSetCopy(&record.selection) })
+    rangeSetDifference(&changes, &current)
+    rangeSetIntersect(&changes, &mask)
+    const min = rangeSetMinimum(&changes)
+    var max = rangeSetMaximum(&changes)
+    if max >= count && changes.ranges.len() > 0 {
+        rangeSetErase(&changes, count, bitsetLimit())
+        max = rangeSetMaximum(&changes)
+    }
+    var serials = newArena<[2]u64>()
+    var cursor = rangeSetNextFrom(&changes, 0)
+    while true {
+        const at = cursor else { break }
+        const position = u32.From(at) else { break }
+        discard serials.add([sourceSerialIn(&state, handle, position), at])
+        if at == bitsetLimit() break
+        cursor = rangeSetNextFrom(&changes, at + 1)
+    }
+    editModel<void>(&state, index, fn(&record modelRecord) void capture(&changes, &serials) {
+        rangeSetDifference(&record.selection, &changes)
+        var entry u64 = 0
+        while entry < serials.len() {
+            const pair = visitArena<[2]u64, [2]u64>(&serials, entry, fn(value [2]u64) [2]u64 { value })
+            entry += 1
+            if rangeSetContains(&record.selection, pair[1]) {
+                discard record.selectedItems.add(pair)
+                continue
+            }
+            var kept = newArena<[2]u64>()
+            var at u64 = 0
+            while at < record.selectedItems.len() {
+                const known = visitArena<[2]u64, [2]u64>(&record.selectedItems, at, fn(value [2]u64) [2]u64 { value })
+                if known[0] != pair[0] {
+                    discard kept.add(known)
+                }
+                at += 1
+            }
+            record.selectedItems = kept
+        }
+    })
+    if changes.ranges.len() == 0 || min > max return [0, 0, 0]
+    const first = u32.From(min) else { 0 }
+    const span = u32.From(max - min + 1) else { 0 }
+    [first, span, 1]
+}
+
+/// gtk_selection_model_is_selected through the class vfuncs.
+fn selectionIsSelectedIn(&state UiState, handle WidgetId, position u32) bool {
+    const index = liveModel(&state, handle) else { return false }
+    editModel<bool>(&state, index, fn(&record modelRecord) bool capture(position) {
+        if record.kind == modelKindSingle() return record.selected == position
+        if record.kind == modelKindMulti() return rangeSetContains(&record.selection, u64.From(position))
+        false
+    })
+}
+
+/// gtk_selection_model_get_selection_in_range through the class vfuncs.
+fn selectionInRangeIn(&state UiState, handle WidgetId, position u32, count u32) rangeSet {
+    const index = liveModel(&state, handle) else { return newRangeSet() }
+    editModel<rangeSet>(&state, index, fn(&record modelRecord) rangeSet capture(position, count) {
+        var result = newRangeSet()
+        if record.kind == modelKindSingle() {
+            if record.selected != InvalidListPosition() {
+                rangeSetInsert(&result, u64.From(record.selected), u64.From(record.selected))
+            }
+            return result
+        }
+        if record.kind == modelKindMulti() return rangeSetCopy(&record.selection)
+        discard position
+        discard count
+        result
+    })
+}
+
+/// gtk_selection_model_set_selection through the class vfuncs: only GtkMultiSelection implements it.
+fn selectionSetSelection(handle WidgetId, $selected rangeSet, $mask rangeSet) bool {
+    var wanted = selected
+    var masked = mask
+    const change = ui.Edit(fn(&state UiState) [3]u32 capture(handle, &wanted, &masked) {
+        if modelKindIn(&state, handle) != modelKindMulti() return [0, 0, 2]
+        multiSetSelectionIn(&state, handle, &wanted, &masked)
+    })
+    if change[2] == 2 return false
+    if change[2] == 1 {
+        emitSelectionChanged(handle, change[0], change[1])
+    }
+    true
+}
+
+/// gtk_selection_model_select_item through the class vfuncs.
+fn selectionSelectItem(handle WidgetId, position u32, unselectRest bool) bool {
+    const kind = ui.Edit(fn(&state UiState) u8 capture(handle) { modelKindIn(&state, handle) })
+    if kind == modelKindSingle() {
+        singleSetSelected(handle, position)
+        return true
+    }
+    var selected = newRangeSet()
+    rangeSetInsert(&selected, u64.From(position), u64.From(position))
+    var mask = newRangeSet()
+    if unselectRest {
+        const count = ui.Edit(fn(&state UiState) u32 capture(handle) { modelCountIn(&state, handle) })
+        if count > 0 {
+            rangeSetInsert(&mask, 0, u64.From(count) - 1)
+        }
+    } else {
+        mask = rangeSetCopy(&selected)
+    }
+    selectionSetSelection(handle, $selected, $mask)
+}
+
+/// gtk_selection_model_unselect_item through the class vfuncs.
+fn selectionUnselectItem(handle WidgetId, position u32) bool {
+    const facts = ui.Edit(fn(&state UiState) [2]u32 capture(handle) {
+        const kind = modelKindIn(&state, handle)
+        if kind != modelKindSingle() return [u32.From(kind), 0]
+        const single = singleFactsIn(&state, handle)
+        if !single.canUnselect || single.autoselect return [u32.From(kind), 1]
+        [u32.From(kind), 2]
+    })
+    if facts[0] == u32.From(modelKindSingle()) {
+        if facts[1] == 1 return false
+        const selected = ui.Edit(fn(&state UiState) u32 capture(handle) { singleFactsIn(&state, handle).selected })
+        if selected == position {
+            singleSetSelected(handle, InvalidListPosition())
+        }
+        return true
+    }
+    var mask = newRangeSet()
+    rangeSetInsert(&mask, u64.From(position), u64.From(position))
+    var selected = newRangeSet()
+    selectionSetSelection(handle, $selected, $mask)
+}
+
+/// gtk_selection_model_select_range through the class vfuncs.
+fn selectionSelectRange(handle WidgetId, position u32, count u32, unselectRest bool) bool {
+    var selected = newRangeSet()
+    if count > 0 {
+        rangeSetInsert(&selected, u64.From(position), u64.From(position) + u64.From(count) - 1)
+    }
+    var mask = newRangeSet()
+    if unselectRest {
+        const total = ui.Edit(fn(&state UiState) u32 capture(handle) { modelCountIn(&state, handle) })
+        if total > 0 {
+            rangeSetInsert(&mask, 0, u64.From(total) - 1)
+        }
+    } else {
+        mask = rangeSetCopy(&selected)
+    }
+    selectionSetSelection(handle, $selected, $mask)
+}
+
+/// gtk_selection_model_unselect_range through the class vfuncs.
+fn selectionUnselectRange(handle WidgetId, position u32, count u32) bool {
+    var mask = newRangeSet()
+    if count > 0 {
+        rangeSetInsert(&mask, u64.From(position), u64.From(position) + u64.From(count) - 1)
+    }
+    var selected = newRangeSet()
+    selectionSetSelection(handle, $selected, $mask)
+}
+
+/// gtk_selection_model_unselect_all through the class vfuncs.
+fn selectionUnselectAll(handle WidgetId) bool {
+    const facts = ui.Edit(fn(&state UiState) [2]u32 capture(handle) {
+        [u32.From(modelKindIn(&state, handle)), singleFactsIn(&state, handle).selected]
+    })
+    if facts[0] == u32.From(modelKindSingle()) return selectionUnselectItem(handle, facts[1])
+    const count = ui.Edit(fn(&state UiState) u32 capture(handle) { modelCountIn(&state, handle) })
+    selectionUnselectRange(handle, 0, count)
+}
+
+/// The GtkSelectionModel methods.
+/// gtk_selection_model_select_all.
+fn selectionSelectAll(handle WidgetId) bool {
+    const count = ui.Edit(fn(&state UiState) u32 capture(handle) { modelCountIn(&state, handle) })
+    selectionSelectRange(handle, 0, count, false)
+}
+
+contract IsSelectionModel extends IsListModel {
+    /// gtk_selection_model_get_selection.
+    fn GetSelection(self) Bitset {
+        const handle = self.ModelHandle()
+        ui.Edit(fn(&state UiState) Bitset capture(handle) {
+            var values = selectionInRangeIn(&state, handle, 0, modelCountIn(&state, handle))
+            createBitsetIn(&state, $values)
+        })
+    }
+
+    /// gtk_selection_model_get_selection_in_range.
+    fn GetSelectionInRange(self, position u32, nItems u32) Bitset {
+        const handle = self.ModelHandle()
+        ui.Edit(fn(&state UiState) Bitset capture(handle, position, nItems) {
+            var values = selectionInRangeIn(&state, handle, position, nItems)
+            createBitsetIn(&state, $values)
+        })
+    }
+
+    /// gtk_selection_model_is_selected.
+    fn IsSelected(self, position u32) bool {
+        const handle = self.ModelHandle()
+        ui.Edit(fn(&state UiState) bool capture(handle, position) { selectionIsSelectedIn(&state, handle, position) })
+    }
+
+    /// gtk_selection_model_select_all.
+    fn SelectAll(self) bool {
+        selectionSelectRange(self.ModelHandle(), 0, self.GetNItems(), false)
+    }
+
+    /// gtk_selection_model_select_item.
+    fn SelectItem(self, position u32, unselectRest bool) bool {
+        selectionSelectItem(self.ModelHandle(), position, unselectRest)
+    }
+
+    /// gtk_selection_model_select_range.
+    fn SelectRange(self, position u32, nItems u32, unselectRest bool) bool {
+        selectionSelectRange(self.ModelHandle(), position, nItems, unselectRest)
+    }
+
+    /// gtk_selection_model_selection_changed.
+    fn SelectionChanged(self, position u32, nItems u32) void {
+        if nItems == 0 return
+        if position + nItems > self.GetNItems() return
+        emitSelectionChanged(self.ModelHandle(), position, nItems)
+    }
+
+    /// gtk_selection_model_set_selection.
+    fn SetSelection(self, selected IsBitset, mask IsBitset) bool {
+        const handle = self.ModelHandle()
+        const first = selected.BitsetHandle()
+        const second = mask.BitsetHandle()
+        var values = ui.Edit(fn(&state UiState) rangeSet capture(first) { bitsetValuesIn(&state, first[0], first[1]) })
+        var masks = ui.Edit(fn(&state UiState) rangeSet capture(second) { bitsetValuesIn(&state, second[0], second[1]) })
+        selectionSetSelection(handle, $values, $masks)
+    }
+
+    /// gtk_selection_model_unselect_all.
+    fn UnselectAll(self) bool {
+        selectionUnselectAll(self.ModelHandle())
+    }
+
+    /// gtk_selection_model_unselect_item.
+    fn UnselectItem(self, position u32) bool {
+        selectionUnselectItem(self.ModelHandle(), position)
+    }
+
+    /// gtk_selection_model_unselect_range.
+    fn UnselectRange(self, position u32, nItems u32) bool {
+        selectionUnselectRange(self.ModelHandle(), position, nItems)
+    }
+
+    /// GtkSelectionModel::selection-changed.
+    fn OnSelectionChanged(self, $handler fn(u32, u32) void) Subscription {
+        subscribeValues(self.ModelHandle(), eventSelectionChanged(), fn(position i64, count i64, unused i64) void capture(handler) {
+            discard unused
+            handler(valuesToU32(position), valuesToU32(count))
+        })
+    }
+
+    /// The model as a plain GtkSelectionModel handle.
+    fn AsSelectionModel(self) SelectionModel {
+        SelectionModel { handle = self.ModelHandle() }
+    }
+}
+
+/// A GtkSelectionModel.
+struct SelectionModel implements IsSelectionModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+/// The selection model handle for a list model when it is one.
+fn SelectionModelOf(model IsListModel) Option<SelectionModel> {
+    const handle = model.ModelHandle()
+    const kind = ui.Edit(fn(&state UiState) u8 capture(handle) { modelKindIn(&state, handle) })
+    if kind == modelKindSingle() || kind == modelKindMulti() || kind == modelKindNone() return .Some(SelectionModel { handle = handle })
+    .None
+}
+
+/// Replaces the source of a selection model: the old items go and the new ones come in one ::items-changed.
+fn selectionSetModel(handle WidgetId, source Option<WidgetId>) void {
+    const before = ui.Edit(fn(&state UiState) [2]u32 capture(handle) {
+        const current = modelSourceIn(&state, handle) else { return [0, 0] }
+        [modelCountIn(&state, current), 1]
+    })
+    match source {
+        None: {}
+        Some(found): {
+            const same = ui.Edit(fn(&state UiState) bool capture(handle, found) {
+                const current = modelSourceIn(&state, handle) else { return false }
+                sameWidget(current, found)
+            })
+            if same return
+        }
+    }
+    var unsetting = false
+    match source {
+        None: { unsetting = true }
+        Some(found): { discard found }
+    }
+    if before[1] == 0 && unsetting return
+    modelClearSource(handle)
+    match source {
+        Some(found): {
+            modelAttachSource(handle, found)
+            const count = ui.Edit(fn(&state UiState) u32 capture(found) { modelCountIn(&state, found) })
+            modelSourceItemsChanged(handle, 0, before[0], count)
+        }
+        None: {
+            const kind = ui.Edit(fn(&state UiState) u8 capture(handle) {
+                const index = liveModel(&state, handle) else { return 0 }
+                editModel<u8>(&state, index, fn(&record modelRecord) u8 {
+                    const notify = record.selected != InvalidListPosition() || record.selectedSerial != 0
+                    record.selected = InvalidListPosition()
+                    record.selectedSerial = 0
+                    rangeSetErase(&record.selection, 0, bitsetLimit())
+                    record.selectedItems.truncate(0)
+                    if notify && record.kind == modelKindSingle() return 1
+                    0
+                })
+            })
+            emitItemsChanged(handle, 0, before[0], 0)
+            if kind == 1 {
+                emitValues(handle, eventSelectedNotify(), 0, 0, 0)
+            }
+        }
+    }
+}
+
+fn selectionModelOf(handle WidgetId) Option<ListModel> {
+    const source = ui.Edit(fn(&state UiState) Option<WidgetId> capture(handle) { modelSourceIn(&state, handle) })
+    const found = source else { return .None }
+    .Some(ListModel { handle = found })
+}
+
+/// GtkSingleSelection.
+struct SingleSelection implements IsSelectionModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn GetAutoselect(self) bool {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) bool capture(handle) { singleFactsIn(&state, handle).autoselect })
+    }
+
+    /// gtk_single_selection_set_autoselect.
+    fn SetAutoselect(self, autoselect bool) void {
+        const handle = self.handle
+        const selectFirst = ui.Edit(fn(&state UiState) bool capture(handle, autoselect) {
+            const index = liveModel(&state, handle) else { return false }
+            editModel<bool>(&state, index, fn(&record modelRecord) bool capture(autoselect) {
+                if record.autoselect == autoselect return false
+                record.autoselect = autoselect
+                autoselect && record.selectedSerial == 0
+            })
+        })
+        if selectFirst {
+            singleSetSelected(handle, 0)
+        }
+    }
+
+    fn GetCanUnselect(self) bool {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) bool capture(handle) { singleFactsIn(&state, handle).canUnselect })
+    }
+
+    /// gtk_single_selection_set_can_unselect.
+    fn SetCanUnselect(self, canUnselect bool) void {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) void capture(handle, canUnselect) {
+            const index = liveModel(&state, handle) else { return }
+            editModel<void>(&state, index, fn(&record modelRecord) void capture(canUnselect) { record.canUnselect = canUnselect })
+        })
+    }
+
+    fn GetModel(self) Option<ListModel> {
+        selectionModelOf(self.handle)
+    }
+
+    /// gtk_single_selection_set_model.
+    fn SetModel(self, model IsListModel) void {
+        selectionSetModel(self.handle, .Some(model.ModelHandle()))
+    }
+
+    fn UnsetModel(self) void {
+        selectionSetModel(self.handle, .None)
+    }
+
+    fn GetSelected(self) u32 {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) u32 capture(handle) { singleFactsIn(&state, handle).selected })
+    }
+
+    /// gtk_single_selection_set_selected.
+    fn SetSelected(self, position u32) void {
+        singleSetSelected(self.handle, position)
+    }
+
+    /// gtk_single_selection_get_selected_item.
+    fn GetSelectedItem(self) Option<ModelItem> {
+        const handle = self.handle
+        ui.Edit(fn(&state UiState) Option<ModelItem> capture(handle) {
+            const facts = singleFactsIn(&state, handle)
+            if facts.serial == 0 return .None
+            const source = modelSourceIn(&state, handle) else { return .None }
+            modelItemIn(&state, source, facts.selected)
+        })
+    }
+
+    /// notify::selected and notify::selected-item.
+    fn OnSelectedNotify(self, $handler fn() void) Subscription {
+        subscribe(self.handle, eventSelectedNotify(), $handler)
+    }
+}
+
+/// gtk_single_selection_new.
+fn NewSingleSelection(model IsListModel) SingleSelection {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindSingle()) })
+    selectionSetModel(handle, .Some(model.ModelHandle()))
+    SingleSelection { handle = handle }
+}
+
+/// gtk_single_selection_new with no model.
+fn NewSingleSelectionEmpty() SingleSelection {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindSingle()) })
+    SingleSelection { handle = handle }
+}
+
+fn SingleSelectionType() usize {
+    165
+}
+
+/// The single selection handle for a model when it is one.
+fn SingleSelectionOf(model IsListModel) Option<SingleSelection> {
+    const handle = model.ModelHandle()
+    const kind = ui.Edit(fn(&state UiState) u8 capture(handle) { modelKindIn(&state, handle) })
+    if kind != modelKindSingle() return .None
+    .Some(SingleSelection { handle = handle })
+}
+
+/// GtkMultiSelection.
+struct MultiSelection implements IsSelectionModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn GetModel(self) Option<ListModel> {
+        selectionModelOf(self.handle)
+    }
+
+    /// gtk_multi_selection_set_model.
+    fn SetModel(self, model IsListModel) void {
+        selectionSetModel(self.handle, .Some(model.ModelHandle()))
+    }
+
+    fn UnsetModel(self) void {
+        selectionSetModel(self.handle, .None)
+    }
+}
+
+/// gtk_multi_selection_new.
+fn NewMultiSelection(model IsListModel) MultiSelection {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindMulti()) })
+    selectionSetModel(handle, .Some(model.ModelHandle()))
+    MultiSelection { handle = handle }
+}
+
+fn MultiSelectionType() usize {
+    166
+}
+
+/// GtkNoSelection.
+struct NoSelection implements IsSelectionModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn GetModel(self) Option<ListModel> {
+        selectionModelOf(self.handle)
+    }
+
+    /// gtk_no_selection_set_model.
+    fn SetModel(self, model IsListModel) void {
+        selectionSetModel(self.handle, .Some(model.ModelHandle()))
+    }
+
+    fn UnsetModel(self) void {
+        selectionSetModel(self.handle, .None)
+    }
+}
+
+/// gtk_no_selection_new.
+fn NewNoSelection(model IsListModel) NoSelection {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindNone()) })
+    selectionSetModel(handle, .Some(model.ModelHandle()))
+    NoSelection { handle = handle }
+}
+
+fn NoSelectionType() usize {
+    167
+}
+
+/// The source items of a filter or sort model from first on, copied for matching outside the UI borrow.
+fn sourceEntries(handle WidgetId, first u32, count u32) own arena<modelEntry> {
+    ui.Edit(fn(&state UiState) own arena<modelEntry> capture(handle, first, count) {
+        var entries = newArena<modelEntry>()
+        const source = modelSourceIn(&state, handle) else { return entries }
+        var at u32 = 0
+        while at < count {
+            const entry = modelEntryIn(&state, source, first + at) else { break }
+            discard entries.add(entry)
+            at += 1
+        }
+        entries
+    })
+}
+
+/// The strictness of the filter of a filter model; ALL without a filter.
+fn filterModelStrictness(handle WidgetId) FilterMatch {
+    const filter = ui.Edit(fn(&state UiState) Option<WidgetId> capture(handle) {
+        const index = liveModel(&state, handle) else { return .None }
+        editModel<Option<WidgetId>>(&state, index, fn(&record modelRecord) Option<WidgetId> {
+            if !record.hasFilter return .None
+            .Some(record.filter)
+        })
+    })
+    const found = filter else { return .All }
+    filterStrictness(found)
+}
+
+fn strictnessCode(strictness FilterMatch) u8 {
+    match strictness {
+        None: strictnessNone()
+        All: strictnessAll()
+        Some: strictnessSome()
+    }
+}
+
+/// The source positions a filter model shows, as a set.
+fn filterModelMatchedIn(&state UiState, handle WidgetId) rangeSet {
+    const index = liveModel(&state, handle) else { return newRangeSet() }
+    const source = modelSourceIn(&state, handle)
+    var count u32 = 0
+    match source {
+        None: {}
+        Some(found): { count = modelCountIn(&state, found) }
+    }
+    editModel<rangeSet>(&state, index, fn(&record modelRecord) rangeSet capture(count) {
+        var result = newRangeSet()
+        if record.strictness == strictnessNone() return result
+        if record.strictness == strictnessAll() {
+            if count > 0 {
+                rangeSetInsert(&result, 0, u64.From(count) - 1)
+            }
+            return result
+        }
+        rangeSetCopy(&record.matches)
+    })
+}
+
+/// gtk_filter_list_model_emit_items_changed_for_changes.
+fn filterModelEmitChanges(handle WidgetId, &old rangeSet, &updated rangeSet) void {
+    var changes = rangeSetCopy(&old)
+    rangeSetDifference(&changes, &updated)
+    if changes.ranges.len() == 0 return
+    const min = rangeSetMinimum(&changes)
+    const max = rangeSetMaximum(&changes)
+    var position u64 = 0
+    if min > 0 {
+        position = rangeSetSizeIn(&old, 0, min - 1)
+    }
+    const removed = rangeSetSizeIn(&old, min, max)
+    const added = rangeSetSizeIn(&updated, min, max)
+    const narrowed1 = u32.From(position) else { 0 }
+    const narrowed2 = u32.From(removed) else { 0 }
+    const narrowed3 = u32.From(added) else { 0 }
+    emitItemsChanged(handle, narrowed1, narrowed2, narrowed3)
+}
+
+/// gtk_filter_list_model_refilter: matches every source item again and emits the difference.
+fn filterModelRefilter(handle WidgetId) void {
+    var old = ui.Edit(fn(&state UiState) rangeSet capture(handle) { filterModelMatchedIn(&state, handle) })
+    const strictness = filterModelStrictness(handle)
+    const code = strictnessCode(strictness)
+    var matched = newRangeSet()
+    if code == strictnessSome() {
+        const filter = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+            const index = liveModel(&state, handle) else { return noWidgetId() }
+            editModel<WidgetId>(&state, index, fn(&record modelRecord) WidgetId { record.filter })
+        })
+        const count = ui.Edit(fn(&state UiState) u32 capture(handle) {
+            const source = modelSourceIn(&state, handle) else { return 0 }
+            modelCountIn(&state, source)
+        })
+        var entries = sourceEntries(handle, 0, count)
+        var at u64 = 0
+        while at < entries.len() {
+            const item = editArena<modelEntry, ModelItem>(&entries, at, fn(&entry modelEntry) ModelItem { copyModelItem(entry.item) })
+            if filterMatch(filter, item) {
+                rangeSetInsert(&matched, at, at)
+            }
+            at += 1
+        }
+    }
+    var updated = ui.Edit(fn(&state UiState) rangeSet capture(handle, code, &matched) {
+        const index = liveModel(&state, handle) else { return newRangeSet() }
+        editModel<void>(&state, index, fn(&record modelRecord) void capture(code, &matched) {
+            record.strictness = code
+            record.matches = rangeSetCopy(&matched)
+        })
+        filterModelMatchedIn(&state, handle)
+    })
+    filterModelEmitChanges(handle, &old, &updated)
+}
+
+/// gtk_filter_list_model_items_changed_cb.
+fn filterModelItemsChanged(handle WidgetId, position u32, removed u32, added u32) void {
+    const code = ui.Edit(fn(&state UiState) u8 capture(handle) {
+        const index = liveModel(&state, handle) else { return strictnessNone() }
+        editModel<u8>(&state, index, fn(&record modelRecord) u8 { record.strictness })
+    })
+    if code == strictnessNone() return
+    if code == strictnessAll() {
+        emitItemsChanged(handle, position, removed, added)
+        return
+    }
+    const filter = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+        const index = liveModel(&state, handle) else { return noWidgetId() }
+        editModel<WidgetId>(&state, index, fn(&record modelRecord) WidgetId { record.filter })
+    })
+    var entries = sourceEntries(handle, position, added)
+    var fresh = newRangeSet()
+    var at u64 = 0
+    while at < entries.len() {
+        const item = editArena<modelEntry, ModelItem>(&entries, at, fn(&entry modelEntry) ModelItem { copyModelItem(entry.item) })
+        if filterMatch(filter, item) {
+            const value = u64.From(position) + at
+            rangeSetInsert(&fresh, value, value)
+        }
+        at += 1
+    }
+    const change = ui.Edit(fn(&state UiState) [3]u32 capture(handle, position, removed, added, &fresh) {
+        const index = liveModel(&state, handle) else { return [0, 0, 0] }
+        editModel<[3]u32>(&state, index, fn(&record modelRecord) [3]u32 capture(position, removed, added, &fresh) {
+            const start = u64.From(position)
+            var filterPosition u64 = 0
+            if start > 0 {
+                filterPosition = rangeSetSizeIn(&record.matches, 0, start - 1)
+            }
+            var filterRemoved u64 = 0
+            if removed > 0 {
+                filterRemoved = rangeSetSizeIn(&record.matches, start, start + u64.From(removed) - 1)
+            }
+            rangeSetSplice(&record.matches, start, u64.From(removed), u64.From(added))
+            rangeSetUnion(&record.matches, &fresh)
+            const filterAdded = rangeSetSize(&fresh)
+            const narrowed1 = u32.From(filterPosition) else { 0 }
+            const narrowed2 = u32.From(filterRemoved) else { 0 }
+            const narrowed3 = u32.From(filterAdded) else { 0 }
+            [narrowed1, narrowed2, narrowed3]
+        })
+    })
+    if change[1] > 0 || change[2] > 0 {
+        emitItemsChanged(handle, change[0], change[1], change[2])
+    }
+}
+
+/// GtkFilterListModel.
+struct FilterListModel implements IsListModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn GetModel(self) Option<ListModel> {
+        selectionModelOf(self.handle)
+    }
+
+    /// gtk_filter_list_model_set_model.
+    fn SetModel(self, model IsListModel) void {
+        const handle = self.handle
+        const source = model.ModelHandle()
+        var old = ui.Edit(fn(&state UiState) rangeSet capture(handle) { filterModelMatchedIn(&state, handle) })
+        modelClearSource(handle)
+        modelAttachSource(handle, source)
+        ui.Edit(fn(&state UiState) void capture(handle) {
+            const index = liveModel(&state, handle) else { return }
+            editModel<void>(&state, index, fn(&record modelRecord) void { rangeSetErase(&record.matches, 0, bitsetLimit()) })
+        })
+        var empty = newRangeSet()
+        filterModelEmitChanges(handle, &old, &empty)
+        filterModelRefilter(handle)
+    }
+
+    fn GetFilter(self) Option<Filter> {
+        const handle = self.handle
+        const found = ui.Edit(fn(&state UiState) Option<WidgetId> capture(handle) {
+            const index = liveModel(&state, handle) else { return .None }
+            editModel<Option<WidgetId>>(&state, index, fn(&record modelRecord) Option<WidgetId> {
+                if !record.hasFilter return .None
+                .Some(record.filter)
+            })
+        })
+        const filter = found else { return .None }
+        .Some(Filter { handle = filter })
+    }
+
+    /// gtk_filter_list_model_set_filter.
+    fn SetFilter(self, filter IsFilter) void {
+        const handle = self.handle
+        const target = filter.FilterHandle()
+        const subscription = subscribeValues(target, eventFilterChanged(), fn(code i64, unused i64, other i64) void capture(handle) {
+            discard code
+            discard unused
+            discard other
+            filterModelRefilter(handle)
+        })
+        const old = ui.Edit(fn(&state UiState) Subscription capture(handle, target, subscription) {
+            const index = liveModel(&state, handle) else { return subscription }
+            editModel<Subscription>(&state, index, fn(&record modelRecord) Subscription capture(target, subscription) {
+                const previous = record.filterSub
+                record.filter = target
+                record.hasFilter = true
+                record.filterSub = subscription
+                previous
+            })
+        })
+        old.Cancel()
+        filterModelRefilter(handle)
+    }
+
+    fn UnsetFilter(self) void {
+        const handle = self.handle
+        const old = ui.Edit(fn(&state UiState) Subscription capture(handle) {
+            const index = liveModel(&state, handle) else { return noSubscription() }
+            editModel<Subscription>(&state, index, fn(&record modelRecord) Subscription {
+                const previous = record.filterSub
+                record.hasFilter = false
+                record.filter = noWidgetId()
+                record.filterSub = noSubscription()
+                previous
+            })
+        })
+        old.Cancel()
+        filterModelRefilter(handle)
+    }
+}
+
+/// gtk_filter_list_model_new.
+fn NewFilterListModel(model IsListModel, filter IsFilter) FilterListModel {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindFilter()) })
+    const created = FilterListModel { handle = handle }
+    modelAttachSource(handle, model.ModelHandle())
+    created.SetFilter(filter)
+    created
+}
+
+/// gtk_filter_list_model_new with no filter: every item shows.
+fn NewFilterListModelUnfiltered(model IsListModel) FilterListModel {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindFilter()) })
+    modelAttachSource(handle, model.ModelHandle())
+    FilterListModel { handle = handle }
+}
+
+/// The source positions of a sort model in sorted order, sorting with its sorter outside the UI borrow.
+fn sortModelOrder(handle WidgetId) own arena<u32> {
+    const facts = ui.Edit(fn(&state UiState) [2]u32 capture(handle) {
+        const index = liveModel(&state, handle) else { return [0, 0] }
+        const sorted = editModel<bool>(&state, index, fn(&record modelRecord) bool { record.hasSorter })
+        const source = modelSourceIn(&state, handle) else { return [0, 0] }
+        const flag u32 = if sorted { 1 } else { 0 }
+        [modelCountIn(&state, source), flag]
+    })
+    var entries = sourceEntries(handle, 0, facts[0])
+    if facts[1] == 0 {
+        var identity = newArena<u32>()
+        var at u32 = 0
+        while at < facts[0] {
+            discard identity.add(at)
+            at += 1
+        }
+        return identity
+    }
+    const sorter = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+        const index = liveModel(&state, handle) else { return noWidgetId() }
+        editModel<WidgetId>(&state, index, fn(&record modelRecord) WidgetId { record.sorter })
+    })
+    if sorterOrderIsNone(sorterOrder(sorter)) {
+        var identity = newArena<u32>()
+        var at u32 = 0
+        while at < facts[0] {
+            discard identity.add(at)
+            at += 1
+        }
+        return identity
+    }
+    stableSortEntries(&entries, fn(first ModelItem, second ModelItem) i32 capture(sorter) { orderingValue(sorterCompare(sorter, first, second)) })
+}
+
+/// Installs a new sorted order and emits ::items-changed over the span between the unchanged ends.
+fn sortModelApply(handle WidgetId, $order own arena<u32>, oldCount u32) void {
+    var updated = order
+    const change = ui.Edit(fn(&state UiState) [3]u32 capture(handle, oldCount, &updated) {
+        const index = liveModel(&state, handle) else { return [0, 0, 0] }
+        const source = modelSourceIn(&state, handle) else { return [0, 0, 0] }
+        var oldSerials = newArena<u64>()
+        var position u32 = 0
+        while position < oldCount {
+            discard oldSerials.add(modelSerialIn(&state, handle, position))
+            position += 1
+        }
+        var newSerials = newArena<u64>()
+        var at u64 = 0
+        while at < updated.len() {
+            const from = visitArena<u32, u32>(&updated, at, fn(value u32) u32 { value })
+            discard newSerials.add(modelSerialIn(&state, source, from))
+            at += 1
+        }
+        editModel<void>(&state, index, fn(&record modelRecord) void capture(&updated) {
+            var copy = newArena<u32>()
+            var entry u64 = 0
+            while entry < updated.len() {
+                discard copy.add(visitArena<u32, u32>(&updated, entry, fn(value u32) u32 { value }))
+                entry += 1
+            }
+            record.mapping = copy
+        })
+        const oldLength = oldSerials.len()
+        const newLength = newSerials.len()
+        var start u64 = 0
+        while start < oldLength && start < newLength && visitArena<u64, u64>(&oldSerials, start, fn(value u64) u64 { value }) == visitArena<u64, u64>(&newSerials, start, fn(value u64) u64 { value }) {
+            start += 1
+        }
+        var end u64 = 0
+        while end < oldLength - start && end < newLength - start && visitArena<u64, u64>(&oldSerials, oldLength - 1 - end, fn(value u64) u64 { value }) == visitArena<u64, u64>(&newSerials, newLength - 1 - end, fn(value u64) u64 { value }) {
+            end += 1
+        }
+        const narrowed1 = u32.From(start) else { 0 }
+        const narrowed2 = u32.From(oldLength - start - end) else { 0 }
+        const narrowed3 = u32.From(newLength - start - end) else { 0 }
+        [narrowed1, narrowed2, narrowed3]
+    })
+    if change[1] == 0 && change[2] == 0 return
+    emitItemsChanged(handle, change[0], change[1], change[2])
+}
+
+fn sortModelCount(handle WidgetId) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(handle) {
+        const index = liveModel(&state, handle) else { return 0 }
+        const length = editModel<u64>(&state, index, fn(&record modelRecord) u64 { record.mapping.len() })
+        const narrowed1 = u32.From(length) else { 0 }
+        narrowed1
+    })
+}
+
+/// gtk_sort_list_model_resort.
+fn sortModelResort(handle WidgetId) void {
+    const before = sortModelCount(handle)
+    var order = sortModelOrder(handle)
+    sortModelApply(handle, $order, before)
+}
+
+/// gtk_sort_list_model_items_changed_cb: the old order is kept as positions of the new source.
+fn sortModelItemsChanged(handle WidgetId, position u32, removed u32, added u32) void {
+    const before = sortModelCount(handle)
+    const remapped = ui.Edit(fn(&state UiState) bool capture(handle, position, removed, added) {
+        const index = liveModel(&state, handle) else { return false }
+        editModel<bool>(&state, index, fn(&record modelRecord) bool capture(position, removed, added) {
+            var kept = newArena<u32>()
+            var at u64 = 0
+            while at < record.mapping.len() {
+                const from = visitArena<u32, u32>(&record.mapping, at, fn(value u32) u32 { value })
+                at += 1
+                if from < position {
+                    discard kept.add(from)
+                    continue
+                }
+                if from >= position + removed {
+                    discard kept.add(from - removed + added)
+                }
+            }
+            record.mapping = kept
+            true
+        })
+    })
+    if !remapped return
+    const oldSerials = before
+    discard oldSerials
+    var order = sortModelOrder(handle)
+    sortModelApplyAfterChange(handle, $order, position, removed, added, before)
+}
+
+/// Emits the change of a sort model after its source changed: the removed and added items and the moved span.
+fn sortModelApplyAfterChange(handle WidgetId, $order own arena<u32>, position u32, removed u32, added u32, before u32) void {
+    discard position
+    discard removed
+    discard added
+    var previous = ui.Edit(fn(&state UiState) own arena<u64> capture(handle, before) {
+        var serials = newArena<u64>()
+        discard before
+        const index = liveModel(&state, handle) else { return serials }
+        const source = modelSourceIn(&state, handle) else { return serials }
+        var mapping = editModel<own arena<u32>>(&state, index, fn(&record modelRecord) own arena<u32> {
+            var copy = newArena<u32>()
+            var at u64 = 0
+            while at < record.mapping.len() {
+                discard copy.add(visitArena<u32, u32>(&record.mapping, at, fn(value u32) u32 { value }))
+                at += 1
+            }
+            copy
+        })
+        var at u64 = 0
+        while at < mapping.len() {
+            discard serials.add(modelSerialIn(&state, source, visitArena<u32, u32>(&mapping, at, fn(value u32) u32 { value })))
+            at += 1
+        }
+        serials
+    })
+    var updated = order
+    const change = ui.Edit(fn(&state UiState) [3]u32 capture(handle, before, &previous, &updated) {
+        const index = liveModel(&state, handle) else { return [0, 0, 0] }
+        const source = modelSourceIn(&state, handle) else { return [0, 0, 0] }
+        var newSerials = newArena<u64>()
+        var at u64 = 0
+        while at < updated.len() {
+            discard newSerials.add(modelSerialIn(&state, source, visitArena<u32, u32>(&updated, at, fn(value u32) u32 { value })))
+            at += 1
+        }
+        editModel<void>(&state, index, fn(&record modelRecord) void capture(&updated) {
+            var copy = newArena<u32>()
+            var entry u64 = 0
+            while entry < updated.len() {
+                discard copy.add(visitArena<u32, u32>(&updated, entry, fn(value u32) u32 { value }))
+                entry += 1
+            }
+            record.mapping = copy
+        })
+        const oldLength = u64.From(before)
+        const keptLength = previous.len()
+        const newLength = newSerials.len()
+        var start u64 = 0
+        while start < keptLength && start < newLength && visitArena<u64, u64>(&previous, start, fn(value u64) u64 { value }) == visitArena<u64, u64>(&newSerials, start, fn(value u64) u64 { value }) {
+            start += 1
+        }
+        var end u64 = 0
+        while end < keptLength - start && end < newLength - start && visitArena<u64, u64>(&previous, keptLength - 1 - end, fn(value u64) u64 { value }) == visitArena<u64, u64>(&newSerials, newLength - 1 - end, fn(value u64) u64 { value }) {
+            end += 1
+        }
+        if start > oldLength {
+            start = oldLength
+        }
+        if start + end > oldLength {
+            end = oldLength - start
+        }
+        if start + end > newLength {
+            end = newLength - start
+        }
+        const narrowed1 = u32.From(start) else { 0 }
+        const narrowed2 = u32.From(oldLength - start - end) else { 0 }
+        const narrowed3 = u32.From(newLength - start - end) else { 0 }
+        [narrowed1, narrowed2, narrowed3]
+    })
+    if change[1] == 0 && change[2] == 0 return
+    emitItemsChanged(handle, change[0], change[1], change[2])
+}
+
+/// GtkSortListModel.
+struct SortListModel implements IsListModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+
+    fn GetModel(self) Option<ListModel> {
+        selectionModelOf(self.handle)
+    }
+
+    /// gtk_sort_list_model_set_model.
+    fn SetModel(self, model IsListModel) void {
+        const handle = self.handle
+        const before = sortModelCount(handle)
+        modelClearSource(handle)
+        ui.Edit(fn(&state UiState) void capture(handle) {
+            const index = liveModel(&state, handle) else { return }
+            editModel<void>(&state, index, fn(&record modelRecord) void { record.mapping.truncate(0) })
+        })
+        if before > 0 {
+            emitItemsChanged(handle, 0, before, 0)
+        }
+        modelAttachSource(handle, model.ModelHandle())
+        sortModelResort(handle)
+    }
+
+    fn GetSorter(self) Option<Sorter> {
+        const handle = self.handle
+        const found = ui.Edit(fn(&state UiState) Option<WidgetId> capture(handle) {
+            const index = liveModel(&state, handle) else { return .None }
+            editModel<Option<WidgetId>>(&state, index, fn(&record modelRecord) Option<WidgetId> {
+                if !record.hasSorter return .None
+                .Some(record.sorter)
+            })
+        })
+        const sorter = found else { return .None }
+        .Some(Sorter { handle = sorter })
+    }
+
+    /// gtk_sort_list_model_set_sorter.
+    fn SetSorter(self, sorter IsSorter) void {
+        sortModelSetSorter(self.handle, .Some(sorter.SorterHandle()))
+    }
+
+    fn UnsetSorter(self) void {
+        sortModelSetSorter(self.handle, .None)
+    }
+}
+
+fn sortModelSetSorter(handle WidgetId, sorter Option<WidgetId>) void {
+    var subscription = noSubscription()
+    match sorter {
+        None: {}
+        Some(target): {
+            subscription = subscribeValues(target, eventSorterChanged(), fn(code i64, unused i64, other i64) void capture(handle) {
+                discard code
+                discard unused
+                discard other
+                sortModelResort(handle)
+            })
+        }
+    }
+    const old = ui.Edit(fn(&state UiState) Subscription capture(handle, sorter, subscription) {
+        const index = liveModel(&state, handle) else { return subscription }
+        editModel<Subscription>(&state, index, fn(&record modelRecord) Subscription capture(sorter, subscription) {
+            const previous = record.sorterSub
+            match sorter {
+                None: {
+                    record.hasSorter = false
+                    record.sorter = noWidgetId()
+                }
+                Some(target): {
+                    record.hasSorter = true
+                    record.sorter = target
+                }
+            }
+            record.sorterSub = subscription
+            previous
+        })
+    })
+    old.Cancel()
+    sortModelResort(handle)
+}
+
+/// gtk_sort_list_model_new.
+fn NewSortListModel(model IsListModel, sorter IsSorter) SortListModel {
+    const handle = ui.Edit(fn(&state UiState) WidgetId { createModelIn(&state, modelKindSort()) })
+    modelAttachSource(handle, model.ModelHandle())
+    sortModelSetSorter(handle, .Some(sorter.SorterHandle()))
+    SortListModel { handle = handle }
+}
+
+fn sorterOrderIsNone(order SorterOrder) bool {
+    match order {
+        None: true
+        _: false
+    }
+}
