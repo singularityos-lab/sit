@@ -1,0 +1,197 @@
+package sit
+
+import reals
+
+/// The identity raster map: device x = scaleX * x + offsetX, device y = scaleY * y + offsetY.
+fn identityRaster() [4]f64 {
+    [1.0, 1.0, 0.0, 0.0]
+}
+
+fn isIdentityRaster(map [4]f64) bool {
+    map[0] == 1.0 && map[1] == 1.0 && map[2] == 0.0 && map[3] == 0.0
+}
+
+/// first after second: second maps local points into first's space.
+fn composeRaster(first [4]f64, second [4]f64) [4]f64 {
+    [first[0] * second[0], first[1] * second[1], first[0] * second[2] + first[2], first[1] * second[3] + first[3]]
+}
+
+/// gsk_transform_to_2d for a widget transform that cairo draws under its CTM: a scale and a translation
+/// about the projection origin. Rotations, skews and perspective stay on the offscreen path.
+fn axisAlignedRaster(projection projectionInfo) Option<[4]f64> {
+    const matrix = projection.matrix
+    if matrix[1] != 0.0 || matrix[4] != 0.0 || matrix[3] != 0.0 || matrix[7] != 0.0 || matrix[15] != 1.0 return .None
+    if matrix[0] <= 0.0 || matrix[5] <= 0.0 return .None
+    const originX = realOf(projection.origin[0])
+    const originY = realOf(projection.origin[1])
+    .Some([matrix[0], matrix[5], originX + matrix[12] - matrix[0] * originX, originY + matrix[13] - matrix[5] * originY])
+}
+
+fn mapX(map [4]f64, value f32) f32 {
+    gpuReal(map[0] * wideOf(value) + map[2])
+}
+
+fn mapY(map [4]f64, value f32) f32 {
+    gpuReal(map[1] * wideOf(value) + map[3])
+}
+
+fn mapWidth(map [4]f64, value f32) f32 {
+    gpuReal(map[0] * wideOf(value))
+}
+
+fn mapHeight(map [4]f64, value f32) f32 {
+    gpuReal(map[1] * wideOf(value))
+}
+
+fn mapRect(map [4]f64, rect [4]f32) [4]f32 {
+    [mapX(map, rect[0]), mapY(map, rect[1]), mapWidth(map, rect[2]), mapHeight(map, rect[3])]
+}
+
+fn mapWidths(map [4]f64, values [4]f32) [4]f32 {
+    [mapWidth(map, values[0]), mapWidth(map, values[1]), mapWidth(map, values[2]), mapWidth(map, values[3])]
+}
+
+fn mapHeights(map [4]f64, values [4]f32) [4]f32 {
+    [mapHeight(map, values[0]), mapHeight(map, values[1]), mapHeight(map, values[2]), mapHeight(map, values[3])]
+}
+
+fn groupFlag(node GpuNode, bit f32) bool {
+    const flags = wideOf(node.Params[2])
+    const shifted = reals.Floor(flags / wideOf(bit))
+    shifted - 2.0 * reals.Floor(shifted / 2.0) > 0.5
+}
+
+/// One node of a subtree drawn under map, as cairo draws it under the CTM: geometry in device space.
+fn mapNode(&scene snapshotScene, node GpuNode, map [4]f64) GpuNode {
+    var mapped = node
+    const kind = node.Params[0]
+    mapped.Bounds = mapRect(map, node.Bounds)
+    if node.ClipRect[2] > node.ClipRect[0] || node.ClipRect[3] > node.ClipRect[1] {
+        mapped.ClipRect = [mapX(map, node.ClipRect[0]), mapY(map, node.ClipRect[1]), mapX(map, node.ClipRect[2]), mapY(map, node.ClipRect[3])]
+        mapped.ClipWidths = mapWidths(map, node.ClipWidths)
+        mapped.ClipHeights = mapHeights(map, node.ClipHeights)
+    }
+    if kind == gpuNodeKindGroup() {
+        mapGroupNode(&scene, &mapped, node, map)
+        return mapped
+    }
+    mapped.Outline = mapRect(map, node.Outline)
+    mapped.CornerWidths = mapWidths(map, node.CornerWidths)
+    mapped.CornerHeights = mapHeights(map, node.CornerHeights)
+    if kind == gpuNodeKindBorder() {
+        mapped.Edge = [mapHeight(map, node.Edge[0]), mapWidth(map, node.Edge[1]), mapHeight(map, node.Edge[2]), mapWidth(map, node.Edge[3])]
+        return mapped
+    }
+    if kind == gpuNodeKindOutsetShadow() || kind == gpuNodeKindInsetShadow() {
+        mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), mapWidth(map, node.Edge[2]), mapWidth(map, node.Edge[3])]
+        return mapped
+    }
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+        mapGradientNode(&mapped, node, map)
+    }
+    mapped
+}
+
+/// A gradient's tile placement and geometry live in image space, which the map scales.
+fn mapGradientNode(&mapped GpuNode, node GpuNode, map [4]f64) void {
+    mapped.Uv = [mapX(map, node.Uv[0]), mapY(map, node.Uv[1]), mapWidth(map, node.Uv[2]), mapHeight(map, node.Uv[3])]
+    mapped.Color = [mapWidth(map, node.Color[0]), mapHeight(map, node.Color[1]), node.Color[2], node.Color[3]]
+    if node.Params[0] == gpuNodeKindLinearGradient() {
+        mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), mapWidth(map, node.Edge[2]), mapHeight(map, node.Edge[3])]
+        return
+    }
+    mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), mapWidth(map, node.Edge[2]), mapWidth(map, node.Edge[3])]
+    mapped.Color[3] = gpuReal(wideOf(node.Color[3]) * map[0] / map[1])
+}
+
+/// An offscreen inside the subtree is drawn again at device scale: its own nodes are mapped and its
+/// pixel rectangle follows, so the group stays as sharp as the cairo group it ports.
+fn mapGroupNode(&scene snapshotScene, &mapped GpuNode, node GpuNode, map [4]f64) void {
+    const index = u64.From(reals.Whole(reals.Rounded(wideOf(node.Params[1])))) else { return }
+    const pixels = mapGroupContent(&scene, index, map) else { return }
+    const scale = scene.scale
+    mapped.Uv = [0.0, 0.0, gpuReal(pixels[2]), gpuReal(pixels[3])]
+    if groupFlag(node, 1.0) {
+        mapped.CornerWidths = [mapX(map, node.CornerWidths[0]), mapX(map, node.CornerWidths[1]), mapX(map, node.CornerWidths[2]), mapX(map, node.CornerWidths[3])]
+        mapped.CornerHeights = [mapY(map, node.CornerHeights[0]), mapY(map, node.CornerHeights[1]), mapY(map, node.CornerHeights[2]), mapY(map, node.CornerHeights[3])]
+        mapped.Outline = mapRect(map, node.Outline)
+        return
+    }
+    mapped.Bounds = [gpuReal(pixels[0] / scale), gpuReal(pixels[1] / scale), gpuReal(pixels[2] / scale), gpuReal(pixels[3] / scale)]
+    if groupFlag(node, 4.0) return
+    mapped.Outline = mapped.Bounds
+}
+
+/// Maps a group's nodes and its device rectangle; returns the new left, top, width and height in pixels.
+fn mapGroupContent(&scene snapshotScene, index u64, map [4]f64) Option<[4]f64> {
+    const taken = scene.groups.take(index) else { return .None }
+    var group = taken
+    var content = replace group.nodes with newArena<GpuNode>()
+    mapNodes(&scene, &content, map)
+    group.nodes = content
+    const scale = scene.scale
+    const pixelMap = [map[0], map[1], map[2] * scale, map[3] * scale]
+    const left = pixelMap[0] * (realOf(group.x) + wideOf(group.shiftX)) + pixelMap[2]
+    const top = pixelMap[1] * (realOf(group.y) + wideOf(group.shiftY)) + pixelMap[3]
+    const right = left + pixelMap[0] * realOf(group.width)
+    const bottom = top + pixelMap[1] * realOf(group.height)
+    const x = i32.From(reals.Whole(reals.Floor(left))) else {
+        scene.groups.restore(index, $group)
+        return .None
+    }
+    const y = i32.From(reals.Whole(reals.Floor(top))) else {
+        scene.groups.restore(index, $group)
+        return .None
+    }
+    const width = i32.From(reals.Whole(reals.Ceil(right - left))) else {
+        scene.groups.restore(index, $group)
+        return .None
+    }
+    const height = i32.From(reals.Whole(reals.Ceil(bottom - top))) else {
+        scene.groups.restore(index, $group)
+        return .None
+    }
+    const effect = group.effect
+    group.x = x
+    group.y = y
+    group.width = width
+    group.height = height
+    if effect == groupEffectNone() {
+        group.shiftX = 0.0
+        group.shiftY = 0.0
+    } else {
+        group.shiftX = gpuReal(left - reals.Floor(left))
+        group.shiftY = gpuReal(top - reals.Floor(top))
+    }
+    scene.groups.restore(index, $group)
+    const originX = if effect == groupEffectNone() { reals.Floor(left) } else { left }
+    const originY = if effect == groupEffectNone() { reals.Floor(top) } else { top }
+    .Some([originX, originY, realOf(width), realOf(height)])
+}
+
+/// Every node of a subtree drawn under map.
+fn mapNodes(&scene snapshotScene, &nodes arena<GpuNode>, map [4]f64) void {
+    var index u64 = 0
+    while index < nodes.len() {
+        const node = nodes.take(index) else {
+            index += 1
+            continue
+        }
+        const mapped = mapNode(&scene, node, map)
+        nodes.restore(index, mapped)
+        index += 1
+    }
+}
+
+/// gsk_transform_node_draw for a 2D widget transform: the subtree is drawn straight under the
+/// transform, with its text rasterized at the transformed size, instead of through an offscreen.
+fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, local [4]f64) void {
+    const outer = scene.raster
+    scene.raster = composeRaster(outer, local)
+    var inner = newArena<GpuNode>()
+    snapshotOpaque(&state, slot, &inner, &scene, .Unclipped, opacity)
+    scene.raster = outer
+    mapNodes(&scene, &inner, local)
+    clipNodes(&inner, clip)
+    appendNodes(&nodes, $inner)
+}

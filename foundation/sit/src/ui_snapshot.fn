@@ -35,6 +35,11 @@ struct nodeGroup {
     y i32
     width i32
     height i32
+    effect i32
+    size i32
+    alpha i32
+    shiftX f32
+    shiftY f32
 }
 
 /// The offscreens a window snapshot collects, innermost first, and the device bounds that clip them.
@@ -44,15 +49,17 @@ struct snapshotScene {
     width f64
     height f64
     scale f64
+    raster [4]f64
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
-    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() width = realOf(width) height = realOf(height) scale = scale }
+    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() width = realOf(width) height = realOf(height) scale = scale raster = identityRaster() }
 }
 
 /// Snapshots a toplevel and everything under it into nodes, in window coordinates.
 fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
     snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+    filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
 }
 
 /// gtk_widget_create_render_node: the CSS opacity times the widget opacity decides between drawing in place and a group.
@@ -64,6 +71,13 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
     match projectionOf(&state, slot) {
         None: {}
         Some(projection): {
+            match axisAlignedRaster(projection) {
+                None: {}
+                Some(local): {
+                    snapshotRastered(&state, slot, &nodes, &scene, clip, opacity, local)
+                    return
+                }
+            }
             var projected = newArena<GpuNode>()
             snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity)
             appendProjectedGroup(&nodes, &scene, $projected, projection, clip)
@@ -75,12 +89,26 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 
 fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64) void {
     if opacity >= 1.0 {
+        snapshotFiltered(&state, slot, &nodes, &scene, clip)
+        return
+    }
+    var inner = newArena<GpuNode>()
+    snapshotFiltered(&state, slot, &inner, &scene, clip)
+    appendOpacityGroup(&nodes, &scene, $inner, opacity)
+}
+
+/// The CSS filter of slot pushed around its contents, inside the opacity, as gtk_widget_create_render_node does.
+fn snapshotFiltered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    var style = takeStyle(&state, slot)
+    var filters = copyCssFilters(&style.filters)
+    restoreStyle(&state, slot, $style)
+    if filters.len() == 0 {
         snapshotWidgetContents(&state, slot, &nodes, &scene, clip)
         return
     }
     var inner = newArena<GpuNode>()
-    snapshotWidgetContents(&state, slot, &inner, &scene, clip)
-    appendOpacityGroup(&nodes, &scene, $inner, opacity)
+    snapshotWidgetContents(&state, slot, &inner, &scene, .Unclipped)
+    appendCssFiltered(&nodes, &scene, $inner, &filters, clip)
 }
 
 fn widgetOpacity(&state UiState, slot u32) f64 {
@@ -104,10 +132,12 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
         Stack: .None
         Label: .None
         Button: .None
+        ToggleButton: .None
         Image: .None
         WindowHandle: .None
         Switch: .None
         Gizmo: .None
+        Separator: .None
     }
 }
 
@@ -126,17 +156,19 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     const color = style.color
     restoreStyle(&state, slot, $style)
     match node.kind {
-        Label: snapshotLabel(&state, slot, &nodes, clip, color, geometry)
-        Image: snapshotImage(&state, slot, &nodes, clip, color, geometry)
+        Label: snapshotLabel(&state, slot, &nodes, &scene, clip, color, geometry)
+        Image: snapshotImage(&state, slot, &nodes, &scene, clip, color, geometry)
         Box: {}
         Grid: {}
         Overlay: {}
         Revealer: {}
         Stack: {}
         Button: {}
+        ToggleButton: {}
         WindowHandle: {}
         Switch: {}
         Gizmo: {}
+        Separator: {}
         Window: {}
     }
     var childClip = clip
@@ -187,7 +219,7 @@ fn appendGroupNode(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena
     const y = i32.From(reals.Whole(top)) else { return }
     const width = i32.From(reals.Whole(right - left)) else { return }
     const height = i32.From(reals.Whole(bottom - top)) else { return }
-    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height })
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 })
     const pixelWidth = right - left
     const pixelHeight = bottom - top
     discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index, additive))
@@ -288,7 +320,7 @@ fn floorPangoPixels(value i64) i64 {
 }
 
 /// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
-fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     const value = labelTextOf(&state, slot)
     if value == "" return
     const node = nodeOf(&state, slot)
@@ -322,9 +354,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip,
     if geometry[4] != -1 {
         y = realOf(geometry[4]) - reals.Of(layout.baseline / pangoScale())
     }
-    const faceIndex = faceIndexFor(&state, slot)
-    var face = takeFace(&state, faceIndex)
-    const faceId = u32.From(faceIndex) else { 0 }
+    var runs = newArena<labelRun>()
     index = 0
     while index < layout.lines.len() {
         const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
@@ -332,10 +362,81 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip,
         const offset = lineOffset(justify, alignWidth, line.width)
         const penX = realOf(geometry[0]) + x + reals.Of(offset) / 1024.0
         const baseline = realOf(geometry[1]) + y + reals.Of(lineIndex * layout.lineHeight + layout.baseline) / 1024.0
-        discard TextRunNodes(&nodes, &state.atlas, &face, faceId, lineText(value, line), penX, baseline, color, clip)
+        discard runs.add(labelRun { value = lineText(value, line) x = penX baseline = baseline })
         index += 1
     }
+    var style = takeStyle(&state, slot)
+    var shadows = copyCssShadows(&style.textShadows)
+    restoreStyle(&state, slot, $style)
+    const faceIndex = faceIndexFor(&state, slot)
+    const raster = scene.raster
+    const scaledIndex = if isIdentityRaster(raster) { faceIndex } else { faceIndexAt(&state, slot, raster[0], raster[1]) }
+    var face = takeFace(&state, faceIndex)
+    var shadowIndex u64 = 0
+    while shadowIndex < shadows.len() {
+        const shadow = visitArena<cssShadow, cssShadow>(&shadows, shadowIndex, fn(item cssShadow) cssShadow { item })
+        shadowIndex += 1
+        var copy = newArena<GpuNode>()
+        var ink [4]f64 = [0.0, 0.0, 0.0, 0.0]
+        var inked = false
+        var run u64 = 0
+        while run < runs.len() {
+            const placed = runs.take(run) else { break }
+            const runX = placed.x + shadow.x
+            const runBaseline = placed.baseline + shadow.y
+            labelRunNodes(&copy, &state, &face, faceIndex, scaledIndex, placed.value, runX, runBaseline, shadow.color, .Unclipped, raster)
+            match TextRunInk(&face, placed.value, runX, runBaseline) {
+                None: {}
+                Some(box): {
+                    ink = if inked { [smallerWide(ink[0], box[0]), smallerWide(ink[1], box[1]), largerWide(ink[2], box[2]), largerWide(ink[3], box[3])] } else { box }
+                    inked = true
+                }
+            }
+            runs.restore(run, $placed)
+            run += 1
+        }
+        if shadow.blur != 0.0 {
+            if inked {
+                appendBlurNode(&nodes, &scene, $copy, shadow.blur, ink, clip)
+            }
+            continue
+        }
+        clipNodes(&copy, clip)
+        appendNodes(&nodes, $copy)
+    }
+    var run u64 = 0
+    while run < runs.len() {
+        const placed = runs.take(run) else { break }
+        labelRunNodes(&nodes, &state, &face, faceIndex, scaledIndex, placed.value, placed.x, placed.baseline, color, clip, raster)
+        runs.restore(run, $placed)
+        run += 1
+    }
     state.faces.restore(faceIndex, $face)
+}
+
+/// One line of a label as gtk_snapshot_add_layout places it: text, pen start and baseline in window coordinates.
+struct labelRun {
+    value String
+    x f64
+    baseline f64
+}
+
+/// One run of a label's text: in place, or under the scene's raster map with glyphs from the face at scaledIndex.
+fn labelRunNodes(&nodes arena<GpuNode>, &state UiState, &face textFace, faceIndex u64, scaledIndex u64, value String, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
+    const faceId = u32.From(faceIndex) else { 0 }
+    if isIdentityRaster(raster) {
+        discard TextRunNodes(&nodes, &state.atlas, &face, faceId, value, x, baseline, color, clip)
+        return
+    }
+    var shaped = face.Shape(value)
+    if scaledIndex == faceIndex {
+        discard TextRunNodesMapped(&nodes, &state.atlas, $shaped, &face, faceId, x, baseline, color, clip, raster)
+        return
+    }
+    var scaled = takeFace(&state, scaledIndex)
+    const scaledId = u32.From(scaledIndex) else { 0 }
+    discard TextRunNodesMapped(&nodes, &state.atlas, $shaped, &scaled, scaledId, x, baseline, color, clip, raster)
+    state.faces.restore(scaledIndex, $scaled)
 }
 
 /// The deepest visible, targetable widget under x, y in window coordinates, or noWidget.

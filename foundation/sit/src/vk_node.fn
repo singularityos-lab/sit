@@ -214,6 +214,32 @@ fn GroupNode(x f32, y f32, width f32, height f32, pixelWidth f32, pixelHeight f3
     node
 }
 
+/// An offscreen group drawn through a color matrix as gsk_color_matrix_node_draw applies it with cairo: rows are
+/// graphene's row-vector matrix, offset is added after, each pixel unpremultiplied first and quantized to 8 bits after.
+fn ColorMatrixGroupNode(x f32, y f32, width f32, height f32, pixelWidth f32, pixelHeight f32, rows [16]f32, offset [4]f32, group u64) GpuNode {
+    var node = emptyNode()
+    node.Bounds = [x, y, width, height]
+    node.Outline = [rows[0], rows[1], rows[2], rows[3]]
+    node.CornerWidths = [rows[4], rows[5], rows[6], rows[7]]
+    node.CornerHeights = [rows[8], rows[9], rows[10], rows[11]]
+    node.Edge = [rows[12], rows[13], rows[14], rows[15]]
+    node.Color = offset
+    node.Uv = [0.0, 0.0, pixelWidth, pixelHeight]
+    node.Params = [gpuNodeKindGroup(), gpuReal(reals.OfUnsigned(group)), 4.0, 0.0]
+    node
+}
+
+/// An offscreen group whose alpha masks color, premultiplied: the last step of a cairo shadow.
+fn MaskGroupNode(x f32, y f32, width f32, height f32, pixelWidth f32, pixelHeight f32, color Rgba, group u64) GpuNode {
+    var node = emptyNode()
+    node.Bounds = [x, y, width, height]
+    node.Outline = [x, y, width, height]
+    node.Color = gpuPremultiplied(color)
+    node.Uv = [0.0, 0.0, pixelWidth, pixelHeight]
+    node.Params = [gpuNodeKindGroup(), gpuReal(reals.OfUnsigned(group)), 8.0, 0.0]
+    node
+}
+
 /// An offscreen group drawn through a 3D transform: corner x, y in window coordinates after the
 /// perspective divide, and each corner's w, in the order top-left, top-right, bottom-right,
 /// bottom-left of the group.

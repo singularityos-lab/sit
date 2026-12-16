@@ -354,6 +354,9 @@ fn destroyWidget(&state UiState, slot u32) void {
         destroyWidget(&state, child)
         child = following
     }
+    if isToggleButtonSlot(&state, slot) {
+        toggleButtonLeaveGroup(&state, slot)
+    }
     const css = widgetCss(&state, slot)
     removeCssNode(&state.css, css)
     var node = takeWidget(&state, slot)

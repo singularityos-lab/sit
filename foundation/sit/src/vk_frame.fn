@@ -17,11 +17,24 @@ fn AtlasBytes() i32 { AtlasSize() * AtlasSize() * 4 }
 /// An offscreen the frame renders before the window, in device pixels of the window.
 @layout(c)
 struct GpuGroup {
-    X i32
-    Y i32
+    X f32
+    Y f32
     Width i32
     Height i32
+    Effect i32
+    Size i32
+    Alpha i32
+    Spare i32
 }
+
+/// A group drawn as it was rendered.
+fn groupEffectNone() i32 { 0 }
+
+/// A group whose alpha becomes a shadow mask blurred as gsk_cairo_blur_surface blurs an A8 surface.
+fn groupEffectShadowBlur() i32 { 1 }
+
+/// A group blurred as gsk_blur_node_draw blurs its ARGB surface: three box passes each way, edges clamped.
+fn groupEffectBlurNode() i32 { 2 }
 
 /// A run of instances drawn into Pass (a group index, or -1 for the window) sampling Group (-1 for none).
 @layout(c)

@@ -1,0 +1,271 @@
+package sit
+
+/// ::toggled of SitToggleButton.
+fn eventToggled() u8 {
+    20
+}
+
+fn isToggleButtonSlot(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        ToggleButton: true
+        _: false
+    }
+}
+
+/// gtk_toggle_button_clicked: a button alone, or the inactive member of a group, flips its state.
+fn toggleButtonClicked(button WidgetId) void {
+    const flip = ui.Edit(fn(&state UiState) Option<bool> capture(button) {
+        const slot = liveSlot(&state, button) else { return .None }
+        if !isToggleButtonSlot(&state, slot) return .None
+        const node = takeWidget(&state, slot)
+        const active = node.toggleActive
+        const grouped = node.groupPrevious != noWidget() || node.groupNext != noWidget()
+        restoreWidget(&state, slot, $node)
+        if active && grouped return .None
+        .Some(!active)
+    })
+    match flip {
+        None: {}
+        Some(value): toggleButtonSetActive(button, value)
+    }
+}
+
+/// get_group_first: the head of the group list slot belongs to.
+fn toggleGroupFirst(&state UiState, slot u32) u32 {
+    var first = slot
+    var current = slot
+    while current != noWidget() {
+        first = current
+        const node = takeWidget(&state, current)
+        current = node.groupPrevious
+        restoreWidget(&state, first, $node)
+    }
+    first
+}
+
+/// The members of the group of slot from its first, or nothing when slot is alone.
+fn toggleGroupMembers(&state UiState, slot u32) own arena<WidgetId> {
+    var members = newArena<WidgetId>()
+    const node = takeWidget(&state, slot)
+    const grouped = node.groupPrevious != noWidget() || node.groupNext != noWidget()
+    restoreWidget(&state, slot, $node)
+    if !grouped return members
+    var current = toggleGroupFirst(&state, slot)
+    while current != noWidget() {
+        discard members.add(widgetIdOf(&state, current))
+        const member = takeWidget(&state, current)
+        const following = member.groupNext
+        restoreWidget(&state, current, $member)
+        current = following
+    }
+    members
+}
+
+/// gtk_toggle_button_set_active: activating a grouped button first deactivates every member of the group.
+fn toggleButtonSetActive(button WidgetId, isActive bool) void {
+    var members = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(button, isActive) {
+        const slot = liveSlot(&state, button) else { return newArena<WidgetId>() }
+        const node = takeWidget(&state, slot)
+        const active = node.toggleActive
+        restoreWidget(&state, slot, $node)
+        if active == isActive || !isActive return newArena<WidgetId>()
+        toggleGroupMembers(&state, slot)
+    })
+    var index u64 = 0
+    while index < members.len() {
+        const member = members.take(index) else { break }
+        index += 1
+        toggleButtonSetActive(member, false)
+    }
+    const changed = ui.Edit(fn(&state UiState) bool capture(button, isActive) {
+        const slot = liveSlot(&state, button) else { return false }
+        var node = takeWidget(&state, slot)
+        if node.toggleActive == isActive {
+            restoreWidget(&state, slot, $node)
+            return false
+        }
+        node.toggleActive = isActive
+        restoreWidget(&state, slot, $node)
+        if isActive {
+            widgetUpdateStateFlags(&state, slot, StateFlagsChecked(), 0)
+        } else {
+            widgetUpdateStateFlags(&state, slot, 0, StateFlagsChecked())
+        }
+        true
+    })
+    flushStateChanges()
+    if changed {
+        emitEvent(button, eventToggled())
+    }
+}
+
+fn toggleButtonActive(button WidgetId) bool {
+    widgetBool(button, fn(node widgetNode) bool { node.toggleActive })
+}
+
+fn setGroupPrevious(&state UiState, slot u32, previous u32) void {
+    var node = takeWidget(&state, slot)
+    node.groupPrevious = previous
+    restoreWidget(&state, slot, $node)
+}
+
+fn setGroupNext(&state UiState, slot u32, following u32) void {
+    var node = takeWidget(&state, slot)
+    node.groupNext = following
+    restoreWidget(&state, slot, $node)
+}
+
+/// gtk_toggle_button_set_group with NULL: slot leaves its group and the neighbours close the gap.
+fn toggleButtonLeaveGroup(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const previous = node.groupPrevious
+    const following = node.groupNext
+    restoreWidget(&state, slot, $node)
+    if previous != noWidget() {
+        setGroupNext(&state, previous, following)
+    }
+    if following != noWidget() {
+        setGroupPrevious(&state, following, previous)
+    }
+    setGroupPrevious(&state, slot, noWidget())
+    setGroupNext(&state, slot, noWidget())
+}
+
+/// gtk_toggle_button_set_group: slot is linked in just before group.
+fn toggleButtonJoinGroup(&state UiState, slot u32, group u32) void {
+    const node = takeWidget(&state, slot)
+    const current = node.groupNext
+    restoreWidget(&state, slot, $node)
+    if current == group return
+    setGroupPrevious(&state, slot, noWidget())
+    const target = takeWidget(&state, group)
+    const before = target.groupPrevious
+    restoreWidget(&state, group, $target)
+    if before != noWidget() {
+        setGroupNext(&state, before, slot)
+        setGroupPrevious(&state, slot, before)
+    }
+    setGroupPrevious(&state, group, slot)
+    setGroupNext(&state, slot, group)
+}
+
+/// SitToggleButton: a button that stays pressed in until clicked again, alone or one of a group.
+struct ToggleButton implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn asButton(self) Button {
+        Button { id = self.id thread = self.thread }
+    }
+
+    fn SetActive(self, isActive bool) void {
+        toggleButtonSetActive(self.id, isActive)
+    }
+
+    fn GetActive(self) bool {
+        toggleButtonActive(self.id)
+    }
+
+    /// gtk_toggle_button_toggled.
+    fn Toggled(self) void {
+        emitEvent(self.id, eventToggled())
+    }
+
+    fn SetGroup(self, group ToggleButton) void {
+        const other = group.id
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(other) {
+            const groupSlot = liveSlot(&state, other) else { return }
+            if groupSlot == slot return
+            toggleButtonJoinGroup(&state, slot, groupSlot)
+        })
+    }
+
+    fn UnsetGroup(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void { toggleButtonLeaveGroup(&state, slot) })
+    }
+
+    fn OnToggled(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventToggled(), $handler)
+    }
+
+    fn SetLabel(self, value String) void {
+        self.asButton().SetLabel(value)
+    }
+
+    fn GetLabel(self) String {
+        self.asButton().GetLabel()
+    }
+
+    fn SetIconName(self, iconName String) void {
+        self.asButton().SetIconName(iconName)
+    }
+
+    fn GetIconName(self) String {
+        self.asButton().GetIconName()
+    }
+
+    fn SetChild(self, child Widget) void {
+        self.asButton().SetChild(child)
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        self.asButton().GetChild()
+    }
+
+    fn SetHasFrame(self, hasFrame bool) void {
+        self.asButton().SetHasFrame(hasFrame)
+    }
+
+    fn GetHasFrame(self) bool {
+        self.asButton().GetHasFrame()
+    }
+
+    fn SetUseUnderline(self, useUnderline bool) void {
+        self.asButton().SetUseUnderline(useUnderline)
+    }
+
+    fn GetUseUnderline(self) bool {
+        self.asButton().GetUseUnderline()
+    }
+
+    fn SetCanShrink(self, canShrink bool) void {
+        self.asButton().SetCanShrink(canShrink)
+    }
+
+    fn OnClicked(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventClicked(), $handler)
+    }
+}
+
+/// gtk_toggle_button_init on top of gtk_button_init: the toggle class.
+fn NewToggleButton() ToggleButton {
+    const button = ToggleButton { id = createHandleId(.ToggleButton) thread = currentUiThread() }
+    widgetSet(button.id, fn(&node widgetNode) void { node.focusable = true })
+    attachClassShortcuts(button.id)
+    attachButtonGesture(button.id)
+    widgetDo(button.id, fn(&state UiState, slot u32) void { addWidgetClass(&state, slot, "toggle") })
+    button
+}
+
+fn NewToggleButtonWithLabel(label String) ToggleButton {
+    const button = NewToggleButton()
+    button.SetLabel(label)
+    button
+}
+
+fn NewToggleButtonWithMnemonic(label String) ToggleButton {
+    const button = NewToggleButton()
+    button.SetUseUnderline(true)
+    button.SetLabel(label)
+    button
+}
+
+/// The internal names other widgets build a toggle button with.
+fn createToggleButtonIn(&state UiState) u32 {
+    const created = createWidget(&state, .ToggleButton)
+    created.Slot
+}

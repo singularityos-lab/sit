@@ -33,7 +33,7 @@ fn buttonClickReleased(button WidgetId, click u32, x f64, y f64) void {
         buttonDoRelease(&state, slot, inside)
     })
     if clicked {
-        emitEvent(button, eventClicked())
+        emitButtonClicked(button)
     }
 }
 
@@ -94,8 +94,14 @@ fn buttonFinishActivate(button WidgetId, doIt bool) void {
     })
     removeTimeout(timer)
     if doIt {
-        emitEvent(button, eventClicked())
+        emitButtonClicked(button)
     }
+}
+
+/// ::clicked, run-first: the class handler of the button's type, then the handlers.
+fn emitButtonClicked(button WidgetId) void {
+    toggleButtonClicked(button)
+    emitEvent(button, eventClicked())
 }
 
 /// gtk_widget_contains with a point relative to the content box: the border box of the widget.

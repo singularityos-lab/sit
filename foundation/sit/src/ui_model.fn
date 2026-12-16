@@ -61,6 +61,8 @@ enum widgetKind {
     Stack
     Switch
     Gizmo
+    ToggleButton
+    Separator
 }
 
 enum BaselinePosition {
@@ -267,6 +269,9 @@ struct widgetNode {
     hasFocus bool
     isActive bool
     activateTimeout u32
+    toggleActive bool
+    groupPrevious u32
+    groupNext u32
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -370,6 +375,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         hasFocus = false
         isActive = false
         activateTimeout = 0
+        toggleActive = false
+        groupPrevious = noWidget()
+        groupNext = noWidget()
         projection = transformIdentity()
         projectionOrigin = [0, 0]
         revealer = newRevealerState()
@@ -389,8 +397,10 @@ fn widgetCssName(kind widgetKind) String {
         Stack: "stack"
         Switch: "switch"
         Gizmo: "gizmo"
+        Separator: "separator"
         Label: "label"
         Button: "button"
+        ToggleButton: "button"
         Image: "image"
         WindowHandle: "windowhandle"
     }

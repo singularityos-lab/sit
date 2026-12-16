@@ -660,6 +660,7 @@ fn parseCssDeclarations(&parser cssParser, &names interner, &sheet cssSheet) own
         parser.advance()
         var important = false
         var value = parseCssValue(&parser, &important)
+        resolveCssUrls(&value, parser.base)
         const canonical = canonicalCssPropertyName(property)
         const propertyCode = cssPropertyCode(canonical)
         if !cssDeclarationValid(propertyCode, &value, &sheet.colors) {
@@ -946,6 +947,24 @@ fn importCss(&parser cssParser, &names interner, &sheet cssSheet, target String)
     var nested = newCssParser(source, parser.order, parser.priority, copyCssFeatures(&parser.features), cssUrlDirectory(location), parser.depth + 1)
     parseCssRules(&nested, &names, &sheet, false)
     parser.order = nested.order
+}
+
+/// gtk_css_parser_consume_url: each url() argument becomes its location resolved against the sheet.
+fn resolveCssUrls(&tokens arena<cssToken>, base String) void {
+    var index u64 = 0
+    while index < tokens.len() {
+        const opens = cssCodeAt(&tokens, index) == 2 && cssTokenTextAt(&tokens, index) == "url"
+        index += 1
+        if !opens continue
+        var at = index
+        skipCssSpaceAt(&tokens, &at)
+        if cssCodeAt(&tokens, at) != 5 continue
+        const token = tokens.take(at) else { return }
+        var resolved = token
+        const location = resolveCssUrl(base, resolved.value)
+        resolved.value = location
+        tokens.restore(at, $resolved)
+    }
 }
 
 /// sit_css_parser_resolve_url: absolute URLs and paths stand, the rest is relative to base.

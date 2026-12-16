@@ -252,6 +252,13 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
             addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivate(), .TabForward)
             addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
         }
+        ToggleButton: {
+            addClassShortcut(&list, keyvalSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalReturn(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
+        }
         Box: {}
         Grid: {}
         Overlay: {}
@@ -262,6 +269,7 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
         WindowHandle: {}
         Switch: {}
         Gizmo: {}
+        Separator: {}
     }
     list
 }
@@ -332,8 +340,10 @@ fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
 fn activateWidget(&state UiState, widget u32) void {
     match widgetKindOf(&state, widget) {
         Button: { buttonActivate(&state, widget) }
+        ToggleButton: { buttonActivate(&state, widget) }
         Switch: { discard state.activations.add(widgetIdOf(&state, widget)) }
         Gizmo: {}
+        Separator: {}
         Window: {}
         Box: {}
         Grid: {}

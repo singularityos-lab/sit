@@ -285,7 +285,15 @@ fn appProbe(path String) i32 {
                     if environmentValue("SIT_PROBE_SCENE") == "switch" {
                         window.SetChild(switchScene())
                     } else {
-                        window.SetChild(column)
+                        if environmentValue("SIT_PROBE_SCENE") == "effects" {
+                            window.SetChild(effectsScene())
+                        } else {
+                            if environmentValue("SIT_PROBE_SCENE") == "toggles" {
+                                window.SetChild(togglesScene())
+                            } else {
+                                window.SetChild(column)
+                            }
+                        }
                     }
                 }
             }
@@ -394,10 +402,12 @@ fn widgetKindName(kind widgetKind) String {
         Stack: "SitStack"
         Label: "SitLabel"
         Button: "SitButton"
+        ToggleButton: "SitToggleButton"
         Image: "SitImage"
         WindowHandle: "SitWindowHandle"
         Switch: "SitSwitch"
         Gizmo: "SitGizmo"
+        Separator: "SitSeparator"
     }
 }
 

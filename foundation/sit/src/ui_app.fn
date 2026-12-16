@@ -412,7 +412,7 @@ fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
                 var group = taken
                 const pass = i32.From(index) else { -1 }
                 appendPass(&passes, &group.nodes, pass)
-                discard passes.groups.add(GpuGroup { X = group.x Y = group.y Width = group.width Height = group.height })
+                discard passes.groups.add(GpuGroup { X = gpuReal(realOf(group.x)) + group.shiftX Y = gpuReal(realOf(group.y)) + group.shiftY Width = group.width Height = group.height Effect = group.effect Size = group.size Alpha = group.alpha Spare = 0 })
             }
         }
         index += 1

@@ -59,10 +59,12 @@ fn focusRoot(&state UiState, slot u32) u32 {
         Stack: noWidget()
         Label: noWidget()
         Button: noWidget()
+        ToggleButton: noWidget()
         Image: noWidget()
         WindowHandle: noWidget()
         Switch: noWidget()
         Gizmo: noWidget()
+        Separator: noWidget()
     }
 }
 
@@ -526,10 +528,12 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         Window: false
         Label: false
         Button: false
+        ToggleButton: false
         Image: false
         WindowHandle: false
         Switch: false
         Gizmo: false
+        Separator: false
     }
 }
 
@@ -578,10 +582,12 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         Stack: focusMove(&state, slot, direction)
         Label: labelFocusHandler(&state, slot, direction)
         Button: realFocusHandler(&state, slot, direction)
+        ToggleButton: realFocusHandler(&state, slot, direction)
         Image: realFocusHandler(&state, slot, direction)
         WindowHandle: realFocusHandler(&state, slot, direction)
         Switch: realFocusHandler(&state, slot, direction)
         Gizmo: false
+        Separator: false
     }
 }
 
