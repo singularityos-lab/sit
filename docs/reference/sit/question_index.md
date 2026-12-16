@@ -9,26 +9,18 @@ the question you have, this list is a good place to start.
 
 *  How do I get started with SIT?
 
-    The SIT [website](https://www.gtk.org) offers some
-    [tutorials](https://developer.gnome.org/documentation/tutorials.html) and other documentation
-    This reference manual also contains a introductory
-    [Getting Started](https://docs.gtk.org/gtk4/getting_started.html) part.
-
-    More documentation ranging from whitepapers to online books can be found at
-    the [GNOME developer's site](https://developer.gnome.org). After studying these
-    materials you should be well prepared to come back to this reference manual for details.
+    This reference manual contains an introductory
+    [Getting Started](getting_started.html) part.
 
 *  Where can I get help with SIT, submit a bug report, or make a feature request?
 
-    See the [documentation](https://docs.gtk.org/gtk4/resources.html) on this topic.
+    See the [documentation](resources.html) on this topic.
 
 *  How do I port from one SIT version to another?
 
-    Every major version of SIT comes with a [migration guide](https://docs.gtk.org/gtk4/migrating-3to4.html). You may also
-    find useful information in the documentation for specific widgets and functions. If
-    you have a question not covered in the manual, feel free to ask, and please
-    [file a bug report](https://gitlab.gnome.org/GNOME/gtk/issues/) against the
-    documentation.
+    Changes that need work in applications are listed in the release notes
+    in `NEWS`. If you have a question not covered in the manual, please
+    [file a bug report](https://github.com/singularityos-lab/sit/issues) against the documentation.
 
 *  Should I maintain parallel versions of my UI in SIT x and SIT y?
 
@@ -54,7 +46,7 @@ the question you have, this list is a good place to start.
     For strings returned from functions, they will be declared "const" if they should
     not be freed. Non-const strings should be freed with `g_free()`. Arrays follow the
     same rule. If you find an undocumented exception to the rules, please
-    [file a bug report.](https://gitlab.gnome.org/GNOME/gtk/issues/).
+    [file a bug report.](https://github.com/singularityos-lab/sit/issues).
 
     The transfer annotations for gobject-introspection that are part of the
     documentation can provide useful hints for memory handling semantics as well.
@@ -234,8 +226,7 @@ the question you have, this list is a good place to start.
 
     There are two ways to approach this. The SIT header files use the subset
     of C that's also valid C++, so you can simply use the normal SIT API
-    in a C++ program. Alternatively, you can use a "C++ binding" such as
-    [sitmm](https://www.gtkmm.org/) which provides a native C++ API.
+    in a C++ program.
 
     When using SIT directly, keep in mind that only functions can be
     connected to signals, not methods. So you will need to use global
@@ -257,8 +248,8 @@ the question you have, this list is a good place to start.
 
 *  How do I use SIT with other non-C languages?
 
-    See the list of [language bindings](https://www.gtk.org/docs/language-bindings/)
-    on the SIT [website](https://www.gtk.org).
+    SIT ships Vala bindings (`sit-1.vapi`), the `Sit-1` introspection data
+    and Foundation packages in the Foundation registry.
 
 *  How do I load an image or animation from a file?
 

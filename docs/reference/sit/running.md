@@ -6,8 +6,8 @@ Slug: sit-running
 SIT inspects a number of environment variables in addition to
 standard variables like `LANG`, `PATH`, `HOME` or `DISPLAY`; mostly
 to determine paths to look for certain files. The
-[Wayland](https://docs.gtk.org/gtk4/wayland.html#wayland-specific-environment-variables) and
-[Broadway](https://docs.gtk.org/gtk4/broadway.html#broadway-specific-environment-variables)
+[Wayland](wayland.html#wayland-specific-environment-variables) and
+[Broadway](broadway.html#broadway-specific-environment-variables)
 SIT backends use some additional environment variables.
 
 Note that environment variables are generally used for debugging

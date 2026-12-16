@@ -193,7 +193,7 @@ between them and the SIT build; if you are using a separate prefix
 for SIT, for instance, you will need to use the same prefix for
 all its dependencies you build. If you're lucky, this will all go
 smoothly, and you'll be ready to [start compiling your own SIT
-applications](https://docs.gtk.org/gtk4/compiling.html). You can test your SIT installation
+applications](compiling.html). You can test your SIT installation
 by running the `sit-demo` program that SIT installs.
 
 If one of the projects you're configuring or building fails, look
@@ -201,7 +201,7 @@ closely at the error messages printed; these will often provide useful
 information as to what went wrong. Every build system has its own
 log that can help you understand the issue you're encountering. If
 all else fails, you can ask for help on the
-[SIT forums](https://docs.gtk.org/gtk4/resources.html).
+[contact page](resources.html).
 
 ## Extra Configuration Options
 

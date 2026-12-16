@@ -6,8 +6,8 @@ baseURLs = [
     [ 'GLib', 'https://docs.gtk.org/glib/' ],
     [ 'GObject', 'https://docs.gtk.org/gobject/' ],
     [ 'Gio', 'https://docs.gtk.org/gio/' ],
-    [ 'SitWayland', 'https://docs.gtk.org/gdk4-wayland/' ],
-    [ 'Sit', 'https://docs.gtk.org/gtk4/' ],
+    [ 'SitWayland', '../sit-display-wayland/' ],
+    [ 'Sit', '../sit/' ],
     [ 'Pango', 'https://docs.gtk.org/Pango/' ],
     [ 'PangoCairo', 'https://docs.gtk.org/PangoCairo/' ],
 ]
