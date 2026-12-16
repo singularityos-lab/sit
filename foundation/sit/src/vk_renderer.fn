@@ -555,14 +555,14 @@ fn createPipeline(&renderer VulkanRenderer) bool {
             }
         ]
         const instanceBinding = VkVertexInputBindingDescription { Binding = 0 Stride = wordFromInt(NodeStride()) InputRate = 1 }
-        var attributes [11]VkVertexInputAttributeDescription = [instanceAttribute(0), instanceAttribute(1), instanceAttribute(2), instanceAttribute(3), instanceAttribute(4), instanceAttribute(5), instanceAttribute(6), instanceAttribute(7), instanceAttribute(8), instanceAttribute(9), instanceAttribute(10)]
+        var attributes [12]VkVertexInputAttributeDescription = [instanceAttribute(0), instanceAttribute(1), instanceAttribute(2), instanceAttribute(3), instanceAttribute(4), instanceAttribute(5), instanceAttribute(6), instanceAttribute(7), instanceAttribute(8), instanceAttribute(9), instanceAttribute(10), instanceAttribute(11)]
         const vertexInput = VkPipelineVertexInputStateCreateInfo {
             SType = 19
             PNext = null<*const void>()
             Flags = 0
             VertexBindingDescriptionCount = 1
             PVertexBindingDescriptions = addressOf(instanceBinding)
-            VertexAttributeDescriptionCount = 11
+            VertexAttributeDescriptionCount = 12
             PVertexAttributeDescriptions = addressOf(attributes[0])
         }
         const assembly = VkPipelineInputAssemblyStateCreateInfo { SType = 20 PNext = null<*const void>() Flags = 0 Topology = 3 PrimitiveRestartEnable = 0 }

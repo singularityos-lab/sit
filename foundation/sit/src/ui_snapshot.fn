@@ -60,6 +60,7 @@ fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
 fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
     snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
     filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
+    maskSceneShapes(&scene, &nodes, &state.atlas)
 }
 
 /// gtk_widget_create_render_node: the CSS opacity times the widget opacity decides between drawing in place and a group.

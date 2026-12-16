@@ -11,6 +11,7 @@ layout(location = 7) in vec4 params;
 layout(location = 8) in vec4 clipRect;
 layout(location = 9) in vec4 clipWidths;
 layout(location = 10) in vec4 clipHeights;
+layout(location = 11) in vec4 masks;
 
 layout(push_constant) uniform Viewport {
     vec2 size;
@@ -31,6 +32,7 @@ layout(location = 9) flat out vec4 outClipWidths;
 layout(location = 10) flat out vec4 outClipHeights;
 layout(location = 11) flat out vec4 outPlacement;
 layout(location = 12) flat out vec4 outUvRect;
+layout(location = 13) flat out vec4 outMasks;
 
 void main() {
     vec2 corners[6] = vec2[](vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 0), vec2(1, 1), vec2(0, 1));
@@ -75,5 +77,6 @@ void main() {
     outClipRect = clipRect * s + viewport.offset.xyxy;
     outClipWidths = clipWidths * s;
     outClipHeights = clipHeights * s;
+    outMasks = masks;
     gl_Position = vec4((pixel / viewport.size * 2.0 - 1.0) * w, 0.0, w);
 }

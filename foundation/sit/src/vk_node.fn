@@ -16,6 +16,7 @@ struct GpuNode {
     ClipRect [4]f32
     ClipWidths [4]f32
     ClipHeights [4]f32
+    Masks [4]f32
 }
 
 /// A rectangle with elliptic corners in the order top-left, top-right, bottom-right, bottom-left.
@@ -100,6 +101,7 @@ fn emptyNode() GpuNode {
         ClipRect = [0.0, 0.0, 0.0, 0.0]
         ClipWidths = [0.0, 0.0, 0.0, 0.0]
         ClipHeights = [0.0, 0.0, 0.0, 0.0]
+        Masks = [0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0]
     }
 }
 

@@ -19,6 +19,7 @@ layout(location = 9) flat in vec4 clipWidths;
 layout(location = 10) flat in vec4 clipHeights;
 layout(location = 11) flat in vec4 placement;
 layout(location = 12) flat in vec4 uvRect;
+layout(location = 13) flat in vec4 masks;
 
 layout(location = 0) out vec4 result;
 
@@ -156,6 +157,40 @@ float roundedRectCoverage(RoundedRect r, vec2 p) {
     return clamp(0.5 - roundedRectDistance(r, p) / scale, 0.0, 1.0);
 }
 
+vec4 cornerBox(RoundedRect r, int corner) {
+    vec2 size = cornerOf(r, corner);
+    if (size.x <= 0.0 || size.y <= 0.0) {
+        return vec4(0.0);
+    }
+    float left = corner == 1 || corner == 2 ? r.bounds.z - size.x : r.bounds.x;
+    float right = corner == 1 || corner == 2 ? r.bounds.z : r.bounds.x + size.x;
+    float top = corner >= 2 ? r.bounds.w - size.y : r.bounds.y;
+    float bottom = corner >= 2 ? r.bounds.w : r.bounds.y + size.y;
+    return vec4(floor(left), floor(top), ceil(right), ceil(bottom));
+}
+
+float maskedCoverage(RoundedRect r, vec2 slot, vec2 p, float analytic) {
+    if (slot.x < 0.0) {
+        return analytic;
+    }
+    vec4 boxes[4] = vec4[4](cornerBox(r, 0), cornerBox(r, 1), cornerBox(r, 2), cornerBox(r, 3));
+    float left = max(boxes[0].z - boxes[0].x, boxes[3].z - boxes[3].x);
+    float top = max(boxes[0].w - boxes[0].y, boxes[1].w - boxes[1].y);
+    vec2 offsets[4] = vec2[4](vec2(0.0), vec2(left, 0.0), vec2(left, top), vec2(0.0, top));
+    vec2 pixel = floor(p);
+    for (int corner = 0; corner < 4; corner++) {
+        vec4 box = boxes[corner];
+        if (all(greaterThanEqual(pixel, box.xy)) && all(lessThan(pixel, box.zw))) {
+            return texelFetch(atlas, ivec2(slot + offsets[corner] + pixel - box.xy), 0).a;
+        }
+    }
+    return analytic;
+}
+
+float shapeCoverage(RoundedRect r, vec2 p) {
+    return maskedCoverage(r, masks.xy, p, roundedRectCoverage(r, p));
+}
+
 bool nearHorizontalEdge(vec2 origin, vec2 corner, vec2 p) {
     vec2 d = abs(corner - origin);
     vec2 v = abs(p - origin);
@@ -202,7 +237,8 @@ float clipCoverage(vec2 p) {
         vec2 size = max(overlap.zw - overlap.xy, 0.0) / fw;
         return size.x * size.y;
     }
-    return roundedRectCoverage(RoundedRect(clipRect, clipWidths, clipHeights), p);
+    RoundedRect clip = RoundedRect(clipRect, clipWidths, clipHeights);
+    return maskedCoverage(clip, masks.zw, p, roundedRectCoverage(clip, p));
 }
 
 vec4 premultiply(vec4 value) {
@@ -266,7 +302,7 @@ void main() {
     vec4 color0 = color;
     float alpha = 1.0;
     if (kind < 0.5) {
-        alpha = roundedRectCoverage(shape, position);
+        alpha = shapeCoverage(shape, position);
     } else if (kind < 1.5) {
         vec2 texel = 0.5 / vec2(textureSize(atlas, 0));
         alpha = texture(atlas, clamp(uv, min(uvRect.xy, uvRect.zw) + texel, max(uvRect.xy, uvRect.zw) - texel)).a;
@@ -278,10 +314,10 @@ void main() {
             vec2 padded = clamp(uv, min(uvRect.xy, uvRect.zw) + texel, max(uvRect.xy, uvRect.zw) - texel);
             color0 = texture(atlas, padded) * color.a;
         }
-        alpha = roundedRectCoverage(shape, position);
+        alpha = shapeCoverage(shape, position);
     } else if (kind < 3.5) {
         RoundedRect inside = roundedRectShrink(shape, edge);
-        alpha = clamp(roundedRectCoverage(shape, position) - roundedRectCoverage(inside, position), 0.0, 1.0);
+        alpha = maskedCoverage(shape, masks.xy, position, clamp(roundedRectCoverage(shape, position) - roundedRectCoverage(inside, position), 0.0, 1.0));
         if (params.y >= 0.0 && borderSide(shape, edge, position) != int(params.y + 0.5)) {
             alpha = 0.0;
         }
@@ -304,7 +340,7 @@ void main() {
             t = (length(q) - edge.z) / (edge.w - edge.z);
         }
         color0 = gradientAt(t);
-        alpha = cover * roundedRectCoverage(shape, position);
+        alpha = cover * shapeCoverage(shape, position);
     } else if (kind > 5.5) {
         vec4 sampled = textureLod(group, uv, 0.0);
         if (mod(floor(params.z / 4.0), 2.0) > 0.5) {
