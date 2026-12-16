@@ -164,10 +164,37 @@ fn filterTextureNode(&scene snapshotScene, &tables arena<textureFilter>, &node G
     const scaleY = texelHeight / deviceHeight
     const left = wideOf(node.Bounds[0]) * scale
     const top = wideOf(node.Bounds[1]) * scale
-    if scaleX == 1.0 && scaleY == 1.0 && left == reals.Floor(left) && top == reals.Floor(top) return
+    const offsetX = 0.0 - left * scaleX
+    const offsetY = 0.0 - top * scaleY
+    if cairoPixelExact(scaleX, scaleY, offsetX, offsetY) {
+        node.Params[2] = 3.0
+        return
+    }
+    if cairoUseBilinear(scaleX, offsetX) && cairoUseBilinear(scaleY, offsetY) {
+        node.Params[2] = 2.0
+        return
+    }
     const first = goodTableStop(&scene, &tables, scaleX, scaleY)
     node.Params[1] = gpuReal(reals.OfUnsigned(first))
     node.Params[2] = 1.0
+}
+
+fn cairoFixedIsInteger(value f64) bool {
+    reals.Whole(reals.Rounded(value * 256.0)) % 256 == 0
+}
+
+/// _cairo_matrix_is_pixel_exact for an axis-aligned pattern matrix: unity scale and an integer translation.
+fn cairoPixelExact(scaleX f64, scaleY f64, offsetX f64, offsetY f64) bool {
+    const determinant = scaleX * scaleY
+    if reals.Abs(determinant * determinant - 1.0) >= 1.0 / 256.0 return false
+    cairoFixedIsInteger(offsetX) && cairoFixedIsInteger(offsetY)
+}
+
+/// use_bilinear of _cairo_pattern_analyze_filter for one axis of the inverse matrix.
+fn cairoUseBilinear(scale f64, offset f64) bool {
+    const h = scale * scale
+    if h < 1.0 / (0.75 * 0.75) return true
+    h > 3.99 && h < 4.01 && cairoFixedIsInteger(offset)
 }
 
 fn filterTextureNodes(&scene snapshotScene, &tables arena<textureFilter>, &nodes arena<GpuNode>, atlasSize f64) void {

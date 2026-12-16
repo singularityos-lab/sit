@@ -247,7 +247,6 @@ fn borderHole(&node GpuNode, scale f64) maskShape {
 
 /// Gives a node cairo's coverage on the arcs of its rounded outline and of its rounded clip.
 fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
-    node.Masks = [0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0]
     if takesShapeMask(node.Params[0]) && hasRoundCorner(node.CornerWidths, node.CornerHeights) {
         node.Outline = quantizedQuad(node.Outline)
         node.CornerWidths = quantizedQuad(node.CornerWidths)
