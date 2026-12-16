@@ -1,0 +1,1634 @@
+package sit
+
+import reals
+
+fn signalBegin() u8 { 1 }
+fn signalEnd() u8 { 2 }
+fn signalUpdate() u8 { 3 }
+fn signalCancel() u8 { 4 }
+fn signalSequenceStateChanged() u8 { 5 }
+fn signalPressed() u8 { 10 }
+fn signalReleased() u8 { 11 }
+fn signalStopped() u8 { 12 }
+fn signalUnpairedRelease() u8 { 13 }
+fn signalDragBegin() u8 { 20 }
+fn signalDragUpdate() u8 { 21 }
+fn signalDragEnd() u8 { 22 }
+fn signalPan() u8 { 30 }
+fn signalLongPressed() u8 { 50 }
+fn signalLongCancelled() u8 { 51 }
+fn signalSwipe() u8 { 52 }
+
+fn pointIndex(&record controllerRecord, sequence u64) Option<u64> {
+    var index u64 = 0
+    while index < record.points.len() {
+        const point = record.points.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = point.sequence == sequence
+        record.points.restore(index, $point)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn pointOf(&state UiState, id u32, sequence u64) Option<pointData> {
+    const record = takeController(&state, id) else { return .None }
+    var updated = record
+    var found Option<pointData> = .None
+    match pointIndex(&updated, sequence) {
+        None: {}
+        Some(index): {
+            const point = updated.points.take(index) else { return .None }
+            found = .Some(point)
+            updated.points.restore(index, $point)
+        }
+    }
+    restoreController(&state, id, $updated)
+    found
+}
+
+fn pointCount(&state UiState, id u32) u64 {
+    const record = takeController(&state, id) else { return 0 }
+    const count = record.points.len()
+    restoreController(&state, id, $record)
+    count
+}
+
+fn pointSequences(&state UiState, id u32) own arena<u64> {
+    var sequences = newArena<u64>()
+    const record = takeController(&state, id) else { return sequences }
+    var updated = record
+    var index u64 = 0
+    while index < updated.points.len() {
+        const point = updated.points.take(index) else {
+            index += 1
+            continue
+        }
+        discard sequences.add(point.sequence)
+        updated.points.restore(index, $point)
+        index += 1
+    }
+    restoreController(&state, id, $updated)
+    sequences
+}
+
+/// _gtk_gesture_get_n_touchpad_points.
+fn touchpadPoints(&state UiState, id u32, onlyActive bool) u32 {
+    const record = takeController(&state, id) else { return 0 }
+    const touchpad = record.touchpad
+    const last = record.lastSequence
+    restoreController(&state, id, $record)
+    if !touchpad return 0
+    const point = pointOf(&state, id, last) else { return 0 }
+    const event = point.event
+    var fingers u32 = 0
+    var ended = false
+    if isTouchpadGesture(event) {
+        fingers = event.fingers
+        ended = touchpadPhaseCode(event.touchpadPhase) == touchpadPhaseCode(.End)
+    }
+    if onlyActive && (sequenceStateCode(point.state) == sequenceStateCode(.Denied) || ended) return 0
+    fingers
+}
+
+/// _gtk_gesture_get_n_touch_points.
+fn touchPoints(&state UiState, id u32, onlyActive bool) u32 {
+    const record = takeController(&state, id) else { return 0 }
+    var updated = record
+    var count u32 = 0
+    var index u64 = 0
+    while index < updated.points.len() {
+        const point = updated.points.take(index) else {
+            index += 1
+            continue
+        }
+        const inactive = sequenceStateCode(point.state) == sequenceStateCode(.Denied) || eventIs(point.event, .TouchEnd) || eventIs(point.event, .ButtonRelease)
+        updated.points.restore(index, $point)
+        if !(onlyActive && inactive) {
+            count += 1
+        }
+        index += 1
+    }
+    restoreController(&state, id, $updated)
+    count
+}
+
+/// _gtk_gesture_get_n_physical_points.
+fn physicalPoints(&state UiState, id u32, onlyActive bool) u32 {
+    const record = takeController(&state, id) else { return 0 }
+    const touchpad = record.touchpad
+    restoreController(&state, id, $record)
+    if touchpad return touchpadPoints(&state, id, onlyActive)
+    touchPoints(&state, id, onlyActive)
+}
+
+fn gestureNPoints(&state UiState, id u32) u32 {
+    const record = takeController(&state, id) else { return 1 }
+    const count = record.nPoints
+    restoreController(&state, id, $record)
+    count
+}
+
+/// _gtk_gesture_has_matching_touchpoints.
+fn hasMatchingTouchpoints(&state UiState, id u32) bool {
+    const wanted = gestureNPoints(&state, id)
+    const current = physicalPoints(&state, id, false)
+    const active = physicalPoints(&state, id, true)
+    active == wanted && current == wanted
+}
+
+/// The check vfunc: gtk_gesture_check_impl, or gtk_gesture_click_check for a click gesture.
+fn gestureClassCheck(&state UiState, id u32) bool {
+    const record = takeController(&state, id) else { return false }
+    const kind = record.kind
+    const pending = record.doubleClickTimeout
+    const cancelled = record.longCancelled
+    restoreController(&state, id, $record)
+    if kindIsLongPress(kind) && cancelled return false
+    if kindIsClick(kind) {
+        return pointCount(&state, id) == 1 || pending != 0
+    }
+    physicalPoints(&state, id, true) == gestureNPoints(&state, id)
+}
+
+fn gestureRecognized(&state UiState, id u32) bool {
+    const record = takeController(&state, id) else { return false }
+    const recognized = record.recognized
+    restoreController(&state, id, $record)
+    recognized
+}
+
+fn setRecognizedFlag(id u32, recognized bool) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, recognized) {
+        const record = takeController(&state, id) else { return false }
+        var updated = record
+        const changed = updated.recognized != recognized
+        updated.recognized = recognized
+        restoreController(&state, id, $updated)
+        changed
+    })
+}
+
+/// _gtk_gesture_set_recognized: emits ::begin or ::end when recognition flips.
+fn gestureSetRecognized(id u32, recognized bool, sequence u64) void {
+    if !setRecognizedFlag(id, recognized) return
+    if recognized {
+        gestureEmitBegin(id, sequence)
+    } else {
+        gestureEmitEnd(id, sequence)
+    }
+}
+
+/// _gtk_gesture_check_recognized.
+fn gestureCheckRecognized(id u32, sequence u64) bool {
+    const facts = ui.Edit(fn(&state UiState) [3]bool capture(id) {
+        [gestureRecognized(&state, id), hasMatchingTouchpoints(&state, id), gestureClassCheck(&state, id)]
+    })
+    if facts[0] && !facts[1] {
+        gestureSetRecognized(id, false, sequence)
+    }
+    if !facts[0] && facts[1] && facts[2] {
+        gestureSetRecognized(id, true, sequence)
+    }
+    ui.Edit(fn(&state UiState) bool capture(id) { gestureRecognized(&state, id) })
+}
+
+/// _gtk_gesture_check: re-evaluates recognition for the last sequence.
+fn gestureRecheck(id u32) bool {
+    const last = ui.Edit(fn(&state UiState) u64 capture(id) {
+        const record = takeController(&state, id) else { return pointerSequence() }
+        const sequence = record.lastSequence
+        restoreController(&state, id, $record)
+        sequence
+    })
+    gestureCheckRecognized(id, last)
+}
+
+/// gtk_gesture_get_group_state: the state another gesture of the group gave sequence.
+fn gestureGroupState(&state UiState, id u32, sequence u64) EventSequenceState {
+    const record = takeController(&state, id) else { return .None }
+    const group = record.group
+    const widget = record.widget
+    restoreController(&state, id, $record)
+    var members = groupMembers(&state, group, widget)
+    var index u64 = 0
+    while index < members.len() {
+        const other = visitArena<u32, u32>(&members, index, fn(value u32) u32 { value })
+        index += 1
+        if other == id continue
+        if !gestureHandlesSequence(&state, other, sequence) continue
+        return gestureSequenceState(&state, other, sequence)
+    }
+    .None
+}
+
+/// The gestures sharing group, in the order they joined it.
+fn groupMembers(&state UiState, group u32, widget u32) own arena<u32> {
+    var members = newArena<u32>()
+    var index u64 = 0
+    while index < state.controllers.len() {
+        const record = state.controllers.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.live && record.group == group && kindIsGesture(record.kind) && record.widget == widget
+        state.controllers.restore(index, $record)
+        if matches {
+            const id = u32.From(index) else { 0 }
+            discard members.add(id)
+        }
+        index += 1
+    }
+    members
+}
+
+fn gestureSequenceState(&state UiState, id u32, sequence u64) EventSequenceState {
+    const point = pointOf(&state, id, sequence) else { return .None }
+    point.state
+}
+
+/// gtk_gesture_handles_sequence.
+fn gestureHandlesSequence(&state UiState, id u32, sequence u64) bool {
+    const point = pointOf(&state, id, sequence) else { return false }
+    sequenceStateCode(point.state) != sequenceStateCode(.Denied)
+}
+
+/// gtk_gesture_is_active.
+fn gestureIsActive(&state UiState, id u32) bool {
+    physicalPoints(&state, id, true) != 0
+}
+
+/// gtk_gesture_get_point.
+fn gesturePoint(&state UiState, id u32, sequence u64) Option<[2]f64> {
+    const point = pointOf(&state, id, sequence) else { return .None }
+    .Some([point.widgetX, point.widgetY])
+}
+
+/// _gtk_gesture_handled_sequence_press.
+fn handledSequencePress(&state UiState, id u32, sequence u64) bool {
+    const point = pointOf(&state, id, sequence) else { return false }
+    point.pressHandled
+}
+
+/// _gtk_gesture_get_pointer_emulating_sequence.
+fn pointerEmulatingSequence(&state UiState, id u32) Option<u64> {
+    const record = takeController(&state, id) else { return .None }
+    var updated = record
+    var found Option<u64> = .None
+    var index u64 = 0
+    while index < updated.points.len() {
+        const point = updated.points.take(index) else {
+            index += 1
+            continue
+        }
+        const event = point.event
+        const touch = eventIs(event, .TouchBegin) || eventIs(event, .TouchUpdate) || eventIs(event, .TouchEnd)
+        if touch && event.emulatingPointer {
+            found = .Some(point.sequence)
+        }
+        updated.points.restore(index, $point)
+        index += 1
+    }
+    restoreController(&state, id, $updated)
+    found
+}
+
+/// _update_touchpad_deltas.
+fn touchpadDeltas(&point pointData) void {
+    const event = point.event
+    if !isTouchpadGesture(event) return
+    var dx = 0.0
+    var dy = 0.0
+    if !eventIs(event, .TouchpadHold) {
+        dx = event.deltaX
+        dy = event.deltaY
+    }
+    const phase = touchpadPhaseCode(event.touchpadPhase)
+    if phase == touchpadPhaseCode(.Begin) {
+        point.accumX = 0.0
+        point.accumY = 0.0
+    }
+    if phase == touchpadPhaseCode(.Update) {
+        point.accumX = point.accumX + dx
+        point.accumY = point.accumY + dy
+    }
+}
+
+/// The part of _gtk_gesture_update_point that runs under the borrow: 0 ignored, 1 updated,
+/// 2 added a point that needs its initial state.
+fn storePoint(&state UiState, id u32, event InputEvent, target u32, x f64, y f64, add bool) u8 {
+    const device = eventDevice(event)
+    const touchpad = isTouchpadGesture(event)
+    const record = takeController(&state, id) else { return 0 }
+    var updated = record
+    if add {
+        if updated.device != 0 && updated.device != device {
+            restoreController(&state, id, $updated)
+            return 0
+        }
+        if touchpad && updated.points.len() > 0 {
+            restoreController(&state, id, $updated)
+            return 0
+        }
+        if !touchpad && updated.touchpad {
+            restoreController(&state, id, $updated)
+            return 0
+        }
+    } else {
+        if updated.device == 0 {
+            restoreController(&state, id, $updated)
+            return 0
+        }
+    }
+    const sequence = event.sequence
+    const targetGeneration = widgetIdOf(&state, target).Generation
+    var outcome u8 = 1
+    match pointIndex(&updated, sequence) {
+        Some(index): {
+            const taken = updated.points.take(index) else {
+                restoreController(&state, id, $updated)
+                return 0
+            }
+            var point = taken
+            point.event = event
+            point.target = target
+            point.targetGeneration = targetGeneration
+            touchpadDeltas(&point)
+            point.widgetX = x + point.accumX
+            point.widgetY = y + point.accumY
+            updated.points.restore(index, $point)
+        }
+        None: {
+            if !add {
+                restoreController(&state, id, $updated)
+                return 0
+            }
+            if updated.points.len() == 0 {
+                updated.device = device
+                updated.touchpad = touchpad
+            }
+            var point = pointData {
+                sequence = sequence
+                event = event
+                target = target
+                targetGeneration = targetGeneration
+                widgetX = x
+                widgetY = y
+                accumX = 0.0
+                accumY = 0.0
+                pressHandled = false
+                state = .None
+            }
+            touchpadDeltas(&point)
+            point.widgetX = x + point.accumX
+            point.widgetY = y + point.accumY
+            discard updated.points.add(point)
+            outcome = 2
+        }
+    }
+    restoreController(&state, id, $updated)
+    outcome
+}
+
+/// _gtk_gesture_update_point.
+fn gestureUpdatePoint(id u32, event InputEvent, target u32, x f64, y f64, add bool) bool {
+    const outcome = ui.Edit(fn(&state UiState) u8 capture(id, event, target, x, y, add) {
+        storePoint(&state, id, event, target, x, y, add)
+    })
+    if outcome == 0 return false
+    if outcome == 2 {
+        const initial = ui.Edit(fn(&state UiState) EventSequenceState capture(id, event) {
+            if physicalPoints(&state, id, false) > gestureNPoints(&state, id) return .Denied
+            gestureGroupState(&state, id, event.sequence)
+        })
+        discard gestureSetSequenceState(id, event.sequence, initial)
+    }
+    true
+}
+
+/// _gtk_gesture_check_empty.
+fn checkEmpty(&state UiState, id u32) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    if updated.points.len() == 0 {
+        updated.device = 0
+        updated.touchpad = false
+    }
+    restoreController(&state, id, $updated)
+}
+
+fn dropPoint(&state UiState, id u32, sequence u64) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    var kept = newArena<pointData>()
+    var index u64 = 0
+    while index < updated.points.len() {
+        const point = updated.points.take(index) else {
+            index += 1
+            continue
+        }
+        if point.sequence != sequence {
+            discard kept.add(point)
+        }
+        index += 1
+    }
+    updated.points = kept
+    restoreController(&state, id, $updated)
+}
+
+/// _gtk_gesture_remove_point.
+fn gestureRemovePoint(&state UiState, id u32, event InputEvent) void {
+    const record = takeController(&state, id) else { return }
+    const device = record.device
+    restoreController(&state, id, $record)
+    if device != eventDevice(event) return
+    dropPoint(&state, id, event.sequence)
+    checkEmpty(&state, id)
+}
+
+/// _gtk_gesture_cancel_all.
+fn gestureCancelAll(id u32) void {
+    var sequences = ui.Edit(fn(&state UiState) own arena<u64> capture(id) { pointSequences(&state, id) })
+    var index u64 = 0
+    while index < sequences.len() {
+        const sequence = visitArena<u64, u64>(&sequences, index, fn(value u64) u64 { value })
+        index += 1
+        gestureEmitCancel(id, sequence)
+        ui.Edit(fn(&state UiState) void capture(id, sequence) { dropPoint(&state, id, sequence) })
+        discard gestureCheckRecognized(id, sequence)
+    }
+    ui.Edit(fn(&state UiState) void capture(id) { checkEmpty(&state, id) })
+}
+
+/// _gtk_gesture_cancel_sequence.
+fn gestureCancelSequence(id u32, sequence u64) bool {
+    const known = ui.Edit(fn(&state UiState) bool capture(id, sequence) {
+        match pointOf(&state, id, sequence) {
+            Some(point): {
+                discard point
+                true
+            }
+            None: false
+        }
+    })
+    if !known return false
+    gestureEmitCancel(id, sequence)
+    ui.Edit(fn(&state UiState) void capture(id, sequence) {
+        dropPoint(&state, id, sequence)
+        checkEmpty(&state, id)
+    })
+    discard gestureCheckRecognized(id, sequence)
+    true
+}
+
+fn setPointState(&state UiState, id u32, sequence u64, value EventSequenceState) bool {
+    const record = takeController(&state, id) else { return false }
+    var updated = record
+    var changed = false
+    match pointIndex(&updated, sequence) {
+        None: {}
+        Some(index): {
+            const taken = updated.points.take(index) else {
+                restoreController(&state, id, $updated)
+                return false
+            }
+            var point = taken
+            const old = sequenceStateCode(point.state)
+            const wanted = sequenceStateCode(value)
+            const allowed = old != wanted && old != sequenceStateCode(.Denied) && !(wanted == sequenceStateCode(.None) && old != sequenceStateCode(.None))
+            if allowed {
+                point.state = value
+                changed = true
+            }
+            updated.points.restore(index, $point)
+        }
+    }
+    restoreController(&state, id, $updated)
+    changed
+}
+
+/// gtk_gesture_set_sequence_state.
+fn gestureSetSequenceState(id u32, sequence u64, value EventSequenceState) bool {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, sequence, value) {
+        setPointState(&state, id, sequence, value)
+    })
+    if !changed return false
+    const widget = ui.Edit(fn(&state UiState) u32 capture(id) { controllerWidget(&state, id) })
+    if widget != noWidget() {
+        propagateSequenceState(widget, id, sequence, value)
+    }
+    emitState(id, signalSequenceStateChanged(), sequence, value)
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    if kindIsLongPress(kind) && sequenceStateCode(value) == sequenceStateCode(.Denied) {
+        longPressEnd(id)
+    }
+    if sequenceStateCode(value) == sequenceStateCode(.Denied) {
+        discard gestureCheckRecognized(id, sequence)
+    }
+    true
+}
+
+/// gtk_gesture_set_state.
+fn gestureSetState(id u32, value EventSequenceState) bool {
+    var sequences = ui.Edit(fn(&state UiState) own arena<u64> capture(id) { pointSequences(&state, id) })
+    var handled = false
+    var index u64 = 0
+    while index < sequences.len() {
+        const sequence = visitArena<u64, u64>(&sequences, index, fn(value u64) u64 { value })
+        index += 1
+        if gestureSetSequenceState(id, sequence, value) {
+            handled = true
+        }
+    }
+    handled
+}
+
+fn markPressHandled(&state UiState, id u32, sequence u64) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    match pointIndex(&updated, sequence) {
+        None: {}
+        Some(index): {
+            const taken = updated.points.take(index) else {
+                restoreController(&state, id, $updated)
+                return
+            }
+            var point = taken
+            point.pressHandled = true
+            updated.points.restore(index, $point)
+        }
+    }
+    restoreController(&state, id, $updated)
+}
+
+fn setLastSequence(&state UiState, id u32, sequence u64) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    updated.lastSequence = sequence
+    restoreController(&state, id, $updated)
+}
+
+/// gtk_gesture_handle_event.
+fn gestureHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
+    const sequence = event.sequence
+    const facts = ui.Edit(fn(&state UiState) [2]bool capture(id, sequence) {
+        const recognized = gestureRecognized(&state, id)
+        const denied = sequenceStateCode(gestureSequenceState(&state, id, sequence)) == sequenceStateCode(.Denied)
+        if !denied {
+            setLastSequence(&state, id, sequence)
+        }
+        [recognized, denied]
+    })
+    const wasRecognized = facts[0]
+    const target = controllerCurrentTarget(id)
+    const nPoints = ui.Edit(fn(&state UiState) u32 capture(id) { gestureNPoints(&state, id) })
+    var phase u32 = 0
+    if isTouchpadGesture(event) {
+        phase = touchpadPhaseCode(event.touchpadPhase)
+    }
+    const touchpadMatch = isTouchpadGesture(event) && event.fingers == nPoints
+    if eventIs(event, .ButtonPress) || eventIs(event, .TouchBegin) || (touchpadMatch && phase == touchpadPhaseCode(.Begin)) {
+        if gestureUpdatePoint(id, event, target, x, y, true) {
+            const triggered = !wasRecognized && ui.Edit(fn(&state UiState) bool capture(id) { hasMatchingTouchpoints(&state, id) })
+            if gestureCheckRecognized(id, sequence) {
+                ui.Edit(fn(&state UiState) void capture(id, sequence) {
+                    if sequenceStateCode(gestureSequenceState(&state, id, sequence)) == sequenceStateCode(.Claimed) {
+                        markPressHandled(&state, id, sequence)
+                    }
+                })
+            } else {
+                const empty = ui.Edit(fn(&state UiState) bool capture(id) { pointCount(&state, id) == 0 })
+                if triggered && empty return true
+            }
+        }
+        return gestureClaimedAndRecognized(id, sequence)
+    }
+    if eventIs(event, .ButtonRelease) || eventIs(event, .TouchEnd) || (touchpadMatch && phase == touchpadPhaseCode(.End)) {
+        var wasClaimed = false
+        if gestureUpdatePoint(id, event, target, x, y, false) {
+            if wasRecognized && gestureCheckRecognized(id, sequence) {
+                gestureEmitUpdate(id, sequence)
+            }
+            wasClaimed = ui.Edit(fn(&state UiState) bool capture(id, sequence, event) {
+                const claimed = sequenceStateCode(gestureSequenceState(&state, id, sequence)) == sequenceStateCode(.Claimed)
+                gestureRemovePoint(&state, id, event)
+                claimed
+            })
+        }
+        return wasClaimed && wasRecognized
+    }
+    if eventIs(event, .MotionNotify) || eventIs(event, .TouchUpdate) || (touchpadMatch && phase == touchpadPhaseCode(.Update)) {
+        if eventIs(event, .MotionNotify) && (event.modifiers & (modifierButton1() | modifierButton2() | modifierButton3())) == 0 return false
+        if gestureUpdatePoint(id, event, target, x, y, false) && gestureCheckRecognized(id, sequence) {
+            gestureEmitUpdate(id, sequence)
+        }
+        return gestureClaimedAndRecognized(id, sequence)
+    }
+    if eventIs(event, .TouchCancel) {
+        const touchpad = ui.Edit(fn(&state UiState) bool capture(id) {
+            const record = takeController(&state, id) else { return false }
+            const value = record.touchpad
+            restoreController(&state, id, $record)
+            value
+        })
+        if !touchpad {
+            discard gestureCancelSequence(id, sequence)
+        }
+        return gestureClaimedAndRecognized(id, sequence)
+    }
+    if touchpadMatch && phase == touchpadPhaseCode(.Cancel) {
+        discard gestureCancelSequence(id, sequence)
+        return gestureClaimedAndRecognized(id, sequence)
+    }
+    if eventIs(event, .GrabBroken) {
+        gestureCancelAll(id)
+        return false
+    }
+    false
+}
+
+fn gestureClaimedAndRecognized(id u32, sequence u64) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, sequence) {
+        if sequenceStateCode(gestureSequenceState(&state, id, sequence)) != sequenceStateCode(.Claimed) return false
+        gestureRecognized(&state, id)
+    })
+}
+
+/// ::begin: the handlers, then the class handler of the subclass.
+fn gestureEmitBegin(id u32, sequence u64) void {
+    emitSequence(id, signalBegin(), sequence)
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Click: { clickBegin(id, sequence) }
+        Drag: { dragBegin(id, sequence) }
+        Pan: { dragBegin(id, sequence) }
+        LongPress: { longPressBegin(id) }
+        _: {}
+    }
+}
+
+fn gestureEmitUpdate(id u32, sequence u64) void {
+    emitSequence(id, signalUpdate(), sequence)
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Click: { clickUpdate(id, sequence) }
+        Drag: { dragUpdate(id, sequence) }
+        Pan: { dragUpdate(id, sequence) }
+        LongPress: { longPressUpdate(id, sequence) }
+        Swipe: { swipeAppend(id, sequence) }
+        _: {}
+    }
+}
+
+fn gestureEmitEnd(id u32, sequence u64) void {
+    emitSequence(id, signalEnd(), sequence)
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Click: { clickEnd(id, sequence) }
+        Drag: { dragEnd(id, sequence) }
+        Pan: { dragEnd(id, sequence) }
+        LongPress: { longPressEnd(id) }
+        Swipe: { swipeEnd(id, sequence) }
+        _: {}
+    }
+}
+
+fn gestureEmitCancel(id u32, sequence u64) void {
+    emitSequence(id, signalCancel(), sequence)
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Click: { clickStop(id) }
+        LongPress: { longPressEnd(id) }
+        _: {}
+    }
+    singleCancel(id, sequence)
+}
+
+/// gtk_gesture_single_cancel.
+fn singleCancel(id u32, sequence u64) void {
+    ui.Edit(fn(&state UiState) void capture(id, sequence) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        if sequence == updated.currentSequence {
+            updated.currentButton = 0
+        }
+        restoreController(&state, id, $updated)
+    })
+}
+
+fn singleCurrentSequence(&state UiState, id u32) u64 {
+    const record = takeController(&state, id) else { return pointerSequence() }
+    const sequence = record.currentSequence
+    restoreController(&state, id, $record)
+    sequence
+}
+
+/// gtk_gesture_single_handle_event.
+fn singleHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
+    var sequence = pointerSequence()
+    var button u32 = 0
+    const facts = ui.Edit(fn(&state UiState) controllerRecordFacts capture(id) {
+        const record = takeController(&state, id) else { return controllerRecordFacts { exclusive = false touchOnly = false button = 0 currentButton = 0 click = false } }
+        const facts = controllerRecordFacts {
+            exclusive = record.exclusive
+            touchOnly = record.touchOnly
+            button = record.button
+            currentButton = record.currentButton
+            click = kindIsClick(record.kind)
+        }
+        restoreController(&state, id, $record)
+        facts
+    })
+    const touchscreen = sourceCode(event.source) == sourceCode(.Touchscreen)
+    match event.kind {
+        TouchBegin: {
+            if facts.exclusive && !event.emulatingPointer return false
+            sequence = event.sequence
+            button = 1
+            if facts.click && facts.button == 3 {
+                button = 3
+            }
+        }
+        TouchEnd: {
+            if facts.exclusive && !event.emulatingPointer return false
+            sequence = event.sequence
+            button = 1
+            if facts.click && facts.button == 3 {
+                button = 3
+            }
+        }
+        TouchUpdate: {
+            if facts.exclusive && !event.emulatingPointer return false
+            sequence = event.sequence
+            button = 1
+            if facts.click && facts.button == 3 {
+                button = 3
+            }
+        }
+        ButtonPress: {
+            if facts.touchOnly && !touchscreen return false
+            button = event.button
+        }
+        ButtonRelease: {
+            if facts.touchOnly && !touchscreen return false
+            button = event.button
+        }
+        MotionNotify: {
+            const handles = ui.Edit(fn(&state UiState) bool capture(id, sequence) { gestureHandlesSequence(&state, id, sequence) })
+            if !handles return false
+            if facts.touchOnly && !touchscreen return false
+            const mask = event.modifiers
+            if facts.currentButton > 0 && facts.currentButton <= 5 && (mask & (modifierButton1() * pow2(facts.currentButton - 1))) != 0 {
+                button = facts.currentButton
+            }
+            if facts.currentButton == 0 {
+                var bit u32 = 0
+                while bit < 3 {
+                    if (mask & (modifierButton1() * pow2(bit))) != 0 {
+                        button = bit + 1
+                        break
+                    }
+                    bit += 1
+                }
+            }
+        }
+        TouchpadHold: {
+            if event.fingers == 1 return false
+            return gestureHandleEvent(id, event, x, y)
+        }
+        TouchCancel: { return gestureHandleEvent(id, event, x, y) }
+        GrabBroken: { return gestureHandleEvent(id, event, x, y) }
+        TouchpadSwipe: { return gestureHandleEvent(id, event, x, y) }
+        _: { return false }
+    }
+    if button == 0 || (facts.button != 0 && facts.button != button) || (facts.currentButton != 0 && facts.currentButton != button) {
+        const active = ui.Edit(fn(&state UiState) bool capture(id) { gestureIsActive(&state, id) })
+        if active {
+            controllerReset(id)
+        }
+        return false
+    }
+    const starts = eventIs(event, .ButtonPress) || eventIs(event, .TouchBegin) || eventIs(event, .MotionNotify) || eventIs(event, .TouchUpdate)
+    if starts {
+        ui.Edit(fn(&state UiState) void capture(id, sequence, button) {
+            const active = gestureIsActive(&state, id)
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            if !active {
+                updated.currentSequence = sequence
+            }
+            updated.currentButton = button
+            restoreController(&state, id, $updated)
+        })
+    }
+    const handled = gestureHandleEvent(id, event, x, y)
+    ui.Edit(fn(&state UiState) void capture(id, sequence, button, event) {
+        const handles = gestureHandlesSequence(&state, id, sequence)
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        const ends = eventIs(event, .ButtonRelease) || eventIs(event, .TouchEnd)
+        if sequence == updated.currentSequence && ends {
+            updated.currentButton = 0
+        } else {
+            if updated.currentSequence == sequence && !handles {
+                if button == updated.currentButton && eventIs(event, .ButtonPress) {
+                    updated.currentButton = 0
+                } else {
+                    if eventIs(event, .TouchBegin) {
+                        updated.currentSequence = pointerSequence()
+                    }
+                }
+            }
+        }
+        restoreController(&state, id, $updated)
+    })
+    handled
+}
+
+struct controllerRecordFacts {
+    exclusive bool
+    touchOnly bool
+    button u32
+    currentButton u32
+    click bool
+}
+
+fn pow2(exponent u32) u32 {
+    var value u32 = 1
+    var count u32 = 0
+    while count < exponent {
+        value = value * 2
+        count += 1
+    }
+    value
+}
+
+/// _gtk_gesture_click_stop.
+fn clickStop(id u32) void {
+    const outcome = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const record = takeController(&state, id) else { return [0, 0] }
+        var updated = record
+        const hold = updated.holdTimeout
+        updated.holdTimeout = 0
+        updated.holding = false
+        updated.holdFired = false
+        var stopped u32 = 0
+        if updated.clickPresses != 0 {
+            updated.clickDevice = 0
+            updated.clickButton = 0
+            updated.clickPresses = 0
+            stopped = 1
+        }
+        restoreController(&state, id, $updated)
+        [hold, stopped]
+    })
+    removeTimeout(outcome[0])
+    if outcome[1] == 0 return
+    emitVoid(id, signalStopped())
+    discard gestureRecheck(id)
+}
+
+fn clickSetting(name String) i64 {
+    ui.Edit(fn(&state UiState) i64 capture(name) { propertyNumber(&state, name) })
+}
+
+/// _gtk_gesture_click_update_timeout.
+fn clickUpdateTimeout(id u32) void {
+    const previous = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        var updated = record
+        const old = updated.doubleClickTimeout
+        updated.doubleClickTimeout = 0
+        restoreController(&state, id, $updated)
+        old
+    })
+    removeTimeout(previous)
+    const wait = u32.From(clickSetting("sit-double-click-time")) else { 400 }
+    const timer = addTimeout(wait, fn() bool capture(id) {
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.doubleClickTimeout = 0
+            restoreController(&state, id, $updated)
+        })
+        clickStop(id)
+        false
+    })
+    ui.Edit(fn(&state UiState) void capture(id, timer) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.doubleClickTimeout = timer
+        restoreController(&state, id, $updated)
+    })
+}
+
+/// _gtk_gesture_click_check_within_threshold.
+fn clickWithinThreshold(id u32, setting String, x f64, y f64) bool {
+    const distance = reals.Of(clickSetting(setting))
+    ui.Edit(fn(&state UiState) bool capture(id, distance, x, y) {
+        const record = takeController(&state, id) else { return true }
+        const presses = record.clickPresses
+        const initialX = record.initialX
+        const initialY = record.initialY
+        restoreController(&state, id, $record)
+        if presses == 0 return true
+        absReal(initialX - x) < distance && absReal(initialY - y) < distance
+    })
+}
+
+/// _gtk_gesture_click_begin_hold: a touch on a secondary-button click gesture waits for a long press.
+fn clickBeginHold(id u32, device u32, current u64) void {
+    clickStop(id)
+    const pending = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        var updated = record
+        const old = updated.doubleClickTimeout
+        updated.doubleClickTimeout = 0
+        restoreController(&state, id, $updated)
+        old
+    })
+    removeTimeout(pending)
+    const delay = u32.From(clickSetting("sit-long-press-time")) else { 500 }
+    ui.Edit(fn(&state UiState) void capture(id, device, current) {
+        const point = gesturePoint(&state, id, current)
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.clickDevice = device
+        updated.clickButton = 3
+        match point {
+            None: {}
+            Some(at): {
+                updated.initialX = at[0]
+                updated.initialY = at[1]
+            }
+        }
+        updated.holding = true
+        updated.holdFired = false
+        restoreController(&state, id, $updated)
+    })
+    const timer = addTimeout(delay, fn() bool capture(id) {
+        clickHoldTimeout(id)
+        false
+    })
+    ui.Edit(fn(&state UiState) void capture(id, timer) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.holdTimeout = timer
+        restoreController(&state, id, $updated)
+    })
+}
+
+/// _hold_timeout_cb.
+fn clickHoldTimeout(id u32) void {
+    const point = ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+        const record = takeController(&state, id) else { return .None }
+        var updated = record
+        updated.holdTimeout = 0
+        restoreController(&state, id, $updated)
+        const current = singleCurrentSequence(&state, id)
+        if !gestureHandlesSequence(&state, id, current) return .None
+        const at = gesturePoint(&state, id, current) else { return .None }
+        const again = takeController(&state, id) else { return .None }
+        var fired = again
+        fired.holdFired = true
+        fired.clickPresses = 1
+        fired.clickRelease = 1
+        restoreController(&state, id, $fired)
+        .Some(at)
+    })
+    const at = point else { return }
+    emitPress(id, signalPressed(), 1, at[0], at[1])
+    const claim = ui.Edit(fn(&state UiState) bool capture(id) {
+        const record = takeController(&state, id) else { return false }
+        const fired = record.holdFired
+        restoreController(&state, id, $record)
+        const current = singleCurrentSequence(&state, id)
+        fired && gestureHandlesSequence(&state, id, current) && sequenceStateCode(gestureSequenceState(&state, id, current)) == sequenceStateCode(.None)
+    })
+    if claim {
+        discard gestureSetState(id, .Claimed)
+    }
+}
+
+/// gtk_gesture_click_begin.
+fn clickBegin(id u32, sequence u64) void {
+    const handles = ui.Edit(fn(&state UiState) bool capture(id, sequence) { gestureHandlesSequence(&state, id, sequence) })
+    if !handles return
+    const facts = ui.Edit(fn(&state UiState) clickBeginFacts capture(id, sequence) {
+        const current = singleCurrentSequence(&state, id)
+        const point = pointOf(&state, id, sequence)
+        const record = takeController(&state, id) else { return clickBeginFacts { current = current hasEvent = false event = newInputEvent(.Delete, noWidget(), .Mouse, 0, 0) presses = 0 clickButton = 0 clickDevice = 0 singleButton = 0 } }
+        const facts = clickBeginFacts {
+            current = current
+            hasEvent = false
+            event = newInputEvent(.Delete, noWidget(), .Mouse, 0, 0)
+            presses = record.clickPresses
+            clickButton = record.clickButton
+            clickDevice = record.clickDevice
+            singleButton = record.button
+        }
+        restoreController(&state, id, $record)
+        var result = facts
+        match point {
+            None: {}
+            Some(found): {
+                result.hasEvent = true
+                result.event = found.event
+            }
+        }
+        result
+    })
+    if !facts.hasEvent return
+    const event = facts.event
+    const device = eventDevice(event)
+    var button u32 = 1
+    if eventIs(event, .ButtonPress) {
+        button = event.button
+    } else {
+        if eventIs(event, .TouchBegin) && facts.singleButton == 3 {
+            clickBeginHold(id, device, facts.current)
+            return
+        }
+        if !eventIs(event, .TouchBegin) return
+    }
+    if facts.presses > 0 && facts.clickButton != button {
+        clickStop(id)
+    }
+    const deviceNow = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        const value = record.clickDevice
+        restoreController(&state, id, $record)
+        value
+    })
+    if deviceNow != 0 && deviceNow != device {
+        clickStop(id)
+    }
+    ui.Edit(fn(&state UiState) void capture(id, device, button) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.clickDevice = device
+        updated.clickButton = button
+        restoreController(&state, id, $updated)
+    })
+    clickUpdateTimeout(id)
+    const at = ui.Edit(fn(&state UiState) [2]f64 capture(id) {
+        const current = singleCurrentSequence(&state, id)
+        match gesturePoint(&state, id, current) {
+            Some(found): found
+            None: [0.0, 0.0]
+        }
+    })
+    if device == eventDevice(newInputEvent(.Delete, noWidget(), .Mouse, 0, 0)) && sourceCode(event.source) == sourceCode(.Mouse) && !clickWithinThreshold(id, "sit-double-click-distance", at[0], at[1]) {
+        clickStop(id)
+    }
+    const presses = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        var updated = record
+        const next = updated.clickPresses + 1
+        updated.clickRelease = next
+        restoreController(&state, id, $updated)
+        next
+    })
+    const count = i32.From(presses) else { 1 }
+    emitPress(id, signalPressed(), count, at[0], at[1])
+    ui.Edit(fn(&state UiState) void capture(id, at) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        if updated.clickPresses == 0 {
+            updated.initialX = at[0]
+            updated.initialY = at[1]
+        }
+        updated.clickPresses = updated.clickPresses + 1
+        restoreController(&state, id, $updated)
+    })
+}
+
+struct clickBeginFacts {
+    current u64
+    hasEvent bool
+    event InputEvent
+    presses u32
+    clickButton u32
+    clickDevice u32
+    singleButton u32
+}
+
+/// gtk_gesture_click_update.
+fn clickUpdate(id u32, sequence u64) void {
+    discard sequence
+    const facts = ui.Edit(fn(&state UiState) [4]f64 capture(id) {
+        const current = singleCurrentSequence(&state, id)
+        const at = match gesturePoint(&state, id, current) {
+            Some(found): found
+            None: [0.0, 0.0]
+        }
+        const record = takeController(&state, id) else { return [0.0, 0.0, 0.0, 0.0] }
+        var holding = 0.0
+        if record.holding && !record.holdFired {
+            holding = 1.0
+        }
+        const distance = hypotReal(record.initialX - at[0], record.initialY - at[1])
+        restoreController(&state, id, $record)
+        [at[0], at[1], holding, distance]
+    })
+    if facts[2] > 0.5 {
+        const threshold = reals.Of(clickSetting("sit-dnd-drag-threshold"))
+        if facts[3] > threshold * 2.0 {
+            clickStop(id)
+            discard gestureSetState(id, .Denied)
+        }
+        return
+    }
+    if !clickWithinThreshold(id, "sit-dnd-drag-threshold", facts[0], facts[1]) {
+        clickStop(id)
+    }
+}
+
+fn hypotReal(x f64, y f64) f64 {
+    reals.Sqrt(x * x + y * y)
+}
+
+/// gtk_gesture_click_end.
+fn clickEnd(id u32, sequence u64) void {
+    const facts = ui.Edit(fn(&state UiState) clickEndFacts capture(id) {
+        const current = singleCurrentSequence(&state, id)
+        const point = gesturePoint(&state, id, current)
+        const pointState = gestureSequenceState(&state, id, current)
+        const record = takeController(&state, id) else { return clickEndFacts { current = current interpreted = false x = 0.0 y = 0.0 denied = true holding = false fired = false release = 0 hold = 0 } }
+        var facts = clickEndFacts {
+            current = current
+            interpreted = false
+            x = 0.0
+            y = 0.0
+            denied = sequenceStateCode(pointState) == sequenceStateCode(.Denied)
+            holding = record.holding
+            fired = record.holdFired
+            release = record.clickRelease
+            hold = record.holdTimeout
+        }
+        restoreController(&state, id, $record)
+        match point {
+            None: {}
+            Some(at): {
+                facts.interpreted = true
+                facts.x = at[0]
+                facts.y = at[1]
+            }
+        }
+        facts
+    })
+    const count = i32.From(facts.release) else { 0 }
+    if facts.holding {
+        removeTimeout(facts.hold)
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.holdTimeout = 0
+            updated.holding = false
+            updated.holdFired = false
+            restoreController(&state, id, $updated)
+        })
+        if facts.fired && facts.current == sequence && !facts.denied && facts.interpreted {
+            emitPress(id, signalReleased(), count, facts.x, facts.y)
+        }
+        resetClickRelease(id)
+        clickStop(id)
+        return
+    }
+    if facts.current == sequence && !facts.denied && facts.interpreted {
+        emitPress(id, signalReleased(), count, facts.x, facts.y)
+    }
+    resetClickRelease(id)
+}
+
+struct clickEndFacts {
+    current u64
+    interpreted bool
+    x f64
+    y f64
+    denied bool
+    holding bool
+    fired bool
+    release u32
+    hold u32
+}
+
+fn resetClickRelease(id u32) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.clickRelease = 0
+        restoreController(&state, id, $updated)
+    })
+}
+
+/// gtk_gesture_click_handle_event: a release nobody pressed is reported as ::unpaired-release.
+fn clickHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
+    const sequence = event.sequence
+    const unpaired = ui.Edit(fn(&state UiState) bool capture(id, sequence) {
+        const record = takeController(&state, id) else { return false }
+        const presses = record.clickPresses
+        restoreController(&state, id, $record)
+        presses == 0 && !gestureHandlesSequence(&state, id, sequence)
+    })
+    if unpaired && (eventIs(event, .ButtonRelease) || eventIs(event, .TouchEnd)) {
+        var button u32 = 0
+        if eventIs(event, .ButtonRelease) {
+            button = event.button
+        }
+        emitUnpaired(id, signalUnpairedRelease(), x, y, button, sequence)
+    }
+    singleHandleEvent(id, event, x, y)
+}
+
+/// gtk_gesture_drag_begin.
+fn dragBegin(id u32, sequence u64) void {
+    discard sequence
+    const start = ui.Edit(fn(&state UiState) [2]f64 capture(id) {
+        const current = singleCurrentSequence(&state, id)
+        const at = match gesturePoint(&state, id, current) {
+            Some(found): found
+            None: [0.0, 0.0]
+        }
+        const record = takeController(&state, id) else { return at }
+        var updated = record
+        updated.startX = at[0]
+        updated.startY = at[1]
+        updated.lastX = at[0]
+        updated.lastY = at[1]
+        restoreController(&state, id, $updated)
+        at
+    })
+    emitPoint(id, signalDragBegin(), start[0], start[1])
+}
+
+/// gtk_gesture_drag_update.
+fn dragUpdate(id u32, sequence u64) void {
+    const offset = ui.Edit(fn(&state UiState) [2]f64 capture(id, sequence) {
+        const point = gesturePoint(&state, id, sequence)
+        const record = takeController(&state, id) else { return [0.0, 0.0] }
+        var updated = record
+        match point {
+            None: {}
+            Some(at): {
+                updated.lastX = at[0]
+                updated.lastY = at[1]
+            }
+        }
+        const value = [updated.lastX - updated.startX, updated.lastY - updated.startY]
+        restoreController(&state, id, $updated)
+        value
+    })
+    emitPoint(id, signalDragUpdate(), offset[0], offset[1])
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Pan: { panDragUpdate(id, offset[0], offset[1]) }
+        _: {}
+    }
+}
+
+/// gtk_gesture_drag_end.
+fn dragEnd(id u32, sequence u64) void {
+    discard sequence
+    const offset = ui.Edit(fn(&state UiState) [2]f64 capture(id) {
+        const current = singleCurrentSequence(&state, id)
+        const point = gesturePoint(&state, id, current)
+        const record = takeController(&state, id) else { return [0.0, 0.0] }
+        var updated = record
+        match point {
+            None: {}
+            Some(at): {
+                updated.lastX = at[0]
+                updated.lastY = at[1]
+            }
+        }
+        const value = [updated.lastX - updated.startX, updated.lastY - updated.startY]
+        restoreController(&state, id, $updated)
+        value
+    })
+    emitPoint(id, signalDragEnd(), offset[0], offset[1])
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Pan: {
+            ui.Edit(fn(&state UiState) void capture(id) {
+                const record = takeController(&state, id) else { return }
+                var updated = record
+                updated.panning = false
+                restoreController(&state, id, $updated)
+            })
+        }
+        _: {}
+    }
+}
+
+/// gtk_gesture_drag_get_start_point.
+fn dragStartPoint(&state UiState, id u32) Option<[2]f64> {
+    const current = singleCurrentSequence(&state, id)
+    if !gestureHandlesSequence(&state, id, current) return .None
+    const record = takeController(&state, id) else { return .None }
+    const start = [record.startX, record.startY]
+    restoreController(&state, id, $record)
+    .Some(start)
+}
+
+/// gtk_gesture_drag_get_offset.
+fn dragOffset(&state UiState, id u32) Option<[2]f64> {
+    const current = singleCurrentSequence(&state, id)
+    if !gestureHandlesSequence(&state, id, current) return .None
+    const record = takeController(&state, id) else { return .None }
+    const offset = [record.lastX - record.startX, record.lastY - record.startY]
+    restoreController(&state, id, $record)
+    .Some(offset)
+}
+
+fn panDirectionCode(direction PanDirection) u32 {
+    match direction {
+        Left: 0
+        Right: 1
+        Up: 2
+        Down: 3
+    }
+}
+
+/// direction_from_offset.
+fn panDirectionFrom(x f64, y f64, orientation Orientation) PanDirection {
+    match orientation {
+        Horizontal: {
+            if x > 0.0 return .Right
+            return .Left
+        }
+        Vertical: {
+            if y > 0.0 return .Down
+            return .Up
+        }
+    }
+}
+
+/// guess_direction: an offset clearly along one axis decides the direction.
+fn panGuess(x f64, y f64) Option<PanDirection> {
+    const factor = 2.0
+    const absX = absReal(x)
+    const absY = absReal(y)
+    if absX > absY * factor return .Some(panDirectionFrom(x, y, .Horizontal))
+    if absY > absX * factor return .Some(panDirectionFrom(x, y, .Vertical))
+    .None
+}
+
+/// gtk_gesture_pan_drag_update.
+fn panDragUpdate(id u32, x f64, y f64) void {
+    const facts = ui.Edit(fn(&state UiState) [2]u32 capture(id) {
+        const record = takeController(&state, id) else { return [0, 0] }
+        var panning u32 = 0
+        if record.panning {
+            panning = 1
+        }
+        var vertical u32 = 0
+        match record.orientation {
+            Vertical: { vertical = 1 }
+            Horizontal: {}
+        }
+        restoreController(&state, id, $record)
+        [panning, vertical]
+    })
+    var orientation Orientation = .Horizontal
+    if facts[1] == 1 {
+        orientation = .Vertical
+    }
+    var direction = panDirectionFrom(x, y, orientation)
+    if facts[0] == 0 {
+        const guessed = panGuess(x, y) else { return }
+        const code = panDirectionCode(guessed)
+        const horizontal = code == 0 || code == 1
+        if horizontal != (facts[1] == 0) {
+            discard gestureSetState(id, .Denied)
+            return
+        }
+        direction = guessed
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.panning = true
+            restoreController(&state, id, $updated)
+        })
+    }
+    var offset = absReal(x)
+    if facts[1] == 1 {
+        offset = absReal(y)
+    }
+    emitPan(id, signalPan(), direction, offset)
+}
+
+fn kindIsLongPress(kind controllerKind) bool {
+    match kind {
+        LongPress: true
+        _: false
+    }
+}
+
+/// gtk_gesture_long_press_begin: a press or touch starts the long-press-time countdown.
+fn longPressBegin(id u32) void {
+    const start = ui.Edit(fn(&state UiState) Option<[3]f64> capture(id) {
+        const sequence = singleCurrentSequence(&state, id)
+        const point = pointOf(&state, id, sequence) else { return .None }
+        if !(eventIs(point.event, .ButtonPress) || eventIs(point.event, .TouchBegin)) return .None
+        const record = takeController(&state, id) else { return .None }
+        var updated = record
+        updated.initialX = point.widgetX
+        updated.initialY = point.widgetY
+        const factor = updated.delayFactor
+        restoreController(&state, id, $updated)
+        .Some([point.widgetX, point.widgetY, factor])
+    })
+    const found = start else { return }
+    const base = reals.Of(clickSetting("sit-long-press-time"))
+    const scaled = reals.Whole(found[2] * base)
+    const delay = u32.From(scaled) else { 500 }
+    const timer = addTimeout(delay, fn() bool capture(id) {
+        longPressTimeout(id)
+        false
+    })
+    ui.Edit(fn(&state UiState) void capture(id, timer) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.longTimeout = timer
+        restoreController(&state, id, $updated)
+    })
+}
+
+/// _gtk_gesture_long_press_timeout.
+fn longPressTimeout(id u32) void {
+    const at = ui.Edit(fn(&state UiState) [2]f64 capture(id) {
+        const record = takeController(&state, id) else { return [0.0, 0.0] }
+        var updated = record
+        const sequence = updated.lastSequence
+        updated.longTimeout = 0
+        updated.longTriggered = true
+        restoreController(&state, id, $updated)
+        match gesturePoint(&state, id, sequence) {
+            Some(point): point
+            None: [0.0, 0.0]
+        }
+    })
+    emitPoint(id, signalLongPressed(), at[0], at[1])
+}
+
+/// gtk_gesture_long_press_update: moving past the drag threshold cancels the long press.
+fn longPressUpdate(id u32, sequence u64) void {
+    const facts = ui.Edit(fn(&state UiState) [4]f64 capture(id, sequence) {
+        const at = match gesturePoint(&state, id, sequence) {
+            Some(point): point
+            None: [0.0, 0.0]
+        }
+        const record = takeController(&state, id) else { return [0.0, 0.0, 0.0, 0.0] }
+        const facts = [record.initialX, record.initialY, at[0], at[1]]
+        restoreController(&state, id, $record)
+        facts
+    })
+    const threshold = reals.Of(clickSetting("sit-dnd-drag-threshold"))
+    if !(absReal(facts[2] - facts[0]) > threshold || absReal(facts[3] - facts[1]) > threshold) return
+    const timer = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        var updated = record
+        const pending = updated.longTimeout
+        updated.longTimeout = 0
+        updated.longCancelled = true
+        restoreController(&state, id, $updated)
+        pending
+    })
+    if timer != 0 {
+        removeTimeout(timer)
+        emitVoid(id, signalLongCancelled())
+    }
+    discard gestureRecheck(id)
+}
+
+/// gtk_gesture_long_press_end.
+fn longPressEnd(id u32) void {
+    const timer = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        var updated = record
+        const pending = updated.longTimeout
+        updated.longTimeout = 0
+        updated.longCancelled = false
+        updated.longTriggered = false
+        restoreController(&state, id, $updated)
+        pending
+    })
+    if timer != 0 {
+        removeTimeout(timer)
+        emitVoid(id, signalLongCancelled())
+    }
+}
+
+fn kindIsSwipe(kind controllerKind) bool {
+    match kind {
+        Swipe: true
+        _: false
+    }
+}
+
+fn swipeCaptureThreshold() u32 {
+    150
+}
+
+/// _gtk_gesture_swipe_clear_backlog: keeps the samples of the last CAPTURE_THRESHOLD_MS, and
+/// the one before them.
+fn swipeClearBacklog(&record controllerRecord, time u32) void {
+    const limit = time - swipeCaptureThreshold()
+    var length i64 = 0
+    var index u64 = 0
+    while index < record.swipeSamples.len() {
+        const sample = visitArena<swipeSample, swipeSample>(&record.swipeSamples, index, fn(item swipeSample) swipeSample { item })
+        if sample.time >= limit {
+            const position = i64.From(index) else { 0 }
+            length = position - 1
+            break
+        }
+        index += 1
+    }
+    if length <= 0 return
+    const cut = u64.From(length) else { 0 }
+    var kept = newArena<swipeSample>()
+    index = cut
+    while index < record.swipeSamples.len() {
+        const sample = visitArena<swipeSample, swipeSample>(&record.swipeSamples, index, fn(item swipeSample) swipeSample { item })
+        discard kept.add(sample)
+        index += 1
+    }
+    record.swipeSamples = kept
+}
+
+fn swipeAppendSample(&state UiState, id u32, sequence u64) void {
+    const point = pointOf(&state, id, sequence) else { return }
+    const time = point.event.time
+    const x = i32.From(reals.Whole(point.widgetX)) else { 0 }
+    const y = i32.From(reals.Whole(point.widgetY)) else { 0 }
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    swipeClearBacklog(&updated, time)
+    discard updated.swipeSamples.add(swipeSample { time = time x = x y = y })
+    restoreController(&state, id, $updated)
+}
+
+/// gtk_gesture_swipe_update.
+fn swipeAppend(id u32, sequence u64) void {
+    ui.Edit(fn(&state UiState) void capture(id, sequence) { swipeAppendSample(&state, id, sequence) })
+}
+
+fn swipeCleanup(&state UiState, id u32) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    updated.swipeSamples = newArena<swipeSample>()
+    restoreController(&state, id, $updated)
+}
+
+/// gtk_gesture_swipe_end: the velocity in pixels per second between the oldest and newest sample.
+fn swipeEnd(id u32, sequence u64) void {
+    const outcome = ui.Edit(fn(&state UiState) Option<[2]f64> capture(id, sequence) {
+        const current = singleCurrentSequence(&state, id)
+        if !gestureHandlesSequence(&state, id, current) {
+            swipeCleanup(&state, id)
+            return .None
+        }
+        if gestureIsActive(&state, id) return .None
+        swipeAppendSample(&state, id, sequence)
+        .Some(swipeComputeVelocity(&state, id))
+    })
+    const velocity = outcome else { return }
+    emitPoint(id, signalSwipe(), velocity[0], velocity[1])
+    ui.Edit(fn(&state UiState) void capture(id) { swipeCleanup(&state, id) })
+}
+
+/// _gtk_gesture_swipe_calculate_velocity.
+fn swipeComputeVelocity(&state UiState, id u32) [2]f64 {
+    var velocity = [0.0, 0.0]
+    const current = singleCurrentSequence(&state, id)
+    const point = pointOf(&state, id, current)
+    const record = takeController(&state, id) else { return velocity }
+    var updated = record
+    match point {
+        None: {}
+        Some(found): { swipeClearBacklog(&updated, found.event.time) }
+    }
+    const count = updated.swipeSamples.len()
+    if count > 0 {
+        const first = visitArena<swipeSample, swipeSample>(&updated.swipeSamples, 0, fn(item swipeSample) swipeSample { item })
+        const last = visitArena<swipeSample, swipeSample>(&updated.swipeSamples, count - 1, fn(item swipeSample) swipeSample { item })
+        const elapsed = last.time - first.time
+        if elapsed != 0 {
+            const seconds = reals.Of(i64.From(elapsed))
+            velocity = [realOf(last.x - first.x) * 1000.0 / seconds, realOf(last.y - first.y) * 1000.0 / seconds]
+        }
+    }
+    restoreController(&state, id, $updated)
+    velocity
+}
+
+/// gtk_gesture_swipe_get_velocity.
+fn swipeVelocity(&state UiState, id u32) Option<[2]f64> {
+    if !gestureRecognized(&state, id) return .None
+    .Some(swipeComputeVelocity(&state, id))
+}

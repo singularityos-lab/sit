@@ -1,0 +1,643 @@
+package sit
+
+import std.text
+
+fn controllerDo(id ControllerId, work fn(&UiState, u32) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, work) {
+        if !controllerLive(&state, id) return
+        work(&state, id.Slot)
+    })
+}
+
+fn controllerRead<R>(id ControllerId, fallback fn() R, read fn(controllerRecord) R) R {
+    ui.Edit(fn(&state UiState) R capture(id, fallback, read) {
+        if !controllerLive(&state, id) return fallback()
+        const record = takeController(&state, id.Slot) else { return fallback() }
+        const value = read(record)
+        restoreController(&state, id.Slot, $record)
+        value
+    })
+}
+
+fn setSingleButton(&state UiState, id u32, button u32) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    updated.button = button
+    restoreController(&state, id, $updated)
+}
+
+/// GtkEventController.
+contract EventController {
+    fn ControllerId(self) ControllerId
+
+    fn SetPropagationPhase(self, phase PropagationPhase) void {
+        controllerDo(self.ControllerId(), fn(&state UiState, id u32) void capture(phase) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.phase = phase
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetPropagationPhase(self) PropagationPhase {
+        controllerRead<PropagationPhase>(self.ControllerId(), fn() PropagationPhase { .None }, fn(record controllerRecord) PropagationPhase { record.phase })
+    }
+
+    fn SetPropagationLimit(self, limit PropagationLimit) void {
+        controllerDo(self.ControllerId(), fn(&state UiState, id u32) void capture(limit) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.limit = limit
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetPropagationLimit(self) PropagationLimit {
+        controllerRead<PropagationLimit>(self.ControllerId(), fn() PropagationLimit { .SameNative }, fn(record controllerRecord) PropagationLimit { record.limit })
+    }
+
+    fn SetName(self, name String) void {
+        controllerDo(self.ControllerId(), fn(&state UiState, id u32) void capture(name) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.name = text.Copy(name)
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetName(self) String {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) String capture(id) {
+            if !controllerLive(&state, id) return ""
+            const record = takeController(&state, id.Slot) else { return "" }
+            const name = text.Copy(record.name)
+            restoreController(&state, id.Slot, $record)
+            name
+        })
+    }
+
+    fn GetWidget(self) Option<WidgetRef> {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) Option<WidgetRef> capture(id) {
+            if !controllerLive(&state, id) return .None
+            const slot = controllerWidget(&state, id.Slot)
+            if slot == noWidget() return .None
+            .Some(WidgetRef { id = widgetIdOf(&state, slot) thread = currentUiThread() })
+        })
+    }
+
+    fn Reset(self) void {
+        const id = self.ControllerId()
+        const live = ui.Edit(fn(&state UiState) bool capture(id) { controllerLive(&state, id) })
+        if live {
+            controllerReset(id.Slot)
+        }
+    }
+
+    fn GetCurrentEventTime(self) u32 {
+        const event = controllerCurrentEvent(self.ControllerId().Slot) else { return 0 }
+        event.time
+    }
+
+    fn GetCurrentEventState(self) u32 {
+        const event = controllerCurrentEvent(self.ControllerId().Slot) else { return 0 }
+        event.modifiers
+    }
+}
+
+/// GtkGesture.
+contract Gesture {
+    fn ControllerId(self) ControllerId
+
+    fn IsActive(self) bool {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            if !controllerLive(&state, id) return false
+            gestureIsActive(&state, id.Slot)
+        })
+    }
+
+    fn IsRecognized(self) bool {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            if !controllerLive(&state, id) return false
+            gestureRecognized(&state, id.Slot)
+        })
+    }
+
+    fn HandlesSequence(self, sequence EventSequence) bool {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) bool capture(id, sequence) {
+            if !controllerLive(&state, id) return false
+            gestureHandlesSequence(&state, id.Slot, sequence.Id)
+        })
+    }
+
+    fn GetSequenceState(self, sequence EventSequence) EventSequenceState {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) EventSequenceState capture(id, sequence) {
+            if !controllerLive(&state, id) return .None
+            gestureSequenceState(&state, id.Slot, sequence.Id)
+        })
+    }
+
+    fn SetState(self, value EventSequenceState) bool {
+        gestureSetState(self.ControllerId().Slot, value)
+    }
+
+    fn SetSequenceState(self, sequence EventSequence, value EventSequenceState) bool {
+        gestureSetSequenceState(self.ControllerId().Slot, sequence.Id, value)
+    }
+
+    fn GetPoint(self, sequence EventSequence) Option<[2]f64> {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id, sequence) {
+            if !controllerLive(&state, id) return .None
+            gesturePoint(&state, id.Slot, sequence.Id)
+        })
+    }
+
+    fn GetLastUpdatedSequence(self) EventSequence {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) EventSequence capture(id) {
+            const record = takeController(&state, id.Slot) else { return EventSequence { Id = 0 } }
+            const sequence = record.lastSequence
+            restoreController(&state, id.Slot, $record)
+            EventSequence { Id = sequence }
+        })
+    }
+
+    fn GetSequences(self) own arena<EventSequence> {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) own arena<EventSequence> capture(id) {
+            var found = newArena<EventSequence>()
+            if !controllerLive(&state, id) return found
+            var sequences = pointSequences(&state, id.Slot)
+            var index u64 = 0
+            while index < sequences.len() {
+                const sequence = visitArena<u64, u64>(&sequences, index, fn(value u64) u64 { value })
+                index += 1
+                if sequenceStateCode(gestureSequenceState(&state, id.Slot, sequence)) == sequenceStateCode(.Denied) continue
+                discard found.add(EventSequence { Id = sequence })
+            }
+            found
+        })
+    }
+
+    fn Group(self, other ControllerId) void {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) void capture(id, other) {
+            if !controllerLive(&state, id) || !controllerLive(&state, other) return
+            const target = gestureGroupOf(&state, other.Slot)
+            const record = takeController(&state, id.Slot) else { return }
+            var updated = record
+            updated.group = target
+            restoreController(&state, id.Slot, $updated)
+        })
+    }
+
+    fn Ungroup(self) void {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) void capture(id) {
+            if !controllerLive(&state, id) return
+            state.controllerSequence = state.controllerSequence + 1
+            const fresh = state.controllerSequence
+            const record = takeController(&state, id.Slot) else { return }
+            var updated = record
+            updated.group = fresh
+            restoreController(&state, id.Slot, $updated)
+        })
+    }
+
+    fn IsGroupedWith(self, other ControllerId) bool {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) bool capture(id, other) {
+            if !controllerLive(&state, id) || !controllerLive(&state, other) return false
+            gestureGroupOf(&state, id.Slot) == gestureGroupOf(&state, other.Slot)
+        })
+    }
+
+    fn OnBegin(self, $handler fn(EventSequence) void) SignalHandler {
+        connectSequence(self.ControllerId().Slot, signalBegin(), $handler)
+    }
+
+    fn OnEnd(self, $handler fn(EventSequence) void) SignalHandler {
+        connectSequence(self.ControllerId().Slot, signalEnd(), $handler)
+    }
+
+    fn OnUpdate(self, $handler fn(EventSequence) void) SignalHandler {
+        connectSequence(self.ControllerId().Slot, signalUpdate(), $handler)
+    }
+
+    fn OnCancel(self, $handler fn(EventSequence) void) SignalHandler {
+        connectSequence(self.ControllerId().Slot, signalCancel(), $handler)
+    }
+
+    fn OnSequenceStateChanged(self, $handler fn(EventSequence, EventSequenceState) void) SignalHandler {
+        connectState(self.ControllerId().Slot, signalSequenceStateChanged(), $handler)
+    }
+}
+
+/// GtkGestureSingle.
+contract GestureSingle {
+    fn ControllerId(self) ControllerId
+
+    fn SetButton(self, button u32) void {
+        const id = self.ControllerId()
+        controllerDo(id, fn(&state UiState, slot u32) void capture(button) { setSingleButton(&state, slot, button) })
+        controllerReset(id.Slot)
+    }
+
+    fn GetButton(self) u32 {
+        controllerRead<u32>(self.ControllerId(), fn() u32 { 0 }, fn(record controllerRecord) u32 { record.button })
+    }
+
+    fn SetTouchOnly(self, touchOnly bool) void {
+        controllerDo(self.ControllerId(), fn(&state UiState, id u32) void capture(touchOnly) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.touchOnly = touchOnly
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetTouchOnly(self) bool {
+        controllerRead<bool>(self.ControllerId(), fn() bool { false }, fn(record controllerRecord) bool { record.touchOnly })
+    }
+
+    fn SetExclusive(self, exclusive bool) void {
+        controllerDo(self.ControllerId(), fn(&state UiState, id u32) void capture(exclusive) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.exclusive = exclusive
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetExclusive(self) bool {
+        controllerRead<bool>(self.ControllerId(), fn() bool { false }, fn(record controllerRecord) bool { record.exclusive })
+    }
+
+    fn GetCurrentButton(self) u32 {
+        controllerRead<u32>(self.ControllerId(), fn() u32 { 0 }, fn(record controllerRecord) u32 { record.currentButton })
+    }
+
+    fn GetCurrentSequence(self) EventSequence {
+        const sequence = controllerRead<u64>(self.ControllerId(), fn() u64 { 0 }, fn(record controllerRecord) u64 { record.currentSequence })
+        EventSequence { Id = sequence }
+    }
+}
+
+/// GtkGestureClick.
+struct GestureClick implements EventController, Gesture, GestureSingle {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn OnPressed(self, $handler fn(i32, f64, f64) void) SignalHandler {
+        connectPress(self.id.Slot, signalPressed(), $handler)
+    }
+
+    fn OnReleased(self, $handler fn(i32, f64, f64) void) SignalHandler {
+        connectPress(self.id.Slot, signalReleased(), $handler)
+    }
+
+    fn OnStopped(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalStopped(), $handler)
+    }
+
+    fn OnUnpairedRelease(self, $handler fn(f64, f64, u32, EventSequence) void) SignalHandler {
+        connectUnpaired(self.id.Slot, signalUnpairedRelease(), $handler)
+    }
+}
+
+fn NewGestureClick() GestureClick {
+    GestureClick { id = createController(.Click) thread = currentUiThread() }
+}
+
+/// GtkGestureDrag.
+struct GestureDrag implements EventController, Gesture, GestureSingle {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn OnDragBegin(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDragBegin(), $handler)
+    }
+
+    fn OnDragUpdate(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDragUpdate(), $handler)
+    }
+
+    fn OnDragEnd(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDragEnd(), $handler)
+    }
+
+    fn GetStartPoint(self) Option<[2]f64> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+            if !controllerLive(&state, id) return .None
+            dragStartPoint(&state, id.Slot)
+        })
+    }
+
+    fn GetOffset(self) Option<[2]f64> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+            if !controllerLive(&state, id) return .None
+            dragOffset(&state, id.Slot)
+        })
+    }
+}
+
+fn NewGestureDrag() GestureDrag {
+    GestureDrag { id = createController(.Drag) thread = currentUiThread() }
+}
+
+/// GtkGesturePan.
+struct GesturePan implements EventController, Gesture, GestureSingle {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn SetOrientation(self, orientation Orientation) void {
+        controllerDo(self.id, fn(&state UiState, id u32) void capture(orientation) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.orientation = orientation
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetOrientation(self) Orientation {
+        controllerRead<Orientation>(self.id, fn() Orientation { .Horizontal }, fn(record controllerRecord) Orientation { record.orientation })
+    }
+
+    fn OnPan(self, $handler fn(PanDirection, f64) void) SignalHandler {
+        connectPan(self.id.Slot, signalPan(), $handler)
+    }
+
+    fn OnDragBegin(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDragBegin(), $handler)
+    }
+
+    fn OnDragUpdate(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDragUpdate(), $handler)
+    }
+
+    fn OnDragEnd(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDragEnd(), $handler)
+    }
+}
+
+fn NewGesturePan(orientation Orientation) GesturePan {
+    const pan = GesturePan { id = createController(.Pan) thread = currentUiThread() }
+    pan.SetOrientation(orientation)
+    pan
+}
+
+/// GtkEventControllerMotion.
+struct EventControllerMotion implements EventController {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn OnEnter(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalEnter(), $handler)
+    }
+
+    fn OnLeave(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalLeave(), $handler)
+    }
+
+    fn OnMotion(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalMotion(), $handler)
+    }
+
+    fn ContainsPointer(self) bool {
+        controllerRead<bool>(self.id, fn() bool { false }, fn(record controllerRecord) bool { record.pointerContains })
+    }
+
+    fn IsPointer(self) bool {
+        controllerRead<bool>(self.id, fn() bool { false }, fn(record controllerRecord) bool { record.pointerInside })
+    }
+}
+
+fn NewEventControllerMotion() EventControllerMotion {
+    EventControllerMotion { id = createController(.Motion) thread = currentUiThread() }
+}
+
+/// gtk_widget_add_controller.
+fn addWidgetController(widget WidgetId, controller ControllerId) void {
+    ui.Edit(fn(&state UiState) void capture(widget, controller) {
+        if !controllerLive(&state, controller) return
+        const slot = liveSlot(&state, widget) else { return }
+        attachController(&state, slot, controller.Slot)
+    })
+}
+
+/// gtk_widget_remove_controller: the controller lets go of its sequences and of the widget.
+fn removeWidgetController(widget WidgetId, controller ControllerId) void {
+    const attached = ui.Edit(fn(&state UiState) bool capture(widget, controller) {
+        if !controllerLive(&state, controller) return false
+        const slot = liveSlot(&state, widget) else { return false }
+        controllerWidget(&state, controller.Slot) == slot
+    })
+    if !attached return
+    controllerReset(controller.Slot)
+    ui.Edit(fn(&state UiState) void capture(controller) {
+        const record = takeController(&state, controller.Slot) else { return }
+        var updated = record
+        updated.widget = noWidget()
+        updated.widgetGeneration = 0
+        restoreController(&state, controller.Slot, $updated)
+    })
+}
+
+/// GtkGestureLongPress.
+struct GestureLongPress implements EventController, Gesture, GestureSingle {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn SetDelayFactor(self, factor f64) void {
+        if factor < 0.5 || factor > 2.0 return
+        controllerDo(self.id, fn(&state UiState, id u32) void capture(factor) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.delayFactor = factor
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetDelayFactor(self) f64 {
+        controllerRead<f64>(self.id, fn() f64 { 1.0 }, fn(record controllerRecord) f64 { record.delayFactor })
+    }
+
+    fn OnPressed(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalLongPressed(), $handler)
+    }
+
+    fn OnCancelled(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalLongCancelled(), $handler)
+    }
+}
+
+fn NewGestureLongPress() GestureLongPress {
+    GestureLongPress { id = createController(.LongPress) thread = currentUiThread() }
+}
+
+/// GtkGestureSwipe.
+struct GestureSwipe implements EventController, Gesture, GestureSingle {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn OnSwipe(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalSwipe(), $handler)
+    }
+
+    fn GetVelocity(self) Option<[2]f64> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+            if !controllerLive(&state, id) return .None
+            swipeVelocity(&state, id.Slot)
+        })
+    }
+}
+
+fn NewGestureSwipe() GestureSwipe {
+    GestureSwipe { id = createController(.Swipe) thread = currentUiThread() }
+}
+
+/// GtkEventControllerScroll.
+struct EventControllerScroll implements EventController {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn SetFlags(self, flags u32) void {
+        controllerDo(self.id, fn(&state UiState, id u32) void capture(flags) {
+            const record = takeController(&state, id) else { return }
+            var updated = record
+            updated.scrollFlags = flags
+            restoreController(&state, id, $updated)
+        })
+    }
+
+    fn GetFlags(self) u32 {
+        controllerRead<u32>(self.id, fn() u32 { 0 }, fn(record controllerRecord) u32 { record.scrollFlags })
+    }
+
+    fn GetUnit(self) ScrollUnit {
+        controllerRead<ScrollUnit>(self.id, fn() ScrollUnit { .Wheel }, fn(record controllerRecord) ScrollUnit { record.curUnit })
+    }
+
+    fn OnScrollBegin(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalScrollBegin(), $handler)
+    }
+
+    fn OnScroll(self, $handler fn(f64, f64) bool) SignalHandler {
+        connectScroll(self.id.Slot, signalScroll(), $handler)
+    }
+
+    fn OnScrollEnd(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalScrollEnd(), $handler)
+    }
+
+    fn OnDecelerate(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalDecelerate(), $handler)
+    }
+}
+
+fn NewEventControllerScroll(flags u32) EventControllerScroll {
+    const scroll = EventControllerScroll { id = createController(.Scroll) thread = currentUiThread() }
+    scroll.SetFlags(flags)
+    scroll
+}
+
+/// GtkEventControllerFocus.
+struct EventControllerFocus implements EventController {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn IsFocus(self) bool {
+        controllerRead<bool>(self.id, fn() bool { false }, fn(record controllerRecord) bool { record.focusIs })
+    }
+
+    fn ContainsFocus(self) bool {
+        controllerRead<bool>(self.id, fn() bool { false }, fn(record controllerRecord) bool { record.focusContains })
+    }
+
+    fn OnEnter(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalFocusEnter(), $handler)
+    }
+
+    fn OnLeave(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalFocusLeave(), $handler)
+    }
+}
+
+fn NewEventControllerFocus() EventControllerFocus {
+    EventControllerFocus { id = createController(.Focus) thread = currentUiThread() }
+}
+
+/// GtkEventControllerKey.
+struct EventControllerKey implements EventController {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    fn OnKeyPressed(self, $handler fn(u32, u32, u32) bool) SignalHandler {
+        connectKey(self.id.Slot, signalKeyPressed(), $handler)
+    }
+
+    fn OnKeyReleased(self, $handler fn(u32, u32, u32) void) SignalHandler {
+        connectKeyRelease(self.id.Slot, signalKeyReleased(), $handler)
+    }
+
+    fn OnModifiers(self, $handler fn(u32) bool) SignalHandler {
+        connectModifiers(self.id.Slot, signalKeyModifiers(), $handler)
+    }
+
+    /// gtk_event_controller_key_get_group: the layout of the key event being handled.
+    fn GetGroup(self) u32 {
+        const id = self.id
+        match controllerCurrentEvent(id.Slot) {
+            None: 0
+            Some(event): event.layout
+        }
+    }
+}
+
+fn NewEventControllerKey() EventControllerKey {
+    EventControllerKey { id = createController(.Key) thread = currentUiThread() }
+}

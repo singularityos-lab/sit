@@ -20,8 +20,6 @@ struct UiState {
     faceKeys own arena<String>
     atlas own GlyphAtlas
     quitRequested bool
-    hovered u32
-    pressed u32
     icons own iconThemeState
     display own displaySettings
     iconDark bool
@@ -39,12 +37,15 @@ struct UiState {
     themeEdgeDeadline u64
     themeChanged bool
     pendingNotify own arena<u64>
-    activations own arena<buttonActivation>
-    keyPresses own arena<keyPressRecord>
-    handleClick handleClick
-    handleDrag handleDrag
     windowRequests own arena<windowRequest>
     rowBaselines own arena<gridRowBaseline>
+    controllers own arena<controllerRecord>
+    controllerSequence u32
+    controllerOrder u64
+    pointerFoci own arena<pointerFocus>
+    deadControllers own arena<u32>
+    stateChanges own arena<stateChange>
+    focusCrossings own arena<queuedCrossing>
 }
 
 fn newUiState() UiState {
@@ -80,8 +81,6 @@ fn newUiState() UiState {
         faceKeys = newArena<String>()
         atlas = NewGlyphAtlas(AtlasSize())
         quitRequested = false
-        hovered = 0
-        pressed = 0
         icons = newIconThemeState("Adwaita")
         display = newDisplaySettings()
         iconDark = false
@@ -99,12 +98,15 @@ fn newUiState() UiState {
         themeEdgeDeadline = 0
         themeChanged = false
         pendingNotify = newArena<u64>()
-        activations = newArena<buttonActivation>()
-        keyPresses = newArena<keyPressRecord>()
-        handleClick = noHandleClick()
-        handleDrag = noHandleDrag()
         windowRequests = newArena<windowRequest>()
         rowBaselines = newArena<gridRowBaseline>()
+        controllers = newArena<controllerRecord>()
+        controllerSequence = 0
+        controllerOrder = 0
+        pointerFoci = newArena<pointerFocus>()
+        deadControllers = newArena<u32>()
+        stateChanges = newArena<stateChange>()
+        focusCrossings = newArena<queuedCrossing>()
     }
 }
 
@@ -339,6 +341,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 
 /// Destroys slot and its subtree: handles to them stop working and the slots are reused.
 fn destroyWidget(&state UiState, slot u32) void {
+    forgetWidgetInput(&state, slot)
     detachWidget(&state, slot)
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {

@@ -1,0 +1,179 @@
+package sit
+
+/// A g_timeout_add source of the UI thread: called every interval until it returns false.
+struct timeoutSource {
+    id u32
+    live bool
+    interval u64
+    due u64
+    callback fn() bool
+}
+
+/// g_timeout_add: calls callback after milliseconds and again each interval while it returns true.
+fn addTimeout(milliseconds u32, $callback fn() bool) u32 {
+    var pending Option<fn() bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) u32 capture(milliseconds, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("timeout was already stored") }
+        table.timeoutSequence = table.timeoutSequence + 1
+        const id = table.timeoutSequence
+        const interval = u64.From(milliseconds) * 1000000
+        discard table.timeouts.add(timeoutSource {
+            id = id
+            live = true
+            interval = interval
+            due = monotonicNanoseconds() + interval
+            callback = handler
+        })
+        id
+    })
+}
+
+/// g_source_remove for a timeout; removing one that already ran out is harmless.
+fn removeTimeout(id u32) void {
+    if id == 0 return
+    events.Edit(fn(&table eventTable) void capture(id) {
+        var seen = false
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            var source = found
+            if source.id == id {
+                source.live = false
+                seen = true
+            }
+            table.timeouts.restore(index, $source)
+            index += 1
+        }
+        if !seen {
+            discard table.timeoutsCancelled.add(id)
+        }
+    })
+}
+
+/// The earliest due time among the live timeouts, or zero when there is none.
+fn nextTimeoutDeadline() u64 {
+    events.Edit(fn(&table eventTable) u64 {
+        var earliest u64 = 0
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            const live = found.live
+            const due = found.due
+            table.timeouts.restore(index, $found)
+            if live && (earliest == 0 || due < earliest) {
+                earliest = due
+            }
+            index += 1
+        }
+        earliest
+    })
+}
+
+/// Runs the timeouts that are due, each outside any borrow, and drops the finished ones.
+fn dispatchTimeouts() void {
+    const now = monotonicNanoseconds()
+    var due = events.Edit(fn(&table eventTable) own arena<u32> capture(now) {
+        var ids = newArena<u32>()
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            if found.live && found.due <= now {
+                discard ids.add(found.id)
+            }
+            table.timeouts.restore(index, $found)
+            index += 1
+        }
+        ids
+    })
+    var position u64 = 0
+    while position < due.len() {
+        const id = visitArena<u32, u32>(&due, position, fn(value u32) u32 { value })
+        position += 1
+        runTimeout(id)
+    }
+    events.Edit(fn(&table eventTable) void {
+        var kept = newArena<timeoutSource>()
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            if found.live {
+                discard kept.add($found)
+            }
+            index += 1
+        }
+        table.timeouts = kept
+        table.timeoutsCancelled = newArena<u32>()
+    })
+}
+
+fn runTimeout(id u32) void {
+    var taken = events.Edit(fn(&table eventTable) Option<timeoutSlot> capture(id) {
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            if found.id == id && found.live {
+                return .Some(timeoutSlot { index = index source = found })
+            }
+            table.timeouts.restore(index, $found)
+            index += 1
+        }
+        .None
+    })
+    const slot = replace taken with .None else { return }
+    const timeoutSlot { index source } = slot
+    const again = callTimer(source.callback)
+    var back Option<timeoutSource> = .Some(source)
+    events.Edit(fn(&table eventTable) void capture(index, again, &back) {
+        const restored = replace back with .None
+        const parked = restored else { return }
+        var source = parked
+        const cancelled = takeCancelledTimeout(&table, source.id)
+        if again && source.live && !cancelled {
+            source.due = monotonicNanoseconds() + source.interval
+        } else {
+            source.live = false
+        }
+        table.timeouts.restore(index, $source)
+    })
+}
+
+struct timeoutSlot {
+    index u64
+    source timeoutSource
+}
+
+/// Whether a running timeout was removed by its own callback; forgets the request either way.
+fn takeCancelledTimeout(&table eventTable, id u32) bool {
+    var found = false
+    var kept = newArena<u32>()
+    var index u64 = 0
+    while index < table.timeoutsCancelled.len() {
+        const value = visitArena<u32, u32>(&table.timeoutsCancelled, index, fn(item u32) u32 { item })
+        if value == id {
+            found = true
+        } else {
+            discard kept.add(value)
+        }
+        index += 1
+    }
+    table.timeoutsCancelled = kept
+    found
+}
+
+fn callTimer(callback fn() bool) bool { callback() }

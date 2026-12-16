@@ -668,8 +668,15 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
         return
     }
     node.focusWidget = noWidget()
+    const active = node.isActive
     restoreWidget(&state, window, $node)
-    changeFocusStates(&state, window, old, focus)
+    if old != noWidget() {
+        setHasFocus(&state, old, false)
+    }
+    changeFocusStates(&state, window, old, focus, .Focus)
+    if focus != noWidget() {
+        setHasFocus(&state, focus, active)
+    }
     state.drawPending = true
     var updated = takeWidget(&state, window)
     updated.focusWidget = focus
@@ -680,21 +687,79 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
     restoreWidget(&state, window, $updated)
 }
 
-/// synthesize_focus_change_events: clears focused and focus-within up the old chain and sets them
-/// down the new one, keeping each parent's focus child.
-fn changeFocusStates(&state UiState, window u32, old u32, focus u32) void {
+/// gtk_widget_set_has_focus.
+fn setHasFocus(&state UiState, slot u32, focused bool) void {
+    var node = takeWidget(&state, slot)
+    node.hasFocus = focused
+    restoreWidget(&state, slot, $node)
+}
+
+/// _gtk_window_set_is_active: the focus widget crosses in or out as the window gains or loses
+/// the keyboard.
+fn windowSetIsActive(&state UiState, window u32, active bool) void {
+    var node = takeWidget(&state, window)
+    const unchanged = node.isActive == active
+    node.isActive = active
+    const focus = node.focusWidget
+    restoreWidget(&state, window, $node)
+    if unchanged || focus == noWidget() return
+    if active {
+        changeFocusStates(&state, window, noWidget(), focus, .Active)
+    } else {
+        changeFocusStates(&state, window, focus, noWidget(), .Active)
+    }
+    setHasFocus(&state, focus, active)
+}
+
+/// A focus crossing waiting to reach the controllers of widget outside the state borrow.
+struct queuedCrossing {
+    widget WidgetId
+    crossing CrossingData
+}
+
+fn queueFocusCrossing(&state UiState, widget u32, crossing CrossingData) void {
+    discard state.focusCrossings.add(queuedCrossing { widget = widgetIdOf(&state, widget) crossing = crossing })
+}
+
+/// synthesize_focus_change_events: every widget up the old chain crosses out and loses focused
+/// and focus-within, every widget down the new chain crosses in and gains them, keeping each
+/// parent's focus child.
+fn changeFocusStates(&state UiState, window u32, old u32, focus u32, kind CrossingType) void {
+    if old == focus return
+    var ancestor = noWidget()
+    if old != noWidget() && focus != noWidget() {
+        ancestor = focusCommonAncestor(&state, old, focus)
+    }
     var flags = StateFlagsFocused() | StateFlagsFocusWithin()
     const visible = windowFocusVisible(&state, window)
     if visible {
         flags = flags | StateFlagsFocusVisible()
     }
+    var crossing = CrossingData {
+        Type = kind
+        Direction = .Out
+        Mode = .Normal
+        OldTarget = old
+        OldDescendent = noWidget()
+        NewTarget = focus
+        NewDescendent = noWidget()
+    }
+    var previous = noWidget()
+    var seenAncestor = false
     var current = old
     while current != noWidget() {
+        crossing.OldDescendent = previous
+        crossing.NewDescendent = outNewDescendent(&state, current, ancestor, focus, previous, seenAncestor)
+        if current == ancestor {
+            seenAncestor = true
+        }
+        queueFocusCrossing(&state, current, crossing)
         const node = takeWidget(&state, current)
         const next = node.flags & ~flags
         restoreWidget(&state, current, $node)
         setWidgetFlags(&state, current, next)
         setFocusChildOf(&state, current, noWidget())
+        previous = current
         current = focusParent(&state, current)
         flags = flags & ~StateFlagsFocused()
     }
@@ -708,6 +773,8 @@ fn changeFocusStates(&state UiState, window u32, old u32, focus u32) void {
     if visible {
         within = within | StateFlagsFocusVisible()
     }
+    crossing.Direction = .In
+    seenAncestor = false
     var index = chain.len()
     while index > 0 {
         index -= 1
@@ -719,11 +786,73 @@ fn changeFocusStates(&state UiState, window u32, old u32, focus u32) void {
         } else {
             added = added | StateFlagsFocused()
         }
+        crossing.NewDescendent = child
+        crossing.OldDescendent = inOldDescendent(&state, widget, ancestor, old, child, seenAncestor)
+        if widget == ancestor {
+            seenAncestor = true
+        }
+        queueFocusCrossing(&state, widget, crossing)
         const node = takeWidget(&state, widget)
         const next = node.flags | added
         restoreWidget(&state, widget, $node)
         setWidgetFlags(&state, widget, next)
         setFocusChildOf(&state, widget, child)
+    }
+}
+
+/// The child of ancestor toward target, the last widget on target's parent chain before it.
+fn childTowardAncestor(&state UiState, target u32, ancestor u32) u32 {
+    var found = noWidget()
+    var current = target
+    while current != ancestor && current != noWidget() {
+        found = current
+        current = focusParent(&state, current)
+    }
+    found
+}
+
+fn outNewDescendent(&state UiState, widget u32, ancestor u32, focus u32, previous u32, seenAncestor bool) u32 {
+    if seenAncestor {
+        if focus != noWidget() return previous
+        return noWidget()
+    }
+    if widget == ancestor return childTowardAncestor(&state, focus, ancestor)
+    noWidget()
+}
+
+fn inOldDescendent(&state UiState, widget u32, ancestor u32, old u32, child u32, seenAncestor bool) u32 {
+    if seenAncestor return noWidget()
+    if widget == ancestor return childTowardAncestor(&state, old, ancestor)
+    if old != noWidget() && ancestor != noWidget() return child
+    noWidget()
+}
+
+/// Runs the queued focus crossings through the controllers of each widget still alive.
+fn flushFocusCrossings() void {
+    var pending = ui.Edit(fn(&state UiState) own arena<queuedCrossing> {
+        var taken = newArena<queuedCrossing>()
+        var index u64 = 0
+        while index < state.focusCrossings.len() {
+            const item = visitArena<queuedCrossing, queuedCrossing>(&state.focusCrossings, index, fn(entry queuedCrossing) queuedCrossing { entry })
+            discard taken.add(item)
+            index += 1
+        }
+        state.focusCrossings.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const item = visitArena<queuedCrossing, queuedCrossing>(&pending, index, fn(entry queuedCrossing) queuedCrossing { entry })
+        index += 1
+        const target = item.widget
+        const slot = ui.Edit(fn(&state UiState) u32 capture(target) {
+            match liveSlot(&state, target) {
+                None: noWidget()
+                Some(found): found
+            }
+        })
+        if slot == noWidget() continue
+        widgetHandleCrossing(slot, item.crossing, 0.0, 0.0)
     }
 }
 
@@ -867,12 +996,10 @@ fn dropInsensitiveFocus(&state UiState, slot u32) void {
 }
 
 
-/// has_focus: the focus widget of a window that is not in the backdrop.
+/// gtk_widget_has_focus.
 fn focusHasFocus(&state UiState, slot u32) bool {
-    if !focusIsFocus(&state, slot) return false
-    const root = focusRoot(&state, slot)
-    const node = takeWidget(&state, root)
-    const flags = node.flags
-    restoreWidget(&state, root, $node)
-    (flags & StateFlagsBackdrop()) == 0
+    const node = takeWidget(&state, slot)
+    const focused = node.hasFocus
+    restoreWidget(&state, slot, $node)
+    focused
 }

@@ -15,33 +15,6 @@ fn buttonMiddle() u32 {
     274
 }
 
-/// The click gesture of a WindowHandle: the press count and where the first press landed.
-struct handleClick {
-    handle u32
-    button u32
-    presses u32
-    x f64
-    y f64
-    deadline u64
-}
-
-fn noHandleClick() handleClick {
-    handleClick { handle = noWidget() button = 0 presses = 0 x = 0.0 y = 0.0 deadline = 0 }
-}
-
-/// The drag gesture of a WindowHandle, live between a primary press and its release.
-struct handleDrag {
-    handle u32
-    x f64
-    y f64
-    serial u32
-    active bool
-}
-
-fn noHandleDrag() handleDrag {
-    handleDrag { handle = noWidget() x = 0.0 y = 0.0 serial = 0 active = false }
-}
-
 fn windowRequestMaximize() u8 { 1 }
 fn windowRequestUnmaximize() u8 { 2 }
 fn windowRequestMinimize() u8 { 3 }
@@ -50,6 +23,7 @@ fn windowRequestUnfullscreen() u8 { 5 }
 fn windowRequestMenu() u8 { 6 }
 fn windowRequestMove() u8 { 7 }
 fn windowRequestToggleMaximize() u8 { 8 }
+fn windowRequestResize() u8 { 9 }
 
 /// A request for the toplevel of a window, sent by the loop that owns the surfaces.
 struct windowRequest {
@@ -58,10 +32,11 @@ struct windowRequest {
     serial u32
     x f64
     y f64
+    edge i32
 }
 
 fn queueWindowRequest(&state UiState, window u32, kind u8, serial u32, x f64, y f64) void {
-    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y })
+    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y edge = 0 })
 }
 
 /// The nearest WindowHandle at or above slot.
@@ -104,12 +79,6 @@ fn absReal(value f64) f64 {
     value
 }
 
-/// _sit_gesture_click_stop.
-fn stopHandleClick(&click handleClick) void {
-    click.button = 0
-    click.presses = 0
-}
-
 /// perform_titlebar_action_fallback: the titlebar action the settings name for a gesture.
 fn titlebarAction(&state UiState, handle u32, setting String, serial u32, x f64, y f64) bool {
     const chosen = propertyText(&state, setting)
@@ -131,86 +100,158 @@ fn titlebarAction(&state UiState, handle u32, setting String, serial u32, x f64,
     false
 }
 
-/// click_gesture_pressed_cb and the drag gesture begin of SitWindowHandle; true when the handle
-/// claimed the press, so no other widget sees it.
-fn handlePress(&state UiState, target u32, button u32, serial u32, x f64, y f64) bool {
-    const handle = windowHandleAt(&state, target)
-    if handle == noWidget() {
-        state.handleDrag.active = false
-        return false
-    }
-    var click = state.handleClick
-    const now = monotonicNanoseconds()
-    if click.presses > 0 && (click.handle != handle || now >= click.deadline || click.button != button) {
-        stopHandleClick(&click)
-    }
-    const distance = f64.From(propertyNumber(&state, "sit-double-click-distance")) else { 5.0 }
-    if click.presses > 0 && !(absReal(click.x - x) < distance && absReal(click.y - y) < distance) {
-        stopHandleClick(&click)
-    }
-    click.handle = handle
-    click.button = button
-    const waitMilliseconds = u64.From(propertyNumber(&state, "sit-double-click-time")) else { 400 }
-    click.deadline = now + waitMilliseconds * 1000000
-    const presses = click.presses + 1
-    if button == buttonPrimary() {
-        state.handleDrag = handleDrag { handle = handle x = x y = y serial = serial active = presses == 1 }
-    }
-    var claimed = false
-    if button == buttonPrimary() && presses == 2 {
-        discard titlebarAction(&state, handle, "sit-titlebar-double-click", serial, x, y)
-        claimed = true
-    }
-    if button == buttonSecondary() {
-        claimed = titlebarAction(&state, handle, "sit-titlebar-right-click", serial, x, y)
-        stopHandleClick(&click)
-        state.handleDrag.active = false
-    }
-    if button == buttonMiddle() {
-        claimed = titlebarAction(&state, handle, "sit-titlebar-middle-click", serial, x, y)
-    }
-    if click.presses == 0 {
-        click.x = x
-        click.y = y
-    }
-    click.presses += 1
-    state.handleClick = click
-    claimed
+/// The last event the current sequence of a single gesture saw.
+fn currentGestureEvent(id u32) Option<InputEvent> {
+    ui.Edit(fn(&state UiState) Option<InputEvent> capture(id) {
+        const sequence = singleCurrentSequence(&state, id)
+        const point = pointOf(&state, id, sequence) else { return .None }
+        .Some(point.event)
+    })
 }
 
-/// sit_gesture_click_update and drag_gesture_update_cb: moving past the drag threshold ends the
-/// click and hands the window to the compositor to move.
-fn handleMotion(&state UiState, x f64, y f64) void {
-    const threshold = f64.From(propertyNumber(&state, "sit-dnd-drag-threshold")) else { 8.0 }
-    var click = state.handleClick
-    if click.presses > 0 && !(absReal(click.x - x) < threshold && absReal(click.y - y) < threshold) {
-        stopHandleClick(&click)
-        state.handleClick = click
-    }
-    const drag = state.handleDrag
-    if !drag.active return
-    if !(absReal(x - drag.x) > threshold || absReal(y - drag.y) > threshold) return
-    state.handleDrag.active = false
-    var stopped = state.handleClick
-    stopHandleClick(&stopped)
-    state.handleClick = stopped
-    const window = rootWindowOf(&state, drag.handle)
-    if window == noWidget() return
-    const pressed = state.pressed
-    if pressed != noWidget() {
-        setOwnFlag(&state, pressed, StateFlagsActive(), false)
-        state.pressed = noWidget()
-        state.drawPending = true
-    }
-    queueWindowRequest(&state, window, windowRequestUnfullscreen(), drag.serial, drag.x, drag.y)
-    queueWindowRequest(&state, window, windowRequestMove(), drag.serial, drag.x, drag.y)
+fn singleCurrentButton(id u32) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        const button = record.currentButton
+        restoreController(&state, id, $record)
+        button
+    })
 }
 
-/// The end of the drag gesture.
-fn handleRelease(&state UiState, button u32) void {
-    if button == buttonPrimary() {
-        state.handleDrag.active = false
+/// perform_titlebar_action: only the fallback runs, as no gtk_shell1 titlebar gesture exists.
+fn performTitlebarAction(handle WidgetId, click u32, button u32, presses i32) bool {
+    var setting = ""
+    if button == 1 {
+        if presses != 2 return false
+        setting = "sit-titlebar-double-click"
     }
+    if button == 2 {
+        setting = "sit-titlebar-middle-click"
+    }
+    if button == 3 {
+        setting = "sit-titlebar-right-click"
+    }
+    if setting == "" return false
+    const event = currentGestureEvent(click) else { return false }
+    ui.Edit(fn(&state UiState) bool capture(handle, setting, event) {
+        const slot = liveSlot(&state, handle) else { return false }
+        titlebarAction(&state, slot, setting, event.serial, event.x, event.y)
+    })
+}
+
+/// click_gesture_pressed_cb of SitWindowHandle.
+fn handleClickPressed(handle WidgetId, click u32, drag u32, presses i32) void {
+    const button = singleCurrentButton(click)
+    if presses > 1 {
+        discard gestureSetState(drag, .Denied)
+    }
+    if button == 1 {
+        if presses == 2 {
+            discard performTitlebarAction(handle, click, button, presses)
+            discard gestureSetState(click, .Claimed)
+        }
+        return
+    }
+    if button == 3 {
+        if performTitlebarAction(handle, click, button, presses) {
+            discard gestureSetState(click, .Claimed)
+        }
+        controllerReset(click)
+        controllerReset(drag)
+        return
+    }
+    if button == 2 {
+        if performTitlebarAction(handle, click, button, presses) {
+            discard gestureSetState(click, .Claimed)
+        }
+    }
+}
+
+/// drag_gesture_update_cb of SitWindowHandle: past the drag threshold the compositor moves the window.
+fn handleDragUpdate(handle WidgetId, click u32, drag u32, offsetX f64, offsetY f64) void {
+    const threshold = reals.Of(clickSetting("sit-dnd-drag-threshold"))
+    if !(absReal(offsetX) > threshold || absReal(offsetY) > threshold) return
+    discard gestureSetState(drag, .Claimed)
+    const event = currentGestureEvent(drag)
+    ui.Edit(fn(&state UiState) void capture(handle, drag, event) {
+        const slot = liveSlot(&state, handle) else { return }
+        const window = rootWindowOf(&state, slot)
+        if window == noWidget() return
+        var serial u32 = 0
+        match event {
+            None: {}
+            Some(found): { serial = found.serial }
+        }
+        const start = dragStartPoint(&state, drag) else { [0.0, 0.0] }
+        queueWindowRequest(&state, window, windowRequestUnfullscreen(), serial, start[0], start[1])
+        queueWindowRequest(&state, window, windowRequestMove(), serial, start[0], start[1])
+    })
+    controllerReset(drag)
+    controllerReset(click)
+}
+
+/// sit_window_handle_init: a click gesture for any button and a drag gesture for the primary one.
+fn attachWindowHandleGestures(handle WidgetId) void {
+    const click = createController(.Click)
+    const drag = createController(.Drag)
+    ui.Edit(fn(&state UiState) void capture(click, handle) {
+        setSingleButton(&state, click.Slot, 0)
+        const slot = liveSlot(&state, handle) else { return }
+        attachController(&state, slot, click.Slot)
+    })
+    const clickSlot = click.Slot
+    const dragSlot = drag.Slot
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(handle, clickSlot, dragSlot) {
+        discard x
+        discard y
+        handleClickPressed(handle, clickSlot, dragSlot, presses)
+    })
+    ui.Edit(fn(&state UiState) void capture(drag, handle) {
+        const slot = liveSlot(&state, handle) else { return }
+        attachController(&state, slot, drag.Slot)
+    })
+    discard connectPoint(dragSlot, signalDragUpdate(), fn(x f64, y f64) void capture(handle, clickSlot, dragSlot) {
+        handleDragUpdate(handle, clickSlot, dragSlot, x, y)
+    })
+}
+
+/// click_gesture_pressed_cb of SitWindow: a primary press on a resize edge of a client-decorated
+/// window starts an interactive resize.
+fn windowClickPressed(window WidgetId, click u32, x f64, y f64) void {
+    const button = singleCurrentButton(click)
+    const event = currentGestureEvent(click) else { return }
+    if button != 1 return
+    const edge = ui.Edit(fn(&state UiState) i32 capture(window, event) {
+        const slot = liveSlot(&state, window) else { return noEdge() }
+        const node = takeWidget(&state, slot)
+        const allowed = !node.maximized && node.clientDecorated
+        restoreWidget(&state, slot, $node)
+        if !allowed return noEdge()
+        windowEdgeAt(&state, slot, event.x, event.y)
+    })
+    discard x
+    discard y
+    if edge == noEdge() return
+    discard gestureSetState(click, .Claimed)
+    ui.Edit(fn(&state UiState) void capture(window, event, edge) {
+        const slot = liveSlot(&state, window) else { return }
+        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestResize() serial = event.serial x = event.x y = event.y edge = edge })
+    })
+    controllerReset(click)
+}
+
+fn attachWindowGestures(window WidgetId) void {
+    const click = createController(.Click)
+    ui.Edit(fn(&state UiState) void capture(click, window) {
+        setSingleButton(&state, click.Slot, 0)
+        const slot = liveSlot(&state, window) else { return }
+        attachController(&state, slot, click.Slot)
+    })
+    const clickSlot = click.Slot
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(window, clickSlot) {
+        discard presses
+        windowClickPressed(window, clickSlot, x, y)
+    })
 }
 
 fn takeWindowRequests() own arena<windowRequest> {
@@ -279,6 +320,10 @@ fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRe
     }
     if kind == windowRequestMove() {
         toplevel.Move(bound, request.serial)
+        return
+    }
+    if kind == windowRequestResize() {
+        toplevel.Resize(bound, request.serial, xdgResizeEdge(request.edge))
     }
 }
 

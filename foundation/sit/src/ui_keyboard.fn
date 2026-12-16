@@ -14,6 +14,7 @@ struct keyboardSeat {
     repeatDeadline u64
     repeatArmed bool
     repeatCallback u64
+    keyTime u32
 }
 
 fn newKeyboardSeat() keyboardSeat {
@@ -29,6 +30,7 @@ fn newKeyboardSeat() keyboardSeat {
         repeatDeadline = 0
         repeatArmed = false
         repeatCallback = 0
+        keyTime = 0
     }
 }
 
@@ -72,25 +74,21 @@ fn keyboardModifiers(&seat keyboardSeat, depressed u32, latched u32, locked u32,
 }
 
 /// deliver_key_event: hands the translated key to the window, then arms or stops the repeat.
-fn deliverKey(&seat keyboardSeat, window u32, key u32, press bool, fromRepeat bool) own keyOutcome {
+fn deliverKey(&seat keyboardSeat, window u32, key u32, press bool, fromRepeat bool, buttons u32) void {
     const begin = monotonicNanoseconds()
     const translated = translateXkbKey(&seat.xkb, key)
     const noLock = translateXkbKeyNoLock(&seat.xkb, key, translated)
     const event = KeyEvent {
         Press = press
         Keycode = key
-        State = seat.modifiers
+        State = seat.modifiers | buttons
         IsModifier = xkbKeyIsModifier(&seat.xkb, key)
         Translated = translated
         NoLock = noLock
         Keymap = seat.xkb.keymap
     }
-    var outcome = ui.Edit(fn(&state UiState) own keyOutcome capture(event, window) {
-        var delivered = event
-        dispatchKeyEvent(&state, window, &delivered)
-    })
+    discard dispatchKeyInput(keyInputEvent(window, seat.keyTime, event))
     armKeyRepeat(&seat, key, press, fromRepeat, begin)
-    outcome
 }
 
 fn armKeyRepeat(&seat keyboardSeat, key u32, press bool, fromRepeat bool, begin u64) void {

@@ -1,0 +1,267 @@
+package sit
+
+import reals
+
+fn signalScrollBegin() u8 { 60 }
+fn signalScroll() u8 { 61 }
+fn signalScrollEnd() u8 { 62 }
+fn signalDecelerate() u8 { 63 }
+
+fn scrollFlagVertical() u32 { 1 }
+fn scrollFlagHorizontal() u32 { 2 }
+fn scrollFlagDiscrete() u32 { 4 }
+fn scrollFlagKinetic() u32 { 8 }
+fn scrollFlagPhysicalDirection() u32 { 16 }
+fn scrollFlagBothAxes() u32 { 3 }
+
+fn scrollCaptureThreshold() u32 { 150 }
+fn scrollHoldTimeout() u32 { 50 }
+fn surfaceUnitDiscreteMapping() f64 { 10.0 }
+
+fn scrollUnitCode(unit ScrollUnit) u32 {
+    match unit {
+        Wheel: 0
+        Surface: 1
+    }
+}
+
+fn scrollIsSmooth(direction ScrollDirection) bool {
+    match direction {
+        Smooth: true
+        _: false
+    }
+}
+
+fn editScroll(id u32, change fn(&controllerRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        change(&updated)
+        restoreController(&state, id, $updated)
+    })
+}
+
+fn readScroll<R>(id u32, fallback fn() R, read fn(controllerRecord) R) R {
+    ui.Edit(fn(&state UiState) R capture(id, fallback, read) {
+        const record = takeController(&state, id) else { return fallback() }
+        const value = read(record)
+        restoreController(&state, id, $record)
+        value
+    })
+}
+
+/// scroll_history_push: keeps the deltas of the last SCROLL_CAPTURE_THRESHOLD_MS.
+fn scrollHistoryPush(&record controllerRecord, dx f64, dy f64, time u32) void {
+    const limit = time - scrollCaptureThreshold()
+    var first u64 = 0
+    while first < record.scrollHistory.len() {
+        const sample = visitArena<scrollSample, scrollSample>(&record.scrollHistory, first, fn(item scrollSample) scrollSample { item })
+        if sample.time >= limit break
+        first += 1
+    }
+    if first > 0 {
+        var kept = newArena<scrollSample>()
+        var index = first
+        while index < record.scrollHistory.len() {
+            const sample = visitArena<scrollSample, scrollSample>(&record.scrollHistory, index, fn(item scrollSample) scrollSample { item })
+            discard kept.add(sample)
+            index += 1
+        }
+        record.scrollHistory = kept
+    }
+    discard record.scrollHistory.add(scrollSample { dx = dx dy = dy time = time })
+}
+
+/// scroll_history_finish: the summed deltas over the history's time span, in units per second.
+fn scrollHistoryFinish(&record controllerRecord) [2]f64 {
+    var velocity = [0.0, 0.0]
+    const count = record.scrollHistory.len()
+    if count == 0 return velocity
+    var accumX = 0.0
+    var accumY = 0.0
+    var first u32 = 0
+    var last u32 = 0
+    var index u64 = 0
+    while index < count {
+        const sample = visitArena<scrollSample, scrollSample>(&record.scrollHistory, index, fn(item scrollSample) scrollSample { item })
+        accumX = accumX + sample.dx
+        accumY = accumY + sample.dy
+        last = sample.time
+        if index == 0 {
+            first = sample.time
+        }
+        index += 1
+    }
+    if last != first {
+        const span = reals.Of(i64.From(last - first))
+        velocity = [accumX * 1000.0 / span, accumY * 1000.0 / span]
+    }
+    record.scrollHistory = newArena<scrollSample>()
+    velocity
+}
+
+/// gtk_event_controller_scroll_begin.
+fn scrollBegin(id u32) void {
+    const active = readScroll<bool>(id, fn() bool { true }, fn(record controllerRecord) bool { record.scrollActive })
+    if active return
+    emitVoid(id, signalScrollBegin())
+    editScroll(id, fn(&record controllerRecord) void {
+        record.scrollHistory = newArena<scrollSample>()
+        record.scrollActive = true
+    })
+}
+
+/// gtk_event_controller_scroll_end: a kinetic controller reports the release velocity.
+fn scrollEnd(id u32) void {
+    const active = readScroll<bool>(id, fn() bool { false }, fn(record controllerRecord) bool { record.scrollActive })
+    if !active return
+    emitVoid(id, signalScrollEnd())
+    const outcome = ui.Edit(fn(&state UiState) Option<[2]f64> capture(id) {
+        const record = takeController(&state, id) else { return .None }
+        var updated = record
+        updated.scrollActive = false
+        var velocity Option<[2]f64> = .None
+        if (updated.scrollFlags & scrollFlagKinetic()) != 0 {
+            velocity = .Some(scrollHistoryFinish(&updated))
+        }
+        restoreController(&state, id, $updated)
+        velocity
+    })
+    const velocity = outcome else { return }
+    emitPoint(id, signalDecelerate(), velocity[0], velocity[1])
+}
+
+/// gtk_event_controller_scroll_handle_hold_event: one or two fingers resting on the touchpad
+/// begin a scroll; lifting them ends it, a cancel ends it after HOLD_TIMEOUT_MS.
+fn scrollHandleHold(id u32, event InputEvent) bool {
+    if event.fingers != 1 && event.fingers != 2 return false
+    const pending = readScroll<u32>(id, fn() u32 { 1 }, fn(record controllerRecord) u32 { record.holdTimeout })
+    if pending != 0 return false
+    match event.touchpadPhase {
+        Begin: { scrollBegin(id) }
+        End: { scrollEnd(id) }
+        Cancel: {
+            const timer = addTimeout(scrollHoldTimeout(), fn() bool capture(id) {
+                scrollEnd(id)
+                editScroll(id, fn(&record controllerRecord) void { record.holdTimeout = 0 })
+                false
+            })
+            editScroll(id, fn(&record controllerRecord) void capture(timer) { record.holdTimeout = timer })
+        }
+        Update: {}
+    }
+    false
+}
+
+fn discreteSteps(value f64) i64 {
+    const truncated = reals.Whole(value)
+    if truncated != 0 return truncated
+    if value > 0.0 return 1
+    -1
+}
+
+/// should_reset_discrete_acc.
+fn resetDiscreteAccumulator(current f64, last f64) bool {
+    if last == 0.0 return true
+    (current < 0.0 && last > 0.0) || (current > 0.0 && last < 0.0)
+}
+
+/// gtk_event_controller_scroll_handle_event.
+fn scrollHandleEvent(id u32, event InputEvent) bool {
+    if eventIs(event, .TouchpadHold) return scrollHandleHold(id, event)
+    if !eventIs(event, .Scroll) return false
+    const flags = readScroll<u32>(id, fn() u32 { 0 }, fn(record controllerRecord) u32 { record.scrollFlags })
+    if (flags & scrollFlagBothAxes()) == 0 return false
+    const hold = ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return 0 }
+        var updated = record
+        const pending = updated.holdTimeout
+        updated.holdTimeout = 0
+        restoreController(&state, id, $updated)
+        pending
+    })
+    removeTimeout(hold)
+    var dx = event.deltaX
+    var dy = event.deltaY
+    if (flags & scrollFlagVertical()) == 0 {
+        dy = 0.0
+    }
+    if (flags & scrollFlagHorizontal()) == 0 {
+        dx = 0.0
+    }
+    if (flags & scrollFlagPhysicalDirection()) != 0 && event.scrollInverted {
+        dx = 0.0 - dx
+        dy = 0.0 - dy
+    }
+    const smooth = scrollIsSmooth(event.scrollDirection)
+    if smooth {
+        scrollBegin(id)
+    }
+    const deltas = ui.Edit(fn(&state UiState) [2]f64 capture(id, flags, dx, dy, smooth, event) {
+        const record = takeController(&state, id) else { return [dx, dy] }
+        var updated = record
+        var outX = dx
+        var outY = dy
+        var unit = event.scrollUnit
+        if (flags & scrollFlagDiscrete()) != 0 {
+            if !smooth {
+                if dx != 0.0 {
+                    if resetDiscreteAccumulator(dx, updated.lastCurDx) {
+                        updated.curDx = 0.0
+                    }
+                    updated.lastCurDx = dx
+                }
+                if dy != 0.0 {
+                    if resetDiscreteAccumulator(dy, updated.lastCurDy) {
+                        updated.curDy = 0.0
+                    }
+                    updated.lastCurDy = dy
+                }
+            }
+            updated.curDx = updated.curDx + dx
+            updated.curDy = updated.curDy + dy
+            outX = 0.0
+            outY = 0.0
+            if smooth && scrollUnitCode(unit) == scrollUnitCode(.Surface) {
+                const mapping = surfaceUnitDiscreteMapping()
+                outX = reals.Of(reals.Whole(updated.curDx) / 10)
+                updated.curDx = updated.curDx - outX * mapping
+                outY = reals.Of(reals.Whole(updated.curDy) / 10)
+                updated.curDy = updated.curDy - outY * mapping
+                unit = .Wheel
+            } else {
+                if absReal(updated.curDx) >= 0.5 {
+                    const steps = reals.Of(discreteSteps(updated.curDx))
+                    updated.curDx = updated.curDx - steps
+                    outX = steps
+                }
+                if absReal(updated.curDy) >= 0.5 {
+                    const steps = reals.Of(discreteSteps(updated.curDy))
+                    updated.curDy = updated.curDy - steps
+                    outY = steps
+                }
+            }
+        }
+        updated.curUnit = unit
+        restoreController(&state, id, $updated)
+        [outX, outY]
+    })
+    var handled = false
+    if deltas[0] != 0.0 || deltas[1] != 0.0 {
+        handled = emitScroll(id, signalScroll(), deltas[0], deltas[1])
+    } else {
+        if smooth && (flags & scrollFlagDiscrete()) != 0 {
+            handled = readScroll<bool>(id, fn() bool { false }, fn(record controllerRecord) bool { record.scrollActive })
+        }
+    }
+    if smooth && (flags & scrollFlagKinetic()) != 0 {
+        const time = event.time
+        editScroll(id, fn(&record controllerRecord) void capture(deltas, time) { scrollHistoryPush(&record, deltas[0], deltas[1], time) })
+    }
+    const active = readScroll<bool>(id, fn() bool { false }, fn(record controllerRecord) bool { record.scrollActive })
+    if active && event.scrollStop {
+        scrollEnd(id)
+        handled = false
+    }
+    handled
+}

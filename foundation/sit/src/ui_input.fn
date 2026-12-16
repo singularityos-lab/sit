@@ -1,0 +1,453 @@
+package sit
+
+/// GdkEventType, in GDK order.
+enum EventType {
+    Delete
+    MotionNotify
+    ButtonPress
+    ButtonRelease
+    KeyPress
+    KeyRelease
+    EnterNotify
+    LeaveNotify
+    FocusChange
+    ProximityIn
+    ProximityOut
+    DragEnter
+    DragLeave
+    DragMotion
+    DropStart
+    Scroll
+    GrabBroken
+    TouchBegin
+    TouchUpdate
+    TouchEnd
+    TouchCancel
+    TouchpadSwipe
+    TouchpadPinch
+    PadButtonPress
+    PadButtonRelease
+    PadRing
+    PadStrip
+    PadGroupMode
+    TouchpadHold
+    PadDial
+}
+
+/// GdkInputSource.
+enum InputSource {
+    Mouse
+    Pen
+    Keyboard
+    Touchscreen
+    Touchpad
+    Trackpoint
+    TabletPad
+}
+
+/// GdkCrossingMode.
+enum CrossingMode {
+    Normal
+    Grab
+    Ungrab
+    GtkGrab
+    GtkUngrab
+    StateChanged
+    TouchBegin
+    TouchEnd
+    DeviceSwitch
+}
+
+/// GdkScrollDirection.
+enum ScrollDirection {
+    Up
+    Down
+    Left
+    Right
+    Smooth
+}
+
+/// GdkScrollUnit.
+enum ScrollUnit {
+    Wheel
+    Surface
+}
+
+/// GdkTouchpadGesturePhase.
+enum TouchpadPhase {
+    Begin
+    Update
+    End
+    Cancel
+}
+
+/// GtkPropagationPhase.
+enum PropagationPhase {
+    None
+    Capture
+    Bubble
+    Target
+}
+
+/// GtkPropagationLimit.
+enum PropagationLimit {
+    None
+    SameNative
+}
+
+/// GtkEventSequenceState.
+enum EventSequenceState {
+    None
+    Claimed
+    Denied
+}
+
+/// GtkCrossingType.
+enum CrossingType {
+    Pointer
+    Focus
+    Active
+    Drop
+}
+
+/// GtkCrossingDirection.
+enum CrossingDirection {
+    In
+    Out
+}
+
+fn modifierShift() u32 { 1 }
+fn modifierLock() u32 { 2 }
+fn modifierControl() u32 { 4 }
+fn modifierAlt() u32 { 8 }
+fn modifierButton1() u32 { 256 }
+fn modifierButton2() u32 { 512 }
+fn modifierButton3() u32 { 1024 }
+fn modifierButton4() u32 { 2048 }
+fn modifierButton5() u32 { 4096 }
+fn modifierSuper() u32 { 67108864 }
+fn modifierHyper() u32 { 134217728 }
+fn modifierMeta() u32 { 268435456 }
+
+/// GDK_BUTTON1_MASK through GDK_BUTTON5_MASK.
+fn modifierButtons() u32 {
+    modifierButton1() | modifierButton2() | modifierButton3() | modifierButton4() | modifierButton5()
+}
+
+/// The sequence of pointer events, GDK's NULL sequence.
+fn pointerSequence() u64 {
+    0
+}
+
+/// GdkEvent: one input event of a surface, positions in surface coordinates.
+struct InputEvent {
+    kind EventType
+    window u32
+    source InputSource
+    time u32
+    modifiers u32
+    x f64
+    y f64
+    hasPosition bool
+    button u32
+    sequence u64
+    emulatingPointer bool
+    crossingMode CrossingMode
+    scrollDirection ScrollDirection
+    scrollUnit ScrollUnit
+    deltaX f64
+    deltaY f64
+    scrollStop bool
+    touchpadPhase TouchpadPhase
+    fingers u32
+    scale f64
+    angleDelta f64
+    keyval u32
+    keycode u32
+    layout u32
+    level u32
+    isModifier bool
+    focusIn bool
+    implicitGrab bool
+    serial u32
+    scrollInverted bool
+    key KeyEvent
+}
+
+fn newInputEvent(kind EventType, window u32, source InputSource, time u32, modifiers u32) InputEvent {
+    InputEvent {
+        kind = kind
+        window = window
+        source = source
+        time = time
+        modifiers = modifiers
+        x = 0.0
+        y = 0.0
+        hasPosition = false
+        button = 0
+        sequence = pointerSequence()
+        emulatingPointer = false
+        crossingMode = .Normal
+        scrollDirection = .Smooth
+        scrollUnit = .Wheel
+        deltaX = 0.0
+        deltaY = 0.0
+        scrollStop = false
+        touchpadPhase = .Begin
+        fingers = 0
+        scale = 1.0
+        angleDelta = 0.0
+        keyval = 0
+        keycode = 0
+        layout = 0
+        level = 0
+        isModifier = false
+        focusIn = false
+        implicitGrab = false
+        serial = 0
+        scrollInverted = false
+        key = emptyKeyEvent()
+    }
+}
+
+fn pointerEvent(kind EventType, window u32, time u32, modifiers u32, x f64, y f64) InputEvent {
+    var event = newInputEvent(kind, window, .Mouse, time, modifiers)
+    event.x = x
+    event.y = y
+    event.hasPosition = true
+    event
+}
+
+/// gdk_grab_broken_event_new for the implicit grab a pointer leave ends: no grab surface, no position.
+fn grabBrokenEvent(window u32, modifiers u32) InputEvent {
+    var event = newInputEvent(.GrabBroken, window, .Mouse, 0, modifiers)
+    event.implicitGrab = true
+    event
+}
+
+fn buttonEvent(kind EventType, window u32, time u32, modifiers u32, button u32, x f64, y f64) InputEvent {
+    var event = pointerEvent(kind, window, time, modifiers, x, y)
+    event.button = button
+    event
+}
+
+fn eventIs(event InputEvent, kind EventType) bool {
+    eventTypeCode(event.kind) == eventTypeCode(kind)
+}
+
+fn eventTypeCode(kind EventType) u32 {
+    match kind {
+        Delete: 0
+        MotionNotify: 1
+        ButtonPress: 2
+        ButtonRelease: 3
+        KeyPress: 4
+        KeyRelease: 5
+        EnterNotify: 6
+        LeaveNotify: 7
+        FocusChange: 8
+        ProximityIn: 9
+        ProximityOut: 10
+        DragEnter: 11
+        DragLeave: 12
+        DragMotion: 13
+        DropStart: 14
+        Scroll: 15
+        GrabBroken: 16
+        TouchBegin: 17
+        TouchUpdate: 18
+        TouchEnd: 19
+        TouchCancel: 20
+        TouchpadSwipe: 21
+        TouchpadPinch: 22
+        PadButtonPress: 23
+        PadButtonRelease: 24
+        PadRing: 25
+        PadStrip: 26
+        PadGroupMode: 27
+        TouchpadHold: 28
+        PadDial: 29
+    }
+}
+
+fn isTouchpadGesture(event InputEvent) bool {
+    match event.kind {
+        TouchpadSwipe: true
+        TouchpadPinch: true
+        TouchpadHold: true
+        _: false
+    }
+}
+
+/// The device identity GDK tracks per event: one seat, so the source class is the device.
+fn eventDevice(event InputEvent) u32 {
+    match event.source {
+        Mouse: 1
+        Pen: 2
+        Keyboard: 3
+        Touchscreen: 4
+        Touchpad: 1
+        Trackpoint: 1
+        TabletPad: 5
+    }
+}
+
+fn sourceCode(source InputSource) u32 {
+    match source {
+        Mouse: 0
+        Pen: 1
+        Keyboard: 2
+        Touchscreen: 3
+        Touchpad: 4
+        Trackpoint: 5
+        TabletPad: 6
+    }
+}
+
+fn phaseCode(phase PropagationPhase) u32 {
+    match phase {
+        None: 0
+        Capture: 1
+        Bubble: 2
+        Target: 3
+    }
+}
+
+fn sequenceStateCode(state EventSequenceState) u32 {
+    match state {
+        None: 0
+        Claimed: 1
+        Denied: 2
+    }
+}
+
+fn touchpadPhaseCode(phase TouchpadPhase) u32 {
+    match phase {
+        Begin: 0
+        Update: 1
+        End: 2
+        Cancel: 3
+    }
+}
+
+/// is_pointing_event of gtkmain.c.
+fn isPointingEvent(event InputEvent) bool {
+    match event.kind {
+        MotionNotify: true
+        EnterNotify: true
+        LeaveNotify: true
+        ButtonPress: true
+        ButtonRelease: true
+        Scroll: true
+        TouchBegin: true
+        TouchUpdate: true
+        TouchEnd: true
+        TouchCancel: true
+        TouchpadPinch: true
+        TouchpadSwipe: true
+        TouchpadHold: true
+        DragEnter: true
+        DragLeave: true
+        DragMotion: true
+        DropStart: true
+        GrabBroken: sourceCode(event.source) != sourceCode(.Keyboard)
+        _: false
+    }
+}
+
+/// is_key_event of gtkmain.c.
+fn isKeyEvent(event InputEvent) bool {
+    match event.kind {
+        KeyPress: true
+        KeyRelease: true
+        GrabBroken: sourceCode(event.source) == sourceCode(.Keyboard)
+        _: false
+    }
+}
+
+fn popcount(value u32) u32 {
+    var count u32 = 0
+    var rest = value
+    while rest != 0 {
+        count += rest & 1
+        rest = rest / 2
+    }
+    count
+}
+
+/// GdkWaylandPointerFrameData: the axis values of one wl_pointer frame.
+struct axisFrame {
+    deltaX f64
+    deltaY f64
+    value120X i32
+    value120Y i32
+    stopped bool
+    inverted bool
+    source u32
+    time u32
+}
+
+fn newAxisFrame() axisFrame {
+    axisFrame { deltaX = 0.0 deltaY = 0.0 value120X = 0 value120Y = 0 stopped = false inverted = false source = 0 time = 0 }
+}
+
+/// pointer_handle_axis.
+fn axisValue(&frame axisFrame, axis u32, value f64, time u32) void {
+    frame.time = time
+    if axis == 0 {
+        frame.deltaY = value
+        return
+    }
+    frame.deltaX = value
+}
+
+/// pointer_handle_axis_stop.
+fn axisStop(&frame axisFrame, axis u32, time u32) void {
+    frame.time = time
+    frame.stopped = true
+    if axis == 0 {
+        frame.deltaY = 0.0
+        return
+    }
+    frame.deltaX = 0.0
+}
+
+/// pointer_handle_axis_value120 and pointer_handle_axis_discrete.
+fn axisValue120(&frame axisFrame, axis u32, value i32) void {
+    if axis == 0 {
+        frame.value120Y = value
+        return
+    }
+    frame.value120X = value
+}
+
+/// flush_scroll_event: a wheel click becomes a discrete scroll in 120ths, anything else a smooth
+/// scroll in surface units; a stop on one axis with motion on the other is not a stop.
+fn flushAxisFrame(&frame axisFrame, window u32, modifiers u32, x f64, y f64) Option<InputEvent> {
+    var event = pointerEvent(.Scroll, window, frame.time, modifiers, x, y)
+    event.scrollInverted = frame.inverted
+    if frame.value120X != 0 || frame.value120Y != 0 {
+        var direction ScrollDirection = .Up
+        if frame.value120Y > 0 {
+            direction = .Down
+        }
+        if frame.value120X < 0 {
+            direction = .Right
+        }
+        if frame.value120X > 0 {
+            direction = .Left
+        }
+        event.scrollDirection = direction
+        event.scrollUnit = .Wheel
+        event.deltaX = realOf(frame.value120X) / 120.0
+        event.deltaY = realOf(frame.value120Y) / 120.0
+        return .Some(event)
+    }
+    if !frame.stopped && frame.deltaX == 0.0 && frame.deltaY == 0.0 return .None
+    event.scrollDirection = .Smooth
+    event.scrollUnit = .Surface
+    event.deltaX = frame.deltaX
+    event.deltaY = frame.deltaY
+    event.scrollStop = frame.stopped && frame.deltaX == 0.0 && frame.deltaY == 0.0
+    .Some(event)
+}

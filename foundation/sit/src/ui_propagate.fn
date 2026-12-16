@@ -1,0 +1,972 @@
+package sit
+
+fn signalMotion() u8 { 40 }
+fn signalEnter() u8 { 41 }
+fn signalLeave() u8 { 42 }
+
+/// GtkPointerFocus: where one device or touch sequence points inside a toplevel.
+struct pointerFocus {
+    window u32
+    device u32
+    sequence u64
+    target u32
+    grab u32
+    x f64
+    y f64
+}
+
+fn focusIndex(&state UiState, window u32, device u32, sequence u64) Option<u64> {
+    var index u64 = 0
+    while index < state.pointerFoci.len() {
+        const focus = visitArena<pointerFocus, pointerFocus>(&state.pointerFoci, index, fn(item pointerFocus) pointerFocus { item })
+        if focus.window == window && focus.device == device && focus.sequence == sequence return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn pointerFocusAt(&state UiState, index u64) pointerFocus {
+    visitArena<pointerFocus, pointerFocus>(&state.pointerFoci, index, fn(item pointerFocus) pointerFocus { item })
+}
+
+fn storeFocus(&state UiState, index u64, focus pointerFocus) void {
+    const old = state.pointerFoci.take(index) else { return }
+    discard old
+    state.pointerFoci.restore(index, $focus)
+}
+
+fn dropFocus(&state UiState, index u64) void {
+    var kept = newArena<pointerFocus>()
+    var position u64 = 0
+    while position < state.pointerFoci.len() {
+        const focus = pointerFocusAt(&state, position)
+        if position != index {
+            discard kept.add(focus)
+        }
+        position += 1
+    }
+    state.pointerFoci = kept
+}
+
+/// gtk_window_lookup_pointer_focus_widget.
+fn focusTarget(&state UiState, window u32, device u32, sequence u64) u32 {
+    const index = focusIndex(&state, window, device, sequence) else { return noWidget() }
+    pointerFocusAt(&state, index).target
+}
+
+/// gtk_window_lookup_pointer_focus_implicit_grab.
+fn focusGrab(&state UiState, window u32, device u32, sequence u64) u32 {
+    const index = focusIndex(&state, window, device, sequence) else { return noWidget() }
+    pointerFocusAt(&state, index).grab
+}
+
+/// gtk_pointer_focus_get_effective_target: a grab outside the target takes the events.
+fn focusEffectiveTarget(&state UiState, window u32, device u32, sequence u64) u32 {
+    const index = focusIndex(&state, window, device, sequence) else { return noWidget() }
+    const focus = pointerFocusAt(&state, index)
+    var target = focus.target
+    if focus.grab != noWidget() && focus.grab != target && !isAncestorOrSelf(&state, focus.grab, target) {
+        target = focus.grab
+    }
+    target
+}
+
+/// gtk_widget_set_active_state: ACTIVE stays while any grab holds the widget.
+fn setActiveState(&state UiState, slot u32, active bool) void {
+    const node = takeWidget(&state, slot)
+    var updated = node
+    if active {
+        updated.activeCount = updated.activeCount + 1
+    } else {
+        if updated.activeCount > 0 {
+            updated.activeCount = updated.activeCount - 1
+        }
+    }
+    const count = updated.activeCount
+    restoreWidget(&state, slot, $updated)
+    if active {
+        updateStateFlags(&state, slot, StateFlagsActive(), 0)
+    } else {
+        if count == 0 {
+            updateStateFlags(&state, slot, 0, StateFlagsActive())
+        }
+    }
+    state.drawPending = true
+}
+
+/// set_widget_active_state: the widget and its ancestors up to topmost.
+fn setChainActive(&state UiState, slot u32, topmost u32, active bool) void {
+    var current = slot
+    while current != noWidget() {
+        setActiveState(&state, current, active)
+        if current == topmost break
+        current = widgetLink(&state, current, 0)
+    }
+}
+
+/// gtk_window_update_pointer_focus.
+fn updatePointerFocus(&state UiState, window u32, device u32, sequence u64, target u32, x f64, y f64) void {
+    match focusIndex(&state, window, device, sequence) {
+        Some(index): {
+            var focus = pointerFocusAt(&state, index)
+            if target != noWidget() {
+                focus.target = target
+                focus.x = x
+                focus.y = y
+                storeFocus(&state, index, focus)
+                return
+            }
+            if focus.grab != noWidget() {
+                setChainActive(&state, focus.grab, noWidget(), false)
+            }
+            dropFocus(&state, index)
+        }
+        None: {
+            if target == noWidget() return
+            discard state.pointerFoci.add(pointerFocus { window = window device = device sequence = sequence target = target grab = noWidget() x = x y = y })
+        }
+    }
+}
+
+/// gtk_window_set_pointer_focus_grab.
+fn setPointerFocusGrab(&state UiState, window u32, device u32, sequence u64, grab u32) void {
+    const index = focusIndex(&state, window, device, sequence) else { return }
+    var focus = pointerFocusAt(&state, index)
+    const current = focus.grab
+    if current == grab return
+    if current != noWidget() {
+        setChainActive(&state, current, noWidget(), false)
+    }
+    focus.grab = grab
+    storeFocus(&state, index, focus)
+    if grab != noWidget() {
+        setChainActive(&state, grab, noWidget(), true)
+    }
+}
+
+/// gtk_widget_common_ancestor.
+fn commonAncestor(&state UiState, first u32, second u32) u32 {
+    var current = first
+    while current != noWidget() {
+        if isAncestorOrSelf(&state, current, second) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+fn isAncestorOrSelf(&state UiState, ancestor u32, slot u32) bool {
+    var current = slot
+    while current != noWidget() {
+        if current == ancestor return true
+        current = widgetLink(&state, current, 0)
+    }
+    false
+}
+
+/// gtk_widget_compute_point from the window to slot: through every projection on the way, then
+/// relative to the content box.
+fn windowToWidget(&state UiState, slot u32, x f64, y f64) [2]f64 {
+    var chain = newArena<u32>()
+    var current = slot
+    while current != noWidget() {
+        discard chain.add(current)
+        current = widgetLink(&state, current, 0)
+    }
+    var px = x
+    var py = y
+    var index = chain.len()
+    while index > 0 {
+        index -= 1
+        const step = visitArena<u32, u32>(&chain, index, fn(value u32) u32 { value })
+        match projectionOf(&state, step) {
+            None: {}
+            Some(projection): {
+                const origin = [realOf(projection.origin[0]), realOf(projection.origin[1])]
+                match unprojectPoint(projection.matrix, px - origin[0], py - origin[1]) {
+                    None: {}
+                    Some(local): {
+                        px = local[0] + origin[0]
+                        py = local[1] + origin[1]
+                    }
+                }
+            }
+        }
+    }
+    const geometry = widgetGeometry(&state, slot)
+    [px - realOf(geometry[0]), py - realOf(geometry[1])]
+}
+
+fn widgetPoint(slot u32, x f64, y f64) [2]f64 {
+    ui.Edit(fn(&state UiState) [2]f64 capture(slot, x, y) { windowToWidget(&state, slot, x, y) })
+}
+
+fn widgetControllerList(slot u32) own arena<u32> {
+    ui.Edit(fn(&state UiState) own arena<u32> capture(slot) { widgetControllers(&state, slot) })
+}
+
+fn widgetParent(slot u32) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(slot) { widgetLink(&state, slot, 0) })
+}
+
+fn setFlagsOn(slot u32, toSet u32, toUnset u32) void {
+    ui.Edit(fn(&state UiState) void capture(slot, toSet, toUnset) {
+        const node = takeWidget(&state, slot)
+        const live = node.live
+        restoreWidget(&state, slot, $node)
+        if !live return
+        updateStateFlags(&state, slot, toSet, toUnset)
+        state.drawPending = true
+    })
+}
+
+/// gtk_widget_handle_crossing.
+fn widgetHandleCrossing(slot u32, crossing CrossingData, x f64, y f64) void {
+    var controllers = widgetControllerList(slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(value u32) u32 { value })
+        index += 1
+        controllerHandleCrossing(id, crossing, x, y)
+    }
+}
+
+/// gtk_synthesize_crossing_events.
+fn synthesizeCrossing(window u32, kind CrossingType, oldTarget u32, newTarget u32, x f64, y f64, mode CrossingMode) void {
+    if oldTarget == newTarget return
+    const ancestor = ui.Edit(fn(&state UiState) u32 capture(oldTarget, newTarget) {
+        if oldTarget == noWidget() || newTarget == noWidget() return noWidget()
+        commonAncestor(&state, oldTarget, newTarget)
+    })
+    discard window
+    var crossing = CrossingData {
+        Type = kind
+        Direction = .Out
+        Mode = mode
+        OldTarget = oldTarget
+        OldDescendent = noWidget()
+        NewTarget = newTarget
+        NewDescendent = noWidget()
+    }
+    const pointer = crossingTypeCode(kind) == crossingTypeCode(.Pointer)
+    var previous = noWidget()
+    var seenAncestor = false
+    var widget = oldTarget
+    while widget != noWidget() {
+        crossing.OldDescendent = previous
+        if seenAncestor {
+            crossing.NewDescendent = noWidget()
+            if newTarget != noWidget() {
+                crossing.NewDescendent = previous
+            }
+        } else {
+            crossing.NewDescendent = noWidget()
+            if widget == ancestor {
+                crossing.NewDescendent = childToward(ancestor, newTarget)
+                seenAncestor = true
+            }
+        }
+        const point = widgetPoint(widget, x, y)
+        widgetHandleCrossing(widget, crossing, point[0], point[1])
+        if pointer {
+            setFlagsOn(widget, 0, StateFlagsPrelight())
+        }
+        previous = widget
+        widget = widgetParent(widget)
+    }
+    var targets = newArena<u32>()
+    widget = newTarget
+    while widget != noWidget() {
+        discard targets.add(widget)
+        widget = widgetParent(widget)
+    }
+    crossing.Direction = .In
+    seenAncestor = false
+    var index = targets.len()
+    while index > 0 {
+        index -= 1
+        widget = visitArena<u32, u32>(&targets, index, fn(value u32) u32 { value })
+        crossing.NewDescendent = noWidget()
+        if index > 0 {
+            crossing.NewDescendent = visitArena<u32, u32>(&targets, index - 1, fn(value u32) u32 { value })
+        }
+        if seenAncestor {
+            crossing.OldDescendent = noWidget()
+        } else {
+            if widget == ancestor {
+                crossing.OldDescendent = childToward(ancestor, oldTarget)
+                seenAncestor = true
+            } else {
+                crossing.OldDescendent = noWidget()
+                if oldTarget != noWidget() && ancestor != noWidget() {
+                    crossing.OldDescendent = crossing.NewDescendent
+                }
+            }
+        }
+        const point = widgetPoint(widget, x, y)
+        widgetHandleCrossing(widget, crossing, point[0], point[1])
+        if pointer {
+            setFlagsOn(widget, StateFlagsPrelight(), 0)
+        }
+    }
+}
+
+/// The child of ancestor on the way to target, or noWidget when target is the ancestor.
+fn childToward(ancestor u32, target u32) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(ancestor, target) {
+        var found = noWidget()
+        var current = target
+        while current != noWidget() && current != ancestor {
+            found = current
+            current = widgetLink(&state, current, 0)
+        }
+        found
+    })
+}
+
+fn crossingTypeCode(kind CrossingType) u32 {
+    match kind {
+        Pointer: 0
+        Focus: 1
+        Active: 2
+        Drop: 3
+    }
+}
+
+/// update_pointer_focus_state: moves the pointer focus to target and returns where it was.
+fn updatePointerFocusState(window u32, event InputEvent, target u32) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(window, event, target) {
+        const device = eventDevice(event)
+        const old = focusTarget(&state, window, device, event.sequence)
+        if old == target return old
+        updatePointerFocus(&state, window, device, event.sequence, target, event.x, event.y)
+        old
+    })
+}
+
+fn pickOrWindow(window u32, x f64, y f64) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(window, x, y) {
+        const picked = pickWidget(&state, window, x, y)
+        if picked == noWidget() return window
+        picked
+    })
+}
+
+fn lookupGrab(window u32, device u32, sequence u64) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(window, device, sequence) { focusGrab(&state, window, device, sequence) })
+}
+
+fn lookupEffectiveTarget(window u32, device u32, sequence u64) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(window, device, sequence) { focusEffectiveTarget(&state, window, device, sequence) })
+}
+
+fn setGrab(window u32, device u32, sequence u64, grab u32) void {
+    ui.Edit(fn(&state UiState) void capture(window, device, sequence, grab) {
+        setPointerFocusGrab(&state, window, device, sequence, grab)
+    })
+}
+
+/// handle_pointing_event: updates pointer focus, implicit grabs and crossings; returns the
+/// widget the event goes to.
+fn handlePointingEvent(event InputEvent) u32 {
+    const window = event.window
+    const x = event.x
+    const y = event.y
+    const device = eventDevice(event)
+    var sequence = event.sequence
+    if isTouchpadGesture(event) {
+        sequence = pointerSequence()
+    }
+    var located = event
+    located.sequence = sequence
+    var target = noWidget()
+    var oldTarget = noWidget()
+    match event.kind {
+        LeaveNotify: {
+            if crossingModeCode(event.crossingMode) == crossingModeCode(.Grab) && lookupGrab(window, device, sequence) != noWidget() {
+                setGrab(window, device, sequence, noWidget())
+            }
+            oldTarget = updatePointerFocusState(window, located, noWidget())
+            synthesizeCrossing(window, .Pointer, oldTarget, noWidget(), x, y, event.crossingMode)
+        }
+        TouchEnd: {
+            oldTarget = updatePointerFocusState(window, located, noWidget())
+            setGrab(window, device, sequence, noWidget())
+        }
+        TouchCancel: {
+            oldTarget = updatePointerFocusState(window, located, noWidget())
+            setGrab(window, device, sequence, noWidget())
+        }
+        ButtonPress: { target = pointingButton(located) }
+        ButtonRelease: { target = pointingButton(located) }
+        Scroll: {}
+        TouchpadPinch: {}
+        TouchpadSwipe: {}
+        TouchpadHold: {}
+        GrabBroken: {
+            if event.implicitGrab {
+                target = lookupEffectiveTarget(window, device, sequence)
+                if target != noWidget() {
+                    setGrab(window, device, sequence, noWidget())
+                }
+            }
+        }
+        _: {
+            target = lookupGrab(window, device, sequence)
+            if target == noWidget() {
+                target = pickOrWindow(window, x, y)
+            }
+            oldTarget = updatePointerFocusState(window, located, target)
+            if eventIs(event, .MotionNotify) || eventIs(event, .EnterNotify) {
+                if lookupGrab(window, device, sequence) == noWidget() {
+                    synthesizeCrossing(window, .Pointer, oldTarget, target, x, y, .Normal)
+                }
+            } else {
+                if eventIs(event, .TouchBegin) {
+                    setGrab(window, device, sequence, target)
+                }
+            }
+            target = noWidget()
+        }
+    }
+    if target == noWidget() {
+        target = lookupEffectiveTarget(window, device, sequence)
+    }
+    if target == noWidget() return oldTarget
+    target
+}
+
+/// The button branch of handle_pointing_event.
+fn pointingButton(event InputEvent) u32 {
+    const window = event.window
+    const device = eventDevice(event)
+    const sequence = event.sequence
+    const target = lookupEffectiveTarget(window, device, sequence)
+    const hasImplicit = lookupGrab(window, device, sequence) != noWidget()
+    const buttons = event.modifiers & modifierButtons()
+    if eventIs(event, .ButtonRelease) && popcount(buttons) == 1 {
+        const picked = pickOrWindow(window, event.x, event.y)
+        setGrab(window, device, sequence, noWidget())
+        synthesizeCrossing(window, .Pointer, target, picked, event.x, event.y, .Ungrab)
+        discard updatePointerFocusState(window, event, picked)
+        return target
+    }
+    if eventIs(event, .ButtonPress) && !hasImplicit && buttons == 0 {
+        setGrab(window, device, sequence, target)
+    }
+    target
+}
+
+fn crossingModeCode(mode CrossingMode) u32 {
+    match mode {
+        Normal: 0
+        Grab: 1
+        Ungrab: 2
+        GtkGrab: 3
+        GtkUngrab: 4
+        StateChanged: 5
+        TouchBegin: 6
+        TouchEnd: 7
+        DeviceSwitch: 8
+    }
+}
+
+fn widgetSensitive(slot u32) bool {
+    ui.Edit(fn(&state UiState) bool capture(slot) { widgetIsSensitive(&state, slot) })
+}
+
+/// gtk_widget_run_controllers: the controllers of one phase, newest first; a controller that is
+/// not a gesture and handles the event ends the phase.
+fn runControllers(slot u32, event InputEvent, target u32, x f64, y f64, phase PropagationPhase) bool {
+    var controllers = widgetControllerList(slot)
+    var handled = false
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(value u32) u32 { value })
+        index += 1
+        const facts = ui.Edit(fn(&state UiState) [2]bool capture(id, phase, slot) {
+            const record = takeController(&state, id) else { return [false, false] }
+            const matches = record.live && record.widget == slot && phaseCode(record.phase) == phaseCode(phase)
+            const gesture = kindIsGesture(record.kind)
+            restoreController(&state, id, $record)
+            [matches, gesture]
+        })
+        if !facts[0] continue
+        const done = controllerHandleEvent(id, event, target, x, y)
+        if done {
+            handled = true
+            if !facts[1] break
+        }
+    }
+    handled
+}
+
+/// _gtk_widget_captured_event.
+fn capturedEvent(slot u32, event InputEvent, target u32) bool {
+    const point = widgetPoint(slot, event.x, event.y)
+    runControllers(slot, event, target, point[0], point[1], .Capture)
+}
+
+/// gtk_widget_event: the target phase on the target, then the bubble phase.
+fn widgetEvent(slot u32, event InputEvent, target u32) bool {
+    const mapped = ui.Edit(fn(&state UiState) bool capture(slot) { widgetMapped(&state, slot) })
+    if !mapped return false
+    const point = widgetPoint(slot, event.x, event.y)
+    var handled = false
+    if slot == target {
+        handled = runControllers(slot, event, target, point[0], point[1], .Target)
+    }
+    if !handled {
+        handled = runControllers(slot, event, target, point[0], point[1], .Bubble)
+    }
+    handled
+}
+
+fn widgetMapped(&state UiState, slot u32) bool {
+    var current = slot
+    while current != noWidget() {
+        const node = takeWidget(&state, current)
+        const visible = node.live && node.visible && node.childVisible
+        restoreWidget(&state, current, $node)
+        if !visible return false
+        current = widgetLink(&state, current, 0)
+    }
+    true
+}
+
+/// gtk_propagate_event_internal: capture from the top down to the target, then target and
+/// bubble back up; an insensitive widget stops everything but scroll.
+fn propagateEventInternal(slot u32, event InputEvent, topmost u32) bool {
+    var chain = newArena<u32>()
+    discard chain.add(slot)
+    var current = slot
+    while true {
+        current = widgetParent(current)
+        if current == noWidget() break
+        discard chain.add(current)
+        if current == topmost break
+    }
+    const scroll = eventIs(event, .Scroll)
+    var handled = false
+    var index = chain.len()
+    while index > 0 {
+        index -= 1
+        const widget = visitArena<u32, u32>(&chain, index, fn(value u32) u32 { value })
+        if !widgetSensitive(widget) {
+            if scroll break
+            handled = true
+        } else {
+            handled = capturedEvent(widget, event, slot)
+        }
+        if handled break
+    }
+    if handled return true
+    index = 0
+    while index < chain.len() {
+        const widget = visitArena<u32, u32>(&chain, index, fn(value u32) u32 { value })
+        index += 1
+        if !widgetSensitive(widget) {
+            handled = !scroll
+        } else {
+            handled = widgetEvent(widget, event, slot)
+        }
+        if handled break
+    }
+    handled
+}
+
+/// gtk_main_do_event for pointing events; the event's position is in window coordinates.
+fn dispatchPointingEvent(event InputEvent) bool {
+    const target = handlePointingEvent(event)
+    if target == noWidget() return false
+    match event.kind {
+        EnterNotify: { return true }
+        LeaveNotify: { return true }
+        DragEnter: { return true }
+        DragLeave: { return true }
+        _: {}
+    }
+    propagateEventInternal(target, event, noWidget())
+}
+
+/// _gtk_widget_get_last_event: the last event a gesture of slot saw for sequence.
+fn lastEventOf(&state UiState, slot u32, sequence u64) Option<pointData> {
+    var controllers = widgetControllers(&state, slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(value u32) u32 { value })
+        index += 1
+        if !kindIsGesture(controllerKindOf(&state, id)) continue
+        match pointOf(&state, id, sequence) {
+            None: {}
+            Some(point): { return .Some(point) }
+        }
+    }
+    .None
+}
+
+/// _gtk_widget_get_emulating_sequence.
+fn emulatingSequence(&state UiState, slot u32, sequence u64) Option<u64> {
+    if sequence != pointerSequence() {
+        const last = lastEventOf(&state, slot, sequence) else { return .None }
+        const event = last.event
+        const touch = eventIs(event, .TouchBegin) || eventIs(event, .TouchUpdate) || eventIs(event, .TouchEnd)
+        if touch && event.emulatingPointer return .Some(sequence)
+        return .None
+    }
+    var controllers = widgetControllers(&state, slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(value u32) u32 { value })
+        index += 1
+        if !kindIsGesture(controllerKindOf(&state, id)) continue
+        match pointerEmulatingSequence(&state, id) {
+            None: {}
+            Some(found): { return .Some(found) }
+        }
+    }
+    .None
+}
+
+/// gesture_phase_is_before.
+fn phaseIsBefore(&state UiState, id u32, emitter u32) bool {
+    const phase = phaseCode(controllerPhase(&state, id))
+    const emitted = phaseCode(controllerPhase(&state, emitter))
+    if emitted == phaseCode(.Capture) return false
+    if emitted == phaseCode(.Target) return phase == phaseCode(.Capture)
+    phase == phaseCode(.Capture) || phase == phaseCode(.Target)
+}
+
+/// gtk_widget_needs_press_emulation.
+fn needsPressEmulation(&state UiState, slot u32, sequence u64) bool {
+    var controllers = widgetControllers(&state, slot)
+    var handled = false
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(value u32) u32 { value })
+        index += 1
+        if phaseCode(controllerPhase(&state, id)) != phaseCode(.Capture) continue
+        if !kindIsGesture(controllerKindOf(&state, id)) continue
+        if gestureHandlesSequence(&state, id, sequence) && handledSequencePress(&state, id, sequence) {
+            handled = true
+        }
+    }
+    !handled
+}
+
+fn gestureGroupOf(&state UiState, id u32) u32 {
+    const record = takeController(&state, id) else { return id }
+    const group = record.group
+    restoreController(&state, id, $record)
+    group
+}
+
+/// _gtk_widget_set_sequence_state_internal; returns how many gestures took the new state.
+fn setSequenceStateInternal(slot u32, sequence u64, value EventSequenceState, emitter u32) u32 {
+    const prepared = ui.Edit(fn(&state UiState) sequenceStatePlan capture(slot, sequence, emitter) {
+        var plan = sequenceStatePlan {
+            hasControllers = false
+            group = gestureGroupOf(&state, emitter)
+            emulates = false
+            mimic = .None
+        }
+        var controllers = widgetControllers(&state, slot)
+        plan.hasControllers = controllers.len() > 0
+        var lookup = sequence
+        match emulatingSequence(&state, slot, sequence) {
+            None: {}
+            Some(found): {
+                plan.emulates = true
+                lookup = found
+            }
+        }
+        plan.mimic = lastEventOf(&state, slot, lookup)
+        plan
+    })
+    if !prepared.hasControllers && sequenceStateCode(value) != sequenceStateCode(.Claimed) return 1
+    var controllers = widgetControllerList(slot)
+    var handledPress = false
+    var handledCount u32 = 0
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(entry u32) u32 { entry })
+        index += 1
+        const facts = ui.Edit(fn(&state UiState) [3]bool capture(id, emitter, slot) {
+            const gesture = kindIsGesture(controllerKindOf(&state, id)) && controllerWidget(&state, id) == slot
+            const grouped = gesture && gestureGroupOf(&state, id) == gestureGroupOf(&state, emitter)
+            const before = gesture && phaseIsBefore(&state, id, emitter)
+            [gesture, grouped, before]
+        })
+        if !facts[0] continue
+        if id == emitter {
+            const pressed = ui.Edit(fn(&state UiState) bool capture(id, sequence) { handledSequencePress(&state, id, sequence) })
+            if pressed {
+                handledPress = true
+            }
+            handledCount += 1
+            continue
+        }
+        var seq = sequence
+        const handles = ui.Edit(fn(&state UiState) bool capture(id, sequence) { gestureHandlesSequence(&state, id, sequence) })
+        if sequence != pointerSequence() && prepared.emulates && !handles {
+            seq = pointerSequence()
+        }
+        var gestureState = value
+        if facts[1] {
+            discard gestureSetSequenceState(id, sequence, value)
+            continue
+        }
+        if sequenceStateCode(value) != sequenceStateCode(.Claimed) continue
+        gestureState = .Denied
+        if facts[2] {
+            const changed = gestureSetSequenceState(id, seq, gestureState)
+            if changed {
+                const pressed = ui.Edit(fn(&state UiState) bool capture(id, seq) { handledSequencePress(&state, id, seq) })
+                if pressed {
+                    handledPress = true
+                }
+                handledCount += 1
+            }
+        } else {
+            discard gestureCancelSequence(id, seq)
+        }
+    }
+    const needsEmulation = ui.Edit(fn(&state UiState) bool capture(slot, sequence) { needsPressEmulation(&state, slot, sequence) })
+    if handledCount > 0 && handledPress && sequenceStateCode(value) == sequenceStateCode(.Denied) && needsEmulation {
+        match prepared.mimic {
+            None: {}
+            Some(point): { emulatePress(slot, point.event, point.target) }
+        }
+    }
+    handledCount
+}
+
+struct sequenceStatePlan {
+    hasControllers bool
+    group u32
+    emulates bool
+    mimic Option<pointData>
+}
+
+/// _gtk_widget_emulate_press: replays the press for the widgets below slot once it gave up the sequence.
+fn emulatePress(slot u32, event InputEvent, eventWidget u32) void {
+    if eventWidget == slot || eventWidget == noWidget() return
+    var press = event
+    match event.kind {
+        TouchBegin: { press.kind = .TouchBegin }
+        TouchUpdate: { press.kind = .TouchBegin }
+        TouchEnd: { press.kind = .TouchBegin }
+        ButtonPress: { press.kind = .ButtonPress }
+        ButtonRelease: { press.kind = .ButtonPress }
+        MotionNotify: {
+            press.kind = .ButtonPress
+            press.button = guessedButton(event.modifiers)
+        }
+        _: { return }
+    }
+    const nextChild = ui.Edit(fn(&state UiState) u32 capture(slot, eventWidget) {
+        var child = eventWidget
+        var parent = widgetLink(&state, child, 0)
+        while parent != noWidget() && parent != slot {
+            child = parent
+            parent = widgetLink(&state, parent, 0)
+        }
+        child
+    })
+    discard propagateEventInternal(eventWidget, press, nextChild)
+}
+
+fn guessedButton(modifiers u32) u32 {
+    if (modifiers & modifierButton3()) != 0 return 3
+    if (modifiers & modifierButton2()) != 0 return 2
+    1
+}
+
+/// _gtk_widget_cancel_sequence.
+fn cancelWidgetSequence(slot u32, sequence u64) void {
+    var controllers = widgetControllerList(slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(entry u32) u32 { entry })
+        index += 1
+        const gesture = ui.Edit(fn(&state UiState) bool capture(id) { kindIsGesture(controllerKindOf(&state, id)) })
+        if gesture {
+            discard gestureCancelSequence(id, sequence)
+        }
+    }
+}
+
+/// _gtk_widget_deny_sequence.
+fn denyWidgetSequence(slot u32, sequence u64) void {
+    var controllers = widgetControllerList(slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(entry u32) u32 { entry })
+        index += 1
+        const gesture = ui.Edit(fn(&state UiState) bool capture(id) { kindIsGesture(controllerKindOf(&state, id)) })
+        if gesture {
+            discard gestureSetSequenceState(id, sequence, .Denied)
+        }
+    }
+}
+
+/// _gtk_widget_cancel_or_deny_sequence.
+fn cancelOrDenySequence(slot u32, sequence u64, owner u32) void {
+    var controllers = widgetControllerList(slot)
+    var index u64 = 0
+    while index < controllers.len() {
+        const id = visitArena<u32, u32>(&controllers, index, fn(entry u32) u32 { entry })
+        index += 1
+        const facts = ui.Edit(fn(&state UiState) [2]bool capture(id, owner) {
+            const gesture = kindIsGesture(controllerKindOf(&state, id))
+            [gesture, gesture && phaseIsBefore(&state, id, owner)]
+        })
+        if !facts[0] continue
+        if facts[1] {
+            discard gestureSetSequenceState(id, sequence, .Denied)
+        } else {
+            discard gestureCancelSequence(id, sequence)
+        }
+    }
+}
+
+/// gtk_widget_propagate_event_sequence_state: a claim on slot cancels or denies the sequence for
+/// every other widget the event went through.
+fn propagateSequenceState(slot u32, owner u32, sequence u64, value EventSequenceState) void {
+    const handled = setSequenceStateInternal(slot, sequence, value, owner)
+    if handled == 0 || sequenceStateCode(value) != sequenceStateCode(.Claimed) return
+    const last = ui.Edit(fn(&state UiState) Option<pointData> capture(slot, sequence) { lastEventOf(&state, slot, sequence) })
+    const point = last else { return }
+    const phase = ui.Edit(fn(&state UiState) PropagationPhase capture(owner) { controllerPhase(&state, owner) })
+    const capturing = phaseCode(phase) == phaseCode(.Capture)
+    var inChild = true
+    var widget = point.target
+    while widget != noWidget() {
+        if widget == slot {
+            inChild = false
+        } else {
+            if inChild && capturing {
+                cancelWidgetSequence(widget, sequence)
+            } else {
+                if inChild {
+                    denyWidgetSequence(widget, sequence)
+                } else {
+                    cancelOrDenySequence(widget, sequence, owner)
+                }
+            }
+        }
+        widget = widgetParent(widget)
+    }
+}
+
+/// gtk_event_controller_motion_handle_event.
+fn motionHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
+    if eventIs(event, .MotionNotify) {
+        emitPoint(id, signalMotion(), x, y)
+    }
+    false
+}
+
+/// update_pointer_focus of GtkEventControllerMotion.
+fn motionHandleCrossing(id u32, crossing CrossingData, x f64, y f64) void {
+    if crossingTypeCode(crossing.Type) != crossingTypeCode(.Pointer) return
+    const outcome = ui.Edit(fn(&state UiState) [2]bool capture(id, crossing) {
+        const widget = controllerWidget(&state, id)
+        var contains = false
+        var isPointer = false
+        match crossing.Direction {
+            In: {
+                if crossing.NewDescendent != noWidget() {
+                    contains = true
+                }
+                if crossing.NewTarget == widget {
+                    contains = true
+                    isPointer = true
+                }
+            }
+            Out: {
+                if crossing.NewDescendent != noWidget() || crossing.NewTarget == widget {
+                    contains = true
+                }
+            }
+        }
+        const record = takeController(&state, id) else { return [false, false] }
+        var updated = record
+        const changed = updated.pointerContains != contains
+        updated.pointerContains = contains
+        updated.pointerInside = isPointer
+        restoreController(&state, id, $updated)
+        [changed && contains, changed && !contains]
+    })
+    if outcome[1] {
+        emitVoid(id, signalLeave())
+    }
+    if outcome[0] {
+        emitPoint(id, signalEnter(), x, y)
+    }
+}
+
+/// What gtk_window_update_pointer_focus_on_state_change and the controller teardown do when slot
+/// goes away: grabs and targets inside it move to its parent, its controllers die.
+fn forgetWidgetInput(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    var index u64 = 0
+    while index < state.pointerFoci.len() {
+        var focus = pointerFocusAt(&state, index)
+        var changed = false
+        if focus.grab != noWidget() && isAncestorOrSelf(&state, slot, focus.grab) {
+            setChainActive(&state, focus.grab, slot, false)
+            focus.grab = parent
+            changed = true
+        }
+        if focus.target != noWidget() && isAncestorOrSelf(&state, slot, focus.target) {
+            focus.target = parent
+            changed = true
+        }
+        if changed {
+            storeFocus(&state, index, focus)
+        }
+        index += 1
+    }
+    var dropped = dropWidgetControllers(&state, slot)
+    var position u64 = 0
+    while position < dropped.len() {
+        const id = visitArena<u32, u32>(&dropped, position, fn(value u32) u32 { value })
+        discard state.deadControllers.add(id)
+        position += 1
+    }
+}
+
+/// Releases the signal handlers and timeouts of controllers whose widget died.
+fn flushDeadControllers() void {
+    var dead = ui.Edit(fn(&state UiState) own arena<u32> {
+        var taken = newArena<u32>()
+        var index u64 = 0
+        while index < state.deadControllers.len() {
+            const id = visitArena<u32, u32>(&state.deadControllers, index, fn(value u32) u32 { value })
+            discard taken.add(id)
+            index += 1
+        }
+        state.deadControllers.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < dead.len() {
+        const id = visitArena<u32, u32>(&dead, index, fn(value u32) u32 { value })
+        index += 1
+        const timers = ui.Edit(fn(&state UiState) [3]u32 capture(id) {
+            const record = takeController(&state, id) else { return [0, 0, 0] }
+            var updated = record
+            const pending = [updated.doubleClickTimeout, updated.holdTimeout, updated.longTimeout]
+            updated.doubleClickTimeout = 0
+            updated.holdTimeout = 0
+            updated.longTimeout = 0
+            updated.points = newArena<pointData>()
+            restoreController(&state, id, $updated)
+            pending
+        })
+        removeTimeout(timers[0])
+        removeTimeout(timers[1])
+        removeTimeout(timers[2])
+        dropSignalsOf(id)
+    }
+}

@@ -1,0 +1,156 @@
+package sit
+
+/// click_pressed_cb of SitButton.
+fn buttonClickPressed(button WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(button) {
+        const slot = liveSlot(&state, button) else { return }
+        takeFocusOnClick(&state, slot)
+        var node = takeWidget(&state, slot)
+        if node.activateTimeout == 0 {
+            node.buttonDown = true
+        }
+        restoreWidget(&state, slot, $node)
+    })
+}
+
+/// sit_button_do_release: true when clicked must be emitted.
+fn buttonDoRelease(&state UiState, slot u32, emitClicked bool) bool {
+    var node = takeWidget(&state, slot)
+    const down = node.buttonDown
+    const activating = node.activateTimeout != 0
+    node.buttonDown = false
+    restoreWidget(&state, slot, $node)
+    if !down || activating return false
+    emitClicked
+}
+
+/// click_released_cb of SitButton.
+fn buttonClickReleased(button WidgetId, click u32, x f64, y f64) void {
+    discard gestureSetState(click, .Claimed)
+    const clicked = ui.Edit(fn(&state UiState) bool capture(button, x, y) {
+        const slot = liveSlot(&state, button) else { return false }
+        const inside = widgetIsSensitive(&state, slot) && widgetContainsLocal(&state, slot, x, y)
+        buttonDoRelease(&state, slot, inside)
+    })
+    if clicked {
+        emitEvent(button, eventClicked())
+    }
+}
+
+/// click_gesture_cancel_cb of SitButton.
+fn buttonClickCancelled(button WidgetId) void {
+    if buttonActivating(button) {
+        buttonFinishActivate(button, false)
+    }
+    ui.Edit(fn(&state UiState) void capture(button) {
+        const slot = liveSlot(&state, button) else { return }
+        discard buttonDoRelease(&state, slot, false)
+    })
+}
+
+fn buttonActivating(button WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(button) {
+        const slot = liveSlot(&state, button) else { return false }
+        const node = takeWidget(&state, slot)
+        const activating = node.activateTimeout != 0
+        restoreWidget(&state, slot, $node)
+        activating
+    })
+}
+
+/// gtk_real_button_activate: a realized button shows keyboard-activating for ACTIVATE_TIMEOUT,
+/// then is clicked.
+fn buttonActivate(&state UiState, slot u32) void {
+    if !focusMapped(&state, slot) return
+    const node = takeWidget(&state, slot)
+    const pending = node.activateTimeout
+    restoreWidget(&state, slot, $node)
+    if pending != 0 return
+    const button = widgetIdOf(&state, slot)
+    const timer = addTimeout(buttonActivateMilliseconds(), fn() bool capture(button) {
+        buttonFinishActivate(button, true)
+        false
+    })
+    var updated = takeWidget(&state, slot)
+    updated.activateTimeout = timer
+    updated.buttonDown = true
+    restoreWidget(&state, slot, $updated)
+    addWidgetClass(&state, slot, "keyboard-activating")
+    state.drawPending = true
+}
+
+/// gtk_button_finish_activate.
+fn buttonFinishActivate(button WidgetId, doIt bool) void {
+    const timer = ui.Edit(fn(&state UiState) u32 capture(button) {
+        const slot = liveSlot(&state, button) else { return 0 }
+        removeWidgetClass(&state, slot, "keyboard-activating")
+        var node = takeWidget(&state, slot)
+        const pending = node.activateTimeout
+        node.activateTimeout = 0
+        node.buttonDown = false
+        restoreWidget(&state, slot, $node)
+        state.drawPending = true
+        pending
+    })
+    removeTimeout(timer)
+    if doIt {
+        emitEvent(button, eventClicked())
+    }
+}
+
+/// gtk_widget_contains with a point relative to the content box: the border box of the widget.
+fn widgetContainsLocal(&state UiState, slot u32, x f64, y f64) bool {
+    const geometry = widgetGeometry(&state, slot)
+    widgetContains(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
+}
+
+/// sit_button_init: the click gesture of a button runs in the capture phase for the primary button.
+fn attachButtonGesture(button WidgetId) void {
+    const click = createController(.Click)
+    ui.Edit(fn(&state UiState) void capture(click, button) {
+        const record = takeController(&state, click.Slot) else { return }
+        var updated = record
+        updated.touchOnly = false
+        updated.button = 1
+        updated.phase = .Capture
+        restoreController(&state, click.Slot, $updated)
+    })
+    const clickSlot = click.Slot
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(button) {
+        discard presses
+        discard x
+        discard y
+        buttonClickPressed(button)
+    })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(button, clickSlot) {
+        discard presses
+        buttonClickReleased(button, clickSlot, x, y)
+    })
+    discard connectSequence(clickSlot, signalCancel(), fn(sequence EventSequence) void capture(button) {
+        discard sequence
+        buttonClickCancelled(button)
+    })
+    ui.Edit(fn(&state UiState) void capture(click, button) {
+        const slot = liveSlot(&state, button) else { return }
+        attachController(&state, slot, click.Slot)
+    })
+    const key = createController(.Key)
+    discard connectKey(key.Slot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(button) {
+        discard keyval
+        discard keycode
+        discard modifiers
+        buttonActivating(button)
+    })
+    discard connectKeyRelease(key.Slot, signalKeyReleased(), fn(keyval u32, keycode u32, modifiers u32) void capture(button) {
+        discard keyval
+        discard keycode
+        discard modifiers
+        if buttonActivating(button) {
+            buttonFinishActivate(button, true)
+        }
+    })
+    ui.Edit(fn(&state UiState) void capture(key, button) {
+        const slot = liveSlot(&state, button) else { return }
+        attachController(&state, slot, key.Slot)
+    })
+}

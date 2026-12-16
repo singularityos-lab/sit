@@ -164,116 +164,18 @@ fn keyEventMatches(&event KeyEvent, keyval u32, modifiers u32) u8 {
 }
 
 /// ACTIVATE_TIMEOUT of SitButton: how long a keyboard activation shows before clicked.
-fn buttonActivateMilliseconds() u64 {
+fn buttonActivateMilliseconds() u32 {
     250
 }
 
-/// A button in sit_real_button_activate's window: its timeout and the class it wears meanwhile.
-struct buttonActivation {
-    widget WidgetId
-    deadline u64
-}
-
-/// A key a widget's key controller handled on press, so its release is handled too.
-struct keyPressRecord {
-    widget WidgetId
-    keyval u32
-}
-
-/// What a key event asks the app loop to do once the UI edit is over.
-struct keyOutcome {
-    clicked own arena<WidgetId>
-}
-
-fn newKeyOutcome() own keyOutcome {
-    own keyOutcome { clicked = newArena<WidgetId>() }
-}
-
-/// sit_main_do_event for a key event in window: the focus widget is the target, the event is
-/// captured from the window down to it and bubbles back up while nobody handles it.
-fn dispatchKeyEvent(&state UiState, window u32, &event KeyEvent) own keyOutcome {
-    var outcome = newKeyOutcome()
-    var target = windowFocusWidget(&state, window)
-    if target == noWidget() {
-        target = window
-    }
-    var chain = newArena<u32>()
-    var current = target
-    while current != noWidget() {
-        discard chain.add(current)
-        current = widgetLink(&state, current, 0)
-    }
-    var handled = false
-    var index = chain.len()
-    while index > 0 {
-        index -= 1
-        const widget = visitArena<u32, u32>(&chain, index, fn(found u32) u32 { found })
-        if !focusSensitive(&state, widget) {
-            handled = true
-            break
-        }
-        handled = captureKey(&state, widget, &event)
-        if handled break
-    }
-    if handled return outcome
-    index = 0
-    while index < chain.len() {
-        const widget = visitArena<u32, u32>(&chain, index, fn(found u32) u32 { found })
-        index += 1
-        if !focusSensitive(&state, widget) return outcome
-        if bubbleKey(&state, widget, target, &event, &outcome) return outcome
-    }
-    outcome
-}
-
-/// The capture-phase controllers of widget, newest first.
-fn captureKey(&state UiState, widget u32, &event KeyEvent) bool {
-    match widgetKindOf(&state, widget) {
-        Window: {
-            windowVisibleFocusKey(&state, widget, &event)
-            false
-        }
-        Box: false
-        Grid: false
-        Overlay: false
-        Revealer: false
-        Stack: false
-        Label: false
-        Button: false
-        Image: false
-        WindowHandle: false
-    }
-}
-
-/// The target and bubble-phase controllers of widget, newest first.
-fn bubbleKey(&state UiState, widget u32, target u32, &event KeyEvent, &outcome keyOutcome) bool {
-    discard target
-    match widgetKindOf(&state, widget) {
-        Button: {
-            if buttonKeyController(&state, widget, &event, &outcome) return true
-            classShortcuts(&state, widget, &event, &outcome)
-        }
-        Window: classShortcuts(&state, widget, &event, &outcome)
-        Box: false
-        Grid: false
-        Overlay: false
-        Revealer: false
-        Stack: false
-        Label: false
-        Image: false
-        WindowHandle: false
-    }
-}
-
 /// sit_window_key_pressed and sit_window_key_released through _sit_window_update_focus_visible.
-fn windowVisibleFocusKey(&state UiState, window u32, &event KeyEvent) void {
-    const keyval = event.Translated.Keyval
-    const altOnly = (keyval == keyvalAltL() || keyval == keyvalAltR()) && (event.State & acceleratorMatchMask() & ~ModifierTypeAltMask()) == 0
+fn windowVisibleFocusKey(&state UiState, window u32, keyval u32, modifiers u32, press bool) void {
+    const altOnly = (keyval == keyvalAltL() || keyval == keyvalAltR()) && (modifiers & acceleratorMatchMask() & ~ModifierTypeAltMask()) == 0
     var node = takeWidget(&state, window)
     const visible = node.focusVisible
     const focus = node.focusWidget
     const remembered = node.keyPressFocus
-    if event.Press {
+    if press {
         node.keyPressFocus = focus
         if visible {
             node.keyPressFocus = noWidget()
@@ -287,59 +189,6 @@ fn windowVisibleFocusKey(&state UiState, window u32, &event KeyEvent) void {
     node.keyPressFocus = noWidget()
     restoreWidget(&state, window, $node)
     setWindowFocusVisible(&state, window, remembered != focus)
-}
-
-/// SitButton's key controller: a press is swallowed while a keyboard activation runs, and the
-/// release finishes it.
-fn buttonKeyController(&state UiState, button u32, &event KeyEvent, &outcome keyOutcome) bool {
-    const id = widgetIdOf(&state, button)
-    const keyval = event.Translated.Keyval
-    if event.Press {
-        const handled = activationIndex(&state, id) != noActivation()
-        if handled {
-            discard state.keyPresses.add(keyPressRecord { widget = id keyval = keyval })
-        }
-        return handled
-    }
-    if activationIndex(&state, id) != noActivation() {
-        finishActivate(&state, id, true, &outcome)
-    }
-    takeKeyPress(&state, id, keyval)
-}
-
-fn takeKeyPress(&state UiState, id WidgetId, keyval u32) bool {
-    var found = false
-    var index u64 = 0
-    while index < state.keyPresses.len() {
-        const record = visitArena<keyPressRecord, keyPressRecord>(&state.keyPresses, index, fn(item keyPressRecord) keyPressRecord { item })
-        if record.widget.Slot == id.Slot && record.widget.Generation == id.Generation && record.keyval == keyval {
-            found = true
-            discard state.keyPresses.take(index)
-            const last = state.keyPresses.len() - 1
-            if index < last {
-                const moved = state.keyPresses.take(last) else { return found }
-                state.keyPresses.restore(index, moved)
-            }
-            state.keyPresses.truncate(last)
-            return found
-        }
-        index += 1
-    }
-    found
-}
-
-fn noActivation() u64 {
-    18446744073709551615
-}
-
-fn activationIndex(&state UiState, id WidgetId) u64 {
-    var index u64 = 0
-    while index < state.activations.len() {
-        const entry = visitArena<buttonActivation, buttonActivation>(&state.activations, index, fn(item buttonActivation) buttonActivation { item })
-        if entry.widget.Slot == id.Slot && entry.widget.Generation == id.Generation return index
-        index += 1
-    }
-    noActivation()
 }
 
 /// A class shortcut of SitWindow or SitButton.
@@ -417,7 +266,7 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
 
 /// sit_shortcut_controller_run_controllers over a widget's class shortcuts: exact matches win over
 /// partial ones and the first one whose action runs handles the event.
-fn classShortcuts(&state UiState, widget u32, &event KeyEvent, &outcome keyOutcome) bool {
+fn classShortcuts(&state UiState, widget u32, &event KeyEvent) bool {
     if !event.Press return false
     if !focusSensitive(&state, widget) || !focusMapped(&state, widget) return false
     var list = classShortcutsOf(widgetKindOf(&state, widget))
@@ -448,12 +297,12 @@ fn classShortcuts(&state UiState, widget u32, &event KeyEvent, &outcome keyOutco
         const at = visitArena<u64, u64>(&chosen, index, fn(found u64) u64 { found })
         const entry = visitArena<classShortcut, classShortcut>(&list, at, fn(item classShortcut) classShortcut { item })
         index += 1
-        if runClassShortcut(&state, widget, entry, &outcome) return true
+        if runClassShortcut(&state, widget, entry) return true
     }
     false
 }
 
-fn runClassShortcut(&state UiState, widget u32, entry classShortcut, &outcome keyOutcome) bool {
+fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
     if entry.effect == shortcutMoveFocus() {
         windowMoveFocus(&state, widget, entry.direction)
         return true
@@ -461,34 +310,26 @@ fn runClassShortcut(&state UiState, widget u32, entry classShortcut, &outcome ke
     if entry.effect == shortcutActivateFocus() {
         const focus = windowFocusWidget(&state, widget)
         if focus != noWidget() && focusSensitive(&state, focus) {
-            activateWidget(&state, focus, &outcome)
+            activateWidget(&state, focus)
         }
         return true
     }
     if entry.effect == shortcutActivateDefault() {
         const focus = windowFocusWidget(&state, widget)
         if focus != noWidget() && focusSensitive(&state, focus) {
-            activateWidget(&state, focus, &outcome)
+            activateWidget(&state, focus)
         }
         return true
     }
-    activateWidget(&state, widget, &outcome)
+    activateWidget(&state, widget)
     true
 }
 
-/// sit_widget_activate: emits the class activate signal; for SitButton that is
-/// sit_real_button_activate.
-fn activateWidget(&state UiState, widget u32, &outcome keyOutcome) void {
-    discard outcome
+/// gtk_widget_activate: emits the class activate signal; for GtkButton that is
+/// gtk_real_button_activate.
+fn activateWidget(&state UiState, widget u32) void {
     match widgetKindOf(&state, widget) {
-        Button: {
-            const id = widgetIdOf(&state, widget)
-            if activationIndex(&state, id) != noActivation() return
-            if !focusMapped(&state, widget) return
-            discard state.activations.add(buttonActivation { widget = id deadline = monotonicNanoseconds() + buttonActivateMilliseconds() * 1000000 })
-            addWidgetClass(&state, widget, "keyboard-activating")
-            state.drawPending = true
-        }
+        Button: { buttonActivate(&state, widget) }
         Window: {}
         Box: {}
         Grid: {}
@@ -499,58 +340,4 @@ fn activateWidget(&state UiState, widget u32, &outcome keyOutcome) void {
         Image: {}
         WindowHandle: {}
     }
-}
-
-/// sit_button_finish_activate.
-fn finishActivate(&state UiState, id WidgetId, emit bool, &outcome keyOutcome) void {
-    const index = activationIndex(&state, id)
-    if index == noActivation() return
-    discard state.activations.take(index)
-    const last = state.activations.len() - 1
-    if index < last {
-        const moved = state.activations.take(last) else { return }
-        state.activations.restore(index, moved)
-    }
-    state.activations.truncate(last)
-    const slot = liveSlot(&state, id) else { return }
-    removeWidgetClass(&state, slot, "keyboard-activating")
-    state.drawPending = true
-    if emit {
-        discard outcome.clicked.add(id)
-    }
-}
-
-/// button_activate_timeout for every activation whose time ran out.
-fn expireActivations(&state UiState) own keyOutcome {
-    var outcome = newKeyOutcome()
-    const now = monotonicNanoseconds()
-    var due = newArena<WidgetId>()
-    var index u64 = 0
-    while index < state.activations.len() {
-        const entry = visitArena<buttonActivation, buttonActivation>(&state.activations, index, fn(item buttonActivation) buttonActivation { item })
-        if entry.deadline <= now {
-            discard due.add(entry.widget)
-        }
-        index += 1
-    }
-    index = 0
-    while index < due.len() {
-        const id = visitArena<WidgetId, WidgetId>(&due, index, fn(item WidgetId) WidgetId { item })
-        finishActivate(&state, id, true, &outcome)
-        index += 1
-    }
-    outcome
-}
-
-fn nextActivationDeadline(&state UiState) u64 {
-    var earliest u64 = 0
-    var index u64 = 0
-    while index < state.activations.len() {
-        const entry = visitArena<buttonActivation, buttonActivation>(&state.activations, index, fn(item buttonActivation) buttonActivation { item })
-        if earliest == 0 || entry.deadline < earliest {
-            earliest = entry.deadline
-        }
-        index += 1
-    }
-    earliest
 }

@@ -1,0 +1,45 @@
+package sit
+
+fn signalFocusEnter() u8 { 70 }
+fn signalFocusLeave() u8 { 71 }
+
+/// update_focus of GtkEventControllerFocus: enter and leave follow whether the focus is on the
+/// widget or below it.
+fn focusHandleCrossing(id u32, crossing CrossingData) void {
+    const kind = crossingTypeCode(crossing.Type)
+    if kind != crossingTypeCode(.Focus) && kind != crossingTypeCode(.Active) return
+    const outcome = ui.Edit(fn(&state UiState) [2]bool capture(id, crossing) {
+        const widget = controllerWidget(&state, id)
+        var contains = false
+        var isFocus = false
+        match crossing.Direction {
+            In: {
+                if crossing.NewDescendent != noWidget() {
+                    contains = true
+                }
+                if crossing.NewTarget == widget {
+                    contains = true
+                    isFocus = true
+                }
+            }
+            Out: {
+                if crossing.NewDescendent != noWidget() || crossing.NewTarget == widget {
+                    contains = true
+                }
+            }
+        }
+        const record = takeController(&state, id) else { return [false, false] }
+        var updated = record
+        const changed = updated.focusContains != contains
+        updated.focusIs = isFocus
+        updated.focusContains = contains
+        restoreController(&state, id, $updated)
+        [changed && contains, changed && !contains]
+    })
+    if outcome[1] {
+        emitVoid(id, signalFocusLeave())
+    }
+    if outcome[0] {
+        emitVoid(id, signalFocusEnter())
+    }
+}

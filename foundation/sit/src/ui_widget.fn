@@ -22,6 +22,7 @@ fn widgetDo(id WidgetId, work fn(&UiState, u32) void) void {
             Some(slot): work(&state, slot)
         }
     })
+    flushStateChanges()
 }
 
 /// Changes the node of id and marks the layout stale.
@@ -177,6 +178,14 @@ contract Widget {
         widgetText(self.Id(), fn(node widgetNode) String { widgetCssName(node.kind) })
     }
 
+    fn AddController(self, controller EventController) void {
+        addWidgetController(self.Id(), controller.ControllerId())
+    }
+
+    fn RemoveController(self, controller EventController) void {
+        removeWidgetController(self.Id(), controller.ControllerId())
+    }
+
     fn SetVisible(self, visible bool) void {
         const id = self.Id()
         const stack = ui.Edit(fn(&state UiState) WidgetId capture(id, visible) {
@@ -230,16 +239,7 @@ contract Widget {
 
     fn SetSensitive(self, sensitive bool) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(sensitive) {
-            var node = takeWidget(&state, slot)
-            const unchanged = node.sensitive == sensitive
-            node.sensitive = sensitive
-            restoreWidget(&state, slot, $node)
-            if unchanged || parentInsensitive(&state, slot) return
-            if sensitive {
-                updateStateFlags(&state, slot, 0, StateFlagsInsensitive())
-                return
-            }
-            updateStateFlags(&state, slot, StateFlagsInsensitive(), StateFlagsPrelight() | StateFlagsActive())
+            setWidgetSensitive(&state, slot, sensitive)
         })
     }
 
@@ -254,21 +254,25 @@ contract Widget {
     fn SetStateFlags(self, flags u32, clear bool) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags, clear) {
             const node = takeWidget(&state, slot)
-            var next = node.flags | flags
-            if clear {
-                next = flags
-            }
+            const current = node.flags
             restoreWidget(&state, slot, $node)
-            setWidgetFlags(&state, slot, next)
+            if (!clear && (current & flags) == flags) || (clear && current == flags) return
+            const allowed = ~(StateFlagsDirLtr() | StateFlagsDirRtl())
+            if clear {
+                widgetUpdateStateFlags(&state, slot, flags & allowed, ~flags & allowed)
+                return
+            }
+            widgetUpdateStateFlags(&state, slot, flags & allowed, 0)
         })
     }
 
     fn UnsetStateFlags(self, flags u32) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(flags) {
             const node = takeWidget(&state, slot)
-            const next = node.flags & ~flags
+            const current = node.flags
             restoreWidget(&state, slot, $node)
-            setWidgetFlags(&state, slot, next)
+            if (current & flags) == 0 return
+            widgetUpdateStateFlags(&state, slot, 0, flags)
         })
     }
 

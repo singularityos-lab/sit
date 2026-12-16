@@ -31,6 +31,7 @@ fn propagateState(&state UiState, slot u32, toSet u32, toUnset u32) void {
     }
     if flags == old return
     setWidgetFlags(&state, slot, flags)
+    stateFlagsChanged(&state, slot, old, flags)
     const childSet = toSet & stateFlagsSetPropagate()
     const childUnset = toUnset & stateFlagsUnsetPropagate()
     if childSet == 0 && childUnset == 0 return
@@ -276,4 +277,132 @@ fn constrainedWindowSize(size i32, minimum i32, maximum i32) i32 {
         constrained = smallerInt(constrained, maximum)
     }
     constrained
+}
+
+/// gtk_widget_set_sensitive.
+fn setWidgetSensitive(&state UiState, slot u32, sensitive bool) void {
+    var node = takeWidget(&state, slot)
+    const unchanged = node.sensitive == sensitive
+    node.sensitive = sensitive
+    restoreWidget(&state, slot, $node)
+    if unchanged || parentInsensitive(&state, slot) return
+    if sensitive {
+        updateStateFlags(&state, slot, 0, StateFlagsInsensitive())
+        return
+    }
+    updateStateFlags(&state, slot, StateFlagsInsensitive(), StateFlagsPrelight() | StateFlagsActive())
+}
+
+/// gtk_widget_update_state_flags: insensitivity goes through the sensitive property.
+fn widgetUpdateStateFlags(&state UiState, slot u32, toSet u32, toUnset u32) void {
+    const node = takeWidget(&state, slot)
+    const insensitive = (node.flags & StateFlagsInsensitive()) != 0
+    restoreWidget(&state, slot, $node)
+    if insensitive && (toUnset & StateFlagsInsensitive()) != 0 {
+        setWidgetSensitive(&state, slot, true)
+    } else {
+        if !insensitive && (toSet & StateFlagsInsensitive()) != 0 {
+            setWidgetSensitive(&state, slot, false)
+        }
+    }
+    const set = toSet & ~StateFlagsInsensitive()
+    const unset = toUnset & ~StateFlagsInsensitive()
+    if set != 0 || unset != 0 {
+        updateStateFlags(&state, slot, set, unset)
+    }
+}
+
+/// A change of sensitivity whose crossings and controller resets run outside the state borrow.
+struct stateChange {
+    widget WidgetId
+    insensitive bool
+}
+
+/// The state-flags-changed class handlers and the sensitivity side of gtk_widget_propagate_state.
+fn stateFlagsChanged(&state UiState, slot u32, old u32, flags u32) void {
+    const insensitive = (flags & StateFlagsInsensitive()) != 0
+    if insensitive && kindIsButton(widgetKindOf(&state, slot)) {
+        discard buttonDoRelease(&state, slot, false)
+    }
+    if insensitive == ((old & StateFlagsInsensitive()) != 0) return
+    discard state.stateChanges.add(stateChange { widget = widgetIdOf(&state, slot) insensitive = insensitive })
+}
+
+fn kindIsButton(kind widgetKind) bool {
+    match kind {
+        Button: true
+        _: false
+    }
+}
+
+/// Runs the queued sensitivity changes: _gtk_widget_synthesize_crossing for every pointer on the
+/// widget, then gtk_widget_reset_controllers when it became insensitive.
+fn flushStateChanges() void {
+    flushFocusCrossings()
+    var changes = ui.Edit(fn(&state UiState) own arena<stateChange> {
+        var taken = newArena<stateChange>()
+        var index u64 = 0
+        while index < state.stateChanges.len() {
+            const change = visitArena<stateChange, stateChange>(&state.stateChanges, index, fn(item stateChange) stateChange { item })
+            discard taken.add(change)
+            index += 1
+        }
+        state.stateChanges.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < changes.len() {
+        const change = visitArena<stateChange, stateChange>(&changes, index, fn(item stateChange) stateChange { item })
+        index += 1
+        const slot = ui.Edit(fn(&state UiState) u32 capture(change) {
+            const found = liveSlot(&state, change.widget) else { return noWidget() }
+            if !widgetMapped(&state, found) return noWidget()
+            found
+        })
+        if slot == noWidget() continue
+        var points = ui.Edit(fn(&state UiState) own arena<[2]f64> capture(slot) { fociOnWidget(&state, slot) })
+        var position u64 = 0
+        while position < points.len() {
+            const at = visitArena<[2]f64, [2]f64>(&points, position, fn(item [2]f64) [2]f64 { item })
+            position += 1
+            var crossing = CrossingData {
+                Type = .Pointer
+                Direction = .In
+                Mode = .StateChanged
+                OldTarget = noWidget()
+                OldDescendent = noWidget()
+                NewTarget = slot
+                NewDescendent = noWidget()
+            }
+            if change.insensitive {
+                crossing.Direction = .Out
+                crossing.OldTarget = slot
+                crossing.NewTarget = noWidget()
+            }
+            widgetHandleCrossing(slot, crossing, at[0], at[1])
+        }
+        if change.insensitive {
+            var controllers = widgetControllerList(slot)
+            var entry u64 = 0
+            while entry < controllers.len() {
+                const id = visitArena<u32, u32>(&controllers, entry, fn(value u32) u32 { value })
+                entry += 1
+                controllerReset(id)
+            }
+        }
+    }
+}
+
+/// gtk_window_get_foci_on_widget: where each pointer that targets slot or a child of it is.
+fn fociOnWidget(&state UiState, slot u32) own arena<[2]f64> {
+    var found = newArena<[2]f64>()
+    var index u64 = 0
+    while index < state.pointerFoci.len() {
+        const focus = pointerFocusAt(&state, index)
+        index += 1
+        if focus.target != noWidget() && isAncestorOrSelf(&state, slot, focus.target) {
+            discard found.add([focus.x, focus.y])
+        }
+    }
+    found
 }

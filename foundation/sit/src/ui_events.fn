@@ -30,6 +30,10 @@ struct eventTable {
     ticks own arena<tickHandler>
     tickSequence u32
     clocks own arena<clockRecord>
+    timeouts own arena<timeoutSource>
+    timeoutSequence u32
+    timeoutsCancelled own arena<u32>
+    signals signalTable
 }
 
 fn newEventTable() eventTable {
@@ -39,6 +43,10 @@ fn newEventTable() eventTable {
         ticks = newArena<tickHandler>()
         tickSequence = 0
         clocks = newArena<clockRecord>()
+        timeouts = newArena<timeoutSource>()
+        timeoutSequence = 0
+        timeoutsCancelled = newArena<u32>()
+        signals = newSignalTable()
     }
 }
 

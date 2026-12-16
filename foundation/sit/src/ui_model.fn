@@ -259,6 +259,11 @@ struct widgetNode {
     revealer revealerState
     stack stackState
     page stackPageInfo
+    activeCount u32
+    buttonDown bool
+    hasFocus bool
+    isActive bool
+    activateTimeout u32
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -357,6 +362,11 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         overlayClip = false
         childVisible = true
         projected = false
+        activeCount = 0
+        buttonDown = false
+        hasFocus = false
+        isActive = false
+        activateTimeout = 0
         projection = transformIdentity()
         projectionOrigin = [0, 0]
         revealer = newRevealerState()

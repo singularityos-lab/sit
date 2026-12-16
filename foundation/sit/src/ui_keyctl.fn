@@ -1,0 +1,188 @@
+package sit
+
+fn signalKeyPressed() u8 { 80 }
+fn signalKeyReleased() u8 { 81 }
+fn signalKeyModifiers() u8 { 82 }
+fn signalImUpdate() u8 { 83 }
+
+fn emptyTranslatedKey() TranslatedKey {
+    TranslatedKey { Keyval = 0 Consumed = 0 Layout = 0 Level = 0 }
+}
+
+fn emptyKeyEvent() KeyEvent {
+    KeyEvent {
+        Press = false
+        Keycode = 0
+        State = 0
+        IsModifier = false
+        Translated = emptyTranslatedKey()
+        NoLock = emptyTranslatedKey()
+        Keymap = 0
+    }
+}
+
+/// gdk_key_event_new: a key press or release on window as the seat translated it.
+fn keyInputEvent(window u32, time u32, key KeyEvent) InputEvent {
+    var kind EventType = .KeyRelease
+    if key.Press {
+        kind = .KeyPress
+    }
+    var event = newInputEvent(kind, window, .Keyboard, time, key.State)
+    event.keyval = key.Translated.Keyval
+    event.keycode = key.Keycode
+    event.layout = key.Translated.Layout
+    event.level = key.Translated.Level
+    event.isModifier = key.IsModifier
+    event.key = key
+    event
+}
+
+/// gtk_main_do_event for a key event: the focus widget of the window is the target.
+fn dispatchKeyInput(event InputEvent) bool {
+    const window = event.window
+    const target = ui.Edit(fn(&state UiState) u32 capture(window) {
+        const focus = windowFocusWidget(&state, window)
+        if focus == noWidget() return window
+        focus
+    })
+    const handled = propagateEventInternal(target, event, noWidget())
+    flushStateChanges()
+    handled
+}
+
+/// gtk_event_controller_key_handle_event: the modifiers signal when the state changed, then
+/// key-pressed or key-released; a release is handled when its press was.
+fn keyHandleEvent(id u32, event InputEvent) bool {
+    const press = eventIs(event, .KeyPress)
+    if !press && !eventIs(event, .KeyRelease) return false
+    const mods = event.modifiers
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, mods) {
+        const record = takeController(&state, id) else { return false }
+        var updated = record
+        const differs = updated.keyState != mods
+        updated.keyState = mods
+        restoreController(&state, id, $updated)
+        differs
+    })
+    if changed {
+        discard emitModifiers(id, signalKeyModifiers(), mods)
+    }
+    const keyval = event.keyval
+    const keycode = event.keycode
+    if press {
+        const handled = emitKey(id, signalKeyPressed(), keyval, keycode, mods)
+        if handled {
+            ui.Edit(fn(&state UiState) void capture(id, keyval) {
+                const record = takeController(&state, id) else { return }
+                var updated = record
+                discard updated.pressedKeys.add(keyval)
+                restoreController(&state, id, $updated)
+            })
+        }
+        return handled
+    }
+    emitKeyRelease(id, signalKeyReleased(), keyval, keycode, mods)
+    ui.Edit(fn(&state UiState) bool capture(id, keyval) {
+        const record = takeController(&state, id) else { return false }
+        var updated = record
+        const found = removePressedKey(&updated, keyval)
+        restoreController(&state, id, $updated)
+        found
+    })
+}
+
+fn removePressedKey(&record controllerRecord, keyval u32) bool {
+    var kept = newArena<u32>()
+    var found = false
+    var index u64 = 0
+    while index < record.pressedKeys.len() {
+        const value = visitArena<u32, u32>(&record.pressedKeys, index, fn(item u32) u32 { item })
+        index += 1
+        if value == keyval {
+            found = true
+            continue
+        }
+        discard kept.add(value)
+    }
+    record.pressedKeys = kept
+    found
+}
+
+/// gtk_event_controller_key_handle_crossing: the controller follows whether its widget is the
+/// focus.
+fn keyHandleCrossing(id u32, crossing CrossingData) void {
+    const kind = crossingTypeCode(crossing.Type)
+    if kind != crossingTypeCode(.Focus) && kind != crossingTypeCode(.Active) return
+    ui.Edit(fn(&state UiState) void capture(id, crossing) {
+        const widget = controllerWidget(&state, id)
+        const starts = crossingDirectionOut(crossing.Direction) && widget == crossing.OldTarget
+        const ends = !crossingDirectionOut(crossing.Direction) && widget == crossing.NewTarget
+        if !starts && !ends return
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.keyFocus = ends
+        restoreController(&state, id, $updated)
+    })
+}
+
+fn crossingDirectionOut(direction CrossingDirection) bool {
+    match direction {
+        Out: true
+        In: false
+    }
+}
+
+/// gtk_shortcut_controller_handle_event over the class shortcuts of the controller's widget.
+fn shortcutHandleEvent(id u32, event InputEvent) bool {
+    if !eventIs(event, .KeyPress) return false
+    const key = event.key
+    ui.Edit(fn(&state UiState) bool capture(id, key) {
+        const widget = controllerWidget(&state, id)
+        if widget == noWidget() return false
+        var delivered = key
+        classShortcuts(&state, widget, &delivered)
+    })
+}
+
+/// gtk_widget_init: a widget whose class has shortcuts gets their controller first, so it runs
+/// after every controller added later.
+fn attachClassShortcuts(widget WidgetId) void {
+    const shortcuts = createController(.Shortcut)
+    ui.Edit(fn(&state UiState) void capture(shortcuts, widget) {
+        const slot = liveSlot(&state, widget) else { return }
+        attachController(&state, slot, shortcuts.Slot)
+    })
+}
+
+/// gtk_window_init: the capture-phase key controller that shows the focus ring on keyboard use.
+fn attachWindowKeyController(window WidgetId) void {
+    const key = createController(.Key)
+    ui.Edit(fn(&state UiState) void capture(key) {
+        const record = takeController(&state, key.Slot) else { return }
+        var updated = record
+        updated.phase = .Capture
+        updated.limit = .None
+        restoreController(&state, key.Slot, $updated)
+    })
+    discard connectKey(key.Slot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(window) {
+        discard keycode
+        windowKeyChanged(window, keyval, modifiers, true)
+        false
+    })
+    discard connectKeyRelease(key.Slot, signalKeyReleased(), fn(keyval u32, keycode u32, modifiers u32) void capture(window) {
+        discard keycode
+        windowKeyChanged(window, keyval, modifiers, false)
+    })
+    ui.Edit(fn(&state UiState) void capture(key, window) {
+        const slot = liveSlot(&state, window) else { return }
+        attachController(&state, slot, key.Slot)
+    })
+}
+
+/// gtk_window_key_pressed and gtk_window_key_released.
+fn windowKeyChanged(window WidgetId, keyval u32, modifiers u32, press bool) void {
+    ui.Edit(fn(&state UiState) void capture(window, keyval, modifiers, press) {
+        const slot = liveSlot(&state, window) else { return }
+        windowVisibleFocusKey(&state, slot, keyval, modifiers, press)
+    })
+}

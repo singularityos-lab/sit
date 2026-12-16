@@ -495,135 +495,6 @@ fn quitRequested() bool {
     ui.Edit(fn(&state UiState) bool { state.quitRequested })
 }
 
-/// Sets or clears flag on slot and every ancestor, as GTK propagates prelight up the tree.
-fn setChainFlag(&state UiState, slot u32, flag u32, enabled bool) void {
-    var current = slot
-    while current != noWidget() {
-        const node = takeWidget(&state, current)
-        const flags = node.flags
-        const parent = node.parent
-        const live = node.live
-        restoreWidget(&state, current, $node)
-        if !live return
-        var next = flags & (4294967295 - flag)
-        if enabled {
-            next = flags | flag
-        }
-        setWidgetFlags(&state, current, next)
-        current = parent
-    }
-}
-
-fn setOwnFlag(&state UiState, slot u32, flag u32, enabled bool) void {
-    const node = takeWidget(&state, slot)
-    const flags = node.flags
-    const live = node.live
-    restoreWidget(&state, slot, $node)
-    if !live return
-    var next = flags & (4294967295 - flag)
-    if enabled {
-        next = flags | flag
-    }
-    setWidgetFlags(&state, slot, next)
-}
-
-/// The nearest Button at or above slot, which owns the click gesture.
-fn clickTarget(&state UiState, slot u32) u32 {
-    var current = slot
-    while current != noWidget() {
-        match widgetKindOf(&state, current) {
-            Button: {
-                return current
-            }
-            Window: {}
-            Box: {}
-            Grid: {}
-            Overlay: {}
-            Revealer: {}
-            Stack: {}
-            Label: {}
-            Image: {}
-            WindowHandle: {}
-        }
-        current = widgetLink(&state, current, 0)
-    }
-    noWidget()
-}
-
-fn isAncestorOrSelf(&state UiState, ancestor u32, slot u32) bool {
-    var current = slot
-    while current != noWidget() {
-        if current == ancestor return true
-        current = widgetLink(&state, current, 0)
-    }
-    false
-}
-
-/// Moves the hover to the widget under x, y in window and keeps a pressed button active only while hovered.
-fn pointerMoved(window u32, x f64, y f64) void {
-    ui.Edit(fn(&state UiState) void capture(window, x, y) {
-        const target = pickWidget(&state, window, x, y)
-        const hovered = state.hovered
-        const pressed = state.pressed
-        if target != hovered {
-            if hovered != noWidget() {
-                setChainFlag(&state, hovered, StateFlagsPrelight(), false)
-            }
-            if target != noWidget() {
-                setChainFlag(&state, target, StateFlagsPrelight(), true)
-            }
-            state.hovered = target
-            state.drawPending = true
-        }
-        if pressed != noWidget() {
-            const inside = isAncestorOrSelf(&state, pressed, target)
-            setOwnFlag(&state, pressed, StateFlagsActive(), inside)
-            state.drawPending = true
-        }
-    })
-}
-
-fn pointerLeft() void {
-    ui.Edit(fn(&state UiState) void {
-        const hovered = state.hovered
-        const pressed = state.pressed
-        if hovered != noWidget() {
-            setChainFlag(&state, hovered, StateFlagsPrelight(), false)
-            state.hovered = noWidget()
-            state.drawPending = true
-        }
-        if pressed != noWidget() {
-            setOwnFlag(&state, pressed, StateFlagsActive(), false)
-            state.drawPending = true
-        }
-    })
-}
-
-/// Handles the primary button; returns the button to emit clicked on, or noWidget.
-fn pointerButton(pressed bool) WidgetId {
-    ui.Edit(fn(&state UiState) WidgetId capture(pressed) {
-        const none = WidgetId { Slot = noWidget() Generation = 0 }
-        const hovered = state.hovered
-        if pressed {
-            const target = clickTarget(&state, hovered)
-            state.pressed = target
-            if target != noWidget() {
-                takeFocusOnClick(&state, target)
-                setOwnFlag(&state, target, StateFlagsActive(), true)
-                state.drawPending = true
-            }
-            return none
-        }
-        const released = state.pressed
-        state.pressed = noWidget()
-        if released == noWidget() return none
-        setOwnFlag(&state, released, StateFlagsActive(), false)
-        state.drawPending = true
-        if !isAncestorOrSelf(&state, released, hovered) return none
-        widgetIdOf(&state, released)
-    })
-}
-
 /// click_pressed_cb of SitButton: a button that takes focus on click grabs it when pressed.
 fn takeFocusOnClick(&state UiState, slot u32) void {
     const node = takeWidget(&state, slot)
@@ -739,7 +610,7 @@ fn showCursor(&globals platformGlobals, window u32, x f64, y f64, serial u32, sh
     const device = globals.cursorDevice else { return shown }
     const version = globals.cursorShapesVersion
     const shape = ui.Edit(fn(&state UiState) u32 capture(window, x, y, version) {
-        const hovered = state.hovered
+        const hovered = focusEffectiveTarget(&state, window, 1, pointerSequence())
         const name = cursorNameAt(&state, window, hovered, x, y)
         cursorShapeFor(name, version)
     })
@@ -752,35 +623,21 @@ fn showCursor(&globals platformGlobals, window u32, x f64, y f64, serial u32, sh
     wanted
 }
 
-/// click_gesture_pressed_cb of SitWindow: a primary press on a resize edge starts an
-/// interactive resize instead of reaching the widgets.
-fn beginEdgeResize(&records arena<windowRecord>, pointerWindow Option<u64>, &globals platformGlobals, serial u32, x f64, y f64) bool {
-    const index = pointerWindow else { return false }
-    const seat = globals.seat else { return false }
-    const record = records.take(index) else { return false }
-    const slot = record.slot
-    const edge = ui.Edit(fn(&state UiState) i32 capture(slot, x, y) {
-        const node = takeWidget(&state, slot)
-        const allowed = !node.maximized && node.clientDecorated
-        restoreWidget(&state, slot, $node)
-        if !allowed return noEdge()
-        windowEdgeAt(&state, slot, x, y)
+/// gtk_window_handle_focus: GDK_FOCUS_CHANGE makes the window active or inactive.
+fn setWindowActive(window WidgetId, active bool) void {
+    ui.Edit(fn(&state UiState) void capture(window, active) {
+        const slot = liveSlot(&state, window) else { return }
+        windowSetIsActive(&state, slot, active)
     })
-    if edge != noEdge() {
-        record.toplevel.Resize(seat, serial, xdgResizeEdge(edge))
-    }
-    records.restore(index, $record)
-    edge != noEdge()
+    flushStateChanges()
 }
 
-/// Emits clicked for every button a key event or an expired activation finished.
-fn emitKeyOutcome(&outcome keyOutcome) void {
-    var index u64 = 0
-    while index < outcome.clicked.len() {
-        const id = visitArena<WidgetId, WidgetId>(&outcome.clicked, index, fn(item WidgetId) WidgetId { item })
-        emitEvent(id, eventClicked())
-        index += 1
-    }
+fn recordIdOfSurface(&records arena<windowRecord>, surface u64) Option<WidgetId> {
+    const index = recordIndexOfSurface(&records, surface) else { return .None }
+    const record = records.take(index) else { return .None }
+    const id = WidgetId { Slot = record.slot Generation = record.generation }
+    records.restore(index, $record)
+    .Some(id)
 }
 
 fn recordSlotOfSurface(&records arena<windowRecord>, surface u64) Option<u32> {
@@ -791,8 +648,29 @@ fn recordSlotOfSurface(&records arena<windowRecord>, surface u64) Option<u32> {
     .Some(slot)
 }
 
-fn primaryButton() u32 {
-    272
+/// The GDK button number of a evdev button code, as gdkseat-wayland numbers them.
+fn gdkButtonOf(button u32) u32 {
+    if button == buttonPrimary() return 1
+    if button == buttonMiddle() return 2
+    if button == buttonSecondary() return 3
+    button - (buttonPrimary() - 1) + 4
+}
+
+/// The GDK_BUTTONn_MASK bit pointer_handle_button keeps for a evdev button code.
+fn buttonMaskOf(button u32) u32 {
+    if button == buttonSecondary() return modifierButton3()
+    if button == buttonMiddle() return modifierButton2()
+    const shift = button - buttonPrimary()
+    if shift > 4 return 0
+    (modifierButton1() * pow2(shift)) & modifierButtons()
+}
+
+/// Delivers one pointing event and runs what it queued: window requests, dead controllers.
+fn deliverPointing(&records arena<windowRecord>, &globals platformGlobals, event InputEvent) void {
+    discard dispatchPointingEvent(event)
+    flushStateChanges()
+    flushDeadControllers()
+    drainWindowRequests(&records, &globals)
 }
 
 /// The channels between the UI task, its socket reader and the render threads.
@@ -870,6 +748,11 @@ task uiLoop($identifier String) i32 {
     var pointerSerial u32 = 0
     var pointerX f64 = 0.0
     var pointerY f64 = 0.0
+    var pointerSlot = noWidget()
+    var buttonMask u32 = 0
+    var implicitGrab = false
+    var pressSerial u32 = 0
+    var axes = newAxisFrame()
     var cursorShown u32 = 0
     var keyboard = newKeyboardSeat()
     while true {
@@ -963,53 +846,101 @@ task uiLoop($identifier String) i32 {
                             const record = records.take(index) else { continue }
                             const slot = record.slot
                             records.restore(index, $record)
+                            pointerSlot = slot
                             pointerSerial = enter.serial
                             pointerX = enter.surfaceX
                             pointerY = enter.surfaceY
+                            buttonMask = 0
                             cursorShown = 0
-                            pointerMoved(slot, enter.surfaceX, enter.surfaceY)
+                            var entered = pointerEvent(.EnterNotify, slot, 0, keyboard.modifiers, pointerX, pointerY)
+                            entered.serial = enter.serial
+                            deliverPointing(&records, &globals, entered)
                             cursorShown = showCursor(&globals, slot, pointerX, pointerY, pointerSerial, cursorShown)
                         }
                     }
                 }
                 WlPointerMotion(motion): {
-                    match pointerWindow {
-                        None: {}
-                        Some(index): {
-                            const record = records.take(index) else { continue }
-                            const slot = record.slot
-                            records.restore(index, $record)
-                            pointerX = motion.surfaceX
-                            pointerY = motion.surfaceY
-                            pointerMoved(slot, motion.surfaceX, motion.surfaceY)
-                            const movedX = motion.surfaceX
-                            const movedY = motion.surfaceY
-                            ui.Edit(fn(&state UiState) void capture(movedX, movedY) { handleMotion(&state, movedX, movedY) })
-                            drainWindowRequests(&records, &globals)
-                            cursorShown = showCursor(&globals, slot, pointerX, pointerY, pointerSerial, cursorShown)
-                        }
-                    }
+                    if pointerSlot == noWidget() continue
+                    pointerX = motion.surfaceX
+                    pointerY = motion.surfaceY
+                    var moved = pointerEvent(.MotionNotify, pointerSlot, motion.time, keyboard.modifiers | buttonMask, pointerX, pointerY)
+                    moved.serial = pressSerial
+                    deliverPointing(&records, &globals, moved)
+                    cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
                 }
                 WlPointerLeave(leave): {
                     discard leave
+                    if pointerSlot != noWidget() {
+                        if buttonMask != 0 && implicitGrab {
+                            implicitGrab = false
+                            deliverPointing(&records, &globals, grabBrokenEvent(pointerSlot, keyboard.modifiers | buttonMask))
+                        }
+                        var left = pointerEvent(.LeaveNotify, pointerSlot, 0, keyboard.modifiers | buttonMask, pointerX, pointerY)
+                        left.serial = pressSerial
+                        deliverPointing(&records, &globals, left)
+                    }
                     pointerWindow = .None
-                    pointerLeft()
+                    pointerSlot = noWidget()
+                }
+                WlPointerAxis(axis): {
+                    if pointerSlot != noWidget() {
+                        axisValue(&axes, axis.axis, axis.value, axis.time)
+                    }
+                }
+                WlPointerAxisSource(source): {
+                    if pointerSlot != noWidget() {
+                        axes.source = source.axisSource
+                    }
+                }
+                WlPointerAxisStop(halted): {
+                    if pointerSlot != noWidget() {
+                        axisStop(&axes, halted.axis, halted.time)
+                    }
+                }
+                WlPointerAxisDiscrete(notch): {
+                    if pointerSlot != noWidget() {
+                        axisValue120(&axes, notch.axis, notch.discrete * 120)
+                    }
+                }
+                WlPointerAxisValue120(fine): {
+                    if pointerSlot != noWidget() {
+                        axisValue120(&axes, fine.axis, fine.value120)
+                    }
+                }
+                WlPointerAxisRelativeDirection(relative): {
+                    if pointerSlot != noWidget() {
+                        axes.inverted = relative.direction == 1
+                    }
+                }
+                WlPointerFrame(frame): {
+                    discard frame
+                    if pointerSlot != noWidget() {
+                        match flushAxisFrame(&axes, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY) {
+                            None: {}
+                            Some(scrolled): { deliverPointing(&records, &globals, scrolled) }
+                        }
+                    }
+                    axes = newAxisFrame()
                 }
                 WlKeyboardKeymap(keymap): {
                     discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
                 }
                 WlKeyboardEnter(enter): {
-                    match recordIndexOfSurface(&records, enter.surface) {
+                    match recordIdOfSurface(&records, enter.surface) {
                         None: {}
-                        Some(found): {
-                            discard found
+                        Some(window): {
                             keyboard.focus = enter.surface
                             keyboard.repeatKey = 0
+                            setWindowActive(window, true)
                         }
                     }
                 }
                 WlKeyboardLeave(leave): {
                     discard leave
+                    match recordIdOfSurface(&records, keyboard.focus) {
+                        None: {}
+                        Some(window): { setWindowActive(window, false) }
+                    }
                     keyboardLeft(&keyboard)
                 }
                 WlKeyboardModifiers(modifiers): {
@@ -1023,8 +954,8 @@ task uiLoop($identifier String) i32 {
                 WlKeyboardKey(key): {
                     if keyboard.focus == 0 continue
                     const window = recordSlotOfSurface(&records, keyboard.focus) else { continue }
-                    var outcome = deliverKey(&keyboard, window, key.key + 8, key.stateValue == 1 || key.stateValue == 2, false)
-                    emitKeyOutcome(&outcome)
+                    keyboard.keyTime = key.time
+                    deliverKey(&keyboard, window, key.key + 8, key.stateValue == 1 || key.stateValue == 2, false, buttonMask)
                 }
                 WlCallbackDone(done): {
                     if done.proxy != keyboard.repeatCallback || keyboard.repeatCallback == 0 continue
@@ -1033,33 +964,34 @@ task uiLoop($identifier String) i32 {
                     if keyboard.focus == 0 || keyboard.repeatKey == 0 continue
                     const window = recordSlotOfSurface(&records, keyboard.focus) else { continue }
                     const repeated = keyboard.repeatKey
-                    var outcome = deliverKey(&keyboard, window, repeated, true, true)
-                    emitKeyOutcome(&outcome)
+                    deliverKey(&keyboard, window, repeated, true, true, buttonMask)
                 }
                 WlPointerButton(button): {
-                    if button.button == primaryButton() && button.stateValue == 1 && beginEdgeResize(&records, pointerWindow, &globals, button.serial, pointerX, pointerY) {
-                        continue
+                    if pointerSlot == noWidget() continue
+                    const pressed = button.stateValue == 1
+                    if pressed {
+                        pressSerial = button.serial
                     }
-                    const pressedButton = button.button
-                    const pressSerial = button.serial
-                    const pressX = pointerX
-                    const pressY = pointerY
-                    if button.stateValue == 1 {
-                        const claimed = ui.Edit(fn(&state UiState) bool capture(pressedButton, pressSerial, pressX, pressY) {
-                            const hovered = state.hovered
-                            handlePress(&state, hovered, pressedButton, pressSerial, pressX, pressY)
-                        })
-                        drainWindowRequests(&records, &globals)
-                        if claimed continue
+                    var kind EventType = .ButtonRelease
+                    if pressed {
+                        kind = .ButtonPress
+                    }
+                    var clicked = buttonEvent(kind, pointerSlot, button.time, keyboard.modifiers | buttonMask, gdkButtonOf(button.button), pointerX, pointerY)
+                    clicked.serial = pressSerial
+                    const bit = buttonMaskOf(button.button)
+                    if pressed && !implicitGrab {
+                        implicitGrab = true
+                    }
+                    if !pressed && implicitGrab && (buttonMask & ~bit) == 0 {
+                        implicitGrab = false
+                    }
+                    if pressed {
+                        buttonMask = buttonMask | bit
                     } else {
-                        ui.Edit(fn(&state UiState) void capture(pressedButton) { handleRelease(&state, pressedButton) })
+                        buttonMask = buttonMask & ~bit
                     }
-                    if button.button == primaryButton() {
-                        const clicked = pointerButton(button.stateValue == 1)
-                        if clicked.Slot != noWidget() {
-                            emitEvent(clicked, eventClicked())
-                        }
-                    }
+                    deliverPointing(&records, &globals, clicked)
+                    cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
                 }
                 _: {}
             }
@@ -1104,6 +1036,7 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             closeWindowRecord($record)
+            setWindowActive(id, false)
             pointerWindow = .None
             openCount -= 1
             index += 1
@@ -1205,6 +1138,7 @@ task uiLoop($identifier String) i32 {
         discard connection.Flush()
         if quitRequested() break
         if everPresented && openCount == 0 break
+        dispatchTimeouts()
         var lookWait = uiDeadlineWait()
         const repeatWait = keyRepeatWait(&keyboard)
         if repeatWait < lookWait {
@@ -1235,10 +1169,9 @@ task uiLoop($identifier String) i32 {
                 }
             }
             timeout lookWait: {
+                dispatchTimeouts()
                 lookEdgeReached()
                 expireFocusRings()
-                var expired = ui.Edit(fn(&state UiState) own keyOutcome { expireActivations(&state) })
-                emitKeyOutcome(&expired)
                 keyRepeatDue(&keyboard, wlDisplay { raw = connection.display })
                 markWindowsDirty(&records)
             }

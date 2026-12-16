@@ -1,0 +1,556 @@
+package sit
+
+/// The class of an event controller.
+enum controllerKind {
+    Click
+    Drag
+    Pan
+    LongPress
+    Swipe
+    Motion
+    Scroll
+    Key
+    Focus
+    Shortcut
+}
+
+fn controllerKindCode(kind controllerKind) u32 {
+    match kind {
+        Click: 1
+        Drag: 2
+        Pan: 3
+        LongPress: 4
+        Swipe: 5
+        Motion: 6
+        Scroll: 7
+        Key: 8
+        Focus: 9
+        Shortcut: 10
+    }
+}
+
+fn kindIsGesture(kind controllerKind) bool {
+    match kind {
+        Click: true
+        Drag: true
+        Pan: true
+        LongPress: true
+        Swipe: true
+        _: false
+    }
+}
+
+fn kindIsDrag(kind controllerKind) bool {
+    match kind {
+        Drag: true
+        Pan: true
+        _: false
+    }
+}
+
+fn kindIsClick(kind controllerKind) bool {
+    match kind {
+        Click: true
+        _: false
+    }
+}
+
+/// PointData of gtkgesture.c: the last event of one sequence a gesture tracks.
+struct pointData {
+    sequence u64
+    event InputEvent
+    target u32
+    targetGeneration u32
+    widgetX f64
+    widgetY f64
+    accumX f64
+    accumY f64
+    pressHandled bool
+    state EventSequenceState
+}
+
+/// GtkCrossingData.
+struct CrossingData {
+    Type CrossingType
+    Direction CrossingDirection
+    Mode CrossingMode
+    OldTarget u32
+    OldDescendent u32
+    NewTarget u32
+    NewDescendent u32
+}
+
+/// One event controller attached to a widget: the GtkEventController fields and those of every
+/// subclass, used according to kind.
+struct controllerRecord {
+    live bool
+    generation u32
+    kind controllerKind
+    widget u32
+    widgetGeneration u32
+    order u64
+    phase PropagationPhase
+    limit PropagationLimit
+    name String
+    hasEvent bool
+    currentEvent InputEvent
+    currentTarget u32
+    points own arena<pointData>
+    lastSequence u64
+    device u32
+    touchpad bool
+    nPoints u32
+    recognized bool
+    group u32
+    touchOnly bool
+    exclusive bool
+    button u32
+    currentButton u32
+    currentSequence u64
+    clickPresses u32
+    clickRelease u32
+    clickDevice u32
+    clickButton u32
+    initialX f64
+    initialY f64
+    doubleClickTimeout u32
+    holdTimeout u32
+    holding bool
+    holdFired bool
+    startX f64
+    startY f64
+    lastX f64
+    lastY f64
+    orientation Orientation
+    panning bool
+    pointerInside bool
+    pointerContains bool
+    delayFactor f64
+    longTimeout u32
+    longCancelled bool
+    longTriggered bool
+    swipeSamples own arena<swipeSample>
+    scrollFlags u32
+    scrollHistory own arena<scrollSample>
+    curDx f64
+    curDy f64
+    lastCurDx f64
+    lastCurDy f64
+    curUnit ScrollUnit
+    scrollActive bool
+    focusIs bool
+    focusContains bool
+    keyState u32
+    keyFocus bool
+    pressedKeys own arena<u32>
+}
+
+/// ScrollHistoryElem of GtkEventControllerScroll.
+struct scrollSample {
+    dx f64
+    dy f64
+    time u32
+}
+
+/// EventData of GtkGestureSwipe: one position in whole pixels and its event time.
+struct swipeSample {
+    time u32
+    x i32
+    y i32
+}
+
+fn newControllerRecord(kind controllerKind, generation u32, group u32) controllerRecord {
+    controllerRecord {
+        live = true
+        generation = generation
+        kind = kind
+        widget = noWidget()
+        widgetGeneration = 0
+        order = 0
+        phase = .Bubble
+        limit = .SameNative
+        name = ""
+        hasEvent = false
+        currentEvent = newInputEvent(.Delete, noWidget(), .Mouse, 0, 0)
+        currentTarget = noWidget()
+        points = newArena<pointData>()
+        lastSequence = pointerSequence()
+        device = 0
+        touchpad = false
+        nPoints = 1
+        recognized = false
+        group = group
+        touchOnly = false
+        exclusive = false
+        button = 1
+        currentButton = 0
+        currentSequence = pointerSequence()
+        clickPresses = 0
+        clickRelease = 0
+        clickDevice = 0
+        clickButton = 0
+        initialX = 0.0
+        initialY = 0.0
+        doubleClickTimeout = 0
+        holdTimeout = 0
+        holding = false
+        holdFired = false
+        startX = 0.0
+        startY = 0.0
+        lastX = 0.0
+        lastY = 0.0
+        orientation = .Horizontal
+        panning = false
+        pointerInside = false
+        pointerContains = false
+        delayFactor = 1.0
+        longTimeout = 0
+        longCancelled = false
+        longTriggered = false
+        swipeSamples = newArena<swipeSample>()
+        scrollFlags = 0
+        scrollHistory = newArena<scrollSample>()
+        curDx = 0.0
+        curDy = 0.0
+        lastCurDx = 0.0
+        lastCurDy = 0.0
+        curUnit = .Wheel
+        scrollActive = false
+        focusIs = false
+        focusContains = false
+        keyState = 0
+        keyFocus = false
+        pressedKeys = newArena<u32>()
+    }
+}
+
+/// Handle of an event controller owned by the UI thread.
+struct ControllerId {
+    Slot u32
+    Generation u32
+}
+
+fn takeController(&state UiState, id u32) Option<controllerRecord> {
+    state.controllers.take(u64.From(id))
+}
+
+fn restoreController(&state UiState, id u32, $record controllerRecord) void {
+    state.controllers.restore(u64.From(id), $record)
+}
+
+/// Creates a controller of kind; GtkGestureSingle and GtkGestureClick keep button 1 as the default.
+fn createController(kind controllerKind) ControllerId {
+    ui.Edit(fn(&state UiState) ControllerId capture(kind) {
+        state.controllerSequence = state.controllerSequence + 1
+        const generation = state.controllerSequence
+        const index = state.controllers.len()
+        const id = u32.From(index) else { panic("controller table is full") }
+        var record = newControllerRecord(kind, generation, id)
+        if controllerKindCode(kind) == controllerKindCode(.Pan) {
+            record.orientation = .Horizontal
+        }
+        discard state.controllers.add($record)
+        ControllerId { Slot = id Generation = generation }
+    })
+}
+
+fn controllerLive(&state UiState, id ControllerId) bool {
+    const record = takeController(&state, id.Slot) else { return false }
+    const live = record.live && record.generation == id.Generation
+    restoreController(&state, id.Slot, $record)
+    live
+}
+
+fn controllerKindOf(&state UiState, id u32) controllerKind {
+    const record = takeController(&state, id) else { return .Motion }
+    const kind = record.kind
+    restoreController(&state, id, $record)
+    kind
+}
+
+fn controllerPhase(&state UiState, id u32) PropagationPhase {
+    const record = takeController(&state, id) else { return .None }
+    const phase = record.phase
+    restoreController(&state, id, $record)
+    phase
+}
+
+fn controllerWidget(&state UiState, id u32) u32 {
+    const record = takeController(&state, id) else { return noWidget() }
+    var widget = record.widget
+    if record.widget != noWidget() {
+        const node = takeWidget(&state, record.widget)
+        const matches = node.live && node.generation == record.widgetGeneration
+        restoreWidget(&state, record.widget, $node)
+        if !matches {
+            widget = noWidget()
+        }
+    }
+    restoreController(&state, id, $record)
+    widget
+}
+
+/// gtk_widget_add_controller: the newest controller runs first, as GTK prepends it.
+fn attachController(&state UiState, slot u32, id u32) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    state.controllerOrder = state.controllerOrder + 1
+    updated.widget = slot
+    updated.widgetGeneration = widgetIdOf(&state, slot).Generation
+    updated.order = state.controllerOrder
+    restoreController(&state, id, $updated)
+}
+
+/// The controllers of slot in event order: the most recently added first.
+fn widgetControllers(&state UiState, slot u32) own arena<u32> {
+    var ids = newArena<u32>()
+    var orders = newArena<u64>()
+    const generation = widgetIdOf(&state, slot).Generation
+    var index u64 = 0
+    while index < state.controllers.len() {
+        const record = state.controllers.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.live && record.widget == slot && record.widgetGeneration == generation
+        const order = record.order
+        state.controllers.restore(index, $record)
+        if matches {
+            const id = u32.From(index) else { 0 }
+            discard ids.add(id)
+            discard orders.add(order)
+        }
+        index += 1
+    }
+    var sorted = newArena<u32>()
+    var taken = newArena<bool>()
+    var fill u64 = 0
+    while fill < ids.len() {
+        discard taken.add(false)
+        fill += 1
+    }
+    var round u64 = 0
+    while round < ids.len() {
+        var best u64 = 0
+        var bestOrder u64 = 0
+        var found = false
+        var position u64 = 0
+        while position < ids.len() {
+            const used = visitArena<bool, bool>(&taken, position, fn(value bool) bool { value })
+            const order = visitArena<u64, u64>(&orders, position, fn(value u64) u64 { value })
+            if !used && (!found || order > bestOrder) {
+                best = position
+                bestOrder = order
+                found = true
+            }
+            position += 1
+        }
+        discard taken.take(best)
+        taken.restore(best, $true)
+        const id = visitArena<u32, u32>(&ids, best, fn(value u32) u32 { value })
+        discard sorted.add(id)
+        round += 1
+    }
+    sorted
+}
+
+/// Detaches and finalizes the controllers of a destroyed widget.
+fn dropWidgetControllers(&state UiState, slot u32) own arena<u32> {
+    var dropped = newArena<u32>()
+    var index u64 = 0
+    while index < state.controllers.len() {
+        const record = state.controllers.take(index) else {
+            index += 1
+            continue
+        }
+        var updated = record
+        if updated.live && updated.widget == slot {
+            updated.live = false
+            updated.widget = noWidget()
+            const id = u32.From(index) else { 0 }
+            discard dropped.add(id)
+        }
+        state.controllers.restore(index, $updated)
+        index += 1
+    }
+    dropped
+}
+
+fn copyEvent(event InputEvent) InputEvent {
+    event
+}
+
+/// is_event_limit and get_event_limit: the native, or a widget with limit-events, above slot.
+fn eventLimitOf(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if kindIsWindow(widgetKindOf(&state, current)) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+fn sameNative(&state UiState, widget u32, target u32) bool {
+    if widget == noWidget() || target == noWidget() return true
+    const first = eventLimitOf(&state, widget)
+    const second = eventLimitOf(&state, target)
+    first == second
+}
+
+fn widgetIsSensitive(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const sensitive = (node.flags & StateFlagsInsensitive()) == 0
+    restoreWidget(&state, slot, $node)
+    sensitive
+}
+
+/// gtk_event_controller_filter_event with the class filters of the gesture subclasses.
+fn controllerFilterEvent(&state UiState, id u32, event InputEvent, target u32) bool {
+    const record = takeController(&state, id) else { return true }
+    const widget = record.widget
+    const limit = record.limit
+    const kind = record.kind
+    const nPoints = record.nPoints
+    restoreController(&state, id, $record)
+    if widget != noWidget() && !widgetIsSensitive(&state, widget) return true
+    match limit {
+        SameNative: {
+            if !sameNative(&state, widget, target) return true
+        }
+        None: {}
+    }
+    if kindIsGesture(kind) {
+        if kindIsSwipe(kind) && (eventIs(event, .TouchpadSwipe) || eventIs(event, .TouchpadHold)) {
+            return event.fingers != nPoints
+        }
+        if kindIsDrag(kind) && eventIs(event, .TouchpadSwipe) {
+            return event.fingers != nPoints
+        }
+        if isTouchpadGesture(event) return true
+        return false
+    }
+    false
+}
+
+/// gtk_event_controller_filter_crossing.
+fn controllerFilterCrossing(&state UiState, id u32, crossing CrossingData) bool {
+    const record = takeController(&state, id) else { return true }
+    const widget = record.widget
+    const limit = record.limit
+    restoreController(&state, id, $record)
+    if widget != noWidget() && !widgetIsSensitive(&state, widget) return true
+    var oldTarget = crossing.OldTarget
+    var newTarget = crossing.NewTarget
+    match limit {
+        SameNative: {
+            if !sameNative(&state, widget, oldTarget) {
+                oldTarget = noWidget()
+            }
+            if !sameNative(&state, widget, newTarget) {
+                newTarget = noWidget()
+            }
+        }
+        None: {}
+    }
+    oldTarget == noWidget() && newTarget == noWidget()
+}
+
+fn setCurrentEvent(id u32, event InputEvent, target u32) void {
+    ui.Edit(fn(&state UiState) void capture(id, event, target) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.hasEvent = true
+        updated.currentEvent = event
+        updated.currentTarget = target
+        restoreController(&state, id, $updated)
+    })
+}
+
+fn clearCurrentEvent(id u32) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.hasEvent = false
+        updated.currentTarget = noWidget()
+        restoreController(&state, id, $updated)
+    })
+}
+
+/// gtk_event_controller_handle_event: filters, then runs the class handler with the current event set.
+fn controllerHandleEvent(id u32, event InputEvent, target u32, x f64, y f64) bool {
+    const filtered = ui.Edit(fn(&state UiState) bool capture(id, event, target) {
+        controllerFilterEvent(&state, id, event, target)
+    })
+    if filtered return false
+    setCurrentEvent(id, event, target)
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    var handled = false
+    match kind {
+        Click: { handled = clickHandleEvent(id, event, x, y) }
+        Drag: { handled = singleHandleEvent(id, event, x, y) }
+        Pan: { handled = singleHandleEvent(id, event, x, y) }
+        LongPress: { handled = singleHandleEvent(id, event, x, y) }
+        Swipe: { handled = singleHandleEvent(id, event, x, y) }
+        Motion: { handled = motionHandleEvent(id, event, x, y) }
+        Scroll: { handled = scrollHandleEvent(id, event) }
+        Key: { handled = keyHandleEvent(id, event) }
+        Focus: {}
+        Shortcut: { handled = shortcutHandleEvent(id, event) }
+    }
+    clearCurrentEvent(id)
+    handled
+}
+
+/// gtk_event_controller_handle_crossing.
+fn controllerHandleCrossing(id u32, crossing CrossingData, x f64, y f64) void {
+    const filtered = ui.Edit(fn(&state UiState) bool capture(id, crossing) {
+        controllerFilterCrossing(&state, id, crossing)
+    })
+    if filtered return
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Motion: { motionHandleCrossing(id, crossing, x, y) }
+        Focus: { focusHandleCrossing(id, crossing) }
+        Key: { keyHandleCrossing(id, crossing) }
+        _: {}
+    }
+}
+
+/// gtk_event_controller_reset.
+fn controllerReset(id u32) void {
+    const kind = ui.Edit(fn(&state UiState) controllerKind capture(id) { controllerKindOf(&state, id) })
+    match kind {
+        Click: {
+            clickStop(id)
+            gestureCancelAll(id)
+        }
+        Motion: {}
+        Scroll: {}
+        Key: {}
+        Focus: {}
+        Shortcut: {}
+        _: { gestureCancelAll(id) }
+    }
+}
+
+/// The current event of a controller while it handles one.
+fn controllerCurrentEvent(id u32) Option<InputEvent> {
+    ui.Edit(fn(&state UiState) Option<InputEvent> capture(id) {
+        const record = takeController(&state, id) else { return .None }
+        var found Option<InputEvent> = .None
+        if record.hasEvent {
+            found = .Some(record.currentEvent)
+        }
+        restoreController(&state, id, $record)
+        found
+    })
+}
+
+fn controllerCurrentTarget(id u32) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(id) {
+        const record = takeController(&state, id) else { return noWidget() }
+        const target = record.currentTarget
+        restoreController(&state, id, $record)
+        target
+    })
+}

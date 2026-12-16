@@ -443,7 +443,9 @@ struct WindowHandle implements Widget {
 }
 
 fn NewWindowHandle() WindowHandle {
-    WindowHandle { id = createHandleId(.WindowHandle) thread = currentUiThread() }
+    const handle = WindowHandle { id = createHandleId(.WindowHandle) thread = currentUiThread() }
+    attachWindowHandleGestures(handle.id)
+    handle
 }
 
 fn NewImage() Image {
@@ -606,6 +608,8 @@ fn setButtonChildType(id WidgetId, childType u8) void {
 fn NewButton() Button {
     const button = Button { id = createHandleId(.Button) thread = currentUiThread() }
     widgetSet(button.id, fn(&node widgetNode) void { node.focusable = true })
+    attachClassShortcuts(button.id)
+    attachButtonGesture(button.id)
     button
 }
 
@@ -886,6 +890,9 @@ fn NewWindow() Window {
         discard state.windows.add(created.Slot)
         created
     })
+    attachClassShortcuts(id)
+    attachWindowKeyController(id)
+    attachWindowGestures(id)
     Window { id = id thread = currentUiThread() }
 }
 

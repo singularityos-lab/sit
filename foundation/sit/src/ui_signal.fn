@@ -1,0 +1,682 @@
+package sit
+
+/// GdkEventSequence: the touch point an event belongs to; zero is the pointer.
+struct EventSequence {
+    Id u64
+}
+
+/// GtkPanDirection.
+enum PanDirection {
+    Left
+    Right
+    Up
+    Down
+}
+
+/// One connected handler of a controller signal.
+struct signalSlot<F> {
+    controller u32
+    signal u8
+    live bool
+    generation u32
+    callback F
+}
+
+fn signalArenaVoid() u8 { 1 }
+fn signalArenaSequence() u8 { 2 }
+fn signalArenaState() u8 { 3 }
+fn signalArenaPress() u8 { 4 }
+fn signalArenaPoint() u8 { 5 }
+fn signalArenaUnpaired() u8 { 6 }
+fn signalArenaPan() u8 { 7 }
+fn signalArenaScroll() u8 { 8 }
+fn signalArenaKey() u8 { 9 }
+fn signalArenaCrossing() u8 { 10 }
+fn signalArenaKeyRelease() u8 { 11 }
+fn signalArenaModifiers() u8 { 12 }
+
+/// The handlers of every controller signal, grouped by signature.
+struct signalTable {
+    voids own arena<signalSlot<fn() void>>
+    sequences own arena<signalSlot<fn(EventSequence) void>>
+    states own arena<signalSlot<fn(EventSequence, EventSequenceState) void>>
+    presses own arena<signalSlot<fn(i32, f64, f64) void>>
+    points own arena<signalSlot<fn(f64, f64) void>>
+    unpaired own arena<signalSlot<fn(f64, f64, u32, EventSequence) void>>
+    pans own arena<signalSlot<fn(PanDirection, f64) void>>
+    scrolls own arena<signalSlot<fn(f64, f64) bool>>
+    keys own arena<signalSlot<fn(u32, u32, u32) bool>>
+    crossings own arena<signalSlot<fn(CrossingData) void>>
+    keyReleases own arena<signalSlot<fn(u32, u32, u32) void>>
+    modifiers own arena<signalSlot<fn(u32) bool>>
+    disconnected own arena<u64>
+    generation u32
+}
+
+fn newSignalTable() signalTable {
+    signalTable {
+        voids = newArena<signalSlot<fn() void>>()
+        sequences = newArena<signalSlot<fn(EventSequence) void>>()
+        states = newArena<signalSlot<fn(EventSequence, EventSequenceState) void>>()
+        presses = newArena<signalSlot<fn(i32, f64, f64) void>>()
+        points = newArena<signalSlot<fn(f64, f64) void>>()
+        unpaired = newArena<signalSlot<fn(f64, f64, u32, EventSequence) void>>()
+        pans = newArena<signalSlot<fn(PanDirection, f64) void>>()
+        scrolls = newArena<signalSlot<fn(f64, f64) bool>>()
+        keys = newArena<signalSlot<fn(u32, u32, u32) bool>>()
+        crossings = newArena<signalSlot<fn(CrossingData) void>>()
+        keyReleases = newArena<signalSlot<fn(u32, u32, u32) void>>()
+        modifiers = newArena<signalSlot<fn(u32) bool>>()
+        disconnected = newArena<u64>()
+        generation = 0
+    }
+}
+
+/// A connected signal handler; Disconnect detaches it, also from inside the handler itself.
+struct SignalHandler {
+    family u8
+    slot u64
+    generation u32
+    thread UiThread
+
+    fn Disconnect(self) void {
+        const family = self.family
+        const slot = self.slot
+        const generation = self.generation
+        events.Edit(fn(&table eventTable) void capture(family, slot, generation) {
+            disconnectSignal(&table.signals, family, slot, generation)
+        })
+    }
+}
+
+fn signalKey(family u8, slot u64) u64 {
+    u64.From(family) * 4294967296 + slot
+}
+
+fn disconnectSignal(&signals signalTable, family u8, slot u64, generation u32) void {
+    const done = killFamilySlot(&signals, family, slot, generation)
+    if !done {
+        discard signals.disconnected.add(signalKey(family, slot))
+    }
+}
+
+fn killFamilySlot(&signals signalTable, family u8, slot u64, generation u32) bool {
+    if family == signalArenaVoid() return killSlot<fn() void>(&signals.voids, slot, generation)
+    if family == signalArenaSequence() return killSlot<fn(EventSequence) void>(&signals.sequences, slot, generation)
+    if family == signalArenaState() return killSlot<fn(EventSequence, EventSequenceState) void>(&signals.states, slot, generation)
+    if family == signalArenaPress() return killSlot<fn(i32, f64, f64) void>(&signals.presses, slot, generation)
+    if family == signalArenaPoint() return killSlot<fn(f64, f64) void>(&signals.points, slot, generation)
+    if family == signalArenaUnpaired() return killSlot<fn(f64, f64, u32, EventSequence) void>(&signals.unpaired, slot, generation)
+    if family == signalArenaPan() return killSlot<fn(PanDirection, f64) void>(&signals.pans, slot, generation)
+    if family == signalArenaScroll() return killSlot<fn(f64, f64) bool>(&signals.scrolls, slot, generation)
+    if family == signalArenaKey() return killSlot<fn(u32, u32, u32) bool>(&signals.keys, slot, generation)
+    if family == signalArenaKeyRelease() return killSlot<fn(u32, u32, u32) void>(&signals.keyReleases, slot, generation)
+    if family == signalArenaModifiers() return killSlot<fn(u32) bool>(&signals.modifiers, slot, generation)
+    if family == signalArenaCrossing() return killSlot<fn(CrossingData) void>(&signals.crossings, slot, generation)
+    true
+}
+
+/// Marks a handler dead; false when it is out running, so the caller defers the request.
+fn killSlot<F>(&slots arena<signalSlot<F>>, slot u64, generation u32) bool {
+    const found = slots.take(slot) else { return false }
+    var handler = found
+    if handler.generation == generation {
+        handler.live = false
+    }
+    slots.restore(slot, $handler)
+    true
+}
+
+/// Whether a running handler was disconnected while it ran; forgets the request.
+fn takeDisconnected(&signals signalTable, family u8, slot u64) bool {
+    const key = signalKey(family, slot)
+    var found = false
+    var kept = newArena<u64>()
+    var index u64 = 0
+    while index < signals.disconnected.len() {
+        const value = visitArena<u64, u64>(&signals.disconnected, index, fn(item u64) u64 { item })
+        if value == key {
+            found = true
+        } else {
+            discard kept.add(value)
+        }
+        index += 1
+    }
+    signals.disconnected = kept
+    found
+}
+
+fn addSlot<F>(&slots arena<signalSlot<F>>, generation u32, controller u32, signal u8, $callback F) u64 {
+    slots.add(signalSlot<F> {
+        controller = controller
+        signal = signal
+        live = true
+        generation = generation
+        callback = callback
+    })
+}
+
+/// The live handlers of signal on controller, in connection order.
+fn slotsFor<F>(&slots arena<signalSlot<F>>, controller u32, signal u8) own arena<u64> {
+    var found = newArena<u64>()
+    var index u64 = 0
+    while index < slots.len() {
+        const handler = slots.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = handler.live && handler.controller == controller && handler.signal == signal
+        slots.restore(index, $handler)
+        if matches {
+            discard found.add(index)
+        }
+        index += 1
+    }
+    found
+}
+
+/// Drops every handler of a finalized controller.
+fn dropSlotsOf<F>(&slots arena<signalSlot<F>>, controller u32) void {
+    var index u64 = 0
+    while index < slots.len() {
+        const handler = slots.take(index) else {
+            index += 1
+            continue
+        }
+        var updated = handler
+        if updated.controller == controller {
+            updated.live = false
+        }
+        slots.restore(index, $updated)
+        index += 1
+    }
+}
+
+fn dropSignalsOf(controller u32) void {
+    events.Edit(fn(&table eventTable) void capture(controller) {
+        dropSlotsOf<fn() void>(&table.signals.voids, controller)
+        dropSlotsOf<fn(EventSequence) void>(&table.signals.sequences, controller)
+        dropSlotsOf<fn(EventSequence, EventSequenceState) void>(&table.signals.states, controller)
+        dropSlotsOf<fn(i32, f64, f64) void>(&table.signals.presses, controller)
+        dropSlotsOf<fn(f64, f64) void>(&table.signals.points, controller)
+        dropSlotsOf<fn(f64, f64, u32, EventSequence) void>(&table.signals.unpaired, controller)
+        dropSlotsOf<fn(PanDirection, f64) void>(&table.signals.pans, controller)
+        dropSlotsOf<fn(f64, f64) bool>(&table.signals.scrolls, controller)
+        dropSlotsOf<fn(u32, u32, u32) bool>(&table.signals.keys, controller)
+        dropSlotsOf<fn(u32, u32, u32) void>(&table.signals.keyReleases, controller)
+        dropSlotsOf<fn(u32) bool>(&table.signals.modifiers, controller)
+        dropSlotsOf<fn(CrossingData) void>(&table.signals.crossings, controller)
+    })
+}
+
+fn nextSignalGeneration(&signals signalTable) u32 {
+    signals.generation = signals.generation + 1
+    signals.generation
+}
+
+fn connectVoid(controller u32, signal u8, $callback fn() void) SignalHandler {
+    var pending Option<fn() void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn() void>(&table.signals.voids, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaVoid() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectSequence(controller u32, signal u8, $callback fn(EventSequence) void) SignalHandler {
+    var pending Option<fn(EventSequence) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(EventSequence) void>(&table.signals.sequences, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaSequence() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectState(controller u32, signal u8, $callback fn(EventSequence, EventSequenceState) void) SignalHandler {
+    var pending Option<fn(EventSequence, EventSequenceState) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(EventSequence, EventSequenceState) void>(&table.signals.states, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaState() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectPress(controller u32, signal u8, $callback fn(i32, f64, f64) void) SignalHandler {
+    var pending Option<fn(i32, f64, f64) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(i32, f64, f64) void>(&table.signals.presses, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaPress() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectPoint(controller u32, signal u8, $callback fn(f64, f64) void) SignalHandler {
+    var pending Option<fn(f64, f64) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(f64, f64) void>(&table.signals.points, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaPoint() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectUnpaired(controller u32, signal u8, $callback fn(f64, f64, u32, EventSequence) void) SignalHandler {
+    var pending Option<fn(f64, f64, u32, EventSequence) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(f64, f64, u32, EventSequence) void>(&table.signals.unpaired, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaUnpaired() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectPan(controller u32, signal u8, $callback fn(PanDirection, f64) void) SignalHandler {
+    var pending Option<fn(PanDirection, f64) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(PanDirection, f64) void>(&table.signals.pans, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaPan() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectScroll(controller u32, signal u8, $callback fn(f64, f64) bool) SignalHandler {
+    var pending Option<fn(f64, f64) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(f64, f64) bool>(&table.signals.scrolls, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaScroll() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectKey(controller u32, signal u8, $callback fn(u32, u32, u32) bool) SignalHandler {
+    var pending Option<fn(u32, u32, u32) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(u32, u32, u32) bool>(&table.signals.keys, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaKey() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectCrossing(controller u32, signal u8, $callback fn(CrossingData) void) SignalHandler {
+    var pending Option<fn(CrossingData) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(CrossingData) void>(&table.signals.crossings, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaCrossing() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn emitVoid(controller u32, signal u8) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn() void>(&table.signals.voids, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn() void>> capture(slot) { table.signals.voids.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callVoid(handler.callback)
+        }
+        var back Option<signalSlot<fn() void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaVoid(), slot) {
+                item.live = false
+            }
+            table.signals.voids.restore(slot, $item)
+        })
+    }
+}
+
+fn emitSequence(controller u32, signal u8, sequence u64) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(EventSequence) void>(&table.signals.sequences, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(EventSequence) void>> capture(slot) { table.signals.sequences.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callSequence(handler.callback, EventSequence { Id = sequence })
+        }
+        var back Option<signalSlot<fn(EventSequence) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaSequence(), slot) {
+                item.live = false
+            }
+            table.signals.sequences.restore(slot, $item)
+        })
+    }
+}
+
+fn emitState(controller u32, signal u8, sequence u64, state EventSequenceState) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(EventSequence, EventSequenceState) void>(&table.signals.states, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(EventSequence, EventSequenceState) void>> capture(slot) { table.signals.states.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callState(handler.callback, EventSequence { Id = sequence }, state)
+        }
+        var back Option<signalSlot<fn(EventSequence, EventSequenceState) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaState(), slot) {
+                item.live = false
+            }
+            table.signals.states.restore(slot, $item)
+        })
+    }
+}
+
+fn emitPress(controller u32, signal u8, count i32, x f64, y f64) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(i32, f64, f64) void>(&table.signals.presses, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(i32, f64, f64) void>> capture(slot) { table.signals.presses.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callPress(handler.callback, count, x, y)
+        }
+        var back Option<signalSlot<fn(i32, f64, f64) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaPress(), slot) {
+                item.live = false
+            }
+            table.signals.presses.restore(slot, $item)
+        })
+    }
+}
+
+fn emitPoint(controller u32, signal u8, x f64, y f64) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(f64, f64) void>(&table.signals.points, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(f64, f64) void>> capture(slot) { table.signals.points.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callPoint(handler.callback, x, y)
+        }
+        var back Option<signalSlot<fn(f64, f64) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaPoint(), slot) {
+                item.live = false
+            }
+            table.signals.points.restore(slot, $item)
+        })
+    }
+}
+
+fn emitUnpaired(controller u32, signal u8, x f64, y f64, button u32, sequence u64) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(f64, f64, u32, EventSequence) void>(&table.signals.unpaired, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(f64, f64, u32, EventSequence) void>> capture(slot) { table.signals.unpaired.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callUnpaired(handler.callback, x, y, button, EventSequence { Id = sequence })
+        }
+        var back Option<signalSlot<fn(f64, f64, u32, EventSequence) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaUnpaired(), slot) {
+                item.live = false
+            }
+            table.signals.unpaired.restore(slot, $item)
+        })
+    }
+}
+
+fn emitPan(controller u32, signal u8, direction PanDirection, offset f64) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(PanDirection, f64) void>(&table.signals.pans, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(PanDirection, f64) void>> capture(slot) { table.signals.pans.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callPan(handler.callback, direction, offset)
+        }
+        var back Option<signalSlot<fn(PanDirection, f64) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaPan(), slot) {
+                item.live = false
+            }
+            table.signals.pans.restore(slot, $item)
+        })
+    }
+}
+
+/// Emits a boolean signal; handlers run until one returns true, as g_signal_accumulator_true_handled.
+fn emitScroll(controller u32, signal u8, dx f64, dy f64) bool {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(f64, f64) bool>(&table.signals.scrolls, controller, signal)
+    })
+    var handled = false
+    var index u64 = 0
+    while index < slots.len() && !handled {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(f64, f64) bool>> capture(slot) { table.signals.scrolls.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            handled = callScroll(handler.callback, dx, dy)
+        }
+        var back Option<signalSlot<fn(f64, f64) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaScroll(), slot) {
+                item.live = false
+            }
+            table.signals.scrolls.restore(slot, $item)
+        })
+    }
+    handled
+}
+
+/// Emits a key signal; handlers run until one returns true.
+fn emitKey(controller u32, signal u8, keyval u32, keycode u32, modifiers u32) bool {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(u32, u32, u32) bool>(&table.signals.keys, controller, signal)
+    })
+    var handled = false
+    var index u64 = 0
+    while index < slots.len() && !handled {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(u32, u32, u32) bool>> capture(slot) { table.signals.keys.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            handled = callKey(handler.callback, keyval, keycode, modifiers)
+        }
+        var back Option<signalSlot<fn(u32, u32, u32) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaKey(), slot) {
+                item.live = false
+            }
+            table.signals.keys.restore(slot, $item)
+        })
+    }
+    handled
+}
+
+fn connectKeyRelease(controller u32, signal u8, $callback fn(u32, u32, u32) void) SignalHandler {
+    var pending Option<fn(u32, u32, u32) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(u32, u32, u32) void>(&table.signals.keyReleases, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaKeyRelease() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn connectModifiers(controller u32, signal u8, $callback fn(u32) bool) SignalHandler {
+    var pending Option<fn(u32) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(u32) bool>(&table.signals.modifiers, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaModifiers() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+/// Emits a key release; every handler runs.
+fn emitKeyRelease(controller u32, signal u8, keyval u32, keycode u32, modifiers u32) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(u32, u32, u32) void>(&table.signals.keyReleases, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(u32, u32, u32) void>> capture(slot) { table.signals.keyReleases.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callKeyRelease(handler.callback, keyval, keycode, modifiers)
+        }
+        var back Option<signalSlot<fn(u32, u32, u32) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaKeyRelease(), slot) {
+                item.live = false
+            }
+            table.signals.keyReleases.restore(slot, $item)
+        })
+    }
+}
+
+/// Emits the modifiers signal; handlers run until one returns true.
+fn emitModifiers(controller u32, signal u8, state u32) bool {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(u32) bool>(&table.signals.modifiers, controller, signal)
+    })
+    var handled = false
+    var index u64 = 0
+    while index < slots.len() && !handled {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(u32) bool>> capture(slot) { table.signals.modifiers.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            handled = callModifiers(handler.callback, state)
+        }
+        var back Option<signalSlot<fn(u32) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaModifiers(), slot) {
+                item.live = false
+            }
+            table.signals.modifiers.restore(slot, $item)
+        })
+    }
+    handled
+}
+
+fn emitCrossing(controller u32, signal u8, crossing CrossingData) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(CrossingData) void>(&table.signals.crossings, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(CrossingData) void>> capture(slot) { table.signals.crossings.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callCrossing(handler.callback, crossing)
+        }
+        var back Option<signalSlot<fn(CrossingData) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaCrossing(), slot) {
+                item.live = false
+            }
+            table.signals.crossings.restore(slot, $item)
+        })
+    }
+}
+
+fn callVoid(callback fn() void) void { callback() }
+fn callSequence(callback fn(EventSequence) void, sequence EventSequence) void { callback(sequence) }
+fn callState(callback fn(EventSequence, EventSequenceState) void, sequence EventSequence, value EventSequenceState) void { callback(sequence, value) }
+fn callPress(callback fn(i32, f64, f64) void, count i32, x f64, y f64) void { callback(count, x, y) }
+fn callPoint(callback fn(f64, f64) void, x f64, y f64) void { callback(x, y) }
+fn callUnpaired(callback fn(f64, f64, u32, EventSequence) void, x f64, y f64, button u32, sequence EventSequence) void { callback(x, y, button, sequence) }
+fn callPan(callback fn(PanDirection, f64) void, direction PanDirection, offset f64) void { callback(direction, offset) }
+fn callScroll(callback fn(f64, f64) bool, dx f64, dy f64) bool { callback(dx, dy) }
+fn callKey(callback fn(u32, u32, u32) bool, keyval u32, keycode u32, modifiers u32) bool { callback(keyval, keycode, modifiers) }
+fn callCrossing(callback fn(CrossingData) void, crossing CrossingData) void { callback(crossing) }
+fn callKeyRelease(callback fn(u32, u32, u32) void, keyval u32, keycode u32, modifiers u32) void { callback(keyval, keycode, modifiers) }
+fn callModifiers(callback fn(u32) bool, state u32) bool { callback(state) }

@@ -313,14 +313,15 @@ fn flushLookNotifications() void {
     }
 }
 
-/// Nanoseconds until the look's schedule, a focus ring or a keyboard activation deadline fires,
-/// or the longest wait when none is pending.
+/// Nanoseconds until the look's schedule, a focus ring or a timeout fires, or the longest wait
+/// when none is pending.
 fn uiDeadlineWait() u64 {
-    const deadline = ui.Edit(fn(&state UiState) u64 {
+    const looks = ui.Edit(fn(&state UiState) u64 {
         const focus = nextFocusVisibleDeadline(&state)
-        const activation = nextActivationDeadline(&state)
-        earlierDeadline(earlierDeadline(focus, activation), state.themeEdgeDeadline)
+        earlierDeadline(focus, state.themeEdgeDeadline)
     })
+    const timers = nextTimeoutDeadline()
+    const deadline = earlierDeadline(looks, timers)
     if deadline == 0 return 18446744073709551615
     const now = monotonicNanoseconds()
     if deadline <= now return 0
