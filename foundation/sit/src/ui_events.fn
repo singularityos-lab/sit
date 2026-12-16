@@ -27,10 +27,19 @@ struct eventHandler {
 struct eventTable {
     handlers own arena<eventHandler>
     free own arena<u32>
+    ticks own arena<tickHandler>
+    tickSequence u32
+    clocks own arena<clockRecord>
 }
 
 fn newEventTable() eventTable {
-    eventTable { handlers = newArena<eventHandler>() free = newArena<u32>() }
+    eventTable {
+        handlers = newArena<eventHandler>()
+        free = newArena<u32>()
+        ticks = newArena<tickHandler>()
+        tickSequence = 0
+        clocks = newArena<clockRecord>()
+    }
 }
 
 /// Detaches an event handler before its widget is destroyed.

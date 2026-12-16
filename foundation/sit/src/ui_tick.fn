@@ -1,0 +1,306 @@
+package sit
+
+fn eventClockLayout() u8 {
+    7
+}
+
+fn eventClockAfterPaint() u8 {
+    8
+}
+
+/// A tick callback of a widget, called once per frame of its window until it returns false.
+struct tickHandler {
+    widget WidgetId
+    id u32
+    live bool
+    callback fn(FrameClock) bool
+}
+
+/// The frame bookkeeping of one window: the time of the frame being drawn and how many were drawn.
+struct clockRecord {
+    window WidgetId
+    frameTime i64
+    counter i64
+    inFrame bool
+}
+
+/// GdkFrameClock of a window, reached through any widget the window holds.
+struct FrameClock {
+    window WidgetId
+    thread UiThread
+
+    /// gdk_frame_clock_get_frame_time: microseconds of the frame being drawn, or now between frames.
+    fn GetFrameTime(self) i64 {
+        const window = self.window
+        const found = events.Edit(fn(&table eventTable) Option<i64> capture(window) {
+            const index = clockIndex(&table, window) else { return .None }
+            const record = table.clocks.take(index) else { return .None }
+            var time Option<i64> = .None
+            if record.inFrame {
+                time = .Some(record.frameTime)
+            }
+            table.clocks.restore(index, $record)
+            time
+        })
+        match found {
+            Some(time): time
+            None: nowMicroseconds()
+        }
+    }
+
+    /// gdk_frame_clock_get_frame_counter: frames drawn so far by the window.
+    fn GetFrameCounter(self) i64 {
+        const window = self.window
+        events.Edit(fn(&table eventTable) i64 capture(window) {
+            const index = clockIndex(&table, window) else { return 0 }
+            const record = table.clocks.take(index) else { return 0 }
+            const counter = record.counter
+            table.clocks.restore(index, $record)
+            counter
+        })
+    }
+
+    /// The layout phase of each frame, after the tick callbacks and before the window is drawn.
+    fn OnLayout(self, $handler fn() void) Subscription {
+        subscribe(self.window, eventClockLayout(), $handler)
+    }
+
+    /// The end of each frame, once the window was handed to its render thread.
+    fn OnAfterPaint(self, $handler fn() void) Subscription {
+        subscribe(self.window, eventClockAfterPaint(), $handler)
+    }
+}
+
+fn nowMicroseconds() i64 {
+    const micros = monotonicNanoseconds() / 1000
+    const time = i64.From(micros) else { 0 }
+    time
+}
+
+fn clockIndex(&table eventTable, window WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < table.clocks.len() {
+        const record = table.clocks.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = record.window.Slot == window.Slot && record.window.Generation == window.Generation
+        table.clocks.restore(index, $record)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// The window that holds widget, while both are alive.
+fn windowIdOf(widget WidgetId) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(widget) {
+        const slot = liveSlot(&state, widget) else { return .None }
+        const window = rootWindowOf(&state, slot)
+        if window == noWidget() return .None
+        .Some(WidgetId { Slot = window Generation = widgetGeneration(&state, window) })
+    })
+}
+
+fn widgetGeneration(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const generation = node.generation
+    restoreWidget(&state, slot, $node)
+    generation
+}
+
+/// gtk_widget_get_frame_clock: the clock of the window holding widget, if it is in one.
+fn widgetFrameClock(widget WidgetId) Option<FrameClock> {
+    const window = windowIdOf(widget) else { return .None }
+    .Some(FrameClock { window = window thread = currentUiThread() })
+}
+
+/// gtk_widget_add_tick_callback: the id is never zero and stays unique for the life of the thread.
+fn addTickCallback(widget WidgetId, $callback fn(FrameClock) bool) u32 {
+    var pending Option<fn(FrameClock) bool> = .Some(callback)
+    const id = events.Edit(fn(&table eventTable) u32 capture(widget, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("tick callback was already stored") }
+        table.tickSequence = table.tickSequence + 1
+        const id = table.tickSequence
+        const created = tickHandler { widget = widget id = id live = true callback = handler }
+        var index u64 = 0
+        while index < table.ticks.len() {
+            const existing = table.ticks.take(index) else {
+                index += 1
+                continue
+            }
+            if !existing.live {
+                table.ticks.restore(index, $created)
+                return id
+            }
+            table.ticks.restore(index, $existing)
+            index += 1
+        }
+        discard table.ticks.add($created)
+        id
+    })
+    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    id
+}
+
+/// gtk_widget_remove_tick_callback.
+fn removeTickCallback(id u32) void {
+    events.Edit(fn(&table eventTable) void capture(id) {
+        var index u64 = 0
+        while index < table.ticks.len() {
+            const found = table.ticks.take(index) else {
+                index += 1
+                continue
+            }
+            var handler = found
+            if handler.live && handler.id == id {
+                handler.live = false
+                handler.callback = stopTicking
+            }
+            table.ticks.restore(index, $handler)
+            index += 1
+        }
+    })
+}
+
+fn stopTicking(clock FrameClock) bool {
+    discard clock
+    false
+}
+
+/// The tick slots of live handlers whose widget is still inside window.
+fn ticksOfWindow(window WidgetId) own arena<u64> {
+    var candidates = events.Edit(fn(&table eventTable) own arena<tickHandler> {
+        var listed = newArena<tickHandler>()
+        var index u64 = 0
+        while index < table.ticks.len() {
+            const handler = table.ticks.take(index) else {
+                index += 1
+                continue
+            }
+            if handler.live {
+                discard listed.add(tickHandler { widget = handler.widget id = handler.id live = true callback = stopTicking })
+            }
+            table.ticks.restore(index, $handler)
+            index += 1
+        }
+        listed
+    })
+    var slots = newArena<u64>()
+    var index u64 = 0
+    while index < candidates.len() {
+        const candidate = candidates.take(index) else {
+            index += 1
+            continue
+        }
+        index += 1
+        const owner = windowIdOf(candidate.widget)
+        match owner {
+            None: removeTickCallback(candidate.id)
+            Some(found): {
+                if found.Slot == window.Slot && found.Generation == window.Generation {
+                    const slot = tickSlotOf(candidate.id)
+                    match slot {
+                        None: {}
+                        Some(at): { discard slots.add(at) }
+                    }
+                }
+            }
+        }
+    }
+    slots
+}
+
+fn tickSlotOf(id u32) Option<u64> {
+    events.Edit(fn(&table eventTable) Option<u64> capture(id) {
+        var index u64 = 0
+        while index < table.ticks.len() {
+            const handler = table.ticks.take(index) else {
+                index += 1
+                continue
+            }
+            const matches = handler.live && handler.id == id
+            table.ticks.restore(index, $handler)
+            if matches return .Some(index)
+            index += 1
+        }
+        .None
+    })
+}
+
+/// Whether window has a tick callback waiting for its next frame.
+fn windowTicks(window WidgetId) bool {
+    var slots = ticksOfWindow(window)
+    slots.len() > 0
+}
+
+/// Starts a frame of window: stamps its clock, runs its tick callbacks, then its layout phase.
+fn beginWindowFrame(window WidgetId) void {
+    const frameTime = nowMicroseconds()
+    events.Edit(fn(&table eventTable) void capture(window, frameTime) {
+        match clockIndex(&table, window) {
+            None: { discard table.clocks.add(clockRecord { window = window frameTime = frameTime counter = 1 inFrame = true }) }
+            Some(index): {
+                const found = table.clocks.take(index) else { return }
+                var record = found
+                if frameTime > record.frameTime {
+                    record.frameTime = frameTime
+                }
+                record.counter = record.counter + 1
+                record.inFrame = true
+                table.clocks.restore(index, $record)
+            }
+        }
+    })
+    const clock = FrameClock { window = window thread = currentUiThread() }
+    var slots = ticksOfWindow(window)
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<tickHandler> capture(slot) {
+            table.ticks.take(slot)
+        })
+        match replace taken with .None {
+            None: {}
+            Some(handler): {
+                var keep = false
+                if handler.live {
+                    keep = runTick(handler.callback, clock)
+                }
+                var back Option<tickHandler> = .Some(handler)
+                events.Edit(fn(&table eventTable) void capture(slot, keep, &back) {
+                    match replace back with .None {
+                        None: {}
+                        Some(restored): {
+                            var stored = restored
+                            if !keep {
+                                stored.live = false
+                                stored.callback = stopTicking
+                            }
+                            table.ticks.restore(slot, $stored)
+                        }
+                    }
+                })
+            }
+        }
+    }
+    emitEvent(window, eventClockLayout())
+}
+
+fn runTick(callback fn(FrameClock) bool, clock FrameClock) bool {
+    callback(clock)
+}
+
+/// Ends the frame of window once it was handed to the render thread.
+fn endWindowFrame(window WidgetId) void {
+    emitEvent(window, eventClockAfterPaint())
+    events.Edit(fn(&table eventTable) void capture(window) {
+        const index = clockIndex(&table, window) else { return }
+        const found = table.clocks.take(index) else { return }
+        var record = found
+        record.inFrame = false
+        table.clocks.restore(index, $record)
+    })
+}

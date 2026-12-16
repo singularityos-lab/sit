@@ -150,6 +150,8 @@ fn usesLayoutManager(kind widgetKind) bool {
         Box: true
         Grid: true
         Overlay: true
+        Revealer: false
+        Stack: false
         Button: true
         WindowHandle: true
         Window: false
@@ -192,6 +194,8 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         Box: childrenRequestMode(&state, slot)
         Grid: childrenRequestMode(&state, slot)
         Overlay: childrenRequestMode(&state, slot)
+        Revealer: revealerRequestMode(&state, slot)
+        Stack: stackRequestMode(&state, slot)
         Button: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
         Window: childrenRequestMode(&state, slot)
@@ -383,6 +387,8 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         Box: boxMeasure(&state, slot, orientation, forSize)
         Grid: gridMeasure(&state, slot, orientation, forSize)
         Overlay: overlayMeasure(&state, slot, orientation, forSize)
+        Revealer: revealerMeasure(&state, slot, orientation, forSize)
+        Stack: stackMeasure(&state, slot, orientation, forSize)
         Button: binMeasure(&state, slot, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
         Window: windowMeasure(&state, slot, orientation, forSize)
@@ -1287,11 +1293,14 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     stored.baseline = ab
     stored.allocatedWidth = width
     stored.allocatedHeight = height
+    stored.projected = false
     restoreWidget(&state, slot, $stored)
     match node.kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Grid: gridAllocate(&state, slot, contentX, contentY, aw, ah)
         Overlay: overlayAllocate(&state, slot, contentX, contentY, aw, ah)
+        Revealer: revealerAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Stack: stackAllocate(&state, slot, contentX, contentY, aw, ah)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
@@ -1306,6 +1315,8 @@ fn kindIsWindow(kind widgetKind) bool {
         Box: false
         Grid: false
         Overlay: false
+        Revealer: false
+        Stack: false
         Label: false
         Button: false
         Image: false

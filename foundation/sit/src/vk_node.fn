@@ -204,13 +204,50 @@ fn TextureNode(x f32, y f32, width f32, height f32, uv [4]f32, opacity f32, clip
 }
 
 /// An offscreen group drawn at opacity; uv spans its pixels, as the group sampler is unnormalized.
-fn GroupNode(x f32, y f32, width f32, height f32, pixelWidth f32, pixelHeight f32, opacity f32, group u64) GpuNode {
+fn GroupNode(x f32, y f32, width f32, height f32, pixelWidth f32, pixelHeight f32, opacity f32, group u64, additive bool) GpuNode {
     var node = emptyNode()
     node.Bounds = [x, y, width, height]
     node.Outline = [x, y, width, height]
     node.Color = [opacity, opacity, opacity, opacity]
     node.Uv = [0.0, 0.0, pixelWidth, pixelHeight]
-    node.Params = [gpuNodeKindGroup(), gpuReal(reals.OfUnsigned(group)), 0.0, 0.0]
+    node.Params = [gpuNodeKindGroup(), gpuReal(reals.OfUnsigned(group)), if additive { 2.0 } else { 0.0 }, 0.0]
+    node
+}
+
+/// An offscreen group drawn through a 3D transform: corner x, y in window coordinates after the
+/// perspective divide, and each corner's w, in the order top-left, top-right, bottom-right,
+/// bottom-left of the group.
+fn ProjectedGroupNode(cornersX [4]f32, cornersY [4]f32, cornersW [4]f32, pixelWidth f32, pixelHeight f32, group u64, clip NodeClip) GpuNode {
+    var node = emptyNode()
+    var left = cornersX[0]
+    var top = cornersY[0]
+    var right = cornersX[0]
+    var bottom = cornersY[0]
+    var index usize = 1
+    while index < 4 {
+        if cornersX[index] < left {
+            left = cornersX[index]
+        }
+        if cornersX[index] > right {
+            right = cornersX[index]
+        }
+        if cornersY[index] < top {
+            top = cornersY[index]
+        }
+        if cornersY[index] > bottom {
+            bottom = cornersY[index]
+        }
+        index += 1
+    }
+    node.Bounds = [left, top, right - left, bottom - top]
+    node.Outline = [left, top, right - left, bottom - top]
+    node.CornerWidths = cornersX
+    node.CornerHeights = cornersY
+    node.Edge = cornersW
+    node.Color = [1.0, 1.0, 1.0, 1.0]
+    node.Uv = [0.0, 0.0, pixelWidth, pixelHeight]
+    node.Params = [gpuNodeKindGroup(), gpuReal(reals.OfUnsigned(group)), 1.0, 0.0]
+    applyNodeClip(&node, clip)
     node
 }
 

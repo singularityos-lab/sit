@@ -1,0 +1,89 @@
+package sit
+
+import reals
+
+enum ProgressState {
+    Before
+    During
+    After
+}
+
+/// SitProgressTracker: how far an animation has run, in iterations, advanced by frame times.
+struct progressTracker {
+    running bool
+    lastFrameTime u64
+    duration u64
+    iteration f64
+    iterationCount f64
+}
+
+fn newProgressTracker() progressTracker {
+    progressTracker { running = false lastFrameTime = 0 duration = 0 iteration = 0.0 iterationCount = 1.0 }
+}
+
+fn durationOrOne(duration u64) f64 {
+    if duration == 0 return 1.0
+    realFromWide(duration)
+}
+
+/// sit_progress_tracker_start: duration and delay in microseconds.
+fn progressStart(&tracker progressTracker, duration u64, delay i64, iterationCount f64) void {
+    tracker.running = true
+    tracker.lastFrameTime = 0
+    tracker.duration = duration
+    tracker.iteration = 0.0 - reals.Of(delay) / durationOrOne(duration)
+    tracker.iterationCount = iterationCount
+}
+
+fn progressFinish(&tracker progressTracker) void {
+    tracker.running = false
+}
+
+/// sit_progress_tracker_advance_frame: the first frame only sets the clock; a frame going back is ignored.
+fn progressAdvanceFrame(&tracker progressTracker, frameTime u64) void {
+    if !tracker.running return
+    if tracker.lastFrameTime == 0 {
+        tracker.lastFrameTime = frameTime
+        return
+    }
+    if frameTime < tracker.lastFrameTime return
+    const delta = realFromWide(frameTime - tracker.lastFrameTime) / durationOrOne(tracker.duration)
+    tracker.lastFrameTime = frameTime
+    tracker.iteration = tracker.iteration + delta
+}
+
+fn progressSkipFrame(&tracker progressTracker, frameTime u64) void {
+    if !tracker.running return
+    tracker.lastFrameTime = frameTime
+}
+
+fn progressState(tracker progressTracker) ProgressState {
+    if !tracker.running || tracker.iteration > tracker.iterationCount return .After
+    if tracker.iteration < 0.0 return .Before
+    .During
+}
+
+fn progressIteration(tracker progressTracker) f64 {
+    if !tracker.running return 1.0
+    if tracker.iteration < 0.0 return 0.0
+    if tracker.iteration > tracker.iterationCount return tracker.iterationCount
+    tracker.iteration
+}
+
+/// sit_progress_tracker_get_progress: the fraction of the current iteration, 0 mapping to cycle 0.
+fn progressValue(tracker progressTracker, reversed bool) f64 {
+    const iteration = progressIteration(tracker)
+    var cycle = 0.0
+    if iteration != 0.0 {
+        cycle = reals.Ceil(iteration) - 1.0
+    }
+    const progress = iteration - cycle
+    if reversed return 1.0 - progress
+    progress
+}
+
+/// sit_progress_tracker_get_ease_out_cubic.
+fn progressEaseOutCubic(tracker progressTracker, reversed bool) f64 {
+    const step = progressValue(tracker, reversed) - 1.0
+    step * step * step + 1.0
+}

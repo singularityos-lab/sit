@@ -57,6 +57,8 @@ enum widgetKind {
     WindowHandle
     Grid
     Overlay
+    Revealer
+    Stack
 }
 
 enum BaselinePosition {
@@ -250,6 +252,13 @@ struct widgetNode {
     overlayChild WidgetId
     overlayMeasure bool
     overlayClip bool
+    childVisible bool
+    projected bool
+    projection [16]f64
+    projectionOrigin [2]i32
+    revealer revealerState
+    stack stackState
+    page stackPageInfo
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -346,6 +355,13 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         overlayChild = WidgetId { Slot = noWidget() Generation = 0 }
         overlayMeasure = false
         overlayClip = false
+        childVisible = true
+        projected = false
+        projection = transformIdentity()
+        projectionOrigin = [0, 0]
+        revealer = newRevealerState()
+        stack = newStackState()
+        page = newStackPageInfo()
     }
 }
 
@@ -355,6 +371,8 @@ fn widgetCssName(kind widgetKind) String {
         Box: "box"
         Grid: "grid"
         Overlay: "overlay"
+        Revealer: "revealer"
+        Stack: "stack"
         Label: "label"
         Button: "button"
         Image: "image"

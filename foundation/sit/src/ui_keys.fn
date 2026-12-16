@@ -236,6 +236,8 @@ fn captureKey(&state UiState, widget u32, &event KeyEvent) bool {
         Box: false
         Grid: false
         Overlay: false
+        Revealer: false
+        Stack: false
         Label: false
         Button: false
         Image: false
@@ -255,6 +257,8 @@ fn bubbleKey(&state UiState, widget u32, target u32, &event KeyEvent, &outcome k
         Box: false
         Grid: false
         Overlay: false
+        Revealer: false
+        Stack: false
         Label: false
         Image: false
         WindowHandle: false
@@ -402,6 +406,8 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
         Box: {}
         Grid: {}
         Overlay: {}
+        Revealer: {}
+        Stack: {}
         Label: {}
         Image: {}
         WindowHandle: {}
@@ -487,6 +493,8 @@ fn activateWidget(&state UiState, widget u32, &outcome keyOutcome) void {
         Box: {}
         Grid: {}
         Overlay: {}
+        Revealer: {}
+        Stack: {}
         Label: {}
         Image: {}
         WindowHandle: {}

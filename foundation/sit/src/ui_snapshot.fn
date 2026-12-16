@@ -58,9 +58,22 @@ fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 /// gtk_widget_create_render_node: the CSS opacity times the widget opacity decides between drawing in place and a group.
 fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
     const node = nodeOf(&state, slot)
-    if !node.visible return
+    if !node.visible || !childIsVisible(&state, slot) return
     const opacity = widgetOpacity(&state, slot)
     if opacity <= 0.0 return
+    match projectionOf(&state, slot) {
+        None: {}
+        Some(projection): {
+            var projected = newArena<GpuNode>()
+            snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity)
+            appendProjectedGroup(&nodes, &scene, $projected, projection, clip)
+            return
+        }
+    }
+    snapshotOpaque(&state, slot, &nodes, &scene, clip, opacity)
+}
+
+fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64) void {
     if opacity >= 1.0 {
         snapshotWidgetContents(&state, slot, &nodes, &scene, clip)
         return
@@ -87,6 +100,8 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
         Box: .None
         Grid: .None
         Overlay: .None
+        Revealer: .None
+        Stack: .None
         Label: .None
         Button: .None
         Image: .None
@@ -114,6 +129,8 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         Box: {}
         Grid: {}
         Overlay: {}
+        Revealer: {}
+        Stack: {}
         Button: {}
         WindowHandle: {}
         Window: {}
@@ -123,6 +140,20 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         childClip = .Rounded(boxes.padding)
     }
     var child = widgetLink(&state, slot, 3)
+    if kindIsStack(node.kind) {
+        stackSnapshot(&state, slot, &nodes, &scene, childClip)
+        child = noWidget()
+    }
+    const fade = revealerChildOpacity(&state, slot)
+    if fade < 1.0 {
+        var faded = newArena<GpuNode>()
+        while child != noWidget() {
+            const placed = overlayChildClip(&state, slot, child, childClip)
+            snapshotWidget(&state, child, &faded, &scene, placed)
+            child = widgetLink(&state, child, 2)
+        }
+        appendOpacityGroup(&nodes, &scene, $faded, fade)
+    }
     while child != noWidget() {
         const placedClip = overlayChildClip(&state, slot, child, childClip)
         snapshotWidget(&state, child, &nodes, &scene, placedClip)
@@ -135,6 +166,11 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
 
 /// Moves inner into its own offscreen over the device pixels it covers and draws that offscreen at opacity.
 fn appendOpacityGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena<GpuNode>, opacity f64) void {
+    appendGroupNode(&nodes, &scene, $inner, opacity, false)
+}
+
+/// Draws inner through an offscreen at opacity, added onto what is under it when additive.
+fn appendGroupNode(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena<GpuNode>, opacity f64, additive bool) void {
     var held = inner
     const extent = nodeExtent(&held)
     const scale = scene.scale
@@ -150,7 +186,7 @@ fn appendOpacityGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own ar
     const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height })
     const pixelWidth = right - left
     const pixelHeight = bottom - top
-    discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index))
+    discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index, additive))
 }
 
 /// The logical rectangle nodes touch, each node cut to its clip: left, top, right, bottom.
@@ -300,8 +336,20 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip,
 
 /// The deepest visible, targetable widget under x, y in window coordinates, or noWidget.
 fn pickWidget(&state UiState, slot u32, x f64, y f64) u32 {
+    match projectionOf(&state, slot) {
+        None: {}
+        Some(projection): {
+            const origin = [realOf(projection.origin[0]), realOf(projection.origin[1])]
+            const local = unprojectPoint(projection.matrix, x - origin[0], y - origin[1]) else { return noWidget() }
+            return pickPlaced(&state, slot, local[0] + origin[0], local[1] + origin[1])
+        }
+    }
+    pickPlaced(&state, slot, x, y)
+}
+
+fn pickPlaced(&state UiState, slot u32, x f64, y f64) u32 {
     const node = takeWidget(&state, slot)
-    const visible = node.visible && node.canTarget && node.sensitive
+    const visible = node.visible && node.childVisible && node.canTarget && node.sensitive
     const firstChild = node.firstChild
     const lastChild = node.lastChild
     restoreWidget(&state, slot, $node)

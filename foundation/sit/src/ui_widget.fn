@@ -178,13 +178,15 @@ contract Widget {
     }
 
     fn SetVisible(self, visible bool) void {
-        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(visible) {
+        const id = self.Id()
+        const stack = ui.Edit(fn(&state UiState) WidgetId capture(id, visible) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
             var node = takeWidget(&state, slot)
             const changed = node.visible != visible
             node.visible = visible
             const css = node.css
             restoreWidget(&state, slot, $node)
-            if !changed return
+            if !changed return noWidgetId()
             if !visible {
                 unsetFocusFor(&state, slot)
             }
@@ -194,7 +196,11 @@ contract Widget {
                 invalidateChildrenStyle(&state, parent)
             }
             state.layoutValid = false
+            stackParentId(&state, slot)
         })
+        if stack.Slot != noWidget() {
+            stackChildVisibilityChanged(stack, id)
+        }
     }
 
     fn GetVisible(self) bool {
@@ -654,6 +660,18 @@ contract Widget {
         ui.Edit(fn(&state UiState) void { state.drawPending = true })
     }
 
+    fn AddTickCallback(self, $callback fn(FrameClock) bool) u32 {
+        addTickCallback(self.Id(), $callback)
+    }
+
+    fn RemoveTickCallback(self, id u32) void {
+        removeTickCallback(id)
+    }
+
+    fn FrameClock(self) Option<FrameClock> {
+        widgetFrameClock(self.Id())
+    }
+
     fn QueueResize(self) void {
         ui.Edit(fn(&state UiState) void { state.layoutValid = false })
     }
@@ -695,6 +713,8 @@ fn widgetTypeName(kind widgetKind) String {
         Box: "SitBox"
         Grid: "SitGrid"
         Overlay: "SitOverlay"
+        Revealer: "SitRevealer"
+        Stack: "SitStack"
         Label: "SitLabel"
         Button: "SitButton"
         Image: "SitImage"

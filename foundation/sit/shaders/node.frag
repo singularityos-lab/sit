@@ -6,7 +6,7 @@ layout(std430, set = 0, binding = 2) readonly buffer GradientStops {
     vec4 stops[];
 };
 
-layout(location = 0) in vec2 position;
+layout(location = 0) noperspective in vec2 position;
 layout(location = 1) flat in vec4 outline;
 layout(location = 2) flat in vec4 cornerWidths;
 layout(location = 3) flat in vec4 cornerHeights;

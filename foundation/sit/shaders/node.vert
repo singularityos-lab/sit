@@ -18,7 +18,7 @@ layout(push_constant) uniform Viewport {
     vec2 offset;
 } viewport;
 
-layout(location = 0) out vec2 position;
+layout(location = 0) noperspective out vec2 position;
 layout(location = 1) flat out vec4 outOutline;
 layout(location = 2) flat out vec4 outCornerWidths;
 layout(location = 3) flat out vec4 outCornerHeights;
@@ -36,6 +36,13 @@ void main() {
     vec2 corner = corners[gl_VertexIndex];
     float s = viewport.scale;
     vec2 pixel = (bounds.xy + corner * bounds.zw) * s + viewport.offset;
+    float w = 1.0;
+    bool projected = params.x > 5.5 && params.x < 6.5 && mod(params.z, 2.0) > 0.5;
+    if (projected) {
+        int index = corner.y < 0.5 ? int(corner.x) : 3 - int(corner.x);
+        pixel = vec2(cornerWidths[index], cornerHeights[index]) * s + viewport.offset;
+        w = edge[index];
+    }
     position = pixel;
     outOutline = vec4(outline.xy, outline.xy + outline.zw) * s + viewport.offset.xyxy;
     outCornerWidths = cornerWidths * s;
@@ -51,5 +58,5 @@ void main() {
     outClipRect = clipRect * s + viewport.offset.xyxy;
     outClipWidths = clipWidths * s;
     outClipHeights = clipHeights * s;
-    gl_Position = vec4(pixel / viewport.size * 2.0 - 1.0, 0.0, 1.0);
+    gl_Position = vec4((pixel / viewport.size * 2.0 - 1.0) * w, 0.0, w);
 }

@@ -434,10 +434,11 @@ fn appendPass(&passes framePassList, &source arena<GpuNode>, pass i32) void {
                 const position = passes.nodes.len()
                 const isGroup = quad.Params[0] == gpuNodeKindGroup()
                 const group = i32.From(reals.Whole(f64.From(quad.Params[1]))) else { -1 }
+                const flags = i32.From(reals.Whole(f64.From(quad.Params[2]))) else { 0 }
                 discard passes.nodes.add($quad)
                 if isGroup {
-                    appendDraw(&passes.draws, run, position, -1, pass)
-                    appendDraw(&passes.draws, position, position + 1, group, pass)
+                    appendDraw(&passes.draws, run, position, -1, pass, 0)
+                    appendDraw(&passes.draws, position, position + 1, group, pass, (flags / 2) % 2)
                     run = position + 1
                 }
             }
@@ -445,14 +446,14 @@ fn appendPass(&passes framePassList, &source arena<GpuNode>, pass i32) void {
         index += 1
     }
     const end = passes.nodes.len()
-    appendDraw(&passes.draws, run, end, -1, pass)
+    appendDraw(&passes.draws, run, end, -1, pass, 0)
 }
 
-fn appendDraw(&draws arena<GpuDraw>, first u64, end u64, group i32, pass i32) void {
+fn appendDraw(&draws arena<GpuDraw>, first u64, end u64, group i32, pass i32, blend i32) void {
     if end <= first return
     const start = u32.From(first) else { return }
     const count = u32.From(end - first) else { return }
-    discard draws.add(GpuDraw { First = start Count = count Group = group Pass = pass })
+    discard draws.add(GpuDraw { First = start Count = count Group = group Pass = pass Blend = blend })
 }
 
 /// The size a toplevel gets when the compositor leaves the choice to the client, within the bounds it announced.
@@ -538,6 +539,8 @@ fn clickTarget(&state UiState, slot u32) u32 {
             Box: {}
             Grid: {}
             Overlay: {}
+            Revealer: {}
+            Stack: {}
             Label: {}
             Image: {}
             WindowHandle: {}
@@ -1115,11 +1118,16 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             var record = taken
+            const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
+            if record.configured && record.renderReady && !record.dirty && windowTicks(clockWindow) {
+                record.dirty = true
+            }
             if !(record.configured && record.renderReady && record.dirty && record.width > 0 && record.height > 0) {
                 records.restore(index, $record)
                 index += 1
                 continue
             }
+            beginWindowFrame(clockWindow)
             const shadow = windowShadowOf(record.slot)
             const wanted = [shadow.left, shadow.top, record.width, record.height]
             if wanted[0] != record.geometry[0] || wanted[1] != record.geometry[1] || wanted[2] != record.geometry[2] || wanted[3] != record.geometry[3] {
@@ -1191,6 +1199,7 @@ task uiLoop($identifier String) i32 {
                 bounds = bounds
                 hints = hints
             })
+            endWindowFrame(clockWindow)
             index += 1
         }
         discard connection.Flush()

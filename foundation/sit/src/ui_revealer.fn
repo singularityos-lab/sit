@@ -1,0 +1,755 @@
+package sit
+
+import reals
+
+fn eventChildRevealed() u8 {
+    9
+}
+
+fn eventRevealChild() u8 {
+    10
+}
+
+enum RevealerTransitionType {
+    None
+    Crossfade
+    SlideRight
+    SlideLeft
+    SlideUp
+    SlideDown
+    SwingRight
+    SwingLeft
+    SwingUp
+    SwingDown
+    FadeSlideRight
+    FadeSlideLeft
+    FadeSlideUp
+    FadeSlideDown
+}
+
+/// The animation state of a SitRevealer.
+struct revealerState {
+    transition RevealerTransitionType
+    duration u32
+    current f64
+    source f64
+    target f64
+    tick u32
+    tracker progressTracker
+}
+
+fn newRevealerState() revealerState {
+    revealerState {
+        transition = .SlideDown
+        duration = 250
+        current = 0.0
+        source = 0.0
+        target = 0.0
+        tick = 0
+        tracker = newProgressTracker()
+    }
+}
+
+fn revealerOf(&state UiState, slot u32) revealerState {
+    const node = takeWidget(&state, slot)
+    const value = node.revealer
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeRevealer(&state UiState, slot u32, value revealerState) void {
+    var node = takeWidget(&state, slot)
+    node.revealer = value
+    restoreWidget(&state, slot, $node)
+}
+
+/// effective_transition: left and right swap for a right-to-left revealer.
+fn effectiveTransition(&state UiState, slot u32) RevealerTransitionType {
+    const transition = revealerOf(&state, slot).transition
+    if !widgetIsRtl(&state, slot) return transition
+    match transition {
+        SlideLeft: .SlideRight
+        SlideRight: .SlideLeft
+        SwingLeft: .SwingRight
+        SwingRight: .SwingLeft
+        FadeSlideLeft: .FadeSlideRight
+        FadeSlideRight: .FadeSlideLeft
+        None: .None
+        Crossfade: .Crossfade
+        SlideUp: .SlideUp
+        SlideDown: .SlideDown
+        SwingUp: .SwingUp
+        SwingDown: .SwingDown
+        FadeSlideUp: .FadeSlideUp
+        FadeSlideDown: .FadeSlideDown
+    }
+}
+
+fn isSlideTransition(transition RevealerTransitionType) bool {
+    match transition {
+        SlideUp: true
+        SlideDown: true
+        SlideLeft: true
+        SlideRight: true
+        None: false
+        Crossfade: false
+        SwingRight: false
+        SwingLeft: false
+        SwingUp: false
+        SwingDown: false
+        FadeSlideRight: false
+        FadeSlideLeft: false
+        FadeSlideUp: false
+        FadeSlideDown: false
+    }
+}
+
+/// get_is_fading_type.
+fn isFadingTransition(transition RevealerTransitionType) bool {
+    match transition {
+        Crossfade: true
+        FadeSlideRight: true
+        FadeSlideLeft: true
+        FadeSlideUp: true
+        FadeSlideDown: true
+        None: false
+        SlideRight: false
+        SlideLeft: false
+        SlideUp: false
+        SlideDown: false
+        SwingRight: false
+        SwingLeft: false
+        SwingUp: false
+        SwingDown: false
+    }
+}
+
+/// get_child_size_scale.
+fn childSizeScale(&state UiState, slot u32, orientation Orientation) f64 {
+    const current = revealerOf(&state, slot).current
+    const horizontal = match orientation {
+        Horizontal: true
+        Vertical: false
+    }
+    const swung = sine(piValue() * current / 2.0)
+    match effectiveTransition(&state, slot) {
+        SlideRight: if horizontal { current } else { 1.0 }
+        SlideLeft: if horizontal { current } else { 1.0 }
+        FadeSlideRight: if horizontal { current } else { 1.0 }
+        FadeSlideLeft: if horizontal { current } else { 1.0 }
+        SlideDown: if horizontal { 1.0 } else { current }
+        SlideUp: if horizontal { 1.0 } else { current }
+        FadeSlideDown: if horizontal { 1.0 } else { current }
+        FadeSlideUp: if horizontal { 1.0 } else { current }
+        SwingRight: if horizontal { swung } else { 1.0 }
+        SwingLeft: if horizontal { swung } else { 1.0 }
+        SwingDown: if horizontal { 1.0 } else { swung }
+        SwingUp: if horizontal { 1.0 } else { swung }
+        None: 1.0
+        Crossfade: 1.0
+    }
+}
+
+fn revealerChild(&state UiState, slot u32) u32 {
+    widgetLink(&state, slot, 3)
+}
+
+fn childIsVisible(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const visible = node.childVisible
+    restoreWidget(&state, slot, $node)
+    visible
+}
+
+fn setChildVisible(&state UiState, slot u32, visible bool) void {
+    var node = takeWidget(&state, slot)
+    node.childVisible = visible
+    restoreWidget(&state, slot, $node)
+}
+
+fn setWidgetOverflow(&state UiState, slot u32, overflow Overflow) void {
+    var node = takeWidget(&state, slot)
+    node.overflow = overflow
+    restoreWidget(&state, slot, $node)
+    state.drawPending = true
+}
+
+/// gtk_revealer_set_position; the notifications it raises are returned for after the borrow.
+fn revealerSetPosition(&state UiState, slot u32, position f64) bool {
+    var revealer = revealerOf(&state, slot)
+    revealer.current = position
+    storeRevealer(&state, slot, revealer)
+    const shown = position != 0.0
+    const child = revealerChild(&state, slot)
+    if child != noWidget() && shown != childIsVisible(&state, child) {
+        setChildVisible(&state, child, shown)
+        state.layoutValid = false
+    }
+    const transition = effectiveTransition(&state, slot)
+    match transition {
+        None: {
+            state.drawPending = true
+        }
+        Crossfade: {
+            state.drawPending = true
+        }
+        SlideRight: {
+            state.layoutValid = false
+        }
+        SlideLeft: {
+            state.layoutValid = false
+        }
+        SlideUp: {
+            state.layoutValid = false
+        }
+        SlideDown: {
+            state.layoutValid = false
+        }
+        SwingRight: {
+            state.layoutValid = false
+        }
+        SwingLeft: {
+            state.layoutValid = false
+        }
+        SwingUp: {
+            state.layoutValid = false
+        }
+        SwingDown: {
+            state.layoutValid = false
+        }
+        FadeSlideRight: {
+            state.layoutValid = false
+        }
+        FadeSlideLeft: {
+            state.layoutValid = false
+        }
+        FadeSlideUp: {
+            state.layoutValid = false
+        }
+        FadeSlideDown: {
+            state.layoutValid = false
+        }
+    }
+    if position != revealer.target return false
+    if isSlideTransition(transition) {
+        setWidgetOverflow(&state, slot, .Visible)
+    }
+    true
+}
+
+/// gtk_revealer_animate_cb.
+fn revealerTick(id WidgetId, clock FrameClock) bool {
+    const frameTime = clock.GetFrameTime()
+    var finished = false
+    const revealed = ui.Edit(fn(&state UiState) bool capture(id, frameTime, &finished) {
+        const slot = liveSlot(&state, id) else {
+            finished = true
+            return false
+        }
+        var revealer = revealerOf(&state, slot)
+        const time = u64.From(frameTime) else { 0 }
+        progressAdvanceFrame(&revealer.tracker, time)
+        const ease = progressEaseOutCubic(revealer.tracker, false)
+        const done = progressState(revealer.tracker) == .After
+        if done {
+            revealer.tick = 0
+        }
+        storeRevealer(&state, slot, revealer)
+        finished = done
+        revealerSetPosition(&state, slot, revealer.source + ease * (revealer.target - revealer.source))
+    })
+    if revealed {
+        emitEvent(id, eventChildRevealed())
+    }
+    !finished
+}
+
+/// Whether the toolkit runs animations, from sit-enable-animations.
+fn animationsEnabled(&state UiState) bool {
+    const index = propertyIndex(&state, "sit-enable-animations") else { return true }
+    discard updateFromDisplay(&state, index, false)
+    const taken = state.properties.take(index) else { return true }
+    const enabled = taken.number != 0
+    state.properties.restore(index, $taken)
+    enabled
+}
+
+/// gtk_revealer_start_animation.
+fn revealerStartAnimation(id WidgetId, target f64) void {
+    var needsTick = false
+    var revealed = false
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, target, &needsTick, &revealed) {
+        const slot = liveSlot(&state, id) else { return false }
+        var revealer = revealerOf(&state, slot)
+        if revealer.target == target return false
+        revealer.target = target
+        storeRevealer(&state, slot, revealer)
+        const transition = effectiveTransition(&state, slot)
+        const animate = focusMapped(&state, slot) && revealer.duration != 0 && transition != .None && animationsEnabled(&state)
+        if !animate {
+            revealed = revealerSetPosition(&state, slot, target)
+            return true
+        }
+        if isSlideTransition(transition) {
+            setWidgetOverflow(&state, slot, .Hidden)
+        }
+        revealer.source = revealer.current
+        const micros = u64.From(revealer.duration) * 1000
+        progressStart(&revealer.tracker, micros, 0, 1.0)
+        needsTick = revealer.tick == 0
+        storeRevealer(&state, slot, revealer)
+        true
+    })
+    if !changed return
+    emitEvent(id, eventRevealChild())
+    if needsTick {
+        const tick = addTickCallback(id, fn(clock FrameClock) bool capture(id) { revealerTick(id, clock) })
+        ui.Edit(fn(&state UiState) void capture(id, tick) {
+            const slot = liveSlot(&state, id) else { return }
+            var revealer = revealerOf(&state, slot)
+            revealer.tick = tick
+            storeRevealer(&state, slot, revealer)
+        })
+    }
+    if revealed {
+        emitEvent(id, eventChildRevealed())
+    }
+}
+
+/// gtk_revealer_measure.
+fn revealerMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const empty = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const child = revealerChild(&state, slot)
+    if child == noWidget() || !shouldLayout(&state, child) return empty
+    const scale = childSizeScale(&state, slot, orientation)
+    const oppositeScale = childSizeScale(&state, slot, oppositeOrientation(orientation))
+    if scale == 0.0 return empty
+    var size = forSize
+    if oppositeScale == 0.0 {
+        size = -1
+    } else {
+        if size >= 0 {
+            size = clampedInt(reals.Floor(realOf(size) / oppositeScale))
+        }
+    }
+    const measured = measureWidget(&state, child, orientation, size)
+    sizeRequest {
+        minimum = clampedInt(reals.Ceil(realOf(measured.minimum) * scale))
+        natural = clampedInt(reals.Ceil(realOf(measured.natural) * scale))
+        minimumBaseline = -1
+        naturalBaseline = -1
+    }
+}
+
+/// MIN (value, G_MAXINT) as the C code converts a double size back to int.
+fn clampedInt(value f64) i32 {
+    if value >= 2147483647.0 return 2147483647
+    if value <= -2147483648.0 return -2147483648
+    const whole = i32.From(reals.Whole(value)) else { 0 }
+    whole
+}
+
+/// The child length along a scaled axis: the natural or minimum length when scaling it gives
+/// the allocation, else the allocation unscaled.
+fn unscaledLength(&state UiState, child u32, orientation Orientation, forSize i32, allocated i32, scale f64) i32 {
+    const measured = measureWidget(&state, child, orientation, forSize)
+    if reals.Ceil(realOf(measured.natural) * scale) == realOf(allocated) return measured.natural
+    if reals.Ceil(realOf(measured.minimum) * scale) == realOf(allocated) return measured.minimum
+    clampedInt(reals.Floor(realOf(allocated) / scale))
+}
+
+/// gtk_revealer_size_allocate.
+fn revealerAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
+    const child = revealerChild(&state, slot)
+    if child == noWidget() || !shouldLayout(&state, child) return
+    const revealer = revealerOf(&state, slot)
+    if revealer.current >= 1.0 {
+        allocateWidget(&state, child, originX, originY, 0, 0, width, height, baseline)
+        return
+    }
+    const hscale = childSizeScale(&state, slot, .Horizontal)
+    const vscale = childSizeScale(&state, slot, .Vertical)
+    if hscale <= 0.0 || vscale <= 0.0 return
+    var childWidth = width
+    var childHeight = height
+    if hscale < 1.0 {
+        childWidth = unscaledLength(&state, child, .Horizontal, height, width, hscale)
+    } else {
+        if vscale < 1.0 {
+            childHeight = unscaledLength(&state, child, .Vertical, width, height, vscale)
+        }
+    }
+    const angle = 90.0 * (1.0 - revealer.current)
+    const depth = 2.0 * realOf(largerInt(width, height))
+    const w = realOf(width)
+    const h = realOf(height)
+    const cw = realOf(childWidth)
+    const ch = realOf(childHeight)
+    var offsetX = 0
+    var offsetY = 0
+    var projection Option<[16]f64> = .None
+    match effectiveTransition(&state, slot) {
+        SlideRight: {
+            offsetX = width - childWidth
+        }
+        FadeSlideRight: {
+            offsetX = width - childWidth
+        }
+        SlideDown: {
+            offsetY = height - childHeight
+        }
+        FadeSlideDown: {
+            offsetY = height - childHeight
+        }
+        SwingLeft: {
+            projection = .Some(swingMatrix(w, reals.Truncated(h / 2.0), depth, 0.0 - angle, false, 0.0 - cw, 0.0 - reals.Truncated(ch / 2.0)))
+        }
+        SwingRight: {
+            projection = .Some(swingMatrix(0.0, reals.Truncated(h / 2.0), depth, angle, false, 0.0, 0.0 - reals.Truncated(ch / 2.0)))
+        }
+        SwingDown: {
+            projection = .Some(swingMatrix(reals.Truncated(w / 2.0), 0.0, depth, 0.0 - angle, true, 0.0 - reals.Truncated(cw / 2.0), 0.0))
+        }
+        SwingUp: {
+            projection = .Some(swingMatrix(reals.Truncated(w / 2.0), h, depth, angle, true, 0.0 - reals.Truncated(cw / 2.0), 0.0 - ch))
+        }
+        None: {}
+        Crossfade: {}
+        SlideLeft: {}
+        SlideUp: {}
+        FadeSlideLeft: {}
+        FadeSlideUp: {}
+    }
+    allocateWidget(&state, child, originX, originY, offsetX, offsetY, childWidth, childHeight, -1)
+    match projection {
+        None: {}
+        Some(matrix): {
+            var node = takeWidget(&state, child)
+            node.projected = true
+            node.projection = matrix
+            node.projectionOrigin = [originX, originY]
+            restoreWidget(&state, child, $node)
+        }
+    }
+}
+
+/// translate (ax, ay), perspective depth, rotate_3d angle degrees around y (or x when aroundX),
+/// translate (bx, by), as GskTransform composes them, in graphene's row-vector matrices.
+fn swingMatrix(ax f64, ay f64, depth f64, angle f64, aroundX bool, bx f64, by f64) [16]f64 {
+    const normalized = normalizedAngle(angle)
+    var matrix = translationMatrix(bx, by)
+    if normalized != 0.0 {
+        matrix = transformMultiply(matrix, rotationMatrix(normalized, aroundX))
+    }
+    matrix = transformMultiply(matrix, perspectiveMatrix(depth))
+    transformMultiply(matrix, translationMatrix(ax, ay))
+}
+
+/// normalize_angle: degrees folded into [0, 360).
+fn normalizedAngle(angle f64) f64 {
+    if angle >= 0.0 && angle < 360.0 return angle
+    var folded = angle
+    while folded < 0.0 {
+        folded += 360.0
+    }
+    while folded >= 360.0 {
+        folded -= 360.0
+    }
+    if folded == 360.0 return 0.0
+    folded
+}
+
+fn transformIdentity() [16]f64 {
+    [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+fn translationMatrix(x f64, y f64) [16]f64 {
+    var matrix = transformIdentity()
+    matrix[12] = x
+    matrix[13] = y
+    matrix
+}
+
+/// gsk_perspective_transform_to_matrix.
+fn perspectiveMatrix(depth f64) [16]f64 {
+    var matrix = transformIdentity()
+    if depth != 0.0 {
+        matrix[11] = -1.0 / depth
+    }
+    matrix
+}
+
+/// graphene_simd4x4f_rotation for the y axis, or the x axis when aroundX; the angle is negated
+/// as graphene does.
+fn rotationMatrix(degrees f64, aroundX bool) [16]f64 {
+    const radians = 0.0 - degrees * piValue() / 180.0
+    const s = nearestF32(sine(radians))
+    const c = nearestF32(cosine(radians))
+    const sin = f64.From(s)
+    const cos = f64.From(c)
+    var matrix = transformIdentity()
+    if aroundX {
+        matrix[5] = cos
+        matrix[6] = 0.0 - sin
+        matrix[9] = sin
+        matrix[10] = cos
+        return matrix
+    }
+    matrix[0] = cos
+    matrix[2] = sin
+    matrix[8] = 0.0 - sin
+    matrix[10] = cos
+    matrix
+}
+
+/// graphene_matrix_multiply (a, b): a applied first, then b.
+fn transformMultiply(a [16]f64, b [16]f64) [16]f64 {
+    var result [16]f64 = transformIdentity()
+    var row usize = 0
+    while row < 4 {
+        var column usize = 0
+        while column < 4 {
+            var sum = 0.0
+            var k usize = 0
+            while k < 4 {
+                sum += a[row * 4 + k] * b[k * 4 + column]
+                k += 1
+            }
+            result[row * 4 + column] = sum
+            column += 1
+        }
+        row += 1
+    }
+    result
+}
+
+/// The window point a child point at x, y (relative to the projection origin) lands on, and its w.
+fn projectPoint(matrix [16]f64, x f64, y f64) [3]f64 {
+    const px = x * matrix[0] + y * matrix[4] + matrix[12]
+    const py = x * matrix[1] + y * matrix[5] + matrix[13]
+    const pw = x * matrix[3] + y * matrix[7] + matrix[15]
+    [px / pw, py / pw, pw]
+}
+
+/// The child point that lands on window point x, y (both relative to the projection origin).
+fn unprojectPoint(matrix [16]f64, x f64, y f64) Option<[2]f64> {
+    const a = matrix[0]
+    const b = matrix[1]
+    const c = matrix[3]
+    const d = matrix[4]
+    const e = matrix[5]
+    const f = matrix[7]
+    const g = matrix[12]
+    const h = matrix[13]
+    const i = matrix[15]
+    const qa = a - x * c
+    const qb = d - x * f
+    const qc = x * i - g
+    const ra = b - y * c
+    const rb = e - y * f
+    const rc = y * i - h
+    const determinant = qa * rb - qb * ra
+    if determinant == 0.0 return .None
+    .Some([(qc * rb - qb * rc) / determinant, (qa * rc - qc * ra) / determinant])
+}
+
+/// The fade opacity the revealer draws its child with while a fading transition runs.
+fn revealerChildOpacity(&state UiState, slot u32) f64 {
+    if !kindIsRevealer(widgetKindOf(&state, slot)) return 1.0
+    const revealer = revealerOf(&state, slot)
+    if revealer.target == revealer.current return 1.0
+    if !isFadingTransition(revealer.transition) return 1.0
+    revealer.current
+}
+
+fn kindIsRevealer(kind widgetKind) bool {
+    match kind {
+        Revealer: true
+        Stack: false
+        Window: false
+        Box: false
+        Label: false
+        Button: false
+        Image: false
+        WindowHandle: false
+        Grid: false
+        Overlay: false
+    }
+}
+
+/// sit_revealer_set_child.
+fn setRevealerChild(revealer WidgetId, child WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(revealer, child) {
+        const slot = liveSlot(&state, revealer) else { return }
+        const current = revealerChild(&state, slot)
+        var replacement = noWidget()
+        match liveSlot(&state, child) {
+            None: {}
+            Some(found): {
+                replacement = found
+            }
+        }
+        if replacement == current return
+        if replacement != noWidget() && widgetLink(&state, replacement, 0) != noWidget() return
+        if current != noWidget() {
+            detachWidget(&state, current)
+        }
+        if replacement != noWidget() {
+            insertWidgetAfter(&state, replacement, slot, noWidget())
+            const shown = revealerOf(&state, slot).current != 0.0
+            setChildVisible(&state, replacement, shown)
+        }
+        state.layoutValid = false
+    })
+}
+
+/// SitRevealer: shows or hides its child with an animated transition.
+struct Revealer implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetChild(self, child Widget) void {
+        setRevealerChild(self.id, child.Id())
+    }
+
+    fn UnsetChild(self) void {
+        setRevealerChild(self.id, noWidgetId())
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const revealer = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(revealer) {
+            const slot = liveSlot(&state, revealer) else { return noWidgetId() }
+            const child = revealerChild(&state, slot)
+            if child == noWidget() return noWidgetId()
+            widgetIdOf(&state, child)
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    fn SetRevealChild(self, revealChild bool) void {
+        revealerStartAnimation(self.id, if revealChild { 1.0 } else { 0.0 })
+    }
+
+    fn GetRevealChild(self) bool {
+        revealerValue(self.id).target != 0.0
+    }
+
+    fn GetChildRevealed(self) bool {
+        const revealer = revealerValue(self.id)
+        const reveal = revealer.target != 0.0
+        if revealer.target == revealer.current return reveal
+        !reveal
+    }
+
+    fn SetTransitionDuration(self, duration u32) void {
+        const revealer = self.id
+        ui.Edit(fn(&state UiState) void capture(revealer, duration) {
+            const slot = liveSlot(&state, revealer) else { return }
+            var value = revealerOf(&state, slot)
+            value.duration = duration
+            storeRevealer(&state, slot, value)
+        })
+    }
+
+    fn GetTransitionDuration(self) u32 {
+        revealerValue(self.id).duration
+    }
+
+    fn SetTransitionType(self, transition RevealerTransitionType) void {
+        const revealer = self.id
+        ui.Edit(fn(&state UiState) void capture(revealer, transition) {
+            const slot = liveSlot(&state, revealer) else { return }
+            var value = revealerOf(&state, slot)
+            if value.transition == transition return
+            value.transition = transition
+            storeRevealer(&state, slot, value)
+            state.layoutValid = false
+        })
+    }
+
+    fn GetTransitionType(self) RevealerTransitionType {
+        revealerValue(self.id).transition
+    }
+
+    /// notify::child-revealed.
+    fn OnChildRevealed(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventChildRevealed(), $handler)
+    }
+
+    /// notify::reveal-child.
+    fn OnRevealChild(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventRevealChild(), $handler)
+    }
+}
+
+fn revealerValue(id WidgetId) revealerState {
+    ui.Edit(fn(&state UiState) revealerState capture(id) {
+        const slot = liveSlot(&state, id) else { return newRevealerState() }
+        revealerOf(&state, slot)
+    })
+}
+
+fn NewRevealer() Revealer {
+    Revealer { id = createHandleId(.Revealer) thread = currentUiThread() }
+}
+
+/// gtk_revealer_get_request_mode.
+fn revealerRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const child = revealerChild(&state, slot)
+    if child == noWidget() return .ConstantSize
+    requestMode(&state, child)
+}
+
+/// The 3D transform a parent allocated slot with, and the window point it is relative to.
+struct projectionInfo {
+    matrix [16]f64
+    origin [2]i32
+}
+
+fn projectionOf(&state UiState, slot u32) Option<projectionInfo> {
+    const node = takeWidget(&state, slot)
+    const projected = node.projected
+    const info = projectionInfo { matrix = node.projection origin = node.projectionOrigin }
+    restoreWidget(&state, slot, $node)
+    if !projected return .None
+    .Some(info)
+}
+
+/// Draws inner into an offscreen group and maps the group's corners through the projection.
+fn appendProjectedGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena<GpuNode>, projection projectionInfo, clip NodeClip) void {
+    var held = inner
+    const extent = nodeExtent(&held)
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return
+    const x = i32.From(reals.Whole(left)) else { return }
+    const y = i32.From(reals.Whole(top)) else { return }
+    const width = i32.From(reals.Whole(right - left)) else { return }
+    const height = i32.From(reals.Whole(bottom - top)) else { return }
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height })
+    const originX = realOf(projection.origin[0])
+    const originY = realOf(projection.origin[1])
+    const xs = [left / scale, right / scale, right / scale, left / scale]
+    const ys = [top / scale, top / scale, bottom / scale, bottom / scale]
+    var cornersX [4]f32 = [0.0, 0.0, 0.0, 0.0]
+    var cornersY [4]f32 = [0.0, 0.0, 0.0, 0.0]
+    var cornersW [4]f32 = [1.0, 1.0, 1.0, 1.0]
+    var corner usize = 0
+    while corner < 4 {
+        const point = projectPoint(projection.matrix, xs[corner] - originX, ys[corner] - originY)
+        cornersX[corner] = gpuReal(point[0] + originX)
+        cornersY[corner] = gpuReal(point[1] + originY)
+        cornersW[corner] = gpuReal(point[2])
+        corner += 1
+    }
+    discard nodes.add(ProjectedGroupNode(cornersX, cornersY, cornersW, gpuReal(right - left), gpuReal(bottom - top), index, clip))
+}

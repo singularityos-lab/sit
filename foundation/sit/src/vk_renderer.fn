@@ -49,6 +49,7 @@ struct VulkanRenderer {
     setLayout u64
     pipelineLayout u64
     graphics u64
+    additive u64
     descriptorPool u64
     descriptorSet u64
     sampler u64
@@ -444,8 +445,8 @@ fn createAtlas(&renderer VulkanRenderer) bool {
             SType = 31
             PNext = null<*const void>()
             Flags = 0
-            MagFilter = 0
-            MinFilter = 0
+            MagFilter = 1
+            MinFilter = 1
             MipmapMode = 0
             AddressModeU = 2
             AddressModeV = 2
@@ -652,6 +653,33 @@ fn createPipeline(&renderer VulkanRenderer) bool {
             return false
         }
         renderer.graphics = pipelineHandle
+        const addBlend = VkPipelineColorBlendAttachmentState {
+            BlendEnable = 1
+            SrcColorBlendFactor = 1
+            DstColorBlendFactor = 1
+            ColorBlendOp = 0
+            SrcAlphaBlendFactor = 1
+            DstAlphaBlendFactor = 1
+            AlphaBlendOp = 0
+            ColorWriteMask = 15
+        }
+        const addBlending = VkPipelineColorBlendStateCreateInfo {
+            SType = 26
+            PNext = null<*const void>()
+            Flags = 0
+            LogicOpEnable = 0
+            LogicOp = 0
+            AttachmentCount = 1
+            PAttachments = addressOf(addBlend)
+            BlendConstants = [0.0, 0.0, 0.0, 0.0]
+        }
+        var addInfo = info
+        addInfo.PColorBlendState = addressOf(addBlending)
+        var additiveHandle u64 = 0
+        if !vkOk(vkCreateGraphicsPipelines(renderer.device, 0, 1, addressOf(addInfo), null<*const VkAllocationCallbacks>(), addressOf(additiveHandle)), "additive pipeline") {
+            return false
+        }
+        renderer.additive = additiveHandle
         vkDestroyShaderModule(renderer.device, vertex, null<*const VkAllocationCallbacks>())
         vkDestroyShaderModule(renderer.device, fragment, null<*const VkAllocationCallbacks>())
         const set = allocateSet(&renderer)
@@ -713,6 +741,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         setLayout = 0
         pipelineLayout = 0
         graphics = 0
+        additive = 0
         descriptorPool = 0
         descriptorSet = 0
         sampler = 0
@@ -1074,9 +1103,14 @@ fn recordPass(&renderer VulkanRenderer, attachmentView u64, width u32, height u3
         vkCmdPushConstants(renderer.command, renderer.pipelineLayout, 1, 0, 24, pointerCast<*const void>(addressOf(constants[0])))
         var index = cursor
         var bound u64 = 0
+        var blend i32 = 0
         while index < drawCount {
             const draw = *(draws + index)
             if draw.Pass != pass break
+            if draw.Blend != blend {
+                blend = draw.Blend
+                vkCmdBindPipeline(renderer.command, 0, if blend == 1 { renderer.additive } else { renderer.graphics })
+            }
             const set = targetSet(&renderer, draw.Group)
             if set != bound {
                 vkCmdBindDescriptorSets(renderer.command, 0, renderer.pipelineLayout, 0, 1, addressOf(set), 0, null<*const u32>())
@@ -1148,7 +1182,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame Frame) u64 {
         const groupLength = frame.Groups.Len() else { 0 }
         const drawLength = frame.Draws.Len() else { 0 }
         const groupCount = usize.From(groupLength / 16)
-        const drawCount = usize.From(drawLength / 16)
+        const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
         const groupTable = tableMemory(frame.Groups)
         const drawTable = tableMemory(frame.Draws)
         const groups = pointerCast<*GpuGroup>(groupTable)

@@ -1,0 +1,1542 @@
+package sit
+
+import reals
+import std.text
+
+fn eventVisibleChild() u8 {
+    11
+}
+
+fn eventVisibleChildName() u8 {
+    12
+}
+
+fn eventTransitionRunning() u8 {
+    13
+}
+
+fn eventStackPageChanged() u8 {
+    14
+}
+
+fn eventStackPagesChanged() u8 {
+    15
+}
+
+enum StackTransitionType {
+    None
+    Crossfade
+    SlideRight
+    SlideLeft
+    SlideUp
+    SlideDown
+    SlideLeftRight
+    SlideUpDown
+    OverUp
+    OverDown
+    OverLeft
+    OverRight
+    UnderUp
+    UnderDown
+    UnderLeft
+    UnderRight
+    OverUpDown
+    OverDownUp
+    OverLeftRight
+    OverRightLeft
+    RotateLeft
+    RotateRight
+    RotateLeftRight
+}
+
+/// The animation state of a SitStack.
+struct stackState {
+    visibleChild WidgetId
+    lastVisibleChild WidgetId
+    lastWidth i32
+    lastHeight i32
+    transition StackTransitionType
+    activeTransition StackTransitionType
+    duration u32
+    hhomogeneous bool
+    vhomogeneous bool
+    interpolateSize bool
+    tick u32
+    firstFrameSkipped bool
+    tracker progressTracker
+}
+
+fn newStackState() stackState {
+    stackState {
+        visibleChild = noWidgetId()
+        lastVisibleChild = noWidgetId()
+        lastWidth = 0
+        lastHeight = 0
+        transition = .None
+        activeTransition = .None
+        duration = 200
+        hhomogeneous = true
+        vhomogeneous = true
+        interpolateSize = false
+        tick = 0
+        firstFrameSkipped = false
+        tracker = newProgressTracker()
+    }
+}
+
+/// The SitStackPage of a child: its name, title and the rest a switcher shows.
+struct stackPageInfo {
+    named bool
+    name String
+    title String
+    iconName String
+    needsAttention bool
+    visible bool
+    useUnderline bool
+    lastFocus WidgetId
+}
+
+fn newStackPageInfo() stackPageInfo {
+    stackPageInfo {
+        named = false
+        name = ""
+        title = ""
+        iconName = ""
+        needsAttention = false
+        visible = true
+        useUnderline = false
+        lastFocus = noWidgetId()
+    }
+}
+
+/// The tick id held while a tick callback is being added outside the state borrow.
+fn pendingTick() u32 {
+    4294967295
+}
+
+fn stackTransitionCode(transition StackTransitionType) u32 {
+    match transition {
+        None: 0
+        Crossfade: 1
+        SlideRight: 2
+        SlideLeft: 3
+        SlideUp: 4
+        SlideDown: 5
+        SlideLeftRight: 6
+        SlideUpDown: 7
+        OverUp: 8
+        OverDown: 9
+        OverLeft: 10
+        OverRight: 11
+        UnderUp: 12
+        UnderDown: 13
+        UnderLeft: 14
+        UnderRight: 15
+        OverUpDown: 16
+        OverDownUp: 17
+        OverLeftRight: 18
+        OverRightLeft: 19
+        RotateLeft: 20
+        RotateRight: 21
+        RotateLeftRight: 22
+    }
+}
+
+fn isLeftTransition(transition StackTransitionType) bool {
+    const code = stackTransitionCode(transition)
+    code == 3 || code == 10
+}
+
+fn isRightTransition(transition StackTransitionType) bool {
+    const code = stackTransitionCode(transition)
+    code == 2 || code == 11
+}
+
+fn isUpTransition(transition StackTransitionType) bool {
+    const code = stackTransitionCode(transition)
+    code == 4 || code == 8
+}
+
+fn isDownTransition(transition StackTransitionType) bool {
+    const code = stackTransitionCode(transition)
+    code == 5 || code == 9
+}
+
+/// is_window_moving_transition: the slide and over transitions move the visible child.
+fn isWindowMovingTransition(transition StackTransitionType) bool {
+    const code = stackTransitionCode(transition)
+    (code >= 2 && code <= 5) || (code >= 8 && code <= 11)
+}
+
+/// is_direction_dependent_transition.
+fn isDirectionDependentTransition(transition StackTransitionType) bool {
+    const code = stackTransitionCode(transition)
+    code == 6 || code == 7 || (code >= 16 && code <= 19) || code == 22
+}
+
+/// get_simple_transition_type: the one-way transition for a switch towards an earlier or later page.
+fn simpleTransition(newChildFirst bool, transition StackTransitionType) StackTransitionType {
+    match transition {
+        SlideLeftRight: if newChildFirst { .SlideRight } else { .SlideLeft }
+        RotateLeftRight: if newChildFirst { .RotateRight } else { .RotateLeft }
+        SlideUpDown: if newChildFirst { .SlideDown } else { .SlideUp }
+        OverUpDown: if newChildFirst { .UnderDown } else { .OverUp }
+        OverDownUp: if newChildFirst { .UnderUp } else { .OverDown }
+        OverLeftRight: if newChildFirst { .UnderRight } else { .OverLeft }
+        OverRightLeft: if newChildFirst { .UnderLeft } else { .OverRight }
+        None: .None
+        Crossfade: .Crossfade
+        SlideRight: .SlideRight
+        SlideLeft: .SlideLeft
+        SlideUp: .SlideUp
+        SlideDown: .SlideDown
+        OverUp: .OverUp
+        OverDown: .OverDown
+        OverLeft: .OverLeft
+        OverRight: .OverRight
+        UnderUp: .UnderUp
+        UnderDown: .UnderDown
+        UnderLeft: .UnderLeft
+        UnderRight: .UnderRight
+        RotateLeft: .RotateLeft
+        RotateRight: .RotateRight
+    }
+}
+
+/// effective_transition_type: left and right swap for a right-to-left stack.
+fn effectiveStackTransition(&state UiState, slot u32, transition StackTransitionType) StackTransitionType {
+    if !widgetIsRtl(&state, slot) return transition
+    match transition {
+        SlideLeft: .SlideRight
+        SlideRight: .SlideLeft
+        RotateLeft: .RotateRight
+        RotateRight: .RotateLeft
+        OverLeft: .OverRight
+        OverRight: .OverLeft
+        UnderLeft: .UnderRight
+        UnderRight: .UnderLeft
+        None: .None
+        Crossfade: .Crossfade
+        SlideUp: .SlideUp
+        SlideDown: .SlideDown
+        SlideLeftRight: .SlideLeftRight
+        SlideUpDown: .SlideUpDown
+        OverUp: .OverUp
+        OverDown: .OverDown
+        UnderUp: .UnderUp
+        UnderDown: .UnderDown
+        OverUpDown: .OverUpDown
+        OverDownUp: .OverDownUp
+        OverLeftRight: .OverLeftRight
+        OverRightLeft: .OverRightLeft
+        RotateLeftRight: .RotateLeftRight
+    }
+}
+
+fn stackOf(&state UiState, slot u32) stackState {
+    const node = takeWidget(&state, slot)
+    const value = node.stack
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+fn storeStack(&state UiState, slot u32, value stackState) void {
+    var node = takeWidget(&state, slot)
+    node.stack = value
+    restoreWidget(&state, slot, $node)
+}
+
+fn copyStackPage(page stackPageInfo) stackPageInfo {
+    stackPageInfo {
+        named = page.named
+        name = text.Copy(page.name)
+        title = text.Copy(page.title)
+        iconName = text.Copy(page.iconName)
+        needsAttention = page.needsAttention
+        visible = page.visible
+        useUnderline = page.useUnderline
+        lastFocus = page.lastFocus
+    }
+}
+
+fn stackPageOf(&state UiState, child u32) stackPageInfo {
+    const node = takeWidget(&state, child)
+    const value = copyStackPage(node.page)
+    restoreWidget(&state, child, $node)
+    value
+}
+
+fn storeStackPage(&state UiState, child u32, value stackPageInfo) void {
+    var node = takeWidget(&state, child)
+    node.page = copyStackPage(value)
+    restoreWidget(&state, child, $node)
+}
+
+fn sameWidget(first WidgetId, second WidgetId) bool {
+    first.Slot == second.Slot && first.Generation == second.Generation
+}
+
+fn kindIsStack(kind widgetKind) bool {
+    match kind {
+        Stack: true
+        Revealer: false
+        Overlay: false
+        Window: false
+        Box: false
+        Label: false
+        Button: false
+        Image: false
+        WindowHandle: false
+        Grid: false
+    }
+}
+
+/// The slot id names while it is still a child of stack, else noWidget.
+fn stackMember(&state UiState, stack u32, id WidgetId) u32 {
+    const found = liveSlot(&state, id) else { return noWidget() }
+    if widgetLink(&state, found, 0) != stack return noWidget()
+    found
+}
+
+fn stackVisible(&state UiState, slot u32) u32 {
+    const id = stackOf(&state, slot).visibleChild
+    stackMember(&state, slot, id)
+}
+
+fn stackLast(&state UiState, slot u32) u32 {
+    const id = stackOf(&state, slot).lastVisibleChild
+    stackMember(&state, slot, id)
+}
+
+fn stackHomogeneous(stack stackState, orientation Orientation) bool {
+    match orientation {
+        Horizontal: stack.hhomogeneous
+        Vertical: stack.vhomogeneous
+    }
+}
+
+/// gtk_widget_is_visible: visible up to the root, and a window only once shown.
+fn widgetVisibleChain(&state UiState, slot u32) bool {
+    var current = slot
+    while current != noWidget() {
+        const node = takeWidget(&state, current)
+        const visible = node.visible
+        const kind = node.kind
+        const presented = node.presented
+        const parent = node.parent
+        restoreWidget(&state, current, $node)
+        if !visible return false
+        if parent == noWidget() && kindIsWindow(kind) return presented
+        current = parent
+    }
+    true
+}
+
+fn rootFocusOf(&state UiState, slot u32) u32 {
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return noWidget()
+    const node = takeWidget(&state, root)
+    const focus = node.focusWidget
+    restoreWidget(&state, root, $node)
+    focus
+}
+
+/// What a change of the stack asks for once the state is released.
+struct stackEffects {
+    changed bool
+    schedule bool
+    unschedule u32
+    runningChanged bool
+}
+
+fn noStackEffects() stackEffects {
+    stackEffects { changed = false schedule = false unschedule = 0 runningChanged = false }
+}
+
+/// get_bin_window_x: the offset of the visible child while a sideways transition runs.
+fn stackBinX(&state UiState, slot u32) i32 {
+    const stack = stackOf(&state, slot)
+    if progressState(stack.tracker) == .After return 0
+    const width = realOf(widgetGeometry(&state, slot)[2])
+    const remaining = 1.0 - progressEaseOutCubic(stack.tracker, false)
+    var x = 0
+    if isLeftTransition(stack.activeTransition) {
+        x = clampedInt(width * remaining)
+    }
+    if isRightTransition(stack.activeTransition) {
+        x = clampedInt((0.0 - width) * remaining)
+    }
+    x
+}
+
+/// get_bin_window_y.
+fn stackBinY(&state UiState, slot u32) i32 {
+    const stack = stackOf(&state, slot)
+    if progressState(stack.tracker) == .After return 0
+    const height = realOf(widgetGeometry(&state, slot)[3])
+    const remaining = 1.0 - progressEaseOutCubic(stack.tracker, false)
+    var y = 0
+    if isUpTransition(stack.activeTransition) {
+        y = clampedInt(height * remaining)
+    }
+    if isDownTransition(stack.activeTransition) {
+        y = clampedInt((0.0 - height) * remaining)
+    }
+    y
+}
+
+/// gtk_stack_progress_updated.
+fn stackProgressUpdated(&state UiState, slot u32) void {
+    var stack = stackOf(&state, slot)
+    if !stack.vhomogeneous || !stack.hhomogeneous {
+        state.layoutValid = false
+    } else {
+        if isWindowMovingTransition(stack.activeTransition) {
+            state.layoutValid = false
+        } else {
+            state.drawPending = true
+        }
+    }
+    if progressState(stack.tracker) != .After return
+    const last = stackLast(&state, slot)
+    if last == noWidget() return
+    setChildVisible(&state, last, false)
+    stack.lastVisibleChild = noWidgetId()
+    storeStack(&state, slot, stack)
+    state.layoutValid = false
+}
+
+/// gtk_stack_unschedule_ticks.
+fn stackUnscheduleTicks(&state UiState, slot u32, &effects stackEffects) void {
+    var stack = stackOf(&state, slot)
+    if stack.tick == 0 return
+    if stack.tick != pendingTick() {
+        effects.unschedule = stack.tick
+    }
+    effects.schedule = false
+    stack.tick = 0
+    storeStack(&state, slot, stack)
+    effects.runningChanged = true
+    setWidgetOverflow(&state, slot, .Visible)
+}
+
+/// gtk_stack_start_transition.
+fn stackStartTransition(&state UiState, slot u32, transition StackTransitionType, &effects stackEffects) void {
+    var stack = stackOf(&state, slot)
+    const animate = focusMapped(&state, slot) && animationsEnabled(&state) && transition != .None && stack.duration != 0 && stackLast(&state, slot) != noWidget()
+    if animate {
+        stack.activeTransition = effectiveStackTransition(&state, slot, transition)
+        stack.firstFrameSkipped = false
+        if stack.tick == 0 {
+            stack.tick = pendingTick()
+            effects.schedule = true
+            effects.runningChanged = true
+        }
+        const micros = u64.From(stack.duration) * 1000
+        progressStart(&stack.tracker, micros, 0, 1.0)
+        storeStack(&state, slot, stack)
+        setWidgetOverflow(&state, slot, .Hidden)
+    } else {
+        stackUnscheduleTicks(&state, slot, &effects)
+        var finished = stackOf(&state, slot)
+        finished.activeTransition = .None
+        progressFinish(&finished.tracker)
+        storeStack(&state, slot, finished)
+    }
+    stackProgressUpdated(&state, slot)
+}
+
+/// set_visible_child: target noWidget picks the first visible child.
+fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransition StackTransitionType) stackEffects {
+    var effects = noStackEffects()
+    var target = requested
+    if target == noWidget() {
+        var child = widgetLink(&state, slot, 3)
+        while child != noWidget() {
+            if shouldLayout(&state, child) {
+                target = child
+                break
+            }
+            child = widgetLink(&state, child, 2)
+        }
+    }
+    const current = stackVisible(&state, slot)
+    if target == current return effects
+    const focus = rootFocusOf(&state, slot)
+    var containsFocus = false
+    if focus != noWidget() && current != noWidget() && focusIsAncestor(&state, focus, current) {
+        containsFocus = true
+        var page = stackPageOf(&state, current)
+        page.lastFocus = widgetIdOf(&state, focus)
+        storeStackPage(&state, current, page)
+    }
+    var stack = stackOf(&state, slot)
+    const previousLast = stackLast(&state, slot)
+    if previousLast != noWidget() {
+        setChildVisible(&state, previousLast, false)
+    }
+    stack.lastVisibleChild = noWidgetId()
+    if current != noWidget() {
+        if widgetVisibleChain(&state, slot) {
+            stack.lastVisibleChild = widgetIdOf(&state, current)
+            const geometry = widgetGeometry(&state, slot)
+            stack.lastWidth = geometry[2]
+            stack.lastHeight = geometry[3]
+        } else {
+            setChildVisible(&state, current, false)
+        }
+    }
+    stack.visibleChild = noWidgetId()
+    if target != noWidget() {
+        stack.visibleChild = widgetIdOf(&state, target)
+    }
+    storeStack(&state, slot, stack)
+    if target != noWidget() {
+        setChildVisible(&state, target, true)
+        if containsFocus {
+            const lastFocus = stackPageOf(&state, target).lastFocus
+            const remembered = liveSlot(&state, lastFocus) else { noWidget() }
+            if remembered != noWidget() {
+                discard grabFocus(&state, remembered)
+            } else {
+                discard childFocus(&state, target, .TabForward)
+            }
+        }
+    }
+    var transition = requestedTransition
+    const hasLast = stackLast(&state, slot) != noWidget()
+    if isDirectionDependentTransition(transition) {
+        if target == noWidget() || !hasLast {
+            transition = .None
+        } else {
+            const last = stackLast(&state, slot)
+            var newFirst = false
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                if child == target {
+                    newFirst = true
+                    break
+                }
+                if child == last break
+                child = widgetLink(&state, child, 2)
+            }
+            transition = simpleTransition(newFirst, transition)
+        }
+    }
+    state.layoutValid = false
+    effects.changed = true
+    stackStartTransition(&state, slot, transition, &effects)
+    effects
+}
+
+/// gtk_stack_transition_cb.
+fn stackTick(id WidgetId, clock FrameClock) bool {
+    const frameTime = clock.GetFrameTime()
+    var running = true
+    const notify = ui.Edit(fn(&state UiState) bool capture(id, frameTime, &running) {
+        const slot = liveSlot(&state, id) else {
+            running = false
+            return false
+        }
+        var stack = stackOf(&state, slot)
+        if stack.firstFrameSkipped {
+            const time = u64.From(frameTime) else { 0 }
+            progressAdvanceFrame(&stack.tracker, time)
+        } else {
+            stack.firstFrameSkipped = true
+        }
+        if !focusMapped(&state, slot) {
+            progressFinish(&stack.tracker)
+        }
+        storeStack(&state, slot, stack)
+        stackProgressUpdated(&state, slot)
+        var after = stackOf(&state, slot)
+        if progressState(after.tracker) != .After return false
+        after.tick = 0
+        storeStack(&state, slot, after)
+        running = false
+        true
+    })
+    if notify {
+        emitEvent(id, eventTransitionRunning())
+    }
+    running
+}
+
+/// Carries out what a stack change asked for: ticks, then the notifications.
+fn stackApply(id WidgetId, effects stackEffects) void {
+    if effects.unschedule != 0 {
+        removeTickCallback(effects.unschedule)
+    }
+    if effects.schedule {
+        const tick = addTickCallback(id, fn(clock FrameClock) bool capture(id) { stackTick(id, clock) })
+        const kept = ui.Edit(fn(&state UiState) bool capture(id, tick) {
+            const slot = liveSlot(&state, id) else { return false }
+            var stack = stackOf(&state, slot)
+            if stack.tick != pendingTick() return false
+            stack.tick = tick
+            storeStack(&state, slot, stack)
+            true
+        })
+        if !kept {
+            removeTickCallback(tick)
+        }
+    }
+    if effects.changed {
+        emitEvent(id, eventVisibleChild())
+        emitEvent(id, eventVisibleChildName())
+    }
+    if effects.runningChanged {
+        emitEvent(id, eventTransitionRunning())
+    }
+}
+
+/// update_child_visible: a page or its widget was shown or hidden.
+fn stackUpdateChildVisible(&state UiState, slot u32, child u32) stackEffects {
+    var effects = noStackEffects()
+    const stack = stackOf(&state, slot)
+    const visible = stackPageOf(&state, child).visible && shouldLayout(&state, child)
+    const current = stackVisible(&state, slot)
+    if current == noWidget() && visible {
+        effects = stackSetVisibleChild(&state, slot, child, stack.transition)
+    } else {
+        if current == child && !visible {
+            effects = stackSetVisibleChild(&state, slot, noWidget(), stack.transition)
+        }
+    }
+    if child == stackLast(&state, slot) {
+        setChildVisible(&state, child, false)
+        var cleared = stackOf(&state, slot)
+        cleared.lastVisibleChild = noWidgetId()
+        storeStack(&state, slot, cleared)
+        state.layoutValid = false
+    }
+    effects
+}
+
+/// The stack a child belongs to, for notifications that reach it through the child.
+fn stackParentId(&state UiState, child u32) WidgetId {
+    const parent = widgetLink(&state, child, 0)
+    if parent == noWidget() return noWidgetId()
+    if !kindIsStack(widgetKindOf(&state, parent)) return noWidgetId()
+    widgetIdOf(&state, parent)
+}
+
+/// A child of a stack changed its visible property.
+fn stackChildVisibilityChanged(stack WidgetId, child WidgetId) void {
+    const effects = ui.Edit(fn(&state UiState) stackEffects capture(stack, child) {
+        const slot = liveSlot(&state, stack) else { return noStackEffects() }
+        const member = stackMember(&state, slot, child)
+        if member == noWidget() return noStackEffects()
+        stackUpdateChildVisible(&state, slot, member)
+    })
+    stackApply(stack, effects)
+}
+
+/// stack_remove as unparenting a child runs it: the page goes and the stack forgets the child.
+fn stackChildRemoved(&state UiState, slot u32, child u32) void {
+    var stack = stackOf(&state, slot)
+    const id = widgetIdOf(&state, child)
+    if sameWidget(stack.visibleChild, id) {
+        stack.visibleChild = noWidgetId()
+    }
+    if sameWidget(stack.lastVisibleChild, id) {
+        stack.lastVisibleChild = noWidgetId()
+    }
+    storeStack(&state, slot, stack)
+    storeStackPage(&state, child, newStackPageInfo())
+    state.layoutValid = false
+}
+
+/// gtk_stack_add_page.
+fn stackAddPage(stack WidgetId, child WidgetId, page stackPageInfo) bool {
+    const effects = ui.Edit(fn(&state UiState) Option<stackEffects> capture(stack, child, page) {
+        const slot = liveSlot(&state, stack) else { return .None }
+        const added = liveSlot(&state, child) else { return .None }
+        if widgetLink(&state, added, 0) != noWidget() return .None
+        const tail = widgetLink(&state, slot, 4)
+        insertWidgetAfter(&state, added, slot, tail)
+        storeStackPage(&state, added, page)
+        setChildVisible(&state, added, false)
+        state.layoutValid = false
+        if stackVisible(&state, slot) == noWidget() && shouldLayout(&state, added) {
+            const value = stackOf(&state, slot)
+            return .Some(stackSetVisibleChild(&state, slot, added, value.transition))
+        }
+        .Some(noStackEffects())
+    })
+    match effects {
+        None: false
+        Some(found): {
+            stackApply(stack, found)
+            emitEvent(stack, eventStackPagesChanged())
+            true
+        }
+    }
+}
+
+fn namedPage(name String, title String, named bool) stackPageInfo {
+    var page = newStackPageInfo()
+    page.named = named
+    page.name = text.Copy(name)
+    page.title = text.Copy(title)
+    page
+}
+
+/// gtk_stack_measure.
+fn stackMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const stack = stackOf(&state, slot)
+    const visible = stackVisible(&state, slot)
+    const last = stackLast(&state, slot)
+    const opposite = oppositeOrientation(orientation)
+    var t = 1.0
+    var lastSize = 0
+    var childForSize = forSize
+    const interpolating = stack.interpolateSize && last != noWidget()
+    if interpolating {
+        t = progressEaseOutCubic(stack.tracker, false)
+        var lastOppositeSize = stack.lastWidth
+        match orientation {
+            Horizontal: {
+                lastSize = stack.lastWidth
+                lastOppositeSize = stack.lastHeight
+            }
+            Vertical: {
+                lastSize = stack.lastHeight
+            }
+        }
+        if forSize == -1 || forSize == lastOppositeSize || stackHomogeneous(stack, opposite) {
+            childForSize = forSize
+        } else {
+            if t <= 0.0 {
+                childForSize = -1
+            } else {
+                const d = (realOf(forSize) - realOf(lastOppositeSize) * (1.0 - t)) / t
+                if d != d || d < 0.0 || d >= 2147483647.0 {
+                    childForSize = -1
+                } else {
+                    childForSize = clampedInt(reals.Floor(d))
+                }
+            }
+        }
+    }
+    var minimum = 0
+    var natural = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        if (!stackHomogeneous(stack, orientation) && child != visible) || !shouldLayout(&state, child) {
+            child = next
+            continue
+        }
+        var measured = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+        if !stackHomogeneous(stack, opposite) && child != visible {
+            var measureForSize = -1
+            if childForSize != -1 {
+                measureForSize = largerInt(measureWidget(&state, child, opposite, -1).minimum, childForSize)
+            }
+            measured = measureWidget(&state, child, orientation, measureForSize)
+        } else {
+            measured = measureWidget(&state, child, orientation, childForSize)
+        }
+        minimum = largerInt(minimum, measured.minimum)
+        natural = largerInt(natural, measured.natural)
+        child = next
+    }
+    if interpolating && !stackHomogeneous(stack, orientation) {
+        minimum = clampedInt(reals.Ceil(realOf(lastSize) * (1.0 - t) + realOf(minimum) * t))
+        natural = clampedInt(reals.Ceil(realOf(lastSize) * (1.0 - t) + realOf(natural) * t))
+    }
+    sizeRequest { minimum = minimum natural = natural minimumBaseline = -1 naturalBaseline = -1 }
+}
+
+/// gtk_stack_get_request_mode.
+fn stackRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const stack = stackOf(&state, slot)
+    if !stack.vhomogeneous && !stack.hhomogeneous {
+        const last = stackLast(&state, slot)
+        var lastMode SizeRequestMode = .ConstantSize
+        if last != noWidget() {
+            lastMode = requestMode(&state, last)
+        }
+        const visible = stackVisible(&state, slot)
+        const lastConstant = match lastMode {
+            ConstantSize: true
+            HeightForWidth: false
+            WidthForHeight: false
+        }
+        if lastConstant && visible != noWidget() return requestMode(&state, visible)
+        return lastMode
+    }
+    var heightForWidth = 0
+    var widthForHeight = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        match requestMode(&state, child) {
+            HeightForWidth: {
+                heightForWidth += 1
+            }
+            WidthForHeight: {
+                widthForHeight += 1
+            }
+            ConstantSize: {}
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if heightForWidth == 0 && widthForHeight == 0 return .ConstantSize
+    if widthForHeight > heightForWidth return .WidthForHeight
+    .HeightForWidth
+}
+
+/// adjust_child_allocation: a child smaller than its minimum grows around its alignment.
+fn adjustStackAllocation(&state UiState, child u32, allocation [4]i32) [4]i32 {
+    var adjusted = allocation
+    var width = 0
+    var height = 0
+    const widthForHeight = match requestMode(&state, child) {
+        WidthForHeight: true
+        HeightForWidth: false
+        ConstantSize: false
+    }
+    if widthForHeight {
+        height = largerInt(allocation[3], measureWidget(&state, child, .Vertical, -1).minimum)
+        width = largerInt(allocation[2], measureWidget(&state, child, .Horizontal, height).minimum)
+    } else {
+        width = largerInt(allocation[2], measureWidget(&state, child, .Horizontal, -1).minimum)
+        height = largerInt(allocation[3], measureWidget(&state, child, .Vertical, width).minimum)
+    }
+    const node = nodeOf(&state, child)
+    if width > allocation[2] {
+        const rtl = widgetIsRtl(&state, child)
+        const centered = match node.halign {
+            Center: true
+            Fill: true
+            Start: false
+            End: false
+            BaselineFill: false
+            Baseline: false
+            BaselineCenter: false
+        }
+        const trailing = match node.halign {
+            Start: rtl
+            End: !rtl
+            Center: false
+            Fill: false
+            BaselineFill: false
+            Baseline: false
+            BaselineCenter: false
+        }
+        if centered {
+            adjusted[0] -= (width - allocation[2]) / 2
+        }
+        if trailing {
+            adjusted[0] -= width - allocation[2]
+        }
+        adjusted[2] = width
+    }
+    if height > allocation[3] {
+        match node.valign {
+            Center: {
+                adjusted[1] -= (height - allocation[3]) / 2
+            }
+            Fill: {
+                adjusted[1] -= (height - allocation[3]) / 2
+            }
+            End: {
+                adjusted[1] -= height - allocation[3]
+            }
+            Start: {}
+            BaselineFill: {}
+            Baseline: {}
+            BaselineCenter: {}
+        }
+        adjusted[3] = height
+    }
+    adjusted
+}
+
+/// gtk_stack_size_allocate.
+fn stackAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32) void {
+    const last = stackLast(&state, slot)
+    if last != noWidget() {
+        const placed = adjustStackAllocation(&state, last, [0, 0, width, height])
+        allocateWidget(&state, last, originX, originY, placed[0], placed[1], placed[2], placed[3], -1)
+    }
+    const visible = stackVisible(&state, slot)
+    if visible == noWidget() return
+    const binX = stackBinX(&state, slot)
+    const binY = stackBinY(&state, slot)
+    const placed = adjustStackAllocation(&state, visible, [binX, binY, width, height])
+    allocateWidget(&state, visible, originX, originY, placed[0], placed[1], placed[2], placed[3], -1)
+}
+
+/// Draws child through matrix, a transform relative to the window point origin.
+fn snapshotTransformed(&state UiState, child u32, &nodes arena<GpuNode>, &scene snapshotScene, matrix [16]f64, origin [2]i32, clip NodeClip) void {
+    var drawn = newArena<GpuNode>()
+    snapshotWidget(&state, child, &drawn, &scene, .Unclipped)
+    appendProjectedGroup(&nodes, &scene, $drawn, projectionInfo { matrix = matrix origin = origin }, clip)
+}
+
+fn snapshotTranslated(&state UiState, child u32, &nodes arena<GpuNode>, &scene snapshotScene, x i32, y i32, origin [2]i32, clip NodeClip) void {
+    if x == 0 && y == 0 {
+        snapshotWidget(&state, child, &nodes, &scene, clip)
+        return
+    }
+    snapshotTransformed(&state, child, &nodes, &scene, translationMatrix(realOf(x), realOf(y)), origin, clip)
+}
+
+/// gtk_stack_snapshot: the visible child alone, or both children inside the stack while a transition runs.
+fn stackSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const visible = stackVisible(&state, slot)
+    if visible == noWidget() return
+    const stack = stackOf(&state, slot)
+    if progressState(stack.tracker) == .After {
+        snapshotWidget(&state, visible, &nodes, &scene, clip)
+        return
+    }
+    const geometry = widgetGeometry(&state, slot)
+    const bounds = intersectClipRect(clip, gpuReal(realOf(geometry[0])), gpuReal(realOf(geometry[1])), gpuReal(realOf(geometry[2])), gpuReal(realOf(geometry[3])))
+    const code = stackTransitionCode(stack.activeTransition)
+    if code == 1 {
+        stackSnapshotCrossfade(&state, slot, &nodes, &scene, bounds)
+        return
+    }
+    if (code >= 2 && code <= 5) || (code >= 8 && code <= 11) {
+        stackSnapshotSlide(&state, slot, &nodes, &scene, bounds)
+        return
+    }
+    if code >= 12 && code <= 15 {
+        stackSnapshotUnder(&state, slot, &nodes, &scene, bounds)
+        return
+    }
+    if code == 20 || code == 21 {
+        stackSnapshotCube(&state, slot, &nodes, &scene, bounds)
+        return
+    }
+    snapshotWidget(&state, visible, &nodes, &scene, bounds)
+}
+
+/// gtk_stack_snapshot_crossfade: a cross-fade node of the old child into the new one.
+fn stackSnapshotCrossfade(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const progress = progressValue(stackOf(&state, slot).tracker, false)
+    var mixed = newArena<GpuNode>()
+    const last = stackLast(&state, slot)
+    if last != noWidget() {
+        var start = newArena<GpuNode>()
+        snapshotWidget(&state, last, &start, &scene, clip)
+        appendGroupNode(&mixed, &scene, $start, 1.0 - progress, true)
+    }
+    var end = newArena<GpuNode>()
+    const visible = stackVisible(&state, slot)
+    snapshotWidget(&state, visible, &end, &scene, clip)
+    appendGroupNode(&mixed, &scene, $end, progress, true)
+    appendGroupNode(&nodes, &scene, $mixed, 1.0, false)
+}
+
+/// gtk_stack_snapshot_slide.
+fn stackSnapshotSlide(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const stack = stackOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    const origin = [geometry[0], geometry[1]]
+    const last = stackLast(&state, slot)
+    if last != noWidget() {
+        const width = geometry[2]
+        const height = geometry[3]
+        var x = stackBinX(&state, slot)
+        var y = stackBinY(&state, slot)
+        match stack.activeTransition {
+            SlideLeft: {
+                x -= width
+            }
+            SlideRight: {
+                x += width
+            }
+            SlideUp: {
+                y -= height
+            }
+            SlideDown: {
+                y += height
+            }
+            OverUp: {
+                y = 0
+            }
+            OverDown: {
+                y = 0
+            }
+            OverLeft: {
+                x = 0
+            }
+            OverRight: {
+                x = 0
+            }
+            None: {}
+            Crossfade: {}
+            SlideLeftRight: {}
+            SlideUpDown: {}
+            UnderUp: {}
+            UnderDown: {}
+            UnderLeft: {}
+            UnderRight: {}
+            OverUpDown: {}
+            OverDownUp: {}
+            OverLeftRight: {}
+            OverRightLeft: {}
+            RotateLeft: {}
+            RotateRight: {}
+            RotateLeftRight: {}
+        }
+        match nodeOf(&state, last).valign {
+            End: {
+                if stack.lastHeight > height {
+                    y -= stack.lastHeight - height
+                }
+            }
+            Center: {
+                y -= (stack.lastHeight - height) / 2
+            }
+            Fill: {}
+            Start: {}
+            BaselineFill: {}
+            Baseline: {}
+            BaselineCenter: {}
+        }
+        snapshotTranslated(&state, last, &nodes, &scene, x, y, origin, clip)
+    }
+    const shown = stackVisible(&state, slot)
+    snapshotWidget(&state, shown, &nodes, &scene, clip)
+}
+
+/// gtk_stack_snapshot_under: the new child uncovered under the old one sliding away.
+fn stackSnapshotUnder(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const stack = stackOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    const widgetWidth = geometry[2]
+    const widgetHeight = geometry[3]
+    const ease = progressEaseOutCubic(stack.tracker, false)
+    var x = 0
+    var y = 0
+    var width = widgetWidth
+    var height = widgetHeight
+    var posX = 0
+    var posY = 0
+    match stack.activeTransition {
+        UnderDown: {
+            height = clampedInt(realOf(widgetHeight) * ease)
+            posY = height
+        }
+        UnderUp: {
+            y = clampedInt(realOf(widgetHeight) * (1.0 - ease))
+            height = widgetHeight - y
+            posY = y - widgetHeight
+        }
+        UnderLeft: {
+            x = clampedInt(realOf(widgetWidth) * (1.0 - ease))
+            width = widgetWidth - x
+            posX = x - widgetWidth
+        }
+        UnderRight: {
+            width = clampedInt(realOf(widgetWidth) * ease)
+            posX = width
+        }
+        None: {}
+        Crossfade: {}
+        SlideRight: {}
+        SlideLeft: {}
+        SlideUp: {}
+        SlideDown: {}
+        SlideLeftRight: {}
+        SlideUpDown: {}
+        OverUp: {}
+        OverDown: {}
+        OverLeft: {}
+        OverRight: {}
+        OverUpDown: {}
+        OverDownUp: {}
+        OverLeftRight: {}
+        OverRightLeft: {}
+        RotateLeft: {}
+        RotateRight: {}
+        RotateLeftRight: {}
+    }
+    const uncovered = intersectClipRect(clip, gpuReal(realOf(geometry[0] + x)), gpuReal(realOf(geometry[1] + y)), gpuReal(realOf(width)), gpuReal(realOf(height)))
+    const shown = stackVisible(&state, slot)
+    snapshotWidget(&state, shown, &nodes, &scene, uncovered)
+    const last = stackLast(&state, slot)
+    if last == noWidget() return
+    snapshotTranslated(&state, last, &nodes, &scene, posX, posY, [geometry[0], geometry[1]], clip)
+}
+
+/// One face of the rotating cube: translate to the centre, perspective, push back, rotate, centre the face.
+fn cubeFaceMatrix(width f64, height f64, angle f64) [16]f64 {
+    const halfWidth = width / 2.0
+    const halfHeight = height / 2.0
+    var matrix = translation3dMatrix(0.0 - halfWidth, 0.0 - halfHeight, halfWidth)
+    const normalized = normalizedAngle(angle)
+    if normalized != 0.0 {
+        matrix = transformMultiply(matrix, rotationMatrix(normalized, false))
+    }
+    matrix = transformMultiply(matrix, translation3dMatrix(0.0, 0.0, 0.0 - halfWidth))
+    matrix = transformMultiply(matrix, perspectiveMatrix(2.0 * width))
+    transformMultiply(matrix, translation3dMatrix(halfWidth, halfHeight, 0.0))
+}
+
+fn translation3dMatrix(x f64, y f64, z f64) [16]f64 {
+    var matrix = transformIdentity()
+    matrix[12] = x
+    matrix[13] = y
+    matrix[14] = z
+    matrix
+}
+
+/// gtk_stack_snapshot_cube.
+fn stackSnapshotCube(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const stack = stackOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    const origin = [geometry[0], geometry[1]]
+    const width = f64.From(nearestF32(realOf(geometry[2])))
+    const height = f64.From(nearestF32(realOf(geometry[3])))
+    const rotateLeft = match stack.activeTransition {
+        RotateLeft: true
+        RotateRight: false
+        None: false
+        Crossfade: false
+        SlideRight: false
+        SlideLeft: false
+        SlideUp: false
+        SlideDown: false
+        SlideLeftRight: false
+        SlideUpDown: false
+        OverUp: false
+        OverDown: false
+        OverLeft: false
+        OverRight: false
+        UnderUp: false
+        UnderDown: false
+        UnderLeft: false
+        UnderRight: false
+        OverUpDown: false
+        OverDownUp: false
+        OverLeftRight: false
+        OverRightLeft: false
+        RotateLeftRight: false
+    }
+    var progress = progressValue(stack.tracker, false)
+    if !rotateLeft {
+        progress = 1.0 - progress
+    }
+    const visible = stackVisible(&state, slot)
+    const last = stackLast(&state, slot)
+    const leaving = if rotateLeft { last } else { visible }
+    const entering = if rotateLeft { visible } else { last }
+    if last != noWidget() && progress > 0.5 && leaving != noWidget() {
+        snapshotTransformed(&state, leaving, &nodes, &scene, cubeFaceMatrix(width, height, -90.0 * progress), origin, clip)
+    }
+    if entering != noWidget() {
+        snapshotTransformed(&state, entering, &nodes, &scene, cubeFaceMatrix(width, height, 90.0 * (1.0 - progress)), origin, clip)
+    }
+    if last != noWidget() && progress <= 0.5 && leaving != noWidget() {
+        snapshotTransformed(&state, leaving, &nodes, &scene, cubeFaceMatrix(width, height, -90.0 * progress), origin, clip)
+    }
+}
+
+/// SitStackPage: the page a child of a stack has, with the name and title switchers show.
+struct StackPage {
+    id WidgetId
+    thread UiThread
+
+    fn GetChild(self) WidgetRef {
+        WidgetRef { id = self.id thread = currentUiThread() }
+    }
+
+    fn GetName(self) String {
+        const page = stackPageValue(self.id)
+        text.Copy(page.name)
+    }
+
+    fn SetName(self, name String) void {
+        const child = self.id
+        var stack = noWidgetId()
+        const changed = ui.Edit(fn(&state UiState) bool capture(child, name, &stack) {
+            const slot = liveSlot(&state, child) else { return false }
+            var page = stackPageOf(&state, slot)
+            if page.named && text.Equal(page.name, name) return false
+            page.named = true
+            page.name = text.Copy(name)
+            storeStackPage(&state, slot, page)
+            const parent = stackParentId(&state, slot)
+            const parentSlot = liveSlot(&state, parent) else { return true }
+            if stackVisible(&state, parentSlot) == slot {
+                stack = parent
+            }
+            true
+        })
+        if !changed return
+        emitEvent(child, eventStackPageChanged())
+        if stack.Slot != noWidget() {
+            emitEvent(stack, eventVisibleChildName())
+        }
+    }
+
+    fn GetTitle(self) String {
+        const page = stackPageValue(self.id)
+        text.Copy(page.title)
+    }
+
+    fn SetTitle(self, title String) void {
+        updateStackPage(self.id, fn(&page stackPageInfo) bool capture(title) {
+            if text.Equal(page.title, title) return false
+            page.title = text.Copy(title)
+            true
+        })
+    }
+
+    fn GetIconName(self) String {
+        const page = stackPageValue(self.id)
+        text.Copy(page.iconName)
+    }
+
+    fn SetIconName(self, iconName String) void {
+        updateStackPage(self.id, fn(&page stackPageInfo) bool capture(iconName) {
+            if text.Equal(page.iconName, iconName) return false
+            page.iconName = text.Copy(iconName)
+            true
+        })
+    }
+
+    fn GetNeedsAttention(self) bool {
+        stackPageValue(self.id).needsAttention
+    }
+
+    fn SetNeedsAttention(self, needsAttention bool) void {
+        updateStackPage(self.id, fn(&page stackPageInfo) bool capture(needsAttention) {
+            if page.needsAttention == needsAttention return false
+            page.needsAttention = needsAttention
+            true
+        })
+    }
+
+    fn GetUseUnderline(self) bool {
+        stackPageValue(self.id).useUnderline
+    }
+
+    fn SetUseUnderline(self, useUnderline bool) void {
+        updateStackPage(self.id, fn(&page stackPageInfo) bool capture(useUnderline) {
+            if page.useUnderline == useUnderline return false
+            page.useUnderline = useUnderline
+            true
+        })
+    }
+
+    fn GetVisible(self) bool {
+        stackPageValue(self.id).visible
+    }
+
+    /// gtk_stack_page_set_visible.
+    fn SetVisible(self, visible bool) void {
+        const child = self.id
+        var stack = noWidgetId()
+        const changed = ui.Edit(fn(&state UiState) bool capture(child, visible, &stack) {
+            const slot = liveSlot(&state, child) else { return false }
+            var page = stackPageOf(&state, slot)
+            if page.visible == visible return false
+            page.visible = visible
+            storeStackPage(&state, slot, page)
+            stack = stackParentId(&state, slot)
+            true
+        })
+        if !changed return
+        if stack.Slot != noWidget() {
+            stackChildVisibilityChanged(stack, child)
+        }
+        emitEvent(child, eventStackPageChanged())
+    }
+
+    /// Any property of the page changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventStackPageChanged(), $handler)
+    }
+}
+
+fn stackPageValue(child WidgetId) stackPageInfo {
+    ui.Edit(fn(&state UiState) stackPageInfo capture(child) {
+        const slot = liveSlot(&state, child) else { return newStackPageInfo() }
+        stackPageOf(&state, slot)
+    })
+}
+
+fn updateStackPage(child WidgetId, change fn(&stackPageInfo) bool) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(child, change) {
+        const slot = liveSlot(&state, child) else { return false }
+        var page = stackPageOf(&state, slot)
+        if !change(&page) return false
+        storeStackPage(&state, slot, page)
+        true
+    })
+    if changed {
+        emitEvent(child, eventStackPageChanged())
+    }
+}
+
+/// SitStack: shows one of its children at a time, with an animated transition between them.
+struct Stack implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn AddChild(self, child Widget) StackPage {
+        discard stackAddPage(self.id, child.Id(), newStackPageInfo())
+        StackPage { id = child.Id() thread = currentUiThread() }
+    }
+
+    fn AddNamed(self, child Widget, name String) StackPage {
+        discard stackAddPage(self.id, child.Id(), namedPage(name, "", true))
+        StackPage { id = child.Id() thread = currentUiThread() }
+    }
+
+    fn AddTitled(self, child Widget, name String, title String) StackPage {
+        discard stackAddPage(self.id, child.Id(), namedPage(name, title, true))
+        StackPage { id = child.Id() thread = currentUiThread() }
+    }
+
+    /// gtk_stack_remove.
+    fn Remove(self, child Widget) void {
+        const stack = self.id
+        const removed = child.Id()
+        const done = ui.Edit(fn(&state UiState) bool capture(stack, removed) {
+            const slot = liveSlot(&state, stack) else { return false }
+            const member = stackMember(&state, slot, removed)
+            if member == noWidget() return false
+            detachWidget(&state, member)
+            true
+        })
+        if done {
+            emitEvent(stack, eventStackPagesChanged())
+        }
+    }
+
+    fn GetPage(self, child Widget) StackPage {
+        StackPage { id = child.Id() thread = currentUiThread() }
+    }
+
+    fn GetPageCount(self) u32 {
+        const stack = self.id
+        ui.Edit(fn(&state UiState) u32 capture(stack) {
+            const slot = liveSlot(&state, stack) else { return 0 }
+            var count u32 = 0
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                count += 1
+                child = widgetLink(&state, child, 2)
+            }
+            count
+        })
+    }
+
+    fn GetPageAt(self, index u32) Option<StackPage> {
+        const stack = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(stack, index) {
+            const slot = liveSlot(&state, stack) else { return noWidgetId() }
+            var position u32 = 0
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                if position == index return widgetIdOf(&state, child)
+                position += 1
+                child = widgetLink(&state, child, 2)
+            }
+            noWidgetId()
+        })
+        if found.Slot == noWidget() return .None
+        .Some(StackPage { id = found thread = currentUiThread() })
+    }
+
+    fn GetChildByName(self, name String) Option<WidgetRef> {
+        const stack = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(stack, name) {
+            const slot = liveSlot(&state, stack) else { return noWidgetId() }
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                const page = stackPageOf(&state, child)
+                if page.named && text.Equal(page.name, name) return widgetIdOf(&state, child)
+                child = widgetLink(&state, child, 2)
+            }
+            noWidgetId()
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    fn GetVisibleChild(self) Option<WidgetRef> {
+        const stack = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(stack) {
+            const slot = liveSlot(&state, stack) else { return noWidgetId() }
+            const visible = stackVisible(&state, slot)
+            if visible == noWidget() return noWidgetId()
+            widgetIdOf(&state, visible)
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    fn GetVisibleChildName(self) String {
+        const stack = self.id
+        ui.Edit(fn(&state UiState) String capture(stack) {
+            const slot = liveSlot(&state, stack) else { return "" }
+            const visible = stackVisible(&state, slot)
+            if visible == noWidget() return ""
+            const page = stackPageOf(&state, visible)
+            text.Copy(page.name)
+        })
+    }
+
+    /// gtk_stack_set_visible_child: a hidden child is not shown.
+    fn SetVisibleChild(self, child Widget) void {
+        const stack = self.id
+        const target = child.Id()
+        const effects = ui.Edit(fn(&state UiState) stackEffects capture(stack, target) {
+            const slot = liveSlot(&state, stack) else { return noStackEffects() }
+            const member = stackMember(&state, slot, target)
+            if member == noWidget() || !shouldLayout(&state, member) return noStackEffects()
+            const value = stackOf(&state, slot)
+            stackSetVisibleChild(&state, slot, member, value.transition)
+        })
+        stackApply(stack, effects)
+    }
+
+    fn SetVisibleChildName(self, name String) void {
+        self.SetVisibleChildFull(name, self.GetTransitionType())
+    }
+
+    /// gtk_stack_set_visible_child_full.
+    fn SetVisibleChildFull(self, name String, transition StackTransitionType) void {
+        const stack = self.id
+        const effects = ui.Edit(fn(&state UiState) stackEffects capture(stack, name, transition) {
+            const slot = liveSlot(&state, stack) else { return noStackEffects() }
+            var child = widgetLink(&state, slot, 3)
+            while child != noWidget() {
+                const page = stackPageOf(&state, child)
+                if page.named && text.Equal(page.name, name) {
+                    if !shouldLayout(&state, child) return noStackEffects()
+                    return stackSetVisibleChild(&state, slot, child, transition)
+                }
+                child = widgetLink(&state, child, 2)
+            }
+            noStackEffects()
+        })
+        stackApply(stack, effects)
+    }
+
+    fn SetHhomogeneous(self, hhomogeneous bool) void {
+        updateStack(self.id, fn(&stack stackState) bool capture(hhomogeneous) {
+            if stack.hhomogeneous == hhomogeneous return false
+            stack.hhomogeneous = hhomogeneous
+            true
+        })
+    }
+
+    fn GetHhomogeneous(self) bool {
+        stackValue(self.id).hhomogeneous
+    }
+
+    fn SetVhomogeneous(self, vhomogeneous bool) void {
+        updateStack(self.id, fn(&stack stackState) bool capture(vhomogeneous) {
+            if stack.vhomogeneous == vhomogeneous return false
+            stack.vhomogeneous = vhomogeneous
+            true
+        })
+    }
+
+    fn GetVhomogeneous(self) bool {
+        stackValue(self.id).vhomogeneous
+    }
+
+    fn SetInterpolateSize(self, interpolateSize bool) void {
+        const stack = self.id
+        ui.Edit(fn(&state UiState) void capture(stack, interpolateSize) {
+            const slot = liveSlot(&state, stack) else { return }
+            var value = stackOf(&state, slot)
+            value.interpolateSize = interpolateSize
+            storeStack(&state, slot, value)
+        })
+    }
+
+    fn GetInterpolateSize(self) bool {
+        stackValue(self.id).interpolateSize
+    }
+
+    fn SetTransitionDuration(self, duration u32) void {
+        const stack = self.id
+        ui.Edit(fn(&state UiState) void capture(stack, duration) {
+            const slot = liveSlot(&state, stack) else { return }
+            var value = stackOf(&state, slot)
+            value.duration = duration
+            storeStack(&state, slot, value)
+        })
+    }
+
+    fn GetTransitionDuration(self) u32 {
+        stackValue(self.id).duration
+    }
+
+    fn SetTransitionType(self, transition StackTransitionType) void {
+        const stack = self.id
+        ui.Edit(fn(&state UiState) void capture(stack, transition) {
+            const slot = liveSlot(&state, stack) else { return }
+            var value = stackOf(&state, slot)
+            value.transition = transition
+            storeStack(&state, slot, value)
+        })
+    }
+
+    fn GetTransitionType(self) StackTransitionType {
+        stackValue(self.id).transition
+    }
+
+    fn GetTransitionRunning(self) bool {
+        stackValue(self.id).tick != 0
+    }
+
+    /// notify::visible-child.
+    fn OnVisibleChild(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventVisibleChild(), $handler)
+    }
+
+    /// notify::visible-child-name.
+    fn OnVisibleChildName(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventVisibleChildName(), $handler)
+    }
+
+    /// notify::transition-running.
+    fn OnTransitionRunning(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventTransitionRunning(), $handler)
+    }
+
+    /// The pages model changed: a page was added or removed.
+    fn OnPagesChanged(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventStackPagesChanged(), $handler)
+    }
+}
+
+fn stackValue(id WidgetId) stackState {
+    ui.Edit(fn(&state UiState) stackState capture(id) {
+        const slot = liveSlot(&state, id) else { return newStackState() }
+        stackOf(&state, slot)
+    })
+}
+
+/// Changes a homogeneous flag: the size request follows.
+fn updateStack(id WidgetId, change fn(&stackState) bool) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = stackOf(&state, slot)
+        if !change(&value) return
+        storeStack(&state, slot, value)
+        state.layoutValid = false
+    })
+}
+
+fn NewStack() Stack {
+    Stack { id = createHandleId(.Stack) thread = currentUiThread() }
+}

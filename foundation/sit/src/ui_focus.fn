@@ -55,6 +55,8 @@ fn focusRoot(&state UiState, slot u32) u32 {
         Box: noWidget()
         Grid: noWidget()
         Overlay: noWidget()
+        Revealer: noWidget()
+        Stack: noWidget()
         Label: noWidget()
         Button: noWidget()
         Image: noWidget()
@@ -73,7 +75,7 @@ fn focusVisibleFlag(&state UiState, slot u32) bool {
 fn focusMapped(&state UiState, slot u32) bool {
     var current = slot
     while current != noWidget() {
-        if !focusVisibleFlag(&state, current) return false
+        if !focusVisibleFlag(&state, current) || !childIsVisible(&state, current) return false
         const parent = focusParent(&state, current)
         if parent == noWidget() {
             return focusRoot(&state, current) == current
@@ -517,6 +519,8 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         Box: true
         Grid: false
         Overlay: false
+        Revealer: false
+        Stack: false
         Window: false
         Label: false
         Button: false
@@ -566,6 +570,8 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         Box: focusMove(&state, slot, direction)
         Grid: focusMove(&state, slot, direction)
         Overlay: focusMove(&state, slot, direction)
+        Revealer: focusMove(&state, slot, direction)
+        Stack: focusMove(&state, slot, direction)
         Label: labelFocusHandler(&state, slot, direction)
         Button: realFocusHandler(&state, slot, direction)
         Image: realFocusHandler(&state, slot, direction)

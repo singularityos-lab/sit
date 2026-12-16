@@ -30,6 +30,7 @@ struct GpuDraw {
     Count u32
     Group i32
     Pass i32
+    Blend i32
 }
 
 /// Everything the render thread needs to draw one frame.
@@ -201,7 +202,7 @@ fn windowDraws(count i32) own bytes.Bytes {
     var draws = newArena<GpuDraw>()
     const total = u32.From(count) else { 0 }
     if total > 0 {
-        discard draws.add(GpuDraw { First = 0 Count = total Group = -1 Pass = -1 })
+        discard draws.add(GpuDraw { First = 0 Count = total Group = -1 Pass = -1 Blend = 0 })
     }
     gpuDrawBytes(&draws)
 }

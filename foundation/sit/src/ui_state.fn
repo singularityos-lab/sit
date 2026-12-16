@@ -256,12 +256,19 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
 fn detachWidget(&state UiState, slot u32) void {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return
+    if kindIsStack(widgetKindOf(&state, parent)) {
+        stackChildRemoved(&state, parent, slot)
+    }
     resetLayoutChild(&state, slot)
     unsetFocusFor(&state, slot)
     if focusChildOf(&state, parent) == slot {
         setFocusChildOf(&state, parent, noWidget())
     }
     unlinkWidget(&state, slot)
+    var node = takeWidget(&state, slot)
+    node.childVisible = true
+    node.projected = false
+    restoreWidget(&state, slot, $node)
 }
 
 fn unlinkWidget(&state UiState, slot u32) void {
