@@ -1,0 +1,895 @@
+package sit
+
+import reals
+
+/// A native buffer of i64 words used as a growable list, freed on drop.
+struct nativeWords {
+    memory u64
+    capacity i64
+    length i64
+
+    fn drop(&self) void {
+        if self.memory == 0 return
+        // SAFETY: memory came from nativeZeroed and is released once here.
+        unsafe {
+            nativeRelease(pointerFromAddress<*void>(usize.From(self.memory)))
+        }
+    }
+}
+
+fn newNativeWords(capacity i64) own nativeWords {
+    var count = capacity
+    if count < 1 {
+        count = 1
+    }
+    const size = usize.From(count * 8) else { panic("word buffer too large") }
+    const memory = nativeZeroed(size)
+    own nativeWords { memory = u64.From(pointerAddress(memory)) capacity = count length = 0 }
+}
+
+fn wordAt(&words nativeWords, index i64) i64 {
+    const offset = usize.From(index) else { return 0 }
+    // SAFETY: callers index words below capacity.
+    unsafe {
+        const base = pointerFromAddress<*i64>(usize.From(words.memory))
+        return *(base + offset)
+    }
+}
+
+fn setWord(&words nativeWords, index i64, value i64) void {
+    const offset = usize.From(index) else { return }
+    // SAFETY: callers index words below capacity.
+    unsafe {
+        const base = pointerFromAddress<*i64>(usize.From(words.memory))
+        *(base + offset) = value
+    }
+}
+
+fn addWord(&words nativeWords, index i64, delta i64) void {
+    const current = wordAt(&words, index)
+    setWord(&words, index, current + delta)
+}
+
+fn countOf(length u64) i64 {
+    const value = i64.From(length) else { return 0 }
+    value
+}
+
+/// The limit box of a width by height surface in 24.8 fixed point.
+fn surfaceLimit(width i32, height i32) [4]i64 {
+    const zero i64 = 0
+    [zero, zero, i64.From(width) * 256, i64.From(height) * 256]
+}
+
+fn pushWord(&words nativeWords, value i64) void {
+    const at = words.length
+    setWord(&words, at, value)
+    words.length = at + 1
+}
+
+/// C integer division, rounding toward zero.
+fn truncDivide(value i64, divisor i64) i64 {
+    var magnitude = value
+    if magnitude < 0 {
+        magnitude = -magnitude
+    }
+    var base = divisor
+    if base < 0 {
+        base = -base
+    }
+    const quotient = magnitude / base
+    if (value < 0) != (divisor < 0) return -quotient
+    quotient
+}
+
+fn truncRemainder(value i64, divisor i64) i64 {
+    value - truncDivide(value, divisor) * divisor
+}
+
+/// Division rounding toward negative infinity, for a positive divisor.
+fn floorDivide(value i64, divisor i64) i64 {
+    const quotient = truncDivide(value, divisor)
+    if quotient * divisor > value return quotient - 1
+    quotient
+}
+
+fn longMin(left i64, right i64) i64 {
+    if left < right return left
+    right
+}
+
+fn longMax(left i64, right i64) i64 {
+    if left > right return left
+    right
+}
+
+/// _cairo_fixed_from_double: the nearest 24.8 fixed value, ties to even.
+fn fixedFromDouble(value f64) i64 {
+    const scaled = value * 256.0
+    const lower = reals.Floor(scaled)
+    const whole = reals.Whole(lower)
+    const fraction = scaled - lower
+    if fraction > 0.5 return whole + 1
+    if fraction < 0.5 return whole
+    if truncRemainder(whole, 2) == 0 return whole
+    whole + 1
+}
+
+fn fixedToDouble(value i64) f64 {
+    reals.Of(value) / 256.0
+}
+
+/// One operation of a cairo fixed path: kind 0 move, 1 line, 2 curve, 3 close; curves keep three points.
+struct fixedOp {
+    kind u8
+    points [6]i64
+}
+
+/// cairo_path_fixed_t: points already in 24.8 device space, with its flags.
+struct fixedPath {
+    ops own arena<fixedOp>
+    currentX i64
+    currentY i64
+    lastMoveX i64
+    lastMoveY i64
+    hasCurrentPoint bool
+    needsMoveTo bool
+    strokeRectilinear bool
+    fillRectilinear bool
+    hasCurveTo bool
+}
+
+fn newFixedPath() fixedPath {
+    fixedPath {
+        ops = newArena<fixedOp>()
+        currentX = 0
+        currentY = 0
+        lastMoveX = 0
+        lastMoveY = 0
+        hasCurrentPoint = false
+        needsMoveTo = true
+        strokeRectilinear = true
+        fillRectilinear = true
+        hasCurveTo = false
+    }
+}
+
+fn fixedOpAt(&path fixedPath, index u64) fixedOp {
+    visitArena<fixedOp, fixedOp>(&path.ops, index, fn(op fixedOp) fixedOp { op })
+}
+
+fn fixedLastKind(&path fixedPath) u8 {
+    const count = path.ops.len()
+    if count == 0 return 255
+    fixedOpAt(&path, count - 1).kind
+}
+
+fn fixedOpEnd(op fixedOp) [2]i64 {
+    if op.kind == 2 return [op.points[4], op.points[5]]
+    [op.points[0], op.points[1]]
+}
+
+/// _cairo_path_fixed_penultimate_point, when the last operation is a line.
+fn fixedPenultimate(&path fixedPath) [2]i64 {
+    const count = path.ops.len()
+    fixedOpEnd(fixedOpAt(&path, count - 2))
+}
+
+fn fixedDropLineTo(&path fixedPath) void {
+    const count = path.ops.len()
+    path.ops.truncate(count - 1)
+}
+
+/// _cairo_path_fixed_new_sub_path.
+fn fixedNewSubPath(&path fixedPath) void {
+    if !path.needsMoveTo {
+        if path.fillRectilinear {
+            path.fillRectilinear = path.currentX == path.lastMoveX || path.currentY == path.lastMoveY
+        }
+        path.needsMoveTo = true
+    }
+    path.hasCurrentPoint = false
+}
+
+/// _cairo_path_fixed_move_to.
+fn fixedMoveTo(&path fixedPath, x i64, y i64) void {
+    fixedNewSubPath(&path)
+    path.hasCurrentPoint = true
+    path.currentX = x
+    path.currentY = y
+    path.lastMoveX = x
+    path.lastMoveY = y
+}
+
+/// _cairo_path_fixed_move_to_apply: the pending move becomes an operation once something is drawn.
+fn fixedMoveToApply(&path fixedPath) void {
+    if !path.needsMoveTo return
+    path.needsMoveTo = false
+    const x = path.currentX
+    const y = path.currentY
+    path.lastMoveX = x
+    path.lastMoveY = y
+    discard path.ops.add(fixedOp { kind = 0 points = [x, y, 0, 0, 0, 0] })
+}
+
+/// _cairo_path_fixed_line_to: drops degenerate lines and merges a line with the previous one when they run the same way.
+fn fixedLineTo(&path fixedPath, x i64, y i64) void {
+    if !path.hasCurrentPoint {
+        fixedMoveTo(&path, x, y)
+        return
+    }
+    fixedMoveToApply(&path)
+    const lastKind = fixedLastKind(&path)
+    const currentX = path.currentX
+    const currentY = path.currentY
+    if lastKind != 0 && x == currentX && y == currentY return
+    if lastKind == 1 {
+        const before = fixedPenultimate(&path)
+        if before[0] == currentX && before[1] == currentY {
+            fixedDropLineTo(&path)
+        } else {
+            const previousX = currentX - before[0]
+            const previousY = currentY - before[1]
+            const nextX = x - currentX
+            const nextY = y - currentY
+            const sameSlope = previousY * nextX == nextY * previousX
+            const backwards = previousX * nextX + previousY * nextY < 0
+            if sameSlope && !backwards {
+                fixedDropLineTo(&path)
+            }
+        }
+    }
+    if path.strokeRectilinear {
+        const straight = currentX == x || currentY == y
+        path.strokeRectilinear = straight
+        path.fillRectilinear = path.fillRectilinear && straight
+    }
+    path.currentX = x
+    path.currentY = y
+    discard path.ops.add(fixedOp { kind = 1 points = [x, y, 0, 0, 0, 0] })
+}
+
+/// _cairo_path_fixed_curve_to.
+fn fixedCurveTo(&path fixedPath, points [6]i64) void {
+    const endX = points[4]
+    const endY = points[5]
+    const still = path.currentX == endX && path.currentY == endY
+    if still && points[2] == endX && points[0] == endX && points[3] == endY && points[1] == endY {
+        fixedLineTo(&path, endX, endY)
+        return
+    }
+    if !path.hasCurrentPoint {
+        fixedMoveTo(&path, points[0], points[1])
+    }
+    fixedMoveToApply(&path)
+    if fixedLastKind(&path) == 1 {
+        const before = fixedPenultimate(&path)
+        if before[0] == path.currentX && before[1] == path.currentY {
+            fixedDropLineTo(&path)
+        }
+    }
+    path.currentX = endX
+    path.currentY = endY
+    path.hasCurveTo = true
+    path.strokeRectilinear = false
+    path.fillRectilinear = false
+    discard path.ops.add(fixedOp { kind = 2 points = points })
+}
+
+/// _cairo_path_fixed_close_path.
+fn fixedClosePath(&path fixedPath) void {
+    if !path.hasCurrentPoint return
+    const moveX = path.lastMoveX
+    const moveY = path.lastMoveY
+    fixedLineTo(&path, moveX, moveY)
+    if fixedLastKind(&path) == 1 {
+        fixedDropLineTo(&path)
+    }
+    path.needsMoveTo = true
+    discard path.ops.add(fixedOp { kind = 3 points = [0, 0, 0, 0, 0, 0] })
+}
+
+/// _cairo_path_fixed_fill_is_rectilinear.
+fn fixedFillIsRectilinear(&path fixedPath) bool {
+    if !path.fillRectilinear return false
+    if !path.hasCurrentPoint || path.needsMoveTo return true
+    path.currentX == path.lastMoveX || path.currentY == path.lastMoveY
+}
+
+fn fixedPointOf(matrix svgMatrix, x f64, y f64) [2]i64 {
+    const device = applyMatrix(matrix, x, y)
+    [fixedFromDouble(device[0]), fixedFromDouble(device[1])]
+}
+
+/// The cairo path an SVG path builds under matrix: every point moves to device space, then to 24.8 fixed point.
+fn fixedPathOf(&path svgPath, matrix svgMatrix) fixedPath {
+    var fixed = newFixedPath()
+    var index u64 = 0
+    while index < path.segments.len() {
+        const segment = segmentAt(&path, index)
+        index += 1
+        match segment {
+            Move(point): {
+                const at = fixedPointOf(matrix, point[0], point[1])
+                fixedMoveTo(&fixed, at[0], at[1])
+            }
+            Line(point): {
+                const at = fixedPointOf(matrix, point[0], point[1])
+                fixedLineTo(&fixed, at[0], at[1])
+            }
+            Cubic(values): {
+                const first = fixedPointOf(matrix, values[0], values[1])
+                const second = fixedPointOf(matrix, values[2], values[3])
+                const end = fixedPointOf(matrix, values[4], values[5])
+                fixedCurveTo(&fixed, [first[0], first[1], second[0], second[1], end[0], end[1]])
+            }
+            Close: {
+                fixedClosePath(&fixed)
+            }
+        }
+    }
+    fixed
+}
+
+/// cairo_edge_t: the line an edge lies on, the rows it covers and its winding.
+struct fixedEdge {
+    x1 i64
+    y1 i64
+    x2 i64
+    y2 i64
+    top i64
+    bottom i64
+    direction i64
+}
+
+fn fixedEdgeAt(&edges arena<fixedEdge>, index u64) fixedEdge {
+    visitArena<fixedEdge, fixedEdge>(&edges, index, fn(edge fixedEdge) fixedEdge { edge })
+}
+
+/// _cairo_edge_compute_intersection_y_for_x.
+fn edgeYForX(from [2]i64, to [2]i64, x i64) i64 {
+    if x == from[0] return from[1]
+    if x == to[0] return to[1]
+    const run = to[0] - from[0]
+    if run == 0 return from[1]
+    from[1] + truncDivide((x - from[0]) * (to[1] - from[1]), run)
+}
+
+/// _cairo_edge_compute_intersection_x_for_y.
+fn edgeXForY(from [2]i64, to [2]i64, y i64) i64 {
+    if y == from[1] return from[0]
+    if y == to[1] return to[0]
+    const rise = to[1] - from[1]
+    if rise == 0 return from[0]
+    from[0] + truncDivide((y - from[1]) * (to[0] - from[0]), rise)
+}
+
+fn addFixedEdge(&edges arena<fixedEdge>, from [2]i64, to [2]i64, top i64, bottom i64, direction i64) void {
+    discard edges.add(fixedEdge { x1 = from[0] y1 = from[1] x2 = to[0] y2 = to[1] top = top bottom = bottom direction = direction })
+}
+
+/// _add_clipped_edge against one limit box x1, y1, x2, y2: the part of the edge outside the box
+/// becomes the box side it passes, so the winding inside stays the same.
+fn addClippedEdge(&edges arena<fixedEdge>, limit [4]i64, from [2]i64, to [2]i64, top i64, bottom i64, direction i64) void {
+    if top >= limit[3] return
+    if bottom <= limit[1] return
+    const topLeft = [limit[0], limit[1]]
+    const bottomLeft = [limit[0], limit[3]]
+    const topRight = [limit[2], limit[1]]
+    const bottomRight = [limit[2], limit[3]]
+    var topY = longMax(top, limit[1])
+    var bottomY = longMin(bottom, limit[3])
+    const left = longMin(from[0], to[0])
+    const right = longMax(from[0], to[0])
+    if limit[0] <= left && right <= limit[2] {
+        addFixedEdge(&edges, from, to, topY, bottomY, direction)
+        return
+    }
+    if right <= limit[0] {
+        addFixedEdge(&edges, topLeft, bottomLeft, topY, bottomY, direction)
+        return
+    }
+    if limit[2] <= left {
+        addFixedEdge(&edges, topRight, bottomRight, topY, bottomY, direction)
+        return
+    }
+    const descending = (from[0] <= to[0]) == (from[1] <= to[1])
+    if descending {
+        var leftY = topY
+        if left < limit[0] {
+            leftY = edgeYForX(from, to, limit[0])
+            if edgeXForY(from, to, leftY) < limit[0] {
+                leftY += 1
+            }
+        }
+        leftY = longMin(leftY, bottomY)
+        if topY < leftY {
+            addFixedEdge(&edges, topLeft, bottomLeft, topY, leftY, direction)
+            topY = leftY
+        }
+        var rightY = bottomY
+        if right > limit[2] {
+            rightY = edgeYForX(from, to, limit[2])
+            if edgeXForY(from, to, rightY) > limit[2] {
+                rightY -= 1
+            }
+        }
+        rightY = longMax(rightY, topY)
+        if bottomY > rightY {
+            addFixedEdge(&edges, topRight, bottomRight, rightY, bottomY, direction)
+            bottomY = rightY
+        }
+    } else {
+        var rightY = topY
+        if right > limit[2] {
+            rightY = edgeYForX(from, to, limit[2])
+            if edgeXForY(from, to, rightY) > limit[2] {
+                rightY += 1
+            }
+        }
+        rightY = longMin(rightY, bottomY)
+        if topY < rightY {
+            addFixedEdge(&edges, topRight, bottomRight, topY, rightY, direction)
+            topY = rightY
+        }
+        var leftY = bottomY
+        if left < limit[0] {
+            leftY = edgeYForX(from, to, limit[0])
+            if edgeXForY(from, to, leftY) < limit[0] {
+                leftY -= 1
+            }
+        }
+        leftY = longMax(leftY, topY)
+        if bottomY > leftY {
+            addFixedEdge(&edges, topLeft, bottomLeft, leftY, bottomY, direction)
+            bottomY = leftY
+        }
+    }
+    if topY != bottomY {
+        addFixedEdge(&edges, from, to, topY, bottomY, direction)
+    }
+}
+
+/// _cairo_polygon_add_external_edge on a polygon limited to one box: horizontal edges drop, the rest point down.
+fn addExternalEdge(&edges arena<fixedEdge>, limit [4]i64, from [2]i64, to [2]i64) void {
+    if from[1] == to[1] return
+    var upper = from
+    var lower = to
+    var direction i64 = 1
+    if from[1] > to[1] {
+        upper = to
+        lower = from
+        direction = -1
+    }
+    if lower[1] <= limit[1] return
+    if upper[1] >= limit[3] return
+    addClippedEdge(&edges, limit, upper, lower, upper[1], lower[1], direction)
+}
+
+/// cairo_filler_t: walks a fixed path and turns it into polygon edges.
+struct fixedFiller {
+    edges own arena<fixedEdge>
+    limit [4]i64
+    currentX i64
+    currentY i64
+    lastMoveX i64
+    lastMoveY i64
+    lastPointX i64
+    lastPointY i64
+}
+
+fn fillerLineTo(&filler fixedFiller, x i64, y i64) void {
+    const from = [filler.currentX, filler.currentY]
+    const limit = filler.limit
+    addExternalEdge(&filler.edges, limit, from, [x, y])
+    filler.currentX = x
+    filler.currentY = y
+}
+
+fn fillerClose(&filler fixedFiller) void {
+    const x = filler.lastMoveX
+    const y = filler.lastMoveY
+    fillerLineTo(&filler, x, y)
+}
+
+fn fillerMoveTo(&filler fixedFiller, x i64, y i64) void {
+    fillerClose(&filler)
+    filler.currentX = x
+    filler.currentY = y
+    filler.lastMoveX = x
+    filler.lastMoveY = y
+}
+
+fn boxHolds(limit [4]i64, x i64, y i64) bool {
+    limit[0] <= x && x <= limit[2] && limit[1] <= y && y <= limit[3]
+}
+
+/// _cairo_spline_intersects: whether the control polygon can reach the limit box.
+fn splineMeetsBox(knots [8]i64, limit [4]i64) bool {
+    var point usize = 0
+    while point < 4 {
+        if boxHolds(limit, knots[point * 2], knots[point * 2 + 1]) return true
+        point += 1
+    }
+    const minX = longMin(longMin(knots[0], knots[2]), longMin(knots[4], knots[6]))
+    const maxX = longMax(longMax(knots[0], knots[2]), longMax(knots[4], knots[6]))
+    const minY = longMin(longMin(knots[1], knots[3]), longMin(knots[5], knots[7]))
+    const maxY = longMax(longMax(knots[1], knots[3]), longMax(knots[5], knots[7]))
+    if maxX <= limit[0] || minX >= limit[2] return false
+    if maxY <= limit[1] || minY >= limit[3] return false
+    true
+}
+
+/// _cairo_spline_init: false when the curve is a straight line from its start to its end.
+fn splineBends(knots [8]i64) bool {
+    const startStill = knots[0] == knots[2] && knots[1] == knots[3]
+    const endStill = knots[4] == knots[6] && knots[5] == knots[7]
+    if startStill && endStill return false
+    const startMoves = !startStill || knots[0] != knots[4] || knots[1] != knots[5] || knots[0] != knots[6] || knots[1] != knots[7]
+    if !startMoves return false
+    if !endStill return true
+    knots[2] != knots[6] || knots[3] != knots[7]
+}
+
+/// _cairo_spline_error_squared.
+fn fixedSplineError(knots [8]i64) f64 {
+    var bx = fixedToDouble(knots[2] - knots[0])
+    var by = fixedToDouble(knots[3] - knots[1])
+    var cx = fixedToDouble(knots[4] - knots[0])
+    var cy = fixedToDouble(knots[5] - knots[1])
+    if knots[0] != knots[6] || knots[1] != knots[7] {
+        const dx = fixedToDouble(knots[6] - knots[0])
+        const dy = fixedToDouble(knots[7] - knots[1])
+        const length = dx * dx + dy * dy
+        const along = bx * dx + by * dy
+        if along >= length {
+            bx = bx - dx
+            by = by - dy
+        }
+        if along > 0.0 && along < length {
+            bx = bx - along / length * dx
+            by = by - along / length * dy
+        }
+        const across = cx * dx + cy * dy
+        if across >= length {
+            cx = cx - dx
+            cy = cy - dy
+        }
+        if across > 0.0 && across < length {
+            cx = cx - across / length * dx
+            cy = cy - across / length * dy
+        }
+    }
+    const berr = bx * bx + by * by
+    const cerr = cx * cx + cy * cy
+    if berr > cerr return berr
+    cerr
+}
+
+/// _lerp_half: the fixed midpoint, rounded down.
+fn halfway(from i64, to i64) i64 {
+    from + floorDivide(to - from, 2)
+}
+
+/// _cairo_spline_add_point: a new point of the flattened curve, unless it repeats the last one.
+fn splineAddPoint(&filler fixedFiller, x i64, y i64) void {
+    if filler.lastPointX == x && filler.lastPointY == y return
+    filler.lastPointX = x
+    filler.lastPointY = y
+    fillerLineTo(&filler, x, y)
+}
+
+/// _cairo_spline_decompose_into: splits the curve in fixed point until each part is flat, adding each part's start.
+fn splineDecomposeInto(&filler fixedFiller, knots [8]i64, toleranceSquared f64) void {
+    if fixedSplineError(knots) < toleranceSquared {
+        splineAddPoint(&filler, knots[0], knots[1])
+        return
+    }
+    const abX = halfway(knots[0], knots[2])
+    const abY = halfway(knots[1], knots[3])
+    const bcX = halfway(knots[2], knots[4])
+    const bcY = halfway(knots[3], knots[5])
+    const cdX = halfway(knots[4], knots[6])
+    const cdY = halfway(knots[5], knots[7])
+    const abbcX = halfway(abX, bcX)
+    const abbcY = halfway(abY, bcY)
+    const bccdX = halfway(bcX, cdX)
+    const bccdY = halfway(bcY, cdY)
+    const midX = halfway(abbcX, bccdX)
+    const midY = halfway(abbcY, bccdY)
+    splineDecomposeInto(&filler, [knots[0], knots[1], abX, abY, abbcX, abbcY, midX, midY], toleranceSquared)
+    splineDecomposeInto(&filler, [midX, midY, bccdX, bccdY, cdX, cdY, knots[6], knots[7]], toleranceSquared)
+}
+
+/// _cairo_filler_curve_to.
+fn fillerCurveTo(&filler fixedFiller, points [6]i64) void {
+    const knots = [filler.currentX, filler.currentY, points[0], points[1], points[2], points[3], points[4], points[5]]
+    const limit = filler.limit
+    if !splineMeetsBox(knots, limit) || !splineBends(knots) {
+        fillerLineTo(&filler, points[4], points[5])
+        return
+    }
+    filler.lastPointX = knots[0]
+    filler.lastPointY = knots[1]
+    splineDecomposeInto(&filler, knots, flattenTolerance() * flattenTolerance())
+    fillerLineTo(&filler, points[4], points[5])
+}
+
+/// _cairo_path_fixed_fill_to_polygon on a width by height surface: the polygon edges in cairo's order.
+fn fixedPathPolygon(&path fixedPath, width i32, height i32) own arena<fixedEdge> {
+    var filler = fixedFiller {
+        edges = newArena<fixedEdge>()
+        limit = surfaceLimit(width, height)
+        currentX = 0
+        currentY = 0
+        lastMoveX = 0
+        lastMoveY = 0
+        lastPointX = 0
+        lastPointY = 0
+    }
+    var index u64 = 0
+    while index < path.ops.len() {
+        const op = fixedOpAt(&path, index)
+        index += 1
+        if op.kind == 0 {
+            fillerMoveTo(&filler, op.points[0], op.points[1])
+            continue
+        }
+        if op.kind == 1 {
+            fillerLineTo(&filler, op.points[0], op.points[1])
+            continue
+        }
+        if op.kind == 2 {
+            fillerCurveTo(&filler, op.points)
+            continue
+        }
+        fillerClose(&filler)
+    }
+    if path.needsMoveTo && path.hasCurrentPoint {
+        fillerMoveTo(&filler, path.currentX, path.currentY)
+    }
+    fillerClose(&filler)
+    const fixedFiller { edges limit currentX currentY lastMoveX lastMoveY lastPointX lastPointY } = filler
+    discard limit
+    discard currentX
+    discard currentY
+    discard lastMoveX
+    discard lastMoveY
+    discard lastPointX
+    discard lastPointY
+    edges
+}
+
+/// The polygon of closed contours, each closed back to its first point, limited to a width by height surface.
+fn contoursPolygon(&contours arena<flatContour>, width i32, height i32) own arena<fixedEdge> {
+    var edges = newArena<fixedEdge>()
+    const limit = surfaceLimit(width, height)
+    var index u64 = 0
+    while index < contours.len() {
+        const taken = contours.take(index) else {
+            index += 1
+            continue
+        }
+        var contour = taken
+        const count = contour.points.len()
+        var point u64 = 0
+        while count > 1 && point < count {
+            const from = pointAt(&contour, point)
+            var following = point + 1
+            if following == count {
+                following = 0
+            }
+            const to = pointAt(&contour, following)
+            point += 1
+            addExternalEdge(&edges, limit, [fixedFromDouble(from[0]), fixedFromDouble(from[1])], [fixedFromDouble(to[0]), fixedFromDouble(to[1])])
+        }
+        contours.restore(index, $contour)
+        index += 1
+    }
+    edges
+}
+
+/// _cairo_path_fixed_is_box: the box x1, y1, x2, y2 when the whole path is one rectangle.
+fn fixedPathBox(&path fixedPath) Option<[4]i64> {
+    if !path.fillRectilinear return .None
+    const count = path.ops.len()
+    if count < 4 || count > 6 return .None
+    const first = fixedOpAt(&path, 0)
+    const second = fixedOpAt(&path, 1)
+    const third = fixedOpAt(&path, 2)
+    const fourth = fixedOpAt(&path, 3)
+    if first.kind != 0 || second.kind != 1 || third.kind != 1 || fourth.kind != 1 return .None
+    if count > 4 {
+        const fifth = fixedOpAt(&path, 4)
+        const backHome = fifth.kind == 1 && fifth.points[0] == first.points[0] && fifth.points[1] == first.points[1]
+        if !backHome && fifth.kind != 3 return .None
+        if count == 6 {
+            const sixth = fixedOpAt(&path, 5)
+            if sixth.kind != 0 && sixth.kind != 3 return .None
+        }
+    }
+    const x0 = first.points[0]
+    const y0 = first.points[1]
+    const x1 = second.points[0]
+    const y1 = second.points[1]
+    const x2 = third.points[0]
+    const y2 = third.points[1]
+    const x3 = fourth.points[0]
+    const y3 = fourth.points[1]
+    const across = y0 == y1 && x1 == x2 && y2 == y3 && x3 == x0
+    const down = x0 == x1 && y1 == y2 && x2 == x3 && y3 == y0
+    if !across && !down return .None
+    .Some([longMin(x0, x2), longMin(y0, y2), longMax(x0, x2), longMax(y0, y2)])
+}
+
+fn setMaskLevel(&mask nativeGrid, x i64, y i64, level i64) void {
+    const column = i32.From(x) else { return }
+    const row = i32.From(y) else { return }
+    if column < 0 || row < 0 || column >= mask.width || row >= mask.height return
+    const value = f32.From(level) else { 0.0 }
+    const width = mask.width
+    setGridF32(&mask, cellIndex(width, column, row), value)
+}
+
+/// generate_row of cairo's rectangular scan converter: one row of the box at the given coverage out of 256.
+fn boxRow(&mask nativeGrid, box [4]i64, row i64, coverage i64) void {
+    var x1 = floorDivide(box[0], 256)
+    const x2 = floorDivide(box[2], 256)
+    if x2 > x1 {
+        if box[0] - x1 * 256 != 0 {
+            setMaskLevel(&mask, x1, row, coverage * (256 - (box[0] - x1 * 256)) / 256)
+            x1 += 1
+        }
+        var column = x1
+        while column < x2 {
+            setMaskLevel(&mask, column, row, coverage - coverage / 256)
+            column += 1
+        }
+        if box[2] - x2 * 256 != 0 {
+            setMaskLevel(&mask, x2, row, coverage * (box[2] - x2 * 256) / 256)
+        }
+        return
+    }
+    setMaskLevel(&mask, x2, row, coverage * (box[2] - box[0]) / 256)
+}
+
+/// generate_box: a single box, clipped to the surface, as cairo fills it.
+fn boxCoverage(&mask nativeGrid, whole [4]i64) void {
+    const box = [longMax(whole[0], 0), longMax(whole[1], 0), longMin(whole[2], i64.From(mask.width) * 256), longMin(whole[3], i64.From(mask.height) * 256)]
+    if box[2] <= box[0] || box[3] <= box[1] return
+    var y1 = floorDivide(box[1], 256)
+    const y2 = floorDivide(box[3], 256)
+    if y2 > y1 {
+        if box[1] - y1 * 256 != 0 {
+            boxRow(&mask, box, y1, 256 - (box[1] - y1 * 256))
+            y1 += 1
+        }
+        var row = y1
+        while row < y2 {
+            boxRow(&mask, box, row, 256)
+            row += 1
+        }
+        if box[3] - y2 * 256 != 0 {
+            boxRow(&mask, box, y2, box[3] - y2 * 256)
+        }
+        return
+    }
+    boxRow(&mask, box, y1, box[3] - box[1])
+}
+
+fn insideWinding(winding i64, evenOdd bool) bool {
+    if evenOdd return (winding & 1) != 0
+    winding != 0
+}
+
+/// The exact area of a rectilinear polygon in every pixel, in 1/65536 units, then cairo's sweep line rounding:
+/// eight bits of coverage less one at full.
+fn rectilinearCoverage(&mask nativeGrid, &edges arena<fixedEdge>, evenOdd bool) void {
+    const width = i64.From(mask.width)
+    const height = i64.From(mask.height)
+    var area = newNativeWords(width * height)
+    var levels = newNativeWords(countOf(edges.len()) * 2 + 2)
+    var index u64 = 0
+    while index < edges.len() {
+        const edge = fixedEdgeAt(&edges, index)
+        pushWord(&levels, edge.top)
+        pushWord(&levels, edge.bottom)
+        index += 1
+    }
+    sortWords(&levels)
+    var crossing = newNativeWords(countOf(edges.len()) * 2 + 2)
+    var band i64 = 0
+    while band + 1 < levels.length {
+        const top = wordAt(&levels, band)
+        const bottom = wordAt(&levels, band + 1)
+        band += 1
+        if bottom <= top continue
+        crossing.length = 0
+        index = 0
+        while index < edges.len() {
+            const edge = fixedEdgeAt(&edges, index)
+            index += 1
+            if edge.top > top || edge.bottom < bottom continue
+            pushWord(&crossing, edge.x1 * 4 + edge.direction + 1)
+        }
+        sortWords(&crossing)
+        var winding i64 = 0
+        var start i64 = 0
+        var position i64 = 0
+        while position < crossing.length {
+            const packed = wordAt(&crossing, position)
+            const x = floorDivide(packed, 4)
+            const wasInside = insideWinding(winding, evenOdd)
+            winding += packed - x * 4 - 1
+            const isInside = insideWinding(winding, evenOdd)
+            if !wasInside && isInside {
+                start = x
+            }
+            if wasInside && !isInside {
+                addRectArea(&area, width, height, start, x, top, bottom)
+            }
+            position += 1
+        }
+    }
+    var pixel i64 = 0
+    while pixel < width * height {
+        const covered = wordAt(&area, pixel) / 256
+        if covered > 0 {
+            setMaskLevel(&mask, pixel - (pixel / width) * width, pixel / width, covered - covered / 256)
+        }
+        pixel += 1
+    }
+}
+
+/// Adds the area of the fixed rectangle x1..x2 by y1..y2 to the pixels it overlaps.
+fn addRectArea(&area nativeWords, width i64, height i64, x1 i64, x2 i64, y1 i64, y2 i64) void {
+    if x2 <= x1 || y2 <= y1 return
+    var row = longMax(floorDivide(y1, 256), 0)
+    const lastRow = longMin(floorDivide(y2 - 1, 256), height - 1)
+    while row <= lastRow {
+        const tall = longMin(y2, (row + 1) * 256) - longMax(y1, row * 256)
+        var column = longMax(floorDivide(x1, 256), 0)
+        const lastColumn = longMin(floorDivide(x2 - 1, 256), width - 1)
+        while column <= lastColumn {
+            const wide = longMin(x2, (column + 1) * 256) - longMax(x1, column * 256)
+            const cell = row * width + column
+            addWord(&area, cell, wide * tall)
+            column += 1
+        }
+        row += 1
+    }
+}
+
+fn sortWords(&words nativeWords) void {
+    var index i64 = 1
+    while index < words.length {
+        const current = wordAt(&words, index)
+        var position = index
+        while position > 0 {
+            const before = wordAt(&words, position - 1)
+            if before <= current break
+            setWord(&words, position, before)
+            position -= 1
+        }
+        setWord(&words, position, current)
+        index += 1
+    }
+}
+
+/// cairo_fill of path under matrix onto a width by height A8 surface: rectangles through the box
+/// scan converter, everything else through the polygon and the tor scan converter. One level from 0 to 255 per cell.
+fn fillSvgPath(&path svgPath, matrix svgMatrix, width i32, height i32, evenOdd bool) own nativeGrid {
+    var fixed = fixedPathOf(&path, matrix)
+    fillFixedPath(&fixed, width, height, evenOdd)
+}
+
+fn fillFixedPath(&path fixedPath, width i32, height i32, evenOdd bool) own nativeGrid {
+    var edges = fixedPathPolygon(&path, width, height)
+    if !fixedFillIsRectilinear(&path) return torRasterize(&edges, width, height, evenOdd)
+    var mask = newNativeGrid(width, height)
+    match fixedPathBox(&path) {
+        Some(box): boxCoverage(&mask, box)
+        None: rectilinearCoverage(&mask, &edges, evenOdd)
+    }
+    mask
+}

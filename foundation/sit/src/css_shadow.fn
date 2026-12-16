@@ -247,8 +247,7 @@ fn shadowCoverage(shape shadowShape, frame shadowShape, inset bool, originX f64,
     if inset {
         shadowRectContour(&path, frame, originX, originY)
     }
-    var contours = flattenSvgPath(&path, identityMatrix())
-    var coverage = rasterizeContours(&contours, width, height, inset)
+    var coverage = fillSvgPath(&path, identityMatrix(), width, height, inset)
     var row i32 = 0
     while row < height {
         var column i32 = 0

@@ -724,13 +724,11 @@ fn renderSvgContent(&render svgRender, element u32, name String, matrix svgMatri
     var path = found
     const bounds = pathBounds(&path)
     if style.fill.kind != paintNone() && name != "line" && name != "polyline" {
-        var contours = flattenSvgPath(&path, matrix)
-        var coverage = rasterizeContours(&contours, layer.width, layer.height, style.fillEvenOdd)
+        var coverage = fillSvgPath(&path, matrix, layer.width, layer.height, style.fillEvenOdd)
         paintCoverage(&render, &layer, &coverage, style.fill, style.fillOpacity, matrix, bounds, depth)
     }
     if style.fill.kind != paintNone() && name == "polyline" {
-        var contours = flattenSvgPath(&path, matrix)
-        var coverage = rasterizeContours(&contours, layer.width, layer.height, style.fillEvenOdd)
+        var coverage = fillSvgPath(&path, matrix, layer.width, layer.height, style.fillEvenOdd)
         paintCoverage(&render, &layer, &coverage, style.fill, style.fillOpacity, matrix, bounds, depth)
     }
     if style.stroke.kind != paintNone() && style.strokeWidth > 0.0 {
@@ -1049,8 +1047,7 @@ fn clipCoverage(&render svgRender, clip u32, matrix svgMatrix, bounds [4]f64, de
         var path = found
         const palette = render.palette
         const style = computeSvgStyle(&render.document, shapeElement, rootSvgStyle(), false, palette)
-        var contours = flattenSvgPath(&path, childMatrix)
-        var coverage = rasterizeContours(&contours, render.width, render.height, style.clipEvenOdd)
+        var coverage = fillSvgPath(&path, childMatrix, render.width, render.height, style.clipEvenOdd)
         unionCoverage(&result, &coverage)
     }
     discard depth

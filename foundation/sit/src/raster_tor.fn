@@ -1,0 +1,619 @@
+package sit
+
+fn torStride() i64 { 16 }
+fn torTop() i64 { 0 }
+fn torHeight() i64 { 1 }
+fn torDirection() i64 { 2 }
+fn torCell() i64 { 3 }
+fn torQuotient() i64 { 4 }
+fn torRemainder() i64 { 5 }
+fn torStepQuotient() i64 { 6 }
+fn torStepRemainder() i64 { 7 }
+fn torRowQuotient() i64 { 8 }
+fn torRowRemainder() i64 { 9 }
+fn torRise() i64 { 10 }
+fn torNext() i64 { 11 }
+fn torPrevious() i64 { 12 }
+fn torSubrows() i64 { 15 }
+fn torFar() i64 { 1152921504606846976 }
+
+fn torGet(&grid nativeWords, edge i64, field i64) i64 {
+    wordAt(&grid, edge * torStride() + field)
+}
+
+fn torSet(&grid nativeWords, edge i64, field i64, value i64) void {
+    setWord(&grid, edge * torStride() + field, value)
+}
+
+fn torCellOf(&grid nativeWords, edge i64) i64 {
+    torGet(&grid, edge, torCell())
+}
+
+/// polygon_add_edge: the edge on the 256 by 15 sample grid, x kept as a quotient and a remainder of dy at the
+/// middle of its first sample row; false when it covers no sample row of the surface.
+fn torAddEdge(&grid nativeWords, slot i64, edge fixedEdge, rows i64) bool {
+    var top = floorDivide(edge.top * torSubrows() + 128, 256)
+    if top < 0 {
+        top = 0
+    }
+    var bottom = floorDivide(edge.bottom * torSubrows() + 128, 256)
+    if bottom > rows * torSubrows() {
+        bottom = rows * torSubrows()
+    }
+    if bottom <= top return false
+    const height = bottom - top
+    var direction = edge.direction
+    var fromX = edge.x1
+    var fromY = edge.y1
+    var toX = edge.x2
+    var toY = edge.y2
+    if !(edge.y2 > edge.y1) {
+        direction = -direction
+        fromX = edge.x2
+        fromY = edge.y2
+        toX = edge.x1
+        toY = edge.y1
+    }
+    torSet(&grid, slot, torTop(), top)
+    torSet(&grid, slot, torHeight(), height)
+    torSet(&grid, slot, torDirection(), direction)
+    if toX == fromX {
+        torSet(&grid, slot, torCell(), fromX)
+        torSet(&grid, slot, torQuotient(), fromX)
+        torSet(&grid, slot, torRemainder(), 0)
+        torSet(&grid, slot, torStepQuotient(), 0)
+        torSet(&grid, slot, torStepRemainder(), 0)
+        torSet(&grid, slot, torRowQuotient(), 0)
+        torSet(&grid, slot, torRowRemainder(), 0)
+        torSet(&grid, slot, torRise(), 0)
+        return true
+    }
+    const run = (toX - fromX) * 256
+    const rise = (toY - fromY) * torSubrows() * 512
+    torSet(&grid, slot, torStepQuotient(), truncDivide(run * 512, rise))
+    torSet(&grid, slot, torStepRemainder(), truncRemainder(run * 512, rise))
+    const start = ((top * 2 + 1) * 256 - fromY * torSubrows() * 2) * run
+    var quotient = truncDivide(start, rise) + fromX
+    var remainder = truncRemainder(start, rise)
+    if remainder < 0 {
+        quotient -= 1
+        remainder += rise
+    }
+    if remainder >= rise {
+        quotient += 1
+        remainder -= rise
+    }
+    torSet(&grid, slot, torQuotient(), quotient)
+    torSet(&grid, slot, torRemainder(), remainder)
+    var rowQuotient i64 = 0
+    var rowRemainder i64 = 0
+    if height >= torSubrows() {
+        const across = run * (torSubrows() * 2 * 256)
+        rowQuotient = truncDivide(across, rise)
+        rowRemainder = truncRemainder(across, rise)
+    }
+    torSet(&grid, slot, torRowQuotient(), rowQuotient)
+    torSet(&grid, slot, torRowRemainder(), rowRemainder)
+    var cell = quotient
+    if remainder >= truncDivide(rise, 2) {
+        cell += 1
+    }
+    torSet(&grid, slot, torCell(), cell)
+    torSet(&grid, slot, torRise(), rise)
+    true
+}
+
+/// step and full_step: moves the edge's x down by one sample row or by a whole pixel row.
+fn torAdvance(&grid nativeWords, edge i64, quotientStep i64, remainderStep i64) void {
+    const rise = torGet(&grid, edge, torRise())
+    if rise == 0 return
+    var quotient = torGet(&grid, edge, torQuotient()) + quotientStep
+    var remainder = torGet(&grid, edge, torRemainder()) + remainderStep
+    if remainder < 0 {
+        quotient -= 1
+        remainder += rise
+    }
+    if remainder >= rise {
+        quotient += 1
+        remainder -= rise
+    }
+    torSet(&grid, edge, torQuotient(), quotient)
+    torSet(&grid, edge, torRemainder(), remainder)
+    var cell = quotient
+    if remainder >= truncDivide(rise, 2) {
+        cell += 1
+    }
+    torSet(&grid, edge, torCell(), cell)
+}
+
+fn torStep(&grid nativeWords, edge i64) void {
+    const quotient = torGet(&grid, edge, torStepQuotient())
+    const remainder = torGet(&grid, edge, torStepRemainder())
+    torAdvance(&grid, edge, quotient, remainder)
+}
+
+fn torFullStep(&grid nativeWords, edge i64) void {
+    const quotient = torGet(&grid, edge, torRowQuotient())
+    const remainder = torGet(&grid, edge, torRowRemainder())
+    torAdvance(&grid, edge, quotient, remainder)
+}
+
+fn torNextOf(&grid nativeWords, edge i64) i64 {
+    torGet(&grid, edge, torNext())
+}
+
+fn torPreviousOf(&grid nativeWords, edge i64) i64 {
+    torGet(&grid, edge, torPrevious())
+}
+
+fn torUnlink(&grid nativeWords, edge i64) void {
+    const before = torPreviousOf(&grid, edge)
+    const after = torNextOf(&grid, edge)
+    torSet(&grid, before, torNext(), after)
+    torSet(&grid, after, torPrevious(), before)
+}
+
+/// merge_sorted_edges: merges two lists sorted by cell, switching lists the way cairo does on equal cells.
+fn torMergeSorted(&grid nativeWords, &first nativeWords, &second nativeWords, &merged nativeWords) void {
+    var left i64 = 0
+    var right i64 = 0
+    var takeFirst = torCellOf(&grid, wordAt(&first, 0)) <= torCellOf(&grid, wordAt(&second, 0))
+    while true {
+        if takeFirst {
+            const limit = torCellOf(&grid, wordAt(&second, right))
+            while left < first.length && torCellOf(&grid, wordAt(&first, left)) <= limit {
+                pushWord(&merged, wordAt(&first, left))
+                left += 1
+            }
+            if left == first.length {
+                while right < second.length {
+                    pushWord(&merged, wordAt(&second, right))
+                    right += 1
+                }
+                return
+            }
+            takeFirst = false
+            continue
+        }
+        const limit = torCellOf(&grid, wordAt(&first, left))
+        while right < second.length && torCellOf(&grid, wordAt(&second, right)) <= limit {
+            pushWord(&merged, wordAt(&second, right))
+            right += 1
+        }
+        if right == second.length {
+            while left < first.length {
+                pushWord(&merged, wordAt(&first, left))
+                left += 1
+            }
+            return
+        }
+        takeFirst = true
+    }
+}
+
+fn copyWords(&from nativeWords, &into nativeWords) void {
+    into.length = 0
+    var index i64 = 0
+    while index < from.length {
+        pushWord(&into, wordAt(&from, index))
+        index += 1
+    }
+}
+
+/// sort_edges: cairo's bottom-up merge sort of a bucket from position start; returns the first unsorted position.
+fn torSortEdges(&grid nativeWords, &list nativeWords, start i64, level i64, &sorted nativeWords) i64 {
+    const first = wordAt(&list, start)
+    if start + 1 >= list.length {
+        pushWord(&sorted, first)
+        return list.length
+    }
+    const second = wordAt(&list, start + 1)
+    var remaining = start + 2
+    var head = newNativeWords(list.length)
+    if torCellOf(&grid, first) <= torCellOf(&grid, second) {
+        pushWord(&head, first)
+        pushWord(&head, second)
+    } else {
+        pushWord(&head, second)
+        pushWord(&head, first)
+    }
+    var depth i64 = 0
+    while depth < level && remaining < list.length {
+        var other = newNativeWords(list.length)
+        remaining = torSortEdges(&grid, &list, remaining, depth, &other)
+        var merged = newNativeWords(list.length)
+        torMergeSorted(&grid, &head, &other, &merged)
+        copyWords(&merged, &head)
+        depth += 1
+    }
+    var index i64 = 0
+    while index < head.length {
+        pushWord(&sorted, wordAt(&head, index))
+        index += 1
+    }
+    remaining
+}
+
+/// merge_unsorted_edges: sorts the new edges and merges them into the active list before its tail.
+fn torMergeNew(&grid nativeWords, head i64, tail i64, &fresh nativeWords) void {
+    if fresh.length == 0 return
+    var sorted = newNativeWords(fresh.length)
+    discard torSortEdges(&grid, &fresh, 0, torFar(), &sorted)
+    var active = newNativeWords(grid.capacity / torStride())
+    var edge = torNextOf(&grid, head)
+    while edge != tail {
+        pushWord(&active, edge)
+        edge = torNextOf(&grid, edge)
+    }
+    pushWord(&active, tail)
+    var merged = newNativeWords(active.length + sorted.length)
+    torMergeSorted(&grid, &active, &sorted, &merged)
+    var previous = head
+    var index i64 = 0
+    while index < merged.length {
+        const current = wordAt(&merged, index)
+        torSet(&grid, previous, torNext(), current)
+        torSet(&grid, current, torPrevious(), previous)
+        previous = current
+        index += 1
+    }
+    torSet(&grid, tail, torNext(), -1)
+}
+
+/// Adds coverage to the cell of pixel x; cells left of the surface only count their height, cells right of it drop.
+fn torAddCell(&cells nativeWords, width i64, x i64, covered i64, uncovered i64) void {
+    if x < 0 {
+        addWord(&cells, width * 2, covered)
+        return
+    }
+    if x >= width return
+    addWord(&cells, x, covered)
+    addWord(&cells, width + x, uncovered)
+}
+
+/// cell_list_add_subspan: one sample row covered from x1 to x2 in 1/256 pixel.
+fn torAddSubspan(&cells nativeWords, width i64, from i64, to i64) void {
+    if from == to return
+    const fromPixel = floorDivide(from, 256)
+    const fromFraction = from - fromPixel * 256
+    const toPixel = floorDivide(to, 256)
+    const toFraction = to - toPixel * 256
+    if fromPixel != toPixel {
+        torAddCell(&cells, width, fromPixel, 1, fromFraction * 2)
+        torAddCell(&cells, width, toPixel, -1, -(toFraction * 2))
+        return
+    }
+    torAddCell(&cells, width, fromPixel, 0, (fromFraction - toFraction) * 2)
+}
+
+/// sub_row: samples one row of 15, stepping each edge, keeping the list sorted and dropping finished edges.
+fn torSubRow(&grid nativeWords, &cells nativeWords, width i64, head i64, tail i64, windingMask i64) void {
+    var edge = torNextOf(&grid, head)
+    var start = -torFar()
+    var previousCell = -torFar()
+    var winding i64 = 0
+    while edge != tail {
+        const following = torNextOf(&grid, edge)
+        const end = torCellOf(&grid, edge)
+        const left = torGet(&grid, edge, torHeight()) - 1
+        torSet(&grid, edge, torHeight(), left)
+        if left != 0 {
+            torStep(&grid, edge)
+            const moved = torCellOf(&grid, edge)
+            if moved < previousCell {
+                var position = torPreviousOf(&grid, edge)
+                torSet(&grid, position, torNext(), following)
+                torSet(&grid, following, torPrevious(), position)
+                position = torPreviousOf(&grid, position)
+                while moved < torCellOf(&grid, position) {
+                    position = torPreviousOf(&grid, position)
+                }
+                const after = torNextOf(&grid, position)
+                torSet(&grid, after, torPrevious(), edge)
+                torSet(&grid, edge, torNext(), after)
+                torSet(&grid, edge, torPrevious(), position)
+                torSet(&grid, position, torNext(), edge)
+            } else {
+                previousCell = moved
+            }
+        } else {
+            torUnlink(&grid, edge)
+        }
+        winding += torGet(&grid, edge, torDirection())
+        if (winding & windingMask) == 0 {
+            if torCellOf(&grid, following) != end {
+                if start != -torFar() {
+                    torAddSubspan(&cells, width, start, end)
+                }
+                start = -torFar()
+            }
+        } else {
+            if start == -torFar() {
+                start = end
+            }
+        }
+        edge = following
+    }
+}
+
+fn torDecrease(&grid nativeWords, edge i64, rows i64) void {
+    const left = torGet(&grid, edge, torHeight()) - rows
+    torSet(&grid, edge, torHeight(), left)
+    if left == 0 {
+        torUnlink(&grid, edge)
+    }
+}
+
+fn torHalfBack(quotient i64, remainder i64, stepQuotient i64, stepRemainder i64, rise i64) [2]i64 {
+    var backQuotient = quotient - truncDivide(stepQuotient, 2)
+    var backRemainder = remainder - truncDivide(stepRemainder, 2)
+    if backRemainder < 0 {
+        backQuotient -= 1
+        backRemainder += rise
+    }
+    if backRemainder >= rise {
+        backQuotient += 1
+        backRemainder -= rise
+    }
+    [backQuotient, backRemainder]
+}
+
+/// cell_list_render_edge: the exact area right of the edge across one pixel row, then the edge moves down the row.
+fn torRenderEdge(&grid nativeWords, &cells nativeWords, width i64, edge i64, sign i64) void {
+    var fromQuotient = torGet(&grid, edge, torQuotient())
+    var fromRemainder = torGet(&grid, edge, torRemainder())
+    torFullStep(&grid, edge)
+    var toQuotient = torGet(&grid, edge, torQuotient())
+    var toRemainder = torGet(&grid, edge, torRemainder())
+    const rise = torGet(&grid, edge, torRise())
+    if rise != 0 {
+        const stepQuotient = torGet(&grid, edge, torStepQuotient())
+        const stepRemainder = torGet(&grid, edge, torStepRemainder())
+        const from = torHalfBack(fromQuotient, fromRemainder, stepQuotient, stepRemainder, rise)
+        const to = torHalfBack(toQuotient, toRemainder, stepQuotient, stepRemainder, rise)
+        fromQuotient = from[0]
+        fromRemainder = from[1]
+        toQuotient = to[0]
+        toRemainder = to[1]
+    }
+    var fromPixel = floorDivide(fromQuotient, 256)
+    var fromFraction = fromQuotient - fromPixel * 256
+    var toPixel = floorDivide(toQuotient, 256)
+    var toFraction = toQuotient - toPixel * 256
+    if fromPixel == toPixel {
+        torAddCell(&cells, width, fromPixel, sign * torSubrows(), sign * (fromFraction + toFraction) * torSubrows())
+        return
+    }
+    if toPixel < fromPixel {
+        const pixel = fromPixel
+        fromPixel = toPixel
+        toPixel = pixel
+        const fraction = fromFraction
+        fromFraction = toFraction
+        toFraction = fraction
+        const quotient = fromQuotient
+        fromQuotient = toQuotient
+        toQuotient = quotient
+        const remainder = fromRemainder
+        fromRemainder = toRemainder
+        toRemainder = remainder
+    }
+    const run = (toQuotient - fromQuotient) * rise + (toRemainder - fromRemainder)
+    const start = ((fromPixel + 1) * 256 * rise - (fromQuotient * rise + fromRemainder)) * torSubrows()
+    var rowQuotient = truncDivide(start, run)
+    var rowRemainder = truncRemainder(start, run)
+    torAddCell(&cells, width, fromPixel, sign * rowQuotient, sign * rowQuotient * (256 + fromFraction))
+    var last = rowQuotient
+    if fromPixel + 1 < toPixel {
+        const whole = torSubrows() * 256 * rise
+        const fullQuotient = truncDivide(whole, run)
+        const fullRemainder = truncRemainder(whole, run)
+        var pixel = fromPixel + 1
+        while pixel != toPixel {
+            rowQuotient += fullQuotient
+            rowRemainder += fullRemainder
+            if rowRemainder >= run {
+                rowQuotient += 1
+                rowRemainder -= run
+            }
+            torAddCell(&cells, width, pixel, sign * (rowQuotient - last), sign * (rowQuotient - last) * 256)
+            last = rowQuotient
+            pixel += 1
+        }
+    }
+    torAddCell(&cells, width, toPixel, sign * (torSubrows() - last), sign * (torSubrows() - last) * toFraction)
+}
+
+/// can_do_full_row: no edge ends inside the row and no two edges cross in it.
+fn torCanDoFullRow(&grid nativeWords, head i64, tail i64) bool {
+    var edge = torNextOf(&grid, head)
+    while edge != tail {
+        if torGet(&grid, edge, torHeight()) < torSubrows() return false
+        edge = torNextOf(&grid, edge)
+    }
+    var previousCell = -torFar()
+    edge = torNextOf(&grid, head)
+    while edge != tail {
+        var cell = torCellOf(&grid, edge)
+        const rise = torGet(&grid, edge, torRise())
+        if rise != 0 {
+            var quotient = torGet(&grid, edge, torQuotient()) + torGet(&grid, edge, torRowQuotient())
+            var remainder = torGet(&grid, edge, torRemainder()) + torGet(&grid, edge, torRowRemainder())
+            if remainder < 0 {
+                quotient -= 1
+                remainder += rise
+            }
+            if remainder >= rise {
+                quotient += 1
+                remainder -= rise
+            }
+            cell = quotient
+            if remainder >= truncDivide(rise, 2) {
+                cell += 1
+            }
+        }
+        if cell < previousCell return false
+        previousCell = cell
+        edge = torNextOf(&grid, edge)
+    }
+    true
+}
+
+/// full_row: pairs the edges bounding each filled span and adds their exact coverage for the whole row.
+fn torFullRow(&grid nativeWords, &cells nativeWords, width i64, head i64, tail i64, windingMask i64) void {
+    var left = torNextOf(&grid, head)
+    while left != tail {
+        torDecrease(&grid, left, torSubrows())
+        var winding = torGet(&grid, left, torDirection())
+        var right = torNextOf(&grid, left)
+        while right != tail {
+            torDecrease(&grid, right, torSubrows())
+            winding += torGet(&grid, right, torDirection())
+            const beyond = torNextOf(&grid, right)
+            if (winding & windingMask) == 0 && torCellOf(&grid, beyond) != torCellOf(&grid, right) break
+            torFullStep(&grid, right)
+            right = torNextOf(&grid, right)
+        }
+        if right == tail return
+        torRenderEdge(&grid, &cells, width, left, 1)
+        torRenderEdge(&grid, &cells, width, right, -1)
+        left = torNextOf(&grid, right)
+    }
+}
+
+/// blit_a8: the coverage of each pixel of the row out of 2 * 256 * 15, to eight bits.
+fn torBlit(&cells nativeWords, width i64, &mask nativeGrid, row i64) void {
+    var cover = wordAt(&cells, width * 2) * 512
+    var x i64 = 0
+    while x < width {
+        cover += wordAt(&cells, x) * 512
+        const area = cover - wordAt(&cells, width + x)
+        const alpha = floorDivide(area + area * 16 + 256, 512)
+        if alpha != 0 {
+            setMaskLevel(&mask, x, row, alpha & 255)
+        }
+        x += 1
+    }
+    var index i64 = 0
+    while index <= width * 2 {
+        setWord(&cells, index, 0)
+        index += 1
+    }
+}
+
+/// glitter_scan_converter_render over a width by height A8 surface: cairo's tor scan converter on polygon,
+/// edges bucketed by pixel row in polygon order. One level from 0 to 255 per cell.
+fn torRasterize(&polygon arena<fixedEdge>, width i32, height i32, evenOdd bool) own nativeGrid {
+    var mask = newNativeGrid(width, height)
+    const rows = i64.From(height)
+    const wide = i64.From(width)
+    const total = countOf(polygon.len())
+    if total == 0 || wide <= 0 || rows <= 0 return mask
+    var grid = newNativeWords((total + 2) * torStride())
+    var count i64 = 0
+    var index u64 = 0
+    while index < polygon.len() {
+        const edge = fixedEdgeAt(&polygon, index)
+        index += 1
+        if torAddEdge(&grid, count, edge, rows) {
+            count += 1
+        }
+    }
+    if count == 0 return mask
+    const head = count
+    const tail = count + 1
+    torSet(&grid, head, torCell(), -torFar())
+    torSet(&grid, head, torHeight(), torFar())
+    torSet(&grid, head, torNext(), tail)
+    torSet(&grid, head, torPrevious(), -1)
+    torSet(&grid, tail, torCell(), torFar())
+    torSet(&grid, tail, torHeight(), torFar())
+    torSet(&grid, tail, torNext(), -1)
+    torSet(&grid, tail, torPrevious(), head)
+    var starts = newNativeWords(rows + 2)
+    var edge i64 = 0
+    while edge < count {
+        const row = torGet(&grid, edge, torTop()) / torSubrows()
+        addWord(&starts, row + 1, 1)
+        edge += 1
+    }
+    var row i64 = 0
+    while row < rows {
+        const before = wordAt(&starts, row)
+        addWord(&starts, row + 1, before)
+        row += 1
+    }
+    var placed = newNativeWords(rows + 1)
+    var order = newNativeWords(count)
+    edge = 0
+    while edge < count {
+        const bucket = torGet(&grid, edge, torTop()) / torSubrows()
+        const slot = wordAt(&starts, bucket) + wordAt(&placed, bucket)
+        setWord(&order, slot, edge)
+        addWord(&placed, bucket, 1)
+        edge += 1
+    }
+    var cells = newNativeWords(wide * 2 + 1)
+    var windingMask i64 = -1
+    if evenOdd {
+        windingMask = 1
+    }
+    var fresh = newNativeWords(count)
+    row = 0
+    while row < rows {
+        const first = wordAt(&starts, row)
+        const last = wordAt(&starts, row + 1)
+        var deepest i64 = 0
+        var position = first
+        while position < last {
+            const sub = torGet(&grid, wordAt(&order, position), torTop()) - row * torSubrows()
+            if sub > deepest {
+                deepest = sub
+            }
+            position += 1
+        }
+        var full = false
+        var mergedFirst = false
+        if deepest == 0 {
+            if last > first {
+                torRowBucket(&grid, &order, first, last, row * torSubrows(), &fresh)
+                torMergeNew(&grid, head, tail, &fresh)
+                mergedFirst = true
+            }
+            if torNextOf(&grid, head) == tail {
+                row += 1
+                continue
+            }
+            full = torCanDoFullRow(&grid, head, tail)
+        }
+        if full {
+            torFullRow(&grid, &cells, wide, head, tail, windingMask)
+        } else {
+            var sub i64 = 0
+            while sub < torSubrows() {
+                if !(sub == 0 && mergedFirst) {
+                    torRowBucket(&grid, &order, first, last, row * torSubrows() + sub, &fresh)
+                    torMergeNew(&grid, head, tail, &fresh)
+                }
+                torSubRow(&grid, &cells, wide, head, tail, windingMask)
+                sub += 1
+            }
+        }
+        torBlit(&cells, wide, &mask, row)
+        row += 1
+    }
+    mask
+}
+
+/// The edges of a row's bucket that start on sample row top, in polygon order.
+fn torRowBucket(&grid nativeWords, &order nativeWords, first i64, last i64, top i64, &fresh nativeWords) void {
+    fresh.length = 0
+    var position = first
+    while position < last {
+        const edge = wordAt(&order, position)
+        if torGet(&grid, edge, torTop()) == top {
+            pushWord(&fresh, edge)
+        }
+        position += 1
+    }
+}

@@ -1,7 +1,5 @@
 package sit
 
-import reals
-
 /// A native buffer of width * height cells of four bytes each, freed on drop.
 struct nativeGrid {
     memory u64
@@ -64,209 +62,16 @@ fn setGridI32(&grid nativeGrid, index usize, value i32) void {
     }
 }
 
-fn gridSubpixels() i64 {
-    256
-}
-
-fn gridRows() i64 {
-    15
-}
-
-/// One polygon edge in device space with its winding direction.
-struct rasterEdge {
-    x0 f64
-    y0 f64
-    x1 f64
-    y1 f64
-    direction i32
-}
-
 /// Rounds a device coordinate to cairo's 24.8 fixed point.
 fn fixedPoint(value f64) f64 {
-    reals.Rounded(value * 256.0) / 256.0
+    fixedToDouble(fixedFromDouble(value))
 }
 
-fn collectEdges(&contours arena<flatContour>) own arena<rasterEdge> {
-    var edges = newArena<rasterEdge>()
-    var index u64 = 0
-    while index < contours.len() {
-        const taken = contours.take(index) else {
-            index += 1
-            continue
-        }
-        var contour = taken
-        const count = contour.points.len()
-        var point u64 = 0
-        while count > 1 && point < count {
-            const from = pointAt(&contour, point)
-            var nextIndex = point + 1
-            if nextIndex == count {
-                nextIndex = 0
-            }
-            const to = pointAt(&contour, nextIndex)
-            point += 1
-            const y0 = fixedPoint(from[1])
-            const y1 = fixedPoint(to[1])
-            if y0 == y1 continue
-            const x0 = fixedPoint(from[0])
-            const x1 = fixedPoint(to[0])
-            if y0 < y1 {
-                discard edges.add(rasterEdge { x0 = x0 y0 = y0 x1 = x1 y1 = y1 direction = 1 })
-                continue
-            }
-            discard edges.add(rasterEdge { x0 = x1 y0 = y1 x1 = x0 y1 = y0 direction = -1 })
-        }
-        contours.restore(index, $contour)
-        index += 1
-    }
-    edges
-}
-
-fn edgeAt(&edges arena<rasterEdge>, index u64) rasterEdge {
-    visitArena<rasterEdge, rasterEdge>(&edges, index, fn(value rasterEdge) rasterEdge { value })
-}
-
-/// One crossing of a sample row: x in 1/256 pixel units and the winding step.
-struct rasterCrossing {
-    x i64
-    direction i32
-}
-
-fn crossingAt(&crossings arena<rasterCrossing>, index u64) rasterCrossing {
-    visitArena<rasterCrossing, rasterCrossing>(&crossings, index, fn(value rasterCrossing) rasterCrossing { value })
-}
-
-fn setCrossing(&crossings arena<rasterCrossing>, index u64, value rasterCrossing) void {
-    discard crossings.take(index)
-    crossings.restore(index, value)
-}
-
-fn sortCrossings(&crossings arena<rasterCrossing>) void {
-    var index u64 = 1
-    while index < crossings.len() {
-        const current = crossingAt(&crossings, index)
-        var position = index
-        while position > 0 {
-            const before = crossingAt(&crossings, position - 1)
-            if before.x <= current.x break
-            setCrossing(&crossings, position, before)
-            position -= 1
-        }
-        setCrossing(&crossings, position, current)
-        index += 1
-    }
-}
-
-/// Adds the span [from, to) in 1/256 pixel units to the row's cell coverage.
-fn addSpan(&cells nativeGrid, from i64, to i64, width i64) void {
-    var start = from
-    var end = to
-    if start < 0 {
-        start = 0
-    }
-    if end > width * gridSubpixels() {
-        end = width * gridSubpixels()
-    }
-    if end <= start return
-    const firstPixel = start / gridSubpixels()
-    const lastPixel = end / gridSubpixels()
-    if firstPixel == lastPixel {
-        addCell(&cells, firstPixel, end - start)
-        return
-    }
-    addCell(&cells, firstPixel, gridSubpixels() - start % gridSubpixels())
-    var pixel = firstPixel + 1
-    while pixel < lastPixel {
-        addCell(&cells, pixel, gridSubpixels())
-        pixel += 1
-    }
-    if lastPixel < width {
-        addCell(&cells, lastPixel, end % gridSubpixels())
-    }
-}
-
-fn addCell(&cells nativeGrid, pixel i64, amount i64) void {
-    const index = usize.From(pixel) else { return }
-    const delta = i32.From(amount) else { return }
-    const current = gridI32(&cells, index)
-    setGridI32(&cells, index, current + delta)
-}
-
-/// Coverage of the filled contours as one byte per pixel, sampled on a 256 by 15 grid per pixel
-/// as cairo's scan converter does; evenOdd selects the fill rule.
+/// Coverage of the closed contours of a stroke outline as one level from 0 to 255 per cell,
+/// through cairo's polygon clipping and tor scan converter; evenOdd selects the fill rule.
 fn rasterizeContours(&contours arena<flatContour>, width i32, height i32, evenOdd bool) own nativeGrid {
-    var mask = newNativeGrid(width, height)
-    var edges = collectEdges(&contours)
-    if edges.len() == 0 return mask
-    var cells = newNativeGrid(width + 1, 1)
-    var crossings = newArena<rasterCrossing>()
-    const area = gridSubpixels() * gridRows()
-    const wide = i64.From(width)
-    var row i32 = 0
-    while row < height {
-        var column i32 = 0
-        while column <= width {
-            const reset = usize.From(column) else { 0 }
-            setGridI32(&cells, reset, 0)
-            column += 1
-        }
-        var sub i64 = 0
-        var touched = false
-        while sub < gridRows() {
-            const sample = realOf(row) + (reals.Of(sub) + 0.5) / reals.Of(gridRows())
-            crossings.truncate(0)
-            var index u64 = 0
-            while index < edges.len() {
-                const edge = edgeAt(&edges, index)
-                index += 1
-                if sample < edge.y0 || sample >= edge.y1 continue
-                const x = edge.x0 + (sample - edge.y0) * (edge.x1 - edge.x0) / (edge.y1 - edge.y0)
-                discard crossings.add(rasterCrossing { x = reals.Whole(reals.Floor(x * 256.0 + 0.5)) direction = edge.direction })
-            }
-            sub += 1
-            if crossings.len() < 2 continue
-            touched = true
-            sortCrossings(&crossings)
-            var winding = 0
-            var spanStart i64 = 0
-            var position u64 = 0
-            while position < crossings.len() {
-                const crossing = crossingAt(&crossings, position)
-                const wasInside = fillsWinding(winding, evenOdd)
-                winding += crossing.direction
-                const isInside = fillsWinding(winding, evenOdd)
-                if !wasInside && isInside {
-                    spanStart = crossing.x
-                }
-                if wasInside && !isInside {
-                    addSpan(&cells, spanStart, crossing.x, wide)
-                }
-                position += 1
-            }
-        }
-        if touched {
-            column = 0
-            while column < width {
-                const cell = usize.From(column) else { 0 }
-                const coverage = i64.From(gridI32(&cells, cell))
-                var alpha = (coverage * 255 + area / 2) / area
-                if alpha > 255 {
-                    alpha = 255
-                }
-                const level = f32.From(alpha) else { 0.0 }
-                const target = cellIndex(width, column, row)
-                setGridF32(&mask, target, level)
-                column += 1
-            }
-        }
-        row += 1
-    }
-    mask
-}
-
-fn fillsWinding(winding i32, evenOdd bool) bool {
-    if evenOdd return (winding & 1) != 0
-    winding != 0
+    var edges = contoursPolygon(&contours, width, height)
+    torRasterize(&edges, width, height, evenOdd)
 }
 
 /// The coverage of one pixel of a mask from rasterizeContours, from 0 to 1.
