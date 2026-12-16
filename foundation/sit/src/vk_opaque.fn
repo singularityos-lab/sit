@@ -1,0 +1,169 @@
+package sit
+
+import reals
+
+/// x, y, width and height; empty when the width or the height is not positive.
+fn emptyOpaqueRect() [4]f32 {
+    [0.0, 0.0, 0.0, 0.0]
+}
+
+fn opaqueRectEmpty(rect [4]f32) bool {
+    rect[2] <= 0.0 || rect[3] <= 0.0
+}
+
+/// sit_rect_intersection.
+fn opaqueIntersection(first [4]f32, second [4]f32) Option<[4]f32> {
+    var left = first[0]
+    if second[0] > left {
+        left = second[0]
+    }
+    var top = first[1]
+    if second[1] > top {
+        top = second[1]
+    }
+    var right = first[0] + first[2]
+    if second[0] + second[2] < right {
+        right = second[0] + second[2]
+    }
+    var bottom = first[1] + first[3]
+    if second[1] + second[3] < bottom {
+        bottom = second[1] + second[3]
+    }
+    if right <= left || bottom <= top return .None
+    .Some([left, top, right - left, bottom - top])
+}
+
+/// sit_rect_coverage: the largest rectangle fully covered by first and second together.
+fn opaqueCoverage(first [4]f32, second [4]f32) [4]f32 {
+    var size = first[2] * first[3]
+    const secondSize = second[2] * second[3]
+    var result = first
+    if size < secondSize {
+        result = second
+        size = secondSize
+    }
+    const x1min = smallerReal(first[0], second[0])
+    const y1min = smallerReal(first[1], second[1])
+    const x1max = largerReal(first[0], second[0])
+    const y1max = largerReal(first[1], second[1])
+    const x2min = smallerReal(first[0] + first[2], second[0] + second[2])
+    const y2min = smallerReal(first[1] + first[3], second[1] + second[3])
+    const x2max = largerReal(first[0] + first[2], second[0] + second[2])
+    const y2max = largerReal(first[1] + first[3], second[1] + second[3])
+    if x2min >= x1max && y2min >= y1max {
+        var width = x2min - x1max
+        var height = y2max - y1min
+        if width * height > size {
+            result = [x1max, y1min, width, height]
+            size = width * height
+        }
+        width = x2max - x1min
+        height = y2min - y1max
+        if width * height > size {
+            result = [x1min, y1max, width, height]
+        }
+    }
+    result
+}
+
+/// sit_rounded_rect_get_largest_cover: the largest rectangle inside box that also lies in rect.
+fn roundedLargestCover(box RoundedBox, rect [4]f32) Option<[4]f32> {
+    var startY = largerReal(box.Heights[0], box.Heights[1])
+    const endY = largerReal(box.Heights[3], box.Heights[2])
+    const wide = opaqueIntersection([box.X, box.Y + startY, box.Width, box.Height - smallerReal(box.Height, startY + endY)], rect)
+    const startX = largerReal(box.Widths[0], box.Widths[3])
+    const endX = largerReal(box.Widths[1], box.Widths[2])
+    const high = opaqueIntersection([box.X + startX, box.Y, box.Width - smallerReal(box.Width, startX + endX), box.Height], rect)
+    match wide {
+        None: { return high }
+        Some(wideRect): {
+            match high {
+                None: { return .Some(wideRect) }
+                Some(highRect): {
+                    if wideRect[2] * wideRect[3] > highRect[2] * highRect[3] return .Some(wideRect)
+                    return .Some(highRect)
+                }
+            }
+        }
+    }
+}
+
+fn nodeOutlineBox(node GpuNode) RoundedBox {
+    RoundedBox { X = node.Outline[0] Y = node.Outline[1] Width = node.Outline[2] Height = node.Outline[3] Widths = node.CornerWidths Heights = node.CornerHeights }
+}
+
+fn nodeClipBox(node GpuNode) RoundedBox {
+    RoundedBox {
+        X = node.ClipRect[0]
+        Y = node.ClipRect[1]
+        Width = node.ClipRect[2] - node.ClipRect[0]
+        Height = node.ClipRect[3] - node.ClipRect[1]
+        Widths = node.ClipWidths
+        Heights = node.ClipHeights
+    }
+}
+
+fn gradientStopsOpaque(&stops arena<GpuStop>, first u64, count u64) bool {
+    if count == 0 return false
+    var index = first
+    while index < first + count {
+        const alpha = visitArena<GpuStop, f32>(&stops, index, fn(stop GpuStop) f32 { stop.Color[3] })
+        if alpha < 1.0 return false
+        index += 1
+    }
+    true
+}
+
+/// The opaque part of one node before its clip: a color node of full alpha, or a single
+/// gradient image whose stops are all opaque, cut to their rounded outline.
+fn nodeShapeOpaque(node GpuNode, &stops arena<GpuStop>) Option<[4]f32> {
+    const kind = node.Params[0]
+    if kind == gpuNodeKindColor() {
+        if node.Color[3] < 1.0 return .None
+        return roundedLargestCover(nodeOutlineBox(node), node.Bounds)
+    }
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+        if node.Uv[2] != 0.0 || node.Uv[3] != 0.0 return .None
+        const first = u64.From(reals.Whole(f64.From(node.Params[1]))) else { return .None }
+        const count = u64.From(reals.Whole(f64.From(node.Params[2]))) else { return .None }
+        if !gradientStopsOpaque(&stops, first, count) return .None
+        return roundedLargestCover(nodeOutlineBox(node), node.Bounds)
+    }
+    .None
+}
+
+/// The clip node around a node: rectangles intersect, rounded clips keep their largest cover.
+fn nodeOpaque(node GpuNode, &stops arena<GpuStop>) Option<[4]f32> {
+    const shape = nodeShapeOpaque(node, &stops) else { return .None }
+    if node.Params[3] == 1.0 return opaqueIntersection(shape, [node.ClipRect[0], node.ClipRect[1], node.ClipRect[2] - node.ClipRect[0], node.ClipRect[3] - node.ClipRect[1]])
+    if node.Params[3] == 2.0 return roundedLargestCover(nodeClipBox(node), shape)
+    .Some(shape)
+}
+
+/// sit_render_node_get_opaque_rect over the window nodes, in drawing order.
+fn framesOpaqueRect(&nodes arena<GpuNode>, &stops arena<GpuStop>) [4]f32 {
+    var opaque = emptyOpaqueRect()
+    var index u64 = 0
+    while index < nodes.len() {
+        const node = visitArena<GpuNode, GpuNode>(&nodes, index, fn(item GpuNode) GpuNode { item })
+        index += 1
+        const rect = nodeOpaque(node, &stops) else { continue }
+        if opaqueRectEmpty(opaque) {
+            opaque = rect
+            continue
+        }
+        opaque = opaqueCoverage(opaque, rect)
+    }
+    opaque
+}
+
+/// sit_rect_to_cairo_shrink: the whole pixels inside rect, or an empty rectangle.
+fn opaquePixels(rect [4]f32) [4]i32 {
+    if opaqueRectEmpty(rect) return [0, 0, 0, 0]
+    const left = wholeOf(reals.Ceil(f64.From(rect[0])))
+    const top = wholeOf(reals.Ceil(f64.From(rect[1])))
+    const width = wholeOf(reals.Floor(f64.From(rect[0] + rect[2]))) - left
+    const height = wholeOf(reals.Floor(f64.From(rect[1] + rect[3]))) - top
+    if width <= 0 || height <= 0 return [0, 0, 0, 0]
+    [left, top, width, height]
+}

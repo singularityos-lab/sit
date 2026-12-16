@@ -100,6 +100,7 @@ struct windowRecord {
     decoration Option<orgKdeKwinServerDecoration>
     geometry [4]i32
     inputRegion own arena<regionRect>
+    opaque [4]i32
 }
 
 fn smallerVersion(left u32, right u32) u32 {
@@ -328,6 +329,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         decoration = decoration
         geometry = [0, 0, 0, 0]
         inputRegion = newArena<regionRect>()
+        opaque = [0, 0, 0, 0]
     }
 }
 
@@ -346,9 +348,11 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
         if version != sent {
             atlasBytes = state.atlas.Snapshot()
         }
+        const opaque = opaquePixels(framesOpaqueRect(&nodes, &scene.stops))
         var passes = framePasses(&scene, $nodes)
         const count = i32.From(passes.nodes.len()) else { 0 }
         builtFrame {
+            opaque = opaque
             quads = gpuNodeBytes(&passes.nodes)
             stops = gpuStopBytes(&scene.stops)
             groups = gpuGroupBytes(&passes.groups)
@@ -358,7 +362,7 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
             count = count
         }
     })
-    const builtFrame { quads stops groups draws atlas version count } = built
+    const builtFrame { quads stops groups draws atlas version count opaque } = built
     Frame {
         Width = surfaceWidth
         Height = surfaceHeight
@@ -372,10 +376,12 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
         Atlas = atlas
         BuiltAt = monotonicNanoseconds()
         Sequence = sequence
+        Opaque = opaque
     }
 }
 
 struct builtFrame {
+    opaque [4]i32
     quads own bytes.Bytes
     stops own bytes.Bytes
     groups own bytes.Bytes
@@ -1109,8 +1115,20 @@ task uiLoop($identifier String) i32 {
                 }
                 record.inputRegion = input
             }
+            const frameOpaque = frame.Opaque
+            if frameOpaque[0] != record.opaque[0] || frameOpaque[1] != record.opaque[1] || frameOpaque[2] != record.opaque[2] || frameOpaque[3] != record.opaque[3] {
+                if frameOpaque[2] > 0 && frameOpaque[3] > 0 {
+                    const region = globals.compositor.CreateRegion()
+                    region.Add(frameOpaque[0], frameOpaque[1], frameOpaque[2], frameOpaque[3])
+                    record.surface.SetOpaqueRegion(.Some(region))
+                    region.Destroy()
+                } else {
+                    record.surface.SetOpaqueRegion(.None)
+                }
+                record.opaque = frameOpaque
+            }
             const atlasVersion = frame.AtlasVersion
-            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion } = record
+            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque } = record
             discard renderReady
             discard dirty
             discard sentAtlas
@@ -1134,6 +1152,7 @@ task uiLoop($identifier String) i32 {
                 decoration = decoration
                 geometry = geometry
                 inputRegion = inputRegion
+                opaque = opaque
             })
             index += 1
         }
@@ -1227,9 +1246,10 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
-    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion } = record
+    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque } = record
     discard geometry
     discard inputRegion
+    discard opaque
     discard slot
     discard generation
     discard key

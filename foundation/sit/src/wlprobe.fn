@@ -291,6 +291,7 @@ fn vkProbe() i32 {
             Atlas = atlasBytes
             BuiltAt = monotonicNanoseconds()
             Sequence = frames
+            Opaque = [0, 0, 0, 0]
         }
         discard DrawVulkan(&renderer, frame)
         frames += 1
