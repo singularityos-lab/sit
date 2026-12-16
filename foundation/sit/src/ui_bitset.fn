@@ -488,14 +488,16 @@ contract IsBitset {
     fn GetMaximum(self) u32 {
         const handle = self.BitsetHandle()
         const value = bitsetEdit(handle[0], handle[1], 0, fn(&set rangeSet) u64 { rangeSetMaximum(&set) })
-        u32.From(value) else { 0 }
+        const narrowed u32 = u32.From(value) else { 0 }
+        narrowed
     }
 
     /// gtk_bitset_get_minimum.
     fn GetMinimum(self) u32 {
         const handle = self.BitsetHandle()
         const value = bitsetEdit(handle[0], handle[1], bitsetLimit(), fn(&set rangeSet) u64 { rangeSetMinimum(&set) })
-        u32.From(value) else { 4294967295 }
+        const narrowed u32 = u32.From(value) else { 4294967295 }
+        narrowed
     }
 
     /// gtk_bitset_get_nth: 0 past the end.
@@ -508,7 +510,8 @@ contract IsBitset {
                 Some(found): found
             }
         })
-        u32.From(value) else { 0 }
+        const narrowed u32 = u32.From(value) else { 0 }
+        narrowed
     }
 
     /// gtk_bitset_get_size.

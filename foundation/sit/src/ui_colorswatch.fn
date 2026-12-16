@@ -141,8 +141,10 @@ fn colorActionParameter(color Rgba) Variant {
 /// The four doubles of a color action parameter.
 fn colorFromActionParameter(parameter Option<Variant>) Rgba {
     var color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-    const value = parameter else { return color }
-    const source = variantString(value)
+    const source = match parameter {
+        None: { return color }
+        Some(value): variantString(value)
+    }
     var numbers = scanColorNumbers(source)
     if numbers.len() < 4 return color
     color.Red = visitArena<f64, f64>(&numbers, 0, fn(item f64) f64 { item })
@@ -299,7 +301,8 @@ fn colorSwatchGetRgba(swatch WidgetId) Option<Rgba> {
 }
 
 fn colorSwatchRgbaOrWhite(swatch WidgetId) Rgba {
-    colorSwatchGetRgba(swatch) else { Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 } }
+    const result = colorSwatchGetRgba(swatch) else { Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 } }
+    result
 }
 
 /// gtk_color_swatch_set_icon.

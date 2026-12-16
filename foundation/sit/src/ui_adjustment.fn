@@ -437,8 +437,13 @@ struct Adjustment {
     generation u32
     thread UiThread
 
+    /// The Adjustment handle itself, as a value the helpers take.
+    fn handle(self) Adjustment {
+        Adjustment { index = self.index generation = self.generation thread = currentUiThread() }
+    }
+
     fn GetValue(self) f64 {
-        adjustmentFacts(self).value
+        adjustmentFacts(self.handle()).value
     }
 
     fn SetValue(self, valueValue f64) void {
@@ -454,13 +459,13 @@ struct Adjustment {
 
     /// gtk_adjustment_get_target_value: where an animation ends, else the value.
     fn GetTargetValue(self) f64 {
-        const facts = adjustmentFacts(self)
+        const facts = adjustmentFacts(self.handle())
         if facts.tick != 0 return facts.target
         facts.value
     }
 
     fn GetLower(self) f64 {
-        adjustmentFacts(self).lower
+        adjustmentFacts(self.handle()).lower
     }
 
     fn SetLower(self, lower f64) void {
@@ -469,7 +474,7 @@ struct Adjustment {
     }
 
     fn GetUpper(self) f64 {
-        adjustmentFacts(self).upper
+        adjustmentFacts(self.handle()).upper
     }
 
     fn SetUpper(self, upper f64) void {
@@ -478,7 +483,7 @@ struct Adjustment {
     }
 
     fn GetStepIncrement(self) f64 {
-        adjustmentFacts(self).stepIncrement
+        adjustmentFacts(self.handle()).stepIncrement
     }
 
     fn SetStepIncrement(self, stepIncrement f64) void {
@@ -487,7 +492,7 @@ struct Adjustment {
     }
 
     fn GetPageIncrement(self) f64 {
-        adjustmentFacts(self).pageIncrement
+        adjustmentFacts(self.handle()).pageIncrement
     }
 
     fn SetPageIncrement(self, pageIncrement f64) void {
@@ -496,7 +501,7 @@ struct Adjustment {
     }
 
     fn GetPageSize(self) f64 {
-        adjustmentFacts(self).pageSize
+        adjustmentFacts(self.handle()).pageSize
     }
 
     fn SetPageSize(self, pageSize f64) void {
@@ -543,7 +548,7 @@ struct Adjustment {
 
     /// gtk_adjustment_get_minimum_increment: the smaller nonzero of the step and page increments.
     fn GetMinimumIncrement(self) f64 {
-        const facts = adjustmentFacts(self)
+        const facts = adjustmentFacts(self.handle())
         if facts.stepIncrement != 0.0 && facts.pageIncrement != 0.0 {
             if reals.Abs(facts.stepIncrement) < reals.Abs(facts.pageIncrement) return facts.stepIncrement
             return facts.pageIncrement

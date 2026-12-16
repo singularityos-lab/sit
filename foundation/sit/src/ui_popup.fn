@@ -422,7 +422,7 @@ fn popupHasMappedChildren(&records arena<windowRecord>, slot u32) bool {
 
 /// Destroys the popups whose popover no longer wants a surface or whose parent goes away, children
 /// first; then repositions the popups whose size or layout changed and creates the new ones.
-fn syncPopupRecords(&connection wlConnection, &globals platformGlobals, &records arena<windowRecord>, &toplevels arena<WidgetId>, &nextKey i32, grabSerial u32, &readySender Sender<i32>) void {
+fn syncPopupRecords(&connection wlConnection, &globals platformGlobals, &records arena<windowRecord>, &toplevels arena<WidgetId>, &nextKey i32, grabSerial u32, readySender Sender<i32>) void {
     var wishes = popupWishes()
     var closing = newArena<u32>()
     var changed = true
@@ -511,7 +511,7 @@ fn syncPopupRecords(&connection wlConnection, &globals platformGlobals, &records
                 match openPopupRecord(&connection, &globals, &records, wish, nextKey, grabSerial, $ready) {
                     None: {}
                     Some(created): {
-                        discard records.add(created)
+                        discard records.add($created)
                         nextKey += 1
                     }
                 }
@@ -521,7 +521,7 @@ fn syncPopupRecords(&connection wlConnection, &globals platformGlobals, &records
                 match openPopupRecord(&connection, &globals, &records, wish, nextKey, grabSerial, $ready) {
                     None: {}
                     Some(created): {
-                        discard records.add(created)
+                        discard records.add($created)
                         nextKey += 1
                     }
                 }

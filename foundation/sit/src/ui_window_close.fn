@@ -1,0 +1,73 @@
+package sit
+
+/// ::close-request of SitWindow.
+fn eventCloseRequest() u8 {
+    24
+}
+
+fn closeRequestHandler(&callback eventCallback) bool {
+    match callback {
+        Predicate(handler): callPredicate(handler)
+        _: false
+    }
+}
+
+/// The close_request class handlers: a dialog answers DELETE_EVENT, then a hide-on-close window only hides.
+fn windowCloseRequestDefault(id WidgetId) bool {
+    dialogCloseRequest(id)
+    const hide = widgetBool(id, fn(node widgetNode) bool { node.hideOnClose })
+    if !hide return false
+    WidgetRef { id = id thread = currentUiThread() }.SetVisible(false)
+    true
+}
+
+/// gtk_window_emit_close_request: run-last with the boolean-handled accumulator, guarded
+/// against a close from inside a handler.
+fn windowEmitCloseRequest(id WidgetId) bool {
+    const busy = widgetBool(id, fn(node widgetNode) bool { node.inCloseRequest })
+    if busy return true
+    widgetSet(id, fn(&node widgetNode) void { node.inCloseRequest = true })
+    var handled = emitEach(id, eventCloseRequest(), closeRequestHandler)
+    if !handled {
+        handled = windowCloseRequestDefault(id)
+    }
+    widgetSet(id, fn(&node widgetNode) void { node.inCloseRequest = false })
+    handled
+}
+
+/// gtk_window_destroy: hidden, released from its application, unrealized and gone.
+fn windowDestroy(id WidgetId) void {
+    const live = ui.Edit(fn(&state UiState) bool capture(id) {
+        match liveSlot(&state, id) {
+            None: false
+            Some(found): {
+                discard found
+                true
+            }
+        }
+    })
+    if !live return
+    WidgetRef { id = id thread = currentUiThread() }.SetVisible(false)
+    releaseWindowSurface(id)
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        destroyWidget(&state, slot)
+    })
+}
+
+/// gtk_window_close: only a realized window, never from inside its own close-request.
+fn windowClose(id WidgetId) void {
+    const realized = widgetBool(id, fn(node widgetNode) bool { node.presented })
+    if !realized return
+    const busy = widgetBool(id, fn(node widgetNode) bool { node.inCloseRequest })
+    if busy return
+    if !windowEmitCloseRequest(id) {
+        windowDestroy(id)
+    }
+}
+
+/// GDK_DELETE in gtk_main_do_event: the compositor asked the toplevel to close.
+fn windowDeleteEvent(id WidgetId) void {
+    if !windowEmitCloseRequest(id) {
+        windowDestroy(id)
+    }
+}

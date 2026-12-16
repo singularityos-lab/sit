@@ -1,0 +1,18 @@
+package sit
+
+/// SitSeparator: a line drawn by the theme, horizontal or vertical.
+struct Separator implements Widget, Orientable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_separator_new.
+fn NewSeparator(orientation Orientation) Separator {
+    const separator = Separator { id = createHandleId(.Separator) thread = currentUiThread() }
+    separator.SetOrientation(orientation)
+    separator
+}

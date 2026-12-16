@@ -50,6 +50,8 @@ struct VulkanRenderer {
     pipelineLayout u64
     graphics u64
     additive u64
+    postLayout u64
+    post u64
     descriptorPool u64
     descriptorSet u64
     sampler u64
@@ -78,6 +80,10 @@ struct groupTarget {
     memory u64
     imageView u64
     set u64
+    scratch u64
+    scratchMemory u64
+    scratchView u64
+    scratchSet u64
     width u32
     height u32
 }
@@ -550,14 +556,14 @@ fn createPipeline(&renderer VulkanRenderer) bool {
             }
         ]
         const instanceBinding = VkVertexInputBindingDescription { Binding = 0 Stride = wordFromInt(NodeStride()) InputRate = 1 }
-        var attributes [11]VkVertexInputAttributeDescription = [instanceAttribute(0), instanceAttribute(1), instanceAttribute(2), instanceAttribute(3), instanceAttribute(4), instanceAttribute(5), instanceAttribute(6), instanceAttribute(7), instanceAttribute(8), instanceAttribute(9), instanceAttribute(10)]
+        var attributes [12]VkVertexInputAttributeDescription = [instanceAttribute(0), instanceAttribute(1), instanceAttribute(2), instanceAttribute(3), instanceAttribute(4), instanceAttribute(5), instanceAttribute(6), instanceAttribute(7), instanceAttribute(8), instanceAttribute(9), instanceAttribute(10), instanceAttribute(11)]
         const vertexInput = VkPipelineVertexInputStateCreateInfo {
             SType = 19
             PNext = null<*const void>()
             Flags = 0
             VertexBindingDescriptionCount = 1
             PVertexBindingDescriptions = addressOf(instanceBinding)
-            VertexAttributeDescriptionCount = 11
+            VertexAttributeDescriptionCount = 12
             PVertexAttributeDescriptions = addressOf(attributes[0])
         }
         const assembly = VkPipelineInputAssemblyStateCreateInfo { SType = 20 PNext = null<*const void>() Flags = 0 Topology = 3 PrimitiveRestartEnable = 0 }
@@ -691,6 +697,268 @@ fn createPipeline(&renderer VulkanRenderer) bool {
     }
 }
 
+/// The fullscreen pipeline that runs one box pass of a shadow blur from a group into its scratch image.
+fn createPostPipeline(&renderer VulkanRenderer) bool {
+    // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
+    unsafe {
+        var setLayout = renderer.setLayout
+        const push = VkPushConstantRange { StageFlags = 16 Offset = 0 Size = 20 }
+        const layoutInfo = VkPipelineLayoutCreateInfo {
+            SType = 30
+            PNext = null<*const void>()
+            Flags = 0
+            SetLayoutCount = 1
+            PSetLayouts = addressOf(setLayout)
+            PushConstantRangeCount = 1
+            PPushConstantRanges = addressOf(push)
+        }
+        var layout u64 = 0
+        if !vkOk(vkCreatePipelineLayout(renderer.device, addressOf(layoutInfo), null<*const VkAllocationCallbacks>(), addressOf(layout)), "post layout") {
+            return false
+        }
+        renderer.postLayout = layout
+        const vertex = shaderModule(renderer.device, postVertexSpirv())
+        const fragment = shaderModule(renderer.device, postFragmentSpirv())
+        var stages [2]VkPipelineShaderStageCreateInfo = [
+            VkPipelineShaderStageCreateInfo { SType = 18 PNext = null<*const void>() Flags = 0 Stage = 1 Module = vertex PName = cString("main") PSpecializationInfo = null<*const VkSpecializationInfo>() },
+            VkPipelineShaderStageCreateInfo { SType = 18 PNext = null<*const void>() Flags = 0 Stage = 16 Module = fragment PName = cString("main") PSpecializationInfo = null<*const VkSpecializationInfo>() }
+        ]
+        const vertexInput = VkPipelineVertexInputStateCreateInfo {
+            SType = 19
+            PNext = null<*const void>()
+            Flags = 0
+            VertexBindingDescriptionCount = 0
+            PVertexBindingDescriptions = null<*const VkVertexInputBindingDescription>()
+            VertexAttributeDescriptionCount = 0
+            PVertexAttributeDescriptions = null<*const VkVertexInputAttributeDescription>()
+        }
+        const assembly = VkPipelineInputAssemblyStateCreateInfo { SType = 20 PNext = null<*const void>() Flags = 0 Topology = 3 PrimitiveRestartEnable = 0 }
+        const viewport = VkPipelineViewportStateCreateInfo { SType = 22 PNext = null<*const void>() Flags = 0 ViewportCount = 1 PViewports = null<*const VkViewport>() ScissorCount = 1 PScissors = null<*const VkRect2D>() }
+        const raster = VkPipelineRasterizationStateCreateInfo {
+            SType = 23
+            PNext = null<*const void>()
+            Flags = 0
+            DepthClampEnable = 0
+            RasterizerDiscardEnable = 0
+            PolygonMode = 0
+            CullMode = 0
+            FrontFace = 0
+            DepthBiasEnable = 0
+            DepthBiasConstantFactor = 0.0
+            DepthBiasClamp = 0.0
+            DepthBiasSlopeFactor = 0.0
+            LineWidth = 1.0
+        }
+        const multisample = VkPipelineMultisampleStateCreateInfo {
+            SType = 24
+            PNext = null<*const void>()
+            Flags = 0
+            RasterizationSamples = 1
+            SampleShadingEnable = 0
+            MinSampleShading = 0.0
+            PSampleMask = null<*const u32>()
+            AlphaToCoverageEnable = 0
+            AlphaToOneEnable = 0
+        }
+        const overwrite = VkPipelineColorBlendAttachmentState {
+            BlendEnable = 0
+            SrcColorBlendFactor = 1
+            DstColorBlendFactor = 0
+            ColorBlendOp = 0
+            SrcAlphaBlendFactor = 1
+            DstAlphaBlendFactor = 0
+            AlphaBlendOp = 0
+            ColorWriteMask = 15
+        }
+        const blending = VkPipelineColorBlendStateCreateInfo {
+            SType = 26
+            PNext = null<*const void>()
+            Flags = 0
+            LogicOpEnable = 0
+            LogicOp = 0
+            AttachmentCount = 1
+            PAttachments = addressOf(overwrite)
+            BlendConstants = [0.0, 0.0, 0.0, 0.0]
+        }
+        var dynamicStates [2]u32 = [0, 1]
+        const dynamic = VkPipelineDynamicStateCreateInfo { SType = 27 PNext = null<*const void>() Flags = 0 DynamicStateCount = 2 PDynamicStates = addressOf(dynamicStates[0]) }
+        var colorFormat = renderer.format
+        const rendering = VkPipelineRenderingCreateInfo {
+            SType = 1000044002
+            PNext = null<*const void>()
+            ViewMask = 0
+            ColorAttachmentCount = 1
+            PColorAttachmentFormats = addressOf(colorFormat)
+            DepthAttachmentFormat = 0
+            StencilAttachmentFormat = 0
+        }
+        const info = VkGraphicsPipelineCreateInfo {
+            SType = 28
+            PNext = pointerCast<*const void>(addressOf(rendering))
+            Flags = 0
+            StageCount = 2
+            PStages = addressOf(stages[0])
+            PVertexInputState = addressOf(vertexInput)
+            PInputAssemblyState = addressOf(assembly)
+            PTessellationState = null<*const VkPipelineTessellationStateCreateInfo>()
+            PViewportState = addressOf(viewport)
+            PRasterizationState = addressOf(raster)
+            PMultisampleState = addressOf(multisample)
+            PDepthStencilState = null<*const VkPipelineDepthStencilStateCreateInfo>()
+            PColorBlendState = addressOf(blending)
+            PDynamicState = addressOf(dynamic)
+            Layout = layout
+            RenderPass = 0
+            Subpass = 0
+            BasePipelineHandle = 0
+            BasePipelineIndex = -1
+        }
+        var handle u64 = 0
+        const made = vkOk(vkCreateGraphicsPipelines(renderer.device, 0, 1, addressOf(info), null<*const VkAllocationCallbacks>(), addressOf(handle)), "post pipeline")
+        vkDestroyShaderModule(renderer.device, vertex, null<*const VkAllocationCallbacks>())
+        vkDestroyShaderModule(renderer.device, fragment, null<*const VkAllocationCallbacks>())
+        if !made return false
+        renderer.post = handle
+        return true
+    }
+}
+
+/// One box pass as blur_xspan runs it: window size, the offset that centres it, and whether it runs down columns.
+struct boxPass {
+    size i32
+    offset i32
+    vertical bool
+}
+
+/// The six passes gsk_cairo_blur_surface runs for a box of size: three down the columns, then three along the rows.
+/// A size of one or less still runs one identity pass, which applies the shadow alpha as the A8 mask does.
+fn shadowBoxPasses(size i32) own arena<boxPass> {
+    var passes = newArena<boxPass>()
+    if size <= 1 {
+        discard passes.add(boxPass { size = 1 offset = 0 vertical = false })
+        return passes
+    }
+    var axis = 0
+    while axis < 2 {
+        const vertical = axis == 0
+        if size % 2 == 1 {
+            var repeat = 0
+            while repeat < 3 {
+                discard passes.add(boxPass { size = size offset = size / 2 vertical = vertical })
+                repeat += 1
+            }
+        } else {
+            discard passes.add(boxPass { size = size offset = (size - 1) / 2 vertical = vertical })
+            discard passes.add(boxPass { size = size offset = (size + 1) / 2 vertical = vertical })
+            discard passes.add(boxPass { size = size + 1 offset = (size + 1) / 2 vertical = vertical })
+        }
+        axis += 1
+    }
+    passes
+}
+
+/// The passes blur_image_surface runs for radius: three times along the rows, then down the columns.
+fn blurNodePasses(radius i32) own arena<boxPass> {
+    var passes = newArena<boxPass>()
+    var repeat = 0
+    while repeat < 3 {
+        discard passes.add(boxPass { size = radius offset = 0 vertical = false })
+        discard passes.add(boxPass { size = radius offset = 0 vertical = true })
+        repeat += 1
+    }
+    passes
+}
+
+/// Runs the blur passes of a group effect on group target, leaving the result in the target image.
+fn recordShadowBlur(&renderer VulkanRenderer, target u64, area GpuGroup) void {
+    const taken = renderer.targets.take(target) else { return }
+    const mainSet = taken.set
+    const mainImage = taken.image
+    const mainView = taken.imageView
+    const scratchSet = taken.scratchSet
+    const scratchImage = taken.scratch
+    const scratchView = taken.scratchView
+    renderer.targets.restore(target, taken)
+    const blurNode = area.Effect == groupEffectBlurNode()
+    var passes = if blurNode { blurNodePasses(area.Size) } else { shadowBoxPasses(area.Size) }
+    if passes.len() % 2 == 1 {
+        discard passes.add(boxPass { size = 1 offset = 0 vertical = true })
+    }
+    const width = u32.From(area.Width) else { return }
+    const height = u32.From(area.Height) else { return }
+    var reads = mainSet
+    var readImage = mainImage
+    var writeView = scratchView
+    var writeImage = scratchImage
+    var index u64 = 0
+    // SAFETY: both images and their sets belong to this target and the command buffer is recording.
+    unsafe {
+        while index < passes.len() {
+            const pass = passes.take(index) else { break }
+            const passSize = pass.size
+            const passOffset = pass.offset
+            const vertical = pass.vertical
+            passes.restore(index, pass)
+            imageBarrier(renderer.command, writeImage, 0, 2, 0, 256, 128, 1024)
+            const attachment = VkRenderingAttachmentInfo {
+                SType = 1000044001
+                PNext = null<*const void>()
+                ImageView = writeView
+                ImageLayout = 2
+                ResolveMode = 0
+                ResolveImageView = 0
+                ResolveImageLayout = 0
+                LoadOp = 2
+                StoreOp = 0
+                ClearValue = PanelClear()
+            }
+            const extent = VkExtent2D { Width = width Height = height }
+            const rendering = VkRenderingInfo {
+                SType = 1000044000
+                PNext = null<*const void>()
+                Flags = 0
+                RenderArea = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
+                LayerCount = 1
+                ViewMask = 0
+                ColorAttachmentCount = 1
+                PColorAttachments = addressOf(attachment)
+                PDepthAttachment = null<*const VkRenderingAttachmentInfo>()
+                PStencilAttachment = null<*const VkRenderingAttachmentInfo>()
+            }
+            vkCmdBeginRendering(renderer.command, addressOf(rendering))
+            const viewport = VkViewport { X = 0.0 Y = 0.0 Width = realFrom(width) Height = realFrom(height) MinDepth = 0.0 MaxDepth = 1.0 }
+            vkCmdSetViewport(renderer.command, 0, 1, addressOf(viewport))
+            const scissor = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
+            vkCmdSetScissor(renderer.command, 0, 1, addressOf(scissor))
+            vkCmdBindPipeline(renderer.command, 0, renderer.post)
+            vkCmdBindDescriptorSets(renderer.command, 0, renderer.postLayout, 0, 1, addressOf(reads), 0, null<*const u32>())
+            var mode i32 = 0
+            if blurNode {
+                mode = 4
+            }
+            if index == 0 && !blurNode {
+                mode = 1
+            }
+            if vertical {
+                mode += 2
+            }
+            const length = if vertical { area.Height } else { area.Width }
+            var constants [5]i32 = [mode, passSize, passOffset, length, area.Alpha]
+            vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 20, pointerCast<*const void>(addressOf(constants[0])))
+            vkCmdDraw(renderer.command, 3, 1, 0, 0)
+            vkCmdEndRendering(renderer.command)
+            imageBarrier(renderer.command, writeImage, 2, 5, 256, 32, 1024, 128)
+            const nextReads = if reads == mainSet { scratchSet } else { mainSet }
+            const nextReadImage = writeImage
+            writeImage = readImage
+            writeView = if writeView == scratchView { mainView } else { scratchView }
+            reads = nextReads
+            readImage = nextReadImage
+            index += 1
+        }
+    }
+}
+
 fn createCommands(&renderer VulkanRenderer) bool {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
@@ -743,6 +1011,8 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         pipelineLayout = 0
         graphics = 0
         additive = 0
+        postLayout = 0
+        post = 0
         descriptorPool = 0
         descriptorSet = 0
         sampler = 0
@@ -783,6 +1053,7 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
     if !createSwapchain(&renderer, width, height) return .None
     if !createAtlas(&renderer) return .None
     if !createPipeline(&renderer) return .None
+    if !createPostPipeline(&renderer) return .None
     if !createCommands(&renderer) return .None
     LogLine("vulkan: ready, format " + fmt.U32(renderer.format) + ", " + fmt.U32(renderer.imageCount) + " images")
     .Some(renderer)
@@ -937,7 +1208,9 @@ fn ensureTarget(&renderer VulkanRenderer, index u64, width i32, height i32) u64 
     while renderer.targets.len() <= index {
         const set = allocateSet(&renderer)
         if set == 0 return 0
-        discard renderer.targets.add(groupTarget { image = 0 memory = 0 imageView = 0 set = set width = 0 height = 0 })
+        const scratchSet = allocateSet(&renderer)
+        if scratchSet == 0 return 0
+        discard renderer.targets.add(groupTarget { image = 0 memory = 0 imageView = 0 set = set scratch = 0 scratchMemory = 0 scratchView = 0 scratchSet = scratchSet width = 0 height = 0 })
     }
     var target = match renderer.targets.take(index) {
         None: {
@@ -959,6 +1232,9 @@ fn ensureTarget(&renderer VulkanRenderer, index u64, width i32, height i32) u64 
         }
         createTargetImage(&renderer, &target, grownWidth, grownHeight)
         writeSet(renderer.device, target.set, renderer.sampler, renderer.atlasView, renderer.groupSampler, target.imageView, renderer.stops)
+        if target.scratchView != 0 {
+            writeSet(renderer.device, target.scratchSet, renderer.sampler, renderer.atlasView, renderer.groupSampler, target.scratchView, renderer.stops)
+        }
     }
     const set = target.set
     const ready = target.image != 0
@@ -974,13 +1250,53 @@ fn releaseTarget(device *void, &target groupTarget) void {
         vkDestroyImageView(device, target.imageView, null<*const VkAllocationCallbacks>())
         vkDestroyImage(device, target.image, null<*const VkAllocationCallbacks>())
         vkFreeMemory(device, target.memory, null<*const VkAllocationCallbacks>())
+        if target.scratch != 0 {
+            vkDestroyImageView(device, target.scratchView, null<*const VkAllocationCallbacks>())
+            vkDestroyImage(device, target.scratch, null<*const VkAllocationCallbacks>())
+            vkFreeMemory(device, target.scratchMemory, null<*const VkAllocationCallbacks>())
+        }
     }
     target.image = 0
     target.imageView = 0
     target.memory = 0
+    target.scratch = 0
+    target.scratchView = 0
+    target.scratchMemory = 0
 }
 
 fn createTargetImage(&renderer VulkanRenderer, &target groupTarget, width u32, height u32) void {
+    const main = createOffscreen(&renderer, width, height) else { return }
+    const scratch = createOffscreen(&renderer, width, height) else {
+        releaseOffscreen(renderer.device, main)
+        return
+    }
+    target.image = main.image
+    target.memory = main.memory
+    target.imageView = main.imageView
+    target.scratch = scratch.image
+    target.scratchMemory = scratch.memory
+    target.scratchView = scratch.imageView
+    target.width = width
+    target.height = height
+}
+
+/// One color image a group pass renders into and later passes sample.
+struct offscreenImage {
+    image u64
+    memory u64
+    imageView u64
+}
+
+fn releaseOffscreen(device *void, made offscreenImage) void {
+    // SAFETY: the image was never submitted.
+    unsafe {
+        vkDestroyImageView(device, made.imageView, null<*const VkAllocationCallbacks>())
+        vkDestroyImage(device, made.image, null<*const VkAllocationCallbacks>())
+        vkFreeMemory(device, made.memory, null<*const VkAllocationCallbacks>())
+    }
+}
+
+fn createOffscreen(&renderer VulkanRenderer, width u32, height u32) Option<offscreenImage> {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
         const info = VkImageCreateInfo {
@@ -1002,7 +1318,7 @@ fn createTargetImage(&renderer VulkanRenderer, &target groupTarget, width u32, h
         }
         var image u64 = 0
         if !vkOk(vkCreateImage(renderer.device, addressOf(info), null<*const VkAllocationCallbacks>(), addressOf(image)), "group image") {
-            return
+            return .None
         }
         var needs = VkMemoryRequirements { Size = 0 Alignment = 0 MemoryTypeBits = 0 }
         vkGetImageMemoryRequirements(renderer.device, image, addressOf(needs))
@@ -1015,14 +1331,10 @@ fn createTargetImage(&renderer VulkanRenderer, &target groupTarget, width u32, h
         var memory u64 = 0
         if !vkOk(vkAllocateMemory(renderer.device, addressOf(allocate), null<*const VkAllocationCallbacks>(), addressOf(memory)), "group memory") {
             vkDestroyImage(renderer.device, image, null<*const VkAllocationCallbacks>())
-            return
+            return .None
         }
         discard vkBindImageMemory(renderer.device, image, memory, 0)
-        target.image = image
-        target.memory = memory
-        target.imageView = createView(renderer.device, image, renderer.format)
-        target.width = width
-        target.height = height
+        return .Some(offscreenImage { image = image memory = memory imageView = createView(renderer.device, image, renderer.format) })
     }
 }
 
@@ -1185,7 +1497,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         const image = renderer.images[slot]
         const groupLength = frame.Groups.Len() else { 0 }
         const drawLength = frame.Draws.Len() else { 0 }
-        const groupCount = usize.From(groupLength / 16)
+        const groupCount = usize.From(groupLength / u64.From(sizeOf<GpuGroup>()))
         const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
         const groupTable = tableMemory(frame.Groups)
         const drawTable = tableMemory(frame.Draws)
@@ -1208,11 +1520,14 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             imageBarrier(renderer.command, offscreen, 0, 2, 0, 256, 1, 1024)
             const areaWidth = u32.From(area.Width) else { 1 }
             const areaHeight = u32.From(area.Height) else { 1 }
-            const originX = f32.From(area.X) else { 0.0 }
-            const originY = f32.From(area.Y) else { 0.0 }
+            const originX = area.X
+            const originY = area.Y
             const offscreenView = targetView(&renderer, target)
             cursor = recordPass(&renderer, offscreenView, areaWidth, areaHeight, originX, originY, frame.Scale, draws, drawCount, cursor, pass)
             imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
+            if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
+                recordShadowBlur(&renderer, target, area)
+            }
             group += 1
         }
         imageBarrier(renderer.command, image, 0, 2, 0, 256, 1024, 1024)

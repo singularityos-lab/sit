@@ -82,14 +82,16 @@ fn tvChildAdd(&state UiState, holder u32, widget u32) void {
     if value.child != noWidget() return
     value.child = widget
     storeTvChild(&state, holder, value)
-    insertWidgetAfter(&state, widget, holder, widgetLink(&state, holder, 4))
+    const lookup493442 = widgetLink(&state, holder, 4)
+    insertWidgetAfter(&state, widget, holder, lookup493442)
     state.layoutValid = false
 }
 
 /// gtk_text_view_child_add_overlay.
 fn tvChildAddOverlay(&state UiState, holder u32, widget u32, x i32, y i32) void {
     discard state.texts.viewOverlays.add(tvOverlay { holder = widgetIdOf(&state, holder) widget = widgetIdOf(&state, widget) x = x y = y })
-    insertWidgetAfter(&state, widget, holder, widgetLink(&state, holder, 4))
+    const lookup493441 = widgetLink(&state, holder, 4)
+    insertWidgetAfter(&state, widget, holder, lookup493441)
     state.layoutValid = false
 }
 
@@ -340,7 +342,8 @@ fn tvAnchoredSlots(&state UiState, slot u32) own arena<[3]i32> {
 }
 
 fn tvSlotOfInt(value i32) u32 {
-    u32.From(value) else { noWidget() }
+    const tail493440 = u32.From(value) else { noWidget() }
+    tail493440
 }
 
 /// gtk_text_view_measure.
@@ -400,7 +403,7 @@ fn textViewAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i3
     while position < 5 {
         const index = order[position]
         position += 1
-        const child = current.children[index]
+        const child = current.children[usize.From(index)]
         if child == noWidget() continue
         tvChildSetOffset(&state, child, xoffset, yoffset)
         const rect = tvWindowRect(index, borders, textWidth, textHeight)
@@ -472,21 +475,21 @@ fn tvAnchorOffsetOf(&state UiState, tv textViewState, child u32) i32 {
 fn textViewSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, given Adjustment) void {
     var tv = tvOf(&state, slot)
     const index = viewportAxis(orientation)
-    const current = tv.adjustments[index]
+    const current = tv.adjustments[usize.From(index)]
     if given.generation != 0 && sameAdjustment(given, current) return
     var adjustment = given
     if given.generation == 0 {
         adjustment = createAdjustment(&state)
     }
     if current.generation != 0 {
-        tv.subscriptions[index].Cancel()
+        tv.subscriptions[usize.From(index)].Cancel()
         adjustmentRelease(&state, current)
     }
     adjustmentRetain(&state, adjustment)
-    tv.adjustments[index] = adjustment
+    tv.adjustments[usize.From(index)] = adjustment
     const id = widgetIdOf(&state, slot)
     const vertical = index == 1
-    tv.subscriptions[index] = adjustment.OnValueChanged(fn() void capture(id, vertical) { tvValueChanged(id, vertical) })
+    tv.subscriptions[usize.From(index)] = adjustment.OnValueChanged(fn() void capture(id, vertical) { tvValueChanged(id, vertical) })
     storeTextView(&state, slot, tv)
     if vertical {
         tvSetVadjustmentValues(&state, slot)
@@ -501,7 +504,7 @@ fn tvValueChanged(id WidgetId, vertical bool) void {
         var tv = tvOf(&state, slot)
         tv.onscreenValidated = false
         const axis u64 = if vertical { 1 } else { 0 }
-        const adjustment = tv.adjustments[axis]
+        const adjustment = tv.adjustments[usize.From(axis)]
         const value = tvQuantizeValue(&state, slot, adjustment)
         if !vertical {
             tv.xoffset = value
@@ -688,10 +691,12 @@ fn tvSelectionIndexes(&display tvDisplay, selection [3]i32) [2]i32 {
         startIndex = tvIntOfU32(tvU32At(&display.charBytes, tvWideOfInt(selection[0] - first)))
     }
     if selection[1] <= last {
-        return [startIndex, tvIntOfU32(tvU32At(&display.charBytes, tvWideOfInt(selection[1] - first)))]
+        const endIndex = tvIntOfU32(tvU32At(&display.charBytes, tvWideOfInt(selection[1] - first)))
+        return [startIndex, endIndex]
     }
     if selection[0] <= last {
-        const bytes = tvIntOfU32(tvU32At(&display.charBytes, tvWideOfInt(display.contentChars)))
+        const contentChars = display.contentChars
+    const bytes = tvIntOfU32(tvU32At(&display.charBytes, tvWideOfInt(contentChars)))
         return [startIndex, bytes + 1]
     }
     [-1, -1]
@@ -922,7 +927,7 @@ fn tvDrawCursors(&state UiState, &cursors arena<GpuNode>, &display tvDisplay, cl
         index += 1
         const pos = tvCursorPos(&display, cursor.pos)
         const height = reals.Of(pos[3]) / 1024.0
-        const stem = clampedInt(reals.Whole(height * aspect + 1.0))
+        const stem = clampedInt(height * aspect + 1.0)
         var shift = stem / 2
         if display.rtl {
             shift = stem - stem / 2

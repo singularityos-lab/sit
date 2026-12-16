@@ -496,7 +496,8 @@ fn colorEditorGetUseAlpha(widget WidgetId) bool {
 
 /// gtk_color_editor_grab_focus: the entry takes the focus.
 fn colorEditorGrabFocusIn(&state UiState, slot u32) bool {
-    const index = colorEditorIndex(&state, widgetIdOf(&state, slot)) else { return false }
+    const lookup4 = widgetIdOf(&state, slot)
+    const index = colorEditorIndex(&state, lookup4) else { return false }
     const entry = visitArena<colorEditorRecord, WidgetId>(&state.objects.colorEditors, index, fn(item colorEditorRecord) WidgetId { item.entry })
     const entrySlot = liveSlot(&state, entry) else { return false }
     grabFocus(&state, entrySlot)
@@ -504,7 +505,8 @@ fn colorEditorGrabFocusIn(&state UiState, slot u32) bool {
 
 /// gtk_color_editor_dispose: the popup closes and the record goes.
 fn colorEditorDispose(&state UiState, slot u32) void {
-    const index = colorEditorIndex(&state, widgetIdOf(&state, slot)) else { return }
+    const lookup3 = widgetIdOf(&state, slot)
+    const index = colorEditorIndex(&state, lookup3) else { return }
     editArena<colorEditorRecord, void>(&state.objects.colorEditors, index, fn(&record colorEditorRecord) void {
         record.widget = noWidgetId()
         record.overlay = noWidgetId()

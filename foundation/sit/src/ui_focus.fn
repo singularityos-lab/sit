@@ -59,10 +59,13 @@ fn focusRoot(&state UiState, slot u32) u32 {
         Stack: noWidget()
         Label: noWidget()
         Button: noWidget()
+        ToggleButton: noWidget()
+        CheckButton: noWidget()
         Image: noWidget()
         WindowHandle: noWidget()
         Switch: noWidget()
         Gizmo: noWidget()
+        Separator: noWidget()
         _: noWidget()
     }
 }
@@ -491,12 +494,18 @@ fn focusSort(&state UiState, widget u32, direction DirectionType) own arena<u32>
         }
         child = widgetLink(&state, child, 2)
     }
+    focusSortList(&state, widget, direction, &order)
+    order
+}
+
+/// gtk_widget_focus_sort on a given list: orders the widgets as focus visits them inside widget.
+fn focusSortList(&state UiState, widget u32, direction DirectionType, &order arena<u32>) void {
     if isTabDirection(direction) {
         const forward = isForward(direction)
         if focusUsesBoxLayout(&state, widget) {
             const horizontal = focusHorizontal(&state, widget)
             focusSortAxis(&state, widget, horizontal, forward, &order)
-            return order
+            return
         }
         const rtl = match focusDirection(&state, widget) {
             Rtl: true
@@ -509,7 +518,7 @@ fn focusSort(&state UiState, widget u32, direction DirectionType) own arena<u32>
         if !forward {
             reverseFocusOrder(&order)
         }
-        return order
+        return
     }
     const horizontal = match direction {
         Left: true
@@ -520,7 +529,6 @@ fn focusSort(&state UiState, widget u32, direction DirectionType) own arena<u32>
         TabBackward: false
     }
     focusSortAxis(&state, widget, horizontal, isForward(direction), &order)
-    order
 }
 
 fn focusUsesBoxLayout(&state UiState, slot u32) bool {
@@ -533,6 +541,8 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         Window: false
         Label: false
         Button: false
+        ToggleButton: false
+        CheckButton: true
         Image: false
         WindowHandle: false
         Switch: false
@@ -542,6 +552,7 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         ColorEditor: true
         PopoverMenuBar: true
         Expander: true
+        Separator: false
         _: false
     }
 }
@@ -591,6 +602,8 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         Stack: focusMove(&state, slot, direction)
         Label: labelFocusHandler(&state, slot, direction)
         Button: realFocusHandler(&state, slot, direction)
+        ToggleButton: realFocusHandler(&state, slot, direction)
+        CheckButton: checkButtonFocusHandler(&state, slot, direction)
         Image: realFocusHandler(&state, slot, direction)
         WindowHandle: realFocusHandler(&state, slot, direction)
         Switch: realFocusHandler(&state, slot, direction)
@@ -625,6 +638,7 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         GraphicsOffload: focusMove(&state, slot, direction)
         Text: realFocusHandler(&state, slot, direction)
         TextView: realFocusHandler(&state, slot, direction)
+        Separator: false
         _: focusMove(&state, slot, direction)
     }
 }
@@ -713,7 +727,9 @@ fn grabFocusSelf(&state UiState, slot u32) bool {
     const root = focusRoot(&state, slot)
     if root == noWidget() return false
     if widgetGrabsFocusChild(&state, slot) return grabFocusChild(&state, slot)
-    if isMenuButtonSlot(&state, slot) return grabFocus(&state, menuButtonOf(&state, slot).button)
+    const lookup486425 = menuButtonOf(&state, slot)
+    const lookup486426 = grabFocus(&state, lookup486425.button)
+    if isMenuButtonSlot(&state, slot) return lookup486426
     if !focusFocusable(&state, slot) return false
     setRootFocus(&state, root, slot)
     true

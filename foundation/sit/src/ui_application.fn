@@ -229,7 +229,8 @@ fn applicationEnsureCreated(&state UiState, identifier String, flags u32) void {
 
 /// gtk_window_get_application_muxer: a window's parent muxer is its application's.
 fn applicationMuxerForWindow(&state UiState, slot u32) u32 {
-    if !windowLinkIndex(&state, widgetIdOf(&state, slot)).found return 0
+    const linked = widgetIdOf(&state, slot)
+    if !windowLinkIndex(&state, linked).found return 0
     state.objects.application.muxer
 }
 
@@ -277,7 +278,7 @@ fn removeWindowFromList(&state UiState, window WidgetId) void {
         const item = visitArena<WidgetId, WidgetId>(&state.objects.application.windows, index, fn(entry WidgetId) WidgetId { entry })
         index += 1
         if sameWidget(item, window) continue
-        discard kept.add(item)
+        discard kept.add($item)
     }
     state.objects.application.windows = kept
 }
@@ -447,7 +448,7 @@ fn windowReleaseApplication(window WidgetId) void {
         while index < state.objects.application.links.len() {
             const item = visitArena<applicationLink, applicationLink>(&state.objects.application.links, index, fn(entry applicationLink) applicationLink { entry })
             if index != found.index {
-                discard kept.add(item)
+                discard kept.add($item)
             }
             index += 1
         }
@@ -474,7 +475,7 @@ fn applicationForgetWindow(&state UiState, slot u32) void {
         while index < state.objects.application.links.len() {
             const item = visitArena<applicationLink, applicationLink>(&state.objects.application.links, index, fn(entry applicationLink) applicationLink { entry })
             if index != found.index {
-                discard kept.add(item)
+                discard kept.add($item)
             }
             index += 1
         }
@@ -517,7 +518,7 @@ fn windowSetApplication(window WidgetId, application IsApplication) void {
 fn windowGetApplication(window WidgetId) Option<Application> {
     const record = ui.Edit(fn(&state UiState) Option<Application> capture(window) {
         if !windowLinkIndex(&state, window).found return .None
-        .Some(Application { identifier = text.Copy(state.objects.application.identifier) flags = state.objects.application.flags })
+        .Some(Application { thread = currentUiThread() })
     })
     record
 }
@@ -538,7 +539,7 @@ fn releaseWindowInhibitors(&state UiState, window WidgetId) void {
             item.idleWindow = noWidgetId()
             if text.ByteLen(item.portalHandle) == 0 continue
         }
-        discard kept.add(item)
+        discard kept.add($item)
     }
     state.objects.application.inhibitors = kept
     state.drawPending = true
@@ -561,7 +562,7 @@ fn dropIdleInhibitor(&inhibitors arena<idleInhibitorRecord>, window WidgetId) vo
             item.inhibitor.Destroy()
             continue
         }
-        discard kept.add(item)
+        discard kept.add($item)
     }
     inhibitors.truncate(0)
     index = 0
@@ -626,7 +627,7 @@ fn queueBusMessage(&state UiState, $message own dbus.Message) void {
     var built = message
     const encoded = built.ToBytes()
     built.Release()
-    discard state.objects.application.outbox.add(encoded)
+    discard state.objects.application.outbox.add($encoded)
 }
 
 /// The portal request path a call made with handle_token gets, from the unique name.
@@ -693,7 +694,7 @@ fn applicationInhibitIn(&state UiState, window WidgetId, flags u32, reason Strin
         inhibitor.portalHandle = portalRequestPath(state.objects.application.busUnique, token)
     }
     const cookie = inhibitor.cookie
-    discard state.objects.application.inhibitors.add(inhibitor)
+    discard state.objects.application.inhibitors.add($inhibitor)
     state.drawPending = true
     cookie
 }
@@ -706,7 +707,7 @@ fn applicationUninhibitIn(&state UiState, cookie u32) void {
         const item = visitArena<applicationInhibitor, applicationInhibitor>(&state.objects.application.inhibitors, index, fn(entry applicationInhibitor) applicationInhibitor { applicationInhibitor { cookie = entry.cookie window = entry.window flags = entry.flags idleWindow = entry.idleWindow portalHandle = text.Copy(entry.portalHandle) } })
         index += 1
         if item.cookie != cookie {
-            discard kept.add(item)
+            discard kept.add($item)
             continue
         }
         if text.ByteLen(item.portalHandle) > 0 {
@@ -801,16 +802,23 @@ contract IsApplication {
 
     /// gtk_application_set_accels_for_action.
     fn SetAccelsForAction(self, detailedActionName String, accels [String]) void {
-        ui.Edit(fn(&state UiState) void capture(detailedActionName, accels) {
+        var given = newArena<String>()
+        var at usize = 0
+        while at < len(accels) {
+            discard given.add(text.Copy(accels[at]))
+            at += 1
+        }
+        ui.Edit(fn(&state UiState) void capture(detailedActionName, &given) {
             var shortcuts = replace state.objects.application.accels with newArena<u32>()
-            accelsSetForAction(&state, &shortcuts, detailedActionName, accels)
+            accelsSetForAction(&state, &shortcuts, detailedActionName, &given)
             state.objects.application.accels = shortcuts
             const actionAndTarget = normaliseDetailedActionName(detailedActionName)
             var primary Option<String> = .None
-            if accels.len() > 0 {
-                primary = .Some(text.Copy(accels[0]))
+            if given.len() > 0 {
+                primary = .Some(visitArena<String, String>(&given, 0, fn(entry String) String { text.Copy(entry) }))
             }
-            muxerSetPrimaryAccel(&state, state.objects.application.muxer - 1, actionAndTarget, primary)
+            const muxer = state.objects.application.muxer - 1
+            muxerSetPrimaryAccel(&state, muxer, actionAndTarget, primary)
         })
         flushActionNotes()
     }
@@ -877,15 +885,17 @@ fn stringListOf(&names arena<String>) own collections.List<String> {
 
 /// The process-wide GtkApplication: owns the main loop, the "app" actions and the toplevels.
 struct Application implements IsActionGroup, IsApplication {
-    identifier String
-    flags u32
+    thread UiThread
 
     fn GroupHandle(self) WidgetId {
-        ui.Edit(fn(&state UiState) WidgetId { groupHandleOf(&state, state.objects.application.group) })
+        ui.Edit(fn(&state UiState) WidgetId {
+            const group = state.objects.application.group
+            groupHandleOf(&state, group)
+        })
     }
 
     fn ApplicationIdentifier(self) String {
-        text.Copy(self.identifier)
+        ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
     }
 
     /// g_application_get_application_id.
@@ -971,14 +981,14 @@ struct Application implements IsActionGroup, IsApplication {
 
     /// g_application_run: registers, runs the local command line, then the main loop while held.
     fn Run(self, args [String]) i32 {
-        ui.Edit(fn(&state UiState) void capture(args) {
-            var stored = newArena<String>()
-            var index usize = 0
-            while index < args.len() {
-                discard stored.add(text.Copy(args[index]))
-                index += 1
-            }
-            state.objects.application.arguments = stored
+        var stored = newArena<String>()
+        var index usize = 0
+        while index < len(args) {
+            discard stored.add(text.Copy(args[index]))
+            index += 1
+        }
+        ui.Edit(fn(&state UiState) void capture(&stored) {
+            state.objects.application.arguments = replace stored with newArena<String>()
         })
         const identifier = ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
         const running = spawn uiLoop($identifier)
@@ -993,7 +1003,7 @@ fn NewApplication(identifier String, flags u32) Application {
         id = ""
     }
     ui.Edit(fn(&state UiState) void capture(id, flags) { applicationEnsureCreated(&state, id, flags) })
-    Application { identifier = id flags = flags }
+    Application { thread = currentUiThread() }
 }
 
 /// g_application_activate on the primary instance; a remote one forwards it.
@@ -1005,7 +1015,9 @@ fn applicationActivate() void {
 fn applicationStartup() void {
     ui.Edit(fn(&state UiState) void {
         state.objects.application.didStartup = true
-        muxerInsert(&state, state.objects.application.muxer - 1, "app", state.objects.application.group)
+        const muxer = state.objects.application.muxer - 1
+        const group = state.objects.application.group
+        muxerInsert(&state, muxer, "app", group)
     })
     flushActionNotes()
     emitEvent(applicationHandle(), eventApplicationStartup())
@@ -1016,7 +1028,8 @@ fn applicationShutdown() void {
     emitEvent(applicationHandle(), eventApplicationShutdown())
     ui.Edit(fn(&state UiState) void {
         state.objects.application.didShutdown = true
-        muxerRemove(&state, state.objects.application.muxer - 1, "app")
+        const muxer = state.objects.application.muxer - 1
+        muxerRemove(&state, muxer, "app")
     })
     flushActionNotes()
 }
@@ -1536,7 +1549,8 @@ fn applicationRunRemote($connection own dbus.Connection, identifier String, flag
         copy
     })
     if (flags & ApplicationFlagsHandlesCommandLine()) != 0 {
-        const status = remoteCommandLine($bus, identifier, path, &arguments)
+        const running = spawn remoteCommandLine($bus, text.Copy(identifier), text.Copy(path), $arguments)
+        const status = $running.wait()
         return status
     }
     if arguments.len() > 1 && (flags & ApplicationFlagsHandlesOpen()) == 0 {
@@ -1592,15 +1606,16 @@ fn uriOfArgument(argument String) String {
 }
 
 /// The remote half of GApplicationCommandLine: the primary prints through Print and PrintError.
-fn remoteCommandLine($connection own dbus.Connection, identifier String, path String, &arguments arena<String>) i32 {
+task remoteCommandLine($connection own dbus.Connection, $identifier String, $path String, $arguments own arena<String>) i32 {
     var bus = connection
     var call = dbus.NewMethodCall(identifier, path, "org.gtk.Application", "CommandLine")
     call.Signature = "oaaya{sv}"
     call.WriteString(commandLineObjectPath())
     call.BeginArray(4)
+    var argumentList = arguments
     var index u64 = 0
-    while index < arguments.len() {
-        writeByteString(&call, visitArena<String, String>(&arguments, index, fn(entry String) String { text.Copy(entry) }))
+    while index < argumentList.len() {
+        writeByteString(&call, visitArena<String, String>(&argumentList, index, fn(entry String) String { text.Copy(entry) }))
         index += 1
     }
     call.EndArray()
@@ -1617,7 +1632,8 @@ fn remoteCommandLine($connection own dbus.Connection, identifier String, path St
     call.Release()
     const fd = bus.Fd()
     const sending = spawn dbus.WriteMessage(fd, $encoded)
-    if !$sending.wait() {
+    const sent = $sending.wait()
+    if !sent {
         bus.Close()
         return 1
     }
@@ -1652,7 +1668,8 @@ fn remoteCommandLine($connection own dbus.Connection, identifier String, path St
                 const replyBytes = bus.Prepare(&reply)
                 reply.Release()
                 const answering = spawn dbus.WriteMessage(fd, $replyBytes)
-                discard $answering.wait()
+                const answered = $answering.wait()
+                discard answered
             }
         }
         message.Release()
@@ -1695,7 +1712,8 @@ task applicationBusLoop($connection Option<own dbus.Connection>, $requests Sende
                 const encoded = bus.Prepare(&message)
                 message.Release()
                 const sending = spawn dbus.WriteMessage(fd, $encoded)
-                discard $sending.wait()
+                const written = $sending.wait()
+                discard written
             }
             else error: {
                 discard error
@@ -1726,7 +1744,8 @@ fn unsignedBitsOf(value i64) u64 {
         const plain = u64.From(value) else { 0 }
         return plain
     }
-    const magnitude = u64.From(0 - (value + 1)) else { 0 }
+    const zero i64 = 0
+    const magnitude = u64.From(zero - (value + 1)) else { 0 }
     18446744073709551615 - magnitude
 }
 
@@ -1884,7 +1903,7 @@ fn replyError(&state UiState, &message dbus.Message, name String, description St
 /// g_application_impl_method_call and the exported org.gtk.Actions, Peer, Properties and Introspectable.
 fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
     var work = noBusWork()
-    const path = state.objects.application.objectPath
+    const path = text.Copy(state.objects.application.objectPath)
     if message.Kind == dbus.SignalType() {
         if message.Interface == "org.freedesktop.DBus" && message.Member == "NameLost" && message.Signature == "s" {
             var cursor = message.Body()
@@ -1920,7 +1939,8 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
         }
     }
     if message.Path != path {
-        replyError(&state, &message, "org.freedesktop.DBus.Error.UnknownObject", "No such object path '" + message.Path + "'")
+        const unknownPath = text.Copy(message.Path)
+    replyError(&state, &message, "org.freedesktop.DBus.Error.UnknownObject", "No such object path '" + unknownPath + "'")
         return work
     }
     if message.Interface == "org.freedesktop.DBus.Introspectable" && message.Member == "Introspect" {
@@ -1966,7 +1986,7 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
         if message.Member == "Activate" {
             const data = readPlatformData(&message, &cursor)
             work.kind = busWorkActivate()
-            work.token = data.token
+            work.token = text.Copy(data.token)
             replyEmpty(&state, &message)
             return work
         }
@@ -1988,7 +2008,7 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             })
             work.kind = busWorkOpen()
             work.commandLine = handle
-            work.token = data.token
+            work.token = text.Copy(data.token)
             replyEmpty(&state, &message)
             return work
         }
@@ -2008,7 +2028,7 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             work.commandLine = handle
             work.sender = text.Copy(message.Sender)
             work.serial = message.Serial
-            work.token = data.token
+            work.token = text.Copy(data.token)
             return work
         }
         if message.Member == "ActivateAction" && message.Interface == "org.freedesktop.Application" {
@@ -2016,7 +2036,7 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             work.name = message.ReadString(&cursor)
             work.parameter = readParameterArray(&message, &cursor)
             const data = readPlatformData(&message, &cursor)
-            work.token = data.token
+            work.token = text.Copy(data.token)
             replyEmpty(&state, &message)
             return work
         }
@@ -2079,7 +2099,7 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             work.name = message.ReadString(&cursor)
             work.parameter = readParameterArray(&message, &cursor)
             const data = readPlatformData(&message, &cursor)
-            work.token = data.token
+            work.token = text.Copy(data.token)
             replyEmpty(&state, &message)
             return work
         }
@@ -2089,12 +2109,13 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             const signature = message.ReadSignature(&cursor)
             work.parameter = readVariantValue(&message, &cursor, signature)
             const data = readPlatformData(&message, &cursor)
-            work.token = data.token
+            work.token = text.Copy(data.token)
             replyEmpty(&state, &message)
             return work
         }
     }
-    replyError(&state, &message, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + message.Member + "'")
+    const unknownMember = text.Copy(message.Member)
+    replyError(&state, &message, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + unknownMember + "'")
     work
 }
 
@@ -2139,11 +2160,14 @@ fn handleApplicationBusMessage(value bytes.Bytes) void {
         })
     }
     if work.kind == busWorkActivateAction() || work.kind == busWorkSetState() {
-        const group = ui.Edit(fn(&state UiState) WidgetId { groupHandleOf(&state, state.objects.application.group) })
+        const group = ui.Edit(fn(&state UiState) WidgetId {
+            const group = state.objects.application.group
+            groupHandleOf(&state, group)
+        })
         if work.kind == busWorkActivateAction() {
             groupActivateAction(group, work.name, work.parameter)
         } else {
-            match work.parameter {
+            match variantOptionCopy(work.parameter) {
                 None: {}
                 Some(value): groupChangeActionState(group, work.name, value)
             }

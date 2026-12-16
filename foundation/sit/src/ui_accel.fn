@@ -100,7 +100,7 @@ fn hexDigits(value u32, upper bool) String {
     var rest = value
     while rest > 0 {
         const nibble = rest & 15
-        var code = 48 + nibble
+        var code u32 = 48 + nibble
         if nibble >= 10 {
             code = 87 + nibble
             if upper {
@@ -130,8 +130,8 @@ fn keyvalNameIn(&state UiState, keyval u32) Option<String> {
     while low < high {
         const middle = (low + high) / 2
         const entry = keynameAt(&state.objects.keynames.byKeyval, middle)
-        const keyText = i64.From(keyval) else { 0 }
-        const entryText = i64.From(entry.keyval) else { 0 }
+        const keyText = i64.From(keyval)
+        const entryText = i64.From(entry.keyval)
         const difference = keyText - entryText
         if difference < 0 {
             high = middle
@@ -148,7 +148,7 @@ fn keyvalNameIn(&state UiState, keyval u32) Option<String> {
         while found > 0 && keynameAt(&state.objects.keynames.byKeyval, found - 1).keyval == keyval {
             found -= 1
         }
-        return .Some(keynameAt(&state.objects.keynames.byKeyval, found).name)
+        return .Some(text.Copy(keynameAt(&state.objects.keynames.byKeyval, found).name))
     }
     if keyval != 0 return .Some("0x" + hexDigits(keyval, false))
     .None

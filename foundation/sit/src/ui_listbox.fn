@@ -467,7 +467,8 @@ fn listBoxRowIsVisible(&state UiState, row u32) bool {
 /// Queues a list box signal and the flush that emits it.
 fn listBoxQueueSignal(&state UiState, box u32, kind u8, target u32) void {
     const value = listBoxOf(&state, box)
-    sequenceQueueSignal(&state, value.children, kind, slotIdOrNone(&state, target))
+    const lookup487275 = slotIdOrNone(&state, target)
+    sequenceQueueSignal(&state, value.children, kind, lookup487275)
     discard state.activations.add(widgetIdOf(&state, box))
 }
 
@@ -477,7 +478,8 @@ fn listBoxPreviousVisible(&state UiState, box u32, position i64) i64 {
     var at = position
     while at > 0 {
         at -= 1
-        if listBoxRowIsVisible(&state, sequenceAt(&state, children, at)) return at
+        const lookup487274 = sequenceAt(&state, children, at)
+        if listBoxRowIsVisible(&state, lookup487274) return at
     }
     -1
 }
@@ -489,7 +491,8 @@ fn listBoxNextVisible(&state UiState, box u32, position i64) i64 {
     if position >= length return length
     var at = position + 1
     while at < length {
-        if listBoxRowIsVisible(&state, sequenceAt(&state, children, at)) return at
+        const lookup487273 = sequenceAt(&state, children, at)
+        if listBoxRowIsVisible(&state, lookup487273) return at
         at += 1
     }
     length
@@ -645,7 +648,8 @@ fn listBoxSelectAllBetween(&state UiState, box u32, row1 u32, row2 u32, modify b
         const row = sequenceAt(&state, children, at)
         if listBoxRowIsVisible(&state, row) {
             if modify {
-                discard listBoxRowSetSelected(&state, row, !listBoxRowOf(&state, row).selected)
+                const lookup487272 = listBoxRowOf(&state, row)
+                discard listBoxRowSetSelected(&state, row, !lookup487272.selected)
             } else {
                 discard listBoxRowSetSelected(&state, row, true)
             }
@@ -742,13 +746,15 @@ fn listBoxUpdateMultipleSelection(&state UiState, box u32, row u32, modify bool,
         return
     }
     if modify {
-        discard listBoxRowSetSelected(&state, row, !listBoxRowOf(&state, row).selected)
+        const lookup487271 = listBoxRowOf(&state, row)
+        discard listBoxRowSetSelected(&state, row, !lookup487271.selected)
         const target = if listBoxRowOf(&state, row).selected { row } else { noWidget() }
         listBoxQueueSignal(&state, box, listSignalRowSelected(), target)
         return
     }
     discard listBoxUnselectAllInternal(&state, box)
-    discard listBoxRowSetSelected(&state, row, !listBoxRowOf(&state, row).selected)
+    const lookup487270 = listBoxRowOf(&state, row)
+    discard listBoxRowSetSelected(&state, row, !lookup487270.selected)
     var value = listBoxOf(&state, box)
     value.selectedRow = row
     storeListBox(&state, box, value)
@@ -827,7 +833,8 @@ fn listBoxUpdateRows(&state UiState, box u32) void {
     const length = sequenceLength(&state, children)
     var at i64 = 0
     while at < length {
-        listBoxUpdateRow(&state, box, sequenceAt(&state, children, at))
+        const lookup487269 = sequenceAt(&state, children, at)
+        listBoxUpdateRow(&state, box, lookup487269)
         at += 1
     }
 }
@@ -852,7 +859,8 @@ fn listBoxParentChanged(&state UiState, box u32) void {
     if parent != noWidget() && kindIsScrollable(widgetKindOf(&state, parent)) {
         value.scrollableParent = parent
         storeListBox(&state, box, value)
-        listBoxSetAdjustmentIn(&state, box, scrollableVadjustmentIn(&state, parent))
+        const lookup487268 = scrollableVadjustmentIn(&state, parent)
+        listBoxSetAdjustmentIn(&state, box, lookup487268)
         return
     }
     value.scrollableParent = noWidget()
@@ -873,7 +881,8 @@ fn listScrollableAdjustmentChanged(&state UiState, scrollable u32) void {
     var child = widgetLink(&state, scrollable, 3)
     while child != noWidget() {
         if isListBoxSlot(&state, child) && listBoxOf(&state, child).scrollableParent == scrollable {
-            listBoxSetAdjustmentIn(&state, child, scrollableVadjustmentIn(&state, scrollable))
+            const lookup487267 = scrollableVadjustmentIn(&state, scrollable)
+            listBoxSetAdjustmentIn(&state, child, lookup487267)
         }
         child = widgetLink(&state, child, 2)
     }
@@ -1226,7 +1235,8 @@ fn listBoxFocus(&state UiState, box u32, direction DirectionType) bool {
             }
             var position i64 = -1
             if isListBoxRowSlot(&state, row) {
-                position = listBoxPreviousVisible(&state, box, sequenceFind(&state, value.children, row))
+                const lookup487266 = sequenceFind(&state, value.children, row)
+                position = listBoxPreviousVisible(&state, box, lookup487266)
             }
             while position >= 0 {
                 const candidate = sequenceAt(&state, value.children, position)
@@ -1241,7 +1251,8 @@ fn listBoxFocus(&state UiState, box u32, direction DirectionType) bool {
             const length = sequenceLength(&state, value.children)
             var position i64 = -1
             if isListBoxRowSlot(&state, focusChild) {
-                position = listBoxNextVisible(&state, box, sequenceFind(&state, value.children, focusChild))
+                const lookup487265 = sequenceFind(&state, value.children, focusChild)
+                position = listBoxNextVisible(&state, box, lookup487265)
             } else {
                 const row = sequenceHeaderRow(&state, value.children, focusChild)
                 if isListBoxRowSlot(&state, row) {
@@ -1444,7 +1455,8 @@ fn listBoxFlush(id WidgetId) void {
     while true {
         const effect = ui.Edit(fn(&state UiState) u8 capture(id) {
             const box = liveSlot(&state, id) else { return 0 }
-            sequenceNextEffect(&state, listBoxOf(&state, box).children)
+            const lookup487264 = listBoxOf(&state, box)
+            sequenceNextEffect(&state, lookup487264.children)
         })
         if effect == 0 break
         listBoxRunEffect(id, effect)
@@ -1455,7 +1467,8 @@ fn listBoxFlush(id WidgetId) void {
 fn listBoxEmitQueued(id WidgetId) void {
     var pending = ui.Edit(fn(&state UiState) own arena<listSignal> capture(id) {
         const box = liveSlot(&state, id) else { return newArena<listSignal>() }
-        sequenceDrainSignals(&state, listBoxOf(&state, box).children)
+        const lookup487263 = listBoxOf(&state, box)
+        sequenceDrainSignals(&state, lookup487263.children)
     })
     flushStateChanges()
     var index u64 = 0
@@ -1582,7 +1595,8 @@ fn listBoxPageRow(&state UiState, box u32, count i32, &scrollTo Adjustment, &tar
     var row = listBoxRowAtY(&state, box, endY)
     if row == noWidget() {
         if count > 0 {
-            const last = listBoxLastVisible(&state, box, sequenceFind(&state, value.children, value.cursorRow))
+            const lookup487262 = sequenceFind(&state, value.children, value.cursorRow)
+            const last = listBoxLastVisible(&state, box, lookup487262)
             if last >= 0 {
                 row = sequenceAt(&state, value.children, last)
                 endY = listBoxRowOf(&state, row).y
@@ -1680,7 +1694,8 @@ fn listSequenceIds(id WidgetId, sequenceOf fn(&UiState, u32) u32) own arena<Widg
         const length = sequenceLength(&state, sequence)
         var at i64 = 0
         while at < length {
-            discard ids.add(widgetIdOf(&state, sequenceAt(&state, sequence, at)))
+            const lookup487635 = sequenceAt(&state, sequence, at)
+            discard ids.add(widgetIdOf(&state, lookup487635))
             at += 1
         }
         ids
@@ -1725,7 +1740,8 @@ fn listBoxUpdateHeader(id WidgetId, row WidgetId) void {
         if position < 0 return false
         const beforePosition = listBoxPreviousVisible(&state, box, position)
         if beforePosition >= 0 {
-            before = widgetIdOf(&state, sequenceAt(&state, value.children, beforePosition))
+            const lookup487634 = sequenceAt(&state, value.children, beforePosition)
+            before = widgetIdOf(&state, lookup487634)
         }
         var rowValue = listBoxRowOf(&state, rowSlot)
         if value.hasHeader && rowValue.visible {
@@ -1775,7 +1791,8 @@ fn listBoxRowIdAt(id WidgetId, position i64) WidgetId {
         const box = liveSlot(&state, id) else { return noWidgetId() }
         const children = listBoxOf(&state, box).children
         if position < 0 || position >= sequenceLength(&state, children) return noWidgetId()
-        widgetIdOf(&state, sequenceAt(&state, children, position))
+        const lookup487633 = sequenceAt(&state, children, position)
+        widgetIdOf(&state, lookup487633)
     })
 }
 
@@ -1789,7 +1806,8 @@ fn listBoxNextVisibleId(id WidgetId, row WidgetId) WidgetId {
         if position < 0 return noWidgetId()
         const next = listBoxNextVisible(&state, box, position)
         if next >= sequenceLength(&state, children) return noWidgetId()
-        widgetIdOf(&state, sequenceAt(&state, children, next))
+        const lookup487632 = sequenceAt(&state, children, next)
+        widgetIdOf(&state, lookup487632)
     })
 }
 
@@ -1867,7 +1885,8 @@ fn listBoxInvalidateSort(id WidgetId) void {
             insertWidgetAfter(&state, rowSlot, box, previous)
             previous = rowSlot
         }
-        sequenceReplace(&state, listBoxOf(&state, box).children, &slots)
+        const lookup487631 = listBoxOf(&state, box)
+        sequenceReplace(&state, lookup487631.children, &slots)
     })
     listBoxInvalidateHeaders(id)
     ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
@@ -1895,7 +1914,8 @@ fn listBoxGotRowChanged(id WidgetId, row WidgetId) void {
             const box = liveSlot(&state, id) else { return }
             const rowSlot = liveSlot(&state, row) else { return }
             const children = listBoxOf(&state, box).children
-            sequenceRemoveAt(&state, children, sequenceFind(&state, children, rowSlot))
+            const lookup487630 = sequenceFind(&state, children, rowSlot)
+            sequenceRemoveAt(&state, children, lookup487630)
             discard sequenceInsert(&state, children, position, rowSlot)
             listQueueResize(&state)
         })
@@ -1915,7 +1935,8 @@ fn listBoxRowVisibilityChanged(id WidgetId, row WidgetId) void {
         const box = liveSlot(&state, id) else { return false }
         const rowSlot = liveSlot(&state, row) else { return false }
         listBoxUpdateRowIsVisible(&state, box, rowSlot)
-        sequenceFind(&state, listBoxOf(&state, box).children, rowSlot) >= 0
+        const lookup487629 = listBoxOf(&state, box)
+        sequenceFind(&state, lookup487629.children, rowSlot) >= 0
     })
     if listBoxIsVisible(id) && inside {
         listBoxUpdateHeader(id, row)
@@ -2070,7 +2091,8 @@ fn listBoxRemove(id WidgetId, child WidgetId) void {
         }
         const nextPosition = listBoxNextVisible(&state, box, position)
         if nextPosition < sequenceLength(&state, value.children) {
-            next = widgetIdOf(&state, sequenceAt(&state, value.children, nextPosition))
+            const lookup487628 = sequenceAt(&state, value.children, nextPosition)
+            next = widgetIdOf(&state, lookup487628)
         }
         sequenceRemoveAt(&state, value.children, position)
         unparentIn(&state, slot)
@@ -2230,6 +2252,11 @@ struct ListBox implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The ListBox handle itself, as a value the helpers take.
+    fn handle(self) ListBox {
+        ListBox { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -2301,7 +2328,8 @@ struct ListBox implements Widget {
     fn GetRowAtY(self, y i32) Option<ListBoxRow> {
         const row = ui.Edit(fn(&state UiState) WidgetId capture(self, y) {
             const box = liveSlot(&state, self.id) else { return noWidgetId() }
-            slotIdOrNone(&state, listBoxRowAtY(&state, box, y))
+            const lookup487627 = listBoxRowAtY(&state, box, y)
+            slotIdOrNone(&state, lookup487627)
         })
         if row.Slot == noWidget() return .None
         .Some(listBoxRowHandle(row))
@@ -2367,7 +2395,7 @@ struct ListBox implements Widget {
             const row = visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value })
             index += 1
             if listBoxRowHandle(row).IsSelected() {
-                func(self, listBoxRowHandle(row))
+                func(self.handle(), listBoxRowHandle(row))
             }
         }
     }
@@ -2392,7 +2420,8 @@ struct ListBox implements Widget {
         const target = placeholder.Id()
         ui.Edit(fn(&state UiState) void capture(self, target) {
             const box = liveSlot(&state, self.id) else { return }
-            listBoxSetPlaceholderIn(&state, box, slotOrNone(&state, target))
+            const lookup487626 = slotOrNone(&state, target)
+            listBoxSetPlaceholderIn(&state, box, lookup487626)
         })
     }
 
@@ -2704,6 +2733,11 @@ struct ListBoxRow implements Widget, IsActionable {
     id WidgetId
     thread UiThread
 
+    /// The ListBoxRow handle itself, as a value the helpers take.
+    fn handle(self) ListBoxRow {
+        ListBoxRow { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -2713,7 +2747,8 @@ struct ListBoxRow implements Widget, IsActionable {
         const target = child.Id()
         ui.Edit(fn(&state UiState) void capture(self, target) {
             const row = liveSlot(&state, self.id) else { return }
-            listBoxRowSetChildIn(&state, row, slotOrNone(&state, target))
+            const lookup487625 = slotOrNone(&state, target)
+            listBoxRowSetChildIn(&state, row, lookup487625)
         })
     }
 
@@ -2760,7 +2795,8 @@ struct ListBoxRow implements Widget, IsActionable {
             const row = liveSlot(&state, self.id) else { return -1 }
             const box = listBoxRowBox(&state, row)
             if box == noWidget() return -1
-            const position = sequenceFind(&state, listBoxOf(&state, box).children, row)
+            const lookup487624 = listBoxOf(&state, box)
+            const position = sequenceFind(&state, lookup487624.children, row)
             const converted = i32.From(position) else { -1 }
             converted
         })
@@ -2775,7 +2811,8 @@ struct ListBoxRow implements Widget, IsActionable {
     fn Changed(self) void {
         const box = ui.Edit(fn(&state UiState) WidgetId capture(self) {
             const row = liveSlot(&state, self.id) else { return noWidgetId() }
-            slotIdOrNone(&state, listBoxRowBox(&state, row))
+            const lookup487623 = listBoxRowBox(&state, row)
+            slotIdOrNone(&state, lookup487623)
         })
         if box.Slot == noWidget() return
         listBoxGotRowChanged(box, self.id)
@@ -2788,7 +2825,8 @@ struct ListBoxRow implements Widget, IsActionable {
             if value.activatable == activatable return
             value.activatable = activatable
             storeListBoxRow(&state, row, value)
-            listBoxUpdateRow(&state, listBoxRowBox(&state, row), row)
+            const lookup487622 = listBoxRowBox(&state, row)
+            listBoxUpdateRow(&state, lookup487622, row)
         })
     }
 
@@ -2808,7 +2846,8 @@ struct ListBoxRow implements Widget, IsActionable {
             value = listBoxRowOf(&state, row)
             value.selectable = selectable
             storeListBoxRow(&state, row, value)
-            listBoxUpdateRow(&state, listBoxRowBox(&state, row), row)
+            const lookup487621 = listBoxRowBox(&state, row)
+            listBoxUpdateRow(&state, lookup487621, row)
         })
         flushStateChanges()
     }

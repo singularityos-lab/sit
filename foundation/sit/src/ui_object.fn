@@ -213,6 +213,7 @@ struct objectStore {
     colorEditors own arena<colorEditorRecord>
     dialogs own arena<dialogRecord>
     colorTasks own arena<colorTaskHold>
+    deferredTasks own arena<Task<void>>
 }
 
 fn newObjectStore() objectStore {
@@ -257,6 +258,7 @@ fn newObjectStore() objectStore {
         colorEditors = newArena<colorEditorRecord>()
         dialogs = newArena<dialogRecord>()
         colorTasks = newArena<colorTaskHold>()
+        deferredTasks = newArena<Task<void>>()
     }
 }
 
@@ -345,7 +347,7 @@ fn emitParameter(widget WidgetId, kind u8, parameter Option<Variant>) void {
     discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(parameter) {
         match callback {
             Parameter(handler): {
-                callParameter(handler, variantOptionCopy(parameter))
+                callParameter(handler, $variantOptionCopy(parameter))
             }
             _: {}
         }
@@ -365,8 +367,8 @@ fn callWindowArg(call fn(Window) void, window Window) void {
     call(window)
 }
 
-fn callParameter(call fn(Option<Variant>) void, value Option<Variant>) void {
-    call(value)
+fn callParameter(call fn($Option<Variant>) void, $value Option<Variant>) void {
+    call($value)
 }
 
 fn callName(call fn(String) void, name String) void {
@@ -377,8 +379,8 @@ fn callNamedFlag(call fn(String, bool) void, name String, flag bool) void {
     call(name, flag)
 }
 
-fn callNamedVariant(call fn(String, Variant) void, name String, value Variant) void {
-    call(name, value)
+fn callNamedVariant(call fn(String, $Variant) void, name String, $value Variant) void {
+    call(name, $value)
 }
 
 fn callPredicate(call fn() bool) bool {

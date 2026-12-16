@@ -55,15 +55,19 @@ fn isMenuSectionSlot(&state UiState, slot u32) bool {
     if slot == noWidget() return false
     if extraIndexOf(&state, slot) == noWidget() return false
     const data = takeExtra(&state, slot)
-    const found = match data {
+    const found = extraIsMenuSection(data)
+    restoreExtra(&state, slot, $data)
+    found
+}
+
+fn extraIsMenuSection(data extraData) bool {
+    match data {
         MenuSection(value): {
             discard value
             true
         }
         _: false
     }
-    restoreExtra(&state, slot, $data)
-    found
 }
 
 /// gtk_menu_section_box_init.
@@ -250,10 +254,13 @@ fn ancestorStackBelow(&state UiState, slot u32) [2]u32 {
 
 /// Binds the label, icon, use-markup and sensitive properties of an item to a model button.
 fn bindItemBasics(&state UiState, item u32, widget u32, icon Option<String>) void {
-    modelButtonSetTextIn(&state, widget, trackerItemLabel(&state, item))
+    const lookup488216 = trackerItemLabel(&state, item)
+    modelButtonSetTextIn(&state, widget, lookup488216)
     modelButtonSetIconIn(&state, widget, icon)
-    modelButtonSetUseMarkupIn(&state, widget, trackerItemUseMarkup(&state, item))
-    setWidgetSensitive(&state, widget, trackerItemSensitive(&state, item))
+    const lookup488215 = trackerItemUseMarkup(&state, item)
+    modelButtonSetUseMarkupIn(&state, widget, lookup488215)
+    const lookup488214 = trackerItemSensitive(&state, item)
+    setWidgetSensitive(&state, widget, lookup488214)
 }
 
 /// gtk_menu_section_box_insert_func.
@@ -319,15 +326,18 @@ fn menuSectionSubmenuButton(&state UiState, slot u32, item u32) u32 {
         const model = trackerItemLink(&state, item, "submenu")
         const widget = createModelButtonIn(&state)
         modelButtonSetIndicatorSizeGroupIn(&state, widget, box.indicators)
-        bindItemBasics(&state, item, widget, trackerItemIcon(&state, item))
+        const lookup488213 = trackerItemIcon(&state, item)
+        bindItemBasics(&state, item, widget, lookup488213)
         trackerItemBind(&state, item, widget, 2)
         queueNestedPopover(&state, widget, model - 1, box.flags)
         return widget
     }
     const widget = createModelButtonIn(&state)
-    modelButtonSetMenuNameIn(&state, widget, trackerItemLabel(&state, item))
+    const lookup488212 = trackerItemLabel(&state, item)
+    modelButtonSetMenuNameIn(&state, widget, lookup488212)
     modelButtonSetIndicatorSizeGroupIn(&state, widget, box.indicators)
-    bindItemBasics(&state, item, widget, trackerItemIcon(&state, item))
+    const lookup488211 = trackerItemIcon(&state, item)
+    bindItemBasics(&state, item, widget, lookup488211)
     trackerItemBind(&state, item, widget, 2)
     const found = ancestorStackBelow(&state, box.toplevel)
     var name = ""
@@ -355,30 +365,40 @@ fn menuSectionItemButton(&state UiState, slot u32, item u32) u32 {
     const box = menuSectionOf(&state, slot)
     const widget = createModelButtonIn(&state)
     modelButtonSetIndicatorSizeGroupIn(&state, widget, box.indicators)
-    modelButtonSetTextIn(&state, widget, trackerItemLabel(&state, item))
+    const lookup488210 = trackerItemLabel(&state, item)
+    modelButtonSetTextIn(&state, widget, lookup488210)
     if box.iconic {
-        modelButtonSetIconIn(&state, widget, trackerItemVerbIcon(&state, item))
+        const lookup488209 = trackerItemVerbIcon(&state, item)
+        modelButtonSetIconIn(&state, widget, lookup488209)
         modelButtonSetIconicIn(&state, widget, true)
     } else {
         if box.inlineButtons {
-            modelButtonSetIconIn(&state, widget, trackerItemVerbIcon(&state, item))
+            const lookup488208 = trackerItemVerbIcon(&state, item)
+            modelButtonSetIconIn(&state, widget, lookup488208)
             modelButtonSetIconicIn(&state, widget, true)
             addWidgetClass(&state, widget, "flat")
         } else {
             if box.circular {
-                modelButtonSetIconIn(&state, widget, trackerItemVerbIcon(&state, item))
+                const lookup488207 = trackerItemVerbIcon(&state, item)
+                modelButtonSetIconIn(&state, widget, lookup488207)
                 modelButtonSetIconicIn(&state, widget, true)
                 addWidgetClass(&state, widget, "circular")
             } else {
-                modelButtonSetIconIn(&state, widget, trackerItemIcon(&state, item))
+                const lookup488206 = trackerItemIcon(&state, item)
+                modelButtonSetIconIn(&state, widget, lookup488206)
             }
         }
     }
-    modelButtonSetUseMarkupIn(&state, widget, trackerItemUseMarkup(&state, item))
-    setWidgetSensitive(&state, widget, trackerItemSensitive(&state, item))
-    modelButtonSetRoleIn(&state, widget, trackerItemRole(&state, item))
-    modelButtonSetActiveIn(&state, widget, trackerItemToggled(&state, item))
-    modelButtonSetAccelIn(&state, widget, trackerItemAccel(&state, item))
+    const lookup488205 = trackerItemUseMarkup(&state, item)
+    modelButtonSetUseMarkupIn(&state, widget, lookup488205)
+    const lookup488204 = trackerItemSensitive(&state, item)
+    setWidgetSensitive(&state, widget, lookup488204)
+    const lookup488203 = trackerItemRole(&state, item)
+    modelButtonSetRoleIn(&state, widget, lookup488203)
+    const lookup488202 = trackerItemToggled(&state, item)
+    modelButtonSetActiveIn(&state, widget, lookup488202)
+    const lookup488201 = trackerItemAccel(&state, item)
+    modelButtonSetAccelIn(&state, widget, lookup488201)
     trackerItemBind(&state, item, widget, 1)
     var button = modelButtonOf(&state, widget)
     button.clickKind = modelClickActivate()
@@ -431,10 +451,12 @@ fn menuSectionNewSubmenu(&state UiState, item u32, toplevel u32, focus u32, name
     box.flags = top.flags
     storeMenuSection(&state, slot, box)
     const button = createModelButtonIn(&state)
-    modelButtonSetMenuNameIn(&state, button, .Some(name))
+    modelButtonSetMenuNameIn(&state, button, .Some(text.Copy(name)))
     modelButtonSetRoleIn(&state, button, buttonRoleTitle())
-    modelButtonSetTextIn(&state, button, trackerItemLabel(&state, item))
-    modelButtonSetIconIn(&state, button, trackerItemIcon(&state, item))
+    const lookup488200 = trackerItemLabel(&state, item)
+    modelButtonSetTextIn(&state, button, lookup488200)
+    const lookup488199 = trackerItemIcon(&state, item)
+    modelButtonSetIconIn(&state, button, lookup488199)
     var title = modelButtonOf(&state, button)
     title.focusPartner = widgetIdOf(&state, focus)
     title.clickKind = modelClickCloseSubmenu()
@@ -512,7 +534,7 @@ fn menuSectionNewSection(&state UiState, item u32, parent u32) u32 {
         const spacer = createGizmoIn(&state, "none", gizmoRolePlain())
         appendWidget(&state, box.itemBox, spacer)
         sizeGroupAddWidget(&state, box.indicators, spacer)
-        match label {
+        match optionalText(label) {
             None: {}
             Some(found): {
                 const title = createLabelIn(&state, found)
@@ -632,7 +654,7 @@ fn menuCustomSlotName(&state UiState, widget u32) Option<String> {
     while index < state.objects.menuCustomSlots.len() {
         const entry = visitArena<menuCustomSlot, menuCustomSlot>(&state.objects.menuCustomSlots, index, fn(item menuCustomSlot) menuCustomSlot { menuCustomSlot { table = item.table name = text.Copy(item.name) widget = item.widget } })
         index += 1
-        if sameWidget(entry.widget, id) return .Some(entry.name)
+        if sameWidget(entry.widget, id) return .Some(text.Copy(entry.name))
     }
     .None
 }

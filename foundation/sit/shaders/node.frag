@@ -18,12 +18,73 @@ layout(location = 8) flat in vec4 clipRect;
 layout(location = 9) flat in vec4 clipWidths;
 layout(location = 10) flat in vec4 clipHeights;
 layout(location = 11) flat in vec4 placement;
+layout(location = 12) flat in vec4 uvRect;
+layout(location = 13) flat in vec4 masks;
 
 layout(location = 0) out vec4 result;
 
 const float PI = 3.1415926535897932384626433832795;
 const float SQRT1_2 = 0.70710678118654752440084436210484903;
 const float GAUSSIAN_SCALE_FACTOR = 3.0 * sqrt(2.0 * PI) / 4.0;
+
+float tableAt(int index) {
+    return stops[index >> 2][index & 3];
+}
+
+int fixedProduct(int first, int second) {
+    int high;
+    int low;
+    imulExtended(first, second, high, low);
+    uint carry;
+    uint sum = uaddCarry(uint(low), 0x8000u, carry);
+    return ((high + int(carry)) << 16) | int(sum >> 16);
+}
+
+vec4 cairoGoodSample(vec2 point) {
+    vec2 atlasSize = vec2(textureSize(atlas, 0));
+    ivec2 origin = ivec2(round(min(uvRect.xy, uvRect.zw) * atlasSize));
+    vec2 texels = round(abs(uvRect.zw - uvRect.xy) * atlasSize);
+    ivec2 size = ivec2(texels);
+    vec2 pattern = (point - outline.xy) * texels / (outline.zw - outline.xy);
+    int base = int(params.y + 0.5) * 8;
+    int cwidth = int(tableAt(base));
+    int cheight = int(tableAt(base + 1));
+    int xbits = int(tableAt(base + 2));
+    int ybits = int(tableAt(base + 3));
+    int xshift = 16 - xbits;
+    int yshift = 16 - ybits;
+    int xoff = ((cwidth << 16) - 65536) >> 1;
+    int yoff = ((cheight << 16) - 65536) >> 1;
+    int x = int(floor(pattern.x * 65536.0 + 0.5));
+    int y = int(floor(pattern.y * 65536.0 + 0.5));
+    x = ((x >> xshift) << xshift) + ((1 << xshift) >> 1);
+    y = ((y >> yshift) << yshift) + ((1 << yshift) >> 1);
+    int px = (x & 0xffff) >> xshift;
+    int py = (y & 0xffff) >> yshift;
+    int x1 = (x - 1 - xoff) >> 16;
+    int y1 = (y - 1 - yoff) >> 16;
+    int xparams = base + 4 + px * cwidth;
+    int yparams = base + 4 + (1 << xbits) * cwidth + py * cheight;
+    ivec4 total = ivec4(0);
+    for (int i = 0; i < cheight; ++i) {
+        int fy = int(tableAt(yparams + i));
+        if (fy == 0) {
+            continue;
+        }
+        int ry = clamp(y1 + i, 0, size.y - 1);
+        for (int j = 0; j < cwidth; ++j) {
+            int fx = int(tableAt(xparams + j));
+            if (fx == 0) {
+                continue;
+            }
+            int rx = clamp(x1 + j, 0, size.x - 1);
+            ivec4 pixel = ivec4(round(texelFetch(atlas, origin + ivec2(rx, ry), 0) * 255.0));
+            total += pixel * fixedProduct(fx, fy);
+        }
+    }
+    total = clamp((total + 0x8000) >> 16, 0, 255);
+    return vec4(total) / 255.0;
+}
 
 struct RoundedRect {
     vec4 bounds;
@@ -96,6 +157,40 @@ float roundedRectCoverage(RoundedRect r, vec2 p) {
     return clamp(0.5 - roundedRectDistance(r, p) / scale, 0.0, 1.0);
 }
 
+vec4 cornerBox(RoundedRect r, int corner) {
+    vec2 size = cornerOf(r, corner);
+    if (size.x <= 0.0 || size.y <= 0.0) {
+        return vec4(0.0);
+    }
+    float left = corner == 1 || corner == 2 ? r.bounds.z - size.x : r.bounds.x;
+    float right = corner == 1 || corner == 2 ? r.bounds.z : r.bounds.x + size.x;
+    float top = corner >= 2 ? r.bounds.w - size.y : r.bounds.y;
+    float bottom = corner >= 2 ? r.bounds.w : r.bounds.y + size.y;
+    return vec4(floor(left), floor(top), ceil(right), ceil(bottom));
+}
+
+float maskedCoverage(RoundedRect r, vec2 slot, vec2 p, float analytic) {
+    if (slot.x < 0.0) {
+        return analytic;
+    }
+    vec4 boxes[4] = vec4[4](cornerBox(r, 0), cornerBox(r, 1), cornerBox(r, 2), cornerBox(r, 3));
+    float left = max(boxes[0].z - boxes[0].x, boxes[3].z - boxes[3].x);
+    float top = max(boxes[0].w - boxes[0].y, boxes[1].w - boxes[1].y);
+    vec2 offsets[4] = vec2[4](vec2(0.0), vec2(left, 0.0), vec2(left, top), vec2(0.0, top));
+    vec2 pixel = floor(p);
+    for (int corner = 0; corner < 4; corner++) {
+        vec4 box = boxes[corner];
+        if (all(greaterThanEqual(pixel, box.xy)) && all(lessThan(pixel, box.zw))) {
+            return texelFetch(atlas, ivec2(slot + offsets[corner] + pixel - box.xy), 0).a;
+        }
+    }
+    return analytic;
+}
+
+float shapeCoverage(RoundedRect r, vec2 p) {
+    return maskedCoverage(r, masks.xy, p, roundedRectCoverage(r, p));
+}
+
 bool nearHorizontalEdge(vec2 origin, vec2 corner, vec2 p) {
     vec2 d = abs(corner - origin);
     vec2 v = abs(p - origin);
@@ -142,7 +237,8 @@ float clipCoverage(vec2 p) {
         vec2 size = max(overlap.zw - overlap.xy, 0.0) / fw;
         return size.x * size.y;
     }
-    return roundedRectCoverage(RoundedRect(clipRect, clipWidths, clipHeights), p);
+    RoundedRect clip = RoundedRect(clipRect, clipWidths, clipHeights);
+    return maskedCoverage(clip, masks.zw, p, roundedRectCoverage(clip, p));
 }
 
 vec4 premultiply(vec4 value) {
@@ -184,20 +280,44 @@ float tileAxis(inout float local, float period, float size, float width) {
     return (local >= 0.0 && local < size) ? 1.0 : 0.0;
 }
 
+vec4 colorMatrixOf(vec4 sampled) {
+    vec4 bytes = floor(sampled * 255.0 + 0.5);
+    vec4 pixel = vec4(0.0);
+    if (bytes.a > 0.0) {
+        float a = bytes.a / 255.0;
+        pixel = mat4(outline, cornerWidths, cornerHeights, edge) * vec4(bytes.rgb / (255.0 * a), a);
+    }
+    pixel += color;
+    float alpha = pixel.w;
+    if (alpha <= 0.0) {
+        return vec4(0.0);
+    }
+    alpha = min(alpha, 1.0);
+    return vec4(floor(clamp(pixel.rgb, 0.0, 1.0) * alpha * 255.0 + 0.5), floor(alpha * 255.0 + 0.5)) / 255.0;
+}
+
 void main() {
     RoundedRect shape = RoundedRect(outline, cornerWidths, cornerHeights);
     float kind = params.x;
     vec4 color0 = color;
     float alpha = 1.0;
     if (kind < 0.5) {
-        alpha = roundedRectCoverage(shape, position);
+        alpha = shapeCoverage(shape, position);
     } else if (kind < 1.5) {
-        alpha = texture(atlas, uv).a;
+        vec2 texel = 0.5 / vec2(textureSize(atlas, 0));
+        alpha = texture(atlas, clamp(uv, min(uvRect.xy, uvRect.zw) + texel, max(uvRect.xy, uvRect.zw) - texel)).a;
     } else if (kind < 2.5) {
-        color0 = texture(atlas, uv) * color.a;
+        if (params.z > 0.5) {
+            color0 = cairoGoodSample(position) * color.a;
+        } else {
+            vec2 texel = 0.5 / vec2(textureSize(atlas, 0));
+            vec2 padded = clamp(uv, min(uvRect.xy, uvRect.zw) + texel, max(uvRect.xy, uvRect.zw) - texel);
+            color0 = texture(atlas, padded) * color.a;
+        }
+        alpha = shapeCoverage(shape, position);
     } else if (kind < 3.5) {
         RoundedRect inside = roundedRectShrink(shape, edge);
-        alpha = clamp(roundedRectCoverage(shape, position) - roundedRectCoverage(inside, position), 0.0, 1.0);
+        alpha = maskedCoverage(shape, masks.xy, position, clamp(roundedRectCoverage(shape, position) - roundedRectCoverage(inside, position), 0.0, 1.0));
         if (params.y >= 0.0 && borderSide(shape, edge, position) != int(params.y + 0.5)) {
             alpha = 0.0;
         }
@@ -220,9 +340,16 @@ void main() {
             t = (length(q) - edge.z) / (edge.w - edge.z);
         }
         color0 = gradientAt(t);
-        alpha = cover * roundedRectCoverage(shape, position);
+        alpha = cover * shapeCoverage(shape, position);
     } else if (kind > 5.5) {
-        color0 = textureLod(group, uv, 0.0) * color.a;
+        vec4 sampled = textureLod(group, uv, 0.0);
+        if (mod(floor(params.z / 4.0), 2.0) > 0.5) {
+            color0 = colorMatrixOf(sampled);
+        } else if (mod(floor(params.z / 8.0), 2.0) > 0.5) {
+            color0 = color * sampled.a;
+        } else {
+            color0 = sampled * color.a;
+        }
     } else if (kind < 4.5) {
         float clipAlpha = 1.0 - roundedRectCoverage(shape, position);
         RoundedRect shadow = roundedRectShrink(shape, -vec4(edge.z));

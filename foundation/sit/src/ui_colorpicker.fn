@@ -20,11 +20,17 @@ fn holdColorTask(editor WidgetId, $started Task<void>) void {
             const finished = visitArena<colorTaskHold, bool>(&state.objects.colorTasks, index, fn(entry colorTaskHold) bool { entry.done })
             if finished {
                 const moved = replace held with .None
-                editArena<colorTaskHold, void>(&state.objects.colorTasks, index, fn(&entry colorTaskHold) void capture(editor, $moved) {
-                    entry.editor = editor
-                    entry.done = false
-                    entry.work = moved
-                })
+                const lent = state.objects.colorTasks.take(index)
+                match lent {
+                    None: {}
+                    Some(entry): {
+                        var updated = entry
+                        updated.editor = editor
+                        updated.done = false
+                        updated.work = moved
+                        state.objects.colorTasks.restore(index, $updated)
+                    }
+                }
                 return
             }
             index += 1
@@ -67,7 +73,8 @@ task colorPortalCall($request own dbus.Message) Option<own bytes.Bytes> {
     call.Release()
     const fd = bus.Fd()
     const sending = spawn dbus.WriteMessage(fd, $encoded)
-    if !$sending.wait() {
+    const sendingDone = $sending.wait()
+    if !sendingDone {
         bus.Close()
         return .None
     }
@@ -164,7 +171,8 @@ task colorPickerPickTask(editor WidgetId) void {
     call.Release()
     const fd = bus.Fd()
     const sending = spawn dbus.WriteMessage(fd, $encoded)
-    if !$sending.wait() {
+    const sendingDone = $sending.wait()
+    if !sendingDone {
         bus.Close()
         colorEditorPickDone(editor)
         return

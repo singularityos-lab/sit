@@ -53,13 +53,13 @@ fn copyMenuItemData(&data menuItemData) menuItemData {
     var index u64 = 0
     while index < data.attributes.len() {
         const entry = visitArena<menuAttribute, menuAttribute>(&data.attributes, index, fn(item menuAttribute) menuAttribute { menuAttribute { name = text.Copy(item.name) value = variantCopy(item.value) } })
-        discard copy.attributes.add(entry)
+        discard copy.attributes.add($entry)
         index += 1
     }
     index = 0
     while index < data.links.len() {
         const link = visitArena<menuLinkEntry, menuLinkEntry>(&data.links, index, fn(item menuLinkEntry) menuLinkEntry { menuLinkEntry { name = text.Copy(item.name) menu = item.menu } })
-        discard copy.links.add(link)
+        discard copy.links.add($link)
         index += 1
     }
     copy
@@ -168,7 +168,7 @@ fn itemDataSetDetailedAction(&data menuItemData, detailed String) void {
     if !parsed.ok {
         panic("g_menu_item_set_detailed_action: " + detailed + " is not a detailed action name")
     }
-    itemDataSetActionAndTarget(&data, .Some(parsed.name), parsed.target)
+    itemDataSetActionAndTarget(&data, .Some(text.Copy(parsed.name)), variantOptionCopy(parsed.target))
 }
 
 /// g_menu_item_new: the label and the detailed action when given.
@@ -280,7 +280,8 @@ fn menuItemsChangedIn(&state UiState, menu u32, position i32, removed i32, added
         const section = visitArena<u32, u32>(&watchers, index, fn(item u32) u32 { item })
         index += 1
         if !trackerSectionWatches(&state, section, menu) continue
-        trackerModelChanged(&state, trackerSectionTracker(&state, section), menu, position, removed, added)
+        const lookup487642 = trackerSectionTracker(&state, section)
+        trackerModelChanged(&state, lookup487642, menu, position, removed, added)
     }
 }
 
@@ -334,7 +335,7 @@ fn menuInsertItemIn(&state UiState, menu u32, position i32, $data menuItemData) 
     editArena<menuRecord, void>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) void capture(at, &pending) {
         const moved = replace pending with .None
         const value = moved else { return }
-        discard record.items.add(value)
+        discard record.items.add($value)
         var slot = record.items.len() - 1
         const target = u64.From(at) else { 0 }
         while slot > target {
@@ -467,7 +468,7 @@ contract IsMenuModel {
 
     /// GMenuModel::items-changed.
     fn OnItemsChanged(self, $handler fn(i32, i32, i32) void) Subscription {
-        subscribeCallback(self.MenuModelHandle(), eventMenuItemsChanged(), .Values(fn(position i64, removed i64, added i64) void capture(handler) {
+        subscribeCallback(self.MenuModelHandle(), eventMenuItemsChanged(), .Values(fn(position i64, removed i64, added i64) void capture($handler) {
             const first = i32.From(position) else { 0 }
             const second = i32.From(removed) else { 0 }
             const third = i32.From(added) else { 0 }
@@ -802,7 +803,8 @@ fn queueNestedPopover(&state UiState, owner u32, model u32, flags u32) void {
 }
 
 fn queueWidgetEffect(&state UiState, kind u8, slot u32) void {
-    queueMenuEffect(&state, kind, widgetIdOf(&state, slot), "", .None, false, 0)
+    const lookup487641 = widgetIdOf(&state, slot)
+    queueMenuEffect(&state, kind, lookup487641, "", .None, false, 0)
 }
 
 /// Runs the effects the menu machinery queued inside a borrow, in order, until none is left.
@@ -813,7 +815,7 @@ fn flushMenuEffects() void {
             var index u64 = 0
             while index < state.objects.menuEffects.len() {
                 const entry = state.objects.menuEffects.take(index) else { break }
-                discard taken.add(entry)
+                discard taken.add($entry)
                 index += 1
             }
             state.objects.menuEffects.truncate(0)
@@ -841,18 +843,19 @@ fn runMenuEffect(entry menuEffect) void {
         return
     }
     if entry.kind == menuEffectChangeState() {
-        const value = entry.value else { return }
-        const name = entry.name
+        const given = variantOptionCopy(entry.value)
+        const value = given else { return }
+        const name = text.Copy(entry.name)
         const muxer = entry.muxer
         const target = ui.Edit(fn(&state UiState) activationTarget capture(name, muxer) { resolveMuxerAction(&state, muxer, name) })
         runChangeStateTarget(target, value)
         return
     }
     if entry.kind == menuEffectActivate() {
-        const name = entry.name
+        const name = text.Copy(entry.name)
         const muxer = entry.muxer
         const target = ui.Edit(fn(&state UiState) activationTarget capture(name, muxer) { resolveMuxerAction(&state, muxer, name) })
-        runActivationTarget(target, name, entry.value)
+        runActivationTarget(target, name, variantOptionCopy(entry.value))
         return
     }
     if entry.kind == menuEffectPopup() {

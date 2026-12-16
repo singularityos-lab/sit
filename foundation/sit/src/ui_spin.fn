@@ -106,7 +106,7 @@ fn storeSpinState(&state UiState, slot u32, value spinState) void {
     restoreWidget(&state, slot, $node)
 }
 
-fn spinWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+fn spinWith<R>(id WidgetId, $fallback R, work fn(&UiState, u32) R) R {
     const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
         const slot = liveSlot(&state, id) else { return .None }
         match widgetKindOf(&state, slot) {
@@ -115,7 +115,7 @@ fn spinWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
         }
         .Some(work(&state, slot))
     })
-    const value = found else { return fallback }
+    const value = found else { return $fallback }
     value
 }
 
@@ -553,7 +553,8 @@ fn spinSetOrientation(id WidgetId, orientation Orientation) void {
         if value.upButton != noWidget() {
             if isVertical(orientation) {
                 if entry != noWidget() {
-                    insertWidgetAfter(&state, value.upButton, slot, widgetLink(&state, entry, 1))
+                    const lookup492694 = widgetLink(&state, entry, 1)
+                    insertWidgetAfter(&state, value.upButton, slot, lookup492694)
                 }
             } else {
                 insertWidgetAfter(&state, value.upButton, slot, value.downButton)
@@ -1248,7 +1249,7 @@ struct SpinButton implements Widget, Editable {
 
     /// ::change-value: a keybinding asks to move the value.
     fn OnChangeValue(self, $handler fn(ScrollType) void) Subscription {
-        subscribeCallback(self.id, eventSpinChangeValue(), .Values(fn(code i64, unused i64, other i64) void capture(handler) {
+        subscribeCallback(self.id, eventSpinChangeValue(), .Values(fn(code i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             const small = u8.From(code) else { 0 }
@@ -1258,7 +1259,7 @@ struct SpinButton implements Widget, Editable {
 
     /// ::output: a handler that shows the value itself returns true.
     fn OnOutput(self, $handler fn() bool) Subscription {
-        subscribeToggle(self.id, eventSpinOutput(), fn(value bool) bool capture(handler) {
+        subscribeToggle(self.id, eventSpinOutput(), fn(value bool) bool capture($handler) {
             discard value
             handler()
         })

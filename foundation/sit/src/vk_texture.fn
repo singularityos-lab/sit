@@ -167,7 +167,6 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
     const stride = u64.From(sizeOf<GpuTexture>())
     const count = tableLength / stride
     const memory = tableMemory(table)
-    const entries = pointerCast<*GpuTexture>(memory)
     var index u64 = 0
     while index < renderer.textures.images.len() {
         const found = renderer.textures.images.take(index) else {
@@ -178,9 +177,9 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
         texture.used = false
         var entry u64 = 0
         while entry < count {
-            // SAFETY: entries holds count records copied out of the table.
+            // SAFETY: memory holds count records copied out of the table.
             unsafe {
-                if (*(entries + usize.From(entry))).Key == texture.key {
+                if (*(pointerCast<*GpuTexture>(memory) + usize.From(entry))).Key == texture.key {
                     texture.used = true
                 }
             }
@@ -216,9 +215,9 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
     var entry u64 = 0
     while entry < count {
         var item = GpuTexture { Key = 0 Width = 0 Height = 0 Offset = 0 Length = 0 }
-        // SAFETY: entries holds count records copied out of the table.
+        // SAFETY: memory holds count records copied out of the table.
         unsafe {
-            item = *(entries + usize.From(entry))
+            item = *(pointerCast<*GpuTexture>(memory) + usize.From(entry))
         }
         entry += 1
         const width = u32.From(item.Width) else { 0 }

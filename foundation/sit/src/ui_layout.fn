@@ -155,6 +155,8 @@ fn usesLayoutManager(kind widgetKind) bool {
         Revealer: false
         Stack: false
         Button: true
+        ToggleButton: true
+        CheckButton: true
         WindowHandle: true
         Switch: true
         Gizmo: false
@@ -204,6 +206,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         GridView: false
         ColumnView: false
         ListItemWidget: false
+        Separator: false
         Window: false
         Label: false
         Image: false
@@ -247,6 +250,8 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         Revealer: revealerRequestMode(&state, slot)
         Stack: stackRequestMode(&state, slot)
         Button: childrenRequestMode(&state, slot)
+        ToggleButton: childrenRequestMode(&state, slot)
+        CheckButton: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
         Switch: .ConstantSize
         Gizmo: gizmoRequestMode(&state, slot)
@@ -296,6 +301,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         GridView: listBaseRequestMode(&state, slot)
         ColumnView: .HeightForWidth
         ListItemWidget: listItemRequestMode(&state, slot)
+        Separator: .ConstantSize
         Window: childrenRequestMode(&state, slot)
     }
 }
@@ -497,6 +503,8 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         Revealer: revealerMeasure(&state, slot, orientation, forSize)
         Stack: stackMeasure(&state, slot, orientation, forSize)
         Button: binMeasure(&state, slot, orientation, forSize)
+        ToggleButton: binMeasure(&state, slot, orientation, forSize)
+        CheckButton: boxMeasureAs(&state, slot, .Horizontal, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
         Switch: switchMeasure(&state, slot, orientation, forSize)
         Gizmo: gizmoMeasure(&state, slot, orientation, forSize)
@@ -546,6 +554,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         GridView: listBaseMeasure(&state, slot, orientation, forSize)
         ColumnView: columnViewMeasure(&state, slot, orientation, forSize)
         ListItemWidget: listItemMeasure(&state, slot, orientation, forSize)
+        Separator: sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
         Window: windowMeasure(&state, slot, orientation, forSize)
         Label: labelMeasure(&state, slot, orientation, forSize)
         Image: imageMeasure(&state, slot, orientation)
@@ -1208,23 +1217,35 @@ fn labelMeasure(&state UiState, slot u32, orientation Orientation, requested i32
 
 /// The index in state.faces of slot's computed font, opening and caching the face on first use.
 fn faceIndexFor(&state UiState, slot u32) u64 {
+    faceIndexAt(&state, slot, 1.0, 1.0)
+}
+
+/// The face of slot's computed font rasterized at its size scaled by factorX across and factorY down,
+/// as cairo scales a font by the CTM.
+fn faceIndexAt(&state UiState, slot u32, factorX f64, factorY f64) u64 {
     const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
     const weight = withStyle<u32>(&state, slot, fn(&style cssStyle) u32 { style.fontWeight })
     const fontStyle = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 { style.fontStyle })
     const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
-    faceIndexForFont(&state, family, weight, fontStyle, size)
+    faceIndexScaled(&state, family, weight, fontStyle, size, factorX, factorY)
 }
 
 /// The cached face of one family, weight, style and pixel size, opened on first use.
 fn faceIndexForFont(&state UiState, family String, weight u32, fontStyle u8, size f64) u64 {
-    const key = family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size)
+    faceIndexScaled(&state, family, weight, fontStyle, size, 1.0, 1.0)
+}
+
+fn faceIndexScaled(&state UiState, family String, weight u32, fontStyle u8, size f64, factorX f64, factorY f64) u64 {
+    const base = family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size)
+    const key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + reals.Shortest(factorX) + "x" + reals.Shortest(factorY) }
     var index u64 = 0
     while index < state.faceKeys.len() {
         const current = visitArena<String, String>(&state.faceKeys, index, fn(item String) String { text.Copy(item) })
         if current == key return index
         index += 1
     }
-    const opened = openTextFace(family, f64.From(weight), fontStyle != 0, size) else { panic("text: no face for " + key) }
+    const width = if factorX == factorY { 0.0 } else { size * factorX }
+    const opened = openStretchedFace(family, f64.From(weight), fontStyle != 0, size * factorY, width) else { panic("text: no face for " + key) }
     discard state.faces.add($opened)
     discard state.faceKeys.add(text.Copy(key))
     state.faces.len() - 1
@@ -1449,6 +1470,13 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     ah -= extent.border[0] + extent.padding[0] + extent.border[2] + extent.padding[2]
     const contentX = originX + x + ax
     const contentY = originY + y + ay
+    const borderX = contentX - extent.border[3] - extent.padding[3]
+    const borderY = contentY - extent.border[0] - extent.padding[0]
+    const borderWidth = realOf(aw + extent.border[3] + extent.padding[3] + extent.border[1] + extent.padding[1])
+    const borderHeight = realOf(ah + extent.border[0] + extent.padding[0] + extent.border[2] + extent.padding[2])
+    var style = takeStyle(&state, slot)
+    const transform = cssWidgetTransform(&style, borderWidth, borderHeight)
+    restoreStyle(&state, slot, $style)
     var stored = takeWidget(&state, slot)
     stored.x = contentX
     stored.y = contentY
@@ -1458,6 +1486,14 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     stored.allocatedWidth = width
     stored.allocatedHeight = height
     stored.projected = false
+    match transform {
+        None: {}
+        Some(matrix): {
+            stored.projected = true
+            stored.projection = matrix
+            stored.projectionOrigin = [borderX, borderY]
+        }
+    }
     restoreWidget(&state, slot, $stored)
     match node.kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
@@ -1466,6 +1502,8 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
         Revealer: revealerAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Stack: stackAllocate(&state, slot, contentX, contentY, aw, ah)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        ToggleButton: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        CheckButton: boxAllocateAs(&state, slot, .Horizontal, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Switch: switchAllocate(&state, slot, contentX, contentY, aw, ah)
         Gizmo: gizmoAllocate(&state, slot, contentX, contentY, aw, ah, ab)
@@ -1515,6 +1553,7 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
         GridView: listBaseAllocate(&state, slot, contentX, contentY, aw, ah)
         ColumnView: columnViewAllocate(&state, slot, contentX, contentY, aw, ah)
         ListItemWidget: listItemAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        Separator: {}
         Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
         Label: {}
         Image: {}
@@ -1531,10 +1570,13 @@ fn kindIsWindow(kind widgetKind) bool {
         Stack: false
         Label: false
         Button: false
+        ToggleButton: false
+        CheckButton: false
         Image: false
         WindowHandle: false
         Switch: false
         Gizmo: false
+        Separator: false
         _: false
     }
 }

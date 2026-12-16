@@ -1,0 +1,84 @@
+package sit
+
+fn effectsCss() String {
+    ".fx-dark { background-color: #303030; padding: 12px; }\n" +
+    ".fx-soft { color: white; text-shadow: 0 1px 3px alpha(black, 0.55), 0 1px 1px alpha(black, 0.75); }\n" +
+    ".fx-hard { text-shadow: 2px 2px red; }\n" +
+    ".fx-wide { color: white; text-shadow: 0 2px 12px alpha(black, 0.9); }\n" +
+    ".fx-icon-shadow { -sit-icon-shadow: 0 4px 10px alpha(black, 0.3); }\n" +
+    ".fx-icon-hard { -sit-icon-shadow: 0 1px black; }\n" +
+    ".fx-icon-dim { -sit-icon-filter: opacity(0.5); }\n" +
+    ".fx-icon-bright { -sit-icon-filter: brightness(1.2); }\n" +
+    ".fx-icon-turn { -sit-icon-transform: rotate(-0.5turn); }\n" +
+    ".fx-icon-small { -sit-icon-transform: scale(0.4); }\n" +
+    ".fx-gray { filter: grayscale(1); }\n" +
+    ".fx-saturate { filter: saturate(1.7); }\n" +
+    ".fx-invert { filter: invert(1); }\n" +
+    ".fx-drop { filter: drop-shadow(0 1px 3px alpha(black, 0.9)); }\n" +
+    ".fx-half { filter: opacity(0.5); }\n" +
+    ".fx-scaled { transform: scale(0.8); }\n" +
+    ".fx-moved { transform: translate(6px, 4px); }\n"
+}
+
+fn effectsIcon(name String, cssClass String) Image {
+    const image = NewImageFromIconName(name)
+    image.SetPixelSize(48)
+    if cssClass != "" {
+        image.AddCssClass(cssClass)
+    }
+    image
+}
+
+fn effectsButton(caption String, cssClass String) Button {
+    const button = NewButtonWithLabel(caption)
+    button.AddCssClass("suggested-action")
+    button.AddCssClass(cssClass)
+    button
+}
+
+/// Text shadows, icon shadows, filters and transforms, one per widget, for the side-by-side check.
+fn effectsScene() Box {
+    const provider = NewCssProvider()
+    provider.LoadFromString(effectsCss())
+    match DisplayGetDefault() {
+        None: {}
+        Some(display): StyleContextAddProviderForDisplay(display, provider, 800)
+    }
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(16)
+    column.SetMarginBottom(16)
+    column.SetMarginStart(16)
+    column.SetMarginEnd(16)
+    const dark = NewBox(.Vertical, 8)
+    dark.AddCssClass("fx-dark")
+    const soft = NewLabel("Soft text shadow")
+    soft.AddCssClass("fx-soft")
+    dark.Append(soft)
+    const wide = NewLabel("Wide text shadow")
+    wide.AddCssClass("fx-wide")
+    dark.Append(wide)
+    column.Append(dark)
+    const hard = NewLabel("Hard red shadow")
+    hard.AddCssClass("fx-hard")
+    column.Append(hard)
+    const icons = NewBox(.Horizontal, 12)
+    icons.Append(effectsIcon("dev.sinty.calculator", "fx-icon-shadow"))
+    icons.Append(effectsIcon("go-next-symbolic", "fx-icon-hard"))
+    icons.Append(effectsIcon("dev.sinty.calculator", "fx-icon-dim"))
+    icons.Append(effectsIcon("dev.sinty.calculator", "fx-icon-bright"))
+    icons.Append(effectsIcon("go-next-symbolic", "fx-icon-turn"))
+    icons.Append(effectsIcon("dev.sinty.calculator", "fx-icon-small"))
+    column.Append(icons)
+    const filters = NewBox(.Horizontal, 8)
+    filters.Append(effectsButton("Gray", "fx-gray"))
+    filters.Append(effectsButton("Vivid", "fx-saturate"))
+    filters.Append(effectsButton("Invert", "fx-invert"))
+    filters.Append(effectsButton("Drop", "fx-drop"))
+    filters.Append(effectsButton("Half", "fx-half"))
+    column.Append(filters)
+    const moved = NewBox(.Horizontal, 8)
+    moved.Append(effectsButton("Scaled", "fx-scaled"))
+    moved.Append(effectsButton("Moved", "fx-moved"))
+    column.Append(moved)
+    column
+}

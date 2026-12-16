@@ -34,3 +34,72 @@ fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId
     }
     pen - x
 }
+
+/// pango_glyph_string_extents for value laid out from x on baseline: the ink rectangle left, top, right, bottom,
+/// or None when no glyph has ink, as gsk_text_node_new bounds a text node.
+fn TextRunInk(&face textFace, value String, x f64, baseline f64) Option<[4]f64> {
+    var glyphs = face.Shape(value)
+    var pen = x
+    var extent [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var found = false
+    var index u64 = 0
+    while index < glyphs.len() {
+        const glyph = glyphs.take(index) else { break }
+        glyphs.restore(index, glyph)
+        index += 1
+        const left = pen + glyph.offsetX
+        const origin = baseline - glyph.offsetY
+        pen = pen + glyph.advance
+        const ink = face.GlyphInk(glyph.glyph) else { continue }
+        if ink[2] <= 0.0 || ink[3] <= 0.0 continue
+        const box = [left + ink[0], origin + ink[1], left + ink[0] + ink[2], origin + ink[1] + ink[3]]
+        if !found {
+            extent = box
+            found = true
+            continue
+        }
+        extent[0] = smallerWide(extent[0], box[0])
+        extent[1] = smallerWide(extent[1], box[1])
+        extent[2] = largerWide(extent[2], box[2])
+        extent[3] = largerWide(extent[3], box[3])
+    }
+    if !found return .None
+    .Some(extent)
+}
+
+/// TextRunNodes under a scale and translation that cairo folds into the CTM: glyphs shaped in user space are
+/// positioned through map, rasterized by scaled at the device size, and emitted where map takes them.
+fn TextRunNodesMapped(&nodes arena<GpuNode>, &atlas GlyphAtlas, $shaped own arena<shapedGlyph>, &scaled textFace, scaledId u32, x f64, baseline f64, color Rgba, clip NodeClip, map [4]f64) f64 {
+    var glyphs = shaped
+    const size = reals.Of(i64.From(atlas.Size()))
+    var pen = x
+    var index u64 = 0
+    while index < glyphs.len() {
+        const glyph = glyphs.take(index) else { break }
+        glyphs.restore(index, glyph)
+        index += 1
+        const deviceX = map[0] * (pen + glyph.offsetX) + map[2]
+        const deviceY = map[1] * (baseline - glyph.offsetY) + map[3]
+        const quarters = reals.Whole(reals.Rounded(deviceX * 4.0))
+        const whole = reals.Whole(reals.Floor(reals.Of(quarters) / 4.0))
+        const phase = u32.From(quarters - whole * 4) else { 0 }
+        const quartersY = reals.Whole(reals.Rounded(deviceY * 4.0))
+        const top = reals.Whole(reals.Floor(reals.Of(quartersY) / 4.0))
+        const phaseY = u32.From(quartersY - top * 4) else { 0 }
+        pen = pen + glyph.advance
+        const slot = atlas.Glyph(&scaled, scaledId, glyph.glyph, phase, phaseY) else { continue }
+        if slot.Width == 0 || slot.Height == 0 continue
+        const left = (reals.Of(whole + i64.From(slot.Left)) - map[2]) / map[0]
+        const upper = (reals.Of(top - i64.From(slot.Top)) - map[3]) / map[1]
+        const width = reals.Of(i64.From(slot.Width)) / map[0]
+        const height = reals.Of(i64.From(slot.Height)) / map[1]
+        const uv = [
+            gpuReal(reals.Of(i64.From(slot.X)) / size),
+            gpuReal(reals.Of(i64.From(slot.Y)) / size),
+            gpuReal(reals.Of(i64.From(slot.X + slot.Width)) / size),
+            gpuReal(reals.Of(i64.From(slot.Y + slot.Height)) / size)
+        ]
+        discard nodes.add(GlyphNode(gpuReal(left), gpuReal(upper), gpuReal(width), gpuReal(height), uv, color, clip))
+    }
+    pen - x
+}

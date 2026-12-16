@@ -33,8 +33,9 @@ fn notifyProperty(id WidgetId, property String) void {
 
 /// g_signal_connect on notify::property.
 fn subscribeNotify(id WidgetId, property String, $handler fn() void) Subscription {
-    subscribeCallback(id, eventPropertyNotify(), .Name(fn(name String) void capture(property, handler) {
-        if name == property {
+    const wanted = text.Copy(property)
+    subscribeCallback(id, eventPropertyNotify(), .Name(fn(name String) void capture($wanted, $handler) {
+        if text.Equal(name, wanted) {
             invokeHandler(handler)
         }
     }))
@@ -236,7 +237,7 @@ fn calendarToday() calendarDate {
 fn calendarMonthName(index i32) String {
     const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     if index < 0 || index > 11 return ""
-    const at = u64.From(index) else { 0 }
+    const at = usize.From(index) else { 0 }
     text.Copy(names[at])
 }
 
@@ -244,7 +245,7 @@ fn calendarMonthName(index i32) String {
 fn calendarDayName(index i32) String {
     const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     if index < 0 || index > 6 return ""
-    const at = u64.From(index) else { 0 }
+    const at = usize.From(index) else { 0 }
     text.Copy(names[at])
 }
 
@@ -260,8 +261,8 @@ fn calendarNoMarks() [31]bool {
     [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
 }
 
-fn calendarCell(row i32, col i32) u64 {
-    const at = u64.From(row * 7 + col) else { 0 }
+fn calendarCell(row i32, col i32) usize {
+    const at = usize.From(row * 7 + col) else { 0 }
     at
 }
 
@@ -398,7 +399,7 @@ fn calendarUpdateDayLabels(&state UiState, value calendarState) void {
                 if day == todayDay {
                     calendarChildClass(&state, label, "today", true)
                 }
-                const marked = u64.From(day - 1) else { 0 }
+                const marked = usize.From(day - 1) else { 0 }
                 if value.markedDate[marked] {
                     calendarChildFlags(&state, label, StateFlagsChecked(), true)
                 }
@@ -416,7 +417,7 @@ fn calendarUpdateDayLabels(&state UiState, value calendarState) void {
 
 /// calendar_update_navigation_buttons.
 fn calendarUpdateNavigationButtons(&state UiState, value calendarState) void {
-    var index u64 = 0
+    var index usize = 0
     while index < 4 {
         calendarChildSensitive(&state, value.arrowWidgets[index], true)
         index += 1
@@ -468,7 +469,7 @@ fn calendarSelectDayInternal(id WidgetId, date calendarDate, emitDaySignal bool)
                 }
             }
             const week = calendarWeekOfYear(year, month, value.day[calendarCell(index, 6)])
-            const at = u64.From(index) else { 0 }
+            const at = usize.From(index) else { 0 }
             calendarChildLabel(&state, value.weekNumberLabels[at], decimalSigned(i64.From(week)))
             index += 1
         }
@@ -570,14 +571,14 @@ fn calendarButtonPress(id WidgetId, x f64, y f64) void {
         const label = pickWidget(&state, slot, x + realOf(geometry[0]), y + realOf(geometry[1]))
         var index = 0
         while index < 42 {
-            const at = u64.From(index) else { 0 }
+            const at = usize.From(index) else { 0 }
             if label != noWidget() && slotOrNone(&state, value.dayNumberLabels[at]) == label {
                 cell = index
             }
             index += 1
         }
         if cell < 0 return
-        const at = u64.From(cell) else { 0 }
+        const at = usize.From(cell) else { 0 }
         dayMonth = value.dayMonth[at]
         day = value.day[at]
         focused = focusHasFocus(&state, slot)
@@ -689,7 +690,7 @@ fn calendarMoveFocus(id WidgetId, direction i32, updown i32) void {
 }
 
 /// Whether the navigation arrow index is sensitive.
-fn calendarArrowSensitive(id WidgetId, index u64) bool {
+fn calendarArrowSensitive(id WidgetId, index usize) bool {
     ui.Edit(fn(&state UiState) bool capture(id, index) {
         const slot = liveSlot(&state, id) else { return false }
         const value = calendarOf(&state, slot)
@@ -760,14 +761,14 @@ fn calendarKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
 
 /// update_mark_state.
 fn calendarUpdateMarkState(&state UiState, value calendarState, day i32, mark bool) void {
-    var index u64 = 0
+    var index usize = 0
     while index < 42 {
         const label = value.dayNumberLabels[index]
         const cellDay = value.day[index]
         const cellMonth = value.dayMonth[index]
         index += 1
         if day != cellDay continue
-        const marked = u64.From(day - 1) else { 0 }
+        const marked = usize.From(day - 1) else { 0 }
         if mark && value.markedDate[marked] && cellMonth == calendarMonthCurrent() {
             calendarChildFlags(&state, label, StateFlagsChecked(), true)
         } else {
@@ -777,9 +778,10 @@ fn calendarUpdateMarkState(&state UiState, value calendarState, day i32, mark bo
 }
 
 fn calendarSetChildrenVisible($ids own arena<WidgetId>, visible bool) void {
+    var children = ids
     var index u64 = 0
-    while index < ids.len() {
-        const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(item WidgetId) WidgetId { item })
+    while index < children.len() {
+        const id = visitArena<WidgetId, WidgetId>(&children, index, fn(item WidgetId) WidgetId { item })
         index += 1
         setWidgetVisible(id, visible)
     }
@@ -797,7 +799,7 @@ struct Calendar implements Widget {
     /// gtk_calendar_clear_marks.
     fn ClearMarks(self) void {
         calendarEdit(self.id, fn(&value calendarState) void {
-            var index u64 = 0
+            var index usize = 0
             while index < 31 {
                 value.markedDate[index] = false
                 index += 1
@@ -806,7 +808,7 @@ struct Calendar implements Widget {
         })
         widgetDo(self.id, fn(&state UiState, slot u32) void {
             const value = calendarOf(&state, slot)
-            var index u64 = 0
+            var index usize = 0
             while index < 42 {
                 calendarChildFlags(&state, value.dayNumberLabels[index], StateFlagsChecked(), false)
                 index += 1
@@ -818,7 +820,7 @@ struct Calendar implements Widget {
     /// gtk_calendar_mark_day.
     fn MarkDay(self, day u32) void {
         if day < 1 || day > 31 return
-        const at = u64.From(day - 1)
+        const at = usize.From(day - 1)
         const whole = i32.From(day) else { return }
         widgetDo(self.id, fn(&state UiState, slot u32) void capture(at, whole) {
             var value = calendarOf(&state, slot)
@@ -834,7 +836,7 @@ struct Calendar implements Widget {
     /// gtk_calendar_unmark_day.
     fn UnmarkDay(self, day u32) void {
         if day < 1 || day > 31 return
-        const at = u64.From(day - 1)
+        const at = usize.From(day - 1)
         const whole = i32.From(day) else { return }
         widgetDo(self.id, fn(&state UiState, slot u32) void capture(at, whole) {
             var value = calendarOf(&state, slot)
@@ -851,7 +853,7 @@ struct Calendar implements Widget {
     fn GetDayIsMarked(self, day u32) bool {
         if day < 1 || day > 31 return false
         const value = calendarValue(self.id) else { return false }
-        value.markedDate[u64.From(day - 1)]
+        value.markedDate[usize.From(day - 1)]
     }
 
     /// gtk_calendar_set_show_week_numbers.
@@ -862,7 +864,7 @@ struct Calendar implements Widget {
             if value.showWeekNumbers == valueValue return
             value.showWeekNumbers = valueValue
             changed = true
-            var index u64 = 0
+            var index usize = 0
             while index < 6 {
                 discard labels.add(value.weekNumberLabels[index])
                 index += 1
@@ -904,7 +906,7 @@ struct Calendar implements Widget {
             if value.showDayNames == valueValue return
             value.showDayNames = valueValue
             changed = true
-            var index u64 = 0
+            var index usize = 0
             while index < 7 {
                 discard labels.add(value.dayNameLabels[index])
                 index += 1
@@ -1081,7 +1083,7 @@ fn calendarInit(id WidgetId) void {
         label.SetVexpand(true)
         label.AddCssClass("day-name")
         grid.Attach(label, 1 + index, 0, 1, 1)
-        const at = u64.From(index) else { 0 }
+        const at = usize.From(index) else { 0 }
         dayNames[at] = label.id
         index += 1
     }
@@ -1093,7 +1095,7 @@ fn calendarInit(id WidgetId) void {
         label.SetVexpand(true)
         label.AddCssClass("week-number")
         grid.Attach(label, 0, 1 + index, 1, 1)
-        const at = u64.From(index) else { 0 }
+        const at = usize.From(index) else { 0 }
         weekNumbers[at] = label.id
         label.SetVisible(false)
         index += 1
@@ -1119,7 +1121,7 @@ fn calendarInit(id WidgetId) void {
     var numbers = calendarNoLabels()
     var cell u64 = 0
     while cell < 42 {
-        numbers[cell] = visitArena<WidgetId, WidgetId>(&dayNumbers, cell, fn(item WidgetId) WidgetId { item })
+        numbers[usize.From(cell)] = visitArena<WidgetId, WidgetId>(&dayNumbers, cell, fn(item WidgetId) WidgetId { item })
         cell += 1
     }
     const arrows [4]WidgetId = [prevMonth.id, nextMonth.id, prevYear.id, nextYear.id]

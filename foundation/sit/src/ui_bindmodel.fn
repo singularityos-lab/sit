@@ -47,7 +47,7 @@ fn boundCreateWidget(box WidgetId, item ModelItem) WidgetId {
     var result = noWidgetId()
     discard emitEach(box, eventBoundCreate(), fn(&callback eventCallback) bool capture(item, &result) {
         match callback {
-            ItemWidget(call): { result = callItemWidget(call, item) }
+            ItemWidget(call): { result = callItemWidget(call, $copyModelItem(item)) }
             _: {}
         }
         true
@@ -55,8 +55,8 @@ fn boundCreateWidget(box WidgetId, item ModelItem) WidgetId {
     result
 }
 
-fn callItemWidget(call fn(ModelItem) WidgetId, item ModelItem) WidgetId {
-    call(item)
+fn callItemWidget(call fn($ModelItem) WidgetId, $item ModelItem) WidgetId {
+    call($item)
 }
 
 /// gtk_list_box_bound_model_changed and gtk_flow_box_bound_model_changed.
@@ -120,7 +120,7 @@ fn bindModel(box WidgetId, flow bool, model Option<WidgetId>, $createWidget Opti
     var pending Option<fn(ModelItem) WidgetId> = createWidget
     const call = replace pending with .None
     const create = call else { return }
-    const created = subscribeCallback(box, eventBoundCreate(), .ItemWidget(create))
+    const created = subscribeCallback(box, eventBoundCreate(), .ItemWidget(fn($item ModelItem) WidgetId capture($create) { create(item) }))
     const items = subscribeValues(handle, eventItemsChanged(), fn(position i64, removed i64, added i64) void capture(box, flow) {
         boundModelChanged(box, flow, valuesToU32(position), valuesToU32(removed), valuesToU32(added))
     })

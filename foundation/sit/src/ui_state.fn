@@ -1,5 +1,7 @@
 package sit
 
+import std.text
+
 /// Everything the widgets of one UI thread share: the widget tree, its CSS tree and the theme.
 struct UiState {
     nodes own arena<widgetNode>
@@ -48,11 +50,12 @@ struct UiState {
     focusCrossings own arena<queuedCrossing>
     destroyed own arena<WidgetId>
     activations own arena<WidgetId>
-    lists own listWidgetStore
-    listModels own listModelStore
+    notebookSignals own arena<notebookSignal>
+    lists listWidgetStore
+    listModels listModelStore
     adjustments own arena<adjustmentRecord>
     adjustmentSignals own arena<adjustmentSignal>
-    objects own objectStore
+    objects objectStore
     extras own arena<extraData>
     extraFree own arena<u32>
     paint own paintState
@@ -120,6 +123,7 @@ fn newUiState() UiState {
         focusCrossings = newArena<queuedCrossing>()
         destroyed = newArena<WidgetId>()
         activations = newArena<WidgetId>()
+        notebookSignals = newArena<notebookSignal>()
         lists = newListWidgetStore()
         listModels = newListModelStore()
         adjustments = newArena<adjustmentRecord>()
@@ -141,6 +145,37 @@ fn takeWidget(&state UiState, slot u32) widgetNode {
 
 fn restoreWidget(&state UiState, slot u32, $node widgetNode) void {
     state.nodes.restore(u64.From(slot), $node)
+}
+
+/// gtk_widget_get_sensitive: the widget's own flag, not the inherited state.
+fn widgetOwnSensitive(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const sensitive = node.sensitive
+    restoreWidget(&state, slot, $node)
+    sensitive
+}
+
+fn widgetLiveIn(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const live = node.live
+    restoreWidget(&state, slot, $node)
+    live
+}
+
+/// gtk_widget_get_child_visible.
+fn widgetChildVisibleIn(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const shown = node.childVisible
+    restoreWidget(&state, slot, $node)
+    shown
+}
+
+/// gtk_widget_get_cursor as the cursor name the widget carries.
+fn widgetCursorName(&state UiState, slot u32) String {
+    const node = takeWidget(&state, slot)
+    const name = text.Copy(node.cursor)
+    restoreWidget(&state, slot, $node)
+    name
 }
 
 /// Returns the slot of id while the widget it named is alive.
@@ -388,6 +423,9 @@ fn destroyWidget(&state UiState, slot u32) void {
     releaseMenuData(&state, slot)
     colorWidgetDispose(&state, slot)
     releaseExtra(&state, slot)
+    if isToggleButtonSlot(&state, slot) || isCheckButtonSlot(&state, slot) {
+        toggleButtonLeaveGroup(&state, slot)
+    }
     const css = widgetCss(&state, slot)
     removeCssNode(&state.css, css)
     var node = takeWidget(&state, slot)

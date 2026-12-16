@@ -285,10 +285,13 @@ fn kindIsStack(kind widgetKind) bool {
         Box: false
         Label: false
         Button: false
+        ToggleButton: false
+        CheckButton: false
         Image: false
         WindowHandle: false
         Switch: false
         Gizmo: false
+        Separator: false
         Grid: false
         _: false
     }
@@ -333,15 +336,6 @@ fn widgetVisibleChain(&state UiState, slot u32) bool {
         current = parent
     }
     true
-}
-
-fn rootFocusOf(&state UiState, slot u32) u32 {
-    const root = focusRoot(&state, slot)
-    if root == noWidget() return noWidget()
-    const node = takeWidget(&state, root)
-    const focus = node.focusWidget
-    restoreWidget(&state, root, $node)
-    focus
 }
 
 /// What a change of the stack asks for once the state is released.

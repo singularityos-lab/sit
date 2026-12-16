@@ -78,14 +78,14 @@ fn focusSelfHandler(&state UiState, slot u32) bool {
 
 /// weed_out_neg_zero: a value printed as negative zero loses its sign.
 fn weedOutNegZero(formatted String, digits i32) String {
-    if !text.StartsWith(formatted, "-") return formatted
+    if !text.StartsWith(formatted, "-") return text.Copy(formatted)
     const negativeZero = "-" + fixedDigits(0.0, digits)
-    if !text.Equal(negativeZero, formatted) return formatted
+    if !text.Equal(negativeZero, formatted) return text.Copy(formatted)
     match text.Slice(formatted, 1, text.ByteLen(formatted)) {
-        Ok(rest): rest
+        Ok(rest): text.Copy(rest)
         Err(problem): {
             discard problem
-            formatted
+            text.Copy(formatted)
         }
     }
 }
@@ -183,7 +183,7 @@ fn scaleSortMarks(&state UiState, slot u32) void {
             index += 1
         }
         const taken = lists.scaleMarks.take(best) else { break }
-        discard sorted.add(taken)
+        discard sorted.add($taken)
         var rest = newArena<scaleMark>()
         var at u64 = 0
         while at < lists.scaleMarks.len() {
@@ -192,7 +192,7 @@ fn scaleSortMarks(&state UiState, slot u32) void {
                     at += 1
                     continue
                 }
-                discard rest.add(kept)
+                discard rest.add($kept)
             }
             at += 1
         }
@@ -961,7 +961,7 @@ fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option
                     index += 1
                     continue
                 }
-                discard rebuilt.add(kept)
+                discard rebuilt.add($kept)
             }
             index += 1
         }

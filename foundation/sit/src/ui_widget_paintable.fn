@@ -27,11 +27,6 @@ fn widgetBorderBounds(&state UiState, slot u32) [4]f64 {
     [f64.From(boxes.border.X), f64.From(boxes.border.Y), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
 }
 
-fn largerInt(first i32, second i32) i32 {
-    if first > second return first
-    second
-}
-
 /// _gtk_widget_get_visual_node: the widget drawn into a scene of its own, kept with the
 /// offscreens, gradient stops and texture canvases it uses.
 fn captureWidgetImage(&state UiState, slot u32, bounds [4]f64) own capturedImage {
@@ -46,19 +41,22 @@ fn captureWidgetImage(&state UiState, slot u32, bounds [4]f64) own capturedImage
     var nodes = newArena<GpuNode>()
     var scene = newSnapshotScene(sceneWidth, sceneHeight, 1.0)
     snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
-    const snapshotScene { groups stops textures width height scale } = scene
+    const snapshotScene { groups stops textures width height scale raster } = scene
     discard width
     discard height
+    discard raster
+    var textureKeys = textures
     var canvases = newArena<own textureCanvas>()
     var keys = newArena<u64>()
     var index u64 = 0
-    while index < textures.len() {
-        const key = visitArena<u64, u64>(&textures, index, fn(item u64) u64 { item })
+    while index < textureKeys.len() {
+        const key = visitArena<u64, u64>(&textureKeys, index, fn(item u64) u64 { item })
         discard keys.add(key)
         match canvasIndexOf(&state, key) {
             None: {}
             Some(found): {
-                const taken = state.paint.canvases.take(found) else { panic("canvas slot is lent") }
+                const lent = state.paint.canvases.take(found) else { panic("canvas slot is lent") }
+                var taken = lent
                 const copy = copyTexturePixels(&taken.pixels)
                 state.paint.canvases.restore(found, $taken)
                 discard canvases.add(own textureCanvas { key = key pixels = copy })
@@ -152,7 +150,7 @@ fn widgetPaintablesOf(&state UiState, widget WidgetId) own arena<PaintableId> {
             index += 1
             continue
         }
-        const record = taken
+        const record = copyPaintableRecord(taken)
         state.paint.paintables.restore(index, $taken)
         if record.live && record.kind == paintableKindWidget() && sameWidget(record.widget, widget) {
             discard found.add(PaintableId { Slot = slotOfIndex(index) Generation = record.generation })
@@ -164,7 +162,8 @@ fn widgetPaintablesOf(&state UiState, widget WidgetId) own arena<PaintableId> {
 
 fn adjustSnapshotCount(&state UiState, slot u32, step i32) void {
     if state.paint.widgetPaintables == 0 return
-    var list = widgetPaintablesOf(&state, widgetIdOf(&state, slot))
+    const lookup495503 = widgetIdOf(&state, slot)
+    var list = widgetPaintablesOf(&state, lookup495503)
     var index u64 = 0
     while index < list.len() {
         const id = visitArena<PaintableId, PaintableId>(&list, index, fn(item PaintableId) PaintableId { item })
@@ -210,12 +209,14 @@ fn sameNodeGroups(&first arena<nodeGroup>, &second arena<nodeGroup>) bool {
     var index u64 = 0
     var same = true
     while same && index < first.len() {
-        const one = first.take(index) else { return false }
+        const lentOne = first.take(index) else { return false }
+        var one = lentOne
         match second.take(index) {
             None: {
                 same = false
             }
-            Some(two): {
+            Some(lentTwo): {
+                var two = lentTwo
                 same = one.x == two.x && one.y == two.y && one.width == two.width && one.height == two.height
                 if same {
                     same = sameBytes(gpuNodeBytes(&one.nodes), gpuNodeBytes(&two.nodes))
@@ -313,7 +314,7 @@ fn captureWidgetPaintables(&state UiState, window u32) void {
             index += 1
             continue
         }
-        const record = taken
+        const record = copyPaintableRecord(taken)
         state.paint.paintables.restore(index, $taken)
         if record.live && record.kind == paintableKindWidget() && !sameWidget(record.widget, noWidgetId()) {
             discard list.add(PaintableId { Slot = slotOfIndex(index) Generation = record.generation })
@@ -371,7 +372,7 @@ fn widgetPaintableSnapshot(&state UiState, id PaintableId, record paintableRecor
     if bounds[2] <= 0.0 || bounds[3] <= 0.0 return
     const image = captureWidgetImage(&state, slot, bounds)
     const index = storeCapture(&state, $image)
-    var live = record
+    var live = copyPaintableRecord(record)
     live.kind = paintableKindNodes()
     live.captured = index
     live.bounds = [bounds[0], bounds[1], reals.Ceil(bounds[2]), reals.Ceil(bounds[3])]
@@ -383,7 +384,8 @@ fn widgetPaintableSnapshot(&state UiState, id PaintableId, record paintableRecor
 /// The widget of each paintable drawing a destroyed widget is unset, as gtk_widget_finalize does.
 fn widgetPaintablesWidgetDestroyed(&state UiState, slot u32) void {
     if state.paint.widgetPaintables == 0 return
-    var list = widgetPaintablesOf(&state, widgetIdOf(&state, slot))
+    const lookup495502 = widgetIdOf(&state, slot)
+    var list = widgetPaintablesOf(&state, lookup495502)
     var index u64 = 0
     while index < list.len() {
         const id = visitArena<PaintableId, PaintableId>(&list, index, fn(item PaintableId) PaintableId { item })
@@ -528,8 +530,8 @@ contract IsIconPaintable {
         const id = self.PaintableId()
         ui.Edit(fn(&state UiState) Option<String> capture(id) {
             const record = paintableRecordOf(&state, id) else { return .None }
-            if record.path == "" return .None
-            .Some(record.path)
+            if text.IsEmpty(record.path) return .None
+            .Some(text.Copy(record.path))
         })
     }
 
@@ -559,7 +561,7 @@ fn NewIconPaintableForFile(file String, size i32, scale i32) IconPaintable {
         const created = createPaintable(&state, paintableKindIcon(), true)
         const found = paintableRecordOf(&state, created) else { return created }
         var record = found
-        record.path = file
+        record.path = text.Copy(file)
         record.iconSize = size
         record.iconScale = scale
         record.symbolic = iconFileIsSymbolic(file)

@@ -134,8 +134,9 @@ fn historyKindAt(&queue arena<historyAction>, index u64) u8 {
 }
 
 fn historyTailKind(&queue arena<historyAction>) u8 {
-    if queue.len() == 0 return 0
-    historyKindAt(&queue, queue.len() - 1)
+    const count = queue.len()
+    if count == 0 return 0
+    historyKindAt(&queue, count - 1)
 }
 
 /// istring_contains_unichar for a newline.
@@ -209,11 +210,11 @@ fn historyChain(&step historyAction, $other historyAction, inUserAction bool) Op
             step.children.restore(count - 1, $tail)
             match refused {
                 None: { return .None }
-                Some(back): { discard step.children.add(back) }
+                Some(back): { discard step.children.add($back) }
             }
             return .None
         }
-        discard step.children.add(incoming)
+        discard step.children.add($incoming)
         return .None
     }
     if step.kind != incoming.kind return .Some(incoming)
@@ -313,14 +314,14 @@ fn historyPush(&history textHistory, $step historyAction, &ops arena<historyOp>)
     const inUserAction = history.inUser > 0
     const count = history.undo.len()
     if count == 0 {
-        discard history.undo.add(step)
+        discard history.undo.add($step)
     } else {
         var tail = historyTake(&history.undo, count - 1)
         const refused = historyChain(&tail, $step, inUserAction)
         history.undo.restore(count - 1, $tail)
         match refused {
             None: {}
-            Some(back): { discard history.undo.add(back) }
+            Some(back): { discard history.undo.add($back) }
         }
     }
     historyTruncate(&history)
@@ -405,7 +406,7 @@ fn historyUndo(&history textHistory, &ops arena<historyOp>) bool {
     }
     var step = historyPop(&history.undo)
     historyReverse(&history, &step, &ops)
-    discard history.redo.add(step)
+    discard history.redo.add($step)
     true
 }
 
@@ -426,7 +427,7 @@ fn historyRedo(&history textHistory, &ops arena<historyOp>) bool {
         peekRange = visitArena<historyAction, [2]u32>(&history.redo, remaining - 1, fn(next historyAction) [2]u32 { [next.begin, next.end] })
     }
     historyApply(&history, &step, peekKind, peekRange, &ops)
-    discard history.undo.add(step)
+    discard history.undo.add($step)
     true
 }
 
@@ -461,7 +462,7 @@ fn historyEndUserAction(&history textHistory, &ops arena<historyOp>) void {
     var group = historyPop(&history.undo)
     group.depth -= 1
     if group.depth > 0 {
-        discard history.undo.add(group)
+        discard history.undo.add($group)
         return
     }
     if historyGroupIsEmpty(&group) {
@@ -477,7 +478,7 @@ fn historyEndUserAction(&history textHistory, &ops arena<historyOp>) void {
         historyUpdateState(&history, &ops)
         return
     }
-    discard history.undo.add(group)
+    discard history.undo.add($group)
     historyPush(&history, $newHistoryAction(historyBarrier()), &ops)
     historyUpdateState(&history, &ops)
 }

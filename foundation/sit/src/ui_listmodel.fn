@@ -253,8 +253,8 @@ fn modelSourcePosition(&state UiState, handle WidgetId, position u32) Option<u32
             if record.strictness == strictnessAll() return .Some(position)
             if record.strictness == strictnessNone() return .None
             const found = rangeSetNth(&record.matches, at) else { return .None }
-            const returned = u32.From(found) else { .None }
-            return returned
+            const returned = u32.From(found) else { return .None }
+            return .Some(returned)
         }
         if record.kind == modelKindSort() {
             if at >= record.mapping.len() return .None
@@ -381,7 +381,7 @@ fn storeSplice(handle WidgetId, position u32, removed u32, $additions own arena<
 
 fn singleItemArena($item ModelItem) own arena<ModelItem> {
     var items = newArena<ModelItem>()
-    discard items.add(item)
+    discard items.add($item)
     items
 }
 
@@ -413,7 +413,7 @@ contract IsListModel {
 
     /// GListModel::items-changed.
     fn OnItemsChanged(self, $handler fn(u32, u32, u32) void) Subscription {
-        subscribeValues(self.ModelHandle(), eventItemsChanged(), fn(position i64, removed i64, added i64) void capture(handler) {
+        subscribeValues(self.ModelHandle(), eventItemsChanged(), fn(position i64, removed i64, added i64) void capture($handler) {
             handler(valuesToU32(position), valuesToU32(removed), valuesToU32(added))
         })
     }
@@ -432,7 +432,7 @@ contract IsListModel {
 
     /// GtkSectionModel::sections-changed.
     fn OnSectionsChanged(self, $handler fn(u32, u32) void) Subscription {
-        subscribeValues(self.ModelHandle(), eventSectionsChanged(), fn(position i64, count i64, unused i64) void capture(handler) {
+        subscribeValues(self.ModelHandle(), eventSectionsChanged(), fn(position i64, count i64, unused i64) void capture($handler) {
             discard unused
             handler(valuesToU32(position), valuesToU32(count))
         })
@@ -534,7 +534,7 @@ struct ListStore implements IsListModel {
             var position u32 = 0
             while position < count {
                 const entry = modelEntryIn(&state, handle, position) else { break }
-                discard copied.add(entry)
+                discard copied.add($entry)
                 position += 1
             }
             copied
@@ -709,7 +709,7 @@ struct StringList implements IsListModel {
                 const found = modelItemIn(&state, handle, position) else { return InvalidListPosition() }
                 match found {
                     Text(value): {
-                        if value == string return position
+                        if text.Equal(value, string) return position
                     }
                     _: {}
                 }
@@ -1172,7 +1172,8 @@ contract IsSelectionModel extends IsListModel {
     fn GetSelection(self) Bitset {
         const handle = self.ModelHandle()
         ui.Edit(fn(&state UiState) Bitset capture(handle) {
-            var values = selectionInRangeIn(&state, handle, 0, modelCountIn(&state, handle))
+            const lookup487639 = modelCountIn(&state, handle)
+            var values = selectionInRangeIn(&state, handle, 0, lookup487639)
             createBitsetIn(&state, $values)
         })
     }
@@ -1241,7 +1242,7 @@ contract IsSelectionModel extends IsListModel {
 
     /// GtkSelectionModel::selection-changed.
     fn OnSelectionChanged(self, $handler fn(u32, u32) void) Subscription {
-        subscribeValues(self.ModelHandle(), eventSelectionChanged(), fn(position i64, count i64, unused i64) void capture(handler) {
+        subscribeValues(self.ModelHandle(), eventSelectionChanged(), fn(position i64, count i64, unused i64) void capture($handler) {
             discard unused
             handler(valuesToU32(position), valuesToU32(count))
         })
@@ -1508,7 +1509,7 @@ fn sourceEntries(handle WidgetId, first u32, count u32) own arena<modelEntry> {
         var at u32 = 0
         while at < count {
             const entry = modelEntryIn(&state, source, first + at) else { break }
-            discard entries.add(entry)
+            discard entries.add($entry)
             at += 1
         }
         entries

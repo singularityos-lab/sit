@@ -51,13 +51,13 @@ struct ColorDialog {
     fn GetTitle(self) String {
         const record = colorDialogValue(self.index)
         if !record.hasTitle return ""
-        record.title
+        text.Copy(record.title)
     }
 
     /// gtk_color_dialog_set_title.
     fn SetTitle(self, title String) void {
         editColorDialogVoid(self.index, fn(&record colorDialogRecord) void capture(title) {
-            if record.hasTitle && record.title == title return
+            if record.hasTitle && text.Equal(record.title, title) return
             record.title = text.Copy(title)
             record.hasTitle = true
         })
@@ -93,7 +93,8 @@ struct ColorDialog {
 fn NewColorDialog() ColorDialog {
     const index = ui.Edit(fn(&state UiState) u32 {
         const added = state.objects.colorDialogs.add(colorDialogRecord { title = "" hasTitle = false modal = true withAlpha = true })
-        u32.From(added) else { 0 }
+        const result = u32.From(added) else { 0 }
+        result
     })
     ColorDialog { index = index thread = currentUiThread() }
 }
@@ -121,26 +122,27 @@ fn newColorSwatchState(overlay WidgetId) colorSwatchState {
 }
 
 fn colorSwatchOf(&state UiState, slot u32) colorSwatchState {
-    const fallback = newColorSwatchState(noWidgetId())
     const data = takeExtra(&state, slot)
-    const found = match data {
-        ColorSwatch(swatch): swatch
-        _: fallback
+    match data {
+        ColorSwatch(swatch): {
+            const copy = swatch
+            var back extraData = .ColorSwatch(swatch)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        None: {
+            var empty extraData = .None
+            restoreExtra(&state, slot, $empty)
+            newColorSwatchState(noWidgetId())
+        }
+        _: panic("widget has other private data")
     }
-    restoreExtra(&state, slot, $data)
-    found
 }
 
 fn storeColorSwatch(&state UiState, slot u32, swatch colorSwatchState) void {
-    var data = takeExtra(&state, slot)
-    match data {
-        ColorSwatch(found): {
-            discard found
-            data = .ColorSwatch(swatch)
-        }
-        _: {}
-    }
-    restoreExtra(&state, slot, $data)
+    discard takeExtra(&state, slot)
+    var back extraData = .ColorSwatch(swatch)
+    restoreExtra(&state, slot, $back)
 }
 
 /// gtk_color_swatch_init: a gizmo named colorswatch with an empty overlay image child.
@@ -246,7 +248,8 @@ fn checkeredPattern(&nodes arena<GpuNode>, x f64, y f64, width f64, height f64, 
 }
 
 fn narrowReal(value f64) f32 {
-    f32.From(value) else { 0.0 }
+    const result = f32.From(value) else { 0.0 }
+    result
 }
 
 /// swatch_snapshot: the color over the whole swatch, checkered under a translucent color with alpha.
@@ -280,28 +283,26 @@ struct colorButtonState {
 
 fn colorButtonOf(&state UiState, slot u32) Option<colorButtonState> {
     const data = takeExtra(&state, slot)
-    const found = match data {
-        ColorDialogButton(button): .Some(button)
-        _: .None
+    match data {
+        ColorDialogButton(button): {
+            const copy = button
+            var back extraData = .ColorDialogButton(button)
+            restoreExtra(&state, slot, $back)
+            .Some(copy)
+        }
+        None: {
+            var empty extraData = .None
+            restoreExtra(&state, slot, $empty)
+            .None
+        }
+        _: panic("widget has other private data")
     }
-    restoreExtra(&state, slot, $data)
-    found
 }
 
 fn storeColorButton(&state UiState, slot u32, button colorButtonState) void {
-    var data = takeExtra(&state, slot)
-    match data {
-        ColorDialogButton(found): {
-            discard found
-            data = .ColorDialogButton(button)
-        }
-        _: {}
-    }
-    restoreExtra(&state, slot, $data)
-}
-
-fn sameRgba(left Rgba, right Rgba) bool {
-    left.Red == right.Red && left.Green == right.Green && left.Blue == right.Blue && left.Alpha == right.Alpha
+    discard takeExtra(&state, slot)
+    var back extraData = .ColorDialogButton(button)
+    restoreExtra(&state, slot, $back)
 }
 
 /// update_button_sensitivity: the button works only with a dialog.
@@ -475,7 +476,7 @@ fn fontLevelRank(level FontLevel) u8 {
 }
 
 /// The PangoFontDescription fields the dialog button shows.
-struct fontDescription {
+struct fontDialogDescription {
     family String
     weight u32
     italic bool
@@ -486,7 +487,7 @@ struct fontDescription {
 /// The GtkFontDialogButton fields.
 struct fontButtonState {
     level FontLevel
-    desc fontDescription
+    desc fontDialogDescription
     hasFamily bool
     familyName String
     hasFace bool
@@ -501,24 +502,43 @@ struct fontButtonState {
 
 fn fontButtonOf(&state UiState, slot u32) Option<fontButtonState> {
     const data = takeExtra(&state, slot)
-    const found = match data {
-        FontDialogButton(button): .Some(button)
-        _: .None
+    match data {
+        FontDialogButton(button): {
+            const copy = copyFontButtonState(button)
+            var back extraData = .FontDialogButton(button)
+            restoreExtra(&state, slot, $back)
+            .Some(copy)
+        }
+        None: {
+            var empty extraData = .None
+            restoreExtra(&state, slot, $empty)
+            .None
+        }
+        _: panic("widget has other private data")
     }
-    restoreExtra(&state, slot, $data)
-    found
+}
+
+fn copyFontButtonState(value fontButtonState) fontButtonState {
+    fontButtonState {
+        level = value.level
+        desc = fontDialogDescription { family = text.Copy(value.desc.family) weight = value.desc.weight italic = value.desc.italic size = value.desc.size sizeIsAbsolute = value.desc.sizeIsAbsolute }
+        hasFamily = value.hasFamily
+        familyName = text.Copy(value.familyName)
+        hasFace = value.hasFace
+        faceName = text.Copy(value.faceName)
+        useFont = value.useFont
+        useSize = value.useSize
+        button = value.button
+        fontLabel = value.fontLabel
+        sizeLabel = value.sizeLabel
+        fontSizeBox = value.fontSizeBox
+    }
 }
 
 fn storeFontButton(&state UiState, slot u32, button fontButtonState) void {
-    var data = takeExtra(&state, slot)
-    match data {
-        FontDialogButton(found): {
-            discard found
-            data = .FontDialogButton(button)
-        }
-        _: {}
-    }
-    restoreExtra(&state, slot, $data)
+    discard takeExtra(&state, slot)
+    var back extraData = .FontDialogButton(copyFontButtonState(button))
+    restoreExtra(&state, slot, $back)
 }
 
 /// The generic families PangoFcFontMap lists beside the installed ones.
@@ -591,7 +611,7 @@ fn fontButtonUpdateFontInfo(&state UiState, &button fontButtonState) void {
     if button.hasFace {
         faceName = text.Copy(button.faceName)
     }
-    var familyStyle = familyName
+    var familyStyle = text.Copy(familyName)
     if fontLevelRank(button.level) != fontLevelRank(.Family) {
         familyStyle = familyName + " " + faceName
     }
@@ -687,7 +707,7 @@ fn NewFontDialogButton() FontDialogButton {
         setParentIn(&state, button, slot)
         var data extraData = .FontDialogButton(fontButtonState {
             level = .Font
-            desc = fontDescription { family = "" weight = 400 italic = false size = 0.0 sizeIsAbsolute = false }
+            desc = fontDialogDescription { family = "" weight = 400 italic = false size = 0.0 sizeIsAbsolute = false }
             hasFamily = false
             familyName = ""
             hasFace = false
@@ -702,7 +722,7 @@ fn NewFontDialogButton() FontDialogButton {
         attachExtra(&state, slot, $data)
         const initialFound = fontButtonOf(&state, slot) else { return }
         var initial = initialFound
-        initial.desc = fontDescription { family = "Sans" weight = 400 italic = false size = 12.0 sizeIsAbsolute = false }
+        initial.desc = fontDialogDescription { family = "Sans" weight = 400 italic = false size = 12.0 sizeIsAbsolute = false }
         fontButtonUpdateFontData(&initial)
         fontButtonUpdateFontInfo(&state, &initial)
         storeFontButton(&state, slot, initial)

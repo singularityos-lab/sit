@@ -49,7 +49,7 @@ fn editableDo(id WidgetId, work fn(&UiState, u32) void) void {
 }
 
 /// Reads through the text editable id delegates to.
-fn editableRead<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+fn editableRead<R>(id WidgetId, $fallback R, work fn(&UiState, u32) R) R {
     const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
         const slot = liveSlot(&state, id) else { return .None }
         const target = editableTextSlot(&state, slot)

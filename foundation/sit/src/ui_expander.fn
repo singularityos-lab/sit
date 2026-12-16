@@ -51,26 +51,30 @@ fn expanderChildSlot(&state UiState, expander expanderState) u32 {
 
 /// gtk_expander_get_request_mode.
 fn expanderRequestMode(&state UiState, slot u32) SizeRequestMode {
-    const child = expanderChildSlot(&state, expanderOf(&state, slot))
+    const lookup484789 = expanderOf(&state, slot)
+    const child = expanderChildSlot(&state, lookup484789)
     if child == noWidget() return .ConstantSize
     requestMode(&state, child)
 }
 
 /// gtk_expander_compute_expand.
 fn expanderComputeExpand(&state UiState, slot u32) [2]bool {
-    const child = expanderChildSlot(&state, expanderOf(&state, slot))
+    const lookup484788 = expanderOf(&state, slot)
+    const child = expanderChildSlot(&state, lookup484788)
     if child == noWidget() return [false, false]
     [computeExpand(&state, child, .Horizontal), computeExpand(&state, child, .Vertical)]
 }
 
 /// gtk_expander_measure.
 fn expanderMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
-    measureWidget(&state, expanderOf(&state, slot).box, orientation, forSize)
+    const lookup484787 = expanderOf(&state, slot)
+    measureWidget(&state, lookup484787.box, orientation, forSize)
 }
 
 /// gtk_expander_size_allocate.
 fn expanderAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, height i32, baseline i32) void {
-    allocateWidget(&state, expanderOf(&state, slot).box, originX, originY, 0, 0, width, height, baseline)
+    const lookup484786 = expanderOf(&state, slot)
+    allocateWidget(&state, lookup484786.box, originX, originY, 0, 0, width, height, baseline)
 }
 
 fn expanderChildRemoved(&state UiState, slot u32, child u32) void {
@@ -297,6 +301,11 @@ struct Expander implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The Expander handle itself, as a value the helpers take.
+    fn handle(self) Expander {
+        Expander { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -329,7 +338,10 @@ struct Expander implements Widget {
 
     fn SetLabelWidget(self, labelWidget Widget) void {
         const target = labelWidget.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { expanderSetLabelWidgetIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const lookup484785 = slotOrNone(&state, target)
+            expanderSetLabelWidgetIn(&state, slot, lookup484785)
+        })
     }
 
     fn UnsetLabelWidget(self) void {
@@ -352,7 +364,10 @@ struct Expander implements Widget {
 
     fn GetChild(self) Option<WidgetRef> {
         const expander = expanderValue(self.id) else { return .None }
-        ui.Edit(fn(&state UiState) Option<WidgetRef> capture(expander) { widgetRefIn(&state, slotOrNone(&state, expander.child)) })
+        ui.Edit(fn(&state UiState) Option<WidgetRef> capture(expander) {
+            const lookup484784 = slotOrNone(&state, expander.child)
+            widgetRefIn(&state, lookup484784)
+        })
     }
 
     fn SetUseMarkup(self, useMarkup bool) void {
@@ -406,7 +421,8 @@ fn expanderInit(id WidgetId) void {
         setParentIn(&state, box, slot)
         const title = createWidget(&state, .Box).Slot
         const element = internName(&state.names, "title")
-        setCssName(&state.css, widgetCss(&state, title), element)
+        const lookup484783 = widgetCss(&state, title)
+        setCssName(&state.css, lookup484783, element)
         setOrientationClass(&state, title, .Horizontal)
         appendWidget(&state, box, title)
         const arrow = createGizmoIn(&state, "expander", gizmoRoleBuiltinIcon())

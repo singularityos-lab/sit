@@ -155,7 +155,7 @@ fn byteAtOr(data bytes.Bytes, index u64) u64 {
 
 /// gdk_is_png: the eight byte PNG signature.
 fn isPngData(data bytes.Bytes) bool {
-    const signature = [137, 80, 78, 71, 13, 10, 26, 10]
+    const signature [8]u64 = [137, 80, 78, 71, 13, 10, 26, 10]
     var index usize = 0
     while index < 8 {
         if byteAtOr(data, u64.From(index)) != signature[index] return false
@@ -243,12 +243,12 @@ fn jpegColorspaceYcck() i32 {
 fn decodeJpegData(data bytes.Bytes) Option<own texturePixels> {
     const length = data.Len() else { return .None }
     const source = nativeCopyOf(data) else { return .None }
-    var handle = null<*void>()
+    var handle usize = 0
     // SAFETY: tjInitDecompress returns a handle or null.
     unsafe {
-        handle = jpegInitDecompressNative()
+        handle = pointerAddress(jpegInitDecompressNative())
     }
-    if isNull(handle) {
+    if handle == 0 {
         nativeRelease(source)
         return .None
     }
@@ -259,7 +259,7 @@ fn decodeJpegData(data bytes.Bytes) Option<own texturePixels> {
     var headed = false
     // SAFETY: source holds length bytes and the outputs are locals.
     unsafe {
-        headed = jpegDecompressHeaderNative(handle, pointerCast<*const u8>(source), length, addressOf(width), addressOf(height), addressOf(subsampling), addressOf(colorspace)) == 0
+        headed = jpegDecompressHeaderNative(pointerFromAddress<*void>(handle), pointerCast<*const u8>(source), length, addressOf(width), addressOf(height), addressOf(subsampling), addressOf(colorspace)) == 0
     }
     if !headed || width <= 0 || height <= 0 {
         releaseJpeg(handle)
@@ -272,7 +272,7 @@ fn decodeJpegData(data bytes.Bytes) Option<own texturePixels> {
     var decoded = false
     // SAFETY: pixels holds width * height * 4 bytes and source holds length bytes.
     unsafe {
-        decoded = jpegDecompressNative(handle, pointerCast<*const u8>(source), length, texturePixelsBase(&pixels), width, width * 4, height, format, 0) == 0
+        decoded = jpegDecompressNative(pointerFromAddress<*void>(handle), pointerCast<*const u8>(source), length, texturePixelsBase(&pixels), width, width * 4, height, format, 0) == 0
     }
     releaseJpeg(handle)
     nativeRelease(source)
@@ -283,10 +283,10 @@ fn decodeJpegData(data bytes.Bytes) Option<own texturePixels> {
     .Some(pixels)
 }
 
-fn releaseJpeg(handle *void) void {
+fn releaseJpeg(handle usize) void {
     // SAFETY: handle came from tjInitDecompress and is destroyed once.
     unsafe {
-        discard jpegDestroyNative(handle)
+        discard jpegDestroyNative(pointerFromAddress<*void>(handle))
     }
 }
 
@@ -318,13 +318,13 @@ fn decodeWebpData(data bytes.Bytes) Option<own texturePixels> {
     const source = nativeCopyOf(data) else { return .None }
     var width i32 = 0
     var height i32 = 0
-    var decoded = null<*u8>()
+    var decoded usize = 0
     // SAFETY: source holds length bytes and the outputs are locals.
     unsafe {
-        decoded = webpDecodeRgbaNative(pointerCast<*const u8>(source), usize.From(length), addressOf(width), addressOf(height))
+        decoded = pointerAddress(webpDecodeRgbaNative(pointerCast<*const u8>(source), usize.From(length), addressOf(width), addressOf(height)))
     }
     nativeRelease(source)
-    if isNull(pointerCast<*void>(decoded)) return .None
+    if decoded == 0 return .None
     if width <= 0 || height <= 0 {
         releaseWebp(decoded)
         return .None
@@ -333,17 +333,17 @@ fn decodeWebpData(data bytes.Bytes) Option<own texturePixels> {
     const total = u64.From(width * height * 4) else { 0 }
     // SAFETY: decoded holds width * height * 4 bytes and pixels as many.
     unsafe {
-        copyMemory(texturePixelsBase(&pixels), pointerCast<*const u8>(decoded), usize.From(total))
+        copyMemory(texturePixelsBase(&pixels), pointerFromAddress<*const u8>(decoded), usize.From(total))
     }
     releaseWebp(decoded)
     premultiplyStraight(&pixels)
     .Some(pixels)
 }
 
-fn releaseWebp(memory *u8) void {
+fn releaseWebp(memory usize) void {
     // SAFETY: memory came from libwebp and is released once.
     unsafe {
-        webpFreeNative(pointerCast<*void>(memory))
+        webpFreeNative(pointerFromAddress<*void>(memory))
     }
 }
 
@@ -424,7 +424,8 @@ fn layerTexturePixels(&layer rgbaLayer) own texturePixels {
     while y < layer.height {
         var x i32 = 0
         while x < layer.width {
-            const value = layerPixel(&layer, cellIndex(layer.width, x, y))
+            const cell = cellIndex(layer.width, x, y)
+            const value = layerPixel(&layer, cell)
             setTexturePixel(&pixels, x, y, [unitByte(value[0]), unitByte(value[1]), unitByte(value[2]), unitByte(value[3])])
             x += 1
         }
@@ -466,7 +467,7 @@ fn unpremultiplyBytes(&pixels texturePixels) void {
                 var channel usize = 0
                 while channel < 3 {
                     const value = (u32.From(*(base + at + channel)) * 255 + alpha / 2) / alpha
-                    const clamped = if value > 255 { 255 } else { value }
+                    const clamped u32 = if value > 255 { 255 } else { value }
                     *(base + at + channel) = byteOf(clamped)
                     channel += 1
                 }

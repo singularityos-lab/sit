@@ -139,9 +139,9 @@ fn menuButtonUpdateStyleClasses(&state UiState, slot u32) void {
     const hasLabel = value.labelWidget != noWidget()
     const hasOnlyArrow = value.arrowWidget == widgetLink(&state, value.button, 3)
     const hasArrow = widgetVisibleIn(&state, value.arrowWidget)
-    setWidgetClassIf(&state, value.button, "image-button", hasOnlyArrow || hasIcon)
-    setWidgetClassIf(&state, value.button, "text-button", hasLabel)
-    setWidgetClassIf(&state, value.button, "arrow-button", hasArrow && !hasOnlyArrow)
+    setWidgetClassIf(&state, value.button, hasOnlyArrow || hasIcon, "image-button")
+    setWidgetClassIf(&state, value.button, hasLabel, "text-button")
+    setWidgetClassIf(&state, value.button, hasArrow && !hasOnlyArrow, "arrow-button")
 }
 
 /// update_arrow.
@@ -379,7 +379,8 @@ fn NewMenuButton() MenuButton {
     menuButtonAddArrow(id)
     widgetDo(id, fn(&state UiState, slot u32) void {
         menuButtonUpdateStyleClasses(&state, slot)
-        setWidgetSensitive(&state, menuButtonOf(&state, slot).button, false)
+        const lookup488198 = menuButtonOf(&state, slot)
+        setWidgetSensitive(&state, lookup488198.button, false)
         addWidgetClass(&state, slot, "popup")
     })
     MenuButton { id = id thread = currentUiThread() }
@@ -634,8 +635,8 @@ contract IsMenuButton {
         if value.hasCreatePopup {
             value.createPopup.Cancel()
         }
-        const handler = subscribe(id, eventMenuButtonCreatePopup(), fn() void capture(id, func) { func(MenuButton { id = id thread = currentUiThread() }) })
-        widgetDo(id, fn(&state UiState, slot u32) void capture(handler) {
+        const handler = subscribe(id, eventMenuButtonCreatePopup(), fn() void capture(id, $func) { func(MenuButton { id = id thread = currentUiThread() }) })
+        widgetDo(id, fn(&state UiState, slot u32) void capture($handler) {
             var updated = menuButtonOf(&state, slot)
             updated.createPopup = handler
             updated.hasCreatePopup = true

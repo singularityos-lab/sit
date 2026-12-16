@@ -1,0 +1,486 @@
+package sit
+
+import std.text
+
+/// ::activate of SitCheckButton.
+fn eventCheckActivate() u8 {
+    21
+}
+
+fn isCheckButtonSlot(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        CheckButton: true
+        _: false
+    }
+}
+
+fn checkIndicator(&state UiState, slot u32) u32 {
+    const node = takeWidget(&state, slot)
+    const indicator = node.indicator
+    restoreWidget(&state, slot, $node)
+    indicator
+}
+
+/// The label or widget child: the sibling after the indicator.
+fn checkChildSlot(&state UiState, slot u32) u32 {
+    const indicator = checkIndicator(&state, slot)
+    if indicator == noWidget() return widgetLink(&state, slot, 3)
+    widgetLink(&state, indicator, 2)
+}
+
+fn checkGrouped(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const grouped = node.groupPrevious != noWidget() || node.groupNext != noWidget()
+    restoreWidget(&state, slot, $node)
+    grouped
+}
+
+fn checkActiveOf(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const active = node.toggleActive
+    restoreWidget(&state, slot, $node)
+    active
+}
+
+/// gtk_check_button_state_flags_changed: the indicator carries every state of the button.
+fn checkButtonStateFlagsChanged(&state UiState, slot u32, flags u32) void {
+    const indicator = checkIndicator(&state, slot)
+    if indicator == noWidget() return
+    const node = takeWidget(&state, indicator)
+    const current = node.flags
+    restoreWidget(&state, indicator, $node)
+    const unset = current & ~flags
+    const set = flags & ~current
+    if set == 0 && unset == 0 return
+    widgetUpdateStateFlags(&state, indicator, set, unset)
+}
+
+/// update_button_role: a grouped button draws a radio and carries the grouped class.
+fn checkButtonUpdateRole(&state UiState, slot u32, radio bool) void {
+    const indicator = checkIndicator(&state, slot)
+    if indicator == noWidget() return
+    const css = widgetCss(&state, indicator)
+    const name = if radio { "radio" } else { "check" }
+    const element = internName(&state.names, name)
+    setCssName(&state.css, css, element)
+    if radio {
+        addWidgetClass(&state, slot, "grouped")
+    } else {
+        removeWidgetClass(&state, slot, "grouped")
+    }
+    state.layoutValid = false
+}
+
+/// gtk_check_button_set_active: the checked state on button and indicator, the group cleared first.
+fn checkButtonSetActive(button WidgetId, setting bool) void {
+    var members = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(button, setting) {
+        const slot = liveSlot(&state, button) else { return newArena<WidgetId>() }
+        if checkActiveOf(&state, slot) == setting return newArena<WidgetId>()
+        const indicator = checkIndicator(&state, slot)
+        if setting {
+            widgetUpdateStateFlags(&state, slot, StateFlagsChecked(), 0)
+            if indicator != noWidget() {
+                widgetUpdateStateFlags(&state, indicator, StateFlagsChecked(), 0)
+            }
+        } else {
+            widgetUpdateStateFlags(&state, slot, 0, StateFlagsChecked())
+            if indicator != noWidget() {
+                widgetUpdateStateFlags(&state, indicator, 0, StateFlagsChecked())
+            }
+        }
+        if !setting return newArena<WidgetId>()
+        toggleGroupMembers(&state, slot)
+    })
+    var index u64 = 0
+    while index < members.len() {
+        const member = members.take(index) else { break }
+        index += 1
+        if member.Slot == button.Slot && member.Generation == button.Generation continue
+        checkButtonSetActive(member, false)
+    }
+    const changed = ui.Edit(fn(&state UiState) bool capture(button, setting) {
+        const slot = liveSlot(&state, button) else { return false }
+        var node = takeWidget(&state, slot)
+        if node.toggleActive == setting {
+            restoreWidget(&state, slot, $node)
+            return false
+        }
+        node.toggleActive = setting
+        restoreWidget(&state, slot, $node)
+        true
+    })
+    flushStateChanges()
+    if changed {
+        emitEvent(button, eventToggled())
+    }
+}
+
+/// gtk_check_button_set_inconsistent.
+fn checkButtonSetInconsistent(button WidgetId, inconsistent bool) void {
+    widgetDo(button, fn(&state UiState, slot u32) void capture(inconsistent) {
+        var node = takeWidget(&state, slot)
+        if node.inconsistent == inconsistent {
+            restoreWidget(&state, slot, $node)
+            return
+        }
+        node.inconsistent = inconsistent
+        const indicator = node.indicator
+        restoreWidget(&state, slot, $node)
+        if inconsistent {
+            widgetUpdateStateFlags(&state, slot, StateFlagsInconsistent(), 0)
+            if indicator != noWidget() {
+                widgetUpdateStateFlags(&state, indicator, StateFlagsInconsistent(), 0)
+            }
+            return
+        }
+        widgetUpdateStateFlags(&state, slot, 0, StateFlagsInconsistent())
+        if indicator != noWidget() {
+            widgetUpdateStateFlags(&state, indicator, 0, StateFlagsInconsistent())
+        }
+    })
+    flushStateChanges()
+}
+
+/// gtk_check_button_real_activate: a lone button or an inactive group member flips its state.
+fn checkButtonToggleRequest(button WidgetId) Option<bool> {
+    ui.Edit(fn(&state UiState) Option<bool> capture(button) {
+        const slot = liveSlot(&state, button) else { return .None }
+        const active = checkActiveOf(&state, slot)
+        if active && checkGrouped(&state, slot) return .None
+        .Some(!active)
+    })
+}
+
+/// ::activate, run-first: the class handler, then the handlers.
+fn checkButtonActivate(button WidgetId) void {
+    match checkButtonToggleRequest(button) {
+        None: {}
+        Some(value): checkButtonSetActive(button, value)
+    }
+    emitEvent(button, eventCheckActivate())
+}
+
+/// click_released_cb of SitCheckButton.
+fn checkButtonClickReleased(button WidgetId, click u32, x f64, y f64) void {
+    const blocked = ui.Edit(fn(&state UiState) bool capture(button) {
+        const slot = liveSlot(&state, button) else { return true }
+        checkActiveOf(&state, slot) && checkGrouped(&state, slot)
+    })
+    if blocked return
+    discard gestureSetState(click, .Claimed)
+    const flip = ui.Edit(fn(&state UiState) Option<bool> capture(button, x, y) {
+        const slot = liveSlot(&state, button) else { return .None }
+        if !widgetIsSensitive(&state, slot) || !widgetContainsLocal(&state, slot, x, y) return .None
+        .Some(!checkActiveOf(&state, slot))
+    })
+    match flip {
+        None: {}
+        Some(value): checkButtonSetActive(button, value)
+    }
+}
+
+/// gtk_check_button_focus: inside a group the arrows move the focus and activate the next member.
+fn checkButtonFocusHandler(&state UiState, slot u32, direction DirectionType) bool {
+    if focusIsFocus(&state, slot) {
+        if isTabDirection(direction) return false
+        var members = newArena<u32>()
+        var current = toggleGroupFirst(&state, slot)
+        while current != noWidget() {
+            discard members.add(current)
+            const node = takeWidget(&state, current)
+            const following = node.groupNext
+            restoreWidget(&state, current, $node)
+            current = following
+        }
+        focusSortList(&state, slot, direction, &members)
+        var start u64 = 0
+        var found = false
+        var index u64 = 0
+        while index < members.len() {
+            const member = visitArena<u32, u32>(&members, index, fn(value u32) u32 { value })
+            if member == slot {
+                found = true
+                start = index
+            }
+            index += 1
+        }
+        if found && start + 1 < members.len() {
+            start += 1
+        }
+        if !found {
+            start = 0
+        }
+        var next = noWidget()
+        index = start
+        while index < members.len() {
+            const member = visitArena<u32, u32>(&members, index, fn(value u32) u32 { value })
+            if focusMapped(&state, member) && widgetIsSensitive(&state, member) {
+                next = member
+                break
+            }
+            index += 1
+        }
+        if next == noWidget() || next == slot return false
+        discard grabFocus(&state, next)
+        activateWidget(&state, next)
+        return true
+    }
+    var active = noWidget()
+    var current = toggleGroupFirst(&state, slot)
+    while current != noWidget() {
+        if checkActiveOf(&state, current) {
+            active = current
+            break
+        }
+        const node = takeWidget(&state, current)
+        const following = node.groupNext
+        restoreWidget(&state, current, $node)
+        current = following
+    }
+    if active != noWidget() && active != slot return false
+    discard grabFocus(&state, slot)
+    true
+}
+
+/// gtk_check_button_real_set_child: the child goes right after the indicator.
+fn checkButtonPlaceChild(&state UiState, slot u32, child u32, childType u8) void {
+    const old = checkChildSlot(&state, slot)
+    if old != noWidget() && old != child {
+        detachWidget(&state, old)
+    }
+    if child != noWidget() && old != child {
+        const lookup1 = checkIndicator(&state, slot)
+        insertWidgetAfter(&state, child, slot, lookup1)
+    }
+    var node = takeWidget(&state, slot)
+    node.childType = childType
+    restoreWidget(&state, slot, $node)
+    state.layoutValid = false
+}
+
+/// SitCheckButton: a check box or, inside a group, a radio button, with a label or a child.
+struct CheckButton implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetActive(self, setting bool) void {
+        checkButtonSetActive(self.id, setting)
+    }
+
+    fn GetActive(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.toggleActive })
+    }
+
+    fn SetInconsistent(self, inconsistent bool) void {
+        checkButtonSetInconsistent(self.id, inconsistent)
+    }
+
+    fn GetInconsistent(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.inconsistent })
+    }
+
+    /// gtk_check_button_set_group: both buttons become radios.
+    fn SetGroup(self, group CheckButton) void {
+        const other = group.id
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(other) {
+            const groupSlot = liveSlot(&state, other) else { return }
+            if groupSlot == slot return
+            toggleButtonJoinGroup(&state, slot, groupSlot)
+            checkButtonUpdateRole(&state, slot, true)
+            checkButtonUpdateRole(&state, groupSlot, true)
+        })
+    }
+
+    fn UnsetGroup(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void {
+            toggleButtonLeaveGroup(&state, slot)
+            checkButtonUpdateRole(&state, slot, false)
+        })
+    }
+
+    /// gtk_check_button_set_label: an empty label removes the child.
+    fn SetLabel(self, label String) void {
+        const id = self.id
+        if label == "" {
+            widgetDo(id, fn(&state UiState, slot u32) void {
+                checkButtonPlaceChild(&state, slot, noWidget(), 1)
+                removeWidgetClass(&state, slot, "text-button")
+            })
+            return
+        }
+        const existing = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return WidgetId { Slot = noWidget() Generation = 0 } }
+            const node = takeWidget(&state, slot)
+            const childType = node.childType
+            const underline = node.useUnderline
+            restoreWidget(&state, slot, $node)
+            const child = checkChildSlot(&state, slot)
+            if childType == 1 && child != noWidget() {
+                addWidgetClass(&state, slot, "text-button")
+                return widgetIdOf(&state, child)
+            }
+            discard underline
+            WidgetId { Slot = noWidget() Generation = 0 }
+        })
+        var labelId = existing
+        if labelId.Slot == noWidget() {
+            const created = NewLabel("")
+            created.SetHexpand(true)
+            created.SetXalign(0.0)
+            const underline = widgetBool(id, fn(node widgetNode) bool { node.useUnderline })
+            if underline {
+                created.SetUseUnderline(true)
+            }
+            labelId = created.id
+            const childId = created.id
+            widgetDo(id, fn(&state UiState, slot u32) void capture(childId) {
+                const child = liveSlot(&state, childId) else { return }
+                checkButtonPlaceChild(&state, slot, child, 1)
+                addWidgetClass(&state, slot, "text-button")
+            })
+        }
+        Label { id = labelId thread = currentUiThread() }.SetLabel(label)
+    }
+
+    fn GetLabel(self) String {
+        const id = self.id
+        const child = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return WidgetId { Slot = noWidget() Generation = 0 } }
+            const node = takeWidget(&state, slot)
+            const childType = node.childType
+            restoreWidget(&state, slot, $node)
+            const found = checkChildSlot(&state, slot)
+            if childType != 1 || found == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+            widgetIdOf(&state, found)
+        })
+        if child.Slot == noWidget() return ""
+        Label { id = child thread = currentUiThread() }.GetLabel()
+    }
+
+    fn SetUseUnderline(self, setting bool) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.useUnderline = setting })
+        const id = self.id
+        const child = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return WidgetId { Slot = noWidget() Generation = 0 } }
+            const node = takeWidget(&state, slot)
+            const childType = node.childType
+            restoreWidget(&state, slot, $node)
+            const found = checkChildSlot(&state, slot)
+            if childType != 1 || found == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+            widgetIdOf(&state, found)
+        })
+        if child.Slot == noWidget() return
+        Label { id = child thread = currentUiThread() }.SetUseUnderline(setting)
+    }
+
+    fn GetUseUnderline(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.useUnderline })
+    }
+
+    /// gtk_check_button_set_child.
+    fn SetChild(self, child Widget) void {
+        const childId = child.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(childId) {
+            const found = liveSlot(&state, childId) else { return }
+            if found == checkChildSlot(&state, slot) return
+            removeWidgetClass(&state, slot, "text-button")
+            checkButtonPlaceChild(&state, slot, found, 3)
+        })
+    }
+
+    fn UnsetChild(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void {
+            removeWidgetClass(&state, slot, "text-button")
+            checkButtonPlaceChild(&state, slot, noWidget(), 3)
+        })
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        const id = self.id
+        const child = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return WidgetId { Slot = noWidget() Generation = 0 } }
+            const node = takeWidget(&state, slot)
+            const childType = node.childType
+            restoreWidget(&state, slot, $node)
+            const found = checkChildSlot(&state, slot)
+            if childType != 3 || found == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+            widgetIdOf(&state, found)
+        })
+        if child.Slot == noWidget() return .None
+        .Some(WidgetRef { id = child thread = currentUiThread() })
+    }
+
+    fn OnToggled(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventToggled(), $handler)
+    }
+
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.id, eventCheckActivate(), $handler)
+    }
+}
+
+/// gtk_check_button_init: the check indicator, a primary-button click gesture in the capture phase.
+fn NewCheckButton() CheckButton {
+    const button = CheckButton { id = createHandleId(.CheckButton) thread = currentUiThread() }
+    const id = button.id
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        const indicator = createGizmoIn(&state, "check", gizmoRoleBuiltinIcon())
+        var icon = takeWidget(&state, indicator)
+        icon.halign = .Center
+        icon.valign = .Center
+        restoreWidget(&state, indicator, $icon)
+        appendWidget(&state, slot, indicator)
+        var node = takeWidget(&state, slot)
+        node.indicator = indicator
+        node.focusable = true
+        node.childType = 1
+        restoreWidget(&state, slot, $node)
+    })
+    attachClassShortcuts(id)
+    const click = createController(.Click)
+    const clickSlot = click.Slot
+    ui.Edit(fn(&state UiState) void capture(clickSlot) {
+        const record = takeController(&state, clickSlot) else { return }
+        var updated = record
+        updated.touchOnly = false
+        updated.exclusive = true
+        updated.button = 1
+        updated.phase = .Capture
+        restoreController(&state, clickSlot, $updated)
+    })
+    discard connectPress(clickSlot, signalPressed(), fn(presses i32, x f64, y f64) void capture(id) {
+        discard presses
+        discard x
+        discard y
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            takeFocusOnClick(&state, slot)
+        })
+    })
+    discard connectPress(clickSlot, signalReleased(), fn(presses i32, x f64, y f64) void capture(id, clickSlot) {
+        discard presses
+        checkButtonClickReleased(id, clickSlot, x, y)
+    })
+    ui.Edit(fn(&state UiState) void capture(clickSlot, id) {
+        const slot = liveSlot(&state, id) else { return }
+        attachController(&state, slot, clickSlot)
+    })
+    button
+}
+
+fn NewCheckButtonWithLabel(label String) CheckButton {
+    const button = NewCheckButton()
+    button.SetLabel(label)
+    button
+}
+
+fn NewCheckButtonWithMnemonic(label String) CheckButton {
+    const button = NewCheckButton()
+    button.SetUseUnderline(true)
+    button.SetLabel(label)
+    button
+}

@@ -274,59 +274,7 @@ fn appProbe(path String) i32 {
             hidden.SetVisible(false)
             window.SetTitlebar(hidden)
         }
-        if environmentValue("SIT_PROBE_SCENE") == "containers" {
-            window.SetChild(containerScene())
-        } else {
-            if environmentValue("SIT_PROBE_SCENE") == "revealer" {
-                window.SetChild(revealerScene())
-            } else {
-                if environmentValue("SIT_PROBE_SCENE") == "stack" {
-                    window.SetChild(stackScene())
-                } else {
-                    if environmentValue("SIT_PROBE_SCENE") == "switch" {
-                        window.SetChild(switchScene())
-                    } else {
-                        if environmentValue("SIT_PROBE_SCENE") == "containers2" {
-                            window.SetChild(containers2Scene())
-                        } else {
-                            if environmentValue("SIT_PROBE_SCENE") == "media" {
-                                window.SetChild(mediaScene())
-                            } else {
-                                if environmentValue("SIT_PROBE_SCENE") == "popovers" {
-                                    window.SetChild(popoversScene())
-                                } else {
-                                    if environmentValue("SIT_PROBE_SCENE") == "actions" {
-                                        window.SetChild(actionsScene(app))
-                                    } else {
-                                        if environmentValue("SIT_PROBE_SCENE") == "ranges" {
-                                            window.SetChild(rangesScene())
-                                        } else {
-                                            if environmentValue("SIT_PROBE_SCENE") == "dialogs" {
-                                                window.SetChild(dialogsScene())
-                                            } else {
-                                                if environmentValue("SIT_PROBE_SCENE") == "menus" {
-                                                    window.SetChild(menusScene())
-                                                } else {
-                                                    if environmentValue("SIT_PROBE_SCENE") == "lists" {
-                                                        window.SetChild(listsScene())
-                                                    } else {
-                                                        if environmentValue("SIT_PROBE_SCENE") == "text" {
-                                                            window.SetChild(textScene())
-                                                        } else {
-                                                            window.SetChild(column)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        setProbeScene(window, app, column)
         if environmentValue("SIT_PROBE_CSD") == "3" {
             discard window.SetBorderWidget(column)
         }
@@ -365,6 +313,72 @@ fn appProbe(path String) i32 {
         }
     })
     app.Run([])
+}
+
+/// Puts the scene SIT_PROBE_SCENE names in window, or the default column.
+fn setProbeScene(window Window, app Application, column Box) void {
+    const scene = environmentValue("SIT_PROBE_SCENE")
+    if scene == "containers" {
+        window.SetChild(containerScene())
+        return
+    }
+    if scene == "revealer" {
+        window.SetChild(revealerScene())
+        return
+    }
+    if scene == "stack" {
+        window.SetChild(stackScene())
+        return
+    }
+    if scene == "switch" {
+        window.SetChild(switchScene())
+        return
+    }
+    if scene == "effects" {
+        window.SetChild(effectsScene())
+        return
+    }
+    if scene == "toggles" {
+        window.SetChild(togglesScene())
+        return
+    }
+    if scene == "containers2" {
+        window.SetChild(containers2Scene())
+        return
+    }
+    if scene == "media" {
+        window.SetChild(mediaScene())
+        return
+    }
+    if scene == "popovers" {
+        window.SetChild(popoversScene())
+        return
+    }
+    if scene == "actions" {
+        window.SetChild(actionsScene(app))
+        return
+    }
+    if scene == "ranges" {
+        window.SetChild(rangesScene())
+        return
+    }
+    if scene == "dialogs" {
+        window.SetChild(dialogsScene())
+        return
+    }
+    if scene == "menus" {
+        window.SetChild(menusScene())
+        return
+    }
+    if scene == "lists" {
+        window.SetChild(listsScene())
+        return
+    }
+    if scene == "text" {
+        window.SetChild(textScene())
+        return
+    }
+    window.SetChild(column)
 }
 
 /// Writes every layer of the look as <slot>-<priority>.css and the toolkit values it set as
@@ -433,6 +447,8 @@ fn widgetKindName(kind widgetKind) String {
         Stack: "SitStack"
         Label: "SitLabel"
         Button: "SitButton"
+        ToggleButton: "SitToggleButton"
+        CheckButton: "SitCheckButton"
         Image: "SitImage"
         WindowHandle: "SitWindowHandle"
         Switch: "SitSwitch"
@@ -479,6 +495,11 @@ fn widgetKindName(kind widgetKind) String {
         ListBoxRow: "SitListBoxRow"
         FlowBox: "SitFlowBox"
         FlowBoxChild: "SitFlowBoxChild"
+        ListView: "SitListView"
+        GridView: "SitGridView"
+        ColumnView: "SitColumnView"
+        ListItemWidget: "SitListItemWidget"
+        Separator: "SitSeparator"
     }
 }
 

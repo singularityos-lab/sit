@@ -124,7 +124,8 @@ fn createTileSetIn(&state UiState) u32 {
         areas = newArena<[4]i32>()
         pool = newArena<u32>()
     })
-    u32.From(added) else { panic("tile table is full") }
+    const tail487261 = u32.From(added) else { panic("tile table is full") }
+    tail487261
 }
 
 fn editTiles<R>(&state UiState, index u32, visitor fn(&tileSet) R) R {
@@ -133,7 +134,8 @@ fn editTiles<R>(&state UiState, index u32, visitor fn(&tileSet) R) R {
 
 fn tileCountIn(&state UiState, tiles u32) u32 {
     editTiles<u32>(&state, tiles, fn(&set tileSet) u32 {
-        u32.From(set.widgets.len()) else { 0 }
+        const tail487260 = u32.From(set.widgets.len()) else { 0 }
+        tail487260
     })
 }
 
@@ -275,8 +277,8 @@ fn listBaseBorderSpacing(&state UiState, slot u32, value listBaseState) [2]i32 {
     }
 }
 
-fn listAxisOf(orientation Orientation) u64 {
-    viewportAxis(orientation)
+fn listAxisOf(orientation Orientation) usize {
+    usize.From(viewportAxis(orientation))
 }
 
 /// gtk_list_base_adjustment_is_flipped.
@@ -448,7 +450,8 @@ fn listBaseEnsureApply(&state UiState, slot u32, &destroy arena<u32>) own arena<
                 item.bound = true
             }
             storeListItem(&state, widget, item)
-            listItemUpdateIn(&state, widget, position, serial, selectionIsSelectedIn(&state, value.model, position))
+            const lookup487259 = selectionIsSelectedIn(&state, value.model, position)
+            listItemUpdateIn(&state, widget, position, serial, lookup487259)
             if listItemOf(&state, widget).role == listItemRoleColumnRow() {
                 columnRowUpdateCells(&state, widget)
             }
@@ -585,7 +588,7 @@ fn listBaseItemsChanged(id WidgetId, position u32, removed u32, added u32) void 
         if !value.hasModel return
         const trackers = [value.anchor, value.focus, value.selected]
         var serials [3]u64 = [0, 0, 0]
-        var which u64 = 0
+        var which usize = 0
         while which < 3 {
             if trackers[which] != InvalidListPosition() {
                 serials[which] = tileSerialIn(&state, value.tiles, trackers[which])
@@ -644,7 +647,9 @@ fn listBaseSelectionChanged(id WidgetId, position u32, count u32) void {
         while at < position + count && at < total {
             const widget = tileWidgetIn(&state, value.tiles, at)
             if widget != noWidget() {
-                listItemUpdateIn(&state, widget, at, tileSerialIn(&state, value.tiles, at), selectionIsSelectedIn(&state, value.model, at))
+                const lookup487257 = selectionIsSelectedIn(&state, value.model, at)
+                const lookup487258 = tileSerialIn(&state, value.tiles, at)
+                listItemUpdateIn(&state, widget, at, lookup487258, lookup487257)
             }
             at += 1
         }
@@ -722,7 +727,8 @@ fn listBaseSetModel(id WidgetId, model Option<WidgetId>) bool {
         discard tilesSpliceIn(&state, value.tiles, 0, 0, total)
         var position u32 = 0
         while position < total {
-            setTileIn(&state, value.tiles, position, noWidget(), modelSerialIn(&state, handle, position))
+            const lookup487256 = modelSerialIn(&state, handle, position)
+            setTileIn(&state, value.tiles, position, noWidget(), lookup487256)
             position += 1
         }
         value.anchor = 0
@@ -982,7 +988,7 @@ fn listBaseScrollToItemIn(&state UiState, slot u32, position u32, axes [2]bool) 
 }
 
 /// gtk_list_base_adjustment_value_changed_cb.
-fn listBaseAdjustmentValueChanged(id WidgetId, axis u64) void {
+fn listBaseAdjustmentValueChanged(id WidgetId, axis usize) void {
     const queued = ui.Edit(fn(&state UiState) bool capture(id, axis) {
         const slot = liveSlot(&state, id) else { return false }
         if !isListBaseSlot(&state, slot) return false
@@ -1727,7 +1733,8 @@ fn listBaseMoveCursor(id WidgetId, orientation Orientation, selecting bool, modi
     const next = ui.Edit(fn(&state UiState) u32 capture(id, old, orientation, amount) {
         const slot = liveSlot(&state, id) else { return old }
         if old == InvalidListPosition() return old
-        listBaseMoveFocus(&state, slot, listBaseOf(&state, slot), old, orientation, amount)
+        const lookup487255 = listBaseOf(&state, slot)
+        listBaseMoveFocus(&state, slot, lookup487255, old, orientation, amount)
     })
     if old != next {
         discard listBaseGrabFocusOnItem(id, next, selecting, modify, extend)
@@ -1792,7 +1799,9 @@ fn runListBaseBinding(id WidgetId, binding u32) void {
     const listView = ui.Edit(fn(&state UiState) WidgetId capture(id) {
         const slot = liveSlot(&state, id) else { return noWidgetId() }
         if isListBaseSlot(&state, slot) return id
-        if widgetKindOf(&state, slot) == .ColumnView return widgetIdOf(&state, columnViewListOf(&state, slot))
+        const lookup487253 = columnViewListOf(&state, slot)
+        const lookup487254 = widgetIdOf(&state, lookup487253)
+        if widgetKindOf(&state, slot) == .ColumnView return lookup487254
         noWidgetId()
     })
     if listView.Slot == noWidget() return
@@ -1810,7 +1819,8 @@ fn runListBaseBinding(id WidgetId, binding u32) void {
     if operation == listOpCursorStart() || operation == listOpCursorEnd() {
         const count = ui.Edit(fn(&state UiState) u32 capture(listView) {
             const slot = liveSlot(&state, listView) else { return 0 }
-            listBaseCountIn(&state, listBaseOf(&state, slot))
+            const lookup487252 = listBaseOf(&state, slot)
+            listBaseCountIn(&state, lookup487252)
         })
         if count == 0 return
         var target u32 = 0
@@ -1901,7 +1911,7 @@ fn listBaseClassShortcuts(&list arena<classShortcut>) void {
 fn listBaseDispose(&state UiState, value listBaseState) void {
     value.itemsSubscription.Cancel()
     value.selectionSubscription.Cancel()
-    var axis u64 = 0
+    var axis usize = 0
     while axis < 2 {
         if value.adjustments[axis].generation != 0 {
             value.subscriptions[axis].Cancel()
@@ -1925,7 +1935,8 @@ fn listBaseChildRemoved(&state UiState, slot u32, child u32) void {
     var position u32 = 0
     while position < count {
         if tileWidgetIn(&state, value.tiles, position) == child {
-            setTileIn(&state, value.tiles, position, noWidget(), tileSerialIn(&state, value.tiles, position))
+            const lookup487251 = tileSerialIn(&state, value.tiles, position)
+            setTileIn(&state, value.tiles, position, noWidget(), lookup487251)
             return
         }
         position += 1

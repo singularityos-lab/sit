@@ -28,6 +28,10 @@ struct noMediaFile implements MediaStreamImplementation {
     }
 }
 
+fn runMediaFactory(factory fn() own MediaStreamImplementation) own MediaStreamImplementation {
+    factory()
+}
+
 fn createNoMediaFile() own MediaStreamImplementation {
     own noMediaFile { unused = true }
 }
@@ -35,40 +39,33 @@ fn createNoMediaFile() own MediaStreamImplementation {
 /// g_io_extension_point_implement: the list stays sorted by priority, highest first, and a new
 /// extension goes before the ones of the same priority.
 fn insertMediaExtension(&state UiState, $extension mediaExtension) void {
-    var sorted = newArena<mediaExtension>()
-    var pending Option<mediaExtension> = .Some(extension)
+    const priority = extension.priority
+    const count = state.paint.extensions.len()
+    var position = count
     var index u64 = 0
-    while index < state.paint.extensions.len() {
-        const item = state.paint.extensions.take(index) else {
-            index += 1
-            continue
+    while index < count {
+        const other = editArena<mediaExtension, i32>(&state.paint.extensions, index, fn(&item mediaExtension) i32 { item.priority })
+        if priority >= other {
+            position = index
+            break
         }
-        const waiting = match pending {
-            None: false
-            Some(value): {
-                const before = value.priority >= item.priority
-                pending = .Some(value)
-                before
-            }
-        }
-        if waiting {
-            const moved = replace pending with .None
-            match moved {
-                None: {}
-                Some(value): {
-                    discard sorted.add(value)
-                }
-            }
-        }
-        discard sorted.add(item)
         index += 1
     }
-    const rest = replace pending with .None
-    match rest {
-        None: {}
-        Some(value): {
-            discard sorted.add(value)
+    var sorted = newArena<mediaExtension>()
+    index = 0
+    while index < count {
+        if index == position {
+            break
         }
+        const item = state.paint.extensions.take(index) else { break }
+        discard sorted.add($item)
+        index += 1
+    }
+    discard sorted.add($extension)
+    while index < count {
+        const item = state.paint.extensions.take(index) else { break }
+        discard sorted.add($item)
+        index += 1
     }
     state.paint.extensions = sorted
 }
@@ -88,7 +85,7 @@ fn RegisterMediaFileExtension(name String, priority i32, typeName String, $creat
         ensureMediaExtensions(&state)
         const moved = replace pending with .None
         const factory = moved else { return }
-        insertMediaExtension(&state, mediaExtension { name = name priority = priority typeName = typeName create = factory })
+        insertMediaExtension(&state, mediaExtension { name = text.Copy(name) priority = priority typeName = text.Copy(typeName) create = factory })
     })
 }
 
@@ -105,8 +102,10 @@ fn chooseMediaExtension() u64 {
         var lines = ""
         var index u64 = 0
         while index < state.paint.extensions.len() {
-            const item = visitArena<mediaExtension, mediaExtension>(&state.paint.extensions, index, fn(value mediaExtension) mediaExtension { value })
-            lines = lines + paddedName(item.name, 10) + " - " + fmt.I32(item.priority) + "\n"
+            const line = editArena<mediaExtension, String>(&state.paint.extensions, index, fn(&item mediaExtension) String {
+                paddedName(item.name, 10) + " - " + fmt.I32(item.priority) + "\n"
+            })
+            lines = lines + line
             index += 1
         }
         lines
@@ -120,8 +119,8 @@ fn chooseMediaExtension() u64 {
         chosen = ui.Edit(fn(&state UiState) u64 capture(requested) {
             var index u64 = 0
             while index < state.paint.extensions.len() {
-                const item = visitArena<mediaExtension, mediaExtension>(&state.paint.extensions, index, fn(value mediaExtension) mediaExtension { value })
-                if item.name == requested return index
+                const matches = editArena<mediaExtension, bool>(&state.paint.extensions, index, fn(&item mediaExtension) bool capture(requested) { item.name == requested })
+                if matches return index
                 index += 1
             }
             noIndex()
@@ -147,7 +146,7 @@ fn mediaEnvironment(name String) String {
 
 /// printf ("%10s"): right aligned in width columns.
 fn paddedName(name String, width u64) String {
-    var padded = name
+    var padded = text.Copy(name)
     var length = text.ByteLen(name)
     while length < width {
         padded = " " + padded
@@ -163,12 +162,10 @@ fn createMediaFile(external bool) PaintableId {
         if chosen >= state.paint.extensions.len() {
             return createMediaStream(&state, true, "SitNoMediaFile", external)
         }
-        const item = state.paint.extensions.take(chosen) else { return createMediaStream(&state, true, "SitNoMediaFile", external) }
-        const factory = item.create
-        const typeName = item.typeName
-        state.paint.extensions.restore(chosen, $item)
+        const typeName = editArena<mediaExtension, String>(&state.paint.extensions, chosen, fn(&item mediaExtension) String { text.Copy(item.typeName) })
+        const backend = editArena<mediaExtension, own MediaStreamImplementation>(&state.paint.extensions, chosen, fn(&item mediaExtension) own MediaStreamImplementation { runMediaFactory(item.create) })
         const id = createMediaStream(&state, true, typeName, external)
-        attachMediaBackend(&state, id, factory())
+        attachMediaBackend(&state, id, $backend)
         id
     })
 }
@@ -188,15 +185,15 @@ fn escapeResourcePath(path String) String {
             index += 1
             continue
         }
-        result = result + "%" + hexDigit(code / 16) + hexDigit(code % 16)
+        result = result + "%" + uriHexDigit(u64.From(code) / 16) + uriHexDigit(u64.From(code) % 16)
         index += 1
     }
     result
 }
 
-fn hexDigit(value u64) String {
-    const digits = "0123456789ABCDEF"
-    text.Slice(digits, value, value + 1) else { "0" }
+fn uriHexDigit(value u64) String {
+    const digit = text.Slice("0123456789ABCDEF", value, value + 1) else { return "0" }
+    text.Copy(digit)
 }
 
 /// The URI a resource path becomes and the location the loaders read.
@@ -206,14 +203,14 @@ fn resourceNames(resourcePath String) [2]String {
 
 /// A file path or location, kept as given for both.
 fn fileNames(file String) [2]String {
-    [file, file]
+    [text.Copy(file), text.Copy(file)]
 }
 
 /// The path or resource location a media file reads, as the loaders take it.
 fn mediaFileLocation(stream MediaStream) Option<String> {
     const record = mediaRead(stream.id) else { return .None }
     if !record.hasFile return .None
-    .Some(record.location)
+    .Some(text.Copy(record.location))
 }
 
 /// gtk_media_file_clear: closes an open file and forgets it.
@@ -245,8 +242,8 @@ fn mediaFileSetFile(id PaintableId, location Option<[2]String>) void {
                 const found = mediaOf(&state, id) else { return }
                 var changed = found
                 changed.hasFile = true
-                changed.file = names[0]
-                changed.location = names[1]
+                changed.file = text.Copy(names[0])
+                changed.location = text.Copy(names[1])
                 storeMedia(&state, id, changed)
                 mediaNotify(&state, id, eventMediaFile())
             })
@@ -289,7 +286,7 @@ contract IsMediaFile {
     fn GetFile(self) Option<String> {
         const record = mediaRead(self.MediaStreamId()) else { return .None }
         if !record.hasFile return .None
-        .Some(record.file)
+        .Some(text.Copy(record.file))
     }
 
     /// notify::file.

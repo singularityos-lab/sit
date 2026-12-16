@@ -127,7 +127,7 @@ fn gizmoAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, 
 fn gizmoSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     const role = gizmoRoleOf(&state, slot)
     if role == gizmoRoleBuiltinIcon() || role == gizmoRolePanedHandle() {
-        builtinIconSnapshot(&state, slot, &nodes, clip, color, geometry)
+        builtinIconSnapshot(&state, slot, &nodes, &scene, clip, color, geometry)
         return
     }
     if role == gizmoRoleColorSwatch() {
@@ -151,7 +151,7 @@ fn builtinIconMeasure(&state UiState, slot u32) sizeRequest {
 
 /// gtk_builtin_icon_snapshot through gtk_css_style_snapshot_icon: the -gtk-icontheme() image of the
 /// style, recolored with the CSS color, centered at the icon size.
-fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     if geometry[2] <= 0 || geometry[3] <= 0 return
     const name = withStyle<String>(&state, slot, fn(&style cssStyle) String {
         if style.iconBuiltin || style.iconSource.kind != 4 return ""
@@ -163,5 +163,5 @@ fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, clip Nod
     node.pixelSize = smallerInt(size, smallerInt(geometry[2], geometry[3]))
     restoreWidget(&state, slot, $node)
     if name == "" return
-    snapshotImage(&state, slot, &nodes, clip, color, geometry)
+    snapshotImage(&state, slot, &nodes, &scene, clip, color, geometry)
 }

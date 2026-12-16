@@ -423,13 +423,7 @@ fn revealerAllocate(&state UiState, slot u32, originX i32, originY i32, width i3
     allocateWidget(&state, child, originX, originY, offsetX, offsetY, childWidth, childHeight, -1)
     match projection {
         None: {}
-        Some(matrix): {
-            var node = takeWidget(&state, child)
-            node.projected = true
-            node.projection = matrix
-            node.projectionOrigin = [originX, originY]
-            restoreWidget(&state, child, $node)
-        }
+        Some(matrix): { setParentProjection(&state, child, matrix, [originX, originY]) }
     }
 }
 
@@ -570,10 +564,13 @@ fn kindIsRevealer(kind widgetKind) bool {
         Box: false
         Label: false
         Button: false
+        ToggleButton: false
+        CheckButton: false
         Image: false
         WindowHandle: false
         Switch: false
         Gizmo: false
+        Separator: false
         Grid: false
         Overlay: false
         _: false
@@ -738,7 +735,7 @@ fn appendProjectedGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own 
     const y = i32.From(reals.Whole(top)) else { return }
     const width = i32.From(reals.Whole(right - left)) else { return }
     const height = i32.From(reals.Whole(bottom - top)) else { return }
-    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height })
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 })
     const originX = realOf(projection.origin[0])
     const originY = realOf(projection.origin[1])
     const xs = [left / scale, right / scale, right / scale, left / scale]

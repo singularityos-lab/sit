@@ -16,7 +16,7 @@ enum DialogError {
 /// The GError message GTK attaches to each dialog error.
 fn DialogErrorMessage(problem DialogError) String {
     match problem {
-        Failed(message): message
+        Failed(message): text.Copy(message)
         Cancelled: "Cancelled by application"
         Dismissed: "Dismissed by user"
     }
@@ -54,7 +54,7 @@ struct fileFilterRecord {
     attributes own arena<String>
 }
 
-fn newFileFilterRecord() own fileFilterRecord {
+fn newFileFilterRecord() fileFilterRecord {
     fileFilterRecord { name = "" hasName = false rules = newArena<fileFilterRule>() groups = 0 attributes = newArena<String>() }
 }
 
@@ -62,7 +62,7 @@ fn newFileFilterRecord() own fileFilterRecord {
 fn fileFilterAddAttribute(&record fileFilterRecord, attributeName String) void {
     var index u64 = 0
     while index < record.attributes.len() {
-        const present = visitArena<String, bool>(&record.attributes, index, fn(entry String) bool capture(attributeName) { entry == attributeName })
+        const present = visitArena<String, bool>(&record.attributes, index, fn(entry String) bool capture(attributeName) { text.Equal(entry, attributeName) })
         if present return
         index += 1
     }
@@ -89,10 +89,15 @@ fn editFileFilterVoid(index u32, work fn(&fileFilterRecord) void) void {
     })
 }
 
-fn editFileFilter<R>(index u32, work fn(&fileFilterRecord) R, fallback R) R {
-    ui.Edit(fn(&state UiState) R capture(index, work, fallback) {
+fn editFileFilter<R>(index u32, work fn(&fileFilterRecord) R, $fallback R) R {
+    var spare Option<R> = .Some(fallback)
+    ui.Edit(fn(&state UiState) R capture(index, work, &spare) {
         const at = u64.From(index)
-        if at >= state.objects.fileFilters.len() return fallback
+        if at >= state.objects.fileFilters.len() {
+            const unused = replace spare with .None
+            const given = unused else { panic("fallback already used") }
+            return given
+        }
         editArena<fileFilterRecord, R>(&state.objects.fileFilters, at, work)
     })
 }
@@ -104,7 +109,7 @@ fn mimeDataDirectories() own arena<String> {
     if text.ByteLen(home) == 0 {
         home = environmentValue("HOME") + "/.local/share"
     }
-    discard found.add(home)
+    discard found.add($home)
     var dirs = environmentValue("XDG_DATA_DIRS")
     if text.ByteLen(dirs) == 0 {
         dirs = "/usr/local/share/:/usr/share/"
@@ -284,7 +289,7 @@ fn fileFilterSerialize(&record fileFilterRecord, filter u32, &entries arena<port
     }
     var index u64 = 0
     while index < record.rules.len() {
-        const rule = visitArena<fileFilterRule, fileFilterRule>(&record.rules, index, fn(entry fileFilterRule) fileFilterRule { entry })
+        const rule = visitArena<fileFilterRule, fileFilterRule>(&record.rules, index, fn(entry fileFilterRule) fileFilterRule { fileFilterRule { kind = entry.kind group = entry.group value = text.Copy(entry.value) } })
         index += 1
         if rule.kind == fileFilterRulePattern() {
             discard entries.add(portalFilterEntry { filter = filter kind = 0 value = text.Copy(rule.value) })
@@ -326,7 +331,7 @@ struct FileFilter {
     /// gtk_file_filter_set_name.
     fn SetName(self, name String) void {
         editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(name) {
-            if record.hasName && record.name == name return
+            if record.hasName && text.Equal(record.name, name) return
             record.name = text.Copy(name)
             record.hasName = true
         })
@@ -345,7 +350,7 @@ struct FileFilter {
         const contentType = contentTypeFromMimeType(mimeType)
         editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(contentType) {
             var values = newArena<String>()
-            discard values.add(contentType)
+            discard values.add(text.Copy(contentType))
             fileFilterAddAttribute(&record, "standard::content-type")
             fileFilterAddRule(&record, fileFilterRuleMimeType(), &values)
         })
@@ -355,8 +360,8 @@ struct FileFilter {
     fn AddMimeTypes(self, mimeTypes [String]) void {
         editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(mimeTypes) {
             var values = newArena<String>()
-            var index u64 = 0
-            while index < mimeTypes.len() {
+            var index usize = 0
+            while index < len(mimeTypes) {
                 discard values.add(text.Copy(mimeTypes[index]))
                 index += 1
             }
@@ -379,7 +384,7 @@ struct FileFilter {
     fn AddSuffix(self, suffix String) void {
         editFileFilterVoid(self.index, fn(&record fileFilterRecord) void capture(suffix) {
             var values = newArena<String>()
-            discard values.add("*." + suffix)
+            discard values.add("*." + text.Copy(suffix))
             fileFilterAddAttribute(&record, "standard::display-name")
             fileFilterAddRule(&record, fileFilterRuleSuffix(), &values)
         })
@@ -418,7 +423,8 @@ struct FileFilter {
 fn NewFileFilter() FileFilter {
     const index = ui.Edit(fn(&state UiState) u32 {
         const added = state.objects.fileFilters.add(newFileFilterRecord())
-        u32.From(added) else { 0 }
+        const tail484794 = u32.From(added) else { 0 }
+        tail484794
     })
     FileFilter { index = index thread = currentUiThread() }
 }
@@ -446,7 +452,7 @@ struct fileDialogRecord {
     hasDefaultFilter bool
 }
 
-fn newFileDialogRecord() own fileDialogRecord {
+fn newFileDialogRecord() fileDialogRecord {
     fileDialogRecord {
         title = ""
         hasTitle = false
@@ -474,10 +480,15 @@ fn editFileDialogVoid(index u32, work fn(&fileDialogRecord) void) void {
     })
 }
 
-fn editFileDialog<R>(index u32, work fn(&fileDialogRecord) R, fallback R) R {
-    ui.Edit(fn(&state UiState) R capture(index, work, fallback) {
+fn editFileDialog<R>(index u32, work fn(&fileDialogRecord) R, $fallback R) R {
+    var spare Option<R> = .Some(fallback)
+    ui.Edit(fn(&state UiState) R capture(index, work, &spare) {
         const at = u64.From(index)
-        if at >= state.objects.fileDialogs.len() return fallback
+        if at >= state.objects.fileDialogs.len() {
+            const unused = replace spare with .None
+            const given = unused else { panic("fallback already used") }
+            return given
+        }
         editArena<fileDialogRecord, R>(&state.objects.fileDialogs, at, work)
     })
 }
@@ -571,24 +582,24 @@ struct portalOutcome {
     choiceValues own arena<String>
 }
 
-fn failedOutcome(message String) own portalOutcome {
-    portalOutcome { failed = true message = message response = 2 uris = newArena<String>() choiceIds = newArena<String>() choiceValues = newArena<String>() }
+fn failedOutcome(message String) portalOutcome {
+    portalOutcome { failed = true message = text.Copy(message) response = 2 uris = newArena<String>() choiceIds = newArena<String>() choiceValues = newArena<String>() }
 }
 
-fn textEncodingNames() [String] {
+fn textEncodingNames() [64]String {
     ["automatic", "ASCII", "ISO-8859-1", "ISO-8859-2", "ISO-8859-3", "ISO-8859-4", "ISO-8859-5", "ISO-8859-6", "ISO-8859-7", "ISO-8859-8", "ISO-8859-9", "ISO-8859-10", "ISO-8859-11", "ISO-8859-13", "ISO-8859-14", "ISO-8859-15", "ISO-8859-16", "UTF-8", "UTF-7", "UTF-16", "UTF-16BE", "UTF-16LE", "UTF-32", "UCS-2", "UCS-4", "ARMSCII-8", "BIG5", "BIG5-HKSCS", "CP866", "EUC-JP", "EUC-JP-MS", "CP932", "EUC-KR", "EUC-TW", "GB18030", "GB2312", "GBK", "GEORGIAN-ACADEMY", "IBM850", "IBM852", "IBM855", "IBM857", "IBM862", "IBM864", "ISO-2022-JP", "ISO-2022-KR", "ISO-IR-111", "JOHAB", "KOI8-R", "KOI8-U", "SHIFT-JIS", "TCVN", "TIS-620", "UHC", "VISCII", "WINDOWS-1250", "WINDOWS-1251", "WINDOWS-1252", "WINDOWS-1253", "WINDOWS-1254", "WINDOWS-1255", "WINDOWS-1256", "WINDOWS-1257", "WINDOWS-1258"]
 }
 
-fn textEncodingTitles() [String] {
+fn textEncodingTitles() [64]String {
     ["Automatically Detected", "ASCII", "Western", "Central European", "South European", "Baltic", "Cyrillic", "Arabic", "Greek", "Hebrew Visual", "Turkish", "Nordic", "Thai", "Baltic", "Celtic", "Western", "Romanian", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Unicode", "Armenian", "Chinese Traditional", "Chinese Traditional", "Cyrillic/Russian", "Japanese", "Japanese", "Japanese", "Korean", "Chinese Traditional", "Chinese Simplified", "Chinese Simplified", "Chinese Simplified", "Georgian", "Western", "Central European", "Cyrillic", "Turkish", "Hebrew", "Arabic", "Japanese", "Korean", "Cyrillic", "Korean", "Cyrillic", "Cyrillic/Ukrainian", "Japanese", "Vietnamese", "Thai", "Korean", "Vietnamese", "Central European", "Cyrillic", "Western", "Greek", "Turkish", "Hebrew", "Arabic", "Baltic", "Vietnamese"]
 }
 
 /// gtk_text_encoding_from_name: none for a name outside the table.
 fn textEncodingFromName(name String) Option<String> {
     const names = textEncodingNames()
-    var index u64 = 0
-    while index < names.len() {
-        if names[index] == name return .Some(text.Copy(names[index]))
+    var index usize = 0
+    while index < len(names) {
+        if text.Equal(names[index], name) return .Some(text.Copy(names[index]))
         index += 1
     }
     .None
@@ -609,8 +620,8 @@ fn portalAddChoice(&request portalRequest, id String, label String, options [Str
     discard request.choiceIds.add(text.Copy(id))
     discard request.choiceLabels.add(text.Copy(label))
     discard request.choiceSelected.add(text.Copy(selected))
-    var index u64 = 0
-    while index < options.len() {
+    var index usize = 0
+    while index < len(options) {
         discard request.choiceOptions.add(portalChoiceOption { choice = choice option = text.Copy(options[index]) label = text.Copy(labels[index]) })
         index += 1
     }
@@ -621,12 +632,12 @@ fn portalAddEncodingChoice(&request portalRequest) void {
     const names = textEncodingNames()
     const titles = textEncodingTitles()
     var labels = newArena<String>()
-    var index u64 = 0
-    while index < names.len() {
+    var index usize = 0
+    while index < len(names) {
         if index == 0 {
             discard labels.add(text.Copy(titles[0]))
         } else {
-            discard labels.add(titles[index] + " (" + names[index] + ")")
+            discard labels.add(text.Copy(titles[index]) + " (" + text.Copy(names[index]) + ")")
         }
         index += 1
     }
@@ -635,8 +646,8 @@ fn portalAddEncodingChoice(&request portalRequest) void {
     discard request.choiceLabels.add("Encoding")
     discard request.choiceSelected.add("automatic")
     index = 0
-    while index < names.len() {
-        const label = visitArena<String, String>(&labels, index, fn(entry String) String { text.Copy(entry) })
+    while index < len(names) {
+        const label = visitArena<String, String>(&labels, u64.From(index), fn(entry String) String { text.Copy(entry) })
         discard request.choiceOptions.add(portalChoiceOption { choice = choice option = text.Copy(names[index]) label = label })
         index += 1
     }
@@ -647,7 +658,7 @@ fn portalAddLineEndingChoice(&request portalRequest) void {
 }
 
 /// create_file_chooser with gtk_file_chooser_native_portal_show: the request of one operation.
-fn fileDialogRequest(&state UiState, index u32, chooserAction fileChooserAction, multiple bool) own portalRequest {
+fn fileDialogRequest(&state UiState, index u32, chooserAction fileChooserAction, multiple bool) portalRequest {
     var defaultAccept = "_Open"
     var defaultTitle = "Pick a File"
     var method = "OpenFile"
@@ -717,10 +728,10 @@ fn fileDialogRequest(&state UiState, index u32, chooserAction fileChooserAction,
         const name = editArena<fileFilterRecord, String>(&state.objects.fileFilters, u64.From(filter), fn(&record fileFilterRecord) String capture(&request, number) {
             fileFilterSerialize(&record, number, &request.filterEntries)
         })
-        discard request.filterNames.add(name)
+        discard request.filterNames.add($name)
         position += 1
     }
-    var current = 0
+    var current u32 = 0
     var hasCurrent = false
     if dialog.hasDefaultFilter {
         current = dialog.defaultFilter
@@ -755,7 +766,7 @@ fn writeFilterBody(&call dbus.Message, name String, &entries arena<portalFilterE
     call.BeginArray(8)
     var index u64 = 0
     while index < entries.len() {
-        const entry = visitArena<portalFilterEntry, portalFilterEntry>(&entries, index, fn(item portalFilterEntry) portalFilterEntry { item })
+        const entry = visitArena<portalFilterEntry, portalFilterEntry>(&entries, index, fn(item portalFilterEntry) portalFilterEntry { portalFilterEntry { filter = item.filter kind = item.kind value = text.Copy(item.value) } })
         index += 1
         if entry.filter != filter continue
         call.BeginStruct()
@@ -812,7 +823,8 @@ fn portalFileChooserCall(&request portalRequest) own dbus.Message {
         call.BeginStruct()
         call.WriteString("current_filter")
         call.BeginVariant("(sa(us))")
-        writeFilterBody(&call, request.currentFilterName, &request.currentFilterEntries, 0)
+        const currentFilterName = text.Copy(request.currentFilterName)
+    writeFilterBody(&call, currentFilterName, &request.currentFilterEntries, 0)
     }
     if request.hasCurrentName {
         call.BeginStruct()
@@ -843,7 +855,7 @@ fn portalFileChooserCall(&request portalRequest) own dbus.Message {
             call.BeginArray(8)
             var option u64 = 0
             while option < request.choiceOptions.len() {
-                const entry = visitArena<portalChoiceOption, portalChoiceOption>(&request.choiceOptions, option, fn(item portalChoiceOption) portalChoiceOption { item })
+                const entry = visitArena<portalChoiceOption, portalChoiceOption>(&request.choiceOptions, option, fn(item portalChoiceOption) portalChoiceOption { portalChoiceOption { choice = item.choice option = text.Copy(item.option) label = text.Copy(item.label) } })
                 option += 1
                 if entry.choice != number continue
                 call.BeginStruct()
@@ -866,14 +878,14 @@ fn portalCloseCall(handle String) own dbus.Message {
 }
 
 /// response_cb: the response code, the uris and the choices of a Request.Response signal.
-fn readPortalResponse(&message dbus.Message, &request portalRequest) own portalOutcome {
+fn readPortalResponse(&message dbus.Message, &request portalRequest) portalOutcome {
     var outcome = portalOutcome { failed = false message = "" response = 2 uris = newArena<String>() choiceIds = newArena<String>() choiceValues = newArena<String>() }
     var index u64 = 0
     while index < request.choiceIds.len() {
         const id = visitArena<String, String>(&request.choiceIds, index, fn(entry String) String { text.Copy(entry) })
         const selected = visitArena<String, String>(&request.choiceSelected, index, fn(entry String) String { text.Copy(entry) })
-        discard outcome.choiceIds.add(id)
-        discard outcome.choiceValues.add(selected)
+        discard outcome.choiceIds.add($id)
+        discard outcome.choiceValues.add($selected)
         index += 1
     }
     if message.Signature != "ua{sv}" return outcome
@@ -915,7 +927,7 @@ fn readPortalResponse(&message dbus.Message, &request portalRequest) own portalO
 }
 
 /// gtk_file_chooser_native_portal_show and its response: one FileChooser request on the session bus.
-task fileChooserPortal($request own portalRequest, $cancellation Option<concurrent.Cancellation>) own portalOutcome {
+task fileChooserPortal($request portalRequest, $cancellation Option<concurrent.Cancellation>) portalOutcome {
     var asked = request
     const connecting = spawn dbus.ConnectSession()
     const connected = $connecting.wait()
@@ -930,7 +942,8 @@ task fileChooserPortal($request own portalRequest, $cancellation Option<concurre
     call.Release()
     const fd = bus.Fd()
     const sending = spawn dbus.WriteMessage(fd, $encoded)
-    if !$sending.wait() {
+    const sendingDone = $sending.wait()
+    if !sendingDone {
         bus.Close()
         return failedOutcome("Unable to send the FileChooser request")
     }
@@ -938,25 +951,20 @@ task fileChooserPortal($request own portalRequest, $cancellation Option<concurre
     const reader = spawn dbus.ReadMessages(fd, $sender)
     var outcome = failedOutcome("The session bus closed")
     var closing = false
+    const waitNanoseconds = cancellationPollInterval(cancellation)
     while true {
-        var waitMilliseconds i32 = -1
-        match cancellation {
-            None: {}
-            Some(token): {
-                if token.IsRequested() && !closing {
-                    var close = portalCloseCall(handle)
-                    const closeBytes = bus.Prepare(&close)
-                    close.Release()
-                    const closed = spawn dbus.WriteMessage(fd, $closeBytes)
-                    discard $closed.wait()
-                    closing = true
-                    outcome = failedOutcome("Cancelled by application")
-                    outcome.failed = false
-                    outcome.response = portalResponseClosed()
-                    break
-                }
-                waitMilliseconds = 100
-            }
+        if !closing && cancellationRequested(cancellation) {
+            var close = portalCloseCall(handle)
+            const closeBytes = bus.Prepare(&close)
+            close.Release()
+            const closed = spawn dbus.WriteMessage(fd, $closeBytes)
+            const closeSent = $closed.wait()
+            discard closeSent
+            closing = true
+            outcome = failedOutcome("Cancelled by application")
+            outcome.failed = false
+            outcome.response = portalResponseClosed()
+            break
         }
         select {
             const arrived = receiver.receive(): {
@@ -985,7 +993,7 @@ task fileChooserPortal($request own portalRequest, $cancellation Option<concurre
                 }
                 message.Release()
             }
-            timeout waitMilliseconds: {}
+            timeout waitNanoseconds: {}
             else error: {
                 discard error
                 break
@@ -1003,7 +1011,7 @@ fn portalResponseClosed() u32 {
 }
 
 /// response_cb of gtkfiledialog.c: the files of an accepted request, else the dialog error.
-fn portalFiles($outcome own portalOutcome) Result<own collections.List<String>, DialogError> {
+fn portalFiles($outcome portalOutcome) Result<own collections.List<String>, DialogError> {
     var result = outcome
     if result.failed return .Err(.Failed(text.Copy(result.message)))
     if result.response == portalResponseClosed() return .Err(.Cancelled)
@@ -1019,7 +1027,7 @@ fn portalFiles($outcome own portalOutcome) Result<own collections.List<String>, 
 }
 
 /// finish_file_op: the first file, or a failure when none was chosen.
-fn portalFirstFile($outcome own portalOutcome) Result<String, DialogError> {
+fn portalFirstFile($outcome portalOutcome) Result<String, DialogError> {
     var files = match portalFiles($outcome) {
         Ok(found): found
         Err(problem): { return .Err(problem) }
@@ -1031,7 +1039,7 @@ fn portalFirstFile($outcome own portalOutcome) Result<String, DialogError> {
 fn outcomeChoice(&outcome portalOutcome, id String) Option<String> {
     var index u64 = 0
     while index < outcome.choiceIds.len() {
-        const matches = visitArena<String, bool>(&outcome.choiceIds, index, fn(entry String) bool capture(id) { entry == id })
+        const matches = visitArena<String, bool>(&outcome.choiceIds, index, fn(entry String) bool capture(id) { text.Equal(entry, id) })
         if matches return .Some(visitArena<String, String>(&outcome.choiceValues, index, fn(entry String) String { text.Copy(entry) }))
         index += 1
     }
@@ -1062,19 +1070,19 @@ fn choiceEncoding(&outcome portalOutcome) Option<String> {
     textEncodingFromName(chosen)
 }
 
-task fileDialogSingle($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<String, DialogError> {
+task fileDialogSingle($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<String, DialogError> {
     const asking = spawn fileChooserPortal($request, $cancellation)
     const outcome = $asking.wait()
     portalFirstFile($outcome)
 }
 
-task fileDialogMultiple($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<own collections.List<String>, DialogError> {
+task fileDialogMultiple($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<own collections.List<String>, DialogError> {
     const asking = spawn fileChooserPortal($request, $cancellation)
     const outcome = $asking.wait()
     portalFiles($outcome)
 }
 
-task fileDialogOpenText($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<TextFileChoice, DialogError> {
+task fileDialogOpenText($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<TextFileChoice, DialogError> {
     const asking = spawn fileChooserPortal($request, $cancellation)
     var outcome = $asking.wait()
     const encoding = choiceEncoding(&outcome)
@@ -1085,7 +1093,7 @@ task fileDialogOpenText($request own portalRequest, $cancellation Option<concurr
     .Ok(TextFileChoice { Path = path Encoding = encoding })
 }
 
-task fileDialogOpenTexts($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<own TextFilesChoice, DialogError> {
+task fileDialogOpenTexts($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<TextFilesChoice, DialogError> {
     const asking = spawn fileChooserPortal($request, $cancellation)
     var outcome = $asking.wait()
     const encoding = choiceEncoding(&outcome)
@@ -1096,7 +1104,7 @@ task fileDialogOpenTexts($request own portalRequest, $cancellation Option<concur
     .Ok(TextFilesChoice { Paths = paths Encoding = encoding })
 }
 
-task fileDialogSaveText($request own portalRequest, $cancellation Option<concurrent.Cancellation>) Result<SavedTextFileChoice, DialogError> {
+task fileDialogSaveText($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<SavedTextFileChoice, DialogError> {
     const asking = spawn fileChooserPortal($request, $cancellation)
     var outcome = $asking.wait()
     const encoding = choiceEncoding(&outcome)
@@ -1117,9 +1125,9 @@ struct FileDialog {
     index u32
     thread UiThread
 
-    fn request(self, chooserAction fileChooserAction, multiple bool) own portalRequest {
+    fn request(self, chooserAction fileChooserAction, multiple bool) portalRequest {
         const index = self.index
-        ui.Edit(fn(&state UiState) own portalRequest capture(index, chooserAction, multiple) { fileDialogRequest(&state, index, chooserAction, multiple) })
+        ui.Edit(fn(&state UiState) portalRequest capture(index, chooserAction, multiple) { fileDialogRequest(&state, index, chooserAction, multiple) })
     }
 
     /// gtk_file_dialog_get_title.
@@ -1169,13 +1177,14 @@ struct FileDialog {
 
     /// gtk_file_dialog_set_filters.
     fn SetFilters(self, filters [FileFilter]) void {
-        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(filters) {
-            record.filters.truncate(0)
-            var position u64 = 0
-            while position < filters.len() {
-                discard record.filters.add(filters[position].index)
-                position += 1
-            }
+        var chosen = newArena<u32>()
+        var position usize = 0
+        while position < len(filters) {
+            discard chosen.add(filters[position].index)
+            position += 1
+        }
+        editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(&chosen) {
+            record.filters = replace chosen with newArena<u32>()
             record.hasFilters = true
         })
     }
@@ -1221,7 +1230,7 @@ struct FileDialog {
     /// gtk_file_dialog_set_initial_folder: with an initial name the initial file follows.
     fn SetInitialFolder(self, folder String) void {
         editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(folder) {
-            if record.hasInitialFolder && record.initialFolder == folder return
+            if record.hasInitialFolder && text.Equal(record.initialFolder, folder) return
             record.initialFolder = text.Copy(folder)
             record.hasInitialFolder = true
             if record.hasInitialName {
@@ -1249,7 +1258,7 @@ struct FileDialog {
     /// gtk_file_dialog_set_initial_name: with an initial folder the initial file follows.
     fn SetInitialName(self, name String) void {
         editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(name) {
-            if record.hasInitialName && record.initialName == name return
+            if record.hasInitialName && text.Equal(record.initialName, name) return
             record.initialName = text.Copy(name)
             record.hasInitialName = true
             if record.hasInitialFolder {
@@ -1270,7 +1279,7 @@ struct FileDialog {
     /// gtk_file_dialog_set_initial_file: sets the initial folder and name from the path.
     fn SetInitialFile(self, file String) void {
         editFileDialogVoid(self.index, fn(&record fileDialogRecord) void capture(file) {
-            if record.hasInitialFile && record.initialFile == file return
+            if record.hasInitialFile && text.Equal(record.initialFile, file) return
             const folder = parentPath(file) else {
                 record.hasInitialFile = false
                 record.initialFile = ""
@@ -1358,7 +1367,7 @@ struct FileDialog {
     }
 
     /// gtk_file_dialog_open_multiple_text_files with its finish.
-    fn OpenMultipleTextFiles(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<own TextFilesChoice, DialogError>> {
+    fn OpenMultipleTextFiles(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<TextFilesChoice, DialogError>> {
         discard parent
         var asked = self.request(.Open, true)
         portalAddEncodingChoice(&asked)
@@ -1379,7 +1388,8 @@ struct FileDialog {
 fn NewFileDialog() FileDialog {
     const index = ui.Edit(fn(&state UiState) u32 {
         const added = state.objects.fileDialogs.add(newFileDialogRecord())
-        u32.From(added) else { 0 }
+        const tail484793 = u32.From(added) else { 0 }
+        tail484793
     })
     FileDialog { index = index thread = currentUiThread() }
 }

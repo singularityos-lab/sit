@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import std.text
 
 fn eventPictureNotifyPaintable() u8 {
     206
@@ -84,16 +85,29 @@ fn newMediaWidgetState() mediaWidgetState {
     mediaWidgetState { picture = newPictureState() video = newVideoState() controls = newControlsState() offload = newOffloadState() }
 }
 
+fn copyPictureState(value pictureState) pictureState {
+    pictureState {
+        paintable = value.paintable
+        file = text.Copy(value.file)
+        hasFile = value.hasFile
+        alternativeText = text.Copy(value.alternativeText)
+        hasAlternativeText = value.hasAlternativeText
+        contentFit = value.contentFit
+        canShrink = value.canShrink
+        isolateContents = value.isolateContents
+    }
+}
+
 fn pictureOf(&state UiState, slot u32) pictureState {
     const node = takeWidget(&state, slot)
-    const value = node.media.picture
+    const value = copyPictureState(node.media.picture)
     restoreWidget(&state, slot, $node)
     value
 }
 
 fn storePicture(&state UiState, slot u32, value pictureState) void {
     var node = takeWidget(&state, slot)
-    node.media.picture = value
+    node.media.picture = copyPictureState(value)
     restoreWidget(&state, slot, $node)
 }
 
@@ -249,19 +263,19 @@ fn pictureSetFile(id WidgetId, file Option<[2]String>) void {
     match file {
         None: {}
         Some(names): {
-            location = names[0]
+            location = text.Copy(names[0])
             present = true
             decoded = pictureLoadFile(names[1])
         }
     }
-    const notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, location, present, &decoded) {
+    var notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, location, present, &decoded) {
         var notes = newArena<u8>()
         const slot = liveSlot(&state, id) else { return notes }
         const picture = pictureOf(&state, slot)
         if !picture.hasFile && !present return notes
         var changed = picture
         changed.hasFile = present
-        changed.file = location
+        changed.file = text.Copy(location)
         storePicture(&state, slot, changed)
         discard notes.add(eventPictureNotifyFile())
         var paintable = noPaintableId()
@@ -289,7 +303,7 @@ fn emitPictureNotes(id WidgetId, &notes arena<u8>) void {
 
 /// Runs change on the picture of id and emits the notifications it collected.
 fn pictureChange(id WidgetId, change fn(&UiState, u32, &arena<u8>) void) void {
-    const notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, change) {
+    var notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, change) {
         var collected = newArena<u8>()
         const slot = liveSlot(&state, id) else { return collected }
         change(&state, slot, &collected)
@@ -321,11 +335,11 @@ fn pictureSetContentFit(&state UiState, slot u32, fit ContentFit, &notes arena<u
 
 /// gtk_picture_dispose: the paintable is let go.
 fn pictureDispose(&state UiState, slot u32) void {
-    const picture = pictureOf(&state, slot)
-    var changed = picture
+    var changed = pictureOf(&state, slot)
+    const released = changed.paintable
     changed.paintable = noPaintableId()
     storePicture(&state, slot, changed)
-    releasePaintable(&state, picture.paintable)
+    releasePaintable(&state, released)
 }
 
 /// The public GtkPicture methods.
@@ -337,7 +351,8 @@ contract IsPicture {
         const id = self.Id()
         ui.Edit(fn(&state UiState) String capture(id) {
             const slot = liveSlot(&state, id) else { return "" }
-            pictureOf(&state, slot).alternativeText
+            const picture = pictureOf(&state, slot)
+            text.Copy(picture.alternativeText)
         })
     }
 
@@ -345,9 +360,9 @@ contract IsPicture {
     fn SetAlternativeText(self, alternativeText String) void {
         pictureChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(alternativeText) {
             const picture = pictureOf(&state, slot)
-            if picture.hasAlternativeText && picture.alternativeText == alternativeText return
+            if picture.hasAlternativeText && text.Equal(picture.alternativeText, alternativeText) return
             var changed = picture
-            changed.alternativeText = alternativeText
+            changed.alternativeText = text.Copy(alternativeText)
             changed.hasAlternativeText = true
             storePicture(&state, slot, changed)
             discard notes.add(eventPictureNotifyAlternativeText())
@@ -426,7 +441,7 @@ contract IsPicture {
             const slot = liveSlot(&state, id) else { return .None }
             const picture = pictureOf(&state, slot)
             if !picture.hasFile return .None
-            .Some(picture.file)
+            .Some(text.Copy(picture.file))
         })
     }
 

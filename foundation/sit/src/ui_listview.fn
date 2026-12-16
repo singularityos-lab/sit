@@ -95,7 +95,8 @@ fn listBaseScrollTo(id WidgetId, position u32, flags u32, axes [2]bool) void {
         if within {
             ui.Edit(fn(&state UiState) void capture(id, position) {
                 const slot = liveSlot(&state, id) else { return }
-                const widget = tileWidgetIn(&state, listBaseOf(&state, slot).tiles, position)
+                const lookup487640 = listBaseOf(&state, slot)
+                const widget = tileWidgetIn(&state, lookup487640.tiles, position)
                 if widget != noWidget() {
                     discard grabFocus(&state, widget)
                 }
@@ -144,7 +145,7 @@ struct ListView implements Widget {
 
     /// GtkListView::activate.
     fn OnActivate(self, $handler fn(u32) void) Subscription {
-        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             handler(valuesToU32(position))
@@ -351,7 +352,7 @@ struct GridView implements Widget {
 
     /// GtkGridView::activate.
     fn OnActivate(self, $handler fn(u32) void) Subscription {
-        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             handler(valuesToU32(position))

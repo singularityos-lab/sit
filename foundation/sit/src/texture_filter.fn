@@ -1,0 +1,204 @@
+package sit
+
+import reals
+
+/// box_kernel of cairo-image-source.c: a box of width r against square pixels.
+fn cairoBoxKernel(x f64, r f64) f64 {
+    largerWide(0.0, smallerWide(smallerWide(r, 1.0), smallerWide((r + 1.0) / 2.0 - x, (r + 1.0) / 2.0 + x)))
+}
+
+fn cairoBoxWidth(r f64) i64 {
+    if r < 1.0 return 2
+    reals.Whole(reals.Ceil(r + 1.0))
+}
+
+/// The scale CAIRO_FILTER_GOOD hands to the box kernel along one axis.
+fn cairoGoodScale(scale f64) f64 {
+    if scale > 16.0 return 16.0
+    if scale < 1.0 / 0.75 return 1.0
+    scale
+}
+
+/// The phase bits create_separable_convolution picks for a kernel width and scale.
+fn cairoSubsampleBits(width i64, scale f64) i64 {
+    var bits i64 = 0
+    if width <= 1 return 0
+    while scale * reals.Of(cairoPhases(bits)) <= 128.0 {
+        bits += 1
+    }
+    bits
+}
+
+fn cairoPhases(bits i64) i64 {
+    var phases i64 = 1
+    var index i64 = 0
+    while index < bits {
+        phases = phases * 2
+        index += 1
+    }
+    phases
+}
+
+/// get_filter of cairo-image-source.c: one axis of pixman_fixed_t weights, per phase, normalized with the
+/// rounding error put on the centre tap.
+fn cairoFilterAxis(&values arena<f32>, r f64, width i64, bits i64) void {
+    const phases = cairoPhases(bits)
+    if width <= 1 {
+        var phase i64 = 0
+        while phase < phases {
+            discard values.add(65536.0)
+            phase += 1
+        }
+        return
+    }
+    const step = 1.0 / reals.Of(phases)
+    var phase i64 = 0
+    while phase < phases {
+        const frac = (reals.Of(phase) + 0.5) * step
+        const first = reals.Ceil(frac - reals.Of(width) / 2.0 - 0.5) - frac + 0.5
+        var taps = newArena<i64>()
+        var total = 0.0
+        var index i64 = 0
+        while index < width {
+            const weight = cairoBoxKernel(first + reals.Of(index), r)
+            total += weight
+            discard taps.add(reals.Whole(reals.Floor(weight * 65536.0)))
+            index += 1
+        }
+        const inverse = 1.0 / total
+        var sum i64 = 0
+        var tap u64 = 0
+        while tap < taps.len() {
+            const raw = taps.take(tap) else { break }
+            const scaled = reals.Whole(reals.Floor(reals.Of(raw) * inverse))
+            taps.restore(tap, scaled)
+            sum += scaled
+            tap += 1
+        }
+        const centre = u64.From(width / 2) else { 0 }
+        const middle = taps.take(centre) else { return }
+        taps.restore(centre, middle + 65536 - sum)
+        tap = 0
+        while tap < taps.len() {
+            const value = taps.take(tap) else { break }
+            taps.restore(tap, value)
+            discard values.add(gpuReal(reals.Of(value)))
+            tap += 1
+        }
+        phase += 1
+    }
+}
+
+/// create_separable_convolution for CAIRO_FILTER_GOOD at the given pattern scales, packed eight values
+/// to a stop: widths and phase bits first, then the x weights, then the y weights.
+fn cairoGoodTable(scaleX f64, scaleY f64) own arena<f32> {
+    const sx = cairoGoodScale(scaleX)
+    const sy = cairoGoodScale(scaleY)
+    const xwidth = cairoBoxWidth(sx)
+    const ywidth = cairoBoxWidth(sy)
+    const xbits = cairoSubsampleBits(xwidth, sx)
+    const ybits = cairoSubsampleBits(ywidth, sy)
+    var values = newArena<f32>()
+    discard values.add(gpuReal(reals.Of(xwidth)))
+    discard values.add(gpuReal(reals.Of(ywidth)))
+    discard values.add(gpuReal(reals.Of(xbits)))
+    discard values.add(gpuReal(reals.Of(ybits)))
+    cairoFilterAxis(&values, sx, xwidth, xbits)
+    cairoFilterAxis(&values, sy, ywidth, ybits)
+    values
+}
+
+fn packedValue(&values arena<f32>, index u64) f32 {
+    if index >= values.len() return 0.0
+    const value = values.take(index) else { return 0.0 }
+    values.restore(index, value)
+    value
+}
+
+/// Appends values to stops eight at a time and returns the first stop.
+fn appendPackedStops(&stops arena<GpuStop>, &values arena<f32>) u64 {
+    const first = stops.len()
+    var index u64 = 0
+    while index < values.len() {
+        discard stops.add(GpuStop {
+            Color = [packedValue(&values, index), packedValue(&values, index + 1), packedValue(&values, index + 2), packedValue(&values, index + 3)]
+            Data = [packedValue(&values, index + 4), packedValue(&values, index + 5), packedValue(&values, index + 6), packedValue(&values, index + 7)]
+        })
+        index += 8
+    }
+    first
+}
+
+struct textureFilter {
+    scaleX f64
+    scaleY f64
+    first u64
+}
+
+/// The stop holding the GOOD table for these scales, built once per frame.
+fn goodTableStop(&scene snapshotScene, &tables arena<textureFilter>, scaleX f64, scaleY f64) u64 {
+    var index u64 = 0
+    while index < tables.len() {
+        const known = tables.take(index) else { break }
+        tables.restore(index, known)
+        if known.scaleX == scaleX && known.scaleY == scaleY return known.first
+        index += 1
+    }
+    var values = cairoGoodTable(scaleX, scaleY)
+    const first = appendPackedStops(&scene.stops, &values)
+    discard tables.add(textureFilter { scaleX = scaleX scaleY = scaleY first = first })
+    first
+}
+
+/// gsk_texture_node_draw sources the texture through a pattern scaled from its pixels to its bounds; cairo
+/// samples it unfiltered only when that pattern is an integer translation, otherwise with CAIRO_FILTER_GOOD.
+fn filterTextureNode(&scene snapshotScene, &tables arena<textureFilter>, &node GpuNode, atlasSize f64) void {
+    if node.Params[0] != gpuNodeKindTexture() return
+    const scale = scene.scale
+    const deviceWidth = wideOf(node.Bounds[2]) * scale
+    const deviceHeight = wideOf(node.Bounds[3]) * scale
+    if deviceWidth <= 0.0 || deviceHeight <= 0.0 return
+    const texelWidth = reals.Rounded((wideOf(node.Uv[2]) - wideOf(node.Uv[0])) * atlasSize)
+    const texelHeight = reals.Rounded((wideOf(node.Uv[3]) - wideOf(node.Uv[1])) * atlasSize)
+    const scaleX = texelWidth / deviceWidth
+    const scaleY = texelHeight / deviceHeight
+    const left = wideOf(node.Bounds[0]) * scale
+    const top = wideOf(node.Bounds[1]) * scale
+    if scaleX == 1.0 && scaleY == 1.0 && left == reals.Floor(left) && top == reals.Floor(top) return
+    const first = goodTableStop(&scene, &tables, scaleX, scaleY)
+    node.Params[1] = gpuReal(reals.OfUnsigned(first))
+    node.Params[2] = 1.0
+}
+
+fn filterTextureNodes(&scene snapshotScene, &tables arena<textureFilter>, &nodes arena<GpuNode>, atlasSize f64) void {
+    var index u64 = 0
+    while index < nodes.len() {
+        const taken = nodes.take(index) else {
+            index += 1
+            continue
+        }
+        var node = taken
+        filterTextureNode(&scene, &tables, &node, atlasSize)
+        nodes.restore(index, node)
+        index += 1
+    }
+}
+
+/// Gives every texture node of a finished snapshot, in place or in an offscreen, the filter cairo would use.
+fn filterSceneTextures(&scene snapshotScene, &nodes arena<GpuNode>, atlasSize f64) void {
+    var tables = newArena<textureFilter>()
+    filterTextureNodes(&scene, &tables, &nodes, atlasSize)
+    var group u64 = 0
+    while group < scene.groups.len() {
+        const taken = scene.groups.take(group) else {
+            group += 1
+            continue
+        }
+        var held = taken
+        var content = replace held.nodes with newArena<GpuNode>()
+        filterTextureNodes(&scene, &tables, &content, atlasSize)
+        held.nodes = content
+        scene.groups.restore(group, $held)
+        group += 1
+    }
+}

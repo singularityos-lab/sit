@@ -209,16 +209,22 @@ fn scrollInfoAxisCompute(enabled bool, areaOrigin i32, areaSize i32, viewportOri
 
 fn createCellIn(&state UiState) u32 {
     const added = state.listModels.cells.add(cellRecord { live = true item = .None })
-    u32.From(added) else { panic("list item table is full") }
+    const tail487638 = u32.From(added) else { panic("list item table is full") }
+    tail487638
 }
 
 fn cellItemIn(&state UiState, cell u32) Option<ModelItem> {
     const at = u64.From(cell)
     if at >= state.listModels.cells.len() return .None
     editArena<cellRecord, Option<ModelItem>>(&state.listModels.cells, at, fn(&record cellRecord) Option<ModelItem> {
-        match record.item {
+        const held = replace record.item with .None
+        match held {
             None: .None
-            Some(found): .Some(copyModelItem(found))
+            Some(found): {
+                const copy = copyModelItem(found)
+                record.item = .Some(found)
+                .Some(copy)
+            }
         }
     })
 }
@@ -481,8 +487,8 @@ fn listItemClassShortcuts(&list arena<classShortcut>) void {
     addBindingShortcut(&list, keyvalReturn(), 0, listBaseBinding(listOpActivateItem(), 0, 0))
     addBindingShortcut(&list, keyvalIsoEnter(), 0, listBaseBinding(listOpActivateItem(), 0, 0))
     addBindingShortcut(&list, keyvalKpEnter(), 0, listBaseBinding(listOpActivateItem(), 0, 0))
-    const modifiers = [0, ModifierTypeControlMask(), ModifierTypeShiftMask(), ModifierTypeControlMask() | ModifierTypeShiftMask()]
-    var index u64 = 0
+    const modifiers [4]u32 = [0, ModifierTypeControlMask(), ModifierTypeShiftMask(), ModifierTypeControlMask() | ModifierTypeShiftMask()]
+    var index usize = 0
     while index < 4 {
         addBindingShortcut(&list, keyvalSpace(), modifiers[index], listBaseBinding(listOpSelectThis(), 1, 0))
         index += 1
@@ -561,11 +567,17 @@ struct ListItem {
     id WidgetId
     thread UiThread
 
+    /// The ListItem handle itself, as a value the helpers take.
+    fn handle(self) ListItem {
+        ListItem { id = self.id thread = currentUiThread() }
+    }
+
     /// gtk_list_item_get_item.
     fn GetItem(self) Option<ModelItem> {
         ui.Edit(fn(&state UiState) Option<ModelItem> capture(self) {
             const slot = liveSlot(&state, self.id) else { return .None }
-            cellItemIn(&state, listItemOf(&state, slot).cell)
+            const lookup487637 = listItemOf(&state, slot)
+            cellItemIn(&state, lookup487637.cell)
         })
     }
 
@@ -601,7 +613,8 @@ struct ListItem {
         const target = child.Id()
         ui.Edit(fn(&state UiState) void capture(self, target) {
             const slot = liveSlot(&state, self.id) else { return }
-            listItemSetChildIn(&state, slot, slotOrNone(&state, target))
+            const lookup487636 = slotOrNone(&state, target)
+            listItemSetChildIn(&state, slot, lookup487636)
         })
     }
 

@@ -474,7 +474,7 @@ fn scaleButtonSetIcons(id WidgetId, icons [String]) void {
         var lists = takeRangeLists(&state, value.lists)
         var stored = newArena<String>()
         var index usize = 0
-        while index < icons.len() {
+        while index < len(icons) {
             discard stored.add(text.Copy(icons[index]))
             index += 1
         }

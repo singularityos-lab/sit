@@ -230,10 +230,11 @@ fn tvEditable(id WidgetId) bool {
 }
 
 /// Lends the validated layout of the view and its buffer's length to visitor.
-fn tvLayoutQuery<R>(id WidgetId, fallback R, visitor fn(&UiState, &textViewLayout, i32) R) R {
-    tvWith<R>(id, fallback, fn(&state UiState, slot u32) R capture(visitor) {
+fn tvLayoutQuery<R>(id WidgetId, $fallback R, visitor fn(&UiState, &textViewLayout, i32) R) R {
+    tvWith<R>(id, $fallback, fn(&state UiState, slot u32) R capture(visitor) {
         tvEnsureValid(&state, slot)
-        const chars = tvCharCountIn(&state, tvOf(&state, slot))
+        const lookup493455 = tvOf(&state, slot)
+        const chars = tvCharCountIn(&state, lookup493455)
         const index = tvOf(&state, slot).record
         var record = takeViewRecord(&state, index)
         const result = visitor(&state, &record.layout, chars)
@@ -275,7 +276,8 @@ fn tvSetVirtualCursorPos(id WidgetId, x i32, y i32) void {
     tvWithVoid(id, fn(&state UiState, slot u32) void capture(x, y) {
         tvEnsureValid(&state, slot)
         var tv = tvOf(&state, slot)
-        const insert = tvMarkOffsetIn(&state, tv, tvInsertMarkIn(&state, tv))
+        const lookup493454 = tvInsertMarkIn(&state, tv)
+        const insert = tvMarkOffsetIn(&state, tv, lookup493454)
         const location = tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(insert) { tvCursorLocation(&layout, insert) })
         tv.virtualCursorX = if x == -1 { location[0] } else { x }
         tv.virtualCursorY = if y == -1 { location[1] + location[3] / 2 } else { y }
@@ -296,7 +298,10 @@ fn tvLineIsRtl(iter TextIter) bool {
 fn tvMoveCursor(id WidgetId, step u32, given i32, extend bool) void {
     const buffer = tvBufferIfAny(id) else { return }
     var count = given
-    const caret = tvWith<bool>(id, true, fn(&state UiState, slot u32) bool { tvCursorVisible(&state, tvOf(&state, slot)) })
+    const caret = tvWith<bool>(id, true, fn(&state UiState, slot u32) bool {
+        const lookup493453 = tvOf(&state, slot)
+        tvCursorVisible(&state, lookup493453)
+    })
     if !caret {
         tvMoveViewportFor(id, step, count)
         return
@@ -1029,7 +1034,7 @@ fn tvExtendSelection(id WidgetId, buffer TextBuffer, granularity u8, location i3
 
 /// gtk_text_iter_forward_cursor_positions and its visible variant, count signed.
 fn tvCursorPositions(buffer TextBuffer, offset i32, count i32, visibleOnly bool) i32 {
-    bufferWith<i32>(buffer, offset, fn(&state UiState, &record textBufferRecord) i32 capture(offset, count, visibleOnly) {
+    bufferWith<i32>(buffer, $offset, fn(&state UiState, &record textBufferRecord) i32 capture(offset, count, visibleOnly) {
         var place = offset
         var remaining = count
         while remaining > 0 {
@@ -1135,7 +1140,8 @@ fn tvStartSelectionDrag(id WidgetId, cursor i32, granularity u8, extend bool) vo
 fn tvDropSelectionData(id WidgetId, buffer TextBuffer) void {
     const marks = tvWith<[3]u32>(id, [0, 0, 0], fn(&state UiState, slot u32) [3]u32 {
         var tv = tvOf(&state, slot)
-        const facts = [if tv.dragData { 1 } else { 0 }, tv.dragOrigStart, tv.dragOrigEnd]
+        const dragging u32 = if tv.dragData { 1 } else { 0 }
+        const facts = [dragging, tv.dragOrigStart, tv.dragOrigEnd]
         tv.dragData = false
         tv.dragOrigStart = 0
         tv.dragOrigEnd = 0
@@ -1289,7 +1295,10 @@ fn tvDragEnd(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
         removeTimeout(pendingSource)
     }
     const point = tvDragPoint(id, drag) else { return }
-    const handles = ui.Edit(fn(&state UiState) bool capture(drag) { gestureHandlesSequence(&state, drag, singleCurrentSequence(&state, drag)) })
+    const handles = ui.Edit(fn(&state UiState) bool capture(drag) {
+        const lookup494541 = singleCurrentSequence(&state, drag)
+        gestureHandlesSequence(&state, drag, lookup494541)
+    })
     if !handles return
     if clickedInSelection {
         const beyond = ui.Edit(fn(&state UiState) bool capture(point) { textDragThreshold(&state, point[2] - point[0], point[3] - point[1]) })
@@ -1356,8 +1365,8 @@ fn tvScrollToOffset(&state UiState, slot u32, offset i32, withinMargin f64, useA
     const screenY = clampedInt(tv.yoffset)
     const screenWidth = tvScreenWidth(tv)
     const screenHeight = tvScreenHeight(tv)
-    const marginX = clampedInt(reals.Whole(realOf(screenWidth) * withinMargin))
-    const marginY = clampedInt(reals.Whole(realOf(screenHeight) * withinMargin))
+    const marginX = clampedInt(realOf(screenWidth) * withinMargin)
+    const marginY = clampedInt(realOf(screenHeight) * withinMargin)
     const innerLeft = screenX + marginX
     const innerTop = screenY + marginY
     const innerRight = screenX + screenWidth - marginX
@@ -1369,7 +1378,7 @@ fn tvScrollToOffset(&state UiState, slot u32, offset i32, withinMargin f64, useA
     const destWidth = largerInt(1, screenWidth - marginX * 2)
     const destHeight = largerInt(1, screenHeight - marginY * 2)
     if useAlign {
-        const shift = clampedInt(reals.Whole(realOf(cursor[3]) * yalign - realOf(destHeight) * yalign))
+        const shift = clampedInt(realOf(cursor[3]) * yalign - realOf(destHeight) * yalign)
         destY = cursor[1] + shift - marginY
     } else {
         if cursor[1] < innerTop {
@@ -1384,7 +1393,7 @@ fn tvScrollToOffset(&state UiState, slot u32, offset i32, withinMargin f64, useA
         tvAnimateTo(&state, tv.adjustments[1], realOf(destY + tv.topMargin))
     }
     if useAlign {
-        const shift = clampedInt(reals.Whole(realOf(cursor[2]) * xalign - realOf(destWidth) * xalign))
+        const shift = clampedInt(realOf(cursor[2]) * xalign - realOf(destWidth) * xalign)
         destX = cursor[0] + shift - marginX
     } else {
         if cursor[0] < innerLeft {
@@ -1452,7 +1461,8 @@ fn textBaseDirectionRtl(content String) bool {
     var index u64 = 0
     while index < total {
         const codepoint = utf8DecodeAt(content, index)
-        index += utf8SequenceLength(utf8Byte(content, index))
+        const step = utf8SequenceLength(utf8Byte(content, index))
+        index += step
         if unicharIsStrongRtl(codepoint) return true
         if unicharIsMark(codepoint) || (codepoint >= 48 && codepoint <= 57) continue
         if unicharIsWordChar(codepoint) && codepoint != 95 return false

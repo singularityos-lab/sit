@@ -209,11 +209,13 @@ fn textBufferOf(&state UiState, slot u32) EntryBuffer {
 }
 
 fn textBufferText(&state UiState, slot u32) String {
-    entryBufferText(&state, textBufferOf(&state, slot))
+    const lookup492707 = textBufferOf(&state, slot)
+    entryBufferText(&state, lookup492707)
 }
 
 fn textBufferLength(&state UiState, slot u32) i32 {
-    entryBufferLength(&state, textBufferOf(&state, slot))
+    const lookup492706 = textBufferOf(&state, slot)
+    entryBufferLength(&state, lookup492706)
 }
 
 fn takeTextHistory(&state UiState, index u32) textHistory {
@@ -238,7 +240,8 @@ fn createTextHistory(&state UiState) u32 {
         return reused
     }
     const added = state.texts.histories.add(newTextHistory())
-    u32.From(added) else { panic("text history table is full") }
+    const tail492705 = u32.From(added) else { panic("text history table is full") }
+    tail492705
 }
 
 fn releaseTextHistory(&state UiState, index u32) void {
@@ -293,7 +296,8 @@ fn textDisplayText(&state UiState, slot u32, startPos i32, endPos i32) String {
         }
         index += 1
     }
-    builder.Finish() else { "" }
+    const tail492704 = builder.Finish() else { "" }
+    tail492704
 }
 
 /// The shaped single paragraph a GtkText lays out: its text, clusters and logical width in pango units.
@@ -363,7 +367,7 @@ fn textRunXToIndex(&run textRun, x i64) [2]u64 {
                 const charRight = left + width * i64.From(charIndex + 1) / i64.From(count)
                 if x < charRight || charIndex == count - 1 {
                     const byte = start + utf8ByteIndex(piece, charIndex)
-                    const trailing = if x * 2 >= charLeft + charRight { 1 } else { 0 }
+                    const trailing u64 = if x * 2 >= charLeft + charRight { 1 } else { 0 }
                     return [byte, trailing]
                 }
                 charIndex += 1
@@ -372,7 +376,8 @@ fn textRunXToIndex(&run textRun, x i64) [2]u64 {
         }
         left = right
     }
-    const last = clusterAt(&run.clusters, run.clusters.len() - 1)
+    const lastIndex = run.clusters.len() - 1
+    const last = clusterAt(&run.clusters, lastIndex)
     const lastStart = u64.From(last.start)
     const piece = byteSlice(run.display, lastStart, u64.From(last.end))
     const tail = u64.From(utf8Length(piece)) else { 1 }
@@ -382,24 +387,28 @@ fn textRunXToIndex(&run textRun, x i64) [2]u64 {
 }
 
 fn floorPixels(units i64) i32 {
-    i32.From(floorPangoPixels(units)) else { 0 }
+    const tail492703 = i32.From(floorPangoPixels(units)) else { 0 }
+    tail492703
 }
 
 /// PANGO_PIXELS: rounds pango units to the nearest pixel.
 fn roundPixels(units i64) i32 {
     const value = (units + 512) >> 10
-    i32.From(value) else { 0 }
+    const tail492702 = i32.From(value) else { 0 }
+    tail492702
 }
 
 fn textRunPixelWidth(&run textRun) i32 {
     const span = inclusivePixels(0, run.width)
-    i32.From(span[1]) else { 0 }
+    const tail492701 = i32.From(span[1]) else { 0 }
+    tail492701
 }
 
 /// pango_layout_get_pixel_size height for one line: ascent plus descent, rounded outwards.
 fn textRunPixelHeight(&run textRun) i32 {
     const span = inclusivePixels(0, run.ascent + run.descent)
-    i32.From(span[1]) else { 0 }
+    const tail492700 = i32.From(span[1]) else { 0 }
+    tail492700
 }
 
 /// pango_layout_get_cursor_pos then pango_extents_to_pixels for the strong cursor at char offset pos: x and width.
@@ -417,7 +426,8 @@ fn textCaretPixels(&run textRun, pos i32) [2]i32 {
 fn textCursorX(&run textRun, pos i32) i32 {
     const index = utf8ByteIndex(run.display, pos)
     const x = textRunIndexX(&run, index)
-    i32.From(x / 1024) else { 0 }
+    const tail492699 = i32.From(x / 1024) else { 0 }
+    tail492699
 }
 
 /// gtk_text_find_position.
@@ -439,7 +449,7 @@ fn textScrollLimits(&state UiState, slot u32, &run textRun) [2]i32 {
     const textWidth = roundPixels(run.width)
     const width = widgetGeometry(&state, slot)[2]
     if textWidth > width return [0, textWidth - width]
-    const minimum = clampedInt(reals.Whole(realOf(textWidth - width) * xalign))
+    const minimum = clampedInt(realOf(textWidth - width) * xalign)
     [minimum, minimum]
 }
 
@@ -540,8 +550,11 @@ fn textSetPositions(&state UiState, slot u32, currentPos i32, selectionBound i32
 /// A CSS node that is not a widget, under the node of slot, with its state.
 fn addTextCssNode(&state UiState, slot u32, name String) u32 {
     const element = internName(&state.names, name)
-    const css = addCssNode(&state.css, element, widgetCss(&state, slot))
-    setCssStates(&state.css, css, cssNodeStates(&state.css, widgetCss(&state, slot)))
+    const lookup492698 = widgetCss(&state, slot)
+    const css = addCssNode(&state.css, element, lookup492698)
+    const lookup492696 = widgetCss(&state, slot)
+    const lookup492697 = cssNodeStates(&state.css, lookup492696)
+    setCssStates(&state.css, css, lookup492697)
     css
 }
 
@@ -872,7 +885,8 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
             const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
             const left = roundPixels(textRunIndexX(&run, startIndex))
             const right = roundPixels(textRunIndexX(&run, endIndex))
-            const top = position[1] + i32.From(run.ascent / 1024) else { 0 }
+            const ascentPixels = i32.From(run.ascent / 1024) else { 0 }
+            const top = position[1] + ascentPixels
             const yOff = roundPixels(run.ascent)
             const rectHeight = roundPixels(run.ascent + run.descent)
             const rectX = originX + realOf(position[0] + left)
@@ -925,7 +939,7 @@ fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
     const caret = textCaretPixels(&run, offset)
     const height = textRunPixelHeight(&run)
     const aspect = textSettingReal(&state, "sit-cursor-aspect-ratio")
-    const stem = clampedInt(reals.Whole(realOf(height) * aspect + 1.0))
+    const stem = clampedInt(realOf(height) * aspect + 1.0)
     var shift = stem / 2
     if value.resolvedRtl {
         shift = stem - stem / 2

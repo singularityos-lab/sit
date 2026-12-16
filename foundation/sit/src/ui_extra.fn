@@ -240,18 +240,21 @@ fn settingFlag(&state UiState, name String) bool {
 /// A CSS node that is not a widget, under the CSS node of slot, named name.
 fn addCssChildNode(&state UiState, slot u32, name String) u32 {
     const element = internName(&state.names, name)
-    addCssNode(&state.css, element, widgetCss(&state, slot))
+    const lookup484792 = widgetCss(&state, slot)
+    addCssNode(&state.css, element, lookup484792)
 }
 
 fn addCssNodeClass(&state UiState, css u32, name String) void {
-    addCssClass(&state.css, css, internName(&state.names, name))
+    const lookup484791 = internName(&state.names, name)
+    addCssClass(&state.css, css, lookup484791)
 }
 
 /// gtk_css_node_get_style for a CSS node that is not a widget: computed against the style of its owner.
 fn cssNodeStyleIn(&state UiState, owner u32, css u32) cssStyle {
     ensureStyle(&state, owner)
     var parentStyle = takeStyle(&state, owner)
-    setCssStates(&state.css, css, cssStatesFromFlags(widgetFlagsIn(&state, owner)))
+    const lookup484790 = widgetFlagsIn(&state, owner)
+    setCssStates(&state.css, css, cssStatesFromFlags(lookup484790))
     const computed = computeUiStyle(&state, css, &parentStyle)
     restoreStyle(&state, owner, $parentStyle)
     computed

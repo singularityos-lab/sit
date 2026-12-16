@@ -46,11 +46,39 @@ struct modelButtonState {
     clickItem u32
 }
 
+fn copyModelButtonState(value modelButtonState) modelButtonState {
+    modelButtonState {
+        image = value.image
+        label = value.label
+        accelLabel = value.accelLabel
+        startBox = value.startBox
+        startIndicator = value.startIndicator
+        endIndicator = value.endIndicator
+        popover = value.popover
+        menuName = optionalText(value.menuName)
+        role = value.role
+        indicators = value.indicators
+        accel = optionalText(value.accel)
+        openTimeout = value.openTimeout
+        accelController = value.accelController
+        hasAccelController = value.hasAccelController
+        accelShortcut = value.accelShortcut
+        hasAccelShortcut = value.hasAccelShortcut
+        active = value.active
+        iconic = value.iconic
+        keepOpen = value.keepOpen
+        icon = optionalText(value.icon)
+        focusPartner = value.focusPartner
+        clickKind = value.clickKind
+        clickItem = value.clickItem
+    }
+}
+
 fn modelButtonOf(&state UiState, slot u32) modelButtonState {
     const data = takeExtra(&state, slot)
     match data {
         ModelButton(value): {
-            const copy = value
+            const copy = copyModelButtonState(value)
             var back extraData = .ModelButton(value)
             restoreExtra(&state, slot, $back)
             copy
@@ -61,7 +89,7 @@ fn modelButtonOf(&state UiState, slot u32) modelButtonState {
 
 fn storeModelButton(&state UiState, slot u32, value modelButtonState) void {
     discard takeExtra(&state, slot)
-    var back extraData = .ModelButton(value)
+    var back extraData = .ModelButton(copyModelButtonState(value))
     restoreExtra(&state, slot, $back)
 }
 
@@ -183,7 +211,8 @@ fn widgetStateFlagsIn(&state UiState, slot u32) u32 {
 /// gtk_widget_insert_before: next to sibling, or last when there is none.
 fn widgetInsertBeforeIn(&state UiState, child u32, parent u32, sibling u32) void {
     if sibling == noWidget() {
-        insertWidgetAfter(&state, child, parent, widgetLink(&state, parent, 4))
+        const lookup489091 = widgetLink(&state, parent, 4)
+        insertWidgetAfter(&state, child, parent, lookup489091)
         return
     }
     var previous = widgetLink(&state, sibling, 1)
@@ -420,7 +449,8 @@ fn startIndicatorState(&state UiState, slot u32) u32 {
 fn updateStartIndicator(&state UiState, slot u32) void {
     const button = modelButtonOf(&state, slot)
     if button.startIndicator == noWidget() return
-    widgetSetStateFlagsIn(&state, button.startIndicator, startIndicatorState(&state, slot), true)
+    const lookup489090 = startIndicatorState(&state, slot)
+    widgetSetStateFlagsIn(&state, button.startIndicator, lookup489090, true)
     if !widgetIsRtl(&state, slot) {
         addWidgetClass(&state, button.startIndicator, "left")
         removeWidgetClass(&state, button.startIndicator, "right")
@@ -559,13 +589,15 @@ fn modelButtonUpdateVisibility(&state UiState, slot u32) void {
     const hasIcon = button.image != noWidget() && imageHasContent(&state, button.image)
     const hasText = text.ByteLen(labelPlainText(&state, button.label)) > 0
     widgetSetVisibleIn(&state, button.label, hasText && (!button.iconic || !hasIcon))
-    widgetSetHexpandIn(&state, button.label, widgetVisibleIn(&state, button.label) && !hasIcon)
+    const lookup489089 = widgetVisibleIn(&state, button.label)
+    widgetSetHexpandIn(&state, button.label, lookup489089 && !hasIcon)
     if button.accelLabel != noWidget() {
         widgetSetVisibleIn(&state, button.accelLabel, hasText && (!button.iconic || !hasIcon))
     }
     if button.image != noWidget() {
         widgetSetVisibleIn(&state, button.image, hasIcon && (button.iconic || !hasText))
-        widgetSetHexpandIn(&state, button.image, hasIcon && (!hasText || !widgetVisibleIn(&state, button.label)))
+        const lookup489088 = widgetVisibleIn(&state, button.label)
+        widgetSetHexpandIn(&state, button.image, hasIcon && (!hasText || !lookup489088))
     }
 }
 
@@ -573,7 +605,8 @@ fn modelButtonUpdateVisibility(&state UiState, slot u32) void {
 fn modelButtonUpdateTooltip(&state UiState, slot u32) void {
     const button = modelButtonOf(&state, slot)
     if button.iconic {
-        widgetSetTooltipIn(&state, slot, .Some(labelPlainText(&state, button.label)))
+        const lookup489087 = labelPlainText(&state, button.label)
+        widgetSetTooltipIn(&state, slot, .Some(lookup489087))
         return
     }
     widgetSetTooltipIn(&state, slot, .None)
@@ -744,7 +777,8 @@ fn modelButtonUpdateAccel(&state UiState, slot u32, accel Option<String>) void {
                 keyval = parsed.keyval
                 mods = parsed.mods
             }
-            setLabelTextIn(&state, button.accelLabel, acceleratorLabelIn(&state, keyval, mods))
+            const lookup489086 = acceleratorLabelIn(&state, keyval, mods)
+            setLabelTextIn(&state, button.accelLabel, lookup489086)
         }
         None: {
             if button.accelLabel != noWidget() {
@@ -791,7 +825,7 @@ fn modelButtonUpdateAccelController(id WidgetId) void {
     })
     const button = current else { return }
     const widget = WidgetRef { id = id thread = currentUiThread() }
-    match button.accel {
+    match optionalText(button.accel) {
         None: {
             if button.hasAccelController {
                 widget.RemoveController(ShortcutController { id = button.accelController thread = currentUiThread() })
@@ -807,7 +841,8 @@ fn modelButtonUpdateAccelController(id WidgetId) void {
         Some(value): {
             const inPopover = ui.Edit(fn(&state UiState) bool capture(id) {
                 const slot = liveSlot(&state, id) else { return false }
-                kindIsPopover(widgetKindOf(&state, nativeOf(&state, slot)))
+                const lookup489085 = nativeOf(&state, slot)
+                kindIsPopover(widgetKindOf(&state, lookup489085))
             })
             if !inPopover return
             const parsed = AcceleratorParse(value)
@@ -875,8 +910,10 @@ fn modelButtonSwitchMenu(&state UiState, slot u32) void {
     const stack = ancestorStack(&state, slot)
     if stack == noWidget() return
     const button = modelButtonOf(&state, slot)
-    const name = button.menuName else { return }
-    queueMenuEffect(&state, menuEffectOpenSubmenu(), widgetIdOf(&state, stack), name, .None, false, 0)
+    const menuName = optionalText(button.menuName)
+    const name = menuName else { return }
+    const lookup489084 = widgetIdOf(&state, stack)
+    queueMenuEffect(&state, menuEffectOpenSubmenu(), lookup489084, name, .None, false, 0)
 }
 
 /// What gtk_model_button_clicked does outside the borrow.
@@ -971,12 +1008,14 @@ fn modelButtonRunClickHandler(&state UiState, slot u32) void {
 /// toggle_cb and the "clicked" signal action of the class shortcuts.
 fn modelButtonRunShortcut(&state UiState, widget u32, entry classShortcut) bool {
     if entry.effect == modelButtonEffectClicked() {
-        queueMenuEffect(&state, menuEffectClicked(), widgetIdOf(&state, widget), "", .None, false, 0)
+        const lookup489083 = widgetIdOf(&state, widget)
+        queueMenuEffect(&state, menuEffectClicked(), lookup489083, "", .None, false, 0)
         return true
     }
     if entry.effect == modelButtonEffectToggle() {
         const keepOpen = modelButtonOf(&state, widget).role != buttonRoleNormal()
-        queueMenuEffect(&state, menuEffectClicked(), widgetIdOf(&state, widget), "", .None, keepOpen, 0)
+        const lookup489082 = widgetIdOf(&state, widget)
+        queueMenuEffect(&state, menuEffectClicked(), lookup489082, "", .None, keepOpen, 0)
         return true
     }
     false
@@ -1021,7 +1060,8 @@ fn modelButtonFocus(&state UiState, slot u32, direction DirectionType) bool {
                 return true
             }
             if button.role == buttonRoleNormal() && button.popover != noWidget() {
-                modelButtonPopupSubmenuIn(&state, slot, ancestorPopoverMenu(&state, slot))
+                const lookup489081 = ancestorPopoverMenu(&state, slot)
+                modelButtonPopupSubmenuIn(&state, slot, lookup489081)
                 return true
             }
         }

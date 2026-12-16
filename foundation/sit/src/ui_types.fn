@@ -632,39 +632,44 @@ fn NewButtonFromIconName(iconName String) Button {
     button
 }
 
-struct Window implements Widget {
+struct Window implements Widget, IsWindow {
     id WidgetId
     thread UiThread
 
     fn Id(self) WidgetId {
         self.id
     }
+}
+
+/// The GtkWindow methods, shared by every toplevel.
+contract IsWindow {
+    fn Id(self) WidgetId
 
     fn SetTitle(self, title String) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
     }
 
     fn GetTitle(self) String {
-        widgetText(self.id, fn(node widgetNode) String { text.Copy(node.title) })
+        widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.title) })
     }
 
     fn SetDefaultSize(self, width i32, height i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(width, height) {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(width, height) {
             node.defaultWidth = width
             node.defaultHeight = height
         })
     }
 
     fn GetDefaultWidth(self) i32 {
-        widgetI32(self.id, fn(node widgetNode) i32 { node.defaultWidth })
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.defaultWidth })
     }
 
     fn GetDefaultHeight(self) i32 {
-        widgetI32(self.id, fn(node widgetNode) i32 { node.defaultHeight })
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.defaultHeight })
     }
 
     fn SetChild(self, child Widget) void {
-        const window = self.id
+        const window = self.Id()
         const content = child.Id()
         ui.Edit(fn(&state UiState) void capture(window, content) {
             const slot = liveSlot(&state, window) else { return }
@@ -674,7 +679,7 @@ struct Window implements Widget {
     }
 
     fn UnsetChild(self) void {
-        const window = self.id
+        const window = self.Id()
         ui.Edit(fn(&state UiState) void capture(window) {
             const slot = liveSlot(&state, window) else { return }
             setWindowChild(&state, slot, noWidget())
@@ -682,7 +687,7 @@ struct Window implements Widget {
     }
 
     fn GetChild(self) Option<WidgetRef> {
-        const window = self.id
+        const window = self.Id()
         const found = ui.Edit(fn(&state UiState) WidgetId capture(window) {
             const none = WidgetId { Slot = noWidget() Generation = 0 }
             const slot = liveSlot(&state, window) else { return none }
@@ -695,7 +700,7 @@ struct Window implements Widget {
     }
 
     fn SetTitlebar(self, titlebar Widget) void {
-        const window = self.id
+        const window = self.Id()
         const bar = titlebar.Id()
         ui.Edit(fn(&state UiState) void capture(window, bar) {
             const slot = liveSlot(&state, window) else { return }
@@ -705,7 +710,7 @@ struct Window implements Widget {
     }
 
     fn GetTitlebar(self) Option<WidgetRef> {
-        const window = self.id
+        const window = self.Id()
         const found = ui.Edit(fn(&state UiState) WidgetId capture(window) {
             const none = WidgetId { Slot = noWidget() Generation = 0 }
             const slot = liveSlot(&state, window) else { return none }
@@ -718,7 +723,7 @@ struct Window implements Widget {
     }
 
     fn UnsetTitlebar(self) void {
-        const window = self.id
+        const window = self.Id()
         ui.Edit(fn(&state UiState) void capture(window) {
             const slot = liveSlot(&state, window) else { return }
             setWindowTitlebar(&state, slot, noWidget())
@@ -728,7 +733,7 @@ struct Window implements Widget {
     /// _sit_window_set_border_widget: the widget whose border box is the visible frame, for the
     /// resize edges and the input region.
     fn SetBorderWidget(self, widget Widget) bool {
-        const window = self.id
+        const window = self.Id()
         const border = widget.Id()
         ui.Edit(fn(&state UiState) bool capture(window, border) {
             const slot = liveSlot(&state, window) else { return false }
@@ -742,7 +747,7 @@ struct Window implements Widget {
     }
 
     fn UnsetBorderWidget(self) bool {
-        const window = self.id
+        const window = self.Id()
         ui.Edit(fn(&state UiState) bool capture(window) {
             const slot = liveSlot(&state, window) else { return false }
             var node = takeWidget(&state, slot)
@@ -754,98 +759,98 @@ struct Window implements Widget {
     }
 
     fn Maximize(self) void {
-        requestWindowState(self.id, windowRequestMaximize())
+        requestWindowState(self.Id(), windowRequestMaximize())
     }
 
     fn Unmaximize(self) void {
-        requestWindowState(self.id, windowRequestUnmaximize())
+        requestWindowState(self.Id(), windowRequestUnmaximize())
     }
 
     fn Minimize(self) void {
-        requestWindowState(self.id, windowRequestMinimize())
+        requestWindowState(self.Id(), windowRequestMinimize())
     }
 
     fn Fullscreen(self) void {
-        requestWindowState(self.id, windowRequestFullscreen())
+        requestWindowState(self.Id(), windowRequestFullscreen())
     }
 
     fn Unfullscreen(self) void {
-        requestWindowState(self.id, windowRequestUnfullscreen())
+        requestWindowState(self.Id(), windowRequestUnfullscreen())
     }
 
     fn IsMaximized(self) bool {
-        windowStateHas(self.id, toplevelStateMaximized())
+        windowStateHas(self.Id(), toplevelStateMaximized())
     }
 
     fn IsFullscreen(self) bool {
-        windowStateHas(self.id, toplevelStateFullscreen())
+        windowStateHas(self.Id(), toplevelStateFullscreen())
     }
 
     fn IsActive(self) bool {
-        windowStateHas(self.id, toplevelStateFocused())
+        windowStateHas(self.Id(), toplevelStateFocused())
     }
 
     fn IsSuspended(self) bool {
-        windowStateHas(self.id, toplevelStateSuspended())
+        windowStateHas(self.Id(), toplevelStateSuspended())
     }
 
     fn SetDecorated(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.decorated = setting })
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.decorated = setting })
     }
 
     fn GetDecorated(self) bool {
-        widgetBool(self.id, fn(node widgetNode) bool { node.decorated })
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.decorated })
     }
 
     fn SetResizable(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.resizable = setting })
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.resizable = setting })
     }
 
     fn GetResizable(self) bool {
-        widgetBool(self.id, fn(node widgetNode) bool { node.resizable })
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.resizable })
     }
 
     fn SetModal(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.modal = setting })
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.modal = setting })
     }
 
     fn GetModal(self) bool {
-        widgetBool(self.id, fn(node widgetNode) bool { node.modal })
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.modal })
     }
 
     fn Present(self) void {
-        const shown = self.GetVisible()
-        self.SetVisible(true)
+        const shown = WidgetRef { id = self.Id() thread = currentUiThread() }.GetVisible()
+        WidgetRef { id = self.Id() thread = currentUiThread() }.SetVisible(true)
         if !shown {
-            widgetDo(self.id, fn(&state UiState, slot u32) void { windowShownFocus(&state, slot) })
+            widgetDo(self.Id(), fn(&state UiState, slot u32) void { windowShownFocus(&state, slot) })
         }
-        requestWindowSurface(self.id)
+        requestWindowSurface(self.Id())
     }
 
     fn GetFocusVisible(self) bool {
-        focusQuery(self.id, fn(&state UiState, slot u32) bool { windowFocusVisible(&state, slot) })
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool { windowFocusVisible(&state, slot) })
     }
 
     fn SetFocusVisible(self, setting bool) void {
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(setting) { setWindowFocusVisible(&state, slot, setting) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(setting) { setWindowFocusVisible(&state, slot, setting) })
     }
 
     /// The widget that has the window's focus.
     fn GetFocus(self) Option<WidgetRef> {
-        focusRelative(self.id, fn(&state UiState, slot u32) u32 { windowFocusWidget(&state, slot) })
+        focusRelative(self.Id(), fn(&state UiState, slot u32) u32 { windowFocusWidget(&state, slot) })
     }
 
     /// Gives focus to focus, as GrabFocus does.
     fn SetFocus(self, focus Widget) void {
         const target = focus.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) {
             const found = liveSlot(&state, target) else { return }
             discard grabFocus(&state, found)
         })
     }
 
     fn UnsetFocus(self) void {
-        widgetDo(self.id, fn(&state UiState, slot u32) void { setRootFocus(&state, slot, noWidget()) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { setRootFocus(&state, slot, noWidget()) })
     }
 
     fn RootGetFocus(self) Option<WidgetRef> {
@@ -854,7 +859,7 @@ struct Window implements Widget {
 
     fn RootSetFocus(self, focus Widget) void {
         const target = focus.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) {
             const found = liveSlot(&state, target) else { return }
             if focusRoot(&state, found) != slot return
             setRootFocus(&state, slot, found)
@@ -865,16 +870,27 @@ struct Window implements Widget {
         self.UnsetFocus()
     }
 
+    /// gtk_window_close.
     fn Close(self) void {
-        self.SetVisible(false)
-        releaseWindowSurface(self.id)
+        windowClose(self.Id())
     }
 
+    /// gtk_window_destroy.
     fn Destroy(self) void {
-        releaseWindowSurface(self.id)
-        widgetDo(self.id, fn(&state UiState, slot u32) void {
-            destroyWidget(&state, slot)
-        })
+        windowDestroy(self.Id())
+    }
+
+    fn SetHideOnClose(self, setting bool) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.hideOnClose = setting })
+    }
+
+    fn GetHideOnClose(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.hideOnClose })
+    }
+
+    /// ::close-request: a handler returning true keeps the window open.
+    fn OnCloseRequest(self, $handler fn() bool) Subscription {
+        subscribeCallback(self.Id(), eventCloseRequest(), .Predicate(handler))
     }
 }
 

@@ -90,7 +90,8 @@ fn slotOfId(&state UiState, id WidgetId) u32 {
 /// gtk_popover_menu_get_parent_menu.
 fn popoverMenuParentMenuOf(&state UiState, slot u32) u32 {
     if !isPopoverMenuSlot(&state, slot) return noWidget()
-    slotOfId(&state, popoverMenuOf(&state, slot).parentMenu)
+    const lookup492303 = popoverMenuOf(&state, slot)
+    slotOfId(&state, lookup492303.parentMenu)
 }
 
 /// gtk_popover_menu_set_parent_menu.
@@ -104,7 +105,8 @@ fn popoverMenuSetParentMenuIn(&state UiState, slot u32, parent u32) void {
 /// gtk_popover_menu_get_open_submenu.
 fn popoverMenuOpenSubmenuOf(&state UiState, slot u32) u32 {
     if !isPopoverMenuSlot(&state, slot) return noWidget()
-    slotOfId(&state, popoverMenuOf(&state, slot).openSubmenu)
+    const lookup492302 = popoverMenuOf(&state, slot)
+    slotOfId(&state, lookup492302.openSubmenu)
 }
 
 /// gtk_popover_menu_set_open_submenu.
@@ -127,7 +129,8 @@ fn popoverMenuCloseSubmenusIn(&state UiState, slot u32) void {
 /// gtk_popover_menu_get_active_item.
 fn popoverMenuActiveItemOf(&state UiState, slot u32) u32 {
     if !isPopoverMenuSlot(&state, slot) return noWidget()
-    slotOfId(&state, popoverMenuOf(&state, slot).activeItem)
+    const lookup492301 = popoverMenuOf(&state, slot)
+    slotOfId(&state, lookup492301.activeItem)
 }
 
 /// gtk_popover_menu_set_active_item.
@@ -173,14 +176,16 @@ fn popoverMenuAddSubmenuIn(&state UiState, slot u32, submenu u32, name String) v
 fn popoverMenuOpenSubmenuIn(&state UiState, slot u32, name String) void {
     const stack = popoverMenuStackOf(&state, slot)
     if stack == noWidget() return
-    queueMenuEffect(&state, menuEffectOpenSubmenu(), widgetIdOf(&state, stack), name, .None, false, 0)
+    const lookup492300 = widgetIdOf(&state, stack)
+    queueMenuEffect(&state, menuEffectOpenSubmenu(), lookup492300, name, .None, false, 0)
 }
 
 /// gtk_popover_menu_open_submenu.
 fn popoverMenuOpenSubmenu(id WidgetId, name String) void {
     const stack = ui.Edit(fn(&state UiState) WidgetId capture(id) {
         const slot = liveSlot(&state, id) else { return noWidgetId() }
-        slotIdOrNone(&state, popoverMenuStackOf(&state, slot))
+        const lookup492299 = popoverMenuStackOf(&state, slot)
+        slotIdOrNone(&state, lookup492299)
     })
     if stack.Slot == noWidget() return
     menuStackShow(stack, name)
@@ -197,7 +202,8 @@ fn popoverMenuSetPositionBoxIn(&state UiState, slot u32, box u32) void {
 /// notify::position on a popover: update_popover_position_cb of its toplevel section box.
 fn popoverMenuPositionChanged(&state UiState, slot u32) void {
     if !isPopoverMenuSlot(&state, slot) return
-    const box = slotOfId(&state, popoverMenuOf(&state, slot).positionBox)
+    const lookup492298 = popoverMenuOf(&state, slot)
+    const box = slotOfId(&state, lookup492298.positionBox)
     if box == noWidget() return
     menuSectionPopoverPositionChanged(&state, slot, box)
 }
@@ -401,7 +407,8 @@ fn popoverMenuAfterShow(&state UiState, slot u32) void {
 fn popoverMenuUnmapped(&state UiState, slot u32) void {
     if !isPopoverMenuSlot(&state, slot) return
     popoverMenuOpenSubmenuIn(&state, slot, "main")
-    const item = slotOfId(&state, popoverMenuOf(&state, slot).barItem)
+    const lookup492297 = popoverMenuOf(&state, slot)
+    const item = slotOfId(&state, lookup492297.barItem)
     if item != noWidget() {
         menuBarPopoverUnmapped(&state, item, slot)
     }
@@ -558,7 +565,10 @@ contract IsPopoverMenu {
     /// gtk_popover_menu_set_menu_model.
     fn SetMenuModel(self, model IsMenuModel) void {
         const handle = model.MenuModelHandle()
-        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(handle) { discard popoverMenuSetModelIn(&state, slot, menuIndexOf(&state, handle)) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(handle) {
+            const lookup492296 = menuIndexOf(&state, handle)
+            discard popoverMenuSetModelIn(&state, slot, lookup492296)
+        })
     }
 
     /// gtk_popover_menu_set_menu_model with no model.
@@ -571,7 +581,8 @@ contract IsPopoverMenu {
         const popover = self.Id()
         const stack = ui.Edit(fn(&state UiState) WidgetId capture(popover) {
             const slot = liveSlot(&state, popover) else { return noWidgetId() }
-            slotIdOrNone(&state, popoverMenuStackOf(&state, slot))
+            const lookup492295 = popoverMenuStackOf(&state, slot)
+            slotIdOrNone(&state, lookup492295)
         })
         if stack.Slot == noWidget() return ""
         Stack { id = stack thread = currentUiThread() }.GetVisibleChildName()

@@ -288,8 +288,114 @@ fn tokenizeCss(source String) own arena<cssToken> {
             End: true
             _: false
         }
+        const opensUrl = match token.kind {
+            Function: token.value == "url"
+            _: false
+        }
         discard tokens.add($token)
         if done break
+        if opensUrl && !cssUrlIsQuoted(&lexer) {
+            const urlStart = lexer.position
+            match lexCssUrl(&lexer) {
+                Some(location): {
+                    discard tokens.add(simpleCssToken(.Text, location, urlStart))
+                    discard tokens.add(simpleCssToken(.CloseParen, "", lexer.position))
+                }
+                None: {
+                    discard tokens.add(simpleCssToken(.Delim, "url", urlStart))
+                }
+            }
+        }
     }
     tokens
+}
+
+/// Whether a url( function holds a string, which keeps it a function token in gtk_css_tokenizer_read_ident_like.
+fn cssUrlIsQuoted(&lexer cssLexer) bool {
+    var offset u64 = 0
+    while isCssSpace(lexer.at(offset)) {
+        offset += 1
+    }
+    const byte = lexer.at(offset)
+    byte == 34 || byte == 39
+}
+
+/// gtk_css_tokenizer_read_url: an unquoted url up to its closing parenthesis; None is a bad url.
+fn lexCssUrl(&lexer cssLexer) Option<String> {
+    while isCssSpace(lexer.at(0)) && lexer.position < lexer.length {
+        lexer.position += 1
+    }
+    var builder = text.NewBuilder()
+    var run = lexer.position
+    while lexer.position < lexer.length {
+        const byte = lexer.at(0)
+        if byte == 41 {
+            discard builder.Write(lexer.slice(run, lexer.position))
+            lexer.position += 1
+            return finishCssUrl($builder)
+        }
+        if isCssSpace(byte) {
+            discard builder.Write(lexer.slice(run, lexer.position))
+            while isCssSpace(lexer.at(0)) && lexer.position < lexer.length {
+                lexer.position += 1
+            }
+            if lexer.position >= lexer.length return finishCssUrl($builder)
+            if lexer.at(0) == 41 {
+                lexer.position += 1
+                return finishCssUrl($builder)
+            }
+            skipBadCssUrl(&lexer)
+            return .None
+        }
+        if byte == 34 || byte == 39 || byte == 40 || cssByteIsNonPrintable(byte) {
+            skipBadCssUrl(&lexer)
+            return .None
+        }
+        if byte == 92 {
+            if lexer.at(1) == 10 || lexer.position + 1 >= lexer.length {
+                skipBadCssUrl(&lexer)
+                return .None
+            }
+            discard builder.Write(lexer.slice(run, lexer.position))
+            lexer.position += 1
+            discard builder.Write(lexer.slice(lexer.position, lexer.position + 1))
+            lexer.position += 1
+            run = lexer.position
+            continue
+        }
+        lexer.position += 1
+    }
+    discard builder.Write(lexer.slice(run, lexer.position))
+    finishCssUrl($builder)
+}
+
+fn finishCssUrl($builder own text.Builder) Option<String> {
+    var held = builder
+    match held.Finish() {
+        Ok(value): .Some(value)
+        Err(failure): {
+            discard failure
+            .None
+        }
+    }
+}
+
+/// gtk_css_tokenizer_read_bad_url: skips to the closing parenthesis, stepping over escapes.
+fn skipBadCssUrl(&lexer cssLexer) void {
+    while lexer.position < lexer.length {
+        const byte = lexer.at(0)
+        if byte == 41 {
+            lexer.position += 1
+            return
+        }
+        if byte == 92 && lexer.at(1) != 10 {
+            lexer.position += 2
+            continue
+        }
+        lexer.position += 1
+    }
+}
+
+fn cssByteIsNonPrintable(byte u64) bool {
+    (byte <= 8) || byte == 11 || (byte >= 14 && byte <= 31) || byte == 127
 }

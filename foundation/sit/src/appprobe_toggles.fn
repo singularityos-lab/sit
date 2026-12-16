@@ -1,0 +1,62 @@
+package sit
+
+import std.text
+
+fn togglesWatch(button ToggleButton, status Label, name String) void {
+    const watched = ToggleButton { id = button.id thread = button.thread }
+    const caption = text.Copy(name)
+    discard button.OnToggled(fn() void capture(status, watched, $caption) {
+        const suffix = if watched.GetActive() { " on" } else { " off" }
+        status.SetLabel(caption + suffix)
+    })
+}
+
+fn togglesScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(16)
+    column.SetMarginBottom(16)
+    column.SetMarginStart(16)
+    column.SetMarginEnd(16)
+    const status = NewLabel("No change")
+    status.SetXalign(0.0)
+    const single = NewBox(.Horizontal, 8)
+    const alone = NewToggleButtonWithLabel("Alone")
+    togglesWatch(alone, status, "Alone")
+    single.Append(alone)
+    const pressed = NewToggleButtonWithLabel("Pressed")
+    pressed.SetActive(true)
+    togglesWatch(pressed, status, "Pressed")
+    single.Append(pressed)
+    const icon = NewToggleButton()
+    icon.SetIconName("go-next-symbolic")
+    togglesWatch(icon, status, "Icon")
+    single.Append(icon)
+    const flat = NewToggleButtonWithLabel("Flat")
+    flat.SetHasFrame(false)
+    togglesWatch(flat, status, "Flat")
+    single.Append(flat)
+    column.Append(single)
+    column.Append(NewSeparator(.Horizontal))
+    const grouped = NewBox(.Horizontal, 0)
+    grouped.AddCssClass("linked")
+    const one = NewToggleButtonWithLabel("One")
+    const two = NewToggleButtonWithLabel("Two")
+    const three = NewToggleButtonWithLabel("Three")
+    two.SetGroup(one)
+    three.SetGroup(one)
+    two.SetActive(true)
+    togglesWatch(one, status, "One")
+    togglesWatch(two, status, "Two")
+    togglesWatch(three, status, "Three")
+    grouped.Append(one)
+    grouped.Append(two)
+    grouped.Append(three)
+    column.Append(grouped)
+    const split = NewBox(.Horizontal, 8)
+    split.Append(NewLabel("Left"))
+    split.Append(NewSeparator(.Vertical))
+    split.Append(NewLabel("Right"))
+    column.Append(split)
+    column.Append(status)
+    column
+}

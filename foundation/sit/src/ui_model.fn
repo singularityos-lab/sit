@@ -107,6 +107,9 @@ enum widgetKind {
     GridView
     ColumnView
     ListItemWidget
+    ToggleButton
+    CheckButton
+    Separator
 }
 
 enum BaselinePosition {
@@ -326,6 +329,13 @@ struct widgetNode {
     textEdit textState
     entry entryState
     spin spinState
+    toggleActive bool
+    groupPrevious u32
+    groupNext u32
+    indicator u32
+    inconsistent bool
+    hideOnClose bool
+    inCloseRequest bool
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -429,6 +439,13 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         hasFocus = false
         isActive = false
         activateTimeout = 0
+        toggleActive = false
+        groupPrevious = noWidget()
+        groupNext = noWidget()
+        indicator = noWidget()
+        inconsistent = false
+        hideOnClose = false
+        inCloseRequest = false
         projection = transformIdentity()
         projectionOrigin = [0, 0]
         revealer = newRevealerState()
@@ -507,8 +524,11 @@ fn widgetCssName(kind widgetKind) String {
         GridView: "gridview"
         ColumnView: "columnview"
         ListItemWidget: "row"
+        Separator: "separator"
         Label: "label"
         Button: "button"
+        ToggleButton: "button"
+        CheckButton: "checkbutton"
         Image: "image"
         WindowHandle: "windowhandle"
     }

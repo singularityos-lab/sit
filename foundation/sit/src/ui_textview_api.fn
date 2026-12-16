@@ -181,10 +181,10 @@ fn tvSetGutter(id WidgetId, win TextWindowType, widget Option<WidgetId>) void {
     tvApi(id, fn(&state UiState, slot u32) void capture(win, widget) {
         const index = tvChildIndex(win)
         if index > 3 return
-        const old = tvOf(&state, slot).children[index]
+        const old = tvOf(&state, slot).children[usize.From(index)]
         if old != noWidget() {
             var tv = tvOf(&state, slot)
-            tv.children[index] = noWidget()
+            tv.children[usize.From(index)] = noWidget()
             storeTextView(&state, slot, tv)
             unparentIn(&state, old)
         }
@@ -195,7 +195,7 @@ fn tvSetGutter(id WidgetId, win TextWindowType, widget Option<WidgetId>) void {
         tvChildAdd(&state, holder, childSlot)
         setParentIn(&state, holder, slot)
         var updated = tvOf(&state, slot)
-        updated.children[index] = holder
+        updated.children[usize.From(index)] = holder
         storeTextView(&state, slot, updated)
         state.layoutValid = false
     })
@@ -204,13 +204,13 @@ fn tvSetGutter(id WidgetId, win TextWindowType, widget Option<WidgetId>) void {
 /// ensure_child for the center child holding the overlays.
 fn tvEnsureCenter(&state UiState, slot u32) u32 {
     const index = tvChildIndex(.Text)
-    const existing = tvOf(&state, slot).children[index]
+    const existing = tvOf(&state, slot).children[usize.From(index)]
     if existing != noWidget() return existing
     const holder = createTextViewChild(&state, .Text)
     if holder == noWidget() return noWidget()
     setParentIn(&state, holder, slot)
     var tv = tvOf(&state, slot)
-    tv.children[index] = holder
+    tv.children[usize.From(index)] = holder
     storeTextView(&state, slot, tv)
     holder
 }
@@ -272,7 +272,7 @@ fn tvRemove(id WidgetId, child WidgetId) void {
         const tv = tvOf(&state, slot)
         var index u64 = 0
         while index < 5 {
-            if tv.children[index] == childSlot {
+            if tv.children[usize.From(index)] == childSlot {
                 unparentIn(&state, childSlot)
                 return
             }
@@ -290,7 +290,8 @@ fn tvAnchoredIndex(&state UiState, tv textViewState, child WidgetId) i64 {
     while position < record.anchored.len() && found < 0 {
         const entry = visitArena<tvAnchored, tvAnchored>(&record.anchored, position, fn(item tvAnchored) tvAnchored { item })
         if tvSameWidget(entry.widget, child) {
-            found = i64.From(position)
+            const wide493439 = i64.From(position) else { 0 }
+            found = wide493439
         }
         position += 1
     }
@@ -303,8 +304,8 @@ fn textViewChildRemoved(&state UiState, parent u32, child u32) void {
     var tv = tvOf(&state, parent)
     var index u64 = 0
     while index < 5 {
-        if tv.children[index] == child {
-            tv.children[index] = noWidget()
+        if tv.children[usize.From(index)] == child {
+            tv.children[usize.From(index)] = noWidget()
             storeTextView(&state, parent, tv)
             state.layoutValid = false
             return
@@ -320,7 +321,8 @@ fn textViewChildRemoved(&state UiState, parent u32, child u32) void {
     var position u64 = 0
     while position < record.anchored.len() {
         const entry = visitArena<tvAnchored, tvAnchored>(&record.anchored, position, fn(item tvAnchored) tvAnchored { item })
-        if i64.From(position) == found {
+        const signedPosition = i64.From(position) else { 0 }
+        if signedPosition == found {
             anchor = entry.anchor
         } else {
             discard kept.add(entry)
@@ -410,7 +412,8 @@ fn tvSetTopMargin(id WidgetId, topMargin i32) void {
     const changed = tvWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(topMargin) {
         var tv = tvOf(&state, slot)
         if tv.topMargin == topMargin return false
-        tv.yoffset += realOf(tv.topMargin - topMargin)
+        const shift = realOf(tv.topMargin - topMargin)
+        tv.yoffset += shift
         tv.topMargin = topMargin
         storeTextView(&state, slot, tv)
         tvDefaultStyleChanged(&state, slot)
@@ -428,12 +431,17 @@ struct TextView implements Widget, IsTextView {
     id WidgetId
     thread UiThread
 
+    /// The TextView handle itself, as a value the helpers take.
+    fn handle(self) TextView {
+        TextView { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
 
     fn AsTextView(self) TextView {
-        self
+        self.handle()
     }
 
     /// gtk_text_view_add_child_at_anchor.
@@ -457,7 +465,7 @@ struct TextView implements Widget, IsTextView {
         const widget = child.Id()
         tvApi(self.id, fn(&state UiState, slot u32) void capture(widget, xpos, ypos) {
             const childSlot = liveSlot(&state, widget) else { return }
-            const center = tvOf(&state, slot).children[tvChildIndex(.Text)]
+            const center = tvOf(&state, slot).children[usize.From(tvChildIndex(.Text))]
             if center == noWidget() return
             tvChildMoveOverlay(&state, center, childSlot, xpos, ypos)
         })
@@ -724,7 +732,7 @@ struct TextView implements Widget, IsTextView {
         const found = tvWith<Option<WidgetId>>(self.id, .None, fn(&state UiState, slot u32) Option<WidgetId> capture(win) {
             const index = tvChildIndex(win)
             if index > 3 return .None
-            const holder = tvOf(&state, slot).children[index]
+            const holder = tvOf(&state, slot).children[usize.From(index)]
             if holder == noWidget() return .None
             const child = tvChildOf(&state, holder).child
             if child == noWidget() return .None

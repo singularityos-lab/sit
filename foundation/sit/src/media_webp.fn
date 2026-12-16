@@ -3,20 +3,20 @@ package sit
 import std.bytes
 
 @layout(c)
-struct webpData {
+struct WebpData {
     Bytes *const u8
     Size usize
 }
 
 @layout(c)
-struct webpAnimDecoderOptions {
+struct WebpAnimDecoderOptions {
     ColorMode i32
     UseThreads i32
     Padding [7]u32
 }
 
 @layout(c)
-struct webpAnimInfo {
+struct WebpAnimInfo {
     CanvasWidth u32
     CanvasHeight u32
     LoopCount u32
@@ -25,9 +25,9 @@ struct webpAnimInfo {
     Padding [4]u32
 }
 
-extern c fn webpAnimOptionsInitNative(options *webpAnimDecoderOptions, version i32) i32 as WebPAnimDecoderOptionsInitInternal
-extern c fn webpAnimDecoderNewNative(data *const webpData, options *const webpAnimDecoderOptions, version i32) *void as WebPAnimDecoderNewInternal
-extern c fn webpAnimDecoderInfoNative(decoder *const void, info *webpAnimInfo) i32 as WebPAnimDecoderGetInfo
+extern c fn webpAnimOptionsInitNative(options *WebpAnimDecoderOptions, version i32) i32 as WebPAnimDecoderOptionsInitInternal
+extern c fn webpAnimDecoderNewNative(data *const WebpData, options *const WebpAnimDecoderOptions, version i32) *void as WebPAnimDecoderNewInternal
+extern c fn webpAnimDecoderInfoNative(decoder *const void, info *WebpAnimInfo) i32 as WebPAnimDecoderGetInfo
 extern c fn webpAnimDecoderNextNative(decoder *void, buffer **u8, timestamp *i32) i32 as WebPAnimDecoderGetNext
 extern c fn webpAnimDecoderHasMoreNative(decoder *const void) i32 as WebPAnimDecoderHasMoreFrames
 extern c fn webpAnimDecoderResetNative(decoder *void) void as WebPAnimDecoderReset
@@ -172,14 +172,14 @@ fn webpOpen(&file webpMediaFile, data bytes.Bytes) bool {
     file.data = u64.From(pointerAddress(memory))
     // SAFETY: the copy outlives the decoder, the option and info records are locals.
     unsafe {
-        var options = webpAnimDecoderOptions { ColorMode = webpModeRgba() UseThreads = 0 Padding = [0, 0, 0, 0, 0, 0, 0] }
+        var options = WebpAnimDecoderOptions { ColorMode = webpModeRgba() UseThreads = 0 Padding = [0, 0, 0, 0, 0, 0, 0] }
         if webpAnimOptionsInitNative(addressOf(options), webpDemuxAbiVersion()) == 0 return false
         options.ColorMode = webpModeRgba()
-        const source = webpData { Bytes = pointerCast<*const u8>(memory) Size = usize.From(length) }
+        const source = WebpData { Bytes = pointerCast<*const u8>(memory) Size = usize.From(length) }
         const decoder = webpAnimDecoderNewNative(addressOf(source), addressOf(options), webpDemuxAbiVersion())
         if isNull(decoder) return false
         file.decoder = u64.From(pointerAddress(decoder))
-        var info = webpAnimInfo { CanvasWidth = 0 CanvasHeight = 0 LoopCount = 0 BackgroundColor = 0 FrameCount = 0 Padding = [0, 0, 0, 0] }
+        var info = WebpAnimInfo { CanvasWidth = 0 CanvasHeight = 0 LoopCount = 0 BackgroundColor = 0 FrameCount = 0 Padding = [0, 0, 0, 0] }
         if webpAnimDecoderInfoNative(decoder, addressOf(info)) == 0 return false
         const canvasWidth = i32.From(info.CanvasWidth) else { 0 }
         const canvasHeight = i32.From(info.CanvasHeight) else { 0 }

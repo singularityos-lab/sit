@@ -3,12 +3,12 @@ package sit
 import std.text
 
 /// Runs work on the live text widget id inside the UI borrow, else returns fallback.
-fn textWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+fn textWith<R>(id WidgetId, $fallback R, work fn(&UiState, u32) R) R {
     const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
         const slot = liveSlot(&state, id) else { return .None }
         .Some(work(&state, slot))
     })
-    const value = found else { return fallback }
+    const value = found else { return $fallback }
     value
 }
 
@@ -291,11 +291,13 @@ fn textBufferDeletedText(id WidgetId, position u32, count u32) void {
         const end = i32.From(position + count) else { 0 }
         var current = value.currentPos
         if current > at {
-            current -= smallerInt(current, end) - at
+            const cut = smallerInt(current, end) - at
+            current -= cut
         }
         var bound = value.selectionBound
         if bound > at {
-            bound -= smallerInt(bound, end) - at
+            const cut = smallerInt(bound, end) - at
+            bound -= cut
         }
         textSetPositions(&state, slot, current, bound)
         textRecompute(&state, slot)
@@ -621,7 +623,8 @@ fn textDecomposeCluster(cluster String) String {
         }
         index += 1
     }
-    builder.Finish() else { text.Copy(cluster) }
+    const tail492695 = builder.Finish() else { text.Copy(cluster) }
+    tail492695
 }
 
 /// The canonical decomposition of the precomposed Latin-1 letters into base and combining mark.
@@ -706,7 +709,8 @@ fn textPasteReceived(id WidgetId, content String) void {
         }
         textOf(&state, slot).truncateMultiline
     })
-    var length = i64.From(text.ByteLen(content))
+    const byteLength = i64.From(text.ByteLen(content)) else { 0 }
+    var length = byteLength
     if truncate {
         length = textTruncateMultiline(content)
     }
@@ -730,7 +734,8 @@ fn textTruncateMultiline(value String) i64 {
         if byte == 10 || byte == 13 break
         length += 1
     }
-    i64.From(length)
+    const wide493436 = i64.From(length) else { 0 }
+    wide493436
 }
 
 /// gtk_text_toggle_overwrite.
@@ -1526,14 +1531,6 @@ fn runBinding(id WidgetId, binding u32) void {
         runTextViewBinding(id, binding)
         return
     }
-    if family == 4 {
-        runListBoxBinding(id, binding)
-        return
-    }
-    if family == 5 {
-        runFlowBoxBinding(id, binding)
-        return
-    }
     if family == 6 {
         runListBaseBinding(id, binding)
         return
@@ -1561,9 +1558,11 @@ fn createTextWidget(owner WidgetId) WidgetId {
         value.owner = owner
         value.resolvedRtl = widgetIsRtl(&state, slot)
         value.undershoot[0] = addTextCssNode(&state, slot, "undershoot")
-        addCssClass(&state.css, value.undershoot[0], internName(&state.names, "left"))
+        const lookup493435 = internName(&state.names, "left")
+        addCssClass(&state.css, value.undershoot[0], lookup493435)
         value.undershoot[1] = addTextCssNode(&state, slot, "undershoot")
-        addCssClass(&state.css, value.undershoot[1], internName(&state.names, "right"))
+        const lookup493434 = internName(&state.names, "right")
+        addCssClass(&state.css, value.undershoot[1], lookup493434)
         storeTextState(&state, slot, value)
         entryBufferAddUser(&state, buffer, id)
         const historyIndex = value.history
@@ -1693,7 +1692,7 @@ fn textSetBuffer(id WidgetId, buffer EntryBuffer) void {
 
 /// gtk_text_set_text: one irreversible delete and insert, skipped when the text is the same.
 fn textSetText(id WidgetId, chars String) void {
-    const same = textWith<bool>(id, true, fn(&state UiState, slot u32) bool capture(chars) { textBufferText(&state, slot) == chars })
+    const same = textWith<bool>(id, true, fn(&state UiState, slot u32) bool capture(chars) { text.Equal(textBufferText(&state, slot), chars) })
     if same return
     textHistoryIrreversible(id, true)
     textBeginChange(id)
@@ -1801,7 +1800,9 @@ fn textSetPlaceholderText(id WidgetId, chars String) void {
             node.ellipsize = 3
             node.maxWidthChars = 3
             restoreWidget(&state, labelSlot, $node)
-            setCssName(&state.css, widgetCss(&state, labelSlot), internName(&state.names, "placeholder"))
+            const lookup493432 = internName(&state.names, "placeholder")
+            const lookup493433 = widgetCss(&state, labelSlot)
+            setCssName(&state.css, lookup493433, lookup493432)
             invalidateStyle(&state, labelSlot)
             insertWidgetAfter(&state, labelSlot, slot, noWidget())
             var updated = textOf(&state, slot)
@@ -1823,6 +1824,11 @@ struct Text implements Widget, Editable {
     id WidgetId
     thread UiThread
 
+    /// The Text handle itself, as a value the helpers take.
+    fn handle(self) Text {
+        Text { id = self.id thread = currentUiThread() }
+    }
+
     /// gtk_text_get_extra_menu.
     fn GetExtraMenu(self) Option<MenuModel> {
         contextMenuExtra(self.id)
@@ -1836,7 +1842,7 @@ struct Text implements Widget, Editable {
         }
     }
 
-    /// gtk_text_set_extra_menu (self, NULL).
+    /// gtk_text_set_extra_menu (self.handle(), NULL).
     fn UnsetExtraMenu(self) void {
         if contextMenuSetExtra(self.id, .None) {
             notifyProperty(self.id, "extra-menu")
@@ -1950,7 +1956,8 @@ struct Text implements Widget, Editable {
 
     fn GetTextLength(self) u16 {
         const length = self.GetBuffer().GetLength()
-        u16.From(length) else { 65535 }
+        const tail493431 = u16.From(length) else { 65535 }
+        tail493431
     }
 
     fn GetTruncateMultiline(self) bool {

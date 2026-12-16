@@ -321,7 +321,8 @@ fn trackerItemNotify(&state UiState, item u32, prop u8) void {
     restoreTrackerItem(&state, item, $record)
     if prop == itemPropVisible() {
         if fake != noWidget() {
-            trackerItemVisibilityChanged(&state, trackerSectionTracker(&state, fake), item)
+            const lookup488222 = trackerSectionTracker(&state, fake)
+            trackerItemVisibilityChanged(&state, lookup488222, item)
         }
         return
     }
@@ -342,7 +343,8 @@ fn trackerItemNotify(&state UiState, item u32, prop u8) void {
             modelButtonSetRoleIn(&state, slot, role)
         }
         if prop == itemPropAccel() {
-            modelButtonSetAccelIn(&state, slot, trackerItemAccel(&state, item))
+            const lookup488221 = trackerItemAccel(&state, item)
+            modelButtonSetAccelIn(&state, slot, lookup488221)
         }
     }
 }
@@ -383,7 +385,7 @@ fn trackerItemActionAdded(&state UiState, item u32, query actionQuery) void {
     const oldRole = record.role
     const target = itemDataAttribute(&record.data, "target", .None)
     var canActivate = false
-    match target {
+    match variantOptionCopy(target) {
         None: { canActivate = !query.hasParameter }
         Some(value): { canActivate = query.hasParameter && variantIsOfType(value, query.parameterType) }
     }
@@ -393,7 +395,7 @@ fn trackerItemActionAdded(&state UiState, item u32, query actionQuery) void {
         return
     }
     record.sensitive = query.enabled
-    match query.state {
+    match variantOptionCopy(query.state) {
         None: {}
         Some(current): {
             match target {
@@ -608,7 +610,7 @@ fn trackerItemUnref(&state UiState, item u32) void {
     const observed = record.observed
     const muxer = record.muxer
     var name = ""
-    match record.actionAndTarget {
+    match optionalText(record.actionAndTarget) {
         None: {}
         Some(found): { name = actionOfActionAndTarget(found) }
     }
@@ -644,7 +646,7 @@ fn trackerItemActivated(&state UiState, item u32) void {
         return
     }
     var name = ""
-    match record.actionAndTarget {
+    match optionalText(record.actionAndTarget) {
         None: {}
         Some(found): { name = actionOfActionAndTarget(found) }
     }
@@ -664,7 +666,7 @@ fn trackerOpenerUpdate(&state UiState, item u32) void {
     var isOpen = true
     const query = muxerQuery(&state, muxer, actionName, true)
     if query.found {
-        match query.state {
+        match variantOptionCopy(query.state) {
             None: {}
             Some(current): {
                 if variantIsOfType(current, "b") {
@@ -690,7 +692,7 @@ fn trackerOpenerNew(&state UiState, item u32, submenuAction String) void {
     record.hasOpener = true
     record.openerFirstTime = true
     record.openerAction = joinNamespace(submenuAction, .None)
-    match record.actionNamespace {
+    match optionalText(record.actionNamespace) {
         None: {}
         Some(space): { record.openerAction = space + "." + submenuAction }
     }
@@ -935,7 +937,7 @@ fn trackerSectionSyncSeparators(&state UiState, section u32, tracker u32, offset
     var nItems i32 = 0
     var position i32 = 0
     var index u64 = 0
-    const ownNamespace = visitArena<trackerSection, [3]u64>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) [3]u64 {
+    const sectionFlags = visitArena<trackerSection, [3]u64>(&state.objects.menuSections, u64.From(section), fn(record trackerSection) [3]u64 {
         var flags u64 = 0
         if record.withSeparators {
             flags = flags + 1
@@ -948,9 +950,9 @@ fn trackerSectionSyncSeparators(&state UiState, section u32, tracker u32, offset
         }
         [flags, record.modelKey, 0]
     })
-    const withSeparators = (own[0] & 1) != 0
-    const isFake = (own[0] & 2) != 0
-    const sectionModel = u32.From(own[1]) else { noWidget() }
+    const withSeparators = (sectionFlags[0] & 1) != 0
+    const isFake = (sectionFlags[0] & 2) != 0
+    const sectionModel = u32.From(sectionFlags[1]) else { noWidget() }
     while index < sectionItemsLen(&state, section) {
         const entry = sectionItemAt(&state, section, index)
         index += 1
@@ -964,14 +966,16 @@ fn trackerSectionSyncSeparators(&state UiState, section u32, tracker u32, offset
                 model = sectionModel
                 at = position
             }
-            nItems += trackerSectionSyncSeparators(&state, sub, tracker, offset + nItems, separator, model, at)
+            const start = offset + nItems
+            const synced = trackerSectionSyncSeparators(&state, sub, tracker, start, separator, model, at)
+            nItems += synced
         } else {
             nItems += 1
         }
         position += 1
     }
     const shouldHaveSeparator = !isFake && couldHaveSeparator && nItems != 0
-    var hasSeparator = (own[0] & 4) != 0
+    var hasSeparator = (sectionFlags[0] & 4) != 0
     if shouldHaveSeparator && !hasSeparator {
         const muxer = trackerOf(&state, tracker).muxer
         const separator = trackerItemNew(&state, muxer, parentModel, parentIndex, false, .None, true)
@@ -1022,7 +1026,8 @@ fn trackerSectionMeasure(&state UiState, entry u32) i32 {
     }
     var index u64 = 0
     while index < sectionItemsLen(&state, section) {
-        nItems += trackerSectionMeasure(&state, sectionItemAt(&state, section, index))
+        const lookup488220 = sectionItemAt(&state, section, index)
+        nItems += trackerSectionMeasure(&state, lookup488220)
         index += 1
     }
     nItems
@@ -1119,7 +1124,8 @@ fn trackerModelChanged(&state UiState, tracker u32, model u32, position i32, rem
     var changePoint u64 = 0
     var index i32 = 0
     while index < position {
-        offset += trackerSectionMeasure(&state, sectionItemAt(&state, section, changePoint))
+        const lookup488219 = sectionItemAt(&state, section, changePoint)
+        offset += trackerSectionMeasure(&state, lookup488219)
         changePoint += 1
         index += 1
     }
@@ -1177,7 +1183,8 @@ fn trackerSectionNew(&state UiState, tracker u32, model u32, withSeparators bool
         hasSeparator = false
         isFake = false
     })
-    trackerAddItems(&state, tracker, section, 0, offset, model, 0, menuItemCount(&state, model))
+    const lookup488218 = menuItemCount(&state, model)
+    trackerAddItems(&state, tracker, section, 0, offset, model, 0, lookup488218)
     menuAddWatcher(&state, model, section)
     section
 }
@@ -1207,7 +1214,8 @@ fn trackerNewForItemLink(&state UiState, item u32, linkName String, mergeSection
     const submenu = trackerItemLink(&state, item, linkName)
     const namespace = trackerItemLinkNamespace(&state, item)
     if submenu == 0 return noWidget()
-    trackerNew(&state, trackerItemMuxer(&state, item), submenu - 1, true, mergeSections, macOsMode, namespace, owner, ownerKind)
+    const lookup488217 = trackerItemMuxer(&state, item)
+    trackerNew(&state, lookup488217, submenu - 1, true, mergeSections, macOsMode, namespace, owner, ownerKind)
 }
 
 /// gtk_menu_tracker_free.

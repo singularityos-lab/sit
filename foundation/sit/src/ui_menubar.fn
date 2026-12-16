@@ -178,7 +178,8 @@ fn menuBarItemEntered(id WidgetId) void {
 /// bar_leave_cb.
 fn menuBarLeft(id WidgetId) void {
     widgetDo(id, fn(&state UiState, slot u32) void {
-        const active = slotOfId(&state, menuBarOf(&state, slot).activeItem)
+        const lookup488197 = menuBarOf(&state, slot)
+        const active = slotOfId(&state, lookup488197.activeItem)
         if active != noWidget() && !menuBarItemPopoverMapped(&state, active) {
             menuBarSetActiveItemIn(&state, slot, noWidget(), false)
         }
@@ -197,9 +198,11 @@ fn menuBarItemActivateSignal(id WidgetId) void {
 
 /// gtk_popover_menu_bar_focus.
 fn menuBarFocus(&state UiState, slot u32, direction DirectionType) bool {
-    const active = slotOfId(&state, menuBarOf(&state, slot).activeItem)
+    const lookup488196 = menuBarOf(&state, slot)
+    const active = slotOfId(&state, lookup488196.activeItem)
     if active != noWidget() && menuBarItemPopoverMapped(&state, active) {
-        if childFocus(&state, menuBarItemPopover(&state, active), direction) return true
+        const lookup488195 = menuBarItemPopover(&state, active)
+        if childFocus(&state, lookup488195, direction) return true
     }
     var next = noWidget()
     if direction == .Left {
@@ -288,7 +291,8 @@ fn menuBarItemAttachPopover(&state UiState, item u32, popover u32) void {
 fn menuBarPopoverUnmapped(&state UiState, item u32, popover u32) void {
     const bar = menuBarAncestor(&state, item)
     if bar == noWidget() return
-    const active = slotOfId(&state, menuBarOf(&state, bar).activeItem)
+    const lookup488194 = menuBarOf(&state, bar)
+    const active = slotOfId(&state, lookup488194.activeItem)
     if active != noWidget() && menuBarItemPopover(&state, active) == popover {
         menuBarSetActiveItemIn(&state, bar, noWidget(), false)
     }
@@ -360,7 +364,8 @@ fn menuBarSetModelIn(&state UiState, bar u32, model u32) bool {
 
 /// gtk_popover_menu_bar_select_first.
 fn menuBarSelectFirstIn(&state UiState, bar u32) void {
-    menuBarSetActiveItemIn(&state, bar, widgetLink(&state, bar, 3), true)
+    const lookup488193 = widgetLink(&state, bar, 3)
+    menuBarSetActiveItemIn(&state, bar, lookup488193, true)
 }
 
 /// Whether a widget takes part in the "gtk-menu-bar-list" of its window.
@@ -505,7 +510,10 @@ contract IsPopoverMenuBar {
     /// gtk_popover_menu_bar_set_menu_model.
     fn SetMenuModel(self, model IsMenuModel) void {
         const handle = model.MenuModelHandle()
-        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(handle) { discard menuBarSetModelIn(&state, slot, menuIndexOf(&state, handle)) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(handle) {
+            const lookup488192 = menuIndexOf(&state, handle)
+            discard menuBarSetModelIn(&state, slot, lookup488192)
+        })
     }
 
     /// gtk_popover_menu_bar_set_menu_model with no model.
@@ -567,7 +575,8 @@ fn NewPopoverMenuBarFromModel(model IsMenuModel) PopoverMenuBar {
     const handle = model.MenuModelHandle()
     const id = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
         const slot = createMenuBarIn(&state)
-        discard menuBarSetModelIn(&state, slot, menuIndexOf(&state, handle))
+        const lookup488191 = menuIndexOf(&state, handle)
+        discard menuBarSetModelIn(&state, slot, lookup488191)
         widgetIdOf(&state, slot)
     })
     flushStateChanges()

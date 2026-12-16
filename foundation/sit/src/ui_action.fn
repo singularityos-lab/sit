@@ -80,7 +80,7 @@ fn newActionRecord(name String, hasParameter bool, parameterType String, initial
         name = text.Copy(name)
         hasParameter = hasParameter
         parameterType = text.Copy(parameterType)
-        state = initial
+        state = variantOptionCopy(initial)
         stateHint = .None
         enabled = true
         groups = newArena<u32>()
@@ -175,7 +175,7 @@ fn actionStateType(&state UiState, index u32) Option<String> {
 }
 
 fn queueActionNote(&state UiState, handle WidgetId, kind u8, name String, flag bool, value Option<Variant>) void {
-    discard state.objects.actionNotes.add(actionNote { handle = handle kind = kind name = text.Copy(name) flag = flag value = value helper = 0 role = 0 })
+    discard state.objects.actionNotes.add(actionNote { handle = handle kind = kind name = text.Copy(name) flag = flag value = variantOptionCopy(value) helper = 0 role = 0 })
 }
 
 /// Emits the queued action signals, then the state changes they caused.
@@ -222,7 +222,8 @@ fn emitActionNote(note actionNote) void {
         return
     }
     if kind == eventGroupActionStateChanged() {
-        match note.value {
+        const carried = variantOptionCopy(note.value)
+        match carried {
             None: {}
             Some(value): emitNamedVariant(note.handle, kind, note.name, value)
         }
@@ -246,7 +247,7 @@ fn emitNamedFlag(widget WidgetId, kind u8, name String, flag bool) void {
 fn emitNamedVariant(widget WidgetId, kind u8, name String, value Variant) void {
     discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(name, value) {
         match callback {
-            NamedVariant(handler): { callNamedVariant(handler, text.Copy(name), variantCopy(value)) }
+            NamedVariant(handler): { callNamedVariant(handler, text.Copy(name), $variantCopy(value)) }
             _: {}
         }
         false
@@ -278,7 +279,8 @@ fn groupLookup(&state UiState, group u32, name String) Option<u32> {
 /// g_action_group_list_actions on a simple group.
 fn groupNames(&state UiState, group u32) own arena<String> {
     var names = newArena<String>()
-    const record = state.objects.groups.take(u64.From(group)) else { return names }
+    const recordTaken = state.objects.groups.take(u64.From(group)) else { return names }
+    var record = recordTaken
     var index u64 = 0
     while index < record.names.len() {
         discard names.add(visitArena<String, String>(&record.names, index, fn(item String) String { text.Copy(item) }))
@@ -290,7 +292,8 @@ fn groupNames(&state UiState, group u32) own arena<String> {
 
 fn groupInsertions(&state UiState, group u32) own arena<muxerGroup> {
     var copies = newArena<muxerGroup>()
-    const record = state.objects.groups.take(u64.From(group)) else { return copies }
+    const recordTaken = state.objects.groups.take(u64.From(group)) else { return copies }
+    var record = recordTaken
     var index u64 = 0
     while index < record.insertions.len() {
         discard copies.add(visitArena<muxerGroup, muxerGroup>(&record.insertions, index, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } }))
@@ -351,7 +354,8 @@ fn groupActionStateChanged(&state UiState, group u32, name String, value Variant
 
 fn actionGroups(&state UiState, index u32) own arena<u32> {
     var copies = newArena<u32>()
-    const record = state.objects.actions.take(u64.From(index)) else { return copies }
+    const recordTaken = state.objects.actions.take(u64.From(index)) else { return copies }
+    var record = recordTaken
     var at u64 = 0
     while at < record.groups.len() {
         discard copies.add(visitArena<u32, u32>(&record.groups, at, fn(item u32) u32 { item }))
@@ -384,7 +388,8 @@ fn actionSetEnabledIn(&state UiState, index u32, enabled bool) void {
 /// g_simple_action_set_state: a value of the state's type that differs replaces it and is notified.
 fn actionSetStateIn(&state UiState, index u32, value Variant) void {
     const changed = editArena<actionRecord, bool>(&state.objects.actions, u64.From(index), fn(&record actionRecord) bool capture(value) {
-        match record.state {
+        const previous = variantOptionCopy(record.state)
+        match previous {
             None: false
             Some(current): {
                 if !text.Equal(variantTypeString(current), variantTypeString(value)) return false
@@ -504,7 +509,8 @@ fn planActivation(&state UiState, actionIndex u32, parameter Option<Variant>) ac
             }
         }
         var plan = activationPlan { valid = valid enabled = record.enabled stateful = false toggle = false sameType = false current = .None }
-        match record.state {
+        const held = variantOptionCopy(record.state)
+        match held {
             None: {}
             Some(current): {
                 plan.stateful = true
@@ -537,7 +543,7 @@ fn simpleActionActivate(handle WidgetId, parameter Option<Variant>) void {
     }
     if !plan.stateful return
     if plan.toggle {
-        const current = plan.current else { return }
+        const current = variantOptionCopy(plan.current) else { return }
         simpleActionChangeState(handle, .Boolean(!variantBoolean(current)))
         return
     }
@@ -552,7 +558,7 @@ fn simpleActionActivate(handle WidgetId, parameter Option<Variant>) void {
 /// g_simple_action_change_state: the change-state handlers when connected, else set_state.
 fn simpleActionChangeState(handle WidgetId, value Variant) void {
     if handlersFor(handle, eventActionChangeState()).len() > 0 {
-        emitParameter(handle, eventActionChangeState(), .Some(value))
+        emitParameter(handle, eventActionChangeState(), .Some(variantCopy(value)))
         flushActionNotes()
         return
     }
@@ -694,12 +700,12 @@ struct SimpleAction {
 
     /// GSimpleAction::activate.
     fn OnActivate(self, $handler fn(Option<Variant>) void) Subscription {
-        subscribeCallback(self.handle, eventActionActivate(), .Parameter(handler))
+        subscribeCallback(self.handle, eventActionActivate(), .Parameter(fn($value Option<Variant>) void capture($handler) { handler(value) }))
     }
 
     /// GSimpleAction::change-state, with the requested state.
     fn OnChangeState(self, $handler fn(Option<Variant>) void) Subscription {
-        subscribeCallback(self.handle, eventActionChangeState(), .Parameter(handler))
+        subscribeCallback(self.handle, eventActionChangeState(), .Parameter(fn($value Option<Variant>) void capture($handler) { handler(value) }))
     }
 
     /// notify::enabled.
@@ -720,7 +726,7 @@ fn NewSimpleAction(name String, parameterType Option<String>) SimpleAction {
 
 /// g_simple_action_new_stateful.
 fn NewSimpleActionStateful(name String, parameterType Option<String>, initial Variant) SimpleAction {
-    newSimpleActionWith(name, parameterType, .Some(initial))
+    newSimpleActionWith(name, parameterType, .Some(variantCopy(initial)))
 }
 
 fn newSimpleActionWith(name String, parameterType Option<String>, initial Option<Variant>) SimpleAction {
@@ -867,7 +873,7 @@ contract IsActionGroup {
 
     /// GActionGroup::action-state-changed.
     fn OnActionStateChanged(self, $handler fn(String, Variant) void) Subscription {
-        subscribeCallback(self.GroupHandle(), eventGroupActionStateChanged(), .NamedVariant(handler))
+        subscribeCallback(self.GroupHandle(), eventGroupActionStateChanged(), .NamedVariant(fn(name String, $value Variant) void capture($handler) { handler(name, value) }))
     }
 }
 

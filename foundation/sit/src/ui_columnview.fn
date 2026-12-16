@@ -514,7 +514,8 @@ fn viewSorterEntryIn(&state UiState, sorter WidgetId, nth u64) [2]u32 {
 fn viewSorterCountIn(&state UiState, sorter WidgetId) u32 {
     const index = liveSorter(&state, sorter) else { return 0 }
     editSorter<u32>(&state, index, fn(&record sorterRecord) u32 {
-        u32.From(record.columns.len()) else { 0 }
+        const result = u32.From(record.columns.len()) else { 0 }
+        result
     })
 }
 
@@ -530,7 +531,7 @@ fn columnSorterOf(&state UiState, columnIndex u32) Option<WidgetId> {
 
 /// gtk_column_view_sorter_get_order.
 fn columnViewSorterOrder(handle WidgetId) SorterOrder {
-    const sorters = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(handle) {
+    var sorters = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(handle) {
         var found = newArena<WidgetId>()
         const count = u64.From(viewSorterCountIn(&state, handle))
         var nth u64 = 0
@@ -560,7 +561,7 @@ fn columnViewSorterOrder(handle WidgetId) SorterOrder {
 
 /// gtk_column_view_sorter_compare.
 fn columnViewSorterCompare(handle WidgetId, first ModelItem, second ModelItem) Ordering {
-    const entries = ui.Edit(fn(&state UiState) own arena<[2]WidgetId> capture(handle) {
+    var entries = ui.Edit(fn(&state UiState) own arena<[2]WidgetId> capture(handle) {
         var found = newArena<[2]WidgetId>()
         const count = u64.From(viewSorterCountIn(&state, handle))
         var nth u64 = 0
@@ -714,7 +715,8 @@ fn columnViewInsertColumn(id WidgetId, position u32, column WidgetId) void {
             const row = tileWidgetIn(&state, list.tiles, at)
             at += 1
             if row == noWidget() continue
-            columnRowAddCell(&state, row, column, rowCellAt(&state, row, index))
+            const lookup7 = rowCellAt(&state, row, index)
+            columnRowAddCell(&state, row, column, lookup7)
             const cell = rowCellAt(&state, row, index)
             columnRowUpdateCells(&state, row)
             const cellId = widgetIdOf(&state, cell)
@@ -789,7 +791,8 @@ fn columnViewRemoveColumn(id WidgetId, column WidgetId) void {
             if row == noWidget() continue
             const cell = rowCellAt(&state, row, u64.From(position))
             if cell == noWidget() continue
-            releaseCellIn(&state, listItemOf(&state, cell).cell)
+            const lookup6 = listItemOf(&state, cell)
+            releaseCellIn(&state, lookup6.cell)
             unparentIn(&state, cell)
             destroyWidget(&state, cell)
         }
@@ -861,7 +864,8 @@ fn columnViewValue(id WidgetId) Option<columnViewState> {
 fn columnViewListId(id WidgetId) WidgetId {
     ui.Edit(fn(&state UiState) WidgetId capture(id) {
         const slot = liveSlot(&state, id) else { return noWidgetId() }
-        widgetIdOf(&state, columnViewOf(&state, slot).list)
+        const lookup5 = columnViewOf(&state, slot)
+        widgetIdOf(&state, lookup5.list)
     })
 }
 
@@ -940,13 +944,18 @@ struct ColumnView implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The ColumnView handle itself, as a value the helpers take.
+    fn handle(self) ColumnView {
+        ColumnView { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
 
     /// GtkColumnView::activate.
     fn OnActivate(self, $handler fn(u32) void) Subscription {
-        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.id, eventViewActivate(), fn(position i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             handler(valuesToU32(position))
@@ -1177,7 +1186,7 @@ contract IsColumnViewColumn {
 
     fn GetTitle(self) String {
         const handle = self.ColumnHandle()
-        ui.Edit(fn(&state UiState) String capture(handle) { columnFacts(&state, handle).title })
+        ui.Edit(fn(&state UiState) String capture(handle) { text.Copy(columnFacts(&state, handle).title) })
     }
 
     /// gtk_column_view_column_set_title: the title label follows.
@@ -1198,7 +1207,7 @@ contract IsColumnViewColumn {
 
     fn GetId(self) String {
         const handle = self.ColumnHandle()
-        ui.Edit(fn(&state UiState) String capture(handle) { columnFacts(&state, handle).name })
+        ui.Edit(fn(&state UiState) String capture(handle) { text.Copy(columnFacts(&state, handle).name) })
     }
 
     fn SetId(self, id String) void {
@@ -1237,7 +1246,8 @@ contract IsColumnViewColumn {
                 position += 1
             }
             if !found return
-            const list = listBaseOf(&state, columnViewListOf(&state, facts.owner))
+            const lookup4 = columnViewListOf(&state, facts.owner)
+            const list = listBaseOf(&state, lookup4)
             const count = tileCountIn(&state, list.tiles)
             var at u32 = 0
             while at < count {
@@ -1417,7 +1427,10 @@ struct ColumnViewColumn implements IsColumnViewColumn {
 
 /// gtk_column_view_column_new: the column and its title button.
 fn NewColumnViewColumn(title Option<String>, factory Option<ListItemFactory>) ColumnViewColumn {
-    const name = title else { "" }
+    const name = match title {
+        None: ""
+        Some(given): text.Copy(given)
+    }
     var target = noFactory()
     match factory {
         Some(found): { target = found.handle }
@@ -1431,11 +1444,14 @@ fn NewColumnViewColumn(title Option<String>, factory Option<ListItemFactory>) Co
         record.header = parts[0]
         record.label = parts[1]
         record.sortIcon = parts[2]
-        const added = state.listModels.columns.add(record)
+        const added = state.listModels.columns.add($record)
         const index = u32.From(added) else { panic("column table is full") }
         columnHandleId(index, 1)
     })
-    const header = ui.Edit(fn(&state UiState) WidgetId capture(handle) { widgetIdOf(&state, columnFacts(&state, handle).header) })
+    const header = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+        const lookup3 = columnFacts(&state, handle)
+        widgetIdOf(&state, lookup3.header)
+    })
     const click = createController(.Click)
     ui.Edit(fn(&state UiState) void capture(header, click) {
         const slot = liveSlot(&state, header) else { return }
@@ -1515,6 +1531,9 @@ fn ColumnViewSorterType() usize {
 fn columnViewSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, adjustment Adjustment) void {
     match orientation {
         Horizontal: columnViewSetHadjustmentIn(&state, slot, adjustment)
-        Vertical: listBaseSetAdjustmentIn(&state, columnViewListOf(&state, slot), .Vertical, adjustment)
+        Vertical: {
+            const list = columnViewListOf(&state, slot)
+            listBaseSetAdjustmentIn(&state, list, .Vertical, adjustment)
+        }
     }
 }

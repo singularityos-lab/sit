@@ -176,11 +176,12 @@ fn frameRequestMode(&state UiState, slot u32) SizeRequestMode {
 fn frameSetLabel(id WidgetId, label String) void {
     ui.Edit(fn(&state UiState) void capture(id, label) {
         const slot = liveSlot(&state, id) else { return }
-        if label == "" {
+        if text.Equal(label, "") {
             frameSetLabelWidgetIn(&state, slot, noWidget())
             return
         }
-        frameSetLabelWidgetIn(&state, slot, createLabelIn(&state, label))
+        const lookup486431 = createLabelIn(&state, label)
+        frameSetLabelWidgetIn(&state, slot, lookup486431)
     })
 }
 
@@ -189,13 +190,21 @@ struct Frame implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The Frame handle itself, as a value the helpers take.
+    fn handle(self) Frame {
+        Frame { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
 
     fn SetChild(self, child Widget) void {
         const target = child.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { frameSetChildIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const lookup486430 = slotOrNone(&state, target)
+            frameSetChildIn(&state, slot, lookup486430)
+        })
     }
 
     fn UnsetChild(self) void {
@@ -215,13 +224,18 @@ struct Frame implements Widget {
     fn GetLabel(self) String {
         ui.Edit(fn(&state UiState) String capture(self) {
             const slot = liveSlot(&state, self.id) else { return "" }
-            labelTextIn(&state, frameOf(&state, slot).label) else { "" }
+            const lookup486428 = frameOf(&state, slot)
+            const tail486429 = labelTextIn(&state, lookup486428.label) else { "" }
+            tail486429
         })
     }
 
     fn SetLabelWidget(self, labelWidget Widget) void {
         const target = labelWidget.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { frameSetLabelWidgetIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const lookup486427 = slotOrNone(&state, target)
+            frameSetLabelWidgetIn(&state, slot, lookup486427)
+        })
     }
 
     fn UnsetLabelWidget(self) void {

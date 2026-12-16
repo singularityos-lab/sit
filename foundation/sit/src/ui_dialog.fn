@@ -191,7 +191,8 @@ fn newDialogWindow() Window {
 
 /// gtk_dialog_finalize: the record goes with the window.
 fn dialogDispose(&state UiState, slot u32) void {
-    const index = dialogIndex(&state, widgetIdOf(&state, slot)) else { return }
+    const lookup5 = widgetIdOf(&state, slot)
+    const index = dialogIndex(&state, lookup5) else { return }
     editArena<dialogRecord, void>(&state.objects.dialogs, index, fn(&record dialogRecord) void {
         record.window = noWidgetId()
         record.chooser = noWidgetId()
@@ -384,27 +385,40 @@ fn colorChoiceResult(choice colorChoice) Result<Rgba, DialogError> {
 
 /// The task of gtk_color_dialog_choose_rgba: waits for the response, turns a cancellation into
 /// GTK_RESPONSE_CLOSE as cancelled_cb does, and destroys the dialog as the task data does.
+/// How often a waiting dialog task looks at its cancellation: never without one.
+fn cancellationPollInterval(cancellation Option<concurrent.Cancellation>) u64 {
+    match cancellation {
+        None: 18446744073709551615
+        Some(token): {
+            discard token
+            100000000
+        }
+    }
+}
+
+fn cancellationRequested(cancellation Option<concurrent.Cancellation>) bool {
+    match cancellation {
+        None: false
+        Some(token): token.IsRequested()
+    }
+}
+
 task colorDialogAwait(window WidgetId, $receiver Receiver<colorChoice>, $cancellation Option<concurrent.Cancellation>) Result<Rgba, DialogError> {
     var result Result<Rgba, DialogError> = .Err(.Dismissed)
     var cancelled = false
     while true {
-        var waitMilliseconds i32 = -1
-        match cancellation {
-            None: {}
-            Some(token): {
-                if token.IsRequested() && !cancelled {
-                    cancelled = true
-                    dialogResponse(window, ResponseClose())
-                }
-                waitMilliseconds = 100
-            }
+        if !cancelled && cancellationRequested(cancellation) {
+            cancelled = true
+            dialogResponse(window, ResponseClose())
         }
+        const waitNanoseconds = cancellationPollInterval(cancellation)
         select {
             const choice = receiver.receive(): {
-                result = colorChoiceResult(choice)
+                const previous = replace result with colorChoiceResult(choice)
+                discard previous
                 break
             }
-            timeout waitMilliseconds: {}
+            timeout waitNanoseconds: {}
             else error: {
                 discard error
                 break
@@ -415,6 +429,13 @@ task colorDialogAwait(window WidgetId, $receiver Receiver<colorChoice>, $cancell
         Window { id = window thread = currentUiThread() }.Destroy()
     }
     result
+}
+
+task deliverColorChoice($sender Sender<colorChoice>, choice colorChoice) void {
+    sender.send(choice) else error {
+        discard error
+        return
+    }
 }
 
 /// gtk_color_dialog_choose_rgba with gtk_color_dialog_choose_rgba_finish: the chosen color,
@@ -429,9 +450,7 @@ fn colorDialogChooseRgba(index u32, parent Option<Window>, initialColor Option<R
         discard third
         const narrowed = i32.From(response) else { return }
         const color = ColorChooserDialog { id = window thread = currentUiThread() }.GetRgba()
-        sender.send(colorChoice { response = narrowed color = color }) else error {
-            discard error
-        }
+        deferTask(spawn deliverColorChoice(sender.clone(), colorChoice { response = narrowed color = color }))
     })
     dialog.AsWindow().Present()
     spawn colorDialogAwait(window, $receiver, $cancellation)

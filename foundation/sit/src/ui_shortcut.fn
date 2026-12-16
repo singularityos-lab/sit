@@ -175,9 +175,9 @@ fn triggerHashIn(&state UiState, index u32) u32 {
     }
     if record.kind == triggerKindAlternative() {
         var result = u64.From(triggerHashIn(&state, record.first))
-        result = lowWord(result << 5)
+        result = u64.From(lowWord(result << 5))
         result = result | u64.From(triggerHashIn(&state, record.second))
-        result = lowWord(result << 5)
+        result = u64.From(lowWord(result << 5))
         return lowWord(result | 3)
     }
     0
@@ -233,18 +233,18 @@ fn triggerPrintIn(&state UiState, index u32) String {
 fn triggerPrintLabelIn(&state UiState, index u32, &label String) bool {
     const record = triggerAt(&state, index)
     if record.kind == triggerKindKeyval() {
-        label = label + acceleratorLabelIn(&state, record.keyval, record.modifiers)
+        label = text.Copy(label) + acceleratorLabelIn(&state, record.keyval, record.modifiers)
         return true
     }
     if record.kind == triggerKindMnemonic() {
         const name = keyvalNameIn(&state, record.keyval) else { return false }
-        label = label + name
+        label = text.Copy(label) + name
         return true
     }
     if record.kind == triggerKindAlternative() {
         if triggerPrintLabelIn(&state, record.first, &label) {
             const before = text.ByteLen(label)
-            label = label + ", "
+            label = text.Copy(label) + ", "
             if !triggerPrintLabelIn(&state, record.second, &label) {
                 label = sliceOrEmpty(label, 0, before)
             }
@@ -527,7 +527,10 @@ struct Shortcut implements IsShortcut {
     /// gtk_shortcut_get_arguments.
     fn GetArguments(self) Option<Variant> {
         const handle = self.handle
-        ui.Edit(fn(&state UiState) Option<Variant> capture(handle) { shortcutAt(&state, handle).arguments })
+        ui.Edit(fn(&state UiState) Option<Variant> capture(handle) {
+            const record = shortcutAt(&state, handle)
+            variantOptionCopy(record.arguments)
+        })
     }
 
     /// gtk_shortcut_set_arguments.
@@ -601,8 +604,8 @@ fn shortcutRecordOf(&state UiState, controller u32) Option<u32> {
     .None
 }
 
-fn addShortcutControllerRecord(&state UiState, record shortcutControllerRecord) u32 {
-    const added = state.objects.shortcutControllers.add(record)
+fn addShortcutControllerRecord(&state UiState, $record shortcutControllerRecord) u32 {
+    const added = state.objects.shortcutControllers.add($record)
     const index = u32.From(added) else { panic("shortcut controller table is full") }
     index
 }
@@ -655,13 +658,13 @@ fn attachShortcutManager(widget WidgetId) void {
         var bubbleRecord = newShortcutControllerRecord(bubble.Slot, shortcutSourceManager())
         bubbleRecord.manager = manager
         bubbleRecord.phase = .Bubble
-        discard addShortcutControllerRecord(&state, bubbleRecord)
+        discard addShortcutControllerRecord(&state, $bubbleRecord)
         setControllerName(&state, bubble.Slot, "gtk-shortcut-manager-bubble")
         attachController(&state, slot, bubble.Slot)
         var captureRecord = newShortcutControllerRecord(capturing.Slot, shortcutSourceManager())
         captureRecord.manager = manager
         captureRecord.phase = .Capture
-        discard addShortcutControllerRecord(&state, captureRecord)
+        discard addShortcutControllerRecord(&state, $captureRecord)
         setControllerName(&state, capturing.Slot, "gtk-shortcut-manager-capture")
         setControllerPhase(&state, capturing.Slot, .Capture)
         attachController(&state, slot, capturing.Slot)
@@ -677,7 +680,8 @@ fn setControllerName(&state UiState, controller u32, name String) void {
 
 /// gtk_shortcut_manager_add_controller: the controller joins the model of its phase.
 fn managerAddController(&state UiState, manager u32, record u32) void {
-    const phase = controllerPhaseOf(&state, shortcutControllerSlot(&state, record))
+    const lookup492693 = shortcutControllerSlot(&state, record)
+    const phase = controllerPhaseOf(&state, lookup492693)
     editArena<shortcutManagerRecord, void>(&state.objects.managers, u64.From(manager), fn(&item shortcutManagerRecord) void capture(phase, record) {
         match phase {
             Capture: { discard item.captured.add(record) }
@@ -687,7 +691,8 @@ fn managerAddController(&state UiState, manager u32, record u32) void {
     })
 }
 
-fn removeFromList(&list arena<u32>, value u32) own arena<u32> {
+/// Drops the first value equal to value, keeping the order of the rest.
+fn removeFromList(&list arena<u32>, value u32) void {
     var kept = newArena<u32>()
     var removed = false
     var index u64 = 0
@@ -700,15 +705,21 @@ fn removeFromList(&list arena<u32>, value u32) own arena<u32> {
         }
         discard kept.add(item)
     }
-    kept
+    if !removed return
+    list.truncate(0)
+    index = 0
+    while index < kept.len() {
+        discard list.add(visitArena<u32, u32>(&kept, index, fn(entry u32) u32 { entry }))
+        index += 1
+    }
 }
 
 /// gtk_shortcut_manager_remove_controller_for_phase.
 fn managerRemoveControllerForPhase(&state UiState, manager u32, record u32, phase PropagationPhase) void {
     editArena<shortcutManagerRecord, void>(&state.objects.managers, u64.From(manager), fn(&item shortcutManagerRecord) void capture(phase, record) {
         match phase {
-            Capture: { item.captured = removeFromList(&item.captured, record) }
-            Bubble: { item.bubbled = removeFromList(&item.bubbled, record) }
+            Capture: { removeFromList(&item.captured, record) }
+            Bubble: { removeFromList(&item.bubbled, record) }
             _: {}
         }
     })
@@ -716,7 +727,8 @@ fn managerRemoveControllerForPhase(&state UiState, manager u32, record u32, phas
 
 /// The manager a non-local controller registers with: the nearest manager ancestor, or the root.
 fn shortcutControllerManager(&state UiState, record u32) Option<u32> {
-    const widget = controllerWidget(&state, shortcutControllerSlot(&state, record))
+    const lookup492692 = shortcutControllerSlot(&state, record)
+    const widget = controllerWidget(&state, lookup492692)
     if widget == noWidget() return .None
     match shortcutControllerScope(&state, record) {
         Local: .None
@@ -745,7 +757,9 @@ fn shortcutControllerRoot(&state UiState, record u32) void {
 /// gtk_shortcut_controller_unroot through gtk_shortcut_manager_default_remove_controller.
 fn shortcutControllerUnroot(&state UiState, record u32) void {
     const manager = shortcutControllerManager(&state, record) else { return }
-    managerRemoveControllerForPhase(&state, manager, record, controllerPhaseOf(&state, shortcutControllerSlot(&state, record)))
+    const lookup492690 = shortcutControllerSlot(&state, record)
+    const lookup492691 = controllerPhaseOf(&state, lookup492690)
+    managerRemoveControllerForPhase(&state, manager, record, lookup492691)
 }
 
 /// propagation_phase_changed: the controller leaves both models and joins the one of its new phase.
@@ -760,7 +774,8 @@ fn shortcutPhaseChanged(&state UiState, controller u32) void {
 
 /// gtk_shortcut_controller_is_rooted.
 fn shortcutControllerIsRooted(&state UiState, record u32) bool {
-    const widget = controllerWidget(&state, shortcutControllerSlot(&state, record))
+    const lookup492689 = shortcutControllerSlot(&state, record)
+    const widget = controllerWidget(&state, lookup492689)
     if widget == noWidget() return false
     rootWindowOf(&state, widget) != noWidget()
 }
@@ -856,9 +871,10 @@ fn updateShortcutAccel(&state UiState, shortcut u32, muxer u32, set bool) void {
     const operation = shortcutActionAt(&state, record.operation)
     if operation.kind != shortcutActionNamed() return
     if triggerAt(&state, record.trigger).kind != triggerKindKeyval() return
-    const actionAndTarget = printActionAndTarget(.None, operation.name, record.arguments)
+    const actionAndTarget = printActionAndTarget("", operation.name, record.arguments)
     if set {
-        muxerSetPrimaryAccel(&state, muxer - 1, actionAndTarget, .Some(triggerPrintIn(&state, record.trigger)))
+        const lookup492688 = triggerPrintIn(&state, record.trigger)
+        muxerSetPrimaryAccel(&state, muxer - 1, actionAndTarget, .Some(lookup492688))
         return
     }
     muxerSetPrimaryAccel(&state, muxer - 1, actionAndTarget, .None)
@@ -872,7 +888,8 @@ struct shortcutItem {
 
 fn appendShortcutItems(&state UiState, record u32, &items arena<shortcutItem>) void {
     const source = editArena<shortcutControllerRecord, u8>(&state.objects.shortcutControllers, u64.From(record), fn(&item shortcutControllerRecord) u8 { item.source })
-    const widget = controllerWidget(&state, shortcutControllerSlot(&state, record))
+    const lookup492687 = shortcutControllerSlot(&state, record)
+    const widget = controllerWidget(&state, lookup492687)
     if source == shortcutSourceCustom() {
         var list = shortcutListOf(&state, record)
         var index u64 = 0
@@ -978,8 +995,8 @@ fn collectShortcutCandidates(&state UiState, record u32, &event KeyEvent, enable
             index = position
             operation = shortcut.operation
             actionKind = operation.kind
-            actionName = operation.name
-            arguments = shortcut.arguments
+            actionName = text.Copy(operation.name)
+            arguments = variantOptionCopy(shortcut.arguments)
             widget = widgetIdOf(&state, item.widget)
         })
     }
@@ -1199,7 +1216,8 @@ contract IsShortcutController {
             if !custom return
             const widget = controllerWidget(&state, id.Slot)
             if widget != noWidget() {
-                updateShortcutAccel(&state, handle, widgetMuxer(&state, widget, true), true)
+                const lookup492686 = widgetMuxer(&state, widget, true)
+                updateShortcutAccel(&state, handle, lookup492686, true)
             }
             editArena<shortcutControllerRecord, void>(&state.objects.shortcutControllers, u64.From(record), fn(&item shortcutControllerRecord) void capture(handle) { discard item.shortcuts.add(handle) })
         })
@@ -1217,9 +1235,10 @@ contract IsShortcutController {
             if !custom return
             const widget = controllerWidget(&state, id.Slot)
             if widget != noWidget() {
-                updateShortcutAccel(&state, handle, widgetMuxer(&state, widget, false), false)
+                const lookup492685 = widgetMuxer(&state, widget, false)
+                updateShortcutAccel(&state, handle, lookup492685, false)
             }
-            editArena<shortcutControllerRecord, void>(&state.objects.shortcutControllers, u64.From(record), fn(&item shortcutControllerRecord) void capture(handle) { item.shortcuts = removeFromList(&item.shortcuts, handle) })
+            editArena<shortcutControllerRecord, void>(&state.objects.shortcutControllers, u64.From(record), fn(&item shortcutControllerRecord) void capture(handle) { removeFromList(&item.shortcuts, handle) })
         })
         flushActionNotes()
     }
@@ -1290,7 +1309,7 @@ struct ShortcutController implements EventController, IsShortcutController {
 fn NewShortcutController() ShortcutController {
     const id = createController(.Shortcut)
     ui.Edit(fn(&state UiState) void capture(id) {
-        discard addShortcutControllerRecord(&state, newShortcutControllerRecord(id.Slot, shortcutSourceCustom()))
+        discard addShortcutControllerRecord(&state, $newShortcutControllerRecord(id.Slot, shortcutSourceCustom()))
     })
     ShortcutController { id = id thread = currentUiThread() }
 }
@@ -1299,7 +1318,7 @@ fn NewShortcutController() ShortcutController {
 fn newApplicationShortcutController(&state UiState, controller u32) void {
     var record = newShortcutControllerRecord(controller, shortcutSourceApplication())
     record.scope = .Global
-    discard addShortcutControllerRecord(&state, record)
+    discard addShortcutControllerRecord(&state, $record)
     state.objects.scopedShortcutControllers += 1
     setControllerName(&state, controller, "gtk-application-shortcuts")
     setControllerPhase(&state, controller, .Capture)
@@ -1321,22 +1340,22 @@ fn shortcutTargets(&state UiState, shortcut u32, name String, target Option<Vari
 }
 
 /// gtk_application_accels_set_accels_for_action.
-fn accelsSetForAction(&state UiState, &shortcuts arena<u32>, detailedActionName String, accels [String]) void {
+fn accelsSetForAction(&state UiState, &shortcuts arena<u32>, detailedActionName String, &accels arena<String>) void {
     const parsed = parseDetailedName(detailedActionName)
     if !parsed.ok return
     var index u64 = 0
     while index < shortcuts.len() {
         const shortcut = visitArena<u32, u32>(&shortcuts, index, fn(entry u32) u32 { entry })
         if shortcutTargets(&state, shortcut, parsed.name, parsed.target) {
-            shortcuts = removeFromList(&shortcuts, shortcut)
+            removeFromList(&shortcuts, shortcut)
             break
         }
         index += 1
     }
     var trigger = noTrigger()
-    var position usize = 0
+    var position u64 = 0
     while position < accels.len() {
-        const accel = accels[position]
+        const accel = visitArena<String, String>(&accels, position, fn(entry String) String { text.Copy(entry) })
         position += 1
         const result = acceleratorParseIn(&state, accel)
         if !result.ok return
@@ -1348,7 +1367,8 @@ fn accelsSetForAction(&state UiState, &shortcuts arena<u32>, detailedActionName 
         }
     }
     if trigger == noTrigger() return
-    const shortcut = newShortcutIn(&state, trigger, addShortcutAction(&state, shortcutActionNamed(), parsed.name))
+    const lookup492684 = addShortcutAction(&state, shortcutActionNamed(), parsed.name)
+    const shortcut = newShortcutIn(&state, trigger, lookup492684)
     editShortcut(&state, shortcut, fn(&record shortcutRecord) void capture(parsed) { record.arguments = variantOptionCopy(parsed.target) })
     discard shortcuts.add(shortcut)
 }
@@ -1376,7 +1396,8 @@ fn accelsForAction(&state UiState, &shortcuts arena<u32>, detailedActionName Str
         const shortcut = visitArena<u32, u32>(&shortcuts, index, fn(entry u32) u32 { entry })
         index += 1
         if shortcutTargets(&state, shortcut, parsed.name, parsed.target) {
-            appendAccelerators(&state, shortcutAt(&state, shortcut).trigger, &names)
+            const lookup492683 = shortcutAt(&state, shortcut)
+            appendAccelerators(&state, lookup492683.trigger, &names)
             break
         }
     }
@@ -1400,10 +1421,11 @@ fn actionsForAccel(&state UiState, &shortcuts arena<u32>, accel String) own aren
     while index < shortcuts.len() {
         const shortcut = visitArena<u32, u32>(&shortcuts, index, fn(entry u32) u32 { entry })
         index += 1
-        if !triggerMatchesAccel(&state, shortcutAt(&state, shortcut).trigger, parsed.keyval, parsed.mods) continue
+        const lookup492682 = shortcutAt(&state, shortcut)
+        if !triggerMatchesAccel(&state, lookup492682.trigger, parsed.keyval, parsed.mods) continue
         match shortcutDetailedName(&state, shortcut) {
             None: {}
-            Some(name): { discard names.add(name) }
+            Some(name): { discard names.add($name) }
         }
     }
     names
@@ -1418,7 +1440,7 @@ fn listActionDescriptions(&state UiState, &shortcuts arena<u32>) own arena<Strin
         index += 1
         match shortcutDetailedName(&state, shortcut) {
             None: {}
-            Some(name): { discard names.add(name) }
+            Some(name): { discard names.add($name) }
         }
     }
     names

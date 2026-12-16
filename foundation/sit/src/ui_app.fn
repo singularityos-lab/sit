@@ -413,7 +413,7 @@ fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
                 var group = taken
                 const pass = i32.From(index) else { -1 }
                 appendPass(&passes, &group.nodes, pass)
-                discard passes.groups.add(GpuGroup { X = group.x Y = group.y Width = group.width Height = group.height })
+                discard passes.groups.add(GpuGroup { X = gpuReal(realOf(group.x)) + group.shiftX Y = gpuReal(realOf(group.y)) + group.shiftY Width = group.width Height = group.height Effect = group.effect Size = group.size Alpha = group.alpha Spare = 0 })
             }
         }
         index += 1
@@ -909,8 +909,7 @@ task uiLoop($identifier String) i32 {
                             const record = records.take(index) else { continue }
                             const id = WidgetId { Slot = record.slot Generation = record.generation }
                             records.restore(index, $record)
-                            dialogCloseRequest(id)
-                            releaseWindowSurface(id)
+                            windowDeleteEvent(id)
                         }
                     }
                 }
@@ -1094,7 +1093,7 @@ task uiLoop($identifier String) i32 {
                 }
             }
         }
-        syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, &readySender)
+        syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
         index = 0
         while index < records.len() {
             const record = records.take(index) else {
@@ -1222,7 +1221,21 @@ task uiLoop($identifier String) i32 {
         }
         flushPopdowns(&records)
         syncIdleInhibitors(&records, &globals, &idleInhibitors)
-        sendApplicationOutbox(&busSender)
+        var outbox = takeApplicationOutbox()
+        if outbox.len() > 0 {
+            const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
+            $forwarding.wait()
+        }
+        var deferred = takeDeferredTasks()
+        var joined u64 = 0
+        while joined < deferred.len() {
+            const lent = deferred.take(joined) else {
+                joined += 1
+                continue
+            }
+            joined += 1
+            $lent.wait()
+        }
         discard connection.Flush()
         if !applicationKeepsRunning() break
         dispatchTimeouts()
@@ -1287,19 +1300,42 @@ task uiLoop($identifier String) i32 {
     }
     discard connection.Flush()
     applicationShutdown()
-    sendApplicationOutbox(&busSender)
+    var outbox = takeApplicationOutbox()
+    if outbox.len() > 0 {
+        const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
+        $forwarding.wait()
+    }
     discard reader
     discard settings
     discard busTask
     exitStatus
 }
 
+/// Keeps a task spawned from a signal handler until the UI loop joins it after the handlers ran.
+fn deferTask($work Task<void>) void {
+    var held Option<Task<void>> = .Some(work)
+    ui.Edit(fn(&state UiState) void capture(&held) {
+        const moved = replace held with .None
+        match moved {
+            None: {}
+            Some(pending): { discard state.objects.deferredTasks.add($pending) }
+        }
+    })
+}
+
+fn takeDeferredTasks() own arena<Task<void>> {
+    ui.Edit(fn(&state UiState) own arena<Task<void>> {
+        var taken = replace state.objects.deferredTasks with newArena<Task<void>>()
+        taken
+    })
+}
+
 /// Hands the D-Bus messages the application queued to the bus task.
-fn sendApplicationOutbox(&outgoing Sender<own bytes.Bytes>) void {
-    var queued = takeApplicationOutbox()
+task sendApplicationOutbox($outgoing Sender<own bytes.Bytes>, $queued own arena<own bytes.Bytes>) void {
+    var pending = queued
     var index u64 = 0
-    while index < queued.len() {
-        const taken = queued.take(index) else {
+    while index < pending.len() {
+        const taken = pending.take(index) else {
             index += 1
             continue
         }

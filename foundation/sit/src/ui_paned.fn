@@ -80,7 +80,9 @@ fn panedHandleContains(&state UiState, slot u32, x f64, y f64) bool {
     restoreStyle(&state, slot, $style)
     var area = [f64.From(boxes.border.X), f64.From(boxes.border.Y), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
     const paned = widgetLink(&state, slot, 0)
-    if paned != noWidget() && widgetKindOf(&state, paned) == .Paned && !panedWideHandle(&state, panedOf(&state, paned)) {
+    const lookup491376 = panedOf(&state, paned)
+    const lookup491377 = panedWideHandle(&state, lookup491376)
+    if paned != noWidget() && widgetKindOf(&state, paned) == .Paned && !lookup491377 {
         area = insetRect(area, 0.0 - realOf(handleExtraSize()))
     }
     rectContainsPoint(area, x, y)
@@ -313,13 +315,15 @@ fn panedAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, 
             }
             if startWidth > startRect[2] {
                 if !rtl {
-                    startRect[0] -= startWidth - startRect[2]
+                    const grown = startWidth - startRect[2]
+                    startRect[0] -= grown
                 }
                 startRect[2] = startWidth
             }
             if endWidth > endRect[2] {
                 if rtl {
-                    endRect[0] -= endWidth - endRect[2]
+                    const grown = endWidth - endRect[2]
+                    endRect[0] -= grown
                 }
                 endRect[2] = endWidth
             }
@@ -333,7 +337,8 @@ fn panedAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, 
             endRect = [0, size + handleSize, width, 0]
             endRect[3] = largerInt(1, height - endRect[1])
             if startHeight > startRect[3] {
-                startRect[1] -= startHeight - startRect[3]
+                const grown = startHeight - startRect[3]
+                startRect[1] -= grown
                 startRect[3] = startHeight
             }
             if endHeight > endRect[3] {
@@ -794,7 +799,10 @@ fn panedCycleHandleFocus(&state UiState, slot u32, reversed bool) bool {
         }
     }
     const root = focusRoot(&state, slot)
-    panedSetSavedAndFirst(&state, focus, widgetIdOf(&state, windowFocusWidget(&state, root)), widgetIdOf(&state, first))
+    const lookup491373 = widgetIdOf(&state, first)
+    const lookup491374 = windowFocusWidget(&state, root)
+    const lookup491375 = widgetIdOf(&state, lookup491374)
+    panedSetSavedAndFirst(&state, focus, lookup491375, lookup491373)
     var mine = panedOf(&state, slot)
     mine.originalPosition = panedOf(&state, focus).startChildSize
     storePaned(&state, slot, mine)
@@ -899,7 +907,8 @@ fn panedSetStartChildIn(&state UiState, slot u32, child u32) void {
     if child == noWidget() return
     paned.startChild = child
     storePaned(&state, slot, paned)
-    insertWidgetAfter(&state, child, slot, widgetLink(&state, paned.handle, 1))
+    const lookup491372 = widgetLink(&state, paned.handle, 1)
+    insertWidgetAfter(&state, child, slot, lookup491372)
 }
 
 /// gtk_paned_set_end_child.
@@ -943,6 +952,11 @@ struct Paned implements Widget, Orientable {
     id WidgetId
     thread UiThread
 
+    /// The Paned handle itself, as a value the helpers take.
+    fn handle(self) Paned {
+        Paned { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -972,7 +986,10 @@ struct Paned implements Widget, Orientable {
 
     fn SetStartChild(self, child Widget) void {
         const target = child.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { panedSetStartChildIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const lookup491371 = slotOrNone(&state, target)
+            panedSetStartChildIn(&state, slot, lookup491371)
+        })
     }
 
     fn UnsetStartChild(self) void {
@@ -986,7 +1003,10 @@ struct Paned implements Widget, Orientable {
 
     fn SetEndChild(self, child Widget) void {
         const target = child.Id()
-        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) { panedSetEndChildIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const lookup491370 = slotOrNone(&state, target)
+            panedSetEndChildIn(&state, slot, lookup491370)
+        })
     }
 
     fn UnsetEndChild(self) void {
@@ -1059,7 +1079,8 @@ struct Paned implements Widget, Orientable {
     fn GetWideHandle(self) bool {
         ui.Edit(fn(&state UiState) bool capture(self) {
             const slot = liveSlot(&state, self.id) else { return false }
-            panedWideHandle(&state, panedOf(&state, slot))
+            const lookup491369 = panedOf(&state, slot)
+            panedWideHandle(&state, lookup491369)
         })
     }
 }

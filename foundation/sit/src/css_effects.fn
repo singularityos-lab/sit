@@ -1,0 +1,580 @@
+package sit
+
+import reals
+
+/// A color matrix in graphene's row-vector layout and the offset added after it.
+struct colorMatrix {
+    rows [16]f64
+    offset [4]f64
+}
+
+/// One step of a filter list as gtk_css_filter_value_push_snapshot pushes it.
+struct filterStep {
+    kind u8
+    matrix colorMatrix
+    opacityOnly bool
+    amount f64
+    shadow cssShadow
+}
+
+fn filterStepMatrix() u8 { 0 }
+
+fn filterStepBlur() u8 { 1 }
+
+fn filterStepShadow() u8 { 2 }
+
+fn diagonalColorMatrix(red f64, green f64, blue f64, alpha f64, offset [4]f64) colorMatrix {
+    colorMatrix {
+        rows = [red, 0.0, 0.0, 0.0, 0.0, green, 0.0, 0.0, 0.0, 0.0, blue, 0.0, 0.0, 0.0, 0.0, alpha]
+        offset = offset
+    }
+}
+
+fn lumaRed() f64 { 0.2126 }
+
+fn lumaGreen() f64 { 0.7152 }
+
+fn lumaBlue() f64 { 0.0722 }
+
+/// gtk_css_filter_get_matrix: None for the filters that are not color matrices.
+fn cssFilterMatrix(op cssFilterOp) Option<colorMatrix> {
+    const value = op.amount
+    const none [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    const r = lumaRed()
+    const g = lumaGreen()
+    const b = lumaBlue()
+    if op.kind == 2 return .Some(diagonalColorMatrix(value, value, value, 1.0, none))
+    if op.kind == 3 {
+        const shift = 0.5 - 0.5 * value
+        return .Some(diagonalColorMatrix(value, value, value, 1.0, [shift, shift, shift, 0.0]))
+    }
+    if op.kind == 4 {
+        return .Some(colorMatrix {
+            rows = [
+                1.0 - (1.0 - r) * value, r * value, r * value, 0.0,
+                g * value, 1.0 - (1.0 - g) * value, g * value, 0.0,
+                b * value, b * value, 1.0 - (1.0 - b) * value, 0.0,
+                0.0, 0.0, 0.0, 1.0
+            ]
+            offset = none
+        })
+    }
+    if op.kind == 5 {
+        const radians = value * piValue() / 180.0
+        const c = cosine(radians)
+        const s = sine(radians)
+        return .Some(colorMatrix {
+            rows = [
+                0.213 + 0.787 * c - 0.213 * s, 0.213 - 0.213 * c + 0.143 * s, 0.213 - 0.213 * c - 0.787 * s, 0.0,
+                0.715 - 0.715 * c - 0.715 * s, 0.715 + 0.285 * c + 0.140 * s, 0.715 - 0.715 * c + 0.715 * s, 0.0,
+                0.072 - 0.072 * c + 0.928 * s, 0.072 - 0.072 * c - 0.283 * s, 0.072 + 0.928 * c + 0.072 * s, 0.0,
+                0.0, 0.0, 0.0, 1.0
+            ]
+            offset = none
+        })
+    }
+    if op.kind == 6 return .Some(diagonalColorMatrix(1.0 - 2.0 * value, 1.0 - 2.0 * value, 1.0 - 2.0 * value, 1.0, [value, value, value, 0.0]))
+    if op.kind == 7 return .Some(diagonalColorMatrix(1.0, 1.0, 1.0, value, none))
+    if op.kind == 8 {
+        return .Some(colorMatrix {
+            rows = [
+                r + (1.0 - r) * value, r - r * value, r - r * value, 0.0,
+                g - g * value, g + (1.0 - g) * value, g - g * value, 0.0,
+                b - b * value, b - b * value, b + (1.0 - b) * value, 0.0,
+                0.0, 0.0, 0.0, 1.0
+            ]
+            offset = none
+        })
+    }
+    if op.kind == 9 {
+        return .Some(colorMatrix {
+            rows = [
+                1.0 - 0.607 * value, 0.349 * value, 0.272 * value, 0.0,
+                0.769 * value, 1.0 - 0.314 * value, 0.534 * value, 0.0,
+                0.189 * value, 0.168 * value, 1.0 - 0.869 * value, 0.0,
+                0.0, 0.0, 0.0, 1.0
+            ]
+            offset = none
+        })
+    }
+    .None
+}
+
+/// One step of gtk_css_filter_value_compute_matrix: first applied, then second, offsets carried through second.
+fn colorMatrixThen(first colorMatrix, second colorMatrix) colorMatrix {
+    var rows [16]f64 = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    var offset [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var row usize = 0
+    while row < 4 {
+        var column usize = 0
+        while column < 4 {
+            var sum = 0.0
+            var k usize = 0
+            while k < 4 {
+                sum += first.rows[row * 4 + k] * second.rows[k * 4 + column]
+                k += 1
+            }
+            rows[row * 4 + column] = sum
+            column += 1
+        }
+        row += 1
+    }
+    var column usize = 0
+    while column < 4 {
+        var sum = second.offset[column]
+        var k usize = 0
+        while k < 4 {
+            sum += first.offset[k] * second.rows[k * 4 + column]
+            k += 1
+        }
+        offset[column] = sum
+        column += 1
+    }
+    colorMatrix { rows = rows offset = offset }
+}
+
+fn filterOpAt(&filters arena<cssFilterOp>, index u64) cssFilterOp {
+    visitArena<cssFilterOp, cssFilterOp>(&filters, index, fn(item cssFilterOp) cssFilterOp { item })
+}
+
+/// The steps gtk_css_filter_value_push_snapshot pushes for filters, outermost first.
+fn cssFilterSteps(&filters arena<cssFilterOp>) own arena<filterStep> {
+    var steps = newArena<filterStep>()
+    const count = filters.len()
+    var index u64 = 0
+    while index < count {
+        var end = index
+        var matrix = diagonalColorMatrix(1.0, 1.0, 1.0, 1.0, [0.0, 0.0, 0.0, 0.0])
+        var opacityOnly = true
+        while end < count {
+            const op = filterOpAt(&filters, end)
+            const step = cssFilterMatrix(op) else { break }
+            matrix = if end == index { step } else { colorMatrixThen(matrix, step) }
+            opacityOnly = opacityOnly && op.kind == 7
+            end += 1
+        }
+        if index < end {
+            discard steps.add(filterStep { kind = filterStepMatrix() matrix = matrix opacityOnly = opacityOnly amount = 0.0 shadow = noCssShadow() })
+        }
+        if end < count {
+            const special = filterOpAt(&filters, end)
+            if special.kind == 1 {
+                discard steps.add(filterStep { kind = filterStepBlur() matrix = matrix opacityOnly = false amount = 2.0 * special.amount shadow = noCssShadow() })
+            }
+            if special.kind == 10 {
+                var shadow = special.shadow
+                shadow.blur = 2.0 * shadow.blur
+                discard steps.add(filterStep { kind = filterStepShadow() matrix = matrix opacityOnly = false amount = 0.0 shadow = shadow })
+            }
+        }
+        index = end + 1
+    }
+    steps
+}
+
+fn noCssShadow() cssShadow {
+    cssShadow { x = 0.0 y = 0.0 blur = 0.0 spread = 0.0 color = transparentRgba() inset = false }
+}
+
+/// Moves every node of source to the end of target.
+fn appendNodes(&target arena<GpuNode>, $source own arena<GpuNode>) void {
+    var held = source
+    var index u64 = 0
+    while index < held.len() {
+        const node = held.take(index) else {
+            index += 1
+            continue
+        }
+        discard target.add(node)
+        index += 1
+    }
+}
+
+fn copyNodes(&source arena<GpuNode>) own arena<GpuNode> {
+    var copy = newArena<GpuNode>()
+    var index u64 = 0
+    while index < source.len() {
+        discard copy.add(visitArena<GpuNode, GpuNode>(&source, index, fn(item GpuNode) GpuNode { item }))
+        index += 1
+    }
+    copy
+}
+
+fn nodeIsMatrixGroup(node GpuNode) bool {
+    node.Params[0] == gpuNodeKindGroup() && reals.Whole(f64.From(node.Params[2])) / 4 % 2 == 1
+}
+
+fn nodeIsProjectedGroup(node GpuNode) bool {
+    node.Params[0] == gpuNodeKindGroup() && reals.Whole(f64.From(node.Params[2])) % 2 == 1
+}
+
+/// gtk_snapshot_translate over finished nodes: every window position moves, texture and local coordinates stay.
+fn translateNodes(&nodes arena<GpuNode>, dx f64, dy f64) void {
+    const x = gpuReal(dx)
+    const y = gpuReal(dy)
+    var index u64 = 0
+    while index < nodes.len() {
+        const taken = nodes.take(index) else {
+            index += 1
+            continue
+        }
+        var node = taken
+        node.Bounds[0] = node.Bounds[0] + x
+        node.Bounds[1] = node.Bounds[1] + y
+        if !nodeIsMatrixGroup(node) {
+            node.Outline[0] = node.Outline[0] + x
+            node.Outline[1] = node.Outline[1] + y
+        }
+        if nodeIsProjectedGroup(node) {
+            var corner usize = 0
+            while corner < 4 {
+                node.CornerWidths[corner] = node.CornerWidths[corner] + x
+                node.CornerHeights[corner] = node.CornerHeights[corner] + y
+                corner += 1
+            }
+        }
+        if node.Params[0] > 6.5 && node.Params[0] < 8.5 {
+            node.Uv[0] = node.Uv[0] + x
+            node.Uv[1] = node.Uv[1] + y
+        }
+        if node.Params[3] > 0.5 {
+            node.ClipRect = [node.ClipRect[0] + x, node.ClipRect[1] + y, node.ClipRect[2] + x, node.ClipRect[3] + y]
+        }
+        nodes.restore(index, $node)
+        index += 1
+    }
+}
+
+/// Puts nodes drawn unclipped under clip; a node that keeps a clip of its own is cut to both rectangles.
+fn clipNodes(&nodes arena<GpuNode>, clip NodeClip) void {
+    const outer = match clip {
+        Unclipped: { return }
+        Rect(box): [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
+        Rounded(box): [box.X, box.Y, box.X + box.Width, box.Y + box.Height]
+    }
+    var index u64 = 0
+    while index < nodes.len() {
+        const taken = nodes.take(index) else {
+            index += 1
+            continue
+        }
+        var node = taken
+        if node.Params[3] > 0.5 {
+            node.ClipRect = [
+                largerNarrow(node.ClipRect[0], outer[0]),
+                largerNarrow(node.ClipRect[1], outer[1]),
+                smallerNarrow(node.ClipRect[2], outer[2]),
+                smallerNarrow(node.ClipRect[3], outer[3])
+            ]
+        } else {
+            applyNodeClip(&node, clip)
+        }
+        nodes.restore(index, $node)
+        index += 1
+    }
+}
+
+fn largerNarrow(first f32, second f32) f32 {
+    if first > second return first
+    second
+}
+
+fn smallerNarrow(first f32, second f32) f32 {
+    if first < second return first
+    second
+}
+
+/// The logical rectangle a clip keeps, left, top, right, bottom, or the whole scene when unclipped.
+fn clipExtents(clip NodeClip, &scene snapshotScene) [4]f64 {
+    match clip {
+        Unclipped: [0.0, 0.0, scene.width, scene.height]
+        Rect(box): [f64.From(box.X), f64.From(box.Y), f64.From(box.X) + f64.From(box.Width), f64.From(box.Y) + f64.From(box.Height)]
+        Rounded(box): [f64.From(box.X), f64.From(box.Y), f64.From(box.X) + f64.From(box.Width), f64.From(box.Y) + f64.From(box.Height)]
+    }
+}
+
+fn intersectExtents(first [4]f64, second [4]f64) [4]f64 {
+    [largerWide(first[0], second[0]), largerWide(first[1], second[1]), smallerWide(first[2], second[2]), smallerWide(first[3], second[3])]
+}
+
+fn grownExtents(extent [4]f64, amount f64) [4]f64 {
+    [extent[0] - amount, extent[1] - amount, extent[2] + amount, extent[3] + amount]
+}
+
+/// Adds group to the scene over the device pixels left, top to right, bottom and returns its index.
+fn addEffectGroup(&scene snapshotScene, $inner own arena<GpuNode>, left f64, top f64, right f64, bottom f64, effect i32, size i32, alpha i32) Option<u64> {
+    var held = inner
+    const x = i32.From(reals.Whole(reals.Floor(left))) else { return .None }
+    const y = i32.From(reals.Whole(reals.Floor(top))) else { return .None }
+    const width = i32.From(reals.Whole(reals.Ceil(right - left))) else { return .None }
+    const height = i32.From(reals.Whole(reals.Ceil(bottom - top))) else { return .None }
+    if width <= 0 || height <= 0 return .None
+    const shiftX = gpuReal(left - reals.Floor(left))
+    const shiftY = gpuReal(top - reals.Floor(top))
+    .Some(scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = effect size = size alpha = alpha shiftX = shiftX shiftY = shiftY }))
+}
+
+/// The alpha byte pixman uses for a cairo source color: the 16 bit channel cairo stores, shifted down.
+fn cairoAlphaByte(alpha f64) i32 {
+    const short = reals.Whole(reals.Floor(clampUnit(alpha) * 65535.0 + 0.5))
+    const byte = i32.From(short / 256) else { 255 }
+    byte
+}
+
+/// gsk_shadow_node_draw for one shadow whose child, already offset, is moved: the child's alpha in color,
+/// through an A8 surface blurred by gsk_cairo_blur_surface when radius (half the CSS blur) exceeds one pixel.
+fn appendCairoShadow(&nodes arena<GpuNode>, &scene snapshotScene, $moved own arena<GpuNode>, color Rgba, radius f64, clip NodeClip) void {
+    var held = moved
+    const scale = scene.scale
+    var extent = intersectExtents(nodeExtent(&held), clipExtents(clip, &scene))
+    if radius <= 1.0 {
+        extent = intersectExtents(extent, [0.0, 0.0, scene.width, scene.height])
+        if extent[2] <= extent[0] || extent[3] <= extent[1] return
+        const left = reals.Floor(extent[0] * scale)
+        const top = reals.Floor(extent[1] * scale)
+        const right = reals.Ceil(extent[2] * scale)
+        const bottom = reals.Ceil(extent[3] * scale)
+        const index = addEffectGroup(&scene, $held, left, top, right, bottom, groupEffectNone(), 0, 255) else { return }
+        var mask = MaskGroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal((right - left) / scale), gpuReal((bottom - top) / scale), gpuReal(right - left), gpuReal(bottom - top), color, index)
+        applyNodeClip(&mask, clip)
+        discard nodes.add(mask)
+        return
+    }
+    if extent[2] <= extent[0] || extent[3] <= extent[1] return
+    const padding = blurComputePixels(radius)
+    const outer = grownExtents(extent, padding)
+    const left = reals.Floor(outer[0] * scale)
+    const top = reals.Floor(outer[1] * scale)
+    const right = reals.Ceil(outer[2] * scale)
+    const bottom = reals.Ceil(outer[3] * scale)
+    const scaled = reals.Whole(reals.Rounded((scale + 0.0001) * radius))
+    var size = 1
+    if scaled > 1 {
+        size = wholeOf(shadowGaussianFactor() * reals.Of(scaled))
+    }
+    const index = addEffectGroup(&scene, $held, left, top, right, bottom, groupEffectShadowBlur(), size, cairoAlphaByte(color.Alpha)) else { return }
+    var mask = MaskGroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal((right - left) / scale), gpuReal((bottom - top) / scale), gpuReal(right - left), gpuReal(bottom - top), color, index)
+    applyNodeClip(&mask, clip)
+    discard nodes.add(mask)
+}
+
+/// gtk_snapshot_push_shadow over child: each visible shadow drawn from a moved copy, then child itself.
+fn appendShadowNode(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, &shadows arena<cssShadow>, clip NodeClip) void {
+    var held = child
+    var index u64 = 0
+    while index < shadows.len() {
+        const shadow = visitArena<cssShadow, cssShadow>(&shadows, index, fn(item cssShadow) cssShadow { item })
+        index += 1
+        if shadow.color.Alpha <= 0.0 continue
+        var moved = copyNodes(&held)
+        translateNodes(&moved, shadow.x, shadow.y)
+        appendCairoShadow(&nodes, &scene, $moved, shadow.color, 0.5 * shadow.blur, clip)
+    }
+    clipNodes(&held, clip)
+    appendNodes(&nodes, $held)
+}
+
+/// gsk_blur_node_draw: child bounds grown by the blur reach and cut to the clip, rendered at those
+/// fractional coordinates into an ARGB surface, blurred three times each way and composited back.
+fn appendBlurNode(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, radius f64, bounds [4]f64, clip NodeClip) void {
+    var held = child
+    const padding = blurComputePixels(0.5 * radius)
+    const area = intersectExtents(grownExtents(clipExtents(clip, &scene), padding), grownExtents(bounds, padding))
+    if area[2] <= area[0] || area[3] <= area[1] return
+    const width = reals.Ceil(area[2] - area[0])
+    const height = reals.Ceil(area[3] - area[1])
+    const reach = wholeOf(reals.Ceil(0.5 * radius))
+    const index = addEffectGroup(&scene, $held, area[0], area[1], area[0] + width, area[1] + height, groupEffectBlurNode(), reach, 255) else { return }
+    var composite = GroupNode(gpuReal(area[0]), gpuReal(area[1]), gpuReal(width), gpuReal(height), gpuReal(width), gpuReal(height), 1.0, index, false)
+    applyNodeClip(&composite, clip)
+    discard nodes.add(composite)
+}
+
+/// gtk_snapshot_push_color_matrix over child, or push_opacity when every filter of the run is an opacity.
+fn appendMatrixStep(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, step filterStep, clip NodeClip) void {
+    var held = child
+    if step.opacityOnly {
+        var wrapped = newArena<GpuNode>()
+        appendGroupNode(&wrapped, &scene, $held, step.matrix.rows[15], false)
+        clipNodes(&wrapped, clip)
+        appendNodes(&nodes, $wrapped)
+        return
+    }
+    const extent = nodeExtent(&held)
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return
+    const index = addEffectGroup(&scene, $held, left, top, right, bottom, groupEffectNone(), 0, 255) else { return }
+    var rows [16]f32 = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    var cell usize = 0
+    while cell < 16 {
+        rows[cell] = nearestF32(step.matrix.rows[cell])
+        cell += 1
+    }
+    const offset = [nearestF32(step.matrix.offset[0]), nearestF32(step.matrix.offset[1]), nearestF32(step.matrix.offset[2]), nearestF32(step.matrix.offset[3])]
+    var composite = ColorMatrixGroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal((right - left) / scale), gpuReal((bottom - top) / scale), gpuReal(right - left), gpuReal(bottom - top), rows, offset, index)
+    applyNodeClip(&composite, clip)
+    discard nodes.add(composite)
+}
+
+/// gtk_css_filter_value_push_snapshot and pop_snapshot around child, which was drawn unclipped; clip cuts the result.
+fn appendCssFiltered(&nodes arena<GpuNode>, &scene snapshotScene, $child own arena<GpuNode>, &filters arena<cssFilterOp>, clip NodeClip) void {
+    var current = child
+    var steps = cssFilterSteps(&filters)
+    var index = steps.len()
+    while index > 0 {
+        index -= 1
+        const step = steps.take(index) else { continue }
+        current = wrappedFilterStep(&scene, $current, step)
+    }
+    clipNodes(&current, clip)
+    appendNodes(&nodes, $current)
+}
+
+/// child wrapped in one filter step, unclipped.
+fn wrappedFilterStep(&scene snapshotScene, $child own arena<GpuNode>, step filterStep) own arena<GpuNode> {
+    var held = child
+    var wrapped = newArena<GpuNode>()
+    if step.kind == filterStepBlur() {
+        const extent = nodeExtent(&held)
+        appendBlurNode(&wrapped, &scene, $held, step.amount, extent, .Unclipped)
+        return wrapped
+    }
+    if step.kind == filterStepShadow() {
+        var single = newArena<cssShadow>()
+        discard single.add(step.shadow)
+        appendShadowNode(&wrapped, &scene, $held, &single, .Unclipped)
+        return wrapped
+    }
+    appendMatrixStep(&wrapped, &scene, $held, step, .Unclipped)
+    wrapped
+}
+
+/// The row-vector matrix of a CSS transform list as gtk_css_transform_value_get_transform composes it.
+fn cssTransformMatrix(&ops arena<cssTransformOp>, fontSize f64) [16]f64 {
+    var result = transformIdentity()
+    var index u64 = 0
+    while index < ops.len() {
+        const op = visitArena<cssTransformOp, cssTransformOp>(&ops, index, fn(item cssTransformOp) cssTransformOp { item })
+        index += 1
+        result = transformMultiply(cssTransformStep(op, fontSize), result)
+    }
+    result
+}
+
+/// One CSS transform function as a row-vector matrix.
+fn cssTransformStep(op cssTransformOp, fontSize f64) [16]f64 {
+    var step = transformIdentity()
+    if op.kind == 1 {
+        step[12] = resolveCssLength(op.x, fontSize, 0.0)
+        step[13] = resolveCssLength(op.y, fontSize, 0.0)
+        return step
+    }
+    if op.kind == 2 {
+        step[0] = op.a
+        step[5] = op.d
+        return step
+    }
+    if op.kind == 3 {
+        const radians = normalizedAngle(op.a) * piValue() / 180.0
+        const c = cosine(radians)
+        const s = sine(radians)
+        step[0] = c
+        step[1] = s
+        step[4] = 0.0 - s
+        step[5] = c
+        return step
+    }
+    if op.kind == 4 {
+        step[1] = tangent(op.d * piValue() / 180.0)
+        step[4] = tangent(op.a * piValue() / 180.0)
+        return step
+    }
+    if op.kind == 5 {
+        step[0] = op.a
+        step[1] = op.b
+        step[4] = op.c
+        step[5] = op.d
+        step[12] = op.e
+        step[13] = op.f
+    }
+    step
+}
+
+fn isIdentityTransform(matrix [16]f64) bool {
+    const identity = transformIdentity()
+    var index usize = 0
+    while index < 16 {
+        if matrix[index] != identity[index] return false
+        index += 1
+    }
+    true
+}
+
+/// matrix applied around the point x, y: translate there, transform, translate back.
+fn transformAround(matrix [16]f64, x f64, y f64) [16]f64 {
+    transformMultiply(transformMultiply(translationMatrix(0.0 - x, 0.0 - y), matrix), translationMatrix(x, y))
+}
+
+/// gtk_css_style_snapshot_icon and snapshot_icon_paintable around icon, drawn unclipped in the box x, y, width,
+/// height: the icon transform about its centre, then the icon shadows, then the icon filters, cut by clip.
+fn appendIconEffects(&nodes arena<GpuNode>, &scene snapshotScene, $icon own arena<GpuNode>, &style cssStyle, box [4]f64, clip NodeClip) void {
+    var current = icon
+    if style.iconTransforms.len() > 0 {
+        const fontSize = style.fontSize
+        const matrix = cssTransformMatrix(&style.iconTransforms, fontSize)
+        if !isIdentityTransform(matrix) {
+            const around = transformAround(matrix, box[0] + box[2] / 2.0, box[1] + box[3] / 2.0)
+            const projection = projectionInfo { matrix = around origin = [0, 0] }
+            match axisAlignedRaster(projection) {
+                None: {
+                    var turned = newArena<GpuNode>()
+                    appendProjectedGroup(&turned, &scene, $current, projection, .Unclipped)
+                    current = turned
+                }
+                Some(local): mapNodes(&scene, &current, local)
+            }
+        }
+    }
+    if style.iconShadows.len() > 0 {
+        var shadowed = newArena<GpuNode>()
+        appendShadowNode(&shadowed, &scene, $current, &style.iconShadows, .Unclipped)
+        current = shadowed
+    }
+    if style.iconFilters.len() > 0 {
+        var filtered = newArena<GpuNode>()
+        appendCssFiltered(&filtered, &scene, $current, &style.iconFilters, .Unclipped)
+        current = filtered
+    }
+    clipNodes(&current, clip)
+    appendNodes(&nodes, $current)
+}
+
+/// The projection gtk_widget_allocate builds from the CSS transform of slot: about transform-origin, the centre of
+/// the border box at border x, y, width, height; None when the style has no transform.
+fn cssWidgetTransform(&style cssStyle, width f64, height f64) Option<[16]f64> {
+    if style.transforms.len() == 0 return .None
+    const fontSize = style.fontSize
+    const matrix = cssTransformMatrix(&style.transforms, fontSize)
+    .Some(transformAround(matrix, width / 2.0, height / 2.0))
+}
+
+/// Composes a transform the parent gives a child at origin with the CSS transform the child already holds,
+/// as gtk_widget_allocate appends the CSS transform to the one it receives.
+fn setParentProjection(&state UiState, child u32, matrix [16]f64, origin [2]i32) void {
+    var node = takeWidget(&state, child)
+    if node.projected {
+        const dx = realOf(node.projectionOrigin[0] - origin[0])
+        const dy = realOf(node.projectionOrigin[1] - origin[1])
+        const inherited = transformMultiply(transformMultiply(translationMatrix(0.0 - dx, 0.0 - dy), node.projection), translationMatrix(dx, dy))
+        node.projection = transformMultiply(inherited, matrix)
+    } else {
+        node.projection = matrix
+    }
+    node.projected = true
+    node.projectionOrigin = origin
+    restoreWidget(&state, child, $node)
+}

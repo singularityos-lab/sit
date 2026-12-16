@@ -378,7 +378,8 @@ fn updateScrollbarPositions(&state UiState, slot u32, sw scrolledState) void {
 
 /// gtk_scrolled_window_direction_changed.
 fn scrolledDirectionChanged(&state UiState, slot u32) void {
-    updateScrollbarPositions(&state, slot, scrolledOf(&state, slot))
+    const lookup492307 = scrolledOf(&state, slot)
+    updateScrollbarPositions(&state, slot, lookup492307)
 }
 
 /// gtk_scrolled_window_compute_expand.
@@ -882,8 +883,10 @@ fn scrolledUpdateUseIndicators(&state UiState, slot u32) void {
 fn scrolledSyncUseIndicators(&state UiState, slot u32) void {
     var sw = scrolledOf(&state, slot)
     if sw.useIndicators {
-        setupIndicator(&state, &sw.hindicator, sw.hscrollbar)
-        setupIndicator(&state, &sw.vindicator, sw.vscrollbar)
+        const hscrollbar = sw.hscrollbar
+        const vscrollbar = sw.vscrollbar
+        setupIndicator(&state, &sw.hindicator, hscrollbar)
+        setupIndicator(&state, &sw.vindicator, vscrollbar)
     } else {
         removeIndicator(&state, &sw.hindicator)
         removeIndicator(&state, &sw.vindicator)
@@ -1480,10 +1483,14 @@ fn scrolledStartDeceleration(id WidgetId) void {
     const overshoot = scrolledOvershoot(before)
     const hfacts = adjustmentFacts(before.hadjustment)
     const vfacts = adjustmentFacts(before.vadjustment)
-    editScrolled(id, fn(&sw scrolledState) void capture(currentTime, overshoot, hfacts, vfacts) {
+    const canHscroll = mayHscroll(before)
+    const canVscroll = mayVscroll(before)
+    editScrolled(id, fn(&sw scrolledState) void capture(currentTime, overshoot, hfacts, vfacts, canHscroll, canVscroll) {
         sw.lastDecelerationTime = currentTime
-        if mayHscroll(sw) {
-            sw.xVelocity = accumulateVelocity(&sw.hscrolling, sw.hasHscrolling, currentTime, sw.xVelocity)
+        if canHscroll {
+            const hasHscrolling = sw.hasHscrolling
+            const xVelocity = sw.xVelocity
+            sw.xVelocity = accumulateVelocity(&sw.hscrolling, hasHscrolling, currentTime, xVelocity)
             sw.hasHscrolling = false
             if sw.xVelocity != 0.0 || overshoot[0] != 0.0 {
                 sw.hscrolling = newKineticScrolling(currentTime, hfacts.lower, hfacts.upper - hfacts.pageSize, maxOvershootDistance(), decelerationFriction(), overshootFriction(), sw.unclampedHadjValue, sw.xVelocity)
@@ -1492,8 +1499,10 @@ fn scrolledStartDeceleration(id WidgetId) void {
         } else {
             sw.hasHscrolling = false
         }
-        if mayVscroll(sw) {
-            sw.yVelocity = accumulateVelocity(&sw.vscrolling, sw.hasVscrolling, currentTime, sw.yVelocity)
+        if canVscroll {
+            const hasVscrolling = sw.hasVscrolling
+            const yVelocity = sw.yVelocity
+            sw.yVelocity = accumulateVelocity(&sw.vscrolling, hasVscrolling, currentTime, yVelocity)
             sw.hasVscrolling = false
             if sw.yVelocity != 0.0 || overshoot[1] != 0.0 {
                 sw.vscrolling = newKineticScrolling(currentTime, vfacts.lower, vfacts.upper - vfacts.pageSize, maxOvershootDistance(), decelerationFriction(), overshootFriction(), sw.unclampedVadjValue, sw.yVelocity)
@@ -1846,7 +1855,8 @@ fn scrolledSetAdjustment(id WidgetId, vertical bool, given Option<Adjustment>) v
             scrollableSetAdjustmentIn(&state, updated.child, orientation, current)
         }
         if widgetShouldAnimateIn(&state, slot) {
-            removeTickCallback(adjustmentEnableAnimation(&state, current.index, current.generation, widgetIdOf(&state, slot), scrolledAnimationDuration()))
+            const lookup492681 = widgetIdOf(&state, slot)
+            removeTickCallback(adjustmentEnableAnimation(&state, current.index, current.generation, lookup492681, scrolledAnimationDuration()))
         }
     })
     flushAdjustmentSignals()
@@ -2131,11 +2141,11 @@ fn scrolledInit(id WidgetId) void {
         var index u64 = 0
         while index < 4 {
             const overshoot = addCssChildNode(&state, slot, "overshoot")
-            addCssNodeClass(&state, overshoot, names[index])
-            sw.overshootNodes[index] = overshoot
+            addCssNodeClass(&state, overshoot, names[usize.From(index)])
+            sw.overshootNodes[usize.From(index)] = overshoot
             const undershoot = addCssChildNode(&state, slot, "undershoot")
-            addCssNodeClass(&state, undershoot, names[index])
-            sw.undershootNodes[index] = undershoot
+            addCssNodeClass(&state, undershoot, names[usize.From(index)])
+            sw.undershootNodes[usize.From(index)] = undershoot
             index += 1
         }
         sw.junctionNode = addCssChildNode(&state, slot, "junction")
@@ -2356,6 +2366,11 @@ struct ScrolledWindow implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The ScrolledWindow handle itself, as a value the helpers take.
+    fn handle(self) ScrolledWindow {
+        ScrolledWindow { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -2542,7 +2557,7 @@ struct ScrolledWindow implements Widget {
 
     /// ::edge-overshot.
     fn OnEdgeOvershot(self, $handler fn(PositionType) void) Subscription {
-        subscribeValues(self.id, eventEdgeOvershot(), fn(code i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.id, eventEdgeOvershot(), fn(code i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             callPositionHandler(handler, edgeOfCode(code))
@@ -2551,7 +2566,7 @@ struct ScrolledWindow implements Widget {
 
     /// ::edge-reached.
     fn OnEdgeReached(self, $handler fn(PositionType) void) Subscription {
-        subscribeValues(self.id, eventEdgeReached(), fn(code i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.id, eventEdgeReached(), fn(code i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             callPositionHandler(handler, edgeOfCode(code))

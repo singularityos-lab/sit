@@ -120,6 +120,34 @@ struct paintableRecord {
     updateSource u32
 }
 
+/// A copy of a paintable record, its path included.
+fn copyPaintableRecord(record paintableRecord) paintableRecord {
+    paintableRecord {
+        generation = record.generation
+        live = record.live
+        kind = record.kind
+        holders = record.holders
+        external = record.external
+        width = record.width
+        height = record.height
+        pixels = record.pixels
+        inner = record.inner
+        scale = record.scale
+        widget = record.widget
+        pending = record.pending
+        pendingUpdate = record.pendingUpdate
+        snapshotCount = record.snapshotCount
+        media = record.media
+        path = text.Copy(record.path)
+        iconSize = record.iconSize
+        iconScale = record.iconScale
+        symbolic = record.symbolic
+        captured = record.captured
+        bounds = record.bounds
+        updateSource = record.updateSource
+    }
+}
+
 fn noIndex() u64 {
     18446744073709551615
 }
@@ -222,7 +250,7 @@ fn paintableRecordOf(&state UiState, id PaintableId) Option<paintableRecord> {
     if paintableIsNone(id) return .None
     const found = takePaintable(&state, id.Slot) else { return .None }
     const alive = found.live && found.generation == id.Generation
-    const copy = found
+    const copy = copyPaintableRecord(found)
     restorePaintable(&state, id.Slot, $found)
     if !alive return .None
     .Some(copy)
@@ -240,7 +268,7 @@ fn paintableLive(&state UiState, id PaintableId) bool {
 
 fn storePaintable(&state UiState, slot u32, record paintableRecord) void {
     discard takePaintable(&state, slot)
-    restorePaintable(&state, slot, $record)
+    restorePaintable(&state, slot, copyPaintableRecord(record))
 }
 
 fn paintableKindOf(&state UiState, id PaintableId) u8 {
@@ -345,7 +373,7 @@ fn releaseTexturePixels(&state UiState, index u64) void {
 }
 
 /// Lends the pixels of slot index to visitor.
-fn withTexturePixels<R>(&state UiState, index u64, fallback R, visitor fn(&texturePixels) R) R {
+fn withTexturePixels<R>(&state UiState, index u64, $fallback R, visitor fn(&texturePixels) R) R {
     if index >= state.paint.pixels.len() return fallback
     var taken = match state.paint.pixels.take(index) {
         None: {
@@ -495,7 +523,9 @@ fn paintableCurrentImage(&state UiState, id PaintableId) PaintableId {
         return record.inner
     }
     if kind == paintableKindMedia() return mediaCurrentImage(&state, record)
-    createEmptyPaintable(&state, paintableIntrinsicWidth(&state, id), paintableIntrinsicHeight(&state, id), true)
+    const width = paintableIntrinsicWidth(&state, id)
+    const height = paintableIntrinsicHeight(&state, id)
+    createEmptyPaintable(&state, width, height, true)
 }
 
 /// The application now holds id, so it stays until the application lets it go.
@@ -807,7 +837,7 @@ fn TextureType() usize {
 }
 
 fn textureError(message String) TextureError {
-    TextureError { Message = message }
+    TextureError { Message = text.Copy(message) }
 }
 
 /// gdk_texture_new_from_filename.

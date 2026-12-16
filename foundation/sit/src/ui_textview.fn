@@ -61,7 +61,7 @@ struct tvAnchored {
 
 /// The layout of a text view and its anchored children, kept in the text store.
 struct textViewRecord {
-    layout own textViewLayout
+    layout textViewLayout
     anchored own arena<tvAnchored>
     live bool
 }
@@ -273,7 +273,8 @@ fn createViewRecord(&state UiState) u32 {
         return reused
     }
     const added = state.texts.viewRecords.add($fresh)
-    u32.From(added) else { panic("text view table is full") }
+    const tail493452 = u32.From(added) else { panic("text view table is full") }
+    tail493452
 }
 
 fn releaseViewRecord(&state UiState, index u32) void {
@@ -490,7 +491,7 @@ fn tvUpdateAdjustments(&state UiState, slot u32) void {
 /// quantize_value: the adjustment value on the device pixel grid of the window, else truncated.
 fn tvQuantizeValue(&state UiState, slot u32, adjustment Adjustment) f64 {
     const record = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return 0.0 }
-    if rootWindowOf(&state, slot) == noWidget() return reals.Whole(record.value)
+    if rootWindowOf(&state, slot) == noWidget() return reals.Of(reals.Whole(record.value))
     const scale = realOf(largerInt(1, state.scale))
     reals.Rounded(record.value * scale) / scale
 }
@@ -645,13 +646,13 @@ fn tvSlotIn(&state UiState, id WidgetId) u32 {
     found
 }
 
-fn tvWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+fn tvWith<R>(id WidgetId, $fallback R, work fn(&UiState, u32) R) R {
     const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
         const slot = tvSlotIn(&state, id)
         if slot == noWidget() return .None
         .Some(work(&state, slot))
     })
-    const value = found else { return fallback }
+    const value = found else { return $fallback }
     value
 }
 
@@ -702,9 +703,12 @@ fn createTextView() WidgetId {
         var tv = newTextViewState()
         tv.record = createViewRecord(&state)
         tv.textCss = addCssChildNode(&state, slot, "text")
-        setCssStates(&state.css, tv.textCss, cssStatesFromFlags(widgetFlagsIn(&state, slot)))
-        tv.selectionCss = addCssNode(&state.css, internName(&state.names, "selection"), tv.textCss)
-        setCssStates(&state.css, tv.selectionCss, cssStatesFromFlags(widgetFlagsIn(&state, slot) & (4294967295 - StateFlagsDropActive())))
+        const lookup493451 = widgetFlagsIn(&state, slot)
+        setCssStates(&state.css, tv.textCss, cssStatesFromFlags(lookup493451))
+        const lookup493450 = internName(&state.names, "selection")
+        tv.selectionCss = addCssNode(&state.css, lookup493450, tv.textCss)
+        const lookup493449 = widgetFlagsIn(&state, slot)
+        setCssStates(&state.css, tv.selectionCss, cssStatesFromFlags(lookup493449 & (4294967295 - StateFlagsDropActive())))
         setCssVisible(&state.css, tv.selectionCss, false)
         var data extraData = .TextView(tv)
         attachExtra(&state, slot, $data)
@@ -1052,7 +1056,9 @@ fn tvBlinkTick(id WidgetId) bool {
 
 /// gtk_text_view_check_cursor_blink.
 fn tvCheckCursorBlink(&state UiState, slot u32) void {
-    if tvCursorBlinks(&state, slot) && tvCursorVisible(&state, tvOf(&state, slot)) {
+    const lookup493447 = tvOf(&state, slot)
+    const lookup493448 = tvCursorVisible(&state, lookup493447)
+    if tvCursorBlinks(&state, slot) && lookup493448 {
         if tvOf(&state, slot).blinkTick == 0 {
             tvAddBlinkTimeout(&state, slot, false)
         }
@@ -1063,7 +1069,9 @@ fn tvCheckCursorBlink(&state UiState, slot u32) void {
 
 /// gtk_text_view_pend_cursor_blink.
 fn tvPendCursorBlink(&state UiState, slot u32) void {
-    if !tvCursorBlinks(&state, slot) || !tvCursorVisible(&state, tvOf(&state, slot)) return
+    const lookup493445 = tvOf(&state, slot)
+    const lookup493446 = tvCursorVisible(&state, lookup493445)
+    if !tvCursorBlinks(&state, slot) || !lookup493446 return
     tvRemoveBlinkTimeout(&state, slot)
     tvAddBlinkTimeout(&state, slot, true)
 }
@@ -1089,7 +1097,8 @@ fn tvFocusIn(id WidgetId) void {
     tvWithVoid(id, fn(&state UiState, slot u32) void {
         state.drawPending = true
         tvResetBlinkTime(&state, slot)
-        if tvCursorVisible(&state, tvOf(&state, slot)) {
+        const lookup493444 = tvOf(&state, slot)
+        if tvCursorVisible(&state, lookup493444) {
             tvSetLayoutCursorVisible(&state, slot, true)
             tvCheckCursorBlink(&state, slot)
         }
@@ -1106,7 +1115,8 @@ fn tvFocusOut(id WidgetId) void {
     tvEndSelectionDrag(id)
     tvWithVoid(id, fn(&state UiState, slot u32) void {
         state.drawPending = true
-        if tvCursorVisible(&state, tvOf(&state, slot)) {
+        const lookup493443 = tvOf(&state, slot)
+        if tvCursorVisible(&state, lookup493443) {
             tvCheckCursorBlink(&state, slot)
             tvSetLayoutCursorVisible(&state, slot, false)
         }

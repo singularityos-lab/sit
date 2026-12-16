@@ -440,7 +440,8 @@ struct EntryBuffer {
     fn GetLength(self) u32 {
         const buffer = self.copy()
         const count = ui.Edit(fn(&state UiState) i32 capture(buffer) { entryBufferLength(&state, buffer) })
-        u32.From(count) else { 0 }
+        const length = u32.From(count) else { 0 }
+        length
     }
 
     fn GetBytes(self) u64 {

@@ -1,0 +1,312 @@
+package sit
+
+import reals
+
+/// A rounded rectangle in device pixels, as the vertex shader hands it to the fragment shader.
+struct maskShape {
+    left f64
+    top f64
+    right f64
+    bottom f64
+    widths [4]f64
+    heights [4]f64
+}
+
+fn maskQuantum(value f32) f32 {
+    gpuReal(reals.Rounded(wideOf(value) * 256.0) / 256.0)
+}
+
+fn quantizedQuad(values [4]f32) [4]f32 {
+    [maskQuantum(values[0]), maskQuantum(values[1]), maskQuantum(values[2]), maskQuantum(values[3])]
+}
+
+fn hasRoundCorner(widths [4]f32, heights [4]f32) bool {
+    var corner usize = 0
+    while corner < 4 {
+        if widths[corner] > 0.0 && heights[corner] > 0.0 return true
+        corner += 1
+    }
+    false
+}
+
+fn scaledQuad(values [4]f32, scale f64) [4]f64 {
+    [wideOf(values[0]) * scale, wideOf(values[1]) * scale, wideOf(values[2]) * scale, wideOf(values[3]) * scale]
+}
+
+/// The node outline, stored as origin and size, in device pixels.
+fn outlineMaskShape(&node GpuNode, scale f64) maskShape {
+    const box = scaledQuad(node.Outline, scale)
+    maskShape {
+        left = box[0]
+        top = box[1]
+        right = wideOf(node.Outline[0] + node.Outline[2]) * scale
+        bottom = wideOf(node.Outline[1] + node.Outline[3]) * scale
+        widths = scaledQuad(node.CornerWidths, scale)
+        heights = scaledQuad(node.CornerHeights, scale)
+    }
+}
+
+/// The node clip, stored as its edges, in device pixels.
+fn clipMaskShape(&node GpuNode, scale f64) maskShape {
+    const box = scaledQuad(node.ClipRect, scale)
+    maskShape { left = box[0] top = box[1] right = box[2] bottom = box[3] widths = scaledQuad(node.ClipWidths, scale) heights = scaledQuad(node.ClipHeights, scale) }
+}
+
+/// The pixels the arc of corner can touch, as left, top, right and bottom; empty for a square corner.
+fn maskCornerBox(shape maskShape, corner usize) [4]i64 {
+    const width = shape.widths[corner]
+    const height = shape.heights[corner]
+    if width <= 0.0 || height <= 0.0 return [0, 0, 0, 0]
+    var left = shape.left
+    var right = shape.left + width
+    if corner == 1 || corner == 2 {
+        left = shape.right - width
+        right = shape.right
+    }
+    var top = shape.top
+    var bottom = shape.top + height
+    if corner >= 2 {
+        top = shape.bottom - height
+        bottom = shape.bottom
+    }
+    [reals.Whole(reals.Floor(left)), reals.Whole(reals.Floor(top)), reals.Whole(reals.Ceil(right)), reals.Whole(reals.Ceil(bottom))]
+}
+
+fn maskBoxWidth(box [4]i64) i64 {
+    box[2] - box[0]
+}
+
+fn boxHeight(box [4]i64) i64 {
+    box[3] - box[1]
+}
+
+fn largerWhole(first i64, second i64) i64 {
+    if first > second return first
+    second
+}
+
+/// Where each corner box sits in the mask: left column for corners 0 and 3, top row for 0 and 1.
+fn maskLayout(boxes [16]i64) [4]i64 {
+    const columnLeft = largerWhole(boxes[2] - boxes[0], boxes[14] - boxes[12])
+    const rowTop = largerWhole(boxes[3] - boxes[1], boxes[7] - boxes[5])
+    const columnRight = largerWhole(boxes[6] - boxes[4], boxes[10] - boxes[8])
+    const rowBottom = largerWhole(boxes[11] - boxes[9], boxes[15] - boxes[13])
+    [columnLeft, rowTop, columnLeft + columnRight, rowTop + rowBottom]
+}
+
+fn maskBoxes(shape maskShape) [16]i64 {
+    const tl = maskCornerBox(shape, 0)
+    const tr = maskCornerBox(shape, 1)
+    const br = maskCornerBox(shape, 2)
+    const bl = maskCornerBox(shape, 3)
+    [tl[0], tl[1], tl[2], tl[3], tr[0], tr[1], tr[2], tr[3], br[0], br[1], br[2], br[3], bl[0], bl[1], bl[2], bl[3]]
+}
+
+fn maskFixed(value f64) u64 {
+    const fixed = reals.Whole(reals.Rounded(value * 256.0))
+    const word = u64.From(fixed + 1073741824) else { 0 }
+    word
+}
+
+fn mixMaskKey(state [2]u64, value f64) [2]u64 {
+    const word = maskFixed(value)
+    var first = state[0]
+    var second = state[1]
+    var shift u64 = 0
+    while shift < 32 {
+        const byte = (word >> shift) & 255
+        first = ((first ^ byte) * 16777619) & 4294967295
+        second = (second * 33 + byte) & 4294967295
+        shift += 8
+    }
+    [first, second]
+}
+
+fn mixMaskShape(state [2]u64, shape maskShape, originX f64, originY f64) [2]u64 {
+    var mixed = mixMaskKey(state, shape.left - originX)
+    mixed = mixMaskKey(mixed, shape.top - originY)
+    mixed = mixMaskKey(mixed, shape.right - originX)
+    mixed = mixMaskKey(mixed, shape.bottom - originY)
+    var corner usize = 0
+    while corner < 4 {
+        mixed = mixMaskKey(mixed, shape.widths[corner])
+        mixed = mixMaskKey(mixed, shape.heights[corner])
+        corner += 1
+    }
+    mixed
+}
+
+/// The atlas key of a mask: the shape relative to the pixel holding its origin, and the hole of a border.
+fn shapeMaskKey(shape maskShape, hole Option<maskShape>) u64 {
+    const originX = reals.Floor(shape.left)
+    const originY = reals.Floor(shape.top)
+    const outer = mixMaskShape([2166136261, 5381], shape, originX, originY)
+    const state = match hole {
+        None: mixMaskKey(outer, 0.0 - 1.0)
+        Some(inner): mixMaskShape(outer, inner, originX, originY)
+    }
+    13835058055282163712 | ((state[0] & 2147483647) << 31) | (state[1] & 2147483647)
+}
+
+fn maskShadowShape(shape maskShape) shadowShape {
+    shadowShape { x = shape.left y = shape.top width = shape.right - shape.left height = shape.bottom - shape.top widths = shape.widths heights = shape.heights }
+}
+
+/// gsk_rounded_rect_path of shape, then of the hole, in the pixels of a box whose corner is at shiftX, shiftY.
+fn maskPath(shape maskShape, hole Option<maskShape>, shiftX f64, shiftY f64) svgPath {
+    var path = shadowShapePath(maskShadowShape(shape), shiftX, shiftY)
+    match hole {
+        None: {}
+        Some(inner): {
+            var second = shadowShapePath(maskShadowShape(inner), shiftX, shiftY)
+            var index u64 = 0
+            while index < second.segments.len() {
+                discard path.segments.add(segmentAt(&second, index))
+                index += 1
+            }
+        }
+    }
+    path
+}
+
+/// cairo's tor coverage of the shape, even-odd with the hole, over each corner box, packed as maskLayout says.
+fn shapeMaskGrid(shape maskShape, hole Option<maskShape>, boxes [16]i64, layout [4]i64) own nativeGrid {
+    const width = i32.From(layout[2]) else { 1 }
+    const height = i32.From(layout[3]) else { 1 }
+    var mask = newNativeGrid(width, height)
+    const evenOdd = match hole {
+        None: false
+        Some(inner): true
+    }
+    const offsetsX [4]i64 = [0, layout[0], layout[0], 0]
+    const offsetsY [4]i64 = [0, 0, layout[1], layout[1]]
+    var corner usize = 0
+    while corner < 4 {
+        const base = corner * 4
+        const box [4]i64 = [boxes[base], boxes[base + 1], boxes[base + 2], boxes[base + 3]]
+        const boxW = i32.From(maskBoxWidth(box)) else { 0 }
+        const boxH = i32.From(boxHeight(box)) else { 0 }
+        if boxW > 0 && boxH > 0 {
+            var path = maskPath(shape, hole, reals.Of(box[0]), reals.Of(box[1]))
+            var cells = fillSvgPath(&path, identityMatrix(), boxW, boxH, evenOdd)
+            const intoX = i32.From(offsetsX[corner]) else { 0 }
+            const intoY = i32.From(offsetsY[corner]) else { 0 }
+            var row i32 = 0
+            while row < boxH {
+                var column i32 = 0
+                while column < boxW {
+                    setGridI32(&mask, cellIndex(width, intoX + column, intoY + row), wholeOf(f64.From(gridF32(&cells, cellIndex(boxW, column, row)))))
+                    column += 1
+                }
+                row += 1
+            }
+        }
+        corner += 1
+    }
+    mask
+}
+
+/// The atlas texel holding the packed corner coverage of shape, rasterized on first use.
+fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>) Option<[2]f32> {
+    const boxes = maskBoxes(shape)
+    const layout = maskLayout(boxes)
+    if layout[2] <= 0 || layout[3] <= 0 return .None
+    if layout[2] > 256 || layout[3] > 256 return .None
+    const key = shapeMaskKey(shape, hole)
+    const known = atlas.Cached(key)
+    match known {
+        Some(slot): {
+            return .Some([gpuReal(realOf(slot.X)), gpuReal(realOf(slot.Y))])
+        }
+        None: {}
+    }
+    var mask = shapeMaskGrid(shape, hole, boxes, layout)
+    const width = i32.From(layout[2]) else { return .None }
+    const height = i32.From(layout[3]) else { return .None }
+    const stored = atlas.StoreMask(key, &mask, width, height) else { return .None }
+    .Some([gpuReal(realOf(stored.X)), gpuReal(realOf(stored.Y))])
+}
+
+fn takesShapeMask(kind f32) bool {
+    kind == gpuNodeKindColor() || kind == gpuNodeKindTexture() || kind == gpuNodeKindBorder() || kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient()
+}
+
+/// The hole a border leaves inside its outline, as gsk_border_node_draw shrinks it.
+fn borderHole(&node GpuNode, scale f64) maskShape {
+    const box = RoundedBox { X = node.Outline[0] Y = node.Outline[1] Width = node.Outline[2] Height = node.Outline[3] Widths = node.CornerWidths Heights = node.CornerHeights }
+    const inner = shrinkRoundedBox(box, node.Edge)
+    maskShape {
+        left = wideOf(inner.X) * scale
+        top = wideOf(inner.Y) * scale
+        right = wideOf(inner.X + inner.Width) * scale
+        bottom = wideOf(inner.Y + inner.Height) * scale
+        widths = scaledQuad(inner.Widths, scale)
+        heights = scaledQuad(inner.Heights, scale)
+    }
+}
+
+/// Gives a node cairo's coverage on the arcs of its rounded outline and of its rounded clip.
+fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
+    node.Masks = [0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0]
+    if takesShapeMask(node.Params[0]) && hasRoundCorner(node.CornerWidths, node.CornerHeights) {
+        node.Outline = quantizedQuad(node.Outline)
+        node.CornerWidths = quantizedQuad(node.CornerWidths)
+        node.CornerHeights = quantizedQuad(node.CornerHeights)
+        var hole = Option<maskShape>.None
+        if node.Params[0] == gpuNodeKindBorder() {
+            node.Edge = quantizedQuad(node.Edge)
+            hole = .Some(borderHole(&node, scale))
+        }
+        match shapeMaskSlot(&atlas, outlineMaskShape(&node, scale), hole) {
+            None: {}
+            Some(texel): {
+                node.Masks[0] = texel[0]
+                node.Masks[1] = texel[1]
+            }
+        }
+    }
+    if node.Params[3] == 2.0 && hasRoundCorner(node.ClipWidths, node.ClipHeights) {
+        node.ClipRect = quantizedQuad(node.ClipRect)
+        node.ClipWidths = quantizedQuad(node.ClipWidths)
+        node.ClipHeights = quantizedQuad(node.ClipHeights)
+        match shapeMaskSlot(&atlas, clipMaskShape(&node, scale), .None) {
+            None: {}
+            Some(texel): {
+                node.Masks[2] = texel[0]
+                node.Masks[3] = texel[1]
+            }
+        }
+    }
+}
+
+fn maskShapeNodes(&atlas GlyphAtlas, &nodes arena<GpuNode>, scale f64) void {
+    var index u64 = 0
+    while index < nodes.len() {
+        const taken = nodes.take(index) else {
+            index += 1
+            continue
+        }
+        var node = taken
+        maskShapeNode(&atlas, &node, scale)
+        nodes.restore(index, node)
+        index += 1
+    }
+}
+
+/// Gives every node of a finished snapshot, in place or in an offscreen, the corner coverage cairo's tor scan converter computes.
+fn maskSceneShapes(&scene snapshotScene, &nodes arena<GpuNode>, &atlas GlyphAtlas) void {
+    maskShapeNodes(&atlas, &nodes, scene.scale)
+    var group u64 = 0
+    while group < scene.groups.len() {
+        const taken = scene.groups.take(group) else {
+            group += 1
+            continue
+        }
+        var held = taken
+        var content = replace held.nodes with newArena<GpuNode>()
+        maskShapeNodes(&atlas, &content, scene.scale)
+        held.nodes = content
+        scene.groups.restore(group, $held)
+        group += 1
+    }
+}

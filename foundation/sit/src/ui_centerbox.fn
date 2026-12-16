@@ -373,7 +373,10 @@ fn centerChildRemoved(&state UiState, slot u32, child u32) void {
 }
 
 fn centerSet(id WidgetId, position usize, child WidgetId) void {
-    widgetDo(id, fn(&state UiState, slot u32) void capture(position, child) { centerSetChildIn(&state, slot, position, slotOrNone(&state, child)) })
+    widgetDo(id, fn(&state UiState, slot u32) void capture(position, child) {
+        const lookup1 = slotOrNone(&state, child)
+        centerSetChildIn(&state, slot, position, lookup1)
+    })
 }
 
 fn centerGet(id WidgetId, position usize) Option<WidgetRef> {

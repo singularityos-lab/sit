@@ -294,16 +294,6 @@ fn styleBorderInts(&style cssStyle) [4]i32 {
     [wholeInt(style.borderWidth.top), wholeInt(style.borderWidth.right), wholeInt(style.borderWidth.bottom), wholeInt(style.borderWidth.left)]
 }
 
-/// The native widget a widget draws into: the nearest window or popover above it.
-fn nativeOf(&state UiState, slot u32) u32 {
-    var current = slot
-    while current != noWidget() {
-        if kindIsNative(widgetKindOf(&state, current)) return current
-        current = widgetLink(&state, current, 0)
-    }
-    noWidget()
-}
-
 /// The border box of slot in the coordinates of the surface it draws into.
 fn surfaceBorderBox(&state UiState, slot u32) [4]f64 {
     const geometry = widgetGeometry(&state, slot)
@@ -833,17 +823,10 @@ fn roundedBoxSpan(box RoundedBox, y f64) Option<[2]f64> {
     const topRight = [f64.From(box.Widths[1]), f64.From(box.Heights[1])]
     const bottomRight = [f64.From(box.Widths[2]), f64.From(box.Heights[2])]
     const bottomLeft = [f64.From(box.Widths[3]), f64.From(box.Heights[3])]
-    left = left + cornerInset(topLeft, y - top) + cornerInset(bottomLeft, bottom - y)
-    right = right - cornerInset(topRight, y - top) - cornerInset(bottomRight, bottom - y)
+    left = left + cornerInset(topLeft[0], topLeft[1], y - top) + cornerInset(bottomLeft[0], bottomLeft[1], bottom - y)
+    right = right - cornerInset(topRight[0], topRight[1], y - top) - cornerInset(bottomRight[0], bottomRight[1], bottom - y)
     if right <= left return .None
     .Some([left, right])
-}
-
-/// How far an elliptic corner of radii size pushes the edge in, at distance from its straight side.
-fn cornerInset(size [2]f64, distance f64) f64 {
-    if size[0] <= 0.0 || size[1] <= 0.0 || distance >= size[1] return 0.0
-    const offset = (size[1] - distance) / size[1]
-    size[0] - size[0] * reals.Sqrt(reals.Larger(0.0, 1.0 - offset * offset))
 }
 
 /// The horizontal span of a triangle on the row through y.
@@ -851,7 +834,7 @@ fn triangleSpan(points [6]f64, y f64) Option<[2]f64> {
     var found = false
     var low = 0.0
     var high = 0.0
-    var index = 0
+    var index usize = 0
     while index < 3 {
         const next = (index + 1) % 3
         const x1 = points[index * 2]
@@ -1007,7 +990,8 @@ fn popoverActivateDefault(&state UiState, slot u32) void {
 fn gizmoFocus(&state UiState, slot u32, direction DirectionType) bool {
     const role = gizmoRoleOf(&state, slot)
     if role == gizmoRoleFocusBin() || role == gizmoRoleMenuSlot() return focusMove(&state, slot, direction)
-    if !isPopoverSlot(&state, widgetLink(&state, slot, 0)) return false
+    const lookup492294 = widgetLink(&state, slot, 0)
+    if !isPopoverSlot(&state, lookup492294) return false
     focusMove(&state, slot, direction)
 }
 
@@ -1377,7 +1361,7 @@ fn popoverPopup(id WidgetId) void {
 /// cascade_popdown: popovers above with cascade-popdown hide too, and focus goes to the widget the
 /// last of them hangs from.
 fn popoverCascadePopdown(id WidgetId) void {
-    const plan = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id) {
+    var plan = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id) {
         var hide = newArena<WidgetId>()
         const slot = liveSlot(&state, id) else { return hide }
         if !popoverOf(&state, slot).autohide return hide
@@ -1589,7 +1573,10 @@ contract IsPopover {
 
     fn SetChild(self, child Widget) void {
         const target = child.Id()
-        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) { popoverSetChildIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) {
+            const lookup492293 = slotOrNone(&state, target)
+            popoverSetChildIn(&state, slot, lookup492293)
+        })
     }
 
     fn UnsetChild(self) void {
@@ -1668,7 +1655,10 @@ contract IsPopover {
 
     fn SetDefaultWidget(self, widget Widget) void {
         const target = widget.Id()
-        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) { popoverSetDefaultWidgetIn(&state, slot, slotOrNone(&state, target)) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) {
+            const lookup492292 = slotOrNone(&state, target)
+            popoverSetDefaultWidgetIn(&state, slot, lookup492292)
+        })
     }
 
     fn UnsetDefaultWidget(self) void {
@@ -1689,7 +1679,8 @@ struct Popover implements Widget, IsPopover {
 /// gtk_popover_new: gtk_popover_init on a hidden native.
 fn NewPopover() Popover {
     const id = ui.Edit(fn(&state UiState) WidgetId {
-        widgetIdOf(&state, createPopoverIn(&state))
+        const lookup492291 = createPopoverIn(&state)
+        widgetIdOf(&state, lookup492291)
     })
     Popover { id = id thread = currentUiThread() }
 }

@@ -156,7 +156,8 @@ fn sorterHandleId(index u32, generation u32) WidgetId {
 }
 
 fn objectIndexOf(family u32, handle WidgetId) Option<u32> {
-    const base = 2147483648 | (family << 24)
+    const high u32 = 2147483648
+    const base = high | (family << 24)
     if handle.Slot < base || handle.Slot >= base + objectHandleSpan() return .None
     .Some(handle.Slot - base)
 }
@@ -232,16 +233,16 @@ fn editSorter<R>(&state UiState, index u32, visitor fn(&sorterRecord) R) R {
     editArena<sorterRecord, R>(&state.listModels.sorters, u64.From(index), visitor)
 }
 
-fn callItemTest(call fn(ModelItem) bool, item ModelItem) bool {
-    call(item)
+fn callItemTest(call fn($ModelItem) bool, item ModelItem) bool {
+    call($copyModelItem(item))
 }
 
-fn callItemOrder(call fn(ModelItem, ModelItem) Ordering, first ModelItem, second ModelItem) Ordering {
-    call(first, second)
+fn callItemOrder(call fn($ModelItem, $ModelItem) Ordering, first ModelItem, second ModelItem) Ordering {
+    call($copyModelItem(first), $copyModelItem(second))
 }
 
-fn callItemText(call fn(ModelItem) String, item ModelItem) String {
-    call(item)
+fn callItemText(call fn($ModelItem) String, item ModelItem) String {
+    call($copyModelItem(item))
 }
 
 /// Runs the item test closure filed under handle; none when there is none.
@@ -453,7 +454,7 @@ contract IsFilter {
 
     /// GtkFilter::changed.
     fn OnChanged(self, $handler fn(FilterChange) void) Subscription {
-        subscribeValues(self.FilterHandle(), eventFilterChanged(), fn(code i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.FilterHandle(), eventFilterChanged(), fn(code i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             handler(filterChangeOf(code))
@@ -481,7 +482,7 @@ struct CustomFilter implements IsFilter {
     /// gtk_custom_filter_set_filter_func: none unsets it; ::changed follows as GTK_FILTER_CHANGE_DIFFERENT.
     fn SetFilterFunc(self, $matchFunc fn(ModelItem) bool) void {
         const handle = self.handle
-        const subscription = subscribeCallback(handle, eventItemTest(), .ItemTest(matchFunc))
+        const subscription = subscribeCallback(handle, eventItemTest(), .ItemTest(fn($item ModelItem) bool capture($matchFunc) { matchFunc(item) }))
         const old = ui.Edit(fn(&state UiState) Subscription capture(handle, subscription) {
             const index = liveFilter(&state, handle) else { return subscription }
             editFilter<Subscription>(&state, index, fn(&record filterRecord) Subscription capture(subscription) {
@@ -519,7 +520,7 @@ struct CustomFilter implements IsFilter {
 /// gtk_custom_filter_new.
 fn NewCustomFilter($matchFunc fn(ModelItem) bool) CustomFilter {
     const handle = ui.Edit(fn(&state UiState) WidgetId { createFilterIn(&state, filterKindCustom()) })
-    const subscription = subscribeCallback(handle, eventItemTest(), .ItemTest(matchFunc))
+    const subscription = subscribeCallback(handle, eventItemTest(), .ItemTest(fn($item ModelItem) bool capture($matchFunc) { matchFunc(item) }))
     ui.Edit(fn(&state UiState) void capture(handle, subscription) {
         const index = liveFilter(&state, handle) else { return }
         editFilter<void>(&state, index, fn(&record filterRecord) void capture(subscription) {
@@ -654,7 +655,7 @@ fn stringFilterSetExpression(handle WidgetId, kind u8, $closure Option<fn(ModelI
     var subscription = noSubscription()
     match closure {
         None: {}
-        Some(call): { subscription = subscribeCallback(handle, eventItemText(), .ItemText(call)) }
+        Some(call): { subscription = subscribeCallback(handle, eventItemText(), .ItemText(fn($item ModelItem) String capture($call) { call(item) })) }
     }
     const old = ui.Edit(fn(&state UiState) Subscription capture(handle, kind, subscription) {
         const index = liveFilter(&state, handle) else { return subscription }
@@ -699,7 +700,7 @@ contract IsSorter {
 
     /// GtkSorter::changed.
     fn OnChanged(self, $handler fn(SorterChange) void) Subscription {
-        subscribeValues(self.SorterHandle(), eventSorterChanged(), fn(code i64, unused i64, other i64) void capture(handler) {
+        subscribeValues(self.SorterHandle(), eventSorterChanged(), fn(code i64, unused i64, other i64) void capture($handler) {
             discard unused
             discard other
             handler(sorterChangeOf(code))
@@ -731,7 +732,7 @@ struct CustomSorter implements IsSorter {
     /// gtk_custom_sorter_set_sort_func: ::changed follows as GTK_SORTER_CHANGE_DIFFERENT.
     fn SetSortFunc(self, $sortFunc fn(ModelItem, ModelItem) Ordering) void {
         const handle = self.handle
-        const subscription = subscribeCallback(handle, eventItemOrder(), .ItemOrder(sortFunc))
+        const subscription = subscribeCallback(handle, eventItemOrder(), .ItemOrder(fn($first ModelItem, $second ModelItem) Ordering capture($sortFunc) { sortFunc(first, second) }))
         const old = ui.Edit(fn(&state UiState) Subscription capture(handle, subscription) {
             const index = liveSorter(&state, handle) else { return subscription }
             editSorter<Subscription>(&state, index, fn(&record sorterRecord) Subscription capture(subscription) {
@@ -765,7 +766,7 @@ struct CustomSorter implements IsSorter {
 /// gtk_custom_sorter_new.
 fn NewCustomSorter($sortFunc fn(ModelItem, ModelItem) Ordering) CustomSorter {
     const handle = ui.Edit(fn(&state UiState) WidgetId { createSorterIn(&state, sorterKindCustom()) })
-    const subscription = subscribeCallback(handle, eventItemOrder(), .ItemOrder(sortFunc))
+    const subscription = subscribeCallback(handle, eventItemOrder(), .ItemOrder(fn($first ModelItem, $second ModelItem) Ordering capture($sortFunc) { sortFunc(first, second) }))
     ui.Edit(fn(&state UiState) void capture(handle, subscription) {
         const index = liveSorter(&state, handle) else { return }
         editSorter<void>(&state, index, fn(&record sorterRecord) void capture(subscription) {

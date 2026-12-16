@@ -155,12 +155,6 @@ struct notebookSignal {
     effects stackEffects
 }
 
-struct notebookSignalQueue {
-    items own arena<notebookSignal>
-}
-
-@threadlocal
-var notebookQueue notebookSignalQueue = notebookSignalQueue { items = newArena<notebookSignal>() }
 
 fn notebookKindStackEffects() u8 {
     0
@@ -207,17 +201,13 @@ fn notebookPropertyName(code i32) String {
 
 fn notebookQueueSignal(&state UiState, slot u32, kind u8, child WidgetId, number i32) void {
     const target = widgetIdOf(&state, slot)
-    notebookQueue.Edit(fn(&queue notebookSignalQueue) void capture(target, kind, child, number) {
-        discard queue.items.add(notebookSignal { target = target kind = kind child = child number = number effects = noStackEffects() })
-    })
+    discard state.notebookSignals.add(notebookSignal { target = target kind = kind child = child number = number effects = noStackEffects() })
     discard state.activations.add(target)
 }
 
 fn notebookQueueEffects(&state UiState, slot u32, stack u32, effects stackEffects) void {
     const target = widgetIdOf(&state, stack)
-    notebookQueue.Edit(fn(&queue notebookSignalQueue) void capture(target, effects) {
-        discard queue.items.add(notebookSignal { target = target kind = notebookKindStackEffects() child = noWidgetId() number = 0 effects = effects })
-    })
+    discard state.notebookSignals.add(notebookSignal { target = target kind = notebookKindStackEffects() child = noWidgetId() number = 0 effects = effects })
     discard state.activations.add(widgetIdOf(&state, slot))
 }
 
@@ -227,8 +217,8 @@ fn notebookNotify(&state UiState, slot u32, code i32) void {
 
 /// Delivers the signals queued while the UI was borrowed, in the order they were raised.
 fn notebookFlush() void {
-    var items = notebookQueue.Edit(fn(&queue notebookSignalQueue) own arena<notebookSignal> {
-        replace queue.items with newArena<notebookSignal>()
+    var items = ui.Edit(fn(&state UiState) own arena<notebookSignal> {
+        replace state.notebookSignals with newArena<notebookSignal>()
     })
     if items.len() == 0 return
     var index u64 = 0
@@ -328,11 +318,13 @@ fn notebookOfTabs(&state UiState, tabs u32) u32 {
 }
 
 fn notebookChildSlot(&state UiState, tab u32) u32 {
-    slotOrNone(&state, notebookPageOf(&state, tab).child)
+    const lookup489515 = notebookPageOf(&state, tab)
+    slotOrNone(&state, lookup489515.child)
 }
 
 fn notebookTabLabelSlot(&state UiState, tab u32) u32 {
-    slotOrNone(&state, notebookPageOf(&state, tab).tabLabel)
+    const lookup489514 = notebookPageOf(&state, tab)
+    slotOrNone(&state, lookup489514.tabLabel)
 }
 
 fn notebookNext(&state UiState, tab u32) u32 {
@@ -469,7 +461,8 @@ fn notebookIsTabLabelParent(&state UiState, tab u32) bool {
 }
 
 fn notebookPageFindable(&state UiState, tab u32) bool {
-    if !widgetVisibleIn(&state, notebookChildSlot(&state, tab)) return false
+    const lookup489513 = notebookChildSlot(&state, tab)
+    if !widgetVisibleIn(&state, lookup489513) return false
     if notebookTabLabelSlot(&state, tab) == noWidget() return true
     notebookIsTabLabelParent(&state, tab)
 }
@@ -557,18 +550,18 @@ fn notebookStackAdd(&state UiState, slot u32, stack u32, child u32) void {
     state.layoutValid = false
     if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)
-        notebookQueueEffects(&state, slot, stack, stackSetVisibleChild(&state, stack, child, value.transition))
+        const lookup489512 = stackSetVisibleChild(&state, stack, child, value.transition)
+        notebookQueueEffects(&state, slot, stack, lookup489512)
     }
-    notebookQueueSignal(&state, slot, notebookKindStackPages(), widgetIdOf(&state, stack), 0)
+    const lookup489511 = widgetIdOf(&state, stack)
+    notebookQueueSignal(&state, slot, notebookKindStackPages(), lookup489511, 0)
 }
 
 fn notebookStackRemove(&state UiState, slot u32, stack u32, child u32) void {
     if widgetLink(&state, child, 0) != stack return
     detachWidget(&state, child)
     const target = widgetIdOf(&state, stack)
-    notebookQueue.Edit(fn(&queue notebookSignalQueue) void capture(target) {
-        discard queue.items.add(notebookSignal { target = target kind = notebookKindStackPages() child = noWidgetId() number = 0 effects = noStackEffects() })
-    })
+    discard state.notebookSignals.add(notebookSignal { target = target kind = notebookKindStackPages() child = noWidgetId() number = 0 effects = noStackEffects() })
 }
 
 fn notebookPosCode(position PositionType) u64 {
@@ -616,7 +609,7 @@ fn notebookEffectiveDirection(&state UiState, slot u32, direction DirectionType)
         textDir = 1
     }
     const index = textDir * 24 + notebookPosCode(notebookOf(&state, slot).tabPos) * 6 + notebookDirCode(direction)
-    notebookDirOf(table[index])
+    notebookDirOf(table[usize.From(index)])
 }
 
 /// get_effective_tab_pos.
@@ -644,14 +637,16 @@ fn notebookArrowIsLeft(arrow u32) bool {
 fn notebookHasCurrentPage(&state UiState, slot u32) bool {
     const cur = notebookOf(&state, slot).curPage
     if cur == noWidget() return false
-    widgetVisibleIn(&state, notebookChildSlot(&state, cur))
+    const lookup489510 = notebookChildSlot(&state, cur)
+    widgetVisibleIn(&state, lookup489510)
 }
 
 /// gtk_notebook_switch_page: emits switch-page, whose class handler is gtk_notebook_real_switch_page.
 fn notebookSwitchPage(&state UiState, slot u32, page u32) void {
     if notebookOf(&state, slot).curPage == page return
     const pageNum = notebookIndex(&state, slot, page)
-    notebookQueueSignal(&state, slot, eventNotebookSwitchPage(), notebookPageOf(&state, page).child, pageNum)
+    const lookup489509 = notebookPageOf(&state, page)
+    notebookQueueSignal(&state, slot, eventNotebookSwitchPage(), lookup489509.child, pageNum)
     notebookRealSwitchPage(&state, slot, page)
 }
 
@@ -668,14 +663,16 @@ fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
             focus = windowFocusWidget(&state, root)
         }
         if focus != noWidget() {
-            childHasFocus = isAncestorIn(&state, focus, notebookChildSlot(&state, nb.curPage))
+            const lookup489508 = notebookChildSlot(&state, nb.curPage)
+            childHasFocus = isAncestorIn(&state, focus, lookup489508)
         }
         widgetUpdateStateFlags(&state, nb.curPage, 0, StateFlagsChecked())
     }
     nb.curPage = page
     storeNotebook(&state, slot, nb)
     widgetUpdateStateFlags(&state, page, StateFlagsChecked(), 0)
-    notebookSetVisibleIn(&state, slotOrNone(&state, nb.headerWidget), nb.showTabs)
+    const lookup489507 = slotOrNone(&state, nb.headerWidget)
+    notebookSetVisibleIn(&state, lookup489507, nb.showTabs)
     nb = notebookOf(&state, slot)
     if nb.focusTab == noWidget() || nb.focusTab != nb.curPage {
         nb.focusTab = nb.curPage
@@ -684,11 +681,13 @@ fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
     const stack = slotOrNone(&state, nb.stackWidget)
     if stack != noWidget() && widgetLink(&state, child, 0) == stack && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)
-        notebookQueueEffects(&state, slot, stack, stackSetVisibleChild(&state, stack, child, value.transition))
+        const lookup489506 = stackSetVisibleChild(&state, stack, child, value.transition)
+        notebookQueueEffects(&state, slot, stack, lookup489506)
     }
     setChildVisibleIn(&state, page, true)
     if childHasFocus {
-        const last = slotOrNone(&state, notebookPageOf(&state, page).lastFocusChild)
+        const lookup489505 = notebookPageOf(&state, page)
+        const last = slotOrNone(&state, lookup489505.lastFocusChild)
         if last != noWidget() && isAncestorIn(&state, last, child) {
             discard grabFocus(&state, last)
         } else {
@@ -699,7 +698,8 @@ fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
     }
     notebookUpdateArrowState(&state, slot)
     forgetMeasures(&state, slot)
-    forgetMeasures(&state, slotOrNone(&state, nb.tabsWidget))
+    const lookup489504 = slotOrNone(&state, nb.tabsWidget)
+    forgetMeasures(&state, lookup489504)
     notebookNotify(&state, slot, 1)
 }
 
@@ -716,7 +716,8 @@ fn notebookPageSelect(&state UiState, slot u32, moveFocus bool) bool {
             Left: { direction = .Right }
             Right: { direction = .Left }
         }
-        if childFocus(&state, notebookChildSlot(&state, focusTab), direction) return true
+        const lookup489503 = notebookChildSlot(&state, focusTab)
+        if childFocus(&state, lookup489503, direction) return true
     }
     false
 }
@@ -822,7 +823,8 @@ fn notebookReorderTabLink(&state UiState, slot u32, position u32, tab u32) i32 {
     if position == noWidget() {
         notebookInsertLink(&state, slot, tab, -1)
     } else {
-        notebookInsertLink(&state, slot, tab, notebookIndex(&state, slot, position))
+        const lookup489502 = notebookIndex(&state, slot, position)
+        notebookInsertLink(&state, slot, tab, lookup489502)
     }
     notebookIndex(&state, slot, tab)
 }
@@ -854,12 +856,14 @@ fn notebookReorderTab(&state UiState, slot u32, direction DirectionType, moveToL
     if child == noWidget() || child == nb.curPage return false
     var pageNum = 0
     if right {
-        pageNum = notebookReorderTabLink(&state, slot, notebookNext(&state, child), nb.focusTab)
+        const lookup489501 = notebookNext(&state, child)
+        pageNum = notebookReorderTabLink(&state, slot, lookup489501, nb.focusTab)
     } else {
         pageNum = notebookReorderTabLink(&state, slot, child, nb.focusTab)
     }
     notebookChildReordered(&state, slot, nb.focusTab)
-    notebookQueueSignal(&state, slot, eventNotebookPageReordered(), notebookPageOf(&state, nb.focusTab).child, pageNum)
+    const lookup490457 = notebookPageOf(&state, nb.focusTab)
+    notebookQueueSignal(&state, slot, eventNotebookPageReordered(), lookup490457.child, pageNum)
     true
 }
 
@@ -867,7 +871,8 @@ fn notebookReorderTab(&state UiState, slot u32, direction DirectionType, moveToL
 fn notebookChildReordered(&state UiState, slot u32, page u32) void {
     const nb = notebookOf(&state, slot)
     if slotOrNone(&state, nb.menu) != noWidget() {
-        notebookQueueSignal(&state, slot, notebookKindMenuItemRecreate(), widgetIdOf(&state, page), 0)
+        const lookup490456 = widgetIdOf(&state, page)
+        notebookQueueSignal(&state, slot, notebookKindMenuItemRecreate(), lookup490456, 0)
     }
     const tabs = slotOrNone(&state, nb.tabsWidget)
     const before = notebookPrev(&state, page)
@@ -892,7 +897,7 @@ fn notebookUpdateArrowState(&state UiState, slot u32) void {
     const isRtl = widgetIsRtl(&state, slot)
     var index u64 = 0
     while index < 4 {
-        const arrow = slotOrNone(&state, nb.arrowWidget[index])
+        const arrow = slotOrNone(&state, nb.arrowWidget[usize.From(index)])
         const code = u32.From(index) else { 0 }
         index += 1
         if arrow == noWidget() continue
@@ -917,7 +922,7 @@ fn notebookUpdateLabels(&state UiState, slot u32) void {
     var list = notebookSearchPage(&state, slot, noWidget(), notebookStepNext(), false)
     while list != noWidget() {
         var page = notebookPageOf(&state, list)
-        const caption = text.Concat("Page ", decimalSigned(i64.From(pageNum)))
+        const caption = "Page " + decimalSigned(i64.From(pageNum))
         pageNum += 1
         if nb.showTabs {
             if page.defaultTab {
@@ -927,16 +932,20 @@ fn notebookUpdateLabels(&state UiState, slot u32) void {
                     page.tabLabel = widgetIdOf(&state, label)
                     storeNotebookPage(&state, list, page)
                 }
-                setLabelTextIn(&state, slotOrNone(&state, page.tabLabel), caption)
+                const lookup490455 = slotOrNone(&state, page.tabLabel)
+                setLabelTextIn(&state, lookup490455, caption)
             }
             const label = slotOrNone(&state, page.tabLabel)
             if notebookChildSlot(&state, list) != noWidget() && label != noWidget() {
-                notebookSetVisibleIn(&state, label, widgetVisibleIn(&state, notebookChildSlot(&state, list)))
+                const lookup490453 = notebookChildSlot(&state, list)
+                const lookup490454 = widgetVisibleIn(&state, lookup490453)
+                notebookSetVisibleIn(&state, label, lookup490454)
             }
         }
         const menuLabel = slotOrNone(&state, page.menuLabel)
         if slotOrNone(&state, nb.menu) != noWidget() && page.defaultMenu && menuLabel != noWidget() {
-            const fromTab = labelTextIn(&state, slotOrNone(&state, page.tabLabel))
+            const lookup490452 = slotOrNone(&state, page.tabLabel)
+            const fromTab = labelTextIn(&state, lookup490452)
             match fromTab {
                 Some(value): setLabelTextIn(&state, menuLabel, value)
                 None: setLabelTextIn(&state, menuLabel, caption)
@@ -1046,7 +1055,8 @@ fn notebookArrowButtonPress(&state UiState, slot u32, arrow u32, button u32) boo
         if left {
             step = notebookStepNext()
         }
-        notebookSwitchFocusTab(&state, slot, notebookSearchPage(&state, slot, noWidget(), step, true))
+        const lookup490451 = notebookSearchPage(&state, slot, noWidget(), step, true)
+        notebookSwitchFocusTab(&state, slot, lookup490451)
     }
     true
 }
@@ -1073,7 +1083,7 @@ fn notebookGetArrow(&state UiState, slot u32, x f64, y f64) u32 {
     const nb = notebookOf(&state, slot)
     var index u64 = 0
     while index < 4 {
-        const arrow = slotOrNone(&state, nb.arrowWidget[index])
+        const arrow = slotOrNone(&state, nb.arrowWidget[usize.From(index)])
         const code = u32.From(index) else { 0 }
         index += 1
         if arrow == noWidget() || !widgetMapped(&state, arrow) continue
@@ -1091,7 +1101,8 @@ fn notebookTabLabelIsVisible(&state UiState, tab u32) bool {
 
 /// in_tabs.
 fn notebookInTabs(&state UiState, slot u32, x f64, y f64) bool {
-    const tabs = slotOrNone(&state, notebookOf(&state, slot).tabsWidget)
+    const lookup490450 = notebookOf(&state, slot)
+    const tabs = slotOrNone(&state, lookup490450.tabsWidget)
     if tabs == noWidget() || !widgetMapped(&state, tabs) return false
     notebookContains(boundsIn(&state, tabs, slot), x, y)
 }
@@ -1134,7 +1145,8 @@ fn notebookGesturePressed(id WidgetId, button u32, x f64, y f64) bool {
         notebookSwitchFocusTab(&state, slot, tab)
         discard grabFocus(&state, slot)
         if pageChanged && !wasFocus {
-            discard childFocus(&state, slotOrNone(&state, page.child), .TabForward)
+            const lookup490449 = slotOrNone(&state, page.child)
+            discard childFocus(&state, lookup490449, .TabForward)
         }
         if page.reorderable || page.detachable {
             nb = notebookOf(&state, slot)
@@ -1166,7 +1178,9 @@ fn notebookDropPosition(&state UiState, slot u32) u32 {
     var children = nb.children
     while children != noWidget() {
         const label = notebookTabLabelSlot(&state, children)
-        if (nb.operation != notebookDragReorder() || children != nb.curPage) && widgetVisibleIn(&state, notebookChildSlot(&state, children)) && label != noWidget() && widgetMapped(&state, label) {
+        const lookup490447 = widgetMapped(&state, label)
+        const lookup490448 = notebookChildSlot(&state, children)
+        if (nb.operation != notebookDragReorder() || children != nb.curPage) && widgetVisibleIn(&state, lookup490448) && label != noWidget() && lookup490447 {
             const bounds = boundsIn(&state, children, slot)
             if notebookIsVertical(nb.tabPos) {
                 if bounds[1] + bounds[3] / 2.0 > y return children
@@ -1261,7 +1275,8 @@ fn notebookPointerPosition(&state UiState, slot u32) u8 {
     if !nb.scrollable return notebookPointerBetween()
     var area [4]f64 = [0.0, 0.0, 0.0, 0.0]
     if nb.showTabs && notebookHasCurrentPage(&state, slot) {
-        area = boundsIn(&state, slotOrNone(&state, nb.headerWidget), slot)
+        const lookup490446 = slotOrNone(&state, nb.headerWidget)
+        area = boundsIn(&state, lookup490446, slot)
     }
     const width = wholeOf(area[2])
     const height = wholeOf(area[3])
@@ -1358,7 +1373,8 @@ fn notebookFocusTabsIn(&state UiState, slot u32) bool {
         discard grabFocus(&state, slot)
         notebookSetFocusChild(&state, slot, noWidget())
         setFocusChildOf(&state, slot, noWidget())
-        notebookSwitchFocusTab(&state, slot, notebookOf(&state, slot).curPage)
+        const lookup490445 = notebookOf(&state, slot)
+        notebookSwitchFocusTab(&state, slot, lookup490445.curPage)
         return true
     }
     false
@@ -1366,7 +1382,8 @@ fn notebookFocusTabsIn(&state UiState, slot u32) bool {
 
 /// focus_tabs_move.
 fn notebookFocusTabsMove(&state UiState, slot u32, searchDirection u8) bool {
-    var newPage = notebookSearchPage(&state, slot, notebookOf(&state, slot).focusTab, searchDirection, true)
+    const lookup490444 = notebookOf(&state, slot)
+    var newPage = notebookSearchPage(&state, slot, lookup490444.focusTab, searchDirection, true)
     if newPage == noWidget() {
         newPage = notebookSearchPage(&state, slot, noWidget(), searchDirection, true)
     }
@@ -1382,12 +1399,14 @@ fn notebookFocusTabsMove(&state UiState, slot u32, searchDirection u8) bool {
 fn notebookFocusChildIn(&state UiState, slot u32, direction DirectionType) bool {
     const cur = notebookOf(&state, slot).curPage
     if cur == noWidget() return false
-    childFocus(&state, notebookChildSlot(&state, cur), direction)
+    const lookup490443 = notebookChildSlot(&state, cur)
+    childFocus(&state, lookup490443, direction)
 }
 
 /// focus_action_in.
 fn notebookFocusActionIn(&state UiState, slot u32, which u64, direction DirectionType) bool {
-    const widget = slotOrNone(&state, notebookOf(&state, slot).actionWidget[which])
+    const lookup490442 = notebookOf(&state, slot)
+    const widget = slotOrNone(&state, lookup490442.actionWidget[usize.From(which)])
     if widget != noWidget() && widgetVisibleIn(&state, widget) return childFocus(&state, widget, direction)
     false
 }
@@ -1484,8 +1503,11 @@ fn notebookSetFocusChild(&state UiState, slot u32, child u32) void {
         const focus = windowFocusWidget(&state, root)
         var pageChild = focus
         while pageChild != noWidget() {
-            if widgetLink(&state, pageChild, 0) == slotOrNone(&state, notebookOf(&state, slot).stackWidget) {
-                const list = notebookFindChild(&state, slot, widgetIdOf(&state, pageChild))
+            const lookup490440 = notebookOf(&state, slot)
+            const lookup490441 = slotOrNone(&state, lookup490440.stackWidget)
+            if widgetLink(&state, pageChild, 0) == lookup490441 {
+                const lookup490439 = widgetIdOf(&state, pageChild)
+                const list = notebookFindChild(&state, slot, lookup490439)
                 if list != noWidget() {
                     var page = notebookPageOf(&state, list)
                     page.lastFocusChild = widgetIdOf(&state, focus)
@@ -1556,11 +1578,14 @@ fn notebookPageVisibleIn(&state UiState, slot u32, child WidgetId) void {
                 notebookSwitchPage(&state, slot, next)
             }
         }
-        notebookSetVisibleIn(&state, slotOrNone(&state, nb.headerWidget), nb.showTabs && notebookHasCurrentPage(&state, slot))
+        const lookup490437 = notebookHasCurrentPage(&state, slot)
+        const lookup490438 = slotOrNone(&state, nb.headerWidget)
+        notebookSetVisibleIn(&state, lookup490438, nb.showTabs && lookup490437)
     }
     if !notebookHasCurrentPage(&state, slot) && visible {
         notebookSwitchPage(&state, slot, list)
-        notebookSwitchFocusTab(&state, slot, notebookOf(&state, slot).focusTab)
+        const lookup490436 = notebookOf(&state, slot)
+        notebookSwitchFocusTab(&state, slot, lookup490436.focusTab)
     }
 }
 
@@ -1570,7 +1595,8 @@ fn notebookChildVisibilityChanged(stack WidgetId, child WidgetId) void {
         const stackSlot = liveSlot(&state, stack) else { return }
         const notebook = widgetLink(&state, stackSlot, 0)
         if notebook == noWidget() || widgetKindOf(&state, notebook) != .Notebook return
-        if slotOrNone(&state, notebookOf(&state, notebook).stackWidget) != stackSlot return
+        const lookup490435 = notebookOf(&state, notebook)
+        if slotOrNone(&state, lookup490435.stackWidget) != stackSlot return
         notebookPageVisibleIn(&state, notebook, child)
     })
     notebookFlush()
@@ -1582,7 +1608,8 @@ fn notebookTabLabelMnemonic(widget WidgetId) bool {
         const label = liveSlot(&state, widget) else { return false }
         const tab = widgetLink(&state, label, 0)
         if !notebookIsTab(&state, tab) return false
-        const slot = notebookOfTabs(&state, widgetLink(&state, tab, 0))
+        const lookup490434 = widgetLink(&state, tab, 0)
+        const slot = notebookOfTabs(&state, lookup490434)
         if slot == noWidget() || widgetKindOf(&state, slot) != .Notebook return false
         var list = notebookOf(&state, slot).children
         while list != noWidget() {

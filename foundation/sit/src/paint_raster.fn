@@ -33,14 +33,12 @@ fn pixmanFixedOne() i64 {
 
 /// pixman_double_to_fixed: truncation toward zero.
 fn fixedTruncated(value f64) i64 {
-    const whole = i64.From(reals.Whole(reals.Truncated(value * 65536.0))) else { return 0 }
-    whole
+    reals.Whole(reals.Truncated(value * 65536.0))
 }
 
 /// _cairo_fixed_16_16_from_double: rounded to the nearest 1/65536.
 fn fixedRounded(value f64) i64 {
-    const whole = i64.From(reals.Whole(reals.Floor(value * 65536.0 + 0.5))) else { return 0 }
-    whole
+    reals.Whole(reals.Floor(value * 65536.0 + 0.5))
 }
 
 /// box_kernel of cairo-image-source.c.
@@ -110,7 +108,7 @@ fn boxFilterTaps(r f64, width i32, subsample i32) own arena<i64> {
         var k u64 = 0
         while k < row.len() {
             const raw = visitArena<i64, i64>(&row, k, fn(item i64) i64 { item })
-            const normalized = i64.From(reals.Whole(reals.Truncated(reals.Of(raw) * inverse))) else { 0 }
+            const normalized = reals.Whole(reals.Truncated(reals.Of(raw) * inverse))
             sum += normalized
             discard row.take(k)
             row.restore(k, normalized)
@@ -247,8 +245,8 @@ fn rasterTextureNode(&source texturePixels, bounds [4]f64, origin [2]i32, size [
             }
             var value [4]u8 = [0, 0, 0, 0]
             if exact {
-                const sx = clampIndex(i64.From(deviceX) - wholeInt(bounds[0]), source.width)
-                const sy = clampIndex(i64.From(deviceY) - wholeInt(bounds[1]), source.height)
+                const sx = clampIndex(i64.From(deviceX) - i64.From(wholeInt(bounds[0])), source.width)
+                const sy = clampIndex(i64.From(deviceY) - i64.From(wholeInt(bounds[1])), source.height)
                 value = texturePixelAt(&source, narrowInt(sx), narrowInt(sy))
             }
             if !exact {
@@ -393,7 +391,7 @@ fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &node
             discard found
         }
         None: {
-            const canvas = withTexturePixels<own texturePixels>(&state, record.pixels, emptyTexturePixels(), fn(&source texturePixels) own texturePixels capture(bounds, x, y, width, height) {
+            const canvas = withTexturePixels<own texturePixels>(&state, record.pixels, $emptyTexturePixels(), fn(&source texturePixels) own texturePixels capture(bounds, x, y, width, height) {
                 rasterTextureNode(&source, bounds, [x, y], [width, height])
             })
             discard state.paint.canvases.add(own textureCanvas { key = key pixels = canvas })
@@ -599,11 +597,12 @@ fn rebasedNode(node GpuNode, groupBase u64, stopBase u64, &keys arena<u64>, &sce
     const kind = copy.Params[0]
     if kind == gpuNodeKindGroup() {
         const group = reals.Whole(f64.From(copy.Params[1]))
-        if group >= 0.0 {
-            copy.Params[1] = gpuReal(group + reals.OfUnsigned(groupBase))
+        if group >= 0 {
+            copy.Params[1] = gpuReal(reals.Of(group) + reals.OfUnsigned(groupBase))
             return copy
         }
-        const texture = u64.From(reals.Whole(0.0 - group - 2.0)) else { return copy }
+        const zero i64 = 0
+        const texture = u64.From(zero - group - 2) else { return copy }
         if texture >= keys.len() return copy
         const key = visitArena<u64, u64>(&keys, texture, fn(item u64) u64 { item })
         const index = sceneTextureIndex(&scene, key)
@@ -632,7 +631,7 @@ fn translatedNode(node GpuNode, dx f32, dy f32) GpuNode {
         moved.Uv[0] = moved.Uv[0] + dx
         moved.Uv[1] = moved.Uv[1] + dy
     }
-    if kind == gpuNodeKindGroup() && reals.Whole(f64.From(moved.Params[2])) % 2.0 == 1.0 {
+    if kind == gpuNodeKindGroup() && reals.Whole(f64.From(moved.Params[2])) % 2 == 1 {
         var corner usize = 0
         while corner < 4 {
             moved.CornerWidths[corner] = moved.CornerWidths[corner] + dx
@@ -647,9 +646,12 @@ fn translatedNode(node GpuNode, dx f32, dy f32) GpuNode {
 fn restoreCaptureCanvases(&state UiState, &image capturedImage) void {
     var index u64 = 0
     while index < image.canvases.len() {
-        const found = image.canvases.take(index) else {
-            index += 1
-            continue
+        var found = match image.canvases.take(index) {
+            None: {
+                index += 1
+                continue
+            }
+            Some(value): value
         }
         const key = found.key
         const present = canvasIndexOf(&state, key)
@@ -695,9 +697,12 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
     const whole = scaleX == 1.0 && scaleY == 1.0 && reals.Floor(dx * scale) == dx * scale && reals.Floor(dy * scale) == dy * scale
     var group u64 = 0
     while group < image.groups.len() {
-        const taken = image.groups.take(group) else {
-            group += 1
-            continue
+        var taken = match image.groups.take(group) {
+            None: {
+                group += 1
+                continue
+            }
+            Some(value): value
         }
         var copied = newArena<GpuNode>()
         var inner u64 = 0
@@ -716,7 +721,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
             originX = taken.x + wholeInt(dx * scale)
             originY = taken.y + wholeInt(dy * scale)
         }
-        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height })
+        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height effect = taken.effect size = taken.size alpha = taken.alpha shiftX = taken.shiftX shiftY = taken.shiftY })
         image.groups.restore(group, $taken)
         group += 1
     }
@@ -746,7 +751,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
     const right = reals.Ceil((record.bounds[0] + record.bounds[2]) * scale)
     const bottom = reals.Ceil((record.bounds[1] + record.bounds[3]) * scale)
     if right <= left || bottom <= top return
-    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) })
+    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 })
     const drawX = placement.x + (left / scale - record.bounds[0]) * scaleX
     const drawY = placement.y + (top / scale - record.bounds[1]) * scaleY
     var node = GroupNode(gpuReal(drawX), gpuReal(drawY), gpuReal((right - left) / scale * scaleX), gpuReal((bottom - top) / scale * scaleY), gpuReal(right - left), gpuReal(bottom - top), 1.0, target, false)

@@ -2,6 +2,7 @@ package sit
 
 import reals
 import std.io
+import std.text
 
 fn eventMediaPrepared() u8 {
     192
@@ -104,6 +105,40 @@ struct mediaRecord {
     freeze u32
 }
 
+fn copyMediaError(error MediaError) MediaError {
+    MediaError { Domain = text.Copy(error.Domain) Code = error.Code Message = text.Copy(error.Message) }
+}
+
+/// A copy of a stream record, its strings included.
+fn copyMediaRecord(record mediaRecord) mediaRecord {
+    mediaRecord {
+        live = record.live
+        paintable = record.paintable
+        timestamp = record.timestamp
+        duration = record.duration
+        hasError = record.hasError
+        error = copyMediaError(record.error)
+        volume = record.volume
+        hasAudio = record.hasAudio
+        hasVideo = record.hasVideo
+        playing = record.playing
+        ended = record.ended
+        seekable = record.seekable
+        seeking = record.seeking
+        loop = record.loop
+        prepared = record.prepared
+        muted = record.muted
+        isFile = record.isFile
+        file = text.Copy(record.file)
+        location = text.Copy(record.location)
+        hasFile = record.hasFile
+        backend = record.backend
+        typeName = text.Copy(record.typeName)
+        frame = record.frame
+        freeze = record.freeze
+    }
+}
+
 fn newMediaRecord(paintable PaintableId, isFile bool, typeName String) mediaRecord {
     mediaRecord {
         live = true
@@ -127,7 +162,7 @@ fn newMediaRecord(paintable PaintableId, isFile bool, typeName String) mediaReco
         location = ""
         hasFile = false
         backend = noIndex()
-        typeName = typeName
+        typeName = text.Copy(typeName)
         frame = noPaintableId()
         freeze = 0
     }
@@ -235,7 +270,7 @@ fn mediaIndexOf(&state UiState, id PaintableId) u64 {
 fn mediaOf(&state UiState, id PaintableId) Option<mediaRecord> {
     const index = mediaIndexOf(&state, id)
     if index == noIndex() || index >= state.paint.streams.len() return .None
-    const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
     if !found.live return .None
     .Some(found)
 }
@@ -244,7 +279,7 @@ fn storeMedia(&state UiState, id PaintableId, record mediaRecord) void {
     const index = mediaIndexOf(&state, id)
     if index == noIndex() || index >= state.paint.streams.len() return
     discard state.paint.streams.take(index)
-    state.paint.streams.restore(index, record)
+    state.paint.streams.restore(index, copyMediaRecord(record))
 }
 
 /// A new stream paintable with its record; file streams are GtkMediaFile instances.
@@ -253,7 +288,7 @@ fn createMediaStream(&state UiState, isFile bool, typeName String, external bool
     var index u64 = 0
     var placed = noIndex()
     while index < state.paint.streams.len() && placed == noIndex() {
-        const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+        const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
         if !found.live {
             discard state.paint.streams.take(index)
             state.paint.streams.restore(index, newMediaRecord(id, isFile, typeName))
@@ -308,7 +343,8 @@ fn vacantBackendCell() own mediaBackendCell {
 /// The dispose and finalize of a stream: the implementation is dropped, the frame released.
 fn mediaFinalize(&state UiState, index u64) void {
     if index >= state.paint.streams.len() return
-    const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    const found = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
+    const paintable = found.paintable
     var record = found
     record.live = false
     const backend = record.backend
@@ -316,7 +352,7 @@ fn mediaFinalize(&state UiState, index u64) void {
     record.frame = noPaintableId()
     record.backend = noIndex()
     discard state.paint.streams.take(index)
-    state.paint.streams.restore(index, record)
+    state.paint.streams.restore(index, $record)
     releasePaintable(&state, frame)
     if backend != noIndex() && backend < state.paint.backends.len() {
         const taken = state.paint.backends.take(backend)
@@ -329,7 +365,7 @@ fn mediaFinalize(&state UiState, index u64) void {
     while position < state.paint.frozen.len() {
         const item = visitArena<frozenNotify, frozenNotify>(&state.paint.frozen, position, fn(value frozenNotify) frozenNotify { value })
         position += 1
-        if item.slot == found.paintable.Slot && item.generation == found.paintable.Generation continue
+        if item.slot == paintable.Slot && item.generation == paintable.Generation continue
         discard kept.add(item)
     }
     state.paint.frozen = kept
@@ -339,7 +375,7 @@ fn mediaFinalize(&state UiState, index u64) void {
 fn mediaIntrinsicWidth(&state UiState, record paintableRecord) i32 {
     const index = record.media
     if index >= state.paint.streams.len() return 0
-    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
     if !stream.live return 0
     paintableIntrinsicWidth(&state, stream.frame)
 }
@@ -347,7 +383,7 @@ fn mediaIntrinsicWidth(&state UiState, record paintableRecord) i32 {
 fn mediaIntrinsicHeight(&state UiState, record paintableRecord) i32 {
     const index = record.media
     if index >= state.paint.streams.len() return 0
-    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
     if !stream.live return 0
     paintableIntrinsicHeight(&state, stream.frame)
 }
@@ -356,7 +392,7 @@ fn mediaIntrinsicHeight(&state UiState, record paintableRecord) i32 {
 fn mediaCurrentImage(&state UiState, record paintableRecord) PaintableId {
     const index = record.media
     if index < state.paint.streams.len() {
-        const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+        const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
         if stream.live && paintableLive(&state, stream.frame) {
             const image = paintableCurrentImage(&state, stream.frame)
             markExternal(&state, image)
@@ -370,7 +406,7 @@ fn mediaCurrentImage(&state UiState, record paintableRecord) PaintableId {
 fn mediaSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64, color Rgba) void {
     const index = record.media
     if index >= state.paint.streams.len() return
-    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { item })
+    const stream = visitArena<mediaRecord, mediaRecord>(&state.paint.streams, index, fn(item mediaRecord) mediaRecord { copyMediaRecord(item) })
     if !stream.live || paintableIsNone(stream.frame) return
     snapshotPaintable(&state, stream.frame, &nodes, &scene, clip, placement, width, height, color)
 }
@@ -715,7 +751,7 @@ contract IsMediaStream {
     fn GetError(self) Option<MediaError> {
         const record = mediaRead(self.MediaStreamId()) else { return .None }
         if !record.hasError return .None
-        .Some(record.error)
+        .Some(copyMediaError(record.error))
     }
 
     /// gtk_media_stream_has_audio.
@@ -1035,7 +1071,7 @@ contract IsMediaStream {
             const found = mediaOf(&state, id) else { return false }
             var changed = found
             changed.hasError = true
-            changed.error = error
+            changed.error = copyMediaError(error)
             storeMedia(&state, id, changed)
             false
         })
@@ -1066,7 +1102,7 @@ contract IsMediaStream {
             mediaAssertion("gtk_media_stream_error", "domain != 0")
             return
         }
-        self.Gerror(MediaError { Domain = domain Code = code Message = message })
+        self.Gerror(MediaError { Domain = text.Copy(domain) Code = code Message = text.Copy(message) })
     }
 
     /// gtk_media_stream_update.
@@ -1172,7 +1208,7 @@ contract IsMediaStream {
     /// G_OBJECT_TYPE_NAME of the stream.
     fn TypeName(self) String {
         const record = mediaRead(self.MediaStreamId()) else { return "GtkMediaStream" }
-        record.typeName
+        text.Copy(record.typeName)
     }
 
     /// The paintable that shows the stream's current frame; implementations call it per frame.

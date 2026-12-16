@@ -232,7 +232,7 @@ fn themeNamedColor(&state UiState, name String, fallback Rgba) Rgba {
 
 /// Draws the icon of an Image, following sit_image_snapshot, the icon helper's snapshot and the
 /// icon paintable's render rectangle, all of which keep a 1:1 intrinsic aspect ratio.
-fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     const node = takeWidget(&state, slot)
     const iconName = text.Copy(node.iconName)
     const pixelSize = node.pixelSize
@@ -314,7 +314,12 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip,
         gpuReal(realOf(slotFound.X + slotFound.Width) / atlasSize),
         gpuReal(realOf(slotFound.Y + slotFound.Height) / atlasSize)
     ]
-    discard nodes.add(TextureNode(gpuReal(left / device), gpuReal(top / device), gpuReal(realOf(slotFound.Width) / device), gpuReal(realOf(slotFound.Height) / device), uv, 1.0, clip))
+    var icon = newArena<GpuNode>()
+    discard icon.add(TextureNode(gpuReal(left / device), gpuReal(top / device), gpuReal(realOf(slotFound.Width) / device), gpuReal(realOf(slotFound.Height) / device), uv, 1.0, .Unclipped))
+    const iconBox = [realOf(geometry[0]) + imageX + helperX, realOf(geometry[1]) + imageY + helperY, iconSide, iconSide]
+    var style = takeStyle(&state, slot)
+    appendIconEffects(&nodes, &scene, $icon, &style, iconBox, clip)
+    restoreStyle(&state, slot, $style)
 }
 
 /// A resolved icon kept between frames, as SitIconTheme keeps its paintables in an LRU: the file

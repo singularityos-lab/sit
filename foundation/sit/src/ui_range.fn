@@ -490,7 +490,8 @@ fn rangeAllocateTrough(&state UiState, trough u32, x i32, y i32, width i32, heig
         allocateWidget(&state, value.fill, x, y, fillX, fillY, fillWidth, fillHeight, -1)
     }
     if value.highlight != noWidget() {
-        const minimum = measureWidget(&state, value.highlight, orientationOf(&state, slot), -1).minimum
+        const lookup492306 = orientationOf(&state, slot)
+        const minimum = measureWidget(&state, value.highlight, lookup492306, -1).minimum
         if horizontal {
             const highlightWidth = largerInt(minimum, truncInt(fraction * realOf(width)))
             var highlightX = 0
@@ -1080,7 +1081,8 @@ fn rangeApplyMarks(id WidgetId, oldValue f64, newValue f64) f64 {
 fn rangeAdjustmentFacts(id WidgetId) adjustmentRecord {
     ui.Edit(fn(&state UiState) adjustmentRecord capture(id) {
         const slot = liveSlot(&state, id) else { return newAdjustmentRecord(0) }
-        rangeAdjustment(&state, rangeOf(&state, slot))
+        const lookup492305 = rangeOf(&state, slot)
+        rangeAdjustment(&state, lookup492305)
     })
 }
 
@@ -1150,7 +1152,8 @@ fn rangeStepToward(id WidgetId, back bool, page bool) void {
 fn rangeInvertsMove(id WidgetId, orientation Orientation) bool {
     ui.Edit(fn(&state UiState) bool capture(id, orientation) {
         const slot = liveSlot(&state, id) else { return false }
-        rangeShouldInvertMove(&state, slot, rangeOf(&state, slot), orientation)
+        const lookup492304 = rangeOf(&state, slot)
+        rangeShouldInvertMove(&state, slot, lookup492304, orientation)
     })
 }
 

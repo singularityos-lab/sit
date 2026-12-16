@@ -406,7 +406,7 @@ fn levelEnsureOffset(&state UiState, slot u32, name String, offsetValue f64) boo
             discard rebuilt.add(levelOffset { name = text.Copy(name) value = offsetValue })
             inserted = true
         }
-        discard rebuilt.add(item)
+        discard rebuilt.add($item)
         index += 1
     }
     if !inserted {
@@ -588,7 +588,7 @@ contract IsLevelBar {
                     removed = true
                     continue
                 }
-                discard kept.add(item)
+                discard kept.add($item)
             }
             lists.offsets = kept
             restoreRangeLists(&state, value.lists, $lists)

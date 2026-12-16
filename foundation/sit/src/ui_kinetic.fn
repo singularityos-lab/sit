@@ -113,10 +113,16 @@ fn kineticTick(&data kineticScrolling, frameTime i64) bool {
         data.position = data.c1 + data.c2 * decay
         data.velocity = 0.0 - data.decelFriction * data.c2 * decay
         if data.position < data.lower {
-            kineticInitOvershoot(&data, frameTime, data.lower, data.position, data.velocity)
+            const boundary = data.lower
+            const from = data.position
+            const speed = data.velocity
+            kineticInitOvershoot(&data, frameTime, boundary, from, speed)
         } else {
             if data.position > data.upper {
-                kineticInitOvershoot(&data, frameTime, data.upper, data.position, data.velocity)
+                const boundary = data.upper
+                const from = data.position
+                const speed = data.velocity
+                kineticInitOvershoot(&data, frameTime, boundary, from, speed)
             } else {
                 if reals.Abs(data.velocity) < 0.1 {
                     kineticStop(&data)
@@ -131,7 +137,8 @@ fn kineticTick(&data kineticScrolling, frameTime i64) bool {
         var pos = decay * (data.c1 + data.c2 * t)
         if pos < data.lower - halfOvershootWidth || pos > data.upper + halfOvershootWidth {
             pos = reals.Clamped(pos, data.lower - halfOvershootWidth, data.upper + halfOvershootWidth)
-            kineticInitOvershoot(&data, frameTime, data.equilibrium, pos, 0.0)
+            const equilibrium = data.equilibrium
+            kineticInitOvershoot(&data, frameTime, equilibrium, pos, 0.0)
         } else {
             data.velocity = data.c2 * decay - data.overshootFriction / 2.0 * pos
         }

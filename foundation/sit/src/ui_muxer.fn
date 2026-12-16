@@ -74,7 +74,7 @@ fn buttonRoleCheck() u8 { 1 }
 fn buttonRoleRadio() u8 { 2 }
 
 fn addClassAction(&list arena<classAction>, name String) void {
-    discard list.add(classAction { name = name hasParameter = false parameterType = "" })
+    discard list.add(classAction { name = text.Copy(name) hasParameter = false parameterType = "" })
 }
 
 /// The actions each widget class installs with gtk_widget_class_install_action.
@@ -103,7 +103,7 @@ fn classActionsOf(kind widgetKind) own arena<classAction> {
 
 /// gtk_widget_class_install_action with a parameter type; the color tuples travel as their text.
 fn addClassParameterAction(&list arena<classAction>, name String, parameterType String) void {
-    discard list.add(classAction { name = name hasParameter = true parameterType = parameterType })
+    discard list.add(classAction { name = text.Copy(name) hasParameter = true parameterType = text.Copy(parameterType) })
 }
 
 fn classActionFind(kind widgetKind, name String) Option<classAction> {
@@ -266,7 +266,8 @@ fn muxerSetParent(&state UiState, muxer u32, parent u32) void {
 
 fn observedNames(&state UiState, muxer u32) own arena<String> {
     var names = newArena<String>()
-    const record = state.objects.muxers.take(u64.From(muxer)) else { return names }
+    const taken = state.objects.muxers.take(u64.From(muxer)) else { return names }
+    var record = taken
     var index u64 = 0
     while index < record.observed.len() {
         discard names.add(visitArena<observedAction, String>(&record.observed, index, fn(item observedAction) String { text.Copy(item.fullname) }))
@@ -279,7 +280,8 @@ fn observedNames(&state UiState, muxer u32) own arena<String> {
 /// The watchers of name in muxer, copied so callbacks may change the list.
 fn watchersOf(&state UiState, muxer u32, name String) own arena<observerRef> {
     var copies = newArena<observerRef>()
-    const record = state.objects.muxers.take(u64.From(muxer)) else { return copies }
+    const takenRecord = state.objects.muxers.take(u64.From(muxer)) else { return copies }
+    var record = takenRecord
     var index u64 = 0
     while index < record.observed.len() {
         const matches = visitArena<observedAction, bool>(&record.observed, index, fn(item observedAction) bool capture(name) { text.Equal(item.fullname, name) })
@@ -458,7 +460,7 @@ fn muxerActionEnabledChanged(&state UiState, muxer u32, name String, enabled boo
                         const item = visitArena<String, String>(&record.disabled, index, fn(value String) String { text.Copy(value) })
                         index += 1
                         if !text.Equal(item, name) {
-                            discard kept.add(item)
+                            discard kept.add($item)
                         }
                     }
                     if !enabled {
@@ -619,7 +621,7 @@ fn unregisterObserver(&state UiState, muxer u32, name String, observer observerR
                     position += 1
                     continue
                 }
-                discard remaining.add(moved)
+                discard remaining.add($moved)
             }
             position += 1
         }
@@ -731,7 +733,7 @@ fn muxerRemove(&state UiState, muxer u32, prefix String) void {
                 found = .Some(entry.group)
                 continue
             }
-            discard kept.add(entry)
+            discard kept.add($entry)
         }
         record.groups = kept
         found
@@ -752,7 +754,7 @@ fn muxerRemove(&state UiState, muxer u32, prefix String) void {
             const item = visitArena<muxerGroup, muxerGroup>(&record.insertions, at, fn(value muxerGroup) muxerGroup { muxerGroup { muxer = value.muxer prefix = text.Copy(value.prefix) group = value.group } })
             at += 1
             if item.muxer == muxer && text.Equal(item.prefix, prefix) continue
-            discard kept.add(item)
+            discard kept.add($item)
         }
         record.insertions = kept
     })
@@ -771,13 +773,13 @@ fn muxerSetPrimaryAccel(&state UiState, muxer u32, actionAndTarget String, accel
                 match accel {
                     None: {}
                     Some(spelled): {
-                        discard kept.add(primaryAccel { actionAndTarget = item.actionAndTarget accel = text.Copy(spelled) })
+                        discard kept.add(primaryAccel { actionAndTarget = text.Copy(item.actionAndTarget) accel = text.Copy(spelled) })
                     }
                 }
                 replaced = true
                 continue
             }
-            discard kept.add(item)
+            discard kept.add($item)
         }
         if !replaced {
             match accel {
@@ -798,7 +800,7 @@ fn muxerGetPrimaryAccel(&state UiState, muxer u32, actionAndTarget String) Optio
         var index u64 = 0
         while index < record.accels.len() {
             const item = visitArena<primaryAccel, primaryAccel>(&record.accels, index, fn(value primaryAccel) primaryAccel { primaryAccel { actionAndTarget = text.Copy(value.actionAndTarget) accel = text.Copy(value.accel) } })
-            if text.Equal(item.actionAndTarget, actionAndTarget) return .Some(item.accel)
+            if text.Equal(item.actionAndTarget, actionAndTarget) return .Some(text.Copy(item.accel))
             index += 1
         }
         .None
@@ -829,7 +831,8 @@ fn muxerListActions(&state UiState, muxer u32, localOnly bool) own arena<String>
             }
         }
         var groups = newArena<muxerGroup>()
-        const record = state.objects.muxers.take(u64.From(index)) else { break }
+        const takenRecord = state.objects.muxers.take(u64.From(index)) else { break }
+        var record = takenRecord
         var at u64 = 0
         while at < record.groups.len() {
             discard groups.add(visitArena<muxerGroup, muxerGroup>(&record.groups, at, fn(item muxerGroup) muxerGroup { muxerGroup { muxer = item.muxer prefix = text.Copy(item.prefix) group = item.group } }))
@@ -861,7 +864,7 @@ fn addUniqueName(&names arena<String>, name String) void {
         if matches return
         index += 1
     }
-    discard names.add(name)
+    discard names.add(text.Copy(name))
 }
 
 /// The target gtk_action_muxer_activate_action reaches, resolved inside the borrow.
@@ -1075,7 +1078,7 @@ fn helperReportChange(&state UiState, helper u32, prop u8) void {
 /// gtk_action_helper_action_added.
 fn helperActionAdded(&state UiState, helper u32, query actionQuery, emit bool) void {
     var record = takeHelper(&state, helper)
-    const targetMatches = match record.target {
+    const targetMatches = match variantOptionCopy(record.target) {
         None: !query.hasParameter
         Some(value): query.hasParameter && variantIsOfType(value, query.parameterType)
     }
@@ -1086,11 +1089,11 @@ fn helperActionAdded(&state UiState, helper u32, query actionQuery, emit bool) v
     }
     record.enabled = query.enabled
     var hasTarget = false
-    match record.target {
+    match variantOptionCopy(record.target) {
         None: {}
         Some(value): {
             hasTarget = true
-            match query.state {
+            match variantOptionCopy(query.state) {
                 None: {}
                 Some(current): {
                     record.active = variantEqual(current, value)
@@ -1099,7 +1102,7 @@ fn helperActionAdded(&state UiState, helper u32, query actionQuery, emit bool) v
             }
         }
     }
-    const stateful = match query.state {
+    const stateful = match variantOptionCopy(query.state) {
         None: false
         Some(current): {
             discard current
@@ -1108,7 +1111,7 @@ fn helperActionAdded(&state UiState, helper u32, query actionQuery, emit bool) v
     }
     if !(hasTarget && stateful) {
         if optionalTypeIs(query.state, "b") {
-            match query.state {
+            match variantOptionCopy(query.state) {
                 None: {}
                 Some(current): {
                     record.active = variantBoolean(current)
@@ -1174,7 +1177,7 @@ fn helperStateChanged(&state UiState, helper u32, value Variant) void {
     }
     const wasActive = record.active
     var active = false
-    match record.target {
+    match variantOptionCopy(record.target) {
         Some(target): {
             active = variantEqual(value, target)
         }
@@ -1315,10 +1318,12 @@ fn activateActionHelper(id WidgetId) void {
     }
 }
 
-/// GtkButton::clicked: gtk_real_button_clicked runs first and activates the action helper.
+/// GtkButton::clicked: the toggle class handler runs first, then the handlers, then
+/// gtk_real_button_clicked, connected after, activates the action helper.
 fn emitButtonClicked(button WidgetId) void {
-    activateActionHelper(button)
+    toggleButtonClicked(button)
     emitEvent(button, eventClicked())
+    activateActionHelper(button)
 }
 
 /// Frees the muxer and action helper of a destroyed widget.
@@ -1384,7 +1389,7 @@ contract IsActionable {
                 helperSetActionName(&state, helper, .None)
                 return
             }
-            helperSetActionName(&state, helper, .Some(actionName))
+            helperSetActionName(&state, helper, .Some(text.Copy(actionName)))
         })
         flushActionNotes()
     }

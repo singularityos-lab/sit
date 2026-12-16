@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import std.text
 
 fn gizmoRoleColorPlane() u8 {
     203
@@ -40,46 +41,50 @@ fn adjustmentValueIn(&state UiState, adjustment Adjustment) f64 {
 
 fn colorScaleOf(&state UiState, slot u32) Option<colorScaleState> {
     const data = takeExtra(&state, slot)
-    const found = match data {
-        ColorScale(scale): .Some(scale)
-        _: .None
+    match data {
+        ColorScale(scale): {
+            const copy = scale
+            var back extraData = .ColorScale(scale)
+            restoreExtra(&state, slot, $back)
+            .Some(copy)
+        }
+        None: {
+            var empty extraData = .None
+            restoreExtra(&state, slot, $empty)
+            .None
+        }
+        _: panic("widget has other private data")
     }
-    restoreExtra(&state, slot, $data)
-    found
 }
 
 fn storeColorScale(&state UiState, slot u32, scale colorScaleState) void {
-    var data = takeExtra(&state, slot)
-    match data {
-        ColorScale(found): {
-            discard found
-            data = .ColorScale(scale)
-        }
-        _: {}
-    }
-    restoreExtra(&state, slot, $data)
+    discard takeExtra(&state, slot)
+    var back extraData = .ColorScale(scale)
+    restoreExtra(&state, slot, $back)
 }
 
 fn colorPlaneOf(&state UiState, slot u32) Option<colorPlaneState> {
     const data = takeExtra(&state, slot)
-    const found = match data {
-        ColorPlane(plane): .Some(plane)
-        _: .None
+    match data {
+        ColorPlane(plane): {
+            const copy = plane
+            var back extraData = .ColorPlane(plane)
+            restoreExtra(&state, slot, $back)
+            .Some(copy)
+        }
+        None: {
+            var empty extraData = .None
+            restoreExtra(&state, slot, $empty)
+            .None
+        }
+        _: panic("widget has other private data")
     }
-    restoreExtra(&state, slot, $data)
-    found
 }
 
 fn storeColorPlane(&state UiState, slot u32, plane colorPlaneState) void {
-    var data = takeExtra(&state, slot)
-    match data {
-        ColorPlane(found): {
-            discard found
-            data = .ColorPlane(plane)
-        }
-        _: {}
-    }
-    restoreExtra(&state, slot, $data)
+    discard takeExtra(&state, slot)
+    var back extraData = .ColorPlane(plane)
+    restoreExtra(&state, slot, $back)
 }
 
 /// A color channel stored in a guint8 the way C converts a float: truncated.
@@ -185,7 +190,7 @@ fn colorEditActivate(widget WidgetId) void {
 fn colorEditShortcuts(widget WidgetId, component String) void {
     const controller = NewShortcutController()
     const shortcut = NewShortcut(NewAlternativeTrigger(NewKeyvalTrigger(keyvalF10(), ModifierTypeShiftMask()), NewKeyvalTrigger(keyvalMenu(), 0)), NewNamedAction("color.edit"))
-    shortcut.SetArguments(.Some(.Str(component)))
+    shortcut.SetArguments(.Some(.Str(text.Copy(component))))
     controller.AddShortcut(shortcut)
     WidgetRef { id = widget thread = currentUiThread() }.AddController(controller)
 }

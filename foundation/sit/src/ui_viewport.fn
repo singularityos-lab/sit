@@ -74,11 +74,14 @@ fn scrollableSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, 
 /// gtk_scrollable_get_hscroll_policy and gtk_scrollable_get_vscroll_policy.
 fn scrollablePolicyIn(&state UiState, slot u32, orientation Orientation) ScrollablePolicy {
     match widgetKindOf(&state, slot) {
-        Viewport: viewportOf(&state, slot).policies[viewportAxis(orientation)]
-        TextView: tvOf(&state, slot).policies[viewportAxis(orientation)]
-        ListView: listBaseOf(&state, slot).policies[viewportAxis(orientation)]
-        GridView: listBaseOf(&state, slot).policies[viewportAxis(orientation)]
-        ColumnView: listBaseOf(&state, columnViewListOf(&state, slot)).policies[viewportAxis(orientation)]
+        Viewport: viewportOf(&state, slot).policies[usize.From(viewportAxis(orientation))]
+        TextView: tvOf(&state, slot).policies[usize.From(viewportAxis(orientation))]
+        ListView: listBaseOf(&state, slot).policies[usize.From(viewportAxis(orientation))]
+        GridView: listBaseOf(&state, slot).policies[usize.From(viewportAxis(orientation))]
+        ColumnView: {
+            const list = columnViewListOf(&state, slot)
+            listBaseOf(&state, list).policies[usize.From(viewportAxis(orientation))]
+        }
         _: .Minimum
     }
 }
@@ -96,19 +99,19 @@ fn viewportSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, gi
     var viewport = viewportOf(&state, slot)
     const index = viewportAxis(orientation)
     var adjustment = given
-    const current = viewport.adjustments[index]
+    const current = viewport.adjustments[usize.From(index)]
     if given.generation != 0 && sameAdjustment(given, current) return
     if given.generation == 0 {
         adjustment = createAdjustment(&state)
     }
     if current.generation != 0 {
-        viewport.subscriptions[index].Cancel()
+        viewport.subscriptions[usize.From(index)].Cancel()
         adjustmentRelease(&state, current)
     }
     adjustmentRetain(&state, adjustment)
-    viewport.adjustments[index] = adjustment
+    viewport.adjustments[usize.From(index)] = adjustment
     const id = widgetIdOf(&state, slot)
-    viewport.subscriptions[index] = adjustment.OnValueChanged(fn() void capture(id) { viewportAdjustmentValueChanged(id) })
+    viewport.subscriptions[usize.From(index)] = adjustment.OnValueChanged(fn() void capture(id) { viewportAdjustmentValueChanged(id) })
     storeViewport(&state, slot, viewport)
     state.layoutValid = false
     listScrollableAdjustmentChanged(&state, slot)
@@ -125,7 +128,7 @@ fn viewportAdjustmentValueChanged(id WidgetId) void {
 
 /// viewport_set_adjustment_values.
 fn viewportSetAdjustmentValues(&state UiState, slot u32, viewport viewportState, orientation Orientation, viewportSize i32, childSize i32) void {
-    const adjustment = viewport.adjustments[viewportAxis(orientation)]
+    const adjustment = viewport.adjustments[usize.From(viewportAxis(orientation))]
     const record = adjustmentRecordIn(&state, adjustment)
     const upper = realOf(childSize)
     var value = record.value
@@ -166,16 +169,16 @@ fn viewportAllocate(&state UiState, slot u32, originX i32, originY i32, width i3
         const first = viewportAxis(orientation)
         const second = viewportAxis(opposite)
         const along = measureWidget(&state, viewport.child, orientation, -1)
-        if viewport.policies[first] == .Minimum {
-            childSize[first] = largerInt(childSize[first], along.minimum)
+        if viewport.policies[usize.From(first)] == .Minimum {
+            childSize[usize.From(first)] = largerInt(childSize[usize.From(first)], along.minimum)
         } else {
-            childSize[first] = largerInt(childSize[first], along.natural)
+            childSize[usize.From(first)] = largerInt(childSize[usize.From(first)], along.natural)
         }
-        const across = measureWidget(&state, viewport.child, opposite, childSize[first])
-        if viewport.policies[second] == .Minimum {
-            childSize[second] = largerInt(childSize[second], across.minimum)
+        const across = measureWidget(&state, viewport.child, opposite, childSize[usize.From(first)])
+        if viewport.policies[usize.From(second)] == .Minimum {
+            childSize[usize.From(second)] = largerInt(childSize[usize.From(second)], across.minimum)
         } else {
-            childSize[second] = largerInt(childSize[second], across.natural)
+            childSize[usize.From(second)] = largerInt(childSize[usize.From(second)], across.natural)
         }
     }
     viewportSetAdjustmentValues(&state, slot, viewport, .Horizontal, width, childSize[0])
@@ -318,6 +321,11 @@ struct Viewport implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The Viewport handle itself, as a value the helpers take.
+    fn handle(self) Viewport {
+        Viewport { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -326,7 +334,8 @@ struct Viewport implements Widget {
         const target = child.Id()
         ui.Edit(fn(&state UiState) void capture(self, target) {
             const slot = liveSlot(&state, self.id) else { return }
-            viewportSetChildIn(&state, slot, slotOrNone(&state, target))
+            const lookup494544 = slotOrNone(&state, target)
+            viewportSetChildIn(&state, slot, lookup494544)
         })
     }
 
@@ -411,8 +420,8 @@ fn viewportSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePoli
         const slot = liveSlot(&state, id) else { return }
         var viewport = viewportOf(&state, slot)
         const index = viewportAxis(orientation)
-        if viewport.policies[index] == policy return
-        viewport.policies[index] = policy
+        if viewport.policies[usize.From(index)] == policy return
+        viewport.policies[usize.From(index)] = policy
         storeViewport(&state, slot, viewport)
         state.layoutValid = false
     })
@@ -470,7 +479,8 @@ fn scrollbarOf(&state UiState, slot u32) scrollbarState {
 fn scrollbarRangeId(id WidgetId) WidgetId {
     ui.Edit(fn(&state UiState) WidgetId capture(id) {
         const slot = liveSlot(&state, id) else { return noWidgetId() }
-        slotIdOrNone(&state, scrollbarOf(&state, slot).range)
+        const lookup495501 = scrollbarOf(&state, slot)
+        slotIdOrNone(&state, lookup495501.range)
     })
 }
 
@@ -500,6 +510,11 @@ fn createScrollbar(orientation Orientation, adjustment Adjustment) WidgetId {
 struct Scrollbar implements Widget, Orientable {
     id WidgetId
     thread UiThread
+
+    /// The Scrollbar handle itself, as a value the helpers take.
+    fn handle(self) Scrollbar {
+        Scrollbar { id = self.id thread = currentUiThread() }
+    }
 
     fn Id(self) WidgetId {
         self.id

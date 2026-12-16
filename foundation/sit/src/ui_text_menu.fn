@@ -19,7 +19,8 @@ fn contextMenuSlotOf(&state UiState, owner WidgetId) i64 {
     var index u64 = 0
     while index < state.texts.contextMenus.len() {
         const entry = visitArena<textContextMenu, textContextMenu>(&state.texts.contextMenus, index, fn(item textContextMenu) textContextMenu { item })
-        if entry.owner.Slot == owner.Slot && entry.owner.Generation == owner.Generation return i64.From(index)
+        const wide493438 = i64.From(index) else { 0 }
+        if entry.owner.Slot == owner.Slot && entry.owner.Generation == owner.Generation return wide493438
         index += 1
     }
     -1
@@ -80,7 +81,8 @@ fn contextMenuDrop(owner WidgetId) void {
         var position u64 = 0
         while position < state.texts.contextMenus.len() {
             const entry = visitArena<textContextMenu, textContextMenu>(&state.texts.contextMenus, position, fn(item textContextMenu) textContextMenu { item })
-            if i64.From(position) == index {
+            const signedPosition = i64.From(position) else { 0 }
+            if signedPosition == index {
                 found = entry
             } else {
                 discard kept.add(entry)
@@ -150,7 +152,7 @@ fn contextMenuSetExtra(owner WidgetId, model Option<MenuModel>) bool {
 }
 
 fn contextMenuItem(label String, detailedAction String) MenuItem {
-    NewMenuItem(.Some(label), .Some(detailedAction))
+    NewMenuItem(.Some(text.Copy(label)), .Some(text.Copy(detailedAction)))
 }
 
 /// gtk_text_get_menu_model and gtk_text_view_get_menu_model: the one-time-code section, the editing sections, then
@@ -437,7 +439,10 @@ fn runTextClassAction(id WidgetId, name String) bool {
         return true
     }
     if text.Equal(name, "misc.toggle-visibility") {
-        textWithVoid(id, fn(&state UiState, slot u32) void { textSetVisibility(&state, slot, !textOf(&state, slot).textVisible) })
+        textWithVoid(id, fn(&state UiState, slot u32) void {
+            const lookup493437 = textOf(&state, slot)
+            textSetVisibility(&state, slot, !lookup493437.textVisible)
+        })
         flushStateChanges()
         return true
     }

@@ -4,7 +4,8 @@ import std.text
 
 /// The byte at index of value, or zero past its end.
 fn utf8Byte(value String, index u64) u64 {
-    text.ByteAt(value, index) else { 0 }
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte
 }
 
 /// The length in bytes of the UTF-8 sequence that starts with lead, as g_utf8_skip gives it.
@@ -21,7 +22,8 @@ fn utf8Length(value String) i32 {
     var count i32 = 0
     var index u64 = 0
     while index < total {
-        index += utf8SequenceLength(utf8Byte(value, index))
+        const advance = utf8SequenceLength(utf8Byte(value, index))
+        index += advance
         count += 1
     }
     count
@@ -33,7 +35,8 @@ fn utf8ByteIndex(value String, offset i32) u64 {
     var index u64 = 0
     var count i32 = 0
     while index < total && count < offset {
-        index += utf8SequenceLength(utf8Byte(value, index))
+        const advance = utf8SequenceLength(utf8Byte(value, index))
+        index += advance
         count += 1
     }
     if index > total return total
@@ -45,7 +48,8 @@ fn utf8OffsetOfByte(value String, byteIndex u64) i32 {
     var index u64 = 0
     var count i32 = 0
     while index < byteIndex {
-        index += utf8SequenceLength(utf8Byte(value, index))
+        const advance = utf8SequenceLength(utf8Byte(value, index))
+        index += advance
         count += 1
     }
     count
@@ -70,7 +74,8 @@ fn utf8DecodeAt(value String, index u64) u32 {
         code = (code << 6) | (utf8Byte(value, index + step) & 63)
         step += 1
     }
-    u32.From(code) else { 0 }
+    const result = u32.From(code) else { 0 }
+    result
 }
 
 /// The character at a character offset, or zero past the end.
@@ -92,7 +97,8 @@ fn utf8Substring(value String, start i32, end i32) String {
 fn utf8Encode(codepoint u32) String {
     var builder = text.NewBuilder()
     discard builder.WriteCodePoint(u64.From(codepoint))
-    builder.Finish() else { "" }
+    const result = builder.Finish() else { "" }
+    result
 }
 
 /// The text with the characters [start, end) removed.
@@ -170,7 +176,8 @@ fn utf8Codepoints(value String) own arena<u32> {
     var index u64 = 0
     while index < total {
         discard points.add(utf8DecodeAt(value, index))
-        index += utf8SequenceLength(utf8Byte(value, index))
+        const advance = utf8SequenceLength(utf8Byte(value, index))
+        index += advance
     }
     points
 }

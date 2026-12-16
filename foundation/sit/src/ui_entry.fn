@@ -98,7 +98,7 @@ fn entryTextOf(&state UiState, slot u32) u32 {
     entryOf(&state, slot).text
 }
 
-fn entryWith<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+fn entryWith<R>(id WidgetId, $fallback R, work fn(&UiState, u32) R) R {
     const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
         const slot = liveSlot(&state, id) else { return .None }
         .Some(work(&state, slot))
@@ -133,7 +133,7 @@ fn entryTextDo(id WidgetId, work fn(&UiState, u32) void) void {
     })
 }
 
-fn entryTextRead<R>(id WidgetId, fallback R, work fn(&UiState, u32) R) R {
+fn entryTextRead<R>(id WidgetId, $fallback R, work fn(&UiState, u32) R) R {
     const found = ui.Edit(fn(&state UiState) Option<R> capture(id, work) {
         const slot = liveSlot(&state, id) else { return .None }
         const textSlot = entryTextOf(&state, slot)
@@ -255,7 +255,8 @@ fn entryConstructIcon(id WidgetId, index usize) void {
         storeEntryState(&state, slot, value)
         const textSlot = value.text
         if index == 0 {
-            insertWidgetAfter(&state, imageSlot, slot, widgetLink(&state, textSlot, 1))
+            const lookup9 = widgetLink(&state, textSlot, 1)
+            insertWidgetAfter(&state, imageSlot, slot, lookup9)
         } else {
             insertWidgetAfter(&state, imageSlot, slot, textSlot)
         }
@@ -295,7 +296,8 @@ fn entryEnsureIcon(id WidgetId, index usize) void {
 fn entryIconPressed(id WidgetId, index usize, press u32) void {
     const activatable = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(index) { !entryOf(&state, slot).nonactivatable[index] })
     if activatable {
-        emitValues(id, eventIconPress(), i64.From(index), 0, 0)
+        const signedIndex = i64.From(index) else { 0 }
+        emitValues(id, eventIconPress(), signedIndex, 0, 0)
     }
     discard gestureSetState(press, .Claimed)
 }
@@ -304,7 +306,8 @@ fn entryIconPressed(id WidgetId, index usize, press u32) void {
 fn entryIconReleased(id WidgetId, index usize) void {
     const activatable = entryWith<bool>(id, false, fn(&state UiState, slot u32) bool capture(index) { !entryOf(&state, slot).nonactivatable[index] })
     if activatable {
-        emitValues(id, eventIconRelease(), i64.From(index), 0, 0)
+        const signedIndex = i64.From(index) else { 0 }
+        emitValues(id, eventIconRelease(), signedIndex, 0, 0)
     }
 }
 
@@ -463,7 +466,9 @@ fn entryEnsureProgress(id WidgetId) void {
     ui.Edit(fn(&state UiState) void capture(id, barId) {
         const slot = liveSlot(&state, id) else { return }
         const barSlot = liveSlot(&state, barId) else { return }
-        setCssName(&state.css, widgetCss(&state, barSlot), internName(&state.names, "progress"))
+        const lookup7 = internName(&state.names, "progress")
+        const lookup8 = widgetCss(&state, barSlot)
+        setCssName(&state.css, lookup8, lookup7)
         invalidateStyle(&state, barSlot)
         var node = takeWidget(&state, barSlot)
         node.canTarget = false
@@ -527,13 +532,19 @@ fn markupEscape(value String) String {
         }
         discard builder.Write(byteSlice(value, index - 1, index))
     }
-    builder.Finish() else { text.Copy(value) }
+    const finished = builder.Finish() else { text.Copy(value) }
+    finished
 }
 
 /// GtkEntry: a single line text entry with optional icons and progress.
 struct Entry implements Widget, Editable {
     id WidgetId
     thread UiThread
+
+    /// The Entry handle itself, as a value the helpers take.
+    fn handle(self) Entry {
+        Entry { id = self.id thread = currentUiThread() }
+    }
 
     /// gtk_entry_get_extra_menu.
     fn GetExtraMenu(self) Option<MenuModel> {
@@ -548,7 +559,7 @@ struct Entry implements Widget, Editable {
         }
     }
 
-    /// gtk_entry_set_extra_menu (self, NULL).
+    /// gtk_entry_set_extra_menu (self.handle(), NULL).
     fn UnsetExtraMenu(self) void {
         if contextMenuSetExtra(entryTextId(self.id), .None) {
             notifyProperty(self.id, "extra-menu")
@@ -698,7 +709,7 @@ struct Entry implements Widget, Editable {
         const index = iconIndex(iconPos)
         entryEnsureIcon(self.id, index)
         entryDo(self.id, fn(&state UiState, slot u32) void capture(index, iconName) {
-            if iconName == "" {
+            if text.IsEmpty(iconName) {
                 entryClearIcon(&state, slot, index)
                 return
             }
@@ -762,7 +773,7 @@ struct Entry implements Widget, Editable {
         entryWith<bool>(self.id, true, fn(&state UiState, slot u32) bool capture(index) {
             const icon = entryOf(&state, slot).icons[index]
             if icon == noWidget() return true
-            nodeOf(&state, icon).sensitive
+            widgetOwnSensitive(&state, icon)
         })
     }
 
@@ -772,7 +783,7 @@ struct Entry implements Widget, Editable {
         entryEnsureIcon(self.id, index)
         entryDo(self.id, fn(&state UiState, slot u32) void capture(index, sensitive) {
             const icon = entryOf(&state, slot).icons[index]
-            if nodeOf(&state, icon).sensitive == sensitive return
+            if widgetOwnSensitive(&state, icon) == sensitive return
             setWidgetSensitive(&state, icon, sensitive)
         })
     }
@@ -938,7 +949,8 @@ struct Entry implements Widget, Editable {
 
     fn GetTextLength(self) u16 {
         const length = self.GetBuffer().GetLength()
-        u16.From(length) else { 65535 }
+        const finished = u16.From(length) else { 65535 }
+        finished
     }
 
     fn GetVisibility(self) bool {
@@ -967,8 +979,9 @@ struct Entry implements Widget, Editable {
             value.icons[index] != noWidget() && value.storage[index] != 0 && !value.nonactivatable[index]
         })
         if !activates return false
-        emitValues(self.id, eventIconPress(), i64.From(index), 0, 0)
-        emitValues(self.id, eventIconRelease(), i64.From(index), 0, 0)
+        const signedIndex = i64.From(index) else { 0 }
+        emitValues(self.id, eventIconPress(), signedIndex, 0, 0)
+        emitValues(self.id, eventIconRelease(), signedIndex, 0, 0)
         true
     }
 }
@@ -1025,7 +1038,7 @@ fn createPasswordEntry() WidgetId {
         const capsSlot = liveSlot(&state, capsId) else { return }
         textSetVisibility(&state, textSlot, false)
         textSetInputPurpose(&state, textSlot, .Password)
-        const textCursor = text.Copy(nodeOf(&state, textSlot).cursor)
+        const textCursor = widgetCursorName(&state, textSlot)
         var node = takeWidget(&state, capsSlot)
         node.cursor = textCursor
         restoreWidget(&state, capsSlot, $node)
@@ -1052,7 +1065,10 @@ fn passwordCapsLockChanged(id WidgetId) void {
         0
     })
     if show < 0 return
-    const capsId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { widgetIdOf(&state, entryOf(&state, slot).capsIcon) })
+    const capsId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const lookup6 = entryOf(&state, slot)
+        widgetIdOf(&state, lookup6.capsIcon)
+    })
     WidgetRef { id = capsId thread = currentUiThread() }.SetVisible(show == 1)
 }
 
@@ -1067,7 +1083,7 @@ fn capsLockStateChanged(locked bool) void {
         while slot < count {
             const current = slot
             slot += 1
-            if !nodeOf(&state, current).live continue
+            if !widgetLiveIn(&state, current) continue
             match widgetKindOf(&state, current) {
                 PasswordEntry: { discard found.add(widgetIdOf(&state, current)) }
                 _: {}
@@ -1093,7 +1109,10 @@ fn passwordVisibilityToggled(id WidgetId) void {
         [peek, visible]
     })
     if facts[0] < 0 return
-    const peekId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId { widgetIdOf(&state, entryOf(&state, slot).peekIcon) })
+    const peekId = entryWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
+        const lookup484782 = entryOf(&state, slot)
+        widgetIdOf(&state, lookup484782.peekIcon)
+    })
     const image = Image { id = peekId thread = currentUiThread() }
     if facts[1] == 1 {
         image.SetFromIconName("view-conceal-symbolic")
@@ -1107,7 +1126,10 @@ fn passwordVisibilityToggled(id WidgetId) void {
 
 /// gtk_password_entry_toggle_peek.
 fn passwordTogglePeek(id WidgetId) void {
-    entryTextDo(id, fn(&state UiState, slot u32) void { textSetVisibility(&state, slot, !textOf(&state, slot).textVisible) })
+    entryTextDo(id, fn(&state UiState, slot u32) void {
+        const lookup484781 = textOf(&state, slot)
+        textSetVisibility(&state, slot, !lookup484781.textVisible)
+    })
     passwordVisibilityToggled(id)
 }
 
@@ -1148,6 +1170,11 @@ struct PasswordEntry implements Widget, Editable {
     id WidgetId
     thread UiThread
 
+    /// The PasswordEntry handle itself, as a value the helpers take.
+    fn handle(self) PasswordEntry {
+        PasswordEntry { id = self.id thread = currentUiThread() }
+    }
+
     /// gtk_password_entry_get_extra_menu.
     fn GetExtraMenu(self) Option<MenuModel> {
         contextMenuExtra(entryTextId(self.id))
@@ -1161,7 +1188,7 @@ struct PasswordEntry implements Widget, Editable {
         }
     }
 
-    /// gtk_password_entry_set_extra_menu (self, NULL).
+    /// gtk_password_entry_set_extra_menu (self.handle(), NULL).
     fn UnsetExtraMenu(self) void {
         if contextMenuSetExtra(entryTextId(self.id), .None) {
             notifyProperty(self.id, "extra-menu")
@@ -1418,7 +1445,7 @@ fn searchEntryAllocate(&state UiState, slot u32, x i32, y i32, width i32, height
     if !rtl {
         textX += iconWidth + spacing
     }
-    if nodeOf(&state, value.clearIcon).childVisible {
+    if widgetChildVisibleIn(&state, value.clearIcon) {
         iconWidth = measureWidget(&state, value.clearIcon, .Horizontal, -1).natural
         iconX = width - iconWidth
         if rtl {
@@ -1460,7 +1487,7 @@ fn searchCaptureKey(id WidgetId, controller u32, keyval u32, modifiers u32) bool
         value.searchStopped = false
         storeEntryState(&state, slot, value)
         const textSlot = i64.From(value.text)
-        const wasEmpty = if textBufferLength(&state, value.text) == 0 { 1 } else { 0 }
+        const wasEmpty i64 = if textBufferLength(&state, value.text) == 0 { 1 } else { 0 }
         [textSlot, wasEmpty]
     })
     if facts[0] < 0 return false

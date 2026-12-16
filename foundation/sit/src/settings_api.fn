@@ -321,7 +321,7 @@ struct Settings {
             reactToProperty(&state, name)
             .Some(index)
         })
-        notifyProperty(changed)
+        notifySettingsChange(changed)
     }
 
     fn SetInt(self, name String, value i32) void {
@@ -344,7 +344,7 @@ struct Settings {
             reactToProperty(&state, name)
             .Some(index)
         })
-        notifyProperty(changed)
+        notifySettingsChange(changed)
     }
 
     fn SetBool(self, name String, value bool) void {
@@ -367,7 +367,7 @@ struct Settings {
             if !differs return .None
             .Some(index)
         })
-        notifyProperty(changed)
+        notifySettingsChange(changed)
     }
 
     /// sit_settings_reset_property: drops the application value and follows the display again.
@@ -391,7 +391,7 @@ struct Settings {
             reactToProperty(&state, name)
             .Some(index)
         })
-        notifyProperty(changed)
+        notifySettingsChange(changed)
     }
 
     /// Calls handler after the value of the property name changes.
@@ -404,7 +404,7 @@ struct Settings {
     }
 }
 
-fn notifyProperty(changed Option<u64>) void {
+fn notifySettingsChange(changed Option<u64>) void {
     const index = changed else { return }
     emitEvent(settingsHandle(), settingsNotifyKind(index))
 }

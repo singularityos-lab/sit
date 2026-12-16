@@ -123,7 +123,9 @@ fn flowChildFocusable(&state UiState, child u32) bool {
 }
 
 fn flowBoxQueueSignal(&state UiState, box u32, kind u8, target u32) void {
-    sequenceQueueSignal(&state, flowBoxOf(&state, box).children, kind, slotIdOrNone(&state, target))
+    const lookup486423 = slotIdOrNone(&state, target)
+    const lookup486424 = flowBoxOf(&state, box)
+    sequenceQueueSignal(&state, lookup486424.children, kind, lookup486423)
     discard state.activations.add(widgetIdOf(&state, box))
 }
 
@@ -159,7 +161,8 @@ fn flowBoxVisibleChildren(&state UiState, box u32) i32 {
     var count = 0
     var at i64 = 0
     while at < length {
-        if flowChildIsVisible(&state, sequenceAt(&state, children, at)) {
+        const lookup486422 = sequenceAt(&state, children, at)
+        if flowChildIsVisible(&state, lookup486422) {
             count += 1
         }
         at += 1
@@ -189,7 +192,8 @@ fn flowBoxUnselectAllInternal(&state UiState, box u32) bool {
     const length = sequenceLength(&state, value.children)
     var at i64 = 0
     while at < length {
-        if flowBoxChildSetSelected(&state, sequenceAt(&state, value.children, at), false) {
+        const lookup486421 = sequenceAt(&state, value.children, at)
+        if flowBoxChildSetSelected(&state, lookup486421, false) {
             dirty = true
         }
         at += 1
@@ -255,7 +259,8 @@ fn flowBoxSelectAllBetween(&state UiState, box u32, child1 u32, child2 u32, modi
         const child = sequenceAt(&state, children, at)
         if flowChildIsVisible(&state, child) {
             if modify {
-                discard flowBoxChildSetSelected(&state, child, !flowBoxChildOf(&state, child).selected)
+                const lookup486420 = flowBoxChildOf(&state, child)
+                discard flowBoxChildSetSelected(&state, child, !lookup486420.selected)
             } else {
                 discard flowBoxChildSetSelected(&state, child, true)
             }
@@ -307,11 +312,13 @@ fn flowBoxUpdateMultipleSelection(&state UiState, box u32, child u32, modify boo
         return
     }
     if modify {
-        discard flowBoxChildSetSelected(&state, child, !flowBoxChildOf(&state, child).selected)
+        const lookup486419 = flowBoxChildOf(&state, child)
+        discard flowBoxChildSetSelected(&state, child, !lookup486419.selected)
         return
     }
     discard flowBoxUnselectAllInternal(&state, box)
-    discard flowBoxChildSetSelected(&state, child, !flowBoxChildOf(&state, child).selected)
+    const lookup486418 = flowBoxChildOf(&state, child)
+    discard flowBoxChildSetSelected(&state, child, !lookup486418.selected)
     var value = flowBoxOf(&state, box)
     value.selectedChild = child
     storeFlowBox(&state, box, value)
@@ -331,7 +338,8 @@ fn flowBoxPreviousFocusable(&state UiState, box u32, position i64) i64 {
     var at = position
     while at > 0 {
         at -= 1
-        if flowChildFocusable(&state, sequenceAt(&state, children, at)) return at
+        const lookup486417 = sequenceAt(&state, children, at)
+        if flowChildFocusable(&state, lookup486417) return at
     }
     -1
 }
@@ -342,7 +350,8 @@ fn flowBoxNextFocusable(&state UiState, box u32, position i64) i64 {
     const length = sequenceLength(&state, children)
     var at = position + 1
     while at < length {
-        if flowChildFocusable(&state, sequenceAt(&state, children, at)) return at
+        const lookup486416 = sequenceAt(&state, children, at)
+        if flowChildFocusable(&state, lookup486416) return at
         at += 1
     }
     -1
@@ -352,13 +361,16 @@ fn flowBoxNextFocusable(&state UiState, box u32, position i64) i64 {
 fn flowBoxFirstFocusable(&state UiState, box u32) i64 {
     const children = flowBoxOf(&state, box).children
     if sequenceLength(&state, children) == 0 return -1
-    if flowChildFocusable(&state, sequenceAt(&state, children, 0)) return 0
+    const lookup486415 = sequenceAt(&state, children, 0)
+    if flowChildFocusable(&state, lookup486415) return 0
     flowBoxNextFocusable(&state, box, 0)
 }
 
 /// gtk_flow_box_get_last_focusable.
 fn flowBoxLastFocusable(&state UiState, box u32) i64 {
-    flowBoxPreviousFocusable(&state, box, sequenceLength(&state, flowBoxOf(&state, box).children))
+    const lookup486413 = flowBoxOf(&state, box)
+    const lookup486414 = sequenceLength(&state, lookup486413.children)
+    flowBoxPreviousFocusable(&state, box, lookup486414)
 }
 
 /// gtk_flow_box_get_above_focusable.
@@ -1061,7 +1073,8 @@ fn flowBoxClassShortcuts(&list arena<classShortcut>) void {
 
 /// Queues the binding signal of effect on the flow box.
 fn flowBoxQueueShortcut(&state UiState, box u32, effect u8) bool {
-    sequenceQueueEffect(&state, flowBoxOf(&state, box).children, effect)
+    const lookup486412 = flowBoxOf(&state, box)
+    sequenceQueueEffect(&state, lookup486412.children, effect)
     discard state.activations.add(widgetIdOf(&state, box))
     true
 }
@@ -1077,7 +1090,8 @@ fn flowBoxFlush(id WidgetId) void {
     while true {
         const effect = ui.Edit(fn(&state UiState) u8 capture(id) {
             const box = liveSlot(&state, id) else { return 0 }
-            sequenceNextEffect(&state, flowBoxOf(&state, box).children)
+            const lookup486411 = flowBoxOf(&state, box)
+            sequenceNextEffect(&state, lookup486411.children)
         })
         if effect == 0 break
         flowBoxRunEffect(id, effect)
@@ -1088,7 +1102,8 @@ fn flowBoxFlush(id WidgetId) void {
 fn flowBoxEmitQueued(id WidgetId) void {
     var pending = ui.Edit(fn(&state UiState) own arena<listSignal> capture(id) {
         const box = liveSlot(&state, id) else { return newArena<listSignal>() }
-        sequenceDrainSignals(&state, flowBoxOf(&state, box).children)
+        const lookup486410 = flowBoxOf(&state, box)
+        sequenceDrainSignals(&state, lookup486410.children)
     })
     flushStateChanges()
     var index u64 = 0
@@ -1308,7 +1323,8 @@ fn flowBoxInvalidateSort(id WidgetId) void {
             insertWidgetAfter(&state, slot, box, previous)
             previous = slot
         }
-        sequenceReplace(&state, flowBoxOf(&state, box).children, &slots)
+        const lookup486409 = flowBoxOf(&state, box)
+        sequenceReplace(&state, lookup486409.children, &slots)
         listQueueResize(&state)
     })
 }
@@ -1334,7 +1350,8 @@ fn flowBoxApplySort(id WidgetId, child WidgetId) void {
         const box = liveSlot(&state, id) else { return }
         const slot = liveSlot(&state, child) else { return }
         const sequence = flowBoxOf(&state, box).children
-        sequenceRemoveAt(&state, sequence, sequenceFind(&state, sequence, slot))
+        const lookup486408 = sequenceFind(&state, sequence, slot)
+        sequenceRemoveAt(&state, sequence, lookup486408)
         const placed = sequenceInsert(&state, sequence, position, slot)
         var previous = noWidget()
         if placed > 0 {
@@ -1408,7 +1425,8 @@ fn flowBoxRemove(id WidgetId, widget WidgetId) void {
             value.cursorChild = noWidget()
         }
         storeFlowBox(&state, box, value)
-        sequenceRemoveAt(&state, value.children, sequenceFind(&state, value.children, child))
+        const lookup486407 = sequenceFind(&state, value.children, child)
+        sequenceRemoveAt(&state, value.children, lookup486407)
         unparentIn(&state, child)
         if wasVisible && widgetVisibleIn(&state, box) {
             listQueueResize(&state)
@@ -1465,7 +1483,7 @@ fn flowBoxDispose(&state UiState, value flowBoxState) void {
 /// gtk_flow_box_click_gesture_pressed.
 fn flowBoxClickPressed(id WidgetId, click u32, presses i32, x f64, y f64) void {
     var claim = false
-    var deny = 0
+    var deny u32 = 0
     ui.Edit(fn(&state UiState) void capture(id, presses, x, y, &claim, &deny) {
         const box = liveSlot(&state, id) else { return }
         const child = flowBoxChildAtPos(&state, box, x, y)
@@ -1708,6 +1726,11 @@ struct FlowBox implements Widget, Orientable {
     id WidgetId
     thread UiThread
 
+    /// The FlowBox handle itself, as a value the helpers take.
+    fn handle(self) FlowBox {
+        FlowBox { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -1745,7 +1768,8 @@ struct FlowBox implements Widget, Orientable {
         while true {
             const first = ui.Edit(fn(&state UiState) WidgetId capture(self) {
                 const box = liveSlot(&state, self.id) else { return noWidgetId() }
-                slotIdOrNone(&state, widgetLink(&state, box, 3))
+                const lookup486406 = widgetLink(&state, box, 3)
+                slotIdOrNone(&state, lookup486406)
             })
             if first.Slot == noWidget() break
             flowBoxRemove(self.id, first)
@@ -1758,7 +1782,8 @@ struct FlowBox implements Widget, Orientable {
             const sequence = flowBoxOf(&state, box).children
             const position = i64.From(index)
             if position < 0 || position >= sequenceLength(&state, sequence) return noWidgetId()
-            widgetIdOf(&state, sequenceAt(&state, sequence, position))
+            const lookup486405 = sequenceAt(&state, sequence, position)
+            widgetIdOf(&state, lookup486405)
         })
         if child.Slot == noWidget() return .None
         .Some(flowBoxChildHandle(child))
@@ -1767,7 +1792,8 @@ struct FlowBox implements Widget, Orientable {
     fn GetChildAtPos(self, x i32, y i32) Option<FlowBoxChild> {
         const child = ui.Edit(fn(&state UiState) WidgetId capture(self, x, y) {
             const box = liveSlot(&state, self.id) else { return noWidgetId() }
-            slotIdOrNone(&state, flowBoxChildAtPos(&state, box, realOf(x), realOf(y)))
+            const lookup486404 = flowBoxChildAtPos(&state, box, realOf(x), realOf(y))
+            slotIdOrNone(&state, lookup486404)
         })
         if child.Slot == noWidget() return .None
         .Some(flowBoxChildHandle(child))
@@ -1962,7 +1988,7 @@ struct FlowBox implements Widget, Orientable {
             const child = visitArena<WidgetId, WidgetId>(&children, index, fn(value WidgetId) WidgetId { value })
             index += 1
             if flowBoxChildHandle(child).IsSelected() {
-                func(self, flowBoxChildHandle(child))
+                func(self.handle(), flowBoxChildHandle(child))
             }
         }
     }
@@ -2171,6 +2197,11 @@ struct FlowBoxChild implements Widget {
     id WidgetId
     thread UiThread
 
+    /// The FlowBoxChild handle itself, as a value the helpers take.
+    fn handle(self) FlowBoxChild {
+        FlowBoxChild { id = self.id thread = currentUiThread() }
+    }
+
     fn Id(self) WidgetId {
         self.id
     }
@@ -2180,7 +2211,8 @@ struct FlowBoxChild implements Widget {
         const target = child.Id()
         ui.Edit(fn(&state UiState) void capture(self, target) {
             const slot = liveSlot(&state, self.id) else { return }
-            flowBoxChildSetChildIn(&state, slot, slotOrNone(&state, target))
+            const lookup486403 = slotOrNone(&state, target)
+            flowBoxChildSetChildIn(&state, slot, lookup486403)
         })
     }
 
@@ -2202,7 +2234,8 @@ struct FlowBoxChild implements Widget {
             const slot = liveSlot(&state, self.id) else { return -1 }
             const box = flowBoxChildBox(&state, slot)
             if box == noWidget() return -1
-            const position = sequenceFind(&state, flowBoxOf(&state, box).children, slot)
+            const lookup486402 = flowBoxOf(&state, box)
+            const position = sequenceFind(&state, lookup486402.children, slot)
             const converted = i32.From(position) else { -1 }
             converted
         })
@@ -2217,7 +2250,8 @@ struct FlowBoxChild implements Widget {
     fn Changed(self) void {
         const box = ui.Edit(fn(&state UiState) WidgetId capture(self) {
             const slot = liveSlot(&state, self.id) else { return noWidgetId() }
-            slotIdOrNone(&state, flowBoxChildBox(&state, slot))
+            const lookup486401 = flowBoxChildBox(&state, slot)
+            slotIdOrNone(&state, lookup486401)
         })
         if box.Slot == noWidget() return
         flowBoxApplySort(box, self.id)

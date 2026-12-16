@@ -2,6 +2,7 @@ package sit
 
 import reals
 import std.format as fmt
+import std.text
 
 fn eventVideoNotifyAutoplay() u8 {
     213
@@ -95,6 +96,32 @@ struct videoState {
     handlers [4]streamHandler
 }
 
+fn copyVideoState(value videoState) videoState {
+    videoState {
+        file = text.Copy(value.file)
+        location = text.Copy(value.location)
+        hasFile = value.hasFile
+        stream = value.stream
+        box = value.box
+        picture = value.picture
+        overlayIcon = value.overlayIcon
+        revealer = value.revealer
+        controls = value.controls
+        offload = value.offload
+        controlsHideSource = value.controlsHideSource
+        cursorHideSource = value.cursorHideSource
+        lastX = value.lastX
+        lastY = value.lastY
+        autoplay = value.autoplay
+        loop = value.loop
+        cursorHidden = value.cursorHidden
+        realized = value.realized
+        surface = value.surface
+        handlers = value.handlers
+    }
+}
+
+
 fn newVideoState() videoState {
     videoState {
         file = ""
@@ -166,7 +193,12 @@ fn mediaWidgetOf(id WidgetId) Option<mediaWidgetState> {
     ui.Edit(fn(&state UiState) Option<mediaWidgetState> capture(id) {
         const slot = liveSlot(&state, id) else { return .None }
         const node = takeWidget(&state, slot)
-        const value = node.media
+        const value = mediaWidgetState {
+            picture = copyPictureState(node.media.picture)
+            video = copyVideoState(node.media.video)
+            controls = node.media.controls
+            offload = node.media.offload
+        }
         restoreWidget(&state, slot, $node)
         .Some(value)
     })
@@ -174,7 +206,7 @@ fn mediaWidgetOf(id WidgetId) Option<mediaWidgetState> {
 
 fn videoOf(id WidgetId) Option<videoState> {
     const media = mediaWidgetOf(id) else { return .None }
-    .Some(media.video)
+    .Some(copyVideoState(media.video))
 }
 
 fn controlsOf(id WidgetId) Option<controlsState> {
@@ -191,7 +223,7 @@ fn storeVideo(id WidgetId, value videoState) void {
     ui.Edit(fn(&state UiState) void capture(id, value) {
         const slot = liveSlot(&state, id) else { return }
         var node = takeWidget(&state, slot)
-        node.media.video = value
+        node.media.video = copyVideoState(value)
         restoreWidget(&state, slot, $node)
     })
 }
@@ -259,7 +291,7 @@ fn twoDigits(value i32) String {
 }
 
 /// The icons GtkVolumeButton installs through its symbolic construct property.
-fn volumeButtonSymbolicIcons() [String] {
+fn volumeButtonSymbolicIcons() [4]String {
     ["audio-volume-muted-symbolic", "audio-volume-high-symbolic", "audio-volume-low-symbolic", "audio-volume-medium-symbolic"]
 }
 
@@ -639,8 +671,10 @@ fn videoRevealControls(video WidgetId) void {
 /// gtk_video_hide_cursor: the cursor goes in a fullscreen window while playing.
 fn videoHideCursor(video WidgetId) bool {
     const found = videoOf(video) else { return false }
+    const wasHidden = found.cursorHidden
+    const playing = videoPlaying(found)
     var value = found
-    if videoFullscreen(video) && videoPlaying(found) && !found.cursorHidden {
+    if videoFullscreen(video) && playing && !wasHidden {
         widgetRefOf(video).SetCursorFromName("none")
         value.cursorHidden = true
     }
@@ -719,7 +753,7 @@ fn videoRealize(video WidgetId) void {
         streamOf(value.stream).Realize(widgetRefOf(value.surface))
     }
     if value.hasFile {
-        mediaFileSetFile(value.stream, .Some([value.file, value.location]))
+        mediaFileSetFile(value.stream, .Some([text.Copy(value.file), text.Copy(value.location)]))
     }
 }
 
@@ -803,7 +837,7 @@ fn videoUpdateOverlayIcon(video WidgetId) void {
         match stream.GetError() {
             Some(error): {
                 iconName = "dialog-error-symbolic"
-                tooltip = error.Message
+                tooltip = text.Copy(error.Message)
             }
             None: {
                 if stream.GetEnded() {
@@ -926,16 +960,16 @@ fn videoSetFile(video WidgetId, file Option<[2]String>) void {
     match file {
         None: {}
         Some(value): {
-            name = value[0]
-            location = value[1]
+            name = text.Copy(value[0])
+            location = text.Copy(value[1])
             present = true
         }
     }
     if !found.hasFile && !present return
     var value = found
     value.hasFile = present
-    value.file = name
-    value.location = location
+    value.file = text.Copy(name)
+    value.location = text.Copy(location)
     storeVideo(video, value)
     if present {
         const stream = createMediaFile(false)
@@ -966,7 +1000,7 @@ struct videoDisposal {
 
 fn queueVideoDisposal(&state UiState, slot u32) void {
     const node = takeWidget(&state, slot)
-    const value = node.media.video
+    const value = copyVideoState(node.media.video)
     restoreWidget(&state, slot, $node)
     discard state.paint.videoDisposals.add(videoDisposal { stream = value.stream autoplay = value.autoplay realized = value.realized surface = value.surface handlers = value.handlers controlsHandlers = newControlsState().handlers controlsStream = noPaintableId() })
 }
@@ -1059,7 +1093,7 @@ contract IsVideo {
     fn GetFile(self) Option<String> {
         const value = videoOf(self.Id()) else { return .None }
         if !value.hasFile return .None
-        .Some(value.file)
+        .Some(text.Copy(value.file))
     }
 
     /// gtk_video_set_file: a path or a resource:// location.

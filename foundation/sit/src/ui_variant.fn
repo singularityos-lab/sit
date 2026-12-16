@@ -221,7 +221,8 @@ fn variantString(value Variant) String {
 
 fn decimalSigned(value i64) String {
     if value < 0 {
-        const magnitude = u64.From(0 - (value + 1)) else { 0 }
+        const zero i64 = 0
+        const magnitude = u64.From(zero - (value + 1)) else { 0 }
         return "-" + decimalUnsigned(magnitude + 1)
     }
     const positive = u64.From(value) else { 0 }
@@ -325,7 +326,7 @@ fn variantQuote(value String) String {
 }
 
 fn byteText(value u8) String {
-    const widened = u32.From(value) else { 0 }
+    const widened = u32.From(value)
     var digits = hexDigits(widened, false)
     if text.ByteLen(digits) < 2 {
         digits = "0" + digits
@@ -334,22 +335,22 @@ fn byteText(value u8) String {
 }
 
 fn int16Text(value i16) String {
-    const widened = i64.From(value) else { 0 }
+    const widened = i64.From(value)
     "int16 " + decimalSigned(widened)
 }
 
 fn uint16Text(value u16) String {
-    const widened = u64.From(value) else { 0 }
+    const widened = u64.From(value)
     "uint16 " + decimalUnsigned(widened)
 }
 
 fn int32Text(value i32) String {
-    const widened = i64.From(value) else { 0 }
+    const widened = i64.From(value)
     decimalSigned(widened)
 }
 
 fn uint32Text(value u32) String {
-    const widened = u64.From(value) else { 0 }
+    const widened = u64.From(value)
     "uint32 " + decimalUnsigned(widened)
 }
 
@@ -500,7 +501,7 @@ fn parseIntegerWord(word String) Option<i64> {
     if index >= length && radix != 8 return .None
     var magnitude u64 = 0
     while index < length {
-        const digit = u64.From(hexNibble(utf8Byte(word, index))) else { 16 }
+        const digit = u64.From(hexNibble(utf8Byte(word, index)))
         if digit >= radix return .None
         magnitude = magnitude * radix + digit
         index += 1

@@ -281,6 +281,20 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
             addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivate(), .TabForward)
             addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
         }
+        ToggleButton: {
+            addClassShortcut(&list, keyvalSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalReturn(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
+        }
+        CheckButton: {
+            addClassShortcut(&list, keyvalSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpSpace(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalReturn(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalIsoEnter(), 0, shortcutActivate(), .TabForward)
+            addClassShortcut(&list, keyvalKpEnter(), 0, shortcutActivate(), .TabForward)
+        }
         Box: {}
         Grid: {}
         Overlay: {}
@@ -310,6 +324,7 @@ fn classShortcutsOf(kind widgetKind) own arena<classShortcut> {
         SearchEntry: { searchEntryClassShortcuts(&list) }
         SpinButton: { spinClassShortcuts(&list) }
         TextView: { textViewClassShortcuts(&list) }
+        Separator: {}
         _: {}
     }
     list
@@ -383,6 +398,8 @@ fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
 fn activateWidget(&state UiState, widget u32) void {
     match widgetKindOf(&state, widget) {
         Button: { buttonActivate(&state, widget) }
+        ToggleButton: { buttonActivate(&state, widget) }
+        CheckButton: { discard state.activations.add(widgetIdOf(&state, widget)) }
         Switch: { discard state.activations.add(widgetIdOf(&state, widget)) }
         Gizmo: {}
         Expander: { discard state.activations.add(widgetIdOf(&state, widget)) }
@@ -397,15 +414,7 @@ fn activateWidget(&state UiState, widget u32) void {
         FlowBox: { flowBoxActivateSignalIn(&state, widget) }
         FlowBoxChild: { discard state.activations.add(widgetIdOf(&state, widget)) }
         ListItemWidget: { discard state.activations.add(widgetIdOf(&state, widget)) }
+        Separator: {}
         _: {}
-        Window: {}
-        Box: {}
-        Grid: {}
-        Overlay: {}
-        Revealer: {}
-        Stack: {}
-        Label: {}
-        Image: {}
-        WindowHandle: {}
     }
 }
