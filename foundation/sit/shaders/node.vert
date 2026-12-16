@@ -59,7 +59,7 @@ void main() {
     outOutline = vec4(outline.xy, outline.xy + outline.zw) * s + viewport.offset.xyxy;
     outCornerWidths = cornerWidths * s;
     outCornerHeights = cornerHeights * s;
-    outEdge = edge * s;
+    outEdge = params.x > 0.5 && params.x < 1.5 ? edge : edge * s;
     if (params.x > 5.5 && params.x < 6.5 && mod(floor(params.z / 4.0), 2.0) > 0.5) {
         outOutline = outline;
         outCornerWidths = cornerWidths;

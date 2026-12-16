@@ -2,12 +2,85 @@ package sit
 
 import reals
 
+/// _cairo_scaled_font_glyph_device_extents with the image surface's rounded glyph positions: whether a glyph's
+/// ink box meets the union of the boxes before it, which makes cairo add the whole run into one mask.
+fn runOverlaps(&face textFace, &glyphs arena<shapedGlyph>, x f64, baseline f64, map [4]f64) bool {
+    if glyphs.len() < 2 return false
+    var box [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var started = false
+    var pen = x
+    var index u64 = 0
+    while index < glyphs.len() {
+        const glyph = glyphs.take(index) else { break }
+        glyphs.restore(index, glyph)
+        index += 1
+        const deviceX = reals.Floor(map[0] * (pen + glyph.offsetX) + map[2] + 0.5)
+        const deviceY = reals.Floor(map[1] * (baseline - glyph.offsetY) + map[3] + 0.5)
+        pen = pen + glyph.advance
+        const ink = face.GlyphInk(glyph.glyph) else { [0.0, 0.0, 0.0, 0.0] }
+        const left = deviceX + fixedPoint(ink[0])
+        const top = deviceY + fixedPoint(ink[1])
+        const right = deviceX + fixedPoint(ink[0] + ink[2])
+        const bottom = deviceY + fixedPoint(ink[1] + ink[3])
+        if started && left != right && top != bottom && right > box[0] && left < box[2] && bottom > box[1] && top < box[3] return true
+        if !started {
+            box = [left, top, right, bottom]
+            started = true
+            continue
+        }
+        box = [smallerWide(box[0], left), smallerWide(box[1], top), largerWide(box[2], right), largerWide(box[3], bottom)]
+    }
+    false
+}
+
+/// The last glyphs of a run, as device bitmap left, top, right, bottom and atlas slot x, y, width, height.
+struct glyphTrail {
+    boxes [32]i64
+    count u64
+}
+
+fn newGlyphTrail() glyphTrail {
+    glyphTrail { boxes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] count = 0 }
+}
+
+/// pixman_composite_glyphs adds the masks of a run before compositing once: a glyph whose bitmap meets an
+/// earlier one carries that glyph's slot and offset so the shader can composite the saturated sum.
+fn linkGlyphOverlap(&trail glyphTrail, &node GpuNode, left i64, top i64, slot GlyphSlot) void {
+    const right = left + i64.From(slot.Width)
+    const bottom = top + i64.From(slot.Height)
+    var back u64 = 0
+    while back < trail.count && back < 4 {
+        const base = usize.From(((trail.count - 1 - back) % 4) * 8)
+        const meets = trail.boxes[base] < right && left < trail.boxes[base + 2] && trail.boxes[base + 1] < bottom && top < trail.boxes[base + 3]
+        if meets {
+            node.Params[1] = 1.0
+            node.Edge = [gpuReal(reals.Of(trail.boxes[base + 4])), gpuReal(reals.Of(trail.boxes[base + 5])), gpuReal(reals.Of(trail.boxes[base + 6])), gpuReal(reals.Of(trail.boxes[base + 7]))]
+            node.Masks[0] = gpuReal(reals.Of(trail.boxes[base] - left))
+            node.Masks[1] = gpuReal(reals.Of(trail.boxes[base + 1] - top))
+            break
+        }
+        back += 1
+    }
+    const into = usize.From((trail.count % 4) * 8)
+    trail.boxes[into] = left
+    trail.boxes[into + 1] = top
+    trail.boxes[into + 2] = right
+    trail.boxes[into + 3] = bottom
+    trail.boxes[into + 4] = i64.From(slot.X)
+    trail.boxes[into + 5] = i64.From(slot.Y)
+    trail.boxes[into + 6] = i64.From(slot.Width)
+    trail.boxes[into + 7] = i64.From(slot.Height)
+    trail.count += 1
+}
+
 /// Appends one glyph node per shaped glyph of value, pen starting at x on baseline, and returns the advance.
 /// Positions snap to quarter pixels horizontally as cairo 1.18 does; the remainder picks the raster phase.
 fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId u32, value String, x f64, baseline f64, color Rgba, clip NodeClip) f64 {
     var glyphs = face.Shape(value)
     const size = reals.Of(i64.From(atlas.Size()))
+    const overlaps = runOverlaps(&face, &glyphs, x, baseline, [1.0, 1.0, 0.0, 0.0])
     var pen = x
+    var trail = newGlyphTrail()
     var index u64 = 0
     while index < glyphs.len() {
         const glyph = glyphs.take(index) else { break }
@@ -30,7 +103,11 @@ fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId
             gpuReal(reals.Of(i64.From(slot.X + slot.Width)) / size),
             gpuReal(reals.Of(i64.From(slot.Y + slot.Height)) / size)
         ]
-        discard nodes.add(GlyphNode(left, upper, width, height, uv, color, clip))
+        var node = GlyphNode(left, upper, width, height, uv, color, clip)
+        if overlaps {
+            linkGlyphOverlap(&trail, &node, whole + i64.From(slot.Left), top - i64.From(slot.Top), slot)
+        }
+        discard nodes.add(node)
     }
     pen - x
 }
@@ -72,7 +149,9 @@ fn TextRunInk(&face textFace, value String, x f64, baseline f64) Option<[4]f64> 
 fn TextRunNodesMapped(&nodes arena<GpuNode>, &atlas GlyphAtlas, $shaped own arena<shapedGlyph>, &scaled textFace, scaledId u32, x f64, baseline f64, color Rgba, clip NodeClip, map [4]f64) f64 {
     var glyphs = shaped
     const size = reals.Of(i64.From(atlas.Size()))
+    const overlaps = runOverlaps(&scaled, &glyphs, x, baseline, map)
     var pen = x
+    var trail = newGlyphTrail()
     var index u64 = 0
     while index < glyphs.len() {
         const glyph = glyphs.take(index) else { break }
@@ -99,7 +178,11 @@ fn TextRunNodesMapped(&nodes arena<GpuNode>, &atlas GlyphAtlas, $shaped own aren
             gpuReal(reals.Of(i64.From(slot.X + slot.Width)) / size),
             gpuReal(reals.Of(i64.From(slot.Y + slot.Height)) / size)
         ]
-        discard nodes.add(GlyphNode(gpuReal(left), gpuReal(upper), gpuReal(width), gpuReal(height), uv, color, clip))
+        var node = GlyphNode(gpuReal(left), gpuReal(upper), gpuReal(width), gpuReal(height), uv, color, clip)
+        if overlaps {
+            linkGlyphOverlap(&trail, &node, whole + i64.From(slot.Left), top - i64.From(slot.Top), slot)
+        }
+        discard nodes.add(node)
     }
     pen - x
 }

@@ -86,6 +86,44 @@ vec4 cairoGoodSample(vec2 point) {
     return vec4(total) / 255.0;
 }
 
+vec2 cairoPatternPoint(vec2 point, out ivec2 origin, out ivec2 size) {
+    vec2 atlasSize = vec2(textureSize(atlas, 0));
+    origin = ivec2(round(min(uvRect.xy, uvRect.zw) * atlasSize));
+    vec2 texels = round(abs(uvRect.zw - uvRect.xy) * atlasSize);
+    size = ivec2(texels);
+    return (point - outline.xy) * texels / (outline.zw - outline.xy);
+}
+
+ivec4 atlasPixel(ivec2 origin, ivec2 size, int x, int y) {
+    return ivec4(round(texelFetch(atlas, origin + ivec2(clamp(x, 0, size.x - 1), clamp(y, 0, size.y - 1)), 0) * 255.0));
+}
+
+vec4 cairoBilinearSample(vec2 point) {
+    ivec2 origin;
+    ivec2 size;
+    vec2 pattern = cairoPatternPoint(point, origin, size);
+    int x = int(floor(pattern.x * 65536.0 + 0.5)) - 32768;
+    int y = int(floor(pattern.y * 65536.0 + 0.5)) - 32768;
+    int distx = ((x >> 9) & 127) << 1;
+    int disty = ((y >> 9) & 127) << 1;
+    int x1 = x >> 16;
+    int y1 = y >> 16;
+    ivec4 sum = atlasPixel(origin, size, x1, y1) * ((256 - distx) * (256 - disty))
+        + atlasPixel(origin, size, x1 + 1, y1) * (distx * (256 - disty))
+        + atlasPixel(origin, size, x1, y1 + 1) * ((256 - distx) * disty)
+        + atlasPixel(origin, size, x1 + 1, y1 + 1) * (distx * disty);
+    return vec4(sum >> 16) / 255.0;
+}
+
+vec4 cairoNearestSample(vec2 point) {
+    ivec2 origin;
+    ivec2 size;
+    vec2 pattern = cairoPatternPoint(point, origin, size);
+    int x = int(floor(pattern.x * 65536.0 + 0.5));
+    int y = int(floor(pattern.y * 65536.0 + 0.5));
+    return vec4(atlasPixel(origin, size, (x - 1) >> 16, (y - 1) >> 16)) / 255.0;
+}
+
 struct RoundedRect {
     vec4 bounds;
     vec4 widths;
@@ -306,8 +344,21 @@ void main() {
     } else if (kind < 1.5) {
         vec2 texel = 0.5 / vec2(textureSize(atlas, 0));
         alpha = texture(atlas, clamp(uv, min(uvRect.xy, uvRect.zw) + texel, max(uvRect.xy, uvRect.zw) - texel)).a;
+        if (params.y > 0.5) {
+            vec2 earlier = floor(position - outline.xy) - masks.xy;
+            float previous = 0.0;
+            if (all(greaterThanEqual(earlier, vec2(0.0))) && all(lessThan(earlier, edge.zw))) {
+                previous = texelFetch(atlas, ivec2(edge.xy + earlier), 0).a;
+            }
+            float drawn = color.a * previous;
+            alpha = drawn < 1.0 ? (min(previous + alpha, 1.0) - previous) / (1.0 - drawn) : 0.0;
+        }
     } else if (kind < 2.5) {
-        if (params.z > 0.5) {
+        if (params.z > 2.5) {
+            color0 = cairoNearestSample(position) * color.a;
+        } else if (params.z > 1.5) {
+            color0 = cairoBilinearSample(position) * color.a;
+        } else if (params.z > 0.5) {
             color0 = cairoGoodSample(position) * color.a;
         } else {
             vec2 texel = 0.5 / vec2(textureSize(atlas, 0));
