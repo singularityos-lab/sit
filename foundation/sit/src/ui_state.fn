@@ -41,6 +41,9 @@ struct UiState {
     pendingNotify own arena<u64>
     activations own arena<buttonActivation>
     keyPresses own arena<keyPressRecord>
+    handleClick handleClick
+    handleDrag handleDrag
+    windowRequests own arena<windowRequest>
 }
 
 fn newUiState() UiState {
@@ -97,6 +100,9 @@ fn newUiState() UiState {
         pendingNotify = newArena<u64>()
         activations = newArena<buttonActivation>()
         keyPresses = newArena<keyPressRecord>()
+        handleClick = noHandleClick()
+        handleDrag = noHandleDrag()
+        windowRequests = newArena<windowRequest>()
     }
 }
 

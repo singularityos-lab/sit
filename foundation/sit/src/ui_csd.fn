@@ -107,3 +107,20 @@ fn setWindowTitlebar(&state UiState, window u32, titlebar u32) void {
     state.layoutValid = false
     state.drawPending = true
 }
+
+/// sit_window_set_child: the content replaces the previous content and sits before the titlebar.
+fn setWindowChild(&state UiState, window u32, child u32) void {
+    const current = windowContent(&state, window)
+    if current == child && current != noWidget() return
+    if current != noWidget() {
+        detachWidget(&state, current)
+    }
+    if child == noWidget() return
+    const titlebar = windowTitlebar(&state, window)
+    if titlebar == noWidget() {
+        appendWidget(&state, window, child)
+        return
+    }
+    const before = widgetLink(&state, titlebar, 1)
+    insertWidgetAfter(&state, child, window, before)
+}

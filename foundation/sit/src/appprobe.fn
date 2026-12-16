@@ -71,6 +71,25 @@ fn appProbe(path String) i32 {
         }
         window.SetChild(column)
         const clicks = 0
+        if environmentValue("SIT_PROBE_CSD") == "2" {
+            const handle = NewWindowHandle()
+            const bar = NewBox(.Horizontal, 6)
+            bar.SetMarginTop(8)
+            bar.SetMarginBottom(8)
+            bar.SetMarginStart(12)
+            bar.SetMarginEnd(12)
+            const caption = NewLabel("Handle")
+            caption.SetHexpand(true)
+            caption.SetXalign(0.0)
+            bar.Append(caption)
+            const inside = NewButtonWithLabel("Inside")
+            bar.Append(inside)
+            handle.SetChild(bar)
+            window.SetTitlebar(handle)
+            discard inside.OnClicked(fn() void capture(counter) {
+                counter.SetLabel("Inside clicked")
+            })
+        }
         discard apply.OnClicked(fn() void capture(counter, var clicks) {
             clicks += 1
             counter.SetLabel("Clicked " + format.I32(clicks) + " times")
@@ -149,6 +168,7 @@ fn widgetKindName(kind widgetKind) String {
         Label: "SitLabel"
         Button: "SitButton"
         Image: "SitImage"
+        WindowHandle: "SitWindowHandle"
     }
 }
 

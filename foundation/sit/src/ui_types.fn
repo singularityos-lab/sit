@@ -420,6 +420,32 @@ struct Image implements Widget {
     }
 }
 
+/// SitWindowHandle: dragging it moves the window, and the titlebar gestures act on the window.
+struct WindowHandle implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn SetChild(self, child Widget) void {
+        setSingleChild(self.id, child.Id())
+    }
+
+    fn UnsetChild(self) void {
+        setSingleChild(self.id, WidgetId { Slot = noWidget() Generation = 0 })
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        singleChild(self.id)
+    }
+}
+
+fn NewWindowHandle() WindowHandle {
+    WindowHandle { id = createHandleId(.WindowHandle) thread = currentUiThread() }
+}
+
 fn NewImage() Image {
     Image { id = createHandleId(.Image) thread = currentUiThread() }
 }
@@ -634,11 +660,34 @@ struct Window implements Widget {
     }
 
     fn SetChild(self, child Widget) void {
-        setSingleChild(self.id, child.Id())
+        const window = self.id
+        const content = child.Id()
+        ui.Edit(fn(&state UiState) void capture(window, content) {
+            const slot = liveSlot(&state, window) else { return }
+            const contentSlot = liveSlot(&state, content) else { return }
+            setWindowChild(&state, slot, contentSlot)
+        })
+    }
+
+    fn UnsetChild(self) void {
+        const window = self.id
+        ui.Edit(fn(&state UiState) void capture(window) {
+            const slot = liveSlot(&state, window) else { return }
+            setWindowChild(&state, slot, noWidget())
+        })
     }
 
     fn GetChild(self) Option<WidgetRef> {
-        singleChild(self.id)
+        const window = self.id
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(window) {
+            const none = WidgetId { Slot = noWidget() Generation = 0 }
+            const slot = liveSlot(&state, window) else { return none }
+            const content = windowContent(&state, slot)
+            if content == noWidget() return none
+            widgetIdOf(&state, content)
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = currentUiThread() })
     }
 
     fn SetTitlebar(self, titlebar Widget) void {
@@ -698,6 +747,26 @@ struct Window implements Widget {
             state.drawPending = true
             true
         })
+    }
+
+    fn Maximize(self) void {
+        requestWindowState(self.id, windowRequestMaximize())
+    }
+
+    fn Unmaximize(self) void {
+        requestWindowState(self.id, windowRequestUnmaximize())
+    }
+
+    fn Minimize(self) void {
+        requestWindowState(self.id, windowRequestMinimize())
+    }
+
+    fn Fullscreen(self) void {
+        requestWindowState(self.id, windowRequestFullscreen())
+    }
+
+    fn Unfullscreen(self) void {
+        requestWindowState(self.id, windowRequestUnfullscreen())
     }
 
     fn IsMaximized(self) bool {

@@ -304,6 +304,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
             }
         }
     }
+    sendPendingRequests(toplevel, globals.seat, id.Slot)
     surface.Commit()
     const Channel { sender receiver } = channel<Frame>(1)
     const pool = worker.NewPool(1)
@@ -522,6 +523,7 @@ fn clickTarget(&state UiState, slot u32) u32 {
             Box: {}
             Label: {}
             Image: {}
+            WindowHandle: {}
         }
         current = widgetLink(&state, current, 0)
     }
@@ -609,6 +611,106 @@ fn takeFocusOnClick(&state UiState, slot u32) void {
     restoreWidget(&state, slot, $node)
     if !wanted || focusHasFocus(&state, slot) return
     discard grabFocus(&state, slot)
+}
+
+/// seat_handle_capabilities: binds a device when its capability appears and releases it when
+/// the capability goes away, so a pointer or keyboard that comes back gets a fresh object.
+fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
+    const hasPointer = (capabilities & 1) != 0
+    const hasKeyboard = (capabilities & 2) != 0
+    match globals.pointer {
+        None: {
+            if hasPointer {
+                match globals.seat {
+                    None: {}
+                    Some(seat): {
+                        const pointer = seat.GetPointer()
+                        globals.pointer = .Some(pointer)
+                        match globals.cursorShapes {
+                            None: {}
+                            Some(shapes): { globals.cursorDevice = .Some(shapes.GetPointer(pointer)) }
+                        }
+                    }
+                }
+            }
+        }
+        Some(existing): {
+            if !hasPointer {
+                match globals.cursorDevice {
+                    None: {}
+                    Some(device): { device.Destroy() }
+                }
+                globals.cursorDevice = .None
+                existing.Release()
+                globals.pointer = .None
+            }
+        }
+    }
+    match globals.keyboard {
+        None: {
+            if hasKeyboard {
+                match globals.seat {
+                    None: {}
+                    Some(seat): { globals.keyboard = .Some(seat.GetKeyboard()) }
+                }
+            }
+        }
+        Some(existing): {
+            if !hasKeyboard {
+                existing.Release()
+                globals.keyboard = .None
+            }
+        }
+    }
+}
+
+/// Sends the queued window requests to the toplevels of mapped windows; requests for windows
+/// not mapped yet wait for their first commit.
+fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) void {
+    var requests = takeWindowRequests()
+    var index u64 = 0
+    while index < requests.len() {
+        const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
+        index += 1
+        const position = recordIndexOfSlot(&records, request.window) else {
+            ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
+            continue
+        }
+        const record = records.take(position) else { continue }
+        sendWindowRequest(record.toplevel, globals.seat, request)
+        records.restore(position, $record)
+    }
+}
+
+/// The requests queued before the window was mapped, sent before its first commit as
+/// maximize_initially and fullscreen_initially are.
+fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32) void {
+    var requests = takeWindowRequests()
+    var index u64 = 0
+    while index < requests.len() {
+        const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
+        index += 1
+        if request.window == slot {
+            sendWindowRequest(toplevel, seat, request)
+            continue
+        }
+        ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
+    }
+}
+
+fn recordIndexOfSlot(&records arena<windowRecord>, slot u32) Option<u64> {
+    var index u64 = 0
+    while index < records.len() {
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        const found = record.slot == slot
+        records.restore(index, $record)
+        if found return .Some(index)
+        index += 1
+    }
+    .None
 }
 
 /// sit_window_update_cursor: shows the cursor for the pointer position when it changed; returns
@@ -757,41 +859,7 @@ task uiLoop($identifier String) i32 {
             match event {
                 XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
                 WlSeatCapabilities(capabilities): {
-                    if (capabilities.capabilities & 2) != 0 {
-                        match globals.keyboard {
-                            None: {
-                                match globals.seat {
-                                    None: {}
-                                    Some(seat): {
-                                        globals.keyboard = .Some(seat.GetKeyboard())
-                                    }
-                                }
-                            }
-                            Some(existing): {
-                                discard existing
-                            }
-                        }
-                    }
-                    match globals.pointer {
-                        None: {
-                            if (capabilities.capabilities & 1) != 0 {
-                                match globals.seat {
-                                    None: {}
-                                    Some(seat): {
-                                        const pointer = seat.GetPointer()
-                                        globals.pointer = .Some(pointer)
-                                        match globals.cursorShapes {
-                                            None: {}
-                                            Some(shapes): { globals.cursorDevice = .Some(shapes.GetPointer(pointer)) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Some(existing): {
-                            discard existing
-                        }
-                    }
+                    seatCapabilitiesChanged(&globals, capabilities.capabilities)
                 }
                 XdgToplevelConfigure(configure): {
                     match recordIndexOfSurface(&records, configure.proxy) {
@@ -876,6 +944,10 @@ task uiLoop($identifier String) i32 {
                             pointerX = motion.surfaceX
                             pointerY = motion.surfaceY
                             pointerMoved(slot, motion.surfaceX, motion.surfaceY)
+                            const movedX = motion.surfaceX
+                            const movedY = motion.surfaceY
+                            ui.Edit(fn(&state UiState) void capture(movedX, movedY) { handleMotion(&state, movedX, movedY) })
+                            drainWindowRequests(&records, &globals)
                             cursorShown = showCursor(&globals, slot, pointerX, pointerY, pointerSerial, cursorShown)
                         }
                     }
@@ -929,6 +1001,20 @@ task uiLoop($identifier String) i32 {
                 WlPointerButton(button): {
                     if button.button == primaryButton() && button.stateValue == 1 && beginEdgeResize(&records, pointerWindow, &globals, button.serial, pointerX, pointerY) {
                         continue
+                    }
+                    const pressedButton = button.button
+                    const pressSerial = button.serial
+                    const pressX = pointerX
+                    const pressY = pointerY
+                    if button.stateValue == 1 {
+                        const claimed = ui.Edit(fn(&state UiState) bool capture(pressedButton, pressSerial, pressX, pressY) {
+                            const hovered = state.hovered
+                            handlePress(&state, hovered, pressedButton, pressSerial, pressX, pressY)
+                        })
+                        drainWindowRequests(&records, &globals)
+                        if claimed continue
+                    } else {
+                        ui.Edit(fn(&state UiState) void capture(pressedButton) { handleRelease(&state, pressedButton) })
                     }
                     if button.button == primaryButton() {
                         const clicked = pointerButton(button.stateValue == 1)

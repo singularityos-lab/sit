@@ -149,6 +149,7 @@ fn usesLayoutManager(kind widgetKind) bool {
     match kind {
         Box: true
         Button: true
+        WindowHandle: true
         Window: false
         Label: false
         Image: false
@@ -166,6 +167,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         Image: .ConstantSize
         Box: childrenRequestMode(&state, slot)
         Button: childrenRequestMode(&state, slot)
+        WindowHandle: childrenRequestMode(&state, slot)
         Window: childrenRequestMode(&state, slot)
     }
 }
@@ -354,6 +356,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
     match widgetKindOf(&state, slot) {
         Box: boxMeasure(&state, slot, orientation, forSize)
         Button: binMeasure(&state, slot, orientation, forSize)
+        WindowHandle: binMeasure(&state, slot, orientation, forSize)
         Window: windowMeasure(&state, slot, orientation, forSize)
         Label: labelMeasure(&state, slot, orientation, forSize)
         Image: imageMeasure(&state, slot, orientation)
@@ -1260,6 +1263,7 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     match node.kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Window: windowAllocate(&state, slot, contentX, contentY, aw, ah)
         Label: {}
         Image: {}
@@ -1273,6 +1277,7 @@ fn kindIsWindow(kind widgetKind) bool {
         Label: false
         Button: false
         Image: false
+        WindowHandle: false
     }
 }
 

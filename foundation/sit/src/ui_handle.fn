@@ -1,0 +1,288 @@
+package sit
+
+import reals
+import std.text
+
+fn buttonPrimary() u32 {
+    272
+}
+
+fn buttonSecondary() u32 {
+    273
+}
+
+fn buttonMiddle() u32 {
+    274
+}
+
+/// The click gesture of a WindowHandle: the press count and where the first press landed.
+struct handleClick {
+    handle u32
+    button u32
+    presses u32
+    x f64
+    y f64
+    deadline u64
+}
+
+fn noHandleClick() handleClick {
+    handleClick { handle = noWidget() button = 0 presses = 0 x = 0.0 y = 0.0 deadline = 0 }
+}
+
+/// The drag gesture of a WindowHandle, live between a primary press and its release.
+struct handleDrag {
+    handle u32
+    x f64
+    y f64
+    serial u32
+    active bool
+}
+
+fn noHandleDrag() handleDrag {
+    handleDrag { handle = noWidget() x = 0.0 y = 0.0 serial = 0 active = false }
+}
+
+fn windowRequestMaximize() u8 { 1 }
+fn windowRequestUnmaximize() u8 { 2 }
+fn windowRequestMinimize() u8 { 3 }
+fn windowRequestFullscreen() u8 { 4 }
+fn windowRequestUnfullscreen() u8 { 5 }
+fn windowRequestMenu() u8 { 6 }
+fn windowRequestMove() u8 { 7 }
+fn windowRequestToggleMaximize() u8 { 8 }
+
+/// A request for the toplevel of a window, sent by the loop that owns the surfaces.
+struct windowRequest {
+    window u32
+    kind u8
+    serial u32
+    x f64
+    y f64
+}
+
+fn queueWindowRequest(&state UiState, window u32, kind u8, serial u32, x f64, y f64) void {
+    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y })
+}
+
+/// The nearest WindowHandle at or above slot.
+fn windowHandleAt(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        match widgetKindOf(&state, current) {
+            WindowHandle: {
+                return current
+            }
+            Window: {}
+            Box: {}
+            Label: {}
+            Button: {}
+            Image: {}
+        }
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+/// The toplevel window slot belongs to.
+fn rootWindowOf(&state UiState, slot u32) u32 {
+    var current = slot
+    var last = noWidget()
+    while current != noWidget() {
+        last = current
+        current = widgetLink(&state, current, 0)
+    }
+    if last == noWidget() || !kindIsWindow(widgetKindOf(&state, last)) return noWidget()
+    last
+}
+
+fn absReal(value f64) f64 {
+    if value < 0.0 return 0.0 - value
+    value
+}
+
+/// _sit_gesture_click_stop.
+fn stopHandleClick(&click handleClick) void {
+    click.button = 0
+    click.presses = 0
+}
+
+/// perform_titlebar_action_fallback: the titlebar action the settings name for a gesture.
+fn titlebarAction(&state UiState, handle u32, setting String, serial u32, x f64, y f64) bool {
+    const chosen = propertyText(&state, setting)
+    const window = rootWindowOf(&state, handle)
+    if window == noWidget() || chosen == "" || chosen == "none" return false
+    if text.StartsWith(chosen, "toggle-maximize") {
+        queueWindowRequest(&state, window, windowRequestToggleMaximize(), serial, x, y)
+        return true
+    }
+    if chosen == "lower" return true
+    if chosen == "minimize" {
+        queueWindowRequest(&state, window, windowRequestMinimize(), serial, x, y)
+        return true
+    }
+    if chosen == "menu" {
+        queueWindowRequest(&state, window, windowRequestMenu(), serial, x, y)
+        return true
+    }
+    false
+}
+
+/// click_gesture_pressed_cb and the drag gesture begin of SitWindowHandle; true when the handle
+/// claimed the press, so no other widget sees it.
+fn handlePress(&state UiState, target u32, button u32, serial u32, x f64, y f64) bool {
+    const handle = windowHandleAt(&state, target)
+    if handle == noWidget() {
+        state.handleDrag.active = false
+        return false
+    }
+    var click = state.handleClick
+    const now = monotonicNanoseconds()
+    if click.presses > 0 && (click.handle != handle || now >= click.deadline || click.button != button) {
+        stopHandleClick(&click)
+    }
+    const distance = f64.From(propertyNumber(&state, "sit-double-click-distance")) else { 5.0 }
+    if click.presses > 0 && !(absReal(click.x - x) < distance && absReal(click.y - y) < distance) {
+        stopHandleClick(&click)
+    }
+    click.handle = handle
+    click.button = button
+    const waitMilliseconds = u64.From(propertyNumber(&state, "sit-double-click-time")) else { 400 }
+    click.deadline = now + waitMilliseconds * 1000000
+    const presses = click.presses + 1
+    if button == buttonPrimary() {
+        state.handleDrag = handleDrag { handle = handle x = x y = y serial = serial active = presses == 1 }
+    }
+    var claimed = false
+    if button == buttonPrimary() && presses == 2 {
+        discard titlebarAction(&state, handle, "sit-titlebar-double-click", serial, x, y)
+        claimed = true
+    }
+    if button == buttonSecondary() {
+        claimed = titlebarAction(&state, handle, "sit-titlebar-right-click", serial, x, y)
+        stopHandleClick(&click)
+        state.handleDrag.active = false
+    }
+    if button == buttonMiddle() {
+        claimed = titlebarAction(&state, handle, "sit-titlebar-middle-click", serial, x, y)
+    }
+    if click.presses == 0 {
+        click.x = x
+        click.y = y
+    }
+    click.presses += 1
+    state.handleClick = click
+    claimed
+}
+
+/// sit_gesture_click_update and drag_gesture_update_cb: moving past the drag threshold ends the
+/// click and hands the window to the compositor to move.
+fn handleMotion(&state UiState, x f64, y f64) void {
+    const threshold = f64.From(propertyNumber(&state, "sit-dnd-drag-threshold")) else { 8.0 }
+    var click = state.handleClick
+    if click.presses > 0 && !(absReal(click.x - x) < threshold && absReal(click.y - y) < threshold) {
+        stopHandleClick(&click)
+        state.handleClick = click
+    }
+    const drag = state.handleDrag
+    if !drag.active return
+    if !(absReal(x - drag.x) > threshold || absReal(y - drag.y) > threshold) return
+    state.handleDrag.active = false
+    var stopped = state.handleClick
+    stopHandleClick(&stopped)
+    state.handleClick = stopped
+    const window = rootWindowOf(&state, drag.handle)
+    if window == noWidget() return
+    const pressed = state.pressed
+    if pressed != noWidget() {
+        setOwnFlag(&state, pressed, StateFlagsActive(), false)
+        state.pressed = noWidget()
+        state.drawPending = true
+    }
+    queueWindowRequest(&state, window, windowRequestUnfullscreen(), drag.serial, drag.x, drag.y)
+    queueWindowRequest(&state, window, windowRequestMove(), drag.serial, drag.x, drag.y)
+}
+
+/// The end of the drag gesture.
+fn handleRelease(&state UiState, button u32) void {
+    if button == buttonPrimary() {
+        state.handleDrag.active = false
+    }
+}
+
+fn takeWindowRequests() own arena<windowRequest> {
+    ui.Edit(fn(&state UiState) own arena<windowRequest> {
+        var taken = newArena<windowRequest>()
+        var index u64 = 0
+        while index < state.windowRequests.len() {
+            const request = visitArena<windowRequest, windowRequest>(&state.windowRequests, index, fn(item windowRequest) windowRequest { item })
+            discard taken.add(request)
+            index += 1
+        }
+        state.windowRequests.truncate(0)
+        taken
+    })
+}
+
+fn windowFlags(window u32) [2]bool {
+    ui.Edit(fn(&state UiState) [2]bool capture(window) {
+        const node = takeWidget(&state, window)
+        const flags = [node.maximized, node.fullscreen]
+        restoreWidget(&state, window, $node)
+        flags
+    })
+}
+
+/// Sends one request to its toplevel, as the SitToplevel calls of SitWindow do.
+fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRequest) void {
+    const flags = windowFlags(request.window)
+    const kind = request.kind
+    if kind == windowRequestMaximize() {
+        toplevel.SetMaximized()
+        return
+    }
+    if kind == windowRequestUnmaximize() {
+        toplevel.UnsetMaximized()
+        return
+    }
+    if kind == windowRequestToggleMaximize() {
+        if flags[0] {
+            toplevel.UnsetMaximized()
+            return
+        }
+        toplevel.SetMaximized()
+        return
+    }
+    if kind == windowRequestMinimize() {
+        toplevel.SetMinimized()
+        return
+    }
+    if kind == windowRequestFullscreen() {
+        toplevel.SetFullscreen(.None)
+        return
+    }
+    if kind == windowRequestUnfullscreen() {
+        if flags[1] {
+            toplevel.UnsetFullscreen()
+        }
+        return
+    }
+    const bound = seat else { return }
+    const x = i32.From(reals.Whole(request.x)) else { 0 }
+    const y = i32.From(reals.Whole(request.y)) else { 0 }
+    if kind == windowRequestMenu() {
+        toplevel.ShowWindowMenu(bound, request.serial, x, y)
+        return
+    }
+    if kind == windowRequestMove() {
+        toplevel.Move(bound, request.serial)
+    }
+}
+
+/// sit_window_maximize and friends: the request reaches the toplevel once the window is mapped,
+/// or applies before its first commit.
+fn requestWindowState(window WidgetId, kind u8) void {
+    ui.Edit(fn(&state UiState) void capture(window, kind) {
+        const slot = liveSlot(&state, window) else { return }
+        queueWindowRequest(&state, slot, kind, 0, 0.0, 0.0)
+    })
+}
