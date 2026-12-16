@@ -96,59 +96,6 @@ float roundedRectCoverage(RoundedRect r, vec2 p) {
     return clamp(0.5 - roundedRectDistance(r, p) / scale, 0.0, 1.0);
 }
 
-float gauss(float x, float sigma) {
-    float sigma2 = sigma * sigma;
-    return 1.0 / sqrt(2.0 * PI * sigma2) * exp(-(x * x) / (2.0 * sigma2));
-}
-
-vec2 erf(vec2 x) {
-    vec2 s = sign(x), a = abs(x);
-    x = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
-    x *= x;
-    return s - s / (x * x);
-}
-
-float erfRange(vec2 x, float sigma) {
-    vec2 fromTo = 0.5 - 0.5 * erf(x / (sigma * SQRT1_2));
-    return fromTo.y - fromTo.x;
-}
-
-float ellipseX(vec2 ellipse, float y) {
-    float scaled = y / ellipse.y;
-    return ellipse.x * sqrt(1.0 - scaled * scaled);
-}
-
-float blurCorner(vec2 p, vec2 r, vec2 sigma) {
-    if (min(r.x, r.y) <= 0.0) {
-        return 0.0;
-    }
-    p /= sigma;
-    r /= sigma;
-    if (min(p.x, p.y) <= -2.95 || max(p.x - r.x, p.y - r.y) >= 2.95) {
-        return 0.0;
-    }
-    float total = 0.0;
-    float start = max(p.y - 3.0, 0.0);
-    float end = min(p.y + 3.0, r.y);
-    float step = (end - start) / 7.0;
-    float y = start;
-    for (int i = 0; i < 8; i++) {
-        float x = r.x - ellipseX(r, r.y - y);
-        total -= gauss(p.y - y, 1.0) * erfRange(vec2(-p.x, x - p.x), 1.0);
-        y += step;
-    }
-    return step * total;
-}
-
-float blurRoundedRect(RoundedRect r, vec2 p, vec2 sigma) {
-    float total = erfRange(r.bounds.xz - p.x, sigma.x) * erfRange(r.bounds.yw - p.y, sigma.y);
-    total -= blurCorner(p - r.bounds.xy, cornerOf(r, 0), sigma);
-    total -= blurCorner(vec2(r.bounds.z - p.x, p.y - r.bounds.y), cornerOf(r, 1), sigma);
-    total -= blurCorner(r.bounds.zw - p, cornerOf(r, 2), sigma);
-    total -= blurCorner(vec2(p.x - r.bounds.x, r.bounds.w - p.y), cornerOf(r, 3), sigma);
-    return total;
-}
-
 bool nearHorizontalEdge(vec2 origin, vec2 corner, vec2 p) {
     vec2 d = abs(corner - origin);
     vec2 v = abs(p - origin);
@@ -254,6 +201,10 @@ void main() {
         if (params.y >= 0.0 && borderSide(shape, edge, position) != int(params.y + 0.5)) {
             alpha = 0.0;
         }
+    } else if (kind > 8.5) {
+        float mask = params.y > 0.5 ? texture(atlas, uv).a : 1.0;
+        float inside = roundedRectCoverage(shape, position);
+        alpha = mask * (params.z > 0.5 ? inside : 1.0 - inside);
     } else if (kind > 6.5) {
         vec2 local = position - placement.xy;
         vec2 fw = fwidth(position);
@@ -276,14 +227,12 @@ void main() {
         float clipAlpha = 1.0 - roundedRectCoverage(shape, position);
         RoundedRect shadow = roundedRectShrink(shape, -vec4(edge.z));
         shadow.bounds += edge.xyxy;
-        vec2 sigma = vec2(0.5 * edge.w);
-        alpha = clipAlpha * blurRoundedRect(shadow, position, sigma);
+        alpha = clipAlpha * roundedRectCoverage(shadow, position);
     } else {
         float clipAlpha = roundedRectCoverage(shape, position);
         RoundedRect shadow = roundedRectShrink(shape, vec4(edge.z));
         shadow.bounds += edge.xyxy;
-        vec2 sigma = vec2(0.5 * edge.w);
-        alpha = clipAlpha * (1.0 - blurRoundedRect(shadow, position, sigma));
+        alpha = clipAlpha * (1.0 - roundedRectCoverage(shadow, position));
     }
     result = color0 * alpha * clipCoverage(position);
 }

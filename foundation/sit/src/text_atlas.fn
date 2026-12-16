@@ -103,6 +103,54 @@ struct GlyphAtlas {
         .Some(slot)
     }
 
+    /// Stores width * height coverage cells of mask, whose rows are mask.width cells apart, under key.
+    fn StoreMask(&self, key u64, &mask nativeGrid, width i32, height i32) Option<GlyphSlot> {
+        var position = glyphAtlasHash(key) & self.mask
+        while true {
+            const stored = glyphAtlasWord(&self.keys, position)
+            if stored == 0 break
+            if stored == key {
+                const index = glyphAtlasWord(&self.entries, position)
+                return glyphAtlasSlot(&self.slots, index)
+            }
+            position = (position + 1) & self.mask
+        }
+        const placed = self.place(width, height) else { return .None }
+        const slot = GlyphSlot { X = placed.X Y = placed.Y Width = width Height = height Left = 0 Top = 0 }
+        self.writeMask(slot, &mask)
+        const index = self.slots.add(slot)
+        setGlyphAtlasWord(&self.keys, position, key)
+        setGlyphAtlasWord(&self.entries, position, index)
+        if (self.slots.len() + 1) * 2 > self.mask {
+            self.grow()
+        }
+        self.version += 1
+        .Some(slot)
+    }
+
+    fn writeMask(&self, slot GlyphSlot, &mask nativeGrid) void {
+        // SAFETY: place kept the slot within size * size pixels of four bytes.
+        unsafe {
+            const atlas = pointerFromAddress<*u8>(usize.From(self.memory))
+            const stride = mask.width
+            var row i32 = 0
+            while row < slot.Height {
+                var column i32 = 0
+                while column < slot.Width {
+                    const level = gridI32(&mask, cellIndex(stride, column, row))
+                    const coverage = u8.From(level) else { 255 }
+                    const to = usize.From(((slot.Y + row) * self.size + slot.X + column) * 4) else { return }
+                    *(atlas + to) = coverage
+                    *(atlas + to + 1) = coverage
+                    *(atlas + to + 2) = coverage
+                    *(atlas + to + 3) = coverage
+                    column += 1
+                }
+                row += 1
+            }
+        }
+    }
+
     fn writeImage(&self, slot GlyphSlot, &layer rgbaLayer) void {
         // SAFETY: place kept the slot within size * size pixels of four bytes.
         unsafe {

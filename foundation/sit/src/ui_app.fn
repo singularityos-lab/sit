@@ -428,7 +428,7 @@ fn appendPass(&passes framePassList, &source arena<GpuNode>, pass i32) void {
             Some(taken): {
                 var quad = taken
                 const position = passes.nodes.len()
-                const isGroup = quad.Params[0] > 5.5
+                const isGroup = quad.Params[0] == gpuNodeKindGroup()
                 const group = i32.From(reals.Whole(f64.From(quad.Params[1]))) else { -1 }
                 discard passes.nodes.add($quad)
                 if isGroup {

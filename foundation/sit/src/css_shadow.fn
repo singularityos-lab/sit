@@ -1,0 +1,746 @@
+package sit
+
+import reals
+
+/// A pixel-aligned rectangle from x1, y1 up to x2, y2.
+struct shadowRect {
+    x1 i32
+    y1 i32
+    x2 i32
+    y2 i32
+}
+
+/// A rounded rectangle in user space with corner radii in the order top-left, top-right, bottom-right, bottom-left.
+struct shadowShape {
+    x f64
+    y f64
+    width f64
+    height f64
+    widths [4]f64
+    heights [4]f64
+}
+
+/// One box-shadow being drawn: the shadow shape, the inset frame, the widget outline and the clip extents.
+struct shadowJob {
+    box shadowShape
+    frame shadowShape
+    inset bool
+    outline RoundedBox
+    outer shadowRect
+    radius f64
+    color Rgba
+    clip NodeClip
+}
+
+/// A blurred mask in the atlas and how its texels map to user space on each axis.
+struct shadowPlacement {
+    slot GlyphSlot
+    originX f64
+    originY f64
+    repeatX bool
+    repeatY bool
+}
+
+fn shadowGaussianFactor() f64 {
+    3.0 * reals.Sqrt(2.0 * piValue()) / 4.0
+}
+
+/// sit_cairo_blur_compute_pixels.
+fn shadowClipPixels(radius f64) i32 {
+    wholeOf(reals.Floor(radius * shadowGaussianFactor() * 1.5 + 0.5))
+}
+
+fn shadowFilterSize(radius i32) i32 {
+    wholeOf(shadowGaussianFactor() * realOf(radius))
+}
+
+fn shadowStride(width i32) i32 {
+    (width + 3) / 4 * 4
+}
+
+fn shadowFloor(value f64) i32 {
+    wholeOf(reals.Floor(value))
+}
+
+fn shadowCeil(value f64) i32 {
+    wholeOf(reals.Ceil(value))
+}
+
+fn shadowLarger(first f64, second f64) f64 {
+    if first > second return first
+    second
+}
+
+fn shadowSmaller(first f64, second f64) f64 {
+    if first < second return first
+    second
+}
+
+/// blur_xspan: one box blur pass over a row of rowWidth cells.
+fn shadowBlurSpan(&buffer nativeGrid, row i32, &scratch nativeGrid, rowWidth i32, size i32, shift i32) void {
+    var offset = size / 2
+    if size % 2 == 0 {
+        offset = (size - shift) / 2
+    }
+    var sum i32 = 0
+    var index = offset - size
+    while index < rowWidth + offset {
+        if index >= 0 && index < rowWidth {
+            sum += gridI32(&buffer, cellIndex(rowWidth, index, row))
+        }
+        if index >= offset {
+            if index >= size {
+                sum -= gridI32(&buffer, cellIndex(rowWidth, index - size, row))
+            }
+            setGridI32(&scratch, cellIndex(rowWidth, index - offset, 0), (sum + size / 2) / size)
+        }
+        index += 1
+    }
+    var column i32 = 0
+    while column < rowWidth {
+        setGridI32(&buffer, cellIndex(rowWidth, column, row), gridI32(&scratch, cellIndex(rowWidth, column, 0)))
+        column += 1
+    }
+}
+
+/// blur_rows: three box passes per row, centred for even filter sizes.
+fn shadowBlurRows(&buffer nativeGrid, &scratch nativeGrid, width i32, height i32, size i32) void {
+    var row i32 = 0
+    while row < height {
+        if size % 2 == 1 {
+            shadowBlurSpan(&buffer, row, &scratch, width, size, 0)
+            shadowBlurSpan(&buffer, row, &scratch, width, size, 0)
+            shadowBlurSpan(&buffer, row, &scratch, width, size, 0)
+            row += 1
+            continue
+        }
+        shadowBlurSpan(&buffer, row, &scratch, width, size, 1)
+        shadowBlurSpan(&buffer, row, &scratch, width, size, -1)
+        shadowBlurSpan(&buffer, row, &scratch, width, size + 1, 0)
+        row += 1
+    }
+}
+
+/// flip_buffer: swaps rows and columns.
+fn shadowFlip(&target nativeGrid, &source nativeGrid, width i32, height i32) void {
+    var column i32 = 0
+    while column < width {
+        var row i32 = 0
+        while row < height {
+            setGridI32(&target, cellIndex(height, row, column), gridI32(&source, cellIndex(width, column, row)))
+            row += 1
+        }
+        column += 1
+    }
+}
+
+/// sit_cairo_blur_surface on an A8 buffer whose rows are stride cells wide.
+fn shadowBlurSurface(&buffer nativeGrid, stride i32, height i32, radius f64, blurX bool, blurY bool) void {
+    const whole = wholeOf(radius)
+    if whole <= 1 return
+    if !blurX && !blurY return
+    const size = shadowFilterSize(whole)
+    var flipped = newNativeGrid(stride, height)
+    var scratch = newNativeGrid(largerInt(stride, height), 1)
+    if blurY {
+        shadowFlip(&flipped, &buffer, stride, height)
+        shadowBlurRows(&flipped, &scratch, height, stride, size)
+        shadowFlip(&buffer, &flipped, height, stride)
+    }
+    if blurX {
+        shadowBlurRows(&buffer, &scratch, stride, height, size)
+    }
+}
+
+fn shadowLineTo(&path svgPath, &started bool, x f64, y f64) void {
+    const point = [fixedPoint(x), fixedPoint(y)]
+    if !started {
+        discard path.segments.add(.Move(point))
+        started = true
+        return
+    }
+    discard path.segments.add(.Line(point))
+}
+
+/// _arc_segments_needed for a circle whose major axis is radius, at cairo's default tolerance.
+fn shadowArcSegments(angle f64, radius f64) i32 {
+    const tolerance = 0.1 / radius
+    var largest = piValue() / 4.0
+    if 0.0000238647043651461047433 < tolerance {
+        largest = piValue() / 3.0
+    }
+    if 0.000272567143730179811158 < tolerance {
+        largest = piValue() / 2.0
+    }
+    if 0.0185185185185185036127 < tolerance {
+        largest = piValue()
+    }
+    largerInt(shadowCeil(angle / largest), 1)
+}
+
+fn shadowArcSegment(&path svgPath, cx f64, cy f64, rx f64, ry f64, first f64, last f64) void {
+    const sinFirst = sine(first)
+    const cosFirst = cosine(first)
+    const sinLast = sine(last)
+    const cosLast = cosine(last)
+    const h = 4.0 / 3.0 * tangent((last - first) / 4.0)
+    discard path.segments.add(.Cubic([
+        fixedPoint(cx + rx * (cosFirst - h * sinFirst)), fixedPoint(cy + ry * (sinFirst + h * cosFirst)),
+        fixedPoint(cx + rx * (cosLast + h * sinLast)), fixedPoint(cy + ry * (sinLast - h * cosLast)),
+        fixedPoint(cx + rx * cosLast), fixedPoint(cy + ry * sinLast)
+    ]))
+}
+
+/// _cairo_ellipsis: a quarter ellipse as cairo_arc builds it under a scaled matrix.
+fn shadowEllipsis(&path svgPath, &started bool, cx f64, cy f64, rx f64, ry f64, first f64, last f64) void {
+    if rx <= 0.0 || ry <= 0.0 {
+        shadowLineTo(&path, &started, cx, cy)
+        return
+    }
+    shadowLineTo(&path, &started, cx + rx * cosine(first), cy + ry * sine(first))
+    const segments = shadowArcSegments(last - first, shadowLarger(rx, ry))
+    const step = (last - first) / realOf(segments)
+    var angle = first
+    var index i32 = 1
+    while index < segments {
+        shadowArcSegment(&path, cx, cy, rx, ry, angle, angle + step)
+        angle += step
+        index += 1
+    }
+    shadowArcSegment(&path, cx, cy, rx, ry, angle, last)
+}
+
+/// sit_rounded_rect_path, moved by -shiftX, -shiftY into a mask's pixel space.
+fn shadowShapePath(shape shadowShape, shiftX f64, shiftY f64) svgPath {
+    var path = newSvgPath()
+    var started = false
+    const pi = piValue()
+    const left = shape.x - shiftX
+    const top = shape.y - shiftY
+    const right = left + shape.width
+    const bottom = top + shape.height
+    shadowEllipsis(&path, &started, left + shape.widths[0], top + shape.heights[0], shape.widths[0], shape.heights[0], pi, 3.0 * pi / 2.0)
+    shadowEllipsis(&path, &started, right - shape.widths[1], top + shape.heights[1], shape.widths[1], shape.heights[1], 0.0 - pi / 2.0, 0.0)
+    shadowEllipsis(&path, &started, right - shape.widths[2], bottom - shape.heights[2], shape.widths[2], shape.heights[2], 0.0, pi / 2.0)
+    shadowEllipsis(&path, &started, left + shape.widths[3], bottom - shape.heights[3], shape.widths[3], shape.heights[3], pi / 2.0, pi)
+    discard path.segments.add(.Close)
+    path
+}
+
+/// sit_cairo_rect: the frame of an inset shadow, filled even-odd around its box.
+fn shadowRectContour(&path svgPath, frame shadowShape, shiftX f64, shiftY f64) void {
+    const left = fixedPoint(frame.x - shiftX)
+    const top = fixedPoint(frame.y - shiftY)
+    const right = left + fixedPoint(frame.width)
+    const bottom = top + fixedPoint(frame.height)
+    discard path.segments.add(.Move([left, top]))
+    discard path.segments.add(.Line([right, top]))
+    discard path.segments.add(.Line([right, bottom]))
+    discard path.segments.add(.Line([left, bottom]))
+    discard path.segments.add(.Close)
+}
+
+/// Coverage of shape, or of frame outside shape when inset, over a width by height A8 surface whose first pixel sits at originX, originY.
+fn shadowCoverage(shape shadowShape, frame shadowShape, inset bool, originX f64, originY f64, width i32, height i32) own nativeGrid {
+    const stride = shadowStride(width)
+    var cells = newNativeGrid(stride, height)
+    var path = shadowShapePath(shape, originX, originY)
+    if inset {
+        shadowRectContour(&path, frame, originX, originY)
+    }
+    var contours = flattenSvgPath(&path, identityMatrix())
+    var coverage = rasterizeContours(&contours, width, height, inset)
+    var row i32 = 0
+    while row < height {
+        var column i32 = 0
+        while column < width {
+            const cell = gridIndex(&coverage, column, row)
+            const level = wholeOf(f64.From(gridF32(&coverage, cell)))
+            setGridI32(&cells, cellIndex(stride, column, row), level)
+            column += 1
+        }
+        row += 1
+    }
+    cells
+}
+
+fn shadowHashStep(hash [2]u64, value u64) [2]u64 {
+    const byte = value & 4294967295
+    [((hash[0] ^ byte) * 16777619) & 4294967295, (hash[1] * 33 + byte) & 4294967295]
+}
+
+fn shadowWord(value i32) u64 {
+    const word = u64.From(value) else { return 0 }
+    word
+}
+
+fn shadowKey(hash [2]u64) u64 {
+    4611686018427387904 | ((hash[0] & 2147483647) << 31) | (hash[1] & 2147483647)
+}
+
+fn shadowCellsKey(&cells nativeGrid, width i32, height i32) u64 {
+    var hash [2]u64 = [2166136261, 5381]
+    hash = shadowHashStep(hash, 2)
+    hash = shadowHashStep(hash, shadowWord(width))
+    hash = shadowHashStep(hash, shadowWord(height))
+    const stride = cells.width
+    var row i32 = 0
+    while row < height {
+        var column i32 = 0
+        while column < width {
+            hash = shadowHashStep(hash, shadowWord(gridI32(&cells, cellIndex(stride, column, row))))
+            column += 1
+        }
+        row += 1
+    }
+    shadowKey(hash)
+}
+
+/// The blurred corner mask of sit_cairo_shadow_draw_corner, cached by blur radius, corner and size.
+fn shadowCornerMask(&atlas GlyphAtlas, radius f64, cornerWidth f64, cornerHeight f64, width i32, height i32, clipRadius i32) Option<GlyphSlot> {
+    var hash [2]u64 = [2166136261, 5381]
+    hash = shadowHashStep(hash, 1)
+    hash = shadowHashStep(hash, reals.Bits(radius))
+    hash = shadowHashStep(hash, reals.Bits(radius) >> 32)
+    hash = shadowHashStep(hash, reals.Bits(cornerWidth))
+    hash = shadowHashStep(hash, reals.Bits(cornerWidth) >> 32)
+    hash = shadowHashStep(hash, reals.Bits(cornerHeight))
+    hash = shadowHashStep(hash, reals.Bits(cornerHeight) >> 32)
+    hash = shadowHashStep(hash, shadowWord(width))
+    hash = shadowHashStep(hash, shadowWord(height))
+    const key = shadowKey(hash)
+    match atlas.Cached(key) {
+        Some(slot): { return .Some(slot) }
+        None: {}
+    }
+    const maskWidth = width + clipRadius
+    const maskHeight = height + clipRadius
+    const inset = realOf(clipRadius)
+    const shape = shadowShape {
+        x = inset
+        y = inset
+        width = 2.0 * realOf(width)
+        height = 2.0 * realOf(height)
+        widths = [cornerWidth, 0.0, 0.0, 0.0]
+        heights = [cornerHeight, 0.0, 0.0, 0.0]
+    }
+    var cells = shadowCoverage(shape, shape, false, 0.0, 0.0, maskWidth, maskHeight)
+    shadowBlurSurface(&cells, shadowStride(maskWidth), maskHeight, radius, true, true)
+    atlas.StoreMask(key, &cells, width, height)
+}
+
+/// sit_cairo_shadow_draw through sit_cairo_blur_start_drawing and finish_drawing, over the clip extents.
+fn shadowGenericMask(&atlas GlyphAtlas, job shadowJob, extents shadowRect, blurX bool, blurY bool, repeat bool) Option<shadowPlacement> {
+    const radius = job.radius
+    const blurring = (blurX || blurY) && radius > 1.0
+    var clipRadius i32 = 0
+    if blurring {
+        clipRadius = shadowClipPixels(radius)
+    }
+    var left = realOf(extents.x1)
+    var top = realOf(extents.y1)
+    var width = extents.x2 - extents.x1
+    var height = extents.y2 - extents.y1
+    if blurring && blurX {
+        width += 2 * clipRadius
+    }
+    if blurring && blurY {
+        height += 2 * clipRadius
+    }
+    var repeatX = false
+    var repeatY = false
+    if blurring && repeat && !blurX {
+        width = 1
+        left = (realOf(extents.x1) + realOf(extents.x2)) / 2.0
+        repeatX = true
+    }
+    if blurring && repeat && !blurY {
+        height = 1
+        top = (realOf(extents.y1) + realOf(extents.y2)) / 2.0
+        repeatY = true
+    }
+    if width <= 0 || height <= 0 return .None
+    var originX = left
+    var originY = top
+    if blurring && blurX {
+        originX = left - realOf(clipRadius)
+    }
+    if blurring && blurY {
+        originY = top - realOf(clipRadius)
+    }
+    var cells = shadowCoverage(job.box, job.frame, job.inset, originX, originY, width, height)
+    if blurring {
+        shadowBlurSurface(&cells, shadowStride(width), height, reals.Rounded(1.0001 * radius), blurX, blurY)
+    }
+    const key = shadowCellsKey(&cells, width, height)
+    const slot = atlas.StoreMask(key, &cells, width, height) else { return .None }
+    .Some(shadowPlacement { slot = slot originX = originX originY = originY repeatX = repeatX repeatY = repeatY })
+}
+
+fn shadowRectAt(&rects arena<shadowRect>, index u64) shadowRect {
+    visitArena<shadowRect, shadowRect>(&rects, index, fn(value shadowRect) shadowRect { value })
+}
+
+fn shadowRectEmpty(rect shadowRect) bool {
+    rect.x1 >= rect.x2 || rect.y1 >= rect.y2
+}
+
+fn shadowIntersect(first shadowRect, second shadowRect) shadowRect {
+    shadowRect {
+        x1 = largerInt(first.x1, second.x1)
+        y1 = largerInt(first.y1, second.y1)
+        x2 = smallerInt(first.x2, second.x2)
+        y2 = smallerInt(first.y2, second.y2)
+    }
+}
+
+/// The parts of rects inside area.
+fn shadowClipRects(&rects arena<shadowRect>, area shadowRect) own arena<shadowRect> {
+    var parts = newArena<shadowRect>()
+    var index u64 = 0
+    while index < rects.len() {
+        const part = shadowIntersect(shadowRectAt(&rects, index), area)
+        index += 1
+        if shadowRectEmpty(part) continue
+        discard parts.add(part)
+    }
+    parts
+}
+
+/// cairo_region_subtract_rectangle on a list of disjoint rectangles.
+fn shadowSubtract(&rects arena<shadowRect>, cut shadowRect) own arena<shadowRect> {
+    var kept = newArena<shadowRect>()
+    var index u64 = 0
+    while index < rects.len() {
+        const rect = shadowRectAt(&rects, index)
+        index += 1
+        const overlap = shadowIntersect(rect, cut)
+        if shadowRectEmpty(overlap) {
+            discard kept.add(rect)
+            continue
+        }
+        const pieces [4]shadowRect = [
+            shadowRect { x1 = rect.x1 y1 = rect.y1 x2 = rect.x2 y2 = overlap.y1 },
+            shadowRect { x1 = rect.x1 y1 = overlap.y1 x2 = overlap.x1 y2 = overlap.y2 },
+            shadowRect { x1 = overlap.x2 y1 = overlap.y1 x2 = rect.x2 y2 = overlap.y2 },
+            shadowRect { x1 = rect.x1 y1 = overlap.y2 x2 = rect.x2 y2 = rect.y2 }
+        ]
+        var piece usize = 0
+        while piece < 4 {
+            if !shadowRectEmpty(pieces[piece]) {
+                discard kept.add(pieces[piece])
+            }
+            piece += 1
+        }
+    }
+    kept
+}
+
+fn shadowExtents(&rects arena<shadowRect>, outer shadowRect) shadowRect {
+    var extents = shadowRectAt(&rects, 0)
+    var index u64 = 1
+    while index < rects.len() {
+        const rect = shadowRectAt(&rects, index)
+        extents = shadowRect {
+            x1 = smallerInt(extents.x1, rect.x1)
+            y1 = smallerInt(extents.y1, rect.y1)
+            x2 = largerInt(extents.x2, rect.x2)
+            y2 = largerInt(extents.y2, rect.y2)
+        }
+        index += 1
+    }
+    shadowIntersect(extents, outer)
+}
+
+fn shadowShapeOf(box RoundedBox) shadowShape {
+    shadowShape {
+        x = wide(box.X)
+        y = wide(box.Y)
+        width = wide(box.Width)
+        height = wide(box.Height)
+        widths = [wide(box.Widths[0]), wide(box.Widths[1]), wide(box.Widths[2]), wide(box.Widths[3])]
+        heights = [wide(box.Heights[0]), wide(box.Heights[1]), wide(box.Heights[2]), wide(box.Heights[3])]
+    }
+}
+
+/// border_radius_shrink.
+fn shadowCornerShrink(width f64, height f64, amountX f64, amountY f64, maxWidth f64, maxHeight f64) [2]f64 {
+    var cornerWidth = width
+    var cornerHeight = height
+    if cornerWidth > 0.0 {
+        cornerWidth -= amountX
+    }
+    if cornerHeight > 0.0 {
+        cornerHeight -= amountY
+    }
+    if cornerWidth <= 0.0 || cornerHeight <= 0.0 return [0.0, 0.0]
+    [shadowSmaller(cornerWidth, maxWidth), shadowSmaller(cornerHeight, maxHeight)]
+}
+
+/// sit_rounded_rect_shrink by the same amount on every side.
+fn shadowShrink(shape shadowShape, amount f64) shadowShape {
+    var result = shape
+    const total = amount * 2.0
+    if shape.width - total < 0.0 {
+        result.x = shape.x + amount * shape.width / total
+        result.width = 0.0
+    }
+    if shape.width - total >= 0.0 {
+        result.x += amount
+        result.width -= total
+    }
+    if shape.height - total < 0.0 {
+        result.y = shape.y + amount * shape.height / total
+        result.height = 0.0
+    }
+    if shape.height - total >= 0.0 {
+        result.y += amount
+        result.height -= total
+    }
+    var corner usize = 0
+    while corner < 4 {
+        const shrunk = shadowCornerShrink(shape.widths[corner], shape.heights[corner], amount, amount, result.width, result.height)
+        result.widths[corner] = shrunk[0]
+        result.heights[corner] = shrunk[1]
+        corner += 1
+    }
+    result
+}
+
+fn shadowAxisUv(start i32, from i32, to i32, origin f64, flip bool, repeat bool, size f64) [2]f32 {
+    if repeat {
+        const middle = gpuReal((realOf(start) + 0.5) / size)
+        return [middle, middle]
+    }
+    if flip {
+        return [gpuReal((realOf(start) + origin - realOf(from)) / size), gpuReal((realOf(start) + origin - realOf(to)) / size)]
+    }
+    [gpuReal((realOf(start) + realOf(from) - origin) / size), gpuReal((realOf(start) + realOf(to) - origin) / size)]
+}
+
+fn shadowPartNode(part shadowRect, job shadowJob, uv [4]f32, sampled bool) GpuNode {
+    var node = nodeWithOutline(gpuNodeKindShadowMask(), job.outline, job.color, job.clip)
+    node.Bounds = [gpuReal(realOf(part.x1)), gpuReal(realOf(part.y1)), gpuReal(realOf(part.x2 - part.x1)), gpuReal(realOf(part.y2 - part.y1))]
+    node.Uv = uv
+    node.Params = [gpuNodeKindShadowMask(), if sampled { 1.0 } else { 0.0 }, if job.inset { 1.0 } else { 0.0 }, 0.0]
+    node
+}
+
+fn shadowPlacementNodes(&nodes arena<GpuNode>, &parts arena<shadowRect>, placement shadowPlacement, job shadowJob, size f64) void {
+    var index u64 = 0
+    while index < parts.len() {
+        const part = shadowRectAt(&parts, index)
+        index += 1
+        const across = shadowAxisUv(placement.slot.X, part.x1, part.x2, placement.originX, false, placement.repeatX, size)
+        const down = shadowAxisUv(placement.slot.Y, part.y1, part.y2, placement.originY, false, placement.repeatY, size)
+        discard nodes.add(shadowPartNode(part, job, [across[0], down[0], across[1], down[1]], true))
+    }
+}
+
+/// sit_cairo_shadow_draw_corner: a cached mask for an outset corner, the generic blur when inset or when corners overlap.
+fn shadowCorner(&nodes arena<GpuNode>, &atlas GlyphAtlas, &remaining arena<shadowRect>, job shadowJob, corner usize) own arena<shadowRect> {
+    const box = job.box
+    const clipRadius = shadowClipPixels(job.radius)
+    const reach = realOf(clipRadius)
+    const left = corner == 0 || corner == 3
+    const top = corner == 0 || corner == 1
+    var overlapped = false
+    var x1 = shadowFloor(box.x + box.width - box.widths[corner] - reach)
+    var x2 = shadowCeil(box.x + box.width + reach)
+    var anchorX = x2
+    if left {
+        x1 = shadowFloor(box.x - reach)
+        x2 = shadowCeil(box.x + box.widths[corner] + reach)
+        anchorX = x1
+        const farthest = shadowFloor(box.x + box.width - shadowLarger(box.widths[1], box.widths[2]) - reach)
+        overlapped = x2 > farthest
+    }
+    if !left {
+        const nearest = shadowCeil(box.x + shadowLarger(box.widths[0], box.widths[3]) + reach)
+        overlapped = nearest > x1
+    }
+    var y1 = shadowFloor(box.y + box.height - box.heights[corner] - reach)
+    var y2 = shadowCeil(box.y + box.height + reach)
+    var anchorY = y2
+    if top {
+        y1 = shadowFloor(box.y - reach)
+        y2 = shadowCeil(box.y + box.heights[corner] + reach)
+        anchorY = y1
+        const farthest = shadowFloor(box.y + box.height - shadowLarger(box.heights[3], box.heights[2]) - reach)
+        overlapped = overlapped || y2 > farthest
+    }
+    if !top {
+        const nearest = shadowCeil(box.y + shadowLarger(box.heights[0], box.heights[1]) + reach)
+        overlapped = overlapped || nearest > y1
+    }
+    const drawn = shadowRect { x1 = x1 y1 = y1 x2 = x2 y2 = y2 }
+    var parts = shadowClipRects(&remaining, drawn)
+    const size = realOf(atlas.Size())
+    const generic = job.inset || overlapped
+    if parts.len() > 0 && generic {
+        match shadowGenericMask(&atlas, job, shadowExtents(&parts, job.outer), true, true, false) {
+            None: {}
+            Some(placement): { shadowPlacementNodes(&nodes, &parts, placement, job, size) }
+        }
+    }
+    if parts.len() > 0 && !generic {
+        match shadowCornerMask(&atlas, job.radius, box.widths[corner], box.heights[corner], x2 - x1, y2 - y1, clipRadius) {
+            None: {}
+            Some(slot): {
+                var index u64 = 0
+                while index < parts.len() {
+                    const part = shadowRectAt(&parts, index)
+                    index += 1
+                    const across = shadowAxisUv(slot.X, part.x1, part.x2, realOf(anchorX), !left, false, size)
+                    const down = shadowAxisUv(slot.Y, part.y1, part.y2, realOf(anchorY), !top, false, size)
+                    discard nodes.add(shadowPartNode(part, job, [across[0], down[0], across[1], down[1]], true))
+                }
+            }
+        }
+    }
+    shadowSubtract(&remaining, drawn)
+}
+
+/// sit_cairo_shadow_draw_side: a one pixel strip blurred across the edge and repeated along it.
+fn shadowSide(&nodes arena<GpuNode>, &atlas GlyphAtlas, &remaining arena<shadowRect>, job shadowJob, side usize) own arena<shadowRect> {
+    const box = job.box
+    const reach = realOf(shadowClipPixels(job.radius))
+    const across = side == 0 || side == 2
+    var x1 = shadowFloor(box.x - reach)
+    var x2 = shadowCeil(box.x + box.width + reach)
+    var y1 = shadowFloor(box.y - reach)
+    var y2 = shadowCeil(box.y + box.height + reach)
+    if side == 3 {
+        x2 = shadowCeil(box.x + reach)
+    }
+    if side == 1 {
+        x1 = shadowFloor(box.x + box.width - reach)
+    }
+    if side == 0 {
+        y2 = shadowCeil(box.y + reach)
+    }
+    if side == 2 {
+        y1 = shadowFloor(box.y + box.height - reach)
+    }
+    const drawn = shadowRect { x1 = x1 y1 = y1 x2 = x2 y2 = y2 }
+    var parts = shadowClipRects(&remaining, drawn)
+    if parts.len() > 0 {
+        match shadowGenericMask(&atlas, job, shadowExtents(&parts, job.outer), !across, across, true) {
+            None: {}
+            Some(placement): { shadowPlacementNodes(&nodes, &parts, placement, job, realOf(atlas.Size())) }
+        }
+    }
+    shadowSubtract(&remaining, drawn)
+}
+
+/// Whether rect lies inside shape away from its rounded corners, where an unblurred fill covers every pixel.
+fn shadowSolidInside(shape shadowShape, rect shadowRect) bool {
+    const left = realOf(rect.x1)
+    const top = realOf(rect.y1)
+    const right = realOf(rect.x2)
+    const bottom = realOf(rect.y2)
+    if left < shape.x || top < shape.y || right > shape.x + shape.width || bottom > shape.y + shape.height return false
+    const corners [4][4]f64 = [
+        [shape.x, shape.y, shape.x + shape.widths[0], shape.y + shape.heights[0]],
+        [shape.x + shape.width - shape.widths[1], shape.y, shape.x + shape.width, shape.y + shape.heights[1]],
+        [shape.x + shape.width - shape.widths[2], shape.y + shape.height - shape.heights[2], shape.x + shape.width, shape.y + shape.height],
+        [shape.x, shape.y + shape.height - shape.heights[3], shape.x + shape.widths[3], shape.y + shape.height]
+    ]
+    var corner usize = 0
+    while corner < 4 {
+        const area = corners[corner]
+        corner += 1
+        if area[2] <= area[0] || area[3] <= area[1] continue
+        if left < area[2] && right > area[0] && top < area[3] && bottom > area[1] return false
+    }
+    true
+}
+
+/// The nine parts of the blurred shadow: corners, sides, then the rest unblurred, each clipped to what is still left.
+fn shadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, job shadowJob, start shadowRect) void {
+    var remaining = newArena<shadowRect>()
+    discard remaining.add(start)
+    var corner usize = 0
+    while corner < 4 {
+        remaining = shadowCorner(&nodes, &atlas, &remaining, job, corner)
+        corner += 1
+    }
+    var side usize = 0
+    while side < 4 {
+        remaining = shadowSide(&nodes, &atlas, &remaining, job, side)
+        side += 1
+    }
+    var index u64 = 0
+    while index < remaining.len() {
+        const rect = shadowIntersect(shadowRectAt(&remaining, index), job.outer)
+        index += 1
+        if shadowRectEmpty(rect) continue
+        const inside = shadowSolidInside(job.box, rect)
+        if inside && job.inset continue
+        if inside {
+            discard nodes.add(shadowPartNode(rect, job, [0.0, 0.0, 0.0, 0.0], false))
+            continue
+        }
+        var single = newArena<shadowRect>()
+        discard single.add(rect)
+        match shadowGenericMask(&atlas, job, rect, false, false, false) {
+            None: {}
+            Some(placement): { shadowPlacementNodes(&nodes, &single, placement, job, realOf(atlas.Size())) }
+        }
+    }
+}
+
+fn shadowRectAround(shape shadowShape) shadowRect {
+    shadowRect {
+        x1 = shadowFloor(shape.x)
+        y1 = shadowFloor(shape.y)
+        x2 = shadowCeil(shape.x + shape.width)
+        y2 = shadowCeil(shape.y + shape.height)
+    }
+}
+
+/// sit_outset_shadow_node_draw, as the cairo renderer draws it.
+fn appendOutsetShadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, outline RoundedBox, offsetX f64, offsetY f64, spread f64, blur f64, color Rgba, clip NodeClip) void {
+    const radius = blur / 2.0
+    if radius <= 1.0 {
+        discard nodes.add(OutsetShadowNode(outline, gpuReal(offsetX), gpuReal(offsetY), gpuReal(spread), gpuReal(blur), color, clip))
+        return
+    }
+    const reach = realOf(shadowClipPixels(radius))
+    const extent = realOf(shadowClipPixels(reals.Ceil(blur / 2.0)))
+    const bounds = shadowShapeOf(outline)
+    var frame = bounds
+    frame.x -= shadowLarger(0.0, reals.Ceil(extent + spread - offsetX))
+    frame.y -= shadowLarger(0.0, reals.Ceil(extent + spread - offsetY))
+    frame.width = bounds.x + bounds.width + shadowLarger(0.0, reals.Ceil(extent + spread + offsetX)) - frame.x
+    frame.height = bounds.y + bounds.height + shadowLarger(0.0, reals.Ceil(extent + spread + offsetY)) - frame.y
+    var moved = bounds
+    moved.x += offsetX
+    moved.y += offsetY
+    const box = shadowShrink(moved, 0.0 - spread)
+    const job = shadowJob { box = box frame = frame inset = false outline = outline outer = shadowRectAround(frame) radius = radius color = color clip = clip }
+    const start = shadowRect {
+        x1 = shadowFloor(box.x - reach)
+        y1 = shadowFloor(box.y - reach)
+        x2 = shadowCeil(box.x + box.width + reach)
+        y2 = shadowCeil(box.y + box.height + reach)
+    }
+    shadowParts(&nodes, &atlas, job, start)
+}
+
+/// sit_inset_shadow_node_draw, as the cairo renderer draws it.
+fn appendInsetShadowParts(&nodes arena<GpuNode>, &atlas GlyphAtlas, outline RoundedBox, offsetX f64, offsetY f64, spread f64, blur f64, color Rgba, clip NodeClip) void {
+    const radius = blur / 2.0
+    if radius <= 1.0 {
+        discard nodes.add(InsetShadowNode(outline, gpuReal(offsetX), gpuReal(offsetY), gpuReal(spread), gpuReal(blur), color, clip))
+        return
+    }
+    const bounds = shadowShapeOf(outline)
+    var moved = bounds
+    moved.x += offsetX
+    moved.y += offsetY
+    const box = shadowShrink(moved, spread)
+    const frame = shadowShrink(bounds, 0.0 - realOf(shadowClipPixels(radius)))
+    const job = shadowJob { box = box frame = frame inset = true outline = outline outer = shadowRectAround(bounds) radius = radius color = color clip = clip }
+    shadowParts(&nodes, &atlas, job, shadowRectAround(frame))
+}

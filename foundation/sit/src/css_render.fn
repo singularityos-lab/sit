@@ -132,25 +132,25 @@ fn cssBoxFor(&boxes cssBoxes, code u8) RoundedBox {
     boxes.border
 }
 
-fn appendOutsetShadows(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn appendOutsetShadows(&nodes arena<GpuNode>, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     var index = style.boxShadows.len()
     while index > 0 {
         index -= 1
         const shadow = style.boxShadows.take(index) else { continue }
         style.boxShadows.restore(index, shadow)
         if shadow.inset || shadow.color.Alpha <= 0.0 continue
-        discard nodes.add(OutsetShadowNode(boxes.border, gpuReal(shadow.x), gpuReal(shadow.y), gpuReal(shadow.spread), gpuReal(shadow.blur), shadow.color, clip))
+        appendOutsetShadowParts(&nodes, &atlas, boxes.border, shadow.x, shadow.y, shadow.spread, shadow.blur, shadow.color, clip)
     }
 }
 
-fn appendInsetShadows(&nodes arena<GpuNode>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn appendInsetShadows(&nodes arena<GpuNode>, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     var index = style.boxShadows.len()
     while index > 0 {
         index -= 1
         const shadow = style.boxShadows.take(index) else { continue }
         style.boxShadows.restore(index, shadow)
         if !shadow.inset || shadow.color.Alpha <= 0.0 continue
-        discard nodes.add(InsetShadowNode(boxes.padding, gpuReal(shadow.x), gpuReal(shadow.y), gpuReal(shadow.spread), gpuReal(shadow.blur), shadow.color, clip))
+        appendInsetShadowParts(&nodes, &atlas, boxes.padding, shadow.x, shadow.y, shadow.spread, shadow.blur, shadow.color, clip)
     }
 }
 

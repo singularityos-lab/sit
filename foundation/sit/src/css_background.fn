@@ -10,13 +10,13 @@ struct placedStop {
 }
 
 /// gtk_css_style_snapshot_background: outset shadows, the color under the image layers drawn last to first, inset shadows.
-fn AppendCssBackground(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn AppendCssBackground(&nodes arena<GpuNode>, &stops arena<GpuStop>, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     const layers = style.backgroundImages.len()
     const hasColor = style.backgroundColor.Alpha > 0.0
     const hasImage = layers > 0 && cssLayerKind(&style.backgroundImages, 0) != 0
     const hasShadow = style.boxShadows.len() > 0
     if !hasColor && !hasImage && !hasShadow return
-    appendOutsetShadows(&nodes, &style, &boxes, clip)
+    appendOutsetShadows(&nodes, &atlas, &style, &boxes, clip)
     if hasColor {
         var last u64 = 0
         if layers > 0 {
@@ -32,7 +32,7 @@ fn AppendCssBackground(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssS
             appendBackgroundLayer(&nodes, &stops, &style, &boxes, index, clip)
         }
     }
-    appendInsetShadows(&nodes, &style, &boxes, clip)
+    appendInsetShadows(&nodes, &atlas, &style, &boxes, clip)
 }
 
 fn cssLayerKind(&images arena<cssImage>, index u64) u8 {
