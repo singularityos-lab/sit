@@ -64,12 +64,21 @@ fn appProbe(path String) i32 {
         apply.AddCssClass("suggested-action")
         row.Append(apply)
         column.Append(row)
+        if environmentValue("SIT_PROBE_CSD") == "3" {
+            const hidden = NewBox(.Vertical, 0)
+            hidden.SetVisible(false)
+            window.SetTitlebar(hidden)
+            column.AddCssClass("card")
+        }
         if environmentValue("SIT_PROBE_CSD") == "1" {
             const hidden = NewBox(.Vertical, 0)
             hidden.SetVisible(false)
             window.SetTitlebar(hidden)
         }
         window.SetChild(column)
+        if environmentValue("SIT_PROBE_CSD") == "3" {
+            discard window.SetBorderWidget(column)
+        }
         const clicks = 0
         if environmentValue("SIT_PROBE_CSD") == "2" {
             const handle = NewWindowHandle()

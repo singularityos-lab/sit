@@ -1,0 +1,259 @@
+package sit
+
+import reals
+
+struct regionRect {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+}
+
+struct regionRow {
+    starts [16]i32
+    ends [16]i32
+    count usize
+}
+
+fn emptyRegionRow() regionRow {
+    regionRow { starts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] ends = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] count = 0 }
+}
+
+fn pushRegionSpan(row regionRow, start i32, end i32) regionRow {
+    var result = row
+    if result.count == 16 {
+        result.ends[15] = end
+        return result
+    }
+    result.starts[result.count] = start
+    result.ends[result.count] = end
+    result.count += 1
+    result
+}
+
+/// cairo_region_union_rectangle restricted to one scanline: the spans stay sorted and disjoint.
+fn addRegionSpan(row regionRow, start i32, end i32) regionRow {
+    if end <= start return row
+    var result = emptyRegionRow()
+    var low = start
+    var high = end
+    var placed = false
+    var index usize = 0
+    while index < row.count {
+        const spanStart = row.starts[index]
+        const spanEnd = row.ends[index]
+        index += 1
+        if spanEnd < low {
+            result = pushRegionSpan(result, spanStart, spanEnd)
+            continue
+        }
+        if spanStart > high {
+            if !placed {
+                result = pushRegionSpan(result, low, high)
+                placed = true
+            }
+            result = pushRegionSpan(result, spanStart, spanEnd)
+            continue
+        }
+        if spanStart < low {
+            low = spanStart
+        }
+        if spanEnd > high {
+            high = spanEnd
+        }
+    }
+    if !placed {
+        result = pushRegionSpan(result, low, high)
+    }
+    result
+}
+
+fn sameRegionRow(first regionRow, second regionRow) bool {
+    if first.count != second.count return false
+    var index usize = 0
+    while index < first.count {
+        if first.starts[index] != second.starts[index] || first.ends[index] != second.ends[index] return false
+        index += 1
+    }
+    true
+}
+
+fn flushRegionRow(&rects arena<regionRect>, row regionRow, top i32, bottom i32) void {
+    if bottom <= top return
+    var index usize = 0
+    while index < row.count {
+        discard rects.add(regionRect { X = row.starts[index] Y = top Width = row.ends[index] - row.starts[index] Height = bottom - top })
+        index += 1
+    }
+}
+
+/// CLAMP (ceil (value), 0, limit).
+fn ceilWithin(value f64, low i32, high i32) i32 {
+    wholeOf(reals.Clamped(reals.Ceil(value), f64.From(low), f64.From(high)))
+}
+
+/// corner_inset: how far a rounded corner pulls a scanline in at distance from its edge.
+fn cornerInset(width f64, height f64, distance f64) f64 {
+    if width <= 0.0 || height <= 0.0 || distance >= height return 0.0
+    const t = 1.0 - distance / height
+    width * (1.0 - reals.Sqrt(reals.Larger(0.0, 1.0 - t * t)))
+}
+
+/// border_region: the span of scanline y covered by the rounded box.
+fn borderRowSpan(row regionRow, box RoundedBox, y i32, width i32) regionRow {
+    const left = wide(box.X)
+    const top = wide(box.Y)
+    const right = left + wide(box.Width)
+    const bottom = top + wide(box.Height)
+    const center = f64.From(y) + 0.5
+    const fromTop = center - top
+    const fromBottom = bottom - center
+    const leading = reals.Larger(cornerInset(wide(box.Widths[0]), wide(box.Heights[0]), fromTop), cornerInset(wide(box.Widths[3]), wide(box.Heights[3]), fromBottom))
+    const trailing = reals.Larger(cornerInset(wide(box.Widths[1]), wide(box.Heights[1]), fromTop), cornerInset(wide(box.Widths[2]), wide(box.Heights[2]), fromBottom))
+    const start = ceilWithin(left + leading - 0.5, 0, width)
+    const end = wholeOf(reals.Clamped(reals.Smaller(reals.Floor(right - trailing - 0.5) + 1.0, reals.Ceil(right - 0.5)), 0.0, f64.From(width)))
+    addRegionSpan(row, start, end)
+}
+
+/// The scanline of add_resize_input that tests every pixel against edge_for_border.
+fn resizeRowRuns(row regionRow, border RoundedBox, handle windowBorder, edges u32, y i32, first i32, last i32) regionRow {
+    const left = wide(border.X)
+    const top = wide(border.Y)
+    const right = left + wide(border.Width)
+    const bottom = top + wide(border.Height)
+    var result = row
+    var starts = [first, ceilWithin(right - 0.5, first, last)]
+    var ends = [ceilWithin(left - 0.5, first, last), last]
+    var count usize = 2
+    const center = f64.From(y) + 0.5
+    if center < top || center >= bottom {
+        ends[0] = last
+        count = 1
+    }
+    var segment usize = 0
+    while segment < count {
+        var run i32 = -1
+        var x = starts[segment]
+        const end = ends[segment]
+        while x <= end {
+            const resize = x < end && edgeForBorder(border, handle, edges, f64.From(x) + 0.5, center) != noEdge()
+            if resize && run < 0 {
+                run = x
+            }
+            if !resize && run >= 0 {
+                result = addRegionSpan(result, run, x)
+                run = -1
+            }
+            x += 1
+        }
+        segment += 1
+    }
+    result
+}
+
+/// update_realized_window_properties with a border widget: the border region of the border
+/// widget plus the resize handles around it, in surface coordinates.
+fn borderInputRegion(&state UiState, window u32, border RoundedBox, width i32, height i32, &rects arena<regionRect>) void {
+    const edges = windowResizeEdges(&state, window)
+    var handle = noWindowBorder()
+    if edges != 0 {
+        handle = windowResizeHandle(&state, window)
+    }
+    const left = wide(border.X)
+    const top = wide(border.Y)
+    const right = left + wide(border.Width)
+    const bottom = top + wide(border.Height)
+    const size = f64.From(resizeHandleSize())
+    const borderFirst = ceilWithin(top - 0.5, 0, height)
+    const borderLast = ceilWithin(bottom - 0.5, 0, height)
+    const resizeFirst = ceilWithin(top - size - 0.5, 0, height)
+    const resizeLast = ceilWithin(bottom + size - 0.5, 0, height)
+    const x1 = ceilWithin(left - size - 0.5, 0, width)
+    const x2 = ceilWithin(right + size - 0.5, 0, width)
+    const whole = resizeHandleSize()
+    const fast = edges == 255 && handle.left >= whole && handle.right >= whole && handle.top >= whole && handle.bottom >= whole && reals.Floor(left) == left && reals.Floor(top) == top && reals.Floor(right) == right && reals.Floor(bottom) == bottom
+    const innerLeft = wholeOf(reals.Clamped(left, 0.0, f64.From(width)))
+    const innerTop = wholeOf(reals.Clamped(top, 0.0, f64.From(height)))
+    const innerRight = wholeOf(reals.Clamped(right, 0.0, f64.From(width)))
+    const innerBottom = wholeOf(reals.Clamped(bottom, 0.0, f64.From(height)))
+    var first = borderFirst
+    var last = borderLast
+    if edges != 0 {
+        if resizeFirst < first {
+            first = resizeFirst
+        }
+        if resizeLast > last {
+            last = resizeLast
+        }
+    }
+    var previous = emptyRegionRow()
+    var previousTop = first
+    var y = first
+    while y < last {
+        var row = emptyRegionRow()
+        if y >= borderFirst && y < borderLast {
+            row = borderRowSpan(row, border, y, width)
+        }
+        if edges != 0 && y >= resizeFirst && y < resizeLast {
+            if fast {
+                if y >= innerTop && y < innerBottom {
+                    row = addRegionSpan(row, x1, innerLeft)
+                    row = addRegionSpan(row, innerRight, x2)
+                } else {
+                    row = addRegionSpan(row, x1, x2)
+                }
+            } else {
+                row = resizeRowRuns(row, border, handle, edges, y, x1, x2)
+            }
+        }
+        if !sameRegionRow(row, previous) {
+            flushRegionRow(&rects, previous, previousTop, y)
+            previous = row
+            previousTop = y
+        }
+        y += 1
+    }
+    flushRegionRow(&rects, previous, previousTop, last)
+}
+
+/// The input region of a window, in surface coordinates; empty means the whole surface.
+fn windowInputRegion(slot u32, width i32, height i32) own arena<regionRect> {
+    ui.Edit(fn(&state UiState) own arena<regionRect> capture(slot, width, height) {
+        var rects = newArena<regionRect>()
+        match windowBorderBox(&state, slot) {
+            Some(border): {
+                borderInputRegion(&state, slot, border, width, height, &rects)
+                return rects
+            }
+            None: {}
+        }
+        const node = takeWidget(&state, slot)
+        const shaped = node.clientDecorated && node.useClientShadow
+        restoreWidget(&state, slot, $node)
+        if !shaped return rects
+        const box = cssBorderBox(&state, slot)
+        const handle = resizeHandleSize()
+        const rect = regionRect {
+            X = wholeOf(f64.From(box.X)) - handle
+            Y = wholeOf(f64.From(box.Y)) - handle
+            Width = wholeOf(f64.From(box.Width)) + 2 * handle
+            Height = wholeOf(f64.From(box.Height)) + 2 * handle
+        }
+        if rect.Width > 0 && rect.Height > 0 {
+            discard rects.add(rect)
+        }
+        rects
+    })
+}
+
+fn sameRegion(&first arena<regionRect>, &second arena<regionRect>) bool {
+    if first.len() != second.len() return false
+    var index u64 = 0
+    while index < first.len() {
+        const a = visitArena<regionRect, regionRect>(&first, index, fn(item regionRect) regionRect { item })
+        const b = visitArena<regionRect, regionRect>(&second, index, fn(item regionRect) regionRect { item })
+        if a.X != b.X || a.Y != b.Y || a.Width != b.Width || a.Height != b.Height return false
+        index += 1
+    }
+    true
+}

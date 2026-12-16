@@ -80,11 +80,28 @@ fn widgetOpacity(&state UiState, slot u32) f64 {
     opacity
 }
 
+/// A window with a border widget draws its own CSS boxes on the border box of that widget.
+fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> {
+    match kind {
+        Window: windowBorderBox(&state, slot)
+        Box: .None
+        Label: .None
+        Button: .None
+        Image: .None
+        WindowHandle: .None
+    }
+}
+
 fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
     const node = nodeOf(&state, slot)
     const geometry = widgetGeometry(&state, slot)
+    const frame = windowFrameBox(&state, slot, node.kind)
     var style = takeStyle(&state, slot)
     var boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    match frame {
+        None: {}
+        Some(border): { boxes = cssBoxesFromBorder(&style, border) }
+    }
     AppendCssBackground(&nodes, &scene.stops, &style, &boxes, clip)
     AppendCssBorder(&nodes, &style, &boxes, clip)
     const color = style.color

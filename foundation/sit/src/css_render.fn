@@ -109,6 +109,11 @@ fn cssNodeBoxes(&style cssStyle, x f64, y f64, width f64, height f64) cssBoxes {
         Widths = [topLeft[0], topRight[0], bottomRight[0], bottomLeft[0]]
         Heights = [topLeft[1], topRight[1], bottomRight[1], bottomLeft[1]]
     })
+    cssBoxesFromBorder(&style, border)
+}
+
+/// sit_css_boxes_init_border_box with the border box given whole, corners included.
+fn cssBoxesFromBorder(&style cssStyle, border RoundedBox) cssBoxes {
     const widths = cssBorderWidths(&style)
     const padding = shrinkRoundedBox(border, widths)
     const inner [4]f32 = [
