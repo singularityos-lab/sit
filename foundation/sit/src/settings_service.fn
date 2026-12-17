@@ -66,18 +66,8 @@ fn refreshIconTheme(&state UiState) void {
             }
         }
     }
-    if dark != state.iconDark || accent != state.iconAccent {
-        state.iconDark = dark
-        state.iconAccent = accent
-        state.iconCache = newArena<resolvedIcon>()
-        markDrawPending(&state)
-    }
-    const theme = propertyText(&state, "sit-icon-theme-name")
-    if theme != state.icons.themeName {
-        state.icons = newIconThemeState(theme)
-        state.iconCache = newArena<resolvedIcon>()
-        markDrawPending(&state)
-    }
+    const themeName = propertyText(&state, "sit-icon-theme-name")
+    updateDisplayIconThemeIn(&state, dark, accent, themeName)
 }
 
 /// settings_update_font_values: the root font-family and font-size follow sit-font-name and

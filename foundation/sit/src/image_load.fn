@@ -393,6 +393,7 @@ fn iconCacheSize() u64 {
 /// The cache slot of iconName at size and scale, resolving and loading it on a miss; a name
 /// that resolves to nothing is cached too, with an empty path.
 fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64> {
+    ensureDisplayIconThemesIn(&state)
     const key = iconName + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
     match cachedIconIndex(&state, key) {
         Some(found): {

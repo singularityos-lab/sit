@@ -178,6 +178,13 @@ struct iconThemeData {
     dirs own arena<String>
 }
 
+/// IconThemeDirMtime: a search directory or theme directory and its mtime when the themes loaded.
+struct dirMtime {
+    dir String
+    mtime u64
+    exists bool
+}
+
 struct unthemedIcon {
     svg String
     other String
@@ -194,6 +201,10 @@ struct iconThemeState {
     unthemed own arena<unthemedIcon>
     themeName String
     valid bool
+    customTheme bool
+    dirMtimes own arena<dirMtime>
+    lastStat u64
+    changedIdle u32
 }
 
 fn newIconThemeState(themeName String) own iconThemeState {
@@ -207,6 +218,10 @@ fn newIconThemeState(themeName String) own iconThemeState {
         unthemed = newArena<unthemedIcon>()
         themeName = text.Copy(themeName)
         valid = false
+        customTheme = false
+        dirMtimes = newArena<dirMtime>()
+        lastStat = 0
+        changedIdle = 0
     }
 }
 
@@ -365,6 +380,9 @@ fn ensureIconThemes(&state iconThemeState) void {
     while base < state.searchPath.len() {
         const directory = arenaString(&state.searchPath, base)
         base += 1
+        const exists = isDirectoryPath(directory)
+        recordDirMtime(&state, directory, exists)
+        if !exists continue
         var files = listDirectory(directory)
         var index u64 = 0
         while index < files.len() {
@@ -384,6 +402,69 @@ fn ensureIconThemes(&state iconThemeState) void {
         }
     }
     state.valid = true
+    state.lastStat = monotonicNanoseconds()
+}
+
+fn recordDirMtime(&state iconThemeState, directory String, exists bool) void {
+    var mtime u64 = 0
+    if exists {
+        match fs.Modified(directory) {
+            Ok(value): { mtime = value }
+            Err(failure): { discard failure }
+        }
+    }
+    discard state.dirMtimes.add(dirMtime { dir = text.Copy(directory) mtime = mtime exists = exists })
+}
+
+/// rescan_themes: whether a recorded directory appeared, went away or changed its mtime; when
+/// none did the stat time moves on.
+fn rescanIconThemes(&state iconThemeState) bool {
+    var index u64 = 0
+    while index < state.dirMtimes.len() {
+        const recorded = visitArena<dirMtime, dirMtime>(&state.dirMtimes, index, fn(value dirMtime) dirMtime {
+            dirMtime { dir = text.Copy(value.dir) mtime = value.mtime exists = value.exists }
+        })
+        index += 1
+        const isDir = isDirectoryPath(recorded.dir)
+        var mtime u64 = 0
+        if isDir {
+            match fs.Modified(recorded.dir) {
+                Ok(value): { mtime = value }
+                Err(failure): { discard failure }
+            }
+        }
+        if isDir && recorded.exists && recorded.mtime == mtime continue
+        if !recorded.exists && !isDir continue
+        return true
+    }
+    state.lastStat = monotonicNanoseconds()
+    false
+}
+
+/// blow_themes: the loaded themes, their directories and the unthemed icons go; the next lookup
+/// loads them again.
+fn blowIconThemes(&state iconThemeState) void {
+    if state.valid {
+        state.themes = newArena<own iconThemeData>()
+        state.dirMtimes = newArena<dirMtime>()
+        state.unthemedNames = newNameTable()
+        state.unthemed = newArena<unthemedIcon>()
+        state.names = newInterner()
+        state.baseDirs = newArena<String>()
+    }
+    state.valid = false
+}
+
+/// The rescan step of ensure_valid_themes: true when the themes were valid, more than five seconds
+/// passed since the last stat and a directory changed, so the caller clears its cache and the
+/// themes are blown.
+fn iconThemesStale(&state iconThemeState) bool {
+    if !state.valid return false
+    const now = monotonicNanoseconds()
+    if (now - state.lastStat) / 1000000000 <= 5 return false
+    if !rescanIconThemes(&state) return false
+    blowIconThemes(&state)
+    true
 }
 
 fn hasIconTheme(&state iconThemeState, name String) bool {
@@ -410,7 +491,9 @@ fn insertIconTheme(&state iconThemeState, name String) void {
     while index < state.searchPath.len() {
         const path = joinPath(arenaString(&state.searchPath, index), name)
         index += 1
-        if !isDirectoryPath(path) continue
+        const exists = isDirectoryPath(path)
+        recordDirMtime(&state, path, exists)
+        if !exists continue
         discard state.baseDirs.add(text.Copy(path))
         if found continue
         const file = joinPath(path, "index.theme")

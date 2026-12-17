@@ -25,6 +25,7 @@ struct UiState {
     atlas own GlyphAtlas
     quitRequested bool
     icons own iconThemeState
+    iconThemes own arena<own iconThemeState>
     display own displaySettings
     iconDark bool
     iconAccent u32
@@ -111,6 +112,7 @@ fn newUiState() UiState {
         atlas = NewGlyphAtlas(AtlasSize())
         quitRequested = false
         icons = newIconThemeState("Adwaita")
+        iconThemes = newArena<own iconThemeState>()
         display = newDisplaySettings()
         iconDark = false
         iconAccent = noIconAccent()

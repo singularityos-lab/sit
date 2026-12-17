@@ -1,0 +1,437 @@
+package sit
+
+import std.text
+import sit.gio as gio
+
+fn iconThemeHandleBase() u32 { 3388997632 }
+
+fn eventIconThemeChanged() u8 { 241 }
+
+/// The handle signals of an icon theme are kept under: the display theme is index 0.
+fn iconThemeHandleId(index u32) WidgetId {
+    WidgetId { Slot = iconThemeHandleBase() + index Generation = 0 }
+}
+
+/// The icon theme state of index: the display singleton at 0, a gtk_icon_theme_new theme after it.
+fn iconThemeEdit<T>(index u32, fallback fn() T, call fn(&iconThemeState) T) T {
+    ui.Edit(fn(&state UiState) T capture(index, fallback, call) {
+        if index == 0 return call(&state.icons)
+        const slot = u64.From(index - 1)
+        const taken = state.iconThemes.take(slot) else { return fallback() }
+        var theme = taken
+        const result = call(&theme)
+        state.iconThemes.restore(slot, $theme)
+        result
+    })
+}
+
+/// do_theme_change inside a UI borrow: the lookup cache goes, and loaded themes are blown and a
+/// changed signal is queued.
+fn iconThemeChangeIn(&state UiState, index u32) void {
+    if index == 0 {
+        state.iconCache = newArena<resolvedIcon>()
+        if !state.icons.valid return
+        blowIconThemes(&state.icons)
+        queueIconThemeChangedIn(&state, index)
+        return
+    }
+    const slot = u64.From(index - 1)
+    const taken = state.iconThemes.take(slot) else { return }
+    var theme = taken
+    const valid = theme.valid
+    if valid {
+        blowIconThemes(&theme)
+    }
+    state.iconThemes.restore(slot, $theme)
+    if valid {
+        queueIconThemeChangedIn(&state, index)
+    }
+}
+
+/// queue_theme_changed: one pending idle per theme.
+fn queueIconThemeChangedIn(&state UiState, index u32) void {
+    if index == 0 {
+        if state.icons.changedIdle != 0 return
+        state.icons.changedIdle = addTimeout(0, fn() bool capture(index) { iconThemeChangedIdle(index) })
+        return
+    }
+    const slot = u64.From(index - 1)
+    const taken = state.iconThemes.take(slot) else { return }
+    var theme = taken
+    if theme.changedIdle == 0 {
+        theme.changedIdle = addTimeout(0, fn() bool capture(index) { iconThemeChangedIdle(index) })
+    }
+    state.iconThemes.restore(slot, $theme)
+}
+
+/// theme_changed_idle: ::changed, and for the display theme the style provider and the
+/// icon-theme system setting change.
+fn iconThemeChangedIdle(index u32) bool {
+    discard iconThemeEdit<bool>(index, fn() bool { false }, fn(&theme iconThemeState) bool {
+        theme.changedIdle = 0
+        true
+    })
+    emitEvent(iconThemeHandleId(index), eventIconThemeChanged())
+    if index == 0 {
+        ui.Edit(fn(&state UiState) void {
+            restyleAll(&state)
+            markDrawPending(&state)
+        })
+    }
+    false
+}
+
+/// ensure_valid_themes for the display theme, before its lookup cache is read.
+fn ensureDisplayIconThemesIn(&state UiState) void {
+    if !iconThemesStale(&state.icons) return
+    state.iconCache = newArena<resolvedIcon>()
+    ensureIconThemes(&state.icons)
+    queueIconThemeChangedIn(&state, 0)
+}
+
+/// ensure_valid_themes for any theme.
+fn ensureValidIconThemes(index u32) void {
+    if index == 0 {
+        ui.Edit(fn(&state UiState) void {
+            ensureDisplayIconThemesIn(&state)
+            ensureIconThemes(&state.icons)
+        })
+        return
+    }
+    const blown = iconThemeEdit<bool>(index, fn() bool { false }, fn(&theme iconThemeState) bool {
+        const stale = iconThemesStale(&theme)
+        ensureIconThemes(&theme)
+        stale
+    })
+    if blown {
+        ui.Edit(fn(&state UiState) void capture(index) { queueIconThemeChangedIn(&state, index) })
+    }
+}
+
+/// update_current_theme__mainthread for the display theme: the dark look, the accent and the
+/// theme name the settings give.
+fn updateDisplayIconThemeIn(&state UiState, dark bool, accent u32, themeName String) void {
+    if dark != state.iconDark || accent != state.iconAccent {
+        state.iconDark = dark
+        state.iconAccent = accent
+        iconThemeChangeIn(&state, 0)
+    }
+    if state.icons.customTheme return
+    if themeName == state.icons.themeName return
+    state.icons.themeName = text.Copy(themeName)
+    iconThemeChangeIn(&state, 0)
+}
+
+fn copyStrings(&values arena<String>) own arena<String> {
+    var copied = newArena<String>()
+    var index u64 = 0
+    while index < values.len() {
+        discard copied.add(text.Copy(arenaString(&values, index)))
+        index += 1
+    }
+    copied
+}
+
+fn stringsFrom(values [String]) own arena<String> {
+    var copied = newArena<String>()
+    for value in values {
+        discard copied.add(text.Copy(value))
+    }
+    copied
+}
+
+/// A GtkIconPaintable for a lookup result: the file, its icon name, size and scale.
+fn iconPaintableForLookup(found Option<iconLookup>, size i32, scale i32) IconPaintable {
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(found, size, scale) {
+        const created = createPaintable(&state, paintableKindIcon(), true)
+        const record = paintableRecordOf(&state, created) else { return created }
+        var updated = record
+        match found {
+            None: {}
+            Some(lookup): {
+                updated.path = text.Copy(lookup.path)
+                updated.symbolic = iconFileIsSymbolic(lookup.path)
+            }
+        }
+        updated.iconSize = size
+        updated.iconScale = scale
+        storePaintable(&state, created.Slot, updated)
+        created
+    })
+    IconPaintable { id = id thread = currentUiThread() }
+}
+
+/// GtkIconTheme.
+contract IsIconTheme {
+    fn IconThemeIndex(self) u32
+
+    /// gtk_icon_theme_set_search_path.
+    fn SetSearchPath(self, path [String]) void {
+        const index = self.IconThemeIndex()
+        ui.Edit(fn(&state UiState) void capture(index, path) {
+            if index == 0 {
+                state.icons.searchPath = stringsFrom(path)
+            } else {
+                const slot = u64.From(index - 1)
+                const taken = state.iconThemes.take(slot) else { return }
+                var theme = taken
+                theme.searchPath = stringsFrom(path)
+                state.iconThemes.restore(slot, $theme)
+            }
+            iconThemeChangeIn(&state, index)
+        })
+    }
+
+    /// gtk_icon_theme_get_search_path.
+    fn GetSearchPath(self) own arena<String> {
+        iconThemeEdit<own arena<String>>(self.IconThemeIndex(), fn() own arena<String> { newArena<String>() }, fn(&theme iconThemeState) own arena<String> { copyStrings(&theme.searchPath) })
+    }
+
+    /// gtk_icon_theme_add_search_path: path goes last.
+    fn AddSearchPath(self, path String) void {
+        const index = self.IconThemeIndex()
+        ui.Edit(fn(&state UiState) void capture(index, path) {
+            if index == 0 {
+                discard state.icons.searchPath.add(text.Copy(path))
+            } else {
+                const slot = u64.From(index - 1)
+                const taken = state.iconThemes.take(slot) else { return }
+                var theme = taken
+                discard theme.searchPath.add(text.Copy(path))
+                state.iconThemes.restore(slot, $theme)
+            }
+            iconThemeChangeIn(&state, index)
+        })
+    }
+
+    /// gtk_icon_theme_set_resource_path.
+    fn SetResourcePath(self, path [String]) void {
+        const index = self.IconThemeIndex()
+        ui.Edit(fn(&state UiState) void capture(index, path) {
+            if index == 0 {
+                state.icons.resourcePath = stringsFrom(path)
+            } else {
+                const slot = u64.From(index - 1)
+                const taken = state.iconThemes.take(slot) else { return }
+                var theme = taken
+                theme.resourcePath = stringsFrom(path)
+                state.iconThemes.restore(slot, $theme)
+            }
+            iconThemeChangeIn(&state, index)
+        })
+    }
+
+    /// gtk_icon_theme_get_resource_path.
+    fn GetResourcePath(self) own arena<String> {
+        iconThemeEdit<own arena<String>>(self.IconThemeIndex(), fn() own arena<String> { newArena<String>() }, fn(&theme iconThemeState) own arena<String> { copyStrings(&theme.resourcePath) })
+    }
+
+    /// gtk_icon_theme_add_resource_path: path goes last.
+    fn AddResourcePath(self, path String) void {
+        const index = self.IconThemeIndex()
+        ui.Edit(fn(&state UiState) void capture(index, path) {
+            if index == 0 {
+                discard state.icons.resourcePath.add(text.Copy(path))
+            } else {
+                const slot = u64.From(index - 1)
+                const taken = state.iconThemes.take(slot) else { return }
+                var theme = taken
+                discard theme.resourcePath.add(text.Copy(path))
+                state.iconThemes.restore(slot, $theme)
+            }
+            iconThemeChangeIn(&state, index)
+        })
+    }
+
+    /// gtk_icon_theme_set_theme_name: a custom name stops following the settings; an empty name
+    /// follows them again. The display theme takes its name from the settings only.
+    fn SetThemeName(self, themeName String) void {
+        const index = self.IconThemeIndex()
+        if index == 0 return
+        ui.Edit(fn(&state UiState) void capture(index, themeName) {
+            const slot = u64.From(index - 1)
+            const taken = state.iconThemes.take(slot) else { return }
+            var theme = taken
+            var changed = false
+            if !text.IsEmpty(themeName) {
+                theme.customTheme = true
+                if !text.Equal(themeName, theme.themeName) {
+                    theme.themeName = text.Copy(themeName)
+                    changed = true
+                }
+            } else {
+                if theme.customTheme {
+                    theme.customTheme = false
+                    if !text.IsEmpty(theme.themeName) {
+                        theme.themeName = ""
+                        changed = true
+                    }
+                }
+            }
+            state.iconThemes.restore(slot, $theme)
+            if changed {
+                iconThemeChangeIn(&state, index)
+            }
+        })
+    }
+
+    /// gtk_icon_theme_get_theme_name: the custom name, the settings name for the display theme,
+    /// otherwise none.
+    fn GetThemeName(self) String {
+        const index = self.IconThemeIndex()
+        ui.Edit(fn(&state UiState) String capture(index) {
+            if index == 0 return propertyText(&state, "sit-icon-theme-name")
+            const slot = u64.From(index - 1)
+            const taken = state.iconThemes.take(slot) else { return "" }
+            var name = ""
+            if taken.customTheme {
+                name = text.Copy(taken.themeName)
+            }
+            state.iconThemes.restore(slot, $taken)
+            name
+        })
+    }
+
+    /// gtk_icon_theme_get_icon_names: every name in the loaded themes and the unthemed icons.
+    fn GetIconNames(self) own arena<String> {
+        const index = self.IconThemeIndex()
+        ensureValidIconThemes(index)
+        iconThemeEdit<own arena<String>>(index, fn() own arena<String> { newArena<String>() }, fn(&theme iconThemeState) own arena<String> {
+            var names = newArena<String>()
+            var position u64 = 1
+            while position < theme.names.names.len() {
+                discard names.add(text.Copy(arenaString(&theme.names.names, position)))
+                position += 1
+            }
+            names
+        })
+    }
+
+    /// gtk_icon_theme_has_icon.
+    fn HasIcon(self, iconName String) bool {
+        const index = self.IconThemeIndex()
+        ensureValidIconThemes(index)
+        iconThemeEdit<bool>(index, fn() bool { false }, fn(&theme iconThemeState) bool capture(iconName) { findName(&theme.names, iconName) != 0 })
+    }
+
+    /// gtk_icon_theme_has_gicon: any icon but a themed one counts as present.
+    fn HasGicon(self, &gicon gio.Icon) bool {
+        const index = self.IconThemeIndex()
+        match gicon {
+            Themed(themed): {
+                ensureValidIconThemes(index)
+                var names = themed.Names()
+                var present = false
+                names.Each(fn(position i32, name String) void capture(&present, index) {
+                    discard position
+                    if present return
+                    present = iconThemeEdit<bool>(index, fn() bool { false }, fn(&theme iconThemeState) bool capture(name) { findName(&theme.names, name) != 0 })
+                })
+                present
+            }
+            _: true
+        }
+    }
+
+    /// gtk_icon_theme_lookup_icon: the first of iconName and fallbacks the themes have, else
+    /// image-missing.
+    fn LookupIcon(self, iconName String, fallbacks [String], size i32, scale i32, direction TextDirection, flags u32) IconPaintable {
+        var names = newArena<String>()
+        discard names.add(text.Copy(iconName))
+        for fallback in fallbacks {
+            discard names.add(text.Copy(fallback))
+        }
+        const found = iconThemeChooseList(self.IconThemeIndex(), $names, size, scale, direction, flags)
+        iconPaintableForLookup(found, size, scale)
+    }
+
+    /// gtk_icon_theme_lookup_by_gicon: a file icon loads its file, a themed icon looks up its names,
+    /// anything else is image-missing.
+    fn LookupByGicon(self, &gicon gio.Icon, size i32, scale i32, direction TextDirection, flags u32) IconPaintable {
+        match gicon {
+            File(path): {
+                const id = ui.Edit(fn(&state UiState) PaintableId capture(path, size, scale) {
+                    const created = createPaintable(&state, paintableKindIcon(), true)
+                    const record = paintableRecordOf(&state, created) else { return created }
+                    var updated = record
+                    updated.path = text.Copy(path)
+                    updated.iconSize = size
+                    updated.iconScale = scale
+                    updated.symbolic = iconFileIsSymbolic(path)
+                    storePaintable(&state, created.Slot, updated)
+                    created
+                })
+                IconPaintable { id = id thread = currentUiThread() }
+            }
+            Themed(themed): {
+                var names = newArena<String>()
+                var listed = themed.Names()
+                listed.Each(fn(position i32, name String) void capture(&names) {
+                    discard position
+                    discard names.add(text.Copy(name))
+                })
+                const found = iconThemeChooseList(self.IconThemeIndex(), $names, size, scale, direction, flags)
+                iconPaintableForLookup(found, size, scale)
+            }
+            _: {
+                var missing = newArena<String>()
+                discard missing.add("image-missing")
+                const found = iconThemeChooseList(self.IconThemeIndex(), $missing, size, scale, direction, flags)
+                iconPaintableForLookup(found, size, scale)
+            }
+        }
+    }
+
+    /// gtk_icon_theme_get_display: the display theme belongs to the display, a new theme to none.
+    fn GetDisplay(self) Option<Display> {
+        if self.IconThemeIndex() == 0 return DisplayGetDefault()
+        .None
+    }
+
+    /// ::changed: the theme or one of its directories changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribe(iconThemeHandleId(self.IconThemeIndex()), eventIconThemeChanged(), $handler)
+    }
+}
+
+fn iconThemeChooseList(index u32, $names own arena<String>, size i32, scale i32, direction TextDirection, flags u32) Option<iconLookup> {
+    var code u8 = 0
+    match direction {
+        None: {}
+        Ltr: { code = 1 }
+        Rtl: { code = 2 }
+    }
+    ensureValidIconThemes(index)
+    var pending Option<own arena<String>> = .Some(names)
+    iconThemeEdit<Option<iconLookup>>(index, fn() Option<iconLookup> { .None }, fn(&theme iconThemeState) Option<iconLookup> capture(&pending, size, scale, code, flags) {
+        const moved = replace pending with .None
+        const taken = moved else { return .None }
+        var list = taken
+        chooseIcon(&theme, &list, size, scale, code, flags)
+    })
+}
+
+/// GtkIconTheme.
+struct IconTheme implements IsIconTheme {
+    index u32
+
+    fn IconThemeIndex(self) u32 {
+        self.index
+    }
+}
+
+/// gtk_icon_theme_get_for_display: the theme the display shares, named by its settings.
+fn IconThemeGetForDisplay(display Display) IconTheme {
+    discard display
+    IconTheme { index = 0 }
+}
+
+/// gtk_icon_theme_new: a theme of its own with the default search and resource paths, no display
+/// and no theme name until one is set.
+fn NewIconTheme() IconTheme {
+    ui.Edit(fn(&state UiState) IconTheme {
+        const slot = state.iconThemes.add(newIconThemeState(""))
+        const index = u32.From(slot + 1) else { 0 }
+        IconTheme { index = index }
+    })
+}

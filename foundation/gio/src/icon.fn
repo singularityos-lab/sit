@@ -23,32 +23,32 @@ struct ThemedIcon {
     }
 
     /// g_themed_icon_get_names.
-    fn Names(&self) collections.Vec<String> {
-        return nameListCopy(&self.names)
+    fn Names(self) collections.Vec<String> {
+        return nameListCopy(self.names)
     }
 
     /// The count of requested names.
-    fn RequestedCount(&self) i32 {
+    fn RequestedCount(self) i32 {
         return self.requested.Len()
     }
 
     /// A requested name by index.
-    fn RequestedAt(&self, index i32) String {
-        return nameListAt(&self.requested, index)
+    fn RequestedAt(self, index i32) String {
+        return nameListAt(self.requested, index)
     }
 
     /// The count of expanded names.
-    fn ExpandedCount(&self) i32 {
+    fn ExpandedCount(self) i32 {
         return self.names.Len()
     }
 
     /// An expanded name by index.
-    fn ExpandedAt(&self, index i32) String {
-        return nameListAt(&self.names, index)
+    fn ExpandedAt(self, index i32) String {
+        return nameListAt(self.names, index)
     }
 
     /// Whether g_themed_icon_new_with_default_fallbacks set the flag.
-    fn DefaultFallbacks(&self) bool {
+    fn DefaultFallbacks(self) bool {
         return self.fallbacks
     }
 }
@@ -60,7 +60,7 @@ enum Icon {
     Bytes(own bytes.Bytes)
 }
 
-fn nameListHas(&names collections.Vec<String>, value String) bool {
+fn nameListHas(names collections.Vec<String>, value String) bool {
     var found = false
     names.Each(fn(index i32, item String) void capture(&found, value) {
         discard index
@@ -72,14 +72,14 @@ fn nameListHas(&names collections.Vec<String>, value String) bool {
     return found
 }
 
-fn nameListAt(&names collections.Vec<String>, index i32) String {
+fn nameListAt(names collections.Vec<String>, index i32) String {
     if index < 0 || index >= names.Len() return ""
     var value = ""
     names.Visit(index, fn(item String) void capture(&value) { value = text.Copy(item) })
     return value
 }
 
-fn nameListCopy(&names collections.Vec<String>) collections.Vec<String> {
+fn nameListCopy(names collections.Vec<String>) collections.Vec<String> {
     var out = collections.NewVec<String>()
     names.Each(fn(index i32, item String) void capture(&out) {
         discard index
@@ -116,13 +116,13 @@ fn themedUpdate(&icon ThemedIcon) void {
     var index = 0
     const count = icon.requested.Len()
     while index < count {
-        const initName = nameListAt(&icon.requested, index)
+        const initName = nameListAt(icon.requested, index)
         const symbolic = text.EndsWith(initName, "-symbolic")
         var base = text.Copy(initName)
         if symbolic {
             base = themedStripSymbolic(initName)
         }
-        if !nameListHas(&names, base) {
+        if !nameListHas(names, base) {
             if symbolic {
                 names.Insert(0, text.Copy(initName))
             } else {
@@ -144,7 +144,7 @@ fn themedUpdate(&icon ThemedIcon) void {
                     if symbolic {
                         fallback = shortened + "-symbolic"
                     }
-                    if nameListHas(&names, fallback) {
+                    if nameListHas(names, fallback) {
                         searching = false
                         continue
                     }
@@ -158,13 +158,13 @@ fn themedUpdate(&icon ThemedIcon) void {
     var variantIndex = 0
     const nameCount = names.Len()
     while variantIndex < nameCount {
-        const current = nameListAt(&names, variantIndex)
+        const current = nameListAt(names, variantIndex)
         const symbolic = text.EndsWith(current, "-symbolic")
         var variant = current + "-symbolic"
         if symbolic {
             variant = themedStripSymbolic(current)
         }
-        if !nameListHas(&names, variant) && !nameListHas(&variants, variant) {
+        if !nameListHas(names, variant) && !nameListHas(variants, variant) {
             variants.Insert(0, text.Copy(variant))
         }
         variantIndex += 1
@@ -377,7 +377,7 @@ fn IconNewForString(value String) Option<Icon> {
     var tokens = iconSplitSpaces(rest)
     const count = tokens.Len()
     if count < 1 return .None
-    const typeToken = nameListAt(&tokens, 0)
+    const typeToken = nameListAt(tokens, 0)
     var typeName = text.Copy(typeToken)
     var hasVersion = false
     var versionText = ""
@@ -414,7 +414,7 @@ fn IconNewForString(value String) Option<Icon> {
     if version != 0 return .None
     if isFile {
         if count != 2 return .None
-        const raw = nameListAt(&tokens, 1)
+        const raw = nameListAt(tokens, 1)
         match mimeUriUnescape(raw) {
             Some(token): { return .Some(iconFromUri(token)) }
             None: { return .None }
@@ -423,7 +423,7 @@ fn IconNewForString(value String) Option<Icon> {
     var names = collections.NewVec<String>()
     var ti = 1
     while ti < count {
-        const raw = nameListAt(&tokens, ti)
+        const raw = nameListAt(tokens, ti)
         match mimeUriUnescape(raw) {
             Some(token): { names.Push(text.Copy(token)) }
             None: {
@@ -469,7 +469,7 @@ fn IconEqual(&first Icon, &second Icon) bool {
                     if count != right.Len() return false
                     var index = 0
                     while index < count {
-                        if nameListAt(&left, index) != nameListAt(&right, index) return false
+                        if nameListAt(left, index) != nameListAt(right, index) return false
                         index += 1
                     }
                     return true
