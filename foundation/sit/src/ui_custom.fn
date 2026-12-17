@@ -548,7 +548,7 @@ fn recordCustomDraws(root u32) void {
         match replace handlers.draw with .None {
             None: {}
             Some(callback): {
-                callback(Snapshot { widget = id recording = 0 }, width, height)
+                callback(Snapshot { widget = id recording = 0 unowned = true }, width, height)
                 handlers.draw = .Some(callback)
             }
         }
@@ -593,6 +593,7 @@ fn takeSnapOps() own arena<snapOp> {
 struct Snapshot {
     widget WidgetId
     recording u64
+    unowned bool
 
     /// gtk_snapshot_save.
     fn Save(self) void {
@@ -769,7 +770,13 @@ struct Snapshot {
         finishStandaloneSnapshot(self.recording)
     }
 
+    /// A handle to the same snapshot that does not own its recording, for wrappers that keep it past one call.
+    fn Unowned(self) Snapshot {
+        Snapshot { widget = self.widget recording = self.recording unowned = true }
+    }
+
     fn drop(&self) void {
+        if self.unowned return
         const recording = self.recording
         if recording == 0 return
         snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording) {

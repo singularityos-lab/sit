@@ -29,7 +29,7 @@ fn NewSnapshot() own Snapshot {
     const id = snapRecording.Edit(fn(&recorder snapRecorder) u64 {
         recorder.standalone.add($newArena<snapOp>()) + 1
     })
-    own Snapshot { widget = noWidgetId() recording = id }
+    own Snapshot { widget = noWidgetId() recording = id unowned = false }
 }
 
 fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
