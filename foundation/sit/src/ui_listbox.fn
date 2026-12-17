@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import reals
 import std.text
 
@@ -2415,7 +2417,11 @@ struct ListBox implements Widget {
     }
 
     /// gtk_list_box_get_selected_rows.
-    fn GetSelectedRows(self) own arena<ListBoxRow> {
+    fn GetSelectedRows(self) own collections.List<ListBoxRow> {
+        listOfArena(self.getSelectedRowsArena())
+    }
+
+    fn getSelectedRowsArena(self) own arena<ListBoxRow> {
         var selected = newArena<ListBoxRow>()
         var rows = listSequenceIds(self.id, fn(&state UiState, box u32) u32 { listBoxChildrenOf(&state, box) })
         var index u64 = 0

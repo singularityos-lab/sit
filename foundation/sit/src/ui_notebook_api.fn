@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import std.text
 
 /// gtk_notebook_insert_notebook_page: the tab gizmo goes into the tabs, the child into the stack.
@@ -999,7 +1001,11 @@ struct Notebook implements Widget {
     }
 
     /// gtk_notebook_get_pages, as the pages in their current order.
-    fn GetPages(self) own arena<NotebookPage> {
+    fn GetPages(self) own collections.List<NotebookPage> {
+        listOfArena(self.getPagesArena())
+    }
+
+    fn getPagesArena(self) own arena<NotebookPage> {
         const id = self.id
         ui.Edit(fn(&state UiState) own arena<NotebookPage> capture(id) {
             var pages = newArena<NotebookPage>()

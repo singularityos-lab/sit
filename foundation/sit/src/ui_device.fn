@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import std.text
 
 extern c fn xkbKeymapNumLayoutsNative(keymap *void) u32 as xkb_keymap_num_layouts
@@ -330,7 +332,11 @@ struct Device {
     }
 
     /// gdk_device_get_layout_names: empty for a pointer.
-    fn GetLayoutNames(self) own arena<String> {
+    fn GetLayoutNames(self) own collections.List<String> {
+        listOfArena(self.getLayoutNamesArena())
+    }
+
+    fn getLayoutNamesArena(self) own arena<String> {
         if !self.keyboard() return newArena<String>()
         seatState.Edit(fn(&seat seatMirror) own arena<String> { copyNames(&seat.layoutNames) })
     }

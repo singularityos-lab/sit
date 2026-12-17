@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import std.text
 
 fn controllerDo(id ControllerId, work fn(&UiState, u32) void) void {
@@ -191,7 +193,11 @@ contract Gesture {
         })
     }
 
-    fn GetSequences(self) own arena<EventSequence> {
+    fn GetSequences(self) own collections.List<EventSequence> {
+        listOfArena(self.getSequencesArena())
+    }
+
+    fn getSequencesArena(self) own arena<EventSequence> {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) own arena<EventSequence> capture(id) {
             var found = newArena<EventSequence>()

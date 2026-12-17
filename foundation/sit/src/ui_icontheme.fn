@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import std.text
 import sit.gio as gio
 
@@ -183,7 +185,11 @@ contract IsIconTheme {
     }
 
     /// gtk_icon_theme_get_search_path.
-    fn GetSearchPath(self) own arena<String> {
+    fn GetSearchPath(self) own collections.List<String> {
+        listOfArena(self.getSearchPathArena())
+    }
+
+    fn getSearchPathArena(self) own arena<String> {
         iconThemeEdit<own arena<String>>(self.IconThemeIndex(), fn() own arena<String> { newArena<String>() }, fn(&theme iconThemeState) own arena<String> { copyStrings(&theme.searchPath) })
     }
 
@@ -222,7 +228,11 @@ contract IsIconTheme {
     }
 
     /// gtk_icon_theme_get_resource_path.
-    fn GetResourcePath(self) own arena<String> {
+    fn GetResourcePath(self) own collections.List<String> {
+        listOfArena(self.getResourcePathArena())
+    }
+
+    fn getResourcePathArena(self) own arena<String> {
         iconThemeEdit<own arena<String>>(self.IconThemeIndex(), fn() own arena<String> { newArena<String>() }, fn(&theme iconThemeState) own arena<String> { copyStrings(&theme.resourcePath) })
     }
 
@@ -293,7 +303,11 @@ contract IsIconTheme {
     }
 
     /// gtk_icon_theme_get_icon_names: every name in the loaded themes and the unthemed icons.
-    fn GetIconNames(self) own arena<String> {
+    fn GetIconNames(self) own collections.List<String> {
+        listOfArena(self.getIconNamesArena())
+    }
+
+    fn getIconNamesArena(self) own arena<String> {
         const index = self.IconThemeIndex()
         ensureValidIconThemes(index)
         iconThemeEdit<own arena<String>>(index, fn() own arena<String> { newArena<String>() }, fn(&theme iconThemeState) own arena<String> {

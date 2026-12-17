@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import gvariant
 import std.text
 
@@ -802,7 +804,11 @@ contract IsActionGroup {
     }
 
     /// g_action_group_list_actions.
-    fn ListActions(self) own arena<String> {
+    fn ListActions(self) own collections.List<String> {
+        listOfArena(self.listActionsArena())
+    }
+
+    fn listActionsArena(self) own arena<String> {
         const group = self.GroupHandle()
         ui.Edit(fn(&state UiState) own arena<String> capture(group) {
             const index = liveGroup(&state, group) else { return newArena<String>() }

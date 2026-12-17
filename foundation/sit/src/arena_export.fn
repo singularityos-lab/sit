@@ -1,0 +1,16 @@
+package sit
+
+import std.collections
+
+/// The arena's values in order as a collections.List, the shape every sit getter returns for the arrays, GList and GSList of GTK.
+fn listOfArena<T>($items own arena<T>) own collections.List<T> {
+    var held = items
+    var out = collections.NewList<T>()
+    var index = held.len()
+    while index > 0 {
+        index -= 1
+        const taken = held.take(index) else { continue }
+        out.PushFront($taken)
+    }
+    out
+}

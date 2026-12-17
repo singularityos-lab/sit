@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import reals
 
 fn eventFlowBoxChildActivated() u8 { 177 }
@@ -1929,7 +1931,11 @@ struct FlowBox implements Widget, Orientable {
     }
 
     /// gtk_flow_box_get_selected_children.
-    fn GetSelectedChildren(self) own arena<FlowBoxChild> {
+    fn GetSelectedChildren(self) own collections.List<FlowBoxChild> {
+        listOfArena(self.getSelectedChildrenArena())
+    }
+
+    fn getSelectedChildrenArena(self) own arena<FlowBoxChild> {
         var selected = newArena<FlowBoxChild>()
         var children = listSequenceIds(self.id, fn(&state UiState, box u32) u32 { flowBoxChildrenOf(&state, box) })
         var index u64 = 0

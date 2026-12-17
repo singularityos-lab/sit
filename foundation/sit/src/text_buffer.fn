@@ -1,5 +1,7 @@
 package sit
 
+import std.collections
+
 import gvariant
 import reals
 import std.text
@@ -3778,7 +3780,11 @@ fn TextIterTagLanguage(iter TextIter) String {
 }
 
 /// gtk_text_iter_get_tags: the tags on the character, lowest priority first.
-fn TextIterTags(iter TextIter) own arena<TextTag> {
+fn TextIterTags(iter TextIter) own collections.List<TextTag> {
+    listOfArena(textIterTagsArena(iter))
+}
+
+fn textIterTagsArena(iter TextIter) own arena<TextTag> {
     const buffer = bufferOfIter(iter)
     var indices = newArena<u32>()
     discard bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(iter, &indices) {
@@ -3828,7 +3834,11 @@ contract IsTextChildAnchor {
     }
 
     /// gtk_text_child_anchor_get_widgets.
-    fn GetWidgets(self) own arena<WidgetRef> {
+    fn GetWidgets(self) own collections.List<WidgetRef> {
+        listOfArena(self.getWidgetsArena())
+    }
+
+    fn getWidgetsArena(self) own arena<WidgetRef> {
         var widgets = newArena<WidgetRef>()
         const anchor = self.Anchor()
         var ids = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(anchor) {
