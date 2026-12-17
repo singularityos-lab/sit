@@ -1,0 +1,33 @@
+package main
+
+import sit
+
+fn layerProbe() i32 {
+    sit.Init()
+    if !sit.LayerIsSupported() {
+        print("layer-shell unavailable")
+        return 1
+    }
+    const display = sit.DisplayGetDefault() else { return 1 }
+    const monitor = display.GetMonitor(0) else { return 1 }
+    const window = sit.NewWindow()
+    window.SetDefaultSize(320, 48)
+    window.SetChild(sit.NewLabel("Layer shell"))
+    sit.LayerInitForWindow(window)
+    sit.LayerSetNamespace(window, "sit-layer-probe")
+    sit.LayerSetAnchor(window, .Top, true)
+    sit.LayerSetAnchor(window, .Left, true)
+    sit.LayerSetAnchor(window, .Right, true)
+    sit.LayerSetMargin(window, .Top, 12)
+    sit.LayerSetExclusiveZone(window, 48)
+    sit.LayerSetMonitor(window, monitor)
+    const selected = sit.LayerGetMonitor(window) else { return 1 }
+    if selected.Id() != monitor.Id() return 1
+    if sit.LayerGetNamespace(window) != "sit-layer-probe" return 1
+    if !sit.LayerGetAnchor(window, .Top) return 1
+    if sit.LayerGetMargin(window, .Top) != 12 return 1
+    if sit.LayerGetExclusiveZone(window) != 48 return 1
+    window.Present()
+    while window.GetVisible() { discard sit.Iterate(true) }
+    0
+}

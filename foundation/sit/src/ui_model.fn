@@ -398,7 +398,7 @@ struct widgetNode {
     layerKeyboardMode i32
     layerNamespace String
     layerNamespaceSet bool
-    layerMonitorRaw u64
+    layerMonitorId u32
     layerRespectClose bool
     layerSentExclusiveZone i32
 }
@@ -549,7 +549,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         layerKeyboardMode = 0
         layerNamespace = ""
         layerNamespaceSet = false
-        layerMonitorRaw = 0
+        layerMonitorId = 0
         layerRespectClose = false
         layerSentExclusiveZone = 0
         projection = transformIdentity()

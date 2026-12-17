@@ -3,5 +3,6 @@ package main
 import sit
 
 fn main(args [String]) i32 {
+    if len(args) > 0 && args[0] == "--layer" return layerProbe()
     sit.ProbeMain(args)
 }

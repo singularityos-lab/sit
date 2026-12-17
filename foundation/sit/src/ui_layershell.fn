@@ -119,6 +119,11 @@ struct layerWindowConfig {
 fn layerConfigOfNode(node widgetNode) layerWindowConfig {
     const layerValue = u32.From(node.layerLayer) else { 0 }
     const keyboardValue = u32.From(node.layerKeyboardMode) else { 0 }
+    var monitorRaw u64 = 0
+    if node.layerMonitorId != 0 {
+        const monitor = Monitor { id = node.layerMonitorId }
+        if monitor.IsValid() { monitorRaw = monitor.GetWlOutput().raw }
+    }
     layerWindowConfig {
         enabled = node.layerWindow
         layer = layerValue
@@ -129,7 +134,7 @@ fn layerConfigOfNode(node widgetNode) layerWindowConfig {
         keyboardMode = keyboardValue
         namespace = text.Copy(node.layerNamespace)
         namespaceSet = node.layerNamespaceSet
-        monitorRaw = node.layerMonitorRaw
+        monitorRaw = monitorRaw
         respectClose = node.layerRespectClose
     }
 }
@@ -192,7 +197,7 @@ fn LayerInitForWindow(window IsWindow) void {
         node.layerKeyboardMode = 0
         node.layerNamespace = ""
         node.layerNamespaceSet = false
-        node.layerMonitorRaw = 0
+        node.layerMonitorId = 0
         node.layerRespectClose = false
         node.layerSentExclusiveZone = 0
         restoreWidget(&state, slot, $node)
@@ -282,53 +287,42 @@ fn LayerGetLayer(window IsWindow) LayerShellLayer {
     return LayerShellLayerFrom(value)
 }
 
-/// sit_layer_set_monitor: the output the layer is placed on.
-fn LayerSetMonitor(window IsWindow, monitor wlOutput) void {
-    const id = window.Id()
-    const raw = monitor.raw
-    ui.Edit(fn(&state UiState) void capture(id, raw) {
-        const slot = liveSlot(&state, id) else { return }
-        var node = takeWidget(&state, slot)
-        if !node.layerWindow || node.layerMonitorRaw == raw {
-            restoreWidget(&state, slot, $node)
-            return
-        }
-        node.layerMonitorRaw = raw
-        restoreWidget(&state, slot, $node)
-        layerQueuePush(&state, slot)
-    })
+/// sit_layer_set_monitor.
+fn LayerSetMonitor(window IsWindow, monitor Monitor) void {
+    layerSetMonitorId(window.Id(), monitor.id)
 }
 
 /// sit_layer_set_monitor with no monitor.
 fn LayerUnsetMonitor(window IsWindow) void {
-    const id = window.Id()
-    ui.Edit(fn(&state UiState) void capture(id) {
+    layerSetMonitorId(window.Id(), 0)
+}
+
+fn layerSetMonitorId(id WidgetId, monitorId u32) void {
+    ui.Edit(fn(&state UiState) void capture(id, monitorId) {
         const slot = liveSlot(&state, id) else { return }
         var node = takeWidget(&state, slot)
-        if !node.layerWindow || node.layerMonitorRaw == 0 {
+        if !node.layerWindow || node.layerMonitorId == monitorId {
             restoreWidget(&state, slot, $node)
             return
         }
-        node.layerMonitorRaw = 0
+        node.layerMonitorId = monitorId
         restoreWidget(&state, slot, $node)
         layerQueuePush(&state, slot)
     })
 }
 
 /// sit_layer_get_monitor.
-fn LayerGetMonitor(window IsWindow) Option<wlOutput> {
+fn LayerGetMonitor(window IsWindow) Option<Monitor> {
     const id = window.Id()
-    const raw = ui.Edit(fn(&state UiState) u64 capture(id) {
+    const monitorId = ui.Edit(fn(&state UiState) u32 capture(id) {
         const slot = liveSlot(&state, id) else { return 0 }
         const node = takeWidget(&state, slot)
-        const enabled = node.layerWindow
-        const monitor = node.layerMonitorRaw
+        const monitor = node.layerMonitorId
         restoreWidget(&state, slot, $node)
-        if !enabled return 0
         monitor
     })
-    if raw == 0 return .None
-    .Some(wlOutput { raw = raw })
+    if monitorId == 0 return .None
+    .Some(Monitor { id = monitorId })
 }
 
 /// sit_layer_set_anchor.
