@@ -400,8 +400,8 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     const raster = scene.raster
     var index u64 = 0
     var runs = newArena<labelRun>()
-    while index < placed.layout.runs.len() {
-        const part = visitArena<layoutRun, layoutRun>(&placed.layout.runs, index, fn(item layoutRun) layoutRun { item })
+    while index < placed.layout.fragments.len() {
+        const part = visitArena<layoutRun, layoutRun>(&placed.layout.fragments, index, fn(item layoutRun) layoutRun { item })
         index += 1
         const line = visitArena<textLine, textLine>(&placed.layout.lines, part.line, fn(item textLine) textLine { item })
         const penX = x + reals.Of(line.x + part.x) / 1024.0

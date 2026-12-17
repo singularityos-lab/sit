@@ -56,6 +56,7 @@ struct textLayout {
     unknownGlyphs u32
     lines own arena<textLine>
     runs own arena<layoutRun>
+    fragments own arena<layoutRun>
     fonts own arena<layoutFont>
     width i64
     height i64
@@ -239,7 +240,7 @@ fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8) textLayout {
     var result = textLayout {
         unknownGlyphs = 0
-        lines = newArena<textLine>() runs = newArena<layoutRun>() fonts = newArena<layoutFont>()
+        lines = newArena<textLine>() runs = newArena<layoutRun>() fragments = newArena<layoutRun>() fonts = newArena<layoutFont>()
         width = 0 height = 0 baseline = 0 lineHeight = 0
     }
     var params = tvLayoutParams {
@@ -261,6 +262,7 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
         const count = utf8Length(value)
         var display = newParagraphDisplay(0, count, count)
         display.layoutText = text.Copy(value)
+        display.rtl = textBaseDirectionRtl(value)
         display.wrapped = wrap && width >= 0
         const firstFont = result.fonts.len()
         var pos = start
@@ -327,11 +329,17 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
         }
         if facts.width > layout.width { layout.width = facts.width }
         layout.height += line.height
+        const fragmentStart = layout.fragments.len()
+        var rtl = display.rtl
         var pos = facts.first
         while pos < facts.last {
             const cluster = tvClusterAt(&display.clusters, pos)
             const style = tvStyleAt(&display.styles, u64.From(cluster.style))
             const dots = pos == gap
+            const code = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
+            if !unicharIsSpace(code) && !unicharIsMark(code) {
+                rtl = unicharIsStrongRtl(code)
+            }
             var last = cluster.end
             var advance = cluster.advance
             pos += 1
@@ -344,16 +352,20 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
             while cluster.missing == 0 && !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
                 const next = tvClusterAt(&display.clusters, pos)
                 if next.missing != 0 || next.tab || next.style != cluster.style break
+                const nextCode = utf8DecodeAt(display.layoutText, u64.From(next.start))
+                if !unicharIsSpace(nextCode) && !unicharIsMark(nextCode) && unicharIsStrongRtl(nextCode) != rtl break
                 last = next.end
                 advance += next.advance
                 pos += 1
             }
-            discard layout.runs.add(layoutRun {
+            discard layout.fragments.add(layoutRun {
+                rtl = rtl
                 start = shift + cluster.start end = shift + last line = layout.lines.len()
                 x = cluster.x width = advance style = style font = firstFont + u64.From(cluster.style)
                 dots = dots tab = cluster.tab missing = cluster.missing
             })
         }
+        orderLineFragments(&layout, fragmentStart, display.rtl)
         discard layout.lines.add(line)
     }
 }
@@ -393,7 +405,13 @@ fn ellipsizeDisplay(&state UiState, &display tvDisplay, width i64, mode u8) u64 
             state.faces.restore(faceId, $face)
         }
         if total - (right - left) + dotsWidth <= width || (first == 0 && last == count) break
-        if first == 0 || (last < count && right - center < center - left) {
+        var growRight = first == 0
+        if first > 0 && last < count {
+            const nextLeft = left - tvClusterAt(&display.clusters, first - 1).advance
+            const nextRight = right + tvClusterAt(&display.clusters, last).advance
+            growRight = center - nextLeft >= nextRight - center
+        }
+        if growRight {
             right += tvClusterAt(&display.clusters, last).advance
             last += 1
             continue

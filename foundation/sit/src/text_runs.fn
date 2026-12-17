@@ -9,6 +9,7 @@ struct layoutAppearance {
 }
 
 struct layoutFont {
+    separate bool
     transform u8
     show u32
     family String
@@ -19,6 +20,7 @@ struct layoutFont {
 }
 
 struct layoutRun {
+    rtl bool
     missing u32
     start u32
     end u32
@@ -34,7 +36,7 @@ struct layoutRun {
 fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
     visitArena<layoutFont, layoutFont>(&fonts, index, fn(font layoutFont) layoutFont {
         layoutFont {
-            transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+            separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
             weight = font.weight fontStyle = font.fontStyle size = font.size
         }
     })
@@ -68,6 +70,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     const initialSize = attrs.size
     var chosen = text.Copy(family)
     var settings = text.Copy(features)
+    var separate = false
     var script = "none"
     var transform u8 = 0
     var show u32 = 0
@@ -78,6 +81,12 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
         const item = iter.active.At(index)
         index += 1
         const first = item.Start
+        if first == iter.Start {
+            const kind = item.Kind()
+            if kind != "show" && kind != "font-features" && kind != "allow-breaks" && kind != "insert-hyphens" && kind != "word" && kind != "sentence" {
+                separate = true
+            }
+        }
         const TextAttribute { Start as rangeStart End as rangeEnd Value as attr } = item
         discard rangeStart
         discard rangeEnd
@@ -194,7 +203,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     }
     var style = textRunStyle(&state, attrs, chosen, settings)
     discard layout.fonts.add(layoutFont {
-        transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
+        separate = separate transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
     })
     layoutLineHeight(&style, lineHeight, absoluteHeight)
     layoutAppearance { style = style attrs = attrs }
@@ -249,7 +258,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     layoutLineHeight(&style, relative, absolute)
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
-        transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
+        separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
     })
     tvU32OfWide(display.styles.add(style))
 }
@@ -421,5 +430,67 @@ fn missingGlyphBox(&state UiState, style tvStyle, font layoutFont, code u32) gly
     glyphBoxMetrics {
         width = reals.Whole((5.0 * pad + columns * (width + pad)) * 1024.0)
         height = boxHeight pad = pad digitWidth = width digitHeight = height descent = bottom face = id
+    }
+}
+
+fn layoutRunAt(&runs arena<layoutRun>, index u64) layoutRun {
+    visitArena<layoutRun, layoutRun>(&runs, index, fn(item layoutRun) layoutRun { item })
+}
+
+fn reverseFragments(&fragments arena<layoutRun>, first u64, limit u64) void {
+    var left = first
+    var right = limit
+    while left + 1 < right {
+        right -= 1
+        const a = layoutRunAt(&fragments, left)
+        const b = layoutRunAt(&fragments, right)
+        setArenaValue<layoutRun>(&fragments, left, b)
+        setArenaValue<layoutRun>(&fragments, right, a)
+        left += 1
+    }
+}
+
+fn orderLineFragments(&layout textLayout, first u64, rtl bool) void {
+    const limit = layout.fragments.len()
+    var index = first
+    while index < limit {
+        const part = layoutRunAt(&layout.fragments, index)
+        const start = index
+        index += 1
+        if part.rtl == rtl continue
+        while index < limit && layoutRunAt(&layout.fragments, index).rtl != rtl { index += 1 }
+        reverseFragments(&layout.fragments, start, index)
+    }
+    if rtl { reverseFragments(&layout.fragments, first, limit) }
+    index = first
+    var x i64 = 0
+    while index < limit {
+        var part = layoutRunAt(&layout.fragments, index)
+        part.x = x
+        x += part.width
+        setArenaValue<layoutRun>(&layout.fragments, index, part)
+        if index > first {
+            const tail = layout.runs.len() - 1
+            var previous = layoutRunAt(&layout.runs, tail)
+            if !previous.dots && !part.dots && !part.tab && !previous.tab && previous.rtl == part.rtl && previous.end == part.start {
+                const font = layoutFontAt(&layout.fonts, part.font)
+                const before = layoutFontAt(&layout.fonts, previous.font)
+                const same = before.family == font.family && before.size == font.size && before.weight == font.weight && before.fontStyle == font.fontStyle
+                const join = previous.width == 0 || (same && (previous.font == part.font || (!font.separate && !before.separate)))
+                if join && previous.missing == 0 && (part.missing == 0 || part.missing == 9251) {
+                    if previous.width == 0 {
+                        previous.style = part.style
+                        previous.font = part.font
+                    }
+                    previous.end = part.end
+                    previous.width += part.width
+                    setArenaValue<layoutRun>(&layout.runs, tail, previous)
+                    index += 1
+                    continue
+                }
+            }
+        }
+        discard layout.runs.add(part)
+        index += 1
     }
 }
