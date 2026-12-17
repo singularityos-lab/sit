@@ -1,0 +1,1801 @@
+package sit
+
+import reals
+import std.bytes
+import std.text
+
+/// cairo_line_cap_t.
+enum LineCap {
+    Butt
+    Round
+    Square
+}
+
+/// cairo_line_join_t.
+enum LineJoin {
+    Miter
+    Round
+    Bevel
+}
+
+/// cairo_fill_rule_t.
+enum FillRule {
+    Winding
+    EvenOdd
+}
+
+/// cairo_operator_t: the operators a canvas composites with.
+enum CanvasOperator {
+    Clear
+    Source
+    Over
+}
+
+/// cairo_antialias_t.
+enum CanvasAntialias {
+    Default
+    None
+    Gray
+    Subpixel
+    Fast
+    Good
+    Best
+}
+
+/// cairo_extend_t.
+enum CanvasExtend {
+    None
+    Repeat
+    Reflect
+    Pad
+}
+
+/// cairo_filter_t.
+enum CanvasFilter {
+    Fast
+    Good
+    Best
+    Nearest
+    Bilinear
+    Gaussian
+}
+
+/// cairo_rectangle_int_t.
+struct RectangleInt {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+}
+
+struct canvasSurface {
+    generation u32
+    live bool
+    pixels own texturePixels
+}
+
+struct canvasPattern {
+    generation u32
+    live bool
+    refs u32
+    kind u8
+    color [4]f64
+    geometry [6]f64
+    stops own arena<[5]f64>
+    extend u8
+    filter u8
+    matrix svgMatrix
+    surface u32
+    surfaceGeneration u32
+}
+
+struct canvasClip {
+    path fixedPath
+    evenOdd bool
+    antialias u8
+}
+
+struct canvasGstate {
+    matrix svgMatrix
+    source u32
+    sourceInverse svgMatrix
+    lineWidth f64
+    cap u8
+    join u8
+    miterLimit f64
+    dashes own arena<f64>
+    dashOffset f64
+    evenOdd bool
+    operator u8
+    antialias u8
+    clips own arena<canvasClip>
+}
+
+struct canvasContext {
+    generation u32
+    live bool
+    surface u32
+    surfaceGeneration u32
+    path fixedPath
+    states own arena<canvasGstate>
+}
+
+struct canvasStore {
+    surfaces own arena<canvasSurface>
+    patterns own arena<canvasPattern>
+    contexts own arena<canvasContext>
+}
+
+@threadlocal
+var canvases canvasStore = canvasStore { surfaces = newArena<canvasSurface>() patterns = newArena<canvasPattern>() contexts = newArena<canvasContext>() }
+
+fn patternSolid() u8 { 0 }
+
+fn patternLinear() u8 { 1 }
+
+fn patternRadial() u8 { 2 }
+
+fn patternSurface() u8 { 3 }
+
+fn extendCode(extend CanvasExtend) u8 {
+    match extend {
+        None: 0
+        Repeat: 1
+        Reflect: 2
+        Pad: 3
+    }
+}
+
+fn extendOfCode(code u8) CanvasExtend {
+    if code == 1 return .Repeat
+    if code == 2 return .Reflect
+    if code == 3 return .Pad
+    .None
+}
+
+fn filterCode(filter CanvasFilter) u8 {
+    match filter {
+        Fast: 0
+        Good: 1
+        Best: 2
+        Nearest: 3
+        Bilinear: 4
+        Gaussian: 5
+    }
+}
+
+fn filterOfCode(code u8) CanvasFilter {
+    if code == 0 return .Fast
+    if code == 2 return .Best
+    if code == 3 return .Nearest
+    if code == 4 return .Bilinear
+    if code == 5 return .Gaussian
+    .Good
+}
+
+fn copyFixedPath(&path fixedPath) fixedPath {
+    var copy = newFixedPath()
+    var index u64 = 0
+    while index < path.ops.len() {
+        discard copy.ops.add(fixedOpAt(&path, index))
+        index += 1
+    }
+    copy.currentX = path.currentX
+    copy.currentY = path.currentY
+    copy.lastMoveX = path.lastMoveX
+    copy.lastMoveY = path.lastMoveY
+    copy.hasCurrentPoint = path.hasCurrentPoint
+    copy.needsMoveTo = path.needsMoveTo
+    copy.strokeRectilinear = path.strokeRectilinear
+    copy.fillRectilinear = path.fillRectilinear
+    copy.hasCurveTo = path.hasCurveTo
+    copy
+}
+
+fn copyGstate(&state canvasGstate) canvasGstate {
+    var dashes = newArena<f64>()
+    var index u64 = 0
+    while index < state.dashes.len() {
+        discard dashes.add(visitArena<f64, f64>(&state.dashes, index, fn(value f64) f64 { value }))
+        index += 1
+    }
+    var clips = newArena<canvasClip>()
+    index = 0
+    while index < state.clips.len() {
+        const taken = state.clips.take(index) else {
+            index += 1
+            continue
+        }
+        var clip = taken
+        const copied = canvasClip { path = copyFixedPath(&clip.path) evenOdd = clip.evenOdd antialias = clip.antialias }
+        state.clips.restore(index, $clip)
+        discard clips.add($copied)
+        index += 1
+    }
+    canvasGstate {
+        matrix = state.matrix
+        source = state.source
+        sourceInverse = state.sourceInverse
+        lineWidth = state.lineWidth
+        cap = state.cap
+        join = state.join
+        miterLimit = state.miterLimit
+        dashes = dashes
+        dashOffset = state.dashOffset
+        evenOdd = state.evenOdd
+        operator = state.operator
+        antialias = state.antialias
+        clips = clips
+    }
+}
+
+fn newPatternIn(&store canvasStore, kind u8) u32 {
+    const record = canvasPattern {
+        generation = 1
+        live = true
+        refs = 1
+        kind = kind
+        color = [0.0, 0.0, 0.0, 1.0]
+        geometry = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        stops = newArena<[5]f64>()
+        extend = 3
+        filter = 1
+        matrix = identityMatrix()
+        surface = noWidget()
+        surfaceGeneration = 0
+    }
+    var index u64 = 0
+    while index < store.patterns.len() {
+        const taken = store.patterns.take(index) else {
+            index += 1
+            continue
+        }
+        if !taken.live {
+            var reused = record
+            reused.generation = taken.generation + 1
+            store.patterns.restore(index, $reused)
+            return canvasSlot(index)
+        }
+        store.patterns.restore(index, $taken)
+        index += 1
+    }
+    canvasSlot(store.patterns.add($record))
+}
+
+fn retainPatternIn(&store canvasStore, pattern u32) void {
+    const taken = store.patterns.take(u64.From(pattern)) else { return }
+    var record = taken
+    record.refs += 1
+    store.patterns.restore(u64.From(pattern), $record)
+}
+
+fn releasePatternIn(&store canvasStore, pattern u32) void {
+    const taken = store.patterns.take(u64.From(pattern)) else { return }
+    var record = taken
+    if record.refs > 0 {
+        record.refs -= 1
+    }
+    if record.refs == 0 {
+        record.live = false
+        record.stops.truncate(0)
+    }
+    store.patterns.restore(u64.From(pattern), $record)
+}
+
+fn solidPatternIn(&store canvasStore, color [4]f64) u32 {
+    const pattern = newPatternIn(&store, patternSolid())
+    const taken = store.patterns.take(u64.From(pattern)) else { return pattern }
+    var record = taken
+    record.color = color
+    store.patterns.restore(u64.From(pattern), $record)
+    pattern
+}
+
+fn defaultGstate(&store canvasStore) canvasGstate {
+    canvasGstate {
+        matrix = identityMatrix()
+        source = solidPatternIn(&store, [0.0, 0.0, 0.0, 1.0])
+        sourceInverse = identityMatrix()
+        lineWidth = 2.0
+        cap = capButt()
+        join = joinMiter()
+        miterLimit = 10.0
+        dashes = newArena<f64>()
+        dashOffset = 0.0
+        evenOdd = false
+        operator = 2
+        antialias = 0
+        clips = newArena<canvasClip>()
+    }
+}
+
+fn surfaceSize(&store canvasStore, surface u32, generation u32) [2]i32 {
+    const taken = store.surfaces.take(u64.From(surface)) else { return [0, 0] }
+    var size = [0, 0]
+    if taken.live && taken.generation == generation {
+        size = [taken.pixels.width, taken.pixels.height]
+    }
+    store.surfaces.restore(u64.From(surface), $taken)
+    size
+}
+
+/// Runs change on the context and its current graphics state; nothing for a destroyed context.
+fn editCanvas(canvas Canvas, change fn(&canvasStore, &canvasContext, &canvasGstate) void) void {
+    canvases.Edit(fn(&store canvasStore) void capture(canvas, change) {
+        const index = u64.From(canvas.id)
+        const taken = store.contexts.take(index) else { return }
+        var context = taken
+        if !context.live || context.generation != canvas.generation {
+            store.contexts.restore(index, $context)
+            return
+        }
+        const top = context.states.len() - 1
+        const current = context.states.take(top) else {
+            store.contexts.restore(index, $context)
+            return
+        }
+        var state = current
+        change(&store, &context, &state)
+        context.states.restore(top, $state)
+        store.contexts.restore(index, $context)
+    })
+}
+
+fn userToFixed(&state canvasGstate, x f64, y f64) [2]i64 {
+    fixedPointOf(state.matrix, x, y)
+}
+
+/// _cairo_matrix_has_unity_scale.
+fn matrixHasUnityScale(matrix svgMatrix) bool {
+    const epsilon = 1.0 / 256.0
+    const det = matrix.a * matrix.d - matrix.b * matrix.c
+    if reals.Abs(det * det - 1.0) < epsilon {
+        if reals.Abs(matrix.c) < epsilon && reals.Abs(matrix.b) < epsilon return true
+        if reals.Abs(matrix.a) < epsilon && reals.Abs(matrix.d) < epsilon return true
+    }
+    false
+}
+
+/// _cairo_matrix_transformed_circle_major_axis.
+fn transformedCircleMajorAxis(matrix svgMatrix, radius f64) f64 {
+    if matrixHasUnityScale(matrix) return radius
+    const i = matrix.a * matrix.a + matrix.b * matrix.b
+    const j = matrix.c * matrix.c + matrix.d * matrix.d
+    const f = 0.5 * (i + j)
+    const g = 0.5 * (i - j)
+    const h = matrix.a * matrix.c + matrix.b * matrix.d
+    radius * reals.Sqrt(f + reals.Sqrt(g * g + h * h))
+}
+
+/// _arc_error_normalized.
+fn arcErrorNormalized(angle f64) f64 {
+    const s = sine(angle / 4.0)
+    const c = cosine(angle / 4.0)
+    2.0 / 27.0 * power(s, 6.0) / power(c, 2.0)
+}
+
+/// _arc_max_angle_for_tolerance_normalized.
+fn arcMaxAngle(tolerance f64) f64 {
+    const pi = piValue()
+    const angles = [pi / 1.0, pi / 2.0, pi / 3.0, pi / 4.0, pi / 5.0, pi / 6.0, pi / 7.0, pi / 8.0, pi / 9.0, pi / 10.0, pi / 11.0]
+    const errors = [0.0185185185185185036127, 0.000272567143730179811158, 0.0000238647043651461047433, 0.0000042455377443222443279, 0.00000111281001494389081528, 0.000000372662000942734705475, 0.000000147783685574284411325, 0.0000000663240432022601149057, 0.000000032715520137536980553, 0.0000000173863223499021216974, 0.00000000981410988043554039085]
+    var index usize = 0
+    while index < 11 {
+        if errors[index] < tolerance return angles[index]
+        index += 1
+    }
+    var divisor = 12.0
+    var angle = pi / divisor
+    var error = arcErrorNormalized(angle)
+    while error > tolerance && divisor < 1000.0 {
+        divisor += 1.0
+        angle = pi / divisor
+        error = arcErrorNormalized(angle)
+    }
+    angle
+}
+
+/// _arc_segments_needed with cairo's default tolerance of 0.1.
+fn arcSegmentsNeeded(angle f64, radius f64, matrix svgMatrix) i32 {
+    const major = transformedCircleMajorAxis(matrix, radius)
+    const maxAngle = arcMaxAngle(0.1 / major)
+    wholeInt(reals.Ceil(reals.Abs(angle) / maxAngle))
+}
+
+fn canvasLineTo(&path fixedPath, &state canvasGstate, x f64, y f64) void {
+    const point = userToFixed(&state, x, y)
+    fixedLineTo(&path, point[0], point[1])
+}
+
+fn canvasCurveTo(&path fixedPath, &state canvasGstate, x1 f64, y1 f64, x2 f64, y2 f64, x3 f64, y3 f64) void {
+    const a = userToFixed(&state, x1, y1)
+    const b = userToFixed(&state, x2, y2)
+    const c = userToFixed(&state, x3, y3)
+    fixedCurveTo(&path, [a[0], a[1], b[0], b[1], c[0], c[1]])
+}
+
+/// _cairo_arc_segment.
+fn arcSegment(&path fixedPath, &state canvasGstate, xc f64, yc f64, radius f64, angleA f64, angleB f64) void {
+    const sinA = radius * sine(angleA)
+    const cosA = radius * cosine(angleA)
+    const sinB = radius * sine(angleB)
+    const cosB = radius * cosine(angleB)
+    const h = 4.0 / 3.0 * tangent((angleB - angleA) / 4.0)
+    canvasCurveTo(&path, &state, xc + cosA - h * sinA, yc + sinA + h * cosA, xc + cosB + h * sinB, yc + sinB - h * cosB, xc + cosB, yc + sinB)
+}
+
+/// _cairo_arc_in_direction.
+fn arcInDirection(&path fixedPath, &state canvasGstate, xc f64, yc f64, radius f64, startAngle f64, endAngle f64, forward bool) void {
+    var angleMin = startAngle
+    var angleMax = endAngle
+    const fullCircles = 65536.0
+    const turn = 2.0 * piValue()
+    if angleMax - angleMin > turn * fullCircles {
+        angleMax = remainderOf(angleMax - angleMin, turn)
+        angleMin = remainderOf(angleMin, turn)
+        angleMax += angleMin + turn * fullCircles
+    }
+    if angleMax - angleMin > piValue() {
+        const middle = angleMin + (angleMax - angleMin) / 2.0
+        if forward {
+            arcInDirection(&path, &state, xc, yc, radius, angleMin, middle, forward)
+            arcInDirection(&path, &state, xc, yc, radius, middle, angleMax, forward)
+            return
+        }
+        arcInDirection(&path, &state, xc, yc, radius, middle, angleMax, forward)
+        arcInDirection(&path, &state, xc, yc, radius, angleMin, middle, forward)
+        return
+    }
+    if angleMax == angleMin {
+        canvasLineTo(&path, &state, xc + radius * cosine(angleMin), yc + radius * sine(angleMin))
+        return
+    }
+    var segments = arcSegmentsNeeded(angleMax - angleMin, radius, state.matrix)
+    if segments < 1 {
+        segments = 1
+    }
+    var step = (angleMax - angleMin) / realOf(segments)
+    segments -= 1
+    if !forward {
+        const swapped = angleMin
+        angleMin = angleMax
+        angleMax = swapped
+        step = 0.0 - step
+    }
+    canvasLineTo(&path, &state, xc + radius * cosine(angleMin), yc + radius * sine(angleMin))
+    var index = 0
+    while index < segments {
+        arcSegment(&path, &state, xc, yc, radius, angleMin, angleMin + step)
+        angleMin += step
+        index += 1
+    }
+    arcSegment(&path, &state, xc, yc, radius, angleMin, angleMax)
+}
+
+/// fmod.
+fn remainderOf(value f64, divisor f64) f64 {
+    const quotient = value / divisor
+    var whole = reals.Floor(reals.Abs(quotient))
+    if quotient < 0.0 {
+        whole = 0.0 - whole
+    }
+    value - whole * divisor
+}
+
+/// _cairo_default_context_arc.
+fn canvasArc(&path fixedPath, &state canvasGstate, xc f64, yc f64, radius f64, angle1 f64, angle2 f64, forward bool) void {
+    if radius <= 0.0 {
+        const point = userToFixed(&state, xc, yc)
+        fixedLineTo(&path, point[0], point[1])
+        fixedLineTo(&path, point[0], point[1])
+        return
+    }
+    canvasLineTo(&path, &state, xc + radius * cosine(angle1), yc + radius * sine(angle1))
+    if forward {
+        arcInDirection(&path, &state, xc, yc, radius, angle1, angle2, true)
+        return
+    }
+    arcInDirection(&path, &state, xc, yc, radius, angle2, angle1, false)
+}
+
+/// The subpaths of a fixed path in device space, curves flattened with cairo's tolerance.
+fn fixedContours(&path fixedPath) own arena<flatContour> {
+    var contours = newArena<flatContour>()
+    var current = newContour()
+    var lastX = 0.0
+    var lastY = 0.0
+    var drawn = false
+    var index u64 = 0
+    const toleranceSquared = flattenTolerance() * flattenTolerance()
+    while index < path.ops.len() {
+        const op = fixedOpAt(&path, index)
+        index += 1
+        if op.kind == 0 {
+            if drawn {
+                discard contours.add($current)
+            }
+            current = newContour()
+            drawn = false
+            lastX = fixedToDouble(op.points[0])
+            lastY = fixedToDouble(op.points[1])
+            discard current.points.add([lastX, lastY])
+            continue
+        }
+        if current.points.len() == 0 {
+            discard current.points.add([lastX, lastY])
+        }
+        if op.kind == 1 {
+            drawn = true
+            lastX = fixedToDouble(op.points[0])
+            lastY = fixedToDouble(op.points[1])
+            discard current.points.add([lastX, lastY])
+            continue
+        }
+        if op.kind == 2 {
+            const knots = [lastX, lastY, fixedToDouble(op.points[0]), fixedToDouble(op.points[1]), fixedToDouble(op.points[2]), fixedToDouble(op.points[3]), fixedToDouble(op.points[4]), fixedToDouble(op.points[5])]
+            decomposeSpline(&current, knots, toleranceSquared, 0)
+            drawn = true
+            lastX = knots[6]
+            lastY = knots[7]
+            continue
+        }
+        current.closed = true
+        if current.points.len() > 0 {
+            const start = pointAt(&current, 0)
+            lastX = start[0]
+            lastY = start[1]
+        }
+        discard contours.add($current)
+        current = newContour()
+        drawn = false
+    }
+    if drawn {
+        discard contours.add($current)
+    }
+    contours
+}
+
+/// The dash pattern applied to the contours: each dash becomes an open contour.
+fn dashedContours($contours own arena<flatContour>, &dashes arena<f64>, offset f64, scale f64) own arena<flatContour> {
+    var source = contours
+    var total = 0.0
+    var index u64 = 0
+    while index < dashes.len() {
+        total += visitArena<f64, f64>(&dashes, index, fn(value f64) f64 { value }) * scale
+        index += 1
+    }
+    if total <= 0.0 return source
+    var out = newArena<flatContour>()
+    var contourIndex u64 = 0
+    while contourIndex < source.len() {
+        const taken = source.take(contourIndex) else {
+            contourIndex += 1
+            continue
+        }
+        var contour = taken
+        contourIndex += 1
+        var dash u64 = 0
+        var remaining = visitArena<f64, f64>(&dashes, 0, fn(value f64) f64 { value }) * scale
+        var on = true
+        var skip = remainderOf(offset * scale, total)
+        if skip < 0.0 {
+            skip += total
+        }
+        while skip > 0.0 {
+            if skip < remaining {
+                remaining -= skip
+                skip = 0.0
+            } else {
+                skip -= remaining
+                dash = (dash + 1) % dashes.len()
+                remaining = visitArena<f64, f64>(&dashes, dash, fn(value f64) f64 { value }) * scale
+                on = !on
+            }
+        }
+        var piece = newContour()
+        const count = contour.points.len()
+        var segments = count - 1
+        if contour.closed && count > 1 {
+            segments = count
+        }
+        if count > 0 && on {
+            discard piece.points.add(pointAt(&contour, 0))
+        }
+        var segment u64 = 0
+        while segment < segments && count > 1 {
+            var from = pointAt(&contour, segment)
+            var nextIndex = segment + 1
+            if nextIndex == count {
+                nextIndex = 0
+            }
+            const to = pointAt(&contour, nextIndex)
+            var length = reals.Sqrt((to[0] - from[0]) * (to[0] - from[0]) + (to[1] - from[1]) * (to[1] - from[1]))
+            while length > 0.0 {
+                if remaining >= length {
+                    remaining -= length
+                    if on {
+                        discard piece.points.add(to)
+                    }
+                    length = 0.0
+                    continue
+                }
+                const fraction = remaining / length
+                const split = [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction]
+                if on {
+                    discard piece.points.add(split)
+                    discard out.add($piece)
+                    piece = newContour()
+                } else {
+                    piece = newContour()
+                    discard piece.points.add(split)
+                }
+                on = !on
+                length -= remaining
+                from = split
+                dash = (dash + 1) % dashes.len()
+                remaining = visitArena<f64, f64>(&dashes, dash, fn(value f64) f64 { value }) * scale
+            }
+            segment += 1
+        }
+        if on && piece.points.len() > 1 {
+            discard out.add($piece)
+        }
+    }
+    out
+}
+
+fn deviceScale(matrix svgMatrix) f64 {
+    reals.Sqrt(reals.Abs(matrix.a * matrix.d - matrix.b * matrix.c))
+}
+
+/// The coverage of the current clip on a width by height surface; none when nothing clips.
+fn clipMaskOf(&state canvasGstate, width i32, height i32) Option<own nativeGrid> {
+    if state.clips.len() == 0 return .None
+    var mask Option<own nativeGrid> = .None
+    var index u64 = 0
+    while index < state.clips.len() {
+        const taken = state.clips.take(index) else {
+            index += 1
+            continue
+        }
+        var clip = taken
+        const evenOdd = clip.evenOdd
+        const aliased = clip.antialias == 1
+        var coverage = fillFixedPath(&clip.path, width, height, evenOdd)
+        if aliased {
+            thresholdCoverage(&coverage, width, height)
+        }
+        state.clips.restore(index, $clip)
+        index += 1
+        match replace mask with .None {
+            None: { mask = .Some($coverage) }
+            Some(previous): {
+                var combined = previous
+                multiplyCoverage(&combined, &coverage, width, height)
+                mask = .Some($combined)
+            }
+        }
+    }
+    mask
+}
+
+fn multiplyCoverage(&target nativeGrid, &other nativeGrid, width i32, height i32) void {
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const index = gridIndex(&target, x, y)
+            const product = maskCoverage(&target, x, y) * maskCoverage(&other, x, y)
+            setGridF32(&target, index, nearestF32(product))
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// CAIRO_ANTIALIAS_NONE: a pixel is in when its sample point is.
+fn thresholdCoverage(&mask nativeGrid, width i32, height i32) void {
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const index = gridIndex(&mask, x, y)
+            var value = 0.0
+            if maskCoverage(&mask, x, y) >= 0.5 {
+                value = 1.0
+            }
+            setGridF32(&mask, index, nearestF32(value))
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// MUL_UN8 of pixman.
+fn mulUn8(a u32, b u32) u32 {
+    const t = a * b + 128
+    ((t >> 8) + t) >> 8
+}
+
+/// _cairo_color_double_to_short then pixman's narrowing to eight bits.
+fn colorByte(value f64) u32 {
+    const clamped = reals.Clamped(value, 0.0, 1.0)
+    const short = u32.From(reals.Whole(clamped * 65535.0 + 0.5)) else { 0 }
+    short >> 8
+}
+
+fn byteUnit(value u32) f64 {
+    f64.From(value) / 255.0
+}
+
+fn surfacePixelAt(&pixels texturePixels, x i32, y i32) [4]u32 {
+    const raw = texturePixelAt(&pixels, x, y)
+    [u32.From(raw[0]), u32.From(raw[1]), u32.From(raw[2]), u32.From(raw[3])]
+}
+
+fn setSurfacePixel(&pixels texturePixels, x i32, y i32, value [4]u32) void {
+    setTexturePixel(&pixels, x, y, [byteOf(value[0]), byteOf(value[1]), byteOf(value[2]), byteOf(value[3])])
+}
+
+/// The premultiplied colour of a stop list at t, interpolated unpremultiplied as pixman's gradient walker does.
+fn stopsColorAt(&stops arena<[5]f64>, t f64) [4]f64 {
+    const color = stopColorAt(&stops, t)
+    [color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3]]
+}
+
+/// The two-circle radial gradient parameter of pixman's radial_compute_color, largest t with a non-negative radius.
+fn twoCircleParameter(geometry [6]f64, point [2]f64) Option<f64> {
+    const cdx = geometry[3] - geometry[0]
+    const cdy = geometry[4] - geometry[1]
+    const dr = geometry[5] - geometry[2]
+    const pdx = point[0] - geometry[0]
+    const pdy = point[1] - geometry[1]
+    const a = cdx * cdx + cdy * cdy - dr * dr
+    const b = pdx * cdx + pdy * cdy + geometry[2] * dr
+    const c = pdx * pdx + pdy * pdy - geometry[2] * geometry[2]
+    if a == 0.0 {
+        if b == 0.0 return .None
+        const t = 0.5 * c / b
+        if geometry[2] + t * dr >= 0.0 return .Some(t)
+        return .None
+    }
+    const discriminant = b * b - a * c
+    if discriminant < 0.0 return .None
+    const root = reals.Sqrt(discriminant)
+    const first = (b + root) / a
+    const second = (b - root) / a
+    const larger = reals.Larger(first, second)
+    const smaller = reals.Smaller(first, second)
+    if geometry[2] + larger * dr >= 0.0 return .Some(larger)
+    if geometry[2] + smaller * dr >= 0.0 return .Some(smaller)
+    .None
+}
+
+fn extendParameter(t f64, extend u8) Option<f64> {
+    if extend == 0 {
+        if t < 0.0 || t > 1.0 return .None
+        return .Some(t)
+    }
+    if extend == 1 return .Some(t - reals.Floor(t))
+    if extend == 2 {
+        const period = t - 2.0 * reals.Floor(t / 2.0)
+        if period > 1.0 return .Some(2.0 - period)
+        return .Some(period)
+    }
+    .Some(reals.Clamped(t, 0.0, 1.0))
+}
+
+fn wrapCoordinate(value i32, size i32, extend u8) Option<i32> {
+    if size <= 0 return .None
+    if value >= 0 && value < size return .Some(value)
+    if extend == 0 return .None
+    if extend == 3 {
+        if value < 0 return .Some(0)
+        return .Some(size - 1)
+    }
+    if extend == 1 {
+        var wrapped = value % size
+        if wrapped < 0 {
+            wrapped += size
+        }
+        return .Some(wrapped)
+    }
+    const period = size * 2
+    var folded = value % period
+    if folded < 0 {
+        folded += period
+    }
+    if folded >= size return .Some(period - 1 - folded)
+    .Some(folded)
+}
+
+fn sampleSurfaceTexel(&pixels texturePixels, x i32, y i32, extend u8) [4]f64 {
+    const sx = wrapCoordinate(x, pixels.width, extend) else { return [0.0, 0.0, 0.0, 0.0] }
+    const sy = wrapCoordinate(y, pixels.height, extend) else { return [0.0, 0.0, 0.0, 0.0] }
+    const value = surfacePixelAt(&pixels, sx, sy)
+    [byteUnit(value[0]), byteUnit(value[1]), byteUnit(value[2]), byteUnit(value[3])]
+}
+
+/// A surface pattern sampled at a point of pattern space: nearest for the fast filters, else bilinear.
+fn sampleSurfacePattern(&pixels texturePixels, point [2]f64, extend u8, filter u8) [4]f64 {
+    if filter == 0 || filter == 3 {
+        return sampleSurfaceTexel(&pixels, wholeInt(reals.Floor(point[0])), wholeInt(reals.Floor(point[1])), extend)
+    }
+    const fx = point[0] - 0.5
+    const fy = point[1] - 0.5
+    const x0 = reals.Floor(fx)
+    const y0 = reals.Floor(fy)
+    const tx = fx - x0
+    const ty = fy - y0
+    const ix = wholeInt(x0)
+    const iy = wholeInt(y0)
+    const a = sampleSurfaceTexel(&pixels, ix, iy, extend)
+    const b = sampleSurfaceTexel(&pixels, ix + 1, iy, extend)
+    const c = sampleSurfaceTexel(&pixels, ix, iy + 1, extend)
+    const d = sampleSurfaceTexel(&pixels, ix + 1, iy + 1, extend)
+    var out = [0.0, 0.0, 0.0, 0.0]
+    var channel usize = 0
+    while channel < 4 {
+        const top = a[channel] + (b[channel] - a[channel]) * tx
+        const bottom = c[channel] + (d[channel] - c[channel]) * tx
+        out[channel] = top + (bottom - top) * ty
+        channel += 1
+    }
+    out
+}
+
+/// The premultiplied colour the source gives the device pixel x, y.
+fn sourceColorAt(&store canvasStore, &state canvasGstate, x i32, y i32) [4]f64 {
+    const index = u64.From(state.source)
+    const taken = store.patterns.take(index) else { return [0.0, 0.0, 0.0, 0.0] }
+    var pattern = taken
+    var color = [0.0, 0.0, 0.0, 0.0]
+    if pattern.kind == patternSolid() {
+        const alpha = pattern.color[3]
+        color = [pattern.color[0] * alpha, pattern.color[1] * alpha, pattern.color[2] * alpha, alpha]
+        store.patterns.restore(index, $pattern)
+        return color
+    }
+    const user = applyMatrix(state.sourceInverse, realOf(x) + 0.5, realOf(y) + 0.5)
+    const space = applyMatrix(pattern.matrix, user[0], user[1])
+    if pattern.kind == patternLinear() {
+        const dx = pattern.geometry[2] - pattern.geometry[0]
+        const dy = pattern.geometry[3] - pattern.geometry[1]
+        const length = dx * dx + dy * dy
+        var t = 0.0
+        if length > 0.0 {
+            t = ((space[0] - pattern.geometry[0]) * dx + (space[1] - pattern.geometry[1]) * dy) / length
+        }
+        match extendParameter(t, pattern.extend) {
+            None: {}
+            Some(position): { color = stopsColorAt(&pattern.stops, position) }
+        }
+    }
+    if pattern.kind == patternRadial() {
+        match twoCircleParameter(pattern.geometry, space) {
+            None: {}
+            Some(t): {
+                match extendParameter(t, pattern.extend) {
+                    None: {}
+                    Some(position): { color = stopsColorAt(&pattern.stops, position) }
+                }
+            }
+        }
+    }
+    if pattern.kind == patternSurface() {
+        const surfaceIndex = u64.From(pattern.surface)
+        const found = store.surfaces.take(surfaceIndex) else {
+            store.patterns.restore(index, $pattern)
+            return color
+        }
+        var surface = found
+        if surface.live && surface.generation == pattern.surfaceGeneration {
+            color = sampleSurfacePattern(&surface.pixels, space, pattern.extend, pattern.filter)
+        }
+        store.surfaces.restore(surfaceIndex, $surface)
+    }
+    store.patterns.restore(index, $pattern)
+    color
+}
+
+/// Composites the source through coverage, the clip and alpha onto the context's surface with its operator.
+fn compositeCoverage(&store canvasStore, &context canvasContext, &state canvasGstate, &cover nativeGrid, alpha f64) void {
+    const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+    const width = size[0]
+    const height = size[1]
+    if width <= 0 || height <= 0 return
+    var clip = match clipMaskOf(&state, width, height) {
+        None: fullCoverage(width, height)
+        Some(grid): grid
+    }
+    var colors = newArena<[4]f64>()
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            discard colors.add(sourceColorAt(&store, &state, x, y))
+            x += 1
+        }
+        y += 1
+    }
+    const index = u64.From(context.surface)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    var cell u64 = 0
+    y = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const amount = alpha * maskCoverage(&cover, x, y) * maskCoverage(&clip, x, y)
+            const color = visitArena<[4]f64, [4]f64>(&colors, cell, fn(value [4]f64) [4]f64 { value })
+            cell += 1
+            if amount > 0.0 {
+                compositePixel(&surface.pixels, x, y, color, amount, state.operator)
+            }
+            x += 1
+        }
+        y += 1
+    }
+    store.surfaces.restore(index, $surface)
+}
+
+/// One pixel of pixman's OVER, SRC or CLEAR with a mask byte, on BGRA premultiplied storage.
+fn compositePixel(&pixels texturePixels, x i32, y i32, color [4]f64, amount f64, operator u8) void {
+    const mask = colorByte(amount)
+    if mask == 0 return
+    const dest = surfacePixelAt(&pixels, x, y)
+    const source = [colorByte(color[2]), colorByte(color[1]), colorByte(color[0]), colorByte(color[3])]
+    var out [4]u32 = [0, 0, 0, 0]
+    var channel usize = 0
+    while channel < 4 {
+        const masked = mulUn8(source[channel], mask)
+        if operator == 2 {
+            out[channel] = masked + mulUn8(dest[channel], 255 - mulUn8(source[3], mask))
+        } else {
+            if operator == 1 {
+                out[channel] = masked + mulUn8(dest[channel], 255 - mask)
+            } else {
+                out[channel] = mulUn8(dest[channel], 255 - mask)
+            }
+        }
+        if out[channel] > 255 {
+            out[channel] = 255
+        }
+        channel += 1
+    }
+    setSurfacePixel(&pixels, x, y, out)
+}
+
+fn fillCoverageOf(&context canvasContext, &state canvasGstate, &store canvasStore) own nativeGrid {
+    const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+    if size[0] <= 0 || size[1] <= 0 return newNativeGrid(1, 1)
+    var coverage = fillFixedPath(&context.path, size[0], size[1], state.evenOdd)
+    if state.antialias == 1 {
+        thresholdCoverage(&coverage, size[0], size[1])
+    }
+    coverage
+}
+
+fn strokeCoverageOf(&context canvasContext, &state canvasGstate, &store canvasStore) own nativeGrid {
+    const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+    if size[0] <= 0 || size[1] <= 0 return newNativeGrid(1, 1)
+    const scale = deviceScale(state.matrix)
+    var contours = fixedContours(&context.path)
+    const dashOffset = state.dashOffset
+    if state.dashes.len() > 0 {
+        contours = dashedContours($contours, &state.dashes, dashOffset, scale)
+    }
+    const style = strokeStyle { width = state.lineWidth * scale cap = state.cap join = state.join miterLimit = state.miterLimit }
+    var polygons = strokeContours(&contours, style)
+    var coverage = rasterizeContours(&polygons, size[0], size[1], false)
+    if state.antialias == 1 {
+        thresholdCoverage(&coverage, size[0], size[1])
+    }
+    coverage
+}
+
+/// cairo_t on an image surface: paths, transforms, sources, strokes, fills and clips drawn as cairo's image
+/// backend draws them.
+struct Canvas {
+    id u32
+    generation u32
+
+    fn drop(&self) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.contexts.take(index) else { return }
+            var context = taken
+            if context.live && context.generation == generation {
+                context.live = false
+                while context.states.len() > 0 {
+                    const last = context.states.len() - 1
+                    const state = context.states.take(last) else { break }
+                    releasePatternIn(&store, state.source)
+                    context.states.truncate(last)
+                }
+                context.path = newFixedPath()
+            }
+            store.contexts.restore(index, $context)
+        })
+    }
+
+    fn MoveTo(self, x f64, y f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(x, y) {
+            const point = userToFixed(&state, x, y)
+            fixedMoveTo(&context.path, point[0], point[1])
+        })
+    }
+
+    fn LineTo(self, x f64, y f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(x, y) {
+            canvasLineTo(&context.path, &state, x, y)
+        })
+    }
+
+    fn CurveTo(self, x1 f64, y1 f64, x2 f64, y2 f64, x3 f64, y3 f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(x1, y1, x2, y2, x3, y3) {
+            canvasCurveTo(&context.path, &state, x1, y1, x2, y2, x3, y3)
+        })
+    }
+
+    fn ClosePath(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { fixedClosePath(&context.path) })
+    }
+
+    fn NewPath(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { context.path = newFixedPath() })
+    }
+
+    fn NewSubPath(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { fixedNewSubPath(&context.path) })
+    }
+
+    /// cairo_rectangle.
+    fn Rectangle(self, x f64, y f64, width f64, height f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(x, y, width, height) {
+            const start = userToFixed(&state, x, y)
+            fixedMoveTo(&context.path, start[0], start[1])
+            canvasLineTo(&context.path, &state, x + width, y)
+            canvasLineTo(&context.path, &state, x + width, y + height)
+            canvasLineTo(&context.path, &state, x, y + height)
+            fixedClosePath(&context.path)
+        })
+    }
+
+    /// cairo_arc: angles in radians, increasing clockwise in device space.
+    fn Arc(self, xc f64, yc f64, radius f64, angle1 f64, angle2 f64) void {
+        var end = angle2
+        if end < angle1 {
+            const turn = 2.0 * piValue()
+            end = remainderOf(end - angle1, turn)
+            if end < 0.0 {
+                end += turn
+            }
+            end += angle1
+        }
+        const last = end
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(xc, yc, radius, angle1, last) {
+            canvasArc(&context.path, &state, xc, yc, radius, angle1, last, true)
+        })
+    }
+
+    /// cairo_arc_negative.
+    fn ArcNegative(self, xc f64, yc f64, radius f64, angle1 f64, angle2 f64) void {
+        var end = angle2
+        if end > angle1 {
+            const turn = 2.0 * piValue()
+            end = remainderOf(end - angle1, turn)
+            if end > 0.0 {
+                end -= turn
+            }
+            end += angle1
+        }
+        const last = end
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(xc, yc, radius, angle1, last) {
+            canvasArc(&context.path, &state, xc, yc, radius, angle1, last, false)
+        })
+    }
+
+    fn Translate(self, x f64, y f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(x, y) {
+            state.matrix = multiplyMatrix(state.matrix, translateMatrix(x, y))
+        })
+    }
+
+    fn Scale(self, x f64, y f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(x, y) {
+            state.matrix = multiplyMatrix(state.matrix, scaleMatrix(x, y))
+        })
+    }
+
+    /// cairo_rotate: radians.
+    fn Rotate(self, angle f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(angle) {
+            const c = cosine(angle)
+            const s = sine(angle)
+            state.matrix = multiplyMatrix(state.matrix, svgMatrix { a = c b = s c = 0.0 - s d = c e = 0.0 f = 0.0 })
+        })
+    }
+
+    fn IdentityMatrix(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { state.matrix = identityMatrix() })
+    }
+
+    fn Save(self) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.contexts.take(index) else { return }
+            var context = taken
+            if context.live && context.generation == generation {
+                const top = context.states.len() - 1
+                const current = context.states.take(top) else {
+                    store.contexts.restore(index, $context)
+                    return
+                }
+                var state = current
+                const copy = copyGstate(&state)
+                retainPatternIn(&store, state.source)
+                context.states.restore(top, $state)
+                discard context.states.add($copy)
+            }
+            store.contexts.restore(index, $context)
+        })
+    }
+
+    fn Restore(self) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.contexts.take(index) else { return }
+            var context = taken
+            if context.live && context.generation == generation && context.states.len() > 1 {
+                const last = context.states.len() - 1
+                match context.states.take(last) {
+                    None: {}
+                    Some(state): { releasePatternIn(&store, state.source) }
+                }
+                context.states.truncate(last)
+            }
+            store.contexts.restore(index, $context)
+        })
+    }
+
+    fn SetSourceRgba(self, red f64, green f64, blue f64, alpha f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(red, green, blue, alpha) {
+            releasePatternIn(&store, state.source)
+            state.source = solidPatternIn(&store, [reals.Clamped(red, 0.0, 1.0), reals.Clamped(green, 0.0, 1.0), reals.Clamped(blue, 0.0, 1.0), reals.Clamped(alpha, 0.0, 1.0)])
+            state.sourceInverse = identityMatrix()
+        })
+    }
+
+    fn SetSourceRgb(self, red f64, green f64, blue f64) void {
+        self.SetSourceRgba(red, green, blue, 1.0)
+    }
+
+    /// cairo_set_source: the pattern is locked to the current user space.
+    fn SetSource(self, pattern Pattern) void {
+        const source = pattern.id
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(source) {
+            retainPatternIn(&store, source)
+            releasePatternIn(&store, state.source)
+            state.source = source
+            state.sourceInverse = inverseOrIdentity(state.matrix)
+        })
+    }
+
+    /// cairo_set_source_surface: the surface with its origin at x, y in user space.
+    fn SetSourceSurface(self, surface ImageSurface, x f64, y f64) void {
+        const surfaceId = surface.id
+        const surfaceGeneration = surface.generation
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(surfaceId, surfaceGeneration, x, y) {
+            const pattern = newPatternIn(&store, patternSurface())
+            const taken = store.patterns.take(u64.From(pattern)) else { return }
+            var record = taken
+            record.surface = surfaceId
+            record.surfaceGeneration = surfaceGeneration
+            record.matrix = translateMatrix(0.0 - x, 0.0 - y)
+            record.extend = 0
+            store.patterns.restore(u64.From(pattern), $record)
+            releasePatternIn(&store, state.source)
+            state.source = pattern
+            state.sourceInverse = inverseOrIdentity(state.matrix)
+        })
+    }
+
+    /// cairo_get_source: the pattern drawing uses; changes to it apply to this context.
+    fn GetSource(self) Pattern {
+        const id = self.id
+        const generation = self.generation
+        const source = canvases.Edit(fn(&store canvasStore) u32 capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.contexts.take(index) else { return noWidget() }
+            var context = taken
+            var source = noWidget()
+            if context.live && context.generation == generation {
+                const top = context.states.len() - 1
+                const current = context.states.take(top) else {
+                    store.contexts.restore(index, $context)
+                    return noWidget()
+                }
+                source = current.source
+                context.states.restore(top, $current)
+            }
+            store.contexts.restore(index, $context)
+            source
+        })
+        Pattern { id = source owned = false }
+    }
+
+    fn SetLineWidth(self, width f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(width) { state.lineWidth = width })
+    }
+
+    fn SetMiterLimit(self, limit f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(limit) { state.miterLimit = limit })
+    }
+
+    fn SetLineCap(self, cap LineCap) void {
+        const code = match cap {
+            Butt: capButt()
+            Round: capRound()
+            Square: capSquare()
+        }
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(code) { state.cap = code })
+    }
+
+    fn SetLineJoin(self, join LineJoin) void {
+        const code = match join {
+            Miter: joinMiter()
+            Round: joinRound()
+            Bevel: joinBevel()
+        }
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(code) { state.join = code })
+    }
+
+    fn SetFillRule(self, rule FillRule) void {
+        const evenOdd = match rule {
+            Winding: false
+            EvenOdd: true
+        }
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(evenOdd) { state.evenOdd = evenOdd })
+    }
+
+    fn SetOperator(self, operator CanvasOperator) void {
+        const code u8 = match operator {
+            Clear: 0
+            Source: 1
+            Over: 2
+        }
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(code) { state.operator = code })
+    }
+
+    fn SetAntialias(self, mode CanvasAntialias) void {
+        const code u8 = match mode {
+            None: 1
+            _: 0
+        }
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(code) { state.antialias = code })
+    }
+
+    /// cairo_set_dash: dashes in user units; an empty list draws solid.
+    fn SetDash(self, dashes [f64], offset f64) void {
+        var copied = newArena<f64>()
+        for dash in dashes {
+            discard copied.add(dash)
+        }
+        var pending Option<own arena<f64>> = .Some(copied)
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pending, offset) {
+            const moved = replace pending with .None
+            const list = moved else { return }
+            state.dashes = list
+            state.dashOffset = offset
+        })
+    }
+
+    fn SetSolid(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { state.dashes.truncate(0) })
+    }
+
+    fn Fill(self) void {
+        self.FillPreserve()
+        self.NewPath()
+    }
+
+    fn FillPreserve(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            var coverage = fillCoverageOf(&context, &state, &store)
+            compositeCoverage(&store, &context, &state, &coverage, 1.0)
+        })
+    }
+
+    fn Stroke(self) void {
+        self.StrokePreserve()
+        self.NewPath()
+    }
+
+    fn StrokePreserve(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            var coverage = strokeCoverageOf(&context, &state, &store)
+            compositeCoverage(&store, &context, &state, &coverage, 1.0)
+        })
+    }
+
+    fn Paint(self) void {
+        self.PaintWithAlpha(1.0)
+    }
+
+    fn PaintWithAlpha(self, alpha f64) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(alpha) {
+            const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+            var whole = fullCoverage(size[0], size[1])
+            compositeCoverage(&store, &context, &state, &whole, alpha)
+        })
+    }
+
+    fn Clip(self) void {
+        self.ClipPreserve()
+        self.NewPath()
+    }
+
+    fn ClipPreserve(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            discard state.clips.add(canvasClip { path = copyFixedPath(&context.path) evenOdd = state.evenOdd antialias = state.antialias })
+        })
+    }
+
+    fn ResetClip(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { state.clips.truncate(0) })
+    }
+}
+
+/// cairo_create on surface.
+fn NewCanvas(surface ImageSurface) own Canvas {
+    const surfaceId = surface.id
+    const surfaceGeneration = surface.generation
+    const made = canvases.Edit(fn(&store canvasStore) [2]u32 capture(surfaceId, surfaceGeneration) {
+        var states = newArena<canvasGstate>()
+        discard states.add(defaultGstate(&store))
+        const record = canvasContext { generation = 1 live = true surface = surfaceId surfaceGeneration = surfaceGeneration path = newFixedPath() states = states }
+        var index u64 = 0
+        while index < store.contexts.len() {
+            const taken = store.contexts.take(index) else {
+                index += 1
+                continue
+            }
+            if !taken.live {
+                var reused = record
+                reused.generation = taken.generation + 1
+                const generation = reused.generation
+                store.contexts.restore(index, $reused)
+                return [canvasSlot(index), generation]
+            }
+            store.contexts.restore(index, $taken)
+            index += 1
+        }
+        const added = store.contexts.add($record)
+        [canvasSlot(added), 1]
+    })
+    own Canvas { id = made[0] generation = made[1] }
+}
+
+/// cairo_pattern_t: a solid colour, a gradient or a surface.
+struct Pattern {
+    id u32
+    owned bool
+
+    fn drop(&self) void {
+        if !self.owned return
+        const id = self.id
+        canvases.Edit(fn(&store canvasStore) void capture(id) { releasePatternIn(&store, id) })
+    }
+
+    /// cairo_pattern_add_color_stop_rgba: stops at the same offset keep their order.
+    fn AddColorStopRgba(self, offset f64, red f64, green f64, blue f64, alpha f64) void {
+        const id = self.id
+        canvases.Edit(fn(&store canvasStore) void capture(id, offset, red, green, blue, alpha) {
+            const taken = store.patterns.take(u64.From(id)) else { return }
+            var pattern = taken
+            const stop = [reals.Clamped(offset, 0.0, 1.0), reals.Clamped(red, 0.0, 1.0), reals.Clamped(green, 0.0, 1.0), reals.Clamped(blue, 0.0, 1.0), reals.Clamped(alpha, 0.0, 1.0)]
+            var ordered = newArena<[5]f64>()
+            var placed = false
+            var index u64 = 0
+            while index < pattern.stops.len() {
+                const existing = gradientStop(&pattern.stops, index)
+                if !placed && stop[0] < existing[0] {
+                    discard ordered.add(stop)
+                    placed = true
+                }
+                discard ordered.add(existing)
+                index += 1
+            }
+            if !placed {
+                discard ordered.add(stop)
+            }
+            pattern.stops = ordered
+            store.patterns.restore(u64.From(id), $pattern)
+        })
+    }
+
+    fn AddColorStopRgb(self, offset f64, red f64, green f64, blue f64) void {
+        self.AddColorStopRgba(offset, red, green, blue, 1.0)
+    }
+
+    fn ColorStopCount(self) i32 {
+        const id = self.id
+        canvases.Edit(fn(&store canvasStore) i32 capture(id) {
+            const taken = store.patterns.take(u64.From(id)) else { return 0 }
+            const count = i32.From(taken.stops.len()) else { 0 }
+            store.patterns.restore(u64.From(id), $taken)
+            count
+        })
+    }
+
+    fn SetExtend(self, extend CanvasExtend) void {
+        const code = extendCode(extend)
+        const id = self.id
+        canvases.Edit(fn(&store canvasStore) void capture(id, code) {
+            const taken = store.patterns.take(u64.From(id)) else { return }
+            var pattern = taken
+            pattern.extend = code
+            store.patterns.restore(u64.From(id), $pattern)
+        })
+    }
+
+    fn GetExtend(self) CanvasExtend {
+        const id = self.id
+        extendOfCode(canvases.Edit(fn(&store canvasStore) u8 capture(id) {
+            const taken = store.patterns.take(u64.From(id)) else { return 3 }
+            const code = taken.extend
+            store.patterns.restore(u64.From(id), $taken)
+            code
+        }))
+    }
+
+    fn SetFilter(self, filter CanvasFilter) void {
+        const code = filterCode(filter)
+        const id = self.id
+        canvases.Edit(fn(&store canvasStore) void capture(id, code) {
+            const taken = store.patterns.take(u64.From(id)) else { return }
+            var pattern = taken
+            pattern.filter = code
+            store.patterns.restore(u64.From(id), $pattern)
+        })
+    }
+
+    fn GetFilter(self) CanvasFilter {
+        const id = self.id
+        filterOfCode(canvases.Edit(fn(&store canvasStore) u8 capture(id) {
+            const taken = store.patterns.take(u64.From(id)) else { return 1 }
+            const code = taken.filter
+            store.patterns.restore(u64.From(id), $taken)
+            code
+        }))
+    }
+}
+
+fn gradientPattern(kind u8, geometry [6]f64) own Pattern {
+    const id = canvases.Edit(fn(&store canvasStore) u32 capture(kind, geometry) {
+        const pattern = newPatternIn(&store, kind)
+        const taken = store.patterns.take(u64.From(pattern)) else { return pattern }
+        var record = taken
+        record.geometry = geometry
+        store.patterns.restore(u64.From(pattern), $record)
+        pattern
+    })
+    own Pattern { id = id owned = true }
+}
+
+/// cairo_pattern_create_linear.
+fn NewLinearGradient(x0 f64, y0 f64, x1 f64, y1 f64) own Pattern {
+    gradientPattern(patternLinear(), [x0, y0, x1, y1, 0.0, 0.0])
+}
+
+/// cairo_pattern_create_radial: from the circle at cx0, cy0 of radius0 to the one at cx1, cy1 of radius1.
+fn NewRadialGradient(cx0 f64, cy0 f64, radius0 f64, cx1 f64, cy1 f64, radius1 f64) own Pattern {
+    gradientPattern(patternRadial(), [cx0, cy0, radius0, cx1, cy1, radius1])
+}
+
+/// cairo_image_surface_t in CAIRO_FORMAT_ARGB32: premultiplied pixels, blue first in memory.
+struct ImageSurface {
+    id u32
+    generation u32
+
+    fn drop(&self) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return }
+            var surface = taken
+            if surface.live && surface.generation == generation {
+                surface.live = false
+                surface.pixels = newTexturePixels(0, 0)
+            }
+            store.surfaces.restore(index, $surface)
+        })
+    }
+
+    fn Width(self) i32 {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) i32 capture(id, generation) { surfaceSize(&store, id, generation)[0] })
+    }
+
+    fn Height(self) i32 {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) i32 capture(id, generation) { surfaceSize(&store, id, generation)[1] })
+    }
+
+    /// cairo_format_stride_for_width of ARGB32.
+    fn Stride(self) i32 {
+        self.Width() * 4
+    }
+
+    fn Flush(self) void {}
+
+    fn MarkDirty(self) void {}
+
+    fn Finish(self) void {}
+
+    fn Status(self) i32 {
+        0
+    }
+
+    /// The rows of the surface: BGRA premultiplied, Stride bytes each.
+    fn Pixels(self) own bytes.Bytes {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) own bytes.Bytes capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return bytes.FromText("") }
+            var surface = taken
+            var out = bytes.FromText("")
+            if surface.live && surface.generation == generation {
+                const length = texturePixelsLength(&surface.pixels)
+                const copied = bytes.CopyFromRaw(texturePixelsBase(&surface.pixels), length) else { bytes.FromText("") }
+                out = copied
+            }
+            store.surfaces.restore(index, $surface)
+            out
+        })
+    }
+
+    /// Replaces the pixels with data: BGRA premultiplied rows of stride bytes.
+    fn SetPixels(self, data bytes.Bytes, stride u64) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation, data, stride) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return }
+            var surface = taken
+            if surface.live && surface.generation == generation {
+                var y i32 = 0
+                while y < surface.pixels.height {
+                    var x i32 = 0
+                    while x < surface.pixels.width {
+                        const base = wideOfInt(y) * stride + wideOfInt(x) * 4
+                        setSurfacePixel(&surface.pixels, x, y, [memoryByte(data, base), memoryByte(data, base + 1), memoryByte(data, base + 2), memoryByte(data, base + 3)])
+                        x += 1
+                    }
+                    y += 1
+                }
+            }
+            store.surfaces.restore(index, $surface)
+        })
+    }
+
+    /// cairo_surface_write_to_png.
+    fn WritePng(self, path String) bool {
+        const texture = self.Texture()
+        texture.SaveToPng(path)
+    }
+
+    /// The surface as an immutable texture.
+    fn Texture(self) Texture {
+        const id = self.id
+        const generation = self.generation
+        var pixels = canvases.Edit(fn(&store canvasStore) own texturePixels capture(id, generation) { surfaceTexturePixels(&store, id, generation) })
+        const paintable = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+            const moved = replace pixels with emptyTexturePixels()
+            createTexture(&state, $moved, true)
+        })
+        Texture { id = paintable thread = currentUiThread() }
+    }
+}
+
+/// The surface's pixels reordered from BGRA to the RGBA a texture keeps.
+fn surfaceTexturePixels(&store canvasStore, id u32, generation u32) own texturePixels {
+    const index = u64.From(id)
+    const taken = store.surfaces.take(index) else { return newTexturePixels(0, 0) }
+    var surface = taken
+    var out = newTexturePixels(0, 0)
+    if surface.live && surface.generation == generation {
+        out = newTexturePixels(surface.pixels.width, surface.pixels.height)
+        var y i32 = 0
+        while y < surface.pixels.height {
+            var x i32 = 0
+            while x < surface.pixels.width {
+                const value = texturePixelAt(&surface.pixels, x, y)
+                setTexturePixel(&out, x, y, [value[2], value[1], value[0], value[3]])
+                x += 1
+            }
+            y += 1
+        }
+    }
+    store.surfaces.restore(index, $surface)
+    out
+}
+
+/// cairo_image_surface_create in ARGB32, cleared to transparent.
+fn NewImageSurface(width i32, height i32) own ImageSurface {
+    const made = canvases.Edit(fn(&store canvasStore) [2]u32 capture(width, height) {
+        const record = canvasSurface { generation = 1 live = true pixels = newTexturePixels(largerInt(width, 0), largerInt(height, 0)) }
+        var index u64 = 0
+        while index < store.surfaces.len() {
+            const taken = store.surfaces.take(index) else {
+                index += 1
+                continue
+            }
+            if !taken.live {
+                var reused = record
+                reused.generation = taken.generation + 1
+                const generation = reused.generation
+                store.surfaces.restore(index, $reused)
+                return [canvasSlot(index), generation]
+            }
+            store.surfaces.restore(index, $taken)
+            index += 1
+        }
+        const added = store.surfaces.add($record)
+        [canvasSlot(added), 1]
+    })
+    own ImageSurface { id = made[0] generation = made[1] }
+}
+
+/// cairo_region_t: a set of pixel rectangles.
+struct Region {
+    rects own arena<RectangleInt>
+}
+
+fn NewRegion() own Region {
+    own Region { rects = newArena<RectangleInt>() }
+}
+
+fn NewRectangleRegion(area RectangleInt) own Region {
+    var region = NewRegion()
+    discard RegionUnionRectangle(&region, area)
+    region
+}
+
+fn RegionIsEmpty(&region Region) bool {
+    region.rects.len() == 0
+}
+
+fn RegionRectangleCount(&region Region) i32 {
+    const count = i32.From(region.rects.len()) else { return 0 }
+    count
+}
+
+fn RegionRectangle(&region Region, index i32) Option<RectangleInt> {
+    const position = u64.From(index) else { return .None }
+    if position >= region.rects.len() return .None
+    .Some(visitArena<RectangleInt, RectangleInt>(&region.rects, position, fn(value RectangleInt) RectangleInt { value }))
+}
+
+fn RegionExtents(&region Region) RectangleInt {
+    var bounds = RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    var index u64 = 0
+    while index < region.rects.len() {
+        const rect = visitArena<RectangleInt, RectangleInt>(&region.rects, index, fn(value RectangleInt) RectangleInt { value })
+        if index == 0 {
+            bounds = rect
+        } else {
+            const left = smallerInt(bounds.X, rect.X)
+            const top = smallerInt(bounds.Y, rect.Y)
+            const right = largerInt(bounds.X + bounds.Width, rect.X + rect.Width)
+            const bottom = largerInt(bounds.Y + bounds.Height, rect.Y + rect.Height)
+            bounds = RectangleInt { X = left Y = top Width = right - left Height = bottom - top }
+        }
+        index += 1
+    }
+    bounds
+}
+
+fn RegionContainsPoint(&region Region, x i32, y i32) bool {
+    var index u64 = 0
+    while index < region.rects.len() {
+        const rect = visitArena<RectangleInt, RectangleInt>(&region.rects, index, fn(value RectangleInt) RectangleInt { value })
+        if x >= rect.X && x < rect.X + rect.Width && y >= rect.Y && y < rect.Y + rect.Height return true
+        index += 1
+    }
+    false
+}
+
+/// The parts of rect outside cut, as up to four bands.
+fn rectMinus(rect RectangleInt, cut RectangleInt, &out arena<RectangleInt>) void {
+    const left = largerInt(rect.X, cut.X)
+    const top = largerInt(rect.Y, cut.Y)
+    const right = smallerInt(rect.X + rect.Width, cut.X + cut.Width)
+    const bottom = smallerInt(rect.Y + rect.Height, cut.Y + cut.Height)
+    if right <= left || bottom <= top {
+        discard out.add(rect)
+        return
+    }
+    if top > rect.Y {
+        discard out.add(RectangleInt { X = rect.X Y = rect.Y Width = rect.Width Height = top - rect.Y })
+    }
+    if bottom < rect.Y + rect.Height {
+        discard out.add(RectangleInt { X = rect.X Y = bottom Width = rect.Width Height = rect.Y + rect.Height - bottom })
+    }
+    if left > rect.X {
+        discard out.add(RectangleInt { X = rect.X Y = top Width = left - rect.X Height = bottom - top })
+    }
+    if right < rect.X + rect.Width {
+        discard out.add(RectangleInt { X = right Y = top Width = rect.X + rect.Width - right Height = bottom - top })
+    }
+}
+
+fn RegionSubtractRectangle(&region Region, cut RectangleInt) i32 {
+    var kept = newArena<RectangleInt>()
+    var index u64 = 0
+    while index < region.rects.len() {
+        const rect = visitArena<RectangleInt, RectangleInt>(&region.rects, index, fn(value RectangleInt) RectangleInt { value })
+        rectMinus(rect, cut, &kept)
+        index += 1
+    }
+    region.rects = kept
+    0
+}
+
+fn RegionUnionRectangle(&region Region, area RectangleInt) i32 {
+    if area.Width <= 0 || area.Height <= 0 return 0
+    discard RegionSubtractRectangle(&region, area)
+    discard region.rects.add(area)
+    0
+}
+
+fn RegionTranslate(&region Region, dx i32, dy i32) void {
+    var index u64 = 0
+    while index < region.rects.len() {
+        const taken = region.rects.take(index) else {
+            index += 1
+            continue
+        }
+        var rect = taken
+        rect.X += dx
+        rect.Y += dy
+        region.rects.restore(index, $rect)
+        index += 1
+    }
+}
+
+fn canvasSlot(index u64) u32 {
+    const slot = u32.From(index) else { return noWidget() }
+    slot
+}
+
+fn inverseOrIdentity(matrix svgMatrix) svgMatrix {
+    const inverse = invertMatrix(matrix) else { return identityMatrix() }
+    inverse
+}
+
+fn fullCoverage(width i32, height i32) own nativeGrid {
+    var grid = newNativeGrid(width, height)
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const index = gridIndex(&grid, x, y)
+            setGridF32(&grid, index, nearestF32(1.0))
+            x += 1
+        }
+        y += 1
+    }
+    grid
+}

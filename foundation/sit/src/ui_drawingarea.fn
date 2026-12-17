@@ -1,0 +1,197 @@
+package sit
+
+struct drawingAreaEntry {
+    id WidgetId
+    draw Option<fn(DrawingArea, Canvas, i32, i32) void>
+    contentWidth i32
+    contentHeight i32
+    texture PaintableId
+}
+
+struct drawingAreaTable {
+    entries own arena<drawingAreaEntry>
+}
+
+@threadlocal
+var drawingAreas drawingAreaTable = drawingAreaTable { entries = newArena<drawingAreaEntry>() }
+
+fn drawingAreaIndex(&table drawingAreaTable, id WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < table.entries.len() {
+        const taken = table.entries.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = taken.id.Slot == id.Slot && taken.id.Generation == id.Generation
+        table.entries.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn takeDrawingArea(id WidgetId) Option<drawingAreaEntry> {
+    drawingAreas.Edit(fn(&table drawingAreaTable) Option<drawingAreaEntry> capture(id) {
+        const index = drawingAreaIndex(&table, id) else { return .None }
+        table.entries.take(index)
+    })
+}
+
+fn restoreDrawingArea($entry drawingAreaEntry) void {
+    var pending Option<drawingAreaEntry> = .Some(entry)
+    drawingAreas.Edit(fn(&table drawingAreaTable) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                table.entries.restore(index, $value)
+                return
+            }
+            table.entries.restore(index, $taken)
+            index += 1
+        }
+        discard table.entries.add($value)
+    })
+}
+
+fn drawingAreaContentSize(id WidgetId) [2]i32 {
+    drawingAreas.Edit(fn(&table drawingAreaTable) [2]i32 capture(id) {
+        const index = drawingAreaIndex(&table, id) else { return [0, 0] }
+        const taken = table.entries.take(index) else { return [0, 0] }
+        const size = [taken.contentWidth, taken.contentHeight]
+        table.entries.restore(index, $taken)
+        size
+    })
+}
+
+/// Releases the texture a drawing area last painted and keeps texture in its place.
+fn swapDrawingAreaTexture(id WidgetId, texture PaintableId) void {
+    const previous = drawingAreas.Edit(fn(&table drawingAreaTable) PaintableId capture(id, texture) {
+        const index = drawingAreaIndex(&table, id) else { return texture }
+        const taken = table.entries.take(index) else { return texture }
+        var entry = taken
+        const old = entry.texture
+        entry.texture = texture
+        table.entries.restore(index, $entry)
+        old
+    })
+    ui.Edit(fn(&state UiState) void capture(previous, texture) {
+        if previous.Slot == texture.Slot && previous.Generation == texture.Generation return
+        releasePaintable(&state, previous)
+    })
+}
+
+/// gtk_drawing_area_snapshot: the draw function paints a surface the size of the content box at the window's scale,
+/// shown as a texture.
+fn paintDrawingArea(id WidgetId, snapshot Snapshot, width i32, height i32) void {
+    if width <= 0 || height <= 0 return
+    const found = takeDrawingArea(id) else { return }
+    var entry = found
+    const taken = replace entry.draw with .None
+    restoreDrawingArea($entry)
+    const draw = taken else { return }
+    const scale = ui.With(fn(state UiState) i32 { state.scale })
+    const factor = largerInt(scale, 1)
+    var surface = NewImageSurface(width * factor, height * factor)
+    var canvas = NewCanvas(surface)
+    canvas.Scale(realOf(factor), realOf(factor))
+    draw(DrawingArea { id = id thread = currentUiThread() }, canvas, width, height)
+    const back = takeDrawingArea(id) else { return }
+    var restored = back
+    restored.draw = .Some(draw)
+    restoreDrawingArea($restored)
+    const surfaceId = surface.id
+    const surfaceGeneration = surface.generation
+    var pixels = canvases.Edit(fn(&store canvasStore) own texturePixels capture(surfaceId, surfaceGeneration) {
+        surfaceTexturePixels(&store, surfaceId, surfaceGeneration)
+    })
+    const texture = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+        const moved = replace pixels with emptyTexturePixels()
+        const created = createTexture(&state, $moved, false)
+        retainPaintable(&state, created)
+        created
+    })
+    swapDrawingAreaTexture(id, texture)
+    snapshot.AppendPaintable(Texture { id = texture thread = currentUiThread() }, realOf(width), realOf(height))
+}
+
+/// GtkDrawingArea: a widget painted by a function on a canvas the size of its content box.
+struct DrawingArea implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_drawing_area_set_draw_func: draw runs with the area, a canvas and the content width and height whenever
+    /// the area is drawn again.
+    fn SetDrawFunc(self, $draw fn(DrawingArea, Canvas, i32, i32) void) void {
+        const id = self.id
+        const found = takeDrawingArea(id) else { return }
+        var entry = found
+        entry.draw = .Some(draw)
+        restoreDrawingArea($entry)
+        self.QueueDraw()
+    }
+
+    /// gtk_drawing_area_set_content_width: the width the area requests.
+    fn SetContentWidth(self, width i32) void {
+        const id = self.id
+        const found = takeDrawingArea(id) else { return }
+        var entry = found
+        const changed = entry.contentWidth != width
+        entry.contentWidth = width
+        restoreDrawingArea($entry)
+        if changed {
+            self.QueueResize()
+        }
+    }
+
+    /// gtk_drawing_area_set_content_height: the height the area requests.
+    fn SetContentHeight(self, height i32) void {
+        const id = self.id
+        const found = takeDrawingArea(id) else { return }
+        var entry = found
+        const changed = entry.contentHeight != height
+        entry.contentHeight = height
+        restoreDrawingArea($entry)
+        if changed {
+            self.QueueResize()
+        }
+    }
+
+    fn GetContentWidth(self) i32 {
+        drawingAreaContentSize(self.id)[0]
+    }
+
+    fn GetContentHeight(self) i32 {
+        drawingAreaContentSize(self.id)[1]
+    }
+}
+
+/// gtk_drawing_area_new.
+fn NewDrawingArea() DrawingArea {
+    const custom = NewCustomWidget("widget")
+    const id = custom.Id()
+    restoreDrawingArea($drawingAreaEntry { id = id draw = .None contentWidth = 0 contentHeight = 0 texture = noPaintableId() })
+    custom.OnMeasure(fn(orientation Orientation, forSize i32) CustomMeasure capture(id) {
+        discard forSize
+        const size = drawingAreaContentSize(id)
+        const extent = match orientation {
+            Horizontal: size[0]
+            Vertical: size[1]
+        }
+        CustomMeasure { Minimum = extent Natural = extent MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    custom.OnDraw(fn(snapshot Snapshot, width i32, height i32) void capture(id) {
+        paintDrawingArea(id, snapshot, width, height)
+    })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) {
+        const found = takeDrawingArea(id) else { return }
+        const texture = found.texture
+        ui.Edit(fn(&state UiState) void capture(texture) { releasePaintable(&state, texture) })
+    })
+    DrawingArea { id = id thread = currentUiThread() }
+}

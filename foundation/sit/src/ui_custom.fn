@@ -88,6 +88,8 @@ struct customState {
     allocatePending bool
     allocation [3]i32
     ops own arena<snapOp>
+    drawStale bool
+    drawnSize [2]i32
 }
 
 fn newCustomState() customState {
@@ -103,6 +105,8 @@ fn newCustomState() customState {
         allocatePending = false
         allocation = [0, 0, -1]
         ops = newArena<snapOp>()
+        drawStale = true
+        drawnSize = [-1, -1]
     }
 }
 
@@ -230,7 +234,27 @@ fn customResizeQueued(&state UiState, slot u32) void {
     const found = takeCustom(&state, slot) else { return }
     var record = found
     record.measures.truncate(0)
+    record.drawStale = true
     storeCustom(&state, slot, $record)
+}
+
+/// gtk_widget_queue_draw of a custom widget: its render node is dropped, so its snapshot vfunc runs again.
+fn customQueueDraw(&state UiState, slot u32) void {
+    const found = takeCustom(&state, slot) else { return }
+    var record = found
+    record.drawStale = true
+    storeCustom(&state, slot, $record)
+}
+
+/// Whether the snapshot vfunc must run again at width by height; marks it as run.
+fn customNeedsDraw(&state UiState, slot u32, width i32, height i32) bool {
+    const found = takeCustom(&state, slot) else { return false }
+    var record = found
+    const needed = record.drawStale || record.drawnSize[0] != width || record.drawnSize[1] != height
+    record.drawStale = false
+    record.drawnSize = [width, height]
+    storeCustom(&state, slot, $record)
+    needed
 }
 
 struct customWork {
@@ -436,6 +460,7 @@ fn customDrawTargets(root u32) own arena<drawTarget> {
             const box = customBoxOf(&state, slot)
             if !box.mapped continue
             if topAncestorOf(&state, slot) != root continue
+            if !customNeedsDraw(&state, slot, box.width, box.height) continue
             discard targets.add(drawTarget { id = id width = box.width height = box.height })
         }
         targets

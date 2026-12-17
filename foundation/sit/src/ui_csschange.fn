@@ -82,6 +82,7 @@ fn validateStyles(&state UiState, slot u32) void {
 /// only its transform reallocates the parent, any other only redraws.
 fn widgetCssChanged(&state UiState, slot u32, first bool, old cssChangeKeys, now cssChangeKeys) void {
     if !widgetIsRooted(&state, slot) return
+    customQueueDraw(&state, slot)
     if first {
         queueResize(&state, slot)
         return
