@@ -59,14 +59,14 @@ extern c fn portalErrnoNative() *i32 as __errno_location
 fn portalNativeBytes(memory *void) *u8 {
     // SAFETY: memory is an allocation with the requested writable bytes.
     unsafe {
-        return portalNativeBytes(memory)
+        return pointerCast<*u8>(memory)
     }
 }
 
 fn portalNativeConst(memory *void) *const u8 {
     // SAFETY: memory is an allocation with the requested readable bytes.
     unsafe {
-        return portalNativeConst(memory)
+        return pointerCast<*const u8>(memory)
     }
 }
 
