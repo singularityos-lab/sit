@@ -49,10 +49,28 @@ struct markupParser {
 
     fn name(&self) String {
         const first = self.pos
-        while xmlIsNameByte(xmlByte(self.source, self.pos)) {
+        while self.pos < text.ByteLen(self.source) {
+            const byte = xmlByte(self.source, self.pos)
+            if xmlIsSpace(byte) || byte == 47 || byte == 62 || byte == 61 break
             self.pos += 1
         }
-        byteSlice(self.source, first, self.pos)
+        const name = byteSlice(self.source, first, self.pos)
+        if self.pos == text.ByteLen(self.source) {
+            self.pos += 1
+            return name + "<"
+        }
+        text.Copy(name)
+    }
+
+    fn syntax(&self, end u64, reason String) u32 {
+        self.result.Message = "Error on " + markupLocation(self.source, end, false) + ": " + reason
+        2
+    }
+
+    fn odd(&self, reason String) u32 {
+        const pos = self.pos
+        const found = markupQuoted(markupChar(self.source, pos))
+        self.syntax(pos, "Odd character " + found + ", expected " + reason)
     }
 
     fn write(&self, value String) void {
@@ -140,18 +158,40 @@ struct markupParser {
     }
 
     fn open(&self, name String) u32 {
-        if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" {
-            const location = self.tagLocation()
-            self.result.Message = "Unknown tag '" + name + "' on " + location
-            return 3
-        }
         var fields = newArena<spanPair>()
         while self.pos < text.ByteLen(self.source) {
             self.space()
             const next = xmlByte(self.source, self.pos)
             if next == 47 || next == 62 break
             const field = self.name()
-            if field == "" return 2
+            const pos = self.pos
+            if field == "" {
+                return self.odd("a " + markupQuoted(">") + " or " + markupQuoted("/") + " character to end the start tag of element " + markupQuoted(name) + ", or optionally an attribute; perhaps you used an invalid character in an attribute name")
+            }
+            const invalid = markupNameError(field)
+            if invalid != "" return self.syntax(pos, invalid)
+            self.space()
+            if xmlByte(self.source, self.pos) != 61 {
+                return self.odd("a " + markupQuoted("=") + " after attribute name " + markupQuoted(field) + " of element " + markupQuoted(name))
+            }
+            self.pos += 1
+            self.space()
+            const quote = xmlByte(self.source, self.pos)
+            if quote != 34 && quote != 39 {
+                return self.odd("an open quote mark after the equals sign when giving value for attribute " + markupQuoted(field) + " of element " + markupQuoted(name))
+            }
+            self.pos += 1
+            const first = self.pos
+            while self.pos < text.ByteLen(self.source) && xmlByte(self.source, self.pos) != quote {
+                self.pos += 1
+            }
+            const last = self.pos
+            if last >= text.ByteLen(self.source) return self.syntax(last + 9, "Document ended unexpectedly while inside an attribute value")
+            const value = markupDecode(byteSlice(self.source, first, last)) else {
+                self.result.Message = entityError(self.source, first, last)
+                return 2
+            }
+            self.pos += 1
             if name != "span" {
                 const location = self.tagLocation()
                 self.result.Message = "Tag '" + name + "' does not support attribute '" + field + "' on " + location
@@ -163,30 +203,26 @@ struct markupParser {
                 self.result.Message = "Attribute '" + field + "' is not allowed on the <span> tag on " + location
                 return 4
             }
-            self.space()
-            if xmlByte(self.source, self.pos) != 61 return 2
-            self.pos += 1
-            self.space()
-            const quote = xmlByte(self.source, self.pos)
-            if quote != 34 && quote != 39 return 2
-            self.pos += 1
-            const first = self.pos
-            while self.pos < text.ByteLen(self.source) && xmlByte(self.source, self.pos) != quote {
-                if xmlByte(self.source, self.pos) == 60 return 2
-                self.pos += 1
-            }
-            if self.pos >= text.ByteLen(self.source) return 2
-            const value = markupDecode(byteSlice(self.source, first, self.pos)) else { return 2 }
-            self.pos += 1
             if !spanInsert(&fields, kind, value) {
                 const location = self.tagLocation()
                 self.result.Message = "Attribute '" + field + "' occurs twice on <span> tag on " + location + ", may only occur once"
                 return 5
             }
         }
+        const current = self.pos
+        const badName = markupNameError(name)
+        if badName != "" return self.syntax(current + 1, badName)
+        if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" {
+            const location = self.tagLocation()
+            self.result.Message = "Unknown tag '" + name + "' on " + location
+            return 3
+        }
+        if current == text.ByteLen(self.source) return self.syntax(current + 1, markupNameError("<"))
         const empty = xmlByte(self.source, self.pos) == 47
         if empty { self.pos += 1 }
-        if xmlByte(self.source, self.pos) != 62 return 2
+        if xmlByte(self.source, self.pos) != 62 {
+            return self.odd("a " + markupQuoted(">") + " character to end the empty-element tag " + markupQuoted(name))
+        }
         self.pos += 1
         var size = markupSize { points = 0 scale = 1.0 }
         if self.tags.len() > 0 {
@@ -239,19 +275,33 @@ struct markupParser {
             if byteSlice(self.source, self.pos, self.pos + 3) == "!--" { stop = "-->" }
             if byteSlice(self.source, self.pos, self.pos + 8) == "![CDATA[" { stop = "]]>" }
             if xmlByte(self.source, self.pos) == 63 { stop = "?>" }
+            if stop == "" && xmlByte(self.source, self.pos) == 33 { stop = "-->" }
             if stop != "" {
                 const tail = byteSlice(self.source, self.pos, total)
-                const length = text.Find(tail, stop) else { return 2 }
+                const length = text.Find(tail, stop) else {
+                    return self.syntax(total + 9, "Document ended unexpectedly inside a comment or processing instruction")
+                }
                 self.pos += length + text.ByteLen(stop)
                 continue
             }
             const closing = xmlByte(self.source, self.pos) == 47
             if closing { self.pos += 1 }
             const name = self.name()
-            if name == "" return 2
+            if name == "" {
+                const pos = self.pos
+                const found = markupQuoted(markupChar(self.source, pos))
+                if closing {
+                    return self.syntax(pos, found + " is not a valid character following the characters " + markupQuoted("</") + "; " + found + " may not begin an element name")
+                }
+                return self.syntax(pos, found + " is not a valid character following a " + markupQuoted("<") + " character; it may not begin an element name")
+            }
             if closing {
                 self.space()
-                if xmlByte(self.source, self.pos) != 62 return 2
+                if xmlByte(self.source, self.pos) != 62 {
+                    const pos = self.pos
+                    const found = markupQuoted(markupChar(self.source, pos))
+                    return self.syntax(pos, found + " is not a valid character following the close element name " + markupQuoted(name) + "; the allowed character is " + markupQuoted(">"))
+                }
                 const end = self.pos + 1
                 if !self.close(name) return self.mismatch(name, end)
                 self.pos += 1
@@ -311,7 +361,7 @@ fn markupDecode(value String) Option<String> {
         var decoded = xmlNamedEntity(entity)
         if text.StartsWith(entity, "#") {
             const code = xmlCharacterReference(entity)
-            if code == 0 || code > 1114111 || (code >= 55296 && code <= 57343) return .None
+            if text.StartsWith(entity, "#X") || !markupCharacter(code) return .None
             decoded = utf8Encode(code)
         }
         if decoded == "" return .None

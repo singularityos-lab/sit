@@ -30,6 +30,30 @@ fn markupQuoted(value String) String {
     utf8Encode(8220) + value + utf8Encode(8221)
 }
 
+fn markupChar(source String, index u64) String {
+    if index == text.ByteLen(source) return "<"
+    if index > text.ByteLen(source) return "/"
+    utf8Encode(utf8DecodeAt(source, index))
+}
+
+fn markupNameError(name String) String {
+    var index u64 = 0
+    while index < text.ByteLen(name) {
+        const b = xmlByte(name, index)
+        if !xmlIsNameByte(b) || (index == 0 && ((b >= 48 && b <= 57) || b == 45 || b == 46)) {
+            const message = markupQuoted(name) + " is not a valid name"
+            if index == 0 return message
+            return message + ": " + markupQuoted(markupChar(name, index))
+        }
+        index += utf8SequenceLength(b)
+    }
+    ""
+}
+
+fn markupCharacter(code u32) bool {
+    code != 0 && code <= 1114111 && (code < 55296 || code > 57343) && code != 65534 && code != 65535
+}
+
 fn entityError(source String, start u64, end u64) String {
     var index = start
     while index < end {
@@ -40,18 +64,26 @@ fn entityError(source String, start u64, end u64) String {
         const prefix = "Error on line " + decimalUnsigned(markupPosition(source, index)[0]) + ": "
         index += 1
         const first = index
-        while index < end && xmlByte(source, index) != 59 { index += 1 }
-        if index == end {
-            return prefix + "Entity did not end with a semicolon; most likely you used an ampersand character without intending to start an entity " + utf8Encode(8212) + " escape ampersand as &amp;"
-        }
-        const entity = byteSlice(source, first, index)
-        if text.StartsWith(entity, "#") {
-            const code = xmlCharacterReference(entity)
-            if code == 0 || code > 1114111 || (code >= 55296 && code <= 57343) {
-                const offset = if text.StartsWith(entity, "#x") { first + 2 } else { first + 1 }
+        const numeric = xmlByte(source, first) == 35
+        const missing = " did not end with a semicolon; most likely you used an ampersand character without intending to start an entity " + utf8Encode(8212) + " escape ampersand as &amp;"
+        if numeric {
+            const hex = xmlByte(source, first + 1) == 120
+            const base u32 = if hex { 16 } else { 10 }
+            const offset = if hex { first + 2 } else { first + 1 }
+            index = offset
+            while index < end && xmlDigit(xmlByte(source, index)) < base { index += 1 }
+            if index == offset {
+                return prefix + "Failed to parse " + markupQuoted("") + ", which should have been a digit inside a character reference (&#234; for example) " + utf8Encode(8212) + " perhaps the digit is too large"
+            }
+            if index >= end || xmlByte(source, index) != 59 return prefix + "Character reference" + missing
+            if !markupCharacter(xmlCharacterReference(byteSlice(source, first, index))) {
                 return prefix + "Character reference " + markupQuoted(byteSlice(source, offset, index)) + " does not encode a permitted character"
             }
         } else {
+            while index < end && xmlByte(source, index) != 59 { index += 1 }
+            if index == end return prefix + "Entity" + missing
+            const entity = byteSlice(source, first, index)
+            if entity == "" return prefix + "Empty entity " + markupQuoted("&;") + " seen; valid entities are: &amp; &quot; &lt; &gt; &apos;"
             if xmlNamedEntity(entity) == "" return prefix + "Entity name " + markupQuoted(entity) + " is not known"
         }
         index += 1
