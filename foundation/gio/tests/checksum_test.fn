@@ -1,0 +1,156 @@
+package sit.gio
+
+test "Md5 of the empty string matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "") == "d41d8cd98f00b204e9800998ecf8427e")
+}
+
+test "Md5 of abc matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "abc") == "900150983cd24fb0d6963f7d28e17f72")
+}
+
+test "Md5 of 55 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "ef1772b6dff9a122358552954ad0df65")
+}
+
+test "Md5 of 56 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "3b0c8ac703f828b04c6c197006d17218")
+}
+
+test "Md5 of 111 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "b0070ddc2601b54170fbde09da6cff2d")
+}
+
+test "Md5 of 112 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "7fb848ee5850dde13e53d79c31371731")
+}
+
+test "Md5 of a multi-block UTF-8 text matches GLib" {
+    expect(ComputeChecksumForString(.Md5, "città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città ") == "a82362fb4e714b5af92da468228680ed")
+}
+
+test "Sha1 of the empty string matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "") == "da39a3ee5e6b4b0d3255bfef95601890afd80709")
+}
+
+test "Sha1 of abc matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "abc") == "a9993e364706816aba3e25717850c26c9cd0d89d")
+}
+
+test "Sha1 of 55 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "c1c8bbdc22796e28c0e15163d20899b65621d65a")
+}
+
+test "Sha1 of 56 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "c2db330f6083854c99d4b5bfb6e8f29f201be699")
+}
+
+test "Sha1 of 111 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "9e9a141d08c1eddadfba282fdcdd9997021fcd29")
+}
+
+test "Sha1 of 112 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "7613e3edd19e38b9f5b8df789c0a948eec6a0f04")
+}
+
+test "Sha1 of a multi-block UTF-8 text matches GLib" {
+    expect(ComputeChecksumForString(.Sha1, "città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città ") == "1c2c990e5494e0a04e0cc2d263359c80a5983600")
+}
+
+test "Sha256 of the empty string matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+}
+
+test "Sha256 of abc matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+}
+
+test "Sha256 of 55 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318")
+}
+
+test "Sha256 of 56 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a")
+}
+
+test "Sha256 of 111 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "56772b647d5a52b68f7f4b577a1f8f9f901bb20d0eebb5f1006b7d337b7e3eec")
+}
+
+test "Sha256 of 112 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "2e00e3a07d2633eb2a2ae7a01effd634d3b07dfefe3189a24eccb50829c0d1f1")
+}
+
+test "Sha256 of a multi-block UTF-8 text matches GLib" {
+    expect(ComputeChecksumForString(.Sha256, "città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città ") == "455924b1e0b2335f285956438ac2035fbfd24c3631a221a2c4ab0c27499bb864")
+}
+
+test "Sha512 of the empty string matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "") == "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e")
+}
+
+test "Sha512 of abc matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "abc") == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+}
+
+test "Sha512 of 55 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "b0220c772cbf6c1822e2cb38a437d0e1d58772417a4bbb21c961364f8b6143e05aa6316dca8d1d7b19e16448419076395f6086cb55101fbd6d5497b148e1745f")
+}
+
+test "Sha512 of 56 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "962b64aae357d2a4fee3ded8b539bdc9d325081822b0bfc55583133aab44f18bafe11d72a7ae16c79ce2ba620ae2242d5144809161945f1367f41b3972e26e04")
+}
+
+test "Sha512 of 111 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "419c4a5a61a60515b115bc4c67f412b9d5e3a9b044451cccf91fd9cf917ff1488c05942ea6598d2fc40183befd85786cff8ac0bcd5fd7fff666968a198f22e21")
+}
+
+test "Sha512 of 112 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "fd29e3caf85c0e469f0f157a3d8dad942e776c4cf8fcd1e10fc5592af6024ade7e2c163a127cee9f6053311cae50c40d682260c8f1d4d2b63608a55a66e44f1d")
+}
+
+test "Sha512 of a multi-block UTF-8 text matches GLib" {
+    expect(ComputeChecksumForString(.Sha512, "città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città ") == "031d2f05a56b9d87f14e83cd60e354c76e3c2ef8cb3dcefc92d84bf399eec530a946550089fe13525cc245a0b8c0fe4db55cf7682d5637f8c30d4e29ffcf60f1")
+}
+
+test "Sha384 of the empty string matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "") == "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b")
+}
+
+test "Sha384 of abc matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "abc") == "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7")
+}
+
+test "Sha384 of 55 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "5d91ac7e74e62b5c728904b40f10784d66b7af9cb6302123e48c92f0432ceb8d2a92c02de77dcb29ed75c4b42bde46f4")
+}
+
+test "Sha384 of 56 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == "8a8d9649ea04e993a6ca7135af7e3392cc5fca84f8531cac7aa3feed4eb98f55dcbe0f3284b61c6f35f98b02cc644b4c")
+}
+
+test "Sha384 of 111 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "a47bc504cd628dbc1abac61dd4fb95c14a5ce395ce0a2ba23e29f065159ab694335cd8664a63cdc8a1b1ce318cf99187")
+}
+
+test "Sha384 of 112 bytes matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") == "b003f8ded297822e4acefca9d46dc977eaa4ff2ce1a629baafc4eef2e7b7eaf5224fd2b83e97398bdbc36345677f45f8")
+}
+
+test "Sha384 of a multi-block UTF-8 text matches GLib" {
+    expect(ComputeChecksumForString(.Sha384, "città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città città ") == "12f2d74511ac165ea7a5e5ee43095afedd6c053a74b6d40225861e68a4ca2befabd1361d0396a20f5eda643cb6f4be26")
+}
+
+test "a copy continues independently and updates after closing are ignored" {
+    var first = NewChecksum(.Sha256)
+    first.UpdateText("ab")
+    var second = first.Copy()
+    second.UpdateText("c")
+    expect(second.GetString() == ComputeChecksumForString(.Sha256, "abc"))
+    expect(first.GetString() == ComputeChecksumForString(.Sha256, "ab"))
+    first.UpdateText("ignored")
+    expect(first.GetString() == ComputeChecksumForString(.Sha256, "ab"))
+    first.Reset()
+    first.UpdateText("abc")
+    expect(first.GetString() == ComputeChecksumForString(.Sha256, "abc"))
+}
+
