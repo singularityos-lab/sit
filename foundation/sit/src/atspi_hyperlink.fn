@@ -1,0 +1,111 @@
+package sit
+
+import gvariant
+import std.text
+
+fn atspiLinkCount(&state UiState, widget WidgetId) i32 {
+    if a11yIsPage(widget) return 0
+    const slot = liveSlot(&state, widget) else { return 0 }
+    var node = takeWidget(&state, slot)
+    const count = i32.From(node.labelLinks.len()) else { 0 }
+    restoreWidget(&state, slot, $node)
+    count
+}
+
+fn atspiLinkPath(parent String, index i32) String {
+    parent + "/link_" + atspiIntegerText(i64.From(index))
+}
+
+fn atspiLinkRef(&state UiState, widget WidgetId, index i32) gvariant.Variant {
+    const parent = atspiPathOf(&state, widget)
+    atspiRef(state.a11y.atspi.unique, atspiLinkPath(parent, index))
+}
+
+fn atspiLinkTarget(&state UiState, path String) atspiTarget {
+    const none = atspiTarget { kind = atspiPathNone() widget = noWidgetId() }
+    const length = text.ByteLen(path)
+    var pos = length
+    while pos > 0 && utf8Byte(path, pos - 1) != 47 { pos -= 1 }
+    if pos == 0 || length <= pos + 5 || byteSlice(path, pos, pos + 5) != "link_" return none
+    const parent = byteSlice(path, 0, pos - 1)
+    const id = atspiContextAt(&state, parent) else { return none }
+    if !atspiIsRegistered(&state, id) return none
+    const count = atspiLinkCount(&state, id)
+    var index i32 = 0
+    while index < count {
+        if path == atspiLinkPath(parent, index) {
+            return atspiTarget { kind = atspiPathContext() widget = id link = index }
+        }
+        index += 1
+    }
+    none
+}
+
+fn atspiLinkOf(&state UiState, target atspiTarget) Option<labelLink> {
+    const slot = liveSlot(&state, target.widget) else { return .None }
+    const index = u64.From(target.link) else { return .None }
+    var node = takeWidget(&state, slot)
+    var result Option<labelLink> = .None
+    if index < node.labelLinks.len() { result = .Some(labelLinkAt(&node.labelLinks, index)) }
+    restoreWidget(&state, slot, $node)
+    result
+}
+
+fn atspiLinkMethod(&state UiState, target atspiTarget, member String, arguments gvariant.Variant) atspiReply {
+    const link = atspiLinkOf(&state, target) else { return atspiReplyNone() }
+    if member == "IsValid" return atspiBoolReply(true)
+    if member == "GetObject" || member == "GetURI" {
+        const index = atspiArgumentI32(arguments, 0)
+        if index != 0 return atspiReplyError(busUnmappedIoError(busIoErrorInvalidArgument()), "Index out of range " + atspiIntegerText(i64.From(index)))
+        if member == "GetObject" return atspiReplySingle(atspiContextRef(&state, target.widget))
+        return atspiReplySingle(gvariant.String(link.uri))
+    }
+    if member == "GetRole" return atspiReplySingle(gvariant.Uint32(atspiRoleCode(.Link)))
+    if member == "GetRoleName" || member == "GetLocalizedRoleName" return atspiReplySingle(gvariant.String(accessibleRoleToName(.Link)))
+    if member == "GetIndexInParent" return atspiIntReply(target.link)
+    if member == "GetApplication" return atspiReplySingle(atspiRootRef(&state))
+    if member == "GetState" {
+        const slot = liveSlot(&state, target.widget) else { return atspiReplyNone() }
+        const node = takeWidget(&state, slot)
+        const focused = node.labelFocus == target.link
+        restoreWidget(&state, slot, $node)
+        var flags = atspiStateBit(.Visible) | atspiStateBit(.Showing) | atspiStateBit(.Focusable)
+        if focusSensitive(&state, slot) { flags = flags | atspiStateBit(.Sensitive) | atspiStateBit(.Enabled) }
+        if focused && focusHasFocus(&state, slot) { flags = flags | atspiStateBit(.Focused) }
+        if link.visited { flags = flags | atspiStateBit(.Visited) }
+        const low = u32.From(flags % 4294967296) else { 0 }
+        const high = u32.From(flags / 4294967296) else { 0 }
+        return atspiReplySingle(atspiStatesValue([low, high]))
+    }
+    var items = gvariant.NewArray()
+    if member == "GetInterfaces" {
+        items.Add(gvariant.String("org.a11y.atspi.Accessible"))
+        items.Add(gvariant.String("org.a11y.atspi.Hyperlink"))
+        return atspiReplySingle(items.Array("s"))
+    }
+    if member == "GetChildren" return atspiReplySingle(items.Array("(so)"))
+    if member == "GetAttributes" return atspiReplySingle(items.Array("{ss}"))
+    if member == "GetRelationSet" return atspiReplySingle(items.Array("(ua(so))"))
+    if member == "GetChildAtIndex" return atspiInvalidArgs("No child at this index")
+    atspiReplyNone()
+}
+
+fn atspiLinkProperty(&state UiState, target atspiTarget, property String) atspiReply {
+    const link = atspiLinkOf(&state, target) else { return atspiReplyNone() }
+    if property == "NAnchors" return atspiReplyValue(gvariant.Int16(1))
+    if property == "StartIndex" || property == "EndIndex" {
+        const byte = if property == "StartIndex" { link.start } else { link.end }
+        const offset = i32.From(byte) else { 0 }
+        return atspiReplyValue(gvariant.Int32(offset))
+    }
+    if property == "Parent" return atspiReplyValue(atspiContextRef(&state, target.widget))
+    if property == "ChildCount" return atspiReplyValue(gvariant.Int32(0))
+    if property == "Description" return atspiReplyValue(gvariant.String(link.title))
+    if property == "Locale" return atspiReplyValue(gvariant.String(atspiMessagesLocale()))
+    if property == "Name" {
+        const slot = liveSlot(&state, target.widget) else { return atspiReplyNone() }
+        const value = labelTextOf(&state, slot)
+        return atspiReplyValue(gvariant.String(byteSlice(value, u64.From(link.start), u64.From(link.end))))
+    }
+    atspiReplyValue(gvariant.String(""))
+}

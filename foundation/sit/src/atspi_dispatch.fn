@@ -59,6 +59,7 @@ fn atspiPathCache() u8 { 2 }
 fn atspiPathContext() u8 { 3 }
 
 struct atspiTarget {
+    link i32 = -1
     kind u8
     widget WidgetId
 }
@@ -66,7 +67,7 @@ struct atspiTarget {
 fn atspiTargetOf(&state UiState, path String) atspiTarget {
     if state.a11y.atspi.rootExported && path == atspiRootPath() return atspiTarget { kind = atspiPathRoot() widget = noWidgetId() }
     if state.a11y.atspi.cacheExported && path == atspiCachePath() return atspiTarget { kind = atspiPathCache() widget = noWidgetId() }
-    const found = atspiContextAt(&state, path) else { return atspiTarget { kind = atspiPathNone() widget = noWidgetId() } }
+    const found = atspiContextAt(&state, path) else { return atspiLinkTarget(&state, path) }
     if !atspiIsRegistered(&state, found) return atspiTarget { kind = atspiPathNone() widget = noWidgetId() }
     atspiTarget { kind = atspiPathContext() widget = found }
 }
@@ -74,6 +75,11 @@ fn atspiTargetOf(&state UiState, path String) atspiTarget {
 /// The interfaces registered at the target, in registration order.
 fn atspiTargetInterfaces(&state UiState, target atspiTarget) own arena<String> {
     var names = newArena<String>()
+    if target.link >= 0 {
+        discard names.add("org.a11y.atspi.Accessible")
+        discard names.add("org.a11y.atspi.Hyperlink")
+        return names
+    }
     if target.kind == atspiPathRoot() {
         discard names.add("org.a11y.atspi.Application")
         discard names.add("org.a11y.atspi.Accessible")
@@ -114,6 +120,17 @@ fn atspiRegisteredPaths(&state UiState) own arena<String> {
         })
         key += 1
         if text.ByteLen(path) > 0 {
+            match atspiContextAt(&state, path) {
+                Some(widget): {
+                    const count = atspiLinkCount(&state, widget)
+                    var index i32 = 0
+                    while index < count {
+                        discard paths.add(atspiLinkPath(path, index))
+                        index += 1
+                    }
+                }
+                None: {}
+            }
             discard paths.add($path)
         }
     }
@@ -218,6 +235,7 @@ fn atspiSpace(byte u64) bool {
 
 /// The method handler of one registered interface.
 fn atspiCallMethod(&state UiState, target atspiTarget, interface String, member String, arguments gvariant.Variant) atspiReply {
+    if target.link >= 0 return atspiLinkMethod(&state, target, member, arguments)
     if target.kind == atspiPathRoot() {
         if interface == "org.a11y.atspi.Application" return atspiRootApplicationMethod(&state, member, arguments)
         return atspiRootAccessibleMethod(&state, member, arguments)
@@ -237,6 +255,7 @@ fn atspiCallMethod(&state UiState, target atspiTarget, interface String, member 
 
 /// The get_property handler of one registered interface.
 fn atspiGetProperty(&state UiState, target atspiTarget, interface String, property String) atspiReply {
+    if target.link >= 0 return atspiLinkProperty(&state, target, property)
     if target.kind == atspiPathRoot() {
         if interface == "org.a11y.atspi.Application" return atspiRootApplicationProperty(&state, property)
         return atspiRootAccessibleProperty(&state, property)

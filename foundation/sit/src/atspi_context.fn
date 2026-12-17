@@ -649,6 +649,8 @@ fn atspiIndexInToplevels(&state UiState, widget WidgetId) i32 {
 
 /// gtk_at_spi_context_get_child_count.
 fn atspiChildCount(&state UiState, widget WidgetId) i32 {
+    const links = atspiLinkCount(&state, widget)
+    if links > 0 return links
     var count i32 = 0
     var child = a11yFirstChildOf(&state, widget)
     while child.Slot != noWidget() {
@@ -789,6 +791,8 @@ fn atspiAccessibleMethod(&state UiState, widget WidgetId, member String, argumen
     if member == "GetApplication" return atspiReplyValue(atspiSingle(atspiRootRef(&state)))
     if member == "GetChildAtIndex" {
         const wanted = i32.From(arguments.Child(0).Signed()) else { -1 }
+        const count = atspiLinkCount(&state, widget)
+        if wanted >= 0 && wanted < count return atspiReplySingle(atspiLinkRef(&state, widget, wanted))
         const child = atspiPresentableChild(&state, widget, wanted)
         if child.Slot == noWidget() {
             return atspiReplyError(busUnmappedIoError(busIoErrorInvalidArgument()), "No child with index " + atspiIntegerText(i64.From(wanted)))
@@ -797,6 +801,15 @@ fn atspiAccessibleMethod(&state UiState, widget WidgetId, member String, argumen
     }
     if member == "GetChildren" {
         var children = gvariant.NewArray()
+        const count = atspiLinkCount(&state, widget)
+        if count > 0 {
+            var index i32 = 0
+            while index < count {
+                children.Add(atspiLinkRef(&state, widget, index))
+                index += 1
+            }
+            return atspiReplySingle(children.Array("(so)"))
+        }
         var child = a11yFirstChildOf(&state, widget)
         while child.Slot != noWidget() {
             const current = child

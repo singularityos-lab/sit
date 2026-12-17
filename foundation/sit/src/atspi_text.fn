@@ -1199,12 +1199,23 @@ fn atspiEditableEnabled(&state UiState, slot u32, isView bool) bool {
 /// hypertext_handle_method of a label: links come from the label's select info, which a label
 /// without markup links does not have.
 fn atspiHypertextMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
-    discard state
-    discard widget
-    discard arguments
-    if member == "GetNLinks" return atspiIntReply(0)
-    if member == "GetLink" return atspiReplySingle(atspiNullRef())
-    if member == "GetLinkIndex" return atspiIntReply(-1)
+    const count = atspiLinkCount(&state, widget)
+    if member == "GetNLinks" return atspiIntReply(count)
+    const index = atspiArgumentI32(arguments, 0)
+    if member == "GetLink" {
+        if index < 0 || index >= count return atspiReplySingle(atspiNullRef())
+        return atspiReplySingle(atspiLinkRef(&state, widget, index))
+    }
+    if member == "GetLinkIndex" {
+        if index < 0 || count == 0 return atspiIntReply(-1)
+        const slot = liveSlot(&state, widget) else { return atspiIntReply(-1) }
+        const value = labelTextOf(&state, slot)
+        const byte = tvU32OfWide(utf8ByteIndex(value, index))
+        var node = takeWidget(&state, slot)
+        const found = labelLinkIndex(&node.labelLinks, byte)
+        restoreWidget(&state, slot, $node)
+        return atspiIntReply(found)
+    }
     atspiReplyNone()
 }
 
