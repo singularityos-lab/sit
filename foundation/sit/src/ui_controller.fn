@@ -318,6 +318,7 @@ fn controllerWidget(&state UiState, id u32) u32 {
 
 /// gtk_widget_add_controller: the newest controller runs first, as GTK prepends it.
 fn attachController(&state UiState, slot u32, id u32) void {
+    const previous = controllerWidget(&state, id)
     const record = takeController(&state, id) else { return }
     var updated = record
     state.controllerOrder = state.controllerOrder + 1
@@ -325,6 +326,10 @@ fn attachController(&state UiState, slot u32, id u32) void {
     updated.widgetGeneration = widgetIdOf(&state, slot).Generation
     updated.order = state.controllerOrder
     restoreController(&state, id, $updated)
+    if previous != noWidget() && previous != slot {
+        updateWidgetObservedList(&state, previous, true)
+    }
+    updateWidgetObservedList(&state, slot, true)
 }
 
 /// The controllers of slot in event order: the most recently added first.

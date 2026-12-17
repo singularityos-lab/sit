@@ -14,6 +14,7 @@ enum ModelItem {
     None
     Text(String)
     Widget(WidgetId)
+    Controller(ControllerId)
     Number(i64)
     Key(u64)
 }
@@ -23,6 +24,7 @@ fn copyModelItem(item ModelItem) ModelItem {
         None: .None
         Text(value): .Text(text.Copy(value))
         Widget(id): .Widget(id)
+        Controller(id): .Controller(id)
         Number(value): .Number(value)
         Key(value): .Key(value)
     }
@@ -46,6 +48,12 @@ fn sameModelItem(first ModelItem, second ModelItem) bool {
         Widget(id): {
             match second {
                 Widget(other): sameWidget(id, other)
+                _: false
+            }
+        }
+        Controller(id): {
+            match second {
+                Controller(other): id.Slot == other.Slot && id.Generation == other.Generation
                 _: false
             }
         }
@@ -152,6 +160,7 @@ struct listModelStore {
     cells own arena<cellRecord>
     columns own arena<columnRecord>
     pendingViews own arena<WidgetId>
+    observationChanges own arena<widgetObservationChange>
     bindings own arena<boundModelRecord>
     serial u64
 }
@@ -167,6 +176,7 @@ fn newListModelStore() listModelStore {
         cells = newArena<cellRecord>()
         columns = newArena<columnRecord>()
         pendingViews = newArena<WidgetId>()
+        observationChanges = newArena<widgetObservationChange>()
         bindings = newArena<boundModelRecord>()
         serial = 0
     }

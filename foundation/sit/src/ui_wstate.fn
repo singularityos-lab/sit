@@ -365,6 +365,7 @@ fn kindIsButton(kind widgetKind) bool {
 /// Runs the queued sensitivity changes: _gtk_widget_synthesize_crossing for every pointer on the
 /// widget, then gtk_widget_reset_controllers when it became insensitive.
 fn flushStateChanges() void {
+    flushWidgetObservedModels()
     flushWidgetNotifies()
     drainActionNotes()
     flushTooltipQueries()

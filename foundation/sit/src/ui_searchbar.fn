@@ -79,6 +79,7 @@ fn searchBarDetachControllerIn(&state UiState, widget WidgetId, controller Contr
     updated.widget = noWidget()
     updated.widgetGeneration = 0
     restoreController(&state, controller.Slot, $updated)
+    updateWidgetObservedList(&state, slot, true)
 }
 
 /// gtk_search_bar_compute_expand.

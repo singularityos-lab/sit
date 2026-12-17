@@ -393,6 +393,7 @@ fn detachWidget(&state UiState, slot u32) void {
     }
     surfaceTransformsUnrooted(&state, slot)
     unlinkWidget(&state, slot)
+    updateWidgetObservedList(&state, parent, false)
     var node = takeWidget(&state, slot)
     node.width = 0
     node.height = 0
@@ -500,6 +501,7 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     const css = widgetCss(&state, slot)
     const parentCss = widgetCss(&state, parent)
     insertCssNodeAfter(&state.css, css, parentCss, previousCss)
+    updateWidgetObservedList(&state, parent, false)
     invalidateChildrenStyle(&state, parent)
     if widgetVisibleIn(&state, parent) && widgetVisibleIn(&state, slot) {
         queueResize(&state, parent)
@@ -531,6 +533,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 /// Destroys slot and its subtree: handles to them stop working and the slots are reused.
 fn destroyWidget(&state UiState, slot u32) void {
     const destroyedId = widgetIdOf(&state, slot)
+    clearWidgetObservedLists(&state, slot)
     discard state.destroyed.add(destroyedId)
     tooltipWidgetDestroyed(&state, slot)
     a11yForget(&state, destroyedId)

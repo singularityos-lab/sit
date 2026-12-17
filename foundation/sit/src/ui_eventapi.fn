@@ -496,6 +496,7 @@ fn addWidgetController(widget WidgetId, controller ControllerId) void {
         attachController(&state, slot, controller.Slot)
         shortcutControllerSetWidget(&state, controller.Slot)
     })
+    flushWidgetObservedModels()
     if shortcut {
         flushActionNotes()
     }
@@ -514,10 +515,13 @@ fn removeWidgetController(widget WidgetId, controller ControllerId) void {
         shortcutControllerUnsetWidget(&state, controller.Slot)
         const record = takeController(&state, controller.Slot) else { return }
         var updated = record
+        const slot = updated.widget
         updated.widget = noWidget()
         updated.widgetGeneration = 0
         restoreController(&state, controller.Slot, $updated)
+        if slot != noWidget() { updateWidgetObservedList(&state, slot, true) }
     })
+    flushWidgetObservedModels()
 }
 
 /// GtkGestureLongPress.

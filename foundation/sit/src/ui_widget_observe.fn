@@ -1,0 +1,158 @@
+package sit
+
+struct widgetObservationChange {
+    model WidgetId
+    position u32
+    removed u32
+    added u32
+}
+
+/// A typed handle to an event controller returned by Widget.ObserveControllers.
+struct EventControllerRef implements EventController {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+}
+
+fn ControllerOf(item ModelItem) Option<EventControllerRef> {
+    match item {
+        Controller(id): {
+            const live = ui.Edit(fn(&state UiState) bool capture(id) { controllerLive(&state, id) })
+            if !live return .None
+            .Some(EventControllerRef { id = id thread = currentUiThread() })
+        }
+        _: .None
+    }
+}
+
+fn widgetObservationEntries(&state UiState, slot u32, controllers bool) own arena<modelEntry> {
+    var entries = newArena<modelEntry>()
+    if controllers {
+        var ids = widgetControllers(&state, slot)
+        var at u64 = 0
+        while at < ids.len() {
+            const index = visitArena<u32, u32>(&ids, at, fn(value u32) u32 { value })
+            at += 1
+            const record = takeController(&state, index) else { continue }
+            const generation = record.generation
+            restoreController(&state, index, $record)
+            const id = ControllerId { Slot = index Generation = generation }
+            const serial = (u64.From(generation) << 32) | u64.From(index)
+            discard entries.add(modelEntry { serial = serial item = .Controller(id) })
+        }
+        return entries
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const id = widgetIdOf(&state, child)
+        const serial = (u64.From(id.Generation) << 32) | u64.From(id.Slot)
+        discard entries.add(modelEntry { serial = serial item = .Widget(id) })
+        child = widgetLink(&state, child, 2)
+    }
+    entries
+}
+
+fn observedEntrySerial(&entries arena<modelEntry>, index u64) u64 {
+    visitArena<modelEntry, u64>(&entries, index, fn(value modelEntry) u64 { value.serial })
+}
+
+/// gtk_list_list_model_item_added, item_removed and item_moved describe only the changed range.
+fn observedRange(&old arena<modelEntry>, &next arena<modelEntry>) [3]u32 {
+    var start u64 = 0
+    var oldEnd = old.len()
+    var nextEnd = next.len()
+    while start < oldEnd && start < nextEnd {
+        if observedEntrySerial(&old, start) != observedEntrySerial(&next, start) break
+        start += 1
+    }
+    while oldEnd > start && nextEnd > start {
+        if observedEntrySerial(&old, oldEnd - 1) != observedEntrySerial(&next, nextEnd - 1) break
+        oldEnd -= 1
+        nextEnd -= 1
+    }
+    const position = u32.From(start) else { 0 }
+    const removed = u32.From(oldEnd - start) else { 0 }
+    const added = u32.From(nextEnd - start) else { 0 }
+    [position, removed, added]
+}
+
+fn setObservationEntries(&state UiState, model WidgetId, $entries own arena<modelEntry>, notify bool) void {
+    const index = liveModel(&state, model) else { return }
+    var pending Option<own arena<modelEntry>> = .Some(entries)
+    const change = editModel<[3]u32>(&state, index, fn(&record modelRecord) [3]u32 capture(&pending) {
+        const found = replace pending with .None else { return [0, 0, 0] }
+        var next = found
+        const changed = observedRange(&record.entries, &next)
+        record.entries = $next
+        changed
+    })
+    if notify && (change[1] != 0 || change[2] != 0) {
+        discard state.listModels.observationChanges.add(widgetObservationChange {
+            model = model position = change[0] removed = change[1] added = change[2]
+        })
+    }
+}
+
+fn observeWidgetList(widget WidgetId, controllers bool) ListModel {
+    const model = ui.Edit(fn(&state UiState) WidgetId capture(widget, controllers) {
+        const slot = liveSlot(&state, widget) else { return noWidgetId() }
+        var node = takeWidget(&state, slot)
+        var existing = node.childrenObserver
+        if controllers { existing = node.controllersObserver }
+        if existing.Slot != noWidget() {
+            restoreWidget(&state, slot, $node)
+            return existing
+        }
+        const created = createModelIn(&state, modelKindStore())
+        if controllers {
+            node.controllersObserver = created
+        } else {
+            node.childrenObserver = created
+        }
+        restoreWidget(&state, slot, $node)
+        var entries = widgetObservationEntries(&state, slot, controllers)
+        setObservationEntries(&state, created, $entries, false)
+        created
+    })
+    ListModel { handle = model }
+}
+
+fn updateWidgetObservedList(&state UiState, slot u32, controllers bool) void {
+    const node = takeWidget(&state, slot)
+    var model = node.childrenObserver
+    if controllers { model = node.controllersObserver }
+    restoreWidget(&state, slot, $node)
+    if model.Slot == noWidget() return
+    var entries = widgetObservationEntries(&state, slot, controllers)
+    setObservationEntries(&state, model, $entries, true)
+}
+
+fn clearWidgetObservedLists(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    const children = node.childrenObserver
+    const controllers = node.controllersObserver
+    node.childrenObserver = noWidgetId()
+    node.controllersObserver = noWidgetId()
+    restoreWidget(&state, slot, $node)
+    if children.Slot != noWidget() {
+        setObservationEntries(&state, children, $newArena<modelEntry>(), true)
+    }
+    if controllers.Slot != noWidget() {
+        setObservationEntries(&state, controllers, $newArena<modelEntry>(), true)
+    }
+}
+
+fn flushWidgetObservedModels() void {
+    var changes = ui.Edit(fn(&state UiState) own arena<widgetObservationChange> {
+        replace state.listModels.observationChanges with newArena<widgetObservationChange>()
+    })
+    var index u64 = 0
+    while index < changes.len() {
+        const change = visitArena<widgetObservationChange, widgetObservationChange>(&changes, index, fn(value widgetObservationChange) widgetObservationChange { value })
+        index += 1
+        emitItemsChanged(change.model, change.position, change.removed, change.added)
+    }
+}

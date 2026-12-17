@@ -845,6 +845,16 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_observe_children.
+    fn ObserveChildren(self) ListModel {
+        observeWidgetList(self.Id(), false)
+    }
+
+    /// gtk_widget_observe_controllers.
+    fn ObserveControllers(self) ListModel {
+        observeWidgetList(self.Id(), true)
+    }
+
     /// gtk_drag_check_threshold.
     fn DragCheckThreshold(self, startX i32, startY i32, currentX i32, currentY i32) bool {
         if !self.IsAlive() return false
