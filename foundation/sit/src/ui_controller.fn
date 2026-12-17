@@ -18,6 +18,7 @@ enum controllerKind {
     DropMotion
     Legacy
     Zoom
+    Stylus
 }
 
 fn controllerKindCode(kind controllerKind) u32 {
@@ -38,6 +39,7 @@ fn controllerKindCode(kind controllerKind) u32 {
         DropMotion: 14
         Legacy: 15
         Zoom: 16
+        Stylus: 17
     }
 }
 
@@ -50,6 +52,7 @@ fn kindIsGesture(kind controllerKind) bool {
         Swipe: true
         DragSource: true
         Zoom: true
+        Stylus: true
         _: false
     }
 }
@@ -118,6 +121,7 @@ struct controllerRecord {
     recognized bool
     group u32
     touchOnly bool
+    stylusOnly bool
     exclusive bool
     button u32
     currentButton u32
@@ -200,6 +204,7 @@ fn newControllerRecord(kind controllerKind, generation u32, group u32) controlle
         recognized = false
         group = group
         touchOnly = false
+        stylusOnly = true
         exclusive = false
         button = 1
         currentButton = 0
@@ -547,6 +552,7 @@ fn controllerHandleEvent(id u32, event InputEvent, target u32, x f64, y f64) boo
         DropMotion: { handled = dropMotionHandleEvent(id, event, x, y) }
         Legacy: { handled = emitLegacyEvent(id, event) }
         Zoom: { handled = gestureHandleEvent(id, event, x, y) }
+        Stylus: { handled = stylusHandleEvent(id, event, x, y) }
     }
     clearCurrentEvent(id)
     handled

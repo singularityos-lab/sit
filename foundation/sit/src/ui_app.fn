@@ -40,6 +40,9 @@ struct platformGlobals {
     layerShellVersion u32
     activation Option<xdgActivationV1>
     exporter Option<zxdgExporterV2>
+    tabletSeat Option<zwpTabletSeatV2>
+    tabletTools own arena<waylandTabletTool>
+    tabletDevices own arena<u64>
     pointerGestures Option<zwpPointerGesturesV1>
     gestureSwipe Option<zwpPointerGestureSwipeV1>
     gesturePinch Option<zwpPointerGesturePinchV1>
@@ -126,6 +129,8 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var decorationName u32 = 0
     var cursorName u32 = 0
     var cursorVersion u32 = 0
+    var tabletName u32 = 0
+    var tabletVersion u32 = 0
     var gesturesName u32 = 0
     var gesturesVersion u32 = 0
     var bellName u32 = 0
@@ -162,6 +167,10 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 }
                 if global.interface == "org_kde_kwin_server_decoration_manager" {
                     decorationName = global.name
+                }
+                if global.interface == "zwp_tablet_manager_v2" {
+                    tabletName = global.name
+                    tabletVersion = global.version
                 }
                 if global.interface == "zwp_pointer_gestures_v1" {
                     gesturesName = global.name
@@ -260,6 +269,18 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
         seat = .Some(wlSeat { raw = bound.raw })
     }
+    var tabletSeat Option<zwpTabletSeatV2> = .None
+    if tabletName != 0 {
+        match seat {
+            Some(boundSeat): {
+                const bound = connection.Bind(tabletName, zwpTabletManagerV2Id(), smallerVersion(tabletVersion, 2))
+                const manager = zwpTabletManagerV2 { raw = bound.raw }
+                tabletSeat = .Some(manager.GetTabletSeat(boundSeat))
+                manager.Destroy()
+            }
+            None: {}
+        }
+    }
     var systemBell Option<xdgSystemBellV1> = .None
     if bellName > 0 {
         const bound = connection.Bind(bellName, xdgSystemBellV1Id(), 1)
@@ -338,6 +359,9 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         layerShellVersion = layerShellVersion
         activation = activation
         exporter = exporter
+        tabletSeat = tabletSeat
+        tabletTools = newArena<waylandTabletTool>()
+        tabletDevices = newArena<u64>()
         pointerGestures = pointerGestures
         gestureSwipe = .None
         gesturePinch = .None
@@ -1955,6 +1979,7 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         monitorHandleEvent($event)
         return
     }
+    handleTabletWaylandEvent(&globals, &records, keyboard.modifiers, event)
     match event {
         XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
         WlRegistryGlobal(global): monitorRegistryGlobal(global.name, global.interface, global.version)
@@ -2399,7 +2424,6 @@ task closeLoopSession($session loopSession) i32 {
     var idleInhibitors = closingIdleInhibitors
     var transfers = closingTransfers
     var connection = closingConnection
-    discard globals
     discard identifier
     discard adopted
     discard stopped
@@ -2426,6 +2450,10 @@ task closeLoopSession($session loopSession) i32 {
     discard transferDoneReceiver
     discard postReceiver
     forgetUiPostChannel()
+    match globals.tabletSeat {
+        Some(seat): seat.Destroy()
+        None: {}
+    }
     forgetMonitors()
     forgetMenuExports()
     stopAllFdWatches()

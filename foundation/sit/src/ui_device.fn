@@ -390,9 +390,29 @@ struct SurfaceDevicePosition {
     Mask u32
 }
 
-/// GdkDeviceTool: a tablet tool; the logical devices never report one.
+/// GdkDeviceToolType.
+enum DeviceToolType {
+    Unknown
+    Pen
+    Eraser
+    Brush
+    Pencil
+    Airbrush
+    Mouse
+    Lens
+}
+
+/// GdkDeviceTool, identified by its hardware serial and model.
 struct DeviceTool {
     serial u64
+    hardwareId u64
+    toolType DeviceToolType
+    axes u32
+
+    fn GetSerial(self) u64 { self.serial }
+    fn GetHardwareId(self) u64 { self.hardwareId }
+    fn GetToolType(self) DeviceToolType { self.toolType }
+    fn GetAxes(self) u32 { self.axes }
 }
 
 /// gdk_display_get_default_seat.

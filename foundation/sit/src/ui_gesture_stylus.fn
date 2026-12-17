@@ -1,0 +1,173 @@
+package sit
+
+/// GdkAxisUse, in GDK order.
+enum AxisUse {
+    Ignore
+    X
+    Y
+    DeltaX
+    DeltaY
+    Pressure
+    XTilt
+    YTilt
+    Wheel
+    Distance
+    Rotation
+    Slider
+    Last
+}
+
+fn tabletAxisIndex(axis AxisUse) u32 {
+    match axis {
+        Ignore: 0
+        X: 1
+        Y: 2
+        DeltaX: 3
+        DeltaY: 4
+        Pressure: 5
+        XTilt: 6
+        YTilt: 7
+        Wheel: 8
+        Distance: 9
+        Rotation: 10
+        Slider: 11
+        Last: 12
+    }
+}
+
+methods InputEvent {
+    /// gdk_event_get_device_tool.
+    fn GetDeviceTool(self) Option<DeviceTool> {
+        self.deviceTool
+    }
+
+    /// gdk_event_get_axis.
+    fn GetAxis(self, axis AxisUse) Option<f64> {
+        match axis {
+            X: {
+                if !self.hasPosition return .None
+                return .Some(self.x)
+            }
+            Y: {
+                if !self.hasPosition return .None
+                return .Some(self.y)
+            }
+            Last: { return .None }
+            _: {}
+        }
+        const values = self.tabletAxes else { return .None }
+        .Some(values[usize.From(tabletAxisIndex(axis))])
+    }
+}
+
+fn signalStylusDown() u8 { 100 }
+fn signalStylusMotion() u8 { 101 }
+fn signalStylusUp() u8 { 102 }
+fn signalStylusProximity() u8 { 103 }
+fn signalStylusOnlyChanged() u8 { 104 }
+
+fn stylusHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
+    discard singleHandleEvent(id, event, x, y)
+    const only = ui.Edit(fn(&state UiState) bool capture(id) {
+        const record = takeController(&state, id) else { return true }
+        const value = record.stylusOnly
+        restoreController(&state, id, $record)
+        value
+    })
+    if only && !event.deviceTool.IsSome() return false
+    match event.kind {
+        ButtonPress: { emitPoint(id, signalStylusDown(), x, y) }
+        ButtonRelease: { emitPoint(id, signalStylusUp(), x, y) }
+        MotionNotify: {
+            if (event.modifiers & modifierButton1()) != 0 {
+                emitPoint(id, signalStylusMotion(), x, y)
+            } else {
+                emitPoint(id, signalStylusProximity(), x, y)
+            }
+        }
+        TouchBegin: { emitPoint(id, signalStylusDown(), x, y) }
+        TouchEnd: { emitPoint(id, signalStylusUp(), x, y) }
+        TouchUpdate: { emitPoint(id, signalStylusMotion(), x, y) }
+        _: { return false }
+    }
+    true
+}
+
+/// GtkGestureStylus.
+struct GestureStylus implements EventController, Gesture, GestureSingle {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId { self.id }
+
+    fn GetStylusOnly(self) bool {
+        controllerRead<bool>(self.id, fn() bool { false }, fn(record controllerRecord) bool { record.stylusOnly })
+    }
+
+    fn SetStylusOnly(self, only bool) void {
+        const id = self.id
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, only) {
+            if !controllerLive(&state, id) return false
+            const record = takeController(&state, id.Slot) else { return false }
+            var updated = record
+            const changed = updated.stylusOnly != only
+            updated.stylusOnly = only
+            restoreController(&state, id.Slot, $updated)
+            changed
+        })
+        if changed {
+            emitVoid(id.Slot, signalStylusOnlyChanged())
+        }
+    }
+
+    fn OnStylusOnlyChanged(self, $handler fn() void) SignalHandler {
+        connectVoid(self.id.Slot, signalStylusOnlyChanged(), $handler)
+    }
+
+    fn GetAxis(self, axis AxisUse) Option<f64> {
+        const event = controllerCurrentEvent(self.id.Slot) else { return .None }
+        event.GetAxis(axis)
+    }
+
+    fn GetAxes(self, axes [AxisUse]) Option<own arena<f64>> {
+        const event = controllerCurrentEvent(self.id.Slot) else { return .None }
+        var values = newArena<f64>()
+        for axis in axes {
+            const index = tabletAxisIndex(axis)
+            if index == tabletAxisIndex(.Ignore) break
+            if index == tabletAxisIndex(.Last) return .None
+            const value = match event.GetAxis(axis) {
+                Some(found): found
+                None: 0.0
+            }
+            discard values.add(value)
+        }
+        .Some($values)
+    }
+
+    fn GetDeviceTool(self) Option<DeviceTool> {
+        const event = controllerCurrentEvent(self.id.Slot) else { return .None }
+        event.GetDeviceTool()
+    }
+
+    fn OnDown(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalStylusDown(), $handler)
+    }
+
+    fn OnMotion(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalStylusMotion(), $handler)
+    }
+
+    fn OnUp(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalStylusUp(), $handler)
+    }
+
+    fn OnProximity(self, $handler fn(f64, f64) void) SignalHandler {
+        connectPoint(self.id.Slot, signalStylusProximity(), $handler)
+    }
+}
+
+/// gtk_gesture_stylus_new.
+fn NewGestureStylus() GestureStylus {
+    GestureStylus { id = createController(.Stylus) thread = currentUiThread() }
+}

@@ -198,6 +198,9 @@ struct InputEvent {
     scrollInverted bool
     drop u64
     key KeyEvent
+    deviceTool Option<DeviceTool>
+    tabletDevice u32
+    tabletAxes Option<[12]f64>
 
     /// gdk_event_get_seat.
     fn GetSeat(self) Option<Seat> {
@@ -241,6 +244,9 @@ fn newInputEvent(kind EventType, window u32, source InputSource, time u32, modif
         drop = 0
         scrollInverted = false
         key = emptyKeyEvent()
+        deviceTool = .None
+        tabletDevice = 0
+        tabletAxes = .None
     }
 }
 
@@ -313,8 +319,9 @@ fn isTouchpadGesture(event InputEvent) bool {
     }
 }
 
-/// The device identity GDK tracks per event: one seat, so the source class is the device.
+/// The device identity GDK tracks per event. Each tablet has its own logical pointing device.
 fn eventDevice(event InputEvent) u32 {
+    if event.tabletDevice != 0 return event.tabletDevice
     match event.source {
         Mouse: 1
         Pen: 2

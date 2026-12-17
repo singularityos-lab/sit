@@ -1,0 +1,328 @@
+package sit
+
+struct tabletFrameEvent {
+    kind EventType
+    button u32
+    serial u32
+}
+
+struct waylandTabletTool {
+    proxy u64
+    tool DeviceTool
+    device u32
+    surface u64
+    serial u32
+    time u32
+    buttons u32
+    position [2]f64
+    axes [12]f64
+    pending own arena<tabletFrameEvent>
+    cursor Option<wpCursorShapeDeviceV1>
+    shown u32
+}
+
+fn newWaylandTabletTool(proxy u64, cursor Option<wpCursorShapeDeviceV1>) waylandTabletTool {
+    waylandTabletTool {
+        proxy = proxy
+        tool = DeviceTool { serial = 0 hardwareId = 0 toolType = .Unknown axes = 0 }
+        device = 0
+        surface = 0
+        serial = 0
+        time = 0
+        buttons = 0
+        position = [0.0, 0.0]
+        axes = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        pending = newArena<tabletFrameEvent>()
+        cursor = cursor
+        shown = 0
+    }
+}
+
+fn tabletWireToolType(value u32) DeviceToolType {
+    if value == 0x140 return .Pen
+    if value == 0x141 return .Eraser
+    if value == 0x142 return .Brush
+    if value == 0x143 return .Pencil
+    if value == 0x144 return .Airbrush
+    if value == 0x146 return .Mouse
+    if value == 0x147 return .Lens
+    .Unknown
+}
+
+fn tabletWireCapability(value u32) u32 {
+    if value == 1 return (1 << tabletAxisIndex(.XTilt)) | (1 << tabletAxisIndex(.YTilt))
+    if value == 2 return 1 << tabletAxisIndex(.Pressure)
+    if value == 3 return 1 << tabletAxisIndex(.Distance)
+    if value == 4 return 1 << tabletAxisIndex(.Rotation)
+    if value == 5 return 1 << tabletAxisIndex(.Slider)
+    0
+}
+
+fn tabletWireButton(value u32) u32 {
+    if value == 0x14b return 2
+    if value == 0x14c return 3
+    if value == 0x149 return 8
+    if value == 0x116 return 8
+    if value == 0x115 return 9
+    0
+}
+
+fn tabletToolIndex(&tools arena<waylandTabletTool>, proxy u64) Option<u64> {
+    var index u64 = 0
+    while index < tools.len() {
+        const tool = tools.take(index) else {
+            index += 1
+            continue
+        }
+        const found = tool.proxy == proxy
+        tools.restore(index, $tool)
+        if found return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn editTabletTool(&globals platformGlobals, proxy u64, change fn(&waylandTabletTool) void) void {
+    const index = tabletToolIndex(&globals.tabletTools, proxy) else { return }
+    const tool = globals.tabletTools.take(index) else { return }
+    var updated = tool
+    change(&updated)
+    globals.tabletTools.restore(index, $updated)
+}
+
+fn queueTabletEvent(&tool waylandTabletTool, kind EventType, button u32, serial u32) void {
+    if tool.surface == 0 return
+    discard tool.pending.add(tabletFrameEvent { kind = kind button = button serial = serial })
+}
+
+fn tabletDeviceId(&globals platformGlobals, proxy u64) u32 {
+    var index u64 = 0
+    while index < globals.tabletDevices.len() {
+        const found = globals.tabletDevices.take(index) else {
+            index += 1
+            continue
+        }
+        globals.tabletDevices.restore(index, found)
+        if found == proxy {
+            const device = u32.From(index) else { return 0 }
+            return device + 6
+        }
+        index += 1
+    }
+    0
+}
+
+fn removeTabletDevice(&globals platformGlobals, proxy u64) void {
+    const id = tabletDeviceId(&globals, proxy)
+    if id != 0 {
+        discard globals.tabletDevices.take(u64.From(id - 6))
+    }
+    const device = zwpTabletV2 { raw = proxy }
+    device.Destroy()
+}
+
+fn tabletPositionEvent(tool waylandTabletTool, kind EventType, slot u32, modifiers u32) InputEvent {
+    var event = newInputEvent(kind, slot, .Pen, tool.time, modifiers)
+    event.x = tool.position[0]
+    event.y = tool.position[1]
+    event.hasPosition = true
+    event.tabletDevice = tool.device
+    event
+}
+
+fn showTabletCursor(&globals platformGlobals, &tool waylandTabletTool, slot u32) void {
+    const cursor = tool.cursor else { return }
+    const device = tool.device
+    const x = tool.position[0]
+    const y = tool.position[1]
+    const version = globals.cursorShapesVersion
+    const shape = ui.Edit(fn(&state UiState) u32 capture(slot, device, x, y, version) {
+        const hovered = focusEffectiveTarget(&state, slot, device, pointerSequence())
+        const name = cursorNameAt(&state, slot, hovered, x, y)
+        cursorShapeFor(name, version)
+    })
+    var wanted = shape
+    if wanted == 0 {
+        wanted = 1
+    }
+    if tool.shown == wanted return
+    cursor.SetShape(tool.serial, wanted)
+    tool.shown = wanted
+}
+
+fn deliverTabletFrameEvent(&globals platformGlobals, &records arena<windowRecord>, &tool waylandTabletTool, pending tabletFrameEvent, modifiers u32) void {
+    const slot = recordSlotOfSurface(&records, tool.surface) else { return }
+    const state = modifiers | tool.buttons
+    var event = tabletPositionEvent(tool, pending.kind, slot, state)
+    event.deviceTool = .Some(tool.tool)
+    event.button = pending.button
+    event.serial = pending.serial
+    if eventIs(event, .ProximityIn) || eventIs(event, .ProximityOut) {
+        event.hasPosition = false
+        if eventIs(event, .ProximityOut) {
+            var left = tabletPositionEvent(tool, .LeaveNotify, slot, state)
+            left.crossingMode = .Grab
+            deliverPointing(&records, &globals, left)
+            deliverPointing(&records, &globals, event)
+            return
+        }
+        deliverPointing(&records, &globals, event)
+        const entered = tabletPositionEvent(tool, .EnterNotify, slot, state)
+        deliverPointing(&records, &globals, entered)
+        showTabletCursor(&globals, &tool, slot)
+        return
+    }
+    event.tabletAxes = .Some(tool.axes)
+    if pending.button > 0 && pending.button <= 3 {
+        const bit = modifierButton1() << (pending.button - 1)
+        if eventIs(event, .ButtonPress) {
+            tool.buttons = tool.buttons | bit
+        } else {
+            tool.buttons = tool.buttons & ~bit
+        }
+    }
+    deliverPointing(&records, &globals, event)
+    if eventIs(event, .MotionNotify) {
+        showTabletCursor(&globals, &tool, slot)
+    }
+}
+
+fn flushTabletFrame(&globals platformGlobals, &records arena<windowRecord>, proxy u64, time u32, modifiers u32) void {
+    const index = tabletToolIndex(&globals.tabletTools, proxy) else { return }
+    const tool = globals.tabletTools.take(index) else { return }
+    var updated = tool
+    updated.time = time
+    var pendingIndex u64 = 0
+    while pendingIndex < updated.pending.len() {
+        const pending = visitArena<tabletFrameEvent, tabletFrameEvent>(&updated.pending, pendingIndex, fn(value tabletFrameEvent) tabletFrameEvent { value })
+        pendingIndex += 1
+        deliverTabletFrameEvent(&globals, &records, &updated, pending, modifiers)
+        if eventTypeCode(pending.kind) == eventTypeCode(.ProximityOut) {
+            updated.device = 0
+            updated.surface = 0
+            updated.buttons = 0
+            updated.shown = 0
+            break
+        }
+    }
+    updated.pending.clear()
+    globals.tabletTools.restore(index, $updated)
+}
+
+fn deliverTabletWheel(&globals platformGlobals, &records arena<windowRecord>, proxy u64, clicks i32, modifiers u32) void {
+    if clicks == 0 return
+    const index = tabletToolIndex(&globals.tabletTools, proxy) else { return }
+    const tool = globals.tabletTools.take(index) else { return }
+    const surface = tool.surface
+    const state = modifiers | tool.buttons
+    const slot = recordSlotOfSurface(&records, surface)
+    match slot {
+        None: {}
+        Some(target): {
+            var event = tabletPositionEvent(tool, .Scroll, target, state)
+            event.hasPosition = false
+            event.deviceTool = .Some(tool.tool)
+            event.deltaY = f64.From(clicks)
+            deliverPointing(&records, &globals, event)
+        }
+    }
+    globals.tabletTools.restore(index, $tool)
+}
+
+fn handleTabletWaylandEvent(&globals platformGlobals, &records arena<windowRecord>, modifiers u32, event wlEvent) void {
+    match event {
+        ZwpTabletSeatV2TabletAdded(added): {
+            discard globals.tabletDevices.add(added.id)
+        }
+        ZwpTabletV2Removed(removed): removeTabletDevice(&globals, removed.proxy)
+        ZwpTabletSeatV2ToolAdded(added): {
+            const cursor Option<wpCursorShapeDeviceV1> = match globals.cursorShapes {
+                Some(shapes): .Some(shapes.GetTabletToolV2(zwpTabletToolV2 { raw = added.id }))
+                None: .None
+            }
+            discard globals.tabletTools.add(newWaylandTabletTool(added.id, cursor))
+        }
+        ZwpTabletToolV2Removed(removed): {
+            const index = tabletToolIndex(&globals.tabletTools, removed.proxy) else { return }
+            const tool = globals.tabletTools.take(index) else { return }
+            match tool.cursor {
+                Some(cursor): cursor.Destroy()
+                None: {}
+            }
+            const wire = zwpTabletToolV2 { raw = removed.proxy }
+            wire.Destroy()
+        }
+        ZwpTabletToolV2Type(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.tool.toolType = tabletWireToolType(changed.toolType)
+        })
+        ZwpTabletToolV2HardwareSerial(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.tool.serial = (u64.From(changed.hardwareSerialHi) << 32) | u64.From(changed.hardwareSerialLo)
+        })
+        ZwpTabletToolV2HardwareIdWacom(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.tool.hardwareId = (u64.From(changed.hardwareIdHi) << 32) | u64.From(changed.hardwareIdLo)
+        })
+        ZwpTabletToolV2Capability(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.tool.axes = tool.tool.axes | tabletWireCapability(changed.capability)
+        })
+        ZwpTabletToolV2ProximityIn(entered): {
+            const device = tabletDeviceId(&globals, entered.tablet)
+            if device == 0 return
+            editTabletTool(&globals, entered.proxy, fn(&tool waylandTabletTool) void capture(entered, device) {
+                tool.device = device
+                tool.surface = entered.surface
+                tool.serial = entered.serial
+                queueTabletEvent(&tool, .ProximityIn, 0, entered.serial)
+            })
+        }
+        ZwpTabletToolV2ProximityOut(left): editTabletTool(&globals, left.proxy, fn(&tool waylandTabletTool) void {
+            queueTabletEvent(&tool, .ProximityOut, 0, 0)
+        })
+        ZwpTabletToolV2Down(down): editTabletTool(&globals, down.proxy, fn(&tool waylandTabletTool) void capture(down) {
+            queueTabletEvent(&tool, .ButtonPress, 1, down.serial)
+        })
+        ZwpTabletToolV2Up(up): editTabletTool(&globals, up.proxy, fn(&tool waylandTabletTool) void {
+            queueTabletEvent(&tool, .ButtonRelease, 1, 0)
+        })
+        ZwpTabletToolV2Motion(motion): editTabletTool(&globals, motion.proxy, fn(&tool waylandTabletTool) void capture(motion) {
+            if tool.surface == 0 return
+            tool.position = [motion.x, motion.y]
+            tool.axes[usize.From(tabletAxisIndex(.X))] = motion.x
+            tool.axes[usize.From(tabletAxisIndex(.Y))] = motion.y
+            queueTabletEvent(&tool, .MotionNotify, 0, 0)
+        })
+        ZwpTabletToolV2Pressure(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.axes[usize.From(tabletAxisIndex(.Pressure))] = f64.From(changed.pressure) / 65535.0
+        })
+        ZwpTabletToolV2Distance(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.axes[usize.From(tabletAxisIndex(.Distance))] = f64.From(changed.distance) / 65535.0
+        })
+        ZwpTabletToolV2Tilt(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.axes[usize.From(tabletAxisIndex(.XTilt))] = changed.tiltX / 90.0
+            tool.axes[usize.From(tabletAxisIndex(.YTilt))] = changed.tiltY / 90.0
+        })
+        ZwpTabletToolV2Rotation(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.axes[usize.From(tabletAxisIndex(.Rotation))] = changed.degrees / 360.0
+        })
+        ZwpTabletToolV2Slider(changed): editTabletTool(&globals, changed.proxy, fn(&tool waylandTabletTool) void capture(changed) {
+            tool.axes[usize.From(tabletAxisIndex(.Slider))] = (f64.From(changed.position) + 65535.0) / 131070.0
+        })
+        ZwpTabletToolV2Wheel(wheel): deliverTabletWheel(&globals, &records, wheel.proxy, wheel.clicks, modifiers)
+        ZwpTabletToolV2Button(button): {
+            const number = tabletWireButton(button.button)
+            if number == 0 || button.stateValue > 1 return
+            editTabletTool(&globals, button.proxy, fn(&tool waylandTabletTool) void capture(button, number) {
+                if button.stateValue == 1 {
+                    queueTabletEvent(&tool, .ButtonPress, number, button.serial)
+                } else {
+                    queueTabletEvent(&tool, .ButtonRelease, number, button.serial)
+                }
+            })
+        }
+        ZwpTabletToolV2Frame(frame): flushTabletFrame(&globals, &records, frame.proxy, frame.time, modifiers)
+        ZwpTabletPadV2Removed(removed): {
+            const pad = zwpTabletPadV2 { raw = removed.proxy }
+            pad.Destroy()
+        }
+        _: {}
+    }
+}
