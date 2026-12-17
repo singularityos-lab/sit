@@ -328,10 +328,8 @@ fn colorButtonSetRgbaIn(&state UiState, slot u32, color Rgba) void {
 
 /// The "Black" layout of a widget in pixels, as pango_layout_get_pixel_extents reports its logical rectangle.
 fn textPixelExtents(&state UiState, slot u32, sample String) [2]i32 {
-    withFace<[2]i32>(&state, slot, fn(&face textFace) [2]i32 capture(sample) {
-        const layout = layoutText(&face, sample, -1, false, 0, 0)
-        [pangoPixelsCeil(layout.width), pangoPixelsCeil(layout.height)]
-    })
+    const layout = layoutText(&state, slot, sample, -1, false, 0, 0)
+    [pangoPixelsCeil(layout.width), pangoPixelsCeil(layout.height)]
 }
 
 /// activated: the activate signal activates the inner button.

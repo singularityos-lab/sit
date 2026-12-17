@@ -1117,13 +1117,10 @@ fn labelContent(&state UiState, slot u32) ParsedMarkup {
 
 fn labelLayout(&state UiState, slot u32, width i64) textLayout {
     const node = nodeOf(&state, slot)
-    const value = labelTextOf(&state, slot)
-    const wrap = node.wrap
-    const wrapMode = node.wrapMode
-    const ellipsize = node.ellipsize
-    withFace<textLayout>(&state, slot, fn(&face textFace) textLayout capture(value, width, wrap, wrapMode, ellipsize) {
-        layoutText(&face, value, width, wrap, wrapMode, ellipsize)
-    })
+    var content = labelContent(&state, slot)
+    const justify = widgetAlignment(&state, slot)
+    const code = u8.From(reals.Whole(justify[2])) else { 0 }
+    layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code)
 }
 
 /// get_char_pixels: the larger of the approximate char and digit widths.

@@ -513,6 +513,10 @@ fn tvFeaturesOf(&state UiState, slot u32, attrs tvAttrs) String {
 fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     const chosen = tvFamilyOf(&state, attrs, family)
     const features = tvFeaturesOf(&state, slot, attrs)
+    textRunStyle(&state, attrs, chosen, features)
+}
+
+fn textRunStyle(&state UiState, attrs tvAttrs, chosen String, features String) tvStyle {
     const faceIndex = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, features)
     var face = takeFace(&state, faceIndex)
     const metrics = face.Metrics()
@@ -632,42 +636,7 @@ fn tvCreateDisplay(&state UiState, &record textBufferRecord, slot u32, params tv
     const content = recordLine(&record, line)
     const chars = utf8Length(content)
     const contentChars = lineDelimiterOffset(content)
-    var display = tvDisplay {
-        start = start
-        chars = chars
-        contentChars = contentChars
-        layoutText = ""
-        charBytes = newArena<u32>()
-        visible = newArena<bool>()
-        clusters = newArena<tvCluster>()
-        styles = newArena<tvStyle>()
-        lines = newArena<tvLine>()
-        cursors = newArena<tvCursor>()
-        top = 0
-        height = 0
-        width = 0
-        textWidth = 0
-        topMargin = 0
-        bottomMargin = 0
-        leftMargin = 0
-        rightMargin = 0
-        baseOffset = 0
-        xOffset = 0
-        alignment = tvAlignLeft()
-        wrapped = false
-        totalWidth = 0
-        pgBg = transparentRgba()
-        pgBgSet = false
-        rtl = false
-        insertIndex = -1
-        preeditLength = 0
-        preeditCursor = 0
-        hasBlockCursor = false
-        blockCursor = [0, 0, 0, 0]
-        cursorAtLineEnd = false
-        hasChildren = false
-        invisible = false
-    }
+    var display = newParagraphDisplay(start, chars, contentChars)
     if tvTotallyInvisible(&state, &record, start, chars) {
         var offset = 0
         while offset <= contentChars {
@@ -873,6 +842,10 @@ fn tvCharOfByte(&display tvDisplay, byte u64) i32 {
 /// Shapes layout bytes [first, last) of one run with its face; letter spacing widens every cluster.
 fn tvShapeText(&state UiState, &display tvDisplay, style tvStyle, styleIndex u32, first u64, last u64) void {
     const value = byteSlice(display.layoutText, first, last)
+    shapeTextPiece(&state, &display, style, styleIndex, first, value)
+}
+
+fn shapeTextPiece(&state UiState, &display tvDisplay, style tvStyle, styleIndex u32, first u64, value String) void {
     var face = takeFace(&state, style.face)
     var shaped = textClusters(&face, value)
     state.faces.restore(style.face, $face)
@@ -950,15 +923,15 @@ fn tvClusterExtents(&display tvDisplay, cluster tvCluster) [2]i64 {
 
 /// pango_layout_check_lines: clusters broken into lines at the wrap width, indent, tabs, justification and spacing.
 fn tvBreakLines(&display tvDisplay, para tvAttrs) void {
-    const count = display.clusters.len()
     var width i64 = -1
     if display.wrapped {
         width = tvUnits(display.totalWidth + display.leftMargin + display.rightMargin - para.leftMargin - para.rightMargin)
     }
-    var wrapWidth i64 = -1
-    if display.wrapped {
-        wrapWidth = width
-    }
+    breakTextLines(&display, para, width)
+}
+
+fn breakTextLines(&display tvDisplay, para tvAttrs, wrapWidth i64) void {
+    const count = display.clusters.len()
     const indent = tvUnits(para.indent)
     const spacing = tvUnits(para.pixelsInside)
     var start u64 = 0

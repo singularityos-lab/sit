@@ -30,19 +30,19 @@ fn appendLayoutLines(value String, &layout textLayout, from u64, count u64) Stri
 /// ellipsis line. The paintable covers the ink of the glyphs.
 fn textUtilCreateDragIcon(&state UiState, slot u32, value String) PaintableId {
     const color = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
-    const natural = withFace<i64>(&state, slot, fn(&face textFace) i64 capture(value) { layoutText(&face, value, -1, false, wrapWordChar(), 0).width })
+    const natural = layoutText(&state, slot, value, -1, false, wrapWordChar(), 0).width
     var width = dragIconMaxWidth() * pangoScale()
     if natural < width {
         width = natural
     }
     var shown = text.Copy(value)
-    var layout = withFace<textLayout>(&state, slot, fn(&face textFace) textLayout capture(shown, width) { layoutText(&face, shown, width, true, wrapWordChar(), 0) })
+    var layout = layoutText(&state, slot, shown, width, true, wrapWordChar(), 0)
     const count = layout.lines.len()
     if count >= dragIconMaxLines() {
         const half = dragIconMaxLines() / 2
         const limited = appendLayoutLines(shown, &layout, 0, half) + "\n…\n" + appendLayoutLines(shown, &layout, count - half, half)
         shown = limited
-        layout = withFace<textLayout>(&state, slot, fn(&face textFace) textLayout capture(shown, width) { layoutText(&face, shown, width, true, wrapWordChar(), 0) })
+        layout = layoutText(&state, slot, shown, width, true, wrapWordChar(), 0)
     }
     const rtl = textBaseDirectionRtl(shown)
     var nodes = newArena<GpuNode>()

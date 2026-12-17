@@ -163,7 +163,7 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     const color = style.color
     restoreStyle(&state, slot, $style)
     match node.kind {
-        Label: snapshotLabel(&state, slot, &nodes, &scene, clip, color, geometry)
+        Label: snapshotLabel(&state, slot, &nodes, &scene, clip, geometry)
         Image: snapshotImage(&state, slot, &nodes, &scene, clip, color, geometry)
         Box: {}
         Grid: {}
@@ -391,32 +391,38 @@ fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
 }
 
 /// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
-fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
     const value = labelTextOf(&state, slot)
     if value == "" return
     var placed = labelPlacement(&state, slot, geometry)
-    const x = placed.x
-    const y = placed.y
-    const justify = placed.justify
-    const alignWidth = placed.alignWidth
+    const x = realOf(geometry[0]) + placed.x
+    const y = realOf(geometry[1]) + placed.y
+    const raster = scene.raster
     var index u64 = 0
     var runs = newArena<labelRun>()
-    while index < placed.layout.lines.len() {
-        const line = visitArena<textLine, textLine>(&placed.layout.lines, index, fn(item textLine) textLine { item })
-        const lineIndex = i64.From(index) else { 0 }
-        const offset = lineOffset(justify, alignWidth, line.width)
-        const penX = realOf(geometry[0]) + x + reals.Of(offset) / 1024.0
-        const baseline = realOf(geometry[1]) + y + reals.Of(lineIndex * placed.layout.lineHeight + placed.layout.baseline) / 1024.0
-        discard runs.add(labelRun { value = lineText(value, line) x = penX baseline = baseline })
+    while index < placed.layout.runs.len() {
+        const part = visitArena<layoutRun, layoutRun>(&placed.layout.runs, index, fn(item layoutRun) layoutRun { item })
         index += 1
+        const line = visitArena<textLine, textLine>(&placed.layout.lines, part.line, fn(item textLine) textLine { item })
+        const penX = x + reals.Of(line.x + part.x) / 1024.0
+        const baseline = y + reals.Of(line.baseline - part.style.rise) / 1024.0
+        const width = reals.Of(part.width) / 1024.0
+        if part.style.drawBg {
+            tvAddColor(&nodes, clip, part.style.bg, penX, y + reals.Of(line.y) / 1024.0, width, reals.Of(line.height) / 1024.0)
+        }
+        const font = layoutFontAt(&placed.layout.fonts, part.font)
+        var scaled = part.style.face
+        if !isIdentityRaster(raster) {
+            scaled = faceIndexScaled(&state, font.family, font.weight, font.fontStyle, font.size, font.features, raster[0], raster[1])
+        }
+        var piece = layoutPiece(value, u64.From(part.start), u64.From(part.end), font)
+        if part.dots { piece = utf8Encode(8230) }
+        if part.tab { piece = "" }
+        discard runs.add(labelRun { value = piece x = penX baseline = baseline width = width style = part.style scaled = scaled })
     }
     var style = takeStyle(&state, slot)
     var shadows = copyCssShadows(&style.textShadows)
     restoreStyle(&state, slot, $style)
-    const faceIndex = faceIndexFor(&state, slot)
-    const raster = scene.raster
-    const scaledIndex = if isIdentityRaster(raster) { faceIndex } else { faceIndexAt(&state, slot, raster[0], raster[1]) }
-    var face = takeFace(&state, faceIndex)
     var shadowIndex u64 = 0
     while shadowIndex < shadows.len() {
         const shadow = visitArena<cssShadow, cssShadow>(&shadows, shadowIndex, fn(item cssShadow) cssShadow { item })
@@ -429,7 +435,9 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
             const placed = runs.take(run) else { break }
             const runX = placed.x + shadow.x
             const runBaseline = placed.baseline + shadow.y
-            labelRunNodes(&copy, &state, &face, faceIndex, scaledIndex, placed.value, runX, runBaseline, shadow.color, .Unclipped, raster)
+            const faceIndex = placed.style.face
+            var face = takeFace(&state, faceIndex)
+            labelRunNodes(&copy, &state, &face, faceIndex, placed.scaled, placed.value, runX, runBaseline, shadow.color, .Unclipped, raster)
             match TextRunInk(&face, placed.value, runX, runBaseline) {
                 None: {}
                 Some(box): {
@@ -437,6 +445,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
                     inked = true
                 }
             }
+            state.faces.restore(faceIndex, $face)
             runs.restore(run, $placed)
             run += 1
         }
@@ -452,18 +461,23 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     var run u64 = 0
     while run < runs.len() {
         const placed = runs.take(run) else { break }
-        labelRunNodes(&nodes, &state, &face, faceIndex, scaledIndex, placed.value, placed.x, placed.baseline, color, clip, raster)
+        const faceIndex = placed.style.face
+        var face = takeFace(&state, faceIndex)
+        labelRunNodes(&nodes, &state, &face, faceIndex, placed.scaled, placed.value, placed.x, placed.baseline, placed.style.fg, clip, raster)
+        state.faces.restore(faceIndex, $face)
+        tvDrawDecorations(&nodes, clip, placed.style, placed.x, placed.baseline, placed.width, placed.style.fg)
         runs.restore(run, $placed)
         run += 1
     }
-    state.faces.restore(faceIndex, $face)
 }
 
-/// One line of a label as gtk_snapshot_add_layout places it: text, pen start and baseline in window coordinates.
 struct labelRun {
     value String
     x f64
     baseline f64
+    width f64
+    style tvStyle
+    scaled u64
 }
 
 /// One run of a label's text: in place, or under the scene's raster map with glyphs from the face at scaledIndex.

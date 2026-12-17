@@ -45,11 +45,17 @@ struct textLine {
     gapEnd u32
     width i64
     ellipsized bool
+    x i64
+    y i64
+    height i64
+    baseline i64
 }
 
 /// The result of laying out a paragraph at one width, in pango units.
 struct textLayout {
     lines own arena<textLine>
+    runs own arena<layoutRun>
+    fonts own arena<layoutFont>
     width i64
     height i64
     baseline i64
@@ -74,13 +80,21 @@ fn textClusters(&face textFace, value String) own arena<textCluster> {
     const total = text.ByteLen(value)
     if total == 0 return clusters
     var glyphs = face.Shape(value)
+    var reverse = false
+    if glyphs.len() > 1 {
+        const last = glyphs.len() - 1
+        const firstByte = visitArena<shapedGlyph, u32>(&glyphs, 0, fn(item shapedGlyph) u32 { item.cluster })
+        const lastByte = visitArena<shapedGlyph, u32>(&glyphs, last, fn(item shapedGlyph) u32 { item.cluster })
+        reverse = firstByte > lastByte
+    }
     var index u64 = 0
     var currentStart u32 = 0
     var currentAdvance f64 = 0.0
     var started = false
     while index < glyphs.len() {
-        const glyph = glyphs.take(index) else { break }
-        glyphs.restore(index, glyph)
+        const position = if reverse { glyphs.len() - index - 1 } else { index }
+        const glyph = glyphs.take(position) else { break }
+        glyphs.restore(position, glyph)
         index += 1
         if !started {
             currentStart = glyph.cluster
@@ -133,74 +147,6 @@ fn clusterAt(&clusters arena<textCluster>, index u64) textCluster {
     visitArena<textCluster, textCluster>(&clusters, index, fn(item textCluster) textCluster { item })
 }
 
-/// Width of clusters [from, to) without the trailing whitespace, as pango measures a wrapped line.
-fn clusterRunWidth(&clusters arena<textCluster>, from u64, to u64) i64 {
-    var end = to
-    while end > from && clusterAt(&clusters, end - 1).space {
-        end -= 1
-    }
-    var width i64 = 0
-    var index = from
-    while index < end {
-        width += clusterAt(&clusters, index).advance
-        index += 1
-    }
-    width
-}
-
-fn lineFrom(&clusters arena<textCluster>, from u64, to u64, value String) textLine {
-    var start u32 = 0
-    var end u32 = 0
-    if to > from {
-        start = clusterAt(&clusters, from).start
-        end = clusterAt(&clusters, to - 1).end
-    }
-    discard value
-    textLine { start = start end = end gapStart = end gapEnd = end width = clusterRunWidth(&clusters, from, to) ellipsized = false }
-}
-
-/// Lays out value at width (pango units, -1 for unlimited) with the given wrap and ellipsize modes.
-fn layoutText(&face textFace, value String, width i64, wrap bool, wrapMode u8, ellipsize u8) textLayout {
-    const total = text.ByteLen(value)
-    var start u64 = 0
-    var end = paragraphEnd(value, 0)
-    if end >= total return layoutParagraph(&face, value, width, wrap, wrapMode, ellipsize)
-    var lines = newArena<textLine>()
-    var widest i64 = 0
-    var height i64 = 0
-    var baseline i64 = 0
-    var lineHeight i64 = 0
-    var first = true
-    while true {
-        var part = layoutParagraph(&face, byteSlice(value, start, end), width, wrap, wrapMode, ellipsize)
-        if first {
-            baseline = part.baseline
-            lineHeight = part.lineHeight
-            first = false
-        }
-        if part.width > widest {
-            widest = part.width
-        }
-        height += part.height
-        const shift = u32.From(start) else { 0 }
-        var index u64 = 0
-        while index < part.lines.len() {
-            var line = visitArena<textLine, textLine>(&part.lines, index, fn(item textLine) textLine { item })
-            line.start += shift
-            line.end += shift
-            line.gapStart += shift
-            line.gapEnd += shift
-            discard lines.add(line)
-            index += 1
-        }
-        if end >= total break
-        start = end + paragraphDelimiterLength(value, end)
-        end = paragraphEnd(value, start)
-    }
-    textLayout { lines = lines width = widest height = height baseline = baseline lineHeight = lineHeight }
-}
-
-/// The byte where the paragraph starting at from ends: before \n, \r, \r\n or U+2029, or at the end.
 fn paragraphEnd(value String, from u64) u64 {
     const total = text.ByteLen(value)
     var index = from
@@ -227,44 +173,6 @@ fn paragraphDelimiterLength(value String, index u64) u64 {
     0
 }
 
-/// pango_layout_check_lines for one paragraph, which holds no paragraph delimiter.
-fn layoutParagraph(&face textFace, value String, width i64, wrap bool, wrapMode u8, ellipsize u8) textLayout {
-    const metrics = face.Metrics()
-    const ascent = pangoUnits(metrics.ascent)
-    const lineHeight = ascent + pangoUnits(metrics.descent)
-    var clusters = textClusters(&face, value)
-    var lines = newArena<textLine>()
-    const count = clusters.len()
-    if count == 0 {
-        discard lines.add(textLine { start = 0 end = 0 gapStart = 0 gapEnd = 0 width = 0 ellipsized = false })
-        return textLayout { lines = lines width = 0 height = lineHeight baseline = ascent lineHeight = lineHeight }
-    }
-    if !wrap || width < 0 {
-        var line = lineFrom(&clusters, 0, count, value)
-        line.width = fullWidth(&clusters)
-        if ellipsize != 0 && width >= 0 && line.width > width {
-            line = ellipsizeLine(&face, &clusters, 0, count, width, ellipsize)
-        }
-        const widest = line.width
-        discard lines.add(line)
-        return textLayout { lines = lines width = widest height = lineHeight baseline = ascent lineHeight = lineHeight }
-    }
-    var start u64 = 0
-    var widest i64 = 0
-    while start < count {
-        const end = wrapLineEnd(&clusters, start, width, wrapMode)
-        const line = lineFrom(&clusters, start, end, value)
-        if line.width > widest {
-            widest = line.width
-        }
-        discard lines.add(line)
-        start = end
-    }
-    const lineCount = i64.From(lines.len()) else { 1 }
-    const total = lineCount * lineHeight
-    textLayout { lines = lines width = widest height = total baseline = ascent lineHeight = lineHeight }
-}
-
 fn fullWidth(&clusters arena<textCluster>) i64 {
     var width i64 = 0
     var index u64 = 0
@@ -275,34 +183,6 @@ fn fullWidth(&clusters arena<textCluster>) i64 {
     width
 }
 
-/// The cluster index where a line starting at start must end to fit width.
-fn wrapLineEnd(&clusters arena<textCluster>, start u64, width i64, wrapMode u8) u64 {
-    const count = clusters.len()
-    var used i64 = 0
-    var lastBreak = start
-    var index = start
-    while index < count {
-        const cluster = clusterAt(&clusters, index)
-        if !cluster.space && used + cluster.advance > width && index > start {
-            if wrapMode != wrapChar() && lastBreak > start return lastBreak
-            if wrapMode == wrapWord() {
-                var next = index
-                while next < count && !clusterAt(&clusters, next - 1).breakAfter {
-                    next += 1
-                }
-                return next
-            }
-            return index
-        }
-        used += cluster.advance
-        index += 1
-        if cluster.breakAfter {
-            lastBreak = index
-        }
-    }
-    count
-}
-
 fn ellipsizeStart() u8 {
     1
 }
@@ -311,61 +191,227 @@ fn ellipsizeMiddle() u8 {
     2
 }
 
-/// Replaces a span of clusters [from, to) with an ellipsis until the line fits width, as pango_layout_line ellipsizes:
-/// the gap starts at the line start, middle or end and grows one cluster at a time, keeping the middle gap centred.
-fn ellipsizeLine(&face textFace, &clusters arena<textCluster>, from u64, to u64, width i64, ellipsize u8) textLine {
-    var dots = textClusters(&face, "…")
-    const dotsWidth = fullWidth(&dots)
-    var total i64 = 0
-    var index = from
-    while index < to {
-        total += clusterAt(&clusters, index).advance
+fn newParagraphDisplay(start i32, chars i32, contentChars i32) tvDisplay {
+    tvDisplay {
+        start = start
+        chars = chars
+        contentChars = contentChars
+        layoutText = ""
+        charBytes = newArena<u32>()
+        visible = newArena<bool>()
+        clusters = newArena<tvCluster>()
+        styles = newArena<tvStyle>()
+        lines = newArena<tvLine>()
+        cursors = newArena<tvCursor>()
+        top = 0
+        height = 0
+        width = 0
+        textWidth = 0
+        topMargin = 0
+        bottomMargin = 0
+        leftMargin = 0
+        rightMargin = 0
+        baseOffset = 0
+        xOffset = 0
+        alignment = tvAlignLeft()
+        wrapped = false
+        totalWidth = 0
+        pgBg = transparentRgba()
+        pgBgSet = false
+        rtl = false
+        insertIndex = -1
+        preeditLength = 0
+        preeditCursor = 0
+        hasBlockCursor = false
+        blockCursor = [0, 0, 0, 0]
+        cursorAtLineEnd = false
+        hasChildren = false
+        invisible = false
+    }
+}
+
+fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode u8, ellipsize u8) textLayout {
+    var content = ParsedMarkup { Text = text.Copy(value) Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+    layoutAttributedText(&state, slot, &content, width, wrap, mode, ellipsize, 0)
+}
+
+fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8) textLayout {
+    var result = textLayout {
+        lines = newArena<textLine>() runs = newArena<layoutRun>() fonts = newArena<layoutFont>()
+        width = 0 height = 0 baseline = 0 lineHeight = 0
+    }
+    var params = tvLayoutParams {
+        screenWidth = 0 previousWidth = 0 wrapMode = .Word justification = .Left
+        pixelsAbove = 0 pixelsBelow = 0 pixelsInside = 0 leftMargin = 0 rightMargin = 0
+        indent = 0 tabWidth = 0 rtl = false cursorVisible = false overwrite = false
+    }
+    if mode == wrapChar() { params.wrapMode = .Char }
+    if mode == wrapWordChar() { params.wrapMode = .WordChar }
+    if justify == 3 { params.justification = .Fill }
+    const base = tvDefaultAttrs(&state, slot, params)
+    const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
+    const features = tvFeaturesOf(&state, slot, base)
+    var iter = content.Attributes.Iterator()
+    var start u64 = 0
+    while true {
+        const end = paragraphEnd(content.Text, start)
+        const value = byteSlice(content.Text, start, end)
+        const count = utf8Length(value)
+        var display = newParagraphDisplay(0, count, count)
+        display.layoutText = text.Copy(value)
+        display.wrapped = wrap && width >= 0
+        const firstFont = result.fonts.len()
+        var pos = start
+        var previous = state.faces.len()
+        while pos < end || display.styles.len() == 0 {
+            while u64.From(iter.End) <= pos && iter.Next(&content.Attributes) {}
+            const appearance = layoutStyle(&state, &result, &iter, base, family, features, previous)
+            const style = appearance.style
+            previous = style.face
+            const id = tvU32OfWide(display.styles.add(style))
+            var limit = u64.From(iter.End)
+            if limit > end { limit = end }
+            while limit < end && (utf8Byte(content.Text, limit) & 192) == 128 { limit += 1 }
+            if limit <= pos break
+            shapeLayoutRange(&state, &result, &display, &iter, firstFont, id, appearance.attrs, pos - start, limit - start)
+            pos = limit
+        }
+        var clusterIndex u64 = 1
+        while clusterIndex < display.clusters.len() {
+            var left = tvClusterAt(&display.clusters, clusterIndex - 1)
+            const right = tvClusterAt(&display.clusters, clusterIndex)
+            if left.space && !right.space && !left.breakAfter {
+                left.breakAfter = true
+                setArenaValue<tvCluster>(&display.clusters, clusterIndex - 1, left)
+            }
+            clusterIndex += 1
+        }
+        var gap = display.clusters.len()
+        if !wrap && ellipsize != 0 && width >= 0 {
+            gap = ellipsizeDisplay(&state, &display, width, ellipsize)
+        }
+        const limit = if display.wrapped { width } else { -1 }
+        breakTextLines(&display, base, limit)
+        appendParagraph(&result, &display, firstFont, tvU32OfWide(start), gap)
+        if end >= text.ByteLen(content.Text) break
+        start = end + paragraphDelimiterLength(content.Text, end)
+    }
+    const extent = if width >= 0 && (wrap || ellipsize != 0) { width } else { result.width }
+    var index u64 = 0
+    while index < result.lines.len() {
+        const stored = result.lines.take(index) else { break }
+        var line = stored
+        line.x = lineOffset(justify, extent, line.width)
+        result.lines.restore(index, line)
         index += 1
     }
+    result
+}
+
+fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift u32, gap u64) void {
+    var index u64 = 0
+    while index < display.lines.len() {
+        const facts = tvLineAt(&display.lines, index)
+        index += 1
+        const end = shift + facts.start + facts.length
+        var line = textLine {
+            start = shift + facts.start end = end gapStart = end gapEnd = end ellipsized = false
+            x = facts.x y = layout.height height = facts.ascent + facts.descent
+            width = facts.width baseline = layout.height + facts.ascent
+        }
+        if layout.lines.len() == 0 {
+            layout.baseline = line.baseline
+            layout.lineHeight = line.height
+        }
+        if facts.width > layout.width { layout.width = facts.width }
+        layout.height += line.height
+        var pos = facts.first
+        while pos < facts.last {
+            const cluster = tvClusterAt(&display.clusters, pos)
+            const style = tvStyleAt(&display.styles, u64.From(cluster.style))
+            const dots = pos == gap
+            var last = cluster.end
+            var advance = cluster.advance
+            pos += 1
+            if dots {
+                line.ellipsized = true
+                line.gapStart = shift + cluster.start
+                line.gapEnd = shift + last
+            }
+            while !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
+                const next = tvClusterAt(&display.clusters, pos)
+                if next.tab || next.style != cluster.style break
+                last = next.end
+                advance += next.advance
+                pos += 1
+            }
+            discard layout.runs.add(layoutRun {
+                start = shift + cluster.start end = shift + last line = layout.lines.len()
+                x = cluster.x width = advance style = style font = firstFont + u64.From(cluster.style)
+                dots = dots tab = cluster.tab
+            })
+        }
+        discard layout.lines.add(line)
+    }
+}
+
+fn ellipsizeDisplay(&state UiState, &display tvDisplay, width i64, mode u8) u64 {
+    const count = display.clusters.len()
+    var total i64 = 0
+    var index u64 = 0
+    while index < count {
+        total += tvClusterAt(&display.clusters, index).advance
+        index += 1
+    }
+    if total <= width || count == 0 return count
     var center = total
-    if ellipsize == ellipsizeStart() {
-        center = 0
+    if mode == ellipsizeStart() { center = 0 }
+    if mode == ellipsizeMiddle() { center = total / 2 }
+    var first u64 = 0
+    var left i64 = 0
+    while first + 1 < count {
+        const next = left + tvClusterAt(&display.clusters, first).advance
+        if next > center break
+        left = next
+        first += 1
     }
-    if ellipsize == ellipsizeMiddle() {
-        center = total / 2
-    }
-    var gapStart = from
-    var startX i64 = 0
-    while gapStart + 1 < to && startX + clusterAt(&clusters, gapStart).advance <= center {
-        startX += clusterAt(&clusters, gapStart).advance
-        gapStart += 1
-    }
-    var gapEnd = gapStart + 1
-    var endX = startX + clusterAt(&clusters, gapStart).advance
-    var removed = endX - startX
-    while total - removed + dotsWidth > width && (gapStart > from || gapEnd < to) {
-        var growEnd = gapStart == from
-        if !growEnd && gapEnd < to {
-            growEnd = endX - center < center - startX
+    var last = first + 1
+    var right = left + tvClusterAt(&display.clusters, first).advance
+    var faceId = state.faces.len()
+    var dotsWidth i64 = 0
+    while true {
+        const cluster = tvClusterAt(&display.clusters, first)
+        const style = tvStyleAt(&display.styles, u64.From(cluster.style))
+        if faceId != style.face {
+            faceId = style.face
+            var face = takeFace(&state, faceId)
+            var dots = textClusters(&face, utf8Encode(8230))
+            dotsWidth = fullWidth(&dots)
+            state.faces.restore(faceId, $face)
         }
-        if gapEnd >= to {
-            growEnd = false
-        }
-        if growEnd {
-            const advance = clusterAt(&clusters, gapEnd).advance
-            endX += advance
-            removed += advance
-            gapEnd += 1
+        if total - (right - left) + dotsWidth <= width || (first == 0 && last == count) break
+        if first == 0 || (last < count && right - center < center - left) {
+            right += tvClusterAt(&display.clusters, last).advance
+            last += 1
             continue
         }
-        gapStart -= 1
-        const advance = clusterAt(&clusters, gapStart).advance
-        startX -= advance
-        removed += advance
+        first -= 1
+        left -= tvClusterAt(&display.clusters, first).advance
     }
-    const lineStart = clusterAt(&clusters, from).start
-    const lineEnd = clusterAt(&clusters, to - 1).end
-    textLine {
-        start = lineStart
-        end = lineEnd
-        gapStart = clusterAt(&clusters, gapStart).start
-        gapEnd = clusterAt(&clusters, gapEnd - 1).end
-        width = total - removed + dotsWidth
-        ellipsized = true
+    var dots = tvClusterAt(&display.clusters, first)
+    dots.end = tvClusterAt(&display.clusters, last - 1).end
+    dots.space = false
+    dots.tab = false
+    const available = width - total + right - left
+    dots.advance = if available > dotsWidth { available } else { dotsWidth }
+    setArenaValue<tvCluster>(&display.clusters, first, dots)
+    var dest = first + 1
+    while last < count {
+        const kept = tvClusterAt(&display.clusters, last)
+        setArenaValue<tvCluster>(&display.clusters, dest, kept)
+        dest += 1
+        last += 1
     }
+    display.clusters.truncate(dest)
+    first
 }

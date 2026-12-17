@@ -1,0 +1,353 @@
+package sit
+
+import reals
+import std.text
+
+struct layoutAppearance {
+    style tvStyle
+    attrs tvAttrs
+}
+
+struct layoutFont {
+    transform u8
+    show u32
+    family String
+    features String
+    weight u32
+    fontStyle u8
+    size f64
+}
+
+struct layoutRun {
+    start u32
+    end u32
+    line u64
+    x i64
+    width i64
+    style tvStyle
+    font u64
+    dots bool
+    tab bool
+}
+
+fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
+    visitArena<layoutFont, layoutFont>(&fonts, index, fn(font layoutFont) layoutFont {
+        layoutFont {
+            transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+            weight = font.weight fontStyle = font.fontStyle size = font.size
+        }
+    })
+}
+
+fn layoutRgb(rgb [3]u32, alpha f64) Rgba {
+    Rgba { Red = f64.From(rgb[0]) / 65535.0 Green = f64.From(rgb[1]) / 65535.0 Blue = f64.From(rgb[2]) / 65535.0 Alpha = alpha }
+}
+
+fn layoutScript(&state UiState, previous u64, script String, scale bool) f64 {
+    const fallback = if scale { 1.0 / 1.2 } else { 5000.0 }
+    const sign = if script == "subscript" && !scale { -1.0 } else { 1.0 }
+    if previous >= state.faces.len() return sign * fallback
+    var face = takeFace(&state, previous)
+    var tag u32 = if scale { 1936750963 } else { 1936750959 }
+    if script == "subscript" { tag = if scale { 1935833459 } else { 1935833455 } }
+    var divisor = if scale { face.pixelSize * 1024.0 } else { 1.0 }
+    if script == "small-caps" {
+        tag = 2020108148
+        const cap = tvFontMetric(&face, 1668311156) else { 0 }
+        divisor = reals.Of(cap)
+    }
+    const position = tvFontMetric(&face, tag) else { 0 }
+    state.faces.restore(previous, $face)
+    if position == 0 || divisor == 0.0 return sign * fallback
+    sign * reals.Of(position) / divisor
+}
+
+fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAttrs, family String, features String, previous u64) layoutAppearance {
+    var attrs = base
+    const initialSize = attrs.size
+    var chosen = text.Copy(family)
+    var settings = text.Copy(features)
+    var script = "none"
+    var transform u8 = 0
+    var show u32 = 0
+    var index u64 = 0
+    var lineHeight = 0.0
+    var absoluteHeight i64 = 0
+    while index < iter.active.Count() {
+        const item = iter.active.At(index)
+        index += 1
+        const first = item.Start
+        const TextAttribute { Start as rangeStart End as rangeEnd Value as attr } = item
+        discard rangeStart
+        discard rangeEnd
+        match attr {
+            FontDesc(value): {
+                const desc = parseFontDescription(value)
+                if desc.family != "" { chosen = text.Copy(desc.family) }
+                if desc.size > 0.0 {
+                    attrs.size = if desc.absolute { desc.size } else { tvPointsToPixels(&state, desc.size) }
+                }
+                attrs.weight = 400
+                attrs.fontStyle = 0
+                var start = text.ByteLen(desc.family)
+                var cursor = start
+                while cursor <= text.ByteLen(value) {
+                    if cursor == text.ByteLen(value) || xmlIsSpace(xmlByte(value, cursor)) {
+                        const word = asciiLower(byteSlice(value, start, cursor))
+                        if isFontStyleWord(word) {
+                            attrs.weight = layoutWeight(word, attrs.weight)
+                            const code = cssFontStyleCode(word) else { attrs.fontStyle }
+                            attrs.fontStyle = code
+                        }
+                        start = cursor + 1
+                    }
+                    cursor += 1
+                }
+            }
+            TextTransform(value): {
+                if value == "uppercase" { transform = 1 }
+                if value == "lowercase" { transform = 2 }
+                if value == "capitalize" { transform = 3 }
+            }
+            Show(value): { show = value }
+            Family(value): { chosen = primaryFamily(value) }
+            Weight(value): { attrs.weight = value }
+            Style(value): {
+                const code = cssFontStyleCode(value) else { 0 }
+                attrs.fontStyle = code
+            }
+            FontFeatures(value): { settings = text.Copy(value) }
+            Variant(value): {
+                if value == "small-caps" { settings = settings + ",smcp" }
+                if value == "all-small-caps" { settings = settings + ",smcp,c2sc" }
+                if value == "petite-caps" { settings = settings + ",pcap" }
+                if value == "all-petite-caps" { settings = settings + ",pcap,c2pc" }
+                if value == "unicase" { settings = settings + ",unic" }
+                if value == "title-caps" { settings = settings + ",titl" }
+            }
+            Size(value): { attrs.size = tvPointsToPixels(&state, reals.Of(value) / 1024.0) }
+            AbsoluteSize(value): { attrs.size = reals.Of(value) / 1024.0 }
+            Scale(value): { attrs.scale = value }
+            FontScale(value): {
+                script = text.Copy(value)
+            }
+            BaselineShift(value): {
+                if value == 1 || value == 2 {
+                    const mode = if value == 1 { "superscript" } else { "subscript" }
+                    const source = if first == 0 { state.faces.len() } else { previous }
+                    attrs.rise += reals.Whole(layoutScript(&state, source, mode, false))
+                } else {
+                    attrs.rise += value
+                }
+            }
+            Rise(value): { attrs.rise += value }
+            LetterSpacing(value): { attrs.letterSpacing = value }
+            LineHeight(value): { lineHeight = value }
+            AbsoluteLineHeight(value): { absoluteHeight = value }
+            Foreground(value): { attrs.fg = layoutRgb(value, attrs.fg.Alpha) }
+            ForegroundAlpha(value): { attrs.fg.Alpha = f64.From(value) / 65535.0 }
+            Background(value): {
+                attrs.bg = layoutRgb(value, 1.0)
+                attrs.drawBg = true
+            }
+            BackgroundAlpha(value): { attrs.bg.Alpha = f64.From(value) / 65535.0 }
+            Underline(value): {
+                const code = u8.From(reals.Whole(underlineCode(value))) else { 0 }
+                attrs.underline = code
+            }
+            UnderlineColor(value): {
+                attrs.underlineColor = layoutRgb(value, 1.0)
+                attrs.underlineColorSet = true
+            }
+            Overline(value): { attrs.overline = if value == "single" { 1 } else { 0 } }
+            OverlineColor(value): {
+                attrs.overlineColor = layoutRgb(value, 1.0)
+                attrs.overlineColorSet = true
+            }
+            Strikethrough(value): { attrs.strikethrough = value }
+            StrikethroughColor(value): {
+                attrs.strikethroughColor = layoutRgb(value, 1.0)
+                attrs.strikethroughColorSet = true
+            }
+            _: {}
+        }
+    }
+    if attrs.size * attrs.scale < 0.01 || attrs.size * attrs.scale > 32767.0 {
+        attrs.size = initialSize
+        attrs.scale = 1.0
+    }
+    if attrs.letterSpacing != 0 { settings = settings + ",liga=0,clig=0,dlig=0,hlig=0" }
+    const units = tvPointsToPixels(&state, 1.0)
+    if attrs.scale != 1.0 {
+        attrs.size = reals.Truncated(attrs.size * 1024.0 / units * attrs.scale) * units / 1024.0
+        attrs.scale = 1.0
+    }
+    if script != "none" {
+        var reference = previous
+        if script == "small-caps" {
+            reference = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings)
+        }
+        const factor = layoutScript(&state, reference, script, true)
+        const points = reals.Truncated(reals.Rounded(attrs.size * 1024.0) / units)
+        attrs.size = reals.Truncated(points * factor) * units / 1024.0
+    }
+    var style = textRunStyle(&state, attrs, chosen, settings)
+    discard layout.fonts.add(layoutFont {
+        transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
+    })
+    layoutLineHeight(&style, lineHeight, absoluteHeight)
+    layoutAppearance { style = style attrs = attrs }
+}
+
+fn layoutLineHeight(&style tvStyle, lineHeight f64, requested i64) void {
+    var absoluteHeight = requested
+    const height = style.ascent + style.descent
+    if lineHeight > 0.0 { absoluteHeight = reals.Whole(reals.Ceil(lineHeight * reals.Of(height))) }
+    if absoluteHeight > 0 {
+        style.ascent += (absoluteHeight - height) / 2
+        style.descent = absoluteHeight - style.ascent
+    }
+}
+
+fn layoutCoverage(&state UiState, id u64, code u32) bool {
+    var face = takeFace(&state, id)
+    const covered = faceCovers(&face, code)
+    state.faces.restore(id, $face)
+    covered
+}
+
+fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, &iter AttrIterator) u32 {
+    const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
+    var lang = ""
+    match iter.Get("language") {
+        Some(prop): {
+            match prop {
+                Language(value): { lang = text.Copy(value) }
+                _: {}
+            }
+        }
+        None: {}
+    }
+    const family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, lang)
+    if family == "" || family == font.family return primary
+    var style = textRunStyle(&state, attrs, family, font.features)
+    var relative = 0.0
+    var absolute i64 = 0
+    var index u64 = 0
+    while index < iter.active.Count() {
+        const TextAttribute { Start as rangeStart End as rangeEnd Value as attr } = iter.active.At(index)
+        discard rangeStart
+        discard rangeEnd
+        match attr {
+            LineHeight(height): { relative = height }
+            AbsoluteLineHeight(height): { absolute = height }
+            _: {}
+        }
+        index += 1
+    }
+    layoutLineHeight(&style, relative, absolute)
+    if !layoutCoverage(&state, style.face, code) return primary
+    discard layout.fonts.add(layoutFont {
+        transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
+    })
+    tvU32OfWide(display.styles.add(style))
+}
+
+fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &iter AttrIterator, firstFont u64, primary u32, attrs tvAttrs, start u64, end u64) void {
+    var fallback = true
+    match iter.Get("fallback") {
+        Some(prop): {
+            match prop {
+                Fallback(enabled): { fallback = enabled }
+                _: {}
+            }
+        }
+        None: {}
+    }
+    const original = tvStyleAt(&display.styles, u64.From(primary))
+    var current = primary
+    var style = original
+    var first = start
+    var pos = start
+    var rtl = false
+    var emoji = false
+    while pos < end {
+        const code = utf8DecodeAt(display.layoutText, pos)
+        const step = utf8SequenceLength(utf8Byte(display.layoutText, pos))
+        var selected = primary
+        var direction = unicharIsStrongRtl(code)
+        if (unicharIsSpace(code) && !emoji) || unicharIsMark(code) || code == 8205 {
+            selected = current
+            direction = rtl
+        }
+        if fallback && code >= 128 && !layoutCoverage(&state, original.face, code) && code != 8205 && code != 65039 {
+            selected = current
+            if current == primary || !layoutCoverage(&state, style.face, code) {
+                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, &iter)
+            }
+        }
+        if selected != current || direction != rtl {
+            if pos > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, pos) }
+            current = selected
+            style = tvStyleAt(&display.styles, u64.From(current))
+            rtl = direction
+            first = pos
+        }
+        emoji = code >= 127744 && code <= 129791
+        pos += step
+    }
+    if end > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, end) }
+}
+
+fn layoutPiece(value String, first u64, end u64, font layoutFont) String {
+    if font.transform == 0 && font.show == 0 return byteSlice(value, first, end)
+    var pos = first
+    var builder = text.NewBuilder()
+    var begin = first == 0 || xmlByte(value, first - 1) == 32
+    while pos < end {
+        const code = utf8DecodeAt(value, pos)
+        const step = utf8SequenceLength(xmlByte(value, pos))
+        var shown = code
+        if font.transform == 1 || (font.transform == 3 && begin) { shown = unicharToUpper(code) }
+        if font.transform == 2 { shown = keyvalToLower(code | 16777216) & 16777215 }
+        if (font.show & 1) != 0 && code == 32 { shown = 9251 }
+        begin = unicharIsSpace(code)
+        discard builder.WriteCodePoint(u64.From(shown))
+        pos += step
+    }
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn shapeLayoutPiece(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, style tvStyle, id u32, first u64, end u64) void {
+    const font = layoutFontAt(&layout.fonts, firstFont + u64.From(id))
+    if font.show == 0 && font.transform == 0 {
+        tvShapeText(&state, &display, style, id, first, end)
+        return
+    }
+    const piece = layoutPiece(display.layoutText, first, end, font)
+    var index = display.clusters.len()
+    shapeTextPiece(&state, &display, style, id, first, piece)
+    var pos = first
+    var source = first
+    while index < display.clusters.len() {
+        var cluster = tvClusterAt(&display.clusters, index)
+        while pos < u64.From(cluster.start) {
+            const step = utf8SequenceLength(xmlByte(piece, pos - first))
+            const original = utf8SequenceLength(xmlByte(display.layoutText, source))
+            pos += step
+            source += original
+        }
+        cluster.start = tvU32OfWide(source)
+        cluster.space = unicharIsSpace(utf8DecodeAt(display.layoutText, source))
+        while pos < u64.From(cluster.end) {
+            const step = utf8SequenceLength(xmlByte(piece, pos - first))
+            const original = utf8SequenceLength(xmlByte(display.layoutText, source))
+            pos += step
+            source += original
+        }
+        cluster.end = tvU32OfWide(source)
+        setArenaValue<tvCluster>(&display.clusters, index, cluster)
+        index += 1
+    }
+}

@@ -276,9 +276,20 @@ struct textFace {
 
     /// The ink box of glyph as cairo-ft reports it without metric hinting: x and y bearing, width, height in pixels.
     fn GlyphInk(self, glyph u32) Option<[4]f64> {
+        self.glyphBox(glyph, false)
+    }
+
+    fn glyphBox(self, glyph u32, unscaled bool) Option<[4]f64> {
         // SAFETY: face is the live FT_Face owned by this value; its glyph slot is read right after loading.
         unsafe {
             const face = pointerFromAddress<*FreeTypeFace>(usize.From(self.face))
+            if unscaled && (*face).UnitsPerEm > 0 {
+                if ftLoadGlyphNative(face, glyph, 1) != 0 return .None
+                const metrics = (*(*face).Glyph).Metrics
+                const factor = self.pixelSize / f64.From((*face).UnitsPerEm)
+                return .Some([reals.Of(metrics.HoriBearingX) * factor, 0.0 - reals.Of(metrics.HoriBearingY) * factor,
+                    reals.Of(metrics.Width) * factor, reals.Of(metrics.Height) * factor])
+            }
             if ftLoadGlyphNative(face, glyph, 65536) != 0 return .None
             const metrics = (*(*face).Glyph).Metrics
             return .Some([reals.Of(metrics.HoriBearingX) / 64.0, 0.0 - reals.Of(metrics.HoriBearingY) / 64.0, reals.Of(metrics.Width) / 64.0, reals.Of(metrics.Height) / 64.0])
@@ -485,4 +496,55 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         features = parsed.address
         featureCount = parsed.count
     })
+}
+
+extern c fn hbNominalGlyphNative(font *void, code u32, glyph *u32) i32 as hb_font_get_nominal_glyph
+extern c fn fcCharSetCreateNative() *void as FcCharSetCreate
+extern c fn fcCharSetAddCharNative(charset *void, code u32) i32 as FcCharSetAddChar
+extern c fn fcCharSetDestroyNative(charset *void) void as FcCharSetDestroy
+extern c fn fcPatternAddCharSetNative(pattern *void, name *const u8, charset *void) i32 as FcPatternAddCharSet
+
+fn faceCovers(&face textFace, code u32) bool {
+    var glyph u32 = 0
+    // SAFETY: face owns the live font and glyph is a local out parameter.
+    unsafe {
+        return hbNominalGlyphNative(pointerFromAddress<*void>(usize.From(face.font)), code, addressOf(glyph)) != 0
+    }
+}
+
+fn fallbackFamily(family String, weight u32, italic bool, code u32, language String) String {
+    const name = wlCString(family)
+    const lang = wlCString(language)
+    var chosen = ""
+    // SAFETY: strings outlive the pattern and the family is copied before the match is freed.
+    unsafe {
+        const pattern = fcPatternCreateNative()
+        if isNull(pattern) return ""
+        const charset = fcCharSetCreateNative()
+        if isNull(charset) {
+            fcPatternDestroyNative(pattern)
+            return ""
+        }
+        discard fcCharSetAddCharNative(charset, code)
+        discard fcPatternAddCharSetNative(pattern, cString("charset"), charset)
+        fcCharSetDestroyNative(charset)
+        discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
+        discard fcPatternAddDoubleNative(pattern, cString("weight"), fcWeightFromOpenTypeNative(f64.From(weight)))
+        discard fcPatternAddIntegerNative(pattern, cString("slant"), if italic { 100 } else { 0 })
+        if language != "" {
+            discard fcPatternAddStringNative(pattern, cString("lang"), pointerFromAddress<*const u8>(usize.From(lang.address)))
+        }
+        discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
+        fcDefaultSubstituteNative(pattern)
+        var result i32 = 0
+        const matched = fcFontMatchNative(null<*void>(), pattern, addressOf(result))
+        fcPatternDestroyNative(pattern)
+        if isNull(matched) return ""
+        var selected = null<*u8>()
+        if fcPatternGetStringNative(matched, cString("family"), 0, addressOf(selected)) == 0 {
+            chosen = wlTextAt(u64.From(pointerAddress(selected)))
+        }
+        fcPatternDestroyNative(matched)
+    }
+    chosen
 }
