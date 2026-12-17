@@ -4,7 +4,7 @@ Title: Keyboard Codes, Groups, And Modifiers
 
 Key values are the codes which are sent whenever a key is pressed or released.
 They are included in the data contained in a key press or release `SitEvent`.
-The complete list of key values can be found in the [`sit/display/sitkeysyms.h`](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gdk/gdkkeysyms.h) header
+The complete list of key values can be found in the [`sit/display/sitkeysyms.h`](https://github.com/singularityos-lab/sit/blob/main/sit/display/sitkeysyms.h) header
 file.
 
 Key values are regularly updated from the upstream X.org X11 implementation,
