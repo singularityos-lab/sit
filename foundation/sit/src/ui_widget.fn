@@ -1291,6 +1291,29 @@ contract Widget {
         widgetAsWindow(self.Id())
     }
 
+    /// gtk_widget_add_mnemonic_label.
+    fn AddMnemonicLabel(self, label Widget) void {
+        addMnemonicLabel(self.Id(), label.Id())
+    }
+
+    /// gtk_widget_remove_mnemonic_label.
+    fn RemoveMnemonicLabel(self, label Widget) void {
+        removeMnemonicLabel(self.Id(), label.Id())
+    }
+
+    /// gtk_widget_list_mnemonic_labels.
+    fn ListMnemonicLabels(self) own collections.List<WidgetRef> {
+        var ids = listMnemonicLabelIds(self.Id())
+        var labels = collections.NewList<WidgetRef>()
+        var index = ids.len()
+        while index > 0 {
+            index -= 1
+            const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(item WidgetId) WidgetId { item })
+            labels.PushFront(WidgetRef { id = id thread = currentUiThread() })
+        }
+        labels
+    }
+
     /// GTK_WIDGET: the widget as a plain handle.
     fn AsWidget(self) WidgetRef {
         widgetRefOfId(self.Id())

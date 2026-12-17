@@ -1,0 +1,277 @@
+package sit
+
+import std.text
+
+/// The labels whose mnemonic activates a widget, newest first as quark_mnemonic_labels keeps them.
+struct mnemonicLabelList {
+    widget WidgetId
+    labels own arena<WidgetId>
+}
+
+struct mnemonicLabelTable {
+    lists own arena<mnemonicLabelList>
+}
+
+@threadlocal
+var mnemonicLabels mnemonicLabelTable = mnemonicLabelTable { lists = newArena<mnemonicLabelList>() }
+
+fn mnemonicLabelsOf(widget WidgetId) own arena<WidgetId> {
+    mnemonicLabels.Edit(fn(&table mnemonicLabelTable) own arena<WidgetId> capture(widget) {
+        var found = newArena<WidgetId>()
+        var index u64 = 0
+        while index < table.lists.len() {
+            const taken = table.lists.take(index) else { return found }
+            var list = taken
+            if sameWidget(list.widget, widget) {
+                var position u64 = 0
+                while position < list.labels.len() {
+                    discard found.add(visitArena<WidgetId, WidgetId>(&list.labels, position, fn(item WidgetId) WidgetId { item }))
+                    position += 1
+                }
+            }
+            table.lists.restore(index, $list)
+            index += 1
+        }
+        found
+    })
+}
+
+fn storeMnemonicLabels(widget WidgetId, $labels own arena<WidgetId>) void {
+    var given = labels
+    mnemonicLabels.Edit(fn(&table mnemonicLabelTable) void capture(widget, &given) {
+        var kept = newArena<mnemonicLabelList>()
+        var index u64 = 0
+        while index < table.lists.len() {
+            const taken = table.lists.take(index) else {
+                index += 1
+                continue
+            }
+            index += 1
+            if sameWidget(taken.widget, widget) continue
+            var list = taken
+            discard kept.add($list)
+        }
+        if given.len() != 0 {
+            discard kept.add(mnemonicLabelList { widget = widget labels = replace given with newArena<WidgetId>() })
+        }
+        table.lists = kept
+    })
+}
+
+/// The live labels of quark_mnemonic_labels, in gtk_widget_list_mnemonic_labels order.
+fn listMnemonicLabelIds(widget WidgetId) own arena<WidgetId> {
+    var stored = mnemonicLabelsOf(widget)
+    ui.Edit(fn(&state UiState) own arena<WidgetId> capture(&stored) {
+        var listed = newArena<WidgetId>()
+        var index = stored.len()
+        while index > 0 {
+            index -= 1
+            const label = visitArena<WidgetId, WidgetId>(&stored, index, fn(item WidgetId) WidgetId { item })
+            if slotOrNone(&state, label) != noWidget() {
+                discard listed.add(label)
+            }
+        }
+        listed
+    })
+}
+
+/// gtk_widget_add_mnemonic_label.
+fn addMnemonicLabel(widget WidgetId, label WidgetId) void {
+    var labels = newArena<WidgetId>()
+    discard labels.add(label)
+    var stored = mnemonicLabelsOf(widget)
+    var index u64 = 0
+    while index < stored.len() {
+        discard labels.add(visitArena<WidgetId, WidgetId>(&stored, index, fn(item WidgetId) WidgetId { item }))
+        index += 1
+    }
+    storeMnemonicLabels(widget, $labels)
+    var listed = listMnemonicLabelIds(widget)
+    ui.Edit(fn(&state UiState) void capture(widget, &listed) {
+        if liveSlot(&state, widget).IsNone() return
+        a11yUpdateRelationTargets(&state, widget, .LabelledBy, &listed)
+    })
+}
+
+/// gtk_widget_remove_mnemonic_label.
+fn removeMnemonicLabel(widget WidgetId, label WidgetId) void {
+    var stored = mnemonicLabelsOf(widget)
+    var kept = newArena<WidgetId>()
+    var removed = false
+    var index u64 = 0
+    while index < stored.len() {
+        const item = visitArena<WidgetId, WidgetId>(&stored, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if !removed && sameWidget(item, label) {
+            removed = true
+            continue
+        }
+        discard kept.add(item)
+    }
+    const remaining = kept.len()
+    storeMnemonicLabels(widget, $kept)
+    var listed = listMnemonicLabelIds(widget)
+    ui.Edit(fn(&state UiState) void capture(widget, remaining, &listed) {
+        if liveSlot(&state, widget).IsNone() return
+        if remaining != 0 {
+            a11yUpdateRelationTargets(&state, widget, .LabelledBy, &listed)
+            return
+        }
+        a11yResetRelation(&state, widget, .LabelledBy)
+    })
+}
+
+fn labelNodeU8(id WidgetId, read fn(widgetNode) u8) u8 {
+    const value = widgetI32(id, fn(node widgetNode) i32 capture(read) { i32.From(read(node)) })
+    const narrowed = u8.From(value) else { return 0 }
+    narrowed
+}
+
+fn labelNodeI32(id WidgetId, read fn(widgetNode) i32) i32 {
+    widgetI32(id, read)
+}
+
+methods Label {
+    /// gtk_label_get_ellipsize.
+    fn GetEllipsize(self) EllipsizeMode {
+        ellipsizeFromCode(labelNodeU8(self.id, fn(node widgetNode) u8 { node.ellipsize }))
+    }
+
+    /// gtk_label_get_justify.
+    fn GetJustify(self) Justification {
+        justificationOfCode(labelNodeU8(self.id, fn(node widgetNode) u8 { node.justify }))
+    }
+
+    /// gtk_label_get_lines.
+    fn GetLines(self) i32 {
+        labelNodeI32(self.id, fn(node widgetNode) i32 { node.lines })
+    }
+
+    /// gtk_label_get_width_chars.
+    fn GetWidthChars(self) i32 {
+        labelNodeI32(self.id, fn(node widgetNode) i32 { node.widthChars })
+    }
+
+    /// gtk_label_get_max_width_chars.
+    fn GetMaxWidthChars(self) i32 {
+        labelNodeI32(self.id, fn(node widgetNode) i32 { node.maxWidthChars })
+    }
+
+    /// gtk_label_get_wrap_mode.
+    fn GetWrapMode(self) WrapMode {
+        const code = labelNodeU8(self.id, fn(node widgetNode) u8 { node.wrapMode })
+        if code == wrapChar() return .Char
+        if code == wrapWordChar() return .WordChar
+        .Word
+    }
+
+    /// gtk_label_get_natural_wrap_mode.
+    fn GetNaturalWrapMode(self) NaturalWrapMode {
+        const code = labelNodeU8(self.id, fn(node widgetNode) u8 { node.naturalWrapMode })
+        if code == 1 return .None
+        if code == 2 return .Word
+        .Inherit
+    }
+
+    /// gtk_label_get_single_line_mode.
+    fn GetSingleLineMode(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.singleLineMode })
+    }
+
+    /// gtk_label_get_use_underline.
+    fn GetUseUnderline(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.useUnderline })
+    }
+
+    /// gtk_label_get_current_uri: the link under the pointer or with the focus.
+    fn GetCurrentUri(self) Option<String> {
+        labelCurrentUri(self.id, -1)
+    }
+
+    /// gtk_label_get_layout_offsets.
+    fn GetLayoutOffsets(self) [2]i32 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) [2]i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return [0, 0] }
+            labelLayoutOffsets(&state, slot)
+        })
+    }
+
+    /// gtk_label_set_extra_menu with NULL.
+    fn UnsetExtraMenu(self) void {
+        if contextMenuSetExtra(self.id, .None) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
+    /// gtk_label_set_text_with_mnemonic: plain text with an underscore before the mnemonic.
+    fn SetTextWithMnemonic(self, value String) void {
+        labelSetContent(self.id, fn(&node widgetNode) void capture(value) {
+            node.text = text.Copy(value)
+            node.useMarkup = false
+            node.useUnderline = true
+        })
+    }
+
+    /// gtk_label_get_mnemonic_keyval: GDK_KEY_VoidSymbol without a mnemonic.
+    fn GetMnemonicKeyval(self) u32 {
+        const id = self.id
+        const keyval = ui.Edit(fn(&state UiState) u32 capture(id) {
+            const slot = liveSlot(&state, id) else { return 0 }
+            const node = takeWidget(&state, slot)
+            const key = labelMnemonicKey(node)
+            restoreWidget(&state, slot, $node)
+            key
+        })
+        if keyval == 0 return 16777215
+        keyval
+    }
+
+    /// gtk_label_get_mnemonic_widget.
+    fn GetMnemonicWidget(self) Option<WidgetRef> {
+        const id = self.id
+        const target = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
+            const node = takeWidget(&state, slot)
+            const given = node.mnemonicWidget
+            restoreWidget(&state, slot, $node)
+            if slotOrNone(&state, given) == noWidget() return noWidgetId()
+            given
+        })
+        if target.Slot == noWidget() return .None
+        .Some(WidgetRef { id = target thread = currentUiThread() })
+    }
+
+    /// gtk_label_set_mnemonic_widget.
+    fn SetMnemonicWidget(self, widget Widget) void {
+        labelSetMnemonicWidget(self.id, widget.Id())
+    }
+
+    /// gtk_label_set_mnemonic_widget with NULL.
+    fn UnsetMnemonicWidget(self) void {
+        labelSetMnemonicWidget(self.id, noWidgetId())
+    }
+}
+
+fn labelSetMnemonicWidget(label WidgetId, widget WidgetId) void {
+    const previous = ui.Edit(fn(&state UiState) Option<WidgetId> capture(label, widget) {
+        const slot = liveSlot(&state, label) else { return .None }
+        var node = takeWidget(&state, slot)
+        const old = node.mnemonicWidget
+        if sameWidget(old, widget) {
+            restoreWidget(&state, slot, $node)
+            return .None
+        }
+        node.mnemonicWidget = widget
+        restoreWidget(&state, slot, $node)
+        .Some(old)
+    })
+    const old = previous else { return }
+    if old.Slot != noWidget() {
+        removeMnemonicLabel(old, label)
+    }
+    if widget.Slot != noWidget() {
+        addMnemonicLabel(widget, label)
+    }
+    notifyProperty(label, "mnemonic-widget")
+}
