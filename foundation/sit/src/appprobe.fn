@@ -401,6 +401,10 @@ fn setProbeScene(window Window, app Application, column Box) void {
         window.SetChild(imagesScene())
         return
     }
+    if scene == "canvas" {
+        window.SetChild(canvasScene())
+        return
+    }
     if scene == "headerbar" {
         window.SetChild(headerBarScene(window))
         return
@@ -634,4 +638,85 @@ fn probeCloseLater(window Window) void {
         window.Close()
         false
     })
+}
+
+/// The canvas scene: a drawing area painted with paths, arcs, curves, gradients, dashes, transforms and text.
+fn canvasScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    column.Append(NewLabel("Canvas"))
+    const area = NewDrawingArea()
+    area.SetContentWidth(360)
+    area.SetContentHeight(240)
+    area.SetDrawFunc(fn(drawn DrawingArea, cr Canvas, width i32, height i32) void {
+        discard drawn
+        discard width
+        discard height
+        const pi = piValue()
+        const background = NewLinearGradient(0.0, 0.0, 360.0, 0.0)
+        background.AddColorStopRgb(0.0, 0.2, 0.4, 0.8)
+        background.AddColorStopRgb(1.0, 0.9, 0.3, 0.4)
+        cr.Rectangle(0.0, 0.0, 360.0, 240.0)
+        cr.SetSource(background)
+        cr.Fill()
+        cr.NewSubPath()
+        cr.Arc(146.0, 34.0, 14.0, 0.0 - pi / 2.0, 0.0)
+        cr.Arc(146.0, 96.0, 14.0, 0.0, pi / 2.0)
+        cr.Arc(34.0, 96.0, 14.0, pi / 2.0, pi)
+        cr.Arc(34.0, 34.0, 14.0, pi, 3.0 * pi / 2.0)
+        cr.ClosePath()
+        cr.SetSourceRgba(1.0, 1.0, 1.0, 0.85)
+        cr.FillPreserve()
+        cr.SetSourceRgb(0.1, 0.1, 0.1)
+        cr.SetLineWidth(3.0)
+        cr.Stroke()
+        const glow = NewRadialGradient(250.0, 70.0, 5.0, 260.0, 80.0, 50.0)
+        glow.AddColorStopRgba(0.0, 1.0, 1.0, 0.6, 1.0)
+        glow.AddColorStopRgba(1.0, 0.9, 0.5, 0.1, 0.9)
+        cr.Arc(260.0, 80.0, 50.0, 0.0, 2.0 * pi)
+        cr.SetSource(glow)
+        cr.Fill()
+        cr.Arc(260.0, 80.0, 58.0, 0.0, 2.0 * pi)
+        const dashes = [6.0, 4.0]
+        cr.SetDash(dashes, 0.0)
+        cr.SetLineWidth(2.0)
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        cr.Stroke()
+        cr.SetSolid()
+        cr.MoveTo(20.0, 150.0)
+        cr.CurveTo(80.0, 110.0, 140.0, 200.0, 200.0, 150.0)
+        cr.SetLineCap(.Round)
+        cr.SetLineWidth(6.0)
+        cr.SetSourceRgba(0.0, 0.0, 0.0, 0.6)
+        cr.Stroke()
+        cr.Save()
+        cr.Translate(300.0, 180.0)
+        cr.Rotate(pi / 6.0)
+        cr.Rectangle(-25.0, -15.0, 50.0, 30.0)
+        cr.SetSourceRgb(0.2, 0.8, 0.4)
+        cr.Fill()
+        cr.Restore()
+        var title = CreateLayout(cr)
+        title.SetFontDescription(ParseFontDescription("Sans Bold 18"))
+        title.SetText("Canvas 1:1")
+        cr.MoveTo(20.0, 190.0)
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        ShowLayout(cr, &title)
+        cr.Save()
+        cr.Translate(230.0, 230.0)
+        cr.Rotate(-0.2)
+        var outlined = CreateLayout(cr)
+        outlined.SetFontDescription(ParseFontDescription("Sans 14"))
+        outlined.SetText("path")
+        cr.MoveTo(0.0, -20.0)
+        LayoutPath(cr, &outlined)
+        cr.SetSourceRgb(0.0, 0.0, 0.0)
+        cr.Fill()
+        cr.Restore()
+    })
+    column.Append(area)
+    column
 }
