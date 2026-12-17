@@ -1,0 +1,98 @@
+package sit.gio
+
+import gvariant
+import std.env
+import std.fs
+import std.text
+import texts
+
+@threadlocal
+var heard i64 = 0
+
+fn heardCount() i64 {
+    heard.Edit(fn(&count i64) i64 { count + 0 })
+}
+
+fn prepare() String {
+    const configured = env.Get("TMPDIR") else { panic("no TMPDIR") }
+    const base = match configured {
+        None: "/tmp"
+        Some(path): text.Copy(path)
+    }
+    const dir = fs.CreateTempDirectory(base, "gio-") else { panic("no scratch directory") }
+    env.Set("GSETTINGS_SCHEMA_DIR", "tests/schemas") else { panic("cannot set") }
+    env.Set("XDG_CONFIG_HOME", dir) else { panic("cannot set") }
+    env.Set("XDG_CURRENT_DESKTOP", "Sinty") else { panic("cannot set") }
+    dir
+}
+
+fn printed(settings Settings, key String) String {
+    gvariant.Print(settings.GetValue(key), true)
+}
+
+fn keyfileText(dir String) String {
+    const found = fs.ReadTextSync(dir + "/glib-2.0/settings/keyfile", 1048576) else { return "" }
+    found
+}
+
+test "defaults, ranges, enums and the keyfile match GLib" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    const t = NewSettings("org.sit.test")
+    discard t.OnChanged("size", fn(key String) void {
+        discard key
+        heard.Edit(fn(&count i64) void { count += 1 })
+    })
+    expect(printed(s, "name") == "'desktop name'")
+    expect(printed(s, "ratio") == "0.25")
+    expect(printed(s, "colors") == "@a(dddd) []")
+    expect(printed(s, "big") == "uint64 18446744073709551615")
+    expect(s.GetEnum("mode") == 1 && s.GetFlags("parts") == 9)
+    expect(!s.SetValue("size", gvariant.Int32(60)))
+    expect(heardCount() == 0)
+    expect(s.SetInt("size", 30))
+    expect(heardCount() == 1)
+    expect(!s.SetValue("choice", gvariant.String("three")))
+    expect(s.SetString("choice", "two"))
+    expect(s.SetEnum("mode", 7) && s.SetFlags("parts", 3))
+    expect(s.SetString("name", "it's \"q\"\n"))
+    expect(printed(t, "mode") == "'auto'" && printed(t, "parts") == "['top', 'left']")
+    expect(keyfileText(dir) == "[org/sit/test]\nsize=30\nchoice='two'\nmode='auto'\nparts=['top', 'left']\nname=\"it's \\\"q\\\"\\n\"\n")
+    s.Reset("size")
+    expect(heardCount() == 2)
+    match s.GetUserValue("size") {
+        None: {}
+        Some(value): {
+            discard value
+            expect(false)
+        }
+    }
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}
+
+test "delay, children, relocatable schemas and key order match GLib" {
+    const dir = prepare()
+    const s = NewSettings("org.sit.test")
+    const t = NewSettings("org.sit.test")
+    s.Delay()
+    discard s.SetBoolean("flag", false)
+    expect(s.GetHasUnapplied())
+    expect(printed(t, "flag") == "true")
+    s.Apply()
+    expect(printed(t, "flag") == "false")
+    expect(s.GetChild("sub").GetPath() == "/org/sit/test/sub/")
+    const r = NewSettingsWithPath("org.sit.test.reloc", "/org/sit/reloc/one/")
+    expect(printed(r, "basekey") == "'base'")
+    const schema = SettingsSchemaLookup("org.sit.test") else { panic("no schema") }
+    const keys = schema.ListKeys()
+    var order = ""
+    var index = 0
+    while index < keys.Len() {
+        order = order + keys.At(index) + " "
+        index += 1
+    }
+    expect(order == "list big flag mode name choice colors parts ratio size ")
+    s.Close()
+    t.Close()
+    fs.RemoveTree(dir, 64, 8) else { panic("cannot remove the directory") }
+}

@@ -1,0 +1,226 @@
+package sit.gio
+
+import dirwatch
+import keyfile
+import std.fs
+import std.text
+import texts
+
+/// The directory of the keyfile backend's defaults and locks, as the defaults-dir property defaults.
+fn defaultsDirectory() String {
+    "/etc/glib-2.0/settings"
+}
+
+fn settingsDirectory() String {
+    joinPath(userConfigDirectory(), "glib-2.0/settings")
+}
+
+fn settingsFile() String {
+    joinPath(settingsDirectory(), "keyfile")
+}
+
+/// convert_path with root path "/" and no root group: "/a/b/key" is key "key" of group "a/b".
+struct keyPlace {
+    valid bool
+    group String
+    name String
+}
+
+fn placeOf(path String) keyPlace {
+    const none = keyPlace { valid = false group = "" name = "" }
+    if !text.StartsWith(path, "/") return none
+    const length = text.ByteLen(path)
+    if length <= 1 return none
+    var slash = length
+    while slash > 1 {
+        slash -= 1
+        const byte = text.ByteAt(path, slash) else { return none }
+        if byte == 47 break
+    }
+    if slash <= 1 || slash + 1 >= length return none
+    keyPlace { valid = true group = texts.Slice(path, 1, slash) name = texts.Slice(path, slash + 1, length) }
+}
+
+fn readKeyFile(path String) keyfile.KeyFile {
+    const source = fs.ReadTextSync(path, 16777216) else { return keyfile.New() }
+    const parsed = keyfile.Parse(source, keyfile.NoFlags()) else { return keyfile.New() }
+    parsed
+}
+
+fn readLocks() texts.List {
+    var locks = texts.NewList()
+    const source = fs.ReadTextSync(joinPath(defaultsDirectory(), "locks"), 1048576) else { return locks }
+    const lines = texts.Lines(source)
+    var index = 0
+    while index < lines.Len() {
+        const line = texts.Trim(lines.At(index))
+        if line != "" && !text.StartsWith(line, "#") {
+            locks.Append($line)
+        }
+        index += 1
+    }
+    locks
+}
+
+/// GKeyfileSettingsBackend: the user's keyfile, the system defaults keyfile and the locked keys.
+struct keyfileBackend {
+    loaded bool
+    user keyfile.KeyFile
+    defaults keyfile.KeyFile
+    locks texts.List
+    written String
+    watch own dirwatch.Watch
+    watching bool
+
+    fn load(&self) void {
+        if self.loaded return
+        self.loaded = true
+        self.user = readKeyFile(settingsFile())
+        self.defaults = readKeyFile(joinPath(defaultsDirectory(), "defaults"))
+        self.locks = readLocks()
+    }
+
+    /// The user value of path, as written in the keyfile, or nothing.
+    fn userText(&self, path String) Option<String> {
+        self.load()
+        const place = placeOf(path)
+        if !place.valid return .None
+        const found = self.user.Value(place.group, place.name) else { return .None }
+        .Some(found)
+    }
+
+    fn defaultText(&self, path String) Option<String> {
+        self.load()
+        const place = placeOf(path)
+        if !place.valid return .None
+        const found = self.defaults.Value(place.group, place.name) else { return .None }
+        .Some(found)
+    }
+
+    /// keyfile_settings_backend_get_writable.
+    fn writable(&self, path String) bool {
+        self.load()
+        placeOf(path).valid && !self.locks.Contains(path)
+    }
+
+    /// set_to_keyfile: printed is the value as g_variant_print(value, FALSE) writes it, or empty to
+    /// remove the key, and the group goes once it holds no key.
+    fn storeText(&self, path String, printed String) bool {
+        if !self.writable(path) return false
+        const place = placeOf(path)
+        if printed != "" {
+            match self.user.Set(place.group, place.name, printed) {
+                Ok: { return true }
+                Err(problem): {
+                    discard problem
+                    return false
+                }
+            }
+        }
+        match self.user.RemoveKey(place.group, place.name) {
+            Ok: {}
+            Err(problem): { discard problem }
+        }
+        const keys = self.user.Keys(place.group) else { return true }
+        if keys.Len() == 0 {
+            match self.user.RemoveGroup(place.group) {
+                Ok: {}
+                Err(problem): { discard problem }
+            }
+        }
+        true
+    }
+
+    /// keyfile_to_file: the whole keyfile replaced atomically.
+    fn flush(&self) bool {
+        makeDirectories(settingsDirectory())
+        const contents = self.user.Text()
+        match fs.WriteTextAtomic(settingsFile(), contents, 16777216) {
+            Ok: {
+                self.written = contents
+                true
+            }
+            Err(problem): {
+                discard problem
+                false
+            }
+        }
+    }
+
+    /// Reads the keyfile again after a change on disk; the paths whose value changed, or none when the
+    /// file holds what this process last wrote.
+    fn reload(&self) texts.List {
+        var changed = texts.NewList()
+        const source = fs.ReadTextSync(settingsFile(), 16777216) else { "" }
+        if source == self.written return changed
+        const fresh = keyfile.Parse(source, keyfile.NoFlags()) else { keyfile.New() }
+        collectDifferences(&changed, self.user, fresh)
+        collectDifferences(&changed, fresh, self.user)
+        self.user = fresh
+        self.written = source
+        changed
+    }
+}
+
+/// The paths of keys that first holds with a value second does not hold the same.
+fn collectDifferences(&changed texts.List, first keyfile.KeyFile, second keyfile.KeyFile) void {
+    const groups = first.Groups()
+    var group = 0
+    while group < groups.Len() {
+        const name = groups.At(group)
+        const keys = first.Keys(name) else { texts.NewList() }
+        var index = 0
+        while index < keys.Len() {
+            const key = keys.At(index)
+            const before = first.Value(name, key) else { "" }
+            var after = ""
+            var present = false
+            match second.Value(name, key) {
+                Ok(found): {
+                    after = found
+                    present = true
+                }
+                Err(problem): { discard problem }
+            }
+            const path = "/" + name + "/" + key
+            if (!present || after != before) && !changed.Contains(path) {
+                changed.Append($path)
+            }
+            index += 1
+        }
+        group += 1
+    }
+}
+
+/// g_mkdir_with_parents.
+fn makeDirectories(path String) void {
+    const parts = texts.Split(path, 47)
+    var built = ""
+    var index = 0
+    while index < parts.Len() {
+        const part = parts.At(index)
+        if part != "" {
+            built = built + "/" + part
+            const present = fs.Exists(built) else { false }
+            if !present {
+                match fs.CreateDirectory(built) {
+                    Ok: {}
+                    Err(problem): { discard problem }
+                }
+            }
+        }
+        index += 1
+    }
+}
+
+fn newKeyfileBackend() own keyfileBackend {
+    own keyfileBackend {
+        loaded = false
+        user = keyfile.New()
+        defaults = keyfile.New()
+        locks = texts.NewList()
+        written = ""
+        watch = dirwatch.Files(settingsDirectory(), "keyfile")
+        watching = false
+    }
+}

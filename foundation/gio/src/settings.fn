@@ -1,0 +1,693 @@
+package sit.gio
+
+import gvariant
+import sinty.collections
+import std.text
+import texts
+
+/// One GSettings object: its schema, its path and the writes a delay-mode object holds back.
+struct settingsRecord {
+    schema SettingsSchema
+    path String
+    delayed bool
+    pendingKeys texts.List
+    pendingValues texts.List
+}
+
+/// A changed handler: the object it belongs to, the key it waits for ("" for every key) and the call.
+struct changedHandler {
+    owner u64
+    detail String
+    call fn(String) void
+}
+
+/// The process's settings: the schema source, the backend, every object and every handler.
+struct settingsHub {
+    source SettingsSchemaSource
+    sourceOpened bool
+    backend own keyfileBackend
+    records collections.Map<settingsRecord>
+    handlers collections.Map<changedHandler>
+    running texts.List
+    dropped texts.List
+    nextId u64
+}
+
+@threadlocal
+var hub settingsHub = settingsHub {
+    source = SettingsSchemaSource { files = collections.NewVec<schemaFile>() }
+    sourceOpened = false
+    backend = newKeyfileBackend()
+    records = collections.NewMap<settingsRecord>()
+    handlers = collections.NewMap<changedHandler>()
+    running = texts.NewList()
+    dropped = texts.NewList()
+    nextId = 1
+}
+
+fn idText(id u64) String {
+    texts.PadLeft(texts.FormatUnsigned(id, 10), 20)
+}
+
+fn lookupIn(&state settingsHub, id String) Option<SettingsSchema> {
+    if !state.sourceOpened {
+        state.sourceOpened = true
+        state.source = openSchemaSource()
+    }
+    state.source.Lookup(id)
+}
+
+/// g_settings_schema_source_lookup on the default source: the schema called id, if it is installed.
+fn SettingsSchemaLookup(id String) Option<SettingsSchema> {
+    hub.Edit(fn(&state settingsHub) Option<SettingsSchema> capture(id) { lookupIn(&state, id) })
+}
+
+/// Whether a schema called id is installed and has a key called key.
+fn SchemaHasKey(id String, key String) bool {
+    const schema = SettingsSchemaLookup(id) else { return false }
+    schema.HasKey(key)
+}
+
+/// The key name and path of one object's key, with the schema key when the schema has it.
+struct keyLookup {
+    found bool
+    path String
+    key SettingsSchemaKey
+    pending String
+    delayed bool
+}
+
+fn lookupKey(handle u64, name String) keyLookup {
+    hub.Edit(fn(&state settingsHub) keyLookup capture(handle, name) {
+        var result = keyLookup { found = false path = "" key = emptyKey() pending = "-" delayed = false }
+        discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(name, &result) {
+            const schemaKey = record.schema.GetKey(name) else { return }
+            result.found = true
+            result.path = text.Copy(record.path) + text.Copy(name)
+            result.key = schemaKey
+            result.delayed = record.delayed
+            const at = record.pendingKeys.Find(name)
+            if at >= 0 {
+                result.pending = record.pendingValues.At(at)
+            }
+        })
+        result
+    })
+}
+
+fn parsedIn(key SettingsSchemaKey, written String) Option<gvariant.Variant> {
+    const parsed = gvariant.Parse(key.valueType, written) else { return .None }
+    if !key.RangeCheck(parsed) return .None
+    .Some(parsed)
+}
+
+fn userTextOf(path String) Option<String> {
+    hub.Edit(fn(&state settingsHub) Option<String> capture(path) { state.backend.userText(path) })
+}
+
+fn defaultTextOf(path String) Option<String> {
+    hub.Edit(fn(&state settingsHub) Option<String> capture(path) { state.backend.defaultText(path) })
+}
+
+fn writableAt(path String) bool {
+    hub.Edit(fn(&state settingsHub) bool capture(path) { state.backend.writable(path) })
+}
+
+/// GSettings: a view of one schema at one path of the settings backend.
+struct Settings {
+    handle u64
+
+    /// g_settings_get_value.
+    fn GetValue(self, key String) gvariant.Variant {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found return gvariant.Unit()
+        match self.GetUserValue(key) {
+            Some(found): { return found }
+            None: {}
+        }
+        match defaultTextOf(looked.path) {
+            Some(written): {
+                match parsedIn(looked.key, written) {
+                    Some(found): { return found }
+                    None: {}
+                }
+            }
+            None: {}
+        }
+        looked.key.GetDefaultValue()
+    }
+
+    /// g_settings_get_user_value: the value the user set, held back writes of a delay-mode object
+    /// first; nothing when the key is at its default.
+    fn GetUserValue(self, key String) Option<gvariant.Variant> {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found return .None
+        if looked.pending == "" return .None
+        if looked.pending != "-" return parsedIn(looked.key, looked.pending)
+        const written = userTextOf(looked.path) else { return .None }
+        parsedIn(looked.key, written)
+    }
+
+    /// g_settings_get_default_value.
+    fn GetDefaultValue(self, key String) Option<gvariant.Variant> {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found return .None
+        match defaultTextOf(looked.path) {
+            Some(written): {
+                match parsedIn(looked.key, written) {
+                    Some(found): { return .Some(found) }
+                    None: {}
+                }
+            }
+            None: {}
+        }
+        .Some(looked.key.GetDefaultValue())
+    }
+
+    /// g_settings_set_value: false when the key is unknown, locked, of another type or out of range.
+    fn SetValue(self, key String, value gvariant.Variant) bool {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found || !looked.key.RangeCheck(value) return false
+        writeKey(self.handle, key, looked.path, gvariant.Print(value, false))
+    }
+
+    /// g_settings_reset.
+    fn Reset(self, key String) void {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found return
+        discard writeKey(self.handle, key, looked.path, "")
+    }
+
+    /// g_settings_is_writable.
+    fn IsWritable(self, key String) bool {
+        const looked = lookupKey(self.handle, key)
+        looked.found && writableAt(looked.path)
+    }
+
+    /// g_settings_delay.
+    fn Delay(self) void {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) void capture(handle) {
+            discard state.records.Edit(idText(handle), fn(&record settingsRecord) void { record.delayed = true })
+        })
+    }
+
+    /// g_settings_apply: every held back write reaches the backend at once.
+    fn Apply(self) void {
+        const handle = self.handle
+        const paths = hub.Edit(fn(&state settingsHub) texts.List capture(handle) {
+            var keys = texts.NewList()
+            var values = texts.NewList()
+            var base = ""
+            discard state.records.Edit(idText(handle), fn(&record settingsRecord) void capture(&keys, &values, &base) {
+                keys = record.pendingKeys.Copy()
+                values = record.pendingValues.Copy()
+                base = text.Copy(record.path)
+                record.pendingKeys = texts.NewList()
+                record.pendingValues = texts.NewList()
+            })
+            var written = texts.NewList()
+            const ordered = keys.Sorted()
+            var index = 0
+            while index < ordered.Len() {
+                const path = base + ordered.At(index)
+                discard state.backend.storeText(path, values.At(keys.Find(ordered.At(index))))
+                written.Append(text.Copy(path))
+                index += 1
+            }
+            if written.Len() > 0 {
+                discard state.backend.flush()
+            }
+            written
+        })
+        var index = 0
+        while index < paths.Len() {
+            notifyPathExcept(paths.At(index), self.handle)
+            index += 1
+        }
+    }
+
+    /// g_settings_revert: the held back writes are dropped and their keys announced again.
+    fn Revert(self) void {
+        const handle = self.handle
+        const keys = hub.Edit(fn(&state settingsHub) texts.List capture(handle) {
+            var taken = texts.NewList()
+            discard state.records.Edit(idText(handle), fn(&record settingsRecord) void capture(&taken) {
+                taken = record.pendingKeys.Copy()
+                record.pendingKeys = texts.NewList()
+                record.pendingValues = texts.NewList()
+            })
+            taken
+        })
+        var index = 0
+        while index < keys.Len() {
+            emitChanged(self.handle, keys.At(index))
+            index += 1
+        }
+    }
+
+    /// g_settings_get_has_unapplied.
+    fn GetHasUnapplied(self) bool {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) bool capture(handle) {
+            var pending = false
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&pending) { pending = record.pendingKeys.Len() > 0 })
+            pending
+        })
+    }
+
+    /// g_settings_get_boolean.
+    fn GetBoolean(self, key String) bool {
+        self.GetValue(key).Bool()
+    }
+
+    /// g_settings_set_boolean.
+    fn SetBoolean(self, key String, value bool) bool {
+        self.SetValue(key, gvariant.Bool(value))
+    }
+
+    /// g_settings_get_int.
+    fn GetInt(self, key String) i32 {
+        const number = i32.From(self.GetValue(key).Signed()) else { 0 }
+        number
+    }
+
+    /// g_settings_set_int.
+    fn SetInt(self, key String, value i32) bool {
+        self.SetValue(key, gvariant.Int32(value))
+    }
+
+    /// g_settings_get_uint.
+    fn GetUint(self, key String) u32 {
+        const number = u32.From(self.GetValue(key).Unsigned()) else { 0 }
+        number
+    }
+
+    /// g_settings_set_uint.
+    fn SetUint(self, key String, value u32) bool {
+        self.SetValue(key, gvariant.Uint32(value))
+    }
+
+    /// g_settings_get_int64.
+    fn GetInt64(self, key String) i64 {
+        self.GetValue(key).Signed()
+    }
+
+    /// g_settings_set_int64.
+    fn SetInt64(self, key String, value i64) bool {
+        self.SetValue(key, gvariant.Int64(value))
+    }
+
+    /// g_settings_get_uint64.
+    fn GetUint64(self, key String) u64 {
+        self.GetValue(key).Unsigned()
+    }
+
+    /// g_settings_set_uint64.
+    fn SetUint64(self, key String, value u64) bool {
+        self.SetValue(key, gvariant.Uint64(value))
+    }
+
+    /// g_settings_get_double.
+    fn GetDouble(self, key String) f64 {
+        self.GetValue(key).Double()
+    }
+
+    /// g_settings_set_double.
+    fn SetDouble(self, key String, value f64) bool {
+        self.SetValue(key, gvariant.Double(value))
+    }
+
+    /// g_settings_get_string.
+    fn GetString(self, key String) String {
+        self.GetValue(key).Text()
+    }
+
+    /// g_settings_set_string.
+    fn SetString(self, key String, value String) bool {
+        self.SetValue(key, gvariant.String(value))
+    }
+
+    /// g_settings_get_strv.
+    fn GetStrv(self, key String) texts.List {
+        const value = self.GetValue(key)
+        var found = texts.NewList()
+        var index u64 = 0
+        while index < value.Len() {
+            found.Append(value.Child(index).Text())
+            index += 1
+        }
+        found
+    }
+
+    /// g_settings_set_strv.
+    fn SetStrv(self, key String, values texts.List) bool {
+        self.SetValue(key, stringArray(values))
+    }
+
+    /// g_settings_get_enum: the value of the nick stored, 0 for a key that is not an enum.
+    fn GetEnum(self, key String) i32 {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found || looked.key.kind != 101 return 0
+        const number = looked.key.enumValue(self.GetValue(key).Text()) else { return 0 }
+        const narrowed = i32.From(number) else { 0 }
+        narrowed
+    }
+
+    /// g_settings_set_enum.
+    fn SetEnum(self, key String, value i32) bool {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found || looked.key.kind != 101 return false
+        const wide = u64.From(value) else { return false }
+        const nick = looked.key.enumNick(wide) else { return false }
+        self.SetValue(key, gvariant.String(nick))
+    }
+
+    /// g_settings_get_flags.
+    fn GetFlags(self, key String) u32 {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found || looked.key.kind != 102 return 0
+        const value = self.GetValue(key)
+        var flags u64 = 0
+        var index u64 = 0
+        while index < value.Len() {
+            const bit = looked.key.enumValue(value.Child(index).Text()) else { 0 }
+            flags = flags | bit
+            index += 1
+        }
+        const narrowed = u32.From(flags) else { 0 }
+        narrowed
+    }
+
+    /// g_settings_set_flags: false when a bit has no nick.
+    fn SetFlags(self, key String, value u32) bool {
+        const looked = lookupKey(self.handle, key)
+        if !looked.found || looked.key.kind != 102 return false
+        var nicks = texts.NewList()
+        var rest = u64.From(value)
+        var index = 0
+        while index < looked.key.values.Len() {
+            const bit = texts.ParseUnsigned(looked.key.values.At(index), 10, 32) else { 0 }
+            if bit != 0 && (rest & bit) == bit {
+                nicks.Append(looked.key.strinfo.At(index))
+                rest = rest & ~bit
+            }
+            index += 1
+        }
+        if rest != 0 return false
+        self.SetValue(key, stringArray(nicks))
+    }
+
+    /// g_settings_list_keys.
+    fn ListKeys(self) texts.List {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) texts.List capture(handle) {
+            var keys = texts.NewList()
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&keys) { keys = record.schema.ListKeys() })
+            keys
+        })
+    }
+
+    /// g_settings_list_children.
+    fn ListChildren(self) texts.List {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) texts.List capture(handle) {
+            var names = texts.NewList()
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&names) { names = record.schema.ListChildren() })
+            names
+        })
+    }
+
+    /// g_settings_get_child: the child schema at this object's path plus name and a slash.
+    fn GetChild(self, name String) Settings {
+        const handle = self.handle
+        const target = hub.Edit(fn(&state settingsHub) texts.List capture(handle, name) {
+            var found = texts.NewList()
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(name, &found) {
+                found.Append(record.schema.childSchema(name))
+                found.Append(text.Copy(record.path) + text.Copy(name) + "/")
+            })
+            found
+        })
+        if target.Len() < 2 return NewSettingsWithPath("", "/")
+        const child = NewSettingsWithPath(target.At(0), target.At(1))
+        if self.GetHasUnapplied() || isDelayed(self.handle) {
+            child.Delay()
+        }
+        child
+    }
+
+    /// The schema id of this object.
+    fn GetSchemaId(self) String {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) String capture(handle) {
+            var id = ""
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&id) { id = record.schema.GetId() })
+            id
+        })
+    }
+
+    /// The path of this object.
+    fn GetPath(self) String {
+        const handle = self.handle
+        hub.Edit(fn(&state settingsHub) String capture(handle) {
+            var path = ""
+            discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&path) { path = text.Copy(record.path) })
+            path
+        })
+    }
+
+    /// The changed signal, for one key when detail names it, for every key when detail is empty.
+    fn OnChanged(self, detail String, $handler fn(String) void) u64 {
+        const owner = self.handle
+        var pending Option<fn(String) void> = .Some(handler)
+        hub.Edit(fn(&state settingsHub) u64 capture(owner, detail, &pending) {
+            const moved = replace pending with .None
+            const call = moved else { panic("changed handler was already stored") }
+            const id = state.nextId
+            state.nextId += 1
+            state.handlers.Set(idText(id), changedHandler { owner = owner detail = text.Copy(detail) call = call })
+            id
+        })
+    }
+
+    /// g_signal_handler_disconnect for a changed handler.
+    /// g_object_unref of the last reference: the object and every handler connected to it go.
+    fn Close(self) void {
+        const owner = self.handle
+        hub.Edit(fn(&state settingsHub) void capture(owner) {
+            discard state.records.Remove(idText(owner))
+            var owned = texts.NewList()
+            state.handlers.Each(fn(id String, handler changedHandler) void capture(owner, &owned) {
+                if handler.owner == owner {
+                    owned.Append(text.Copy(id))
+                }
+            })
+            var index = 0
+            while index < owned.Len() {
+                const key = owned.At(index)
+                index += 1
+                if state.running.Contains(key) {
+                    state.dropped.Append(text.Copy(key))
+                    continue
+                }
+                discard state.handlers.Remove(key)
+            }
+        })
+    }
+
+    fn Disconnect(self, id u64) void {
+        hub.Edit(fn(&state settingsHub) void capture(id) {
+            const key = idText(id)
+            if state.running.Contains(key) {
+                state.dropped.Append($key)
+                return
+            }
+            discard state.handlers.Remove(key)
+        })
+    }
+}
+
+fn openSettings(schemaId String, path Option<String>) Settings {
+    const id = hub.Edit(fn(&state settingsHub) u64 capture(schemaId, path) {
+        const id = state.nextId
+        state.nextId += 1
+        var schema = emptySchema(schemaId)
+        match lookupIn(&state, schemaId) {
+            Some(found): { schema = found }
+            None: { print("sit: settings schema '" + text.Copy(schemaId) + "' is not installed") }
+        }
+        var where = schema.GetPath()
+        match path {
+            Some(given): { where = text.Copy(given) }
+            None: {}
+        }
+        state.records.Set(idText(id), settingsRecord {
+            schema = schema
+            path = where
+            delayed = false
+            pendingKeys = texts.NewList()
+            pendingValues = texts.NewList()
+        })
+        id
+    })
+    Settings { handle = id }
+}
+
+/// g_settings_new.
+fn NewSettings(schemaId String) Settings {
+    openSettings(schemaId, .None)
+}
+
+/// g_settings_new_with_path, for relocatable schemas.
+fn NewSettingsWithPath(schemaId String, path String) Settings {
+    openSettings(schemaId, .Some(text.Copy(path)))
+}
+
+/// Writes printed (empty to reset) at path, or holds it back for a delay-mode object.
+fn writeKey(handle u64, key String, path String, printed String) bool {
+    const outcome = hub.Edit(fn(&state settingsHub) u32 capture(handle, key, path, printed) {
+        if !state.backend.writable(path) return 0
+        var held = false
+        discard state.records.Edit(idText(handle), fn(&record settingsRecord) void capture(key, printed, &held) {
+            if !record.delayed return
+            held = true
+            const at = record.pendingKeys.Find(key)
+            if at >= 0 {
+                record.pendingValues.Set(at, text.Copy(printed))
+                return
+            }
+            record.pendingKeys.Append(text.Copy(key))
+            record.pendingValues.Append(text.Copy(printed))
+        })
+        if held return 1
+        if !state.backend.storeText(path, printed) return 0
+        discard state.backend.flush()
+        2
+    })
+    if outcome == 1 {
+        emitChanged(handle, key)
+    }
+    if outcome == 2 {
+        notifyPath(path)
+    }
+    outcome != 0
+}
+
+/// Calls the changed handlers of one object for key, each outside the hub so that it may use
+/// settings itself.
+fn emitChanged(owner u64, key String) void {
+    const calls = hub.Edit(fn(&state settingsHub) texts.List capture(owner, key) {
+        var found = texts.NewList()
+        state.handlers.Each(fn(id String, record changedHandler) void capture(owner, key, &found) {
+            if record.owner == owner && (record.detail == "" || text.Equal(record.detail, key)) {
+                found.Append(text.Copy(id))
+            }
+        })
+        found
+    })
+    var index = 0
+    while index < calls.Len() {
+        const id = calls.At(index)
+        var taken = hub.Edit(fn(&state settingsHub) Option<changedHandler> capture(id) {
+            const found = state.handlers.Remove(id) else { return .None }
+            state.running.Append(text.Copy(id))
+            .Some(found)
+        })
+        match replace taken with .None {
+            None: {}
+            Some(handler): {
+                callChanged(handler.call, key)
+                var back Option<changedHandler> = .Some(handler)
+                hub.Edit(fn(&state settingsHub) void capture(id, &back) {
+                    state.running = state.running.Without(id)
+                    if state.dropped.Contains(id) {
+                        state.dropped = state.dropped.Without(id)
+                        return
+                    }
+                    match replace back with .None {
+                        None: {}
+                        Some(restored): state.handlers.Set(id, $restored)
+                    }
+                })
+            }
+        }
+        index += 1
+    }
+}
+
+fn callChanged(call fn(String) void, key String) void {
+    call(key)
+}
+
+/// Announces a change of path to every object whose path holds it as one of its keys and that has
+/// no held back write for it.
+fn notifyPath(path String) void {
+    notifyPathExcept(path, 0)
+}
+
+/// notifyPath for every object but skipped, the delay-mode object whose own writes were applied.
+fn notifyPathExcept(path String, skipped u64) void {
+    const skippedId = idText(skipped)
+    const targets = hub.Edit(fn(&state settingsHub) texts.List capture(path, skippedId) {
+        var found = texts.NewList()
+        state.records.Each(fn(id String, record settingsRecord) void capture(path, skippedId, &found) {
+            if text.Equal(id, skippedId) || !text.StartsWith(path, record.path) return
+            const key = texts.Slice(path, text.ByteLen(record.path), text.ByteLen(path))
+            if !record.schema.HasKey(key) || record.pendingKeys.Contains(key) return
+            found.Append(text.Copy(id))
+            found.Append(text.Copy(key))
+        })
+        found
+    })
+    var index = 0
+    while index + 1 < targets.Len() {
+        const owner = texts.ParseUnsigned(texts.TrimSpace(targets.At(index)), 10, 64) else { 0 }
+        emitChanged(owner, targets.At(index + 1))
+        index += 2
+    }
+}
+
+/// The descriptor a main loop waits on for changes other processes make to the settings, -1 while
+/// there is none; read it again after every SettingsDispatch.
+fn SettingsWatchDescriptor() i32 {
+    hub.Edit(fn(&state settingsHub) i32 {
+        if !state.backend.watching {
+            state.backend.watching = true
+            state.backend.load()
+            discard state.backend.watch.Start()
+        }
+        state.backend.watch.Descriptor()
+    })
+}
+
+/// How many milliseconds a main loop may wait before calling SettingsDispatch, -1 for no limit.
+fn SettingsWatchDeadline() i64 {
+    hub.Edit(fn(&state settingsHub) i64 { state.backend.watch.Deadline() })
+}
+
+/// Reads what the watch descriptor holds or retries a watch that could not start, then announces
+/// every key whose value another process changed.
+fn SettingsDispatch() void {
+    const changed = hub.Edit(fn(&state settingsHub) texts.List {
+        var look = state.backend.watch.Readable()
+        if state.backend.watch.Due() {
+            look = true
+        }
+        if !look return texts.NewList()
+        state.backend.reload()
+    })
+    var index = 0
+    while index < changed.Len() {
+        notifyPath(changed.At(index))
+        index += 1
+    }
+}
+
+fn isDelayed(handle u64) bool {
+    hub.Edit(fn(&state settingsHub) bool capture(handle) {
+        var delayed = false
+        discard state.records.Visit(idText(handle), fn(record settingsRecord) void capture(&delayed) { delayed = record.delayed })
+        delayed
+    })
+}

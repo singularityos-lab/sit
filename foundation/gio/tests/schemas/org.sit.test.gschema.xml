@@ -1,0 +1,34 @@
+<schemalist>
+  <enum id="org.sit.test.Mode">
+    <value nick="light" value="0"/>
+    <value nick="dark" value="1"/>
+    <value nick="auto" value="7"/>
+  </enum>
+  <flags id="org.sit.test.Parts">
+    <value nick="top" value="1"/>
+    <value nick="left" value="2"/>
+    <value nick="right" value="8"/>
+  </flags>
+  <schema id="org.sit.test" path="/org/sit/test/">
+    <key name="flag" type="b"><default>true</default></key>
+    <key name="size" type="i"><range min="1" max="50"/><default>12</default></key>
+    <key name="name" type="s"><default>'hello world'</default></key>
+    <key name="list" type="as"><default>['a', 'b c']</default></key>
+    <key name="mode" enum="org.sit.test.Mode"><default>'dark'</default></key>
+    <key name="parts" flags="org.sit.test.Parts"><default>['top', 'right']</default></key>
+    <key name="ratio" type="d"><default>0.5</default></key>
+    <key name="colors" type="a(dddd)"><default>[]</default></key>
+    <key name="choice" type="s"><choices><choice value="one"/><choice value="two"/></choices><default>'one'</default></key>
+    <key name="big" type="t"><default>18446744073709551615</default></key>
+    <child name="sub" schema="org.sit.test.sub"/>
+  </schema>
+  <schema id="org.sit.test.sub" path="/org/sit/test/sub/">
+    <key name="level" type="u"><default>3</default></key>
+  </schema>
+  <schema id="org.sit.test.base">
+    <key name="basekey" type="s"><default>'base'</default></key>
+  </schema>
+  <schema id="org.sit.test.reloc" extends="org.sit.test.base">
+    <key name="own" type="x"><default>-5</default></key>
+  </schema>
+</schemalist>

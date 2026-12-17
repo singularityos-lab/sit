@@ -1,0 +1,700 @@
+package sit.gio
+
+import gvariant
+import gvdb
+import sinty.collections
+import std.env
+import std.text
+import texts
+
+fn environmentText(name String) String {
+    const found = env.Get(name) else { return "" }
+    match found {
+        None: ""
+        Some(value): value
+    }
+}
+
+fn homeDirectory() String {
+    const found = env.Home() else { return "/" }
+    match found {
+        None: "/"
+        Some(value): value
+    }
+}
+
+fn joinPath(directory String, name String) String {
+    if text.EndsWith(directory, "/") return directory + name
+    directory + "/" + name
+}
+
+/// g_get_user_config_dir.
+fn userConfigDirectory() String {
+    const config = environmentText("XDG_CONFIG_HOME")
+    if config != "" && text.StartsWith(config, "/") return config
+    joinPath(homeDirectory(), ".config")
+}
+
+/// g_get_user_data_dir.
+fn userDataDirectory() String {
+    const data = environmentText("XDG_DATA_HOME")
+    if data != "" && text.StartsWith(data, "/") return data
+    joinPath(homeDirectory(), ".local/share")
+}
+
+/// g_get_system_data_dirs.
+fn systemDataDirectories() texts.List {
+    var listed = environmentText("XDG_DATA_DIRS")
+    if listed == "" {
+        listed = "/usr/local/share/:/usr/share/"
+    }
+    var found = texts.NewList()
+    const parts = texts.Split(listed, 58)
+    var index = 0
+    while index < parts.Len() {
+        const part = parts.At(index)
+        if part != "" {
+            found.Append($part)
+        }
+        index += 1
+    }
+    found
+}
+
+/// The schema directories in lookup order, as initialise_schema_sources chains them: every entry of
+/// GSETTINGS_SCHEMA_DIR, then the user data directory, then the system data directories.
+fn schemaDirectories() texts.List {
+    var found = texts.NewList()
+    const extra = environmentText("GSETTINGS_SCHEMA_DIR")
+    if extra != "" {
+        const parts = texts.Split(extra, 58)
+        var index = 0
+        while index < parts.Len() {
+            if parts.At(index) != "" {
+                found.Append(parts.At(index))
+            }
+            index += 1
+        }
+    }
+    found.Append(joinPath(userDataDirectory(), "glib-2.0/schemas"))
+    const system = systemDataDirectories()
+    var index = 0
+    while index < system.Len() {
+        found.Append(joinPath(system.At(index), "glib-2.0/schemas"))
+        index += 1
+    }
+    found
+}
+
+/// One compiled schema file of the source chain.
+struct schemaFile {
+    file own gvdb.File
+}
+
+/// GSettingsSchemaSource: the gschemas.compiled files of the schema directories, searched in order.
+struct SettingsSchemaSource {
+    files collections.Vec<schemaFile>
+
+    /// g_settings_schema_source_lookup: the first schema called id along the chain.
+    fn Lookup(self, id String) Option<SettingsSchema> {
+        var index = 0
+        while index < self.files.Len() {
+            var found Option<SettingsSchema> = .None
+            self.files.Visit(index, fn(entry schemaFile) void capture(id, &found) { found = schemaIn(entry.file, id) })
+            match replace found with .None {
+                None: {}
+                Some(schema): { return .Some(schema) }
+            }
+            index += 1
+        }
+        .None
+    }
+
+    /// g_settings_schema_source_list_schemas: the ids of every schema with a path, then of every
+    /// relocatable one, each once.
+    fn ListSchemas(self) [2]texts.List {
+        var fixed = texts.NewList()
+        var relocatable = texts.NewList()
+        var index = 0
+        while index < self.files.Len() {
+            self.files.Visit(index, fn(entry schemaFile) void capture(&fixed, &relocatable) {
+                const names = entry.file.Names(entry.file.Root())
+                var name = 0
+                while name < names.Len() {
+                    const id = names.At(name)
+                    if !fixed.Contains(id) && !relocatable.Contains(id) {
+                        match entry.file.Table(entry.file.Root(), id) {
+                            Ok(table): {
+                                if entry.file.Has(table, ".path") {
+                                    fixed.Append(text.Copy(id))
+                                } else {
+                                    relocatable.Append(text.Copy(id))
+                                }
+                            }
+                            Err(problem): { discard problem }
+                        }
+                    }
+                    name += 1
+                }
+            })
+            index += 1
+        }
+        [fixed, relocatable]
+    }
+}
+
+/// g_settings_schema_source_get_default: built once per thread from the schema directories.
+fn openSchemaSource() SettingsSchemaSource {
+    var files = collections.NewVec<schemaFile>()
+    const directories = schemaDirectories()
+    var index = 0
+    while index < directories.Len() {
+        match gvdb.Open(joinPath(directories.At(index), "gschemas.compiled")) {
+            Ok(file): { files.Push(schemaFile { file = file }) }
+            Err(problem): { discard problem }
+        }
+        index += 1
+    }
+    SettingsSchemaSource { files = files }
+}
+
+/// GSettingsSchema: the keys, defaults and path of one schema, and the schemas it extends.
+struct SettingsSchema {
+    Id String
+    path String
+    keys texts.List
+    children texts.List
+    listed texts.List
+    records collections.Vec<schemaKeyRecord>
+    listOf String
+
+    /// g_settings_schema_get_id.
+    fn GetId(self) String {
+        text.Copy(self.Id)
+    }
+
+    /// g_settings_schema_get_path: empty for a relocatable schema.
+    fn GetPath(self) String {
+        text.Copy(self.path)
+    }
+
+    /// g_settings_schema_has_key.
+    fn HasKey(self, name String) bool {
+        self.keys.Contains(name)
+    }
+
+    /// g_settings_schema_list_keys.
+    fn ListKeys(self) texts.List {
+        var keys = texts.NewList()
+        const ordered = glibHashOrder(self.listed)
+        var index = 0
+        while index < ordered.Len() {
+            if !text.EndsWith(ordered.At(index), "/") {
+                keys.Append(ordered.At(index))
+            }
+            index += 1
+        }
+        keys
+    }
+
+    /// g_settings_schema_list_children: the child names, without their trailing slash.
+    fn ListChildren(self) texts.List {
+        var names = texts.NewList()
+        const ordered = glibHashOrder(self.listed)
+        var index = 0
+        while index < ordered.Len() {
+            const name = ordered.At(index)
+            if text.EndsWith(name, "/") {
+                names.Append(texts.Slice(name, 0, text.ByteLen(name) - 1))
+            }
+            index += 1
+        }
+        names
+    }
+
+    fn childSchema(self, name String) String {
+        var index = 0
+        while index < self.children.Len() {
+            const record = texts.Cut(self.children.At(index), "=")
+            if record.Before == name return text.Copy(record.After)
+            index += 1
+        }
+        ""
+    }
+
+    /// g_settings_schema_get_key.
+    fn GetKey(self, name String) Option<SettingsSchemaKey> {
+        var index = 0
+        while index < self.records.Len() {
+            var found Option<SettingsSchemaKey> = .None
+            self.records.Visit(index, fn(record schemaKeyRecord) void capture(name, &found) {
+                if text.Equal(record.name, name) {
+                    found = .Some(keyOfRecord(record))
+                }
+            })
+            match replace found with .None {
+                None: {}
+                Some(key): { return .Some(key) }
+            }
+            index += 1
+        }
+        .None
+    }
+}
+
+/// One key of a schema as it was compiled: its default and the records after it.
+struct schemaKeyRecord {
+    name String
+    data gvariant.Variant
+}
+
+fn keyOfRecord(record schemaKeyRecord) SettingsSchemaKey {
+    const data = variantCopy(record.data)
+    const defaultValue = data.Child(0)
+    var key = SettingsSchemaKey {
+        Name = text.Copy(record.name)
+        valueType = defaultValue.Type()
+        defaultValue = defaultValue
+        kind = 0
+        strinfo = texts.NewList()
+        values = texts.NewList()
+        minimum = gvariant.Unit()
+        maximum = gvariant.Unit()
+        hasRange = false
+        overrides = gvariant.Unit()
+        hasOverrides = false
+    }
+    var index u64 = 1
+    while index < data.Len() {
+        const entry = data.Child(index)
+        const code = entry.Child(0).Unsigned()
+        const payload = entry.Child(1)
+        if code == 99 || code == 101 || code == 102 {
+            key.kind = code
+            readStrinfo(&key, payload)
+        }
+        if code == 114 {
+            key.minimum = payload.Child(0)
+            key.maximum = payload.Child(1)
+            key.hasRange = true
+        }
+        if code == 100 {
+            key.overrides = payload
+            key.hasOverrides = true
+        }
+        index += 1
+    }
+    key
+}
+
+fn strinfoByte(raw gvariant.Variant, at u64) u64 {
+    (raw.Child(at / 4).Unsigned() >> ((at % 4) * 8)) & 255
+}
+
+/// Reads the strinfo of an enum, flags or choices key, an array of 32-bit words: each entry is a
+/// value word, then 0xff (0xfe for an alias), the nick and a nul, padded with 0xff to the next word.
+fn readStrinfo(&key SettingsSchemaKey, raw gvariant.Variant) void {
+    const data = variantCopy(raw)
+    const size = data.Len() * 4
+    var at u64 = 0
+    while at + 5 <= size {
+        const value = data.Child(at / 4).Unsigned()
+        const marker = strinfoByte(data, at + 4)
+        var end = at + 5
+        var name = ""
+        while end < size && strinfoByte(data, end) != 0 {
+            name = name + texts.FromCode(strinfoByte(data, end))
+            end += 1
+        }
+        if marker == 255 {
+            key.strinfo.Append($name)
+            key.values.Append(texts.FormatUnsigned(value, 10))
+        }
+        at = (end + 1 + 3) / 4 * 4
+    }
+}
+
+/// GSettingsSchemaKey.
+struct SettingsSchemaKey {
+    Name String
+    valueType String
+    defaultValue gvariant.Variant
+    kind u64
+    strinfo texts.List
+    values texts.List
+    minimum gvariant.Variant
+    maximum gvariant.Variant
+    hasRange bool
+    overrides gvariant.Variant
+    hasOverrides bool
+
+    /// g_settings_schema_key_get_name.
+    fn GetName(self) String {
+        text.Copy(self.Name)
+    }
+
+    /// g_settings_schema_key_get_value_type, as a type string.
+    fn GetValueType(self) String {
+        text.Copy(self.valueType)
+    }
+
+    /// g_settings_schema_key_get_default_value: the per-desktop override for the first desktop of
+    /// XDG_CURRENT_DESKTOP that has one, else the schema default.
+    fn GetDefaultValue(self) gvariant.Variant {
+        if self.hasOverrides {
+            const desktops = texts.Split(environmentText("XDG_CURRENT_DESKTOP"), 58)
+            var index = 0
+            while index < desktops.Len() {
+                match self.overrides.Lookup(desktops.At(index)) {
+                    Ok(found): {
+                        const value = if found.Is("v") { found.Child(0) } else { found }
+                        if value.Is(self.valueType) return value
+                    }
+                    Err(problem): { discard problem }
+                }
+                index += 1
+            }
+        }
+        variantCopy(self.defaultValue)
+    }
+
+    /// g_settings_schema_key_range_check.
+    fn RangeCheck(self, value gvariant.Variant) bool {
+        if !value.Is(self.valueType) return false
+        if self.kind == 99 || self.kind == 101 return self.strinfo.Contains(value.Text())
+        if self.kind == 102 {
+            var index u64 = 0
+            while index < value.Len() {
+                if !self.strinfo.Contains(value.Child(index).Text()) return false
+                index += 1
+            }
+            return true
+        }
+        if self.hasRange return compareNumbers(self.minimum, value) <= 0 && compareNumbers(value, self.maximum) <= 0
+        true
+    }
+
+    /// g_settings_schema_key_get_range: ("type", @as []), ("enum", choices), ("flags", choices) or
+    /// ("range", (minimum, maximum)).
+    fn GetRange(self) gvariant.Variant {
+        var pair = gvariant.NewTuple()
+        if self.kind == 99 || self.kind == 101 || self.kind == 102 {
+            pair.Add(gvariant.String(if self.kind == 102 { "flags" } else { "enum" }))
+            pair.Add(gvariant.Wrap(stringArray(self.strinfo)))
+            return pair.Tuple()
+        }
+        if self.hasRange {
+            var bounds = gvariant.NewTuple()
+            bounds.Add(variantCopy(self.minimum))
+            bounds.Add(variantCopy(self.maximum))
+            pair.Add(gvariant.String("range"))
+            pair.Add(gvariant.Wrap(bounds.Tuple()))
+            return pair.Tuple()
+        }
+        pair.Add(gvariant.String("type"))
+        pair.Add(gvariant.Wrap(gvariant.NewArray().Array(self.valueType)))
+        pair.Tuple()
+    }
+
+    fn enumValue(self, nick String) Option<u64> {
+        const index = self.strinfo.Find(nick)
+        if index < 0 return .None
+        const number = texts.ParseUnsigned(self.values.At(index), 10, 32) else { return .None }
+        .Some(number)
+    }
+
+    fn enumNick(self, value u64) Option<String> {
+        const wanted = texts.FormatUnsigned(value, 10)
+        const index = self.values.Find(wanted)
+        if index < 0 return .None
+        .Some(self.strinfo.At(index))
+    }
+}
+
+/// g_variant_compare for the numeric types a range may hold.
+fn compareNumbers(left gvariant.Variant, right gvariant.Variant) i32 {
+    const code = text.ByteAt(left.Type(), 0) else { return 0 }
+    if code == 100 {
+        if left.Double() < right.Double() return -1
+        if left.Double() > right.Double() return 1
+        return 0
+    }
+    if code == 110 || code == 105 || code == 120 || code == 104 {
+        if left.Signed() < right.Signed() return -1
+        if left.Signed() > right.Signed() return 1
+        return 0
+    }
+    if left.Unsigned() < right.Unsigned() return -1
+    if left.Unsigned() > right.Unsigned() return 1
+    0
+}
+
+fn stringArray(values texts.List) gvariant.Variant {
+    var items = gvariant.NewArray()
+    var index = 0
+    while index < values.Len() {
+        items.Add(gvariant.String(values.At(index)))
+        index += 1
+    }
+    items.Array("s")
+}
+
+fn variantCopy(value gvariant.Variant) gvariant.Variant {
+    const copied = gvariant.FromBytes(value.Type(), value.Bytes()) else { return gvariant.Unit() }
+    copied
+}
+
+/// The schema called id in one compiled file, with the keys of the schemas it extends after its own.
+fn schemaIn(file gvdb.File, id String) Option<SettingsSchema> {
+    const table = file.Table(file.Root(), id) else { return .None }
+    var schema = emptySchema(id)
+    collectSchema(file, &schema, table, true)
+    .Some(schema)
+}
+
+fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, primary bool) void {
+    const names = file.Names(table)
+    var listed = file.Children(table, "")
+    if listed.Len() == 0 {
+        var fallback = 0
+        while fallback < names.Len() {
+            if !text.StartsWith(names.At(fallback), ".") {
+                listed.Append(names.At(fallback))
+            }
+            fallback += 1
+        }
+    }
+    var entry = 0
+    while entry < listed.Len() {
+        schema.listed.Append(listed.At(entry))
+        entry += 1
+    }
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        const value = file.Value(table, name) else {
+            index += 1
+            continue
+        }
+        if name == ".path" && primary {
+            schema.path = value.Text()
+        }
+        if name == ".list-of" && primary {
+            schema.listOf = value.Text()
+        }
+        if text.EndsWith(name, "/") && !text.StartsWith(name, ".") {
+            const child = texts.Slice(name, 0, text.ByteLen(name) - 1)
+            schema.children.Append(child + "=" + value.Text())
+        }
+        if !text.StartsWith(name, ".") && !text.EndsWith(name, "/") && !schema.keys.Contains(name) {
+            schema.keys.Append(text.Copy(name))
+            schema.records.Push(schemaKeyRecord { name = text.Copy(name) data = value })
+        }
+        index += 1
+    }
+    const base = file.Value(table, ".extends") else { return }
+    const parent = file.Table(file.Root(), base.Text()) else { return }
+    collectSchema(file, &schema, parent, false)
+}
+
+fn emptySchema(id String) SettingsSchema {
+    SettingsSchema {
+        Id = text.Copy(id)
+        path = ""
+        keys = texts.NewList()
+        children = texts.NewList()
+        listed = texts.NewList()
+        records = collections.NewVec<schemaKeyRecord>()
+        listOf = ""
+    }
+}
+
+fn emptyKey() SettingsSchemaKey {
+    SettingsSchemaKey {
+        Name = ""
+        valueType = "()"
+        defaultValue = gvariant.Unit()
+        kind = 0
+        strinfo = texts.NewList()
+        values = texts.NewList()
+        minimum = gvariant.Unit()
+        maximum = gvariant.Unit()
+        hasRange = false
+        overrides = gvariant.Unit()
+        hasOverrides = false
+    }
+}
+
+/// g_str_hash: djb2 over the bytes, in 32 bits.
+fn glibStringHash(value String) u64 {
+    var hash u64 = 5381
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const byte = text.ByteAt(value, index) else { 0 }
+        var signed = byte
+        if byte >= 128 {
+            signed = byte + 4294967040
+        }
+        hash = ((hash << 5) + hash + signed) & 4294967295
+        index += 1
+    }
+    if hash < 2 return 2
+    hash
+}
+
+fn primeModulus(shift u64) u64 {
+    const primes = [1, 2, 3, 7, 13, 31, 61, 127, 251, 509, 1021, 2039, 4093, 8191, 16381, 32749, 65521, 131071, 262139, 524287, 1048573]
+    if shift > 20 return 1048573
+    var index u64 = 0
+    while index < 21 {
+        if index == shift {
+            const at = usize.From(index)
+            const found = primes[at]
+            const value = u64.From(found) else { return 7 }
+            return value
+        }
+        index += 1
+    }
+    7
+}
+
+fn closestShift(size u64) u64 {
+    var rest = size
+    var shift u64 = 0
+    while rest > 0 {
+        rest = rest >> 1
+        shift += 1
+    }
+    if shift < 3 return 3
+    shift
+}
+
+/// The order a GHashTable of the names, added in order, iterates them: g_str_hash, an index of
+/// (hash * 11) % mod, quadratic probing, and the in-place relocation of g_hash_table_resize.
+fn glibHashOrder(names texts.List) texts.List {
+    var shift u64 = 3
+    var hashes = texts.NewList()
+    var keys = texts.NewList()
+    var index = 0
+    while index < 8 {
+        hashes.Append("0")
+        keys.Append("")
+        index += 1
+    }
+    var nodes u64 = 0
+    var occupied u64 = 0
+    var name = 0
+    while name < names.Len() {
+        const key = names.At(name)
+        name += 1
+        const hash = glibStringHash(key)
+        const size = u64.From(hashes.Len()) else { 8 }
+        const mask = size - 1
+        var slot = (hash * 11 & 4294967295) % primeModulus(shift)
+        var step u64 = 0
+        var present = false
+        while true {
+            const at = i32.From(slot) else { 0 }
+            const stored = texts.ParseUnsigned(hashes.At(at), 10, 64) else { 0 }
+            if stored == 0 break
+            if stored == hash && keys.At(at) == key {
+                present = true
+                break
+            }
+            step += 1
+            slot = (slot + step) & mask
+        }
+        if present continue
+        const at = i32.From(slot) else { 0 }
+        hashes.Set(at, texts.FormatUnsigned(hash, 10))
+        keys.Set(at, text.Copy(key))
+        nodes += 1
+        occupied += 1
+        if (size > nodes * 4 && size > 8) || size <= occupied + occupied / 16 {
+            shift = closestShift(nodes * 4 / 3)
+            const one u64 = 1
+            const grown = relocate(hashes, keys, shift, one << shift)
+            hashes = grown.hashes.Copy()
+            keys = grown.keys.Copy()
+            occupied = nodes
+        }
+    }
+    var ordered = texts.NewList()
+    index = 0
+    while index < keys.Len() {
+        if hashes.At(index) != "0" {
+            ordered.Append(keys.At(index))
+        }
+        index += 1
+    }
+    ordered
+}
+
+/// g_hash_table_resize: every bucket of the old arrays, in order, is moved to its place in the new
+/// size, a displaced entry moving on in turn.
+struct hashArrays {
+    hashes texts.List
+    keys texts.List
+}
+
+fn relocate(oldHashes texts.List, oldKeys texts.List, shift u64, size u64) hashArrays {
+    var hashes = texts.NewList()
+    var keys = texts.NewList()
+    var placed = texts.NewList()
+    var index u64 = 0
+    const oldSize = u64.From(oldHashes.Len()) else { 0 }
+    while index < size {
+        if index < oldSize {
+            const at = i32.From(index) else { 0 }
+            hashes.Append(oldHashes.At(at))
+            keys.Append(oldKeys.At(at))
+        } else {
+            hashes.Append("0")
+            keys.Append("")
+        }
+        placed.Append("0")
+        index += 1
+    }
+    const mask = size - 1
+    const modulus = primeModulus(shift)
+    const limit = if oldSize > size { oldSize } else { size }
+    index = 0
+    while index < limit && index < size {
+        const at = i32.From(index) else { 0 }
+        index += 1
+        if placed.At(at) == "1" continue
+        var hash = listNumber(hashes, index - 1)
+        if hash < 2 {
+            hashes.Set(at, "0")
+            keys.Set(at, "")
+            continue
+        }
+        var key = keys.At(at)
+        hashes.Set(at, "0")
+        keys.Set(at, "")
+        while true {
+            var slot = (hash * 11 & 4294967295) % modulus
+            var step u64 = 0
+            while listNumber(placed, slot) == 1 {
+                step += 1
+                slot = (slot + step) & mask
+            }
+            const target = i32.From(slot) else { 0 }
+            placed.Set(target, "1")
+            const displacedHash = texts.ParseUnsigned(hashes.At(target), 10, 64) else { 0 }
+            const displacedKey = keys.At(target)
+            hashes.Set(target, texts.FormatUnsigned(hash, 10))
+            keys.Set(target, text.Copy(key))
+            if displacedHash < 2 break
+            hash = displacedHash
+            key = displacedKey
+        }
+    }
+    hashArrays { hashes = hashes keys = keys }
+}
+
+fn listNumber(values texts.List, index u64) u64 {
+    const at = i32.From(index) else { return 0 }
+    const found = texts.ParseUnsigned(values.At(at), 10, 64) else { return 0 }
+    found
+}
