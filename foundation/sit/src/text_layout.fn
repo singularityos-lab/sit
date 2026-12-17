@@ -262,10 +262,10 @@ fn newParagraphDisplay(start i32, chars i32, contentChars i32) tvDisplay {
 
 fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode u8, ellipsize u8) textLayout {
     var content = ParsedMarkup { Text = text.Copy(value) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
-    layoutAttributedText(&state, slot, &content, width, wrap, mode, ellipsize, 0)
+    layoutAttributedText(&state, slot, &content, width, wrap, mode, ellipsize, 0, -1, false)
 }
 
-fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8) textLayout {
+fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8, lines i32, single bool) textLayout {
     var result = textLayout {
         unknownGlyphs = 0
         lines = newArena<textLine>() runs = newArena<layoutRun>() fragments = newArena<layoutRun>() fonts = newArena<layoutFont>()
@@ -286,7 +286,7 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
     var breaks = content.Attributes.Iterator()
     var start u64 = 0
     while true {
-        const end = paragraphEnd(content.Text, start)
+        const end = if single { text.ByteLen(content.Text) } else { paragraphEnd(content.Text, start) }
         const value = byteSlice(content.Text, start, end)
         const count = utf8Length(value)
         var display = newParagraphDisplay(0, count, count)
@@ -321,11 +321,21 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
             }
         }
         var gap = display.clusters.len()
-        if !wrap && ellipsize != 0 && width >= 0 {
-            gap = ellipsizeDisplay(&state, &display, &result.fonts, firstFont, width, ellipsize)
+        var lastLine = gap
+        if ellipsize != 0 && width >= 0 {
+            var from u64 = 0
+            var remaining = lines
+            while remaining > 1 && from < gap {
+                from = tvWrapEnd(&display, base, from, width)
+                remaining -= 1
+            }
+            if from < gap {
+                lastLine = from
+                gap = ellipsizeDisplay(&state, &display, &result.fonts, firstFont, width, ellipsize, from)
+            }
         }
         const limit = if display.wrapped { width } else { -1 }
-        breakTextLines(&display, base, limit)
+        breakTextLinesUntil(&display, base, limit, lastLine)
         appendParagraph(&result, &display, &levels, firstFont, tvU32OfWide(start), gap)
         if end >= text.ByteLen(content.Text) break
         start = end + paragraphDelimiterLength(content.Text, end)
@@ -429,10 +439,10 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
     }
 }
 
-fn ellipsizeDisplay(&state UiState, &display tvDisplay, &fonts arena<layoutFont>, firstFont u64, width i64, mode u8) u64 {
+fn ellipsizeDisplay(&state UiState, &display tvDisplay, &fonts arena<layoutFont>, firstFont u64, width i64, mode u8, from u64) u64 {
     const count = display.clusters.len()
     var total i64 = 0
-    var index u64 = 0
+    var index = from
     while index < count {
         total += tvClusterAt(&display.clusters, index).advance
         index += 1
@@ -441,7 +451,7 @@ fn ellipsizeDisplay(&state UiState, &display tvDisplay, &fonts arena<layoutFont>
     var center = total
     if mode == ellipsizeStart() { center = 0 }
     if mode == ellipsizeMiddle() { center = total / 2 }
-    var first u64 = 0
+    var first = from
     var left i64 = 0
     while first + 1 < count {
         const next = left + tvClusterAt(&display.clusters, first).advance
@@ -466,9 +476,9 @@ fn ellipsizeDisplay(&state UiState, &display tvDisplay, &fonts arena<layoutFont>
             dotsWidth = fullWidth(&dots)
             state.faces.restore(faceId, $face)
         }
-        if total - (right - left) + dotsWidth <= width || (first == 0 && last == count) break
-        var growRight = first == 0
-        if first > 0 && last < count {
+        if total - (right - left) + dotsWidth <= width || (first == from && last == count) break
+        var growRight = first == from
+        if first > from && last < count {
             const nextLeft = left - tvClusterAt(&display.clusters, first - 1).advance
             const nextRight = right + tvClusterAt(&display.clusters, last).advance
             growRight = center - nextLeft >= nextRight - center

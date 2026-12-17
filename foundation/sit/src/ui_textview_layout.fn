@@ -1004,6 +1004,11 @@ fn tvBreakLines(&display tvDisplay, para tvAttrs) void {
 
 fn breakTextLines(&display tvDisplay, para tvAttrs, wrapWidth i64) void {
     const count = display.clusters.len()
+    breakTextLinesUntil(&display, para, wrapWidth, count)
+}
+
+fn breakTextLinesUntil(&display tvDisplay, para tvAttrs, wrapWidth i64, lastLine u64) void {
+    const count = display.clusters.len()
     const indent = tvUnits(para.indent)
     const spacing = tvUnits(para.pixelsInside)
     var start u64 = 0
@@ -1020,7 +1025,7 @@ fn breakTextLines(&display tvDisplay, para tvAttrs, wrapWidth i64) void {
                 limit += indent
             }
         }
-        const end = tvWrapEnd(&display, para, start, limit)
+        const end = if start >= lastLine { count } else { tvWrapEnd(&display, para, start, limit) }
         var line = tvLineFrom(&display, para, start, end, end < count)
         if !first {
             y += spacing

@@ -282,6 +282,7 @@ struct widgetNode {
     canShrink bool
     wrap bool
     wrapMode u8
+    naturalWrapMode u8
     ellipsize u8
     widthChars i32
     maxWidthChars i32
@@ -421,6 +422,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         canShrink = false
         wrap = false
         wrapMode = 0
+        naturalWrapMode = 0
         ellipsize = 0
         widthChars = -1
         maxWidthChars = -1

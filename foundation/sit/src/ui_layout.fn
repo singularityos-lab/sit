@@ -96,6 +96,9 @@ struct nodeInfo {
     homogeneous bool
     wrap bool
     wrapMode u8
+    naturalWrapMode u8
+    lines i32
+    singleLineMode bool
     ellipsize u8
     widthChars i32
     maxWidthChars i32
@@ -123,6 +126,9 @@ fn nodeOf(&state UiState, slot u32) nodeInfo {
         homogeneous = node.homogeneous
         wrap = node.wrap
         wrapMode = node.wrapMode
+        naturalWrapMode = node.naturalWrapMode
+        lines = node.lines
+        singleLineMode = node.singleLineMode
         ellipsize = node.ellipsize
         widthChars = node.widthChars
         maxWidthChars = node.maxWidthChars
@@ -1117,10 +1123,14 @@ fn labelContent(&state UiState, slot u32) ParsedMarkup {
 
 fn labelLayout(&state UiState, slot u32, width i64) textLayout {
     const node = nodeOf(&state, slot)
+    labelMeasuringLayout(&state, slot, width, node)
+}
+
+fn labelMeasuringLayout(&state UiState, slot u32, width i64, node nodeInfo) textLayout {
     var content = labelContent(&state, slot)
     const justify = widgetAlignment(&state, slot)
     const code = u8.From(reals.Whole(justify[2])) else { 0 }
-    layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code)
+    layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code, node.lines, node.singleLineMode)
 }
 
 /// get_char_pixels: the larger of the approximate char and digit widths.
@@ -1147,6 +1157,42 @@ fn labelDefaultWidths(&state UiState, slot u32) [2]i64 {
     if node.maxWidthChars >= 0 {
         natural = pixels * i64.From(largerInt(node.widthChars, node.maxWidthChars))
     }
+    [minimum, natural]
+}
+
+/// my_pango_layout_get_width_for_height
+fn labelWidthForHeight(&state UiState, slot u32, node nodeInfo, height i64, minimum i64, maximum i64) i64 {
+    var low = pangoPixelsCeil(minimum)
+    var high = pangoPixelsCeil(maximum)
+    while low < high {
+        const mid = low + (high - low) / 2
+        const layout = labelMeasuringLayout(&state, slot, i64.From(mid) * pangoScale(), node)
+        const width = pangoPixelsCeil(layout.width)
+        if width > mid {
+            low = width
+            continue
+        }
+        if layout.height > height {
+            low = mid + 1
+            continue
+        }
+        high = width
+    }
+    i64.From(low) * pangoScale()
+}
+
+/// get_width_for_height
+fn labelConstrainedWidths(&state UiState, slot u32, node nodeInfo, height i64, lower i64) [2]i64 {
+    var measuring = node
+    measuring.ellipsize = 0
+    const full = labelMeasuringLayout(&state, slot, -1, measuring)
+    var natural = full.width
+    if node.naturalWrapMode != 1 {
+        if node.naturalWrapMode == 2 { measuring.wrapMode = wrapWord() }
+        natural = labelWidthForHeight(&state, slot, measuring, height, lower, full.width)
+    }
+    if node.naturalWrapMode == 0 && node.ellipsize == 0 return [natural, natural]
+    const minimum = labelWidthForHeight(&state, slot, node, height, lower, natural)
     [minimum, natural]
 }
 
@@ -1211,15 +1257,21 @@ fn labelMeasure(&state UiState, slot u32, orientation Orientation, requested i32
             if defaults[0] > 0 {
                 narrowest = defaults[0]
             }
-            const tight = labelLayout(&state, slot, narrowest)
-            minimum = tight.width
-            if defaults[0] > minimum {
-                minimum = defaults[0]
-            }
-            const wide = labelLayout(&state, slot, defaults[1])
-            natural = wide.width
-            if minimum > natural {
-                natural = minimum
+            if forSize >= 0 {
+                const widths = labelConstrainedWidths(&state, slot, node, forSize, narrowest)
+                minimum = widths[0]
+                natural = widths[1]
+            } else {
+                const tight = labelLayout(&state, slot, narrowest)
+                minimum = tight.width
+                if defaults[0] > minimum {
+                    minimum = defaults[0]
+                }
+                const wide = labelLayout(&state, slot, defaults[1])
+                natural = wide.width
+                if minimum > natural {
+                    natural = minimum
+                }
             }
         }
     }

@@ -355,6 +355,14 @@ struct labelPlaced {
 }
 
 /// sit_label_get_layout_location over the content geometry [x, y, width, height, baseline].
+fn labelLayoutOffsets(&state UiState, slot u32) [2]i32 {
+    const geometry = widgetGeometry(&state, slot)
+    const placed = labelPlacement(&state, slot, geometry)
+    const x = i32.From(reals.Whole(placed.x)) else { 0 }
+    const y = i32.From(reals.Whole(placed.y)) else { 0 }
+    [x, y]
+}
+
 fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
     const node = nodeOf(&state, slot)
     const alignment = widgetAlignment(&state, slot)
@@ -384,7 +392,9 @@ fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
     }
     const logical = inclusivePixels(logicalStart, layout.width)
     const logicalHeight = inclusivePixels(0, layout.height)[1]
-    const x = reals.Floor(alignment[0] * (realOf(geometry[2]) - reals.Of(logical[1])) - reals.Of(logical[0]))
+    var xalign = alignment[0]
+    if widgetIsRtl(&state, slot) { xalign = 1.0 - xalign }
+    const x = reals.Floor(xalign * (realOf(geometry[2]) - reals.Of(logical[1])) - reals.Of(logical[0]))
     var y = reals.Floor((realOf(geometry[3]) - reals.Of(logicalHeight)) * alignment[1])
     if geometry[4] != -1 {
         y = realOf(geometry[4]) - reals.Of(layout.baseline / pangoScale())
