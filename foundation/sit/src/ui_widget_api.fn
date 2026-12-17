@@ -1,5 +1,6 @@
 package sit
 
+import reals
 import std.collections
 import std.text
 
@@ -9,6 +10,16 @@ struct WidgetBounds {
     Y f64
     Width f64
     Height f64
+}
+
+/// The CSS border box of a widget in its own coordinates, with normalized corner radii.
+struct WidgetBorderBox {
+    X f64
+    Y f64
+    Width f64
+    Height f64
+    CornerWidths [4]f64
+    CornerHeights [4]f64
 }
 
 /// The type id of every widget, G_TYPE_WIDGET.
@@ -625,4 +636,160 @@ methods Button {
     fn Click(self) void {
         emitButtonClicked(self.id)
     }
+}
+
+fn widgetBorderBoxIn(&state UiState, slot u32) WidgetBorderBox {
+    const box = widgetBorderBox(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    WidgetBorderBox {
+        X = f64.From(box.X) - realOf(geometry[0])
+        Y = f64.From(box.Y) - realOf(geometry[1])
+        Width = f64.From(box.Width)
+        Height = f64.From(box.Height)
+        CornerWidths = [f64.From(box.Widths[0]), f64.From(box.Widths[1]), f64.From(box.Widths[2]), f64.From(box.Widths[3])]
+        CornerHeights = [f64.From(box.Heights[0]), f64.From(box.Heights[1]), f64.From(box.Heights[2]), f64.From(box.Heights[3])]
+    }
+}
+
+fn widgetBorderBoxOf(id WidgetId) WidgetBorderBox {
+    ui.Edit(fn(&state UiState) WidgetBorderBox capture(id) {
+        const slot = liveSlot(&state, id) else { return WidgetBorderBox { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 CornerWidths = [0.0, 0.0, 0.0, 0.0] CornerHeights = [0.0, 0.0, 0.0, 0.0] } }
+        widgetBorderBoxIn(&state, slot)
+    })
+}
+
+fn borderCornerInset(width f64, height f64, distance f64) f64 {
+    if width <= 0.0 || height <= 0.0 || distance >= height return 0.0
+    const t = 1.0 - distance / height
+    const inner = 1.0 - t * t
+    var root = 0.0
+    if inner > 0.0 {
+        root = reals.Sqrt(inner)
+    }
+    width * (1.0 - root)
+}
+
+fn borderRegionRows(box WidgetBorderBox, surfaceWidth i32, surfaceHeight i32) own Region {
+    var region = NewRegion()
+    const left = box.X
+    const top = box.Y
+    const right = left + box.Width
+    const bottom = top + box.Height
+    const heightF = f64.From(surfaceHeight)
+    const widthF = f64.From(surfaceWidth)
+    const first = wholeInt(gclamp(reals.Ceil(top - 0.5), 0.0, heightF))
+    const last = wholeInt(gclamp(reals.Ceil(bottom - 0.5), 0.0, heightF))
+    var y = first
+    while y < last {
+        const yf = f64.From(y)
+        const fromTop = yf + 0.5 - top
+        const fromBottom = bottom - yf - 0.5
+        const aTop = borderCornerInset(box.CornerWidths[0], box.CornerHeights[0], fromTop)
+        const aBottom = borderCornerInset(box.CornerWidths[3], box.CornerHeights[3], fromBottom)
+        const bTop = borderCornerInset(box.CornerWidths[1], box.CornerHeights[1], fromTop)
+        const bBottom = borderCornerInset(box.CornerWidths[2], box.CornerHeights[2], fromBottom)
+        var a = aTop
+        if aBottom > a {
+            a = aBottom
+        }
+        var b = bTop
+        if bBottom > b {
+            b = bBottom
+        }
+        const x = wholeInt(gclamp(reals.Ceil(left + a - 0.5), 0.0, widthF))
+        var endBound = reals.Smaller(reals.Floor(right - b - 0.5) + 1.0, reals.Ceil(right - 0.5))
+        endBound = gclamp(endBound, 0.0, widthF)
+        const end = wholeInt(endBound)
+        if end > x {
+            discard RegionUnionRectangle(&region, RectangleInt { X = x Y = y Width = end - x Height = 1 })
+        }
+        y += 1
+    }
+    region
+}
+
+fn borderMatrixUsable(matrix [16]f64) bool {
+    var index usize = 0
+    while index < 16 {
+        const value = matrix[index]
+        if value != value || value > 1.0e308 || value < 0.0 - 1.0e308 return false
+        index += 1
+    }
+    if matrix[2] != 0.0 || matrix[3] != 0.0 return false
+    if matrix[6] != 0.0 || matrix[7] != 0.0 return false
+    if matrix[8] != 0.0 || matrix[9] != 0.0 || matrix[11] != 0.0 return false
+    if matrix[14] != 0.0 || matrix[15] != 1.0 return false
+    true
+}
+
+fn widgetCreateBorderRegion(id WidgetId, transform Transform) Option<own Region> {
+    ui.Edit(fn(&state UiState) Option<own Region> capture(id, transform) {
+        const slot = liveSlot(&state, id) else { return .None }
+        var native = noWidget()
+        var current = slot
+        while current != noWidget() {
+            if kindIsNative(widgetKindOf(&state, current)) {
+                native = current
+                break
+            }
+            current = widgetLink(&state, current, 0)
+        }
+        if native == noWidget() return .None
+        const nativeNode = takeWidget(&state, native)
+        const nativePresented = nativeNode.realized || nativeNode.presented
+        const nativeWidth = nativeNode.width
+        const nativeHeight = nativeNode.height
+        const nativeX = nativeNode.x
+        const nativeY = nativeNode.y
+        restoreWidget(&state, native, $nativeNode)
+        if !nativePresented || nativeWidth <= 0 || nativeHeight <= 0 return .None
+        const toNative = widgetComputeTransformIn(&state, slot, native) else { return .None }
+        const matrix = transformMultiply(transform.matrix, toNative)
+        if !borderMatrixUsable(matrix) return .None
+        const xx = matrix[0]
+        const yx = matrix[1]
+        const xy = matrix[4]
+        const yy = matrix[5]
+        if xy != 0.0 || yx != 0.0 return .None
+        if xx == 0.0 || yy == 0.0 return .Some(NewRegion())
+        const box = widgetBorderBoxIn(&state, slot)
+        const x = box.X * xx + matrix[12] + realOf(nativeX)
+        const y = box.Y * yy + matrix[13] + realOf(nativeY)
+        const width = box.Width * xx
+        const height = box.Height * yy
+        const scaledLeft = reals.Smaller(x, x + width)
+        const scaledTop = reals.Smaller(y, y + height)
+        var flipped usize = 0
+        if xx < 0.0 {
+            flipped = flipped ^ 1
+        }
+        if yy < 0.0 {
+            flipped = flipped ^ 3
+        }
+        var widths [4]f64 = [0.0, 0.0, 0.0, 0.0]
+        var heights [4]f64 = [0.0, 0.0, 0.0, 0.0]
+        var corner usize = 0
+        while corner < 4 {
+            const source usize = corner
+            var mapped = source
+            if corner == 0 {
+                mapped = 0 ^ flipped
+            }
+            if corner == 1 {
+                mapped = 1 ^ flipped
+            }
+            if corner == 2 {
+                mapped = 2 ^ flipped
+            }
+            if corner == 3 {
+                mapped = 3 ^ flipped
+            }
+            widths[source] = box.CornerWidths[mapped] * reals.Abs(xx)
+            heights[source] = box.CornerHeights[mapped] * reals.Abs(yy)
+            corner += 1
+        }
+        const scaled = WidgetBorderBox { X = scaledLeft Y = scaledTop Width = reals.Abs(width) Height = reals.Abs(height) CornerWidths = widths CornerHeights = heights }
+        const region = borderRegionRows(scaled, nativeWidth, nativeHeight)
+        .Some(region)
+    })
 }

@@ -1211,6 +1211,16 @@ contract Widget {
     fn GetFrameClock(self) Option<FrameClock> {
         self.FrameClock()
     }
+
+    /// gtk_widget_get_border_box: the CSS border box and corner radii in widget coordinates.
+    fn GetBorderBox(self) WidgetBorderBox {
+        widgetBorderBoxOf(self.Id())
+    }
+
+    /// gtk_widget_create_border_region.
+    fn CreateBorderRegion(self, transform Transform) Option<own Region> {
+        widgetCreateBorderRegion(self.Id(), transform)
+    }
 }
 
 fn widgetTypeName(kind widgetKind) String {

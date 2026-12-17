@@ -705,6 +705,19 @@ contract IsWindow {
         windowGetApplication(self.Id())
     }
 
+    /// gtk_window_begin_move_drag: the toplevel moves with the serial of the last press.
+    fn BeginMove(self, seat Seat, button u32, x f64, y f64, timestamp u32) void {
+        discard seat
+        discard button
+        discard timestamp
+        const window = self.Id()
+        ui.Edit(fn(&state UiState) void capture(window, x, y) {
+            const slot = liveSlot(&state, window) else { return }
+            const serial = state.pressSerial
+            queueWindowRequest(&state, slot, windowRequestMove(), serial, x, y)
+        })
+    }
+
     fn SetTitle(self, title String) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
         const id = self.Id()

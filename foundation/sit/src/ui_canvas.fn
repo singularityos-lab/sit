@@ -2,6 +2,8 @@ package sit
 
 import reals
 import std.bytes
+import std.format
+import std.fs
 import std.text
 
 /// cairo_line_cap_t.
@@ -29,6 +31,7 @@ enum CanvasOperator {
     Clear
     Source
     Over
+    Screen
 }
 
 /// cairo_antialias_t.
@@ -68,10 +71,31 @@ struct RectangleInt {
     Height i32
 }
 
+struct pdfPatternRecord {
+    gradient bool
+    kind u8
+    coords [6]f64
+    color [3]f64
+    stops own arena<[4]f64>
+}
+
+struct pdfGsRecord {
+    alpha f64
+    screen bool
+}
+
 struct canvasSurface {
     generation u32
     live bool
     pixels own texturePixels
+    pdfPath String
+    pdfWidth f64
+    pdfHeight f64
+    pdfPages own arena<String>
+    pdfContent String
+    pdfPatterns own arena<pdfPatternRecord>
+    pdfGstates own arena<pdfGsRecord>
+    pdfStatus i32
 }
 
 struct canvasPattern {
@@ -955,7 +979,11 @@ fn compositePixel(&pixels texturePixels, x i32, y i32, color [4]f64, amount f64,
             if operator == 1 {
                 out[channel] = masked + mulUn8(dest[channel], 255 - mask)
             } else {
-                out[channel] = mulUn8(dest[channel], 255 - mask)
+                if operator == 3 {
+                    out[channel] = masked + dest[channel] - mulUn8(masked, dest[channel])
+                } else {
+                    out[channel] = mulUn8(dest[channel], 255 - mask)
+                }
             }
         }
         if out[channel] > 255 {
@@ -1124,6 +1152,10 @@ struct Canvas {
     }
 
     fn Save(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            discard state
+            pdfAppendForContext(&store, &context, "q\n")
+        })
         const id = self.id
         const generation = self.generation
         canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
@@ -1147,6 +1179,10 @@ struct Canvas {
     }
 
     fn Restore(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            discard state
+            pdfAppendForContext(&store, &context, "Q\n")
+        })
         const id = self.id
         const generation = self.generation
         canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
@@ -1270,6 +1306,7 @@ struct Canvas {
             Clear: 0
             Source: 1
             Over: 2
+            Screen: 3
         }
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(code) { state.operator = code })
     }
@@ -1308,6 +1345,7 @@ struct Canvas {
 
     fn FillPreserve(self) void {
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            pdfPaintContext(&store, &context, &state, 0, 1.0)
             var coverage = fillCoverageOf(&context, &state, &store)
             compositeCoverage(&store, &context, &state, &coverage, 1.0)
         })
@@ -1320,6 +1358,7 @@ struct Canvas {
 
     fn StrokePreserve(self) void {
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            pdfPaintContext(&store, &context, &state, 1, 1.0)
             var coverage = strokeCoverageOf(&context, &state, &store)
             compositeCoverage(&store, &context, &state, &coverage, 1.0)
         })
@@ -1331,6 +1370,7 @@ struct Canvas {
 
     fn PaintWithAlpha(self, alpha f64) void {
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(alpha) {
+            pdfPaintContext(&store, &context, &state, 2, alpha)
             const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
             var whole = fullCoverage(size[0], size[1])
             compositeCoverage(&store, &context, &state, &whole, alpha)
@@ -1344,12 +1384,21 @@ struct Canvas {
 
     fn ClipPreserve(self) void {
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            pdfClipContext(&store, &context, &state)
             discard state.clips.add(canvasClip { path = copyFixedPath(&context.path) evenOdd = state.evenOdd antialias = state.antialias })
         })
     }
 
     fn ResetClip(self) void {
         editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void { state.clips.truncate(0) })
+    }
+
+    /// cairo_show_page: closes the current page and starts a new one.
+    fn ShowPage(self) void {
+        editCanvas(self, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+            discard state
+            pdfShowPageForContext(&store, &context)
+        })
     }
 }
 
@@ -1541,10 +1590,50 @@ struct ImageSurface {
 
     fn MarkDirty(self) void {}
 
-    fn Finish(self) void {}
+    /// cairo_surface_finish: writes the PDF document of a PDF surface.
+    fn Finish(self) void {
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) void capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return }
+            var surface = taken
+            if surface.live && surface.generation == generation && surface.pdfPath != "" && surface.pdfStatus == 0 {
+                if surface.pdfContent != "" {
+                    const content = replace surface.pdfContent with ""
+                    discard surface.pdfPages.add($content)
+                }
+                if surface.pdfPages.len() == 0 {
+                    discard surface.pdfPages.add("")
+                }
+                const document = pdfBuildDocument(&surface)
+                match fs.WriteTextAtomic(surface.pdfPath, document, 1073741824) {
+                    Ok: { surface.pdfStatus = 0 }
+                    Err(error): {
+                        discard error
+                        surface.pdfStatus = 1
+                    }
+                }
+            }
+            store.surfaces.restore(index, $surface)
+        })
+    }
 
+    /// cairo_surface_status: zero for every surface that was created and finished cleanly.
     fn Status(self) i32 {
-        0
+        const id = self.id
+        const generation = self.generation
+        canvases.Edit(fn(&store canvasStore) i32 capture(id, generation) {
+            const index = u64.From(id)
+            const taken = store.surfaces.take(index) else { return 0 }
+            var surface = taken
+            var status = 0
+            if surface.live && surface.generation == generation {
+                status = surface.pdfStatus
+            }
+            store.surfaces.restore(index, $surface)
+            status
+        })
     }
 
     /// The rows of the surface: BGRA premultiplied, Stride bytes each.
@@ -1635,7 +1724,7 @@ fn surfaceTexturePixels(&store canvasStore, id u32, generation u32) own textureP
 /// cairo_image_surface_create in ARGB32, cleared to transparent.
 fn NewImageSurface(width i32, height i32) own ImageSurface {
     const made = canvases.Edit(fn(&store canvasStore) [2]u32 capture(width, height) {
-        const record = canvasSurface { generation = 1 live = true pixels = newTexturePixels(largerInt(width, 0), largerInt(height, 0)) }
+        const record = canvasSurface { generation = 1 live = true pixels = newTexturePixels(largerInt(width, 0), largerInt(height, 0)) pdfPath = "" pdfWidth = 0.0 pdfHeight = 0.0 pdfPages = newArena<String>() pdfContent = "" pdfPatterns = newArena<pdfPatternRecord>() pdfGstates = newArena<pdfGsRecord>() pdfStatus = 0 }
         var index u64 = 0
         while index < store.surfaces.len() {
             const taken = store.surfaces.take(index) else {
@@ -1798,4 +1887,512 @@ fn fullCoverage(width i32, height i32) own nativeGrid {
         y += 1
     }
     grid
+}
+
+/// cairo_image_surface_create_from_png: decodes the PNG and keeps premultiplied pixels.
+fn NewImageSurfaceFromPng(path String) own ImageSurface {
+    const fileBytes = loadFileBytes(path) else { return NewImageSurface(0, 0) }
+    if !isPngData(fileBytes) return NewImageSurface(0, 0)
+    var decoded = match decodePngData(fileBytes) {
+        None: { return NewImageSurface(0, 0) }
+        Some(value): value
+    }
+    const width = decoded.width
+    const height = decoded.height
+    if width <= 0 || height <= 0 return NewImageSurface(0, 0)
+    var surface = NewImageSurface(width, height)
+    const surfaceId = surface.id
+    const surfaceGeneration = surface.generation
+    canvases.Edit(fn(&store canvasStore) void capture(surfaceId, surfaceGeneration, &decoded) {
+        const index = u64.From(surfaceId)
+        const taken = store.surfaces.take(index) else { return }
+        var record = taken
+        if record.live && record.generation == surfaceGeneration {
+            var y i32 = 0
+            while y < decoded.height {
+                var x i32 = 0
+                while x < decoded.width {
+                    const rgba = texturePixelAt(&decoded, x, y)
+                    setSurfacePixel(&record.pixels, x, y, [u32.From(rgba[2]), u32.From(rgba[1]), u32.From(rgba[0]), u32.From(rgba[3])])
+                    x += 1
+                }
+                y += 1
+            }
+        }
+        store.surfaces.restore(index, $record)
+    })
+    surface
+}
+
+/// cairo_pdf_surface_create: a vector PDF 1.4 surface measured in points.
+fn NewPdfSurface(path String, width f64, height f64) own ImageSurface {
+    const pixelWidth = largerInt(wholeInt(reals.Ceil(width)), 0)
+    const pixelHeight = largerInt(wholeInt(reals.Ceil(height)), 0)
+    var surface = NewImageSurface(pixelWidth, pixelHeight)
+    const surfaceId = surface.id
+    const surfaceGeneration = surface.generation
+    canvases.Edit(fn(&store canvasStore) void capture(surfaceId, surfaceGeneration, path, width, height) {
+        const index = u64.From(surfaceId)
+        const taken = store.surfaces.take(index) else { return }
+        var record = taken
+        if record.live && record.generation == surfaceGeneration {
+            record.pdfPath = text.Copy(path)
+            record.pdfWidth = width
+            record.pdfHeight = height
+        }
+        store.surfaces.restore(index, $record)
+    })
+    surface
+}
+
+fn pdfNumber(value f64) String {
+    if value > -0.0005 && value < 0.0005 return "0"
+    const scaled = reals.Whole(value * 1000.0)
+    var magnitude = scaled
+    if magnitude < 0 {
+        magnitude = 0 - magnitude
+    }
+    const whole = magnitude / 1000
+    const remainder = magnitude - whole * 1000
+    var out = format.I64(whole)
+    if remainder != 0 {
+        var digits = format.I64(remainder)
+        if remainder < 100 {
+            digits = "0" + digits
+        }
+        if remainder < 10 {
+            digits = "0" + digits
+        }
+        out = out + "." + digits
+    }
+    if scaled < 0 return "-" + out
+    out
+}
+
+fn pdfPad10(value u64) String {
+    const raw = format.U64(value)
+    const length = text.ByteLen(raw)
+    var out = text.Copy(raw)
+    var pad u64 = 10
+    while pad > length {
+        out = "0" + out
+        pad -= 1
+    }
+    out
+}
+
+fn pdfAppendForContext(&store canvasStore, &context canvasContext, piece String) void {
+    const index = u64.From(context.surface)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    if surface.live && surface.generation == context.surfaceGeneration && surface.pdfPath != "" {
+        surface.pdfContent = surface.pdfContent + piece
+    }
+    store.surfaces.restore(index, $surface)
+}
+
+fn pdfShowPageForContext(&store canvasStore, &context canvasContext) void {
+    const index = u64.From(context.surface)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    if surface.live && surface.generation == context.surfaceGeneration && surface.pdfPath != "" {
+        const content = replace surface.pdfContent with ""
+        discard surface.pdfPages.add($content)
+    }
+    store.surfaces.restore(index, $surface)
+}
+
+fn pdfGsName(&surface canvasSurface, alpha f64, screen bool) String {
+    var index u64 = 0
+    while index < surface.pdfGstates.len() {
+        const taken = surface.pdfGstates.take(index) else {
+            index += 1
+            continue
+        }
+        var entry = taken
+        const matches = reals.Abs(entry.alpha - alpha) < 0.000001 && entry.screen == screen
+        surface.pdfGstates.restore(index, $entry)
+        if matches return "G" + format.U64(index)
+        index += 1
+    }
+    const name = "G" + format.U64(surface.pdfGstates.len())
+    discard surface.pdfGstates.add(pdfGsRecord { alpha = alpha screen = screen })
+    name
+}
+
+fn pdfPathString(&path fixedPath) String {
+    var out = ""
+    var index u64 = 0
+    while index < path.ops.len() {
+        const op = fixedOpAt(&path, index)
+        index += 1
+        if op.kind == 0 {
+            out = out + pdfNumber(fixedToDouble(op.points[0])) + " " + pdfNumber(fixedToDouble(op.points[1])) + " m\n"
+            continue
+        }
+        if op.kind == 1 {
+            out = out + pdfNumber(fixedToDouble(op.points[0])) + " " + pdfNumber(fixedToDouble(op.points[1])) + " l\n"
+            continue
+        }
+        if op.kind == 2 {
+            out = out + pdfNumber(fixedToDouble(op.points[0])) + " " + pdfNumber(fixedToDouble(op.points[1])) + " " + pdfNumber(fixedToDouble(op.points[2])) + " " + pdfNumber(fixedToDouble(op.points[3])) + " " + pdfNumber(fixedToDouble(op.points[4])) + " " + pdfNumber(fixedToDouble(op.points[5])) + " c\n"
+            continue
+        }
+        out = out + "h\n"
+    }
+    out
+}
+
+fn pdfStrokeState(&state canvasGstate) String {
+    const scale = deviceScale(state.matrix)
+    var out = pdfNumber(state.lineWidth * scale) + " w\n"
+    if state.cap == capRound() {
+        out = out + "1 J\n"
+    } else {
+        if state.cap == capSquare() {
+            out = out + "2 J\n"
+        } else {
+            out = out + "0 J\n"
+        }
+    }
+    if state.join == joinRound() {
+        out = out + "1 j\n"
+    } else {
+        if state.join == joinBevel() {
+            out = out + "2 j\n"
+        } else {
+            out = out + "0 j\n"
+        }
+    }
+    out = out + pdfNumber(state.miterLimit) + " M\n"
+    if state.dashes.len() > 0 {
+        var dashes = "["
+        var index u64 = 0
+        while index < state.dashes.len() {
+            const dash = visitArena<f64, f64>(&state.dashes, index, fn(value f64) f64 { value })
+            dashes = dashes + pdfNumber(dash * scale) + " "
+            index += 1
+        }
+        out = out + dashes + "] " + pdfNumber(state.dashOffset * scale) + " d\n"
+        return out
+    }
+    out + "[] 0 d\n"
+}
+
+fn pdfPatternStops(&source arena<[5]f64>) own arena<[4]f64> {
+    var stops = newArena<[4]f64>()
+    var index u64 = 0
+    while index < source.len() {
+        const stop = gradientStop(&source, index)
+        discard stops.add([stop[0], stop[1], stop[2], stop[3]])
+        index += 1
+    }
+    if stops.len() == 0 {
+        discard stops.add([0.0, 0.0, 0.0, 0.0])
+        discard stops.add([1.0, 0.0, 0.0, 0.0])
+        return stops
+    }
+    const first = visitArena<[4]f64, [4]f64>(&stops, 0, fn(value [4]f64) [4]f64 { value })
+    if first[0] > 0.0 {
+        var padded = newArena<[4]f64>()
+        discard padded.add([0.0, first[1], first[2], first[3]])
+        var moved = replace stops with newArena<[4]f64>()
+        var i u64 = 0
+        while i < moved.len() {
+            const item = visitArena<[4]f64, [4]f64>(&moved, i, fn(value [4]f64) [4]f64 { value })
+            discard padded.add(item)
+            i += 1
+        }
+        stops = padded
+    }
+    const lastIndex = stops.len() - 1
+    const last = visitArena<[4]f64, [4]f64>(&stops, lastIndex, fn(value [4]f64) [4]f64 { value })
+    if last[0] < 1.0 {
+        discard stops.add([1.0, last[1], last[2], last[3]])
+    }
+    stops
+}
+
+fn pdfPatternName(&store canvasStore, &surface canvasSurface, &state canvasGstate) Option<String> {
+    const patternIndex = u64.From(state.source)
+    const taken = store.patterns.take(patternIndex) else { return .None }
+    var pattern = taken
+    var created = false
+    var name = ""
+    if pattern.kind == patternLinear() || pattern.kind == patternRadial() {
+        const map = multiplyMatrix(inverseOrIdentity(state.sourceInverse), inverseOrIdentity(pattern.matrix))
+        var coords = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        if pattern.kind == patternLinear() {
+            const start = applyMatrix(map, pattern.geometry[0], pattern.geometry[1])
+            const finish = applyMatrix(map, pattern.geometry[2], pattern.geometry[3])
+            coords = [start[0], start[1], finish[0], finish[1], 0.0, 0.0]
+        } else {
+            const scale = deviceScale(map)
+            const inner = applyMatrix(map, pattern.geometry[0], pattern.geometry[1])
+            const outer = applyMatrix(map, pattern.geometry[3], pattern.geometry[4])
+            coords = [inner[0], inner[1], pattern.geometry[2] * scale, outer[0], outer[1], pattern.geometry[5] * scale]
+        }
+        const stops = pdfPatternStops(&pattern.stops)
+        const record = pdfPatternRecord { gradient = true kind = pattern.kind coords = coords color = [0.0, 0.0, 0.0] stops = stops }
+        name = "P" + format.U64(surface.pdfPatterns.len())
+        discard surface.pdfPatterns.add($record)
+        created = true
+    }
+    store.patterns.restore(patternIndex, $pattern)
+    if !created return .None
+    .Some(name)
+}
+
+fn pdfPaintContext(&store canvasStore, &context canvasContext, &state canvasGstate, mode u8, alpha f64) void {
+    const index = u64.From(context.surface)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    if !surface.live || surface.generation != context.surfaceGeneration || surface.pdfPath == "" {
+        store.surfaces.restore(index, $surface)
+        return
+    }
+    const patternIndex = u64.From(state.source)
+    const patternTake = store.patterns.take(patternIndex)
+    var pattern = match patternTake {
+        Some(value): value
+        None: { store.surfaces.restore(index, $surface) return }
+    }
+    var sourceKind u8 = 0
+    var solidColor = [0.0, 0.0, 0.0, 1.0]
+    var gradientName = ""
+    var drawable = true
+    if pattern.kind == patternSolid() {
+        solidColor = pattern.color
+    } else {
+        if pattern.kind == patternLinear() || pattern.kind == patternRadial() {
+            const map = multiplyMatrix(inverseOrIdentity(state.sourceInverse), inverseOrIdentity(pattern.matrix))
+            var coords = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            if pattern.kind == patternLinear() {
+                const start = applyMatrix(map, pattern.geometry[0], pattern.geometry[1])
+                const finish = applyMatrix(map, pattern.geometry[2], pattern.geometry[3])
+                coords = [start[0], start[1], finish[0], finish[1], 0.0, 0.0]
+            } else {
+                const scale = deviceScale(map)
+                const inner = applyMatrix(map, pattern.geometry[0], pattern.geometry[1])
+                const outer = applyMatrix(map, pattern.geometry[3], pattern.geometry[4])
+                coords = [inner[0], inner[1], pattern.geometry[2] * scale, outer[0], outer[1], pattern.geometry[5] * scale]
+            }
+            const stops = pdfPatternStops(&pattern.stops)
+            gradientName = "P" + format.U64(surface.pdfPatterns.len())
+            discard surface.pdfPatterns.add(pdfPatternRecord { gradient = true kind = pattern.kind coords = coords color = [0.0, 0.0, 0.0] stops = stops })
+            sourceKind = 1
+        } else {
+            drawable = false
+        }
+    }
+    store.patterns.restore(patternIndex, $pattern)
+    if !drawable {
+        store.surfaces.restore(index, $surface)
+        return
+    }
+    var ops = ""
+    const screen = state.operator == 3
+    const effectiveAlpha = reals.Clamped(solidColor[3] * alpha, 0.0, 1.0)
+    if sourceKind == 0 {
+        const gs = pdfGsName(&surface, effectiveAlpha, screen)
+        ops = ops + "/" + gs + " gs\n"
+        const red = pdfNumber(solidColor[0])
+        const green = pdfNumber(solidColor[1])
+        const blue = pdfNumber(solidColor[2])
+        if mode == 1 {
+            ops = ops + red + " " + green + " " + blue + " RG\n"
+        } else {
+            ops = ops + red + " " + green + " " + blue + " rg\n"
+        }
+    } else {
+        const gs = pdfGsName(&surface, effectiveAlpha, screen)
+        ops = ops + "/" + gs + " gs\n"
+        if mode == 1 {
+            ops = ops + "[/Pattern /DeviceRGB] CS\n/" + gradientName + " SCN\n"
+        } else {
+            ops = ops + "[/Pattern /DeviceRGB] cs\n/" + gradientName + " scn\n"
+        }
+    }
+    if mode == 2 {
+        ops = ops + "0 0 " + pdfNumber(surface.pdfWidth) + " " + pdfNumber(surface.pdfHeight) + " re\n"
+        ops = ops + "f\n"
+        surface.pdfContent = surface.pdfContent + ops
+        store.surfaces.restore(index, $surface)
+        return
+    }
+    ops = ops + pdfPathString(&context.path)
+    if mode == 0 {
+        if state.evenOdd {
+            ops = ops + "f*\n"
+        } else {
+            ops = ops + "f\n"
+        }
+    } else {
+        ops = ops + pdfStrokeState(&state)
+        ops = ops + "S\n"
+    }
+    surface.pdfContent = surface.pdfContent + ops
+    store.surfaces.restore(index, $surface)
+}
+
+fn pdfClipContext(&store canvasStore, &context canvasContext, &state canvasGstate) void {
+    const index = u64.From(context.surface)
+    const taken = store.surfaces.take(index) else { return }
+    var surface = taken
+    if surface.live && surface.generation == context.surfaceGeneration && surface.pdfPath != "" {
+        var ops = "q\n" + pdfPathString(&context.path)
+        if state.evenOdd {
+            ops = ops + "W* n\n"
+        } else {
+            ops = ops + "W n\n"
+        }
+        surface.pdfContent = surface.pdfContent + ops
+    }
+    store.surfaces.restore(index, $surface)
+}
+
+fn pdfFunctionBody(&stops arena<[4]f64>) String {
+    const count = stops.len()
+    if count <= 2 {
+        var first = [0.0, 0.0, 0.0, 0.0]
+        var last = [1.0, 0.0, 0.0, 0.0]
+        if count > 0 {
+            first = visitArena<[4]f64, [4]f64>(&stops, 0, fn(value [4]f64) [4]f64 { value })
+        }
+        last = first
+        if count > 1 {
+            last = visitArena<[4]f64, [4]f64>(&stops, count - 1, fn(value [4]f64) [4]f64 { value })
+            last = [1.0, last[1], last[2], last[3]]
+        }
+        return "<< /FunctionType 2 /Domain [0 1] /C0 [" + pdfNumber(first[1]) + " " + pdfNumber(first[2]) + " " + pdfNumber(first[3]) + "] /C1 [" + pdfNumber(last[1]) + " " + pdfNumber(last[2]) + " " + pdfNumber(last[3]) + "] /N 1 >>"
+    }
+    var functions = ""
+    var bounds = ""
+    var encode = ""
+    var index u64 = 0
+    while index + 1 < count {
+        const lower = visitArena<[4]f64, [4]f64>(&stops, index, fn(value [4]f64) [4]f64 { value })
+        const upper = visitArena<[4]f64, [4]f64>(&stops, index + 1, fn(value [4]f64) [4]f64 { value })
+        if index > 0 {
+            functions = functions + " "
+            encode = encode + " "
+        }
+        functions = functions + "<< /FunctionType 2 /Domain [0 1] /C0 [" + pdfNumber(lower[1]) + " " + pdfNumber(lower[2]) + " " + pdfNumber(lower[3]) + "] /C1 [" + pdfNumber(upper[1]) + " " + pdfNumber(upper[2]) + " " + pdfNumber(upper[3]) + "] /N 1 >>"
+        encode = encode + "0 1"
+        index += 1
+    }
+    index = 1
+    while index + 1 < count {
+        const stop = visitArena<[4]f64, [4]f64>(&stops, index, fn(value [4]f64) [4]f64 { value })
+        if index > 1 {
+            bounds = bounds + " "
+        }
+        bounds = bounds + pdfNumber(stop[0])
+        index += 1
+    }
+    "<< /FunctionType 3 /Domain [0 1] /Functions [" + functions + "] /Bounds [" + bounds + "] /Encode [" + encode + "] >>"
+}
+
+fn pdfShadingBody(&pattern pdfPatternRecord) String {
+    const function = pdfFunctionBody(&pattern.stops)
+    if pattern.kind == patternLinear() {
+        return "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [" + pdfNumber(pattern.coords[0]) + " " + pdfNumber(pattern.coords[1]) + " " + pdfNumber(pattern.coords[2]) + " " + pdfNumber(pattern.coords[3]) + "] /Function " + function + " /Extend [true true] >>"
+    }
+    "<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [" + pdfNumber(pattern.coords[0]) + " " + pdfNumber(pattern.coords[1]) + " " + pdfNumber(pattern.coords[2]) + " " + pdfNumber(pattern.coords[3]) + " " + pdfNumber(pattern.coords[4]) + " " + pdfNumber(pattern.coords[5]) + "] /Function " + function + " /Extend [true true] >>"
+}
+
+fn pdfBuildDocument(&surface canvasSurface) String {
+    const pageCount = surface.pdfPages.len()
+    const patternCount = surface.pdfPatterns.len()
+    const gsCount = surface.pdfGstates.len()
+    var resources = "<<"
+    if patternCount > 0 {
+        resources = resources + " /Pattern <<"
+        var index u64 = 0
+        while index < patternCount {
+            resources = resources + " /P" + format.U64(index) + " " + format.U64(3 + 2 * pageCount + 2 * index) + " 0 R"
+            index += 1
+        }
+        resources = resources + " >>"
+    }
+    if gsCount > 0 {
+        resources = resources + " /ExtGState <<"
+        var index u64 = 0
+        while index < gsCount {
+            resources = resources + " /G" + format.U64(index) + " " + format.U64(3 + 2 * pageCount + 2 * patternCount + index) + " 0 R"
+            index += 1
+        }
+        resources = resources + " >>"
+    }
+    resources = resources + " >>"
+    var bodies = newArena<String>()
+    discard bodies.add("<< /Type /Catalog /Pages 2 0 R >>")
+    var kids = ""
+    var index u64 = 0
+    while index < pageCount {
+        if index > 0 {
+            kids = kids + " "
+        }
+        kids = kids + format.U64(3 + 2 * index) + " 0 R"
+        index += 1
+    }
+    discard bodies.add("<< /Type /Pages /Kids [" + kids + "] /Count " + format.U64(pageCount) + " >>")
+    index = 0
+    while index < pageCount {
+        const pageContent = visitArena<String, String>(&surface.pdfPages, index, fn(value String) String { text.Copy(value) })
+        var streamText = "1 0 0 -1 0 " + pdfNumber(surface.pdfHeight) + " cm\n" + pageContent
+        if !text.EndsWith(streamText, "\n") {
+            streamText = streamText + "\n"
+        }
+        discard bodies.add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pdfNumber(surface.pdfWidth) + " " + pdfNumber(surface.pdfHeight) + "] /Resources " + resources + " /Contents " + format.U64(4 + 2 * index) + " 0 R >>")
+        discard bodies.add("<< /Length " + format.U64(text.ByteLen(streamText)) + " >>\nstream\n" + streamText + "endstream")
+        index += 1
+    }
+    index = 0
+    while index < patternCount {
+        const taken = surface.pdfPatterns.take(index) else {
+            index += 1
+            continue
+        }
+        var pattern = taken
+        discard bodies.add("<< /Type /Pattern /PatternType 2 /Shading " + format.U64(4 + 2 * pageCount + 2 * index) + " 0 R >>")
+        discard bodies.add(pdfShadingBody(&pattern))
+        surface.pdfPatterns.restore(index, $pattern)
+        index += 1
+    }
+    index = 0
+    while index < gsCount {
+        const taken = surface.pdfGstates.take(index) else {
+            index += 1
+            continue
+        }
+        var entry = taken
+        var body = "<< /Type /ExtGState /ca " + pdfNumber(entry.alpha)
+        if entry.screen {
+            body = body + " /BM /Screen"
+        }
+        body = body + " >>"
+        discard bodies.add(text.Copy(body))
+        surface.pdfGstates.restore(index, $entry)
+        index += 1
+    }
+    var document = "%PDF-1.4\n"
+    var offsets = newArena<u64>()
+    index = 0
+    while index < bodies.len() {
+        const body = visitArena<String, String>(&bodies, index, fn(value String) String { text.Copy(value) })
+        discard offsets.add(text.ByteLen(document))
+        document = document + format.U64(index + 1) + " 0 obj\n" + body + "\nendobj\n"
+        index += 1
+    }
+    const xrefOffset = text.ByteLen(document)
+    document = document + "xref\n0 " + format.U64(bodies.len() + 1) + "\n0000000000 65535 f \n"
+    index = 0
+    while index < offsets.len() {
+        const offset = visitArena<u64, u64>(&offsets, index, fn(value u64) u64 { value })
+        document = document + pdfPad10(offset) + " 00000 n \n"
+        index += 1
+    }
+    document = document + "trailer\n<< /Size " + format.U64(bodies.len() + 1) + " /Root 1 0 R >>\nstartxref\n" + format.U64(xrefOffset) + "\n%%EOF\n"
+    text.Copy(document)
 }

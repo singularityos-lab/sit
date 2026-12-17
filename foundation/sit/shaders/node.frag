@@ -400,6 +400,16 @@ void main() {
         if (params.y >= 0.0 && borderSide(shape, edge, position) != int(params.y + 0.5)) {
             alpha = 0.0;
         }
+    } else if (kind > 9.5) {
+        vec2 local = position - placement.xy;
+        vec2 fw = fwidth(position);
+        float cover = tileAxis(local.x, placement.z, color.x, fw.x);
+        cover *= tileAxis(local.y, placement.w, color.y, fw.y);
+        vec2 q = local - edge.xy;
+        float angle = atan(q.y, q.x) + 1.5707963267948966 - edge.z;
+        float t = angle / 6.283185307179586;
+        color0 = gradientAt(t);
+        alpha = cover * shapeCoverage(shape, position);
     } else if (kind > 8.5) {
         float mask = params.y > 0.5 ? texture(atlas, uv).a : 1.0;
         float inside = roundedRectCoverage(shape, position);

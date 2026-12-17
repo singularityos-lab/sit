@@ -609,7 +609,7 @@ fn rebasedNode(node GpuNode, groupBase u64, stopBase u64, &keys arena<u64>, &sce
         copy.Params[1] = gpuReal(0.0 - 2.0 - reals.OfUnsigned(index))
         return copy
     }
-    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() || kind == gpuNodeKindConicGradient() {
         copy.Params[1] = gpuReal(f64.From(copy.Params[1]) + reals.OfUnsigned(stopBase))
     }
     copy
@@ -627,7 +627,7 @@ fn translatedNode(node GpuNode, dx f32, dy f32) GpuNode {
     moved.ClipRect[2] = moved.ClipRect[2] + dx
     moved.ClipRect[3] = moved.ClipRect[3] + dy
     const kind = moved.Params[0]
-    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() || kind == gpuNodeKindConicGradient() {
         moved.Uv[0] = moved.Uv[0] + dx
         moved.Uv[1] = moved.Uv[1] + dy
     }

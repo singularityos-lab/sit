@@ -165,6 +165,11 @@ fn pointerSequence() u64 {
 }
 
 /// GdkEvent: one input event of a surface, positions in surface coordinates.
+/// The seat (GdkSeat) an input event came from: the display has one, with the source class as device.
+struct Seat {
+    source InputSource
+}
+
 struct InputEvent {
     kind EventType
     window u32
@@ -198,6 +203,12 @@ struct InputEvent {
     scrollInverted bool
     drop u64
     key KeyEvent
+
+    /// gdk_event_get_seat.
+    fn GetSeat(self) Option<Seat> {
+        if eventTypeCode(self.kind) == 0 return .None
+        .Some(Seat { source = self.source })
+    }
 }
 
 fn newInputEvent(kind EventType, window u32, source InputSource, time u32, modifiers u32) InputEvent {

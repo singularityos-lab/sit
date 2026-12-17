@@ -374,6 +374,11 @@ fn setGrab(window u32, device u32, sequence u64, grab u32) void {
 /// handle_pointing_event: updates pointer focus, implicit grabs and crossings; returns the
 /// widget the event goes to.
 fn handlePointingEvent(event InputEvent) u32 {
+    if event.serial != 0 {
+        if eventIs(event, .ButtonPress) || eventIs(event, .TouchBegin) {
+            ui.Edit(fn(&state UiState) void capture(event) { state.pressSerial = event.serial })
+        }
+    }
     const window = event.window
     const x = event.x
     const y = event.y

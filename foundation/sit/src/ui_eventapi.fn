@@ -142,6 +142,11 @@ contract Gesture {
         })
     }
 
+    /// gtk_gesture_get_current_event.
+    fn GetCurrentEvent(self) Option<InputEvent> {
+        controllerCurrentEvent(self.ControllerId().Slot)
+    }
+
     fn SetState(self, value EventSequenceState) bool {
         gestureSetState(self.ControllerId().Slot, value)
     }

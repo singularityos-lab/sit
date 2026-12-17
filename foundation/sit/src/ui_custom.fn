@@ -52,6 +52,35 @@ struct paintableOp {
     height f64
 }
 
+/// A colour stop of a snapshot gradient.
+struct GradientStop {
+    Offset f64
+    Color Rgba
+}
+
+/// GskMaskMode.
+enum MaskMode {
+    Alpha
+    InvertedAlpha
+    Luminance
+    InvertedLuminance
+}
+
+struct scaledTextureOp {
+    paintable PaintableId
+    filter u8
+    rect [4]f64
+}
+
+struct gradientOp {
+    kind u8
+    rect [4]f64
+    geometry [4]f64
+    aspect f64
+    count u8
+    stops [32]GradientStop
+}
+
 /// One recorded GtkSnapshot call of a custom widget's draw callback.
 enum snapOp {
     Save
@@ -70,6 +99,9 @@ enum snapOp {
     InsetShadow(shadowOp)
     OutsetShadow(shadowOp)
     Paintable(paintableOp)
+    ScaledTexture(scaledTextureOp)
+    MaskPush(u8)
+    Gradient(gradientOp)
     Child(WidgetId)
     Children
 }
@@ -628,6 +660,44 @@ struct Snapshot {
         recordSnapOp(.OutsetShadow(shadowOp { rect = [x, y, width, height] radius = radius color = color dx = dx dy = dy spread = spread blur = blur }))
     }
 
+    /// gtk_snapshot_append_scaled_texture.
+    fn AppendScaledTexture(self, texture Texture, filter CanvasFilter, x f64, y f64, width f64, height f64) void {
+        recordSnapOp(.ScaledTexture(scaledTextureOp { paintable = texture.id filter = filterCode(filter) rect = [x, y, width, height] }))
+    }
+
+    /// gtk_snapshot_push_mask: the first Pop ends the mask, the second ends the source.
+    fn PushMask(self, mode MaskMode) void {
+        const code u8 = match mode {
+            Alpha: 0
+            InvertedAlpha: 1
+            Luminance: 2
+            InvertedLuminance: 3
+        }
+        recordSnapOp(.MaskPush(code))
+    }
+
+    /// gtk_snapshot_append_linear_gradient.
+    fn AppendLinearGradient(self, x f64, y f64, width f64, height f64, fromX f64, fromY f64, toX f64, toY f64, stops [GradientStop]) void {
+        const op = snapshotGradientOp(1, [x, y, width, height], [fromX - x, fromY - y, toX - x, toY - y], 0.0, stops)
+        recordSnapOp(.Gradient(op))
+    }
+
+    /// gtk_snapshot_append_radial_gradient.
+    fn AppendRadialGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, radiusX f64, radiusY f64, start f64, end f64, stops [GradientStop]) void {
+        var aspect = 1.0
+        if radiusY != 0.0 {
+            aspect = radiusX / radiusY
+        }
+        const op = snapshotGradientOp(2, [x, y, width, height], [centerX - x, centerY - y, radiusX * start, radiusX * end], aspect, stops)
+        recordSnapOp(.Gradient(op))
+    }
+
+    /// gtk_snapshot_append_conic_gradient.
+    fn AppendConicGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, angle f64, stops [GradientStop]) void {
+        const op = snapshotGradientOp(3, [x, y, width, height], [centerX - x, centerY - y, angle, 0.0], 1.0, stops)
+        recordSnapOp(.Gradient(op))
+    }
+
     /// gdk_paintable_snapshot at the origin.
     fn AppendPaintable(self, paintable IsPaintable, width f64, height f64) void {
         recordSnapOp(.Paintable(paintableOp { paintable = paintable.PaintableId() width = width height = height }))
@@ -644,6 +714,78 @@ struct Snapshot {
     }
 }
 
+/// Builds a gradient op with its stops ordered by offset and clamped to the unit interval.
+fn snapshotGradientOp(kind u8, rect [4]f64, geometry [4]f64, aspect f64, stops [GradientStop]) gradientOp {
+    var op = gradientOp {
+        kind = kind
+        rect = rect
+        geometry = geometry
+        aspect = aspect
+        count = 0
+        stops = [
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } },
+        GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } }
+        ]
+    }
+    for stop in stops {
+        var offset = stop.Offset
+        if offset < 0.0 {
+            offset = 0.0
+        }
+        if offset > 1.0 {
+            offset = 1.0
+        }
+        if op.count >= 32 {
+            continue
+        }
+        var position u8 = 0
+        while position < op.count {
+            if offset < op.stops[usize.From(position)].Offset {
+                break
+            }
+            position += 1
+        }
+        var shift u8 = op.count
+        while shift > position {
+            op.stops[usize.From(shift)] = op.stops[usize.From(shift - 1)]
+            shift -= 1
+        }
+        op.stops[usize.From(position)] = GradientStop { Offset = offset Color = stop.Color }
+        op.count += 1
+    }
+    op
+}
+
 struct replayFrame {
     kind u8
     nodes own arena<GpuNode>
@@ -651,6 +793,9 @@ struct replayFrame {
     amount f64
     clip NodeClip
     filter colorMatrix
+    phase u8
+    maskMode u8
+    maskNodes own arena<GpuNode>
 }
 
 fn replayRoot() u8 { 0 }
@@ -658,6 +803,8 @@ fn replayRoot() u8 { 0 }
 fn replayOpacity() u8 { 1 }
 
 fn replayClip() u8 { 2 }
+
+fn replayMask() u8 { 5 }
 
 fn replayBlur() u8 { 3 }
 
@@ -733,6 +880,10 @@ fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, origin [2]i3
     var frame = taken
     var content = replace frame.nodes with newArena<GpuNode>()
     var wrapped = newArena<GpuNode>()
+    if frame.kind == replayMask() {
+        discard frame.maskMode
+        appendNodes(&wrapped, $content)
+    } else {
     if frame.kind == replayOpacity() {
         appendOpacityGroup(&wrapped, &scene, $content, frame.amount)
     } else {
@@ -749,6 +900,7 @@ fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, origin [2]i3
             }
         }
     }
+    }
     const relative = relativeTransform(frame.matrix, topFrameMatrix(&frames))
     var placed = transformedNodes(&scene, $wrapped, relative, origin)
     appendToTop(&frames, $placed)
@@ -756,7 +908,7 @@ fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, origin [2]i3
 }
 
 fn pushReplayFrame(&frames arena<replayFrame>, kind u8, current [16]f64, amount f64, clip NodeClip, filter colorMatrix) void {
-    discard frames.add(replayFrame { kind = kind nodes = newArena<GpuNode>() matrix = current amount = amount clip = clip filter = filter })
+    discard frames.add(replayFrame { kind = kind nodes = newArena<GpuNode>() matrix = current amount = amount clip = clip filter = filter phase = 0 maskMode = 0 maskNodes = newArena<GpuNode>() })
 }
 
 fn identityColorMatrix() colorMatrix {
@@ -822,7 +974,19 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             PushColorMatrix(matrix): { pushReplayFrame(&frames, replayMatrix(), current, 1.0, .Unclipped, matrix) }
             Pop: {
                 if frames.len() > 1 {
-                    current = popReplayFrame(&frames, &scene, origin)
+                    const last = frames.len() - 1
+                    const peek = frames.take(last) else { continue }
+                    var top = peek
+                    var maskPhase = false
+                    if top.kind == replayMask() && top.phase == 0 {
+                        top.phase = 1
+                        top.maskNodes = replace top.nodes with newArena<GpuNode>()
+                        maskPhase = true
+                    }
+                    frames.restore(last, $top)
+                    if !maskPhase {
+                        current = popReplayFrame(&frames, &scene, origin)
+                    }
                 }
             }
             Color(fill): {
@@ -844,6 +1008,47 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             OutsetShadow(shadow): {
                 var piece = newArena<GpuNode>()
                 appendOutsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.rect, shadow.radius), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            ScaledTexture(scale): {
+                var piece = newArena<GpuNode>()
+                if !paintableIsNone(scale.paintable) && paintableLive(&state, scale.paintable) {
+                    snapshotPaintable(&state, scale.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]) + scale.rect[0], realOf(origin[1]) + scale.rect[1]), scale.rect[2], scale.rect[3], color)
+                }
+                discard scale.filter
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            MaskPush(code): {
+                pushReplayFrame(&frames, replayMask(), current, 1.0, .Unclipped, identityColorMatrix())
+                const last = frames.len() - 1
+                const taken = frames.take(last) else { continue }
+                var frame = taken
+                frame.maskMode = code
+                frames.restore(last, $frame)
+            }
+            Gradient(shape): {
+                var piece = newArena<GpuNode>()
+                const first = scene.stops.len()
+                var stopIndex u8 = 0
+                while stopIndex < shape.count {
+                    const stop = shape.stops[usize.From(stopIndex)]
+                    discard scene.stops.add(gpuStop(stop.Offset, stop.Color))
+                    stopIndex += 1
+                }
+                if shape.count > 0 {
+                    const place = GradientPlacement { X = gpuReal(realOf(origin[0]) + shape.rect[0]) Y = gpuReal(realOf(origin[1]) + shape.rect[1]) Width = gpuReal(shape.rect[2]) Height = gpuReal(shape.rect[3]) PeriodX = 0.0 PeriodY = 0.0 }
+                    const bounds = [place.X, place.Y, place.Width, place.Height]
+                    const areaBox = rectBox(place.X, place.Y, place.Width, place.Height)
+                    var kind = gpuNodeKindLinearGradient()
+                    if shape.kind == 2 {
+                        kind = gpuNodeKindRadialGradient()
+                    }
+                    if shape.kind == 3 {
+                        kind = gpuNodeKindConicGradient()
+                    }
+                    const geometry = [gpuReal(shape.geometry[0]), gpuReal(shape.geometry[1]), gpuReal(shape.geometry[2]), gpuReal(shape.geometry[3])]
+                    discard piece.add(GradientNode(kind, bounds, areaBox, place, geometry, false, gpuReal(shape.aspect), first, u64.From(shape.count), .Unclipped))
+                }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Paintable(paint): {

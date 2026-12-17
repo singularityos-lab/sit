@@ -86,7 +86,7 @@ fn mapNode(&scene snapshotScene, node GpuNode, map [4]f64) GpuNode {
         mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), mapWidth(map, node.Edge[2]), mapWidth(map, node.Edge[3])]
         return mapped
     }
-    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() || kind == gpuNodeKindConicGradient() {
         mapGradientNode(&mapped, node, map)
     }
     mapped
@@ -98,6 +98,10 @@ fn mapGradientNode(&mapped GpuNode, node GpuNode, map [4]f64) void {
     mapped.Color = [mapWidth(map, node.Color[0]), mapHeight(map, node.Color[1]), node.Color[2], node.Color[3]]
     if node.Params[0] == gpuNodeKindLinearGradient() {
         mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), mapWidth(map, node.Edge[2]), mapHeight(map, node.Edge[3])]
+        return
+    }
+    if node.Params[0] == gpuNodeKindConicGradient() {
+        mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), node.Edge[2], node.Edge[3]]
         return
     }
     mapped.Edge = [mapWidth(map, node.Edge[0]), mapHeight(map, node.Edge[1]), mapWidth(map, node.Edge[2]), mapWidth(map, node.Edge[3])]
