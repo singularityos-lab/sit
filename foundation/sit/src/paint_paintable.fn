@@ -66,6 +66,11 @@ fn paintableKindNodes() u8 {
     7
 }
 
+/// A paintable of fixed intrinsic size that draws whichever paintable it currently holds.
+fn paintableKindMutable() u8 {
+    8
+}
+
 /// The handle of a paintable in the paint store.
 struct PaintableId {
     Slot u32
@@ -438,6 +443,7 @@ fn paintableIntrinsicWidth(&state UiState, id PaintableId) i32 {
     if kind == paintableKindWidget() return paintableIntrinsicWidth(&state, record.inner)
     if kind == paintableKindIcon() return record.iconSize
     if kind == paintableKindNodes() return ceilInt(record.bounds[2])
+    if kind == paintableKindMutable() return record.width
     0
 }
 
@@ -451,6 +457,7 @@ fn paintableIntrinsicHeight(&state UiState, id PaintableId) i32 {
     if kind == paintableKindWidget() return paintableIntrinsicHeight(&state, record.inner)
     if kind == paintableKindIcon() return record.iconSize
     if kind == paintableKindNodes() return ceilInt(record.bounds[3])
+    if kind == paintableKindMutable() return record.height
     0
 }
 
@@ -470,6 +477,7 @@ fn paintableFlags(&state UiState, id PaintableId) u32 {
     const kind = record.kind
     if kind == paintableKindTexture() || kind == paintableKindEmpty() || kind == paintableKindIcon() || kind == paintableKindNodes() return paintableImmutable()
     if kind == paintableKindScaler() return paintableFlags(&state, record.inner)
+    if kind == paintableKindMutable() return PaintableStaticSize()
     0
 }
 
@@ -527,6 +535,14 @@ fn paintableCurrentImage(&state UiState, id PaintableId) PaintableId {
         return record.inner
     }
     if kind == paintableKindMedia() return mediaCurrentImage(&state, record)
+    if kind == paintableKindMutable() && !paintableIsNone(record.inner) {
+        const inner = paintableCurrentImage(&state, record.inner)
+        if samePaintable(inner, record.inner) {
+            retainPaintable(&state, inner)
+            markExternal(&state, inner)
+        }
+        return inner
+    }
     const width = paintableIntrinsicWidth(&state, id)
     const height = paintableIntrinsicHeight(&state, id)
     createEmptyPaintable(&state, width, height, true)
@@ -565,7 +581,8 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
             slot += 1
             continue
         }
-        const wraps = found.live && found.kind == paintableKindScaler() && samePaintable(found.inner, id)
+        const wrapper = found.kind == paintableKindScaler() || (!size && found.kind == paintableKindMutable())
+        const wraps = found.live && wrapper && samePaintable(found.inner, id)
         const generation = found.generation
         state.paint.paintables.restore(slot, $found)
         if wraps {
@@ -675,6 +692,10 @@ fn snapshotPaintable(&state UiState, id PaintableId, &nodes arena<GpuNode>, &sce
     }
     if kind == paintableKindNodes() {
         capturedSnapshot(&state, record, &nodes, &scene, clip, placement, width, height)
+        return
+    }
+    if kind == paintableKindMutable() {
+        snapshotPaintable(&state, record.inner, &nodes, &scene, clip, placement, width, height, color)
     }
 }
 

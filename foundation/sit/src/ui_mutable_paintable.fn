@@ -1,0 +1,71 @@
+package sit
+
+/// A paintable of fixed intrinsic size whose content is swapped by SetPaintable; the widgets showing
+/// it redraw on every swap and whenever the current content invalidates its own contents.
+struct MutablePaintable implements IsPaintable {
+    id PaintableId
+    thread UiThread
+
+    fn PaintableId(self) PaintableId {
+        self.id
+    }
+
+    /// Draws content from now on, at the intrinsic size given at creation.
+    fn SetPaintable(self, content IsPaintable) void {
+        const id = self.id
+        const inner = content.PaintableId()
+        ui.Edit(fn(&state UiState) void capture(id, inner) {
+            const found = paintableRecordOf(&state, id) else { return }
+            if samePaintable(found.inner, inner) return
+            retainPaintable(&state, inner)
+            const previous = found.inner
+            var record = found
+            record.inner = inner
+            storePaintable(&state, id.Slot, record)
+            releasePaintable(&state, previous)
+            invalidatePaintableContents(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// Draws nothing from now on.
+    fn UnsetPaintable(self) void {
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const found = paintableRecordOf(&state, id) else { return }
+            if paintableIsNone(found.inner) return
+            const previous = found.inner
+            var record = found
+            record.inner = noPaintableId()
+            storePaintable(&state, id.Slot, record)
+            releasePaintable(&state, previous)
+            invalidatePaintableContents(&state, id)
+        })
+        flushMediaSignals()
+    }
+
+    /// The paintable drawn now, if any.
+    fn GetPaintable(self) Option<Paintable> {
+        const id = self.id
+        const inner = ui.Edit(fn(&state UiState) PaintableId capture(id) {
+            const found = paintableRecordOf(&state, id) else { return noPaintableId() }
+            found.inner
+        })
+        if paintableIsNone(inner) return .None
+        .Some(Paintable { id = inner thread = currentUiThread() })
+    }
+}
+
+fn NewMutablePaintable(width i32, height i32) MutablePaintable {
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(width, height) {
+        const created = createPaintable(&state, paintableKindMutable(), true)
+        const found = paintableRecordOf(&state, created) else { return created }
+        var record = found
+        record.width = width
+        record.height = height
+        record.inner = noPaintableId()
+        storePaintable(&state, created.Slot, record)
+        created
+    })
+    MutablePaintable { id = id thread = currentUiThread() }
+}

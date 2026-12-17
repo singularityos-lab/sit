@@ -1,0 +1,455 @@
+package sit
+
+/// The fields of GtkSearchBar; entry and key capture widget are weak, held by generation-checked id.
+struct searchBarState {
+    revealer WidgetId
+    center WidgetId
+    close WidgetId
+    child WidgetId
+    entry WidgetId
+    revealChild bool
+    captureWidget WidgetId
+    captureController ControllerId
+    stopSearch Option<Subscription>
+}
+
+@threadlocal
+var searchBarForwardSignals [2]u64 = [0, 0]
+
+fn searchBarOf(&state UiState, slot u32) searchBarState {
+    const data = takeExtra(&state, slot)
+    match data {
+        SearchBar(value): {
+            const copy = value
+            var back extraData = .SearchBar(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a search bar")
+    }
+}
+
+fn storeSearchBar(&state UiState, slot u32, value searchBarState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .SearchBar(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn searchBarValue(id WidgetId) Option<searchBarState> {
+    ui.Edit(fn(&state UiState) Option<searchBarState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(searchBarOf(&state, slot))
+    })
+}
+
+fn searchBarStore(id WidgetId, value searchBarState) void {
+    ui.Edit(fn(&state UiState) void capture(id, value) {
+        const slot = liveSlot(&state, id) else { return }
+        storeSearchBar(&state, slot, value)
+    })
+}
+
+fn searchBarNotify(id WidgetId, property String) void {
+    ui.Edit(fn(&state UiState) void capture(id, property) {
+        const slot = liveSlot(&state, id) else { return }
+        queueNotifyIn(&state, slot, property)
+    })
+    flushStateChanges()
+}
+
+fn searchBarLiveKind(id WidgetId) Option<widgetKind> {
+    ui.Edit(fn(&state UiState) Option<widgetKind> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(widgetKindOf(&state, slot))
+    })
+}
+
+fn searchBarRevealer(bar searchBarState) Revealer {
+    Revealer { id = bar.revealer thread = currentUiThread() }
+}
+
+/// The state half of gtk_widget_remove_controller, for disposal inside a UI borrow.
+fn searchBarDetachControllerIn(&state UiState, widget WidgetId, controller ControllerId) void {
+    if !controllerLive(&state, controller) return
+    const slot = liveSlot(&state, widget) else { return }
+    if controllerWidget(&state, controller.Slot) != slot return
+    shortcutControllerUnsetWidget(&state, controller.Slot)
+    const record = takeController(&state, controller.Slot) else { return }
+    var updated = record
+    updated.widget = noWidget()
+    updated.widgetGeneration = 0
+    restoreController(&state, controller.Slot, $updated)
+}
+
+/// gtk_search_bar_compute_expand.
+fn searchBarComputeExpand(&state UiState, slot u32) [2]bool {
+    const bar = searchBarOf(&state, slot)
+    const child = slotOrNone(&state, bar.child)
+    if child == noWidget() return [false, false]
+    [computeExpand(&state, child, .Horizontal), computeExpand(&state, child, .Vertical)]
+}
+
+/// gtk_search_bar_dispose: lets go of the key capture widget and of the entry.
+fn searchBarDispose(&state UiState, bar searchBarState) void {
+    searchBarDetachControllerIn(&state, bar.captureWidget, bar.captureController)
+    match bar.stopSearch {
+        Some(subscription): { subscription.Cancel() }
+        None: {}
+    }
+    const entry = liveSlot(&state, bar.entry) else { return }
+    if widgetKindOf(&state, entry) != .SearchEntry return
+    var value = entryOf(&state, entry)
+    searchBarDetachControllerIn(&state, value.captureWidget, value.captureController)
+    value.captureWidget = noWidgetId()
+    value.captureController = ControllerId { Slot = noController() Generation = 0 }
+    storeEntryState(&state, entry, value)
+}
+
+fn searchBarChildRemoved(&state UiState, slot u32, child u32) void {
+    var bar = searchBarOf(&state, slot)
+    if slotOrNone(&state, bar.revealer) != child return
+    bar.revealer = noWidgetId()
+    storeSearchBar(&state, slot, bar)
+}
+
+/// stop_search_cb and close_button_clicked_cb.
+fn searchBarHide(id WidgetId) void {
+    const bar = searchBarValue(id) else { return }
+    searchBarRevealer(bar).SetRevealChild(false)
+}
+
+/// reveal_child_changed_cb.
+fn searchBarRevealChanged(id WidgetId) void {
+    const foundBar = searchBarValue(id) else { return }
+    var bar = foundBar
+    const revealChild = searchBarRevealer(bar).GetRevealChild()
+    if revealChild == bar.revealChild return
+    bar.revealChild = revealChild
+    searchBarStore(id, bar)
+    const kind = searchBarLiveKind(bar.entry)
+    match kind {
+        Some(entryKind): {
+            searchBarFocusEntry(bar.entry, entryKind, revealChild)
+        }
+        None: {}
+    }
+    searchBarNotify(id, "search-mode-enabled")
+}
+
+fn searchBarFocusEntry(entry WidgetId, kind widgetKind, revealChild bool) void {
+    if revealChild && kind == .Entry {
+        discard Entry { id = entry thread = currentUiThread() }.GrabFocusWithoutSelecting()
+        return
+    }
+    if revealChild && kind == .SearchEntry {
+        discard WidgetRef { id = entry thread = currentUiThread() }.GrabFocus()
+        return
+    }
+    if revealChild return
+    const target = editableTextId(entry)
+    if target.Slot == noWidget() return
+    textSetText(target, "")
+    flushStateChanges()
+}
+
+/// gtk_search_bar_set_entry.
+fn searchBarSetEntry(id WidgetId, entry WidgetId) void {
+    const foundBar = searchBarValue(id) else { return }
+    var bar = foundBar
+    const previous = searchBarLiveKind(bar.entry)
+    match previous {
+        Some(kind): {
+            if kind == .SearchEntry {
+                searchSetCaptureWidget(bar.entry, noWidgetId())
+                match bar.stopSearch {
+                    Some(subscription): { subscription.Cancel() }
+                    None: {}
+                }
+                bar.stopSearch = .None
+            }
+        }
+        None: {}
+    }
+    bar.entry = entry
+    searchBarStore(id, bar)
+    const next = searchBarLiveKind(entry) else { return }
+    if next != .SearchEntry return
+    const search = SearchEntry { id = entry thread = currentUiThread() }
+    bar.stopSearch = .Some(search.OnStopSearch(fn() void capture(id) { searchBarHide(id) }))
+    searchBarStore(id, bar)
+    searchSetCaptureWidget(entry, id)
+}
+
+fn searchBarCountSignal(index usize) void {
+    searchBarForwardSignals.Edit(fn(&counts [2]u64) void capture(index) {
+        counts[index] += 1
+    })
+}
+
+fn searchBarSignalCounts() [2]u64 {
+    searchBarForwardSignals.Edit(fn(&counts [2]u64) [2]u64 { [counts[0], counts[1]] })
+}
+
+/// The preedit-changed handler of the plain editable branch; only GtkText has that signal.
+fn searchBarPreeditWatch(entry WidgetId, kind widgetKind) Option<Subscription> {
+    if kind == .Text {
+        return .Some(subscribeText(entry, eventPreeditChanged(), fn(unused i64, chars String) void {
+            discard unused
+            discard chars
+            searchBarCountSignal(1)
+        }))
+    }
+    Warning("GLib-GObject", "g_signal_connect_data: signal 'preedit-changed' is invalid for instance of type '" + widgetTypeName(kind) + "'")
+    .None
+}
+
+/// capture_widget_key_handled.
+fn searchBarCaptureKey(id WidgetId, controller u32, keyval u32, modifiers u32) bool {
+    const bar = searchBarValue(id) else { return false }
+    const mapped = widgetBool(id, fn(node widgetNode) bool { node.mapped })
+    if !mapped return false
+    if bar.revealChild return false
+    const entryKind = searchBarLiveKind(bar.entry) else {
+        Warning("Sit", "The search bar does not have an entry connected to it. Call gtk_search_bar_connect_entry() to connect one.")
+        return false
+    }
+    var handled = false
+    if entryKind == .SearchEntry {
+        handled = keyForward(controller, id.Slot)
+    }
+    if entryKind != .SearchEntry {
+        if searchEntryIsKeynav(keyval, modifiers) || keyval == keyvalSpace() || keyval == 65383 return false
+        if keyval == keyvalEscape() {
+            if !searchBarRevealer(bar).GetRevealChild() return false
+            searchBarHide(id)
+            return true
+        }
+        const before = searchBarSignalCounts()
+        const changes = subscribe(bar.entry, eventEditableChanged(), fn() void { searchBarCountSignal(0) })
+        const preedits = searchBarPreeditWatch(bar.entry, entryKind)
+        const result = keyForward(controller, bar.entry.Slot)
+        changes.Cancel()
+        match preedits {
+            Some(subscription): { subscription.Cancel() }
+            None: {}
+        }
+        const after = searchBarSignalCounts()
+        const bufferChanged = after[0] != before[0]
+        const preeditChanged = after[1] != before[1]
+        if (result && bufferChanged) || preeditChanged {
+            handled = true
+        }
+    }
+    if handled {
+        searchBarRevealer(bar).SetRevealChild(true)
+    }
+    handled
+}
+
+/// gtk_search_bar_set_key_capture_widget: a bubble-phase key controller on widget.
+fn searchBarSetCaptureWidget(id WidgetId, widget WidgetId) void {
+    const foundBar = searchBarValue(id) else { return }
+    var bar = foundBar
+    if bar.captureWidget.Slot == widget.Slot && bar.captureWidget.Generation == widget.Generation return
+    if bar.captureWidget.Slot != noWidget() && bar.captureController.Slot != noController() {
+        removeWidgetController(bar.captureWidget, bar.captureController)
+    }
+    bar.captureWidget = widget
+    bar.captureController = ControllerId { Slot = noController() Generation = 0 }
+    if widget.Slot != noWidget() {
+        const key = createController(.Key)
+        const keySlot = key.Slot
+        ui.Edit(fn(&state UiState) void capture(keySlot) {
+            const record = takeController(&state, keySlot) else { return }
+            var updated = record
+            updated.phase = .Bubble
+            updated.name = "gtk-search-bar-capture"
+            restoreController(&state, keySlot, $updated)
+        })
+        discard connectKey(keySlot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id, keySlot) {
+            discard keycode
+            searchBarCaptureKey(id, keySlot, keyval, modifiers)
+        })
+        discard connectKeyRelease(keySlot, signalKeyReleased(), fn(keyval u32, keycode u32, modifiers u32) void capture(id, keySlot) {
+            discard keycode
+            discard searchBarCaptureKey(id, keySlot, keyval, modifiers)
+        })
+        addWidgetController(widget, key)
+        bar.captureController = key
+    }
+    searchBarStore(id, bar)
+    searchBarNotify(id, "key-capture-widget")
+}
+
+/// gtk_search_bar_set_child.
+fn searchBarSetChild(id WidgetId, child WidgetId) void {
+    const bar = searchBarValue(id) else { return }
+    if bar.child.Slot == child.Slot && bar.child.Generation == child.Generation return
+    const center = CenterBox { id = bar.center thread = currentUiThread() }
+    const previous = searchBarLiveKind(bar.child)
+    match previous {
+        Some(kind): {
+            if atspiKindIsEditable(kind) {
+                searchBarSetEntry(id, noWidgetId())
+            }
+            center.UnsetCenterWidget()
+        }
+        None: {}
+    }
+    const foundUpdated = searchBarValue(id) else { return }
+    var updated = foundUpdated
+    updated.child = child
+    searchBarStore(id, updated)
+    const next = searchBarLiveKind(child)
+    match next {
+        Some(kind): {
+            center.SetCenterWidget(WidgetRef { id = child thread = currentUiThread() })
+            if atspiKindIsEditable(kind) {
+                searchBarSetEntry(id, child)
+            }
+        }
+        None: {}
+    }
+    searchBarNotify(id, "child")
+}
+
+/// GtkSearchBar.
+struct SearchBar implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_search_bar_connect_entry.
+    fn ConnectEntry(self, entry Editable) void {
+        searchBarSetEntry(self.id, entry.Id())
+    }
+
+    fn DisconnectEntry(self) void {
+        searchBarSetEntry(self.id, noWidgetId())
+    }
+
+    /// gtk_search_bar_get_search_mode.
+    fn GetSearchMode(self) bool {
+        const bar = searchBarValue(self.id) else { return false }
+        bar.revealChild
+    }
+
+    /// gtk_search_bar_set_search_mode.
+    fn SetSearchMode(self, searchMode bool) void {
+        const bar = searchBarValue(self.id) else { return }
+        searchBarRevealer(bar).SetRevealChild(searchMode)
+    }
+
+    /// gtk_search_bar_get_show_close_button.
+    fn GetShowCloseButton(self) bool {
+        const bar = searchBarValue(self.id) else { return false }
+        WidgetRef { id = bar.close thread = currentUiThread() }.GetVisible()
+    }
+
+    /// gtk_search_bar_set_show_close_button.
+    fn SetShowCloseButton(self, visible bool) void {
+        const bar = searchBarValue(self.id) else { return }
+        const button = WidgetRef { id = bar.close thread = currentUiThread() }
+        if button.GetVisible() == visible return
+        button.SetVisible(visible)
+        searchBarNotify(self.id, "show-close-button")
+    }
+
+    /// gtk_search_bar_get_key_capture_widget.
+    fn GetKeyCaptureWidget(self) Option<WidgetRef> {
+        const bar = searchBarValue(self.id) else { return .None }
+        const kind = searchBarLiveKind(bar.captureWidget) else { return .None }
+        discard kind
+        .Some(WidgetRef { id = bar.captureWidget thread = currentUiThread() })
+    }
+
+    /// gtk_search_bar_set_key_capture_widget.
+    fn SetKeyCaptureWidget(self, widget Widget) void {
+        searchBarSetCaptureWidget(self.id, widget.Id())
+    }
+
+    fn UnsetKeyCaptureWidget(self) void {
+        searchBarSetCaptureWidget(self.id, noWidgetId())
+    }
+
+    /// gtk_search_bar_get_child.
+    fn GetChild(self) Option<WidgetRef> {
+        const bar = searchBarValue(self.id) else { return .None }
+        const kind = searchBarLiveKind(bar.child) else { return .None }
+        discard kind
+        .Some(WidgetRef { id = bar.child thread = currentUiThread() })
+    }
+
+    /// gtk_search_bar_set_child.
+    fn SetChild(self, child Widget) void {
+        searchBarSetChild(self.id, child.Id())
+    }
+
+    fn UnsetChild(self) void {
+        searchBarSetChild(self.id, noWidgetId())
+    }
+
+    /// notify::search-mode-enabled.
+    fn OnSearchModeChanged(self, $handler fn() void) Subscription {
+        subscribeNotify(self.id, "search-mode-enabled", $handler)
+    }
+}
+
+/// gtk_search_bar_init: the revealer holding a center box whose end widget is the hidden close button.
+fn searchBarInit(id WidgetId) void {
+    const revealer = NewRevealer()
+    revealer.SetRevealChild(false)
+    revealer.SetHexpand(true)
+    const center = NewCenterBox()
+    center.SetHexpand(true)
+    const close = NewButtonFromIconName("window-close-symbolic")
+    close.SetValign(.Center)
+    close.AddCssClass("close")
+    center.SetEndWidget(close)
+    close.SetVisible(false)
+    revealer.SetChild(center)
+    const revealerId = revealer.id
+    ui.Edit(fn(&state UiState) void capture(id, revealerId) {
+        const slot = liveSlot(&state, id) else { return }
+        const child = liveSlot(&state, revealerId) else { return }
+        setParentIn(&state, child, slot)
+    })
+    ui.Edit(fn(&state UiState) void capture(id, revealerId, center, close) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .SearchBar(searchBarState {
+            revealer = revealerId
+            center = center.id
+            close = close.id
+            child = noWidgetId()
+            entry = noWidgetId()
+            revealChild = false
+            captureWidget = noWidgetId()
+            captureController = ControllerId { Slot = noController() Generation = 0 }
+            stopSearch = .None
+        })
+        attachExtra(&state, slot, $data)
+    })
+    discard revealer.OnRevealChild(fn() void capture(id) { searchBarRevealChanged(id) })
+    discard close.OnClicked(fn() void capture(id) { searchBarHide(id) })
+}
+
+/// gtk_search_bar_new.
+fn NewSearchBar() SearchBar {
+    const created = SearchBar { id = createHandleId(.SearchBar) thread = currentUiThread() }
+    searchBarInit(created.id)
+    created
+}
+
+/// The search bar behind a widget handle, when it is one.
+fn SearchBarOf(widget Widget) Option<SearchBar> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .SearchBar) return .None
+    .Some(SearchBar { id = id thread = currentUiThread() })
+}
+
+fn SearchBarType() usize {
+    215
+}

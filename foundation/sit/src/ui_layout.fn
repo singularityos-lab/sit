@@ -198,6 +198,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         ModelButton: true
         Paned: false
         Expander: false
+        SearchBar: true
         CenterBox: true
         Frame: false
         Fixed: true
@@ -299,6 +300,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         ModelButton: childrenRequestMode(&state, slot)
         Paned: panedRequestMode(&state, slot)
         Expander: expanderRequestMode(&state, slot)
+        SearchBar: childrenRequestMode(&state, slot)
         CenterBox: centerRequestMode(&state, slot)
         Frame: frameRequestMode(&state, slot)
         Fixed: fixedRequestMode(&state, slot)
@@ -558,6 +560,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         ModelButton: boxMeasure(&state, slot, orientation, forSize)
         Paned: panedMeasure(&state, slot, orientation, forSize)
         Expander: expanderMeasure(&state, slot, orientation, forSize)
+        SearchBar: binMeasure(&state, slot, orientation, forSize)
         CenterBox: centerMeasure(&state, slot, orientation, forSize)
         Frame: frameMeasure(&state, slot, orientation, forSize)
         Fixed: fixedMeasure(&state, slot, orientation, forSize)
@@ -1728,6 +1731,7 @@ fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, con
         ModelButton: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Paned: panedAllocate(&state, slot, contentX, contentY, aw, ah)
         Expander: expanderAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        SearchBar: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         CenterBox: centerAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Frame: frameAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Fixed: fixedAllocate(&state, slot, contentX, contentY)
