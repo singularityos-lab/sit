@@ -225,10 +225,10 @@ struct Display {
         })
     }
 
-    /// gdk_display_get_monitor_at_surface for the surface of a window.
-    fn GetMonitorAtSurface(self, window IsWindow) Option<Monitor> {
+    /// gdk_display_get_monitor_at_surface.
+    fn GetMonitorAtSurface(self, surface Surface) Option<Monitor> {
         discard self
-        monitorOfWindow(window.Id())
+        monitorOfWindow(surface.native)
     }
 
     /// gdk_display_get_app_launch_context.

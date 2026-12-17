@@ -1,0 +1,282 @@
+package sit
+
+/// The input region an application gave a native surface with gdk_surface_set_input_region.
+struct surfaceInputShape {
+    native WidgetId
+    rects own arena<regionRect>
+}
+
+struct surfaceInputTable {
+    shapes own arena<surfaceInputShape>
+}
+
+@threadlocal
+var surfaceInputShapes surfaceInputTable = surfaceInputTable { shapes = newArena<surfaceInputShape>() }
+
+fn sameSurfaceNative(left WidgetId, right WidgetId) bool {
+    left.Slot == right.Slot && left.Generation == right.Generation
+}
+
+fn copyRegionRects(&rects arena<regionRect>) own arena<regionRect> {
+    var copied = newArena<regionRect>()
+    var index u64 = 0
+    while index < rects.len() {
+        discard copied.add(visitArena<regionRect, regionRect>(&rects, index, fn(item regionRect) regionRect { item }))
+        index += 1
+    }
+    copied
+}
+
+/// The application's input region of a native surface; an empty region keeps one empty rectangle
+/// so the surface takes no input instead of all of it.
+fn surfaceCustomInputRegion(native WidgetId) Option<own arena<regionRect>> {
+    surfaceInputShapes.Edit(fn(&table surfaceInputTable) Option<own arena<regionRect>> capture(native) {
+        var index u64 = 0
+        while index < table.shapes.len() {
+            const taken = table.shapes.take(index) else { return .None }
+            var shape = taken
+            if sameSurfaceNative(shape.native, native) {
+                var copied = copyRegionRects(&shape.rects)
+                table.shapes.restore(index, $shape)
+                if copied.len() == 0 {
+                    discard copied.add(regionRect { X = 0 Y = 0 Width = 0 Height = 0 })
+                }
+                return .Some(copied)
+            }
+            table.shapes.restore(index, $shape)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn dropSurfaceInputShape(&table surfaceInputTable, native WidgetId) void {
+    var kept = newArena<surfaceInputShape>()
+    var index u64 = 0
+    while index < table.shapes.len() {
+        const taken = table.shapes.take(index) else {
+            index += 1
+            continue
+        }
+        index += 1
+        if sameSurfaceNative(taken.native, native) continue
+        var shape = taken
+        discard kept.add($shape)
+    }
+    table.shapes = kept
+}
+
+fn queueSurfaceInputUpdate(native WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(native) {
+        const slot = liveSlot(&state, native) else { return }
+        customQueueDraw(&state, slot)
+    })
+}
+
+fn setSurfaceInputShape(native WidgetId, $rects own arena<regionRect>) void {
+    var given = rects
+    surfaceInputShapes.Edit(fn(&table surfaceInputTable) void capture(native, &given) {
+        dropSurfaceInputShape(&table, native)
+        discard table.shapes.add(surfaceInputShape { native = native rects = replace given with newArena<regionRect>() })
+    })
+    queueSurfaceInputUpdate(native)
+}
+
+fn clearSurfaceInputShape(native WidgetId) void {
+    surfaceInputShapes.Edit(fn(&table surfaceInputTable) void capture(native) {
+        dropSurfaceInputShape(&table, native)
+    })
+    queueSurfaceInputUpdate(native)
+}
+
+/// The surface is gone: its input region goes with it.
+fn surfaceInputShapeDetach(native WidgetId) void {
+    surfaceInputShapes.Edit(fn(&table surfaceInputTable) void capture(native) {
+        dropSurfaceInputShape(&table, native)
+    })
+}
+
+/// GdkSurface: the surface of a realized native widget.
+struct Surface {
+    native WidgetId
+    thread UiThread
+
+    fn nativeHandle(self) Native {
+        Native { id = self.native thread = self.thread }
+    }
+
+    /// gdk_surface_get_display.
+    fn GetDisplay(self) Display {
+        discard self
+        Display { handle = 1 }
+    }
+
+    /// gdk_surface_get_width: the surface, shadow included, in application pixels.
+    fn GetWidth(self) i32 {
+        surfaceExtent(self.native, true)
+    }
+
+    /// gdk_surface_get_height.
+    fn GetHeight(self) i32 {
+        surfaceExtent(self.native, false)
+    }
+
+    /// gdk_surface_get_scale.
+    fn GetScale(self) f64 {
+        nativeSurfaceScale(self.native)
+    }
+
+    /// gdk_surface_get_scale_factor: the scale rounded up to a whole number.
+    fn GetScaleFactor(self) i32 {
+        ceilInt(nativeSurfaceScale(self.native))
+    }
+
+    /// gdk_surface_get_mapped.
+    fn GetMapped(self) bool {
+        widgetBool(self.native, fn(node widgetNode) bool { node.mapped })
+    }
+
+    /// gdk_surface_get_frame_clock.
+    fn GetFrameClock(self) Option<FrameClock> {
+        self.nativeHandle().GetFrameClock()
+    }
+
+    /// gdk_surface_set_input_region: only the region, in surface coordinates, takes pointer and
+    /// touch input; an empty region lets every event through to the surfaces below.
+    fn SetInputRegion(self, &region Region) void {
+        var rects = newArena<regionRect>()
+        var index u64 = 0
+        while index < region.rects.len() {
+            const rect = visitArena<RectangleInt, RectangleInt>(&region.rects, index, fn(value RectangleInt) RectangleInt { value })
+            if rect.Width > 0 && rect.Height > 0 {
+                discard rects.add(regionRect { X = rect.X Y = rect.Y Width = rect.Width Height = rect.Height })
+            }
+            index += 1
+        }
+        setSurfaceInputShape(self.native, $rects)
+    }
+
+    /// gdk_surface_set_input_region with NULL: the whole surface takes input again.
+    fn UnsetInputRegion(self) void {
+        clearSurfaceInputShape(self.native)
+    }
+
+    /// GdkSurface::enter-monitor.
+    fn OnEnterMonitor(self, $handler fn(Monitor) void) Subscription {
+        subscribeTarget(self.native, eventWindowEnterMonitor(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
+    }
+
+    /// GdkSurface::leave-monitor.
+    fn OnLeaveMonitor(self, $handler fn(Monitor) void) Subscription {
+        subscribeTarget(self.native, eventWindowLeaveMonitor(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
+    }
+
+    /// GDK_IS_TOPLEVEL: the surface of a window is a toplevel, the one of a popover is a popup.
+    fn AsToplevel(self) Option<Toplevel> {
+        const native = self.native
+        const toplevel = ui.Edit(fn(&state UiState) bool capture(native) {
+            const slot = liveSlot(&state, native) else { return false }
+            match widgetKindOf(&state, slot) {
+                Window: true
+                _: false
+            }
+        })
+        if !toplevel return .None
+        .Some(Toplevel { native = self.native thread = self.thread })
+    }
+}
+
+fn surfaceExtent(native WidgetId, horizontal bool) i32 {
+    const found = ui.Edit(fn(&state UiState) Option<[2]i32> capture(native) {
+        const slot = liveSlot(&state, native) else { return .None }
+        const node = takeWidget(&state, slot)
+        const size = [node.width, node.height]
+        restoreWidget(&state, slot, $node)
+        .Some(size)
+    })
+    const size = found else { return 0 }
+    const shadow = surfaceShadowOf(native.Slot)
+    if horizontal return size[0] + shadow.left + shadow.right
+    size[1] + shadow.top + shadow.bottom
+}
+
+/// GdkToplevel: the surface of a window.
+struct Toplevel {
+    native WidgetId
+    thread UiThread
+
+    fn window(self) Window {
+        Window { id = self.native thread = self.thread }
+    }
+
+    /// gdk_toplevel_get_state: the GdkToplevelState flags.
+    fn GetState(self) u32 {
+        const native = self.native
+        ui.Edit(fn(&state UiState) u32 capture(native) {
+            const slot = liveSlot(&state, native) else { return 0 }
+            const node = takeWidget(&state, slot)
+            const bits = node.toplevelState
+            restoreWidget(&state, slot, $node)
+            bits
+        })
+    }
+
+    /// notify::state of the toplevel.
+    fn OnNotifyState(self, $handler fn() void) Subscription {
+        self.window().OnNotify(toplevelStateNotify(), $handler)
+    }
+
+    /// gdk_toplevel_begin_move.
+    fn BeginMove(self, seat Seat, button u32, x f64, y f64, timestamp u32) void {
+        self.window().BeginMove(seat, button, x, y, timestamp)
+    }
+
+    /// gdk_toplevel_minimize.
+    fn Minimize(self) bool {
+        self.window().Minimize()
+        true
+    }
+
+    /// gdk_toplevel_set_title.
+    fn SetTitle(self, title String) void {
+        self.window().SetTitle(title)
+    }
+}
+
+fn toplevelStateNotify() String {
+    "gdk-toplevel-state"
+}
+
+fn ToplevelStateMinimized() u32 { 1 }
+
+fn ToplevelStateMaximized() u32 { toplevelStateMaximized() }
+
+fn ToplevelStateSticky() u32 { 4 }
+
+fn ToplevelStateFullscreen() u32 { toplevelStateFullscreen() }
+
+fn ToplevelStateAbove() u32 { 16 }
+
+fn ToplevelStateBelow() u32 { 32 }
+
+fn ToplevelStateFocused() u32 { toplevelStateFocused() }
+
+fn ToplevelStateTiled() u32 { toplevelStateTiled() }
+
+fn ToplevelStateTopTiled() u32 { toplevelStateTopTiled() }
+
+fn ToplevelStateTopResizable() u32 { toplevelStateTopResizable() }
+
+fn ToplevelStateRightTiled() u32 { toplevelStateRightTiled() }
+
+fn ToplevelStateRightResizable() u32 { toplevelStateRightResizable() }
+
+fn ToplevelStateBottomTiled() u32 { toplevelStateBottomTiled() }
+
+fn ToplevelStateBottomResizable() u32 { toplevelStateBottomResizable() }
+
+fn ToplevelStateLeftTiled() u32 { toplevelStateLeftTiled() }
+
+fn ToplevelStateLeftResizable() u32 { toplevelStateLeftResizable() }
+
+fn ToplevelStateSuspended() u32 { toplevelStateSuspended() }
