@@ -131,7 +131,6 @@ fn tabletPositionEvent(tool waylandTabletTool, kind EventType, slot u32, modifie
 }
 
 fn showTabletCursor(&globals platformGlobals, &tool waylandTabletTool, slot u32) void {
-    const cursor = tool.cursor else { return }
     const device = tool.device
     const x = tool.position[0]
     const y = tool.position[1]
@@ -146,6 +145,13 @@ fn showTabletCursor(&globals platformGlobals, &tool waylandTabletTool, slot u32)
         wanted = 1
     }
     if tool.shown == wanted return
+    if wanted == hiddenCursorShape() {
+        const wire = zwpTabletToolV2 { raw = tool.proxy }
+        wire.SetCursor(tool.serial, .None, 0, 0)
+        tool.shown = wanted
+        return
+    }
+    const cursor = tool.cursor else { return }
     cursor.SetShape(tool.serial, wanted)
     tool.shown = wanted
 }

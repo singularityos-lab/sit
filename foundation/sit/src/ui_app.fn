@@ -916,7 +916,6 @@ fn recordIndexOfSlot(&records arena<windowRecord>, slot u32) Option<u64> {
 /// sit_window_update_cursor: shows the cursor for the pointer position when it changed; returns
 /// the shape now shown.
 fn showCursor(&globals platformGlobals, window u32, x f64, y f64, serial u32, shown u32) u32 {
-    const device = globals.cursorDevice else { return shown }
     const version = globals.cursorShapesVersion
     const shape = ui.Edit(fn(&state UiState) u32 capture(window, x, y, version) {
         const hovered = focusEffectiveTarget(&state, window, 1, pointerSequence())
@@ -928,6 +927,12 @@ fn showCursor(&globals platformGlobals, window u32, x f64, y f64, serial u32, sh
         wanted = 1
     }
     if wanted == shown return shown
+    if wanted == hiddenCursorShape() {
+        const pointer = globals.pointer else { return shown }
+        pointer.SetCursor(serial, .None, 0, 0)
+        return wanted
+    }
+    const device = globals.cursorDevice else { return shown }
     device.SetShape(serial, wanted)
     wanted
 }
@@ -1239,7 +1244,12 @@ task uiLoop($identifier String) i32 {
 /// gtk_init: opens the display and starts the UI thread's main context without an application, so that
 /// windows can be shown and the loop driven with Iterate; a later Application.Run adopts this display.
 fn Init() void {
-    if loopSessionPresent() return
+    if !InitCheck() { print("sit: cannot open the Wayland display") }
+}
+
+/// gtk_init_check reports whether the display could be opened.
+fn InitCheck() bool {
+    if loopSessionPresent() return true
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus("", 0)
     discard primary
     discard remote
@@ -1247,11 +1257,9 @@ fn Init() void {
     discard unique
     const opening = spawn openLoopSession("", false, $sessionBus)
     var opened = $opening.wait()
-    const session = replace opened with .None else {
-        print("sit: cannot open the display")
-        return
-    }
+    const session = replace opened with .None else { return false }
     hostLoopSession($session)
+    true
 }
 
 /// g_main_context_iteration on the UI thread's context: dispatches what is ready (input, the frame, the
@@ -1575,6 +1583,9 @@ task loopIterate($taken loopSession, block bool) loopStep {
         startPendingDrags(&records, &globals, &selections, grabSerial)
         syncDragSurfaces(&connection, &records, &nextKey, readySender)
         cursorShown = showDragCursor(&globals, pointerSerial, &dragShape, cursorShown)
+        if dragShape == 0 && pointerSlot != noWidget() && pointerSerial != 0 && pointerWindow.IsSome() {
+            cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
+        }
         index = 0
         while index < records.len() {
             const record = records.take(index) else {

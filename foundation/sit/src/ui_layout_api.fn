@@ -126,3 +126,31 @@ fn WidgetTextLayout(widget Widget, value String) Option<Layout> {
 fn LinePixelExtents(&layout Layout, index i32) Option<RectangleInt> {
     layout.LinePixelExtents(index)
 }
+
+fn PickFlagsDefault() u32 { 0 }
+
+fn AlignValue(alignment Align) i32 {
+    match alignment {
+        Fill: 0
+        Start: 1
+        End: 2
+        Center: 3
+        BaselineFill: 4
+        Baseline: 4
+        BaselineCenter: 5
+    }
+}
+
+fn SizeRequestModeValue(mode SizeRequestMode) i32 {
+    match mode {
+        HeightForWidth: 0
+        WidthForHeight: 1
+        ConstantSize: 2
+    }
+}
+
+/// Major version of the Sit C API targeted by the Foundation toolkit.
+fn MajorVersion() u32 { 4 }
+
+/// Minor version of the Sit C API targeted by the Foundation toolkit.
+fn MinorVersion() u32 { 22 }

@@ -792,8 +792,34 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.canTarget })
     }
 
+    /// gtk_widget_set_cursor_from_name.
     fn SetCursorFromName(self, name String) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(name) { node.cursor = text.Copy(name) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(name) {
+            var node = takeWidget(&state, slot)
+            const changed = text.Copy(node.cursor) != text.Copy(name)
+            if changed { node.cursor = text.Copy(name) }
+            restoreWidget(&state, slot, $node)
+            if changed {
+                markDrawPending(&state)
+                queueNotifyIn(&state, slot, "cursor")
+            }
+        })
+    }
+
+    /// gtk_widget_get_cursor.
+    fn GetCursor(self) Option<Cursor> {
+        const name = widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.cursor) })
+        if name == "" return .None
+        .Some(Cursor { name = name })
+    }
+
+    /// gtk_widget_set_cursor.
+    fn SetCursor(self, cursor Cursor) void {
+        self.SetCursorFromName(cursor.name)
+    }
+
+    fn UnsetCursor(self) void {
+        self.SetCursorFromName("")
     }
 
     fn GetWidth(self) i32 {

@@ -1,0 +1,16 @@
+package sit
+
+import std.text
+
+/// A named GdkCursor supplied by the display.
+struct Cursor {
+    name String
+
+    fn GetName(self) String {
+        text.Copy(self.name)
+    }
+}
+
+fn NewCursorFromName(name String) Cursor {
+    Cursor { name = text.Copy(name) }
+}

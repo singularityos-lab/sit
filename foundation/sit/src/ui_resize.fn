@@ -304,7 +304,10 @@ fn cursorShapeOf(name String) u32 {
 }
 
 /// The shapes that need version 2 of the protocol, with the version 1 fallback.
+fn hiddenCursorShape() u32 { 0xffffffff }
+
 fn cursorShapeFor(name String, version u32) u32 {
+    if name == "none" return hiddenCursorShape()
     if name == "dnd-ask" {
         if version >= 2 return 35
         return 2
