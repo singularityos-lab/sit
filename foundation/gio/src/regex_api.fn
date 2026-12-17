@@ -46,8 +46,7 @@ struct Regex {
 
     /// g_regex_get_string_number: the number of a named group, -1 when no group has that name.
     fn GroupNumber(self, name String) i32 {
-        discard name
-        -1
+        regexNameNumber(self.program, name)
     }
 
     /// g_regex_match_simple on the compiled pattern.
@@ -166,11 +165,16 @@ fn RegexEscapeString(value String) String {
     var index u64 = 0
     while index < size {
         const byte = text.ByteAt(value, index) else { break }
-        if regexEscapeNeeded(byte) {
+        const codepoint = uniDecodeAt(value, index)
+        if codepoint == 0 {
+            break
+        }
+        if codepoint <= 127 && regexEscapeNeeded(u64.From(codepoint)) {
             discard builder.WriteCodePoint(92)
         }
-        regexAppendRange(&builder, value, index, index + 1)
-        index += 1
+        const step = uniSequenceLength(byte)
+        regexAppendRange(&builder, value, index, index + step)
+        index += step
     }
     const escaped = builder.Finish() else { return "" }
     escaped

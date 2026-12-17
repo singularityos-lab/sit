@@ -1,0 +1,827 @@
+package sit.gio
+
+import sinty.collections
+import std.bytes
+import std.text
+
+struct regexFoldTables {
+    loaded bool
+    codes collections.Vec<u32>
+    folds collections.Vec<u32>
+}
+
+@threadlocal
+var regexFolds regexFoldTables = regexFoldTables { loaded = false codes = collections.NewVec<u32>() folds = collections.NewVec<u32>() }
+
+fn regexFoldDataPart0() String {
+    "QQAAAGEAAABCAAAAYgAAAEMAAABjAAAARAAAAGQAAABFAAAAZQAAAEYAAABmAAAARwAAAGcAAABIAAAAaAAAAEkAAABpAAAASgAAAGoAAABLAAAAawAAAEwAAABsAAAATQAAAG0AAABOAAAAbgAAAE8AAABvAAAAUAAAAHAAAABRAAAAcQAAAFIAAAByAAAAUwAAAHMAAABUAAAAdAAAAFUAAAB1AAAAVgAAAHYAAABXAAAAdwAAAFgAAAB4AAAAWQAAAHkAAABaAAAAegAAALUAAAC8AwAAwAAAAOAAAADBAAAA4QAAAMIAAADiAAAAwwAAAOMAAADEAAAA5AAAAMUAAADlAAAAxgAAAOYAAADHAAAA5wAAAMgAAADoAAAAyQAAAOkAAADKAAAA6gAAAMsAAADrAAAAzAAAAOwAAADNAAAA7QAAAM4AAADuAAAAzwAAAO8AAADQAAAA8AAAANEAAADxAAAA0gAAAPIAAADTAAAA8wAAANQAAAD0AAAA1QAAAPUAAADWAAAA9gAAANgAAAD4AAAA2QAAAPkAAADaAAAA+gAAANsAAAD7AAAA3AAAAPwAAADdAAAA/QAAAN4AAAD+AAAAAAEAAAEBAAACAQAAAwEAAAQBAAAFAQAABgEAAAcBAAAIAQAACQEAAAoBAAALAQAADAEAAA0BAAAOAQAADwEAABABAAARAQAAEgEAABMBAAAUAQAAFQEAABYBAAAXAQAAGAEAABkBAAAaAQAAGwEAABwBAAAdAQAAHgEAAB8BAAAgAQAAIQEAACIBAAAjAQAAJAEAACUBAAAmAQAAJwEAACgBAAApAQAAKgEAACsBAAAsAQAALQEAAC4BAAAvAQAAMgEAADMBAAA0AQAANQEAADYBAAA3AQAAOQEAADoBAAA7AQAAPAEAAD0BAAA+AQAAPwEAAEABAABBAQAAQgEAAEMBAABEAQAARQEAAEYBAABHAQAASAEAAEoBAABLAQAATAEAAE0B"
+}
+
+fn regexFoldDataPart1() String {
+    "AABOAQAATwEAAFABAABRAQAAUgEAAFMBAABUAQAAVQEAAFYBAABXAQAAWAEAAFkBAABaAQAAWwEAAFwBAABdAQAAXgEAAF8BAABgAQAAYQEAAGIBAABjAQAAZAEAAGUBAABmAQAAZwEAAGgBAABpAQAAagEAAGsBAABsAQAAbQEAAG4BAABvAQAAcAEAAHEBAAByAQAAcwEAAHQBAAB1AQAAdgEAAHcBAAB4AQAA/wAAAHkBAAB6AQAAewEAAHwBAAB9AQAAfgEAAH8BAABzAAAAgQEAAFMCAACCAQAAgwEAAIQBAACFAQAAhgEAAFQCAACHAQAAiAEAAIkBAABWAgAAigEAAFcCAACLAQAAjAEAAI4BAADdAQAAjwEAAFkCAACQAQAAWwIAAJEBAACSAQAAkwEAAGACAACUAQAAYwIAAJYBAABpAgAAlwEAAGgCAACYAQAAmQEAAJwBAABvAgAAnQEAAHICAACfAQAAdQIAAKABAAChAQAAogEAAKMBAACkAQAApQEAAKYBAACAAgAApwEAAKgBAACpAQAAgwIAAKwBAACtAQAArgEAAIgCAACvAQAAsAEAALEBAACKAgAAsgEAAIsCAACzAQAAtAEAALUBAAC2AQAAtwEAAJICAAC4AQAAuQEAALwBAAC9AQAAxAEAAMYBAADFAQAAxgEAAMcBAADJAQAAyAEAAMkBAADKAQAAzAEAAMsBAADMAQAAzQEAAM4BAADPAQAA0AEAANEBAADSAQAA0wEAANQBAADVAQAA1gEAANcBAADYAQAA2QEAANoBAADbAQAA3AEAAN4BAADfAQAA4AEAAOEBAADiAQAA4wEAAOQBAADlAQAA5gEAAOcBAADoAQAA6QEAAOoBAADrAQAA7AEAAO0BAADuAQAA7wEAAPEBAADzAQAA8gEAAPMBAAD0AQAA9QEAAPYBAACVAQAA9wEAAL8BAAD4AQAA+QEAAPoBAAD7AQAA/AEAAP0BAAD+AQAA"
+}
+
+fn regexFoldDataPart2() String {
+    "/wEAAAACAAABAgAAAgIAAAMCAAAEAgAABQIAAAYCAAAHAgAACAIAAAkCAAAKAgAACwIAAAwCAAANAgAADgIAAA8CAAAQAgAAEQIAABICAAATAgAAFAIAABUCAAAWAgAAFwIAABgCAAAZAgAAGgIAABsCAAAcAgAAHQIAAB4CAAAfAgAAIAIAAJ4BAAAiAgAAIwIAACQCAAAlAgAAJgIAACcCAAAoAgAAKQIAACoCAAArAgAALAIAAC0CAAAuAgAALwIAADACAAAxAgAAMgIAADMCAAA6AgAAZSwAADsCAAA8AgAAPQIAAJoBAAA+AgAAZiwAAEECAABCAgAAQwIAAIABAABEAgAAiQIAAEUCAACMAgAARgIAAEcCAABIAgAASQIAAEoCAABLAgAATAIAAE0CAABOAgAATwIAAEUDAAC5AwAAcAMAAHEDAAByAwAAcwMAAHYDAAB3AwAAfwMAAPMDAACGAwAArAMAAIgDAACtAwAAiQMAAK4DAACKAwAArwMAAIwDAADMAwAAjgMAAM0DAACPAwAAzgMAAJEDAACxAwAAkgMAALIDAACTAwAAswMAAJQDAAC0AwAAlQMAALUDAACWAwAAtgMAAJcDAAC3AwAAmAMAALgDAACZAwAAuQMAAJoDAAC6AwAAmwMAALsDAACcAwAAvAMAAJ0DAAC9AwAAngMAAL4DAACfAwAAvwMAAKADAADAAwAAoQMAAMEDAACjAwAAwwMAAKQDAADEAwAApQMAAMUDAACmAwAAxgMAAKcDAADHAwAAqAMAAMgDAACpAwAAyQMAAKoDAADKAwAAqwMAAMsDAADCAwAAwwMAAM8DAADXAwAA0AMAALIDAADRAwAAuAMAANUDAADGAwAA1gMAAMADAADYAwAA2QMAANoDAADbAwAA3AMAAN0DAADeAwAA3wMAAOADAADhAwAA4gMAAOMDAADkAwAA5QMAAOYDAADnAwAA6AMAAOkDAADqAwAA6wMAAOwD"
+}
+
+fn regexFoldDataPart3() String {
+    "AADtAwAA7gMAAO8DAADwAwAAugMAAPEDAADBAwAA9AMAALgDAAD1AwAAtQMAAPcDAAD4AwAA+QMAAPIDAAD6AwAA+wMAAP0DAAB7AwAA/gMAAHwDAAD/AwAAfQMAAAAEAABQBAAAAQQAAFEEAAACBAAAUgQAAAMEAABTBAAABAQAAFQEAAAFBAAAVQQAAAYEAABWBAAABwQAAFcEAAAIBAAAWAQAAAkEAABZBAAACgQAAFoEAAALBAAAWwQAAAwEAABcBAAADQQAAF0EAAAOBAAAXgQAAA8EAABfBAAAEAQAADAEAAARBAAAMQQAABIEAAAyBAAAEwQAADMEAAAUBAAANAQAABUEAAA1BAAAFgQAADYEAAAXBAAANwQAABgEAAA4BAAAGQQAADkEAAAaBAAAOgQAABsEAAA7BAAAHAQAADwEAAAdBAAAPQQAAB4EAAA+BAAAHwQAAD8EAAAgBAAAQAQAACEEAABBBAAAIgQAAEIEAAAjBAAAQwQAACQEAABEBAAAJQQAAEUEAAAmBAAARgQAACcEAABHBAAAKAQAAEgEAAApBAAASQQAACoEAABKBAAAKwQAAEsEAAAsBAAATAQAAC0EAABNBAAALgQAAE4EAAAvBAAATwQAAGAEAABhBAAAYgQAAGMEAABkBAAAZQQAAGYEAABnBAAAaAQAAGkEAABqBAAAawQAAGwEAABtBAAAbgQAAG8EAABwBAAAcQQAAHIEAABzBAAAdAQAAHUEAAB2BAAAdwQAAHgEAAB5BAAAegQAAHsEAAB8BAAAfQQAAH4EAAB/BAAAgAQAAIEEAACKBAAAiwQAAIwEAACNBAAAjgQAAI8EAACQBAAAkQQAAJIEAACTBAAAlAQAAJUEAACWBAAAlwQAAJgEAACZBAAAmgQAAJsEAACcBAAAnQQAAJ4EAACfBAAAoAQAAKEEAACiBAAAowQAAKQEAAClBAAApgQAAKcEAACoBAAAqQQAAKoEAACrBAAA"
+}
+
+fn regexFoldDataPart4() String {
+    "rAQAAK0EAACuBAAArwQAALAEAACxBAAAsgQAALMEAAC0BAAAtQQAALYEAAC3BAAAuAQAALkEAAC6BAAAuwQAALwEAAC9BAAAvgQAAL8EAADABAAAzwQAAMEEAADCBAAAwwQAAMQEAADFBAAAxgQAAMcEAADIBAAAyQQAAMoEAADLBAAAzAQAAM0EAADOBAAA0AQAANEEAADSBAAA0wQAANQEAADVBAAA1gQAANcEAADYBAAA2QQAANoEAADbBAAA3AQAAN0EAADeBAAA3wQAAOAEAADhBAAA4gQAAOMEAADkBAAA5QQAAOYEAADnBAAA6AQAAOkEAADqBAAA6wQAAOwEAADtBAAA7gQAAO8EAADwBAAA8QQAAPIEAADzBAAA9AQAAPUEAAD2BAAA9wQAAPgEAAD5BAAA+gQAAPsEAAD8BAAA/QQAAP4EAAD/BAAAAAUAAAEFAAACBQAAAwUAAAQFAAAFBQAABgUAAAcFAAAIBQAACQUAAAoFAAALBQAADAUAAA0FAAAOBQAADwUAABAFAAARBQAAEgUAABMFAAAUBQAAFQUAABYFAAAXBQAAGAUAABkFAAAaBQAAGwUAABwFAAAdBQAAHgUAAB8FAAAgBQAAIQUAACIFAAAjBQAAJAUAACUFAAAmBQAAJwUAACgFAAApBQAAKgUAACsFAAAsBQAALQUAAC4FAAAvBQAAMQUAAGEFAAAyBQAAYgUAADMFAABjBQAANAUAAGQFAAA1BQAAZQUAADYFAABmBQAANwUAAGcFAAA4BQAAaAUAADkFAABpBQAAOgUAAGoFAAA7BQAAawUAADwFAABsBQAAPQUAAG0FAAA+BQAAbgUAAD8FAABvBQAAQAUAAHAFAABBBQAAcQUAAEIFAAByBQAAQwUAAHMFAABEBQAAdAUAAEUFAAB1BQAARgUAAHYFAABHBQAAdwUAAEgFAAB4BQAASQUAAHkFAABKBQAAegUAAEsFAAB7BQAATAUAAHwF"
+}
+
+fn regexFoldDataPart5() String {
+    "AABNBQAAfQUAAE4FAAB+BQAATwUAAH8FAABQBQAAgAUAAFEFAACBBQAAUgUAAIIFAABTBQAAgwUAAFQFAACEBQAAVQUAAIUFAABWBQAAhgUAAKAQAAAALQAAoRAAAAEtAACiEAAAAi0AAKMQAAADLQAApBAAAAQtAAClEAAABS0AAKYQAAAGLQAApxAAAActAACoEAAACC0AAKkQAAAJLQAAqhAAAAotAACrEAAACy0AAKwQAAAMLQAArRAAAA0tAACuEAAADi0AAK8QAAAPLQAAsBAAABAtAACxEAAAES0AALIQAAASLQAAsxAAABMtAAC0EAAAFC0AALUQAAAVLQAAthAAABYtAAC3EAAAFy0AALgQAAAYLQAAuRAAABktAAC6EAAAGi0AALsQAAAbLQAAvBAAABwtAAC9EAAAHS0AAL4QAAAeLQAAvxAAAB8tAADAEAAAIC0AAMEQAAAhLQAAwhAAACItAADDEAAAIy0AAMQQAAAkLQAAxRAAACUtAADHEAAAJy0AAM0QAAAtLQAA+BMAAPATAAD5EwAA8RMAAPoTAADyEwAA+xMAAPMTAAD8EwAA9BMAAP0TAAD1EwAAgBwAADIEAACBHAAANAQAAIIcAAA+BAAAgxwAAEEEAACEHAAAQgQAAIUcAABCBAAAhhwAAEoEAACHHAAAYwQAAIgcAABLpgAAiRwAAIocAACQHAAA0BAAAJEcAADREAAAkhwAANIQAACTHAAA0xAAAJQcAADUEAAAlRwAANUQAACWHAAA1hAAAJccAADXEAAAmBwAANgQAACZHAAA2RAAAJocAADaEAAAmxwAANsQAACcHAAA3BAAAJ0cAADdEAAAnhwAAN4QAACfHAAA3xAAAKAcAADgEAAAoRwAAOEQAACiHAAA4hAAAKMcAADjEAAApBwAAOQQAAClHAAA5RAAAKYcAADmEAAApxwAAOcQAACoHAAA6BAAAKkcAADpEAAAqhwAAOoQAACrHAAA"
+}
+
+fn regexFoldDataPart6() String {
+    "6xAAAKwcAADsEAAArRwAAO0QAACuHAAA7hAAAK8cAADvEAAAsBwAAPAQAACxHAAA8RAAALIcAADyEAAAsxwAAPMQAAC0HAAA9BAAALUcAAD1EAAAthwAAPYQAAC3HAAA9xAAALgcAAD4EAAAuRwAAPkQAAC6HAAA+hAAAL0cAAD9EAAAvhwAAP4QAAC/HAAA/xAAAAAeAAABHgAAAh4AAAMeAAAEHgAABR4AAAYeAAAHHgAACB4AAAkeAAAKHgAACx4AAAweAAANHgAADh4AAA8eAAAQHgAAER4AABIeAAATHgAAFB4AABUeAAAWHgAAFx4AABgeAAAZHgAAGh4AABseAAAcHgAAHR4AAB4eAAAfHgAAIB4AACEeAAAiHgAAIx4AACQeAAAlHgAAJh4AACceAAAoHgAAKR4AACoeAAArHgAALB4AAC0eAAAuHgAALx4AADAeAAAxHgAAMh4AADMeAAA0HgAANR4AADYeAAA3HgAAOB4AADkeAAA6HgAAOx4AADweAAA9HgAAPh4AAD8eAABAHgAAQR4AAEIeAABDHgAARB4AAEUeAABGHgAARx4AAEgeAABJHgAASh4AAEseAABMHgAATR4AAE4eAABPHgAAUB4AAFEeAABSHgAAUx4AAFQeAABVHgAAVh4AAFceAABYHgAAWR4AAFoeAABbHgAAXB4AAF0eAABeHgAAXx4AAGAeAABhHgAAYh4AAGMeAABkHgAAZR4AAGYeAABnHgAAaB4AAGkeAABqHgAAax4AAGweAABtHgAAbh4AAG8eAABwHgAAcR4AAHIeAABzHgAAdB4AAHUeAAB2HgAAdx4AAHgeAAB5HgAAeh4AAHseAAB8HgAAfR4AAH4eAAB/HgAAgB4AAIEeAACCHgAAgx4AAIQeAACFHgAAhh4AAIceAACIHgAAiR4AAIoeAACLHgAAjB4AAI0eAACOHgAAjx4AAJAeAACRHgAAkh4AAJMeAACUHgAAlR4AAJse"
+}
+
+fn regexFoldDataPart7() String {
+    "AABhHgAAnh4AAN8AAACgHgAAoR4AAKIeAACjHgAApB4AAKUeAACmHgAApx4AAKgeAACpHgAAqh4AAKseAACsHgAArR4AAK4eAACvHgAAsB4AALEeAACyHgAAsx4AALQeAAC1HgAAth4AALceAAC4HgAAuR4AALoeAAC7HgAAvB4AAL0eAAC+HgAAvx4AAMAeAADBHgAAwh4AAMMeAADEHgAAxR4AAMYeAADHHgAAyB4AAMkeAADKHgAAyx4AAMweAADNHgAAzh4AAM8eAADQHgAA0R4AANIeAADTHgAA1B4AANUeAADWHgAA1x4AANgeAADZHgAA2h4AANseAADcHgAA3R4AAN4eAADfHgAA4B4AAOEeAADiHgAA4x4AAOQeAADlHgAA5h4AAOceAADoHgAA6R4AAOoeAADrHgAA7B4AAO0eAADuHgAA7x4AAPAeAADxHgAA8h4AAPMeAAD0HgAA9R4AAPYeAAD3HgAA+B4AAPkeAAD6HgAA+x4AAPweAAD9HgAA/h4AAP8eAAAIHwAAAB8AAAkfAAABHwAACh8AAAIfAAALHwAAAx8AAAwfAAAEHwAADR8AAAUfAAAOHwAABh8AAA8fAAAHHwAAGB8AABAfAAAZHwAAER8AABofAAASHwAAGx8AABMfAAAcHwAAFB8AAB0fAAAVHwAAKB8AACAfAAApHwAAIR8AACofAAAiHwAAKx8AACMfAAAsHwAAJB8AAC0fAAAlHwAALh8AACYfAAAvHwAAJx8AADgfAAAwHwAAOR8AADEfAAA6HwAAMh8AADsfAAAzHwAAPB8AADQfAAA9HwAANR8AAD4fAAA2HwAAPx8AADcfAABIHwAAQB8AAEkfAABBHwAASh8AAEIfAABLHwAAQx8AAEwfAABEHwAATR8AAEUfAABZHwAAUR8AAFsfAABTHwAAXR8AAFUfAABfHwAAVx8AAGgfAABgHwAAaR8AAGEfAABqHwAAYh8AAGsfAABjHwAA"
+}
+
+fn regexFoldDataPart8() String {
+    "bB8AAGQfAABtHwAAZR8AAG4fAABmHwAAbx8AAGcfAACIHwAAgB8AAIkfAACBHwAAih8AAIIfAACLHwAAgx8AAIwfAACEHwAAjR8AAIUfAACOHwAAhh8AAI8fAACHHwAAmB8AAJAfAACZHwAAkR8AAJofAACSHwAAmx8AAJMfAACcHwAAlB8AAJ0fAACVHwAAnh8AAJYfAACfHwAAlx8AAKgfAACgHwAAqR8AAKEfAACqHwAAoh8AAKsfAACjHwAArB8AAKQfAACtHwAApR8AAK4fAACmHwAArx8AAKcfAAC4HwAAsB8AALkfAACxHwAAuh8AAHAfAAC7HwAAcR8AALwfAACzHwAAvh8AALkDAADIHwAAch8AAMkfAABzHwAAyh8AAHQfAADLHwAAdR8AAMwfAADDHwAA2B8AANAfAADZHwAA0R8AANofAAB2HwAA2x8AAHcfAADoHwAA4B8AAOkfAADhHwAA6h8AAHofAADrHwAAex8AAOwfAADlHwAA+B8AAHgfAAD5HwAAeR8AAPofAAB8HwAA+x8AAH0fAAD8HwAA8x8AACYhAADJAwAAKiEAAGsAAAArIQAA5QAAADIhAABOIQAAYCEAAHAhAABhIQAAcSEAAGIhAAByIQAAYyEAAHMhAABkIQAAdCEAAGUhAAB1IQAAZiEAAHYhAABnIQAAdyEAAGghAAB4IQAAaSEAAHkhAABqIQAAeiEAAGshAAB7IQAAbCEAAHwhAABtIQAAfSEAAG4hAAB+IQAAbyEAAH8hAACDIQAAhCEAALYkAADQJAAAtyQAANEkAAC4JAAA0iQAALkkAADTJAAAuiQAANQkAAC7JAAA1SQAALwkAADWJAAAvSQAANckAAC+JAAA2CQAAL8kAADZJAAAwCQAANokAADBJAAA2yQAAMIkAADcJAAAwyQAAN0kAADEJAAA3iQAAMUkAADfJAAAxiQAAOAkAADHJAAA4SQAAMgkAADiJAAAySQAAOMk"
+}
+
+fn regexFoldDataPart9() String {
+    "AADKJAAA5CQAAMskAADlJAAAzCQAAOYkAADNJAAA5yQAAM4kAADoJAAAzyQAAOkkAAAALAAAMCwAAAEsAAAxLAAAAiwAADIsAAADLAAAMywAAAQsAAA0LAAABSwAADUsAAAGLAAANiwAAAcsAAA3LAAACCwAADgsAAAJLAAAOSwAAAosAAA6LAAACywAADssAAAMLAAAPCwAAA0sAAA9LAAADiwAAD4sAAAPLAAAPywAABAsAABALAAAESwAAEEsAAASLAAAQiwAABMsAABDLAAAFCwAAEQsAAAVLAAARSwAABYsAABGLAAAFywAAEcsAAAYLAAASCwAABksAABJLAAAGiwAAEosAAAbLAAASywAABwsAABMLAAAHSwAAE0sAAAeLAAATiwAAB8sAABPLAAAICwAAFAsAAAhLAAAUSwAACIsAABSLAAAIywAAFMsAAAkLAAAVCwAACUsAABVLAAAJiwAAFYsAAAnLAAAVywAACgsAABYLAAAKSwAAFksAAAqLAAAWiwAACssAABbLAAALCwAAFwsAAAtLAAAXSwAAC4sAABeLAAALywAAF8sAABgLAAAYSwAAGIsAABrAgAAYywAAH0dAABkLAAAfQIAAGcsAABoLAAAaSwAAGosAABrLAAAbCwAAG0sAABRAgAAbiwAAHECAABvLAAAUAIAAHAsAABSAgAAciwAAHMsAAB1LAAAdiwAAH4sAAA/AgAAfywAAEACAACALAAAgSwAAIIsAACDLAAAhCwAAIUsAACGLAAAhywAAIgsAACJLAAAiiwAAIssAACMLAAAjSwAAI4sAACPLAAAkCwAAJEsAACSLAAAkywAAJQsAACVLAAAliwAAJcsAACYLAAAmSwAAJosAACbLAAAnCwAAJ0sAACeLAAAnywAAKAsAAChLAAAoiwAAKMsAACkLAAApSwAAKYsAACnLAAAqCwAAKksAACqLAAAqywAAKwsAACtLAAAriwAAK8sAACwLAAA"
+}
+
+fn regexFoldDataPart10() String {
+    "sSwAALIsAACzLAAAtCwAALUsAAC2LAAAtywAALgsAAC5LAAAuiwAALssAAC8LAAAvSwAAL4sAAC/LAAAwCwAAMEsAADCLAAAwywAAMQsAADFLAAAxiwAAMcsAADILAAAySwAAMosAADLLAAAzCwAAM0sAADOLAAAzywAANAsAADRLAAA0iwAANMsAADULAAA1SwAANYsAADXLAAA2CwAANksAADaLAAA2ywAANwsAADdLAAA3iwAAN8sAADgLAAA4SwAAOIsAADjLAAA6ywAAOwsAADtLAAA7iwAAPIsAADzLAAAQKYAAEGmAABCpgAAQ6YAAESmAABFpgAARqYAAEemAABIpgAASaYAAEqmAABLpgAATKYAAE2mAABOpgAAT6YAAFCmAABRpgAAUqYAAFOmAABUpgAAVaYAAFamAABXpgAAWKYAAFmmAABapgAAW6YAAFymAABdpgAAXqYAAF+mAABgpgAAYaYAAGKmAABjpgAAZKYAAGWmAABmpgAAZ6YAAGimAABppgAAaqYAAGumAABspgAAbaYAAICmAACBpgAAgqYAAIOmAACEpgAAhaYAAIamAACHpgAAiKYAAImmAACKpgAAi6YAAIymAACNpgAAjqYAAI+mAACQpgAAkaYAAJKmAACTpgAAlKYAAJWmAACWpgAAl6YAAJimAACZpgAAmqYAAJumAAAipwAAI6cAACSnAAAlpwAAJqcAACenAAAopwAAKacAACqnAAArpwAALKcAAC2nAAAupwAAL6cAADKnAAAzpwAANKcAADWnAAA2pwAAN6cAADinAAA5pwAAOqcAADunAAA8pwAAPacAAD6nAAA/pwAAQKcAAEGnAABCpwAAQ6cAAESnAABFpwAARqcAAEenAABIpwAASacAAEqnAABLpwAATKcAAE2nAABOpwAAT6cAAFCnAABRpwAAUqcAAFOnAABUpwAAVacAAFanAABXpwAAWKcAAFmnAABapwAAW6cAAFyn"
+}
+
+fn regexFoldDataPart11() String {
+    "AABdpwAAXqcAAF+nAABgpwAAYacAAGKnAABjpwAAZKcAAGWnAABmpwAAZ6cAAGinAABppwAAaqcAAGunAABspwAAbacAAG6nAABvpwAAeacAAHqnAAB7pwAAfKcAAH2nAAB5HQAAfqcAAH+nAACApwAAgacAAIKnAACDpwAAhKcAAIWnAACGpwAAh6cAAIunAACMpwAAjacAAGUCAACQpwAAkacAAJKnAACTpwAAlqcAAJenAACYpwAAmacAAJqnAACbpwAAnKcAAJ2nAACepwAAn6cAAKCnAAChpwAAoqcAAKOnAACkpwAApacAAKanAACnpwAAqKcAAKmnAACqpwAAZgIAAKunAABcAgAArKcAAGECAACtpwAAbAIAAK6nAABqAgAAsKcAAJ4CAACxpwAAhwIAALKnAACdAgAAs6cAAFOrAAC0pwAAtacAALanAAC3pwAAuKcAALmnAAC6pwAAu6cAALynAAC9pwAAvqcAAL+nAADApwAAwacAAMKnAADDpwAAxKcAAJSnAADFpwAAggIAAManAACOHQAAx6cAAMinAADJpwAAyqcAAMunAABkAgAAzKcAAM2nAADQpwAA0acAANanAADXpwAA2KcAANmnAADapwAA26cAANynAACbAQAA9acAAPanAABwqwAAoBMAAHGrAAChEwAAcqsAAKITAABzqwAAoxMAAHSrAACkEwAAdasAAKUTAAB2qwAAphMAAHerAACnEwAAeKsAAKgTAAB5qwAAqRMAAHqrAACqEwAAe6sAAKsTAAB8qwAArBMAAH2rAACtEwAAfqsAAK4TAAB/qwAArxMAAICrAACwEwAAgasAALETAACCqwAAshMAAIOrAACzEwAAhKsAALQTAACFqwAAtRMAAIarAAC2EwAAh6sAALcTAACIqwAAuBMAAImrAAC5EwAAiqsAALoTAACLqwAAuxMAAIyrAAC8EwAAjasAAL0TAACOqwAAvhMAAI+rAAC/EwAA"
+}
+
+fn regexFoldDataPart12() String {
+    "kKsAAMATAACRqwAAwRMAAJKrAADCEwAAk6sAAMMTAACUqwAAxBMAAJWrAADFEwAAlqsAAMYTAACXqwAAxxMAAJirAADIEwAAmasAAMkTAACaqwAAyhMAAJurAADLEwAAnKsAAMwTAACdqwAAzRMAAJ6rAADOEwAAn6sAAM8TAACgqwAA0BMAAKGrAADREwAAoqsAANITAACjqwAA0xMAAKSrAADUEwAApasAANUTAACmqwAA1hMAAKerAADXEwAAqKsAANgTAACpqwAA2RMAAKqrAADaEwAAq6sAANsTAACsqwAA3BMAAK2rAADdEwAArqsAAN4TAACvqwAA3xMAALCrAADgEwAAsasAAOETAACyqwAA4hMAALOrAADjEwAAtKsAAOQTAAC1qwAA5RMAALarAADmEwAAt6sAAOcTAAC4qwAA6BMAALmrAADpEwAAuqsAAOoTAAC7qwAA6xMAALyrAADsEwAAvasAAO0TAAC+qwAA7hMAAL+rAADvEwAAIf8AAEH/AAAi/wAAQv8AACP/AABD/wAAJP8AAET/AAAl/wAARf8AACb/AABG/wAAJ/8AAEf/AAAo/wAASP8AACn/AABJ/wAAKv8AAEr/AAAr/wAAS/8AACz/AABM/wAALf8AAE3/AAAu/wAATv8AAC//AABP/wAAMP8AAFD/AAAx/wAAUf8AADL/AABS/wAAM/8AAFP/AAA0/wAAVP8AADX/AABV/wAANv8AAFb/AAA3/wAAV/8AADj/AABY/wAAOf8AAFn/AAA6/wAAWv8AAAAEAQAoBAEAAQQBACkEAQACBAEAKgQBAAMEAQArBAEABAQBACwEAQAFBAEALQQBAAYEAQAuBAEABwQBAC8EAQAIBAEAMAQBAAkEAQAxBAEACgQBADIEAQALBAEAMwQBAAwEAQA0BAEADQQBADUEAQAOBAEANgQBAA8EAQA3BAEAEAQBADgEAQARBAEAOQQBABIEAQA6BAEAEwQBADsE"
+}
+
+fn regexFoldDataPart13() String {
+    "AQAUBAEAPAQBABUEAQA9BAEAFgQBAD4EAQAXBAEAPwQBABgEAQBABAEAGQQBAEEEAQAaBAEAQgQBABsEAQBDBAEAHAQBAEQEAQAdBAEARQQBAB4EAQBGBAEAHwQBAEcEAQAgBAEASAQBACEEAQBJBAEAIgQBAEoEAQAjBAEASwQBACQEAQBMBAEAJQQBAE0EAQAmBAEATgQBACcEAQBPBAEAsAQBANgEAQCxBAEA2QQBALIEAQDaBAEAswQBANsEAQC0BAEA3AQBALUEAQDdBAEAtgQBAN4EAQC3BAEA3wQBALgEAQDgBAEAuQQBAOEEAQC6BAEA4gQBALsEAQDjBAEAvAQBAOQEAQC9BAEA5QQBAL4EAQDmBAEAvwQBAOcEAQDABAEA6AQBAMEEAQDpBAEAwgQBAOoEAQDDBAEA6wQBAMQEAQDsBAEAxQQBAO0EAQDGBAEA7gQBAMcEAQDvBAEAyAQBAPAEAQDJBAEA8QQBAMoEAQDyBAEAywQBAPMEAQDMBAEA9AQBAM0EAQD1BAEAzgQBAPYEAQDPBAEA9wQBANAEAQD4BAEA0QQBAPkEAQDSBAEA+gQBANMEAQD7BAEAcAUBAJcFAQBxBQEAmAUBAHIFAQCZBQEAcwUBAJoFAQB0BQEAmwUBAHUFAQCcBQEAdgUBAJ0FAQB3BQEAngUBAHgFAQCfBQEAeQUBAKAFAQB6BQEAoQUBAHwFAQCjBQEAfQUBAKQFAQB+BQEApQUBAH8FAQCmBQEAgAUBAKcFAQCBBQEAqAUBAIIFAQCpBQEAgwUBAKoFAQCEBQEAqwUBAIUFAQCsBQEAhgUBAK0FAQCHBQEArgUBAIgFAQCvBQEAiQUBALAFAQCKBQEAsQUBAIwFAQCzBQEAjQUBALQFAQCOBQEAtQUBAI8FAQC2BQEAkAUBALcFAQCRBQEAuAUBAJIFAQC5BQEAlAUBALsFAQCVBQEAvAUBAIAMAQDADAEAgQwBAMEMAQCCDAEA"
+}
+
+fn regexFoldDataPart14() String {
+    "wgwBAIMMAQDDDAEAhAwBAMQMAQCFDAEAxQwBAIYMAQDGDAEAhwwBAMcMAQCIDAEAyAwBAIkMAQDJDAEAigwBAMoMAQCLDAEAywwBAIwMAQDMDAEAjQwBAM0MAQCODAEAzgwBAI8MAQDPDAEAkAwBANAMAQCRDAEA0QwBAJIMAQDSDAEAkwwBANMMAQCUDAEA1AwBAJUMAQDVDAEAlgwBANYMAQCXDAEA1wwBAJgMAQDYDAEAmQwBANkMAQCaDAEA2gwBAJsMAQDbDAEAnAwBANwMAQCdDAEA3QwBAJ4MAQDeDAEAnwwBAN8MAQCgDAEA4AwBAKEMAQDhDAEAogwBAOIMAQCjDAEA4wwBAKQMAQDkDAEApQwBAOUMAQCmDAEA5gwBAKcMAQDnDAEAqAwBAOgMAQCpDAEA6QwBAKoMAQDqDAEAqwwBAOsMAQCsDAEA7AwBAK0MAQDtDAEArgwBAO4MAQCvDAEA7wwBALAMAQDwDAEAsQwBAPEMAQCyDAEA8gwBAFANAQBwDQEAUQ0BAHENAQBSDQEAcg0BAFMNAQBzDQEAVA0BAHQNAQBVDQEAdQ0BAFYNAQB2DQEAVw0BAHcNAQBYDQEAeA0BAFkNAQB5DQEAWg0BAHoNAQBbDQEAew0BAFwNAQB8DQEAXQ0BAH0NAQBeDQEAfg0BAF8NAQB/DQEAYA0BAIANAQBhDQEAgQ0BAGINAQCCDQEAYw0BAIMNAQBkDQEAhA0BAGUNAQCFDQEAoBgBAMAYAQChGAEAwRgBAKIYAQDCGAEAoxgBAMMYAQCkGAEAxBgBAKUYAQDFGAEAphgBAMYYAQCnGAEAxxgBAKgYAQDIGAEAqRgBAMkYAQCqGAEAyhgBAKsYAQDLGAEArBgBAMwYAQCtGAEAzRgBAK4YAQDOGAEArxgBAM8YAQCwGAEA0BgBALEYAQDRGAEAshgBANIYAQCzGAEA0xgBALQYAQDUGAEAtRgBANUYAQC2GAEA1hgBALcY"
+}
+
+fn regexFoldDataPart15() String {
+    "AQDXGAEAuBgBANgYAQC5GAEA2RgBALoYAQDaGAEAuxgBANsYAQC8GAEA3BgBAL0YAQDdGAEAvhgBAN4YAQC/GAEA3xgBAEBuAQBgbgEAQW4BAGFuAQBCbgEAYm4BAENuAQBjbgEARG4BAGRuAQBFbgEAZW4BAEZuAQBmbgEAR24BAGduAQBIbgEAaG4BAEluAQBpbgEASm4BAGpuAQBLbgEAa24BAExuAQBsbgEATW4BAG1uAQBObgEAbm4BAE9uAQBvbgEAUG4BAHBuAQBRbgEAcW4BAFJuAQBybgEAU24BAHNuAQBUbgEAdG4BAFVuAQB1bgEAVm4BAHZuAQBXbgEAd24BAFhuAQB4bgEAWW4BAHluAQBabgEAem4BAFtuAQB7bgEAXG4BAHxuAQBdbgEAfW4BAF5uAQB+bgEAX24BAH9uAQAA6QEAIukBAAHpAQAj6QEAAukBACTpAQAD6QEAJekBAATpAQAm6QEABekBACfpAQAG6QEAKOkBAAfpAQAp6QEACOkBACrpAQAJ6QEAK+kBAArpAQAs6QEAC+kBAC3pAQAM6QEALukBAA3pAQAv6QEADukBADDpAQAP6QEAMekBABDpAQAy6QEAEekBADPpAQAS6QEANOkBABPpAQA16QEAFOkBADbpAQAV6QEAN+kBABbpAQA46QEAF+kBADnpAQAY6QEAOukBABnpAQA76QEAGukBADzpAQAb6QEAPekBABzpAQA+6QEAHekBAD/pAQAe6QEAQOkBAB/pAQBB6QEAIOkBAELpAQAh6QEAQ+kBAA=="
+}
+
+fn regexFoldData() String {
+    regexFoldDataPart0() + regexFoldDataPart1() + regexFoldDataPart2() + regexFoldDataPart3() + regexFoldDataPart4() + regexFoldDataPart5() + regexFoldDataPart6() + regexFoldDataPart7() + regexFoldDataPart8() + regexFoldDataPart9() + regexFoldDataPart10() + regexFoldDataPart11() + regexFoldDataPart12() + regexFoldDataPart13() + regexFoldDataPart14() + regexFoldDataPart15()
+}
+
+fn regexFoldWord(data bytes.Bytes, at u64) u32 {
+    const b0 = data.At(at) else { 0 }
+    const b1 = data.At(at + 1) else { 0 }
+    const b2 = data.At(at + 2) else { 0 }
+    const b3 = data.At(at + 3) else { 0 }
+    match u32.From(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexFoldEnsure(&tables regexFoldTables) void {
+    if tables.loaded return
+    tables.loaded = true
+    const data = bytes.DecodeBase64(regexFoldData()) else error {
+        discard error
+        return
+    }
+    const size = data.Len() else { 0 }
+    var at u64 = 0
+    while at + 8 <= size {
+        tables.codes.Push(regexFoldWord(data, at))
+        tables.folds.Push(regexFoldWord(data, at + 4))
+        at = at + 8
+    }
+}
+
+fn regexSimpleFold(codepoint u32) u32 {
+    regexFolds.Edit(fn(&tables regexFoldTables) u32 capture(codepoint) {
+        regexFoldEnsure(&tables)
+        var low i64 = 0
+        var high i64 = i64.From(tables.codes.Len())
+        while low < high {
+            const middle = (low + high) / 2
+            var code u32 = 0
+            const middleIndex = match i32.From(middle) {
+                Ok(found): found
+                Err(_): 0
+            }
+            tables.codes.Visit(middleIndex, fn(item u32) void capture(&code) { code = item })
+            if code == codepoint {
+                var folded u32 = codepoint
+                tables.folds.Visit(middleIndex, fn(item u32) void capture(&folded) { folded = item })
+                return folded
+            }
+            if code < codepoint {
+                low = middle + 1
+                continue
+            }
+            high = middle
+        }
+        codepoint
+    })
+}
+
+fn regexCaseEqual(first u32, second u32, caseless bool) bool {
+    if first == second return true
+    if !caseless return false
+    regexSimpleFold(first) == regexSimpleFold(second)
+}
+
+fn regexIsDigitClass(codepoint u32) bool {
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    category == 13
+}
+
+fn regexIsWordClass(codepoint u32) bool {
+    if codepoint == 95 return true
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    if category >= 5 && category <= 9 return true
+    if category >= 10 && category <= 12 return true
+    if category >= 13 && category <= 15 return true
+    category == 16
+}
+
+fn regexIsSpaceClass(codepoint u32) bool {
+    if codepoint >= 9 && codepoint <= 13 return true
+    if codepoint == 32 return true
+    if codepoint == 133 || codepoint == 160 return true
+    if codepoint == 5760 return true
+    if codepoint >= 8192 && codepoint <= 8202 return true
+    if codepoint == 8232 || codepoint == 8233 || codepoint == 8239 || codepoint == 8287 return true
+    codepoint == 12288
+}
+
+fn regexIsHorizontalSpace(codepoint u32) bool {
+    if codepoint == 9 || codepoint == 32 || codepoint == 160 || codepoint == 5760 return true
+    if codepoint >= 8192 && codepoint <= 8202 return true
+    codepoint == 8239 || codepoint == 8287 || codepoint == 12288
+}
+
+fn regexIsVerticalSpace(codepoint u32) bool {
+    if codepoint >= 10 && codepoint <= 13 return true
+    codepoint == 133 || codepoint == 8232 || codepoint == 8233
+}
+
+fn regexIsNewline(codepoint u32) bool {
+    if codepoint == 10 return true
+    if codepoint == 11 || codepoint == 12 || codepoint == 13 || codepoint == 133 return true
+    codepoint == 8232 || codepoint == 8233
+}
+
+fn regexIsPrintClass(codepoint u32) bool {
+    if codepoint < 32 return false
+    if codepoint == 127 return false
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    if category == 0 || category == 1 || category == 2 || category == 4 return false
+    true
+}
+
+fn regexIsGraphClass(codepoint u32) bool {
+    if !regexIsPrintClass(codepoint) return false
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    category != 29 && category != 30 && category != 31 && category != 32
+}
+
+fn regexCategoryCodeByName(name String) i32 {
+    if name == "alnum" return 41
+    if name == "alpha" return 42
+    if name == "alphanumeric" return 41
+    if name == "any" return 39
+    if name == "ascii" return 40
+    if name == "blank" return 43
+    if name == "c" return 33
+    if name == "cc" return 34
+    if name == "cf" return 35
+    if name == "closepunctuation" return 20
+    if name == "cn" return 38
+    if name == "cntrl" return 44
+    if name == "co" return 37
+    if name == "connectorpunctuation" return 17
+    if name == "control" return 34
+    if name == "cs" return 36
+    if name == "currencysymbol" return 26
+    if name == "dashpunctuation" return 18
+    if name == "decimalnumber" return 13
+    if name == "digit" return 45
+    if name == "enclosingmark" return 11
+    if name == "finalpunctuation" return 22
+    if name == "format" return 35
+    if name == "graph" return 46
+    if name == "initialpunctuation" return 21
+    if name == "l" return 7
+    if name == "lc" return 7
+    if name == "letter" return 1
+    if name == "letternumber" return 14
+    if name == "lineseparator" return 31
+    if name == "ll" return 3
+    if name == "lm" return 5
+    if name == "lo" return 6
+    if name == "lower" return 47
+    if name == "lowercaseletter" return 3
+    if name == "lt" return 4
+    if name == "lu" return 2
+    if name == "m" return 8
+    if name == "mark" return 8
+    if name == "mathsymbol" return 25
+    if name == "mc" return 10
+    if name == "me" return 11
+    if name == "mn" return 9
+    if name == "modifierletter" return 5
+    if name == "modifiersymbol" return 27
+    if name == "n" return 12
+    if name == "nd" return 13
+    if name == "nl" return 14
+    if name == "no" return 15
+    if name == "nonspacingmark" return 9
+    if name == "number" return 12
+    if name == "openpunctuation" return 19
+    if name == "other" return 33
+    if name == "otherletter" return 6
+    if name == "othernumber" return 15
+    if name == "otherpunctuation" return 23
+    if name == "othersymbol" return 28
+    if name == "p" return 16
+    if name == "paragraphseparator" return 32
+    if name == "pc" return 17
+    if name == "pd" return 18
+    if name == "pe" return 20
+    if name == "pf" return 22
+    if name == "pi" return 21
+    if name == "po" return 23
+    if name == "print" return 48
+    if name == "privateuse" return 37
+    if name == "ps" return 19
+    if name == "punct" return 49
+    if name == "punctuation" return 16
+    if name == "s" return 24
+    if name == "sc" return 26
+    if name == "separator" return 29
+    if name == "sk" return 27
+    if name == "sm" return 25
+    if name == "so" return 28
+    if name == "space" return 50
+    if name == "spaceseparator" return 30
+    if name == "spacingmark" return 10
+    if name == "surrogate" return 36
+    if name == "symbol" return 24
+    if name == "titlecaseletter" return 4
+    if name == "unassigned" return 38
+    if name == "upper" return 51
+    if name == "uppercaseletter" return 2
+    if name == "whitespace" return 59
+    if name == "word" return 52
+    if name == "wspace" return 59
+    if name == "xan" return 57
+    if name == "xdigit" return 53
+    if name == "xps" return 54
+    if name == "xsp" return 55
+    if name == "xuc" return 58
+    if name == "xwd" return 56
+    if name == "z" return 29
+    if name == "zl" return 31
+    if name == "zp" return 32
+    if name == "zs" return 30
+    -1
+}
+
+fn regexScriptTagByName(name String) i32 {
+    if name == "adlam" return -1097100397
+    if name == "adlm" return -1097100397
+    if name == "aghb" return -1097295970
+    if name == "ahom" return -1097363309
+    if name == "anatolianhieroglyphs" return -1215067511
+    if name == "arab" return -1098015074
+    if name == "arabic" return -1098015074
+    if name == "armenian" return -1098018158
+    if name == "armi" return -1098018153
+    if name == "armn" return -1098018158
+    if name == "avestan" return -1098281844
+    if name == "avst" return -1098281844
+    if name == "bali" return -1113681001
+    if name == "balinese" return -1113681001
+    if name == "bamu" return -1113681269
+    if name == "bamum" return -1113681269
+    if name == "bass" return -1113682803
+    if name == "bassavah" return -1113682803
+    if name == "batak" return -1113683051
+    if name == "batk" return -1113683051
+    if name == "beng" return -1113943655
+    if name == "bengali" return -1113943655
+    if name == "berf" return -1113944678
+    if name == "beriaerfe" return -1113944678
+    if name == "bhaiksuki" return -1114139507
+    if name == "bhks" return -1114139507
+    if name == "bopo" return -1114599535
+    if name == "bopomofo" return -1114599535
+    if name == "brah" return -1114792296
+    if name == "brahmi" return -1114792296
+    if name == "brai" return -1114792297
+    if name == "braille" return -1114792297
+    if name == "bugi" return -1114990441
+    if name == "buginese" return -1114990441
+    if name == "buhd" return -1114990692
+    if name == "buhid" return -1114990692
+    if name == "cakm" return -1130457965
+    if name == "canadiansyllabics" return -1130458739
+    if name == "cans" return -1130458739
+    if name == "cari" return -1130459753
+    if name == "carian" return -1130459753
+    if name == "caucasianalbanian" return -1097295970
+    if name == "chakma" return -1130457965
+    if name == "cham" return -1130914157
+    if name == "cher" return -1130915186
+    if name == "cherokee" return -1130915186
+    if name == "chorasmian" return -1130918515
+    if name == "chrs" return -1130918515
+    if name == "common" return -1517910393
+    if name == "copt" return -1131376756
+    if name == "coptic" return -1131376756
+    if name == "cpmn" return -1131441518
+    if name == "cprt" return -1131442804
+    if name == "cuneiform" return -1483961720
+    if name == "cypriot" return -1131442804
+    if name == "cyprominoan" return -1131441518
+    if name == "cyrillic" return -1132032620
+    if name == "cyrl" return -1132032620
+    if name == "deseret" return -1148416628
+    if name == "deva" return -1147500129
+    if name == "devanagari" return -1147500129
+    if name == "diak" return -1147756907
+    if name == "divesakuru" return -1147756907
+    if name == "dogr" return -1148151666
+    if name == "dogra" return -1148151666
+    if name == "dsrt" return -1148416628
+    if name == "dupl" return -1148547180
+    if name == "duployan" return -1148547180
+    if name == "egyp" return -1164409200
+    if name == "egyptianhieroglyphs" return -1164409200
+    if name == "elba" return -1164730977
+    if name == "elbasan" return -1164730977
+    if name == "elym" return -1164736877
+    if name == "elymaic" return -1164736877
+    if name == "ethi" return -1165256809
+    if name == "ethiopic" return -1165256809
+    if name == "gara" return -1197568609
+    if name == "garay" return -1197568609
+    if name == "geor" return -1197830002
+    if name == "georgian" return -1197830002
+    if name == "glag" return -1198285159
+    if name == "glagolitic" return -1198285159
+    if name == "gong" return -1198485095
+    if name == "gonm" return -1198485101
+    if name == "goth" return -1198486632
+    if name == "gothic" return -1198486632
+    if name == "gran" return -1198678382
+    if name == "grantha" return -1198678382
+    if name == "greek" return -1198679403
+    if name == "grek" return -1198679403
+    if name == "gujarati" return -1198877298
+    if name == "gujr" return -1198877298
+    if name == "gukh" return -1198877544
+    if name == "gunjalagondi" return -1198485095
+    if name == "gurmukhi" return -1198879349
+    if name == "guru" return -1198879349
+    if name == "gurungkhema" return -1198877544
+    if name == "han" return -1214344809
+    if name == "hang" return -1214344807
+    if name == "hangul" return -1214344807
+    if name == "hani" return -1214344809
+    if name == "hanifirohingya" return -1383032935
+    if name == "hano" return -1214344815
+    if name == "hanunoo" return -1214344815
+    if name == "hatr" return -1214346354
+    if name == "hatran" return -1214346354
+    if name == "hebr" return -1214603890
+    if name == "hebrew" return -1214603890
+    if name == "hira" return -1214870113
+    if name == "hiragana" return -1214870113
+    if name == "hluw" return -1215067511
+    if name == "hmng" return -1215131239
+    if name == "hmnp" return -1215131248
+    if name == "hung" return -1215655527
+    if name == "imperialaramaic" return -1098018153
+    if name == "inherited" return -1516858984
+    if name == "inscriptionalpahlavi" return -1349020777
+    if name == "inscriptionalparthian" return -1349678185
+    if name == "ital" return -1232363884
+    if name == "java" return -1247901281
+    if name == "javanese" return -1247901281
+    if name == "kaithi" return -1265920105
+    if name == "kali" return -1264675945
+    if name == "kana" return -1264676449
+    if name == "kannada" return -1265525857
+    if name == "katakana" return -1264676449
+    if name == "kawi" return -1264678761
+    if name == "kayahli" return -1264675945
+    if name == "khar" return -1265131890
+    if name == "kharoshthi" return -1265131890
+    if name == "khitansmallscript" return -1265202291
+    if name == "khmer" return -1265134962
+    if name == "khmr" return -1265134962
+    if name == "khoj" return -1265135466
+    if name == "khojki" return -1265135466
+    if name == "khudawadi" return -1399418468
+    if name == "kiratrai" return -1265787241
+    if name == "kits" return -1265202291
+    if name == "knda" return -1265525857
+    if name == "krai" return -1265787241
+    if name == "kthi" return -1265920105
+    if name == "lana" return -1281453665
+    if name == "lao" return -1281453935
+    if name == "laoo" return -1281453935
+    if name == "latin" return -1281455214
+    if name == "latn" return -1281455214
+    if name == "lepc" return -1281716323
+    if name == "lepcha" return -1281716323
+    if name == "limb" return -1281977698
+    if name == "limbu" return -1281977698
+    if name == "lina" return -1281977953
+    if name == "linb" return -1281977954
+    if name == "lineara" return -1281977953
+    if name == "linearb" return -1281977954
+    if name == "lisu" return -1281979253
+    if name == "lyci" return -1283023721
+    if name == "lycian" return -1283023721
+    if name == "lydi" return -1283023977
+    if name == "lydian" return -1283023977
+    if name == "mahajani" return -1298229354
+    if name == "mahj" return -1298229354
+    if name == "maka" return -1298230113
+    if name == "makasar" return -1298230113
+    if name == "malayalam" return -1298954605
+    if name == "mand" return -1298230884
+    if name == "mandaic" return -1298230884
+    if name == "mani" return -1298230889
+    if name == "manichaean" return -1298230889
+    if name == "marc" return -1298231907
+    if name == "marchen" return -1298231907
+    if name == "masaramgondi" return -1198485101
+    if name == "math" return -1517122664
+    if name == "medefaidrin" return -1298490470
+    if name == "medf" return -1298490470
+    if name == "meeteimayek" return -1299473769
+    if name == "mend" return -1298493028
+    if name == "mendekikakui" return -1298493028
+    if name == "merc" return -1298494051
+    if name == "mero" return -1298494063
+    if name == "meroiticcursive" return -1298494051
+    if name == "meroitichieroglyphs" return -1298494063
+    if name == "miao" return -1349284452
+    if name == "mlym" return -1298954605
+    if name == "modi" return -1299145833
+    if name == "mong" return -1299148391
+    if name == "mongolian" return -1299148391
+    if name == "mro" return -1299345263
+    if name == "mroo" return -1299345263
+    if name == "mtei" return -1299473769
+    if name == "mult" return -1299541108
+    if name == "multani" return -1299541108
+    if name == "myanmar" return -1299803506
+    if name == "mymr" return -1299803506
+    if name == "nabataean" return -1315070324
+    if name == "nagm" return -1315006317
+    if name == "nagmundari" return -1315006317
+    if name == "nand" return -1315008100
+    if name == "nandinagari" return -1315008100
+    if name == "narb" return -1315009122
+    if name == "nbat" return -1315070324
+    if name == "newa" return -1315272545
+    if name == "newtailue" return -1415670901
+    if name == "nko" return -1315663727
+    if name == "nkoo" return -1315663727
+    if name == "nshu" return -1316186229
+    if name == "nushu" return -1316186229
+    if name == "nyiakengpuachuehmong" return -1215131248
+    if name == "ogam" return -1332175213
+    if name == "ogham" return -1332175213
+    if name == "olchiki" return -1332503403
+    if name == "olck" return -1332503403
+    if name == "oldhungarian" return -1215655527
+    if name == "olditalic" return -1232363884
+    if name == "oldnortharabian" return -1315009122
+    if name == "oldpermic" return -1348825709
+    if name == "oldpersian" return -1483761007
+    if name == "oldsogdian" return -1399809903
+    if name == "oldsoutharabian" return -1398895202
+    if name == "oldturkic" return -1332898664
+    if name == "olduyghur" return -1333094258
+    if name == "olonal" return -1332633967
+    if name == "onao" return -1332633967
+    if name == "oriya" return -1332902241
+    if name == "orkh" return -1332898664
+    if name == "orya" return -1332902241
+    if name == "osage" return -1332963173
+    if name == "osge" return -1332963173
+    if name == "osma" return -1332964705
+    if name == "osmanya" return -1332964705
+    if name == "ougr" return -1333094258
+    if name == "pahawhhmong" return -1215131239
+    if name == "palm" return -1348562029
+    if name == "palmyrene" return -1348562029
+    if name == "pauc" return -1348564323
+    if name == "paucinhau" return -1348564323
+    if name == "perm" return -1348825709
+    if name == "phag" return -1349017959
+    if name == "phagspa" return -1349017959
+    if name == "phli" return -1349020777
+    if name == "phlp" return -1349020784
+    if name == "phnx" return -1349021304
+    if name == "phoenician" return -1349021304
+    if name == "plrd" return -1349284452
+    if name == "prti" return -1349678185
+    if name == "psalterpahlavi" return -1349020784
+    if name == "rejang" return -1382706791
+    if name == "rjng" return -1382706791
+    if name == "rohg" return -1383032935
+    if name == "runic" return -1383427698
+    if name == "runr" return -1383427698
+    if name == "samaritan" return -1398893938
+    if name == "samr" return -1398893938
+    if name == "sarb" return -1398895202
+    if name == "saur" return -1398895986
+    if name == "saurashtra" return -1398895986
+    if name == "sgnw" return -1399287415
+    if name == "sharada" return -1399353956
+    if name == "shavian" return -1399349623
+    if name == "shaw" return -1399349623
+    if name == "shrd" return -1399353956
+    if name == "sidd" return -1399415908
+    if name == "siddham" return -1399415908
+    if name == "sidetic" return -1399415924
+    if name == "sidt" return -1399415924
+    if name == "signwriting" return -1399287415
+    if name == "sind" return -1399418468
+    if name == "sinh" return -1399418472
+    if name == "sinhala" return -1399418472
+    if name == "sogd" return -1399809892
+    if name == "sogdian" return -1399809892
+    if name == "sogo" return -1399809903
+    if name == "sora" return -1399812705
+    if name == "sorasompeng" return -1399812705
+    if name == "soyo" return -1399814511
+    if name == "soyombo" return -1399814511
+    if name == "sund" return -1400204900
+    if name == "sundanese" return -1400204900
+    if name == "sunu" return -1400204917
+    if name == "sunuwar" return -1400204917
+    if name == "sylo" return -1400466543
+    if name == "sylotinagri" return -1400466543
+    if name == "syrc" return -1400468067
+    if name == "syriac" return -1400468067
+    if name == "tagalog" return -1416064103
+    if name == "tagb" return -1415669602
+    if name == "tagbanwa" return -1415669602
+    if name == "taile" return -1415670885
+    if name == "taitham" return -1281453665
+    if name == "taiviet" return -1415673460
+    if name == "taiyo" return -1415674223
+    if name == "takr" return -1415670642
+    if name == "takri" return -1415670642
+    if name == "tale" return -1415670885
+    if name == "talu" return -1415670901
+    if name == "tamil" return -1415671148
+    if name == "taml" return -1415671148
+    if name == "tang" return -1415671399
+    if name == "tangsa" return -1416524641
+    if name == "tangut" return -1415671399
+    if name == "tavt" return -1415673460
+    if name == "tayo" return -1415674223
+    if name == "telu" return -1415933045
+    if name == "telugu" return -1415933045
+    if name == "tfng" return -1415999079
+    if name == "tglg" return -1416064103
+    if name == "thaa" return -1416126817
+    if name == "thaana" return -1416126817
+    if name == "thai" return -1416126825
+    if name == "tibetan" return -1416192628
+    if name == "tibt" return -1416192628
+    if name == "tifinagh" return -1415999079
+    if name == "tirh" return -1416196712
+    if name == "tirhuta" return -1416196712
+    if name == "tnsa" return -1416524641
+    if name == "todhri" return -1416586354
+    if name == "todr" return -1416586354
+    if name == "tolongsiki" return -1416588403
+    if name == "tols" return -1416588403
+    if name == "toto" return -1416590447
+    if name == "tulutigalari" return -1416983655
+    if name == "tutg" return -1416983655
+    if name == "ugar" return -1432838514
+    if name == "ugaritic" return -1432838514
+    if name == "unknown" return -1517976186
+    if name == "vai" return -1449224553
+    if name == "vaii" return -1449224553
+    if name == "vith" return -1449751656
+    if name == "vithkuqi" return -1449751656
+    if name == "wancho" return -1466132591
+    if name == "wara" return -1466004065
+    if name == "warangciti" return -1466004065
+    if name == "wcho" return -1466132591
+    if name == "xpeo" return -1483761007
+    if name == "xsux" return -1483961720
+    if name == "yezi" return -1499822697
+    if name == "yezidi" return -1499822697
+    if name == "yi" return -1500080489
+    if name == "yiii" return -1500080489
+    if name == "zanabazarsquare" return -1516334690
+    if name == "zanb" return -1516334690
+    if name == "zinh" return -1516858984
+    if name == "zmth" return -1517122664
+    if name == "zyyy" return -1517910393
+    if name == "zzzz" return -1517976186
+    0
+}
+
+fn regexPropertyNormalize(raw String) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(raw)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(raw, index) else { break }
+        index += 1
+        var value = byte
+        if byte >= 65 && byte <= 90 {
+            value = byte + 32
+        }
+        if (value >= 97 && value <= 122) || (value >= 48 && value <= 57) {
+            discard builder.WriteCodePoint(value)
+        }
+    }
+    const normalized = builder.Finish() else { "" }
+    normalized
+}
+
+fn regexPropertyTryShort(raw String) i32 {
+    const size = text.ByteLen(regexPropertyNormalize(raw))
+    if size <= 2 return -1
+    const first = regexByte(regexPropertyNormalize(raw), 0)
+    const second = regexByte(regexPropertyNormalize(raw), 1)
+    if first == 115 && second == 99 {
+        const shortName = text.Slice(regexPropertyNormalize(raw), 2, size) else { "" }
+        const category = regexCategoryCodeByName(shortName)
+        if category >= 0 return category
+        const script = regexScriptTagByName(shortName)
+        if script != 0 return script
+    }
+    if size > 6 {
+        const third = regexByte(regexPropertyNormalize(raw), 2)
+        const fourth = regexByte(regexPropertyNormalize(raw), 3)
+        const fifth = regexByte(regexPropertyNormalize(raw), 4)
+        const sixth = regexByte(regexPropertyNormalize(raw), 5)
+        if first == 115 && second == 99 && third == 114 && fourth == 105 && fifth == 112 && sixth == 116 {
+            const shortName = text.Slice(regexPropertyNormalize(raw), 6, size) else { "" }
+            const category = regexCategoryCodeByName(shortName)
+            if category >= 0 return category
+            const script = regexScriptTagByName(shortName)
+            if script != 0 return script
+        }
+    }
+    if first == 105 && second == 115 {
+        const shortName = text.Slice(regexPropertyNormalize(raw), 2, size) else { "" }
+        const category = regexCategoryCodeByName(shortName)
+        if category >= 0 return category
+        const script = regexScriptTagByName(shortName)
+        if script != 0 return script
+    }
+    -1
+}
+
+fn regexPropertyCode(raw String) i32 {
+    const size = text.ByteLen(regexPropertyNormalize(raw))
+    if size == 0 return -1
+    const category = regexCategoryCodeByName(regexPropertyNormalize(raw))
+    if category >= 0 return category
+    const script = regexScriptTagByName(regexPropertyNormalize(raw))
+    if script != 0 return script
+    regexPropertyTryShort(raw)
+}
+
+fn regexPropertyMatches(code i32, codepoint u32) bool {
+    if code == 39 return true
+    if code == 40 return codepoint <= 127
+    if code == 41 return regexIsWordClass(codepoint) || regexIsDigitClass(codepoint)
+    if code == 42 return regexIsLetter(codepoint)
+    if code == 43 return codepoint == 9 || codepoint == 32
+    if code == 44 return regexIsControl(codepoint)
+    if code == 45 return regexIsDigitClass(codepoint)
+    if code == 46 return regexIsGraphClass(codepoint)
+    if code == 47 return regexIsLowerLetter(codepoint)
+    if code == 48 return regexIsPrintClass(codepoint)
+    if code == 49 return regexIsPunctuation(codepoint)
+    if code == 50 return regexIsSpaceClass(codepoint)
+    if code == 51 return regexIsUpperLetter(codepoint)
+    if code == 52 return regexIsWordClass(codepoint)
+    if code == 53 return regexIsHexDigit(codepoint)
+    if code == 54 || code == 55 || code == 56 return regexIsWordClass(codepoint)
+    if code == 59 return regexIsSpaceClass(codepoint)
+    if code < 0 {
+        const tag = u32.From(-code) else { return false }
+        var script u32 = 0
+        // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+        unsafe {
+            script = hbUnicodeScriptNative(hbUnicodeFuncsDefaultNative(), codepoint)
+        }
+        return script == tag
+    }
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    if code == 1 return category >= 5 && category <= 9
+    if code == 2 return category == 9
+    if code == 3 return category == 5
+    if code == 4 return category == 8
+    if code == 5 return category == 6
+    if code == 6 return category == 7
+    if code == 7 return category >= 5 && category <= 9
+    if code == 8 return category >= 10 && category <= 12
+    if code == 9 return category == 12
+    if code == 10 return category == 10
+    if code == 11 return category == 11
+    if code == 12 return category >= 13 && category <= 15
+    if code == 13 return category == 13
+    if code == 14 return category == 14
+    if code == 15 return category == 15
+    if code == 16 return category >= 16 && category <= 22
+    if code == 17 return category == 16
+    if code == 18 return category == 17
+    if code == 19 return category == 22
+    if code == 20 return category == 18
+    if code == 21 return category == 20
+    if code == 22 return category == 19
+    if code == 23 return category == 21
+    if code == 24 return category >= 23 && category <= 26
+    if code == 25 return category == 25
+    if code == 26 return category == 23
+    if code == 27 return category == 24
+    if code == 28 return category == 26
+    if code == 29 return category >= 27 && category <= 29
+    if code == 30 return category == 29
+    if code == 31 return category == 27
+    if code == 32 return category == 28
+    if code == 33 return category <= 4
+    if code == 34 return category == 0
+    if code == 35 return category == 1
+    if code == 36 return category == 4
+    if code == 37 return category == 3
+    if code == 38 return category == 2
+    false
+}
+
+fn regexIsLetter(codepoint u32) bool {
+    regexPropertyMatches(1, codepoint)
+}
+
+fn regexIsLowerLetter(codepoint u32) bool {
+    regexPropertyMatches(3, codepoint)
+}
+
+fn regexIsUpperLetter(codepoint u32) bool {
+    regexPropertyMatches(2, codepoint)
+}
+
+fn regexIsPunctuation(codepoint u32) bool {
+    regexPropertyMatches(16, codepoint)
+}
+
+fn regexIsControl(codepoint u32) bool {
+    regexPropertyMatches(34, codepoint)
+}
+
+fn regexIsHexDigit(codepoint u32) bool {
+    if codepoint >= 48 && codepoint <= 57 return true
+    if codepoint >= 97 && codepoint <= 102 return true
+    codepoint >= 65 && codepoint <= 70
+}

@@ -1,0 +1,415 @@
+package sit.gio
+
+import std.text
+
+
+fn regexExpectMatch(pattern String, subject String, expected bool) void {
+    const compiled = match CompileRegex(pattern) {
+        Ok(found): found
+        Err(error): { panic("compile failed for " + pattern + ": " + error.Message) }
+    }
+    if compiled.IsMatch(subject) != expected {
+        var want = "false"
+        if expected {
+            want = "true"
+        }
+        panic("mismatch pattern " + pattern + " subject " + subject + " expected " + want)
+    }
+}
+
+fn regexTestFetch(m RegexMatch, group i32) String {
+    match m.Fetch(group) {
+        Some(value): value
+        None: ""
+    }
+}
+
+fn regexTestSpanIs(m RegexMatch, group i32, start i32, end i32) bool {
+    match m.FetchPos(group) {
+        Some(span): { if span.Start == start && span.End == end { return true } }
+        None: {}
+    }
+    false
+}
+
+fn regexExpectCompileError(pattern String, code i32) void {
+    match CompileRegex(pattern) {
+        Ok(_): { panic("pattern should fail: " + pattern) }
+        Err(error): {
+            if error.Code != code {
+                panic("error code mismatch for " + pattern)
+            }
+            if !text.StartsWith(error.Message, "Error while compiling regular expression") {
+                panic("error message mismatch for " + pattern)
+            }
+        }
+    }
+}
+
+fn regexExpectReplace(pattern String, subject String, replacement String, expected String) void {
+    const result = match RegexReplace(pattern, subject, replacement) {
+        Ok(value): value
+        Err(error): { panic("replace failed " + pattern + ": " + error.Message) }
+    }
+    if result != expected {
+        panic("replace mismatch " + pattern + " on " + subject + " got " + result + " want " + expected)
+    }
+}
+
+fn regexExpectEscape(subject String, expected String) void {
+    const result = RegexEscapeString(subject)
+    if result != expected {
+        panic("escape mismatch " + subject + " got " + result + " want " + expected)
+    }
+}
+
+
+test "GRegex GLib and PCRE2 semantics" {
+    regexExpectMatch("a", "", false)
+    regexExpectMatch("a", "a", true)
+    regexExpectMatch("a", "ba", true)
+    regexExpectMatch("^a", "ba", false)
+    regexExpectMatch("(?i)a", "A", true)
+    regexExpectMatch("^[[:alnum:]\\-_.]+$", "admin-foo", true)
+    regexExpectMatch("\\p{L}", "a", true)
+    regexExpectMatch("\\p{L}", "1", false)
+    regexExpectMatch("\\p{L}", "à", true)
+    regexExpectMatch("\\p{L}", "À", true)
+    regexExpectMatch("\\p{L}", "፴", false)
+    regexExpectMatch("\\p{Ll}", "a", true)
+    regexExpectMatch("\\p{Ll}", "à", true)
+    regexExpectMatch("\\p{Ll}", "À", false)
+    regexExpectMatch("\\p{Sc}", "À", false)
+    regexExpectMatch("\\p{Sc}", "€", true)
+    regexExpectMatch("\\p{N}", "1", true)
+    regexExpectMatch("\\p{N}", "፴", true)
+    regexExpectMatch("\\p{Nd}", "1", true)
+    regexExpectMatch("\\p{Nd}", "፴", false)
+    regexExpectMatch("\\p{Common}", "%", true)
+    regexExpectMatch("\\p{Common}", "1", true)
+    regexExpectMatch("\\p{Common}", "a", false)
+    regexExpectMatch("\\p{Arabic}", "ش", true)
+    regexExpectMatch("\\p{Arabic}", "a", false)
+    regexExpectMatch("\\p{Latin}", "a", true)
+    regexExpectMatch("\\p{Latin}", "à", true)
+    regexExpectMatch("\\p{Latin}", "ش", false)
+    regexExpectMatch("\\p{Ethiopic}", "፴", true)
+    regexExpectMatch("\\p{Ethiopic}", "Ḁ", false)
+    regexExpectMatch("\\p{L}(?<=\\p{Arabic})", "ش", true)
+    regexExpectMatch("\\p{L}(?<=\\p{Latin})", "ش", false)
+    regexExpectMatch("^a\\Rb$", "a\r\nb", true)
+    regexExpectMatch("^a\\Rb$", "a\nb", true)
+    regexExpectMatch("^a\\Rb$", "a\rb", true)
+    regexExpectMatch("^a\\Rb$", "a\n\rb", false)
+    regexExpectMatch("^a\\R\\Rb$", "a\n\rb", true)
+    regexExpectMatch("^a\\nb$", "a\r\nb", false)
+    regexExpectMatch("^a\\r\\nb$", "a\r\nb", true)
+    regexExpectMatch("^b$", "a\nb\nc", false)
+    regexExpectMatch("(?m)^b$", "a\nb\nc", true)
+    regexExpectMatch("(?m)^b$", "a\r\nb\r\nc", true)
+    regexExpectMatch("(?m)^b$", "a\rb\rc", true)
+    regexExpectMatch("^.$", "€", true)
+    regexExpectMatch("^.{3}$", "€", false)
+    regexExpectMatch("\\d", "€", false)
+    regexExpectMatch("a|b", "a", true)
+    regexExpectMatch("(?i)à", "À", true)
+    regexExpectMatch("(?i)[a-z]+", "ABC", true)
+    regexExpectMatch("(?i)[k]", "K", true)
+    regexExpectMatch("(?<=ab)c", "abc", true)
+    regexExpectMatch("(?<!ab)c", "xbc", true)
+    regexExpectMatch("(?<!ab)c", "abc", false)
+    regexExpectMatch("(?=a)a", "a", true)
+    regexExpectMatch("(?!a)b", "b", true)
+    regexExpectMatch("^(?!a)b", "ab", false)
+    regexExpectMatch("(?>a+)a", "aaa", false)
+    regexExpectMatch("a++a", "aaa", false)
+    regexExpectMatch("a*+a", "aaa", false)
+    regexExpectMatch("(a)\\1", "aa", true)
+    regexExpectMatch("(?<x>a)\\k<x>", "aa", true)
+    regexExpectMatch("(?<x>a)\\k'x'", "aa", true)
+    regexExpectMatch("(?<x>a)\\k{x}", "aa", true)
+    regexExpectMatch("(?<x>a)(?P=x)", "aa", true)
+    regexExpectMatch("(?<x>a)\\g{x}", "aa", true)
+    regexExpectMatch("(a)\\g{-1}", "aa", true)
+    regexExpectMatch("(?|(a)|(b))\\1", "aa", true)
+    regexExpectMatch("(?|(a)|(b))\\1", "bb", true)
+    regexExpectMatch("(?|(a)|(b))\\1", "ab", false)
+    regexExpectMatch("(?<x>a)(?<y>b)", "ab", true)
+    regexExpectMatch("\\Qa.b\\E", "a.b", true)
+    regexExpectMatch("\\Qa.b\\E", "axb", false)
+    regexExpectMatch("a(?#comment)b", "ab", true)
+    regexExpectMatch("(?x) a b c", "abc", true)
+    regexExpectMatch("(?x)a\\ b", "a b", true)
+    regexExpectMatch("\\h+", " \t ", true)
+    regexExpectMatch("\\v+", "\n\r", true)
+    regexExpectMatch("\\N", "\r", false)
+    regexExpectMatch("\\N", "\n", false)
+    regexExpectMatch("\\N", "a", true)
+    regexExpectMatch("\\x{41}", "A", true)
+    regexExpectMatch("\\o{101}", "A", true)
+    regexExpectMatch("\\101", "A", true)
+    regexExpectMatch("\\cA", "", true)
+    regexExpectMatch("a\\Kb", "ab", true)
+    regexExpectMatch("(?<n>a+)b", "aab", true)
+    regexExpectMatch("(?i-x)a", "A", true)
+    regexExpectMatch("(?i:ab)c", "ABc", true)
+    regexExpectMatch("(?i:ab)c", "ABC", false)
+    regexExpectMatch("(?s)a.b", "a\nb", true)
+    regexExpectMatch("a.b", "a\nb", false)
+    regexExpectMatch("(?U)a+", "aaa", true)
+    regexExpectMatch("(?J)(?<x>a)|(?<x>b)", "b", true)
+    regexExpectMatch("(?<=a|bc)d", "bcd", true)
+    regexExpectMatch("(?<=a|bc)d", "ad", true)
+    regexExpectMatch("(?>a+)b", "aaab", true)
+    regexExpectMatch("a++b", "aaab", true)
+    regexExpectMatch("\\Aabc\\z", "abc", true)
+    regexExpectMatch("\\Aabc\\z", "xabc", false)
+    regexExpectMatch("(?m)^b$", "a\rb\rc", true)
+    regexExpectMatch("b\\Z", "b\n", true)
+    regexExpectMatch("\\bcat\\b", "a cat!", true)
+    regexExpectMatch("\\Bcat", "scatter", true)
+    regexExpectMatch("\\Gabc", "abc", true)
+    regexExpectMatch("\\Gabc", "xabc", false)
+    regexExpectMatch("\\p{Greek}+", "αβγ", true)
+    regexExpectMatch("\\p{Cyrillic}+", "Привет", true)
+    regexExpectMatch("\\p{Han}", "漢", true)
+    regexExpectMatch("\\p{Hiragana}", "あ", true)
+    regexExpectMatch("\\p{Katakana}", "ア", true)
+    regexExpectMatch("\\p{Hebrew}", "א", true)
+    regexExpectMatch("\\P{L}", "1", true)
+    regexExpectMatch("[[:space:]]+", " \t", true)
+    regexExpectMatch("[[:xdigit:]]+", "aF09", true)
+    regexExpectMatch("[[:punct:]]", "!", true)
+    regexExpectMatch("\\h+", " \t ", true)
+    regexExpectMatch("\\H+", "abc", true)
+    regexExpectMatch("\\v+", "\n\r", true)
+    regexExpectMatch("\\V+", "abc", true)
+    regexExpectMatch("\\R", "\r\n", true)
+    regexExpectMatch("\\N+", "abc", true)
+    regexExpectMatch("\\Q[\\E", "[", true)
+    regexExpectMatch("[\\Q]\\E]", "]", true)
+    regexExpectMatch("\\x41\\x{42}\\o{103}", "ABC", true)
+    regexExpectMatch("\\cB", "", true)
+    regexExpectMatch("\\e\\a\\f\\t\\n\\r", "\t\n\r", true)
+    regexExpectMatch("(?i)ß", "ẞ", true)
+    regexExpectMatch("(?i)σ", "ς", true)
+    regexExpectMatch("(?i)σ", "Σ", true)
+    regexExpectMatch("(a)(?:b)(c)?", "abc", true)
+    regexExpectMatch("(?(DEFINE)(?<d>[0-9]+))(?&d)", "123", true)
+    regexExpectMatch("(a|(?1))+", "aaa", true)
+    regexExpectMatch("(?=a)(?!b)a", "a", true)
+    regexExpectMatch("(?<=^)a", "a", true)
+
+    var m = match CompileRegex("a") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    var found = m.Match("axa")
+    expect(found.Matches())
+    expect(regexTestFetch(found, 0) == "a")
+    var nextOk = false
+    match found.Next() {
+        Ok(value): { nextOk = value }
+        Err(_): {}
+    }
+    expect(nextOk)
+    expect(regexTestSpanIs(found, 0, 2, 3))
+    var nextAgain = true
+    match found.Next() {
+        Ok(value): { nextAgain = value }
+        Err(_): {}
+    }
+    expect(!nextAgain)
+
+    var stars = match CompileRegex("a*") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    var all = stars.Match("aax")
+    expect(all.Matches())
+    expect(regexTestFetch(all, 0) == "aa")
+    expect(regexTestSpanIs(all, 0, 0, 2))
+    var step = all
+    var ok = false
+    match step.Next() {
+        Ok(value): { ok = value }
+        Err(_): {}
+    }
+    expect(ok)
+    expect(regexTestSpanIs(step, 0, 2, 2))
+    match step.Next() {
+        Ok(value): { ok = value }
+        Err(_): {}
+    }
+    expect(ok)
+    expect(regexTestSpanIs(step, 0, 3, 3))
+    match step.Next() {
+        Ok(value): { ok = value }
+        Err(_): {}
+    }
+    expect(!ok)
+
+    var empty = match CompileRegex("") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    var hits = empty.Match("é")
+    expect(hits.Matches())
+    expect(regexTestSpanIs(hits, 0, 0, 0))
+    var second = hits
+    var more = false
+    match second.Next() {
+        Ok(value): { more = value }
+        Err(_): {}
+    }
+    expect(more)
+    expect(regexTestSpanIs(second, 0, 2, 2))
+
+    var look = match CompileRegex("(?=[A-Z0-9])") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    var foundLook = look.Match("RegExTest")
+    expect(regexTestSpanIs(foundLook, 0, 0, 0))
+    var walk = foundLook
+    var nextExists = false
+    match walk.Next() {
+        Ok(value): { nextExists = value }
+        Err(_): {}
+    }
+    expect(nextExists)
+    expect(regexTestSpanIs(walk, 0, 3, 3))
+    match walk.Next() {
+        Ok(value): { nextExists = value }
+        Err(_): {}
+    }
+    expect(nextExists)
+    expect(regexTestSpanIs(walk, 0, 5, 5))
+
+    var at = match CompileRegex("a") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    const subject = NewRegexSubject("ababa")
+    const hit2 = at.MatchAt(subject, 2) else { expect(false) return }
+    expect(hit2.Start() == 2 && hit2.End() == 3)
+    const hitSpan = hit2.Span(0) else { expect(false) return }
+    expect(hitSpan.Start == 2 && hitSpan.End == 3)
+    const hit4 = at.MatchAt(subject, 4) else { expect(false) return }
+    expect(hit4.Start() == 4 && hit4.End() == 5)
+    const none = at.MatchAt(subject, 5)
+    var noHit = false
+    match none {
+        None: { noHit = true }
+        Some(_): {}
+    }
+    expect(noHit)
+
+    var dots = match CompileRegex("a(.)") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    const df = dots.Match("aé")
+    expect(regexTestFetch(df, 1) == "é")
+    expect(regexTestSpanIs(df, 1, 1, 3))
+
+    var opt = match CompileRegex("(a)?(b)") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    const of = opt.Match("b")
+    expect(regexTestFetch(of, 0) == "b")
+    expect(regexTestSpanIs(of, 1, -1, -1))
+    expect(regexTestFetch(of, 2) == "b")
+    expect(regexTestSpanIs(of, 3, 0, 0) == false)
+
+    var named = match CompileRegex("a(?P<A>.)(?P<B>.)?") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    expect(named.GroupNumber("A") == 1)
+    expect(named.GroupNumber("B") == 2)
+    expect(named.GroupNumber("C") == -1)
+    expect(named.GetCaptureCount() == 2)
+    const nf = named.Match("aàx")
+    expect(regexTestFetch(nf, 1) == "à")
+    expect(regexTestSpanIs(nf, 1, 1, 3))
+    expect(regexTestFetch(nf, 2) == "x")
+    expect(regexTestSpanIs(nf, 2, 3, 4))
+
+    var dup = match CompileRegex("(?J)(?P<N>a)|(?P<N>b)") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    expect(dup.GroupNumber("N") == 1)
+    expect(regexTestFetch(dup.Match("ab"), 1) == "a")
+    var dup2 = match CompileRegex("(?J)(?P<N>aa)(?P<N>a)") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    expect(regexTestFetch(dup2.Match("aaa"), 1) == "aa")
+
+    regexExpectReplace("a", "ababa", "A", "AbAbA")
+    regexExpectReplace("(a)", "ab", "[\\1]", "[a]b")
+    regexExpectReplace("a(?P<G>.)c", "xabcy", "X\\g<G>X", "xXbXy")
+    regexExpectReplace("a", "a", "\\\\\\0", "\\a")
+    regexExpectReplace(".", "a", "\\0141", "a")
+    regexExpectReplace("a(.)", "abc", "\\078", "8c")
+    regexExpectReplace("a(.)", "abc", "\\077", "?c")
+    regexExpectReplace("", "bab", "\\x{0634}", "شbشaشbش")
+    regexExpectReplace("", "", "\\t", "\t")
+    regexExpectReplace("", "", "\\v", "")
+    regexExpectReplace("", "", "\\r", "\r")
+    regexExpectReplace("", "", "\\n", "\n")
+    regexExpectReplace("", "", "\\f", "")
+    regexExpectReplace("", "", "\\a", "")
+    regexExpectReplace("", "", "\\b", "")
+    regexExpectReplace("", "", "\\Lab\\Ec", "abc")
+    regexExpectReplace("", "", "\\Uab\\Ec", "ABc")
+    regexExpectReplace("", "", "a\\ubc", "aBc")
+    regexExpectReplace("", "", "A\\uBC", "ABC")
+    regexExpectReplace("", "", "A\\lBC", "AbC")
+    regexExpectReplace(".", "a", "x\\U\\0y\\Ez", "xAYz")
+    regexExpectReplace("a", "bab", "\\x61", "bab")
+    regexExpectReplace("a", "bab", "\\0\\x5A", "baZb")
+    regexExpectReplace("a", "bab", "\\1\\x{5A}", "bZb")
+    regexExpectReplace(".", "ab", "x\\u\\0y\\Ez", "xAyzxByz")
+    regexExpectReplace("a", "a", "\\x{00E0}", "à")
+    regexExpectEscape("hello world", "hello world")
+    regexExpectEscape("hello.world", "hello\\.world")
+    regexExpectEscape("a(b\\b.$", "a\\(b\\\\b\\.\\$")
+    regexExpectEscape("€*e", "€\\*e")
+    regexExpectEscape("a$", "a\\$")
+    regexExpectEscape("$a", "\\$a")
+    regexExpectEscape("|()[]{}^$*+?.", "\\|\\(\\)\\[\\]\\{\\}\\^\\$\\*\\+\\?\\.")
+
+    regexExpectCompileError("\\", 5)
+    regexExpectCompileError("[", 10)
+    regexExpectCompileError("(", 16)
+    regexExpectCompileError(")", 16)
+    regexExpectCompileError("\\p{Nope}", 34)
+    regexExpectCompileError("\\k<none>", 17)
+    regexExpectCompileError("(?<=a+)b", 21)
+    regexExpectCompileError("(?<x>a)(?<x>b)", 32)
+    regexExpectCompileError("\\o{999}", 0)
+    regexExpectCompileError("(?<=a|b+)c", 21)
+    regexExpectCompileError("[[=x=]]", 26)
+
+    var def = match CompileRegex("(?(DEFINE)(?<digits>[0-9]+))(?&digits)") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    expect(def.IsMatch("123"))
+    expect(!def.IsMatch("abc"))
+    var rec = match CompileRegex("\\A(?<p>\\((?:[^()]|(?&p))*\\))\\z") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    expect(rec.IsMatch("(a(b)c)"))
+    expect(!rec.IsMatch("(a(b)"))
+    var whole = match CompileRegex("(a|(?R))+") {
+        Ok(found): found
+        Err(_): { expect(false) return }
+    }
+    expect(whole.IsMatch("aaa"))
+}

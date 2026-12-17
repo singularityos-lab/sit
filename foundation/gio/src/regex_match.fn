@@ -1,0 +1,554 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+fn regexClassRangeMatches(entry regexRange, codepoint u32, caseless bool) bool {
+    if entry.Kind == 0 {
+        if codepoint >= entry.Low && codepoint <= entry.High return true
+        if !caseless return false
+        const folded = regexSimpleFold(codepoint)
+        if folded >= entry.Low && folded <= entry.High return true
+        const lower = regexCasePoint(codepoint, true)
+        if lower >= entry.Low && lower <= entry.High return true
+        const upper = regexCasePoint(codepoint, false)
+        return upper >= entry.Low && upper <= entry.High
+    }
+    if entry.Kind == 13 return regexPropertyMatches(entry.Code, codepoint)
+    if entry.Kind == 14 return !regexPropertyMatches(entry.Code, codepoint)
+    if entry.Kind == 1 return regexIsDigitClass(codepoint)
+    if entry.Kind == 2 return regexIsWordClass(codepoint)
+    if entry.Kind == 3 return regexIsSpaceClass(codepoint)
+    if entry.Kind == 4 return !regexIsDigitClass(codepoint)
+    if entry.Kind == 5 return !regexIsWordClass(codepoint)
+    if entry.Kind == 6 return !regexIsSpaceClass(codepoint)
+    if entry.Kind == 7 return regexIsHorizontalSpace(codepoint)
+    if entry.Kind == 8 return !regexIsHorizontalSpace(codepoint)
+    if entry.Kind == 9 return regexIsVerticalSpace(codepoint)
+    if entry.Kind == 10 return !regexIsVerticalSpace(codepoint)
+    false
+}
+
+fn regexClassMatches(p regexProgram, start i32, length i32, negated bool, flags i32, codepoint u32) bool {
+    var hit = false
+    var index = 0
+    const caseless = (flags & 1) != 0
+    while index < length {
+        const entry = regexRangeAt(p.ranges, start + index)
+        if regexClassRangeMatches(entry, codepoint, caseless) {
+            hit = true
+            break
+        }
+        index += 1
+    }
+    if negated return !hit
+    hit
+}
+
+fn regexWordBefore(value String, pos u64) bool {
+    if pos == 0 return false
+    var at = pos - 1
+    while at > 0 {
+        const byte = regexByte(value, at)
+        if byte < 128 || byte >= 192 break
+        at -= 1
+    }
+    regexIsWordClass(uniDecodeAt(value, at))
+}
+
+fn regexWordAfter(value String, pos u64) bool {
+    if pos >= text.ByteLen(value) return false
+    regexIsWordClass(uniDecodeAt(value, pos))
+}
+
+fn regexAtLineStart(value String, pos u64) bool {
+    if pos == 0 return true
+    if pos > text.ByteLen(value) return false
+    var at = pos - 1
+    while at > 0 {
+        const byte = regexByte(value, at)
+        if byte < 128 || byte >= 192 break
+        at -= 1
+    }
+    const previous = uniDecodeAt(value, at)
+    if !regexIsNewline(previous) return false
+    if previous == 13 && pos < text.ByteLen(value) {
+        const next = regexByte(value, pos)
+        if next == 10 return false
+    }
+    true
+}
+
+fn regexAtLineEnd(value String, pos u64) bool {
+    const size = text.ByteLen(value)
+    if pos > size return false
+    if pos == size return true
+    const codepoint = uniDecodeAt(value, pos)
+    if !regexIsNewline(codepoint) return false
+    if codepoint == 10 && pos > 0 {
+        const previous = regexByte(value, pos - 1)
+        if previous == 13 return false
+    }
+    true
+}
+
+fn regexAtFinalNewline(value String, pos u64) bool {
+    const size = text.ByteLen(value)
+    if pos == size return true
+    if !regexAtLineEnd(value, pos) return false
+    const codepoint = uniDecodeAt(value, pos)
+    if codepoint == 13 && pos + 1 < size {
+        const next = regexByte(value, pos + 1)
+        if next == 10 {
+            return pos + 2 == size
+        }
+    }
+    const step = uniSequenceLength(regexByte(value, pos))
+    pos + step == size
+}
+
+fn regexZeroMarks(count i32) collections.Vec<i64> {
+    var marks = collections.NewVec<i64>()
+    var index = 0
+    while index < count {
+        marks.Push(0)
+        index += 1
+    }
+    marks
+}
+
+fn regexResetMarks(&marks collections.Vec<i64>) void {
+    var index = 0
+    while index < marks.Len() {
+        marks.Put(index, 0)
+        index += 1
+    }
+}
+
+fn regexMatchBackref(inst regexInst, value String, &slots collections.Vec<i64>, &pos u64) bool {
+    const begin = regexSlotAt(slots, inst.A * 2)
+    const finish = regexSlotAt(slots, inst.A * 2 + 1)
+    if begin < 0 || finish < 0 || finish < begin return false
+    const beginPos = regexToU64(begin)
+    const finishPos = regexToU64(finish)
+    const caseless = (inst.Flags & 1) != 0
+    const valueLen = text.ByteLen(value)
+    var source = beginPos
+    const startTarget = regexReadU64(pos)
+    var target = startTarget
+    while source < finishPos {
+        if target >= valueLen return false
+        const sourceCp = uniDecodeAt(value, source)
+        const targetCp = uniDecodeAt(value, target)
+        if !regexCaseEqual(sourceCp, targetCp, caseless) return false
+        const sourceStep = uniSequenceLength(regexByte(value, source))
+        const targetStep = uniSequenceLength(regexByte(value, target))
+        source += sourceStep
+        target += targetStep
+    }
+    pos = target
+    true
+}
+
+fn regexRun(
+    p regexProgram,
+    value String,
+    startPc i32,
+    startPos u64,
+    matchStart u64,
+    &slots collections.Vec<i64>,
+    &marks collections.Vec<i64>,
+    depth i32
+) Option<u64> {
+    if depth > 200 return .None
+    const valueLen = text.ByteLen(value)
+    var frames = collections.NewVec<regexBacktrack>()
+    var pc = startPc
+    var pos = startPos
+    var steps u64 = 0
+    var running = true
+    while running {
+        steps += 1
+        if steps > 20000000 {
+            return .None
+        }
+        const instCount = p.instructions.Len()
+        var failed = false
+        if pc < 0 || pc >= instCount {
+            failed = true
+        } else {
+            const inst = regexInstAt(p.instructions, pc)
+            if inst.Op == .RiMatch || inst.Op == .RiSubEnd {
+                return .Some(pos)
+            }
+            if inst.Op == .RiChar {
+                if pos >= valueLen {
+                    failed = true
+                } else {
+                    const cp = uniDecodeAt(value, pos)
+                    const wanted = regexI32ToU32(inst.A)
+                    if !regexCaseEqual(cp, wanted, (inst.Flags & 1) != 0) {
+                        failed = true
+                    } else {
+                        const advance = uniSequenceLength(regexByte(value, pos))
+                        pos += advance
+                        pc += 1
+                    }
+                }
+            }
+            if inst.Op == .RiDot {
+                if pos >= valueLen {
+                    failed = true
+                } else {
+                    const cp = uniDecodeAt(value, pos)
+                    if (inst.Flags & 4) == 0 && regexIsNewline(cp) {
+                        failed = true
+                    } else {
+                        const advance = uniSequenceLength(regexByte(value, pos))
+                        pos += advance
+                        pc += 1
+                    }
+                }
+            }
+            if inst.Op == .RiNotNewline {
+                if pos >= valueLen {
+                    failed = true
+                } else {
+                    const cp = uniDecodeAt(value, pos)
+                    if regexIsNewline(cp) {
+                        failed = true
+                    } else {
+                        const advance = uniSequenceLength(regexByte(value, pos))
+                        pos += advance
+                        pc += 1
+                    }
+                }
+            }
+            if inst.Op == .RiNewlineSeq {
+                if pos >= valueLen {
+                    failed = true
+                } else {
+                    const cp = uniDecodeAt(value, pos)
+                    var handled = false
+                    if cp == 13 && pos + 1 < valueLen && regexByte(value, pos + 1) == 10 {
+                        pos += 2
+                        pc += 1
+                        handled = true
+                    }
+                    if !handled && regexIsNewline(cp) {
+                        const advance = uniSequenceLength(regexByte(value, pos))
+                        pos += advance
+                        pc += 1
+                        handled = true
+                    }
+                    if !handled {
+                        failed = true
+                    }
+                }
+            }
+            if inst.Op == .RiClass {
+                if pos >= valueLen {
+                    failed = true
+                } else {
+                    const cp = uniDecodeAt(value, pos)
+                    if !regexClassMatches(p, inst.A, inst.B, inst.Flag, inst.Flags, cp) {
+                        failed = true
+                    } else {
+                        const advance = uniSequenceLength(regexByte(value, pos))
+                        pos += advance
+                        pc += 1
+                    }
+                }
+            }
+            if inst.Op == .RiAnchor {
+                var ok = false
+                if inst.A == 0 {
+                    if (inst.Flags & 2) != 0 {
+                        ok = regexAtLineStart(value, pos)
+                    } else {
+                        ok = pos == 0
+                    }
+                }
+                if inst.A == 1 {
+                    if (inst.Flags & 2) != 0 {
+                        ok = regexAtLineEnd(value, pos)
+                    } else {
+                        ok = regexAtFinalNewline(value, pos)
+                    }
+                }
+                if inst.A == 2 {
+                    ok = pos == 0
+                }
+                if inst.A == 3 {
+                    ok = pos == valueLen
+                }
+                if inst.A == 4 {
+                    ok = regexAtFinalNewline(value, pos)
+                }
+                if inst.A == 5 {
+                    const before = regexWordBefore(value, pos)
+                    const after = regexWordAfter(value, pos)
+                    ok = (before != after) == inst.Flag
+                }
+                if inst.A == 7 {
+                    ok = pos == matchStart
+                }
+                if ok {
+                    pc += 1
+                } else {
+                    failed = true
+                }
+            }
+            if inst.Op == .RiBackref {
+                if regexMatchBackref(inst, value, &slots, &pos) {
+                    pc += 1
+                } else {
+                    failed = true
+                }
+            }
+            if inst.Op == .RiSave {
+                if inst.A < 0 || inst.A >= slots.Len() {
+                    failed = true
+                } else {
+                    regexSlotSet(&slots, inst.A, regexToI64(pos))
+                    pc += 1
+                }
+            }
+            if inst.Op == .RiKeep {
+                regexSlotSet(&slots, 0, regexToI64(pos))
+                pc += 1
+            }
+            if inst.Op == .RiSplit {
+                var savedSlots = regexCloneI64(slots)
+                var savedMarks = regexCloneI64(marks)
+                frames.Push(regexBacktrack { Pc = inst.B Pos = pos Slots = $savedSlots Marks = $savedMarks })
+                pc = inst.A
+            }
+            if inst.Op == .RiJump {
+                pc = inst.A
+            }
+            if inst.Op == .RiMark {
+                if inst.A < 0 || inst.A >= marks.Len() {
+                    failed = true
+                } else {
+                    regexSlotSet(&marks, inst.A, regexToI64(pos))
+                    pc += 1
+                }
+            }
+            if inst.Op == .RiRepeatTail {
+                const markValue = regexSlotAt(marks, inst.A)
+                if regexToI64(pos) == markValue {
+                    pc = inst.C
+                } else {
+                    pc = inst.B
+                }
+            }
+            if inst.Op == .RiAtomicBegin {
+                regexSlotSet(&marks, inst.A, regexToI64(regexToU64(i64.From(frames.Len()))))
+                pc += 1
+            }
+            if inst.Op == .RiAtomicEnd {
+                const saved = regexToI32(regexToU32(regexToU64(regexSlotAt(marks, inst.A))))
+                while frames.Len() > saved {
+                    match frames.Pop() {
+                        None: { break }
+                        Some(_): {}
+                    }
+                }
+                pc += 1
+            }
+            if inst.Op == .RiLook {
+                var tempSlots = regexCloneI64(slots)
+                var tempMarks = regexZeroMarks(p.markCount)
+                if inst.Flags == 0 || inst.Flags == 1 {
+                    var found = false
+                    const lookResult = regexRun(p, value, inst.A, pos, matchStart, &tempSlots, &tempMarks, depth + 1)
+                    match lookResult {
+                        Some(_): { found = true }
+                        None: {}
+                    }
+                    if inst.Flags == 0 {
+                        if found {
+                            regexCopyInto(&slots, tempSlots)
+                            pc += 1
+                        } else {
+                            failed = true
+                        }
+                    }
+                    if inst.Flags == 1 {
+                        if found {
+                            failed = true
+                        } else {
+                            pc += 1
+                        }
+                    }
+                }
+                if inst.Flags == 2 || inst.Flags == 3 {
+                    var matched = false
+                    var branchIndex = 0
+                    while branchIndex < inst.B {
+                        const table = inst.A + branchIndex
+                        var length = 0
+                        var subPc = -1
+                        if table >= 0 && table < p.lookLengths.Len() {
+                            p.lookLengths.Visit(table, fn(item i32) void capture(&length) { length = item })
+                        }
+                        if table >= 0 && table < p.lookStarts.Len() {
+                            p.lookStarts.Visit(table, fn(item i32) void capture(&subPc) { subPc = item })
+                        }
+                        const backOpt = regexBackChars(value, pos, length)
+                        var hasBack = false
+                        var back u64 = 0
+                        match backOpt {
+                            Some(found): { hasBack = true back = found }
+                            None: {}
+                        }
+                        if hasBack && subPc >= 0 {
+                            regexCopyInto(&tempSlots, slots)
+                            regexResetMarks(&tempMarks)
+                            const result = regexRun(p, value, subPc, back, matchStart, &tempSlots, &tempMarks, depth + 1)
+                            var matchedEnd = false
+                            match result {
+                                Some(found): {
+                                    if found == pos {
+                                        matchedEnd = true
+                                    }
+                                }
+                                None: {}
+                            }
+                            if matchedEnd {
+                                matched = true
+                                break
+                            }
+                        }
+                        branchIndex += 1
+                    }
+                    if inst.Flags == 2 {
+                        if matched {
+                            regexCopyInto(&slots, tempSlots)
+                            pc += 1
+                        } else {
+                            failed = true
+                        }
+                    }
+                    if inst.Flags == 3 {
+                        if matched {
+                            failed = true
+                        } else {
+                            pc += 1
+                        }
+                    }
+                }
+            }
+            if inst.Op == .RiCall {
+                var tempSlots = regexCloneI64(slots)
+                var tempMarks = regexZeroMarks(p.markCount)
+                const result = regexRun(p, value, inst.A, pos, matchStart, &tempSlots, &tempMarks, depth + 1)
+                var callOk = false
+                var endPos u64 = 0
+                match result {
+                    Some(found): { callOk = true endPos = found }
+                    None: {}
+                }
+                if callOk {
+                    regexCopyInto(&slots, tempSlots)
+                    pos = endPos
+                    pc += 1
+                } else {
+                    failed = true
+                }
+            }
+        }
+        if failed {
+            const savedOpt = frames.Pop()
+            var saved = regexBacktrack { Pc = 0 Pos = 0 Slots = collections.NewVec<i64>() Marks = collections.NewVec<i64>() }
+            var hasSaved = false
+            match savedOpt {
+                Some(valueFrame): { saved = valueFrame hasSaved = true }
+                None: {}
+            }
+            if !hasSaved {
+                return .None
+            }
+            pc = saved.Pc
+            pos = saved.Pos
+            regexCopyInto(&slots, saved.Slots)
+            regexCopyInto(&marks, saved.Marks)
+        }
+    }
+    .None
+}
+
+fn regexMatchAt(p regexProgram, value String, startPos u64, matchStart u64) Option<regexMatchResult> {
+    var slots = collections.NewVec<i64>()
+    const slotCount = (p.groupCount + 1) * 2
+    var slotIndex = 0
+    while slotIndex < slotCount {
+        slots.Push(-1)
+        slotIndex += 1
+    }
+    var marks = regexZeroMarks(p.markCount)
+    const result = regexRun(p, value, 0, startPos, matchStart, &slots, &marks, 0)
+    var matched = false
+    match result {
+        Some(_): { matched = true }
+        None: {}
+    }
+    if !matched return .None
+    const begin = regexSlotAt(slots, 0)
+    const finish = regexSlotAt(slots, 1)
+    if begin < 0 || finish < 0 || finish < begin return .None
+    .Some(regexMatchResult { Start = begin End = finish Slots = $slots })
+}
+
+fn regexSearch(p regexProgram, value String, from u64) Option<regexMatchResult> {
+    const valueLen = text.ByteLen(value)
+    var start = from
+    while start <= valueLen {
+        const found = regexMatchAt(p, value, start, from)
+        match found {
+            Some(result): { return .Some(result) }
+            None: {}
+        }
+        if start >= valueLen break
+        const startStep = uniSequenceLength(regexByte(value, start))
+        start += startStep
+    }
+    .None
+}
+
+fn regexNextMatch(
+    p regexProgram,
+    value String,
+    &searchPos u64,
+    &prevStart i64,
+    &prevEnd i64
+) Option<regexMatchResult> {
+    const valueLen = text.ByteLen(value)
+    while searchPos <= valueLen {
+        var requested u64 = 0
+        requested = regexReadU64(searchPos)
+        const found = regexSearch(p, value, requested)
+        match found {
+            Some(result): {
+                const endPos = regexToU64(result.End)
+                var nextPos = endPos
+                if regexToI64(requested) == result.End {
+                    nextPos = requested + uniSequenceLength(regexByte(value, requested))
+                }
+                searchPos = nextPos
+                if result.Start == prevStart && result.End == prevEnd {
+                    continue
+                }
+                prevStart = result.Start
+                prevEnd = result.End
+                return .Some(result)
+            }
+            None: {
+                searchPos = valueLen + 1
+                return .None
+            }
+        }
+    }
+    .None
+}

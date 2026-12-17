@@ -1,0 +1,322 @@
+package sit.gio
+
+import sinty.collections
+
+fn regexCompileNode(&p regexProgram, nodeIndex i32) void {
+    if p.failed return
+    if nodeIndex < 0 || nodeIndex >= p.nodes.Len() {
+        regexFail(&p, 4, "unknown error")
+        return
+    }
+    const node = regexNodeAt(p.nodes, nodeIndex)
+    if node.Kind == .RkEmpty || node.Kind == .RkDefine {
+        return
+    }
+    if node.Kind == .RkLiteral {
+        discard regexEmit(&p, .RiChar, regexToI32(node.Value), 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkDot {
+        discard regexEmit(&p, .RiDot, 0, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkNotNewline {
+        discard regexEmit(&p, .RiNotNewline, 0, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkNewlineSeq {
+        discard regexEmit(&p, .RiNewlineSeq, 0, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkClass {
+        discard regexEmit(&p, .RiClass, node.SeqStart, node.SeqLen, 0, node.Flag, node.Flags)
+        return
+    }
+    if node.Kind == .RkAnchor {
+        discard regexEmit(&p, .RiAnchor, node.Extra, 0, 0, node.Flag, node.Flags)
+        return
+    }
+    if node.Kind == .RkKeep {
+        discard regexEmit(&p, .RiKeep, 0, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkBackref {
+        var group = regexToI32(node.Value)
+        if node.TextIndex >= 0 {
+            group = regexNameIndex(p, regexText(p, node.TextIndex))
+        }
+        if group <= 0 || group > p.groupCount {
+            regexFail(&p, 17, "reference to non-existent subpattern")
+            return
+        }
+        discard regexEmit(&p, .RiBackref, group, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkSequence {
+        var index = 0
+        while index < node.SeqLen {
+            const child = regexChildAt(p.seqChildren, node.SeqStart + index)
+            regexCompileNode(&p, child)
+            if p.failed return
+            index += 1
+        }
+        return
+    }
+    if node.Kind == .RkAlternation {
+        var jumps = collections.NewVec<i32>()
+        var index = 0
+        while index < node.SeqLen - 1 {
+            const child = regexChildAt(p.altChildren, node.SeqStart + index)
+            const splitPc = regexEmit(&p, .RiSplit, 0, 0, 0, false, node.Flags)
+            const bodyPc = p.instructions.Len()
+            regexPatchA(&p, splitPc, bodyPc)
+            regexCompileNode(&p, child)
+            if p.failed return
+            const jumpPc = regexEmit(&p, .RiJump, 0, 0, 0, false, node.Flags)
+            jumps.Push(jumpPc)
+            const afterBranchPc = p.instructions.Len()
+            regexPatchB(&p, splitPc, afterBranchPc)
+            index += 1
+        }
+        const last = regexChildAt(p.altChildren, node.SeqStart + node.SeqLen - 1)
+        regexCompileNode(&p, last)
+        if p.failed return
+        const endPc = p.instructions.Len()
+        var jumpIndex = 0
+        while jumpIndex < jumps.Len() {
+            const jumpPc = regexChildAt(jumps, jumpIndex)
+            regexPatchA(&p, jumpPc, endPc)
+            jumpIndex += 1
+        }
+        return
+    }
+    if node.Kind == .RkGroup {
+        const groupIndex = regexToI32(node.Value)
+        discard regexEmit(&p, .RiSave, groupIndex * 2, 0, 0, false, node.Flags)
+        regexCompileNode(&p, node.Child)
+        if p.failed return
+        discard regexEmit(&p, .RiSave, groupIndex * 2 + 1, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkNonCapt {
+        regexCompileNode(&p, node.Child)
+        return
+    }
+    if node.Kind == .RkAtomic {
+        const markSlot = p.markCount
+        p.markCount += 1
+        discard regexEmit(&p, .RiAtomicBegin, markSlot, 0, 0, false, node.Flags)
+        regexCompileNode(&p, node.Child)
+        if p.failed return
+        discard regexEmit(&p, .RiAtomicEnd, markSlot, 0, 0, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkLook {
+        discard regexEmit(&p, .RiLook, -1, 0, nodeIndex, false, node.Extra)
+        return
+    }
+    if node.Kind == .RkCall {
+        var group = regexToI32(node.Value)
+        if node.TextIndex >= 0 {
+            group = regexNameIndex(p, regexText(p, node.TextIndex))
+        }
+        if group < 0 || group > p.groupCount {
+            regexFail(&p, 17, "reference to non-existent subpattern")
+            return
+        }
+        discard regexEmit(&p, .RiCall, -2, group, nodeIndex, false, node.Flags)
+        return
+    }
+    if node.Kind == .RkRepeat {
+        var possessiveSlot = -1
+        if node.Flag {
+            possessiveSlot = p.markCount
+            p.markCount += 1
+            discard regexEmit(&p, .RiAtomicBegin, possessiveSlot, 0, 0, false, node.Flags)
+        }
+        var copy = 0
+        while copy < node.Min {
+            regexCompileNode(&p, node.Child)
+            if p.failed return
+            copy += 1
+        }
+        if node.Max < 0 {
+            const markSlot = p.markCount
+            p.markCount += 1
+            const loopPc = p.instructions.Len()
+            const splitPc = regexEmit(&p, .RiSplit, 0, 0, 0, false, node.Flags)
+            const bodyPc = p.instructions.Len()
+            discard regexEmit(&p, .RiMark, markSlot, 0, 0, false, node.Flags)
+            regexCompileNode(&p, node.Child)
+            if p.failed return
+            const tailPc = regexEmit(&p, .RiRepeatTail, markSlot, loopPc, 0, false, node.Flags)
+            const afterPc = p.instructions.Len()
+            if node.Greedy {
+                regexPatchA(&p, splitPc, bodyPc)
+                regexPatchB(&p, splitPc, afterPc)
+            } else {
+                regexPatchA(&p, splitPc, afterPc)
+                regexPatchB(&p, splitPc, bodyPc)
+            }
+            regexPatchC(&p, tailPc, afterPc)
+        } else {
+            const optional = node.Max - node.Min
+            if optional > 0 {
+                var splits = collections.NewVec<i32>()
+                var bodies = collections.NewVec<i32>()
+                var extra = 0
+                while extra < optional {
+                    const splitPc = regexEmit(&p, .RiSplit, 0, 0, 0, false, node.Flags)
+                    const bodyPc = p.instructions.Len()
+                    splits.Push(splitPc)
+                    bodies.Push(bodyPc)
+                    regexCompileNode(&p, node.Child)
+                    if p.failed return
+                    extra += 1
+                }
+                const afterPc = p.instructions.Len()
+                var splitIndex = 0
+                while splitIndex < splits.Len() {
+                    const splitPc = regexChildAt(splits, splitIndex)
+                    const bodyPc = regexChildAt(bodies, splitIndex)
+                    if node.Greedy {
+                        regexPatchA(&p, splitPc, bodyPc)
+                        regexPatchB(&p, splitPc, afterPc)
+                    } else {
+                        regexPatchA(&p, splitPc, afterPc)
+                        regexPatchB(&p, splitPc, bodyPc)
+                    }
+                    splitIndex += 1
+                }
+            }
+        }
+        if node.Flag {
+            discard regexEmit(&p, .RiAtomicEnd, possessiveSlot, 0, 0, false, node.Flags)
+        }
+        return
+    }
+    regexFail(&p, 4, "unknown error")
+}
+
+fn regexCompileLook(&p regexProgram, pc i32) void {
+    const inst = regexInstAt(p.instructions, pc)
+    const node = regexNodeAt(p.nodes, inst.C)
+    const mode = inst.Flags
+    if mode == 0 || mode == 1 {
+        const start = p.instructions.Len()
+        regexCompileNode(&p, node.Child)
+        if p.failed return
+        discard regexEmit(&p, .RiSubEnd, 0, 0, 0, false, 0)
+        regexPatchA(&p, pc, start)
+        return
+    }
+    var branches = collections.NewVec<i32>()
+    const child = regexNodeAt(p.nodes, node.Child)
+    if child.Kind == .RkAlternation {
+        var index = 0
+        while index < child.SeqLen {
+            branches.Push(regexChildAt(p.altChildren, child.SeqStart + index))
+            index += 1
+        }
+    } else {
+        branches.Push(node.Child)
+    }
+    const tableStart = p.lookStarts.Len()
+    var count = 0
+    var index = 0
+    while index < branches.Len() {
+        const branch = regexChildAt(branches, index)
+        const lengthOpt = regexNodeFixedLength(&p, branch)
+        var length i32 = 0
+        match lengthOpt {
+            None: {
+                const position = p.size
+                regexFailAt(&p, 21, position, "lookbehind assertion is not fixed length")
+                return
+            }
+            Some(found): { length = found }
+        }
+        const start = p.instructions.Len()
+        regexCompileNode(&p, branch)
+        if p.failed return
+        discard regexEmit(&p, .RiSubEnd, 0, 0, 0, false, 0)
+        p.lookStarts.Push(start)
+        p.lookLengths.Push(length)
+        count += 1
+        index += 1
+    }
+    regexPatchA(&p, pc, tableStart)
+    regexPatchB(&p, pc, count)
+}
+
+fn regexCompileCall(&p regexProgram, pc i32) void {
+    const inst = regexInstAt(p.instructions, pc)
+    const group = inst.B
+    if group < 0 || group > p.groupCount {
+        regexFail(&p, 17, "reference to non-existent subpattern")
+        return
+    }
+    while p.groupCompiled.Len() <= group {
+        p.groupCompiled.Push(-1)
+    }
+    var existing i32 = -1
+    p.groupCompiled.Visit(group, fn(item i32) void capture(&existing) { existing = item })
+    if existing >= 0 {
+        regexPatchA(&p, pc, existing)
+        return
+    }
+    const target = p.instructions.Len()
+    p.groupCompiled.Put(group, target)
+    if group == 0 {
+        var rootNode i32 = -1
+        if p.groupNodes.Len() > 0 {
+            p.groupNodes.Visit(0, fn(item i32) void capture(&rootNode) { rootNode = item })
+        }
+        regexCompileNode(&p, rootNode)
+        if p.failed return
+        discard regexEmit(&p, .RiSubEnd, 0, 0, 0, false, 0)
+    } else {
+        var groupNode i32 = -1
+        if p.groupNodes.Len() > group {
+            p.groupNodes.Visit(group, fn(item i32) void capture(&groupNode) { groupNode = item })
+        }
+        const node = regexNodeAt(p.nodes, groupNode)
+        discard regexEmit(&p, .RiSave, group * 2, 0, 0, false, 0)
+        regexCompileNode(&p, node.Child)
+        if p.failed return
+        discard regexEmit(&p, .RiSave, group * 2 + 1, 0, 0, false, 0)
+        discard regexEmit(&p, .RiSubEnd, 0, 0, 0, false, 0)
+    }
+    regexPatchA(&p, pc, target)
+}
+
+fn regexCompileProgram(&p regexProgram, root i32) bool {
+    while p.groupNodes.Len() <= p.groupCount {
+        p.groupNodes.Push(-1)
+        p.groupCompiled.Push(-1)
+    }
+    if p.groupNodes.Len() == 0 {
+        p.groupNodes.Push(root)
+        p.groupCompiled.Push(-1)
+    } else {
+        p.groupNodes.Put(0, root)
+    }
+    discard regexEmit(&p, .RiSave, 0, 0, 0, false, 0)
+    regexCompileNode(&p, root)
+    if p.failed return false
+    discard regexEmit(&p, .RiSave, 1, 0, 0, false, 0)
+    discard regexEmit(&p, .RiMatch, 0, 0, 0, false, 0)
+    var cursor = 0
+    while cursor < p.instructions.Len() {
+        const inst = regexInstAt(p.instructions, cursor)
+        if inst.Op == .RiLook && inst.A == -1 {
+            regexCompileLook(&p, cursor)
+        }
+        if inst.Op == .RiCall && inst.A == -2 {
+            regexCompileCall(&p, cursor)
+        }
+        if p.failed return false
+        cursor += 1
+    }
+    true
+}
