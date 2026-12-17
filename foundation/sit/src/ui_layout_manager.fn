@@ -119,38 +119,47 @@ contract IsLayoutManager {
     fn Measure(self, widget Widget, orientation Orientation, forSize i32) CustomMeasure {
         const id = self.LayoutManagerId()
         const widgetId = widget.Id()
-        ui.Edit(fn(&state UiState) CustomMeasure capture(id, widgetId, orientation, forSize) {
-            const empty = CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 }
-            const manager = readLayoutManager(&state, id) else { return empty }
-            const slot = liveSlot(&state, widgetId) else { return empty }
-            var measure = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
-            if manager.custom {
-                measure = measureBoxLayout(&state, slot, manager.box, orientation, forSize)
-            } else {
-                if manager.kind != widgetKindOf(&state, slot) return empty
-                measure = measureIntrinsicContents(&state, slot, manager.kind, orientation, forSize)
-            }
-            CustomMeasure { Minimum = measure.minimum Natural = measure.natural MinimumBaseline = measure.minimumBaseline NaturalBaseline = measure.naturalBaseline }
-        })
+        var result = CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 }
+        while true {
+            result = ui.Edit(fn(&state UiState) CustomMeasure capture(id, widgetId, orientation, forSize) {
+                const empty = CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 }
+                const manager = readLayoutManager(&state, id) else { return empty }
+                const slot = liveSlot(&state, widgetId) else { return empty }
+                var measure = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+                if manager.custom {
+                    measure = measureBoxLayout(&state, slot, manager.box, orientation, forSize)
+                } else {
+                    if manager.kind != widgetKindOf(&state, slot) return empty
+                    measure = measureIntrinsicContents(&state, slot, manager.kind, orientation, forSize)
+                }
+                CustomMeasure { Minimum = measure.minimum Natural = measure.natural MinimumBaseline = measure.minimumBaseline NaturalBaseline = measure.naturalBaseline }
+            })
+            if !flushCustomWork(false) break
+        }
+        result
     }
 
     /// gtk_layout_manager_allocate allocates the contents with the supplied width, height and baseline.
     fn Allocate(self, widget Widget, width i32, height i32, baseline i32) void {
         const id = self.LayoutManagerId()
         const widgetId = widget.Id()
-        ui.Edit(fn(&state UiState) void capture(id, widgetId, width, height, baseline) {
-            const manager = readLayoutManager(&state, id) else { return }
-            const slot = liveSlot(&state, widgetId) else { return }
-            const origin = customBoxOf(&state, slot)
-            if manager.custom {
+        while true {
+            ui.Edit(fn(&state UiState) void capture(id, widgetId, width, height, baseline) {
+                const manager = readLayoutManager(&state, id) else { return }
+                const slot = liveSlot(&state, widgetId) else { return }
+                const origin = customBoxOf(&state, slot)
+                if manager.custom {
+                    presentNativeChildren(&state, slot)
+                    allocateBoxLayout(&state, slot, manager.box, origin.x, origin.y, width, height, baseline)
+                    return
+                }
+                if manager.kind != widgetKindOf(&state, slot) return
                 presentNativeChildren(&state, slot)
-                allocateBoxLayout(&state, slot, manager.box, origin.x, origin.y, width, height, baseline)
-                return
-            }
-            if manager.kind != widgetKindOf(&state, slot) return
-            presentNativeChildren(&state, slot)
-            allocateIntrinsicContents(&state, slot, manager.kind, origin.x, origin.y, width, height, baseline)
-        })
+                allocateIntrinsicContents(&state, slot, manager.kind, origin.x, origin.y, width, height, baseline)
+            })
+            if !flushCustomWork(false) break
+        }
+        discard flushCustomWork(true)
     }
 
     /// gtk_layout_manager_get_layout_child.

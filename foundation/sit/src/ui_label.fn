@@ -70,10 +70,17 @@ fn labelLinkAt(&links arena<labelLink>, index u64) labelLink {
     })
 }
 
+/// GtkLabel publishes the rendered text, with markup and mnemonic markers removed.
+fn labelSetAccessibleText(&state UiState, id WidgetId, value String) void {
+    if accessibleRoleIsNameProhibited(a11yRoleOf(&state, id)) return
+    a11yUpdateProperty(&state, id, .Label, AccessibleString(value))
+}
+
 fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
-    widgetDo(id, fn(&state UiState, slot u32) void capture(change) {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(id, change) {
         discard labelSelectRegion(&state, slot, 0, 0)
         var node = takeWidget(&state, slot)
+        const before = labelDisplayText(node)
         change(&node)
         var parsed = labelMarkup(node)
         var old = replace node.labelLinks with newArena<labelLink>()
@@ -106,6 +113,7 @@ fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
         var updated = takeWidget(&state, slot)
         updated.labelLinks = replace parsed.links with newArena<labelLink>()
         restoreWidget(&state, slot, $updated)
+        if before != parsed.Text { labelSetAccessibleText(&state, id, parsed.Text) }
         if index != 0 || old.len() != 0 { setFocusableIn(&state, slot, selectable || index != 0) }
         queueResize(&state, slot)
     })

@@ -1001,11 +1001,16 @@ contract Widget {
     /// gtk_widget_measure.
     fn Measure(self, orientation Orientation, forSize i32) CustomMeasure {
         const id = self.Id()
-        ui.Edit(fn(&state UiState) CustomMeasure capture(id, orientation, forSize) {
-            const slot = liveSlot(&state, id) else { return CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 } }
-            const size = measureWidget(&state, slot, orientation, forSize)
-            CustomMeasure { Minimum = size.minimum Natural = size.natural MinimumBaseline = size.minimumBaseline NaturalBaseline = size.naturalBaseline }
-        })
+        var result = CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 }
+        while true {
+            result = ui.Edit(fn(&state UiState) CustomMeasure capture(id, orientation, forSize) {
+                const slot = liveSlot(&state, id) else { return CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 } }
+                const size = measureWidget(&state, slot, orientation, forSize)
+                CustomMeasure { Minimum = size.minimum Natural = size.natural MinimumBaseline = size.minimumBaseline NaturalBaseline = size.naturalBaseline }
+            })
+            if !flushCustomWork(false) break
+        }
+        result
     }
 
     /// gtk_widget_get_preferred_size.

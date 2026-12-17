@@ -426,6 +426,7 @@ fn NewLabel(value String) Label {
         var node = takeWidget(&state, created.Slot)
         node.text = text.Copy(value)
         restoreWidget(&state, created.Slot, $node)
+        if text.ByteLen(value) != 0 { labelSetAccessibleText(&state, created, value) }
         created
     })
     Label { id = id thread = currentUiThread() }
