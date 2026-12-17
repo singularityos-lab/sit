@@ -72,6 +72,7 @@ fn labelLinkAt(&links arena<labelLink>, index u64) labelLink {
 
 fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
     widgetDo(id, fn(&state UiState, slot u32) void capture(change) {
+        discard labelSelectRegion(&state, slot, 0, 0)
         var node = takeWidget(&state, slot)
         change(&node)
         var parsed = labelMarkup(node)
@@ -151,4 +152,73 @@ fn labelLinkAttrs(&state UiState, slot u32, &content ParsedMarkup) void {
         index += 1
     }
     content.Attributes = attrs
+}
+
+fn labelSelectionBounds(&state UiState, slot u32) [2]i32 {
+    const node = takeWidget(&state, slot)
+    const start = smallerInt(node.labelAnchor, node.labelCaret)
+    const end = largerInt(node.labelAnchor, node.labelCaret)
+    restoreWidget(&state, slot, $node)
+    [start, end]
+}
+
+fn labelSelectRegion(&state UiState, slot u32, start i32, end i32) bool {
+    const node = takeWidget(&state, slot)
+    const selectable = node.selectable
+    const old = [node.labelAnchor, node.labelCaret]
+    var css = node.labelSelection
+    const limited = node.ellipsize != 0 && node.width > 0
+    restoreWidget(&state, slot, $node)
+    if !selectable return false
+    const value = labelTextOf(&state, slot)
+    const length = utf8Length(value)
+    var anchor = if start < 0 { length } else { smallerInt(start, length) }
+    var caret = if end < 0 { length } else { smallerInt(end, length) }
+    if limited {
+        const geometry = widgetGeometry(&state, slot)
+        var placed = labelPlacement(&state, slot, geometry)
+        var index u64 = 0
+        while index < placed.layout.lines.len() {
+            const line = visitArena<textLine, textLine>(&placed.layout.lines, index, fn(item textLine) textLine { item })
+            index += 1
+            if !line.ellipsized continue
+            const left = utf8OffsetOfByte(value, u64.From(line.gapStart))
+            const right = utf8OffsetOfByte(value, u64.From(line.gapEnd))
+            if anchor == caret {
+                if anchor <= left || anchor >= right continue
+                const before = old[0] == right || (old[0] != left && anchor - left < right - anchor)
+                anchor = if before { left } else { right }
+                caret = anchor
+                continue
+            }
+            const reverse = anchor > caret
+            if anchor > left && anchor < right {
+                const before = if reverse { old[0] == right } else { old[0] != left }
+                anchor = if before { left } else { right }
+            }
+            if caret > left && caret < right {
+                const before = if reverse { old[1] != left } else { old[1] == right }
+                caret = if before { left } else { right }
+            }
+        }
+    }
+    if old[0] == anchor && old[1] == caret return true
+    const id = widgetIdOf(&state, slot)
+    if anchor != caret {
+        clipboardClaimPrimary(&state, id)
+        if css == noCssNode() { css = addTextCssNode(&state, slot, "selection") }
+    } else {
+        clipboardReleasePrimary(&state, id)
+        if css != noCssNode() { removeCssNode(&state.css, css) }
+        css = noCssNode()
+    }
+    var updated = takeWidget(&state, slot)
+    updated.labelAnchor = anchor
+    updated.labelCaret = caret
+    updated.labelSelection = css
+    restoreWidget(&state, slot, $updated)
+    atspiTextCaretChanged(&state, id)
+    atspiTextSelectionBoundChanged(&state, id)
+    markDrawPending(&state)
+    true
 }

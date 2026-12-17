@@ -415,7 +415,11 @@ struct atspiTextFacts {
 }
 
 fn atspiLabelFacts(&state UiState, slot u32) atspiTextFacts {
-    atspiTextFacts { contents = labelTextOf(&state, slot) caret = 0 hasSelection = false selection = [0, 0] }
+    const node = takeWidget(&state, slot)
+    const caret = node.labelCaret
+    restoreWidget(&state, slot, $node)
+    const bounds = labelSelectionBounds(&state, slot)
+    atspiTextFacts { contents = labelTextOf(&state, slot) caret = caret hasSelection = bounds[0] != bounds[1] selection = bounds }
 }
 
 fn atspiEntryFacts(&state UiState, slot u32) atspiTextFacts {
@@ -905,7 +909,7 @@ fn atspiAccessibleTextMethod(&state UiState, widget WidgetId, slot u32, kind u8,
     if member == "GetCaretOffset" return atspiIntReply(atspiTextFactsOf(&state, slot, kind).caret)
     if member == "SetCaretOffset" {
         const offset = atspiArgumentI32(arguments, 0)
-        if kind == atspiTextLabel() return atspiBoolReply(atspiLabelSelectable(&state, slot))
+        if kind == atspiTextLabel() return atspiBoolReply(labelSelectRegion(&state, slot, offset, offset))
         if kind == atspiTextEntry() return atspiTextDeferred(atspiPerformTextCaret(), widget, offset, offset, "")
         return atspiTextDeferred(atspiPerformViewCaret(), widget, offset, offset, "")
     }
@@ -1005,7 +1009,7 @@ fn atspiAccessibleTextMethod(&state UiState, widget WidgetId, slot u32, kind u8,
 
 /// gtk_accessible_text_set_selection for each implementation.
 fn atspiTextSetSelection(&state UiState, widget WidgetId, slot u32, kind u8, number i32, start i32, end i32) atspiReply {
-    if kind == atspiTextLabel() return atspiBoolReply(atspiLabelSelectable(&state, slot) && number == 0)
+    if kind == atspiTextLabel() return atspiBoolReply(number == 0 && labelSelectRegion(&state, slot, start, end))
     if number != 0 return atspiBoolReply(false)
     if kind == atspiTextEntry() return atspiTextDeferred(atspiPerformTextSelection(), widget, start, end, "")
     atspiTextDeferred(atspiPerformViewSelection(), widget, start, end, "")

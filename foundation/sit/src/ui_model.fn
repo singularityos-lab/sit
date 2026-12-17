@@ -272,6 +272,9 @@ struct widgetNode {
     labelAttrs AttrList
     labelTabs own arena<labelTab>
     labelLinks own arena<labelLink>
+    labelAnchor i32
+    labelCaret i32
+    labelSelection u32
     labelHover i32
     labelFocus i32
     labelPressed i32
@@ -417,6 +420,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         labelAttrs = NewAttrList()
         labelTabs = newArena<labelTab>()
         labelLinks = newArena<labelLink>()
+        labelAnchor = 0
+        labelCaret = 0
+        labelSelection = noCssNode()
         labelHover = -1
         labelFocus = -1
         labelPressed = -1

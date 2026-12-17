@@ -1193,6 +1193,11 @@ fn textInSelection(&state UiState, slot u32, x i32) bool {
 
 /// _gtk_text_get_selected_text.
 fn textSelectedTextIn(&state UiState, slot u32) String {
+    if widgetKindOf(&state, slot) == .Label {
+        const bounds = labelSelectionBounds(&state, slot)
+        const content = labelTextOf(&state, slot)
+        return utf8Substring(content, bounds[0], bounds[1])
+    }
     const value = textOf(&state, slot)
     if value.selectionBound == value.currentPos return ""
     const content = textBufferText(&state, slot)

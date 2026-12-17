@@ -302,7 +302,14 @@ struct Label implements Widget {
     }
 
     fn SetSelectable(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.selectable = setting })
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(setting) {
+            if !setting { discard labelSelectRegion(&state, slot, 0, 0) }
+            var node = takeWidget(&state, slot)
+            node.selectable = setting
+            const focusable = setting || node.labelLinks.len() != 0
+            restoreWidget(&state, slot, $node)
+            setFocusableIn(&state, slot, focusable)
+        })
     }
 
     fn SetSingleLineMode(self, setting bool) void {
