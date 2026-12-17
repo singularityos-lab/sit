@@ -127,10 +127,10 @@ fn labelLinkAttrs(&state UiState, slot u32, &content ParsedMarkup) void {
     while index < node.labelLinks.len() {
         const link = labelLinkAt(&node.labelLinks, index)
         const number = i32.From(index) else { -1 }
-        var flags = node.flags & (4294967295 - StateFlagsPrelight() - StateFlagsActive())
+        var flags = node.flags
         if link.visited { flags = flags | StateFlagsVisited() }
         if !link.visited { flags = flags | StateFlagsLink() }
-        if number == node.labelHover { flags = flags | StateFlagsPrelight() }
+        if number == node.labelHover && number != node.labelPressed { flags = flags | StateFlagsPrelight() }
         if number == node.labelPressed { flags = flags | StateFlagsActive() }
         setCssStates(&state.css, link.css, cssStatesFromFlags(flags))
         const style = computeUiStyle(&state, link.css, &parent)

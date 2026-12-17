@@ -98,12 +98,43 @@ fn labelCaretBox(&layout textLayout, byte u32) [3]i32 {
 }
 
 fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, value String, &placed labelPlaced, &runs arena<labelRun>) void {
-    const node = takeWidget(&state, slot)
+    var node = takeWidget(&state, slot)
     const selectable = node.selectable
     const css = node.labelSelection
     const anchor = node.labelAnchor
     const caret = node.labelCaret
+    const hover = node.labelHover
+    const focus = node.labelFocus
+    var active Option<labelLink> = .None
+    var focused Option<labelLink> = .None
+    if anchor == caret {
+        const activeIndex = u64.From(hover) else { node.labelLinks.len() }
+        const focusIndex = u64.From(focus) else { node.labelLinks.len() }
+        if activeIndex < node.labelLinks.len() { active = .Some(labelLinkAt(&node.labelLinks, activeIndex)) }
+        if focusIndex < node.labelLinks.len() { focused = .Some(labelLinkAt(&node.labelLinks, focusIndex)) }
+    }
     restoreWidget(&state, slot, $node)
+    match active {
+        None: {}
+        Some(link): {
+            var parent = takeStyle(&state, slot)
+            var style = computeUiStyle(&state, link.css, &parent)
+            restoreStyle(&state, slot, $parent)
+            snapshotLabelRange(&state, &nodes, &scene, clip, geometry, &placed, &runs, &style, link.start, link.end, false)
+        }
+    }
+    match focused {
+        None: {}
+        Some(link): {
+            const root = focusRoot(&state, slot)
+            if focusHasFocus(&state, slot) && windowFocusVisible(&state, root) {
+                var parent = takeStyle(&state, slot)
+                var style = computeUiStyle(&state, link.css, &parent)
+                restoreStyle(&state, slot, $parent)
+                snapshotLabelRange(&state, &nodes, &scene, clip, geometry, &placed, &runs, &style, link.start, link.end, true)
+            }
+        }
+    }
     if !selectable return
     const x = realOf(geometry[0]) + placed.x
     const y = realOf(geometry[1]) + placed.y
@@ -119,6 +150,14 @@ fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         return
     }
     var style = textNodeStyle(&state, slot, css)
+    snapshotLabelRange(&state, &nodes, &scene, clip, geometry, &placed, &runs, &style, first, last, false)
+}
+
+fn snapshotLabelRange(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, &placed labelPlaced, &runs arena<labelRun>, &style cssStyle, first u32, last u32, outline bool) void {
+    const x = realOf(geometry[0]) + placed.x
+    const y = realOf(geometry[1]) + placed.y
+    var bounds [4]i32 = [0, 0, 0, 0]
+    var found = false
     var boxes = cssNodeBoxes(&style, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]))
     var index u64 = 0
     while index < placed.layout.cells.len() {
@@ -137,9 +176,22 @@ fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         const width = roundPixels(line.x + right) - left
         const top = roundPixels(line.y)
         const height = roundPixels(line.y + line.height) - top
+        if outline {
+            if found {
+                bounds = [smallerInt(bounds[0], left), smallerInt(bounds[1], top), largerInt(bounds[2], left + width), largerInt(bounds[3], top + height)]
+            } else {
+                bounds = [left, top, left + width, top + height]
+            }
+            found = true
+            continue
+        }
         const area = textClipRect(clip, x + realOf(left), y + realOf(top), realOf(width), realOf(height))
         AppendCssBackground(&state, &nodes, &scene, &style, &boxes, area)
         const raster = scene.raster
         drawLabelRuns(&state, &nodes, &placed.layout, &runs, area, raster, .Some(style.color))
+    }
+    if outline && found {
+        var rect = cssNodeBoxes(&style, x + realOf(bounds[0]), y + realOf(bounds[1]), realOf(bounds[2] - bounds[0]), realOf(bounds[3] - bounds[1]))
+        AppendCssOutline(&nodes, &style, &rect, clip)
     }
 }
