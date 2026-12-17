@@ -195,6 +195,11 @@ contract Widget {
         widgetSetVisualTransform(self.Id(), transform)
     }
 
+    /// sit_widget_set_visual_transform with no transform.
+    fn UnsetVisualTransform(self) bool {
+        widgetSetVisualTransform(self.Id(), .None)
+    }
+
     /// sit_widget_get_visual_transform.
     fn GetVisualTransform(self) Option<Transform> {
         widgetVisualTransform(self.Id())
@@ -228,6 +233,10 @@ contract Widget {
 
     /// sit_widget_get_glass_accelerated.
     fn GlassAccelerated(self) bool {
+        widgetGlassAccelerated(self.Id())
+    }
+
+    fn GetGlassAccelerated(self) bool {
         widgetGlassAccelerated(self.Id())
     }
 
@@ -842,6 +851,22 @@ contract Widget {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(owner) {
             const ownerSlot = liveSlot(&state, owner) else { return }
             setParentIn(&state, slot, ownerSlot)
+        })
+    }
+
+    /// gtk_widget_get_limit_events.
+    fn GetLimitEvents(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.limitEvents })
+    }
+
+    /// gtk_widget_set_limit_events.
+    fn SetLimitEvents(self, enabled bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(enabled) {
+            var node = takeWidget(&state, slot)
+            const changed = node.limitEvents != enabled
+            node.limitEvents = enabled
+            restoreWidget(&state, slot, $node)
+            if changed { queueNotifyIn(&state, slot, "limit-events") }
         })
     }
 

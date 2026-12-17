@@ -94,6 +94,22 @@ struct Root implements Widget {
         windowHandleOf(self.id)
     }
 
+    fn RootGetDisplay(self) Display {
+        self.GetDisplay()
+    }
+
+    fn RootGetFocus(self) Option<WidgetRef> {
+        self.GetFocus()
+    }
+
+    fn RootSetFocus(self, focus Widget) void {
+        self.SetFocus(focus)
+    }
+
+    fn UnsetRootFocus(self) void {
+        self.UnsetFocus()
+    }
+
     /// gtk_root_get_focus.
     fn GetFocus(self) Option<WidgetRef> {
         focusRelative(self.id, fn(&state UiState, slot u32) u32 { windowFocusWidget(&state, slot) })

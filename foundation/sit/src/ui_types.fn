@@ -1133,6 +1133,18 @@ contract IsWindow extends Widget {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void { setRootFocus(&state, slot, noWidget()) })
     }
 
+    fn WindowGetFocus(self) Option<WidgetRef> {
+        self.GetFocus()
+    }
+
+    fn WindowSetFocus(self, focus Widget) void {
+        self.SetFocus(focus)
+    }
+
+    fn UnsetWindowFocus(self) void {
+        self.UnsetFocus()
+    }
+
     /// gtk_window_get_default_widget.
     fn GetDefaultWidget(self) Option<WidgetRef> {
         focusRelative(self.Id(), fn(&state UiState, slot u32) u32 { windowDefaultWidget(&state, slot) })

@@ -377,6 +377,7 @@ struct widgetNode {
     imageIconSize IconSize
     childrenObserver WidgetId
     controllersObserver WidgetId
+    limitEvents bool
     image imageState
     imageIconBytes Option<own bytes.Bytes>
     headerBar headerBarState
@@ -601,6 +602,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         imageIconSize = .Inherit
         childrenObserver = noWidgetId()
         controllersObserver = noWidgetId()
+        limitEvents = false
         image = newImageState()
         imageIconBytes = .None
         headerBar = newHeaderBarState()
