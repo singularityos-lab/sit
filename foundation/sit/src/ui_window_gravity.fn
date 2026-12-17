@@ -1,0 +1,69 @@
+package sit
+
+/// GtkWindowGravity, including the anchors that follow the widget's text direction.
+enum WindowGravity {
+    TopLeft
+    Top
+    TopRight
+    Left
+    Center
+    Right
+    BottomLeft
+    Bottom
+    BottomRight
+    TopStart
+    TopEnd
+    Start
+    End
+    BottomStart
+    BottomEnd
+}
+
+fn windowGravity(id WidgetId) WindowGravity {
+    ui.Edit(fn(&state UiState) WindowGravity capture(id) {
+        const slot = liveSlot(&state, id) else { return .TopStart }
+        const node = takeWidget(&state, slot)
+        const gravity = node.gravity
+        restoreWidget(&state, slot, $node)
+        gravity
+    })
+}
+
+fn windowGravityAxes(gravity WindowGravity, rtl bool) [2]u8 {
+    var start u8 = 0
+    var end u8 = 2
+    if rtl {
+        start = 2
+        end = 0
+    }
+    match gravity {
+        TopLeft: [0, 0]
+        Top: [1, 0]
+        TopRight: [2, 0]
+        Left: [0, 1]
+        Center: [1, 1]
+        Right: [2, 1]
+        BottomLeft: [0, 2]
+        Bottom: [1, 2]
+        BottomRight: [2, 2]
+        TopStart: [start, 0]
+        TopEnd: [end, 0]
+        Start: [start, 1]
+        End: [end, 1]
+        BottomStart: [start, 2]
+        BottomEnd: [end, 2]
+    }
+}
+
+fn windowGravityCoordinate(anchor u8, previous i32, next i32) i32 {
+    if anchor == 1 return previous / 2 - next / 2
+    if anchor == 2 return previous - next
+    0
+}
+
+/// gdk_wayland_toplevel_update_size: keep the gravity point fixed on the next buffer commit.
+fn windowGravityOffset(id WidgetId, previous [2]i32, next [2]i32) [2]i32 {
+    const rtl = focusQuery(id, fn(&state UiState, slot u32) bool { widgetIsRtl(&state, slot) })
+    const anchor = windowGravityAxes(windowGravity(id), rtl)
+    [windowGravityCoordinate(anchor[0], previous[0], next[0]), windowGravityCoordinate(anchor[1], previous[1], next[1])]
+}

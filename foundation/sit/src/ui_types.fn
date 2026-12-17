@@ -1053,6 +1053,22 @@ contract IsWindow extends Widget {
         requestWindowSurface(self.Id())
     }
 
+    /// gtk_window_get_gravity.
+    fn GetGravity(self) WindowGravity {
+        windowGravity(self.Id())
+    }
+
+    /// gtk_window_set_gravity.
+    fn SetGravity(self, gravity WindowGravity) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(gravity) {
+            var node = takeWidget(&state, slot)
+            const changed = node.gravity != gravity
+            node.gravity = gravity
+            restoreWidget(&state, slot, $node)
+            if changed { queueNotifyIn(&state, slot, "gravity") }
+        })
+    }
+
     /// gtk_window_get_handle_menubar_accel.
     fn GetHandleMenubarAccel(self) bool {
         const controller = windowMenubarController(self.Id()) else { return true }

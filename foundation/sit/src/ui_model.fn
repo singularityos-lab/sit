@@ -303,6 +303,7 @@ struct widgetNode {
     iconName String
     pixelSize i32
     title String
+    gravity WindowGravity
     defaultWidth i32
     defaultHeight i32
     childType u8
@@ -496,6 +497,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         iconName = ""
         pixelSize = -1
         title = ""
+        gravity = .TopStart
         defaultWidth = 0
         defaultHeight = 0
         childType = 0
