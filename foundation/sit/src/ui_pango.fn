@@ -327,6 +327,26 @@ struct Layout {
         })
     }
 
+    /// pango_layout_line_get_pixel_extents: logical extents relative to this line's baseline.
+    fn LinePixelExtents(&self, index i32) Option<RectangleInt> {
+        const position = u64.From(index) else { return .None }
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) Option<RectangleInt> capture(position, &pending) {
+            const taken = replace pending with .None else { return .None }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            if position >= built.layout.lines.len() return .None
+            const line = visitArena<textLine, textLine>(&built.layout.lines, position, fn(value textLine) textLine { value })
+            const y = inclusivePixels(line.y - line.baseline, line.height)
+            const x = inclusivePixels(0, line.width)
+            .Some(RectangleInt { X = 0 Y = narrowInt(y[0]) Width = narrowInt(x[1]) Height = narrowInt(y[1]) })
+        })
+    }
+
+    fn LineCount(&self) i32 {
+        self.GetLineCount()
+    }
+
     fn GetLineCount(&self) i32 {
         var pending Option<layoutSpec> = .Some(self.spec())
         ui.Edit(fn(&state UiState) i32 capture(&pending) {

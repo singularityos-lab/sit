@@ -117,3 +117,12 @@ fn GlassAccelerated(widget Widget) bool {
 fn WidgetCreatePangoLayout(widget Widget, value String) Layout {
     widget.CreatePangoLayout(value)
 }
+
+fn WidgetTextLayout(widget Widget, value String) Option<Layout> {
+    if !widget.IsAlive() return .None
+    .Some(widget.CreatePangoLayout(value))
+}
+
+fn LinePixelExtents(&layout Layout, index i32) Option<RectangleInt> {
+    layout.LinePixelExtents(index)
+}
