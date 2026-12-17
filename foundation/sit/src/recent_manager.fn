@@ -1,0 +1,1325 @@
+package sit
+
+import sit.gio as gio
+import sinty.collections
+import std.fs
+import std.text
+import texts
+
+/// One application that registered a recent item, with its expanded command line.
+struct RecentApplicationInfo {
+    Name String
+    Executable String
+    Count u32
+    ModifiedUnix i64
+}
+
+/// One entry of the recently used resources list.
+struct RecentInfo {
+    Uri String
+    Title Option<String>
+    Description Option<String>
+    MimeType Option<String>
+    Modified i64
+    Applications collections.Vec<RecentApplicationInfo>
+
+    /// gtk_recent_info_get_uri.
+    fn GetUri(self) String {
+        text.Copy(self.Uri)
+    }
+
+    /// gtk_recent_info_get_display_name: the title, or the short name of the URI when none is stored.
+    fn GetDisplayName(self) String {
+        const title = recentCopyOption(self.Title)
+        match title {
+            Some(value): { return value }
+            None: {}
+        }
+        recentShortName(self.Uri)
+    }
+
+    /// gtk_recent_info_get_description.
+    fn GetDescription(self) String {
+        const description = recentCopyOption(self.Description)
+        match description {
+            Some(value): { return value }
+            None: {}
+        }
+        ""
+    }
+
+    /// gtk_recent_info_get_mime_type: application/octet-stream when none is stored.
+    fn GetMimeType(self) String {
+        const mime = recentCopyOption(self.MimeType)
+        match mime {
+            Some(value): { return value }
+            None: {}
+        }
+        "application/octet-stream"
+    }
+
+    /// The modification time of the item metadata in Unix seconds, or zero when the file had none.
+    fn GetModifiedUnix(self) i64 {
+        self.Modified
+    }
+
+    /// gtk_recent_info_is_local: the URI starts with file:/ regardless of case.
+    fn IsLocal(self) bool {
+        recentHasCasePrefix(self.Uri, "file:/")
+    }
+
+    /// gtk_recent_info_exists: a local resource whose path a stat call finds.
+    fn Exists(self) bool {
+        if !self.IsLocal() return false
+        const path = gio.FileUriPath(self.Uri) else { return false }
+        const present = fs.Exists(path) else { return false }
+        present
+    }
+
+    /// gtk_recent_info_get_applications: the names of the applications that registered the item.
+    fn GetApplications(self) texts.List {
+        var names = texts.NewList()
+        var index = 0
+        while index < self.Applications.Len() {
+            self.Applications.Visit(index, fn(app RecentApplicationInfo) void capture(&names) {
+                names.Append(text.Copy(app.Name))
+            })
+            index += 1
+        }
+        names
+    }
+
+    /// gtk_recent_info_get_application_info.
+    fn GetApplicationInfo(self, name String) Option<RecentApplicationInfo> {
+        var index = 0
+        while index < self.Applications.Len() {
+            var foundName = ""
+            var executable = ""
+            var count u32 = 0
+            var modified i64 = 0
+            self.Applications.Visit(index, fn(app RecentApplicationInfo) void capture(
+                &foundName, &executable, &count, &modified
+            ) {
+                foundName = text.Copy(app.Name)
+                executable = text.Copy(app.Executable)
+                count = app.Count
+                modified = app.ModifiedUnix
+            })
+            if text.Equal(foundName, name) {
+                return .Some(RecentApplicationInfo {
+                    Name = foundName Executable = executable Count = count ModifiedUnix = modified
+                })
+            }
+            index += 1
+        }
+        .None
+    }
+}
+
+/// The shared recent manager; items come from $XDG_DATA_HOME/recently-used.xbel and follow file changes.
+struct RecentManager {
+    ready bool
+
+    /// gtk_recent_manager_get_items, most recently stored entry first as GtkRecentManager returns them.
+    fn GetItems(self) collections.Vec<RecentInfo> {
+        discard self
+        recentReload()
+        var items = collections.NewVec<RecentInfo>()
+        recentManagerState.Edit(fn(&state recentManagerState) void capture(&items) {
+            var index = 0
+            while index < state.items.Len() {
+                state.items.Visit(index, fn(item RecentInfo) void capture(&items) {
+                    items.Push(copyRecentInfo(item))
+                })
+                index += 1
+            }
+        })
+        items
+    }
+}
+
+struct recentNamespace {
+    Prefix String
+    Uri String
+}
+
+struct recentRawApp {
+    Name String
+    Exec String
+    Count u32
+    Modified i64
+}
+
+struct recentBookmark {
+    uri String
+    title Option<String>
+    description Option<String>
+    modified i64
+    mime Option<String>
+    apps collections.Vec<recentRawApp>
+}
+
+struct recentAttr {
+    Name String
+    Value String
+}
+
+enum recentStateKind {
+    RsStarted
+    RsRoot
+    RsBookmark
+    RsTitle
+    RsDesc
+    RsInfo
+    RsMetadata
+    RsApplications
+    RsApplication
+    RsGroups
+    RsGroup
+    RsMime
+    RsIcon
+    RsFinished
+}
+
+struct recentParser {
+    source String
+    pos u64
+    size u64
+    state recentStateKind
+    currentActive bool
+    failed bool
+    stack collections.Vec<String>
+    namespaces collections.Vec<recentNamespace>
+    current recentBookmark
+    items collections.Vec<RecentInfo>
+    seen collections.Vec<String>
+}
+
+struct recentManagerState {
+    initialized bool
+    path String
+    items collections.Vec<RecentInfo>
+    monitor Option<gio.FileMonitor>
+}
+
+@threadlocal
+var recentManagerState recentManagerState = recentManagerState {
+    initialized = false path = "" items = collections.NewVec<RecentInfo>() monitor = .None
+}
+
+fn recentCopyOption(value Option<String>) Option<String> {
+    match value {
+        Some(item): .Some(text.Copy(item))
+        None: .None
+    }
+}
+
+fn copyRecentInfo(info RecentInfo) RecentInfo {
+    var apps = collections.NewVec<RecentApplicationInfo>()
+    var index = 0
+    while index < info.Applications.Len() {
+        info.Applications.Visit(index, fn(app RecentApplicationInfo) void capture(&apps) {
+            apps.Push(RecentApplicationInfo {
+                Name = text.Copy(app.Name)
+                Executable = text.Copy(app.Executable)
+                Count = app.Count
+                ModifiedUnix = app.ModifiedUnix
+            })
+        })
+        index += 1
+    }
+    RecentInfo {
+        Uri = text.Copy(info.Uri)
+        Title = recentCopyOption(info.Title)
+        Description = recentCopyOption(info.Description)
+        MimeType = recentCopyOption(info.MimeType)
+        Modified = info.Modified
+        Applications = apps
+    }
+}
+
+fn newRecentBookmark() recentBookmark {
+    recentBookmark {
+        uri = ""
+        title = .None
+        description = .None
+        modified = 0
+        mime = .None
+        apps = collections.NewVec<recentRawApp>()
+    }
+}
+
+fn recentByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    byte
+}
+
+fn recentHasCasePrefix(value String, prefix String) bool {
+    const valueLen = text.ByteLen(value)
+    const prefixLen = text.ByteLen(prefix)
+    if valueLen < prefixLen return false
+    var index u64 = 0
+    while index < prefixLen {
+        var a = recentByte(value, index)
+        var b = recentByte(prefix, index)
+        if a >= 65 && a <= 90 {
+            a += 32
+        }
+        if b >= 65 && b <= 90 {
+            b += 32
+        }
+        if a != b return false
+        index += 1
+    }
+    true
+}
+
+fn recentAsciiLower(value String) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        var byte = recentByte(value, index)
+        if byte >= 65 && byte <= 90 {
+            byte += 32
+        }
+        discard builder.WriteCodePoint(byte)
+        index += 1
+    }
+    const lowered = builder.Finish() else { return "" }
+    lowered
+}
+
+fn recentIsMethodByte(byte u64) bool {
+    if byte >= 48 && byte <= 57 return true
+    if byte >= 65 && byte <= 90 return true
+    if byte >= 97 && byte <= 122 return true
+    byte == 43 || byte == 45 || byte == 46
+}
+
+fn recentShortName(uri String) String {
+    if recentHasCasePrefix(uri, "file:/") {
+        match gio.FileUriPath(uri) {
+            Some(path): {
+                return gio.PathBasename(path)
+            }
+            None: {}
+        }
+    }
+    const size = text.ByteLen(uri)
+    var index u64 = 0
+    while index < size {
+        if !recentIsMethodByte(recentByte(uri, index)) break
+        index += 1
+    }
+    var method = "file"
+    var rest = text.Copy(uri)
+    if index < size && recentByte(uri, index) == 58 {
+        const rawMethod = text.Slice(uri, 0, index) else { "" }
+        method = recentAsciiLower(rawMethod)
+        const after = text.Slice(uri, index + 1, size) else { "" }
+        rest = after
+    }
+    method + ": " + gio.PathBasename(rest)
+}
+
+fn recentDecodeEntities(value String, start u64, end u64) Option<String> {
+    var builder = text.NewBuilder()
+    var index = start
+    while index < end {
+        const chunkStart = index
+        while index < end && recentByte(value, index) != 38 {
+            index += 1
+        }
+        if index > chunkStart {
+            const chunk = text.Slice(value, chunkStart, index) else { return .None }
+            discard builder.Write(chunk)
+            continue
+        }
+        var semicolon = index + 1
+        var found = false
+        while semicolon < end {
+            if recentByte(value, semicolon) == 59 {
+                found = true
+                break
+            }
+            semicolon += 1
+        }
+        if !found return .None
+        const name = text.Slice(value, index + 1, semicolon) else { return .None }
+        if text.Equal(name, "amp") {
+            discard builder.Write("&")
+            index = semicolon + 1
+            continue
+        }
+        if text.Equal(name, "lt") {
+            discard builder.Write("<")
+            index = semicolon + 1
+            continue
+        }
+        if text.Equal(name, "gt") {
+            discard builder.Write(">")
+            index = semicolon + 1
+            continue
+        }
+        if text.Equal(name, "quot") {
+            discard builder.Write("\"")
+            index = semicolon + 1
+            continue
+        }
+        if text.Equal(name, "apos") {
+            discard builder.Write("'")
+            index = semicolon + 1
+            continue
+        }
+        const nameLen = text.ByteLen(name)
+        if nameLen < 2 || recentByte(name, 0) != 35 return .None
+        var valueNumber u64 = 0
+        var digits = 0
+        if recentByte(name, 1) == 120 {
+            var position u64 = 2
+            while position < nameLen {
+                const ch = recentByte(name, position)
+                if ch >= 48 && ch <= 57 {
+                    valueNumber = valueNumber * 16 + (ch - 48)
+                }
+                if ch >= 97 && ch <= 102 {
+                    valueNumber = valueNumber * 16 + (ch - 87)
+                }
+                if ch >= 65 && ch <= 70 {
+                    valueNumber = valueNumber * 16 + (ch - 55)
+                }
+                if !((ch >= 48 && ch <= 57) || (ch >= 97 && ch <= 102) || (ch >= 65 && ch <= 70)) {
+                    return .None
+                }
+                if valueNumber > 1114111 return .None
+                digits += 1
+                position += 1
+            }
+        } else {
+            var position u64 = 1
+            while position < nameLen {
+                const ch = recentByte(name, position)
+                if ch < 48 || ch > 57 return .None
+                valueNumber = valueNumber * 10 + (ch - 48)
+                if valueNumber > 1114111 return .None
+                digits += 1
+                position += 1
+            }
+        }
+        if digits == 0 return .None
+        if valueNumber == 0 || valueNumber > 1114111 return .None
+        if valueNumber >= 55296 && valueNumber <= 57343 return .None
+        discard builder.Write(texts.FromCode(valueNumber))
+        index = semicolon + 1
+    }
+    const decoded = builder.Finish() else { return .None }
+    .Some(decoded)
+}
+
+fn recentParseName(&p recentParser) Option<String> {
+    const start = p.pos
+    while p.pos < p.size {
+        const byte = recentByte(p.source, p.pos)
+        if byte <= 32 || byte == 61 || byte == 47 || byte == 62 || byte == 60 {
+            break
+        }
+        p.pos += 1
+    }
+    if p.pos == start return .None
+    const name = text.Slice(p.source, start, p.pos) else { return .None }
+    .Some(name)
+}
+
+fn recentSkipSpace(&p recentParser) void {
+    while p.pos < p.size {
+        const byte = recentByte(p.source, p.pos)
+        if byte != 32 && byte != 9 && byte != 10 && byte != 13 {
+            return
+        }
+        p.pos += 1
+    }
+}
+
+fn recentStartsWithAt(source String, at u64, prefix String) bool {
+    const prefixLen = text.ByteLen(prefix)
+    if at + prefixLen > text.ByteLen(source) return false
+    var index u64 = 0
+    while index < prefixLen {
+        if recentByte(source, at + index) != recentByte(prefix, index) return false
+        index += 1
+    }
+    true
+}
+
+fn recentSkipUntil(source String, &pos u64, terminator String) bool {
+    const size = text.ByteLen(source)
+    while pos + text.ByteLen(terminator) <= size {
+        if recentStartsWithAt(source, pos, terminator) {
+            pos += text.ByteLen(terminator)
+            return true
+        }
+        pos += 1
+    }
+    false
+}
+
+fn recentSkipDoctype(source String, &pos u64) bool {
+    const size = text.ByteLen(source)
+    var depth = 0
+    var quote u64 = 0
+    while pos < size {
+        const byte = recentByte(source, pos)
+        pos += 1
+        if quote != 0 {
+            if byte == quote {
+                quote = 0
+            }
+            continue
+        }
+        if byte == 34 || byte == 39 {
+            quote = byte
+            continue
+        }
+        if byte == 91 {
+            depth += 1
+            continue
+        }
+        if byte == 93 {
+            if depth > 0 {
+                depth -= 1
+            }
+            continue
+        }
+        if byte == 62 && depth == 0 {
+            return true
+        }
+    }
+    false
+}
+
+fn recentNamespaceUri(p recentParser, prefix String) Option<String> {
+    var index = 0
+    var found Option<String> = .None
+    while index < p.namespaces.Len() {
+        p.namespaces.Visit(index, fn(entry recentNamespace) void capture(prefix, &found) {
+            if text.Equal(entry.Prefix, prefix) {
+                found = .Some(text.Copy(entry.Uri))
+            }
+        })
+        index += 1
+    }
+    found
+}
+
+fn recentMapNamespaces(&p recentParser, attrs collections.Vec<recentAttr>) void {
+    var index = 0
+    while index < attrs.Len() {
+        var name = ""
+        var value = ""
+        attrs.Visit(index, fn(entry recentAttr) void capture(&name, &value) {
+            name = text.Copy(entry.Name)
+            value = text.Copy(entry.Value)
+        })
+        if text.StartsWith(name, "xmlns") {
+            var prefix = "default"
+            const nameLen = text.ByteLen(name)
+            var colon i64 = -1
+            var scan u64 = 0
+            while scan < nameLen {
+                if recentByte(name, scan) == 58 {
+                    const colonValue = i64.From(scan) else { -1 }
+                    colon = colonValue
+                    break
+                }
+                scan += 1
+            }
+            if colon >= 0 {
+                const colonStart = u64.From(colon) else { 0 }
+                const after = text.Slice(name, colonStart + 1, nameLen) else { "" }
+                prefix = after
+            }
+            var updated = false
+            var position = 0
+            while position < p.namespaces.Len() {
+                p.namespaces.Edit(position, fn(&entry recentNamespace) void capture(prefix, value, &updated) {
+                    if text.Equal(entry.Prefix, prefix) {
+                        entry.Uri = text.Copy(value)
+                        updated = true
+                    }
+                })
+                if updated break
+                position += 1
+            }
+            if !updated {
+                p.namespaces.Push(recentNamespace { Prefix = prefix Uri = text.Copy(value) })
+            }
+        }
+        index += 1
+    }
+}
+
+fn recentAttrValue(attrs collections.Vec<recentAttr>, name String) Option<String> {
+    var index = 0
+    while index < attrs.Len() {
+        var matchName = ""
+        var matchValue = ""
+        attrs.Visit(index, fn(entry recentAttr) void capture(&matchName, &matchValue) {
+            matchName = text.Copy(entry.Name)
+            matchValue = text.Copy(entry.Value)
+        })
+        if text.Equal(matchName, name) {
+            return .Some(matchValue)
+        }
+        index += 1
+    }
+    .None
+}
+
+fn recentIsElementName(element String, name String) bool {
+    text.Equal(element, name)
+}
+
+fn recentIsElementNs(p recentParser, element String, namespaceUri String, name String) bool {
+    const elementLen = text.ByteLen(element)
+    var prefix = "default"
+    var local = text.Copy(element)
+    var scan u64 = 0
+    while scan < elementLen {
+        if recentByte(element, scan) == 58 {
+            const before = text.Slice(element, 0, scan) else { "" }
+            const after = text.Slice(element, scan + 1, elementLen) else { "" }
+            prefix = before
+            local = after
+            break
+        }
+        scan += 1
+    }
+    const found = recentNamespaceUri(p, prefix)
+    match found {
+        Some(uri): {
+            return text.Equal(uri, namespaceUri) && text.Equal(local, name)
+        }
+        None: {
+            return recentIsElementName(element, name)
+        }
+    }
+}
+
+fn recentAtoi(value String) u32 {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = recentByte(value, index)
+        if byte == 32 || (byte >= 9 && byte <= 13) {
+            index += 1
+            continue
+        }
+        break
+    }
+    var negative = false
+    if index < size {
+        const sign = recentByte(value, index)
+        if sign == 45 {
+            negative = true
+            index += 1
+        }
+        if sign == 43 {
+            index += 1
+        }
+    }
+    var result i64 = 0
+    while index < size {
+        const byte = recentByte(value, index)
+        if byte < 48 || byte > 57 break
+        if result < 2147483647 {
+            const digit = i64.From(byte - 48) else { 0 }
+            result = result * 10 + digit
+        }
+        index += 1
+    }
+    if negative {
+        result = -result
+    }
+    const narrowed = u32.From(result & 4294967295) else { 0 }
+    narrowed
+}
+
+fn recentAtol(value String) i64 {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = recentByte(value, index)
+        if byte == 32 || (byte >= 9 && byte <= 13) {
+            index += 1
+            continue
+        }
+        break
+    }
+    var negative = false
+    if index < size {
+        const sign = recentByte(value, index)
+        if sign == 45 {
+            negative = true
+            index += 1
+        }
+        if sign == 43 {
+            index += 1
+        }
+    }
+    var result i64 = 0
+    while index < size {
+        const byte = recentByte(value, index)
+        if byte < 48 || byte > 57 break
+        const digit = i64.From(byte - 48) else { 0 }
+        result = result * 10 + digit
+        index += 1
+    }
+    if negative {
+        return -result
+    }
+    result
+}
+
+fn recentExpandExecLine(execLine String, uri String) Option<String> {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(execLine)
+    var index u64 = 0
+    while index < size {
+        const byte = recentByte(execLine, index)
+        if byte != 37 {
+            const chunkStart = index
+            while index < size && recentByte(execLine, index) != 37 {
+                index += 1
+            }
+            const chunk = text.Slice(execLine, chunkStart, index) else { return .None }
+            discard builder.Write(chunk)
+            continue
+        }
+        index += 1
+        if index >= size break
+        const code = recentByte(execLine, index)
+        const codeIndex = index
+        index += 1
+        var handled = false
+        if code == 85 || code == 117 {
+            discard builder.Write(uri)
+            handled = true
+        }
+        if !handled && (code == 70 || code == 102) {
+            const path = gio.FileUriPath(uri) else { return .None }
+            discard builder.Write(path)
+            handled = true
+        }
+        if !handled {
+            const piece = text.Slice(execLine, codeIndex, codeIndex + 1) else { return .None }
+            discard builder.Write(piece)
+        }
+    }
+    const expanded = builder.Finish() else { return .None }
+    .Some(expanded)
+}
+
+fn recentRawAppSet(&p recentParser, name String, command String, count u32, modified i64) void {
+    var index = 0
+    while index < p.current.apps.Len() {
+        var matchName = ""
+        p.current.apps.Visit(index, fn(app recentRawApp) void capture(&matchName) {
+            matchName = text.Copy(app.Name)
+        })
+        if text.Equal(matchName, name) {
+            p.current.apps.Edit(index, fn(&app recentRawApp) void capture(command, count, modified) {
+                app.Exec = text.Copy(command)
+                app.Count = count
+                app.Modified = modified
+            })
+            return
+        }
+        index += 1
+    }
+    p.current.apps.Push(recentRawApp {
+        Name = text.Copy(name) Exec = text.Copy(command) Count = count Modified = modified
+    })
+}
+
+fn recentFinishBookmark(&p recentParser) void {
+    var info = RecentInfo {
+        Uri = text.Copy(p.current.uri)
+        Title = recentCopyOption(p.current.title)
+        Description = recentCopyOption(p.current.description)
+        MimeType = recentCopyOption(p.current.mime)
+        Modified = p.current.modified
+        Applications = collections.NewVec<RecentApplicationInfo>()
+    }
+    var index = 0
+    while index < p.current.apps.Len() {
+        var appName = ""
+        var appExec = ""
+        var appCount u32 = 0
+        var appModified i64 = 0
+        p.current.apps.Visit(index, fn(app recentRawApp) void capture(
+            &appName, &appExec, &appCount, &appModified
+        ) {
+            appName = text.Copy(app.Name)
+            appExec = text.Copy(app.Exec)
+            appCount = app.Count
+            appModified = app.Modified
+        })
+        match gio.ShellUnquote(appExec) {
+            Ok(unquoted): {
+                match recentExpandExecLine(unquoted, info.Uri) {
+                    Some(executable): {
+                        info.Applications.Push(RecentApplicationInfo {
+                            Name = appName Executable = executable Count = appCount ModifiedUnix = appModified
+                        })
+                    }
+                    None: {}
+                }
+            }
+            Err(problem): {
+                discard problem
+            }
+        }
+        index += 1
+    }
+    p.items.Push($info)
+    p.current = newRecentBookmark()
+    p.currentActive = false
+}
+
+fn recentStartBookmark(&p recentParser, attrs collections.Vec<recentAttr>) bool {
+    var index = 0
+    while index < attrs.Len() {
+        var name = ""
+        attrs.Visit(index, fn(entry recentAttr) void capture(&name) { name = text.Copy(entry.Name) })
+        if !text.Equal(name, "href") && !text.Equal(name, "added") && !text.Equal(name, "modified") &&
+            !text.Equal(name, "visited") {
+            return false
+        }
+        index += 1
+    }
+    const uriValue = recentAttrValue(attrs, "href") else { return false }
+    var modified i64 = 0
+    const addedValue = recentAttrValue(attrs, "added")
+    match addedValue {
+        Some(value): {
+            const parsed = gio.UnixFromIso8601(value) else { return false }
+            discard parsed
+        }
+        None: {}
+    }
+    const modifiedValue = recentAttrValue(attrs, "modified")
+    match modifiedValue {
+        Some(value): {
+            const parsed = gio.UnixFromIso8601(value) else { return false }
+            modified = parsed
+        }
+        None: {}
+    }
+    const visitedValue = recentAttrValue(attrs, "visited")
+    match visitedValue {
+        Some(value): {
+            const parsed = gio.UnixFromIso8601(value) else { return false }
+            discard parsed
+        }
+        None: {}
+    }
+    var seenIndex = 0
+    while seenIndex < p.seen.Len() {
+        var seenUri = ""
+        p.seen.Visit(seenIndex, fn(item String) void capture(&seenUri) { seenUri = text.Copy(item) })
+        if text.Equal(seenUri, uriValue) return false
+        seenIndex += 1
+    }
+    p.current = newRecentBookmark()
+    p.current.uri = text.Copy(uriValue)
+    p.seen.Push($uriValue)
+    p.current.modified = modified
+    p.currentActive = true
+    return true
+}
+
+fn recentStartApplication(&p recentParser, attrs collections.Vec<recentAttr>) bool {
+    const nameValue = recentAttrValue(attrs, "name") else { return false }
+    const execValue = recentAttrValue(attrs, "exec") else { return false }
+    var count u32 = 1
+    const countValue = recentAttrValue(attrs, "count")
+    match countValue {
+        Some(value): {
+            count = recentAtoi(value)
+        }
+        None: {}
+    }
+    var modified i64 = 0
+    const modifiedValue = recentAttrValue(attrs, "modified")
+    match modifiedValue {
+        Some(value): {
+            const parsed = gio.UnixFromIso8601(value) else { return false }
+            modified = parsed
+        }
+        None: {
+            const stampValue = recentAttrValue(attrs, "timestamp")
+            match stampValue {
+                Some(value): {
+                    modified = recentAtol(value)
+                }
+                None: {}
+            }
+        }
+    }
+    recentRawAppSet(&p, nameValue, execValue, count, modified)
+    true
+}
+
+fn recentStartElement(
+    &p recentParser,
+    element String,
+    attrs collections.Vec<recentAttr>,
+    selfClosing bool
+) void {
+    recentMapNamespaces(&p, attrs)
+    const stateBefore = p.state
+    if stateBefore == .RsStarted {
+        if recentIsElementName(element, "xbel") {
+            const version = recentAttrValue(attrs, "version")
+            match version {
+                Some(value): {
+                    if text.Equal(value, "1.0") {
+                        p.state = .RsRoot
+                    }
+                }
+                None: {}
+            }
+        } else {
+            p.failed = true
+            return
+        }
+    }
+    if stateBefore == .RsRoot {
+        if recentIsElementName(element, "title") {
+            p.state = .RsTitle
+        }
+        if recentIsElementName(element, "desc") {
+            p.state = .RsDesc
+        }
+        if recentIsElementName(element, "bookmark") {
+            p.state = .RsBookmark
+            if !recentStartBookmark(&p, attrs) {
+                p.failed = true
+                return
+            }
+        }
+        if p.state == .RsRoot {
+            p.failed = true
+            return
+        }
+    }
+    if stateBefore == .RsBookmark {
+        if recentIsElementName(element, "title") {
+            p.state = .RsTitle
+        }
+        if recentIsElementName(element, "desc") {
+            p.state = .RsDesc
+        }
+        if recentIsElementName(element, "info") {
+            p.state = .RsInfo
+        }
+        if p.state == .RsBookmark {
+            p.failed = true
+            return
+        }
+    }
+    if stateBefore == .RsInfo {
+        if recentIsElementName(element, "metadata") {
+            const owner = recentAttrValue(attrs, "owner")
+            match owner {
+                Some(value): {
+                    if text.Equal(value, "http://freedesktop.org") {
+                        p.state = .RsMetadata
+                    }
+                }
+                None: {}
+            }
+        } else {
+            p.failed = true
+            return
+        }
+    }
+    if stateBefore == .RsMetadata {
+        if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "applications") {
+            p.state = .RsApplications
+        } else {
+            if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "groups") {
+                p.state = .RsGroups
+            } else {
+                if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "private") {
+                    discard element
+                } else {
+                    if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "icon") {
+                        const href = recentAttrValue(attrs, "href")
+                        match href {
+                            Some(value): {
+                                discard value
+                                p.state = .RsIcon
+                            }
+                            None: {
+                                p.failed = true
+                                return
+                            }
+                        }
+                    } else {
+                        if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/shared-mime-info", "mime-type") {
+                            const typeValue = recentAttrValue(attrs, "type")
+                            match typeValue {
+                                Some(value): {
+                                    p.current.mime = .Some(value)
+                                }
+                                None: {
+                                    p.current.mime = .Some("application/octet-stream")
+                                }
+                            }
+                            p.state = .RsMime
+                        } else {
+                            p.failed = true
+                            return
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if stateBefore == .RsApplications {
+        if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "application") {
+            p.state = .RsApplication
+            if !recentStartApplication(&p, attrs) {
+                p.failed = true
+                return
+            }
+        } else {
+            p.failed = true
+            return
+        }
+    }
+    if stateBefore == .RsGroups {
+        if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "group") {
+            p.state = .RsGroup
+        } else {
+            p.failed = true
+            return
+        }
+    }
+    if stateBefore == .RsTitle || stateBefore == .RsDesc || stateBefore == .RsApplication ||
+        stateBefore == .RsGroup || stateBefore == .RsMime || stateBefore == .RsIcon ||
+        stateBefore == .RsFinished {
+        p.failed = true
+        return
+    }
+    discard selfClosing
+}
+
+fn recentEndElement(&p recentParser, element String) void {
+    if recentIsElementName(element, "xbel") {
+        p.state = .RsFinished
+        return
+    }
+    if recentIsElementName(element, "bookmark") {
+        if p.currentActive {
+            recentFinishBookmark(&p)
+        }
+        p.state = .RsRoot
+        return
+    }
+    if recentIsElementName(element, "info") || recentIsElementName(element, "title") ||
+        recentIsElementName(element, "desc") {
+        if p.currentActive {
+            p.state = .RsBookmark
+        } else {
+            p.state = .RsRoot
+        }
+        return
+    }
+    if recentIsElementName(element, "metadata") {
+        p.state = .RsInfo
+        return
+    }
+    if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "application") {
+        p.state = .RsApplications
+        return
+    }
+    if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "group") {
+        p.state = .RsGroups
+        return
+    }
+    if recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "applications") ||
+        recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "groups") ||
+        recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "private") ||
+        recentIsElementNs(p, element, "http://www.freedesktop.org/standards/desktop-bookmarks", "icon") ||
+        recentIsElementNs(p, element, "http://www.freedesktop.org/standards/shared-mime-info", "mime-type") {
+        p.state = .RsMetadata
+        return
+    }
+}
+
+fn recentTextElement(&p recentParser, payload String) void {
+    if p.state == .RsTitle && p.currentActive {
+        p.current.title = .Some(text.Copy(payload))
+        return
+    }
+    if p.state == .RsDesc && p.currentActive {
+        p.current.description = .Some(text.Copy(payload))
+        return
+    }
+}
+
+fn recentParseDocument(source String) Option<collections.Vec<RecentInfo>> {
+    var parser = recentParser {
+        source = text.Copy(source)
+        pos = 0
+        size = text.ByteLen(source)
+        state = .RsStarted
+        currentActive = false
+        failed = false
+        stack = collections.NewVec<String>()
+        namespaces = collections.NewVec<recentNamespace>()
+        current = newRecentBookmark()
+        items = collections.NewVec<RecentInfo>()
+        seen = collections.NewVec<String>()
+    }
+    const sourceText = text.Copy(source)
+    while parser.pos < parser.size && !parser.failed {
+        const byte = recentByte(parser.source, parser.pos)
+        if byte == 60 {
+            if recentStartsWithAt(parser.source, parser.pos, "<!--") {
+                parser.pos += 4
+                if !recentSkipUntil(sourceText, &parser.pos, "-->") {
+                    parser.failed = true
+                }
+                continue
+            }
+            if recentStartsWithAt(parser.source, parser.pos, "<![CDATA[") {
+                parser.pos += 9
+                if !recentSkipUntil(sourceText, &parser.pos, "]]>") {
+                    parser.failed = true
+                }
+                continue
+            }
+            if recentStartsWithAt(parser.source, parser.pos, "<?") {
+                parser.pos += 2
+                if !recentSkipUntil(sourceText, &parser.pos, "?>") {
+                    parser.failed = true
+                }
+                continue
+            }
+            if recentStartsWithAt(parser.source, parser.pos, "<!DOCTYPE") {
+                parser.pos += 9
+                if !recentSkipDoctype(sourceText, &parser.pos) {
+                    parser.failed = true
+                }
+                continue
+            }
+            if recentStartsWithAt(parser.source, parser.pos, "</") {
+                parser.pos += 2
+                const endName = recentParseName(&parser) else {
+                    parser.failed = true
+                    break
+                }
+                recentSkipSpace(&parser)
+                if parser.pos >= parser.size || recentByte(parser.source, parser.pos) != 62 {
+                    parser.failed = true
+                    break
+                }
+                parser.pos += 1
+                if parser.stack.Len() == 0 {
+                    parser.failed = true
+                    break
+                }
+                var openName = ""
+                parser.stack.Visit(parser.stack.Len() - 1, fn(item String) void capture(&openName) {
+                    openName = text.Copy(item)
+                })
+                if !text.Equal(openName, endName) {
+                    parser.failed = true
+                    break
+                }
+                const removed = parser.stack.Pop() else {
+                    parser.failed = true
+                    break
+                }
+                discard removed
+                recentEndElement(&parser, endName)
+                continue
+            }
+            parser.pos += 1
+            const startName = recentParseName(&parser) else {
+                parser.failed = true
+                break
+            }
+            var attrs = collections.NewVec<recentAttr>()
+            var selfClosing = false
+            var tagDone = false
+            while parser.pos < parser.size && !parser.failed && !tagDone {
+                recentSkipSpace(&parser)
+                if parser.pos >= parser.size {
+                    parser.failed = true
+                    break
+                }
+                const next = recentByte(parser.source, parser.pos)
+                if next == 62 {
+                    parser.pos += 1
+                    tagDone = true
+                    break
+                }
+                if next == 47 {
+                    if parser.pos + 1 < parser.size && recentByte(parser.source, parser.pos + 1) == 62 {
+                        parser.pos += 2
+                        selfClosing = true
+                        tagDone = true
+                        break
+                    }
+                    parser.failed = true
+                    break
+                }
+                const attrName = recentParseName(&parser) else {
+                    parser.failed = true
+                    break
+                }
+                recentSkipSpace(&parser)
+                if parser.pos >= parser.size || recentByte(parser.source, parser.pos) != 61 {
+                    parser.failed = true
+                    break
+                }
+                parser.pos += 1
+                recentSkipSpace(&parser)
+                if parser.pos >= parser.size {
+                    parser.failed = true
+                    break
+                }
+                const quote = recentByte(parser.source, parser.pos)
+                if quote != 34 && quote != 39 {
+                    parser.failed = true
+                    break
+                }
+                parser.pos += 1
+                const valueStart = parser.pos
+                var valueEnd = parser.pos
+                var closed = false
+                while parser.pos < parser.size {
+                    const valueByte = recentByte(parser.source, parser.pos)
+                    if valueByte == quote {
+                        valueEnd = parser.pos
+                        parser.pos += 1
+                        closed = true
+                        break
+                    }
+                    if valueByte == 60 {
+                        parser.failed = true
+                        break
+                    }
+                    parser.pos += 1
+                }
+                if parser.failed || !closed {
+                    parser.failed = true
+                    break
+                }
+                const attrValue = recentDecodeEntities(parser.source, valueStart, valueEnd) else {
+                    parser.failed = true
+                    break
+                }
+                attrs.Push(recentAttr { Name = attrName Value = attrValue })
+            }
+            if parser.failed || !tagDone {
+                parser.failed = true
+                break
+            }
+            parser.stack.Push(text.Copy(startName))
+            recentStartElement(&parser, startName, attrs, selfClosing)
+            if parser.failed break
+            if selfClosing {
+                const popped = parser.stack.Pop() else {
+                    parser.failed = true
+                    break
+                }
+                discard popped
+                recentEndElement(&parser, startName)
+            }
+            continue
+        }
+        const textStart = parser.pos
+        while parser.pos < parser.size && recentByte(parser.source, parser.pos) != 60 {
+            parser.pos += 1
+        }
+        if parser.pos > textStart {
+            const payload = recentDecodeEntities(parser.source, textStart, parser.pos) else {
+                parser.failed = true
+                break
+            }
+            recentTextElement(&parser, payload)
+        }
+        if parser.pos == textStart {
+            parser.failed = true
+            break
+        }
+    }
+    if parser.failed return .None
+    if parser.stack.Len() != 0 return .None
+    if parser.state != .RsFinished return .None
+    parser.items.Reverse()
+    const result = replace parser.items with collections.NewVec<RecentInfo>()
+    .Some(result)
+}
+
+fn recentLoadFile(path String) collections.Vec<RecentInfo> {
+    var items = collections.NewVec<RecentInfo>()
+    const source = match fs.ReadTextSync(path, 16777216) {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            return items
+        }
+    }
+    const parsed = recentParseDocument(source) else { return items }
+    parsed
+}
+
+fn recentReload() void {
+    recentManagerState.Edit(fn(&state recentManagerState) void {
+        if !state.initialized return
+        const loaded = recentLoadFile(state.path)
+        const previous = replace state.items with loaded
+        discard previous
+    })
+}
+
+fn recentEnsure() void {
+    recentManagerState.Edit(fn(&state recentManagerState) void {
+        if state.initialized return
+        state.initialized = true
+        state.path = gio.BuildFilename(gio.XdgUserDataDir(), "recently-used.xbel")
+        const loaded = recentLoadFile(state.path)
+        const previous = replace state.items with loaded
+        discard previous
+        state.monitor = gio.MonitorPath(state.path, false, fn(
+            child String,
+            other String,
+            event gio.FileEvent
+        ) void {
+            discard child
+            discard other
+            if event == .Changed {
+                recentReload()
+            }
+            if event == .Created {
+                recentReload()
+            }
+            if event == .Deleted {
+                recentReload()
+            }
+        })
+    })
+}
+
+/// gtk_recent_manager_get_default: the per-thread manager of $XDG_DATA_HOME/recently-used.xbel.
+fn RecentManagerGetDefault() Option<RecentManager> {
+    recentEnsure()
+    .Some(RecentManager { ready = true })
+}

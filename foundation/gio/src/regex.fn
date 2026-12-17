@@ -1,0 +1,1720 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+enum regexKind {
+    RkEmpty
+    RkLiteral
+    RkDot
+    RkClass
+    RkAnchorStart
+    RkAnchorEnd
+    RkWordBoundary
+    RkBackref
+    RkSequence
+    RkAlternation
+    RkGroup
+    RkRepeat
+}
+
+enum regexOp {
+    RiChar
+    RiDot
+    RiClass
+    RiAnchorStart
+    RiAnchorEnd
+    RiWordBoundary
+    RiBackref
+    RiSave
+    RiSplit
+    RiJump
+    RiMark
+    RiRepeatTail
+    RiMatch
+}
+
+struct regexNode {
+    Kind regexKind
+    Value u32
+    Child i32
+    SeqStart i32
+    SeqLen i32
+    Min i32
+    Max i32
+    Greedy bool
+    Flag bool
+}
+
+struct regexRange {
+    Low u32
+    High u32
+    Kind i32
+}
+
+struct regexInst {
+    Op regexOp
+    A i32
+    B i32
+    C i32
+    Flag bool
+}
+
+struct regexProgram {
+    pattern String
+    pos u64
+    size u64
+    failed bool
+    errorCode i32
+    errorMessage String
+    nodes collections.Vec<regexNode>
+    seqChildren collections.Vec<i32>
+    altChildren collections.Vec<i32>
+    ranges collections.Vec<regexRange>
+    instructions collections.Vec<regexInst>
+    groupCount i32
+    markCount i32
+}
+
+struct regexBacktrack {
+    Pc i32
+    Pos u64
+    Slots collections.Vec<i64>
+    Marks collections.Vec<i64>
+}
+
+struct regexMatchResult {
+    Start i64
+    End i64
+    Slots collections.Vec<i64>
+}
+
+struct regexReplToken {
+    Kind i32
+    Text String
+    Number i32
+    CharCode u32
+    Change i32
+}
+
+fn regexError(code i32, message String) GioError {
+    GioError { Domain = .Regex Code = code Message = text.Copy(message) }
+}
+
+fn regexToI64(value u64) i64 {
+    match i64.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexToU64(value i64) u64 {
+    match u64.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexToI32(value u32) i32 {
+    match i32.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexToU32(value u64) u32 {
+    match u32.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexI32ToI64(value i32) i64 {
+    i64.From(value)
+}
+
+fn regexI32ToU32(value i32) u32 {
+    match u32.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexU32ToU64(value u32) u64 {
+    u64.From(value)
+}
+
+fn regexReadU64(value u64) u64 {
+    value
+}
+
+fn regexByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    byte
+}
+
+fn regexNodeAt(list collections.Vec<regexNode>, index i32) regexNode {
+    var result = regexNode {
+        Kind = .RkEmpty Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+    }
+    if index < 0 || index >= list.Len() return result
+    list.Visit(index, fn(item regexNode) void capture(&result) {
+        result = regexNode {
+            Kind = item.Kind Value = item.Value Child = item.Child SeqStart = item.SeqStart SeqLen = item.SeqLen
+            Min = item.Min Max = item.Max Greedy = item.Greedy Flag = item.Flag
+        }
+    })
+    result
+}
+
+fn regexInstAt(list collections.Vec<regexInst>, index i32) regexInst {
+    var result = regexInst { Op = .RiMatch A = 0 B = 0 C = 0 Flag = false }
+    if index < 0 || index >= list.Len() return result
+    list.Visit(index, fn(item regexInst) void capture(&result) {
+        result = regexInst { Op = item.Op A = item.A B = item.B C = item.C Flag = item.Flag }
+    })
+    result
+}
+
+fn regexRangeAt(list collections.Vec<regexRange>, index i32) regexRange {
+    var result = regexRange { Low = 0 High = 0 Kind = 0 }
+    if index < 0 || index >= list.Len() return result
+    list.Visit(index, fn(item regexRange) void capture(&result) {
+        result = regexRange { Low = item.Low High = item.High Kind = item.Kind }
+    })
+    result
+}
+
+fn regexChildAt(list collections.Vec<i32>, index i32) i32 {
+    var result i32 = 0
+    list.Visit(index, fn(item i32) void capture(&result) { result = item })
+    result
+}
+
+fn regexTokenAt(list collections.Vec<regexReplToken>, index i32) regexReplToken {
+    var result = regexReplToken { Kind = 0 Text = "" Number = 0 CharCode = 0 Change = 0 }
+    list.Visit(index, fn(item regexReplToken) void capture(&result) {
+        result = regexReplToken {
+            Kind = item.Kind Text = text.Copy(item.Text) Number = item.Number CharCode = item.CharCode Change = item.Change
+        }
+    })
+    result
+}
+
+fn regexSlotAt(list collections.Vec<i64>, index i32) i64 {
+    var result i64 = -1
+    list.Visit(index, fn(item i64) void capture(&result) { result = item })
+    result
+}
+
+fn regexSlotSet(&list collections.Vec<i64>, index i32, value i64) void {
+    list.Edit(index, fn(&item i64) void capture(value) { item = value })
+}
+
+fn regexCloneI64(source collections.Vec<i64>) collections.Vec<i64> {
+    var copy = collections.NewVec<i64>()
+    var index = 0
+    while index < source.Len() {
+        source.Visit(index, fn(item i64) void capture(&copy) { copy.Push(item) })
+        index += 1
+    }
+    copy
+}
+
+fn regexCopyInto(&target collections.Vec<i64>, source collections.Vec<i64>) void {
+    target.Clear()
+    var index = 0
+    while index < source.Len() {
+        source.Visit(index, fn(item i64) void capture(&target) { target.Push(item) })
+        index += 1
+    }
+}
+
+fn regexFail(&p regexProgram, code i32, message String) i32 {
+    if !p.failed {
+        p.failed = true
+        p.errorCode = code
+        p.errorMessage = text.Copy(message)
+    }
+    -1
+}
+
+fn regexAddNode(&p regexProgram, node regexNode) i32 {
+    const index = p.nodes.Len()
+    p.nodes.Push(node)
+    index
+}
+
+fn regexPeek(&p regexProgram) u64 {
+    regexByte(p.pattern, p.pos)
+}
+
+fn regexIsDigit(byte u64) bool {
+    byte >= 48 && byte <= 57
+}
+
+fn regexHexValue(byte u64) i32 {
+    if byte >= 48 && byte <= 57 return regexToI32(regexToU32(byte - 48))
+    if byte >= 97 && byte <= 102 return regexToI32(regexToU32(byte - 87))
+    if byte >= 65 && byte <= 70 return regexToI32(regexToU32(byte - 55))
+    -1
+}
+
+fn regexParseNumber(&p regexProgram, &value i32, &digits i32) void {
+    value = 0
+    digits = 0
+    while p.pos < p.size {
+        const byte = regexPeek(&p)
+        if !regexIsDigit(byte) return
+        const digit = regexToI32(regexToU32(byte - 48))
+        if value > 1000000 {
+            value = 1000000
+        } else {
+            value = value * 10 + digit
+        }
+        digits += 1
+        p.pos += 1
+    }
+}
+
+fn regexParseAlternation(&p regexProgram) i32 {
+    if p.failed return -1
+    var branches = collections.NewVec<i32>()
+    while true {
+        const branch = regexParseSequence(&p)
+        if p.failed return -1
+        branches.Push(branch)
+        if p.pos >= p.size break
+        if regexPeek(&p) != 124 break
+        p.pos += 1
+    }
+    if branches.Len() == 1 {
+        var only i32 = 0
+        branches.Visit(0, fn(item i32) void capture(&only) { only = item })
+        return only
+    }
+    const start = p.altChildren.Len()
+    var index = 0
+    while index < branches.Len() {
+        var child i32 = 0
+        branches.Visit(index, fn(item i32) void capture(&child) { child = item })
+        p.altChildren.Push(child)
+        index += 1
+    }
+    return regexAddNode(&p, regexNode {
+        Kind = .RkAlternation Value = 0 Child = -1 SeqStart = start SeqLen = branches.Len() Min = 0 Max = 0
+        Greedy = false Flag = false
+    })
+}
+
+fn regexParseSequence(&p regexProgram) i32 {
+    if p.failed return -1
+    var atoms = collections.NewVec<i32>()
+    while p.pos < p.size {
+        const byte = regexPeek(&p)
+        if byte == 124 || byte == 41 break
+        const atom = regexParseQuantified(&p)
+        if p.failed return -1
+        atoms.Push(atom)
+    }
+    if atoms.Len() == 0 {
+        return regexAddNode(&p, regexNode {
+            Kind = .RkEmpty Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    if atoms.Len() == 1 {
+        var only i32 = 0
+        atoms.Visit(0, fn(item i32) void capture(&only) { only = item })
+        return only
+    }
+    const start = p.seqChildren.Len()
+    var index = 0
+    while index < atoms.Len() {
+        var child i32 = 0
+        atoms.Visit(index, fn(item i32) void capture(&child) { child = item })
+        p.seqChildren.Push(child)
+        index += 1
+    }
+    return regexAddNode(&p, regexNode {
+        Kind = .RkSequence Value = 0 Child = -1 SeqStart = start SeqLen = atoms.Len() Min = 0 Max = 0 Greedy = false Flag = false
+    })
+}
+
+fn regexParseQuantified(&p regexProgram) i32 {
+    const atom = regexParseAtom(&p)
+    if p.failed return -1
+    if p.pos >= p.size return atom
+    const byte = regexPeek(&p)
+    var minValue i32 = 0
+    var maxValue i32 = 0
+    var found = false
+    if byte == 42 {
+        minValue = 0
+        maxValue = -1
+        found = true
+        p.pos += 1
+    }
+    if byte == 43 {
+        minValue = 1
+        maxValue = -1
+        found = true
+        p.pos += 1
+    }
+    if byte == 63 {
+        minValue = 0
+        maxValue = 1
+        found = true
+        p.pos += 1
+    }
+    if byte == 123 {
+        const saved = p.pos
+        p.pos += 1
+        var first = 0
+        var firstDigits = 0
+        regexParseNumber(&p, &first, &firstDigits)
+        if firstDigits > 0 && p.pos < p.size {
+            const afterFirst = regexPeek(&p)
+            if afterFirst == 125 {
+                p.pos += 1
+                minValue = first
+                maxValue = first
+                found = true
+            }
+            if afterFirst == 44 && !found {
+                p.pos += 1
+                var second = 0
+                var secondDigits = 0
+                regexParseNumber(&p, &second, &secondDigits)
+                if p.pos < p.size && regexPeek(&p) == 125 {
+                    p.pos += 1
+                    minValue = first
+                    if secondDigits == 0 {
+                        maxValue = -1
+                    } else {
+                        maxValue = second
+                    }
+                    found = true
+                }
+            }
+        }
+        if found {
+            if minValue > 65535 || maxValue > 65535 {
+                regexFail(&p, 105, "number too big in {} quantifier")
+                return -1
+            }
+            if maxValue >= 0 && minValue > maxValue {
+                regexFail(&p, 104, "numbers out of order in {} quantifier")
+                return -1
+            }
+        }
+        if !found {
+            p.pos = saved
+        }
+    }
+    if !found return atom
+    const node = regexNodeAt(p.nodes, atom)
+    if node.Kind == .RkAnchorStart || node.Kind == .RkAnchorEnd || node.Kind == .RkWordBoundary {
+        regexFail(&p, 109, "nothing to repeat")
+        return -1
+    }
+    var greedy = true
+    if p.pos < p.size && regexPeek(&p) == 63 {
+        greedy = false
+        p.pos += 1
+    }
+    return regexAddNode(&p, regexNode {
+        Kind = .RkRepeat Value = 0 Child = atom SeqStart = 0 SeqLen = 0 Min = minValue Max = maxValue Greedy = greedy
+        Flag = false
+    })
+}
+
+fn regexParseBraceQuantifierAt(&p regexProgram) bool {
+    if p.pos >= p.size || regexPeek(&p) != 123 return false
+    if p.pos + 1 >= p.size return false
+    return regexIsDigit(regexByte(p.pattern, p.pos + 1))
+}
+
+fn regexParseAtom(&p regexProgram) i32 {
+    if p.pos >= p.size {
+        return regexAddNode(&p, regexNode {
+            Kind = .RkEmpty Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    const byte = regexPeek(&p)
+    if byte == 40 {
+        p.pos += 1
+        if p.pos < p.size && regexPeek(&p) == 63 {
+            if p.pos + 1 < p.size && regexByte(p.pattern, p.pos + 1) == 58 {
+                p.pos += 2
+                const inner = regexParseAlternation(&p)
+                if p.failed return -1
+                if p.pos >= p.size || regexPeek(&p) != 41 {
+                    return regexFail(&p, 114, "missing terminating )")
+                }
+                p.pos += 1
+                return inner
+            }
+            return regexFail(&p, 112, "unrecognized character after (? or (?-")
+        }
+        p.groupCount += 1
+        const groupIndex = p.groupCount
+        const inner = regexParseAlternation(&p)
+        if p.failed return -1
+        if p.pos >= p.size || regexPeek(&p) != 41 {
+            return regexFail(&p, 114, "missing terminating )")
+        }
+        p.pos += 1
+        const groupValue = regexI32ToU32(groupIndex)
+        return regexAddNode(&p, regexNode {
+            Kind = .RkGroup Value = groupValue Child = inner SeqStart = 0 SeqLen = 0
+            Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    if byte == 91 return regexParseClass(&p)
+    if byte == 46 {
+        p.pos += 1
+        return regexAddNode(&p, regexNode {
+            Kind = .RkDot Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    if byte == 94 {
+        p.pos += 1
+        return regexAddNode(&p, regexNode {
+            Kind = .RkAnchorStart Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false
+            Flag = false
+        })
+    }
+    if byte == 36 {
+        p.pos += 1
+        return regexAddNode(&p, regexNode {
+            Kind = .RkAnchorEnd Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    if byte == 92 return regexParseEscape(&p)
+    if byte == 42 || byte == 43 || byte == 63 {
+        return regexFail(&p, 109, "nothing to repeat")
+    }
+    if byte == 123 && regexParseBraceQuantifierAt(&p) {
+        return regexFail(&p, 109, "nothing to repeat")
+    }
+    const codepoint = uniDecodeAt(p.pattern, p.pos)
+    p.pos += uniSequenceLength(byte)
+    return regexAddNode(&p, regexNode {
+        Kind = .RkLiteral Value = codepoint Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+    })
+}
+
+fn regexPushRange(&p regexProgram, low u32, high u32, kind i32) void {
+    p.ranges.Push(regexRange { Low = low High = high Kind = kind })
+}
+
+fn regexAddClassNode(&p regexProgram, start i32, length i32, negated bool) i32 {
+    return regexAddNode(&p, regexNode {
+        Kind = .RkClass Value = 0 Child = -1 SeqStart = start SeqLen = length Min = 0 Max = 0 Greedy = false
+        Flag = negated
+    })
+}
+
+fn regexParseEscape(&p regexProgram) i32 {
+    p.pos += 1
+    if p.pos >= p.size return regexFail(&p, 101, "\\ at end of pattern")
+    const codepoint = uniDecodeAt(p.pattern, p.pos)
+    const step = uniSequenceLength(uniByte(p.pattern, p.pos))
+    p.pos += step
+    if codepoint >= 49 && codepoint <= 57 {
+        var number u32 = codepoint - 48
+        while p.pos < p.size {
+            const next = regexPeek(&p)
+            if !regexIsDigit(next) break
+            number = number * 10 + regexToU32(next - 48)
+            p.pos += 1
+        }
+        return regexAddNode(&p, regexNode {
+            Kind = .RkBackref Value = number Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false
+            Flag = false
+        })
+    }
+    if codepoint == 48 {
+        var value u32 = 0
+        var count = 0
+        var current = codepoint
+        while count < 3 && current >= 48 && current <= 55 {
+            value = value * 8 + (current - 48)
+            count += 1
+            if p.pos >= p.size break
+            const next = regexPeek(&p)
+            if next < 48 || next > 55 break
+            current = regexToU32(next)
+            p.pos += 1
+        }
+        return regexAddNode(&p, regexNode {
+            Kind = .RkLiteral Value = value Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    if codepoint == 100 || codepoint == 68 || codepoint == 119 || codepoint == 87 || codepoint == 115 || codepoint == 83 {
+        var kind = 1
+        var negated = false
+        if codepoint == 119 {
+            kind = 2
+        }
+        if codepoint == 115 {
+            kind = 3
+        }
+        if codepoint == 68 {
+            negated = true
+        }
+        if codepoint == 87 {
+            kind = 2
+            negated = true
+        }
+        if codepoint == 83 {
+            kind = 3
+            negated = true
+        }
+        const start = p.ranges.Len()
+        regexPushRange(&p, 0, 0, kind)
+        return regexAddClassNode(&p, start, 1, negated)
+    }
+    if codepoint == 98 || codepoint == 66 {
+        const boundary = codepoint == 98
+        return regexAddNode(&p, regexNode {
+            Kind = .RkWordBoundary Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false
+            Flag = boundary
+        })
+    }
+    if codepoint == 65 {
+        return regexAddNode(&p, regexNode {
+            Kind = .RkAnchorStart Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false
+            Flag = false
+        })
+    }
+    if codepoint == 90 || codepoint == 122 {
+        return regexAddNode(&p, regexNode {
+            Kind = .RkAnchorEnd Value = 0 Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    var literal = false
+    var value u32 = 0
+    if codepoint == 110 {
+        literal = true
+        value = 10
+    }
+    if codepoint == 114 {
+        literal = true
+        value = 13
+    }
+    if codepoint == 116 {
+        literal = true
+        value = 9
+    }
+    if codepoint == 102 {
+        literal = true
+        value = 12
+    }
+    if codepoint == 97 {
+        literal = true
+        value = 7
+    }
+    if codepoint == 101 {
+        literal = true
+        value = 27
+    }
+    if codepoint == 120 {
+        const parsed = regexParseHexEscape(&p) else {
+            regexFail(&p, 134, "character value in \\x{...} sequence is too large")
+            return -1
+        }
+        literal = true
+        value = parsed
+    }
+    if literal {
+        return regexAddNode(&p, regexNode {
+            Kind = .RkLiteral Value = value Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false Flag = false
+        })
+    }
+    if codepoint < 128 {
+        const letter = (codepoint >= 48 && codepoint <= 57) || (codepoint >= 65 && codepoint <= 90) ||
+            (codepoint >= 97 && codepoint <= 122) || codepoint == 95
+        if letter {
+            return regexFail(&p, 103, "unrecognized character following \\")
+        }
+    }
+    return regexAddNode(&p, regexNode {
+        Kind = .RkLiteral Value = codepoint Child = -1 SeqStart = 0 SeqLen = 0 Min = 0 Max = 0 Greedy = false
+        Flag = false
+    })
+}
+
+fn regexParseHexEscape(&p regexProgram) Option<u32> {
+    if p.pos >= p.size return .None
+    if regexPeek(&p) == 123 {
+        p.pos += 1
+        var value u64 = 0
+        var digits = 0
+        while p.pos < p.size {
+            const byte = regexPeek(&p)
+            if byte == 125 {
+                if digits == 0 || value > 1114111 return .None
+                p.pos += 1
+                return .Some(regexToU32(value))
+            }
+            const digit = regexHexValue(byte)
+            if digit < 0 return .None
+            value = value * 16 + regexToU64(regexI32ToI64(digit))
+            if value > 1114111 return .None
+            digits += 1
+            p.pos += 1
+        }
+        return .None
+    }
+    var value u32 = 0
+    var count = 0
+    while count < 2 {
+        if p.pos >= p.size return .None
+        const byte = regexPeek(&p)
+        const digit = regexHexValue(byte)
+        if digit < 0 return .None
+        value = value * 16 + regexI32ToU32(digit)
+        p.pos += 1
+        count += 1
+    }
+    .Some(value)
+}
+
+fn regexClassAtomSingle(&p regexProgram, &codepoint u32) bool {
+    if p.pos >= p.size return false
+    const byte = regexPeek(&p)
+    if byte == 92 {
+        p.pos += 1
+        if p.pos >= p.size {
+            regexFail(&p, 106, "missing terminating ] for character class")
+            return false
+        }
+        const cp = uniDecodeAt(p.pattern, p.pos)
+        const step = uniSequenceLength(uniByte(p.pattern, p.pos))
+        p.pos += step
+        if cp == 100 || cp == 68 || cp == 119 || cp == 87 || cp == 115 || cp == 83 {
+            var kind = 1
+            var negated = false
+            if cp == 119 {
+                kind = 2
+            }
+            if cp == 115 {
+                kind = 3
+            }
+            if cp == 68 {
+                negated = true
+            }
+            if cp == 87 {
+                kind = 2
+                negated = true
+            }
+            if cp == 83 {
+                kind = 3
+                negated = true
+            }
+            if negated {
+                if kind == 1 {
+                    regexPushRange(&p, 0, 0, 4)
+                }
+                if kind == 2 {
+                    regexPushRange(&p, 0, 0, 5)
+                }
+                if kind == 3 {
+                    regexPushRange(&p, 0, 0, 6)
+                }
+            } else {
+                regexPushRange(&p, 0, 0, kind)
+            }
+            codepoint = 0
+            return false
+        }
+        if cp == 98 {
+            codepoint = 8
+            return true
+        }
+        if cp == 110 {
+            codepoint = 10
+            return true
+        }
+        if cp == 114 {
+            codepoint = 13
+            return true
+        }
+        if cp == 116 {
+            codepoint = 9
+            return true
+        }
+        if cp == 102 {
+            codepoint = 12
+            return true
+        }
+        if cp == 120 {
+            const parsed = regexParseHexEscape(&p) else {
+                regexFail(&p, 107, "invalid escape sequence in character class")
+                return false
+            }
+            codepoint = parsed
+            return true
+        }
+        if cp < 128 {
+            const letter = (cp >= 48 && cp <= 57) || (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122) ||
+                cp == 95
+            if letter {
+                regexFail(&p, 107, "invalid escape sequence in character class")
+                return false
+            }
+        }
+        codepoint = cp
+        return true
+    }
+    const cp = uniDecodeAt(p.pattern, p.pos)
+    p.pos += uniSequenceLength(byte)
+    codepoint = cp
+    return true
+}
+
+fn regexParseClass(&p regexProgram) i32 {
+    p.pos += 1
+    var negated = false
+    if p.pos < p.size && regexPeek(&p) == 94 {
+        negated = true
+        p.pos += 1
+    }
+    const start = p.ranges.Len()
+    var first = true
+    var closed = false
+    while p.pos < p.size && !closed {
+        const byte = regexPeek(&p)
+        if byte == 93 && !first {
+            p.pos += 1
+            closed = true
+            break
+        }
+        if byte == 93 && first {
+            p.pos += 1
+            regexPushRange(&p, 93, 93, 0)
+            first = false
+            continue
+        }
+        first = false
+        var low u32 = 0
+        const lowSingle = regexClassAtomSingle(&p, &low)
+        if p.failed return -1
+        if lowSingle && p.pos < p.size && regexPeek(&p) == 45 {
+            if p.pos + 1 < p.size && regexByte(p.pattern, p.pos + 1) != 93 {
+                p.pos += 1
+                var high u32 = 0
+                const highSingle = regexClassAtomSingle(&p, &high)
+                if p.failed return -1
+                if !highSingle {
+                    return regexFail(&p, 107, "invalid escape sequence in character class")
+                }
+                if low > high {
+                    return regexFail(&p, 108, "range out of order in character class")
+                }
+                regexPushRange(&p, low, high, 0)
+                continue
+            }
+        }
+        if lowSingle {
+            regexPushRange(&p, low, low, 0)
+        }
+    }
+    if !closed {
+        return regexFail(&p, 106, "missing terminating ] for character class")
+    }
+    const rangeLen = p.ranges.Len() - start
+    return regexAddClassNode(&p, start, rangeLen, negated)
+}
+
+fn regexValidateBackrefs(&p regexProgram) bool {
+    var index = 0
+    while index < p.nodes.Len() {
+        const node = regexNodeAt(p.nodes, index)
+        if node.Kind == .RkBackref {
+            if node.Value == 0 || regexToI32(node.Value) > p.groupCount {
+                regexFail(&p, 115, "reference to non-existent subpattern")
+                return false
+            }
+        }
+        index += 1
+    }
+    true
+}
+
+fn regexEmit(&p regexProgram, op regexOp, a i32, b i32, c i32, flag bool) i32 {
+    const at = p.instructions.Len()
+    p.instructions.Push(regexInst { Op = op A = a B = b C = c Flag = flag })
+    at
+}
+
+fn regexPatchA(&p regexProgram, at i32, value i32) void {
+    p.instructions.Edit(at, fn(&inst regexInst) void capture(value) { inst.A = value })
+}
+
+fn regexPatchB(&p regexProgram, at i32, value i32) void {
+    p.instructions.Edit(at, fn(&inst regexInst) void capture(value) { inst.B = value })
+}
+
+fn regexPatchC(&p regexProgram, at i32, value i32) void {
+    p.instructions.Edit(at, fn(&inst regexInst) void capture(value) { inst.C = value })
+}
+
+fn regexCompileNode(&p regexProgram, nodeIndex i32) void {
+    if p.failed return
+    if nodeIndex < 0 || nodeIndex >= p.nodes.Len() {
+        regexFail(&p, 0, "unknown error")
+        return
+    }
+    const node = regexNodeAt(p.nodes, nodeIndex)
+    if node.Kind == .RkEmpty return
+    if node.Kind == .RkLiteral {
+        discard regexEmit(&p, .RiChar, regexToI32(node.Value), 0, 0, false)
+        return
+    }
+    if node.Kind == .RkDot {
+        discard regexEmit(&p, .RiDot, 0, 0, 0, false)
+        return
+    }
+    if node.Kind == .RkClass {
+        discard regexEmit(&p, .RiClass, node.SeqStart, node.SeqLen, 0, node.Flag)
+        return
+    }
+    if node.Kind == .RkAnchorStart {
+        discard regexEmit(&p, .RiAnchorStart, 0, 0, 0, false)
+        return
+    }
+    if node.Kind == .RkAnchorEnd {
+        discard regexEmit(&p, .RiAnchorEnd, 0, 0, 0, false)
+        return
+    }
+    if node.Kind == .RkWordBoundary {
+        discard regexEmit(&p, .RiWordBoundary, 0, 0, 0, node.Flag)
+        return
+    }
+    if node.Kind == .RkBackref {
+        discard regexEmit(&p, .RiBackref, regexToI32(node.Value), 0, 0, false)
+        return
+    }
+    if node.Kind == .RkSequence {
+        var index = 0
+        while index < node.SeqLen {
+            const child = regexChildAt(p.seqChildren, node.SeqStart + index)
+            regexCompileNode(&p, child)
+            if p.failed return
+            index += 1
+        }
+        return
+    }
+    if node.Kind == .RkAlternation {
+        var jumps = collections.NewVec<i32>()
+        var index = 0
+        while index < node.SeqLen - 1 {
+            const child = regexChildAt(p.altChildren, node.SeqStart + index)
+            const splitPc = regexEmit(&p, .RiSplit, 0, 0, 0, false)
+            const bodyPc = p.instructions.Len()
+            regexPatchA(&p, splitPc, bodyPc)
+            regexCompileNode(&p, child)
+            if p.failed return
+            const jumpPc = regexEmit(&p, .RiJump, 0, 0, 0, false)
+            jumps.Push(jumpPc)
+            const afterBranchPc = p.instructions.Len()
+            regexPatchB(&p, splitPc, afterBranchPc)
+            index += 1
+        }
+        const last = regexChildAt(p.altChildren, node.SeqStart + node.SeqLen - 1)
+        regexCompileNode(&p, last)
+        if p.failed return
+        const endPc = p.instructions.Len()
+        var jumpIndex = 0
+        while jumpIndex < jumps.Len() {
+            const jumpPc = regexChildAt(jumps, jumpIndex)
+            regexPatchA(&p, jumpPc, endPc)
+            jumpIndex += 1
+        }
+        return
+    }
+    if node.Kind == .RkGroup {
+        const groupIndex = regexToI32(node.Value)
+        discard regexEmit(&p, .RiSave, groupIndex * 2, 0, 0, false)
+        regexCompileNode(&p, node.Child)
+        if p.failed return
+        discard regexEmit(&p, .RiSave, groupIndex * 2 + 1, 0, 0, false)
+        return
+    }
+    if node.Kind == .RkRepeat {
+        var copy = 0
+        while copy < node.Min {
+            regexCompileNode(&p, node.Child)
+            if p.failed return
+            copy += 1
+        }
+        if node.Max < 0 {
+            const markSlot = p.markCount
+            p.markCount += 1
+            const loopPc = p.instructions.Len()
+            const splitPc = regexEmit(&p, .RiSplit, 0, 0, 0, false)
+            const bodyPc = p.instructions.Len()
+            discard regexEmit(&p, .RiMark, markSlot, 0, 0, false)
+            regexCompileNode(&p, node.Child)
+            if p.failed return
+            const tailPc = regexEmit(&p, .RiRepeatTail, markSlot, loopPc, 0, false)
+            const afterPc = p.instructions.Len()
+            if node.Greedy {
+                regexPatchA(&p, splitPc, bodyPc)
+                regexPatchB(&p, splitPc, afterPc)
+            } else {
+                regexPatchA(&p, splitPc, afterPc)
+                regexPatchB(&p, splitPc, bodyPc)
+            }
+            regexPatchC(&p, tailPc, afterPc)
+            return
+        }
+        const optional = node.Max - node.Min
+        if optional <= 0 return
+        var splits = collections.NewVec<i32>()
+        var bodies = collections.NewVec<i32>()
+        var extra = 0
+        while extra < optional {
+            const splitPc = regexEmit(&p, .RiSplit, 0, 0, 0, false)
+            const bodyPc = p.instructions.Len()
+            splits.Push(splitPc)
+            bodies.Push(bodyPc)
+            regexCompileNode(&p, node.Child)
+            if p.failed return
+            extra += 1
+        }
+        const afterPc = p.instructions.Len()
+        var splitIndex = 0
+        while splitIndex < splits.Len() {
+            const splitPc = regexChildAt(splits, splitIndex)
+            const bodyPc = regexChildAt(bodies, splitIndex)
+            if node.Greedy {
+                regexPatchA(&p, splitPc, bodyPc)
+                regexPatchB(&p, splitPc, afterPc)
+            } else {
+                regexPatchA(&p, splitPc, afterPc)
+                regexPatchB(&p, splitPc, bodyPc)
+            }
+            splitIndex += 1
+        }
+        return
+    }
+    regexFail(&p, 0, "unknown error")
+}
+
+fn CompileRegex(pattern String) Result<regexProgram, GioError> {
+    var program = regexProgram {
+        pattern = text.Copy(pattern)
+        pos = 0
+        size = text.ByteLen(pattern)
+        failed = false
+        errorCode = 0
+        errorMessage = ""
+        nodes = collections.NewVec<regexNode>()
+        seqChildren = collections.NewVec<i32>()
+        altChildren = collections.NewVec<i32>()
+        ranges = collections.NewVec<regexRange>()
+        instructions = collections.NewVec<regexInst>()
+        groupCount = 0
+        markCount = 0
+    }
+    const root = regexParseAlternation(&program)
+    if program.failed {
+        return .Err(regexError(program.errorCode, program.errorMessage))
+    }
+    if program.pos < program.size {
+        return .Err(regexError(114, "missing terminating )"))
+    }
+    if !regexValidateBackrefs(&program) {
+        return .Err(regexError(program.errorCode, program.errorMessage))
+    }
+    discard regexEmit(&program, .RiSave, 0, 0, 0, false)
+    regexCompileNode(&program, root)
+    if program.failed {
+        return .Err(regexError(program.errorCode, program.errorMessage))
+    }
+    discard regexEmit(&program, .RiSave, 1, 0, 0, false)
+    discard regexEmit(&program, .RiMatch, 0, 0, 0, false)
+    .Ok(program)
+}
+
+fn regexIsWordCodepoint(codepoint u32) bool {
+    if codepoint == 95 return true
+    if UnicharIsAlpha(codepoint) return true
+    const category = UnicharCategory(codepoint)
+    category >= 13 && category <= 15
+}
+
+fn regexIsSpaceCodepoint(codepoint u32) bool {
+    if codepoint >= 9 && codepoint <= 13 return true
+    if codepoint == 32 return true
+    if codepoint == 133 || codepoint == 160 return true
+    if codepoint == 5760 return true
+    if codepoint >= 8192 && codepoint <= 8202 return true
+    if codepoint == 8232 || codepoint == 8233 || codepoint == 8239 || codepoint == 8287 return true
+    codepoint == 12288
+}
+
+fn regexRangeMatches(entry regexRange, codepoint u32) bool {
+    if entry.Kind == 0 return codepoint >= entry.Low && codepoint <= entry.High
+    if entry.Kind == 1 return UnicharCategory(codepoint) == 13
+    if entry.Kind == 2 return regexIsWordCodepoint(codepoint)
+    if entry.Kind == 3 return regexIsSpaceCodepoint(codepoint)
+    if entry.Kind == 4 return UnicharCategory(codepoint) != 13
+    if entry.Kind == 5 return !regexIsWordCodepoint(codepoint)
+    !regexIsSpaceCodepoint(codepoint)
+}
+
+fn regexClassMatches(p regexProgram, start i32, length i32, negated bool, codepoint u32) bool {
+    var hit = false
+    var index = 0
+    while index < length {
+        const entry = regexRangeAt(p.ranges, start + index)
+        if regexRangeMatches(entry, codepoint) {
+            hit = true
+            break
+        }
+        index += 1
+    }
+    if negated return !hit
+    hit
+}
+
+fn regexWordBefore(value String, pos u64) bool {
+    if pos == 0 return false
+    var index u64 = 0
+    var previous = index
+    while index < pos {
+        previous = index
+        const step = uniSequenceLength(uniByte(value, index))
+        index += step
+    }
+    regexIsWordCodepoint(uniDecodeAt(value, previous))
+}
+
+fn regexWordAfter(value String, pos u64) bool {
+    if pos >= text.ByteLen(value) return false
+    regexIsWordCodepoint(uniDecodeAt(value, pos))
+}
+
+fn regexMatchAt(p regexProgram, value String, startPos u64) Option<regexMatchResult> {
+    const valueLen = text.ByteLen(value)
+    var slots = collections.NewVec<i64>()
+    var slotCount = (p.groupCount + 1) * 2
+    var slotIndex = 0
+    while slotIndex < slotCount {
+        slots.Push(-1)
+        slotIndex += 1
+    }
+    var marks = collections.NewVec<i64>()
+    var markIndex = 0
+    while markIndex < p.markCount {
+        marks.Push(0)
+        markIndex += 1
+    }
+    var frames = collections.NewVec<regexBacktrack>()
+    var pc i32 = 0
+    var pos u64 = startPos
+    var success = false
+    var steps u64 = 0
+    var running = true
+    while running {
+        steps += 1
+        if steps > 20000000 {
+            running = false
+            break
+        }
+        const instCount = p.instructions.Len()
+        if pc < 0 || pc >= instCount {
+            const saved = frames.Pop() else {
+                running = false
+                break
+            }
+            pc = saved.Pc
+            pos = saved.Pos
+            regexCopyInto(&slots, saved.Slots)
+            regexCopyInto(&marks, saved.Marks)
+            continue
+        }
+        const inst = regexInstAt(p.instructions, pc)
+        var failed = false
+        if inst.Op == .RiChar {
+            if pos >= valueLen {
+                failed = true
+            } else {
+                const codepoint = uniDecodeAt(value, pos)
+                if regexToI32(codepoint) != inst.A {
+                    failed = true
+                } else {
+                    const advance = uniSequenceLength(uniByte(value, pos))
+                    pos += advance
+                    pc += 1
+                }
+            }
+        }
+        if inst.Op == .RiDot {
+            if pos >= valueLen {
+                failed = true
+            } else {
+                const codepoint = uniDecodeAt(value, pos)
+                if codepoint == 10 {
+                    failed = true
+                } else {
+                    const advance = uniSequenceLength(uniByte(value, pos))
+                    pos += advance
+                    pc += 1
+                }
+            }
+        }
+        if inst.Op == .RiClass {
+            if pos >= valueLen {
+                failed = true
+            } else {
+                const codepoint = uniDecodeAt(value, pos)
+                if !regexClassMatches(p, inst.A, inst.B, inst.Flag, codepoint) {
+                    failed = true
+                } else {
+                    const advance = uniSequenceLength(uniByte(value, pos))
+                    pos += advance
+                    pc += 1
+                }
+            }
+        }
+        if inst.Op == .RiAnchorStart {
+            if pos == 0 {
+                pc += 1
+            } else {
+                failed = true
+            }
+        }
+        if inst.Op == .RiAnchorEnd {
+            var atEnd = pos == valueLen
+            if pos + 1 == valueLen && uniByte(value, pos) == 10 {
+                atEnd = true
+            }
+            if atEnd {
+                pc += 1
+            } else {
+                failed = true
+            }
+        }
+        if inst.Op == .RiWordBoundary {
+            const before = regexWordBefore(value, pos)
+            const after = regexWordAfter(value, pos)
+            const boundary = before != after
+            if boundary == inst.Flag {
+                pc += 1
+            } else {
+                failed = true
+            }
+        }
+        if inst.Op == .RiBackref {
+            const slotStart = inst.A * 2
+            const slotEnd = inst.A * 2 + 1
+            if slotStart < 0 || slotEnd >= slots.Len() {
+                failed = true
+            } else {
+                const begin = regexSlotAt(slots, slotStart)
+                const finish = regexSlotAt(slots, slotEnd)
+                if begin < 0 || finish < 0 || finish < begin {
+                    failed = true
+                } else {
+                    const beginPos = regexToU64(begin)
+                    const finishPos = regexToU64(finish)
+                    const lengthValue = finishPos - beginPos
+                    var same = pos + lengthValue <= valueLen
+                    if same {
+                        var offset u64 = 0
+                        while offset < lengthValue {
+                            if uniByte(value, pos + offset) != uniByte(value, beginPos + offset) {
+                                same = false
+                                break
+                            }
+                            offset += 1
+                        }
+                    }
+                    if same {
+                        pos += lengthValue
+                        pc += 1
+                    } else {
+                        failed = true
+                    }
+                }
+            }
+        }
+        if inst.Op == .RiSave {
+            if inst.A < 0 || inst.A >= slots.Len() {
+                failed = true
+            } else {
+                regexSlotSet(&slots, inst.A, regexToI64(pos))
+                pc += 1
+            }
+        }
+        if inst.Op == .RiSplit {
+            var savedSlots = regexCloneI64(slots)
+            var savedMarks = regexCloneI64(marks)
+            frames.Push(regexBacktrack { Pc = inst.B Pos = pos Slots = $savedSlots Marks = $savedMarks })
+            pc = inst.A
+        }
+        if inst.Op == .RiJump {
+            pc = inst.A
+        }
+        if inst.Op == .RiMark {
+            if inst.A < 0 || inst.A >= marks.Len() {
+                failed = true
+            } else {
+                regexSlotSet(&marks, inst.A, regexToI64(pos))
+                pc += 1
+            }
+        }
+        if inst.Op == .RiRepeatTail {
+            const markValue = regexSlotAt(marks, inst.A)
+            if regexToI64(pos) == markValue {
+                pc = inst.C
+            } else {
+                pc = inst.B
+            }
+        }
+        if inst.Op == .RiMatch {
+            success = true
+            running = false
+        }
+        if !failed continue
+        const saved = frames.Pop() else {
+            running = false
+            break
+        }
+        pc = saved.Pc
+        pos = saved.Pos
+        regexCopyInto(&slots, saved.Slots)
+        regexCopyInto(&marks, saved.Marks)
+    }
+    if !success return .None
+    const begin = regexSlotAt(slots, 0)
+    const finish = regexSlotAt(slots, 1)
+    if begin < 0 || finish < 0 || finish < begin return .None
+    .Some(regexMatchResult { Start = begin End = finish Slots = $slots })
+}
+
+fn regexSearch(p regexProgram, value String, from u64) Option<regexMatchResult> {
+    const valueLen = text.ByteLen(value)
+    var start = from
+    while start <= valueLen {
+        const found = regexMatchAt(p, value, start)
+        match found {
+            Some(result): { return .Some(result) }
+            None: {}
+        }
+        if start >= valueLen break
+        const startStep = uniSequenceLength(uniByte(value, start))
+        start += startStep
+    }
+    .None
+}
+
+fn regexNextMatch(
+    p regexProgram,
+    value String,
+    &searchPos u64,
+    &prevStart i64,
+    &prevEnd i64
+) Option<regexMatchResult> {
+    const valueLen = text.ByteLen(value)
+    while searchPos <= valueLen {
+        var requested u64 = 0
+        requested = regexReadU64(searchPos)
+        const found = regexSearch(p, value, requested)
+        match found {
+            Some(result): {
+                const endPos = regexToU64(result.End)
+                var nextPos = endPos
+                if regexToI64(requested) == result.End {
+                    nextPos = requested + uniSequenceLength(uniByte(value, requested))
+                }
+                searchPos = nextPos
+                if result.Start == prevStart && result.End == prevEnd {
+                    continue
+                }
+                prevStart = result.Start
+                prevEnd = result.End
+                return .Some(result)
+            }
+            None: {
+                searchPos = valueLen + 1
+                return .None
+            }
+        }
+    }
+    .None
+}
+
+fn regexAppendRange(&builder text.Builder, value String, start u64, end u64) void {
+    if end <= start return
+    const piece = text.Slice(value, start, end) else { return }
+    discard builder.Write(piece)
+}
+
+fn regexCodepointText(codepoint u32) String {
+    var builder = text.NewBuilder()
+    discard builder.WriteCodePoint(regexU32ToU64(codepoint))
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn regexCasePoint(codepoint u32, lower bool) u32 {
+    unicodeShared.Edit(fn(&tables unicodeTables) u32 capture(codepoint, lower) {
+        unicodeEnsureTables(&tables)
+        var result = codepoint
+        if lower {
+            result = unicharLowerSimple(&tables, codepoint)
+        }
+        if !lower {
+            result = unicharUpperSimple(&tables, codepoint)
+        }
+        result
+    })
+}
+
+fn regexAppendCaseText(&builder text.Builder, textValue String, &changeCase i32) void {
+    const size = text.ByteLen(textValue)
+    if size == 0 return
+    if changeCase == 1 {
+        discard builder.Write(textValue)
+        return
+    }
+    const single = (changeCase & 24) != 0
+    const lower = (changeCase & 20) != 0
+    if single {
+        const codepoint = uniDecodeAt(textValue, 0)
+        const mapped = regexCasePoint(codepoint, lower)
+        discard builder.WriteCodePoint(regexU32ToU64(mapped))
+        const step = uniSequenceLength(uniByte(textValue, 0))
+        regexAppendRange(&builder, textValue, step, size)
+        changeCase = 1
+        return
+    }
+    var index u64 = 0
+    while index < size {
+        const codepoint = uniDecodeAt(textValue, index)
+        const mapped = regexCasePoint(codepoint, lower)
+        discard builder.WriteCodePoint(regexU32ToU64(mapped))
+        const stepText = uniSequenceLength(uniByte(textValue, index))
+        index += stepText
+    }
+}
+
+fn regexReplacementFailure(replacement String, detail String) GioError {
+    return regexError(2, "Error while parsing replacement text \"" + replacement + "\": " + detail)
+}
+
+fn regexParseReplacementEscape(
+    replacement String,
+    &index u64,
+    &tokens collections.Vec<regexReplToken>
+) Result<u64, GioError> {
+    const size = text.ByteLen(replacement)
+    index += 1
+    if index >= size return .Err(regexReplacementFailure(replacement, "stray final \"\\\""))
+    const byte = regexByte(replacement, index)
+    if byte == 116 || byte == 110 || byte == 118 || byte == 114 || byte == 102 || byte == 97 || byte == 98 ||
+        byte == 92 {
+        var character = byte
+        if byte == 116 {
+            character = 9
+        }
+        if byte == 110 {
+            character = 10
+        }
+        if byte == 118 {
+            character = 11
+        }
+        if byte == 114 {
+            character = 13
+        }
+        if byte == 102 {
+            character = 12
+        }
+        if byte == 97 {
+            character = 7
+        }
+        if byte == 98 {
+            character = 8
+        }
+        if byte == 92 {
+            character = 92
+        }
+        const charValue = regexToU32(character)
+        tokens.Push(regexReplToken {
+            Kind = 1 Text = "" Number = 0 CharCode = charValue Change = 0
+        })
+        index += 1
+        return .Ok(regexReadU64(index))
+    }
+    if byte == 120 {
+        index += 1
+        var value u64 = 0
+        if index < size && regexByte(replacement, index) == 123 {
+            index += 1
+            var digits = 0
+            var closed = false
+            while index < size {
+                const current = regexByte(replacement, index)
+                if current == 125 {
+                    index += 1
+                    closed = true
+                    break
+                }
+                const digit = regexHexValue(current)
+                if digit < 0 return .Err(regexReplacementFailure(replacement, "hexadecimal digit or “}” expected"))
+                value = value * 16 + regexToU64(regexI32ToI64(digit))
+                digits += 1
+                if value > 1114111 return .Err(regexReplacementFailure(replacement, "hexadecimal digit or “}” expected"))
+                index += 1
+            }
+            if !closed || digits == 0 {
+                return .Err(regexReplacementFailure(replacement, "hexadecimal digit or “}” expected"))
+            }
+        } else {
+            var count = 0
+            while count < 2 {
+                if index >= size return .Err(regexReplacementFailure(replacement, "hexadecimal digit expected"))
+                const current = regexByte(replacement, index)
+                const digit = regexHexValue(current)
+                if digit < 0 return .Err(regexReplacementFailure(replacement, "hexadecimal digit expected"))
+                value = value * 16 + regexToU64(regexI32ToI64(digit))
+                index += 1
+                count += 1
+            }
+        }
+        const mapped = regexToU32(value)
+        tokens.Push(regexReplToken { Kind = 0 Text = regexCodepointText(mapped) Number = 0 CharCode = 0 Change = 0 })
+        return .Ok(regexReadU64(index))
+    }
+    if byte == 108 || byte == 117 || byte == 76 || byte == 85 || byte == 69 {
+        var change = 1
+        if byte == 108 {
+            change = 16
+        }
+        if byte == 117 {
+            change = 8
+        }
+        if byte == 76 {
+            change = 4
+        }
+        if byte == 85 {
+            change = 2
+        }
+        if byte == 69 {
+            change = 1
+        }
+        tokens.Push(regexReplToken { Kind = 4 Text = "" Number = 0 CharCode = 0 Change = change })
+        index += 1
+        return .Ok(regexReadU64(index))
+    }
+    if byte == 103 {
+        index += 1
+        if index >= size || regexByte(replacement, index) != 60 {
+            return .Err(regexReplacementFailure(replacement, "missing “<” in symbolic reference"))
+        }
+        index += 1
+        var start u64 = 0
+        start = regexReadU64(index)
+        var foundEnd = false
+        while index < size {
+            const current = regexByte(replacement, index)
+            if current == 62 {
+                foundEnd = true
+                break
+            }
+            index += 1
+        }
+        if !foundEnd || index >= size {
+            return .Err(regexReplacementFailure(replacement, "unfinished symbolic reference"))
+        }
+        const length = index - start
+        if length == 0 return .Err(regexReplacementFailure(replacement, "zero-length symbolic reference"))
+        const name = text.Slice(replacement, start, index) else { "" }
+        const first = regexByte(name, 0)
+        if regexIsDigit(first) {
+            var number u64 = 0
+            var position u64 = 0
+            while position < length {
+                const digitByte = regexByte(name, position)
+                if !regexIsDigit(digitByte) {
+                    return .Err(regexReplacementFailure(replacement, "digit expected"))
+                }
+                number = number * 10 + (digitByte - 48)
+                if number > 65535 return .Err(regexReplacementFailure(replacement, "digit expected"))
+                position += 1
+            }
+            const number32 = regexToI32(regexToU32(number))
+            tokens.Push(regexReplToken {
+                Kind = 2 Text = "" Number = number32 CharCode = 0 Change = 0
+            })
+        } else {
+            var position u64 = 0
+            while position < length {
+                const nameByte = regexByte(name, position)
+                const alnum = (nameByte >= 48 && nameByte <= 57) || (nameByte >= 65 && nameByte <= 90) ||
+                    (nameByte >= 97 && nameByte <= 122)
+                if !alnum return .Err(regexReplacementFailure(replacement, "illegal symbolic reference"))
+                position += 1
+            }
+            tokens.Push(regexReplToken { Kind = 3 Text = text.Copy(name) Number = 0 CharCode = 0 Change = 0 })
+        }
+        index += 1
+        return .Ok(regexReadU64(index))
+    }
+    if regexIsDigit(byte) {
+        var base = 0
+        if byte == 48 && index + 1 < size {
+            const nextByte = regexByte(replacement, index + 1)
+            if regexIsDigit(nextByte) {
+                base = 8
+                index += 1
+            }
+        }
+        var x u64 = 0
+        var decimal u64 = 0
+        var count = 0
+        while count < 3 && index < size {
+            const current = regexByte(replacement, index)
+            if !regexIsDigit(current) {
+                break
+            }
+            const valueDigit = current - 48
+            if valueDigit > 7 {
+                if base == 8 break
+                base = 10
+            }
+            if count == 2 && base == 10 break
+            x = x * 8 + valueDigit
+            decimal = decimal * 10 + valueDigit
+            index += 1
+            count += 1
+        }
+        if base == 8 || count == 3 {
+            const mapped = regexToU32(x)
+            tokens.Push(regexReplToken {
+                Kind = 0 Text = regexCodepointText(mapped) Number = 0 CharCode = 0 Change = 0
+            })
+        } else {
+            const number32 = regexToI32(regexToU32(decimal))
+            tokens.Push(regexReplToken {
+                Kind = 2 Text = "" Number = number32 CharCode = 0 Change = 0
+            })
+        }
+        return .Ok(regexReadU64(index))
+    }
+    .Err(regexReplacementFailure(replacement, "unknown escape sequence"))
+}
+
+fn SplitRegexReplacement(replacement String) Result<collections.Vec<regexReplToken>, GioError> {
+    var tokens = collections.NewVec<regexReplToken>()
+    const size = text.ByteLen(replacement)
+    var position u64 = 0
+    var start u64 = 0
+    while position < size {
+        const byte = regexByte(replacement, position)
+        if byte == 92 {
+            if position > start {
+                const piece = text.Slice(replacement, start, position) else { "" }
+                tokens.Push(regexReplToken { Kind = 0 Text = piece Number = 0 CharCode = 0 Change = 0 })
+            }
+            const parsed = regexParseReplacementEscape(replacement, &position, &tokens) else error {
+                return .Err(error)
+            }
+            discard parsed
+            start = position
+            continue
+        }
+        position += 1
+    }
+    if size > start {
+        const piece = text.Slice(replacement, start, size) else { "" }
+        tokens.Push(regexReplToken { Kind = 0 Text = piece Number = 0 CharCode = 0 Change = 0 })
+    }
+    .Ok($tokens)
+}
+
+fn regexInterpolate(
+    &builder text.Builder,
+    tokens collections.Vec<regexReplToken>,
+    value String,
+    matchResult regexMatchResult
+) void {
+    var changeCase i32 = 1
+    var index = 0
+    while index < tokens.Len() {
+        const token = regexTokenAt(tokens, index)
+        index += 1
+        if token.Kind == 0 {
+            regexAppendCaseText(&builder, token.Text, &changeCase)
+        }
+        if token.Kind == 1 {
+            const lower = (changeCase & 20) != 0
+            const mapped = regexCasePoint(token.CharCode, lower)
+            discard builder.WriteCodePoint(regexU32ToU64(mapped))
+            if (changeCase & 24) != 0 {
+                changeCase = 1
+            }
+        }
+        if token.Kind == 2 {
+            const slotStart = token.Number * 2
+            const slotEnd = token.Number * 2 + 1
+            if token.Number >= 0 && slotEnd < matchResult.Slots.Len() {
+                const begin = regexSlotAt(matchResult.Slots, slotStart)
+                const finish = regexSlotAt(matchResult.Slots, slotEnd)
+                if begin < 0 || finish < 0 {
+                    regexAppendCaseText(&builder, "", &changeCase)
+                } else {
+                    const beginPos = regexToU64(begin)
+                    const finishPos = regexToU64(finish)
+                    const piece = text.Slice(value, beginPos, finishPos) else { "" }
+                    regexAppendCaseText(&builder, piece, &changeCase)
+                }
+            }
+        }
+        if token.Kind == 4 {
+            changeCase = token.Change
+        }
+    }
+}
+
+/// g_regex_replace with compile and match flags 0: replaces every match of pattern in value with replacement.
+fn RegexReplace(pattern String, value String, replacement String) Result<String, GioError> {
+    const program = CompileRegex(pattern) else error {
+        return .Err(error)
+    }
+    const tokens = SplitRegexReplacement(replacement) else error {
+        return .Err(error)
+    }
+    var builder = text.NewBuilder()
+    const valueLen = text.ByteLen(value)
+    var strPos u64 = 0
+    var searchPos u64 = 0
+    var prevStart i64 = -1
+    var prevEnd i64 = -1
+    var running = true
+    while running {
+        const found = regexNextMatch(program, value, &searchPos, &prevStart, &prevEnd)
+        match found {
+            Some(result): {
+                const begin = regexToU64(result.Start)
+                regexAppendRange(&builder, value, strPos, begin)
+                regexInterpolate(&builder, tokens, value, result)
+                strPos = regexToU64(result.End)
+            }
+            None: {
+                running = false
+            }
+        }
+    }
+    regexAppendRange(&builder, value, strPos, valueLen)
+    const result = builder.Finish() else {
+        return .Err(regexError(4, "internal error"))
+    }
+    .Ok(result)
+}

@@ -215,6 +215,10 @@ struct unicodeTables {
     compatibilityOffsets collections.Vec<u32>
     lowercaseCodes collections.Vec<u32>
     lowercaseOffsets collections.Vec<u32>
+    uppercaseCodes collections.Vec<u32>
+    uppercaseOffsets collections.Vec<u32>
+    simpleUpperCodes collections.Vec<u32>
+    simpleUpperOffsets collections.Vec<u32>
 }
 
 /// The mapping tables unicodeTables indexes.
@@ -222,6 +226,8 @@ enum unicodeTableKind {
     Casefold
     Compatibility
     Lowercase
+    Uppercase
+    SimpleUpper
 }
 
 fn newUnicodeTables() unicodeTables {
@@ -234,6 +240,10 @@ fn newUnicodeTables() unicodeTables {
         compatibilityOffsets = collections.NewVec<u32>()
         lowercaseCodes = collections.NewVec<u32>()
         lowercaseOffsets = collections.NewVec<u32>()
+        uppercaseCodes = collections.NewVec<u32>()
+        uppercaseOffsets = collections.NewVec<u32>()
+        simpleUpperCodes = collections.NewVec<u32>()
+        simpleUpperOffsets = collections.NewVec<u32>()
     }
 }
 
@@ -277,6 +287,14 @@ fn unicodeLoadTable(&tables unicodeTables, encoded String, count u64, kind unico
                 tables.lowercaseCodes.Push(code)
                 tables.lowercaseOffsets.Push(offset)
             }
+            Uppercase: {
+                tables.uppercaseCodes.Push(code)
+                tables.uppercaseOffsets.Push(offset)
+            }
+            SimpleUpper: {
+                tables.simpleUpperCodes.Push(code)
+                tables.simpleUpperOffsets.Push(offset)
+            }
         }
         at += 8 + u64.From(length) * 4
         entry += 1
@@ -289,6 +307,8 @@ fn unicodeEnsureTables(&tables unicodeTables) void {
     unicodeLoadTable(&tables, unicodeCasefoldBase64(), unicodeCasefoldCount(), .Casefold)
     unicodeLoadTable(&tables, unicodeCompatibilityBase64(), unicodeCompatibilityCount(), .Compatibility)
     unicodeLoadTable(&tables, unicodeLowercaseBase64(), unicodeLowercaseCount(), .Lowercase)
+    unicodeLoadTable(&tables, unicodeUppercaseBase64(), unicodeUppercaseCount(), .Uppercase)
+    unicodeLoadTable(&tables, unicodeSimpleUpperBase64(), unicodeSimpleUpperCount(), .SimpleUpper)
 }
 
 /// The word store offset of the mapping of codepoint in an ordered index, or none.
@@ -298,6 +318,8 @@ fn unicodeFind(&tables unicodeTables, kind unicodeTableKind, codepoint u32) Opti
         Casefold: uniCount(tables.casefoldCodes)
         Compatibility: uniCount(tables.compatibilityCodes)
         Lowercase: uniCount(tables.lowercaseCodes)
+        Uppercase: uniCount(tables.uppercaseCodes)
+        SimpleUpper: uniCount(tables.simpleUpperCodes)
     }
     while low < high {
         const middle = (low + high) / 2
@@ -305,12 +327,16 @@ fn unicodeFind(&tables unicodeTables, kind unicodeTableKind, codepoint u32) Opti
             Casefold: uniPointAt(&tables.casefoldCodes, middle)
             Compatibility: uniPointAt(&tables.compatibilityCodes, middle)
             Lowercase: uniPointAt(&tables.lowercaseCodes, middle)
+            Uppercase: uniPointAt(&tables.uppercaseCodes, middle)
+            SimpleUpper: uniPointAt(&tables.simpleUpperCodes, middle)
         }
         if code == codepoint {
             const offset = match kind {
                 Casefold: uniPointAt(&tables.casefoldOffsets, middle)
                 Compatibility: uniPointAt(&tables.compatibilityOffsets, middle)
                 Lowercase: uniPointAt(&tables.lowercaseOffsets, middle)
+                Uppercase: uniPointAt(&tables.uppercaseOffsets, middle)
+                SimpleUpper: uniPointAt(&tables.simpleUpperOffsets, middle)
             }
             return .Some(u64.From(offset))
         }

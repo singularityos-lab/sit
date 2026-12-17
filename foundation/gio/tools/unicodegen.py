@@ -53,6 +53,42 @@ def lowercase_entries():
     return entries
 
 
+def uppercase_entries():
+    entries = []
+    for code in range(0x110000):
+        if 0xD800 <= code <= 0xDFFF:
+            continue
+        if unicodedata.category(chr(code)) not in ("Ll", "Lt"):
+            continue
+        uppered = chr(code).upper()
+        if uppered != chr(code):
+            entries.append((code, [ord(c) for c in uppered]))
+    return entries
+
+
+def simple_uppercase_entries():
+    entries = []
+    for code in range(0x110000):
+        if 0xD800 <= code <= 0xDFFF:
+            continue
+        if unicodedata.category(chr(code)) not in ("Ll", "Lt"):
+            continue
+        uppered = chr(code).upper()
+        if uppered == chr(code):
+            continue
+        first = ord(uppered[0])
+        simple = code
+        if len(uppered) == 1:
+            simple = first
+        else:
+            titled = chr(code).title()
+            if len(titled) == 1 and unicodedata.category(titled) == "Lt":
+                simple = ord(titled)
+        if simple != first:
+            entries.append((code, [simple]))
+    return entries
+
+
 def compatibility_entries():
     entries = []
     for code in range(0x110000):
@@ -72,6 +108,8 @@ def main():
     casefold, casefold_count = table(casefold_entries())
     compatibility, compatibility_count = table(compatibility_entries())
     lowercase, lowercase_count = table(lowercase_entries())
+    uppercase, uppercase_count = table(uppercase_entries())
+    simple_upper, simple_upper_count = table(simple_uppercase_entries())
     lines = [
         "package sit.gio",
         "",
@@ -91,7 +129,17 @@ def main():
         "/// The code points with a full lowercase mapping.",
         f"fn unicodeLowercaseCount() u64 {{ {lowercase_count} }}",
         "",
-    ] + encoded_function("unicodeLowercaseBase64", ["Full lowercase mappings: code point, length, lowered code points; little-endian 32-bit words,", "ordered by code point, base64 encoded."], lowercase)
+    ] + encoded_function("unicodeLowercaseBase64", ["Full lowercase mappings: code point, length, lowered code points; little-endian 32-bit words,", "ordered by code point, base64 encoded."], lowercase) + [
+        "",
+        "/// The code points with a full uppercase mapping.",
+        f"fn unicodeUppercaseCount() u64 {{ {uppercase_count} }}",
+        "",
+    ] + encoded_function("unicodeUppercaseBase64", ["Full uppercase mappings: code point, length, uppercased code points; little-endian 32-bit words,", "ordered by code point, base64 encoded."], uppercase) + [
+        "",
+        "/// The code points whose single-character uppercase differs from the first code point of the full mapping.",
+        f"fn unicodeSimpleUpperCount() u64 {{ {simple_upper_count} }}",
+        "",
+    ] + encoded_function("unicodeSimpleUpperBase64", ["Single uppercase overrides: code point, length one, uppercased code point; little-endian 32-bit words,", "ordered by code point, base64 encoded."], simple_upper)
     open(sys.argv[1], "w").write("\n".join(lines) + "\n")
 
 

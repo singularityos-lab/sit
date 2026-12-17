@@ -146,6 +146,96 @@ fn Utf8Strdown(value String) String {
     })
 }
 
+fn unicharUpperSimple(&tables unicodeTables, codepoint u32) u32 {
+    const override = unicodeFind(&tables, .SimpleUpper, codepoint)
+    match override {
+        Some(offset): { return uniPointAt(&tables.words, offset + 1) }
+        None: {}
+    }
+    const found = unicodeFind(&tables, .Uppercase, codepoint) else { return codepoint }
+    const length = uniPointAt(&tables.words, found)
+    if length == 0 return codepoint
+    uniPointAt(&tables.words, found + 1)
+}
+
+fn appendUpperMarks(value String, &index u64, &upper collections.Vec<u32>, removeDot bool) void {
+    const size = text.ByteLen(value)
+    while index < size {
+        const codepoint = uniDecodeAt(value, index)
+        if !UnicharIsMark(codepoint) return
+        if !removeDot || codepoint != 775 {
+            upper.Push(codepoint)
+        }
+        const step = uniSequenceLength(uniByte(value, index))
+        index += step
+    }
+}
+
+/// g_utf8_strup: lowercase and titlecase letters to their full uppercase, with the Greek iota subscript, Turkic and
+/// Lithuanian rules of the current locale.
+fn Utf8Strup(value String) String {
+    const locale = currentCaseLocale()
+    unicodeShared.Edit(fn(&tables unicodeTables) String capture(value, locale) {
+        unicodeEnsureTables(&tables)
+        var upper = collections.NewVec<u32>()
+        const size = text.ByteLen(value)
+        var index u64 = 0
+        var lastWasI = false
+        while index < size {
+            const codepoint = uniDecodeAt(value, index)
+            const step = uniSequenceLength(uniByte(value, index))
+            index += step
+            if locale == .Lithuanian {
+                if codepoint == 105 {
+                    lastWasI = true
+                } else {
+                    if lastWasI {
+                        var decomp = collections.NewVec<u32>()
+                        unicharDecomposeInto(&decomp, codepoint)
+                        unicodeCanonicalOrder(&decomp)
+                        var part = 0
+                        while part < decomp.Len() {
+                            var point u32 = 0
+                            decomp.Visit(part, fn(item u32) void capture(&point) { point = item })
+                            if point != 775 {
+                                upper.Push(unicharUpperSimple(&tables, point))
+                            }
+                            part += 1
+                        }
+                        appendUpperMarks(value, &index, &upper, true)
+                        continue
+                    }
+                    if !UnicharIsMark(codepoint) {
+                        lastWasI = false
+                    }
+                }
+            }
+            if locale == .Turkic && codepoint == 105 {
+                upper.Push(304)
+                continue
+            }
+            if codepoint == 837 {
+                appendUpperMarks(value, &index, &upper, false)
+                upper.Push(921)
+                continue
+            }
+            const found = unicodeFind(&tables, .Uppercase, codepoint)
+            match found {
+                None: { upper.Push(codepoint) }
+                Some(offset): {
+                    const length = u64.From(uniPointAt(&tables.words, offset))
+                    var part u64 = 0
+                    while part < length {
+                        upper.Push(uniPointAt(&tables.words, offset + 1 + part))
+                        part += 1
+                    }
+                }
+            }
+        }
+        encodeCodepoints(&upper)
+    })
+}
+
 /// g_utf8_casefold.
 fn Utf8Casefold(value String) String {
     unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) { utf8Casefold(&tables, value) })
