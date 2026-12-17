@@ -1,0 +1,176 @@
+package sit
+
+import dbus
+import gvariant
+import std.text
+
+/// The connection shared by accessibility client calls on the current thread.
+struct accessibleClientState {
+    address String
+    connection Option<own dbus.Connection>
+}
+
+@threadlocal
+var accessibleClient accessibleClientState = accessibleClientState { address = "" connection = .None }
+
+struct accessibleReply {
+    event Option<busEvent>
+    connection Option<own dbus.Connection>
+}
+
+task runAccessibleCall($busAddress String, session bool, $open Option<own dbus.Connection>, $message own dbus.Message, $out Sender<accessibleReply>) void {
+    var current = open
+    if !current.IsSome() {
+        var connection Option<own dbus.Connection> = .None
+        if session {
+            const path = dbus.SessionBusPath() else { return }
+            const pending = spawn dbus.Connect($path)
+            const result = $pending.wait()
+            const connected = result else error {
+                discard error
+                return
+            }
+            connection = .Some(connected)
+        } else {
+            const pending = spawn dbus.ConnectAddress($busAddress)
+            const result = $pending.wait()
+            const connected = result else error {
+                discard error
+                return
+            }
+            connection = .Some(connected)
+        }
+        current = replace connection with .None
+    }
+    const connection = replace current with .None else { return }
+    const pending = spawn dbus.Call($connection, $message)
+    const result = $pending.wait()
+    const dbus.Outcome { Connection as kept Value } = result
+    const reply Option<busEvent> = match Value {
+        Ok(received): .Some(busEventOf(received))
+        Err(_): .None
+    }
+    out.send(accessibleReply { event = reply connection = kept }) else error {
+        discard error
+        return
+    }
+}
+
+task waitAccessibleCall($address String, session bool, $open Option<own dbus.Connection>, $message own dbus.Message, timeoutMs i32) Option<accessibleReply> {
+    const Channel { sender receiver } = channel<accessibleReply>(1)
+    const runner = spawn runAccessibleCall($address, session, $open, $message, $sender)
+    const millis = u64.From(timeoutMs) else { 25000 }
+    var reply Option<accessibleReply> = .None
+    select {
+        const answered = receiver.receive(): { reply = .Some(answered) }
+        timeout millis * 1000000: {}
+        else error: { discard error }
+    }
+    discard runner
+    reply
+}
+
+fn accessibleBusAddress(timeoutMs i32) String {
+    const supplied = environmentValue("AT_SPI_BUS_ADDRESS")
+    if supplied != "" return supplied
+    const call = dbus.NewMethodCall("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress")
+    const waiting = spawn waitAccessibleCall("", true, .None, $call, timeoutMs)
+    const reply = $waiting.wait() else { return "" }
+    const accessibleReply { event as received connection as startupConnection } = reply
+    discard startupConnection
+    const event = received else { return "" }
+    if event.kind != busEventReturn() || !event.arguments.Is("(s)") return ""
+    event.arguments.Child(0).Text()
+}
+
+fn accessibleRemoteCall(address String, timeoutMs i32, $message own dbus.Message) Option<gvariant.Variant> {
+    const open = accessibleClient.Edit(fn(&state accessibleClientState) Option<own dbus.Connection> capture(address) {
+        const existing = replace state.connection with .None
+        if text.Copy(state.address) == text.Copy(address) return existing
+        state.address = text.Copy(address)
+        .None
+    })
+    const pending = spawn waitAccessibleCall(text.Copy(address), false, $open, $message, timeoutMs)
+    const answered = $pending.wait() else { return .None }
+    const accessibleReply { event connection } = answered
+    var kept = connection
+    accessibleClient.Edit(fn(&state accessibleClientState) void capture(&kept) {
+        state.connection = replace kept with .None
+    })
+    const response = event else { return .None }
+    if response.kind != busEventReturn() return .None
+    .Some(variantCopy(response.arguments))
+}
+
+/// A remote org.a11y.atspi.Accessible reference.
+struct RemoteAccessible {
+    address String
+    destination String
+    path String
+    timeoutMs i32
+
+    fn Retain(self) RemoteAccessible {
+        RemoteAccessible { address = text.Copy(self.address) destination = text.Copy(self.destination) path = text.Copy(self.path) timeoutMs = self.timeoutMs }
+    }
+
+    fn call(self, interface String, member String, arguments gvariant.Variant) Option<gvariant.Variant> {
+        const message = withArguments($dbus.NewMethodCall(self.destination, self.path, interface, member), arguments)
+        accessibleRemoteCall(self.address, self.timeoutMs, $message)
+    }
+
+    fn property(self, name String) Option<gvariant.Variant> {
+        var args = gvariant.NewArray()
+        args.Add(gvariant.String("org.a11y.atspi.Accessible"))
+        args.Add(gvariant.String(name))
+        const body = self.call("org.freedesktop.DBus.Properties", "Get", args.Tuple()) else { return .None }
+        if !body.Is("(v)") return .None
+        .Some(body.Child(0).Child(0))
+    }
+
+    fn Child(self, index i32) Option<RemoteAccessible> {
+        if index < 0 return .None
+        const body = self.call("org.a11y.atspi.Accessible", "GetChildAtIndex", atspiSingle(gvariant.Int32(index))) else { return .None }
+        if !body.Is("((so))") return .None
+        const reference = body.Child(0)
+        const destination = reference.Child(0).Text()
+        const path = reference.Child(1).Text()
+        if destination == "" || path == atspiNullPath() return .None
+        .Some(RemoteAccessible { address = text.Copy(self.address) destination = destination path = path timeoutMs = self.timeoutMs })
+    }
+
+    fn Count(self) i32 {
+        const count = self.property("ChildCount") else { return -1 }
+        if !count.Is("i") return -1
+        const narrowed = i32.From(count.Signed()) else { return -1 }
+        narrowed
+    }
+
+    fn Name(self) String {
+        const name = self.property("Name") else { return "" }
+        if !name.Is("s") return ""
+        name.Text()
+    }
+
+    fn Role(self) String {
+        const role = self.call("org.a11y.atspi.Accessible", "GetRoleName", gvariant.Unit()) else { return "" }
+        if !role.Is("(s)") return ""
+        role.Child(0).Text()
+    }
+
+    fn Activate(self) bool {
+        const reply = self.call("org.a11y.atspi.Action", "DoAction", atspiSingle(gvariant.Int32(0))) else { return false }
+        if !reply.Is("(b)") return false
+        reply.Child(0).Bool()
+    }
+}
+
+/// atspi_get_desktop(0) on the accessibility bus.
+fn AccessibleDesktop(callTimeoutMs i32, startupTimeoutMs i32) Option<RemoteAccessible> {
+    const address = accessibleBusAddress(startupTimeoutMs)
+    if address == "" return .None
+    const registry = "org.a11y.atspi.Registry"
+    const call = dbus.NewMethodCall(registry, atspiRootPath(), "org.a11y.atspi.Accessible", "GetRoleName")
+    const root = accessibleRemoteCall(address, startupTimeoutMs, $call) else { return .None }
+    if !root.Is("(s)") return .None
+    .Some(RemoteAccessible { address = address destination = registry path = atspiRootPath() timeoutMs = callTimeoutMs })
+}
