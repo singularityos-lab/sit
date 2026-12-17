@@ -117,42 +117,33 @@ fn launchStatePointerSerial(serial u32) void {
     })
 }
 
+fn updateLaunchSurface(&state UiState, id WidgetId, surface u64) bool {
+    var index u64 = 0
+    while index < state.launch.windows.len() {
+        const updated = editArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(&entry windowLaunchSurface) bool capture(id, surface) {
+            if entry.slot != id.Slot || entry.generation != id.Generation return false
+            entry.surface = surface
+            true
+        })
+        if updated return true
+        index += 1
+    }
+    false
+}
+
 /// Records the surface of a presented toplevel for handle export.
 fn launchStateWindowAdd(id WidgetId, surface u64) void {
     ui.Edit(fn(&state UiState) void capture(id, surface) {
-        var index u64 = 0
-        while index < state.launch.windows.len() {
-            const slot = id.Slot
-            const generation = id.Generation
-            const matches = visitArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(item windowLaunchSurface) bool capture(slot, generation) {
-                item.slot == slot && item.generation == generation
-            })
-            if matches {
-                const entry = windowLaunchSurface { slot = id.Slot generation = id.Generation surface = surface }
-                state.launch.windows.restore(index, $entry)
-                return
-            }
-            index += 1
-        }
+        if updateLaunchSurface(&state, id, surface) return
         discard state.launch.windows.add(windowLaunchSurface { slot = id.Slot generation = id.Generation surface = surface })
     })
 }
 
 /// Drops the surface of a closed toplevel.
 fn launchStateWindowRemove(slot u32, generation u32) void {
-    ui.Edit(fn(&state UiState) void capture(slot, generation) {
-        var index u64 = 0
-        while index < state.launch.windows.len() {
-            const matches = visitArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(item windowLaunchSurface) bool capture(slot, generation) {
-                item.slot == slot && item.generation == generation
-            })
-            if matches {
-                const entry = windowLaunchSurface { slot = slot generation = generation surface = 0 }
-                state.launch.windows.restore(index, $entry)
-                return
-            }
-            index += 1
-        }
+    const id = WidgetId { Slot = slot Generation = generation }
+    ui.Edit(fn(&state UiState) void capture(id) {
+        discard updateLaunchSurface(&state, id, 0)
     })
 }
 
