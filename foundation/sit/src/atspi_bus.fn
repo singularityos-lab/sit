@@ -292,11 +292,11 @@ task atspiBusLoop($connection Option<own dbus.Connection>, $requests Sender<busE
 
 /// The index of the context paths: open addressing over slot + 1, keyed by the path hash.
 fn atspiPathHash(path String) u64 {
-    var hash u64 = 14695981039346656037
+    var hash u64 = 2166136261
     var index u64 = 0
     const total = text.ByteLen(path)
     while index < total {
-        hash = ((hash ^ utf8Byte(path, index)) * 1099511628211) % 18446744073709551615
+        hash = ((hash ^ utf8Byte(path, index)) * 16777619) % 4294967296
         index += 1
     }
     hash
