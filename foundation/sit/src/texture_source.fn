@@ -1,0 +1,102 @@
+package sit
+
+import std.bytes
+
+/// The bytes a memory texture was made from when its format is wider than the 8-bit store, kept
+/// so downloads convert from them as GdkMemoryTexture does.
+struct textureSource {
+    slot u64
+    format MemoryFormat
+    stride u64
+    width i32
+    height i32
+    data own bytes.Bytes
+}
+
+fn textureSourceIndex(&state UiState, slot u64) Option<u64> {
+    var index u64 = 0
+    while index < state.paint.sources.len() {
+        const found = state.paint.sources.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = found.slot == slot
+        state.paint.sources.restore(index, $found)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn forgetTextureSource(&state UiState, slot u64) void {
+    const index = textureSourceIndex(&state, slot) else { return }
+    discard state.paint.sources.take(index)
+}
+
+/// The download of a texture made from a wide format, or of any texture into a wide format.
+fn downloadTextureSource(&state UiState, slot u64, target MemoryFormat) Option<Result<DownloadedPixels, TextureError>> {
+    match textureSourceIndex(&state, slot) {
+        Some(index): {
+            const found = state.paint.sources.take(index) else { return .None }
+            const result = memoryConvert(found.data, found.format, found.stride, found.width, found.height, target)
+            state.paint.sources.restore(index, $found)
+            return .Some(result)
+        }
+        None: {}
+    }
+    if memoryFormatIsNarrow(target) return .None
+    const result = withTexturePixels<Result<DownloadedPixels, TextureError>>(&state, slot, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<DownloadedPixels, TextureError> capture(target) {
+        const width = pixels.width
+        const height = pixels.height
+        const stored = texturePixelsBytes(&pixels)
+        const rowWidth = u64.From(width) else { return .Err(textureError("Unsupported memory format.")) }
+        memoryConvert(stored, .R8G8B8A8_PREMULTIPLIED, rowWidth * 4, width, height, target)
+    })
+    .Some(result)
+}
+
+/// gdk_memory_texture_new for a format the 8-bit premultiplied store cannot hold losslessly:
+/// the store holds the rendering and the source keeps the bytes.
+fn newSourcedMemoryTexture(width i32, height i32, format MemoryFormat, data bytes.Bytes, stride u64) Texture {
+    var pixels = newTexturePixels(width, height)
+    match memoryConvert(data, format, stride, width, height, .R8G8B8A8_PREMULTIPLIED) {
+        Ok(converted): {
+            var y i32 = 0
+            while y < height {
+                var x i32 = 0
+                while x < width {
+                    const at = u64.From((y * width + x) * 4) else { 0 }
+                    setTexturePixel(&pixels, x, y, [memoryStoreByte(converted.Data, at), memoryStoreByte(converted.Data, at + 1), memoryStoreByte(converted.Data, at + 2), memoryStoreByte(converted.Data, at + 3)])
+                    x += 1
+                }
+                y += 1
+            }
+        }
+        Err(_): {}
+    }
+    var kept Option<own bytes.Bytes> = .None
+    match data.Copy() {
+        Ok(copied): { kept = .Some(copied) }
+        Err(_): {}
+    }
+    const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels, &kept, format, stride, width, height) {
+        const moved = replace pixels with emptyTexturePixels()
+        const created = createTexture(&state, $moved, true)
+        const record = paintableRecordOf(&state, created) else { return created }
+        const source = replace kept with .None
+        match source {
+            Some(copied): {
+                discard state.paint.sources.add(own textureSource { slot = record.pixels format = format stride = stride width = width height = height data = copied })
+            }
+            None: {}
+        }
+        created
+    })
+    Texture { id = id thread = currentUiThread() }
+}
+
+fn memoryStoreByte(data bytes.Bytes, at u64) u8 {
+    const value = data.At(at) else { return 0 }
+    const narrowed = u8.From(value) else { return 0 }
+    narrowed
+}

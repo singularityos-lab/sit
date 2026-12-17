@@ -203,6 +203,7 @@ struct frozenNotify {
 struct paintState {
     paintables own arena<paintableRecord>
     pixels own arena<own texturePixels>
+    sources own arena<own textureSource>
     captures own arena<own capturedImage>
     streams own arena<mediaRecord>
     backends own arena<own mediaBackendCell>
@@ -225,6 +226,7 @@ fn newPaintState() own paintState {
     own paintState {
         paintables = newArena<paintableRecord>()
         pixels = newArena<own texturePixels>()
+        sources = newArena<own textureSource>()
         captures = newArena<own capturedImage>()
         streams = newArena<mediaRecord>()
         backends = newArena<own mediaBackendCell>()
@@ -376,6 +378,7 @@ fn emptyTexturePixels() own texturePixels {
 }
 
 fn releaseTexturePixels(&state UiState, index u64) void {
+    forgetTextureSource(&state, index)
     if index >= state.paint.pixels.len() return
     discard state.paint.pixels.take(index)
     state.paint.pixels.restore(index, emptyTexturePixels())
@@ -812,7 +815,30 @@ enum MemoryFormat {
     A8B8G8R8
     R8G8B8
     B8G8R8
+    R16G16B16
+    R16G16B16A16_PREMULTIPLIED
+    R16G16B16A16
+    R16G16B16_FLOAT
+    R16G16B16A16_FLOAT_PREMULTIPLIED
+    R16G16B16A16_FLOAT
+    R32G32B32_FLOAT
+    R32G32B32A32_FLOAT_PREMULTIPLIED
+    R32G32B32A32_FLOAT
+    G8A8_PREMULTIPLIED
+    G8A8
+    G8
+    G16A16_PREMULTIPLIED
+    G16A16
+    G16
+    A8
+    A16
+    A16_FLOAT
+    A32_FLOAT
     A8B8G8R8_PREMULTIPLIED
+    B8G8R8X8
+    X8R8G8B8
+    R8G8B8X8
+    X8B8G8R8
 }
 
 /// Byte offsets of red, green, blue and alpha in one pixel, the pixel size, and whether the
@@ -829,6 +855,7 @@ fn memoryFormatLayout(format MemoryFormat) [6]i32 {
         R8G8B8: [0, 1, 2, 0, 3, 2]
         B8G8R8: [2, 1, 0, 0, 3, 2]
         A8B8G8R8_PREMULTIPLIED: [3, 2, 1, 0, 4, 1]
+        _: [0, 1, 2, 3, 4, 1]
     }
 }
 
@@ -903,9 +930,12 @@ struct Texture implements IsPaintable {
         ui.Edit(fn(&state UiState) Result<DownloadedPixels, TextureError> capture(id, format) {
             const record = paintableRecordOf(&state, id) else { return .Err(textureError("Texture has no pixels.")) }
             if record.kind != paintableKindTexture() return .Err(textureError("Texture has no pixels."))
-            withTexturePixels<Result<DownloadedPixels, TextureError>>(&state, record.pixels, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<DownloadedPixels, TextureError> capture(format) {
-                textureDownloadPixels(&pixels, format)
-            })
+            const wide = downloadTextureSource(&state, record.pixels, format) else {
+                return withTexturePixels<Result<DownloadedPixels, TextureError>>(&state, record.pixels, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<DownloadedPixels, TextureError> capture(format) {
+                    textureDownloadPixels(&pixels, format)
+                })
+            }
+            wide
         })
     }
 }
@@ -945,6 +975,7 @@ fn NewTextureFromBytes(data bytes.Bytes) Result<Texture, TextureError> {
 /// gdk_memory_texture_new: rows stride bytes apart, converted to premultiplied RGBA as
 /// gdk_memory_convert does.
 fn NewMemoryTexture(width i32, height i32, format MemoryFormat, data bytes.Bytes, stride u64) Texture {
+    if memoryFormatKeepsSource(format) return newSourcedMemoryTexture(width, height, format, data, stride)
     var pixels = newTexturePixels(width, height)
     const layout = memoryFormatLayout(format)
     const size = wideOfInt(layout[4])

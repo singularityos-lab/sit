@@ -1,0 +1,382 @@
+package sit
+
+import std.bytes
+
+fn memoryAlphaPremultiplied() u8 { 0 }
+fn memoryAlphaStraight() u8 { 1 }
+fn memoryAlphaOpaque() u8 { 2 }
+
+fn memoryChannelU8() u8 { 0 }
+fn memoryChannelU16() u8 { 1 }
+fn memoryChannelF16() u8 { 2 }
+fn memoryChannelF32() u8 { 3 }
+
+/// GdkMemoryFormatDescription for the packed formats: channel storage, the channel index of red,
+/// green, blue and alpha (-1 when absent; gray formats keep the gray index in red), the alpha mode
+/// and the pixel size.
+struct memoryFormatDesc {
+    channel u8
+    red i32
+    green i32
+    blue i32
+    alpha i32
+    gray bool
+    alphaMode u8
+    bytesPerPixel u64
+}
+
+fn memoryRgba(channel u8, red i32, green i32, blue i32, alpha i32, alphaMode u8, bytesPerPixel u64) memoryFormatDesc {
+    memoryFormatDesc { channel = channel red = red green = green blue = blue alpha = alpha gray = false alphaMode = alphaMode bytesPerPixel = bytesPerPixel }
+}
+
+fn memoryGray(channel u8, gray i32, alpha i32, alphaMode u8, bytesPerPixel u64) memoryFormatDesc {
+    memoryFormatDesc { channel = channel red = gray green = gray blue = gray alpha = alpha gray = true alphaMode = alphaMode bytesPerPixel = bytesPerPixel }
+}
+
+fn memoryFormatDescOf(format MemoryFormat) memoryFormatDesc {
+    const u8c = memoryChannelU8()
+    const u16c = memoryChannelU16()
+    const f16c = memoryChannelF16()
+    const f32c = memoryChannelF32()
+    const pre = memoryAlphaPremultiplied()
+    const straight = memoryAlphaStraight()
+    const opaque = memoryAlphaOpaque()
+    match format {
+        B8G8R8A8_PREMULTIPLIED: memoryRgba(u8c, 2, 1, 0, 3, pre, 4)
+        A8R8G8B8_PREMULTIPLIED: memoryRgba(u8c, 1, 2, 3, 0, pre, 4)
+        R8G8B8A8_PREMULTIPLIED: memoryRgba(u8c, 0, 1, 2, 3, pre, 4)
+        B8G8R8A8: memoryRgba(u8c, 2, 1, 0, 3, straight, 4)
+        A8R8G8B8: memoryRgba(u8c, 1, 2, 3, 0, straight, 4)
+        R8G8B8A8: memoryRgba(u8c, 0, 1, 2, 3, straight, 4)
+        A8B8G8R8: memoryRgba(u8c, 3, 2, 1, 0, straight, 4)
+        R8G8B8: memoryRgba(u8c, 0, 1, 2, -1, opaque, 3)
+        B8G8R8: memoryRgba(u8c, 2, 1, 0, -1, opaque, 3)
+        R16G16B16: memoryRgba(u16c, 0, 1, 2, -1, opaque, 6)
+        R16G16B16A16_PREMULTIPLIED: memoryRgba(u16c, 0, 1, 2, 3, pre, 8)
+        R16G16B16A16: memoryRgba(u16c, 0, 1, 2, 3, straight, 8)
+        R16G16B16_FLOAT: memoryRgba(f16c, 0, 1, 2, -1, opaque, 6)
+        R16G16B16A16_FLOAT_PREMULTIPLIED: memoryRgba(f16c, 0, 1, 2, 3, pre, 8)
+        R16G16B16A16_FLOAT: memoryRgba(f16c, 0, 1, 2, 3, straight, 8)
+        R32G32B32_FLOAT: memoryRgba(f32c, 0, 1, 2, -1, opaque, 12)
+        R32G32B32A32_FLOAT_PREMULTIPLIED: memoryRgba(f32c, 0, 1, 2, 3, pre, 16)
+        R32G32B32A32_FLOAT: memoryRgba(f32c, 0, 1, 2, 3, straight, 16)
+        G8A8_PREMULTIPLIED: memoryGray(u8c, 0, 1, pre, 2)
+        G8A8: memoryGray(u8c, 0, 1, straight, 2)
+        G8: memoryGray(u8c, 0, -1, opaque, 1)
+        G16A16_PREMULTIPLIED: memoryGray(u16c, 0, 1, pre, 4)
+        G16A16: memoryGray(u16c, 0, 1, straight, 4)
+        G16: memoryGray(u16c, 0, -1, opaque, 2)
+        A8: memoryGray(u8c, -1, 0, pre, 1)
+        A16: memoryGray(u16c, -1, 0, pre, 2)
+        A16_FLOAT: memoryGray(f16c, -1, 0, pre, 2)
+        A32_FLOAT: memoryGray(f32c, -1, 0, pre, 4)
+        A8B8G8R8_PREMULTIPLIED: memoryRgba(u8c, 3, 2, 1, 0, pre, 4)
+        B8G8R8X8: memoryRgba(u8c, 2, 1, 0, -1, opaque, 4)
+        X8R8G8B8: memoryRgba(u8c, 1, 2, 3, -1, opaque, 4)
+        R8G8B8X8: memoryRgba(u8c, 0, 1, 2, -1, opaque, 4)
+        X8B8G8R8: memoryRgba(u8c, 3, 2, 1, -1, opaque, 4)
+    }
+}
+
+/// Whether the format is one of the 8-bit four and three channel formats the texture store keeps
+/// without a wider source.
+fn memoryFormatIsNarrow(format MemoryFormat) bool {
+    match format {
+        B8G8R8A8_PREMULTIPLIED: true
+        A8R8G8B8_PREMULTIPLIED: true
+        R8G8B8A8_PREMULTIPLIED: true
+        B8G8R8A8: true
+        A8R8G8B8: true
+        R8G8B8A8: true
+        A8B8G8R8: true
+        R8G8B8: true
+        B8G8R8: true
+        A8B8G8R8_PREMULTIPLIED: true
+        _: false
+    }
+}
+
+fn memoryChannelSize(channel u8) u64 {
+    if channel == memoryChannelU8() return 1
+    if channel == memoryChannelF32() return 4
+    2
+}
+
+fn memoryF32FromBits(bits u32) f64 {
+    var value f32 = 0.0
+    var raw = bits
+    // SAFETY: both locals are four bytes; the read reinterprets the bits as an IEEE binary32.
+    unsafe { value = *pointerCast<*f32>(addressOf(raw)) }
+    f64.From(value)
+}
+
+fn memoryBitsOfF32(value f32) u32 {
+    var raw = value
+    var bits u32 = 0
+    // SAFETY: both locals are four bytes; the read reinterprets the binary32 as its bits.
+    unsafe { bits = *pointerCast<*u32>(addressOf(raw)) }
+    bits
+}
+
+fn memoryHighestBit(value u32) u32 {
+    var bit u32 = 0
+    var rest = value
+    while rest > 1 {
+        rest = rest >> 1
+        bit += 1
+    }
+    bit
+}
+
+/// half_to_float_one of fp16private.h, bit for bit.
+fn memoryHalfToFloat(half u32) f64 {
+    const e = (half & 0x7C00) >> 10
+    const m = (half & 0x03FF) << 13
+    var normalized u32 = 0
+    var denormalized u32 = 0
+    if e != 0 {
+        normalized = ((e + 112) << 23) | m
+    }
+    if e == 0 && m != 0 {
+        const v = memoryHighestBit(m) + 127
+        denormalized = ((v - 37) << 23) | ((m << (150 - v)) & 0x007FE000)
+    }
+    memoryF32FromBits(((half & 0x8000) << 16) | normalized | denormalized)
+}
+
+/// float_to_half_one of fp16private.h, bit for bit.
+fn memoryFloatToHalf(value f32) u32 {
+    const wide = u64.From(memoryBitsOfF32(value)) + 0x00001000
+    const b = wide & 0xFFFFFFFF
+    const e = (b & 0x7F800000) >> 23
+    const m = b & 0x007FFFFF
+    var n0 u64 = 0
+    var n1 u64 = 0
+    var n2 u64 = 0
+    if e > 112 {
+        n0 = (((e - 112) << 10) & 0x7C00) | (m >> 13)
+    }
+    if e < 113 && e > 101 {
+        n1 = (((0x007FF000 + m) >> (125 - e)) + 1) >> 1
+    }
+    if e > 143 {
+        n2 = 0x7FFF
+    }
+    const half = ((b & 0x80000000) >> 16) | n0 | n1 | n2
+    const narrowed = u32.From(half & 0xFFFF) else { return 0 }
+    narrowed
+}
+
+fn memoryReadByte(data bytes.Bytes, at u64) u64 {
+    const value = data.At(at) else { return 0 }
+    value
+}
+
+fn memoryReadChannel(data bytes.Bytes, at u64, channel u8) f64 {
+    if channel == memoryChannelU8() {
+        return f64.From(nearestF32(f64.From(memoryReadByte(data, at)) / 255.0))
+    }
+    if channel == memoryChannelU16() {
+        const raw = memoryReadByte(data, at) | (memoryReadByte(data, at + 1) << 8)
+        return f64.From(nearestF32(f64.From(raw) / 65535.0))
+    }
+    if channel == memoryChannelF16() {
+        const half = memoryReadByte(data, at) | (memoryReadByte(data, at + 1) << 8)
+        const narrowed = u32.From(half) else { return 0.0 }
+        return memoryHalfToFloat(narrowed)
+    }
+    var bits u64 = 0
+    var index u64 = 0
+    while index < 4 {
+        bits = bits | (memoryReadByte(data, at + index) << (index * 8))
+        index += 1
+    }
+    const narrowed = u32.From(bits) else { return 0.0 }
+    memoryF32FromBits(narrowed)
+}
+
+fn memoryChannelAt(desc memoryFormatDesc, base u64, index i32) u64 {
+    const offset = u64.From(index) else { return base }
+    base + offset * memoryChannelSize(desc.channel)
+}
+
+/// The *_to_float function of the format for one pixel.
+fn memoryPixelToFloat(data bytes.Bytes, base u64, desc memoryFormatDesc) [4]f64 {
+    var alpha = 1.0
+    if desc.alpha >= 0 {
+        alpha = memoryReadChannel(data, memoryChannelAt(desc, base, desc.alpha), desc.channel)
+    }
+    if desc.gray {
+        var gray = alpha
+        if desc.red >= 0 {
+            gray = memoryReadChannel(data, memoryChannelAt(desc, base, desc.red), desc.channel)
+        }
+        return [gray, gray, gray, alpha]
+    }
+    const red = memoryReadChannel(data, memoryChannelAt(desc, base, desc.red), desc.channel)
+    const green = memoryReadChannel(data, memoryChannelAt(desc, base, desc.green), desc.channel)
+    const blue = memoryReadChannel(data, memoryChannelAt(desc, base, desc.blue), desc.channel)
+    [red, green, blue, alpha]
+}
+
+fn memoryClampScaled(value f64, scale f64) u64 {
+    var scaled = f64.From(nearestF32(value * scale)) + 0.5
+    if scaled < 0.0 { scaled = 0.0 }
+    if scaled > scale { scaled = scale }
+    const whole = wholeInt(scaled)
+    const narrowed = u64.From(whole) else { return 0 }
+    narrowed
+}
+
+fn memoryEncodeChannel(value f64, channel u8) [4]u64 {
+    if channel == memoryChannelU8() {
+        return [memoryClampScaled(value, 255.0), 0, 0, 0]
+    }
+    if channel == memoryChannelU16() {
+        const raw = memoryClampScaled(value, 65535.0)
+        return [raw & 0xFF, raw >> 8, 0, 0]
+    }
+    if channel == memoryChannelF16() {
+        const half = u64.From(memoryFloatToHalf(nearestF32(value)))
+        return [half & 0xFF, half >> 8, 0, 0]
+    }
+    const bits = u64.From(memoryBitsOfF32(nearestF32(value)))
+    [bits & 0xFF, (bits >> 8) & 0xFF, (bits >> 16) & 0xFF, bits >> 24]
+}
+
+fn memoryGrayValue(rgba [4]f64, channel u8) f64 {
+    const sum = f64.From(nearestF32(rgba[0] + rgba[1] + rgba[2]))
+    if channel == memoryChannelU8() || channel == memoryChannelU16() return sum / 3.0
+    f64.From(nearestF32(sum / 3.0))
+}
+
+/// The *_from_float function of the format for one pixel, as bytes in memory order.
+fn memoryPixelFromFloat(rgba [4]f64, desc memoryFormatDesc) [16]u8 {
+    const zero [4]u64 = [0, 0, 0, 0]
+    const layout = memoryPixelLayout {
+        desc = desc
+        size = memoryChannelSize(desc.channel)
+        red = if desc.gray { memoryEncodeGray(rgba, desc.channel) } else { memoryEncodeChannel(rgba[0], desc.channel) }
+        green = if desc.gray { zero } else { memoryEncodeChannel(rgba[1], desc.channel) }
+        blue = if desc.gray { zero } else { memoryEncodeChannel(rgba[2], desc.channel) }
+        alpha = if desc.alpha >= 0 { memoryEncodeChannel(rgba[3], desc.channel) } else { zero }
+    }
+    [
+        memoryPixelByte(layout, 0), memoryPixelByte(layout, 1), memoryPixelByte(layout, 2), memoryPixelByte(layout, 3),
+        memoryPixelByte(layout, 4), memoryPixelByte(layout, 5), memoryPixelByte(layout, 6), memoryPixelByte(layout, 7),
+        memoryPixelByte(layout, 8), memoryPixelByte(layout, 9), memoryPixelByte(layout, 10), memoryPixelByte(layout, 11),
+        memoryPixelByte(layout, 12), memoryPixelByte(layout, 13), memoryPixelByte(layout, 14), memoryPixelByte(layout, 15)
+    ]
+}
+
+/// One pixel's encoded channels and where the format places them.
+struct memoryPixelLayout {
+    desc memoryFormatDesc
+    size u64
+    red [4]u64
+    green [4]u64
+    blue [4]u64
+    alpha [4]u64
+}
+
+fn memoryChannelAt(index i32, channel u64) bool {
+    const slot = u64.From(index) else { return false }
+    slot == channel
+}
+
+/// The byte at offset at of the encoded pixel: byte part of the channel stored in that slot, or zero.
+fn memoryPixelByte(layout memoryPixelLayout, at u64) u8 {
+    if layout.size == 0 return 0
+    const channel = at / layout.size
+    const part = usize.From(at % layout.size)
+    const desc = layout.desc
+    if memoryChannelAt(desc.red, channel) return memoryLowByte(layout.red[part])
+    if !desc.gray && memoryChannelAt(desc.green, channel) return memoryLowByte(layout.green[part])
+    if !desc.gray && memoryChannelAt(desc.blue, channel) return memoryLowByte(layout.blue[part])
+    if memoryChannelAt(desc.alpha, channel) return memoryLowByte(layout.alpha[part])
+    0
+}
+
+fn memoryLowByte(value u64) u8 {
+    const low = u8.From(value & 0xFF) else { return 0 }
+    low
+}
+
+fn memoryEncodeGray(rgba [4]f64, channel u8) [4]u64 {
+    if channel == memoryChannelU8() {
+        return [memoryClampScaled(memoryGrayValue(rgba, channel), 255.0), 0, 0, 0]
+    }
+    if channel == memoryChannelU16() {
+        const raw = memoryClampScaled(memoryGrayValue(rgba, channel), 65535.0)
+        return [raw & 0xFF, raw >> 8, 0, 0]
+    }
+    memoryEncodeChannel(memoryGrayValue(rgba, channel), channel)
+}
+
+/// gdk_memory_convert for packed formats without color state changes: through float, with the
+/// premultiplication step of the generic path.
+fn memoryConvertPixel(rgba [4]f64, source u8, dest u8) [4]f64 {
+    var value = rgba
+    if source == memoryAlphaPremultiplied() && dest == memoryAlphaStraight() {
+        if value[3] > 1.0 / 255.0 {
+            value[0] = f64.From(nearestF32(value[0] / value[3]))
+            value[1] = f64.From(nearestF32(value[1] / value[3]))
+            value[2] = f64.From(nearestF32(value[2] / value[3]))
+        }
+        return value
+    }
+    if source == memoryAlphaStraight() && dest != memoryAlphaStraight() {
+        value[0] = f64.From(nearestF32(value[0] * value[3]))
+        value[1] = f64.From(nearestF32(value[1] * value[3]))
+        value[2] = f64.From(nearestF32(value[2] * value[3]))
+    }
+    value
+}
+
+/// Converts width by height pixels, rows stride bytes apart, to a tightly packed destination.
+fn memoryConvert(data bytes.Bytes, format MemoryFormat, stride u64, width i32, height i32, target MemoryFormat) Result<DownloadedPixels, TextureError> {
+    const source = memoryFormatDescOf(format)
+    const dest = memoryFormatDescOf(target)
+    const wideWidth = u64.From(width) else { return .Err(textureError("Unsupported memory format.")) }
+    const wideHeight = u64.From(height) else { return .Err(textureError("Unsupported memory format.")) }
+    const destStride = wideWidth * dest.bytesPerPixel
+    if wideWidth == 0 || wideHeight == 0 {
+        return .Ok(DownloadedPixels { Data = bytes.FromText("") Stride = 0 })
+    }
+    const created = bytes.NewBuilder(destStride * wideHeight) else error {
+        discard error
+        return .Err(textureError("Cannot allocate texture pixels."))
+    }
+    var out = created
+    const pixelBytes = usize.From(dest.bytesPerPixel)
+    var y u64 = 0
+    while y < wideHeight {
+        var x u64 = 0
+        while x < wideWidth {
+            const rgba = memoryPixelToFloat(data, y * stride + x * source.bytesPerPixel, source)
+            const packed = memoryPixelFromFloat(memoryConvertPixel(rgba, source.alphaMode, dest.alphaMode), dest)
+            var index usize = 0
+            while index < pixelBytes {
+                out.WriteByte(u64.From(packed[index])) else error {
+                    discard error
+                    return .Err(textureError("Cannot write texture pixels."))
+                }
+                index += 1
+            }
+            x += 1
+        }
+        y += 1
+    }
+    const built = out.Finish() else error {
+        discard error
+        return .Err(textureError("Cannot write texture pixels."))
+    }
+    .Ok(DownloadedPixels { Data = built Stride = destStride })
+}
+
+/// Whether the premultiplied 8-bit store loses information of the format, so a texture made from
+/// it keeps its own bytes for downloads as GdkMemoryTexture does.
+fn memoryFormatKeepsSource(format MemoryFormat) bool {
+    if !memoryFormatIsNarrow(format) return true
+    memoryFormatDescOf(format).alphaMode == memoryAlphaStraight()
+}
