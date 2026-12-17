@@ -94,6 +94,8 @@ struct nodeInfo {
     orientation Orientation
     spacing i32
     homogeneous bool
+    layoutManagerUnset bool
+    boxLayoutOverride Option<boxLayoutSettings>
     wrap bool
     wrapMode u8
     naturalWrapMode u8
@@ -124,6 +126,8 @@ fn nodeOf(&state UiState, slot u32) nodeInfo {
         orientation = node.orientation
         spacing = node.spacing
         homogeneous = node.homogeneous
+        layoutManagerUnset = node.layoutManagerUnset
+        boxLayoutOverride = node.boxLayoutOverride
         wrap = node.wrap
         wrapMode = node.wrapMode
         naturalWrapMode = node.naturalWrapMode
@@ -278,6 +282,8 @@ fn preferredSizeFromHeight(&state UiState, slot u32) [4]i32 {
 fn requestMode(&state UiState, slot u32) SizeRequestMode {
     clearResizeQueued(&state, slot)
     const node = nodeOf(&state, slot)
+    if node.boxLayoutOverride.IsSome() return childrenRequestMode(&state, slot)
+    if node.layoutManagerUnset && usesLayoutManager(node.kind) return .ConstantSize
     match node.kind {
         Label: {
             if node.wrap return .HeightForWidth
@@ -464,7 +470,7 @@ fn queryWidgetSize(&state UiState, slot u32, orientation Orientation, requested 
         reported = measureContents(&state, slot, orientation, -1)
     } else {
         var minimumFor = 0
-        if usesLayoutManager(node.kind) {
+        if node.boxLayoutOverride.IsSome() || (!node.layoutManagerUnset && usesLayoutManager(node.kind)) {
             minimumFor = measureContents(&state, slot, oppositeOrientation(orientation), -1).minimum
         } else {
             minimumFor = measureWidget(&state, slot, oppositeOrientation(orientation), -1).minimum
@@ -544,7 +550,19 @@ fn queryWidgetSize(&state UiState, slot u32, orientation Orientation, requested 
 }
 
 fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
-    match widgetKindOf(&state, slot) {
+    const node = nodeOf(&state, slot)
+    match node.boxLayoutOverride {
+        Some(box): { return measureBoxLayout(&state, slot, box, orientation, forSize) }
+        None: {}
+    }
+    if node.layoutManagerUnset && usesLayoutManager(node.kind) {
+        return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    }
+    measureIntrinsicContents(&state, slot, node.kind, orientation, forSize)
+}
+
+fn measureIntrinsicContents(&state UiState, slot u32, kind widgetKind, orientation Orientation, forSize i32) sizeRequest {
+    match kind {
         Box: boxMeasure(&state, slot, orientation, forSize)
         Grid: gridMeasure(&state, slot, orientation, forSize)
         Overlay: overlayMeasure(&state, slot, orientation, forSize)
@@ -711,11 +729,15 @@ fn windowAllocate(&state UiState, slot u32, originX i32, originY i32, width i32,
 }
 
 fn boxSpacing(&state UiState, slot u32, orientation Orientation) i32 {
-    const extent = styleExtent(&state, slot)
     const node = nodeOf(&state, slot)
+    boxSpacingWith(&state, slot, orientation, node.spacing)
+}
+
+fn boxSpacingWith(&state UiState, slot u32, orientation Orientation, extra i32) i32 {
+    const extent = styleExtent(&state, slot)
     match orientation {
-        Horizontal: extent.spacingX + node.spacing
-        Vertical: extent.spacingY + node.spacing
+        Horizontal: extent.spacingX + extra
+        Vertical: extent.spacingY + extra
     }
 }
 
@@ -724,14 +746,21 @@ fn boxMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) si
     boxMeasureAs(&state, slot, layoutOrientation, orientation, forSize)
 }
 
-/// gtk_box_layout_measure with the layout's own orientation, which may differ from the widget's.
 fn boxMeasureAs(&state UiState, slot u32, layoutOrientation Orientation, orientation Orientation, forSize i32) sizeRequest {
     const node = nodeOf(&state, slot)
-    if !sameOrientation(layoutOrientation, orientation) {
-        if forSize < 0 return boxOppositeSize(&state, slot, layoutOrientation)
-        return boxOppositeSizeForSize(&state, slot, layoutOrientation, node.homogeneous, forSize)
+    const settings = boxLayoutSettings { orientation = layoutOrientation spacing = node.spacing homogeneous = node.homogeneous }
+    measureBoxLayout(&state, slot, settings, orientation, forSize)
+}
+
+/// gtk_box_layout_measure with the layout's own orientation, which may differ from the widget's.
+fn measureBoxLayout(&state UiState, slot u32, layout boxLayoutSettings, orientation Orientation, forSize i32) sizeRequest {
+    if !sameOrientation(layout.orientation, orientation) {
+        if forSize < 0 return boxOppositeSize(&state, slot, layout.orientation)
+        const spacing = boxSpacingWith(&state, slot, layout.orientation, layout.spacing)
+        return boxOppositeSizeForSize(&state, slot, layout.orientation, layout.homogeneous, spacing, forSize)
     }
-    boxSize(&state, slot, layoutOrientation, node.homogeneous, forSize)
+    const spacing = boxSpacingWith(&state, slot, layout.orientation, layout.spacing)
+    boxSize(&state, slot, layout.orientation, layout.homogeneous, spacing, forSize)
 }
 
 fn sameOrientation(left Orientation, right Orientation) bool {
@@ -759,8 +788,7 @@ fn isVertical(orientation Orientation) bool {
 }
 
 /// sit_box_layout_compute_size with no baseline child.
-fn boxSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, forSize i32) sizeRequest {
-    const spacing = boxSpacing(&state, slot, orientation)
+fn boxSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, spacing i32, forSize i32) sizeRequest {
     var visible = 0
     var requiredMinimum = 0
     var requiredNatural = 0
@@ -962,12 +990,11 @@ fn countExpand(&state UiState, slot u32, orientation Orientation) [2]i32 {
 }
 
 /// sit_box_layout_compute_opposite_size_for_size with the default centred baseline.
-fn boxOppositeSizeForSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, forSize i32) sizeRequest {
+fn boxOppositeSizeForSize(&state UiState, slot u32, orientation Orientation, homogeneous bool, spacing i32, forSize i32) sizeRequest {
     const counts = countExpand(&state, slot, orientation)
     const visible = counts[0]
     const expanding = counts[1]
     if visible <= 0 return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
-    const spacing = boxSpacing(&state, slot, orientation)
     const opposite = oppositeOrientation(orientation)
     var available = forSize - (visible - 1) * spacing
     var computedMinimum = 0
@@ -1713,9 +1740,23 @@ fn ensureAllocate(&state UiState, slot u32) void {
 
 /// The size_allocate of each widget kind, at its content box.
 fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, contentY i32, aw i32, ah i32, ab i32) void {
+    const node = nodeOf(&state, slot)
+    match node.boxLayoutOverride {
+        Some(box): {
+            presentNativeChildren(&state, slot)
+            allocateBoxLayout(&state, slot, box, contentX, contentY, aw, ah, ab)
+            return
+        }
+        None: {}
+    }
     if usesLayoutManager(kind) {
+        if node.layoutManagerUnset return
         presentNativeChildren(&state, slot)
     }
+    allocateIntrinsicContents(&state, slot, kind, contentX, contentY, aw, ah, ab)
+}
+
+fn allocateIntrinsicContents(&state UiState, slot u32, kind widgetKind, contentX i32, contentY i32, aw i32, ah i32, ab i32) void {
     match kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Grid: gridAllocate(&state, slot, contentX, contentY, aw, ah)
@@ -1833,12 +1874,17 @@ fn boxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, he
 /// sit_box_layout_allocate with the layout's own orientation.
 fn boxAllocateAs(&state UiState, slot u32, layoutOrientation Orientation, originX i32, originY i32, width i32, height i32, givenBaseline i32) void {
     const node = nodeOf(&state, slot)
-    const orientation = layoutOrientation
+    const settings = boxLayoutSettings { orientation = layoutOrientation spacing = node.spacing homogeneous = node.homogeneous }
+    allocateBoxLayout(&state, slot, settings, originX, originY, width, height, givenBaseline)
+}
+
+fn allocateBoxLayout(&state UiState, slot u32, layout boxLayoutSettings, originX i32, originY i32, width i32, height i32, givenBaseline i32) void {
+    const orientation = layout.orientation
     const counts = countExpand(&state, slot, orientation)
     const visible = counts[0]
     const expanding = counts[1]
     if visible <= 0 return
-    const spacing = boxSpacing(&state, slot, orientation)
+    const spacing = boxSpacingWith(&state, slot, orientation, layout.spacing)
     const vertical = isVertical(orientation)
     var extraSpace = width - (visible - 1) * spacing
     if vertical {
@@ -1881,7 +1927,7 @@ fn boxAllocateAs(&state UiState, slot u32, layoutOrientation Orientation, origin
         match requestMode(&state, request.slot) {
             ConstantSize: {}
             HeightForWidth: {
-                if boxSoleExpander(&state, request.slot, orientation, node.homogeneous, inconstant, expanding, constantSameAsNatural) {
+                if boxSoleExpander(&state, request.slot, orientation, layout.homogeneous, inconstant, expanding, constantSameAsNatural) {
                     request.minimum = extraSpace - childrenMinimum
                     request.natural = request.minimum
                     childrenMinimum = extraSpace
@@ -1899,7 +1945,7 @@ fn boxAllocateAs(&state UiState, slot u32, layoutOrientation Orientation, origin
                 setRequestedAt(&sizes, index, request)
             }
             WidthForHeight: {
-                if boxSoleExpander(&state, request.slot, orientation, node.homogeneous, inconstant, expanding, constantSameAsNatural) {
+                if boxSoleExpander(&state, request.slot, orientation, layout.homogeneous, inconstant, expanding, constantSameAsNatural) {
                     request.minimum = extraSpace - childrenMinimum
                     request.natural = request.minimum
                     childrenMinimum = extraSpace
@@ -1919,7 +1965,7 @@ fn boxAllocateAs(&state UiState, slot u32, layoutOrientation Orientation, origin
         }
         index += 1
     }
-    shareBoxSpace(extraSpace, childrenMinimum, &sizes, &expand, node.homogeneous)
+    shareBoxSpace(extraSpace, childrenMinimum, &sizes, &expand, layout.homogeneous)
     var haveBaseline = false
     var minimumAbove = 0
     var minimumBelow = 0

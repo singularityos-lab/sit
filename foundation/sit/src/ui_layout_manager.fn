@@ -1,0 +1,251 @@
+package sit
+
+struct boxLayoutSettings {
+    orientation Orientation
+    spacing i32
+    homogeneous bool
+}
+
+struct layoutManagerRecord {
+    owner WidgetId
+    kind widgetKind
+    custom bool
+    box boxLayoutSettings
+}
+
+fn readLayoutManager(&state UiState, id u64) Option<layoutManagerRecord> {
+    if id == 0 return .None
+    const record = state.layoutManagers.take(id - 1) else { return .None }
+    state.layoutManagers.restore(id - 1, record)
+    .Some(record)
+}
+
+fn widgetLayoutManagerIn(&state UiState, slot u32) u64 {
+    var node = takeWidget(&state, slot)
+    var id = node.layoutManager
+    if id == 0 && !node.layoutManagerUnset && usesLayoutManager(node.kind) {
+        const owner = WidgetId { Slot = slot Generation = node.generation }
+        const box = boxLayoutSettings { orientation = node.orientation spacing = node.spacing homogeneous = node.homogeneous }
+        id = state.layoutManagers.add(layoutManagerRecord { owner = owner kind = node.kind custom = false box = box }) + 1
+        node.layoutManager = id
+    }
+    restoreWidget(&state, slot, $node)
+    id
+}
+
+fn detachLayoutManagerIn(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    const previous = node.layoutManager
+    node.layoutManager = 0
+    node.boxLayoutOverride = .None
+    restoreWidget(&state, slot, $node)
+    if previous == 0 return
+    const taken = state.layoutManagers.take(previous - 1) else { return }
+    var record = taken
+    record.owner = noWidgetId()
+    state.layoutManagers.restore(previous - 1, record)
+}
+
+fn attachLayoutManager(widget WidgetId, id u64) void {
+    ui.Edit(fn(&state UiState) void capture(widget, id) {
+        const slot = liveSlot(&state, widget) else { return }
+        const old = widgetLayoutManagerIn(&state, slot)
+        if old == id return
+        var assignedBox Option<boxLayoutSettings> = .None
+        if id != 0 {
+            const found = readLayoutManager(&state, id) else { return }
+            if liveSlot(&state, found.owner).IsSome() {
+                Critical("Sit", "The layout manager already belongs to a widget.")
+                return
+            }
+            if found.custom {
+                assignedBox = .Some(found.box)
+            } else {
+                if found.kind != widgetKindOf(&state, slot) {
+                    Critical("Sit", "The intrinsic layout manager requires its widget type.")
+                    return
+                }
+            }
+        }
+        detachLayoutManagerIn(&state, slot)
+        if id != 0 {
+            const taken = state.layoutManagers.take(id - 1) else { return }
+            var record = taken
+            record.owner = widget
+            state.layoutManagers.restore(id - 1, record)
+        }
+        var node = takeWidget(&state, slot)
+        node.layoutManager = id
+        node.layoutManagerUnset = id == 0
+        node.boxLayoutOverride = assignedBox
+        restoreWidget(&state, slot, $node)
+        queueResize(&state, slot)
+        queueNotifyIn(&state, slot, "layout-manager")
+    })
+    flushWidgetNotifies()
+}
+
+/// GtkLayoutManager.
+contract IsLayoutManager {
+    fn LayoutManagerId(self) u64
+
+    /// gtk_layout_manager_get_widget.
+    fn GetWidget(self) Option<WidgetRef> {
+        const id = self.LayoutManagerId()
+        ui.Edit(fn(&state UiState) Option<WidgetRef> capture(id) {
+            const manager = readLayoutManager(&state, id) else { return .None }
+            if !liveSlot(&state, manager.owner).IsSome() return .None
+            .Some(WidgetRef { id = manager.owner thread = currentUiThread() })
+        })
+    }
+
+    /// gtk_layout_manager_get_request_mode.
+    fn GetRequestMode(self) SizeRequestMode {
+        const id = self.LayoutManagerId()
+        ui.Edit(fn(&state UiState) SizeRequestMode capture(id) {
+            const manager = readLayoutManager(&state, id) else { return .ConstantSize }
+            const slot = liveSlot(&state, manager.owner) else { return .ConstantSize }
+            requestMode(&state, slot)
+        })
+    }
+
+    /// gtk_layout_manager_layout_changed.
+    fn LayoutChanged(self) void {
+        const widget = self.GetWidget() else { return }
+        widget.QueueResize()
+    }
+
+    /// gtk_layout_manager_measure measures the widget's contents, before CSS box adjustments.
+    fn Measure(self, widget Widget, orientation Orientation, forSize i32) CustomMeasure {
+        const id = self.LayoutManagerId()
+        const widgetId = widget.Id()
+        ui.Edit(fn(&state UiState) CustomMeasure capture(id, widgetId, orientation, forSize) {
+            const empty = CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 }
+            const manager = readLayoutManager(&state, id) else { return empty }
+            const slot = liveSlot(&state, widgetId) else { return empty }
+            var measure = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+            if manager.custom {
+                measure = measureBoxLayout(&state, slot, manager.box, orientation, forSize)
+            } else {
+                if manager.kind != widgetKindOf(&state, slot) return empty
+                measure = measureIntrinsicContents(&state, slot, manager.kind, orientation, forSize)
+            }
+            CustomMeasure { Minimum = measure.minimum Natural = measure.natural MinimumBaseline = measure.minimumBaseline NaturalBaseline = measure.naturalBaseline }
+        })
+    }
+
+    /// gtk_layout_manager_allocate allocates the contents with the supplied width, height and baseline.
+    fn Allocate(self, widget Widget, width i32, height i32, baseline i32) void {
+        const id = self.LayoutManagerId()
+        const widgetId = widget.Id()
+        ui.Edit(fn(&state UiState) void capture(id, widgetId, width, height, baseline) {
+            const manager = readLayoutManager(&state, id) else { return }
+            const slot = liveSlot(&state, widgetId) else { return }
+            const origin = customBoxOf(&state, slot)
+            if manager.custom {
+                presentNativeChildren(&state, slot)
+                allocateBoxLayout(&state, slot, manager.box, origin.x, origin.y, width, height, baseline)
+                return
+            }
+            if manager.kind != widgetKindOf(&state, slot) return
+            presentNativeChildren(&state, slot)
+            allocateIntrinsicContents(&state, slot, manager.kind, origin.x, origin.y, width, height, baseline)
+        })
+    }
+
+    /// gtk_layout_manager_get_layout_child.
+    fn GetLayoutChild(self, child Widget) Option<LayoutChild> {
+        const id = self.LayoutManagerId()
+        const childId = child.Id()
+        ui.Edit(fn(&state UiState) Option<LayoutChild> capture(id, childId) {
+            const manager = readLayoutManager(&state, id) else { return .None }
+            const parent = liveSlot(&state, manager.owner) else { return .None }
+            const slot = liveSlot(&state, childId) else { return .None }
+            if widgetLink(&state, slot, 0) != parent return .None
+            match manager.kind {
+                Grid: {}
+                Overlay: {}
+                Fixed: {}
+                _: { return .None }
+            }
+            .Some(LayoutChild { child = childId manager = id thread = currentUiThread() })
+        })
+    }
+}
+
+/// A GtkLayoutManager associated with a widget.
+struct LayoutManager implements IsLayoutManager {
+    id u64
+    thread UiThread
+
+    fn LayoutManagerId(self) u64 { self.id }
+}
+
+/// GtkLayoutChild, tied to the child and its layout manager.
+struct LayoutChild {
+    child WidgetId
+    manager u64
+    thread UiThread
+
+    fn GetChildWidget(self) Option<WidgetRef> {
+        const child = self.child
+        const manager = self.manager
+        ui.Edit(fn(&state UiState) Option<WidgetRef> capture(child, manager) {
+            const layout = readLayoutManager(&state, manager) else { return .None }
+            const parent = liveSlot(&state, layout.owner) else { return .None }
+            const slot = liveSlot(&state, child) else { return .None }
+            if widgetLink(&state, slot, 0) != parent return .None
+            .Some(WidgetRef { id = child thread = currentUiThread() })
+        })
+    }
+
+    fn GetLayoutManager(self) LayoutManager {
+        LayoutManager { id = self.manager thread = self.thread }
+    }
+}
+
+fn updateBoxLayout(id u64, change fn(&boxLayoutSettings) void) void {
+    if id == 0 return
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const taken = state.layoutManagers.take(id - 1) else { return }
+        var manager = taken
+        change(&manager.box)
+        const owner = manager.owner
+        const settings = manager.box
+        state.layoutManagers.restore(id - 1, manager)
+        const slot = liveSlot(&state, owner) else { return }
+        var node = takeWidget(&state, slot)
+        node.boxLayoutOverride = .Some(settings)
+        restoreWidget(&state, slot, $node)
+        queueResize(&state, slot)
+    })
+}
+
+/// GtkBoxLayout: lays out children along its orientation.
+struct BoxLayout implements IsLayoutManager {
+    id u64
+    thread UiThread
+
+    fn LayoutManagerId(self) u64 { self.id }
+
+    fn SetOrientation(self, orientation Orientation) void {
+        updateBoxLayout(self.id, fn(&box boxLayoutSettings) void capture(orientation) { box.orientation = orientation })
+    }
+
+    fn SetSpacing(self, spacing i32) void {
+        if spacing < 0 return
+        updateBoxLayout(self.id, fn(&box boxLayoutSettings) void capture(spacing) { box.spacing = spacing })
+    }
+
+    fn SetHomogeneous(self, homogeneous bool) void {
+        updateBoxLayout(self.id, fn(&box boxLayoutSettings) void capture(homogeneous) { box.homogeneous = homogeneous })
+    }
+}
+
+fn NewBoxLayout(orientation Orientation) BoxLayout {
+    const id = ui.Edit(fn(&state UiState) u64 capture(orientation) {
+        const box = boxLayoutSettings { orientation = orientation spacing = 0 homogeneous = false }
+        state.layoutManagers.add(layoutManagerRecord { owner = noWidgetId() kind = .Box custom = true box = box }) + 1
+    })
+    BoxLayout { id = id thread = currentUiThread() }
+}

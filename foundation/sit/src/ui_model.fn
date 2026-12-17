@@ -306,6 +306,9 @@ struct widgetNode {
     gravity WindowGravity
     startupId Option<String>
     applicationStartupId Option<String>
+    layoutManager u64
+    layoutManagerUnset bool
+    boxLayoutOverride Option<boxLayoutSettings>
     defaultSizeRequested bool
     defaultWidth i32
     defaultHeight i32
@@ -508,6 +511,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         gravity = .TopStart
         startupId = .None
         applicationStartupId = .None
+        layoutManager = 0
+        layoutManagerUnset = false
+        boxLayoutOverride = .None
         defaultSizeRequested = false
         defaultWidth = 0
         defaultHeight = 0

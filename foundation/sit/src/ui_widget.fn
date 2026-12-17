@@ -1130,6 +1130,26 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.childVisible })
     }
 
+    /// gtk_widget_get_layout_manager.
+    fn GetLayoutManager(self) Option<LayoutManager> {
+        const widget = self.Id()
+        const id = ui.Edit(fn(&state UiState) u64 capture(widget) {
+            const slot = liveSlot(&state, widget) else { return 0 }
+            widgetLayoutManagerIn(&state, slot)
+        })
+        if id == 0 return .None
+        .Some(LayoutManager { id = id thread = currentUiThread() })
+    }
+
+    /// gtk_widget_set_layout_manager.
+    fn SetLayoutManager(self, manager IsLayoutManager) void {
+        attachLayoutManager(self.Id(), manager.LayoutManagerId())
+    }
+
+    fn UnsetLayoutManager(self) void {
+        attachLayoutManager(self.Id(), 0)
+    }
+
     /// gtk_widget_should_layout: visible and not a native.
     fn ShouldLayout(self) bool {
         const id = self.Id()

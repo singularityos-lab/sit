@@ -46,6 +46,7 @@ struct UiState {
     pendingNotify own arena<u64>
     windowRequests own arena<windowRequest>
     rowBaselines own arena<gridRowBaseline>
+    layoutManagers own arena<layoutManagerRecord>
     controllers own arena<controllerRecord>
     controllerSequence u32
     controllerOrder u64
@@ -142,6 +143,7 @@ fn newUiState() UiState {
         pendingNotify = newArena<u64>()
         windowRequests = newArena<windowRequest>()
         rowBaselines = newArena<gridRowBaseline>()
+        layoutManagers = newArena<layoutManagerRecord>()
         controllers = newArena<controllerRecord>()
         controllerSequence = 0
         controllerOrder = 0
@@ -534,6 +536,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 fn destroyWidget(&state UiState, slot u32) void {
     const destroyedId = widgetIdOf(&state, slot)
     clearWidgetObservedLists(&state, slot)
+    detachLayoutManagerIn(&state, slot)
     discard state.destroyed.add(destroyedId)
     tooltipWidgetDestroyed(&state, slot)
     a11yForget(&state, destroyedId)
