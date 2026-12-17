@@ -432,6 +432,10 @@ fn reactToProperty(&state UiState, name String) void {
         refreshIconTheme(&state)
         return
     }
+    if name == "sit-decoration-layout" {
+        decorationsLayoutChanged(&state)
+        return
+    }
     if name == "sit-font-name" {
         refreshDefaultFont(&state)
         return

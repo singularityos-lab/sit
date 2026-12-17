@@ -1,0 +1,1076 @@
+package sit
+
+import std.text
+
+/// The window controls waiting for update_window_buttons and gtk_window_set_default_icon_name.
+struct decorationsState {
+    pending own arena<WidgetId>
+    defaultIconName String
+    prefersServer bool
+}
+
+fn newDecorationsState() own decorationsState {
+    own decorationsState { pending = newArena<WidgetId>() defaultIconName = "" prefersServer = false }
+}
+
+/// gtk_window_set_default_icon_name: every window without its own icon rebuilds its controls.
+fn WindowSetDefaultIconName(name String) void {
+    ui.Edit(fn(&state UiState) void capture(name) {
+        state.decorations.defaultIconName = text.Copy(name)
+        var index u64 = 1
+        while index < state.nodes.len() {
+            const slot = slotOfIndex(index)
+            index += 1
+            const node = takeWidget(&state, slot)
+            const live = node.live
+            restoreWidget(&state, slot, $node)
+            if live && kindIsWindow(widgetKindOf(&state, slot)) {
+                decorationsWindowChanged(&state, slot)
+            }
+        }
+    })
+    flushStateChanges()
+}
+
+/// gtk_window_get_default_icon_name.
+fn WindowGetDefaultIconName() String {
+    ui.Edit(fn(&state UiState) String { text.Copy(state.decorations.defaultIconName) })
+}
+
+/// MIN_TITLE_CHARS of GtkHeaderBar.
+fn headerBarMinTitleChars() i32 {
+    5
+}
+
+/// WINDOW_ICON_SIZE of GtkWindowControls.
+fn windowControlsIconSize() i32 {
+    16
+}
+
+/// The parts of a GtkHeaderBar and its properties.
+struct headerBarState {
+    handle u32
+    center u32
+    start u32
+    end u32
+    titleLabel u32
+    titleWidget u32
+    startControls u32
+    endControls u32
+    layout String
+    hasLayout bool
+    showTitleButtons bool
+    nativeControls bool
+    trackDefault bool
+}
+
+fn newHeaderBarState() headerBarState {
+    headerBarState {
+        handle = noWidget()
+        center = noWidget()
+        start = noWidget()
+        end = noWidget()
+        titleLabel = noWidget()
+        titleWidget = noWidget()
+        startControls = noWidget()
+        endControls = noWidget()
+        layout = ""
+        hasLayout = false
+        showTitleButtons = true
+        nativeControls = false
+        trackDefault = false
+    }
+}
+
+/// The properties of a GtkWindowControls.
+struct windowControlsState {
+    side PackType
+    layout String
+    hasLayout bool
+    native bool
+    empty bool
+}
+
+fn newWindowControlsState() windowControlsState {
+    windowControlsState { side = .Start layout = "" hasLayout = false native = false empty = true }
+}
+
+fn headerBarOf(&state UiState, slot u32) headerBarState {
+    const node = takeWidget(&state, slot)
+    const copy = headerBarState {
+        handle = node.headerBar.handle
+        center = node.headerBar.center
+        start = node.headerBar.start
+        end = node.headerBar.end
+        titleLabel = node.headerBar.titleLabel
+        titleWidget = node.headerBar.titleWidget
+        startControls = node.headerBar.startControls
+        endControls = node.headerBar.endControls
+        layout = text.Copy(node.headerBar.layout)
+        hasLayout = node.headerBar.hasLayout
+        showTitleButtons = node.headerBar.showTitleButtons
+        nativeControls = node.headerBar.nativeControls
+        trackDefault = node.headerBar.trackDefault
+    }
+    restoreWidget(&state, slot, $node)
+    copy
+}
+
+fn storeHeaderBar(&state UiState, slot u32, bar headerBarState) void {
+    var node = takeWidget(&state, slot)
+    node.headerBar.handle = bar.handle
+    node.headerBar.center = bar.center
+    node.headerBar.start = bar.start
+    node.headerBar.end = bar.end
+    node.headerBar.titleLabel = bar.titleLabel
+    node.headerBar.titleWidget = bar.titleWidget
+    node.headerBar.startControls = bar.startControls
+    node.headerBar.endControls = bar.endControls
+    node.headerBar.layout = text.Copy(bar.layout)
+    node.headerBar.hasLayout = bar.hasLayout
+    node.headerBar.showTitleButtons = bar.showTitleButtons
+    node.headerBar.nativeControls = bar.nativeControls
+    node.headerBar.trackDefault = bar.trackDefault
+    restoreWidget(&state, slot, $node)
+}
+
+fn windowControlsOf(&state UiState, slot u32) windowControlsState {
+    const node = takeWidget(&state, slot)
+    const copy = windowControlsState {
+        side = node.windowControls.side
+        layout = text.Copy(node.windowControls.layout)
+        hasLayout = node.windowControls.hasLayout
+        native = node.windowControls.native
+        empty = node.windowControls.empty
+    }
+    restoreWidget(&state, slot, $node)
+    copy
+}
+
+fn storeWindowControls(&state UiState, slot u32, controls windowControlsState) void {
+    var node = takeWidget(&state, slot)
+    node.windowControls.side = controls.side
+    node.windowControls.layout = text.Copy(controls.layout)
+    node.windowControls.hasLayout = controls.hasLayout
+    node.windowControls.native = controls.native
+    node.windowControls.empty = controls.empty
+    restoreWidget(&state, slot, $node)
+}
+
+fn isHeaderBarSlot(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        HeaderBar: true
+        _: false
+    }
+}
+
+fn isWindowControlsSlot(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        WindowControls: true
+        _: false
+    }
+}
+
+/// update_default_decoration: the bar wears .default-decoration while it holds nothing but its
+/// title label and window controls.
+fn headerBarUpdateDefaultDecoration(&state UiState, slot u32) void {
+    const bar = headerBarOf(&state, slot)
+    var haveChildren = false
+    if centerOf(&state, bar.center).children[1] != noWidget() && centerOf(&state, bar.center).children[1] != bar.titleLabel {
+        haveChildren = true
+    }
+    var child = widgetLink(&state, bar.start, 3)
+    while !haveChildren && child != noWidget() {
+        if child != bar.startControls {
+            haveChildren = true
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    child = widgetLink(&state, bar.end, 3)
+    while !haveChildren && child != noWidget() {
+        if child != bar.endControls {
+            haveChildren = true
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    if haveChildren || bar.titleWidget != noWidget() {
+        removeWidgetClass(&state, slot, "default-decoration")
+        return
+    }
+    addWidgetClass(&state, slot, "default-decoration")
+}
+
+/// _gtk_header_bar_track_default_decoration.
+fn headerBarTrackDefaultDecoration(&state UiState, slot u32) void {
+    var bar = headerBarOf(&state, slot)
+    bar.trackDefault = true
+    storeHeaderBar(&state, slot, bar)
+    headerBarUpdateDefaultDecoration(&state, slot)
+}
+
+/// update_title: the title of the window the bar sits in, else the application name.
+fn headerBarUpdateTitle(&state UiState, slot u32) void {
+    const bar = headerBarOf(&state, slot)
+    if bar.titleLabel == noWidget() return
+    var title = ""
+    const window = rootWindowOf(&state, slot)
+    if window != noWidget() {
+        const node = takeWidget(&state, window)
+        title = text.Copy(node.title)
+        restoreWidget(&state, window, $node)
+    }
+    if title == "" {
+        title = programName()
+    }
+    setLabelTextIn(&state, bar.titleLabel, title)
+}
+
+/// The bars and window controls under slot, as their root and unroot vfuncs and their
+/// notify::title and notify connections on the window see them.
+fn decorationsUnder(&state UiState, slot u32, &bars arena<u32>, &controls arena<u32>) void {
+    if isHeaderBarSlot(&state, slot) {
+        discard bars.add(slot)
+    }
+    if isWindowControlsSlot(&state, slot) {
+        discard controls.add(slot)
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        decorationsUnder(&state, child, &bars, &controls)
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// gtk_window_controls update queued from inside a UI borrow; the buttons are built once the
+/// borrow ends.
+fn queueWindowControlsUpdate(&state UiState, slot u32) void {
+    const id = widgetIdOf(&state, slot)
+    var index u64 = 0
+    while index < state.decorations.pending.len() {
+        const queued = visitArena<WidgetId, WidgetId>(&state.decorations.pending, index, fn(item WidgetId) WidgetId { item })
+        if queued.Slot == id.Slot && queued.Generation == id.Generation return
+        index += 1
+    }
+    discard state.decorations.pending.add(id)
+}
+
+/// gtk_header_bar_root and gtk_window_controls_root for a subtree joining a window, and their
+/// notify handlers for a window property change: titles follow the window, controls rebuild.
+fn decorationsRefresh(&state UiState, slot u32, titles bool) void {
+    var bars = newArena<u32>()
+    var controls = newArena<u32>()
+    decorationsUnder(&state, slot, &bars, &controls)
+    var index u64 = 0
+    while titles && index < bars.len() {
+        headerBarUpdateTitle(&state, visitArena<u32, u32>(&bars, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+    index = 0
+    while index < controls.len() {
+        queueWindowControlsUpdate(&state, visitArena<u32, u32>(&controls, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+}
+
+/// A subtree entering a window: gtk_widget_root on its bars and window controls.
+fn decorationsParented(&state UiState, slot u32) void {
+    if rootWindowOf(&state, slot) == noWidget() return
+    decorationsRefresh(&state, slot, true)
+}
+
+/// A window property read by the window controls changed outside a UI borrow.
+fn windowDecorationsChanged(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        decorationsWindowChanged(&state, slot)
+    })
+    flushStateChanges()
+}
+
+/// notify::title on a window.
+fn decorationsWindowTitleChanged(&state UiState, window u32) void {
+    var bars = newArena<u32>()
+    var controls = newArena<u32>()
+    decorationsUnder(&state, window, &bars, &controls)
+    var index u64 = 0
+    while index < bars.len() {
+        headerBarUpdateTitle(&state, visitArena<u32, u32>(&bars, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+}
+
+/// window_notify_cb: deletable, icon-name, maximized, modal, resizable and transient-for rebuild
+/// the window controls; the window's own actions follow as update_window_actions does.
+fn decorationsWindowChanged(&state UiState, window u32) void {
+    if kindIsWindow(widgetKindOf(&state, window)) {
+        windowUpdateActions(&state, window)
+    }
+    decorationsRefresh(&state, window, false)
+}
+
+/// update_csd_visibility: the titlebar is child-visible while the window is decorated and not
+/// fullscreen.
+fn windowUpdateCsdVisibility(&state UiState, window u32) bool {
+    const node = takeWidget(&state, window)
+    const titlebar = node.titlebar
+    const visible = !node.fullscreen && node.decorated
+    restoreWidget(&state, window, $node)
+    if titlebar == noWidget() return false
+    setChildVisibleIn(&state, titlebar, visible)
+    visible
+}
+
+/// update_window_actions: minimize and maximize need a sovereign window, maximize a resizable
+/// one and close a deletable one; the surface offers both until it says otherwise.
+fn windowUpdateActions(&state UiState, window u32) void {
+    const node = takeWidget(&state, window)
+    const sovereign = !node.modal && node.transientFor == noWidget()
+    const resizable = node.resizable
+    const deletable = node.deletable
+    restoreWidget(&state, window, $node)
+    const muxer = widgetMuxer(&state, window, true) - 1
+    muxerActionEnabledChanged(&state, muxer, "window.minimize", sovereign)
+    muxerActionEnabledChanged(&state, muxer, "window.toggle-maximized", sovereign && resizable)
+    muxerActionEnabledChanged(&state, muxer, "window.close", deletable)
+    discard windowUpdateCsdVisibility(&state, window)
+}
+
+/// notify::gtk-decoration-layout on the settings: every rooted window control rebuilds.
+fn decorationsLayoutChanged(&state UiState) void {
+    var index u64 = 1
+    while index < state.nodes.len() {
+        const slot = slotOfIndex(index)
+        index += 1
+        const node = takeWidget(&state, slot)
+        const live = node.live
+        restoreWidget(&state, slot, $node)
+        if live && isWindowControlsSlot(&state, slot) && rootWindowOf(&state, slot) != noWidget() {
+            queueWindowControlsUpdate(&state, slot)
+        }
+    }
+}
+
+/// set_empty: the .empty class and, through the bar's binding, the visibility of the controls.
+fn windowControlsSetEmpty(&state UiState, slot u32, empty bool) void {
+    var controls = windowControlsOf(&state, slot)
+    if controls.empty == empty return
+    controls.empty = empty
+    storeWindowControls(&state, slot, controls)
+    if empty {
+        addWidgetClass(&state, slot, "empty")
+    }
+    if !empty {
+        removeWidgetClass(&state, slot, "empty")
+    }
+    if widgetLink(&state, slot, 0) != noWidget() && isHeaderBarPart(&state, slot) {
+        widgetSetVisibleIn(&state, slot, !empty)
+    }
+}
+
+/// Whether slot is a window control a header bar made, whose visibility it binds to !empty.
+fn isHeaderBarPart(&state UiState, slot u32) bool {
+    var ancestor = widgetLink(&state, slot, 0)
+    while ancestor != noWidget() {
+        if isHeaderBarSlot(&state, ancestor) {
+            const bar = headerBarOf(&state, ancestor)
+            return bar.startControls == slot || bar.endControls == slot
+        }
+        ancestor = widgetLink(&state, ancestor, 0)
+    }
+    false
+}
+
+/// get_layout: the half of the decoration layout for the controls' side, or none.
+fn windowControlsLayoutHalf(&state UiState, slot u32) Option<String> {
+    if rootWindowOf(&state, slot) == noWidget() return .None
+    const controls = windowControlsOf(&state, slot)
+    var description = text.Copy(controls.layout)
+    if !controls.hasLayout {
+        description = propertyText(&state, "sit-decoration-layout")
+    }
+    if description == "" return .None
+    const colon = text.Find(description, ":") else { return .Some(description) }
+    match controls.side {
+        Start: .Some(byteSlice(description, 0, colon))
+        End: .Some(byteSlice(description, colon + 1, text.ByteLen(description)))
+    }
+}
+
+/// The comma separated tokens of a layout half, empty ones included as g_strsplit keeps them.
+fn splitLayoutTokens(layout String) own arena<String> {
+    var parts = newArena<String>()
+    var start u64 = 0
+    const length = text.ByteLen(layout)
+    var index u64 = 0
+    while index <= length {
+        if index == length || utf8Byte(layout, index) == 44 {
+            discard parts.add(byteSlice(layout, start, index))
+            start = index + 1
+        }
+        index += 1
+    }
+    parts
+}
+
+/// What update_window_buttons builds, decided inside the UI borrow.
+struct controlsPlan {
+    rooted bool
+    tokens String
+    maximized bool
+    icon PaintableId
+}
+
+/// gtk_window_get_icon_for_size: the themed icon of the window's icon name, else of the default
+/// icon name, at size; none without a name.
+fn windowIconForSize(&state UiState, window u32, size i32) PaintableId {
+    const node = takeWidget(&state, window)
+    var name = text.Copy(node.windowIconName)
+    restoreWidget(&state, window, $node)
+    if name == "" {
+        name = text.Copy(state.decorations.defaultIconName)
+    }
+    if name == "" return noPaintableId()
+    const scale = state.scale
+    lookupIconPaintableIn(&state, name, size, scale)
+}
+
+/// The tokens of update_window_buttons that produce a child, with the window state they read.
+fn windowControlsPlanIn(&state UiState, slot u32) controlsPlan {
+    var plan = controlsPlan { rooted = false tokens = "" maximized = false icon = noPaintableId() }
+    const window = rootWindowOf(&state, slot)
+    if window == noWidget() return plan
+    removeWidgetClass(&state, slot, "native")
+    plan.rooted = true
+    const node = takeWidget(&state, window)
+    const sovereign = !node.modal && node.transientFor == noWidget()
+    const maximized = node.maximized
+    const resizable = node.resizable
+    const deletable = node.deletable
+    restoreWidget(&state, window, $node)
+    plan.maximized = maximized
+    const half = windowControlsLayoutHalf(&state, slot) else { return plan }
+    var tokens = splitLayoutTokens(half)
+    var kept = ""
+    var index u64 = 0
+    while index < tokens.len() {
+        const token = visitArena<String, String>(&tokens, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        var wanted = false
+        if token == "icon" && sovereign {
+            plan.icon = windowIconForSize(&state, window, windowControlsIconSize())
+            wanted = !paintableIsNone(plan.icon)
+        }
+        if token == "minimize" && sovereign {
+            wanted = true
+        }
+        if token == "maximize" && resizable && sovereign {
+            wanted = true
+        }
+        if token == "close" && deletable {
+            wanted = true
+        }
+        if wanted {
+            if kept != "" {
+                kept = kept + ","
+            }
+            kept = kept + token
+        }
+    }
+    plan.tokens = kept
+    plan
+}
+
+/// clear_controls.
+fn windowControlsClearIn(&state UiState, slot u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        unparentIn(&state, child)
+        destroyWidget(&state, child)
+        child = next
+    }
+}
+
+/// A window button of update_window_buttons: the image is presentation only, the button never
+/// takes focus and runs its window action.
+fn windowControlButton(className String, iconName String, actionName String, label String, description String) Button {
+    const button = NewButton()
+    button.AddCssClass(className)
+    const image = NewImageFromIconName(iconName)
+    image.SetValign(.Center)
+    image.SetHalign(.Center)
+    const imageId = image.Id()
+    const buttonId = button.Id()
+    ui.Edit(fn(&state UiState) void capture(imageId, buttonId, label, description) {
+        a11ySetRole(&state, imageId, .Presentation)
+        a11yUpdateProperty(&state, buttonId, .Label, AccessibleString(label))
+        a11yUpdateProperty(&state, buttonId, .Description, AccessibleString(description))
+    })
+    button.SetChild(image)
+    button.SetCanFocus(false)
+    button.SetActionName(actionName)
+    button
+}
+
+/// update_window_buttons: the controls are cleared and rebuilt from the decoration layout half
+/// of their side and the state of their window.
+fn windowControlsRebuild(id WidgetId) void {
+    const plan = ui.Edit(fn(&state UiState) controlsPlan capture(id) {
+        const slot = liveSlot(&state, id) else { return controlsPlan { rooted = false tokens = "" maximized = false icon = noPaintableId() } }
+        if rootWindowOf(&state, slot) == noWidget() {
+            windowControlsSetEmpty(&state, slot, true)
+            return controlsPlan { rooted = false tokens = "" maximized = false icon = noPaintableId() }
+        }
+        windowControlsClearIn(&state, slot)
+        windowControlsPlanIn(&state, slot)
+    })
+    if !plan.rooted return
+    var tokens = splitLayoutTokens(plan.tokens)
+    var made = newArena<WidgetId>()
+    var index u64 = 0
+    while plan.tokens != "" && index < tokens.len() {
+        const token = visitArena<String, String>(&tokens, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        if token == "icon" {
+            const image = NewImage()
+            const imageId = image.Id()
+            const icon = plan.icon
+            ui.Edit(fn(&state UiState) void capture(imageId, icon) {
+                a11ySetRole(&state, imageId, .Presentation)
+                const slot = liveSlot(&state, imageId) else { return }
+                imageSetPaintableInternal(&state, slot, icon)
+            })
+            image.SetValign(.Center)
+            image.AddCssClass("icon")
+            image.SetVisible(true)
+            discard made.add(imageId)
+        }
+        if token == "minimize" {
+            discard made.add(windowControlButton("minimize", "window-minimize-symbolic", "window.minimize", "Minimize", "Minimize the window").Id())
+        }
+        if token == "maximize" {
+            var iconName = "window-maximize-symbolic"
+            if plan.maximized {
+                iconName = "window-restore-symbolic"
+            }
+            discard made.add(windowControlButton("maximize", iconName, "window.toggle-maximized", "Maximize", "Maximize the window").Id())
+        }
+        if token == "close" {
+            discard made.add(windowControlButton("close", "window-close-symbolic", "window.close", "Close", "Close the window").Id())
+        }
+    }
+    ui.Edit(fn(&state UiState) void capture(id, &made) {
+        const slot = liveSlot(&state, id) else { return }
+        var position u64 = 0
+        while position < made.len() {
+            const child = visitArena<WidgetId, WidgetId>(&made, position, fn(item WidgetId) WidgetId { item })
+            position += 1
+            const childSlot = liveSlot(&state, child) else { continue }
+            appendWidget(&state, slot, childSlot)
+        }
+        windowControlsSetEmpty(&state, slot, made.len() == 0)
+    })
+    flushStateChanges()
+}
+
+/// Rebuilds the window controls queued during the last UI borrows.
+fn flushWindowControls() void {
+    var pending = ui.Edit(fn(&state UiState) own arena<WidgetId> {
+        var taken = newArena<WidgetId>()
+        var index u64 = 0
+        while index < state.decorations.pending.len() {
+            discard taken.add(visitArena<WidgetId, WidgetId>(&state.decorations.pending, index, fn(item WidgetId) WidgetId { item }))
+            index += 1
+        }
+        state.decorations.pending.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        windowControlsRebuild(visitArena<WidgetId, WidgetId>(&pending, index, fn(item WidgetId) WidgetId { item }))
+        index += 1
+    }
+}
+
+/// gtk_window_controls_new: empty and on the start side until set otherwise, never focusable.
+fn NewWindowControls(side PackType) WindowControls {
+    const controls = WindowControls { id = createHandleId(.WindowControls) thread = currentUiThread() }
+    const id = controls.id
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        storeWindowControls(&state, slot, newWindowControlsState())
+        addWidgetClass(&state, slot, "empty")
+        addWidgetClass(&state, slot, "start")
+        var node = takeWidget(&state, slot)
+        node.canFocus = false
+        node.orientation = .Horizontal
+        node.spacing = 0
+        restoreWidget(&state, slot, $node)
+    })
+    controls.SetSide(side)
+    controls
+}
+
+/// GtkWindowControls: the minimize, maximize, close buttons and window icon of one side of a
+/// titlebar, following the decoration layout.
+struct WindowControls implements Widget, IsWindowControls {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+contract IsWindowControls {
+    fn Id(self) WidgetId
+
+    /// gtk_window_controls_set_side.
+    fn SetSide(self, side PackType) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, side) {
+            const slot = liveSlot(&state, id) else { return }
+            var controls = windowControlsOf(&state, slot)
+            const same = match controls.side {
+                Start: match side {
+                    Start: true
+                    End: false
+                }
+                End: match side {
+                    Start: false
+                    End: true
+                }
+            }
+            if same return
+            controls.side = side
+            storeWindowControls(&state, slot, controls)
+            match side {
+                Start: {
+                    addWidgetClass(&state, slot, "start")
+                    removeWidgetClass(&state, slot, "end")
+                }
+                End: {
+                    addWidgetClass(&state, slot, "end")
+                    removeWidgetClass(&state, slot, "start")
+                }
+            }
+            queueWindowControlsUpdate(&state, slot)
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_window_controls_get_side.
+    fn GetSide(self) PackType {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) PackType capture(id) {
+            const slot = liveSlot(&state, id) else { return .Start }
+            windowControlsOf(&state, slot).side
+        })
+    }
+
+    /// gtk_window_controls_set_decoration_layout; none follows gtk-decoration-layout.
+    fn SetDecorationLayout(self, layout Option<String>) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, layout) {
+            const slot = liveSlot(&state, id) else { return }
+            windowControlsSetLayoutIn(&state, slot, layout)
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_window_controls_get_decoration_layout.
+    fn GetDecorationLayout(self) Option<String> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<String> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const controls = windowControlsOf(&state, slot)
+            if !controls.hasLayout return .None
+            .Some(text.Copy(controls.layout))
+        })
+    }
+
+    /// gtk_window_controls_get_empty.
+    fn GetEmpty(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return true }
+            windowControlsOf(&state, slot).empty
+        })
+    }
+}
+
+fn windowControlsSetLayoutIn(&state UiState, slot u32, layout Option<String>) void {
+    var controls = windowControlsOf(&state, slot)
+    match layout {
+        None: {
+            controls.hasLayout = false
+            controls.layout = ""
+        }
+        Some(value): {
+            controls.hasLayout = true
+            controls.layout = text.Copy(value)
+        }
+    }
+    storeWindowControls(&state, slot, controls)
+    queueWindowControlsUpdate(&state, slot)
+}
+
+/// gtk_header_bar_new: a window handle around a center box holding the start box, the title and
+/// the end box, with window controls at both ends.
+fn NewHeaderBar() HeaderBar {
+    const bar = HeaderBar { id = createHandleId(.HeaderBar) thread = currentUiThread() }
+    const handle = NewWindowHandle()
+    const center = NewCenterBox()
+    handle.SetChild(center)
+    const start = NewBox(.Horizontal, 0)
+    start.AddCssClass("start")
+    center.SetStartWidget(start)
+    const end = NewBox(.Horizontal, 0)
+    end.AddCssClass("end")
+    center.SetEndWidget(end)
+    const barId = bar.id
+    const handleId = handle.Id()
+    const centerId = center.Id()
+    const startId = start.Id()
+    const endId = end.Id()
+    ui.Edit(fn(&state UiState) void capture(barId, handleId, centerId, startId, endId) {
+        const slot = liveSlot(&state, barId) else { return }
+        const handleSlot = liveSlot(&state, handleId) else { return }
+        var value = newHeaderBarState()
+        value.handle = handleSlot
+        const centerSlot = liveSlot(&state, centerId) else { return }
+        const startSlot = liveSlot(&state, startId) else { return }
+        const endSlot = liveSlot(&state, endId) else { return }
+        value.center = centerSlot
+        value.start = startSlot
+        value.end = endSlot
+        storeHeaderBar(&state, slot, value)
+        appendWidget(&state, slot, handleSlot)
+    })
+    headerBarConstructTitleLabel(barId)
+    headerBarCreateWindowControls(barId)
+    flushStateChanges()
+    bar
+}
+
+/// construct_title_label.
+fn headerBarConstructTitleLabel(id WidgetId) void {
+    const label = NewLabel("")
+    label.AddCssClass("title")
+    label.SetValign(.Center)
+    label.SetWrap(false)
+    label.SetSingleLineMode(true)
+    label.SetEllipsize(.End)
+    label.SetWidthChars(headerBarMinTitleChars())
+    const labelId = label.Id()
+    ui.Edit(fn(&state UiState) void capture(id, labelId) {
+        const slot = liveSlot(&state, id) else { return }
+        const labelSlot = liveSlot(&state, labelId) else { return }
+        var bar = headerBarOf(&state, slot)
+        centerSetChildIn(&state, bar.center, 1, labelSlot)
+        bar.titleLabel = labelSlot
+        storeHeaderBar(&state, slot, bar)
+        headerBarUpdateTitle(&state, slot)
+    })
+}
+
+/// create_window_controls: one set prepended to the start box and one appended to the end box,
+/// following the bar's decoration layout and visible only when not empty.
+fn headerBarCreateWindowControls(id WidgetId) void {
+    const first = NewWindowControls(.Start)
+    const last = NewWindowControls(.End)
+    const firstId = first.Id()
+    const lastId = last.Id()
+    ui.Edit(fn(&state UiState) void capture(id, firstId, lastId) {
+        const slot = liveSlot(&state, id) else { return }
+        const firstSlot = liveSlot(&state, firstId) else { return }
+        const lastSlot = liveSlot(&state, lastId) else { return }
+        var bar = headerBarOf(&state, slot)
+        var layout Option<String> = .None
+        if bar.hasLayout {
+            layout = .Some(text.Copy(bar.layout))
+        }
+        windowControlsSetLayoutIn(&state, firstSlot, layout)
+        windowControlsSetLayoutIn(&state, lastSlot, layout)
+        widgetSetVisibleIn(&state, firstSlot, false)
+        widgetSetVisibleIn(&state, lastSlot, false)
+        insertWidgetAfter(&state, firstSlot, bar.start, noWidget())
+        appendWidget(&state, bar.end, lastSlot)
+        bar.startControls = firstSlot
+        bar.endControls = lastSlot
+        storeHeaderBar(&state, slot, bar)
+        if bar.trackDefault {
+            headerBarUpdateDefaultDecoration(&state, slot)
+        }
+    })
+}
+
+/// gtk_header_bar_pack: start children are appended to the start box, end children prepended to
+/// the end box.
+fn headerBarPackIn(&state UiState, slot u32, child u32, packType PackType) void {
+    if widgetLink(&state, child, 0) != noWidget() {
+        sitCritical("sit_header_bar_pack: assertion 'sit_widget_get_parent (widget) == NULL' failed")
+        return
+    }
+    const bar = headerBarOf(&state, slot)
+    match packType {
+        Start: appendWidget(&state, bar.start, child)
+        End: insertWidgetAfter(&state, child, bar.end, noWidget())
+    }
+    if bar.trackDefault {
+        headerBarUpdateDefaultDecoration(&state, slot)
+    }
+}
+
+/// GtkHeaderBar: a titlebar with the window title, packed children at both ends and the window
+/// controls.
+struct HeaderBar implements Widget, IsHeaderBar {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+contract IsHeaderBar {
+    fn Id(self) WidgetId
+
+    /// gtk_header_bar_pack_start.
+    fn PackStart(self, child Widget) void {
+        const id = self.Id()
+        const childId = child.Id()
+        ui.Edit(fn(&state UiState) void capture(id, childId) {
+            const slot = liveSlot(&state, id) else { return }
+            const childSlot = liveSlot(&state, childId) else { return }
+            headerBarPackIn(&state, slot, childSlot, .Start)
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_header_bar_pack_end.
+    fn PackEnd(self, child Widget) void {
+        const id = self.Id()
+        const childId = child.Id()
+        ui.Edit(fn(&state UiState) void capture(id, childId) {
+            const slot = liveSlot(&state, id) else { return }
+            const childSlot = liveSlot(&state, childId) else { return }
+            headerBarPackIn(&state, slot, childSlot, .End)
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_header_bar_remove: a packed child or the title widget leaves the bar.
+    fn Remove(self, child Widget) void {
+        const id = self.Id()
+        const childId = child.Id()
+        ui.Edit(fn(&state UiState) void capture(id, childId) {
+            const slot = liveSlot(&state, id) else { return }
+            const childSlot = liveSlot(&state, childId) else { return }
+            var bar = headerBarOf(&state, slot)
+            const parent = widgetLink(&state, childSlot, 0)
+            var removed = false
+            if parent == bar.start || parent == bar.end {
+                unparentIn(&state, childSlot)
+                removed = true
+            }
+            if !removed && parent == bar.center {
+                centerSetChildIn(&state, bar.center, 1, noWidget())
+                removed = true
+            }
+            if removed && bar.trackDefault {
+                headerBarUpdateDefaultDecoration(&state, slot)
+            }
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_header_bar_set_title_widget: none brings back the title label.
+    fn SetTitleWidget(self, titleWidget Option<WidgetRef>) void {
+        const id = self.Id()
+        var wanted = WidgetId { Slot = noWidget() Generation = 0 }
+        match titleWidget {
+            None: {}
+            Some(found): {
+                wanted = found.id
+            }
+        }
+        const rebuild = ui.Edit(fn(&state UiState) bool capture(id, wanted) {
+            const slot = liveSlot(&state, id) else { return false }
+            var bar = headerBarOf(&state, slot)
+            var widget = noWidget()
+            match liveSlot(&state, wanted) {
+                None: {}
+                Some(found): {
+                    widget = found
+                }
+            }
+            if bar.titleWidget == widget return false
+            centerSetChildIn(&state, bar.center, 1, noWidget())
+            bar.titleWidget = noWidget()
+            if widget != noWidget() {
+                bar.titleWidget = widget
+                centerSetChildIn(&state, bar.center, 1, widget)
+                bar.titleLabel = noWidget()
+                storeHeaderBar(&state, slot, bar)
+                return false
+            }
+            storeHeaderBar(&state, slot, bar)
+            bar.titleLabel == noWidget()
+        })
+        if rebuild {
+            headerBarConstructTitleLabel(id)
+        }
+        flushStateChanges()
+    }
+
+    /// gtk_header_bar_get_title_widget.
+    fn GetTitleWidget(self) Option<WidgetRef> {
+        const id = self.Id()
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return WidgetId { Slot = noWidget() Generation = 0 } }
+            const widget = headerBarOf(&state, slot).titleWidget
+            if widget == noWidget() return WidgetId { Slot = noWidget() Generation = 0 }
+            widgetIdOf(&state, widget)
+        })
+        if found.Slot == noWidget() return .None
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    /// gtk_header_bar_set_show_title_buttons.
+    fn SetShowTitleButtons(self, setting bool) void {
+        const id = self.Id()
+        const create = ui.Edit(fn(&state UiState) bool capture(id, setting) {
+            const slot = liveSlot(&state, id) else { return false }
+            var bar = headerBarOf(&state, slot)
+            if bar.showTitleButtons == setting return false
+            bar.showTitleButtons = setting
+            if setting {
+                storeHeaderBar(&state, slot, bar)
+                return true
+            }
+            if bar.startControls != noWidget() {
+                const removed = bar.startControls
+                unparentIn(&state, removed)
+                destroyWidget(&state, removed)
+                bar.startControls = noWidget()
+            }
+            if bar.endControls != noWidget() {
+                const removed = bar.endControls
+                unparentIn(&state, removed)
+                destroyWidget(&state, removed)
+                bar.endControls = noWidget()
+            }
+            storeHeaderBar(&state, slot, bar)
+            false
+        })
+        if create {
+            headerBarCreateWindowControls(id)
+            ui.Edit(fn(&state UiState) void capture(id) {
+                const slot = liveSlot(&state, id) else { return }
+                decorationsParented(&state, slot)
+            })
+        }
+        flushStateChanges()
+    }
+
+    /// gtk_header_bar_get_show_title_buttons.
+    fn GetShowTitleButtons(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return false }
+            headerBarOf(&state, slot).showTitleButtons
+        })
+    }
+
+    /// gtk_header_bar_set_decoration_layout, bound to both window controls.
+    fn SetDecorationLayout(self, layout Option<String>) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, layout) {
+            const slot = liveSlot(&state, id) else { return }
+            var bar = headerBarOf(&state, slot)
+            match layout {
+                None: {
+                    bar.hasLayout = false
+                    bar.layout = ""
+                }
+                Some(value): {
+                    bar.hasLayout = true
+                    bar.layout = text.Copy(value)
+                }
+            }
+            storeHeaderBar(&state, slot, bar)
+            if bar.startControls != noWidget() {
+                windowControlsSetLayoutIn(&state, bar.startControls, layout)
+            }
+            if bar.endControls != noWidget() {
+                windowControlsSetLayoutIn(&state, bar.endControls, layout)
+            }
+        })
+        flushStateChanges()
+    }
+
+    /// gtk_header_bar_get_decoration_layout.
+    fn GetDecorationLayout(self) Option<String> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<String> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const bar = headerBarOf(&state, slot)
+            if !bar.hasLayout return .None
+            .Some(text.Copy(bar.layout))
+        })
+    }
+
+    /// gtk_header_bar_set_use_native_controls: only macOS draws native controls.
+    fn SetUseNativeControls(self, setting bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, setting) {
+            const slot = liveSlot(&state, id) else { return }
+            var bar = headerBarOf(&state, slot)
+            bar.nativeControls = setting
+            storeHeaderBar(&state, slot, bar)
+        })
+    }
+
+    /// gtk_header_bar_get_use_native_controls.
+    fn GetUseNativeControls(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return false }
+            headerBarOf(&state, slot).nativeControls
+        })
+    }
+}
+
+/// The default titlebar gtk_window_realize gives a decorated window when the compositor does
+/// not prefer to draw the decorations: client-side decorations and a GtkHeaderBar tracking
+/// .default-decoration.
+fn windowRealizeDefaultTitlebar(id WidgetId) void {
+    const wanted = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        const prefersServer = state.decorations.prefersServer
+        const node = takeWidget(&state, slot)
+        const needed = node.decorated && !node.clientDecorated && !prefersServer
+        const hasTitlebar = node.titlebar != noWidget()
+        restoreWidget(&state, slot, $node)
+        if !needed return false
+        enableClientDecorations(&state, slot)
+        !hasTitlebar
+    })
+    if !wanted return
+    const bar = NewHeaderBar()
+    bar.AddCssClass("titlebar")
+    bar.AddCssClass("default-decoration")
+    const barId = bar.Id()
+    ui.Edit(fn(&state UiState) void capture(id, barId) {
+        const slot = liveSlot(&state, id) else { return }
+        const barSlot = liveSlot(&state, barId) else { return }
+        var node = takeWidget(&state, slot)
+        node.titlebar = barSlot
+        restoreWidget(&state, slot, $node)
+        appendWidget(&state, slot, barSlot)
+        windowUpdateActions(&state, slot)
+        markDrawPending(&state)
+    })
+    flushStateChanges()
+}

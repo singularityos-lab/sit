@@ -57,6 +57,8 @@ enum widgetKind {
     Button
     Image
     WindowHandle
+    HeaderBar
+    WindowControls
     Grid
     Overlay
     Revealer
@@ -352,6 +354,11 @@ struct widgetNode {
     media mediaWidgetState
     imageIconSize IconSize
     image imageState
+    headerBar headerBarState
+    windowControls windowControlsState
+    windowIconName String
+    deletable bool
+    transientFor u32
     activeCount u32
     buttonDown bool
     hasFocus bool
@@ -522,6 +529,11 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         media = newMediaWidgetState()
         imageIconSize = .Inherit
         image = newImageState()
+        headerBar = newHeaderBarState()
+        windowControls = newWindowControlsState()
+        windowIconName = ""
+        deletable = true
+        transientFor = noWidget()
         textEdit = newTextState()
         entry = newEntryState()
         spin = newSpinState()
@@ -593,5 +605,7 @@ fn widgetCssName(kind widgetKind) String {
         CheckButton: "checkbutton"
         Image: "image"
         WindowHandle: "windowhandle"
+        HeaderBar: "headerbar"
+        WindowControls: "windowcontrols"
     }
 }

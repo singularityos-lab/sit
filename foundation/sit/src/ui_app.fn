@@ -821,6 +821,8 @@ task uiLoop($identifier String) i32 {
         }
         Some(found): found
     }
+    const prefersServer = prefersServerDecorations(&globals)
+    ui.Edit(fn(&state UiState) void capture(prefersServer) { state.decorations.prefersServer = prefersServer })
     const busLinks { requestSender busRequests busSender outgoingReceiver } = openBusLinks()
     const Channel { sender as atspiEventSender receiver as atspiEvents } = channel<busEvent>(16)
     const Channel { sender as atspiOutSender receiver as atspiOutReceiver } = channel<busOutgoing>(16)

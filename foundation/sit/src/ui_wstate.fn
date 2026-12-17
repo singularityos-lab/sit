@@ -163,9 +163,13 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
             updateStateFlags(&state, window, 0, StateFlagsBackdrop())
         }
     }
+    if (changed & toplevelStateMaximized()) != 0 {
+        decorationsRefresh(&state, window, false)
+    }
     const layoutStates = toplevelStateFullscreen() | toplevelStateMaximized() | toplevelStateTiled() | toplevelTiledEdges()
     if (changed & layoutStates) == 0 return
     updateWindowStyleClasses(&state, window)
+    windowUpdateActions(&state, window)
     markDrawPending(&state)
 }
 
@@ -348,6 +352,7 @@ fn kindIsButton(kind widgetKind) bool {
 fn flushStateChanges() void {
     drainActionNotes()
     flushTooltipQueries()
+    flushWindowControls()
     imFlushSignals()
     flushFocusCrossings()
     flushActivations()

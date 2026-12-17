@@ -688,7 +688,12 @@ contract IsWindow {
     fn SetTitle(self, title String) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
         const id = self.Id()
-        ui.Edit(fn(&state UiState) void capture(id, title) { a11yUpdateProperty(&state, id, .Label, AccessibleString(title)) })
+        ui.Edit(fn(&state UiState) void capture(id, title) {
+            a11yUpdateProperty(&state, id, .Label, AccessibleString(title))
+            const slot = liveSlot(&state, id) else { return }
+            decorationsWindowTitleChanged(&state, slot)
+        })
+        flushStateChanges()
     }
 
     fn GetTitle(self) String {
@@ -846,6 +851,29 @@ contract IsWindow {
 
     fn SetResizable(self, setting bool) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.resizable = setting })
+        windowDecorationsChanged(self.Id())
+    }
+
+    /// gtk_window_set_deletable.
+    fn SetDeletable(self, setting bool) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.deletable = setting })
+        windowDecorationsChanged(self.Id())
+    }
+
+    /// gtk_window_get_deletable.
+    fn GetDeletable(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.deletable })
+    }
+
+    /// gtk_window_set_icon_name.
+    fn SetIconName(self, name String) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(name) { node.windowIconName = text.Copy(name) })
+        windowDecorationsChanged(self.Id())
+    }
+
+    /// gtk_window_get_icon_name.
+    fn GetIconName(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.windowIconName) })
     }
 
     fn GetResizable(self) bool {
@@ -862,7 +890,9 @@ contract IsWindow {
             restoreWidget(&state, slot, $node)
             if same return
             a11yUpdateProperty(&state, id, .Modal, AccessibleBoolean(setting))
+            decorationsWindowChanged(&state, slot)
         })
+        flushStateChanges()
     }
 
     fn GetModal(self) bool {
@@ -875,6 +905,7 @@ contract IsWindow {
         if !shown {
             widgetDo(self.Id(), fn(&state UiState, slot u32) void { windowShownFocus(&state, slot) })
         }
+        windowRealizeDefaultTitlebar(self.Id())
         requestWindowSurface(self.Id())
     }
 

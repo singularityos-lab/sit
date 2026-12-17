@@ -113,6 +113,62 @@ fn storageName(storage ImageType) String {
     }
 }
 
+fn headerBarScene(window Window) Box {
+    window.SetIconName("folder")
+    const main = NewHeaderBar()
+    main.SetDecorationLayout(.Some("icon:minimize,maximize,close"))
+    main.PackStart(NewButtonWithLabel("Open"))
+    main.PackEnd(NewButtonFromIconName("open-menu-symbolic"))
+    window.SetTitlebar(main)
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    column.Append(NewLabel("Header bars"))
+    const plain = NewHeaderBar()
+    plain.SetShowTitleButtons(false)
+    plain.SetTitleWidget(.Some(WidgetRef { id = NewLabel("Custom title").Id() thread = currentUiThread() }))
+    plain.PackStart(NewButtonWithLabel("Back"))
+    plain.PackEnd(NewButtonWithLabel("Done"))
+    column.Append(plain)
+    const closing = NewHeaderBar()
+    closing.SetDecorationLayout(.Some("close:"))
+    column.Append(closing)
+    const both = NewHeaderBar()
+    both.SetDecorationLayout(.Some("close"))
+    const gone = NewButtonWithLabel("Gone")
+    both.PackStart(gone)
+    both.Remove(gone)
+    both.PackEnd(NewButtonWithLabel("Kept"))
+    column.Append(both)
+    const toggled = NewHeaderBar()
+    toggled.SetShowTitleButtons(false)
+    toggled.SetShowTitleButtons(true)
+    toggled.SetDecorationLayout(.Some("minimize,close:maximize"))
+    column.Append(toggled)
+    var shown = "no"
+    if plain.GetShowTitleButtons() {
+        shown = "yes"
+    }
+    var again = "no"
+    if toggled.GetShowTitleButtons() {
+        again = "yes"
+    }
+    const mainLayout = main.GetDecorationLayout() else { "none" }
+    const plainLayout = plain.GetDecorationLayout() else { "none" }
+    var titled = "none"
+    match plain.GetTitleWidget() {
+        None: {}
+        Some(found): {
+            discard found
+            titled = "set"
+        }
+    }
+    column.Append(NewLabel("show=" + shown + "," + again + " layout=" + mainLayout + "," + plainLayout + " title=" + titled))
+    column
+}
+
 fn imagesScene() Box {
     const column = NewBox(.Vertical, 12)
     column.SetMarginTop(24)

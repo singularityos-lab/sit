@@ -561,6 +561,40 @@ struct IconPaintable implements IsPaintable, IsIconPaintable {
     }
 }
 
+/// gtk_icon_theme_lookup_icon inside a UI borrow: the icon of name at size and scale, the
+/// image-missing icon when the theme has none, held by whoever takes it.
+fn lookupIconPaintableIn(&state UiState, iconName String, size i32, scale i32) PaintableId {
+    var path = ""
+    var symbolic = false
+    match resolveIcon(&state, iconName, size, scale) {
+        None: {}
+        Some(found): {
+            const facts = iconFacts(&state, found)
+            path = text.Copy(facts.path)
+            symbolic = facts.symbolic
+        }
+    }
+    if path == "" {
+        match resolveIcon(&state, "image-missing", size, scale) {
+            None: {}
+            Some(found): {
+                const facts = iconFacts(&state, found)
+                path = text.Copy(facts.path)
+                symbolic = facts.symbolic
+            }
+        }
+    }
+    const created = createPaintable(&state, paintableKindIcon(), false)
+    const record = paintableRecordOf(&state, created) else { return created }
+    var updated = record
+    updated.path = path
+    updated.iconSize = size
+    updated.iconScale = scale
+    updated.symbolic = symbolic
+    storePaintable(&state, created.Slot, updated)
+    created
+}
+
 /// gtk_icon_paintable_new_for_file.
 fn NewIconPaintableForFile(file String, size i32, scale i32) IconPaintable {
     const id = ui.Edit(fn(&state UiState) PaintableId capture(file, size, scale) {

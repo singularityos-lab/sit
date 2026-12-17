@@ -68,6 +68,7 @@ struct UiState {
     surfaceTransformSequence u32
     a11y own a11yStore
     tooltip own tooltipState
+    decorations own decorationsState
     pointer seatPointer
 }
 
@@ -152,6 +153,7 @@ fn newUiState() UiState {
         surfaceTransformSequence = 0
         a11y = newA11yStore()
         tooltip = newTooltipState()
+        decorations = newDecorationsState()
         pointer = newSeatPointer()
     }
 }
@@ -467,6 +469,7 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     muxersWidgetParented(&state, slot)
     shortcutsWidgetParented(&state, slot)
     menuWidgetsParented(&state, slot)
+    decorationsParented(&state, slot)
     if rootWindowOf(&state, slot) != noWidget() {
         widgetRootAccessibleSubtree(&state, slot)
     }
