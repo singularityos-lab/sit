@@ -1050,7 +1050,7 @@ fn windowRealizeDefaultTitlebar(id WidgetId) void {
         const slot = liveSlot(&state, id) else { return false }
         const prefersServer = state.decorations.prefersServer
         const node = takeWidget(&state, slot)
-        const needed = node.decorated && !node.clientDecorated && !prefersServer
+        const needed = node.decorated && !node.clientDecorated && !prefersServer && !node.layerWindow
         const hasTitlebar = node.titlebar != noWidget()
         restoreWidget(&state, slot, $node)
         if !needed return false

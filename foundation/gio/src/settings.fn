@@ -544,6 +544,31 @@ fn NewSettingsWithPath(schemaId String, path String) Settings {
     openSettings(schemaId, .Some(text.Copy(path)))
 }
 
+/// g_settings_schema_source_new_from_directory with the default schema source as parent and
+/// trusted TRUE, g_settings_schema_source_lookup recursive and g_settings_new_full with the
+/// default backend and the path of the schema: nothing when the directory has no valid compiled
+/// schemas, the schema is in neither source or it has no path of its own.
+fn NewSettingsFromDirectory(schemaId String, directory String) Option<Settings> {
+    const found = hub.Edit(fn(&state settingsHub) Option<u64> capture(schemaId, directory) {
+        const source = openSchemaSourceFromDirectory(directory) else { return .None }
+        const schema = source.Lookup(schemaId) else { return .None }
+        const where = schema.GetPath()
+        if where == "" return .None
+        const id = state.nextId
+        state.nextId += 1
+        state.records.Set(idText(id), settingsRecord {
+            schema = schema
+            path = where
+            delayed = false
+            pendingKeys = texts.NewList()
+            pendingValues = texts.NewList()
+        })
+        .Some(id)
+    })
+    const handle = found else { return .None }
+    .Some(Settings { handle = handle })
+}
+
 /// Writes printed (empty to reset) at path, or holds it back for a delay-mode object.
 fn writeKey(handle u64, key String, path String, printed String) bool {
     const outcome = hub.Edit(fn(&state settingsHub) u32 capture(handle, key, path, printed) {

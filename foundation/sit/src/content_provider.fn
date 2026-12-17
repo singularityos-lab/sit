@@ -38,7 +38,7 @@ struct ContentProvider {
 }
 
 fn copyContentValue(value ContentValue) ContentValue {
-    ContentValue { Type = text.Copy(value.Type) Text = text.Copy(value.Text) Uris = text.Copy(value.Uris) Color = value.Color Handle = value.Handle }
+    ContentValue { Type = text.Copy(value.Type) Text = text.Copy(value.Text) Uris = text.Copy(value.Uris) Color = value.Color Image = value.Image Handle = value.Handle }
 }
 
 fn addProvider(&state UiState, $parts own arena<contentPart>) u64 {

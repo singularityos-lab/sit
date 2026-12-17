@@ -102,6 +102,7 @@ struct textStore {
     clipboardLocal bool
     clipboardClaims u64
     remoteClipboardFormats u8
+    remoteClipboardContent ContentFormats
     primary String
     primaryOwner WidgetId
     primaryOwned bool
@@ -109,6 +110,7 @@ struct textStore {
     primaryLocal bool
     primaryClaims u64
     remotePrimaryFormats u8
+    remotePrimaryContent ContentFormats
     clipboardReads own arena<clipboardRead>
     clipboardReadSequence u64
     im own imGlobal
@@ -142,6 +144,7 @@ fn newTextStore() own textStore {
         clipboardLocal = false
         clipboardClaims = 0
         remoteClipboardFormats = 0
+        remoteClipboardContent = emptyContentFormats()
         primary = ""
         primaryOwner = noWidgetId()
         primaryOwned = false
@@ -149,6 +152,7 @@ fn newTextStore() own textStore {
         primaryLocal = false
         primaryClaims = 0
         remotePrimaryFormats = 0
+        remotePrimaryContent = emptyContentFormats()
         clipboardReads = newArena<clipboardRead>()
         clipboardReadSequence = 0
         im = newImGlobal()
@@ -677,7 +681,30 @@ struct Clipboard {
             callReadText(handler, "")
             return
         }
-        queueClipboardRead(self.primary, $handler)
+        queueClipboardRead(self.primary, false, .Text(handler))
+    }
+
+    /// gdk_clipboard_get_formats.
+    fn GetFormats(self) ContentFormats {
+        clipboardFormatsOf(self.primary)
+    }
+
+    /// gdk_clipboard_read_texture_async, delivered on the UI thread.
+    fn ReadTexture(self, $handler fn(Option<Texture>) void) void {
+        if clipboardReadsLocally(self.primary) {
+            callReadTexture(handler, .None)
+            return
+        }
+        const offered = remoteContentFormatsOf(self.primary)
+        const wanted = formatsUnionDeserializeMimeTypes(ContentFormatsForGtype(ContentTypeTexture()))
+        match formatsMatchMimeType(wanted, offered) {
+            Some(found): { discard found }
+            None: {
+                callReadTexture(handler, .None)
+                return
+            }
+        }
+        queueClipboardRead(self.primary, true, .Texture(handler))
     }
 
     fn IsPrimary(self) bool {
@@ -754,6 +781,39 @@ fn callReadText(callback fn(String) void, value String) void {
     callback(value)
 }
 
+fn callReadTexture(callback fn(Option<Texture>) void, value Option<Texture>) void {
+    callback(value)
+}
+
+/// The formats the clipboard of a local text content provider claims: its gtype, the mime types
+/// of the serializers and the gtypes of their deserializers.
+fn localTextFormats() ContentFormats {
+    formatsUnionDeserializeGtypes(formatsUnionSerializeMimeTypes(ContentFormatsForGtype(ContentTypeString())))
+}
+
+/// gdk_clipboard_get_formats for the clipboard or the primary selection.
+fn clipboardFormatsOf(primary bool) ContentFormats {
+    ui.Edit(fn(&state UiState) ContentFormats capture(primary) {
+        if primary {
+            if state.texts.primaryLocal {
+                if state.texts.primaryOwned || state.texts.primarySet return localTextFormats()
+                return emptyContentFormats()
+            }
+            return copyFormats(state.texts.remotePrimaryContent)
+        }
+        if state.texts.clipboardLocal return localTextFormats()
+        copyFormats(state.texts.remoteClipboardContent)
+    })
+}
+
+/// The offer formats of a remote selection, empty when it belongs to this application.
+fn remoteContentFormatsOf(primary bool) ContentFormats {
+    ui.Edit(fn(&state UiState) ContentFormats capture(primary) {
+        if primary return copyFormats(state.texts.remotePrimaryContent)
+        copyFormats(state.texts.remoteClipboardContent)
+    })
+}
+
 /// gtk_widget_get_clipboard.
 fn displayClipboard() Clipboard {
     Clipboard { primary = false thread = currentUiThread() }
@@ -762,4 +822,10 @@ fn displayClipboard() Clipboard {
 /// gtk_widget_get_primary_clipboard.
 fn displayPrimaryClipboard() Clipboard {
     Clipboard { primary = true thread = currentUiThread() }
+}
+
+/// gtk_widget_get_clipboard for a widget handle.
+fn widgetGetClipboard(widget WidgetId) Clipboard {
+    discard widget
+    displayClipboard()
 }

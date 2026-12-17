@@ -35,6 +35,8 @@ struct platformGlobals {
     dataDeviceManager Option<wlDataDeviceManager>
     primarySelectionManager Option<zwpPrimarySelectionDeviceManagerV1>
     textInputManager Option<zwpTextInputManagerV3>
+    layerShell Option<zwlrLayerShellV1>
+    layerShellVersion u32
 }
 
 fn serverDecorationModeServer() u32 {
@@ -80,6 +82,19 @@ struct windowRecord {
     bounds [2]i32
     hints [4]i32
     popup popupSurface
+    layerSurface zwlrLayerSurfaceV1
+    layerNamespace String
+    layerNamespaceSet bool
+    layerLayer u32
+    layerMonitorRaw u64
+    layerPendingWidth i32
+    layerPendingHeight i32
+    layerConfiguredWidth i32
+    layerConfiguredHeight i32
+    layerSentWidth i32
+    layerSentHeight i32
+    layerSentExclusiveZone i32
+    layerRemap bool
 }
 
 fn smallerVersion(left u32, right u32) u32 {
@@ -105,6 +120,8 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var dataDeviceVersion u32 = 0
     var primarySelectionName u32 = 0
     var textInputName u32 = 0
+    var layerName u32 = 0
+    var layerVersion u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -143,6 +160,10 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 }
                 if global.interface == "zwp_text_input_manager_v3" {
                     textInputName = global.name
+                }
+                if global.interface == "zwlr_layer_shell_v1" {
+                    layerName = global.name
+                    layerVersion = global.version
                 }
             }
             _: {}
@@ -204,6 +225,15 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const bound = connection.Bind(textInputName, zwpTextInputManagerV3Id(), 1)
         textInputManager = .Some(zwpTextInputManagerV3 { raw = bound.raw })
     }
+    var layerShell Option<zwlrLayerShellV1> = .None
+    var layerShellVersion u32 = 0
+    if layerName > 0 {
+        const boundVersion = smallerVersion(layerVersion, 4)
+        const bound = connection.Bind(layerName, zwlrLayerShellV1Id(), boundVersion)
+        layerShell = .Some(zwlrLayerShellV1 { raw = bound.raw })
+        layerShellVersion = boundVersion
+    }
+    layerShellSetRuntime(layerShell.IsSome(), layerShellVersion)
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
@@ -222,6 +252,8 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         dataDeviceManager = dataDeviceManager
         primarySelectionManager = primarySelectionManager
         textInputManager = textInputManager
+        layerShell = layerShell
+        layerShellVersion = layerShellVersion
     })
 }
 
@@ -286,7 +318,7 @@ fn recordIndexOfSurface(&records arena<windowRecord>, raw u64) Option<u64> {
             index += 1
             continue
         }
-        const matches = record.surface.raw == raw || record.shell.raw == raw || (record.toplevel.raw != 0 && record.toplevel.raw == raw)
+        const matches = record.surface.raw == raw || record.shell.raw == raw || (record.toplevel.raw != 0 && record.toplevel.raw == raw) || (record.layerSurface.raw != 0 && record.layerSurface.raw == raw)
         records.restore(index, $record)
         if matches return .Some(index)
         index += 1
@@ -334,9 +366,66 @@ fn windowDecoratedOf(id WidgetId) bool {
     })
 }
 
-/// Creates the xdg toplevel and the render thread of a newly presented window.
+/// Creates the toplevel, xdg or layer, and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
     const surface = globals.compositor.CreateSurface()
+    const layerConfig = layerConfigForWindow(id)
+    const Channel { sender receiver } = channel<RenderFrame>(1)
+    const pool = worker.NewPool(1)
+    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
+    if layerConfig.enabled {
+        const createdLayer = layerCreateSurface(surface, &globals, layerConfig)
+        match createdLayer {
+            Some(layerSurface): {
+                var record = windowRecord {
+                    slot = id.Slot
+                    generation = id.Generation
+                    key = key
+                    surface = surface
+                    shell = xdgSurface { raw = 0 }
+                    toplevel = xdgToplevel { raw = 0 }
+                    configured = false
+                    width = 0
+                    height = 0
+                    renderReady = false
+                    dirty = true
+                    sentAtlas = 0
+                    sequence = 0
+                    frames = sender
+                    pool = pool
+                    decoration = .None
+                    geometry = [0, 0, 0, 0]
+                    inputRegion = newArena<regionRect>()
+                    opaque = [0, 0, 0, 0]
+                    bounds = [0, 0]
+                    hints = [0, 0, 0, 0]
+                    popup = noPopupSurface()
+                    layerSurface = layerSurface
+                    layerNamespace = text.Copy(layerConfig.namespace)
+                    layerNamespaceSet = layerConfig.namespaceSet
+                    layerLayer = layerConfig.layer
+                    layerMonitorRaw = layerConfig.monitorRaw
+                    layerPendingWidth = 0
+                    layerPendingHeight = 0
+                    layerConfiguredWidth = 0
+                    layerConfiguredHeight = 0
+                    layerSentWidth = -1
+                    layerSentHeight = -1
+                    layerSentExclusiveZone = 0
+                    layerRemap = false
+                }
+                const version = wlProxyVersionOf(layerSurface.raw)
+                layerApplyState(layerSurface, &record, layerConfig, version)
+                record.layerSentWidth = -1
+                record.layerSentHeight = -1
+                layerComputeSize(id.Slot, &record, 0, 0)
+                layerSyncSize(id, &record, layerConfig)
+                surface.Commit()
+                return record
+            }
+            None: {}
+        }
+    }
     const shell = globals.wmBase.GetXdgSurface(surface)
     const toplevel = shell.GetToplevel()
     toplevel.SetTitle(windowTitleOf(id))
@@ -354,9 +443,6 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     }
     sendPendingRequests(toplevel, globals.seat, id.Slot)
     surface.Commit()
-    const Channel { sender receiver } = channel<RenderFrame>(1)
-    const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
     windowRecord {
         slot = id.Slot
         generation = id.Generation
@@ -380,6 +466,19 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
         bounds = [0, 0]
         hints = [0, 0, 0, 0]
         popup = noPopupSurface()
+        layerSurface = zwlrLayerSurfaceV1 { raw = 0 }
+        layerNamespace = ""
+        layerNamespaceSet = false
+        layerLayer = 0
+        layerMonitorRaw = 0
+        layerPendingWidth = 0
+        layerPendingHeight = 0
+        layerConfiguredWidth = 0
+        layerConfiguredHeight = 0
+        layerSentWidth = -1
+        layerSentHeight = -1
+        layerSentExclusiveZone = 0
+        layerRemap = false
     }
 }
 
@@ -624,11 +723,17 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
             sendParentRequest(&records, position, request.parent)
             continue
         }
+        if request.kind == layerRequestPush() {
+            layerApplyPushRequest(&records, position, request.window)
+            continue
+        }
         const record = records.take(position) else { continue }
         if request.kind == windowRequestBell() {
             ringSystemBell(&globals, record.surface)
         } else {
-            sendWindowRequest(record.toplevel, globals.seat, request)
+            if record.toplevel.raw != 0 {
+                sendWindowRequest(record.toplevel, globals.seat, request)
+            }
         }
         records.restore(position, $record)
     }
@@ -642,6 +747,9 @@ fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32) void
     while index < requests.len() {
         const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
         index += 1
+        if request.kind == layerRequestPush() {
+            continue
+        }
         if request.window == slot && request.kind != windowRequestSetParent() {
             sendWindowRequest(toplevel, seat, request)
             continue
@@ -689,6 +797,7 @@ fn setWindowActive(window WidgetId, active bool) void {
     ui.Edit(fn(&state UiState) void capture(window, active) {
         const slot = liveSlot(&state, window) else { return }
         windowSetIsActive(&state, slot, active)
+        layerSetFocus(&state, slot, active)
         if active {
             applicationWindowFocused(&state, slot)
         }
@@ -1052,6 +1161,17 @@ task uiLoop($identifier String) i32 {
                         }
                     }
                 }
+                ZwlrLayerSurfaceV1Configure(configure): {
+                    match recordIndexOfSurface(&records, configure.proxy) {
+                        None: {}
+                        Some(index): {
+                            layerHandleConfigure(&records, index, configure.width, configure.height, configure.serial)
+                        }
+                    }
+                }
+                ZwlrLayerSurfaceV1Closed(closed): {
+                    layerHandleClosed(&records, closed.proxy)
+                }
                 WlPointerEnter(enter): {
                     pointerWindow = recordIndexOfSurface(&records, enter.surface)
                     match pointerWindow {
@@ -1248,7 +1368,10 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             const id = WidgetId { Slot = record.slot Generation = record.generation }
-            var keep = record.popup.active || (record.shell.raw == 0 && record.toplevel.raw == 0)
+            var keep = record.popup.active || (record.shell.raw == 0 && record.toplevel.raw == 0 && record.layerSurface.raw == 0)
+            if record.layerRemap {
+                keep = false
+            }
             var probe u64 = 0
             while probe < wanted.len() {
                 const other = visitArena<WidgetId, WidgetId>(&wanted, probe, fn(value WidgetId) WidgetId { value })
@@ -1359,11 +1482,11 @@ task uiLoop($identifier String) i32 {
                 record.opaque = frameOpaque
             }
             const atlasVersion = frame.AtlasVersion
-            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup } = record
+            const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
             discard renderReady
             discard dirty
             discard sentAtlas
-            if shell.raw == 0 && toplevel.raw == 0 && !popup.active {
+            if shell.raw == 0 && toplevel.raw == 0 && layerSurface.raw == 0 && !popup.active {
                 const moved = dragSurfaceOffset(slot)
                 match moved {
                     Some(delta): { surface.Offset(delta[0], delta[1]) }
@@ -1394,6 +1517,19 @@ task uiLoop($identifier String) i32 {
                 bounds = bounds
                 hints = hints
                 popup = popupFrameSent(popup)
+                layerSurface = layerSurface
+                layerNamespace = layerNamespace
+                layerNamespaceSet = layerNamespaceSet
+                layerLayer = layerLayer
+                layerMonitorRaw = layerMonitorRaw
+                layerPendingWidth = layerPendingWidth
+                layerPendingHeight = layerPendingHeight
+                layerConfiguredWidth = layerConfiguredWidth
+                layerConfiguredHeight = layerConfiguredHeight
+                layerSentWidth = layerSentWidth
+                layerSentHeight = layerSentHeight
+                layerSentExclusiveZone = layerSentExclusiveZone
+                layerRemap = layerRemap
             })
             endWindowFrame(clockWindow)
             index += 1
@@ -1620,7 +1756,7 @@ fn markWindowsDirty(&records arena<windowRecord>) void {
 
 /// Stops a window's render thread and destroys its surfaces.
 fn closeWindowRecord($record windowRecord) void {
-    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup } = record
+    const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
     discard bounds
     discard hints
     discard geometry
@@ -1637,6 +1773,25 @@ fn closeWindowRecord($record windowRecord) void {
     discard sentAtlas
     discard sequence
     discard frames
+    discard layerNamespace
+    discard layerNamespaceSet
+    discard layerLayer
+    discard layerMonitorRaw
+    discard layerPendingWidth
+    discard layerPendingHeight
+    discard layerConfiguredWidth
+    discard layerConfiguredHeight
+    discard layerSentWidth
+    discard layerSentHeight
+    discard layerSentExclusiveZone
+    discard layerRemap
+    if layerSurface.raw != 0 {
+        if wlProxyVersionOf(layerSurface.raw) >= 3 {
+            layerSurface.Destroy()
+        } else {
+            wlProxyDestroyRaw(layerSurface.raw)
+        }
+    }
     pool.Cancel()
     match decoration {
         None: {}

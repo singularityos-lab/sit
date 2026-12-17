@@ -205,7 +205,7 @@ fn dragSurfaceWishes() own arena<dragSurfaceWish> {
 
 fn isDragSurfaceRecord(&records arena<windowRecord>, index u64) bool {
     const record = records.take(index) else { return false }
-    const drag = record.shell.raw == 0 && record.toplevel.raw == 0 && !record.popup.active
+    const drag = record.shell.raw == 0 && record.toplevel.raw == 0 && record.layerSurface.raw == 0 && !record.popup.active
     records.restore(index, $record)
     drag
 }
@@ -310,6 +310,19 @@ fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32
         bounds = [0, 0]
         hints = [0, 0, 0, 0]
         popup = noPopupSurface()
+        layerSurface = zwlrLayerSurfaceV1 { raw = 0 }
+        layerNamespace = ""
+        layerNamespaceSet = false
+        layerLayer = 0
+        layerMonitorRaw = 0
+        layerPendingWidth = 0
+        layerPendingHeight = 0
+        layerConfiguredWidth = 0
+        layerConfiguredHeight = 0
+        layerSentWidth = -1
+        layerSentHeight = -1
+        layerSentExclusiveZone = 0
+        layerRemap = false
     }
 }
 

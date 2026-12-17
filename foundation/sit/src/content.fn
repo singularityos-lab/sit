@@ -29,6 +29,11 @@ fn ContentTypeRgba() String {
     "SitRGBA"
 }
 
+/// The g_type_name of GDK_TYPE_TEXTURE.
+fn ContentTypeTexture() String {
+    "SitTexture"
+}
+
 /// A GValue of content: the name of its type and the field that type keeps. Files are kept as the
 /// lines of a text/uri-list; any other type name carries an application handle and stays local.
 struct ContentValue {
@@ -36,6 +41,7 @@ struct ContentValue {
     Text String
     Uris String
     Color Rgba
+    Image Option<Texture>
     Handle u64
 
     /// G_VALUE_HOLDS.
@@ -72,6 +78,11 @@ struct ContentValue {
         self.Color
     }
 
+    /// g_value_get_object of a GdkTexture.
+    fn GetTexture(self) Option<Texture> {
+        self.Image
+    }
+
     /// The handle of an application type.
     fn GetHandle(self) u64 {
         self.Handle
@@ -79,7 +90,7 @@ struct ContentValue {
 }
 
 fn emptyContentValue(typeName String) ContentValue {
-    ContentValue { Type = text.Copy(typeName) Text = "" Uris = "" Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } Handle = 0 }
+    ContentValue { Type = text.Copy(typeName) Text = "" Uris = "" Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } Image = .None Handle = 0 }
 }
 
 /// g_value_set_string on a G_TYPE_STRING value.
@@ -116,6 +127,13 @@ fn ContentValueOfFiles(files [String]) ContentValue {
 fn ContentValueOfRgba(color Rgba) ContentValue {
     var made = emptyContentValue(ContentTypeRgba())
     made.Color = color
+    made
+}
+
+/// A GDK_TYPE_TEXTURE value.
+fn ContentValueOfTexture(texture Texture) ContentValue {
+    var made = emptyContentValue(ContentTypeTexture())
+    made.Image = .Some(texture)
     made
 }
 
@@ -374,6 +392,9 @@ fn contentSerializers() own arena<contentConverter> {
 /// The deserializers of gdk_content_init_deserializers for those types, in registration order.
 fn contentDeserializers() own arena<contentConverter> {
     var table = newArena<contentConverter>()
+    discard table.add(contentConverter { gtype = ContentTypeTexture() mime = "image/png" })
+    discard table.add(contentConverter { gtype = ContentTypeTexture() mime = "image/jpeg" })
+    discard table.add(contentConverter { gtype = ContentTypeTexture() mime = "image/webp" })
     discard table.add(contentConverter { gtype = ContentTypeFileList() mime = "text/uri-list" })
     discard table.add(contentConverter { gtype = ContentTypeFile() mime = "text/uri-list" })
     discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain;charset=utf-8" })
@@ -539,6 +560,15 @@ fn colorSerialized(color Rgba) own bytes.Bytes {
 /// to typeName or the data is not valid for it.
 fn contentDeserialize(data bytes.Bytes, mime String, typeName String) Option<ContentValue> {
     if !hasDeserializer(mime, typeName) return .None
+    if typeName == ContentTypeTexture() {
+        const decoded = decodeTextureData(data) else { return .None }
+        var pixels = decoded
+        const id = ui.Edit(fn(&state UiState) PaintableId capture(&pixels) {
+            const moved = replace pixels with emptyTexturePixels()
+            createTexture(&state, $moved, true)
+        })
+        return .Some(ContentValueOfTexture(Texture { id = id thread = currentUiThread() }))
+    }
     if typeName == ContentTypeString() {
         return .Some(ContentValueOfString(selectionDecode(data, mime != "text/plain")))
     }

@@ -377,6 +377,18 @@ struct widgetNode {
     inconsistent bool
     hideOnClose bool
     inCloseRequest bool
+    layerWindow bool
+    layerLayer i32
+    layerAnchor [4]bool
+    layerMargin [4]i32
+    layerExclusiveZone i32
+    layerAutoExclusiveZone bool
+    layerKeyboardMode i32
+    layerNamespace String
+    layerNamespaceSet bool
+    layerMonitorRaw u64
+    layerRespectClose bool
+    layerSentExclusiveZone i32
 }
 
 fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
@@ -514,6 +526,18 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         inconsistent = false
         hideOnClose = false
         inCloseRequest = false
+        layerWindow = false
+        layerLayer = 2
+        layerAnchor = [false, false, false, false]
+        layerMargin = [0, 0, 0, 0]
+        layerExclusiveZone = 0
+        layerAutoExclusiveZone = false
+        layerKeyboardMode = 0
+        layerNamespace = ""
+        layerNamespaceSet = false
+        layerMonitorRaw = 0
+        layerRespectClose = false
+        layerSentExclusiveZone = 0
         projection = transformIdentity()
         projectionOrigin = [0, 0]
         revealer = newRevealerState()

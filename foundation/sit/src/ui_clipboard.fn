@@ -51,6 +51,7 @@ struct waylandSelections {
     primaryOffer u64
     pendingPrimary u64
     pendingPrimaryFormats u8
+    pendingPrimaryMimes String
     claims u64
     primaryClaims u64
     keySerial u32
@@ -77,6 +78,7 @@ fn newWaylandSelections(manager Option<wlDataDeviceManager>, primaryManager Opti
         primaryOffer = 0
         pendingPrimary = 0
         pendingPrimaryFormats = 0
+        pendingPrimaryMimes = ""
         claims = 0
         primaryClaims = 0
         keySerial = 0
@@ -91,14 +93,22 @@ struct selectionTransfer {
     work Task<void>
 }
 
-/// A gdk_clipboard_read_text_async waiting for a remote offer.
+/// The finish callback of a value read of a clipboard: text or a texture.
+enum clipboardReadHandler {
+    Text(fn(String) void)
+    Texture(fn(Option<Texture>) void)
+}
+
+/// A gdk_clipboard_read_value_async waiting for an offer or a transfer.
 struct clipboardRead {
     id u64
     primary bool
+    texture bool
     started bool
     finished bool
     result String
-    handler fn(String) void
+    image Option<Texture>
+    handler clipboardReadHandler
 }
 
 /// The data devices of the seat, made once the seat and the managers are bound.
@@ -178,6 +188,7 @@ fn selectionOfferMime(&selections waylandSelections, proxy u64, mime String) voi
     }
     if proxy == selections.pendingPrimary {
         selections.pendingPrimaryFormats = selections.pendingPrimaryFormats | selectionMimeBit(mime)
+        selections.pendingPrimaryMimes = contentListAdd(selections.pendingPrimaryMimes, mime)
     }
 }
 
@@ -185,6 +196,7 @@ fn selectionPrimaryDataOffer(&selections waylandSelections, id u64) void {
     destroyPrimaryOfferRaw(selections.pendingPrimary)
     selections.pendingPrimary = id
     selections.pendingPrimaryFormats = 0
+    selections.pendingPrimaryMimes = ""
 }
 
 fn hasDataSource(&selections waylandSelections) bool {
@@ -211,10 +223,13 @@ fn hasPrimarySource(&selections waylandSelections) bool {
 /// becomes the clipboard; the offer of the own source is ignored.
 fn selectionClipboardChanged(&selections waylandSelections, id u64) void {
     var formats u8 = 0
+    var mimes = ""
     if id != 0 && id == selections.pendingOffer {
         formats = selections.pendingFormats
+        mimes = text.Copy(selections.pendingMimes)
         selections.pendingOffer = 0
         selections.pendingFormats = 0
+        selections.pendingMimes = ""
     }
     if hasDataSource(&selections) {
         if id != selections.offer {
@@ -226,15 +241,18 @@ fn selectionClipboardChanged(&selections waylandSelections, id u64) void {
         destroyOfferRaw(selections.offer)
     }
     selections.offer = id
-    clipboardClaimRemote(false, formats)
+    clipboardClaimRemote(false, formats, mimes)
 }
 
 fn selectionPrimaryChanged(&selections waylandSelections, id u64) void {
     var formats u8 = 0
+    var mimes = ""
     if id != 0 && id == selections.pendingPrimary {
         formats = selections.pendingPrimaryFormats
+        mimes = text.Copy(selections.pendingPrimaryMimes)
         selections.pendingPrimary = 0
         selections.pendingPrimaryFormats = 0
+        selections.pendingPrimaryMimes = ""
     }
     if hasPrimarySource(&selections) {
         if id != selections.primaryOffer {
@@ -246,23 +264,26 @@ fn selectionPrimaryChanged(&selections waylandSelections, id u64) void {
         destroyPrimaryOfferRaw(selections.primaryOffer)
     }
     selections.primaryOffer = id
-    clipboardClaimRemote(true, formats)
+    clipboardClaimRemote(true, formats, mimes)
 }
 
 /// gdk_clipboard_claim_remote: the selection belongs to another client and offers formats.
-fn clipboardClaimRemote(primary bool, formats u8) void {
-    ui.Edit(fn(&state UiState) void capture(primary, formats) {
+fn clipboardClaimRemote(primary bool, formats u8, mimes String) void {
+    const full = formatsUnionDeserializeGtypes(ContentFormats { gtypes = "" mimeTypes = text.Copy(mimes) })
+    ui.Edit(fn(&state UiState) void capture(primary, formats, full) {
         if primary {
             state.texts.primaryLocal = false
             state.texts.primaryOwned = false
             state.texts.primaryOwner = noWidgetId()
             state.texts.primary = ""
             state.texts.remotePrimaryFormats = formats
+            state.texts.remotePrimaryContent = copyFormats(full)
             return
         }
         state.texts.clipboardLocal = false
         state.texts.clipboard = ""
         state.texts.remoteClipboardFormats = formats
+        state.texts.remoteClipboardContent = copyFormats(full)
     })
 }
 
@@ -274,7 +295,7 @@ fn selectionSourceCancelled(&selections waylandSelections, proxy u64) void {
             if source.raw == proxy {
                 source.Destroy()
                 selections.source = .None
-                clipboardClaimRemote(false, 0)
+                clipboardClaimRemote(false, 0, "")
             }
         }
     }
@@ -287,7 +308,7 @@ fn selectionPrimarySourceCancelled(&selections waylandSelections, proxy u64) voi
             if source.raw == proxy {
                 source.Destroy()
                 selections.primarySource = .None
-                clipboardClaimRemote(true, 0)
+                clipboardClaimRemote(true, 0, "")
             }
         }
     }
@@ -388,18 +409,27 @@ fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransf
 }
 
 /// gdk_wayland_clipboard_read_async for the reads queued since the last sync: the offer is asked
-/// for its best text mime type on a pipe read off the UI task.
+/// for its best mime type for the requested type on a pipe read off the UI task.
 fn startClipboardReads(&selections waylandSelections, &transfers arena<selectionTransfer>, stopFd i32, done Sender<u64>) void {
     while true {
         const queued = nextQueuedRead() else { break }
-        const formats = remoteFormatsOf(queued.primary)
-        const mime = selectionReadMime(formats)
         var offer = selections.offer
         if queued.primary {
             offer = selections.primaryOffer
         }
-        if offer == 0 || text.IsEmpty(mime) {
-            finishClipboardRead(queued.id, "")
+        if offer == 0 {
+            finishClipboardReadEmpty(queued.id, queued.texture)
+            continue
+        }
+        var requested ContentFormats = ContentFormatsForGtype(ContentTypeString())
+        if queued.texture {
+            requested = ContentFormatsForGtype(ContentTypeTexture())
+        }
+        const wanted = formatsUnionDeserializeMimeTypes(requested)
+        const offered = remoteContentFormatsOf(queued.primary)
+        const matched = formatsMatchMimeType(wanted, offered)
+        const mime = matched else {
+            finishClipboardReadEmpty(queued.id, queued.texture)
             continue
         }
         const fds = nativeZeroed(8)
@@ -415,7 +445,7 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
         }
         nativeRelease(fds)
         if readFd < 0 {
-            finishClipboardRead(queued.id, "")
+            finishClipboardReadEmpty(queued.id, queued.texture)
             continue
         }
         if queued.primary {
@@ -426,7 +456,7 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
         discard selectionCloseNative(writeFd)
         selections.nextTransfer += 1
         const id = selections.nextTransfer
-        const reading = spawn readSelection(readFd, stopFd, queued.id, mime == selectionUtf8Mime(), id, done.clone())
+        const reading = spawn readSelection(readFd, stopFd, queued.id, queued.texture, mime == selectionUtf8Mime(), id, done.clone())
         discard transfers.add(selectionTransfer { id = id work = reading })
     }
 }
@@ -434,6 +464,7 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
 struct queuedRead {
     id u64
     primary bool
+    texture bool
 }
 
 fn nextQueuedRead() Option<queuedRead> {
@@ -447,7 +478,7 @@ fn nextQueuedRead() Option<queuedRead> {
             var record = taken
             if !record.started {
                 record.started = true
-                const found = queuedRead { id = record.id primary = record.primary }
+                const found = queuedRead { id = record.id primary = record.primary texture = record.texture }
                 state.texts.clipboardReads.restore(index, $record)
                 return .Some(found)
             }
@@ -486,12 +517,67 @@ fn finishClipboardRead(id u64, value String) void {
     })
 }
 
+/// Marks a texture read finished without a texture, on an empty, mismatched or undecodable transfer.
+fn finishClipboardTextureRead(id u64) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        var index u64 = 0
+        while index < state.texts.clipboardReads.len() {
+            const taken = state.texts.clipboardReads.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if record.id == id {
+                record.finished = true
+                record.image = .None
+            }
+            state.texts.clipboardReads.restore(index, $record)
+            index += 1
+        }
+        markDrawPending(&state)
+    })
+}
+
+/// Builds the texture of a finished image transfer and stores it for its handler.
+fn finishClipboardTexturePixels(id u64, $pixels own texturePixels) void {
+    var owned = pixels
+    ui.Edit(fn(&state UiState) void capture(id, &owned) {
+        const moved = replace owned with emptyTexturePixels()
+        const created = createTexture(&state, $moved, true)
+        const made = Texture { id = created thread = currentUiThread() }
+        var index u64 = 0
+        while index < state.texts.clipboardReads.len() {
+            const taken = state.texts.clipboardReads.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if record.id == id {
+                record.finished = true
+                record.image = .Some(made)
+            }
+            state.texts.clipboardReads.restore(index, $record)
+            index += 1
+        }
+        markDrawPending(&state)
+    })
+}
+
+fn finishClipboardReadEmpty(id u64, texture bool) void {
+    if texture {
+        finishClipboardTextureRead(id)
+        return
+    }
+    finishClipboardRead(id, "")
+}
+
 /// Calls the handlers of finished reads outside the UI borrow, as the GTask callbacks run.
 fn deliverClipboardReads() void {
     while true {
-        var handler Option<fn(String) void> = .None
+        var handler Option<clipboardReadHandler> = .None
         var result = ""
-        ui.Edit(fn(&state UiState) void capture(&handler, &result) {
+        var picture Option<Texture> = .None
+        ui.Edit(fn(&state UiState) void capture(&handler, &result, &picture) {
             var index u64 = 0
             while index < state.texts.clipboardReads.len() {
                 const taken = state.texts.clipboardReads.take(index) else {
@@ -499,12 +585,14 @@ fn deliverClipboardReads() void {
                     continue
                 }
                 if taken.finished {
-                    const clipboardRead { id primary started finished result as value handler as callback } = taken
+                    const clipboardRead { id primary texture started finished result as value image as pictureValue handler as callback } = taken
                     discard id
                     discard primary
+                    discard texture
                     discard started
                     discard finished
                     result = value
+                    picture = pictureValue
                     handler = .Some(callback)
                     const last = state.texts.clipboardReads.len() - 1
                     if index != last {
@@ -520,24 +608,29 @@ fn deliverClipboardReads() void {
         })
         const found = replace handler with .None
         const callback = found else { break }
-        callReadText(callback, result)
+        match callback {
+            Text(call): { callReadText(call, result) }
+            Texture(call): { callReadTexture(call, picture) }
+        }
     }
 }
 
-/// Queues gdk_clipboard_read_text_async of a remote selection for the UI loop.
-fn queueClipboardRead(primary bool, $handler fn(String) void) void {
-    var pending Option<fn(String) void> = .Some(handler)
-    ui.Edit(fn(&state UiState) void capture(primary, &pending) {
+/// Queues gdk_clipboard_read_value_async of a remote selection for the UI loop.
+fn queueClipboardRead(primary bool, texture bool, $callback clipboardReadHandler) void {
+    var pending Option<clipboardReadHandler> = .Some(callback)
+    ui.Edit(fn(&state UiState) void capture(primary, texture, &pending) {
         const moved = replace pending with .None
-        const callback = moved else { return }
+        const found = moved else { return }
         state.texts.clipboardReadSequence += 1
         discard state.texts.clipboardReads.add(clipboardRead {
             id = state.texts.clipboardReadSequence
             primary = primary
+            texture = texture
             started = false
             finished = false
             result = ""
-            handler = callback
+            image = .None
+            handler = found
         })
         markDrawPending(&state)
     })
@@ -733,12 +826,13 @@ task writeSelection(fd i32, stopFd i32, $data own bytes.Bytes, id u64, $done Sen
     discard done.send(id)
 }
 
-/// The reading half of gdk_clipboard_read_text_async: the pipe to its end, deserialized.
-task readSelection(fd i32, stopFd i32, read u64, utf8 bool, id u64, $done Sender<u64>) void {
+/// The reading half of gdk_clipboard_read_value_async: the pipe to its end, deserialized as text
+/// or decoded as an image.
+task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64, $done Sender<u64>) void {
     const created = bytes.NewBuilder(268435456) else error {
         discard error
         discard selectionCloseNative(fd)
-        finishClipboardRead(read, "")
+        finishClipboardReadEmpty(read, texture)
         discard done.send(id)
         return
     }
@@ -793,11 +887,27 @@ task readSelection(fd i32, stopFd i32, read u64, utf8 bool, id u64, $done Sender
     if complete {
         const finished = collected.Finish() else error {
             discard error
-            finishClipboardRead(read, "")
+            finishClipboardReadEmpty(read, texture)
+            discard done.send(id)
+            return
+        }
+        if texture {
+            const decoded = decodeTextureData(finished) else {
+                finishClipboardTextureRead(read)
+                discard done.send(id)
+                return
+            }
+            var pixels = decoded
+            finishClipboardTexturePixels(read, $pixels)
             discard done.send(id)
             return
         }
         result = selectionDecode(finished, utf8)
+    }
+    if texture {
+        finishClipboardTextureRead(read)
+        discard done.send(id)
+        return
     }
     finishClipboardRead(read, result)
     discard done.send(id)

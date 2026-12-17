@@ -97,17 +97,7 @@ struct SettingsSchemaSource {
 
     /// g_settings_schema_source_lookup: the first schema called id along the chain.
     fn Lookup(self, id String) Option<SettingsSchema> {
-        var index = 0
-        while index < self.files.Len() {
-            var found Option<SettingsSchema> = .None
-            self.files.Visit(index, fn(entry schemaFile) void capture(id, &found) { found = schemaIn(entry.file, id) })
-            match replace found with .None {
-                None: {}
-                Some(schema): { return .Some(schema) }
-            }
-            index += 1
-        }
-        .None
+        schemaLookupInFiles(self.files, 0, id)
     }
 
     /// g_settings_schema_source_list_schemas: the ids of every schema with a path, then of every
@@ -143,10 +133,7 @@ struct SettingsSchemaSource {
     }
 }
 
-/// g_settings_schema_source_get_default: built once per thread from the schema directories.
-fn openSchemaSource() SettingsSchemaSource {
-    var files = collections.NewVec<schemaFile>()
-    const directories = schemaDirectories()
+fn appendSchemaFiles(&files collections.Vec<schemaFile>, directories texts.List) void {
     var index = 0
     while index < directories.Len() {
         match gvdb.Open(joinPath(directories.At(index), "gschemas.compiled")) {
@@ -155,7 +142,23 @@ fn openSchemaSource() SettingsSchemaSource {
         }
         index += 1
     }
+}
+
+/// g_settings_schema_source_get_default: built once per thread from the schema directories.
+fn openSchemaSource() SettingsSchemaSource {
+    var files = collections.NewVec<schemaFile>()
+    appendSchemaFiles(&files, schemaDirectories())
     SettingsSchemaSource { files = files }
+}
+
+/// g_settings_schema_source_new_from_directory with the default schema source as parent and
+/// trusted TRUE: the compiled file of directory, then the default schema directories.
+fn openSchemaSourceFromDirectory(directory String) Option<SettingsSchemaSource> {
+    const opened = gvdb.Open(joinPath(directory, "gschemas.compiled")) else { return .None }
+    var files = collections.NewVec<schemaFile>()
+    files.Push(schemaFile { file = opened })
+    appendSchemaFiles(&files, schemaDirectories())
+    .Some(SettingsSchemaSource { files = files })
 }
 
 /// GSettingsSchema: the keys, defaults and path of one schema, and the schemas it extends.
@@ -444,15 +447,51 @@ fn variantCopy(value gvariant.Variant) gvariant.Variant {
     copied
 }
 
-/// The schema called id in one compiled file, with the keys of the schemas it extends after its own.
-fn schemaIn(file gvdb.File, id String) Option<SettingsSchema> {
-    const table = file.Table(file.Root(), id) else { return .None }
+/// The index from which the chain has a schema called id.
+fn schemaFileIndexOf(files collections.Vec<schemaFile>, from i32, id String) Option<i32> {
+    var index = from
+    while index < files.Len() {
+        var present = false
+        files.Visit(index, fn(entry schemaFile) void capture(id, &present) {
+            match entry.file.Table(entry.file.Root(), id) {
+                Ok(table): {
+                    discard table
+                    present = true
+                }
+                Err(problem): { discard problem }
+            }
+        })
+        if present return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// The schema called id in the source chain, with the keys of the schemas it extends after its
+/// own; each extends is looked up from the source that holds the extending schema.
+fn schemaLookupInFiles(files collections.Vec<schemaFile>, from i32, id String) Option<SettingsSchema> {
     var schema = emptySchema(id)
-    collectSchema(file, &schema, table, true)
+    var found = false
+    var fromIndex = from
+    var current = text.Copy(id)
+    while true {
+        const at = schemaFileIndexOf(files, fromIndex, current) else { break }
+        var extendsId = ""
+        files.Visit(at, fn(entry schemaFile) void capture(current, &schema, &extendsId, found) {
+            const table = entry.file.Table(entry.file.Root(), current) else { return }
+            extendsId = collectSchema(entry.file, &schema, table, !found)
+        })
+        found = true
+        if extendsId == "" break
+        current = extendsId
+        fromIndex = at
+    }
+    if !found return .None
     .Some(schema)
 }
 
-fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, primary bool) void {
+/// Appends one compiled schema table to schema, with the id of the schema it extends or empty.
+fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, primary bool) String {
     const names = file.Names(table)
     var listed = file.Children(table, "")
     if listed.Len() == 0 {
@@ -492,9 +531,8 @@ fn collectSchema(file gvdb.File, &schema SettingsSchema, table gvdb.Table, prima
         }
         index += 1
     }
-    const base = file.Value(table, ".extends") else { return }
-    const parent = file.Table(file.Root(), base.Text()) else { return }
-    collectSchema(file, &schema, parent, false)
+    const base = file.Value(table, ".extends") else { return "" }
+    text.Copy(base.Text())
 }
 
 fn emptySchema(id String) SettingsSchema {
