@@ -8,7 +8,7 @@ struct glyphMask {
     box [4]f64
 }
 
-fn runMask(&face textFace, &glyphs arena<shapedGlyph>, x f64, baseline f64, map [4]f64) glyphMask {
+fn runMask(&face textFace, &glyphs arena<shapedGlyph>, x f64, baseline f64, map [4]f64, unscaled bool) glyphMask {
     var box [4]f64 = [0.0, 0.0, 0.0, 0.0]
     if glyphs.len() < 2 return glyphMask { overlaps = false box = box }
     var overlaps = false
@@ -22,7 +22,7 @@ fn runMask(&face textFace, &glyphs arena<shapedGlyph>, x f64, baseline f64, map 
         const deviceX = reals.Floor(map[0] * (pen + glyph.offsetX) + map[2] + 0.5)
         const deviceY = reals.Floor(map[1] * (baseline - glyph.offsetY) + map[3] + 0.5)
         pen = pen + glyph.advance
-        const ink = face.GlyphInk(glyph.glyph) else { [0.0, 0.0, 0.0, 0.0] }
+        const ink = face.glyphBox(glyph.glyph, unscaled) else { [0.0, 0.0, 0.0, 0.0] }
         const left = deviceX + fixedPoint(ink[0])
         const top = deviceY + fixedPoint(ink[1])
         const right = deviceX + fixedPoint(ink[0] + ink[2])
@@ -83,7 +83,7 @@ fn linkGlyphOverlap(&trail glyphTrail, &node GpuNode, left i64, top i64, slot Gl
 fn TextRunNodes(&nodes arena<GpuNode>, &atlas GlyphAtlas, &face textFace, faceId u32, value String, x f64, baseline f64, color Rgba, clip NodeClip) f64 {
     var glyphs = face.Shape(value)
     const size = reals.Of(i64.From(atlas.Size()))
-    const mask = runMask(&face, &glyphs, x, baseline, [1.0, 1.0, 0.0, 0.0])
+    const mask = runMask(&face, &glyphs, x, baseline, [1.0, 1.0, 0.0, 0.0], false)
     var pen = x
     var trail = newGlyphTrail()
     var index u64 = 0
@@ -154,7 +154,7 @@ fn TextRunInk(&face textFace, value String, x f64, baseline f64) Option<[4]f64> 
 fn TextRunNodesMapped(&nodes arena<GpuNode>, &atlas GlyphAtlas, $shaped own arena<shapedGlyph>, &scaled textFace, scaledId u32, x f64, baseline f64, color Rgba, clip NodeClip, map [4]f64) f64 {
     var glyphs = shaped
     const size = reals.Of(i64.From(atlas.Size()))
-    const mask = runMask(&scaled, &glyphs, x, baseline, map)
+    const mask = runMask(&scaled, &glyphs, x, baseline, map, map[0] == map[1])
     var bounds = clip
     if mask.overlaps {
         const left = reals.Floor(mask.box[0])

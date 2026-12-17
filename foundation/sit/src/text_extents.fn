@@ -54,7 +54,7 @@ fn decorationInk(&ink textBounds, logical textBounds, style tvStyle, baseline i6
         return
     }
     if style.underline == 0 return
-    const count i64 = if style.underline == tvUnderlineSingle() { 1 } else { 3 }
+    const count i64 = if style.underline == tvUnderlineSingle() || style.underline == 5 { 1 } else { 3 }
     const bottom = baseline + thickness * count - style.underlinePosition
     if ink.y + ink.height < bottom { ink.height = bottom - ink.y }
 }
