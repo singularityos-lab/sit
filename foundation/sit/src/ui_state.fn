@@ -401,6 +401,7 @@ fn detachWidget(&state UiState, slot u32) void {
     listWidgetParentChanged(&state, slot)
     if rooted {
         unrootSubtree(&state, slot)
+        notifyRootSubtree(&state, slot)
     }
     if fromStack {
         a11yStackPageGone(&state, detachedId)
@@ -422,6 +423,18 @@ fn unrootSubtree(&state UiState, slot u32) void {
     if kindIsWindow(widgetKindOf(&state, slot)) return
     const unrealized = widgetIdOf(&state, slot)
     a11yUnrealize(&state, unrealized)
+}
+
+/// The notify::root of gtk_widget_root and gtk_widget_unroot: children first, roots themselves never.
+fn notifyRootSubtree(&state UiState, slot u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        notifyRootSubtree(&state, child)
+        child = following
+    }
+    if kindIsWindow(widgetKindOf(&state, slot)) return
+    queueNotifyIn(&state, slot, "root")
 }
 
 fn unlinkWidget(&state UiState, slot u32) void {
@@ -497,6 +510,9 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     decorationsParented(&state, slot)
     if rootWindowOf(&state, slot) != noWidget() {
         widgetRootAccessibleSubtree(&state, slot)
+        if added {
+            notifyRootSubtree(&state, slot)
+        }
     }
     listWidgetParentChanged(&state, slot)
     surfaceTransformsRooted(&state, slot)

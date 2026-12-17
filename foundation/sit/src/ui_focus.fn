@@ -799,6 +799,7 @@ fn windowSetIsActive(&state UiState, window u32, active bool) void {
     }
     const windowId = widgetIdOf(&state, window)
     a11yPlatformChanged(&state, windowId, .Active)
+    queueNotifyIn(&state, window, "is-active")
 }
 
 /// A focus crossing waiting to reach the controllers of widget outside the state borrow.

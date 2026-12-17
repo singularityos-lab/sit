@@ -162,6 +162,9 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
     if (changed & toplevelStateMaximized()) != 0 {
         queueNotifyIn(&state, window, "maximized")
     }
+    if (changed & toplevelStateSuspended()) != 0 {
+        queueNotifyIn(&state, window, "suspended")
+    }
     if (changed & toplevelStateFocused()) != 0 {
         if (toplevel & toplevelStateFocused()) == 0 {
             updateStateFlags(&state, window, StateFlagsBackdrop(), 0)
