@@ -170,7 +170,14 @@ extern c fn fcPatternAddIntegerNative(pattern *void, name *const u8, value i32) 
 extern c fn fcPatternAddDoubleNative(pattern *void, name *const u8, value f64) i32 as FcPatternAddDouble
 extern c fn fcPatternGetStringNative(pattern *void, name *const u8, index i32, value **u8) i32 as FcPatternGetString
 extern c fn fcPatternGetBoolNative(pattern *void, name *const u8, index i32, value *i32) i32 as FcPatternGetBool
+extern c fn fcPatternGetCharSetNative(pattern *void, name *const u8, index i32, value **void) i32 as FcPatternGetCharSet
+extern c fn fcCharSetHasCharNative(charset *void, code u32) i32 as FcCharSetHasChar
 extern c fn fcPatternGetIntegerNative(pattern *void, name *const u8, index i32, value *i32) i32 as FcPatternGetInteger
+extern c fn fcConfigCreateNative() *void as FcConfigCreate
+extern c fn fcConfigDestroyNative(config *void) void as FcConfigDestroy
+extern c fn fcConfigAppFontAddFileNative(config *void, path *const u8) i32 as FcConfigAppFontAddFile
+extern c fn fcFreeTypeQueryNative(path *const u8, id u32, blanks *void, count *i32) *void as FcFreeTypeQuery
+extern c fn fcWeightToOpenTypeNative(weight i32) i32 as FcWeightToOpenType
 extern c fn fcConfigSubstituteNative(config *void, pattern *void, kind u32) i32 as FcConfigSubstitute
 extern c fn fcDefaultSubstituteNative(pattern *void) void as FcDefaultSubstitute
 extern c fn fcFontMatchNative(config *void, pattern *void, result *i32) *void as FcFontMatch
@@ -505,6 +512,11 @@ fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
 }
 
 fn matchFontPattern(family String, weight f64, italic bool, stretch i32, language String) Option<fontFile> {
+    matchFontPatternIn(family, weight, italic, stretch, language, "", .None)
+}
+
+fn matchFontPatternIn(family String, weight f64, italic bool, stretch i32, language String, privatePath String, code Option<u32>) Option<fontFile> {
+    const source = wlCString(privatePath)
     const lang = wlCString(language)
     const name = wlCString(family)
     var matchedFamily = text.Copy(family)
@@ -520,6 +532,28 @@ fn matchFontPattern(family String, weight f64, italic bool, stretch i32, languag
         discard fcInitNative()
         const pattern = fcPatternCreateNative()
         if isNull(pattern) return .None
+        var config = null<*void>()
+        if privatePath != "" {
+            config = fcConfigCreateNative()
+            if isNull(config) {
+                fcPatternDestroyNative(pattern)
+                return .None
+            }
+            if fcConfigAppFontAddFileNative(config, pointerFromAddress<*const u8>(usize.From(source.address))) == 0 {
+                fcConfigDestroyNative(config)
+                fcPatternDestroyNative(pattern)
+                return .None
+            }
+        }
+        const glyph = code else { 0 }
+        if glyph != 0 {
+            const charset = fcCharSetCreateNative()
+            if !isNull(charset) {
+                discard fcCharSetAddCharNative(charset, glyph)
+                discard fcPatternAddCharSetNative(pattern, cString("charset"), charset)
+                fcCharSetDestroyNative(charset)
+            }
+        }
         discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
         discard fcPatternAddDoubleNative(pattern, cString("weight"), fcWeightFromOpenTypeNative(weight))
         discard fcPatternAddIntegerNative(pattern, cString("width"), stretch)
@@ -527,12 +561,20 @@ fn matchFontPattern(family String, weight f64, italic bool, stretch i32, languag
         if language != "" {
             discard fcPatternAddStringNative(pattern, cString("lang"), pointerFromAddress<*const u8>(usize.From(lang.address)))
         }
-        discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
+        discard fcConfigSubstituteNative(config, pattern, 0)
         fcDefaultSubstituteNative(pattern)
         var result i32 = 0
-        const matched = fcFontMatchNative(null<*void>(), pattern, addressOf(result))
+        const matched = fcFontMatchNative(config, pattern, addressOf(result))
         fcPatternDestroyNative(pattern)
+        if !isNull(config) { fcConfigDestroyNative(config) }
         if isNull(matched) return .None
+        if glyph != 0 {
+            var coverage = null<*void>()
+            if fcPatternGetCharSetNative(matched, cString("charset"), 0, addressOf(coverage)) != 0 || fcCharSetHasCharNative(coverage, glyph) == 0 {
+                fcPatternDestroyNative(matched)
+                return .None
+            }
+        }
         var file = null<*u8>()
         if fcPatternGetStringNative(matched, cString("file"), 0, addressOf(file)) == 0 {
             path = wlTextAt(u64.From(pointerAddress(file)))
@@ -605,6 +647,10 @@ fn parseFaceFeatures(list String) faceFeatures {
 /// matrix scales the axes differently: FT_Set_Char_Size with both sizes.
 fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64, features String, stretch i32, language String, gravity u8) Option<own textFace> {
     const file = matchFontPattern(family, weight, italic, stretch, language) else { return .None }
+    openMatchedFace(file, pixelSize, pixelWidth, features, language, gravity)
+}
+
+fn openMatchedFace(file fontFile, pixelSize f64, pixelWidth f64, features String, language String, gravity u8) Option<own textFace> {
     const path = wlCString(file.path)
     const charSize = reals.Whole(reals.Rounded(pixelSize * 64.0))
     const charWidth = if pixelWidth > 0.0 { reals.Whole(reals.Rounded(pixelWidth * 64.0)) } else { 0 }

@@ -1388,22 +1388,34 @@ fn faceIndexScaled(&state UiState, family String, weight u32, fontStyle u8, size
 }
 
 fn cachedTextFace(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64, hinting bool, stretch i32, language String, gravity u8) u64 {
+    const index = cachedTextFaceIn(&state, family, weight, fontStyle, size, features, factorX, factorY, hinting, stretch, language, gravity, "", .None) else {
+        panic("text: no face for " + family)
+    }
+    index
+}
+
+fn cachedTextFaceIn(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64, hinting bool, stretch i32, language String, gravity u8, privatePath String, code Option<u32>) Option<u64> {
     const prefix = if hinting { "" } else { "unhinted|" }
     const base = prefix + format.U8(gravity) + "|" + format.I32(stretch) + "|" + language + "|" + family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size) + "|" + features
-    const key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + reals.Shortest(factorX) + "x" + reals.Shortest(factorY) }
+    var key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + reals.Shortest(factorX) + "x" + reals.Shortest(factorY) }
+    if privatePath != "" {
+        const glyph = code else { 0 }
+        key = "private|" + format.U64(text.ByteLen(privatePath)) + "|" + privatePath + "|" + format.U32(glyph) + "|" + key
+    }
     var index u64 = 0
     while index < state.faceKeys.len() {
         const current = visitArena<String, String>(&state.faceKeys, index, fn(item String) String { text.Copy(item) })
-        if current == key return index
+        if current == key return .Some(index)
         index += 1
     }
     const width = if factorX == factorY { 0.0 } else { size * factorX }
-    const opened = openStretchedFace(family, f64.From(weight), fontStyle != 0, size * factorY, width, features, stretch, language, gravity) else { panic("text: no face for " + key) }
+    const matched = matchFontPatternIn(family, f64.From(weight), fontStyle != 0, stretch, language, privatePath, code) else { return .None }
+    const opened = openMatchedFace(matched, size * factorY, width, features, language, gravity) else { return .None }
     var face = opened
     if !hinting { face.hinting = false }
     discard state.faces.add($face)
     discard state.faceKeys.add(text.Copy(key))
-    state.faces.len() - 1
+    .Some(state.faces.len() - 1)
 }
 
 fn takeFace(&state UiState, index u64) own textFace {

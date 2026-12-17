@@ -139,6 +139,7 @@ struct FontDescription {
         const style = if self.style == 1 { " Italic" } else { if self.style == 2 { " Oblique" } else { "" } }
         discard builder.Write(fontWeightWord(self.weight))
         discard builder.Write(style)
+        discard builder.Write(fontStretchWord(self.stretch))
         if self.size > 0 {
             discard builder.Write(" ")
             discard builder.Write(reals.General(reals.Of(i64.From(self.size)) / 1024.0, 6))
@@ -156,6 +157,18 @@ struct FontDescription {
         if self.absolute return units
         units * 96.0 / 72.0
     }
+}
+
+fn fontStretchWord(stretch i32) String {
+    if stretch == 50 return " Ultra-Condensed"
+    if stretch == 63 return " Extra-Condensed"
+    if stretch == 75 return " Condensed"
+    if stretch == 87 return " Semi-Condensed"
+    if stretch == 113 return " Semi-Expanded"
+    if stretch == 125 return " Expanded"
+    if stretch == 150 return " Extra-Expanded"
+    if stretch == 200 return " Ultra-Expanded"
+    ""
 }
 
 fn fontWeightWord(weight u32) String {
@@ -210,6 +223,7 @@ struct layoutSpec {
     value String
     markup bool
     font FontDescription
+    fontPath String = ""
     width i32
     wrap WrapMode
     ellipsize EllipsizeMode
@@ -222,6 +236,7 @@ struct Layout {
     value String
     markup bool
     font FontDescription
+    fontPath String = ""
     width i32
     wrap WrapMode
     ellipsize EllipsizeMode
@@ -281,7 +296,7 @@ struct Layout {
     fn spec(&self) layoutSpec {
         layoutSpec {
             value = text.Copy(self.value) markup = self.markup font = self.font.Copy() width = self.width wrap = self.wrap
-            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy()
+            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy() fontPath = text.Copy(self.fontPath)
         }
     }
 
@@ -439,7 +454,7 @@ fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout {
         Right: 1
         Center: 2
     }
-    var base = layoutBase { attrs = canvasBaseAttrs(spec) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() }
+    var base = layoutBase { attrs = canvasBaseAttrs(spec) fontPath = text.Copy(spec.fontPath) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() }
     const ellipsize = ellipsizeCode(spec.ellipsize)
     const width = i64.From(spec.width)
     const lines = if ellipsize != 0 { 1 } else { -1 }
@@ -556,7 +571,9 @@ fn rasterizeLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvas
         var faceIndex = item.face
         if scale != 1.0 {
             const font = layoutFontAt(&glyphs.fonts, item.font)
-            faceIndex = cachedTextFace(&state, font.family, font.weight, font.fontStyle, font.size, font.features, scale, scale, true, font.stretch, font.language, font.gravity)
+            const scaled = cachedTextFaceIn(&state, font.family, font.weight, font.fontStyle, font.size, font.features, scale, scale, true, font.stretch, font.language, font.gravity, font.fontPath, font.fontGlyph)
+            const scaledIndex = scaled else { item.face }
+            faceIndex = scaledIndex
         }
         const device = applyMatrix(spot.matrix, spot.x + item.x, spot.y + item.y)
         var face = takeFace(&state, faceIndex)

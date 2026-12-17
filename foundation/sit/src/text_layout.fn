@@ -273,6 +273,7 @@ fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode
 /// cells are kept for selection.
 struct layoutBase {
     attrs tvAttrs
+    fontPath String = ""
     family String
     features String
     interactive bool
@@ -282,6 +283,7 @@ struct layoutBase {
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8, lines i32, single bool, cells bool) textLayout {
     var owner = takeWidget(&state, slot)
     const interactive = cells || owner.selectable || owner.labelLinks.len() != 0
+    const fontPath = text.Copy(owner.textFontPath)
     var tabs = newArena<labelTab>()
     var tabIndex u64 = 0
     while tabIndex < owner.labelTabs.len() {
@@ -300,7 +302,7 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
     const attrs = tvDefaultAttrs(&state, slot, params)
     const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
     const features = tvFeaturesOf(&state, slot, attrs)
-    var base = layoutBase { attrs = attrs family = family features = features interactive = interactive tabs = tabs }
+    var base = layoutBase { attrs = attrs fontPath = fontPath family = family features = features interactive = interactive tabs = tabs }
     layoutWithBase(&state, &base, &content, width, wrap, ellipsize, justify, lines, single)
 }
 
@@ -339,7 +341,7 @@ fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, wid
         while pos < end || display.styles.len() == 0 {
             while u64.From(iter.End) <= pos && iter.Next(&content.Attributes) {}
             const codepoint = if pos < end { utf8DecodeAt(content.Text, pos) } else { 0 }
-            const appearance = layoutStyle(&state, &result, &iter, base, family, features, previous, codepoint)
+            const appearance = layoutStyle(&state, &result, &iter, base, family, features, source.fontPath, previous, codepoint)
             const style = appearance.style
             previous = style.face
             const id = tvU32OfWide(display.styles.add(style))

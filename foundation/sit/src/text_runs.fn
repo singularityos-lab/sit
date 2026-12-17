@@ -11,6 +11,8 @@ struct layoutAppearance {
 
 struct layoutFont {
     primary u32 = 4294967295
+    fontPath String = ""
+    fontGlyph Option<u32> = .None
     gravity u8
     separate bool
     transform u8
@@ -49,6 +51,7 @@ fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
     visitArena<layoutFont, layoutFont>(&fonts, index, fn(font layoutFont) layoutFont {
         layoutFont {
             primary = font.primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+            fontPath = text.Copy(font.fontPath) fontGlyph = font.fontGlyph
             stretch = font.stretch language = text.Copy(font.language)
             weight = font.weight fontStyle = font.fontStyle size = font.size
         }
@@ -98,7 +101,7 @@ fn gravityCode(value String) u8 {
     0
 }
 
-fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAttrs, family String, features String, previous u64, codepoint u32) layoutAppearance {
+fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAttrs, family String, features String, fontPath String, previous u64, codepoint u32) layoutAppearance {
     var attrs = base
     const initialSize = attrs.size
     var chosen = text.Copy(family)
@@ -249,20 +252,31 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     if script != "none" {
         var reference = previous
         if script == "small-caps" {
-            reference = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings, 1.0, 1.0, true, stretch, language, gravity)
+            reference = layoutFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings, stretch, language, gravity, fontPath)
         }
         const factor = layoutScript(&state, reference, script, true)
         const points = reals.Truncated(reals.Rounded(attrs.size * 1024.0) / units)
         attrs.size = reals.Truncated(points * factor) * units / 1024.0
     }
-    const id = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, settings, 1.0, 1.0, true, stretch, language, gravity)
+    const id = layoutFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, settings, stretch, language, gravity, fontPath)
     var style = textRunStyle(&state, attrs, id, false)
     discard layout.fonts.add(layoutFont {
-        gravity = gravity stretch = stretch language = language
+        gravity = gravity stretch = stretch language = language fontPath = text.Copy(fontPath)
         separate = separate transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
     })
     layoutLineHeight(&style, lineHeight, absoluteHeight)
     layoutAppearance { style = style attrs = attrs }
+}
+
+fn layoutFace(&state UiState, family String, weight u32, style u8, size f64, features String, stretch i32, language String, gravity u8, fontPath String) u64 {
+    if fontPath != "" {
+        const face = cachedTextFaceIn(&state, family, weight, style, size, features, 1.0, 1.0, true, stretch, language, gravity, fontPath, .None)
+        match face {
+            Some(index): { return index }
+            None: {}
+        }
+    }
+    cachedTextFace(&state, family, weight, style, size, features, 1.0, 1.0, true, stretch, language, gravity)
 }
 
 fn layoutLineHeight(&style tvStyle, lineHeight f64, requested i64) void {
@@ -284,9 +298,18 @@ fn layoutCoverage(&state UiState, id u64, code u32) bool {
 
 fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, &iter AttrIterator) u32 {
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
-    const family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
-    if family == "" || family == font.family return primary
-    const id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity)
+    var family = text.Copy(font.family)
+    var id u64 = 0
+    var glyph Option<u32> = .None
+    if font.fontPath == "" {
+        family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
+        if family == "" || family == font.family return primary
+        id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity)
+    } else {
+        glyph = .Some(code)
+        const privateFace = cachedTextFaceIn(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity, font.fontPath, glyph) else { return primary }
+        id = privateFace
+    }
     var style = textRunStyle(&state, attrs, id, false)
     var relative = 0.0
     var absolute i64 = 0
@@ -306,6 +329,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
         stretch = font.stretch language = text.Copy(font.language)
+        fontPath = text.Copy(font.fontPath) fontGlyph = glyph
         primary = primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
     })
     tvU32OfWide(display.styles.add(style))

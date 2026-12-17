@@ -1,0 +1,55 @@
+package sit
+
+import reals
+import std.text
+
+/// A local font and the description of its first face.
+struct FontFile {
+    path String
+    Face FontDescription
+}
+
+/// Opens a font for private use without adding it to the desktop font map.
+fn OpenFontFile(path String) Option<FontFile> {
+    if path == "" return .None
+    const nul = text.Find(path, "\0") else { text.ByteLen(path) }
+    if nul < text.ByteLen(path) return .None
+    const name = wlCString(path)
+    var font = NewFontDescription()
+    var weight i32 = 80
+    var slant i32 = 0
+    // SAFETY: the query borrows name for the call. The family string belongs to the query
+    // result and is copied before freeing the pattern.
+    unsafe {
+        var count i32 = 0
+        const pattern = fcFreeTypeQueryNative(pointerFromAddress<*const u8>(usize.From(name.address)), 0, null<*void>(), addressOf(count))
+        if isNull(pattern) return .None
+        var family = null<*u8>()
+        if fcPatternGetStringNative(pattern, cString("family"), 0, addressOf(family)) == 0 {
+            font.family = wlTextAt(u64.From(pointerAddress(family)))
+        }
+        discard fcPatternGetIntegerNative(pattern, cString("weight"), 0, addressOf(weight))
+        discard fcPatternGetIntegerNative(pattern, cString("slant"), 0, addressOf(slant))
+        discard fcPatternGetIntegerNative(pattern, cString("width"), 0, addressOf(font.stretch))
+        const cssWeight = u32.From(fcWeightToOpenTypeNative(weight)) else { 400 }
+        font.weight = cssWeight
+        fcPatternDestroyNative(pattern)
+    }
+    if font.family == "" return .None
+    if slant == 100 { font.style = 1 }
+    if slant == 110 { font.style = 2 }
+    .Some(FontFile { path = text.Copy(path) Face = font })
+}
+
+/// Sets the private font map and the font-description attribute on this label.
+fn SetLabelFontFile(label Label, file FontFile, points f64) void {
+    var font = file.Face.Copy()
+    if points >= 0.0 { font.SetSize(wholeInt(reals.Truncated(points * 1024.0))) }
+    const description = font.ToString()
+    const path = text.Copy(file.path)
+    widgetSet(label.Id(), fn(&node widgetNode) void capture(description, path) {
+        node.textFontPath = text.Copy(path)
+        node.labelAttrs = NewAttrList()
+        node.labelAttrs.Insert(TextAttribute { Start = 0 End = 4294967295 Value = .FontDesc(text.Copy(description)) })
+    })
+}

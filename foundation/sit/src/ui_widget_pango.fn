@@ -21,8 +21,9 @@ fn widgetFontDescription(id WidgetId) FontDescription {
 
 /// gtk_widget_create_pango_layout: a layout in the widget's font holding value.
 fn widgetPangoLayout(id WidgetId, value String) Layout {
+    const path = widgetText(id, fn(node widgetNode) String { text.Copy(node.textFontPath) })
     Layout {
         value = text.Copy(value) markup = false font = widgetFontDescription(id) width = -1 wrap = .Word ellipsize = .None
-        alignment = .Left attributes = NewAttrList()
+        alignment = .Left attributes = NewAttrList() fontPath = path
     }
 }
