@@ -1277,6 +1277,7 @@ fn textGrabFocus(&state UiState, slot u32) bool {
 /// The grab_focus vfunc of the widgets that override it: GtkText selects, the editables hand focus to their text.
 fn grabFocusOverride(&state UiState, slot u32) Option<bool> {
     match widgetKindOf(&state, slot) {
+        Label: { return .Some(labelGrabFocus(&state, slot)) }
         Text: { return .Some(textGrabFocus(&state, slot)) }
         _: {}
     }

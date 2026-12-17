@@ -71,6 +71,7 @@ fn labelHitTest(&state UiState, slot u32, x f64, y f64) labelHit {
         index += 1
         if cell.line != row || local >= cell.right continue
         byte = cell.start
+        if line.ellipsized && byte == line.gapStart { byte = 4294967295 }
         const trailing = local * 2 >= cell.left + cell.right
         offset = if trailing != cell.rtl { cell.end } else { cell.start }
         break

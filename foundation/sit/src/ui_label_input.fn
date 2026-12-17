@@ -228,6 +228,23 @@ fn labelInstallControllers(id WidgetId) void {
     addWidgetController(id, key)
 }
 
+fn labelGrabFocus(&state UiState, slot u32) bool {
+    const root = focusRoot(&state, slot)
+    if root == noWidget() return false
+    const previous = windowFocusWidget(&state, root)
+    const returning = previous != noWidget() && focusIsAncestor(&state, previous, slot)
+    if !grabFocusSelf(&state, slot) return false
+    if returning return true
+    if labelSelectable(&state, slot) {
+        if propertyNumber(&state, "sit-label-select-on-focus") != 0 {
+            discard labelSelectRegion(&state, slot, 0, -1)
+        }
+    } else {
+        discard labelFocusLink(&state, slot, 0, 1)
+    }
+    true
+}
+
 fn labelMoveFocus(&state UiState, slot u32, direction DirectionType) bool {
     const focused = focusIsFocus(&state, slot)
     const reverse = direction == .TabBackward
@@ -240,27 +257,50 @@ fn labelMoveFocus(&state UiState, slot u32, direction DirectionType) bool {
     if count == 0 && !selectable return false
     if focused && (!isTabDirection(direction) || selected) return false
     if !focused {
-        if !grabFocusSelf(&state, slot) return false
-        if selectable {
-            discard labelSelectRegion(&state, slot, 0, -1)
-            return true
-        }
+        if !labelGrabFocus(&state, slot) return false
+        if selectable || !reverse return true
     }
     const step = if reverse { -1 } else { 1 }
     var next = if reverse { count - 1 } else { 0 }
     if focused && current >= 0 { next = current + step }
-    if next < 0 || next >= count return false
+    labelFocusLink(&state, slot, next, step)
+}
+
+fn labelFocusLink(&state UiState, slot u32, first i32, step i32) bool {
+    const geometry = widgetGeometry(&state, slot)
+    var placed = labelPlacement(&state, slot, geometry)
     var updated = takeWidget(&state, slot)
-    updated.labelFocus = next
-    const index = u64.From(next) else { 0 }
-    const link = labelLinkAt(&updated.labelLinks, index)
-    const value = labelDisplayText(updated)
-    const position = utf8OffsetOfByte(value, u64.From(link.start))
-    updated.labelAnchor = position
-    updated.labelCaret = position
+    const count = i32.From(updated.labelLinks.len()) else { 0 }
+    var next = first
+    var found = false
+    while next >= 0 && next < count {
+        const index = u64.From(next) else { break }
+        const link = labelLinkAt(&updated.labelLinks, index)
+        var hidden = false
+        var row u64 = 0
+        while row < placed.layout.lines.len() {
+            const line = labelLineAt(&placed.layout, row)
+            row += 1
+            if line.ellipsized && link.start >= line.gapStart && link.end <= line.gapEnd {
+                hidden = true
+                break
+            }
+        }
+        if hidden {
+            next += step
+            continue
+        }
+        updated.labelFocus = next
+        const value = labelDisplayText(updated)
+        const position = utf8OffsetOfByte(value, u64.From(link.start))
+        updated.labelAnchor = position
+        updated.labelCaret = position
+        found = true
+        break
+    }
     restoreWidget(&state, slot, $updated)
-    markDrawPending(&state)
-    true
+    if found { markDrawPending(&state) }
+    found
 }
 
 fn labelKey(id WidgetId, key u32, modifiers u32) bool {
