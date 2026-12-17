@@ -401,7 +401,7 @@ fn missingGlyphBox(&state UiState, style tvStyle, font layoutFont, code u32) gly
         }
     }
     const size = reals.Of(pangoUnits(font.size / 2.2)) / 1024.0
-    const id = faceIndexForFont(&state, "monospace", font.weight, font.fontStyle, size, "")
+    const id = cachedTextFace(&state, "monospace", font.weight, font.fontStyle, size, "", 1.0, 1.0, false)
     var face = takeFace(&state, id)
     var digits = face.Shape("0123456789ABCDEF")
     var index u64 = 0
