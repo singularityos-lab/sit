@@ -1007,6 +1007,21 @@ contract IsWindow extends Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.resizable })
     }
 
+    /// gtk_window_get_group.
+    fn GetGroup(self) WindowGroup {
+        const packed = self.Id()
+        const group = ui.Edit(fn(&state UiState) u64 capture(packed) {
+            const slot = liveSlot(&state, packed) else { return 0 }
+            slotWindowGroup(&state, slot)
+        })
+        WindowGroup { id = group thread = currentUiThread() }
+    }
+
+    /// gtk_window_has_group.
+    fn HasGroup(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.windowGroupSet })
+    }
+
     fn SetModal(self, setting bool) void {
         const id = self.Id()
         ui.Edit(fn(&state UiState) void capture(id, setting) {
@@ -1014,8 +1029,11 @@ contract IsWindow extends Widget {
             var node = takeWidget(&state, slot)
             const same = node.modal == setting
             node.modal = setting
+            const mapped = node.mapped
             restoreWidget(&state, slot, $node)
             if same return
+            if mapped { setModalGrabIn(&state, slot, setting) }
+            queueNotifyIn(&state, slot, "modal")
             a11yUpdateProperty(&state, id, .Modal, AccessibleBoolean(setting))
             decorationsWindowChanged(&state, slot)
         })

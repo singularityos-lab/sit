@@ -126,7 +126,9 @@ fn windowUnsetTransientFor(window WidgetId) void {
         const slot = liveSlot(&state, window) else { return }
         var node = takeWidget(&state, slot)
         node.transientFor = noWidget()
+        const inherited = node.transientParentGroup
         restoreWidget(&state, slot, $node)
+        if inherited { setWindowGroupIn(&state, slot, 0, false, false) }
     })
 }
 
@@ -156,6 +158,10 @@ fn windowSetTransientFor(window WidgetId, parent WidgetId) void {
             var node = takeWidget(&state, slot)
             node.transientFor = parentSlot
             restoreWidget(&state, slot, $node)
+            if widgetHasWindowGroupIn(&state, parentSlot) {
+                const group = slotWindowGroup(&state, parentSlot)
+                setWindowGroupIn(&state, slot, group, true, true)
+            }
         })
         const realized = subscribe(parent, eventRealize(), fn() void capture(window, parent) { transientParentRealized(window, parent) })
         const unrealized = subscribe(parent, eventUnrealize(), fn() void capture(window) { transientParentUnrealized(window) })

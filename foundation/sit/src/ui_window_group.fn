@@ -1,0 +1,129 @@
+package sit
+
+import std.collections
+
+/// GtkWindowGroup: windows share a modal grab domain.
+struct WindowGroup {
+    id u64
+    thread UiThread
+
+    fn AddWindow(self, window IsWindow) void {
+        const id = self.id
+        const windowId = window.Id()
+        ui.Edit(fn(&state UiState) void capture(id, windowId) {
+            const slot = liveSlot(&state, windowId) else { return }
+            setWindowGroupIn(&state, slot, id, true, false)
+        })
+    }
+
+    fn RemoveWindow(self, window IsWindow) void {
+        const id = self.id
+        const windowId = window.Id()
+        ui.Edit(fn(&state UiState) void capture(id, windowId) {
+            const slot = liveSlot(&state, windowId) else { return }
+            if !widgetHasWindowGroupIn(&state, slot) || slotWindowGroup(&state, slot) != id {
+                Critical("Sit", "The window does not belong to this window group.")
+                return
+            }
+            setWindowGroupIn(&state, slot, 0, false, false)
+        })
+    }
+
+    fn ListWindows(self) own collections.List<Window> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) own collections.List<Window> capture(id) {
+            var windows = atspiToplevels(&state)
+            var found = collections.NewList<Window>()
+            var index u64 = 0
+            while index < windows.len() {
+                const item = visitArena<WidgetId, WidgetId>(&windows, index, fn(value WidgetId) WidgetId { value })
+                index += 1
+                if slotWindowGroup(&state, item.Slot) != id continue
+                found.PushFront(Window { id = item thread = currentUiThread() })
+            }
+            found
+        })
+    }
+}
+
+/// gtk_window_group_new. The default window group has ID zero.
+fn NewWindowGroup() WindowGroup {
+    const id = ui.Edit(fn(&state UiState) u64 {
+        state.windowGroupSequence += 1
+        state.windowGroupSequence
+    })
+    WindowGroup { id = id thread = currentUiThread() }
+}
+
+fn slotWindowGroup(&state UiState, slot u32) u64 {
+    const node = takeWidget(&state, slot)
+    const group = node.windowGroup
+    restoreWidget(&state, slot, $node)
+    group
+}
+
+fn widgetHasWindowGroupIn(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const explicit = node.windowGroupSet
+    restoreWidget(&state, slot, $node)
+    explicit
+}
+
+fn setWindowGroupIn(&state UiState, slot u32, group u64, explicit bool, inherited bool) void {
+    var node = takeWidget(&state, slot)
+    const changed = node.windowGroup != group || node.windowGroupSet != explicit
+    if changed {
+        node.windowGroup = group
+        node.windowGroupSet = explicit
+    }
+    if changed || inherited { node.transientParentGroup = inherited }
+    restoreWidget(&state, slot, $node)
+    if changed { setModalGrabIn(&state, slot, false) }
+}
+
+fn setModalGrabIn(&state UiState, slot u32, enable bool) void {
+    const id = widgetIdOf(&state, slot)
+    var kept = newArena<WidgetId>()
+    var was = false
+    var index u64 = 0
+    while index < state.modalGrabs.len() {
+        const previous = visitArena<WidgetId, WidgetId>(&state.modalGrabs, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if sameWidget(previous, id) {
+            was = true
+            if !enable { continue }
+        }
+        discard kept.add(previous)
+    }
+    if enable && !was { discard kept.add(id) }
+    state.modalGrabs = $kept
+}
+
+fn modalGrabForWindow(&state UiState, slot u32) u32 {
+    var index = state.modalGrabs.len()
+    if index == 0 return noWidget()
+    const window = rootWindowOf(&state, slot)
+    if window == noWidget() return noWidget()
+    const group = slotWindowGroup(&state, window)
+    while index > 0 {
+        index -= 1
+        const candidate = visitArena<WidgetId, WidgetId>(&state.modalGrabs, index, fn(value WidgetId) WidgetId { value })
+        const live = liveSlot(&state, candidate) else { continue }
+        if slotWindowGroup(&state, live) == group return live
+    }
+    noWidget()
+}
+
+/// gtk_main_do_event permits a popup or a toplevel transient for the window holding the grab.
+fn targetWithModalGrab(&state UiState, source u32, target u32) u32 {
+    const grab = modalGrabForWindow(&state, source)
+    if grab == noWidget() return target
+    var window = rootWindowOf(&state, target)
+    var depth u64 = 0
+    while window != noWidget() && depth < state.nodes.len() {
+        if window == grab return target
+        window = transientParentIn(&state, window).Slot
+        depth += 1
+    }
+    grab
+}

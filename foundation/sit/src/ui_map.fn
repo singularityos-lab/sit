@@ -77,9 +77,11 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
     }
     var node = takeWidget(&state, slot)
     const was = node.mapped
+    const modal = node.modal
     node.mapped = mapped
     restoreWidget(&state, slot, $node)
     if was == mapped return
+    if isRoot && modal { setModalGrabIn(&state, slot, mapped) }
     const changed = widgetIdOf(&state, slot)
     if !mapped {
         tooltipHideForWidgetIn(&state, changed)

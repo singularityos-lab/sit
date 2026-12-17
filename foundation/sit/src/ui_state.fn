@@ -57,6 +57,8 @@ struct UiState {
     destroyed own arena<WidgetId>
     notifies own arena<pendingNotify>
     transients own arena<transientLink>
+    windowGroupSequence u64
+    modalGrabs own arena<WidgetId>
     customQueue own arena<WidgetId>
     customKeep u32
     activations own arena<WidgetId>
@@ -154,6 +156,8 @@ fn newUiState() UiState {
         destroyed = newArena<WidgetId>()
         notifies = newArena<pendingNotify>()
         transients = newArena<transientLink>()
+        windowGroupSequence = 0
+        modalGrabs = newArena<WidgetId>()
         customQueue = newArena<WidgetId>()
         customKeep = noWidget()
         activations = newArena<WidgetId>()
@@ -537,6 +541,7 @@ fn destroyWidget(&state UiState, slot u32) void {
     const destroyedId = widgetIdOf(&state, slot)
     clearWidgetObservedLists(&state, slot)
     detachLayoutManagerIn(&state, slot)
+    if kindIsWindow(widgetKindOf(&state, slot)) { setModalGrabIn(&state, slot, false) }
     discard state.destroyed.add(destroyedId)
     tooltipWidgetDestroyed(&state, slot)
     a11yForget(&state, destroyedId)

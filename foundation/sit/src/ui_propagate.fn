@@ -604,7 +604,14 @@ fn dispatchPointingEvent(event InputEvent) bool {
     }
     const target = handlePointingEvent(event)
     if target == noWidget() return false
-    const handled = pointingEventHandled(target, event)
+    var routed = target
+    if !isDndEvent(event) {
+        const source = event.window
+        routed = ui.Edit(fn(&state UiState) u32 capture(source, target) {
+            targetWithModalGrab(&state, source, target)
+        })
+    }
+    const handled = pointingEventHandled(routed, event)
     tooltipHandleEvent(target, event)
     handled
 }

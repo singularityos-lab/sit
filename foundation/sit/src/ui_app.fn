@@ -2287,7 +2287,12 @@ fn loopOnXdgToplevelClose(&records arena<windowRecord>, close xdgToplevelCloseEv
             const record = records.take(index) else { return }
             const id = WidgetId { Slot = record.slot Generation = record.generation }
             records.restore(index, $record)
-            windowDeleteEvent(id)
+            const allowed = ui.Edit(fn(&state UiState) bool capture(id) {
+                const slot = liveSlot(&state, id) else { return false }
+                const grab = modalGrabForWindow(&state, slot)
+                grab == noWidget() || grab == slot
+            })
+            if allowed { windowDeleteEvent(id) }
         }
     }
 }

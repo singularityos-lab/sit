@@ -392,6 +392,9 @@ struct widgetNode {
     deletable bool
     transientFor u32
     destroyWithParent bool
+    windowGroup u64
+    windowGroupSet bool
+    transientParentGroup bool
     activeCount u32
     buttonDown bool
     hasFocus bool
@@ -623,6 +626,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         deletable = true
         transientFor = noWidget()
         destroyWithParent = false
+        windowGroup = 0
+        windowGroupSet = false
+        transientParentGroup = false
         textEdit = newTextState()
         entry = newEntryState()
         spin = newSpinState()
