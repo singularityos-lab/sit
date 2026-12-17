@@ -1,0 +1,355 @@
+package sit
+
+import reals
+import std.parse
+import std.text
+
+fn spanName(value String) String {
+    var result = ""
+    var first u64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        if xmlByte(value, index) == 95 {
+            result = result + byteSlice(value, first, index) + "-"
+            first = index + 1
+        }
+        index += 1
+    }
+    result + byteSlice(value, first, index)
+}
+
+fn spanField(field String) String {
+    const name = spanName(field)
+    if name == "font" || name == "font-desc" return "font-desc"
+    if name == "font-family" || name == "face" return "family"
+    if name == "font-size" || name == "font-weight" || name == "font-stretch" || name == "font-variant" || name == "font-style" {
+        return byteSlice(name, 5, text.ByteLen(name))
+    }
+    if name == "color" || name == "fgcolor" return "foreground"
+    if name == "bgcolor" return "background"
+    if name == "alpha" || name == "fgalpha" return "foreground-alpha"
+    if name == "bgalpha" return "background-alpha"
+    if name == "lang" return "language"
+    if name == "family" || name == "language" || name == "foreground-alpha" || spanOrder(name, "") == 0 return ""
+    text.Copy(name)
+}
+
+fn spanOrder(kind String, value String) u32 {
+    if kind == "size" && (value == "larger" || value == "smaller") return 1
+    const names = [
+        "font-desc", "family", "size", "style", "weight", "variant", "stretch",
+        "foreground", "background", "foreground-alpha", "background-alpha",
+        "underline", "underline-color", "overline", "overline-color", "gravity", "gravity-hint",
+        "strikethrough", "strikethrough-color", "fallback", "show", "text-transform",
+        "rise", "baseline-shift", "font-scale", "letter-spacing", "line-height",
+        "language", "font-features", "allow-breaks", "insert-hyphens", "segment"
+    ]
+    var index usize = 0
+    var order u32 = 2
+    while index < len(names) {
+        if names[index] == kind return order
+        index += 1
+        order += 1
+    }
+    0
+}
+
+fn spanAdd(&list AttrList, start u32, kind String, value String) void {
+    discard list.entries.add(TextAttribute { Start = start End = start Kind = text.Copy(kind) Value = text.Copy(value) })
+}
+
+fn spanLength(value String) Option<i64> {
+    if text.EndsWith(value, "pt") {
+        const points = parseSvgFloat(byteSlice(value, 0, text.ByteLen(value) - 2)) else { return .None }
+        if points < -2097152.0 || points >= 2097152.0 return .None
+        return .Some(reals.Whole(points * 1024.0))
+    }
+    const units = parse.I32(value) else { return .None }
+    .Some(i64.From(units))
+}
+
+fn spanScale(value String) Option<f64> {
+    if text.EndsWith(value, "%") {
+        const percent = parseSvgFloat(byteSlice(value, 0, text.ByteLen(value) - 1)) else { return .None }
+        if percent <= 0.0 return .None
+        return .Some(percent / 100.0)
+    }
+    if value == "xx-small" return .Some(1.0 / 1.2 / 1.2 / 1.2)
+    if value == "x-small" return .Some(1.0 / 1.2 / 1.2)
+    if value == "small" return .Some(1.0 / 1.2)
+    if value == "medium" return .Some(1.0)
+    if value == "large" return .Some(1.2)
+    if value == "x-large" return .Some(1.2 * 1.2)
+    if value == "xx-large" return .Some(1.2 * 1.2 * 1.2)
+    .None
+}
+
+fn spanSize(&list AttrList, &size markupSize, start u32, value String) bool {
+    if value == "larger" || value == "smaller" {
+        if value == "larger" { size.scale = size.scale * 1.2 }
+        if value == "smaller" { size.scale = size.scale / 1.2 }
+        if size.points > 0 {
+            spanAdd(&list, start, "size", decimalSigned(reals.Whole(reals.Of(size.points) * size.scale)))
+            return true
+        }
+        spanAdd(&list, start, "scale", reals.Shortest(size.scale))
+        return true
+    }
+    match spanLength(value) {
+        Some(units): {
+            if units <= 0 return false
+            size.points = units
+            size.scale = 1.0
+            spanAdd(&list, start, "size", decimalSigned(units))
+        }
+        None: {
+            const factor = spanScale(value) else { return false }
+            size.points = 0
+            size.scale = factor
+            spanAdd(&list, start, "scale", reals.Shortest(factor))
+        }
+    }
+    true
+}
+
+fn spanHex(value u32) String {
+    var digits = hexDigits(value, false)
+    while text.ByteLen(digits) < 4 { digits = "0" + digits }
+    digits
+}
+
+fn spanWithout(value String, skip u64) String {
+    var result = ""
+    var first u64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        if xmlByte(value, index) == skip {
+            result = result + byteSlice(value, first, index)
+            first = index + 1
+        }
+        index += 1
+    }
+    result + byteSlice(value, first, index)
+}
+
+fn spanColor(&list AttrList, start u32, kind String, value String) bool {
+    if !text.StartsWith(value, "#") {
+        const rgb = markupNamedColor(spanWithout(asciiLower(value), 32)) else { return false }
+        spanAdd(&list, start, kind, "#" + spanHex((rgb >> 16) * 257) + spanHex(((rgb >> 8) & 255) * 257) + spanHex((rgb & 255) * 257))
+        return true
+    }
+    const length = text.ByteLen(value) - 1
+    var channels u64 = 3
+    if length == 4 || length == 8 || length == 16 {
+        if kind != "foreground" && kind != "background" return false
+        channels = 4
+    }
+    const width = length / channels
+    if width == 0 || width > 4 || width * channels != length return false
+    var digits = "#"
+    var alpha u32 = 65535
+    var index u64 = 1
+    while index <= length {
+        var channel u32 = 0
+        var n u64 = 0
+        while n < width {
+            const digit = xmlDigit(xmlByte(value, index))
+            if digit > 15 return false
+            channel = channel * 16 + digit
+            index += 1
+            n += 1
+        }
+        if width == 1 { channel = channel * 4369 }
+        if width == 2 { channel = channel * 257 }
+        if width == 3 { channel = channel * 16 + (channel >> 8) }
+        if index > width * 3 + 1 {
+            alpha = channel
+            continue
+        }
+        digits = digits + spanHex(channel)
+    }
+    spanAdd(&list, start, kind, digits)
+    if alpha != 65535 { spanAdd(&list, start, kind + "-alpha", decimalUnsigned(u64.From(alpha))) }
+    true
+}
+
+fn spanWeight(value String) Option<String> {
+    const names = ["thin", "ultralight", "light", "semilight", "book", "normal", "medium", "semibold", "bold", "ultrabold", "heavy", "ultraheavy"]
+    const values = ["100", "200", "300", "350", "380", "400", "500", "600", "700", "800", "900", "1000"]
+    var index usize = 0
+    while index < len(names) {
+        if names[index] == value || values[index] == value return .Some(text.Copy(names[index]))
+        index += 1
+    }
+    if value == "extralight" return .Some("ultralight")
+    if value == "demilight" return .Some("semilight")
+    if value == "extrabold" return .Some("ultrabold")
+    if value == "extraheavy" || value == "ultrablack" || value == "extrablack" return .Some("ultraheavy")
+    if value == "regular" return .Some("normal")
+    if value == "demibold" return .Some("semibold")
+    if value == "black" return .Some("heavy")
+    const number = parse.I32(value) else { return .None }
+    .Some(decimalSigned(i64.From(number)))
+}
+
+fn spanFlags(value String) Option<String> {
+    var flags u32 = 0
+    var index u64 = 0
+    var start u64 = 0
+    while index <= text.ByteLen(value) {
+        if index == text.ByteLen(value) || xmlByte(value, index) == 124 {
+            const flag = trimSvg(byteSlice(value, start, index))
+            if flag == "spaces" { flags = flags | 1 }
+            if flag == "line-breaks" { flags = flags | 2 }
+            if flag == "ignorables" { flags = flags | 4 }
+            if flag != "none" && flag != "spaces" && flag != "line-breaks" && flag != "ignorables" return .None
+            start = index + 1
+        }
+        index += 1
+    }
+    .Some(decimalUnsigned(u64.From(flags)))
+}
+
+fn spanEnum(kind String, value String) Option<String> {
+    if kind == "weight" return spanWeight(spanWithout(asciiLower(value), 45))
+    if kind == "show" return spanFlags(value)
+    if kind == "fallback" || kind == "allow-breaks" || kind == "strikethrough" || kind == "insert-hyphens" {
+        if value == "true" || value == "yes" || value == "t" || value == "y" return .Some("true")
+        if value == "false" || value == "no" || value == "f" || value == "n" return .Some("false")
+        return .None
+    }
+    var options = ""
+    if kind == "style" { options = "normal italic oblique" }
+    if kind == "variant" { options = "normal small-caps all-small-caps petite-caps all-petite-caps unicase title-caps" }
+    if kind == "stretch" { options = "ultra-condensed extra-condensed condensed semi-condensed normal semi-expanded expanded extra-expanded ultra-expanded" }
+    if kind == "underline" { options = "none single double low error single-line double-line error-line" }
+    if kind == "overline" { options = "none single" }
+    if kind == "gravity" { options = "south east north west" }
+    if kind == "gravity-hint" { options = "natural strong line" }
+    if kind == "text-transform" { options = "none lowercase uppercase capitalize" }
+    if kind == "baseline-shift" { options = "none superscript subscript" }
+    if kind == "font-scale" { options = "none superscript subscript small-caps" }
+    if value == "" || text.Contains(value, " ") return .None
+    const font = kind == "style" || kind == "variant" || kind == "stretch"
+    const name = if font { spanWithout(asciiLower(value), 45) } else { text.Copy(value) }
+    var start u64 = 0
+    var index u64 = 0
+    var number u64 = 0
+    while index <= text.ByteLen(options) {
+        if index == text.ByteLen(options) || xmlByte(options, index) == 32 {
+            const option = byteSlice(options, start, index)
+            if name == option || (font && name == spanWithout(option, 45)) return .Some(text.Copy(option))
+            if !font && name == decimalUnsigned(number) && option != "" return .Some(text.Copy(option))
+            start = index + 1
+            number += 1
+        }
+        index += 1
+    }
+    .None
+}
+
+fn spanValue(&list AttrList, &size markupSize, start u32, kind String, value String) bool {
+    if kind == "size" return spanSize(&list, &size, start, value)
+    if kind == "foreground" || kind == "background" || text.EndsWith(kind, "-color") {
+        return spanColor(&list, start, kind, value)
+    }
+    if kind == "foreground-alpha" || kind == "background-alpha" {
+        var alpha i64 = 0
+        if text.EndsWith(value, "%") {
+            const percent = parse.I32(byteSlice(value, 0, text.ByteLen(value) - 1)) else { return false }
+            if percent < 1 || percent > 100 return false
+            alpha = i64.From(percent) * 65535 / 100
+        }
+        if !text.EndsWith(value, "%") {
+            const number = parse.I32(value) else { return false }
+            if number <= 0 || number > 65535 return false
+            alpha = i64.From(number)
+        }
+        spanAdd(&list, start, kind, decimalSigned(alpha))
+        return true
+    }
+    if kind == "segment" {
+        if value != "word" && value != "sentence" return false
+        spanAdd(&list, start, value, "1")
+        return true
+    }
+    if kind == "letter-spacing" {
+        const number = parse.I32(value) else { return false }
+        spanAdd(&list, start, kind, decimalSigned(i64.From(number)))
+        return true
+    }
+    if kind == "baseline-shift" && (value == "0" || value == "1" || value == "2") {
+        const shift = spanEnum(kind, value) else { return false }
+        spanAdd(&list, start, kind, shift)
+        return true
+    }
+    if kind == "rise" || kind == "baseline-shift" {
+        match spanLength(value) {
+            Some(units): {
+                if kind == "baseline-shift" && units >= -1024 && units <= 1024 return false
+                spanAdd(&list, start, kind, decimalSigned(units))
+                return true
+            }
+            None: {}
+        }
+    }
+    if kind == "line-height" {
+        const height = reals.Scan(value).Value
+        if height > 1024.0 && !text.Contains(value, ".") {
+            spanAdd(&list, start, "absolute-line-height", decimalSigned(reals.Whole(height)))
+            return true
+        }
+        spanAdd(&list, start, kind, reals.Shortest(height))
+        return true
+    }
+    if kind == "language" {
+        var end u64 = 0
+        while end < text.ByteLen(value) {
+            const byte = xmlByte(value, end)
+            if (byte < 65 || byte > 90) && (byte < 97 || byte > 122) && byte != 45 && byte != 95 break
+            end += 1
+        }
+        spanAdd(&list, start, kind, asciiLower(spanName(byteSlice(value, 0, end))))
+        return true
+    }
+    if kind == "font-desc" || kind == "family" || kind == "font-features" {
+        spanAdd(&list, start, kind, value)
+        return true
+    }
+    const parsed = spanEnum(kind, value) else { return false }
+    spanAdd(&list, start, kind, parsed)
+    true
+}
+
+fn markupAttributes(&list AttrList, &size markupSize, start u32, name String, &fields AttrList) bool {
+    if name == "b" { spanAdd(&list, start, "weight", "bold") }
+    if name == "i" { spanAdd(&list, start, "style", "italic") }
+    if name == "u" { spanAdd(&list, start, "underline", "single") }
+    if name == "tt" { spanAdd(&list, start, "family", "Monospace") }
+    if name == "s" { spanAdd(&list, start, "strikethrough", "true") }
+    if name == "sub" || name == "sup" {
+        var script = "subscript"
+        if name == "sup" { script = "superscript" }
+        spanAdd(&list, start, "font-scale", script)
+        spanAdd(&list, start, "baseline-shift", script)
+    }
+    if name == "big" return spanSize(&list, &size, start, "larger")
+    if name == "small" return spanSize(&list, &size, start, "smaller")
+    var index u64 = 0
+    while index < fields.Count() {
+        const field = fields.At(index)
+        if field.Kind == "font-desc" {
+            const desc = parseFontDescription(field.Value)
+            size.points = reals.Whole(reals.Rounded(desc.size * 1024.0))
+            size.scale = 1.0
+        }
+        index += 1
+    }
+    index = 0
+    while index < fields.Count() {
+        const field = fields.At(index)
+        if !spanValue(&list, &size, start, field.Kind, field.Value) return false
+        index += 1
+    }
+    true
+}

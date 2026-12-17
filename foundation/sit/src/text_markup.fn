@@ -1,0 +1,238 @@
+package sit
+
+import std.text
+
+struct ParsedMarkup {
+    Text String
+    Attributes AttrList
+    Accelerator u32
+    Error u32
+}
+
+struct markupSize {
+    points i64
+    scale f64
+}
+
+struct markupTag {
+    name String
+    first u64
+    limit u64
+    size markupSize
+}
+
+struct markupParser {
+    source String
+    pos u64
+    tags own arena<markupTag>
+    pending AttrList
+    closed own arena<u64>
+    result ParsedMarkup
+    mnemonic bool
+
+    fn space(&self) void {
+        while xmlIsSpace(xmlByte(self.source, self.pos)) {
+            self.pos += 1
+        }
+    }
+
+    fn name(&self) String {
+        const first = self.pos
+        while xmlIsNameByte(xmlByte(self.source, self.pos)) {
+            self.pos += 1
+        }
+        byteSlice(self.source, first, self.pos)
+    }
+
+    fn append(&self, value String) void {
+        if !self.mnemonic || !text.Contains(value, "_") {
+            self.result.Text = self.result.Text + value
+            return
+        }
+        var start u64 = 0
+        var pos u64 = 0
+        const total = text.ByteLen(value)
+        while pos + 1 < total {
+            if xmlByte(value, pos) != 95 {
+                pos += 1
+                continue
+            }
+            self.result.Text = self.result.Text + byteSlice(value, start, pos)
+            pos += 1
+            start = pos
+            const code = utf8DecodeAt(value, pos)
+            const length = utf8SequenceLength(xmlByte(value, pos))
+            pos += length
+            if code != 95 {
+                if self.result.Accelerator == 0 { self.result.Accelerator = code }
+                const offset = text.ByteLen(self.result.Text)
+                self.result.Attributes.Change(TextAttribute {
+                    Start = tvU32OfWide(offset) End = tvU32OfWide(offset + pos - start)
+                    Kind = "underline" Value = "low"
+                })
+            }
+        }
+        self.result.Text = self.result.Text + byteSlice(value, start, total)
+    }
+
+    fn close(&self, name String) bool {
+        if self.tags.len() == 0 return false
+        const top = self.tags.len() - 1
+        const tag = self.tags.take(top) else { return false }
+        const bounds = [tag.first, tag.limit]
+        const valid = tag.name == name
+        self.tags.restore(top, $tag)
+        if !valid return false
+        self.tags.truncate(top)
+        var index = bounds[1]
+        const end = tvU32OfWide(text.ByteLen(self.result.Text))
+        while index > bounds[0] {
+            index -= 1
+            discard self.closed.add(index)
+            const stored = self.pending.entries.take(index) else { return false }
+            var item = stored
+            item.End = end
+            self.pending.entries.restore(index, $item)
+        }
+        true
+    }
+
+    fn open(&self, name String) u32 {
+        if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" return 3
+        var fields = NewAttrList()
+        while self.pos < text.ByteLen(self.source) {
+            self.space()
+            const next = xmlByte(self.source, self.pos)
+            if next == 47 || next == 62 break
+            const field = self.name()
+            if field == "" return 2
+            if name != "span" return 4
+            const kind = spanField(field)
+            if kind == "" return 4
+            self.space()
+            if xmlByte(self.source, self.pos) != 61 return 2
+            self.pos += 1
+            self.space()
+            const quote = xmlByte(self.source, self.pos)
+            if quote != 34 && quote != 39 return 2
+            self.pos += 1
+            const first = self.pos
+            while self.pos < text.ByteLen(self.source) && xmlByte(self.source, self.pos) != quote {
+                if xmlByte(self.source, self.pos) == 60 return 2
+                self.pos += 1
+            }
+            if self.pos >= text.ByteLen(self.source) return 2
+            const value = markupDecode(byteSlice(self.source, first, self.pos)) else { return 2 }
+            self.pos += 1
+            const order = spanOrder(kind, value)
+            var index u64 = 0
+            while index < fields.Count() {
+                if fields.At(index).Kind == kind return 5
+                index += 1
+            }
+            fields.Insert(TextAttribute { Start = order End = order Kind = kind Value = value })
+        }
+        const empty = xmlByte(self.source, self.pos) == 47
+        if empty { self.pos += 1 }
+        if xmlByte(self.source, self.pos) != 62 return 2
+        self.pos += 1
+        var size = markupSize { points = 0 scale = 1.0 }
+        if self.tags.len() > 0 {
+            const parent = self.tags.len() - 1
+            size = visitArena<markupTag, markupSize>(&self.tags, parent, fn(item markupTag) markupSize { item.size })
+        }
+        const first = self.pending.Count()
+        const offset = tvU32OfWide(text.ByteLen(self.result.Text))
+        if !markupAttributes(&self.pending, &size, offset, name, &fields) return 5
+        discard self.tags.add(markupTag { name = text.Copy(name) first = first limit = self.pending.Count() size = size })
+        if empty && !self.close(name) return 2
+        0
+    }
+
+    fn parse(&self) u32 {
+        const total = text.ByteLen(self.source)
+        while self.pos < total {
+            if xmlByte(self.source, self.pos) != 60 {
+                const start = self.pos
+                while self.pos < total && xmlByte(self.source, self.pos) != 60 {
+                    self.pos += 1
+                }
+                const value = markupDecode(byteSlice(self.source, start, self.pos)) else { return 2 }
+                self.append(value)
+                continue
+            }
+            self.pos += 1
+            var stop = ""
+            if byteSlice(self.source, self.pos, self.pos + 3) == "!--" { stop = "-->" }
+            if byteSlice(self.source, self.pos, self.pos + 8) == "![CDATA[" { stop = "]]>" }
+            if xmlByte(self.source, self.pos) == 63 { stop = "?>" }
+            if stop != "" {
+                const tail = byteSlice(self.source, self.pos, total)
+                const length = text.Find(tail, stop) else { return 2 }
+                self.pos += length + text.ByteLen(stop)
+                continue
+            }
+            const closing = xmlByte(self.source, self.pos) == 47
+            if closing { self.pos += 1 }
+            const name = self.name()
+            if name == "" return 2
+            if closing {
+                self.space()
+                if xmlByte(self.source, self.pos) != 62 || !self.close(name) return 2
+                self.pos += 1
+                continue
+            }
+            const error = self.open(name)
+            if error != 0 return error
+        }
+        if self.tags.len() != 0 return 2
+        var index = self.closed.len()
+        while index > 0 {
+            index -= 1
+            const id = visitArena<u64, u64>(&self.closed, index, fn(value u64) u64 { value })
+            self.result.Attributes.Insert(self.pending.At(id))
+        }
+        0
+    }
+}
+
+fn markupDecode(value String) Option<String> {
+    if !text.Contains(value, "&") return .Some(text.Copy(value))
+    var index u64 = 0
+    var first u64 = 0
+    var result = ""
+    while index < text.ByteLen(value) {
+        if xmlByte(value, index) != 38 {
+            index += 1
+            continue
+        }
+        result = result + byteSlice(value, first, index)
+        index += 1
+        first = index
+        while index < text.ByteLen(value) && xmlByte(value, index) != 59 { index += 1 }
+        if index >= text.ByteLen(value) return .None
+        const entity = byteSlice(value, first, index)
+        var decoded = xmlNamedEntity(entity)
+        if text.StartsWith(entity, "#") {
+            const code = xmlCharacterReference(entity)
+            if code == 0 || code > 1114111 || (code >= 55296 && code <= 57343) return .None
+            decoded = utf8Encode(code)
+        }
+        if decoded == "" return .None
+        result = result + decoded
+        index += 1
+        first = index
+    }
+    .Some(result + byteSlice(value, first, index))
+}
+
+fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
+    var parser = markupParser {
+        source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<u64>()
+        result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+        mnemonic = mnemonic
+    }
+    const error = parser.parse()
+    if error != 0 return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error }
+    replace parser.result with ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+}
