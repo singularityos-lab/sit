@@ -27,6 +27,7 @@ struct launchRecord {
     keyboardSerial u32
     pointerSerial u32
     windows own arena<windowLaunchSurface>
+    startupId Option<String>
     portalVersionNames own arena<String>
     portalVersionValues own arena<u32>
     portalOpenuriChecked bool
@@ -48,6 +49,7 @@ fn newLaunchRecord() launchRecord {
         keyboardSerial = 0
         pointerSerial = 0
         windows = newArena<windowLaunchSurface>()
+        startupId = .None
         portalVersionNames = newArena<String>()
         portalVersionValues = newArena<u32>()
         portalOpenuriChecked = false
@@ -78,12 +80,14 @@ fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
         None: {}
         Some(found): { seatRaw = found.raw }
     }
-    ui.Edit(fn(&state UiState) void capture(display, compositor, activationRaw, exporterRaw, seatRaw) {
+    const startupId = initialStartupId()
+    ui.Edit(fn(&state UiState) void capture(display, compositor, activationRaw, exporterRaw, seatRaw, startupId) {
         state.launch.display = display
         state.launch.compositor = compositor
         state.launch.activation = activationRaw
         state.launch.exporter = exporterRaw
         state.launch.seat = seatRaw
+        state.launch.startupId = launchCopyOptionText(startupId)
     })
 }
 

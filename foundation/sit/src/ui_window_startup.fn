@@ -1,0 +1,103 @@
+package sit
+
+import std.env
+import std.text
+
+/// GDK takes the Wayland activation token once when the display is opened.
+fn initialStartupId() Option<String> {
+    const xdg = environmentValue("XDG_ACTIVATION_TOKEN")
+    if xdg != "" {
+        discard env.Set("XDG_ACTIVATION_TOKEN", "")
+        return .Some(xdg)
+    }
+    const desktop = environmentValue("DESKTOP_STARTUP_ID")
+    if desktop == "" return .None
+    discard env.Set("DESKTOP_STARTUP_ID", "")
+    .Some(desktop)
+}
+
+fn sendStartupActivation(surface wlSurface, token Option<String>) void {
+    const snapshot = launchStateSnapshot()
+    if snapshot.activation == 0 || surface.raw == 0 return
+    match token {
+        Some(startup): {
+            xdgActivationV1 { raw = snapshot.activation }.Activate(startup, surface)
+            launchWaylandFlush(snapshot.display)
+        }
+        None: {}
+    }
+}
+
+/// gtk_window_notify_startup: a custom ID, the application activation that showed the
+/// window, or the display's initial token, in that order.
+fn sendInitialStartupId(id WidgetId, surface wlSurface) void {
+    const token = ui.Edit(fn(&state UiState) Option<String> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        var node = takeWidget(&state, slot)
+        const supplied = replace node.startupId with .None
+        const application = replace node.applicationStartupId with .None
+        restoreWidget(&state, slot, $node)
+        match supplied {
+            Some(value): {
+                if text.StartsWith(value, "_TIME") return .None
+                return .Some(value)
+            }
+            None: {}
+        }
+        if application.IsSome() return application
+        replace state.launch.startupId with .None
+    })
+    sendStartupActivation(surface, token)
+}
+
+/// A D-Bus platform-data token is valid only while the activation callback runs.
+fn windowTakeApplicationStartupId(id WidgetId) void {
+    const surface = launchSurfaceOfWindow(id)
+    const token = ui.Edit(fn(&state UiState) Option<String> capture(id, surface) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if state.objects.application.startupId == "" return .None
+        const startup = replace state.objects.application.startupId with ""
+        if surface != 0 return .Some(startup)
+        var node = takeWidget(&state, slot)
+        node.applicationStartupId = .Some(startup)
+        restoreWidget(&state, slot, $node)
+        .None
+    })
+    if surface != 0 {
+        sendStartupActivation(wlSurface { raw = surface }, token)
+    }
+}
+
+/// gtk_window_set_startup_id on Wayland.
+fn windowSetStartupId(id WidgetId, startupId Option<String>) void {
+    const mapped = ui.Edit(fn(&state UiState) bool capture(id, startupId) {
+        const slot = liveSlot(&state, id) else { return false }
+        var node = takeWidget(&state, slot)
+        const mapped = node.mapped
+        node.startupId = launchCopyOptionText(startupId)
+        restoreWidget(&state, slot, $node)
+        queueNotifyIn(&state, slot, "startup-id")
+        mapped
+    })
+    const surface = launchSurfaceOfWindow(id)
+    if surface != 0 {
+        var token = launchCopyOptionText(startupId)
+        var activate = mapped
+        match startupId {
+            Some(value): {
+                if text.StartsWith(value, "_TIME") {
+                    Window { id = id thread = currentUiThread() }.Present()
+                    token = launchStartupNotifyId()
+                    activate = true
+                }
+            }
+            None: {
+                token = ui.Edit(fn(&state UiState) Option<String> { replace state.launch.startupId with .None })
+            }
+        }
+        if activate {
+            sendStartupActivation(wlSurface { raw = surface }, token)
+        }
+    }
+    flushWidgetNotifies()
+}

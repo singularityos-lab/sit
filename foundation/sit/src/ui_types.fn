@@ -1058,6 +1058,16 @@ contract IsWindow extends Widget {
         requestWindowSurface(self.Id())
     }
 
+    /// gtk_window_set_startup_id.
+    fn SetStartupId(self, startupId String) void {
+        windowSetStartupId(self.Id(), .Some(text.Copy(startupId)))
+    }
+
+    /// gtk_window_set_startup_id with no ID.
+    fn UnsetStartupId(self) void {
+        windowSetStartupId(self.Id(), .None)
+    }
+
     /// gtk_window_get_gravity.
     fn GetGravity(self) WindowGravity {
         windowGravity(self.Id())

@@ -519,6 +519,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
                 layerComputeSize(id.Slot, &record, 0, 0)
                 layerSyncSize(id, &record, layerConfig)
                 surface.Commit()
+                sendInitialStartupId(id, surface)
                 return record
             }
             None: {}
@@ -542,6 +543,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     sendInitialFullscreen(toplevel, id)
     sendPendingRequests(toplevel, globals.seat, id.Slot)
     surface.Commit()
+    if toplevel.raw != 0 { sendInitialStartupId(id, surface) }
     windowRecord {
         slot = id.Slot
         generation = id.Generation
