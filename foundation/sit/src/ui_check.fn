@@ -111,6 +111,7 @@ fn checkButtonSetActive(button WidgetId, setting bool) void {
     })
     flushStateChanges()
     if changed {
+        notifyProperty(button, "active")
         emitEvent(button, eventToggled())
     }
 }

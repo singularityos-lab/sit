@@ -99,6 +99,7 @@ fn toggleButtonSetActive(button WidgetId, isActive bool) void {
     flushStateChanges()
     if changed {
         emitEvent(button, eventToggled())
+        notifyProperty(button, "active")
     }
 }
 

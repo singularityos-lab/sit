@@ -608,6 +608,8 @@ fn stackApply(id WidgetId, effects stackEffects) void {
     if effects.changed {
         emitEvent(id, eventVisibleChild())
         emitEvent(id, eventVisibleChildName())
+        notifyProperty(id, "visible-child")
+        notifyProperty(id, "visible-child-name")
         if effects.selectionCount > 0 {
             const model = stackValue(id).pages
             emitSelectionChanged(model, effects.selectionStart, effects.selectionCount)
@@ -1208,6 +1210,7 @@ struct StackPage {
         emitEvent(child, eventStackPageChanged())
         if stack.Slot != noWidget() {
             emitEvent(stack, eventVisibleChildName())
+            notifyProperty(stack, "visible-child-name")
         }
     }
 

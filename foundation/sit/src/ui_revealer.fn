@@ -260,6 +260,7 @@ fn revealerTick(id WidgetId, clock FrameClock) bool {
     })
     if revealed {
         emitEvent(id, eventChildRevealed())
+        notifyProperty(id, "child-revealed")
     }
     !finished
 }
@@ -302,6 +303,7 @@ fn revealerStartAnimation(id WidgetId, target f64) void {
     })
     if !changed return
     emitEvent(id, eventRevealChild())
+    notifyProperty(id, "reveal-child")
     if needsTick {
         const tick = addTickCallback(id, fn(clock FrameClock) bool capture(id) { revealerTick(id, clock) })
         ui.Edit(fn(&state UiState) void capture(id, tick) {
@@ -313,6 +315,7 @@ fn revealerStartAnimation(id WidgetId, target f64) void {
     }
     if revealed {
         emitEvent(id, eventChildRevealed())
+        notifyProperty(id, "child-revealed")
     }
 }
 

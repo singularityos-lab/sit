@@ -178,6 +178,7 @@ fn switchSetActive(id WidgetId, isActive bool) void {
         switchSetState(id, isActive)
     }
     emitEvent(id, eventSwitchActive())
+    notifyProperty(id, "active")
     ui.Edit(fn(&state UiState) void capture(id, isActive) {
         a11yUpdateState(&state, id, .Checked, AccessibleTristateOf(if isActive { .True } else { .False }))
     })
@@ -201,6 +202,7 @@ fn switchSetState(id WidgetId, value bool) void {
     flushStateChanges()
     if changed {
         emitEvent(id, eventSwitchState())
+        notifyProperty(id, "state")
     }
 }
 

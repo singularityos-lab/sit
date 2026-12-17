@@ -201,6 +201,7 @@ fn expanderSetExpandedIn(&state UiState, slot u32, expanded bool) void {
         }
     }
     a11yUpdateState(&state, widget, .Expanded, AccessibleBoolean(expanded))
+    queueNotifyIn(&state, slot, "expanded")
 }
 
 /// The activate signal: handlers first, then gtk_expander_activate, as G_SIGNAL_RUN_LAST orders them.
@@ -210,6 +211,7 @@ fn expanderActivate(id WidgetId) void {
         const expander = expanderOf(&state, slot)
         expanderSetExpandedIn(&state, slot, !expander.expanded)
     })
+    flushWidgetNotifies()
 }
 
 /// gtk_expander_set_label_widget.
@@ -320,6 +322,7 @@ struct Expander implements Widget {
 
     fn SetExpanded(self, expanded bool) void {
         widgetDo(self.id, fn(&state UiState, slot u32) void capture(expanded) { expanderSetExpandedIn(&state, slot, expanded) })
+        flushWidgetNotifies()
     }
 
     fn GetExpanded(self) bool {

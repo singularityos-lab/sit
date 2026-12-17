@@ -190,6 +190,7 @@ fn dropDownSelectionChanged(id WidgetId) void {
     dropDownResetSearch(value)
     SingleSelection { handle = value.popupSelection }.SetSelected(selected)
     emitEvent(id, eventDropDownSelected())
+    notifyProperty(id, "selected")
 }
 
 /// The value text selection_changed gives: the expression on the item, else a string object's string.
