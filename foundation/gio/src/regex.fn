@@ -1004,7 +1004,7 @@ fn regexCompileNode(&p regexProgram, nodeIndex i32) void {
     regexFail(&p, 0, "unknown error")
 }
 
-fn CompileRegex(pattern String) Result<regexProgram, GioError> {
+fn compileRegexProgram(pattern String) Result<regexProgram, GioError> {
     var program = regexProgram {
         pattern = text.Copy(pattern)
         pos = 0
@@ -1685,7 +1685,7 @@ fn regexInterpolate(
 
 /// g_regex_replace with compile and match flags 0: replaces every match of pattern in value with replacement.
 fn RegexReplace(pattern String, value String, replacement String) Result<String, GioError> {
-    const program = CompileRegex(pattern) else error {
+    const program = compileRegexProgram(pattern) else error {
         return .Err(error)
     }
     const tokens = SplitRegexReplacement(replacement) else error {

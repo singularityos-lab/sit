@@ -1,0 +1,19 @@
+package sit.gio
+
+import sinty.collections
+import std.collections as lists
+import std.text
+
+/// g_get_language_names: the session's locale fallback chain for messages, ending with "C".
+fn LanguageNames() own lists.List<String> {
+    const names = mimeDb.Edit(fn(&state MimeDbState) collections.Vec<String> {
+        mimeLanguageNamesIn(&state)
+    })
+    var result = lists.NewList<String>()
+    var index = names.Len()
+    while index > 0 {
+        index -= 1
+        names.Visit(index, fn(item String) void capture(&result) { result.PushFront(text.Copy(item)) })
+    }
+    result
+}

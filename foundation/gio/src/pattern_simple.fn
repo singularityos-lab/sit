@@ -1,0 +1,48 @@
+package sit.gio
+
+import std.text
+
+/// g_pattern_match_simple: '*' matches any run of characters and '?' exactly one, over UTF-8.
+fn PatternMatchSimple(pattern String, value String) bool {
+    const patternSize = text.ByteLen(pattern)
+    const valueSize = text.ByteLen(value)
+    var p u64 = 0
+    var v u64 = 0
+    var starP u64 = 0
+    var starV u64 = 0
+    var starred = false
+    while v < valueSize {
+        if p < patternSize {
+            const byte = uniByte(pattern, p)
+            if byte == 42 {
+                p += 1
+                starred = true
+                starP = p
+                starV = v
+                continue
+            }
+            if byte == 63 {
+                p += 1
+                const skip = uniSequenceLength(uniByte(value, v))
+                v += skip
+                continue
+            }
+            const step = uniSequenceLength(byte)
+            if uniDecodeAt(pattern, p) == uniDecodeAt(value, v) {
+                p += step
+                const advance = uniSequenceLength(uniByte(value, v))
+                v += advance
+                continue
+            }
+        }
+        if !starred return false
+        const retry = uniSequenceLength(uniByte(value, starV))
+        starV += retry
+        v = starV
+        p = starP
+    }
+    while p < patternSize && uniByte(pattern, p) == 42 {
+        p += 1
+    }
+    p == patternSize
+}

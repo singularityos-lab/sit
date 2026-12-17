@@ -479,3 +479,9 @@ fn UriFileScheme(uri String) String {
 fn FileUriPath(uri String) Option<String> {
     fileUriPath(uri)
 }
+
+/// g_filename_to_uri without a hostname: None for a relative path.
+fn FilePathUri(path String) Option<String> {
+    if !PathIsAbsolute(path) return .None
+    .Some(mimeFilenameToUri(path))
+}

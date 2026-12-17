@@ -1,0 +1,34 @@
+package sit.gio
+
+import gvariant
+import sinty.collections
+import std.text
+
+/// g_icon_deserialize: a plain string, or the (sv) form with the themed, file and bytes tags.
+fn DeserializeIcon(value gvariant.Variant) Option<Icon> {
+    if value.Is("v") return DeserializeIcon(value.Child(0))
+    if value.Is("s") return IconNewForString(value.Text())
+    if !value.Is("(sv)") return .None
+    const tag = value.Child(0).Text()
+    const payload = value.Child(1).Child(0)
+    if tag == "file" {
+        if !payload.Is("s") return .None
+        return .Some(iconFromUri(payload.Text()))
+    }
+    if tag == "themed" {
+        if payload.Is("s") return .Some(Icon.Themed(NewThemedIcon(payload.Text())))
+        if !payload.Is("as") return .None
+        var names = collections.NewVec<String>()
+        var index u64 = 0
+        while index < payload.Len() {
+            names.Push(payload.Child(index).Text())
+            index += 1
+        }
+        return .Some(Icon.Themed(NewThemedIconFromNames(names)))
+    }
+    if tag == "bytes" {
+        if !payload.Is("ay") return .None
+        return .Some(Icon.Bytes(payload.Bytes()))
+    }
+    .None
+}

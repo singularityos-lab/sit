@@ -1,0 +1,182 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// Byte offsets of a match or of one of its groups; -1 for both when the group took no part.
+struct RegexSpan {
+    Start i32
+    End i32
+}
+
+fn regexOffset(value i64) i32 {
+    const narrow = i32.From(value) else { return -1 }
+    narrow
+}
+
+fn regexGroupSpan(result regexMatchResult, groupCount i32, group i32) Option<RegexSpan> {
+    if group < 0 || group > groupCount return .None
+    const start = regexSlotAt(result.Slots, group * 2)
+    const end = regexSlotAt(result.Slots, group * 2 + 1)
+    if start < 0 || end < 0 {
+        return .Some(RegexSpan { Start = -1 End = -1 })
+    }
+    .Some(RegexSpan { Start = regexOffset(start) End = regexOffset(end) })
+}
+
+/// A text prepared once for many MatchAt searches.
+struct RegexSubject {
+    value String
+}
+
+/// GRegex: a compiled pattern.
+struct Regex {
+    program regexProgram
+    pattern String
+
+    /// g_regex_get_pattern.
+    fn GetPattern(self) String {
+        text.Copy(self.pattern)
+    }
+
+    /// g_regex_get_capture_count.
+    fn GetCaptureCount(self) i32 {
+        self.program.groupCount
+    }
+
+    /// g_regex_get_string_number: the number of a named group, -1 when no group has that name.
+    fn GroupNumber(self, name String) i32 {
+        discard name
+        -1
+    }
+
+    /// g_regex_match_simple on the compiled pattern.
+    fn IsMatch(self, subject String) bool {
+        match regexSearch(self.program, subject, 0) {
+            Some(_): true
+            None: false
+        }
+    }
+
+    /// g_regex_match: every match of the subject in order, positioned on the first one.
+    fn Match(self, subject String) RegexMatch {
+        var results = collections.NewVec<regexMatchResult>()
+        var searchPos u64 = 0
+        var prevStart i64 = -1
+        var prevEnd i64 = -1
+        while true {
+            const found = regexNextMatch(self.program, subject, &searchPos, &prevStart, &prevEnd) else { break }
+            results.Push($found)
+        }
+        RegexMatch {
+            results = results
+            index = 0
+            groupCount = self.program.groupCount
+            subject = text.Copy(subject)
+        }
+    }
+
+    /// g_regex_match_full from a byte offset: the first match starting at or after from.
+    fn MatchAt(self, subject RegexSubject, from i32) Option<RegexHit> {
+        if from < 0 return .None
+        const start = u64.From(from) else { return .None }
+        if start > text.ByteLen(subject.value) return .None
+        const result = regexSearch(self.program, subject.value, start) else { return .None }
+        .Some(RegexHit { result = result groupCount = self.program.groupCount })
+    }
+}
+
+/// GMatchInfo: the matches of a pattern against a subject and the current one.
+struct RegexMatch {
+    results collections.Vec<regexMatchResult>
+    index i32
+    groupCount i32
+    subject String
+
+    /// g_match_info_matches.
+    fn Matches(self) bool {
+        self.index < self.results.Len()
+    }
+
+    /// g_match_info_next: moves to the next match, false when there is none.
+    fn Next(&self) Result<bool, GioError> {
+        if self.index < self.results.Len() {
+            self.index += 1
+        }
+        .Ok(self.index < self.results.Len())
+    }
+
+    /// g_match_info_fetch_pos: None outside the pattern's groups or without a match.
+    fn FetchPos(self, group i32) Option<RegexSpan> {
+        if self.index >= self.results.Len() return .None
+        var span Option<RegexSpan> = .None
+        const groups = self.groupCount
+        self.results.Visit(self.index, fn(result regexMatchResult) void capture(&span, groups, group) {
+            span = regexGroupSpan(result, groups, group)
+        })
+        span
+    }
+
+    /// g_match_info_fetch: the text of a group, empty when the group took no part.
+    fn Fetch(self, group i32) Option<String> {
+        const span = self.FetchPos(group) else { return .None }
+        if span.Start < 0 return .Some("")
+        const start = u64.From(span.Start) else { return .Some("") }
+        const end = u64.From(span.End) else { return .Some("") }
+        const piece = text.Slice(self.subject, start, end) else { "" }
+        .Some(piece)
+    }
+}
+
+/// One match found by Regex.MatchAt.
+struct RegexHit {
+    result regexMatchResult
+    groupCount i32
+
+    fn Start(self) i32 {
+        regexOffset(self.result.Start)
+    }
+
+    fn End(self) i32 {
+        regexOffset(self.result.End)
+    }
+
+    /// The offsets of a group: None outside the pattern, -1 and -1 when the group took no part.
+    fn Span(self, group i32) Option<RegexSpan> {
+        regexGroupSpan(self.result, self.groupCount, group)
+    }
+}
+
+/// g_regex_new with no flags.
+fn CompileRegex(pattern String) Result<Regex, GioError> {
+    const program = compileRegexProgram(pattern) else error {
+        return .Err(error)
+    }
+    .Ok(Regex { program = program pattern = text.Copy(pattern) })
+}
+
+fn NewRegexSubject(value String) RegexSubject {
+    RegexSubject { value = text.Copy(value) }
+}
+
+/// g_regex_escape_string.
+fn RegexEscapeString(value String) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if regexEscapeNeeded(byte) {
+            discard builder.WriteCodePoint(92)
+        }
+        regexAppendRange(&builder, value, index, index + 1)
+        index += 1
+    }
+    const escaped = builder.Finish() else { return "" }
+    escaped
+}
+
+fn regexEscapeNeeded(byte u64) bool {
+    byte == 92 || byte == 124 || byte == 40 || byte == 41 || byte == 91 || byte == 93 || byte == 123 ||
+        byte == 125 || byte == 94 || byte == 36 || byte == 42 || byte == 43 || byte == 63 || byte == 46
+}

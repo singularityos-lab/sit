@@ -1,0 +1,89 @@
+package sit
+
+fn widgetKindIs(id WidgetId, kind widgetKind) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, kind) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == kind
+    })
+}
+
+/// The toggle button behind a widget handle, when it is one.
+fn ToggleButtonOf(widget Widget) Option<ToggleButton> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .ToggleButton) return .None
+    .Some(ToggleButton { id = id thread = currentUiThread() })
+}
+
+/// The check button behind a widget handle, when it is one.
+fn CheckButtonOf(widget Widget) Option<CheckButton> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .CheckButton) return .None
+    .Some(CheckButton { id = id thread = currentUiThread() })
+}
+
+/// The video behind a widget handle, when it is one.
+fn VideoOf(widget Widget) Option<Video> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .Video) return .None
+    .Some(Video { id = id thread = currentUiThread() })
+}
+
+/// The progress bar behind a widget handle, when it is one.
+fn ProgressBarOf(widget Widget) Option<ProgressBar> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .ProgressBar) return .None
+    .Some(ProgressBar { id = id thread = currentUiThread() })
+}
+
+/// The paned behind a widget handle, when it is one.
+fn PanedOf(widget Widget) Option<Paned> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .Paned) return .None
+    .Some(Paned { id = id thread = currentUiThread() })
+}
+
+/// The expander behind a widget handle, when it is one.
+fn ExpanderOf(widget Widget) Option<Expander> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .Expander) return .None
+    .Some(Expander { id = id thread = currentUiThread() })
+}
+
+/// The GtkRange behind a widget handle: a range or a scale, never a spin button or a scrollbar.
+fn RangeFromWidget(widget Widget) Option<Range> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        const kind = widgetKindOf(&state, slot)
+        kind == .Range || kind == .Scale
+    })
+    if !matches return .None
+    .Some(Range { id = id thread = currentUiThread() })
+}
+
+/// The icon paintable behind a paintable, when it is one.
+fn IconPaintableOf(paintable IsPaintable) Option<IconPaintable> {
+    const id = paintable.PaintableId()
+    const kind = ui.Edit(fn(&state UiState) u8 capture(id) {
+        paintableKindOf(&state, id)
+    })
+    if kind != paintableKindIcon() return .None
+    .Some(IconPaintable { id = id thread = currentUiThread() })
+}
+
+/// The column behind an item of a column view's GetColumns list, when it is a live column.
+fn ColumnViewColumnOf(item ModelItem) Option<ColumnViewColumn> {
+    const key = match item {
+        Key(found): found
+        _: { return .None }
+    }
+    const handle = columnFromKey(key)
+    const alive = ui.Edit(fn(&state UiState) bool capture(handle) {
+        match columnIndexOf(&state, handle) {
+            Some(_): true
+            None: false
+        }
+    })
+    if !alive return .None
+    .Some(ColumnViewColumn { handle = handle })
+}
