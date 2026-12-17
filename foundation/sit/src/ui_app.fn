@@ -2484,6 +2484,14 @@ struct UiDispatcher {
     }
 }
 
+/// Posts readiness only after the task has produced its result. The UI can then join
+/// the ready task and take the result without sending it across the dispatcher.
+task notifyUiTaskReady<T>($work Task<T>, $dispatcher UiDispatcher, $ready transferable fn() void) T {
+    const result = $work.wait()
+    dispatcher.Post($ready)
+    result
+}
+
 /// The dispatcher of the calling thread's UI loop, usable from other threads once moved there.
 fn GetUiDispatcher() UiDispatcher {
     ensureUiPostChannel()

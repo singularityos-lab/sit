@@ -1,0 +1,50 @@
+package sit
+
+/// The result of gtk_uri_launcher_launch, tied to the launcher that started it.
+struct UriLaunchResult {
+    launcher u32
+    outcome Result<bool, LaunchError>
+}
+
+struct uriLaunchCompletion {
+    launcher u32
+    ready fn(UriLauncher, $UriLaunchResult) void
+    work Option<Task<Result<bool, LaunchError>>>
+}
+
+struct uriLaunchCompletionTable {
+    pending own arena<uriLaunchCompletion>
+}
+
+@threadlocal
+var uriLaunchCallbacks uriLaunchCompletionTable = uriLaunchCompletionTable { pending = newArena<uriLaunchCompletion>() }
+
+fn startUriLaunchCompletion(launcher u32, $work Task<Result<bool, LaunchError>>, $ready fn(UriLauncher, $UriLaunchResult) void) void {
+    var held Option<fn(UriLauncher, $UriLaunchResult) void> = .Some(ready)
+    const token = uriLaunchCallbacks.Edit(fn(&table uriLaunchCompletionTable) u64 capture(launcher, &held) {
+        const callback = replace held with .None else { panic("Missing URI launch callback") }
+        table.pending.add(uriLaunchCompletion { launcher = launcher ready = callback work = .None })
+    })
+    const dispatcher = GetUiDispatcher()
+    const worker = spawn notifyUiTaskReady<Result<bool, LaunchError>>($work, $dispatcher, fn() void capture(token) {
+        completeUriLaunch(token)
+    })
+    var pending Option<Task<Result<bool, LaunchError>>> = .Some(worker)
+    uriLaunchCallbacks.Edit(fn(&table uriLaunchCompletionTable) void capture(token, &pending) {
+        const found = table.pending.take(token) else { return }
+        var entry = found
+        entry.work = replace pending with .None
+        table.pending.restore(token, $entry)
+    })
+}
+
+fn completeUriLaunch(token u64) void {
+    const found = uriLaunchCallbacks.Edit(fn(&table uriLaunchCompletionTable) Option<uriLaunchCompletion> capture(token) {
+        table.pending.take(token)
+    }) else { return }
+    const uriLaunchCompletion { launcher ready work } = found
+    const worker = work else { return }
+    const outcome = $worker.wait()
+    const result = UriLaunchResult { launcher = launcher outcome = outcome }
+    ready(UriLauncher { index = launcher }, $result)
+}

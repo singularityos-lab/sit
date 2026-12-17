@@ -256,6 +256,25 @@ struct UriLauncher {
         const copy = launcherRecordText(self.index)
         spawn uriLauncherLaunchTask($copy, $parent, $cancellation)
     }
+
+    fn LaunchAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(UriLauncher, $UriLaunchResult) void) void {
+        const work = self.Launch(parent, $cancellation)
+        startUriLaunchCompletion(self.index, $work, $ready)
+    }
+
+    fn LaunchFinish(self, $result UriLaunchResult) Result<bool, LaunchError> {
+        if result.launcher != self.index {
+            const message = "URI launch result does not match its originating launcher"
+            Critical("sit", message)
+            return .Err(.Failed(message))
+        }
+        const UriLaunchResult { launcher as source outcome } = result
+        discard source
+        match outcome {
+            Ok(launched): .Ok(launched)
+            Err(problem): .Err(problem)
+        }
+    }
 }
 
 fn uriLauncherCanLaunchOption(uri Option<String>, parent Option<Window>) bool {
