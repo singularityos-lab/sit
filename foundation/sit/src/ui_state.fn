@@ -430,7 +430,10 @@ fn unlinkWidget(&state UiState, slot u32) void {
 
 /// Links a detached slot under parent right after previous, or first when previous is noWidget.
 fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
+    if slot == previous return
     const current = widgetLink(&state, slot, 0)
+    if current == parent && previous != noWidget() && widgetLink(&state, slot, 1) == previous return
+    if current == parent && previous == noWidget() && widgetLink(&state, parent, 3) == slot return
     const added = current != parent
     if current != noWidget() && current != parent {
         detachWidget(&state, slot)
