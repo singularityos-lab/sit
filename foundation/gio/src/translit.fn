@@ -1,0 +1,336 @@
+package sit.gio
+
+import sinty.collections
+import std.bytes
+import std.text
+
+struct translitTables {
+    loaded bool
+    source collections.Vec<u32>
+    ascii collections.Vec<u32>
+    mappings collections.Vec<u32>
+    ranges collections.Vec<u32>
+    chains collections.Vec<u32>
+    chainStarts collections.Vec<u32>
+    localeNames collections.Vec<String>
+    localeItems collections.Vec<u32>
+}
+
+struct translitHit {
+    packed bool
+    start u32
+    length u32
+    inline u32
+    consumed u32
+}
+
+/// The transliteration tables of the calling thread, decoded on first use.
+@threadlocal
+var translitShared translitTables = translitTables {
+    loaded = false
+    source = collections.NewVec<u32>()
+    ascii = collections.NewVec<u32>()
+    mappings = collections.NewVec<u32>()
+    ranges = collections.NewVec<u32>()
+    chains = collections.NewVec<u32>()
+    chainStarts = collections.NewVec<u32>()
+    localeNames = collections.NewVec<String>()
+    localeItems = collections.NewVec<u32>()
+}
+
+fn translitDecode(encoded String) own bytes.Bytes {
+    const data = bytes.DecodeBase64(encoded) else error {
+        discard error
+        return bytes.FromText("")
+    }
+    data
+}
+
+fn translitBytesInto(&list collections.Vec<u32>, encoded String) void {
+    const data = translitDecode(encoded)
+    const size = data.Len() else { 0 }
+    var at u64 = 0
+    while at < size {
+        const value = data.At(at) else { 0 }
+        list.Push(uniU32(value))
+        at += 1
+    }
+}
+
+fn translitHalvesInto(&list collections.Vec<u32>, encoded String) void {
+    const data = translitDecode(encoded)
+    const size = data.Len() else { 0 }
+    var at u64 = 0
+    while at + 2 <= size {
+        const low = data.At(at) else { 0 }
+        const high = data.At(at + 1) else { 0 }
+        list.Push(uniU32(low | (high << 8)))
+        at += 2
+    }
+}
+
+fn translitWordsInto(&list collections.Vec<u32>, encoded String) void {
+    const data = translitDecode(encoded)
+    const size = data.Len() else { 0 }
+    var at u64 = 0
+    while at + 4 <= size {
+        list.Push(unicodeWord(data, at))
+        at += 4
+    }
+}
+
+fn translitEnsure(&tables translitTables) void {
+    if tables.loaded return
+    tables.loaded = true
+    translitWordsInto(&tables.source, translitSourceBase64())
+    translitBytesInto(&tables.ascii, translitAsciiBase64())
+    translitHalvesInto(&tables.mappings, translitMappingsBase64())
+    translitHalvesInto(&tables.ranges, translitRangesBase64())
+    translitBytesInto(&tables.chains, translitChainsBase64())
+    translitBytesInto(&tables.chainStarts, translitChainStartsBase64())
+    const names = translitDecode(translitLocaleNamesBase64())
+    var index = collections.NewVec<u32>()
+    translitBytesInto(&index, translitLocaleIndexBase64())
+    const size = names.Len() else { 0 }
+    var entry u64 = 0
+    while entry + 1 < uniCount(index) {
+        const offset = u64.From(uniPointAt(&index, entry))
+        var end = offset
+        while end < size {
+            const byte = names.At(end) else { 0 }
+            if byte == 0 break
+            end += 1
+        }
+        const slice = names.Slice(offset, end) else { bytes.FromText("") }
+        const name = slice.Text() else { "" }
+        tables.localeNames.Push(text.Copy(name))
+        tables.localeItems.Push(uniPointAt(&index, entry + 1))
+        entry += 2
+    }
+}
+
+/// get_src_char.
+fn translitSourceChar(&tables translitTables, encoded u32, index u32) u32 {
+    if (encoded & 32768) == 0 return encoded
+    uniPointAt(&tables.source, u64.From((encoded & 4095) + index))
+}
+
+/// get_length.
+fn translitLength(encoded u32) u32 {
+    if (encoded & 32768) == 0 return 1
+    (encoded & 28672) >> 12
+}
+
+/// compare_mapping_entry.
+fn translitCompare(&tables translitTables, key0 u32, key1 u32, source u32) i32 {
+    const first = translitSourceChar(&tables, source, 0)
+    if key0 > first return 1
+    if key0 < first return -1
+    if translitLength(source) > 1 {
+        const second = translitSourceChar(&tables, source, 1)
+        if key1 > second return 1
+        if key1 < second return -1
+        return 0
+    }
+    if key1 != 0 return 1
+    0
+}
+
+/// lookup_in_mapping: bsearch over the mapping range of an item.
+fn translitInMapping(&tables translitTables, start u64, count u64, key0 u32, key1 u32) Option<translitHit> {
+    var low = start
+    var high = start + count
+    while low < high {
+        const middle = low + (high - low) / 2
+        const source = uniPointAt(&tables.mappings, middle * 2)
+        const order = translitCompare(&tables, key0, key1, source)
+        if order == 0 {
+            const ascii = uniPointAt(&tables.mappings, middle * 2 + 1)
+            return .Some(translitHit {
+                packed = (ascii & 32768) != 0
+                start = ascii & 4095
+                length = translitLength(ascii)
+                inline = ascii & 255
+                consumed = translitLength(source)
+            })
+        }
+        if order > 0 {
+            low = middle + 1
+            continue
+        }
+        high = middle
+    }
+    .None
+}
+
+/// lookup_in_item, following a chain of items while none matches.
+fn translitInItem(&tables translitTables, item u32, key0 u32, key1 u32) Option<translitHit> {
+    if (item & 128) == 0 {
+        const start = u64.From(uniPointAt(&tables.ranges, u64.From(item) * 2))
+        const count = u64.From(uniPointAt(&tables.ranges, u64.From(item) * 2 + 1))
+        return translitInMapping(&tables, start, count, key0, key1)
+    }
+    var at = u64.From(uniPointAt(&tables.chainStarts, u64.From(item & 127)))
+    while at < uniCount(tables.chains) {
+        const link = uniPointAt(&tables.chains, at)
+        if link == 255 break
+        const found = translitInItem(&tables, link, key0, key1)
+        if found.IsSome() return found
+        at += 1
+    }
+    .None
+}
+
+fn translitItemForOneLocale(&tables translitTables, key String) Option<u32> {
+    var index = 0
+    while index < tables.localeNames.Len() {
+        var same = false
+        tables.localeNames.Visit(index, fn(name String) void capture(key, &same) { same = text.Copy(name) == key })
+        if same {
+            const at = u64.From(index) else { return .None }
+            return .Some(uniPointAt(&tables.localeItems, at))
+        }
+        index += 1
+    }
+    .None
+}
+
+fn translitSpan(locale String, start u64) u64 {
+    const size = text.ByteLen(locale)
+    var end = start
+    while end < size {
+        const byte = uniByte(locale, end)
+        if byte == 95 || byte == 46 || byte == 64 break
+        end += 1
+    }
+    end - start
+}
+
+/// lookup_item_id_for_locale: language[_territory][.codeset][@modifier], trying language@modifier, then
+/// language_territory, then language.
+fn translitItemForLocale(&tables translitTables, locale String) u32 {
+    const size = text.ByteLen(locale)
+    const languageLength = translitSpan(locale, 0)
+    var next = languageLength
+    var territoryStart u64 = 0
+    var territoryLength u64 = 0
+    var modifierStart u64 = 0
+    var modifierLength u64 = 0
+    if next < size && uniByte(locale, next) == 95 {
+        territoryStart = next
+        territoryLength = translitSpan(locale, next + 1) + 1
+        next = territoryStart + territoryLength
+    }
+    if next < size && uniByte(locale, next) == 46 {
+        next = next + translitSpan(locale, next + 1) + 1
+    }
+    if next < size && uniByte(locale, next) == 64 {
+        modifierStart = next
+        modifierLength = translitSpan(locale, next + 1) + 1
+        next = modifierStart + modifierLength
+    }
+    if languageLength == 0 || next < size return translitDefaultItem()
+    const language = text.Slice(locale, 0, languageLength) else { "" }
+    if modifierLength > 0 && languageLength + modifierLength <= 10 {
+        const modifier = text.Slice(locale, modifierStart, modifierStart + modifierLength) else { "" }
+        const found = translitItemForOneLocale(&tables, language + modifier)
+        match found {
+            Some(item): { return item }
+            None: {}
+        }
+    }
+    if territoryLength > 0 && languageLength + territoryLength <= 10 {
+        const territory = text.Slice(locale, territoryStart, territoryStart + territoryLength) else { "" }
+        const found = translitItemForOneLocale(&tables, language + territory)
+        match found {
+            Some(item): { return item }
+            None: {}
+        }
+    }
+    if languageLength <= 10 {
+        const found = translitItemForOneLocale(&tables, text.Copy(language))
+        match found {
+            Some(item): { return item }
+            None: {}
+        }
+    }
+    translitDefaultItem()
+}
+
+fn translitIsAscii(value String) bool {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        if uniByte(value, index) >= 128 return false
+        index += 1
+    }
+    true
+}
+
+/// g_str_to_ascii: value transliterated to ASCII with the rules of fromLocale, or of the LC_CTYPE locale when none is
+/// given; characters without a transliteration become "?".
+fn StrToAscii(value String, fromLocale Option<String>) String {
+    if translitIsAscii(value) return text.Copy(value)
+    const locale = match fromLocale {
+        Some(name): text.Copy(name)
+        None: ctypeLocaleName()
+    }
+    const lookup = if text.ByteLen(locale) == 0 { "C" } else { text.Copy(locale) }
+    translitShared.Edit(fn(&tables translitTables) String capture(value, lookup) {
+        translitEnsure(&tables)
+        const item = translitItemForLocale(&tables, lookup)
+        var builder = text.NewBuilder()
+        const size = text.ByteLen(value)
+        var index u64 = 0
+        while index < size {
+            const lead = uniByte(value, index)
+            if lead < 128 {
+                const plain = text.Slice(value, index, index + 1) else { "" }
+                discard builder.Write(plain)
+                index += 1
+                continue
+            }
+            const first = uniDecodeAt(value, index)
+            index += uniSequenceLength(lead)
+            var second u32 = 0
+            if index < size && uniByte(value, index) >= 128 {
+                second = uniDecodeAt(value, index)
+            }
+            var hit = translitInItem(&tables, item, first, second)
+            if hit.IsNone() && second != 0 {
+                hit = translitInItem(&tables, item, first, 0)
+            }
+            match hit {
+                Some(found): {
+                    if !found.packed {
+                        discard builder.WriteCodePoint(u64.From(found.inline))
+                    }
+                    if found.packed {
+                        var at u64 = 0
+                        while at < u64.From(found.length) {
+                            discard builder.WriteCodePoint(u64.From(uniPointAt(&tables.ascii, u64.From(found.start) + at)))
+                            at += 1
+                        }
+                    }
+                    if found.consumed == 2 {
+                        const following = uniSequenceLength(uniByte(value, index))
+                        index += following
+                    }
+                }
+                None: {
+                    discard builder.Write("?")
+                }
+            }
+        }
+        const made = builder.Finish() else { return "" }
+        made
+    })
+}
+
+/// g_unichar_toupper.
+fn UnicharToupper(codepoint u32) u32 {
+    unicodeShared.Edit(fn(&tables unicodeTables) u32 capture(codepoint) {
+        unicodeEnsureTables(&tables)
+        unicharUpperSimple(&tables, codepoint)
+    })
+}

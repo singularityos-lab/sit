@@ -1,0 +1,158 @@
+package sit.gio
+
+test "g_str_to_ascii transliterates as GLib does for the default locale" {
+    expect(StrToAscii("Ærøskøbing", .None) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .None) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .None) == "final ff")
+    expect(StrToAscii("naïve café", .None) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .None) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .None) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .None) == "?emal")
+    expect(StrToAscii("Ü", .None) == "U")
+    expect(StrToAscii("日本", .None) == "??")
+    expect(StrToAscii("ẍy", .None) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .None) == "full")
+    expect(StrToAscii("𝐀𝐁", .None) == "AB")
+    expect(StrToAscii("Ö", .None) == "O")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the C locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("C")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("C")) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("C")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("C")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("C")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("C")) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .Some("C")) == "?emal")
+    expect(StrToAscii("Ü", .Some("C")) == "U")
+    expect(StrToAscii("日本", .Some("C")) == "??")
+    expect(StrToAscii("ẍy", .Some("C")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("C")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("C")) == "AB")
+    expect(StrToAscii("Ö", .Some("C")) == "O")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the de_DE.UTF-8 locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("de_DE.UTF-8")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("de_DE.UTF-8")) == "Groesse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("de_DE.UTF-8")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("de_DE.UTF-8")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("de_DE.UTF-8")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("de_DE.UTF-8")) == "UEnicoede EUR")
+    expect(StrToAscii("ǅemal", .Some("de_DE.UTF-8")) == "?emal")
+    expect(StrToAscii("Ü", .Some("de_DE.UTF-8")) == "UE")
+    expect(StrToAscii("日本", .Some("de_DE.UTF-8")) == "??")
+    expect(StrToAscii("ẍy", .Some("de_DE.UTF-8")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("de_DE.UTF-8")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("de_DE.UTF-8")) == "AB")
+    expect(StrToAscii("Ö", .Some("de_DE.UTF-8")) == "OE")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the de locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("de")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("de")) == "Groesse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("de")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("de")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("de")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("de")) == "UEnicoede EUR")
+    expect(StrToAscii("ǅemal", .Some("de")) == "?emal")
+    expect(StrToAscii("Ü", .Some("de")) == "UE")
+    expect(StrToAscii("日本", .Some("de")) == "??")
+    expect(StrToAscii("ẍy", .Some("de")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("de")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("de")) == "AB")
+    expect(StrToAscii("Ö", .Some("de")) == "OE")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the da_DK locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("da_DK")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("da_DK")) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("da_DK")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("da_DK")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("da_DK")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("da_DK")) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .Some("da_DK")) == "?emal")
+    expect(StrToAscii("Ü", .Some("da_DK")) == "U")
+    expect(StrToAscii("日本", .Some("da_DK")) == "??")
+    expect(StrToAscii("ẍy", .Some("da_DK")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("da_DK")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("da_DK")) == "AB")
+    expect(StrToAscii("Ö", .Some("da_DK")) == "O")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the sv_SE@euro locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("sv_SE@euro")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("sv_SE@euro")) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("sv_SE@euro")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("sv_SE@euro")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("sv_SE@euro")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("sv_SE@euro")) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .Some("sv_SE@euro")) == "?emal")
+    expect(StrToAscii("Ü", .Some("sv_SE@euro")) == "U")
+    expect(StrToAscii("日本", .Some("sv_SE@euro")) == "??")
+    expect(StrToAscii("ẍy", .Some("sv_SE@euro")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("sv_SE@euro")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("sv_SE@euro")) == "AB")
+    expect(StrToAscii("Ö", .Some("sv_SE@euro")) == "O")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the ja_JP locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("ja_JP")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("ja_JP")) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("ja_JP")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("ja_JP")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("ja_JP")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("ja_JP")) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .Some("ja_JP")) == "?emal")
+    expect(StrToAscii("Ü", .Some("ja_JP")) == "U")
+    expect(StrToAscii("日本", .Some("ja_JP")) == "??")
+    expect(StrToAscii("ẍy", .Some("ja_JP")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("ja_JP")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("ja_JP")) == "AB")
+    expect(StrToAscii("Ö", .Some("ja_JP")) == "O")
+}
+
+test "g_str_to_ascii transliterates as GLib does for an empty locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("")) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("")) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .Some("")) == "?emal")
+    expect(StrToAscii("Ü", .Some("")) == "U")
+    expect(StrToAscii("日本", .Some("")) == "??")
+    expect(StrToAscii("ẍy", .Some("")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("")) == "AB")
+    expect(StrToAscii("Ö", .Some("")) == "O")
+}
+
+test "g_str_to_ascii transliterates as GLib does for the bad_ locale" {
+    expect(StrToAscii("Ærøskøbing", .Some("bad_")) == "AEroeskoebing")
+    expect(StrToAscii("Größe straße", .Some("bad_")) == "Grosse strasse")
+    expect(StrToAscii("ﬁnal ﬀ", .Some("bad_")) == "final ff")
+    expect(StrToAscii("naïve café", .Some("bad_")) == "naive cafe")
+    expect(StrToAscii("Ⅻ ½ ©", .Some("bad_")) == "XII  1/2  (C)")
+    expect(StrToAscii("Ünïcödé €", .Some("bad_")) == "Unicode EUR")
+    expect(StrToAscii("ǅemal", .Some("bad_")) == "?emal")
+    expect(StrToAscii("Ü", .Some("bad_")) == "U")
+    expect(StrToAscii("日本", .Some("bad_")) == "??")
+    expect(StrToAscii("ẍy", .Some("bad_")) == "xy")
+    expect(StrToAscii("ｆｕｌｌ", .Some("bad_")) == "full")
+    expect(StrToAscii("𝐀𝐁", .Some("bad_")) == "AB")
+    expect(StrToAscii("Ö", .Some("bad_")) == "O")
+}
+
+test "g_unichar_toupper maps simple case pairs" {
+    expect(UnicharToupper(97) == 65)
+    expect(UnicharToupper(223) == 223)
+    expect(UnicharToupper(453) == 452)
+    expect(UnicharToupper(1072) == 1040)
+    expect(UnicharToupper(65) == 65)
+    expect(UnicharToupper(329) == 329)
+    expect(UnicharToupper(8064) == 8072)
+    expect(UnicharToupper(7838) == 7838)
+    expect(UnicharToupper(64256) == 64256)
+    expect(UnicharToupper(962) == 931)
+}

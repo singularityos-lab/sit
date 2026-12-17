@@ -62,6 +62,7 @@ fn hasMoreAbove(value String, start u64) bool {
 
 /// g_unichar_tolower over the generated mapping: the first lowered code point, or the code point itself.
 fn unicharLowerSimple(&tables unicodeTables, codepoint u32) u32 {
+    unicodeEnsureTables(&tables)
     const found = unicodeFind(&tables, .Lowercase, codepoint) else { return codepoint }
     const length = uniPointAt(&tables.words, found)
     if length == 0 return codepoint
