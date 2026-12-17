@@ -27,6 +27,8 @@ struct markupParser {
     tags own arena<markupTag>
     pending AttrList
     closed own arena<u64>
+    buffer own text.Builder
+    length u64
     result ParsedMarkup
     mnemonic bool
 
@@ -44,9 +46,14 @@ struct markupParser {
         byteSlice(self.source, first, self.pos)
     }
 
+    fn write(&self, value String) void {
+        discard self.buffer.Write(value)
+        self.length += text.ByteLen(value)
+    }
+
     fn append(&self, value String) void {
         if !self.mnemonic || !text.Contains(value, "_") {
-            self.result.Text = self.result.Text + value
+            self.write(value)
             return
         }
         var start u64 = 0
@@ -57,7 +64,7 @@ struct markupParser {
                 pos += 1
                 continue
             }
-            self.result.Text = self.result.Text + byteSlice(value, start, pos)
+            self.write(byteSlice(value, start, pos))
             pos += 1
             start = pos
             const code = utf8DecodeAt(value, pos)
@@ -65,14 +72,14 @@ struct markupParser {
             pos += length
             if code != 95 {
                 if self.result.Accelerator == 0 { self.result.Accelerator = code }
-                const offset = text.ByteLen(self.result.Text)
+                const offset = self.length
                 self.result.Attributes.Change(TextAttribute {
                     Start = tvU32OfWide(offset) End = tvU32OfWide(offset + pos - start)
                     Kind = "underline" Value = "low"
                 })
             }
         }
-        self.result.Text = self.result.Text + byteSlice(value, start, total)
+        self.write(byteSlice(value, start, total))
     }
 
     fn close(&self, name String) bool {
@@ -85,7 +92,7 @@ struct markupParser {
         if !valid return false
         self.tags.truncate(top)
         var index = bounds[1]
-        const end = tvU32OfWide(text.ByteLen(self.result.Text))
+        const end = tvU32OfWide(self.length)
         while index > bounds[0] {
             index -= 1
             discard self.closed.add(index)
@@ -142,7 +149,7 @@ struct markupParser {
             size = visitArena<markupTag, markupSize>(&self.tags, parent, fn(item markupTag) markupSize { item.size })
         }
         const first = self.pending.Count()
-        const offset = tvU32OfWide(text.ByteLen(self.result.Text))
+        const offset = tvU32OfWide(self.length)
         if !markupAttributes(&self.pending, &size, offset, name, &fields) return 5
         discard self.tags.add(markupTag { name = text.Copy(name) first = first limit = self.pending.Count() size = size })
         if empty && !self.close(name) return 2
@@ -200,13 +207,13 @@ fn markupDecode(value String) Option<String> {
     if !text.Contains(value, "&") return .Some(text.Copy(value))
     var index u64 = 0
     var first u64 = 0
-    var result = ""
+    var result = text.NewBuilder()
     while index < text.ByteLen(value) {
         if xmlByte(value, index) != 38 {
             index += 1
             continue
         }
-        result = result + byteSlice(value, first, index)
+        discard result.Write(byteSlice(value, first, index))
         index += 1
         first = index
         while index < text.ByteLen(value) && xmlByte(value, index) != 59 { index += 1 }
@@ -219,20 +226,26 @@ fn markupDecode(value String) Option<String> {
             decoded = utf8Encode(code)
         }
         if decoded == "" return .None
-        result = result + decoded
+        discard result.Write(decoded)
         index += 1
         first = index
     }
-    .Some(result + byteSlice(value, first, index))
+    discard result.Write(byteSlice(value, first, index))
+    const decoded = result.Finish() else { return .None }
+    .Some(decoded)
 }
 
 fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
     var parser = markupParser {
         source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<u64>()
+        buffer = text.NewBuilder() length = 0
         result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 }
         mnemonic = mnemonic
     }
     const error = parser.parse()
     if error != 0 return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error }
+    var buffer = replace parser.buffer with text.NewBuilder()
+    const value = buffer.Finish() else { return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = 2 } }
+    parser.result.Text = value
     replace parser.result with ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 }
 }

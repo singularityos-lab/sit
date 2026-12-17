@@ -44,14 +44,31 @@ struct AttrList {
         }
     }
 
+    fn swap(&self, left u64, right u64) void {
+        if left == right return
+        const first = self.entries.take(left) else { panic("missing attribute") }
+        const second = self.entries.take(right) else { panic("missing attribute") }
+        self.entries.restore(left, $second)
+        self.entries.restore(right, $first)
+    }
+
+    fn bounds(&self, index u64) [2]u32 {
+        visitArena<TextAttribute, [2]u32>(&self.entries, index, fn(item TextAttribute) [2]u32 { [item.Start, item.End] })
+    }
+
     fn Change(&self, item TextAttribute) void {
         if item.Start >= item.End return
         var start = item.Start
         var end = item.End
         var index u64 = 0
         while index < self.Count() {
+            const limits = self.bounds(index)
+            if limits[0] > end break
+            if limits[1] < start {
+                index += 1
+                continue
+            }
             const old = self.At(index)
-            if old.Start > end break
             if old.Kind == item.Kind && old.Value == item.Value && old.End >= start {
                 if old.Start <= start && old.End >= end return
                 if old.Start < start { start = old.Start }
@@ -59,21 +76,33 @@ struct AttrList {
             }
             index += 1
         }
-        var result = NewAttrList()
+        var tails = NewAttrList()
+        var kept u64 = 0
         index = 0
         while index < self.Count() {
-            const old = self.At(index)
-            index += 1
-            if old.Kind != item.Kind || old.End <= start || old.Start >= end {
-                result.Insert($old)
-                continue
+            const range = self.bounds(index)
+            var keep = true
+            if range[1] > start && range[0] < end {
+                const old = self.At(index)
+                if old.Kind == item.Kind {
+                    if old.End > end { discard tails.entries.add(old.range(end, old.End)) }
+                    keep = old.Start < start
+                    if keep { setArenaValue<TextAttribute>(&self.entries, index, old.range(old.Start, start)) }
+                }
             }
-            if old.Start < start { result.Insert(old.range(old.Start, start)) }
-            if old.End > end { result.Insert(old.range(end, old.End)) }
+            if keep {
+                self.swap(index, kept)
+                kept += 1
+            }
+            index += 1
         }
-        result.Insert(item.range(start, end))
-        const AttrList { entries } = result
-        self.entries = entries
+        self.entries.truncate(kept)
+        self.Insert(item.range(start, end))
+        index = 0
+        while index < tails.Count() {
+            self.Insert(tails.At(index))
+            index += 1
+        }
     }
 
     fn Copy(&self) AttrList {
@@ -107,16 +136,18 @@ struct AttrIterator {
         if self.End == 4294967295 return false
         self.Start = self.End
         self.End = 4294967295
-        var remaining = NewAttrList()
+        var kept u64 = 0
         var index u64 = 0
         while index < self.active.Count() {
-            const item = self.active.At(index)
-            if item.End > self.Start {
-                if item.End < self.End { self.End = item.End }
-                discard remaining.entries.add($item)
+            const end = self.active.bounds(index)[1]
+            if end > self.Start {
+                if end < self.End { self.End = end }
+                self.active.swap(index, kept)
+                kept += 1
             }
             index += 1
         }
+        self.active.entries.truncate(kept)
         while self.nextIndex < list.Count() {
             const item = list.At(self.nextIndex)
             if item.Start > self.Start {
@@ -126,10 +157,9 @@ struct AttrIterator {
             self.nextIndex += 1
             if item.End > self.Start {
                 if item.End < self.End { self.End = item.End }
-                discard remaining.entries.add($item)
+                discard self.active.entries.add($item)
             }
         }
-        self.active = remaining
         true
     }
 
