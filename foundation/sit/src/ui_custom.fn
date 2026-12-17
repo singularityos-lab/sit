@@ -21,27 +21,19 @@ struct customMeasureEntry {
     result sizeRequest
 }
 
-struct roundedClipOp {
-    rect [4]f64
-    widths [4]f64
-    heights [4]f64
-}
-
 struct colorOp {
     color Rgba
     rect [4]f64
 }
 
 struct borderOp {
-    rect [4]f64
-    radius f64
+    outline WidgetBorderBox
     widths [4]f64
     colors [4]Rgba
 }
 
 struct shadowOp {
-    rect [4]f64
-    radius f64
+    outline WidgetBorderBox
     color Rgba
     dx f64
     dy f64
@@ -70,8 +62,7 @@ enum MaskMode {
 }
 
 struct glassOp {
-    rect [4]f64
-    radius f64
+    outline WidgetBorderBox
     glass Glass
 }
 
@@ -100,7 +91,7 @@ enum snapOp {
     Rotate(f64)
     PushOpacity(f64)
     PushClip([4]f64)
-    PushRoundedClip(roundedClipOp)
+    PushRoundedClip(WidgetBorderBox)
     PushBlur(f64)
     PushColorMatrix(colorMatrix)
     Pop
@@ -631,12 +622,12 @@ struct Snapshot {
 
     /// gtk_snapshot_push_rounded_clip with one radius on every corner.
     fn PushRoundedClip(self, x f64, y f64, width f64, height f64, radius f64) void {
-        recordSnapOp(.PushRoundedClip(roundedClipOp { rect = [x, y, width, height] widths = [radius, radius, radius, radius] heights = [radius, radius, radius, radius] }))
+        recordSnapOp(.PushRoundedClip(uniformSnapshotBox(x, y, width, height, radius)))
     }
 
     /// gtk_snapshot_push_rounded_clip: corner radii top-left, top-right, bottom-right, bottom-left.
     fn PushRoundedClipCorners(self, x f64, y f64, width f64, height f64, widths [4]f64, heights [4]f64) void {
-        recordSnapOp(.PushRoundedClip(roundedClipOp { rect = [x, y, width, height] widths = widths heights = heights }))
+        recordSnapOp(.PushRoundedClip(WidgetBorderBox { X = x Y = y Width = width Height = height CornerWidths = widths CornerHeights = heights }))
     }
 
     /// gtk_snapshot_push_blur.
@@ -659,19 +650,31 @@ struct Snapshot {
         recordSnapOp(.Color(colorOp { color = color rect = [x, y, width, height] }))
     }
 
+    fn appendBorderBox(self, outline WidgetBorderBox, widths [4]f64, colors [4]Rgba) void {
+        recordSnapOp(.Border(borderOp { outline = outline widths = widths colors = colors }))
+    }
+
+    fn appendInsetShadowBox(self, outline WidgetBorderBox, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
+        recordSnapOp(.InsetShadow(shadowOp { outline = outline color = color dx = dx dy = dy spread = spread blur = blur }))
+    }
+
+    fn appendGlassBox(self, outline WidgetBorderBox, glass Glass) void {
+        recordSnapOp(.Glass(glassOp { outline = outline glass = glass }))
+    }
+
     /// gtk_snapshot_append_border with one radius: widths and colors top, right, bottom, left.
     fn AppendBorder(self, x f64, y f64, width f64, height f64, radius f64, widths [4]f64, colors [4]Rgba) void {
-        recordSnapOp(.Border(borderOp { rect = [x, y, width, height] radius = radius widths = widths colors = colors }))
+        self.appendBorderBox(uniformSnapshotBox(x, y, width, height, radius), widths, colors)
     }
 
     /// gtk_snapshot_append_inset_shadow.
     fn AppendInsetShadow(self, x f64, y f64, width f64, height f64, radius f64, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
-        recordSnapOp(.InsetShadow(shadowOp { rect = [x, y, width, height] radius = radius color = color dx = dx dy = dy spread = spread blur = blur }))
+        self.appendInsetShadowBox(uniformSnapshotBox(x, y, width, height, radius), color, dx, dy, spread, blur)
     }
 
     /// gtk_snapshot_append_outset_shadow.
     fn AppendOutsetShadow(self, x f64, y f64, width f64, height f64, radius f64, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
-        recordSnapOp(.OutsetShadow(shadowOp { rect = [x, y, width, height] radius = radius color = color dx = dx dy = dy spread = spread blur = blur }))
+        recordSnapOp(.OutsetShadow(shadowOp { outline = uniformSnapshotBox(x, y, width, height, radius) color = color dx = dx dy = dy spread = spread blur = blur }))
     }
 
     /// gtk_snapshot_append_scaled_texture.
@@ -731,7 +734,7 @@ struct Snapshot {
 
     /// sit_snapshot_append_glass inside the custom widget snapshot.
     fn AppendGlass(self, x f64, y f64, width f64, height f64, radius f64, glass Glass) void {
-        recordSnapOp(.Glass(glassOp { rect = [x, y, width, height] radius = radius glass = glass }))
+        self.appendGlassBox(uniformSnapshotBox(x, y, width, height, radius), glass)
     }
 
     /// gdk_paintable_snapshot at the origin.
@@ -953,11 +956,17 @@ fn localBox(origin [2]i32, rect [4]f64) RoundedBox {
     rectBox(gpuReal(realOf(origin[0]) + rect[0]), gpuReal(realOf(origin[1]) + rect[1]), gpuReal(rect[2]), gpuReal(rect[3]))
 }
 
-fn localRounded(origin [2]i32, rect [4]f64, radius f64) RoundedBox {
-    const corner = gpuReal(radius)
-    var box = localBox(origin, rect)
-    box.Widths = [corner, corner, corner, corner]
-    box.Heights = [corner, corner, corner, corner]
+fn uniformSnapshotBox(x f64, y f64, width f64, height f64, radius f64) WidgetBorderBox {
+    const corners = [radius, radius, radius, radius]
+    WidgetBorderBox { X = x Y = y Width = width Height = height CornerWidths = corners CornerHeights = corners }
+}
+
+fn localRounded(origin [2]i32, outline WidgetBorderBox) RoundedBox {
+    var box = localBox(origin, [outline.X, outline.Y, outline.Width, outline.Height])
+    const widths = outline.CornerWidths
+    const heights = outline.CornerHeights
+    box.Widths = [gpuReal(widths[0]), gpuReal(widths[1]), gpuReal(widths[2]), gpuReal(widths[3])]
+    box.Heights = [gpuReal(heights[0]), gpuReal(heights[1]), gpuReal(heights[2]), gpuReal(heights[3])]
     box
 }
 
@@ -1041,10 +1050,7 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             PushOpacity(amount): { pushReplayFrame(&frames, replayOpacity(), current, amount, .Unclipped, identityColorMatrix()) }
             PushClip(rect): { pushReplayFrame(&frames, replayClip(), current, 1.0, .Rect(localBox(origin, rect)), identityColorMatrix()) }
             PushRoundedClip(rounded): {
-                var box = localBox(origin, rounded.rect)
-                box.Widths = [gpuReal(rounded.widths[0]), gpuReal(rounded.widths[1]), gpuReal(rounded.widths[2]), gpuReal(rounded.widths[3])]
-                box.Heights = [gpuReal(rounded.heights[0]), gpuReal(rounded.heights[1]), gpuReal(rounded.heights[2]), gpuReal(rounded.heights[3])]
-                pushReplayFrame(&frames, replayClip(), current, 1.0, .Rounded(box), identityColorMatrix())
+                pushReplayFrame(&frames, replayClip(), current, 1.0, .Rounded(localRounded(origin, rounded)), identityColorMatrix())
             }
             PushBlur(radius): { pushReplayFrame(&frames, replayBlur(), current, radius, .Unclipped, identityColorMatrix()) }
             PushColorMatrix(matrix): { pushReplayFrame(&frames, replayMatrix(), current, 1.0, .Unclipped, matrix) }
@@ -1076,28 +1082,28 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             Border(border): {
                 var piece = newArena<GpuNode>()
                 const widths = [gpuReal(border.widths[0]), gpuReal(border.widths[1]), gpuReal(border.widths[2]), gpuReal(border.widths[3])]
-                AppendBorder(&piece, localRounded(origin, border.rect, border.radius), widths, border.colors, .Unclipped)
+                AppendBorder(&piece, localRounded(origin, border.outline), widths, border.colors, .Unclipped)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             InsetShadow(shadow): {
                 var piece = newArena<GpuNode>()
-                appendInsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.rect, shadow.radius), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
+                appendInsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.outline), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             OutsetShadow(shadow): {
                 var piece = newArena<GpuNode>()
-                appendOutsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.rect, shadow.radius), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
+                appendOutsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.outline), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             Glass(shape): {
                 var piece = newArena<GpuNode>()
                 var usedCapture = false
                 if translationOnlyTransform(current) {
-                    usedCapture = appendGlassBoxCapture(&state, &piece, &scene, localRounded(origin, shape.rect, shape.radius), shape.glass, .Unclipped)
+                    usedCapture = appendGlassBoxCapture(&state, &piece, &scene, localRounded(origin, shape.outline), shape.glass, .Unclipped)
                 }
                 if !usedCapture {
                     var glassBaseline = copyNodes(&nodes)
-                    appendGlassBox(&state, &piece, &scene, &glassBaseline, localRounded(origin, shape.rect, shape.radius), shape.glass, .Unclipped)
+                    appendGlassBox(&state, &piece, &scene, &glassBaseline, localRounded(origin, shape.outline), shape.glass, .Unclipped)
                 }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }

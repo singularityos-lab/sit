@@ -1,0 +1,78 @@
+package sit
+
+fn SnapshotTranslate(snapshot Snapshot, x f64, y f64) void {
+    snapshot.Translate(x, y)
+}
+
+fn SnapshotScale(snapshot Snapshot, x f64, y f64) void {
+    snapshot.Scale(x, y)
+}
+
+fn SnapshotRotate(snapshot Snapshot, degrees f64) void {
+    snapshot.Rotate(degrees)
+}
+
+fn SnapshotSave(snapshot Snapshot) void {
+    snapshot.Save()
+}
+
+fn SnapshotRestore(snapshot Snapshot) void {
+    snapshot.Restore()
+}
+
+fn SnapshotPushOpacity(snapshot Snapshot, opacity f64) void {
+    snapshot.PushOpacity(opacity)
+}
+
+fn SnapshotPushBlur(snapshot Snapshot, radius f64) void {
+    snapshot.PushBlur(radius)
+}
+
+fn SnapshotPushColorMatrix(snapshot Snapshot, matrix [16]f64, offset [4]f64) void {
+    snapshot.PushColorMatrix(matrix, offset)
+}
+
+fn SnapshotPushClip(snapshot Snapshot, x f64, y f64, width f64, height f64) void {
+    snapshot.PushClip(x, y, width, height)
+}
+
+fn SnapshotPushRoundedClip(snapshot Snapshot, outline WidgetBorderBox) void {
+    snapshot.PushRoundedClipCorners(outline.X, outline.Y, outline.Width, outline.Height, outline.CornerWidths, outline.CornerHeights)
+}
+
+fn SnapshotPop(snapshot Snapshot) void {
+    snapshot.Pop()
+}
+
+fn SnapshotAppendColor(snapshot Snapshot, color Rgba, x f64, y f64, width f64, height f64) void {
+    snapshot.AppendColor(color, x, y, width, height)
+}
+
+fn SnapshotAppendBorder(snapshot Snapshot, outline WidgetBorderBox, widths [4]f64, colors [4]Rgba) void {
+    snapshot.appendBorderBox(outline, widths, colors)
+}
+
+fn SnapshotAppendInsetShadow(snapshot Snapshot, outline WidgetBorderBox, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
+    snapshot.appendInsetShadowBox(outline, color, dx, dy, spread, blur)
+}
+
+fn SnapshotAppendScaledTexture(snapshot Snapshot, texture Texture, filter CanvasFilter, x f64, y f64, width f64, height f64) void {
+    snapshot.AppendScaledTexture(texture, filter, x, y, width, height)
+}
+
+fn SnapshotAppendGlass(snapshot Snapshot, outline WidgetBorderBox, glass Glass) bool {
+    snapshot.appendGlassBox(outline, glass)
+    GlassSupported()
+}
+
+fn SnapshotChild(snapshot Snapshot, child Widget) void {
+    snapshot.AppendChild(child)
+}
+
+fn TransformTranslate(transform Transform, x f64, y f64) Transform {
+    transform.Translate(x, y)
+}
+
+fn TransformScale(transform Transform, x f64, y f64) Transform {
+    transform.Scale(x, y)
+}

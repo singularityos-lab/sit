@@ -1,0 +1,119 @@
+package sit
+
+fn FirstChild(widget Widget) Option<WidgetRef> {
+    widget.GetFirstChild()
+}
+
+fn NextSibling(widget Widget) Option<WidgetRef> {
+    widget.GetNextSibling()
+}
+
+fn Unparent(widget Widget) void {
+    widget.Unparent()
+}
+
+fn SetParent(widget Widget, parent Widget) void {
+    widget.SetParent(parent)
+}
+
+fn InsertBefore(widget Widget, parent Widget, nextSibling Widget) void {
+    widget.InsertBefore(parent, nextSibling)
+}
+
+fn Measure(widget Widget, orientation Orientation, forSize i32) CustomMeasure {
+    widget.Measure(orientation, forSize)
+}
+
+fn Allocate(widget Widget, width i32, height i32, baseline i32, transform Transform) void {
+    widget.Allocate(width, height, baseline, transform)
+}
+
+fn ShouldLayout(widget Widget) bool {
+    widget.ShouldLayout()
+}
+
+fn QueueResize(widget Widget) void {
+    widget.QueueResize()
+}
+
+fn QueueAllocate(widget Widget) void {
+    widget.QueueAllocate()
+}
+
+fn QueueDraw(widget Widget) void {
+    widget.QueueDraw()
+}
+
+fn WidgetWidth(widget Widget) i32 {
+    widget.GetWidth()
+}
+
+fn WidgetHeight(widget Widget) i32 {
+    widget.GetHeight()
+}
+
+fn WidgetVisible(widget Widget) bool {
+    widget.GetVisible()
+}
+
+fn SizeRequest(widget Widget) [2]i32 {
+    widget.GetSizeRequest()
+}
+
+fn DefaultSettings() Option<Settings> {
+    SettingsGetDefault()
+}
+
+fn BorderBox(widget Widget) WidgetBorderBox {
+    widget.GetBorderBox()
+}
+
+fn WidgetComputePoint(widget Widget, target Widget, x f64, y f64) Option<[2]f64> {
+    widget.ComputePoint(target, x, y)
+}
+
+struct WidgetPoint {
+    X f64
+    Y f64
+}
+
+fn WidgetOrigin(widget Widget, target Widget) Option<WidgetPoint> {
+    const point = widget.ComputePoint(target, 0.0, 0.0) else { return .None }
+    .Some(WidgetPoint { X = point[0] Y = point[1] })
+}
+
+fn WidgetColor(widget Widget) Rgba {
+    widget.GetColor()
+}
+
+fn ComputeBounds(widget Widget, target Widget) Option<WidgetBounds> {
+    widget.ComputeBounds(target)
+}
+
+fn AddTickCallback(widget Widget, $callback fn(FrameClock) bool) u32 {
+    widget.AddTickCallback($callback)
+}
+
+fn RemoveTickCallback(widget Widget, id u32) void {
+    widget.RemoveTickCallback(id)
+}
+
+fn SetVisualTransform(widget Widget, transform Option<Transform>) bool {
+    widget.SetVisualTransform(transform)
+}
+
+fn SetVisualOpacity(widget Widget, opacity f64) bool {
+    widget.SetVisualOpacity(opacity)
+}
+
+fn SetWidgetGlass(widget Widget, glass Option<Glass>) bool {
+    widget.SetGlass(glass)
+}
+
+fn GlassAccelerated(widget Widget) bool {
+    widget.GetGlassAccelerated()
+}
+
+fn WidgetCreatePangoLayout(widget Widget, value String) Layout {
+    widget.CreatePangoLayout(value)
+}
