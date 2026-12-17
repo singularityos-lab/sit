@@ -14,6 +14,7 @@ enum ModelItem {
     None
     Text(String)
     Widget(WidgetId)
+    StackPage(WidgetId)
     Controller(ControllerId)
     Number(i64)
     Key(u64)
@@ -24,6 +25,7 @@ fn copyModelItem(item ModelItem) ModelItem {
         None: .None
         Text(value): .Text(text.Copy(value))
         Widget(id): .Widget(id)
+        StackPage(id): .StackPage(id)
         Controller(id): .Controller(id)
         Number(value): .Number(value)
         Key(value): .Key(value)
@@ -48,6 +50,12 @@ fn sameModelItem(first ModelItem, second ModelItem) bool {
         Widget(id): {
             match second {
                 Widget(other): sameWidget(id, other)
+                _: false
+            }
+        }
+        StackPage(id): {
+            match second {
+                StackPage(other): sameWidget(id, other)
                 _: false
             }
         }
@@ -101,6 +109,7 @@ struct modelRecord {
     kind u8
     entries own arena<modelEntry>
     source WidgetId
+    stackPages bool = false
     hasSource bool
     sourceItems Subscription
     sourceSections Subscription
@@ -1048,6 +1057,13 @@ fn multiSetSelectionIn(&state UiState, handle WidgetId, &selected rangeSet, &mas
 /// gtk_selection_model_is_selected through the class vfuncs.
 fn selectionIsSelectedIn(&state UiState, handle WidgetId, position u32) bool {
     const index = liveModel(&state, handle) else { return false }
+    const stack = stackPagesOwnerIn(&state, index)
+    if stack.Slot != noWidget() {
+        const owner = liveSlot(&state, stack) else { return false }
+        const visible = stackVisible(&state, owner)
+        const selected = stackPagePosition(&state, owner, visible)
+        return selected != InvalidListPosition() && selected == position
+    }
     editModel<bool>(&state, index, fn(&record modelRecord) bool capture(position) {
         if record.kind == modelKindSingle() return record.selected == position
         if record.kind == modelKindMulti() return rangeSetContains(&record.selection, u64.From(position))
@@ -1058,6 +1074,17 @@ fn selectionIsSelectedIn(&state UiState, handle WidgetId, position u32) bool {
 /// gtk_selection_model_get_selection_in_range through the class vfuncs.
 fn selectionInRangeIn(&state UiState, handle WidgetId, position u32, count u32) rangeSet {
     const index = liveModel(&state, handle) else { return newRangeSet() }
+    const stack = stackPagesOwnerIn(&state, index)
+    if stack.Slot != noWidget() {
+        var selected = newRangeSet()
+        const owner = liveSlot(&state, stack) else { return selected }
+        const visible = stackVisible(&state, owner)
+        const item = stackPagePosition(&state, owner, visible)
+        if item != InvalidListPosition() && item >= position && item - position < count {
+            rangeSetInsert(&selected, u64.From(item), u64.From(item))
+        }
+        return selected
+    }
     editModel<rangeSet>(&state, index, fn(&record modelRecord) rangeSet capture(position, count) {
         var result = newRangeSet()
         if record.kind == modelKindSingle() {
@@ -1090,6 +1117,11 @@ fn selectionSetSelection(handle WidgetId, $selected rangeSet, $mask rangeSet) bo
 
 /// gtk_selection_model_select_item through the class vfuncs.
 fn selectionSelectItem(handle WidgetId, position u32, unselectRest bool) bool {
+    const stack = ui.Edit(fn(&state UiState) WidgetId capture(handle) {
+        const owner = liveModel(&state, handle) else { return noWidgetId() }
+        stackPagesOwnerIn(&state, owner)
+    })
+    if stack.Slot != noWidget() return selectStackPage(stack, position)
     const kind = ui.Edit(fn(&state UiState) u8 capture(handle) { modelKindIn(&state, handle) })
     if kind == modelKindSingle() {
         singleSetSelected(handle, position)

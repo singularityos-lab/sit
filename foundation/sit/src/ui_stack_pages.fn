@@ -1,0 +1,119 @@
+package sit
+
+/// The live GtkStackPages list and selection model.
+struct StackPagesModel implements IsSelectionModel {
+    handle WidgetId
+
+    fn ModelHandle(self) WidgetId {
+        self.handle
+    }
+}
+
+fn StackPageOf(item ModelItem) Option<StackPage> {
+    match item {
+        StackPage(id): .Some(StackPage { id = id thread = currentUiThread() })
+        _: .None
+    }
+}
+
+fn StackPages(stack Stack) StackPagesModel {
+    stackPagesModel(stack.Id())
+}
+
+fn stackPagesModel(id WidgetId) StackPagesModel {
+    const model = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        var data = stackOf(&state, slot)
+        if data.pages.Slot != noWidget() return data.pages
+        const handle = createModelIn(&state, modelKindStore())
+        const index = liveModel(&state, handle) else { return noWidgetId() }
+        editModel<void>(&state, index, fn(&record modelRecord) void capture(id) {
+            record.source = id
+            record.stackPages = true
+        })
+        data.pages = handle
+        storeStack(&state, slot, data)
+        const entries = stackPageEntries(&state, slot)
+        setObservationEntries(&state, handle, $entries, false)
+        handle
+    })
+    StackPagesModel { handle = model }
+}
+
+fn StackPageCount(stack Stack) u32 {
+    stack.GetPageCount()
+}
+
+fn StackPageNameAt(stack Stack, index u32) String {
+    const page = stack.GetPageAt(index) else { return "" }
+    page.GetName()
+}
+
+fn StackPageTitleAt(stack Stack, index u32) String {
+    const page = stack.GetPageAt(index) else { return "" }
+    page.GetTitle()
+}
+
+fn stackPagesOwnerIn(&state UiState, index u32) WidgetId {
+    editModel<WidgetId>(&state, index, fn(&record modelRecord) WidgetId {
+        if record.stackPages return record.source
+        noWidgetId()
+    })
+}
+
+fn stackPageEntries(&state UiState, slot u32) own arena<modelEntry> {
+    var entries = newArena<modelEntry>()
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const id = widgetIdOf(&state, child)
+        const serial = (u64.From(id.Generation) << 32) | u64.From(id.Slot)
+        discard entries.add(modelEntry { serial = serial item = .StackPage(id) })
+        child = widgetLink(&state, child, 2)
+    }
+    entries
+}
+
+fn refreshStackPages(&state UiState, slot u32) void {
+    if widgetKindOf(&state, slot) != .Stack return
+    const model = stackOf(&state, slot).pages
+    if model.Slot == noWidget() return
+    const entries = stackPageEntries(&state, slot)
+    setObservationEntries(&state, model, $entries, true)
+}
+
+fn clearStackPages(&state UiState, slot u32) void {
+    if widgetKindOf(&state, slot) != .Stack return
+    var stack = stackOf(&state, slot)
+    const model = stack.pages
+    if model.Slot == noWidget() return
+    stack.pages = noWidgetId()
+    storeStack(&state, slot, stack)
+    setObservationEntries(&state, model, $newArena<modelEntry>(), true)
+}
+
+fn stackPagePosition(&state UiState, stack u32, target u32) u32 {
+    if target == noWidget() return InvalidListPosition()
+    var child = widgetLink(&state, stack, 3)
+    var position u32 = 0
+    while child != noWidget() {
+        if child == target return position
+        position += 1
+        child = widgetLink(&state, child, 2)
+    }
+    InvalidListPosition()
+}
+
+fn selectStackPage(id WidgetId, position u32) bool {
+    const stack = Stack { id = id thread = currentUiThread() }
+    const page = stack.GetPageAt(position) else { return false }
+    const child = page.GetChild().Id()
+    const changed = ui.Edit(fn(&state UiState) Option<stackEffects> capture(id, child) {
+        const owner = liveSlot(&state, id) else { return .None }
+        const target = stackMember(&state, owner, child)
+        if target == noWidget() return .None
+        const options = stackOf(&state, owner)
+        .Some(stackSetVisibleChild(&state, owner, target, options.transition))
+    }) else { return false }
+    stackApply(id, changed)
+    true
+}

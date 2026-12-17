@@ -400,6 +400,7 @@ fn detachWidget(&state UiState, slot u32) void {
     surfaceTransformsUnrooted(&state, slot)
     unlinkWidget(&state, slot)
     updateWidgetObservedList(&state, parent, false)
+    refreshStackPages(&state, parent)
     var node = takeWidget(&state, slot)
     node.width = 0
     node.height = 0
@@ -509,6 +510,7 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     const parentCss = widgetCss(&state, parent)
     insertCssNodeAfter(&state.css, css, parentCss, previousCss)
     updateWidgetObservedList(&state, parent, false)
+    refreshStackPages(&state, parent)
     invalidateChildrenStyle(&state, parent)
     if widgetVisibleIn(&state, parent) && widgetVisibleIn(&state, slot) {
         queueResize(&state, parent)
@@ -541,6 +543,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 fn destroyWidget(&state UiState, slot u32) void {
     const destroyedId = widgetIdOf(&state, slot)
     clearWidgetObservedLists(&state, slot)
+    clearStackPages(&state, slot)
     detachLayoutManagerIn(&state, slot)
     if kindIsWindow(widgetKindOf(&state, slot)) { setModalGrabIn(&state, slot, false) }
     discard state.destroyed.add(destroyedId)

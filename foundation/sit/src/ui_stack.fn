@@ -51,6 +51,7 @@ enum StackTransitionType {
 
 /// The animation state of a SitStack.
 struct stackState {
+    pages WidgetId
     visibleChild WidgetId
     lastVisibleChild WidgetId
     lastWidth i32
@@ -68,6 +69,7 @@ struct stackState {
 
 fn newStackState() stackState {
     stackState {
+        pages = noWidgetId()
         visibleChild = noWidgetId()
         lastVisibleChild = noWidgetId()
         lastWidth = 0
@@ -345,6 +347,8 @@ struct stackEffects {
     schedule bool
     unschedule u32
     runningChanged bool
+    selectionStart u32 = 0
+    selectionCount u32 = 0
 }
 
 fn noStackEffects() stackEffects {
@@ -533,6 +537,17 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
         queueResize(&state, slot)
     }
     effects.changed = true
+    if stack.pages.Slot != noWidget() {
+        const selected = stackPagePosition(&state, slot, target)
+        const former = stackPagePosition(&state, slot, current)
+        if selected != former {
+            effects.selectionStart = smallerU32(selected, former)
+            effects.selectionCount = 1
+            if selected != InvalidListPosition() && former != InvalidListPosition() {
+                effects.selectionCount = largerU32(selected, former) - effects.selectionStart + 1
+            }
+        }
+    }
     stackStartTransition(&state, slot, transition, &effects)
     effects
 }
@@ -593,6 +608,10 @@ fn stackApply(id WidgetId, effects stackEffects) void {
     if effects.changed {
         emitEvent(id, eventVisibleChild())
         emitEvent(id, eventVisibleChildName())
+        if effects.selectionCount > 0 {
+            const model = stackValue(id).pages
+            emitSelectionChanged(model, effects.selectionStart, effects.selectionCount)
+        }
     }
     if effects.runningChanged {
         emitEvent(id, eventTransitionRunning())
@@ -683,6 +702,7 @@ fn stackAddPage(stack WidgetId, child WidgetId, page stackPageInfo) bool {
         None: false
         Some(found): {
             stackApply(stack, found)
+            flushWidgetObservedModels()
             emitEvent(stack, eventStackPagesChanged())
             true
         }
@@ -1336,12 +1356,18 @@ struct Stack implements Widget {
             true
         })
         if done {
+            flushWidgetObservedModels()
             emitEvent(stack, eventStackPagesChanged())
         }
     }
 
     fn GetPage(self, child Widget) StackPage {
         StackPage { id = child.Id() thread = currentUiThread() }
+    }
+
+    /// gtk_stack_get_pages: the live page list and its visible-child selection.
+    fn GetPages(self) StackPagesModel {
+        stackPagesModel(self.id)
     }
 
     fn GetPageCount(self) u32 {
