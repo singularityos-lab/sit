@@ -1,5 +1,8 @@
 package sit
 
+import reals
+import std.text
+
 struct labelTab {
     position i64
     alignment u8
@@ -46,4 +49,106 @@ fn labelTabAdvance(&display tvDisplay, x i64, index u64) i64 {
     if stop.alignment == 2 { offset = offset / 2 }
     if offset >= distance return 0
     distance - offset
+}
+
+struct labelLink {
+    uri String
+    title String
+    className String
+    start u32
+    end u32
+    css u32
+    visited bool
+}
+
+fn labelLinkAt(&links arena<labelLink>, index u64) labelLink {
+    visitArena<labelLink, labelLink>(&links, index, fn(item labelLink) labelLink {
+        labelLink {
+            uri = text.Copy(item.uri) title = text.Copy(item.title) className = text.Copy(item.className)
+            start = item.start end = item.end css = item.css visited = item.visited
+        }
+    })
+}
+
+fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(change) {
+        var node = takeWidget(&state, slot)
+        change(&node)
+        var parsed = labelMarkup(node)
+        var old = replace node.labelLinks with newArena<labelLink>()
+        const selectable = node.selectable
+        node.labelHover = -1
+        node.labelPressed = -1
+        node.labelFocus = -1
+        restoreWidget(&state, slot, $node)
+        var index u64 = 0
+        while index < old.len() {
+            const previous = labelLinkAt(&old, index)
+            removeCssNode(&state.css, previous.css)
+            index += 1
+        }
+        index = 0
+        while index < parsed.links.len() {
+            const stored = parsed.links.take(index) else { break }
+            var link = stored
+            link.css = addTextCssNode(&state, slot, "link")
+            if link.className != "" { addCssNodeClass(&state, link.css, link.className) }
+            var before u64 = 0
+            while before < old.len() {
+                const previous = labelLinkAt(&old, before)
+                if previous.visited && previous.uri == link.uri { link.visited = true }
+                before += 1
+            }
+            parsed.links.restore(index, $link)
+            index += 1
+        }
+        var updated = takeWidget(&state, slot)
+        updated.labelLinks = replace parsed.links with newArena<labelLink>()
+        restoreWidget(&state, slot, $updated)
+        if index != 0 || old.len() != 0 { setFocusableIn(&state, slot, selectable || index != 0) }
+        queueResize(&state, slot)
+    })
+}
+
+fn labelChannel(value f64) u32 {
+    if value >= 1.0 return 65535
+    const channel = u32.From(reals.Whole(value * 65535.0 + 0.5)) else { 0 }
+    channel
+}
+
+fn labelLinkAttrs(&state UiState, slot u32, &content ParsedMarkup) void {
+    var attrs = NewAttrList()
+    var parent = takeStyle(&state, slot)
+    var node = takeWidget(&state, slot)
+    var index u64 = 0
+    while index < node.labelLinks.len() {
+        const link = labelLinkAt(&node.labelLinks, index)
+        const number = i32.From(index) else { -1 }
+        var flags = node.flags & (4294967295 - StateFlagsPrelight() - StateFlagsActive())
+        if link.visited { flags = flags | StateFlagsVisited() }
+        if !link.visited { flags = flags | StateFlagsLink() }
+        if number == node.labelHover { flags = flags | StateFlagsPrelight() }
+        if number == node.labelPressed { flags = flags | StateFlagsActive() }
+        setCssStates(&state.css, link.css, cssStatesFromFlags(flags))
+        const style = computeUiStyle(&state, link.css, &parent)
+        const color = style.color
+        const rgb = [labelChannel(color.Red), labelChannel(color.Green), labelChannel(color.Blue)]
+        attrs.Insert(TextAttribute { Start = link.start End = link.end Value = .Foreground(rgb) })
+        if color.Alpha < 0.999 {
+            attrs.Insert(TextAttribute { Start = link.start End = link.end Value = .ForegroundAlpha(labelChannel(color.Alpha)) })
+        }
+        if (style.textDecorationLine & 1) != 0 {
+            attrs.Insert(TextAttribute { Start = link.start End = link.end Value = .Underline("single") })
+        }
+        index += 1
+    }
+    restoreStyle(&state, slot, $parent)
+    restoreWidget(&state, slot, $node)
+    index = 0
+    while index < content.Attributes.Count() {
+        const item = content.Attributes.At(index)
+        attrs.Change(item)
+        index += 1
+    }
+    content.Attributes = attrs
 }

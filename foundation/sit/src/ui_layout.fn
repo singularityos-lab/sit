@@ -1111,13 +1111,17 @@ fn labelTextOf(&state UiState, slot u32) String {
 fn labelContent(&state UiState, slot u32) ParsedMarkup {
     var node = takeWidget(&state, slot)
     var content = labelMarkup(node)
+    const hasLinks = node.labelLinks.len() != 0
+    restoreWidget(&state, slot, $node)
+    if hasLinks { labelLinkAttrs(&state, slot, &content) }
+    var owner = takeWidget(&state, slot)
     var index u64 = 0
-    while index < node.labelAttrs.Count() {
-        const item = node.labelAttrs.At(index)
+    while index < owner.labelAttrs.Count() {
+        const item = owner.labelAttrs.At(index)
         content.Attributes.Change(item)
         index += 1
     }
-    restoreWidget(&state, slot, $node)
+    restoreWidget(&state, slot, $owner)
     content
 }
 

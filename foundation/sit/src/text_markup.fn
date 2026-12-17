@@ -3,6 +3,7 @@ package sit
 import std.text
 
 struct ParsedMarkup {
+    links own arena<labelLink>
     Text String
     Attributes AttrList
     Accelerator u32
@@ -40,6 +41,7 @@ struct markupParser {
     length u64
     result ParsedMarkup
     mnemonic bool
+    label bool
 
     fn space(&self) void {
         while xmlIsSpace(xmlByte(self.source, self.pos)) {
@@ -124,6 +126,13 @@ struct markupParser {
         self.tags.restore(top, $tag)
         if !valid return false
         self.tags.truncate(top)
+        if name == "a" && self.result.links.len() > 0 {
+            const index = self.result.links.len() - 1
+            const stored = self.result.links.take(index) else { return false }
+            var anchor = stored
+            anchor.end = tvU32OfWide(self.length)
+            self.result.links.restore(index, $anchor)
+        }
         var index = bounds[1]
         const end = tvU32OfWide(self.length)
         while index > bounds[0] {
@@ -158,6 +167,11 @@ struct markupParser {
     }
 
     fn open(&self, name String) u32 {
+        const anchor = self.label && name == "a"
+        var href = false
+        var uri = ""
+        var title = ""
+        var className = ""
         var fields = newArena<spanPair>()
         while self.pos < text.ByteLen(self.source) {
             self.space()
@@ -192,6 +206,21 @@ struct markupParser {
                 return 2
             }
             self.pos += 1
+            if anchor {
+                if field == "href" {
+                    href = true
+                    uri = text.Copy(value)
+                    continue
+                }
+                if field == "title" {
+                    title = text.Copy(value)
+                    continue
+                }
+                if field == "class" {
+                    className = text.Copy(value)
+                    continue
+                }
+            }
             if name != "span" {
                 const location = self.tagLocation()
                 self.result.Message = "Tag '" + name + "' does not support attribute '" + field + "' on " + location
@@ -212,7 +241,7 @@ struct markupParser {
         const current = self.pos
         const badName = markupNameError(name)
         if badName != "" return self.syntax(current + 1, badName)
-        if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" {
+        if !anchor && name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" {
             const location = self.tagLocation()
             self.result.Message = "Unknown tag '" + name + "' on " + location
             return 3
@@ -231,6 +260,16 @@ struct markupParser {
         }
         const first = self.pending.Count()
         const offset = tvU32OfWide(self.length)
+        if anchor {
+            if !href {
+                self.result.Message = "Attribute 'href' was missing on the <a> tag"
+                return 6
+            }
+            discard self.result.links.add(labelLink {
+                uri = uri title = title className = className start = offset end = offset
+                css = noCssNode() visited = false
+            })
+        }
         var failed u64 = 0
         if !markupAttributes(&self.pending, &size, offset, name, &fields, &failed) {
             if failed < fields.len() {
@@ -383,7 +422,7 @@ fn markupDecode(value String) Option<String> {
 }
 
 fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
-    parseMarkupText(source, mnemonic, false)
+    parseMarkupText(source, mnemonic, false, false)
 }
 
 /// GtkLabel only supplies a markup root when the input has none.
@@ -391,21 +430,21 @@ fn parseLabelMarkup(source String, mnemonic bool) ParsedMarkup {
     var start u64 = 0
     while xmlIsSpace(xmlByte(source, start)) { start += 1 }
     const document = byteSlice(source, start, start + 8) == "<markup>"
-    parseMarkupText(source, mnemonic, document)
+    parseMarkupText(source, mnemonic, document, true)
 }
 
-fn parseMarkupText(source String, mnemonic bool, document bool) ParsedMarkup {
+fn parseMarkupText(source String, mnemonic bool, document bool, label bool) ParsedMarkup {
     var parser = markupParser {
         source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<closedAttribute>()
         heads = newArena<u64>() lastStart = 0
         buffer = text.NewBuilder() length = 0
-        result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
-        mnemonic = mnemonic
+        result = ParsedMarkup { links = newArena<labelLink>() Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
+        mnemonic = mnemonic label = label
     }
     const error = parser.parse(document)
-    if error != 0 return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error Message = text.Copy(parser.result.Message) }
+    if error != 0 return ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error Message = text.Copy(parser.result.Message) }
     var buffer = replace parser.buffer with text.NewBuilder()
-    const value = buffer.Finish() else { return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = 2 Message = "" } }
+    const value = buffer.Finish() else { return ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = 2 Message = "" } }
     parser.result.Text = value
-    replace parser.result with ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
+    replace parser.result with ParsedMarkup { links = newArena<labelLink>() Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
 }

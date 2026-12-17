@@ -189,7 +189,7 @@ struct Label implements Widget {
     }
 
     fn SetLabel(self, value String) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(value) { node.text = text.Copy(value) })
+        labelSetContent(self.id, fn(&node widgetNode) void capture(value) { node.text = text.Copy(value) })
     }
 
     fn GetLabel(self) String {
@@ -197,7 +197,7 @@ struct Label implements Widget {
     }
 
     fn SetText(self, value String) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(value) {
+        labelSetContent(self.id, fn(&node widgetNode) void capture(value) {
             node.text = text.Copy(value)
             node.useMarkup = false
             node.useUnderline = false
@@ -228,7 +228,7 @@ struct Label implements Widget {
     }
 
     fn SetMarkupWithMnemonic(self, markup String) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(markup) {
+        labelSetContent(self.id, fn(&node widgetNode) void capture(markup) {
             node.text = text.Copy(markup)
             node.useMarkup = true
             node.useUnderline = true
@@ -236,7 +236,7 @@ struct Label implements Widget {
     }
 
     fn SetMarkup(self, markup String) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(markup) {
+        labelSetContent(self.id, fn(&node widgetNode) void capture(markup) {
             node.text = text.Copy(markup)
             node.useMarkup = true
             node.useUnderline = false
@@ -244,7 +244,7 @@ struct Label implements Widget {
     }
 
     fn SetUseMarkup(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.useMarkup = setting })
+        labelSetContent(self.id, fn(&node widgetNode) void capture(setting) { node.useMarkup = setting })
     }
 
     fn GetUseMarkup(self) bool {
@@ -252,7 +252,7 @@ struct Label implements Widget {
     }
 
     fn SetUseUnderline(self, setting bool) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.useUnderline = setting })
+        labelSetContent(self.id, fn(&node widgetNode) void capture(setting) { node.useUnderline = setting })
     }
 
     fn SetXalign(self, xalign f32) void {
@@ -361,7 +361,7 @@ fn markupPlainText(markup String) String {
 fn labelMarkup(node widgetNode) ParsedMarkup {
     if node.useMarkup return parseLabelMarkup(node.text, node.useUnderline)
     if node.useUnderline return ParseMarkup(markupEscape(node.text), true)
-    ParsedMarkup { Text = text.Copy(node.text) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
+    ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(node.text) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
 }
 
 fn labelDisplayText(node widgetNode) String {
