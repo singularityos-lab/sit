@@ -731,7 +731,7 @@ fn multiplyCoverage(&target nativeGrid, &other nativeGrid, width i32, height i32
         while x < width {
             const index = gridIndex(&target, x, y)
             const product = maskCoverage(&target, x, y) * maskCoverage(&other, x, y)
-            setGridF32(&target, index, nearestF32(product))
+            setMaskCoverage(&target, index, product)
             x += 1
         }
         y += 1
@@ -749,7 +749,7 @@ fn thresholdCoverage(&mask nativeGrid, width i32, height i32) void {
             if maskCoverage(&mask, x, y) >= 0.5 {
                 value = 1.0
             }
-            setGridF32(&mask, index, nearestF32(value))
+            setMaskCoverage(&mask, index, value)
             x += 1
         }
         y += 1
@@ -1934,7 +1934,7 @@ fn fullCoverage(width i32, height i32) own nativeGrid {
         var x i32 = 0
         while x < width {
             const index = gridIndex(&grid, x, y)
-            setGridF32(&grid, index, nearestF32(1.0))
+            setMaskCoverage(&grid, index, 1.0)
             x += 1
         }
         y += 1

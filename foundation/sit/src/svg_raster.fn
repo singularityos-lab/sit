@@ -79,3 +79,8 @@ fn maskCoverage(&mask nativeGrid, x i32, y i32) f64 {
     const index = gridIndex(&mask, x, y)
     f64.From(gridF32(&mask, index)) / 255.0
 }
+
+/// Stores a coverage given as a unit fraction in the 0 to 255 scale maskCoverage reads.
+fn setMaskCoverage(&mask nativeGrid, index usize, unit f64) void {
+    setGridF32(&mask, index, nearestF32(unit * 255.0))
+}
