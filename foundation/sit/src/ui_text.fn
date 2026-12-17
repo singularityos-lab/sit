@@ -316,6 +316,24 @@ struct textRun {
     boldFace u64
     underlinePosition i64
     underlineThickness i64
+    rich bool
+    layout textLayout
+}
+
+fn emptyTextRunLayout() textLayout {
+    textLayout {
+        cells = newArena<labelCell>()
+        interactive = false
+        unknownGlyphs = 0
+        lines = newArena<textLine>()
+        runs = newArena<layoutRun>()
+        fragments = newArena<layoutRun>()
+        fonts = newArena<layoutFont>()
+        width = 0
+        height = 0
+        baseline = 0
+        lineHeight = 0
+    }
 }
 
 /// gtk_text_ensure_layout with the preedit: the display text with the preedit string at the cursor, shaped
@@ -345,6 +363,63 @@ fn textRunOf(&state UiState, slot u32) textRun {
             const size = text.ByteLen(preedit.value)
             boldStart = at + smallerU64(first, size)
             boldEnd = at + smallerU64(last, size)
+        }
+    }
+    var textNode = takeWidget(&state, slot)
+    const hasAttributes = textNode.textAttrsId != 0
+    var attributes = textNode.textAttrs.Copy()
+    restoreWidget(&state, slot, $textNode)
+    if hasAttributes {
+        var content = ParsedMarkup {
+            links = newArena<labelLink>()
+            Text = text.Copy(display)
+            Attributes = attributes
+            Accelerator = 0
+            Error = 0
+            Message = ""
+        }
+        if preeditEnd > preeditStart {
+            const start = u32.From(preeditStart) else { 0 }
+            const end = u32.From(preeditEnd) else { 0 }
+            content.Attributes.Change(TextAttribute { Start = start End = end Value = .Underline("single") })
+        }
+        if boldEnd > boldStart {
+            const start = u32.From(boldStart) else { 0 }
+            const end = u32.From(boldEnd) else { 0 }
+            content.Attributes.Change(TextAttribute { Start = start End = end Value = .Weight(700) })
+        }
+        var layout = layoutAttributedText(&state, slot, &content, -1, false, 0, 0, 0, 1, true, false)
+        var ascent = layout.baseline
+        var descent = layout.height - layout.baseline
+        if layout.lines.len() == 0 {
+            const baseFace = faceIndexFor(&state, slot)
+            var heldFace = takeFace(&state, baseFace)
+            const metrics = heldFace.Metrics()
+            state.faces.restore(baseFace, $heldFace)
+            ascent = pangoUnits(metrics.ascent)
+            descent = pangoUnits(metrics.descent)
+        }
+        const baseFaceIndex = faceIndexFor(&state, slot)
+        var baseFace = takeFace(&state, baseFaceIndex)
+        const underlineThickness = tvFontMetric(&baseFace, 1970168947) else { 1024 }
+        const underlinePosition = tvFontMetric(&baseFace, 1970168943) else { -1024 }
+        state.faces.restore(baseFaceIndex, $baseFace)
+        const underline = fontLineGeometry(&state, underlineThickness, underlinePosition)
+        return textRun {
+            display = text.Copy(display)
+            clusters = newArena<textCluster>()
+            width = layout.width
+            ascent = ascent
+            descent = descent
+            preeditStart = preeditStart
+            preeditEnd = preeditEnd
+            boldStart = boldStart
+            boldEnd = boldEnd
+            boldFace = 0
+            underlinePosition = underline[1]
+            underlineThickness = underline[0]
+            rich = true
+            layout = layout
         }
     }
     var boldFace u64 = 0
@@ -383,6 +458,8 @@ fn textRunOf(&state UiState, slot u32) textRun {
         boldFace = boldFace
         underlinePosition = underline[1]
         underlineThickness = underline[0]
+        rich = false
+        layout = emptyTextRunLayout()
     }
 }
 
@@ -410,6 +487,7 @@ fn textAppendClusters(&clusters arena<textCluster>, &face textFace, value String
 
 /// The x of byte index inside the line, in pango units; inside a cluster the advance is shared out per character.
 fn textRunIndexX(&run textRun, index u64) i64 {
+    if run.rich { return textRichIndexX(&run, index) }
     var x i64 = 0
     var position u64 = 0
     while position < run.clusters.len() {
@@ -429,8 +507,65 @@ fn textRunIndexX(&run textRun, index u64) i64 {
     x
 }
 
+fn textRichIndexX(&run textRun, index u64) i64 {
+    var position u64 = 0
+    var edge i64 = 0
+    while position < run.layout.fragments.len() {
+        const part = layoutRunAt(&run.layout.fragments, position)
+        position += 1
+        const start = u64.From(part.start)
+        const end = u64.From(part.end)
+        if index < start || index > end continue
+        if index == start return part.x
+        if index >= end {
+            edge = part.x + part.width
+            continue
+        }
+        const font = layoutFontAt(&run.layout.fonts, part.font)
+        const piece = layoutFragmentText(run.display, part, font)
+        const total = utf8Length(piece)
+        if total <= 0 return part.x
+        const before = utf8OffsetOfByte(piece, index - start)
+        return part.x + part.width * i64.From(before) / i64.From(total)
+    }
+    edge
+}
+
+fn textRichXToIndex(&run textRun, x i64) [2]u64 {
+    if x < 0 return [0, 0]
+    var position u64 = 0
+    var last u64 = 0
+    while position < run.layout.fragments.len() {
+        const part = layoutRunAt(&run.layout.fragments, position)
+        position += 1
+        last = u64.From(part.end)
+        const left = part.x
+        const right = part.x + part.width
+        if x < left || x >= right continue
+        const font = layoutFontAt(&run.layout.fonts, part.font)
+        const piece = layoutFragmentText(run.display, part, font)
+        const count = utf8Length(piece)
+        if count <= 0 return [u64.From(part.start), 0]
+        var charIndex i32 = 0
+        while charIndex < count {
+            const charLeft = left + part.width * i64.From(charIndex) / i64.From(count)
+            const charRight = left + part.width * i64.From(charIndex + 1) / i64.From(count)
+            if x < charRight || charIndex == count - 1 {
+                const byte = u64.From(part.start) + utf8ByteIndex(piece, charIndex)
+                const trailing u64 = if x * 2 >= charLeft + charRight { 1 } else { 0 }
+                return [byte, trailing]
+            }
+            charIndex += 1
+        }
+        return [u64.From(part.start), 0]
+    }
+    if run.layout.fragments.len() == 0 return [0, 0]
+    [last, 1]
+}
+
 /// pango_layout_line_x_to_index: the byte index under x (pango units) and whether x is on its trailing half.
 fn textRunXToIndex(&run textRun, x i64) [2]u64 {
+    if run.rich { return textRichXToIndex(&run, x) }
     if run.clusters.len() == 0 return [0, 0]
     if x < 0 return [0, 0]
     var left i64 = 0
@@ -977,9 +1112,47 @@ fn widgetFlagsOf(&state UiState, slot u32) u32 {
     flags
 }
 
+fn textDrawRichRun(&state UiState, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
+    const raster = identityRaster()
+    var index u64 = 0
+    var decorated = false
+    while index < run.layout.fragments.len() {
+        const part = layoutRunAt(&run.layout.fragments, index)
+        index += 1
+        const line = visitArena<textLine, textLine>(&run.layout.lines, part.line, fn(item textLine) textLine { item })
+        const penX = x + reals.Of(line.x + part.x) / 1024.0
+        const baseline = y + reals.Of(line.baseline - part.style.rise) / 1024.0
+        const width = reals.Of(part.width) / 1024.0
+        if part.style.drawBg {
+            tvAddColor(&nodes, clip, part.style.bg, penX, y + reals.Of(line.y) / 1024.0, width, reals.Of(line.height) / 1024.0)
+        }
+        const style = part.style
+        if style.strikethrough || style.overline != 0 || style.underline != 0 { decorated = true }
+        const font = layoutFontAt(&run.layout.fonts, part.font)
+        var piece = layoutFragmentText(run.display, part, font)
+        if part.tab || part.missing != 0 { piece = "" }
+        if piece != "" {
+            const faceIndex = part.style.face
+            var face = takeFace(&state, faceIndex)
+            const glyphColor = if override { color } else { style.fg }
+            labelRunNodes(&nodes, &state, &face, faceIndex, faceIndex, piece, part.rtl, penX, baseline, glyphColor, clip, raster)
+            state.faces.restore(faceIndex, $face)
+        }
+    }
+    if decorated {
+        const shown = text.Copy(run.display)
+        drawLabelDecorations(&state, &nodes, clip, &run.layout, shown, x, y)
+    }
+}
+
 /// gtk_css_style_snapshot_layout for the single line of run at x, y in the given color.
-fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip) void {
+fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip, override bool) void {
     if run.display == "" return
+    if run.rich {
+        textDrawRichRun(&state, &nodes, &run, x, y, color, clip, override)
+        return
+    }
+    discard override
     const baseline = y + reals.Of(run.ascent) / 1024.0
     const faceIndex = faceIndexFor(&state, slot)
     const size = text.ByteLen(run.display)
@@ -1032,7 +1205,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
     const originY = realOf(geometry[1])
     const mode = textDisplayMode(value)
     if mode != 2 {
-        textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), color, inner)
+        textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), color, inner, false)
         if value.selectionBound != value.currentPos && value.hasSelectionNode {
             const startIndex = utf8ByteIndex(run.display, smallerInt(value.selectionBound, value.currentPos))
             const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
@@ -1048,7 +1221,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
             var boxes = cssNodeBoxes(&selectionStyle, originX, originY, realOf(geometry[2]), realOf(geometry[3]))
             AppendCssBackground(&state, &nodes, &scene, &selectionStyle, &boxes, selectionClip)
             const selectionColor = selectionStyle.color
-            textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip)
+            textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip, true)
         }
     }
     if mode != 2 && focusHasFocus(&state, slot) && value.selectionBound == value.currentPos {
@@ -1084,7 +1257,7 @@ fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
         var boxes = cssNodeBoxes(&blockStyle, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]))
         AppendCssBackground(&state, &nodes, &scene, &blockStyle, &boxes, bounds)
         const blockColor = blockStyle.color
-        textDrawRun(&state, slot, &nodes, &run, originX, originY, blockColor, bounds)
+        textDrawRun(&state, slot, &nodes, &run, originX, originY, blockColor, bounds, true)
         return
     }
     const caret = textCaretPixels(&run, offset)

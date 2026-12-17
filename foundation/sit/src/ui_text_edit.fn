@@ -1,6 +1,7 @@
 package sit
 
 import sit.gio as gio
+import gvariant
 import std.text
 
 /// Runs work on the live text widget id inside the UI borrow, else returns fallback.
@@ -1861,10 +1862,14 @@ fn textSetPlaceholderText(id WidgetId, chars String) void {
             const slot = liveSlot(&state, id) else { return }
             const labelSlot = liveSlot(&state, labelId) else { return }
             const value = textOf(&state, slot)
+            var parent = takeWidget(&state, slot)
+            const parentAttrs = parent.textAttrs.Copy()
+            restoreWidget(&state, slot, $parent)
             var node = takeWidget(&state, labelSlot)
             node.xalign = value.xalign
             node.ellipsize = 3
             node.maxWidthChars = 3
+            node.labelAttrs = parentAttrs
             restoreWidget(&state, labelSlot, $node)
             const lookup493432 = internName(&state.names, "placeholder")
             const lookup493433 = widgetCss(&state, labelSlot)
@@ -2048,6 +2053,65 @@ struct Text implements Widget, Editable {
 
     fn GrabFocusWithoutSelecting(self) bool {
         textGrabFocusWithoutSelecting(self.id)
+    }
+
+    fn GetAttributesIdentity(self) u64 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) u64 capture(id) {
+            const slot = liveSlot(&state, id) else { return 0 }
+            const node = takeWidget(&state, slot)
+            const identity = node.textAttrsId
+            restoreWidget(&state, slot, $node)
+            identity
+        })
+    }
+
+    fn SetAttributes(self, &attributes AttrList) void {
+        const id = self.id
+        var copy = attributes.Copy()
+        ui.Edit(fn(&state UiState) void capture(id, &copy) {
+            const slot = liveSlot(&state, id) else { return }
+            const value = textOf(&state, slot)
+            state.texts.attributeSequence += 1
+            const identity = state.texts.attributeSequence
+            var node = takeWidget(&state, slot)
+            node.textAttrs = copy.Copy()
+            node.textAttrsId = identity
+            restoreWidget(&state, slot, $node)
+            if value.placeholder != noWidget() {
+                var label = takeWidget(&state, value.placeholder)
+                label.labelAttrs = copy.Copy()
+                restoreWidget(&state, value.placeholder, $label)
+                queueResize(&state, value.placeholder)
+            }
+            textRecompute(&state, slot)
+            queueResize(&state, slot)
+        })
+        flushStateChanges()
+    }
+
+    fn SaveHistory(self) Option<gvariant.Variant> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Option<gvariant.Variant> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const index = textOf(&state, slot).history
+            var history = takeTextHistory(&state, index)
+            const saved = historySaveVariant(&history)
+            restoreTextHistory(&state, index, $history)
+            saved
+        })
+    }
+
+    fn RestoreHistory(self, history gvariant.Variant) bool {
+        const id = self.id
+        ui.Edit(fn(&state UiState) bool capture(id, history) {
+            const slot = liveSlot(&state, id) else { return false }
+            const index = textOf(&state, slot).history
+            var restoredHistory = takeTextHistory(&state, index)
+            const restored = historyRestoreInto(&restoredHistory, history)
+            restoreTextHistory(&state, index, $restoredHistory)
+            restored
+        })
     }
 }
 

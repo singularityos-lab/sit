@@ -278,6 +278,8 @@ struct widgetNode {
     text String
     useMarkup bool
     labelAttrs AttrList
+    textAttrs AttrList
+    textAttrsId u64
     labelTabs own arena<labelTab>
     labelLinks own arena<labelLink>
     labelAnchor i32
@@ -463,6 +465,8 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         text = ""
         useMarkup = false
         labelAttrs = NewAttrList()
+        textAttrs = NewAttrList()
+        textAttrsId = 0
         labelTabs = newArena<labelTab>()
         labelLinks = newArena<labelLink>()
         labelAnchor = 0

@@ -17,6 +17,47 @@ fn utf8SequenceLength(lead u64) u64 {
     4
 }
 
+/// g_utf8_validate: every byte is a well-formed UTF-8 sequence and there are no NUL bytes.
+fn utf8Valid(value String) bool {
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    while index < total {
+        const lead = utf8Byte(value, index)
+        if lead == 0 return false
+        if lead < 128 {
+            index += 1
+            continue
+        }
+        var length u64 = 0
+        var low u64 = 128
+        var high u64 = 191
+        if lead >= 194 && lead <= 223 {
+            length = 2
+        }
+        if lead >= 224 && lead <= 239 {
+            length = 3
+            if lead == 224 { low = 160 }
+            if lead == 237 { high = 159 }
+        }
+        if lead >= 240 && lead <= 244 {
+            length = 4
+            if lead == 240 { low = 144 }
+            if lead == 244 { high = 143 }
+        }
+        if length == 0 || index + length > total return false
+        const second = utf8Byte(value, index + 1)
+        if second < low || second > high return false
+        var step u64 = 2
+        while step < length {
+            const byte = utf8Byte(value, index + step)
+            if byte < 128 || byte > 191 return false
+            step += 1
+        }
+        index += length
+    }
+    true
+}
+
 /// g_utf8_strlen.
 fn utf8Length(value String) i32 {
     const total = text.ByteLen(value)

@@ -367,6 +367,11 @@ struct Label implements Widget {
     }
 }
 
+struct WindowGetDefaultSizeResult {
+    Width i32
+    Height i32
+}
+
 struct LabelGetSelectionBoundsResult {
     Start i32
     End i32
@@ -801,6 +806,19 @@ contract IsWindow {
 
     fn GetDefaultHeight(self) i32 {
         widgetI32(self.Id(), fn(node widgetNode) i32 { node.defaultHeight })
+    }
+
+    /// gtk_window_get_default_size: the default size set on the window, 0 when unset.
+    fn GetDefaultSize(self) WindowGetDefaultSizeResult {
+        const id = self.Id()
+        const values = ui.Edit(fn(&state UiState) [2]i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return [0, 0] }
+            const node = takeWidget(&state, slot)
+            const size = [node.defaultWidth, node.defaultHeight]
+            restoreWidget(&state, slot, $node)
+            size
+        })
+        WindowGetDefaultSizeResult { Width = values[0] Height = values[1] }
     }
 
     fn SetChild(self, child Widget) void {

@@ -222,3 +222,39 @@ fn widgetRemoveStyleProvider(id WidgetId, provider CssProvider) void {
         restyleAll(&state)
     })
 }
+
+fn lookupNamedColorIn(&colors arena<cssColorDefinition>, name String, &scope cssColorScope) Option<Rgba> {
+    var tokens = newArena<cssToken>()
+    lookupCssColor(&tokens, &colors, name, &scope)
+}
+
+/// gtk_style_context_lookup_color: resolves a named color in the widget's CSS context and style cascade.
+fn widgetLookupColor(id WidgetId, name String) Option<Rgba> {
+    ui.Edit(fn(&state UiState) Option<Rgba> capture(id, name) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const current = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
+        const node = takeWidget(&state, slot)
+        const cascade = node.cascade
+        restoreWidget(&state, slot, $node)
+        var scope = cssScope(current, false)
+        if cascade != 0 {
+            const position = u64.From(cascade - 1)
+            if position < state.cascades.len() {
+                const taken = state.cascades.take(position) else { return .None }
+                var held = taken
+                const alive = held.live
+                var result Option<Rgba> = .None
+                if alive {
+                    result = lookupNamedColorIn(&held.sheet.colors, name, &scope)
+                }
+                state.cascades.restore(position, $held)
+                match result {
+                    Some(found): { return .Some(found) }
+                    None: {}
+                }
+                if alive return .None
+            }
+        }
+        lookupNamedColorIn(&state.sheet.colors, name, &scope)
+    })
+}

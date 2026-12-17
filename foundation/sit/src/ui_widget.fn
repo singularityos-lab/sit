@@ -1334,6 +1334,11 @@ contract Widget {
         widgetGetColor(self.Id())
     }
 
+    /// gtk_style_context_lookup_color: resolves a named color of the widget's CSS context.
+    fn LookupColor(self, name String) Option<Rgba> {
+        widgetLookupColor(self.Id(), name)
+    }
+
     /// gtk_widget_get_frame_clock.
     fn GetFrameClock(self) Option<FrameClock> {
         self.FrameClock()

@@ -490,9 +490,11 @@ fn textViewSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, gi
     tv.subscriptions[usize.From(index)] = adjustment.OnValueChanged(fn() void capture(id, vertical) { tvValueChanged(id, vertical) })
     storeTextView(&state, slot, tv)
     if vertical {
+        queueNotifyIn(&state, slot, "vadjustment")
         tvSetVadjustmentValues(&state, slot)
         return
     }
+    queueNotifyIn(&state, slot, "hadjustment")
     tvSetHadjustmentValues(&state, slot)
 }
 

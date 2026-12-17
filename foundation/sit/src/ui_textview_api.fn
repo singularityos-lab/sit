@@ -6,6 +6,13 @@ import std.text
 /// GtkTextView as a contract.
 contract IsTextView {
     fn Id(self) WidgetId
+
+    /// gtk_scrollable_get_vadjustment: the vertical adjustment of the view, none while unset.
+    fn GetVadjustment(self) Option<Adjustment> {
+        const tv = tvValue(self.Id()) else { return .None }
+        if tv.adjustments[1].generation == 0 return .None
+        .Some(tv.adjustments[1])
+    }
 }
 
 /// gtk_text_view_new.

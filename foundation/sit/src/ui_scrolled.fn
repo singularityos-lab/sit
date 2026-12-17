@@ -1860,6 +1860,7 @@ fn scrolledSetAdjustment(id WidgetId, vertical bool, given Option<Adjustment>) v
         }
     })
     flushAdjustmentSignals()
+    flushWidgetNotifies()
 }
 
 fn scrollbarIdOf(id WidgetId, vertical bool) WidgetId {
@@ -2280,6 +2281,7 @@ fn scrolledSetChild(id WidgetId, child WidgetId) void {
     const childAlive = ui.Edit(fn(&state UiState) bool capture(child) { slotOrNone(&state, child) != noWidget() })
     if !childAlive {
         scrolledAccessibleControls(id)
+        flushWidgetNotifies()
         return
     }
     const withBars = scrolledValue(id) else { return }
@@ -2314,6 +2316,7 @@ fn scrolledSetChild(id WidgetId, child WidgetId) void {
     })
     scrolledAccessibleControls(id)
     flushAdjustmentSignals()
+    flushWidgetNotifies()
 }
 
 /// The controls relation gtk_scrolled_window_set_child gives both scrollbars.

@@ -8,6 +8,93 @@ fn scaleMaxDigits() i32 {
     64
 }
 
+struct scaleFormatEntry {
+    id WidgetId
+    format Option<fn(f64) String>
+}
+
+struct scaleFormatTable {
+    entries own arena<scaleFormatEntry>
+}
+
+@threadlocal
+var scaleFormats scaleFormatTable = scaleFormatTable { entries = newArena<scaleFormatEntry>() }
+
+fn scaleFormatIndex(&table scaleFormatTable, id WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < table.entries.len() {
+        const taken = table.entries.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = taken.id.Slot == id.Slot && taken.id.Generation == id.Generation
+        table.entries.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn takeScaleFormatEntry(id WidgetId) Option<scaleFormatEntry> {
+    scaleFormats.Edit(fn(&table scaleFormatTable) Option<scaleFormatEntry> capture(id) {
+        const index = scaleFormatIndex(&table, id) else { return .None }
+        table.entries.take(index)
+    })
+}
+
+fn restoreScaleFormatEntry($entry scaleFormatEntry) void {
+    var pending Option<scaleFormatEntry> = .Some(entry)
+    scaleFormats.Edit(fn(&table scaleFormatTable) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        discard table.entries.add($value)
+    })
+}
+
+/// gtk_scale_set_format_value_func: the function formats the drawn value; stored outside the widget state.
+fn scaleSetFormatValueFunc(id WidgetId, $format fn(f64) String) void {
+    const existing = takeScaleFormatEntry(id)
+    match existing {
+        Some(found): {
+            var entry = found
+            entry.format = .Some(format)
+            restoreScaleFormatEntry($entry)
+        }
+        None: {
+            var added = scaleFormatEntry { id = id format = .Some(format) }
+            restoreScaleFormatEntry($added)
+            discard subscribe(id, eventDestroy(), fn() void capture(id) {
+                const gone = takeScaleFormatEntry(id) else { return }
+                discard gone
+            })
+        }
+    }
+    scaleUpdateLabelRequestById(id)
+}
+
+/// The text of a scale value: the format function when set, else the digits format.
+fn scaleFormatValueFor(id WidgetId, digits i32, value f64) String {
+    const found = takeScaleFormatEntry(id) else { return scaleFormatValue(digits, value) }
+    var entry = found
+    const taken = replace entry.format with .None
+    restoreScaleFormatEntry($entry)
+    const call = taken else { return scaleFormatValue(digits, value) }
+    const formatted = call(value)
+    const back = takeScaleFormatEntry(id)
+    match back {
+        Some(restoredEntry): {
+            var updated = restoredEntry
+            updated.format = .Some(call)
+            restoreScaleFormatEntry($updated)
+        }
+        None: {
+            var restored = scaleFormatEntry { id = id format = .Some(call) }
+            restoreScaleFormatEntry($restored)
+        }
+    }
+    text.Copy(formatted)
+}
+
 /// The gizmo role of the GtkScale "marks" gizmos.
 fn gizmoRoleScaleMarks() u8 {
     141
@@ -100,38 +187,66 @@ fn scaleFormatValue(digits i32, value f64) String {
     weedOutNegZero(fixedDigits(value, digits), digits)
 }
 
+struct scaleLabelInfo {
+    label u32
+    digits i32
+    lower f64
+    upper f64
+    current f64
+}
+
+fn scaleReadLabelInfo(id WidgetId) Option<scaleLabelInfo> {
+    ui.Edit(fn(&state UiState) Option<scaleLabelInfo> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const value = rangeOf(&state, slot)
+        if !value.isScale || value.valueWidget == noWidget() return .None
+        const adjustment = rangeAdjustment(&state, value)
+        .Some(scaleLabelInfo {
+            label = value.valueWidget
+            digits = value.digits
+            lower = adjustment.lower
+            upper = adjustment.upper
+            current = adjustment.value
+        })
+    })
+}
+
 /// update_label_request: the value label is as wide as the widest of the bounds and shows the value.
-fn scaleUpdateLabelRequest(&state UiState, slot u32) void {
-    const value = rangeOf(&state, slot)
-    if value.valueWidget == noWidget() return
-    const adjustment = rangeAdjustment(&state, value)
-    const label = value.valueWidget
-    setSizeRequestIn(&state, label, -1, -1)
-    setLabelTextIn(&state, label, scaleFormatValue(value.digits, adjustment.lower))
-    var size = largerInt(0, measureWidget(&state, label, .Horizontal, -1).minimum)
-    setLabelTextIn(&state, label, scaleFormatValue(value.digits, adjustment.upper))
-    size = largerInt(size, measureWidget(&state, label, .Horizontal, -1).minimum)
-    setSizeRequestIn(&state, label, size, -1)
-    setLabelTextIn(&state, label, scaleFormatValue(value.digits, adjustment.value))
+fn scaleUpdateLabelRequestById(id WidgetId) void {
+    const info = scaleReadLabelInfo(id) else { return }
+    const lowerText = scaleFormatValueFor(id, info.digits, info.lower)
+    const upperText = scaleFormatValueFor(id, info.digits, info.upper)
+    const valueText = scaleFormatValueFor(id, info.digits, info.current)
+    ui.Edit(fn(&state UiState) void capture(id, info, lowerText, upperText, valueText) {
+        const slot = liveSlot(&state, id) else { return }
+        const value = rangeOf(&state, slot)
+        if value.valueWidget != info.label return
+        const label = info.label
+        setSizeRequestIn(&state, label, -1, -1)
+        setLabelTextIn(&state, label, lowerText)
+        var size = largerInt(0, measureWidget(&state, label, .Horizontal, -1).minimum)
+        setLabelTextIn(&state, label, upperText)
+        size = largerInt(size, measureWidget(&state, label, .Horizontal, -1).minimum)
+        setSizeRequestIn(&state, label, size, -1)
+        setLabelTextIn(&state, label, valueText)
+    })
 }
 
 /// The notify::adjustment handler of GtkScale.
 fn scaleAdjustmentNotify(id WidgetId) void {
-    ui.Edit(fn(&state UiState) void capture(id) {
-        const slot = liveSlot(&state, id) else { return }
-        if !rangeOf(&state, slot).isScale return
-        scaleUpdateLabelRequest(&state, slot)
-    })
+    scaleUpdateLabelRequestById(id)
 }
 
 /// gtk_scale_value_changed: the value label shows the new value.
 fn scaleValueChanged(id WidgetId) void {
-    ui.Edit(fn(&state UiState) void capture(id) {
+    const info = scaleReadLabelInfo(id) else { return }
+    const label = info.label
+    const formatted = scaleFormatValueFor(id, info.digits, info.current)
+    ui.Edit(fn(&state UiState) void capture(id, label, formatted) {
         const slot = liveSlot(&state, id) else { return }
         const value = rangeOf(&state, slot)
-        if value.valueWidget == noWidget() return
-        const adjustment = rangeAdjustment(&state, value)
-        setLabelTextIn(&state, value.valueWidget, scaleFormatValue(value.digits, adjustment.value))
+        if value.valueWidget != label return
+        setLabelTextIn(&state, label, formatted)
     })
 }
 
@@ -717,24 +832,30 @@ contract IsScale {
         rangeValue(self.Id()).digits
     }
 
+    /// gtk_scale_set_format_value_func: a function formats the drawn value.
+    fn SetFormatValueFunc(self, $format fn(f64) String) void {
+        scaleSetFormatValueFunc(self.Id(), $format)
+    }
+
     /// gtk_scale_set_digits.
     fn SetDigits(self, digits i32) void {
         const id = self.Id()
-        ui.Edit(fn(&state UiState) void capture(id, digits) {
-            const slot = liveSlot(&state, id) else { return }
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, digits) {
+            const slot = liveSlot(&state, id) else { return false }
             const clamped = gclampInt(digits, -1, scaleMaxDigits())
             var value = rangeOf(&state, slot)
-            if value.digits == clamped return
+            if value.digits == clamped return false
             value.digits = clamped
             storeRange(&state, slot, value)
             if value.drawValue {
                 rangeSetRoundDigitsIn(&state, slot, clamped)
             }
-            if value.valueWidget != noWidget() {
-                scaleUpdateLabelRequest(&state, slot)
-            }
             queueResize(&state, slot)
+            true
         })
+        if changed {
+            scaleUpdateLabelRequestById(id)
+        }
     }
 
     fn GetDrawValue(self) bool {
@@ -757,7 +878,6 @@ contract IsScale {
                 value.roundDigits = value.digits
                 storeRange(&state, slot, value)
                 scaleUpdateValuePosition(&state, slot)
-                scaleUpdateLabelRequest(&state, slot)
             } else {
                 if value.valueWidget != noWidget() {
                     destroyWidget(&state, value.valueWidget)
@@ -768,6 +888,9 @@ contract IsScale {
             }
             queueResize(&state, slot)
         })
+        if drawValue {
+            scaleUpdateLabelRequestById(id)
+        }
         flushDestroyedWidgets()
     }
 

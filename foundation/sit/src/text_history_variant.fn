@@ -1,0 +1,180 @@
+package sit
+
+import gvariant
+import std.text
+
+fn historyActionToVariant(&step historyAction) gvariant.Variant {
+    var value = ""
+    var begin u32 = 0
+    var end u32 = 0
+    var selectionInsert i32 = 0
+    var selectionBound i32 = 0
+    var depth u32 = 0
+    var children = gvariant.NewArray()
+    if step.kind == historyInsert() {
+        value = text.Copy(step.text)
+        begin = step.begin
+        end = step.end
+    }
+    if historyIsDelete(step.kind) {
+        value = text.Copy(step.text)
+        begin = step.begin
+        end = step.end
+        selectionInsert = step.selectionInsert
+        selectionBound = step.selectionBound
+    }
+    if step.kind == historyGroup() {
+        depth = step.depth
+        var index u64 = 0
+        while index < step.children.len() {
+            var child = historyTake(&step.children, index)
+            const encoded = historyActionToVariant(&child)
+            step.children.restore(index, $child)
+            children.Add(gvariant.Wrap(encoded))
+            index += 1
+        }
+    }
+    var tuple = gvariant.NewTuple()
+    tuple.Add(gvariant.Uint32(u32.From(step.kind)))
+    tuple.Add(gvariant.Bool(step.isModified))
+    tuple.Add(gvariant.Bool(step.isModifiedSet))
+    tuple.Add(gvariant.String(value))
+    tuple.Add(gvariant.Uint32(begin))
+    tuple.Add(gvariant.Uint32(end))
+    tuple.Add(gvariant.Int32(selectionInsert))
+    tuple.Add(gvariant.Int32(selectionBound))
+    tuple.Add(gvariant.Uint32(depth))
+    tuple.Add(children.Array("v"))
+    tuple.Tuple()
+}
+
+fn historyQueueToVariant(&queue arena<historyAction>) gvariant.Variant {
+    var array = gvariant.NewArray()
+    var index u64 = 0
+    while index < queue.len() {
+        var step = historyTake(&queue, index)
+        const encoded = historyActionToVariant(&step)
+        queue.restore(index, $step)
+        array.Add(gvariant.Wrap(encoded))
+        index += 1
+    }
+    array.Array("v")
+}
+
+/// gtk_text_history_save.
+fn historySaveVariant(&history textHistory) Option<gvariant.Variant> {
+    if history.irreversible != 0 || history.inUser != 0 || history.applying return .None
+    var tuple = gvariant.NewTuple()
+    tuple.Add(gvariant.Uint32(1))
+    tuple.Add(gvariant.Int32(history.selectionInsert))
+    tuple.Add(gvariant.Int32(history.selectionBound))
+    tuple.Add(gvariant.Uint32(history.maxUndoLevels))
+    tuple.Add(gvariant.Bool(history.enabled))
+    tuple.Add(gvariant.Bool(history.isModified))
+    tuple.Add(gvariant.Bool(history.isModifiedSet))
+    tuple.Add(historyQueueToVariant(&history.undo))
+    tuple.Add(historyQueueToVariant(&history.redo))
+    .Some(tuple.Tuple())
+}
+
+fn historyActionFromVariant(value gvariant.Variant) Option<historyAction> {
+    if !value.Is("(ubbsuuiiuav)") return .None
+    const kindValue = u8.From(value.Child(0).Unsigned()) else { return .None }
+    const modified = value.Child(1).Bool()
+    const modifiedSet = value.Child(2).Bool()
+    const content = value.Child(3).Text()
+    const begin = u32.From(value.Child(4).Unsigned()) else { return .None }
+    const end = u32.From(value.Child(5).Unsigned()) else { return .None }
+    const selectedInsert = i32.From(value.Child(6).Signed()) else { return .None }
+    const selectedBound = i32.From(value.Child(7).Signed()) else { return .None }
+    const depth = u32.From(value.Child(8).Unsigned()) else { return .None }
+    if begin > end return .None
+    if kindValue == historyInsert() || historyIsDelete(kindValue) {
+        if !utf8Valid(content) return .None
+        const count = utf8Length(content)
+        if i64.From(count) != i64.From(end - begin) return .None
+        var step = newHistoryAction(kindValue)
+        step.isModified = modified
+        step.isModifiedSet = modifiedSet
+        step.text = text.Copy(content)
+        step.chars = end - begin
+        step.begin = begin
+        step.end = end
+        if historyIsDelete(kindValue) {
+            step.selectionInsert = selectedInsert
+            step.selectionBound = selectedBound
+        }
+        return .Some(step)
+    }
+    if kindValue == historyGroup() {
+        var step = newHistoryAction(historyGroup())
+        step.isModified = modified
+        step.isModifiedSet = modifiedSet
+        step.depth = depth
+        const childrenValue = value.Child(9)
+        if !childrenValue.Is("av") return .None
+        const count = childrenValue.Len()
+        var index u64 = 0
+        while index < count {
+            const wrapped = childrenValue.Child(index)
+            if !wrapped.Is("v") return .None
+            const loaded = historyActionFromVariant(wrapped.Child(0)) else { return .None }
+            discard step.children.add($loaded)
+            index += 1
+        }
+        return .Some(step)
+    }
+    if kindValue == historyBarrier() {
+        var step = newHistoryAction(historyBarrier())
+        step.isModified = modified
+        step.isModifiedSet = modifiedSet
+        return .Some(step)
+    }
+    .None
+}
+
+fn historyQueueFromVariant(value gvariant.Variant, &queue arena<historyAction>) bool {
+    if !value.Is("av") return false
+    const count = value.Len()
+    var index u64 = 0
+    while index < count {
+        const wrapped = value.Child(index)
+        if !wrapped.Is("v") return false
+        const loaded = historyActionFromVariant(wrapped.Child(0)) else { return false }
+        discard queue.add($loaded)
+        index += 1
+    }
+    true
+}
+
+/// gtk_text_history_restore into history without touching the owner state.
+fn historyRestoreInto(&history textHistory, value gvariant.Variant) bool {
+    if history.irreversible != 0 || history.inUser != 0 || history.applying return false
+    if !value.Is("(uiiubbbavav)") return false
+    if value.Child(0).Unsigned() != 1 return false
+    const selectedInsert = i32.From(value.Child(1).Signed()) else { return false }
+    const selectedBound = i32.From(value.Child(2).Signed()) else { return false }
+    const maxLevels = u32.From(value.Child(3).Unsigned()) else { return false }
+    const enabled = value.Child(4).Bool()
+    const modified = value.Child(5).Bool()
+    const modifiedSet = value.Child(6).Bool()
+    var undo = newArena<historyAction>()
+    if !historyQueueFromVariant(value.Child(7), &undo) return false
+    var redo = newArena<historyAction>()
+    if !historyQueueFromVariant(value.Child(8), &redo) return false
+    history.undo = undo
+    history.redo = redo
+    history.selectionInsert = selectedInsert
+    history.selectionBound = selectedBound
+    history.maxUndoLevels = maxLevels
+    history.enabled = enabled
+    history.isModified = modified
+    history.isModifiedSet = modifiedSet
+    var ops = newArena<historyOp>()
+    historyUpdateState(&history, &ops)
+    true
+}
+
+fn historyStateFlags(&history textHistory) [3]bool {
+    [history.isModified, history.canUndo, history.canRedo]
+}

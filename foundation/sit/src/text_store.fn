@@ -51,6 +51,7 @@ fn eventTextBufferPasteDone() u8 { 86 }
 fn eventTextBufferUndoState() u8 { 87 }
 fn eventTextViewChanged() u8 { 88 }
 fn eventBufferNotifyMaxLength() u8 { 89 }
+fn eventTextBufferCursorPosition() u8 { 248 }
 
 fn objectEntryBuffer() u32 { 1 }
 fn objectTextBuffer() u32 { 2 }
@@ -96,6 +97,7 @@ struct textStore {
     viewOverlays own arena<tvOverlay>
     retiredScrollMarks own arena<tvRetiredMark>
     contextMenus own arena<textContextMenu>
+    attributeSequence u64
     capsLock bool
     clipboard String
     clipboardLocal bool
@@ -137,6 +139,7 @@ fn newTextStore() own textStore {
         viewOverlays = newArena<tvOverlay>()
         retiredScrollMarks = newArena<tvRetiredMark>()
         contextMenus = newArena<textContextMenu>()
+        attributeSequence = 0
         capsLock = false
         clipboard = ""
         clipboardLocal = false

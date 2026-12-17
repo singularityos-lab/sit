@@ -96,6 +96,23 @@ contract IsImage {
         })
     }
 
+    /// gtk_image_get_gicon: a copy of the GIcon of a GICON image.
+    fn GetGicon(self) Option<gio.Icon> {
+        const id = self.Id()
+        const stored = ui.Edit(fn(&state UiState) Option<String> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const node = takeWidget(&state, slot)
+            var found Option<String> = .None
+            if node.image.storage == 2 {
+                found = .Some(text.Copy(node.image.gicon))
+            }
+            restoreWidget(&state, slot, $node)
+            found
+        })
+        const textValue = stored else { return .None }
+        gio.IconNewForString(textValue)
+    }
+
     /// gtk_image_set_from_gicon.
     fn SetFromGicon(self, $icon gio.Icon) void {
         imageSetGicon(self.Id(), $icon)

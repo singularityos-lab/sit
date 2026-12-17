@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import reals
 import std.text
 
@@ -107,6 +108,8 @@ struct tagProps {
     overline u8
     showSpaces u32
     fontFeatures String
+    word bool
+    sentence bool
 }
 
 /// A field-by-field copy of tag properties, for reading them out of a borrowed record.
@@ -151,6 +154,8 @@ fn copyTagProps(value tagProps) tagProps {
         overline = value.overline
         showSpaces = value.showSpaces
         fontFeatures = text.Copy(value.fontFeatures)
+        word = value.word
+        sentence = value.sentence
     }
 }
 
@@ -214,6 +219,10 @@ fn tagPropTextTransform() u64 { 17179869184 }
 fn tagPropOverline() u64 { 34359738368 }
 fn tagPropShowSpaces() u64 { 68719476736 }
 fn tagPropFontFeatures() u64 { 137438953472 }
+fn tagPropOverlineColor() u64 { 274877906944 }
+fn tagPropWord() u64 { 549755813888 }
+fn tagPropSentence() u64 { 1099511627776 }
+fn tagPropTabs() u64 { 2199023255552 }
 
 fn newTagProps() tagProps {
     tagProps {
@@ -256,6 +265,8 @@ fn newTagProps() tagProps {
         overline = 0
         showSpaces = 0
         fontFeatures = ""
+        word = false
+        sentence = false
     }
 }
 
@@ -1254,6 +1265,7 @@ fn bufferEmitChanged(buffer TextBuffer) void {
     emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferChanged())
     bufferSetModified(buffer, true)
     bufferNotifyViewsChanged(buffer)
+    emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferCursorPosition())
 }
 
 /// gtk_text_buffer_emit_insert: ::insert-text with its handlers before the default insert.
@@ -1361,6 +1373,13 @@ fn bufferMarkSet(buffer TextBuffer, mark u32, offset i32) void {
         bufferUpdateHasSelection(buffer)
     }
     bufferNotifyViewsMarkSet(buffer, mark)
+    const isInsert = bufferWith<bool>(buffer, false, fn(&state UiState, &record textBufferRecord) bool capture(mark) {
+        discard state
+        mark == record.insertMark
+    })
+    if isInsert {
+        emitEvent(textBufferEventId(buffer.index, buffer.generation), eventTextBufferCursorPosition())
+    }
 }
 
 /// gtk_text_buffer_set_mark: an existing mark moves, else a new one is made, then ::mark-set.
@@ -1987,6 +2006,10 @@ struct TextBuffer {
         textBufferEventId(self.index, self.generation)
     }
 
+    fn Identity(self) u64 {
+        (u64.From(self.index) << 32) | u64.From(self.generation)
+    }
+
     /// g_object_ref: the buffer stays until every holder let it go.
     fn Ref(self) TextBuffer {
         const buffer = self.handle()
@@ -1998,6 +2021,7 @@ struct TextBuffer {
     fn Unref(self) void {
         const buffer = self.handle()
         ui.Edit(fn(&state UiState) void capture(buffer) { bufferUnrefIn(&state, buffer) })
+        flushDestroyedWidgets()
     }
 
     fn AddSelectionClipboard(self, clipboard Clipboard) void {
@@ -2045,6 +2069,16 @@ struct TextBuffer {
     /// ::changed.
     fn OnChanged(self, $handler fn() void) Subscription {
         subscribe(self.eventId(), eventTextBufferChanged(), $handler)
+    }
+
+    /// notify::cursor-position: the insert mark moved or the text changed.
+    fn OnCursorPosition(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventTextBufferCursorPosition(), $handler)
+    }
+
+    /// When the last reference to the buffer goes: the buffer finalizes.
+    fn OnDestroy(self, $handler fn() void) Subscription {
+        subscribe(self.eventId(), eventDestroy(), $handler)
     }
 
     /// ::modified-changed.
@@ -2134,6 +2168,30 @@ struct TextBuffer {
 
     fn SetEnableUndo(self, enableUndo bool) void {
         bufferHistoryDo(self.handle(), fn(&history textHistory, &ops arena<historyOp>) void capture(enableUndo) { historySetEnabled(&history, enableUndo, &ops) })
+    }
+
+    fn SaveHistory(self) Option<gvariant.Variant> {
+        const buffer = self.handle()
+        bufferHistoryRead<Option<gvariant.Variant>>(buffer, .None, fn(&history textHistory) Option<gvariant.Variant> { historySaveVariant(&history) })
+    }
+
+    fn RestoreHistory(self, history gvariant.Variant) bool {
+        const buffer = self.handle()
+        const outcome = ui.Edit(fn(&state UiState) Option<[3]bool> capture(buffer, history) {
+            if !textBufferLive(&state, buffer.index, buffer.generation) return .None
+            const record = takeTextBuffer(&state, buffer.index)
+            const index = record.history
+            restoreTextBuffer(&state, buffer.index, $record)
+            var restoredHistory = takeTextHistory(&state, index)
+            const restored = historyRestoreInto(&restoredHistory, history)
+            const flags = historyStateFlags(&restoredHistory)
+            restoreTextHistory(&state, index, $restoredHistory)
+            if !restored return .None
+            .Some(flags)
+        })
+        const flags = outcome else { return false }
+        bufferHistoryChangeState(buffer, flags[0], flags[1], flags[2])
+        true
     }
 
     fn GetHasSelection(self) bool {
@@ -2393,6 +2451,10 @@ struct TextTag {
         textTagEventId(self.index, self.generation)
     }
 
+    fn Identity(self) u64 {
+        (u64.From(self.index) << 32) | u64.From(self.generation)
+    }
+
     /// gtk_text_tag_changed: the table and every buffer showing the tag learn of it.
     fn Changed(self, sizeChanged bool) void {
         textTagChanged(self.handle(), sizeChanged)
@@ -2465,6 +2527,11 @@ struct TextTag {
     /// g_object_set on a boolean property of GtkTextTag, by its GObject name.
     fn SetBoolProperty(self, name String, value bool) void {
         textTagSetBool(self.handle(), name, value)
+    }
+
+    /// g_object_get on a boolean property of GtkTextTag, by its GObject name.
+    fn GetBoolProperty(self, name String) bool {
+        textTagGetBool(self.handle(), name)
     }
 
     fn SetForeground(self, color String) void {
@@ -2558,7 +2625,7 @@ fn textTagEditProps(tag TextTag, sizeChange bool, change fn(&tagProps) bool) voi
 
 /// The string properties of GtkTextTag.
 fn textTagSetString(tag TextTag, name String, value String) void {
-    if name == "foreground" || name == "background" || name == "paragraph-background" || name == "underline-rgba" || name == "strikethrough-rgba" {
+    if name == "foreground" || name == "background" || name == "paragraph-background" || name == "underline-rgba" || name == "strikethrough-rgba" || name == "overline-rgba" {
         const color = rgbaParse(value) else { return }
         textTagEditProps(tag, false, fn(&props tagProps) bool capture(name, color) {
             if text.Equal(name, "foreground") {
@@ -2581,8 +2648,12 @@ fn textTagSetString(tag TextTag, name String, value String) void {
                 props.setMask = props.setMask | tagPropUnderlineColor()
                 return true
             }
-            props.strikethroughColor = color
-            props.setMask = props.setMask | tagPropStrikethroughColor()
+            if text.Equal(name, "strikethrough-rgba") {
+                props.strikethroughColor = color
+                props.setMask = props.setMask | tagPropStrikethroughColor()
+                return true
+            }
+            props.setMask = props.setMask | tagPropOverlineColor()
             true
         })
         return
@@ -2864,6 +2935,16 @@ fn textTagSetBool(tag TextTag, name String, value bool) void {
             props.setMask = props.setMask | tagPropAllowBreaks()
             return true
         }
+        if text.Equal(name, "word") {
+            props.word = value
+            props.setMask = props.setMask | tagPropWord()
+            return true
+        }
+        if text.Equal(name, "sentence") {
+            props.sentence = value
+            props.setMask = props.setMask | tagPropSentence()
+            return true
+        }
         const flag = tagSetFlagOf(name)
         if flag == 0 return false
         if value {
@@ -2875,18 +2956,61 @@ fn textTagSetBool(tag TextTag, name String, value bool) void {
     })
 }
 
+fn tagFlagSet(props tagProps, flag u64) [2]bool {
+    [true, (props.setMask & flag) != 0]
+}
+
+/// The boolean value of a GtkTextTag property, known when the name is a boolean property.
+fn textTagBoolValue(props tagProps, name String) [2]bool {
+    if name == "strikethrough" return [true, props.strikethrough]
+    if name == "invisible" return [true, props.invisible]
+    if name == "editable" return [true, props.editable]
+    if name == "background-full-height" return [true, props.backgroundFullHeight]
+    if name == "accumulative-margin" return [true, props.accumulativeMargin]
+    if name == "fallback" return [true, props.fallback]
+    if name == "insert-hyphens" return [true, props.insertHyphens]
+    if name == "allow-breaks" return [true, props.allowBreaks]
+    if name == "word" return [true, props.word]
+    if name == "sentence" return [true, props.sentence]
+    const flag = tagSetFlagOf(name)
+    if flag != 0 return tagFlagSet(props, flag)
+    [false, false]
+}
+
+fn textTagGetBool(tag TextTag, name String) bool {
+    const found = ui.Edit(fn(&state UiState) [2]bool capture(tag, name) {
+        if !textTagLive(&state, tag.index, tag.generation) return [false, false]
+        const record = takeTextTag(&state, tag.index)
+        const props = copyTagProps(record.props)
+        restoreTextTag(&state, tag.index, $record)
+        textTagBoolValue(props, name)
+    })
+    if !found[0] {
+        Warning("GLib-GObject", "g_object_get: object class 'GtkTextTag' has no property named '" + name + "'")
+        return false
+    }
+    found[1]
+}
+
 /// The flag a "-set" property of GtkTextTag clears or sets.
 fn tagSetFlagOf(name String) u64 {
     if name == "foreground-set" return tagPropForeground()
     if name == "background-set" return tagPropBackground()
+    if name == "background-full-height-set" return tagPropBackgroundFullHeight()
     if name == "paragraph-background-set" return tagPropParagraphBackground()
     if name == "family-set" return tagPropFamily()
     if name == "size-set" return tagPropSize()
     if name == "scale-set" return tagPropScale()
     if name == "weight-set" return tagPropWeight()
     if name == "style-set" return tagPropStyle()
+    if name == "variant-set" return tagPropVariant()
+    if name == "stretch-set" return tagPropStretch()
     if name == "underline-set" return tagPropUnderline()
+    if name == "underline-rgba-set" return tagPropUnderlineColor()
     if name == "strikethrough-set" return tagPropStrikethrough()
+    if name == "strikethrough-rgba-set" return tagPropStrikethroughColor()
+    if name == "overline-set" return tagPropOverline()
+    if name == "overline-rgba-set" return tagPropOverlineColor()
     if name == "rise-set" return tagPropRise()
     if name == "invisible-set" return tagPropInvisible()
     if name == "editable-set" return tagPropEditable()
@@ -2897,9 +3021,19 @@ fn tagSetFlagOf(name String) u64 {
     if name == "pixels-above-lines-set" return tagPropPixelsAbove()
     if name == "pixels-below-lines-set" return tagPropPixelsBelow()
     if name == "pixels-inside-wrap-set" return tagPropPixelsInside()
+    if name == "line-height-set" return tagPropLineHeight()
     if name == "wrap-mode-set" return tagPropWrapMode()
     if name == "language-set" return tagPropLanguage()
+    if name == "tabs-set" return tagPropTabs()
     if name == "letter-spacing-set" return tagPropLetterSpacing()
+    if name == "font-features-set" return tagPropFontFeatures()
+    if name == "fallback-set" return tagPropFallback()
+    if name == "allow-breaks-set" return tagPropAllowBreaks()
+    if name == "show-spaces-set" return tagPropShowSpaces()
+    if name == "insert-hyphens-set" return tagPropInsertHyphens()
+    if name == "text-transform-set" return tagPropTextTransform()
+    if name == "word-set" return tagPropWord()
+    if name == "sentence-set" return tagPropSentence()
     0
 }
 
@@ -3776,6 +3910,7 @@ fn TextIterChildAnchor(iter TextIter) Option<TextChildAnchor> {
 /// it; the slot is taken again by the next buffer under a new generation.
 fn finalizeTextBufferIn(&state UiState, buffer TextBuffer) void {
     if !textBufferLive(&state, buffer.index, buffer.generation) return
+    discard state.destroyed.add(textBufferEventId(buffer.index, buffer.generation))
     var record = takeTextBuffer(&state, buffer.index)
     var index u64 = 0
     while index < record.marks.len() {
