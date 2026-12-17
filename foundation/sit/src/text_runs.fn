@@ -10,6 +10,7 @@ struct layoutAppearance {
 
 struct layoutFont {
     primary u32 = 4294967295
+    gravity u8
     separate bool
     transform u8
     show u32
@@ -44,7 +45,7 @@ struct layoutRun {
 fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
     visitArena<layoutFont, layoutFont>(&fonts, index, fn(font layoutFont) layoutFont {
         layoutFont {
-            primary = font.primary separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+            primary = font.primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
             stretch = font.stretch language = text.Copy(font.language)
             weight = font.weight fontStyle = font.fontStyle size = font.size
         }
@@ -87,11 +88,21 @@ fn fontStretch(name String, fallback i32) i32 {
     fallback
 }
 
-fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAttrs, family String, features String, previous u64) layoutAppearance {
+fn gravityCode(value String) u8 {
+    if value == "east" || value == "rotated-left" return 1
+    if value == "north" || value == "upside-down" return 2
+    if value == "west" || value == "rotated-right" return 3
+    0
+}
+
+fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAttrs, family String, features String, previous u64, codepoint u32) layoutAppearance {
     var attrs = base
     const initialSize = attrs.size
     var chosen = text.Copy(family)
     var settings = text.Copy(features)
+    var gravity u8 = 0
+    var explicitGravity = false
+    var hint = "natural"
     var stretch i32 = 100
     var language = ""
     var separate = false
@@ -130,6 +141,10 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
                     if cursor == text.ByteLen(value) || xmlIsSpace(xmlByte(value, cursor)) {
                         const word = asciiLower(byteSlice(value, start, cursor))
                         if isFontStyleWord(word) {
+                            if word == "south" || word == "not-rotated" || gravityCode(word) != 0 {
+                                gravity = gravityCode(word)
+                                explicitGravity = true
+                            }
                             stretch = fontStretch(word, stretch)
                             attrs.weight = layoutWeight(word, attrs.weight)
                             const code = cssFontStyleCode(word) else { attrs.fontStyle }
@@ -152,6 +167,10 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
                 const code = cssFontStyleCode(value) else { 0 }
                 attrs.fontStyle = code
             }
+            Gravity(value): {
+                if !explicitGravity { gravity = gravityCode(value) }
+            }
+            GravityHint(value): { hint = text.Copy(value) }
             Language(value): { language = text.Copy(value) }
             Stretch(value): { stretch = fontStretch(value, 100) }
             FontFeatures(value): { settings = text.Copy(value) }
@@ -210,6 +229,10 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
             _: {}
         }
     }
+    if !explicitGravity && gravity % 2 == 1 && hint != "strong" {
+        const reverse = hint == "line" && ((gravity == 3) != unicharIsStrongRtl(codepoint))
+        gravity = if reverse { 2 } else { 0 }
+    }
     if attrs.size * attrs.scale < 0.01 || attrs.size * attrs.scale > 32767.0 {
         attrs.size = initialSize
         attrs.scale = 1.0
@@ -223,16 +246,16 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     if script != "none" {
         var reference = previous
         if script == "small-caps" {
-            reference = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings, 1.0, 1.0, true, stretch, language)
+            reference = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings, 1.0, 1.0, true, stretch, language, gravity)
         }
         const factor = layoutScript(&state, reference, script, true)
         const points = reals.Truncated(reals.Rounded(attrs.size * 1024.0) / units)
         attrs.size = reals.Truncated(points * factor) * units / 1024.0
     }
-    const id = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, settings, 1.0, 1.0, true, stretch, language)
+    const id = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, settings, 1.0, 1.0, true, stretch, language, gravity)
     var style = textRunStyle(&state, attrs, id, false)
     discard layout.fonts.add(layoutFont {
-        stretch = stretch language = language
+        gravity = gravity stretch = stretch language = language
         separate = separate transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
     })
     layoutLineHeight(&style, lineHeight, absoluteHeight)
@@ -260,7 +283,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
     const family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
     if family == "" || family == font.family return primary
-    const id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language)
+    const id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language, font.gravity)
     var style = textRunStyle(&state, attrs, id, false)
     var relative = 0.0
     var absolute i64 = 0
@@ -280,7 +303,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
         stretch = font.stretch language = text.Copy(font.language)
-        primary = primary separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
+        primary = primary gravity = font.gravity separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
     })
     tvU32OfWide(display.styles.add(style))
 }
@@ -431,7 +454,7 @@ fn missingGlyphBox(&state UiState, style tvStyle, font layoutFont, code u32) gly
         }
     }
     const size = reals.Of(pangoUnits(font.size / 2.2)) / 1024.0
-    const id = cachedTextFace(&state, "monospace", font.weight, font.fontStyle, size, "", 1.0, 1.0, false, 100, "")
+    const id = cachedTextFace(&state, "monospace", font.weight, font.fontStyle, size, "", 1.0, 1.0, false, 100, "", 0)
     var face = takeFace(&state, id)
     var digits = face.Shape("0123456789ABCDEF")
     var index u64 = 0
@@ -512,7 +535,7 @@ fn orderLineFragments(&layout textLayout, first u64) void {
             if !previous.dots && !part.dots && !part.tab && !previous.tab && previous.level == part.level && previous.script == part.script && previous.end == part.start {
                 const font = layoutFontAt(&layout.fonts, part.font)
                 const before = layoutFontAt(&layout.fonts, previous.font)
-                const same = before.family == font.family && before.size == font.size && before.weight == font.weight && before.fontStyle == font.fontStyle
+                const same = before.gravity == font.gravity && before.family == font.family && before.size == font.size && before.weight == font.weight && before.fontStyle == font.fontStyle
                 const join = previous.width == 0 || (same && (previous.font == part.font || (!font.separate && !before.separate)))
                 if join && previous.missing == 0 && (part.missing == 0 || part.missing == 9251) {
                     if previous.width == 0 {

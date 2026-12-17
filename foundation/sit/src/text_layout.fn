@@ -299,7 +299,8 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
         var previous = state.faces.len()
         while pos < end || display.styles.len() == 0 {
             while u64.From(iter.End) <= pos && iter.Next(&content.Attributes) {}
-            const appearance = layoutStyle(&state, &result, &iter, base, family, features, previous)
+            const codepoint = if pos < end { utf8DecodeAt(content.Text, pos) } else { 0 }
+            const appearance = layoutStyle(&state, &result, &iter, base, family, features, previous, codepoint)
             const style = appearance.style
             previous = style.face
             const id = tvU32OfWide(display.styles.add(style))
@@ -364,8 +365,13 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
             const cluster = tvClusterAt(&display.clusters, pos)
             const style = tvStyleAt(&display.styles, u64.From(cluster.style))
             const dots = pos == gap
-            const level = bidiAt(&levels, u64.From(cluster.start))
-            const rtl = level % 2 != 0
+            const baseLevel = bidiAt(&levels, u64.From(cluster.start))
+            const rtl = baseLevel % 2 != 0
+            const font = layoutFontAt(&layout.fonts, firstFont + u64.From(cluster.style))
+            var level = baseLevel
+            if font.gravity == 2 { level += 1 }
+            if font.gravity == 1 && rtl { level += 1 }
+            if font.gravity == 3 && !rtl { level += 1 }
             if levels.len() != 0 {
                 const code = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
                 if unicharIsAlpha(code) { script = unicharScript(code) }
@@ -382,7 +388,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
             while cluster.missing == 0 && !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
                 const next = tvClusterAt(&display.clusters, pos)
                 if next.missing != 0 || next.tab || next.style != cluster.style break
-                if bidiAt(&levels, u64.From(next.start)) != level break
+                if bidiAt(&levels, u64.From(next.start)) != baseLevel break
                 if levels.len() != 0 {
                     const nextCode = utf8DecodeAt(display.layoutText, u64.From(next.start))
                     if unicharIsAlpha(nextCode) {

@@ -1260,12 +1260,12 @@ fn faceIndexForFont(&state UiState, family String, weight u32, fontStyle u8, siz
 }
 
 fn faceIndexScaled(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64) u64 {
-    cachedTextFace(&state, family, weight, fontStyle, size, features, factorX, factorY, true, 100, "")
+    cachedTextFace(&state, family, weight, fontStyle, size, features, factorX, factorY, true, 100, "", 0)
 }
 
-fn cachedTextFace(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64, hinting bool, stretch i32, language String) u64 {
+fn cachedTextFace(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64, hinting bool, stretch i32, language String, gravity u8) u64 {
     const prefix = if hinting { "" } else { "unhinted|" }
-    const base = prefix + format.I32(stretch) + "|" + language + "|" + family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size) + "|" + features
+    const base = prefix + format.U8(gravity) + "|" + format.I32(stretch) + "|" + language + "|" + family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size) + "|" + features
     const key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + reals.Shortest(factorX) + "x" + reals.Shortest(factorY) }
     var index u64 = 0
     while index < state.faceKeys.len() {
@@ -1274,7 +1274,7 @@ fn cachedTextFace(&state UiState, family String, weight u32, fontStyle u8, size 
         index += 1
     }
     const width = if factorX == factorY { 0.0 } else { size * factorX }
-    const opened = openStretchedFace(family, f64.From(weight), fontStyle != 0, size * factorY, width, features, stretch, language) else { panic("text: no face for " + key) }
+    const opened = openStretchedFace(family, f64.From(weight), fontStyle != 0, size * factorY, width, features, stretch, language, gravity) else { panic("text: no face for " + key) }
     var face = opened
     if !hinting { face.hinting = false }
     discard state.faces.add($face)

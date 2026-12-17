@@ -235,6 +235,7 @@ struct textFace {
     face u64
     font u64
     buffer u64
+    gravity u8
     language u64
     pixelSize f64
     features u64
@@ -249,10 +250,15 @@ struct textFace {
         unsafe {
             discard hbFontGetHExtentsNative(pointerFromAddress<*void>(usize.From(self.font)), addressOf(extents))
         }
+        const sign i64 = if self.gravity >= 2 { -1 } else { 1 }
+        const height = sign * (i64.From(extents.Ascender) - i64.From(extents.Descender))
+        var ascent = sign * i64.From(extents.Ascender)
+        if self.gravity == 2 { ascent = i64.From(extents.Descender) }
+        if self.gravity % 2 == 1 { ascent = height / 2 }
         faceMetrics {
-            ascent = f64.From(extents.Ascender) / 1024.0
-            descent = 0.0 - f64.From(extents.Descender) / 1024.0
-            lineGap = f64.From(extents.LineGap) / 1024.0
+            ascent = reals.Of(ascent) / 1024.0
+            descent = reals.Of(height - ascent) / 1024.0
+            lineGap = reals.Of(sign * i64.From(extents.LineGap)) / 1024.0
         }
     }
 
@@ -277,6 +283,7 @@ struct textFace {
                 hbBufferLanguageNative(buffer, pointerFromAddress<*const void>(usize.From(self.language)))
             }
             if rtl { hbBufferDirectionNative(buffer, 5) }
+            if self.gravity % 2 == 1 { hbBufferDirectionNative(buffer, 6) }
             hbBufferGuessNative(buffer)
             hbShapeNative(pointerFromAddress<*void>(usize.From(self.font)), buffer, pointerFromAddress<*const HarfBuzzFeature>(usize.From(self.features)), self.featureCount)
             infos = pointerAddress(hbBufferInfosNative(buffer, addressOf(count)))
@@ -284,19 +291,32 @@ struct textFace {
         }
         var index u32 = 0
         while index < count {
+            const at = if self.gravity >= 2 { count - 1 - index } else { index }
             var info = HarfBuzzGlyphInfo { Codepoint = 0 Mask = 0 Cluster = 0 Var1 = 0 Var2 = 0 }
             var position = HarfBuzzGlyphPosition { XAdvance = 0 YAdvance = 0 XOffset = 0 YOffset = 0 Var = 0 }
             // SAFETY: index < count, the length HarfBuzz reported for both arrays.
             unsafe {
-                info = *(pointerFromAddress<*const HarfBuzzGlyphInfo>(infos) + usize.From(index))
-                position = *(pointerFromAddress<*const HarfBuzzGlyphPosition>(positions) + usize.From(index))
+                info = *(pointerFromAddress<*const HarfBuzzGlyphInfo>(infos) + usize.From(at))
+                position = *(pointerFromAddress<*const HarfBuzzGlyphPosition>(positions) + usize.From(at))
+            }
+            var advance = i64.From(position.XAdvance)
+            var dx = i64.From(position.XOffset)
+            var dy = i64.From(position.YOffset)
+            if self.gravity % 2 == 1 {
+                advance = 0 - i64.From(position.YAdvance)
+                dx = 0 - i64.From(position.YOffset)
+                dy = i64.From(position.XOffset)
+            }
+            if advance < 0 {
+                advance = 0 - advance
+                dx += advance
             }
             discard glyphs.add(shapedGlyph {
                 glyph = info.Codepoint
                 cluster = info.Cluster
-                advance = f64.From(position.XAdvance) / 1024.0
-                offsetX = f64.From(position.XOffset) / 1024.0
-                offsetY = f64.From(position.YOffset) / 1024.0
+                advance = reals.Of(advance) / 1024.0
+                offsetX = reals.Of(dx) / 1024.0
+                offsetY = reals.Of(dy) / 1024.0
             })
             index += 1
         }
@@ -309,6 +329,14 @@ struct textFace {
     }
 
     fn glyphBox(self, glyph u32, unscaled bool) Option<[4]f64> {
+        const box = self.horizontalBox(glyph, unscaled) else { return .None }
+        if self.gravity == 1 return .Some([box[1], 0.0 - box[0] - box[2], box[3], box[2]])
+        if self.gravity == 2 return .Some([0.0 - box[0] - box[2], 0.0 - box[1] - box[3], box[2], box[3]])
+        if self.gravity == 3 return .Some([0.0 - box[1] - box[3], box[0], box[3], box[2]])
+        .Some(box)
+    }
+
+    fn horizontalBox(self, glyph u32, unscaled bool) Option<[4]f64> {
         // SAFETY: face is the live FT_Face owned by this value; its glyph slot is read right after loading.
         unsafe {
             const face = pointerFromAddress<*FreeTypeFace>(usize.From(self.face))
@@ -349,6 +377,12 @@ struct textFace {
                 if self.oblique {
                     const skew = FreeTypeMatrix { Xx = 65536 Xy = 13107 Yx = 0 Yy = 65536 }
                     ftOutlineTransformNative(addressOf((*slot).Outline), addressOf(skew))
+                }
+                if self.gravity != 0 {
+                    var rotation = FreeTypeMatrix { Xx = -65536 Xy = 0 Yx = 0 Yy = -65536 }
+                    if self.gravity == 1 { rotation = FreeTypeMatrix { Xx = 0 Xy = -65536 Yx = 65536 Yy = 0 } }
+                    if self.gravity == 3 { rotation = FreeTypeMatrix { Xx = 0 Xy = 65536 Yx = -65536 Yy = 0 } }
+                    ftOutlineTransformNative(addressOf((*slot).Outline), addressOf(rotation))
                 }
                 ftOutlineTranslateNative(addressOf((*slot).Outline), i64.From(phaseX) * 16, 0 - i64.From(phaseY) * 16)
             }
@@ -465,7 +499,7 @@ fn matchFontPattern(family String, weight f64, italic bool, stretch i32, languag
 }
 
 fn openTextFace(family String, weight f64, italic bool, pixelSize f64) Option<own textFace> {
-    openStretchedFace(family, weight, italic, pixelSize, 0.0, "", 100, "")
+    openStretchedFace(family, weight, italic, pixelSize, 0.0, "", 100, "", 0)
 }
 
 struct faceFeatures {
@@ -515,7 +549,7 @@ fn parseFaceFeatures(list String) faceFeatures {
 
 /// openTextFace rasterizing pixelWidth wide when it is positive, as cairo-ft sets a scaled font whose
 /// matrix scales the axes differently: FT_Set_Char_Size with both sizes.
-fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64, features String, stretch i32, language String) Option<own textFace> {
+fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64, features String, stretch i32, language String, gravity u8) Option<own textFace> {
     const file = matchFontPattern(family, weight, italic, stretch, language) else { return .None }
     const path = wlCString(file.path)
     const charSize = reals.Whole(reals.Rounded(pixelSize * 64.0))
@@ -547,7 +581,8 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         hbBlobDestroyNative(blob)
         const hbFont = hbFontCreateNative(hbFace)
         hbFaceDestroyNative(hbFace)
-        hbFontSetScaleNative(hbFont, scale, scale)
+        const signedScale = if gravity >= 2 { 0 - scale } else { scale }
+        hbFontSetScaleNative(hbFont, signedScale, signedScale)
         hbFontSetPtemNative(hbFont, nearestF32(pixelSize))
         library = pointerAddress(libraryPointer)
         face = pointerAddress(facePointer)
@@ -565,7 +600,7 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         face = u64.From(face)
         font = u64.From(font)
         buffer = u64.From(buffer)
-        language = u64.From(languageId)
+        gravity = gravity language = u64.From(languageId)
         pixelSize = pixelSize
         features = parsed.address
         featureCount = parsed.count

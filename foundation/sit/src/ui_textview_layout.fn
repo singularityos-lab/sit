@@ -504,6 +504,7 @@ fn tvFontMetric(&face textFace, tag u32) Option<i64> {
         found = hbOtMetricsPositionNative(pointerFromAddress<*void>(usize.From(face.font)), tag, addressOf(position))
     }
     if found == 0 || position == 0 return .None
+    if face.gravity >= 2 return .Some(0 - i64.From(position))
     .Some(i64.From(position))
 }
 
