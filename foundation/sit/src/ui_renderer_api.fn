@@ -1,0 +1,89 @@
+package sit
+
+/// The texture render area in render-node coordinates.
+struct RenderViewport {
+    X f64
+    Y f64
+    Width f64
+    Height f64
+}
+
+/// An immutable GskRenderNode and the texture canvases it references.
+struct RenderNode {
+    captureIndex u64
+    bounds RenderViewport
+    thread UiThread
+
+    fn GetBounds(self) RenderViewport { self.bounds }
+
+    fn drop(&self) void {
+        const captureIndex = self.captureIndex
+        ui.Edit(fn(&state UiState) void capture(captureIndex) {
+            releaseCapture(&state, captureIndex)
+        })
+    }
+}
+
+/// gtk_snapshot_new, a recorder independent of widget draw callbacks.
+fn NewSnapshot() own Snapshot {
+    const id = snapRecording.Edit(fn(&recorder snapRecorder) u64 {
+        recorder.standalone.add($newArena<snapOp>()) + 1
+    })
+    own Snapshot { widget = noWidgetId() recording = id }
+}
+
+fn finishStandaloneSnapshot(recording u64) Option<own RenderNode> {
+    if recording == 0 return .None
+    var pending = snapRecording.Edit(fn(&recorder snapRecorder) Option<own arena<snapOp>> capture(recording) {
+        recorder.standalone.take(recording - 1)
+    })
+    ui.Edit(fn(&state UiState) Option<own RenderNode> capture(&pending) {
+        const ops = replace pending with .None else { return .None }
+        var commands = ops
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(maxAllowedSize(), maxAllowedSize(), 1.0)
+        scene.bounds = [-1073741823.0, -1073741823.0, 1073741823.0, 1073741823.0]
+        const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
+        replayCustomOps(&state, noWidget(), &commands, &nodes, &scene, .Unclipped, white)
+        if nodes.len() == 0 return .None
+        const extent = nodeExtent(&nodes)
+        const bounds = RenderViewport { X = extent[0] Y = extent[1] Width = extent[2] - extent[0] Height = extent[3] - extent[1] }
+        if bounds.Width <= 0.0 || bounds.Height <= 0.0 return .None
+        const image = capturedImageOf(&state, $nodes, $scene)
+        const index = storeCapture(&state, $image)
+        .Some(own RenderNode { captureIndex = index bounds = bounds thread = currentUiThread() })
+    })
+}
+
+/// The realized GskRenderer of a native surface.
+struct Renderer {
+    native WidgetId
+    thread UiThread
+
+    /// gsk_renderer_render_texture.
+    fn RenderTexture(self, node RenderNode, viewport Option<RenderViewport>) Option<Texture> {
+        const area = match viewport {
+            Some(rect): rect
+            None: node.bounds
+        }
+        if area.Width <= 0.0 || area.Height <= 0.0 return .None
+        const width = ceilInt(area.Width)
+        const height = ceilInt(area.Height)
+        if width <= 0 || height <= 0 return .None
+        const captureIndex = node.captureIndex
+        const bounds = node.bounds
+        const prepared = ui.Edit(fn(&state UiState) BuiltReadback capture(captureIndex, bounds, area, width, height) {
+            var quads = newArena<GpuNode>()
+            var scene = newSnapshotScene(width, height, 1.0)
+            scene.bounds = [area.X, area.Y, area.X + realOf(width), area.Y + realOf(height)]
+            const nodeBounds = [bounds.X, bounds.Y, bounds.Width, bounds.Height]
+            snapshotCapturedImage(&state, captureIndex, nodeBounds, &quads, &scene, .Unclipped, placementAt(bounds.X, bounds.Y), realOf(ceilInt(bounds.Width)), realOf(ceilInt(bounds.Height)))
+            readbackFrame(width, height, 1.0, 1.0, area.X, area.Y, &state, $quads, $scene)
+        })
+        submitReadback(self.native, $prepared)
+    }
+}
+
+fn RendererRenderTexture(renderer Renderer, node RenderNode, viewport RenderViewport) Option<Texture> {
+    renderer.RenderTexture(node, .Some(viewport))
+}

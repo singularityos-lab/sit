@@ -362,8 +362,8 @@ fn glassPasteGroup(&scene snapshotScene, &baseline arena<GpuNode>, bounds [4]f64
     const scale = scene.scale
     const left = largerWide(reals.Floor(bounds[0] * scale), 0.0)
     const top = largerWide(reals.Floor(bounds[1] * scale), 0.0)
-    const right = smallerWide(reals.Ceil((bounds[0] + bounds[2]) * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil((bounds[1] + bounds[3]) * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil((bounds[0] + bounds[2]) * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil((bounds[1] + bounds[3]) * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return .None
     const x = wholeInt(left)
     const y = wholeInt(top)
@@ -418,8 +418,8 @@ fn glassDisplacementGroup(&scene snapshotScene, child glassGroupRef, shape Round
     const scale = scene.scale
     const left = largerWide(reals.Floor(f64.From(shape.X) * scale), 0.0)
     const top = largerWide(reals.Floor(f64.From(shape.Y) * scale), 0.0)
-    const right = smallerWide(reals.Ceil((f64.From(shape.X) + f64.From(shape.Width)) * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil((f64.From(shape.Y) + f64.From(shape.Height)) * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil((f64.From(shape.X) + f64.From(shape.Width)) * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil((f64.From(shape.Y) + f64.From(shape.Height)) * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return .None
     const x = wholeInt(left)
     const y = wholeInt(top)
@@ -448,8 +448,8 @@ fn glassTileReflect(&scene snapshotScene, paste glassGroupRef, childBounds [4]f6
     if cw <= 0.0 || ch <= 0.0 return nodes
     const left = largerWide(repeatBounds[0], 0.0)
     const top = largerWide(repeatBounds[1], 0.0)
-    const right = smallerWide(repeatBounds[0] + repeatBounds[2], scene.width)
-    const bottom = smallerWide(repeatBounds[1] + repeatBounds[3], scene.height)
+    const right = smallerWide(repeatBounds[0] + repeatBounds[2], scene.bounds[2])
+    const bottom = smallerWide(repeatBounds[1] + repeatBounds[3], scene.bounds[3])
     if right <= left || bottom <= top return nodes
     const pasteWide = glassWide(paste.width)
     const pasteHeight = glassWide(paste.height)
@@ -716,8 +716,8 @@ fn glassSnapshotRect(&scene snapshotScene, bounds [4]f64) Option<glassGroupRef> 
     const scale = scene.scale
     const left = largerWide(reals.Floor(bounds[0] * scale), 0.0)
     const top = largerWide(reals.Floor(bounds[1] * scale), 0.0)
-    const right = smallerWide(reals.Ceil((bounds[0] + bounds[2]) * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil((bounds[1] + bounds[3]) * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil((bounds[0] + bounds[2]) * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil((bounds[1] + bounds[3]) * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return .None
     const x = wholeInt(left)
     const y = wholeInt(top)
@@ -745,8 +745,8 @@ fn glassRepeatAreaFor(&scene snapshotScene, source glassGroupRef, enlarged [4]f6
     const scale = scene.scale
     const left = largerWide(reals.Floor(enlarged[0] * scale), 0.0)
     const top = largerWide(reals.Floor(enlarged[1] * scale), 0.0)
-    const right = smallerWide(reals.Ceil((enlarged[0] + enlarged[2]) * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil((enlarged[1] + enlarged[3]) * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil((enlarged[0] + enlarged[2]) * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil((enlarged[1] + enlarged[3]) * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return .None
     const sourceSlot = i32.From(source.index) else { return .None }
     glassAddLateGroup(&scene, wholeInt(left), wholeInt(top), wholeInt(right - left), wholeInt(bottom - top), groupEffectRepeatReflect(), 0, sourceSlot, -1, glassZeroParams())
@@ -776,8 +776,8 @@ fn glassDisplacementLate(&scene snapshotScene, child glassGroupRef, shape Rounde
     const scale = scene.scale
     const left = largerWide(reals.Floor(f64.From(shape.X) * scale), 0.0)
     const top = largerWide(reals.Floor(f64.From(shape.Y) * scale), 0.0)
-    const right = smallerWide(reals.Ceil((f64.From(shape.X) + f64.From(shape.Width)) * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil((f64.From(shape.Y) + f64.From(shape.Height)) * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil((f64.From(shape.X) + f64.From(shape.Width)) * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil((f64.From(shape.Y) + f64.From(shape.Height)) * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return .None
     const x = wholeInt(left)
     const y = wholeInt(top)

@@ -151,6 +151,13 @@ struct Native implements Widget {
         windowHandleOf(self.id)
     }
 
+    /// gtk_native_get_renderer.
+    fn GetRenderer(self) Option<Renderer> {
+        const sender = readbackSenderFor(self.id) else { return .None }
+        discard sender
+        .Some(Renderer { native = self.id thread = self.thread })
+    }
+
     /// gtk_native_get_surface: the surface while the native is realized.
     fn GetSurface(self) Option<Surface> {
         const realized = widgetBool(self.id, fn(node widgetNode) bool { node.realized })

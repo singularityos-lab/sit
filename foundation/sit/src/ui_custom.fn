@@ -159,13 +159,14 @@ struct customTable {
 
 struct snapRecorder {
     ops own arena<snapOp>
+    standalone own arena<own arena<snapOp>>
 }
 
 @threadlocal
 var customs customTable = customTable { entries = newArena<customHandlers>() }
 
 @threadlocal
-var snapRecording snapRecorder = snapRecorder { ops = newArena<snapOp>() }
+var snapRecording snapRecorder = snapRecorder { ops = newArena<snapOp>() standalone = newArena<own arena<snapOp>>() }
 
 fn isCustomSlot(&state UiState, slot u32) bool {
     if slot == noWidget() return false
@@ -547,7 +548,7 @@ fn recordCustomDraws(root u32) void {
         match replace handlers.draw with .None {
             None: {}
             Some(callback): {
-                callback(Snapshot { widget = id }, width, height)
+                callback(Snapshot { widget = id recording = 0 }, width, height)
                 handlers.draw = .Some(callback)
             }
         }
@@ -565,12 +566,19 @@ fn recordCustomDraws(root u32) void {
     }
 }
 
-fn recordSnapOp(op snapOp) void {
+fn recordSnapOp(recording u64, op snapOp) void {
     var pending Option<snapOp> = .Some(op)
-    snapRecording.Edit(fn(&recorder snapRecorder) void capture(&pending) {
+    snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording, &pending) {
         const moved = replace pending with .None
         const value = moved else { return }
-        discard recorder.ops.add(value)
+        if recording == 0 {
+            discard recorder.ops.add(value)
+            return
+        }
+        const found = recorder.standalone.take(recording - 1) else { return }
+        var ops = found
+        discard ops.add(value)
+        recorder.standalone.restore(recording - 1, $ops)
     })
 }
 
@@ -584,82 +592,83 @@ fn takeSnapOps() own arena<snapOp> {
 /// are recorded and become render nodes when the window's frame is built.
 struct Snapshot {
     widget WidgetId
+    recording u64
 
     /// gtk_snapshot_save.
     fn Save(self) void {
-        recordSnapOp(.Save)
+        recordSnapOp(self.recording, .Save)
     }
 
     /// gtk_snapshot_restore.
     fn Restore(self) void {
-        recordSnapOp(.Restore)
+        recordSnapOp(self.recording, .Restore)
     }
 
     /// gtk_snapshot_translate.
     fn Translate(self, x f64, y f64) void {
-        recordSnapOp(.Translate([x, y]))
+        recordSnapOp(self.recording, .Translate([x, y]))
     }
 
     /// gtk_snapshot_scale.
     fn Scale(self, x f64, y f64) void {
-        recordSnapOp(.Scale([x, y]))
+        recordSnapOp(self.recording, .Scale([x, y]))
     }
 
     /// gtk_snapshot_rotate: degrees clockwise.
     fn Rotate(self, degrees f64) void {
-        recordSnapOp(.Rotate(degrees))
+        recordSnapOp(self.recording, .Rotate(degrees))
     }
 
     /// gtk_snapshot_push_opacity.
     fn PushOpacity(self, opacity f64) void {
-        recordSnapOp(.PushOpacity(opacity))
+        recordSnapOp(self.recording, .PushOpacity(opacity))
     }
 
     /// gtk_snapshot_push_clip.
     fn PushClip(self, x f64, y f64, width f64, height f64) void {
-        recordSnapOp(.PushClip([x, y, width, height]))
+        recordSnapOp(self.recording, .PushClip([x, y, width, height]))
     }
 
     /// gtk_snapshot_push_rounded_clip with one radius on every corner.
     fn PushRoundedClip(self, x f64, y f64, width f64, height f64, radius f64) void {
-        recordSnapOp(.PushRoundedClip(uniformSnapshotBox(x, y, width, height, radius)))
+        recordSnapOp(self.recording, .PushRoundedClip(uniformSnapshotBox(x, y, width, height, radius)))
     }
 
     /// gtk_snapshot_push_rounded_clip: corner radii top-left, top-right, bottom-right, bottom-left.
     fn PushRoundedClipCorners(self, x f64, y f64, width f64, height f64, widths [4]f64, heights [4]f64) void {
-        recordSnapOp(.PushRoundedClip(WidgetBorderBox { X = x Y = y Width = width Height = height CornerWidths = widths CornerHeights = heights }))
+        recordSnapOp(self.recording, .PushRoundedClip(WidgetBorderBox { X = x Y = y Width = width Height = height CornerWidths = widths CornerHeights = heights }))
     }
 
     /// gtk_snapshot_push_blur.
     fn PushBlur(self, radius f64) void {
-        recordSnapOp(.PushBlur(radius))
+        recordSnapOp(self.recording, .PushBlur(radius))
     }
 
     /// gtk_snapshot_push_color_matrix: matrix in graphene's row order, offset added after it.
     fn PushColorMatrix(self, matrix [16]f64, offset [4]f64) void {
-        recordSnapOp(.PushColorMatrix(colorMatrix { rows = matrix offset = offset }))
+        recordSnapOp(self.recording, .PushColorMatrix(colorMatrix { rows = matrix offset = offset }))
     }
 
     /// gtk_snapshot_pop.
     fn Pop(self) void {
-        recordSnapOp(.Pop)
+        recordSnapOp(self.recording, .Pop)
     }
 
     /// gtk_snapshot_append_color.
     fn AppendColor(self, color Rgba, x f64, y f64, width f64, height f64) void {
-        recordSnapOp(.Color(colorOp { color = color rect = [x, y, width, height] }))
+        recordSnapOp(self.recording, .Color(colorOp { color = color rect = [x, y, width, height] }))
     }
 
     fn appendBorderBox(self, outline WidgetBorderBox, widths [4]f64, colors [4]Rgba) void {
-        recordSnapOp(.Border(borderOp { outline = outline widths = widths colors = colors }))
+        recordSnapOp(self.recording, .Border(borderOp { outline = outline widths = widths colors = colors }))
     }
 
     fn appendInsetShadowBox(self, outline WidgetBorderBox, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
-        recordSnapOp(.InsetShadow(shadowOp { outline = outline color = color dx = dx dy = dy spread = spread blur = blur }))
+        recordSnapOp(self.recording, .InsetShadow(shadowOp { outline = outline color = color dx = dx dy = dy spread = spread blur = blur }))
     }
 
     fn appendGlassBox(self, outline WidgetBorderBox, glass Glass) void {
-        recordSnapOp(.Glass(glassOp { outline = outline glass = glass }))
+        recordSnapOp(self.recording, .Glass(glassOp { outline = outline glass = glass }))
     }
 
     /// gtk_snapshot_append_border with one radius: widths and colors top, right, bottom, left.
@@ -674,12 +683,12 @@ struct Snapshot {
 
     /// gtk_snapshot_append_outset_shadow.
     fn AppendOutsetShadow(self, x f64, y f64, width f64, height f64, radius f64, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
-        recordSnapOp(.OutsetShadow(shadowOp { outline = uniformSnapshotBox(x, y, width, height, radius) color = color dx = dx dy = dy spread = spread blur = blur }))
+        recordSnapOp(self.recording, .OutsetShadow(shadowOp { outline = uniformSnapshotBox(x, y, width, height, radius) color = color dx = dx dy = dy spread = spread blur = blur }))
     }
 
     /// gtk_snapshot_append_scaled_texture.
     fn AppendScaledTexture(self, texture Texture, filter CanvasFilter, x f64, y f64, width f64, height f64) void {
-        recordSnapOp(.ScaledTexture(scaledTextureOp { paintable = texture.id filter = filterCode(filter) rect = [x, y, width, height] }))
+        recordSnapOp(self.recording, .ScaledTexture(scaledTextureOp { paintable = texture.id filter = filterCode(filter) rect = [x, y, width, height] }))
     }
 
     /// gtk_snapshot_push_mask: the first Pop ends the mask, the second ends the source.
@@ -690,19 +699,19 @@ struct Snapshot {
             Luminance: 2
             InvertedLuminance: 3
         }
-        recordSnapOp(.MaskPush(code))
+        recordSnapOp(self.recording, .MaskPush(code))
     }
 
     /// gtk_snapshot_append_linear_gradient.
     fn AppendLinearGradient(self, x f64, y f64, width f64, height f64, fromX f64, fromY f64, toX f64, toY f64, stops collections.Vec<GradientStop>) void {
         const op = snapshotGradientOp(1, false, [x, y, width, height], [fromX - x, fromY - y, toX - x, toY - y], 0.0, stops)
-        recordSnapOp(.Gradient(op))
+        recordSnapOp(self.recording, .Gradient(op))
     }
 
     /// gtk_snapshot_append_repeating_linear_gradient.
     fn AppendRepeatingLinearGradient(self, x f64, y f64, width f64, height f64, fromX f64, fromY f64, toX f64, toY f64, stops collections.Vec<GradientStop>) void {
         const op = snapshotGradientOp(1, true, [x, y, width, height], [fromX - x, fromY - y, toX - x, toY - y], 0.0, stops)
-        recordSnapOp(.Gradient(op))
+        recordSnapOp(self.recording, .Gradient(op))
     }
 
     /// gtk_snapshot_append_radial_gradient.
@@ -712,7 +721,7 @@ struct Snapshot {
             aspect = radiusX / radiusY
         }
         const op = snapshotGradientOp(2, false, [x, y, width, height], [centerX - x, centerY - y, radiusX * start, radiusX * end], aspect, stops)
-        recordSnapOp(.Gradient(op))
+        recordSnapOp(self.recording, .Gradient(op))
     }
 
     /// gtk_snapshot_append_repeating_radial_gradient.
@@ -722,14 +731,14 @@ struct Snapshot {
             aspect = radiusX / radiusY
         }
         const op = snapshotGradientOp(2, true, [x, y, width, height], [centerX - x, centerY - y, radiusX * start, radiusX * end], aspect, stops)
-        recordSnapOp(.Gradient(op))
+        recordSnapOp(self.recording, .Gradient(op))
     }
 
     /// gtk_snapshot_append_conic_gradient: rotation in degrees clockwise from the top.
     fn AppendConicGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, angle f64, stops collections.Vec<GradientStop>) void {
         const radians = angle * 0.017453292519943295
         const op = snapshotGradientOp(3, false, [x, y, width, height], [centerX - x, centerY - y, radians, 0.0], 1.0, stops)
-        recordSnapOp(.Gradient(op))
+        recordSnapOp(self.recording, .Gradient(op))
     }
 
     /// sit_snapshot_append_glass inside the custom widget snapshot.
@@ -739,18 +748,35 @@ struct Snapshot {
 
     /// gdk_paintable_snapshot at the origin.
     fn AppendPaintable(self, paintable IsPaintable, width f64, height f64) void {
-        recordSnapOp(.Paintable(paintableOp { paintable = paintable.PaintableId() width = width height = height }))
+        var id = paintable.PaintableId()
+        if self.recording != 0 {
+            id = paintable.GetCurrentImage().PaintableId()
+        }
+        recordSnapOp(self.recording, .Paintable(paintableOp { paintable = id width = width height = height }))
     }
 
     /// gtk_widget_snapshot_child.
     fn AppendChild(self, child Widget) void {
-        recordSnapOp(.Child(child.Id()))
+        recordSnapOp(self.recording, .Child(child.Id()))
     }
 
     /// gtk_widget_snapshot_child for every child, in order.
     fn AppendChildren(self) void {
-        recordSnapOp(.Children)
+        recordSnapOp(self.recording, .Children)
     }
+    /// gtk_snapshot_to_node; seals a standalone snapshot.
+    fn ToNode(self) Option<own RenderNode> {
+        finishStandaloneSnapshot(self.recording)
+    }
+
+    fn drop(&self) void {
+        const recording = self.recording
+        if recording == 0 return
+        snapRecording.Edit(fn(&recorder snapRecorder) void capture(recording) {
+            discard recorder.standalone.take(recording - 1)
+        })
+    }
+
 }
 
 /// Builds a gradient op with its stops ordered by offset and clamped to the unit interval.
@@ -1008,8 +1034,8 @@ fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes o
     const scale = scene.scale
     const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
     const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
-    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
     const x = wholeInt(left)
     const y = wholeInt(top)
@@ -1025,8 +1051,11 @@ fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes o
 
 /// Turns the recorded draw calls of a custom widget into render nodes under clip.
 fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
-    const box = customBoxOf(&state, slot)
-    const origin = [box.x, box.y]
+    var origin [2]i32 = [0, 0]
+    if slot != noWidget() {
+        const box = customBoxOf(&state, slot)
+        origin = [box.x, box.y]
+    }
     var frames = newArena<replayFrame>()
     pushReplayFrame(&frames, replayRoot(), transformIdentity(), 1.0, .Unclipped, identityColorMatrix())
     var saved = newArena<[16]f64>()
@@ -1159,7 +1188,7 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
                 match liveSlot(&state, id) {
                     None: {}
                     Some(child): {
-                        if widgetLink(&state, child, 0) == slot && !kindIsNative(widgetKindOf(&state, child)) {
+                        if slot != noWidget() && widgetLink(&state, child, 0) == slot && !kindIsNative(widgetKindOf(&state, child)) {
                             snapshotWidget(&state, child, &piece, &scene, .Unclipped)
                         }
                     }
@@ -1168,7 +1197,7 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             }
             Children: {
                 var piece = newArena<GpuNode>()
-                replayChildren(&state, slot, &piece, &scene)
+                if slot != noWidget() { replayChildren(&state, slot, &piece, &scene) }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
         }

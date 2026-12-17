@@ -453,8 +453,8 @@ fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &node
     const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
     const left = largerWide(reals.Floor(bounds[0]), 0.0)
     const top = largerWide(reals.Floor(bounds[1]), 0.0)
-    const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
     const x = wholeInt(left)
     const y = wholeInt(top)
@@ -489,8 +489,8 @@ fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes arena<GpuNode>, 
     const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
     const left = largerWide(reals.Floor(bounds[0]), 0.0)
     const top = largerWide(reals.Floor(bounds[1]), 0.0)
-    const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
     const x = wholeInt(left)
     const y = wholeInt(top)
@@ -875,19 +875,23 @@ fn restoreCaptureCanvases(&state UiState, &image capturedImage) void {
 /// so the bounds origin lands on the placement; a whole device pixel move replays it in place,
 /// anything else draws it through an offscreen.
 fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
-    if record.bounds[2] <= 0.0 || record.bounds[3] <= 0.0 || record.captured == noIndex() return
-    if record.captured >= state.paint.captures.len() return
-    var image = match state.paint.captures.take(record.captured) {
+    snapshotCapturedImage(&state, record.captured, record.bounds, &nodes, &scene, clip, placement, width, height)
+}
+
+fn snapshotCapturedImage(&state UiState, captureIndex u64, bounds [4]f64, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, placement paintPlacement, width f64, height f64) void {
+    if bounds[2] <= 0.0 || bounds[3] <= 0.0 || captureIndex == noIndex() return
+    if captureIndex >= state.paint.captures.len() return
+    var image = match state.paint.captures.take(captureIndex) {
         None: {
             return
         }
         Some(found): found
     }
     restoreCaptureCanvases(&state, &image)
-    const scaleX = width / reals.Ceil(record.bounds[2]) * placement.scaleX
-    const scaleY = height / reals.Ceil(record.bounds[3]) * placement.scaleY
-    const dx = placement.x - record.bounds[0] * scaleX
-    const dy = placement.y - record.bounds[1] * scaleY
+    const scaleX = width / reals.Ceil(bounds[2]) * placement.scaleX
+    const scaleY = height / reals.Ceil(bounds[3]) * placement.scaleY
+    const dx = placement.x - bounds[0] * scaleX
+    const dy = placement.y - bounds[1] * scaleY
     const scale = scene.scale
     const groupBase = scene.groups.len()
     const stopBase = scene.stops.len()
@@ -939,7 +943,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
         discard replay.add(rebased)
         index += 1
     }
-    state.paint.captures.restore(record.captured, $image)
+    state.paint.captures.restore(captureIndex, $image)
     if whole {
         var position u64 = 0
         while position < replay.len() {
@@ -948,14 +952,14 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
         }
         return
     }
-    const left = reals.Floor(record.bounds[0] * scale)
-    const top = reals.Floor(record.bounds[1] * scale)
-    const right = reals.Ceil((record.bounds[0] + record.bounds[2]) * scale)
-    const bottom = reals.Ceil((record.bounds[1] + record.bounds[3]) * scale)
+    const left = reals.Floor(bounds[0] * scale)
+    const top = reals.Floor(bounds[1] * scale)
+    const right = reals.Ceil((bounds[0] + bounds[2]) * scale)
+    const bottom = reals.Ceil((bounds[1] + bounds[3]) * scale)
     if right <= left || bottom <= top return
     const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
-    const drawX = placement.x + (left / scale - record.bounds[0]) * scaleX
-    const drawY = placement.y + (top / scale - record.bounds[1]) * scaleY
+    const drawX = placement.x + (left / scale - bounds[0]) * scaleX
+    const drawY = placement.y + (top / scale - bounds[1]) * scaleY
     var node = GroupNode(gpuReal(drawX), gpuReal(drawY), gpuReal((right - left) / scale * scaleX), gpuReal((bottom - top) / scale * scaleY), gpuReal(right - left), gpuReal(bottom - top), 1.0, target, false)
     applyNodeClip(&node, clip)
     discard nodes.add(node)

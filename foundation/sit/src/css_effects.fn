@@ -287,7 +287,7 @@ fn smallerNarrow(first f32, second f32) f32 {
 /// The logical rectangle a clip keeps, left, top, right, bottom, or the whole scene when unclipped.
 fn clipExtents(clip NodeClip, &scene snapshotScene) [4]f64 {
     match clip {
-        Unclipped: [0.0, 0.0, scene.width, scene.height]
+        Unclipped: scene.bounds
         Rect(box): [f64.From(box.X), f64.From(box.Y), f64.From(box.X) + f64.From(box.Width), f64.From(box.Y) + f64.From(box.Height)]
         Rounded(box): [f64.From(box.X), f64.From(box.Y), f64.From(box.X) + f64.From(box.Width), f64.From(box.Y) + f64.From(box.Height)]
     }
@@ -328,7 +328,7 @@ fn appendCairoShadow(&nodes arena<GpuNode>, &scene snapshotScene, $moved own are
     const scale = scene.scale
     var extent = intersectExtents(nodeExtent(&held), clipExtents(clip, &scene))
     if radius <= 1.0 {
-        extent = intersectExtents(extent, [0.0, 0.0, scene.width, scene.height])
+        extent = intersectExtents(extent, scene.bounds)
         if extent[2] <= extent[0] || extent[3] <= extent[1] return
         const left = reals.Floor(extent[0] * scale)
         const top = reals.Floor(extent[1] * scale)
@@ -404,8 +404,8 @@ fn appendMatrixStep(&nodes arena<GpuNode>, &scene snapshotScene, $child own aren
     const scale = scene.scale
     const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
     const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
-    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
     const index = addEffectGroup(&scene, $held, left, top, right, bottom, groupEffectNone(), 0, 255) else { return }
     var rows [16]f32 = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]

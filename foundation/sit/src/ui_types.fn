@@ -710,6 +710,12 @@ struct Window implements Widget, IsWindow {
 contract IsWindow extends Widget {
     fn Id(self) WidgetId
 
+    /// gtk_native_get_renderer.
+    fn GetRenderer(self) Option<Renderer> {
+        const native = self.GetNative() else { return .None }
+        native.GetRenderer()
+    }
+
     fn RenderTexture(self) Option<Texture> {
         windowRenderTexture(self.Id())
     }

@@ -51,14 +51,13 @@ struct snapshotScene {
     groups own arena<nodeGroup>
     stops own arena<GpuStop>
     textures own arena<u64>
-    width f64
-    height f64
+    bounds [4]f64
     scale f64
     raster [4]f64
 }
 
 fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
-    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() textures = newArena<u64>() width = realOf(width) height = realOf(height) scale = scale raster = identityRaster() }
+    snapshotScene { groups = newArena<nodeGroup>() stops = newArena<GpuStop>() textures = newArena<u64>() bounds = [0.0, 0.0, realOf(width), realOf(height)] scale = scale raster = identityRaster() }
 }
 
 /// Snapshots a toplevel and everything under it into nodes, in window coordinates.
@@ -282,8 +281,8 @@ fn appendGroupNode(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena
     const scale = scene.scale
     const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
     const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
-    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
-    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.bounds[2] * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.bounds[3] * scale))
     if right <= left || bottom <= top return
     const x = i32.From(reals.Whole(left)) else { return }
     const y = i32.From(reals.Whole(top)) else { return }
