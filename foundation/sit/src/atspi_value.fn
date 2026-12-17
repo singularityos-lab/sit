@@ -1,0 +1,66 @@
+package sit
+
+import gvariant
+
+/// Deferred operation of the Value setter.
+fn atspiPerformSetValue() u16 { 30 }
+
+fn atspiNumberProperty(&state UiState, widget WidgetId, property AccessibleProperty) Option<f64> {
+    if !a11yHasProperty(&state, widget, property) return .None
+    .Some(a11yPropertyOf(&state, widget, property).Number)
+}
+
+/// handle_value_get_property: the ARIA value properties, with zero for what the widget does not set.
+fn atspiValueProperty(&state UiState, widget WidgetId, property String) atspiReply {
+    if property == "MinimumValue" || property == "MaximumValue" || property == "CurrentValue" {
+        var source = AccessibleProperty.ValueNow
+        if property == "MinimumValue" {
+            source = .ValueMin
+        }
+        if property == "MaximumValue" {
+            source = .ValueMax
+        }
+        const number = atspiNumberProperty(&state, widget, source) else { 0.0 }
+        return atspiReplyValue(gvariant.Double(number))
+    }
+    if property == "Text" {
+        if a11yHasProperty(&state, widget, .ValueText) return atspiReplyValue(gvariant.String(a11yPropertyOf(&state, widget, .ValueText).Text))
+        return atspiReplyValue(gvariant.String(""))
+    }
+    atspiReplyValue(gvariant.Double(0.0))
+}
+
+/// handle_value_set_property: CurrentValue goes through gtk_accessible_range_set_current_value.
+fn atspiValueSet(&state UiState, widget WidgetId, property String, value gvariant.Variant) atspiReply {
+    if property != "CurrentValue" return atspiReplyError(busErrorFailed(), "")
+    var call = noAtspiDeferred()
+    call.code = atspiPerformSetValue()
+    call.widget = widget
+    call.number = value.Double()
+    atspiReplyDeferred($call)
+}
+
+/// The set_current_value of each accessible range; level and progress bars keep the default, which accepts and does nothing.
+fn atspiPerformValue(call atspiDeferred) Option<atspiReply> {
+    if call.code != atspiPerformSetValue() return .None
+    const widget = call.widget
+    const kind = widgetKindOfId(widget) else { return .Some(atspiReplyValue(gvariant.Unit())) }
+    const number = call.number
+    if kind == .Paned {
+        const position = i32.From(number) else { 0 }
+        Paned { id = widget thread = currentUiThread() }.SetPosition(position)
+    }
+    if kind == .Range || kind == .Scale {
+        Range { id = widget thread = currentUiThread() }.SetValue(number)
+    }
+    if kind == .ScaleButton {
+        ScaleButton { id = widget thread = currentUiThread() }.SetValue(number)
+    }
+    if kind == .Scrollbar {
+        Scrollbar { id = widget thread = currentUiThread() }.GetAdjustment().SetValue(number)
+    }
+    if kind == .SpinButton {
+        SpinButton { id = widget thread = currentUiThread() }.SetValue(number)
+    }
+    .Some(atspiReplyValue(gvariant.Unit()))
+}

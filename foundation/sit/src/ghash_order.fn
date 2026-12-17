@@ -1,0 +1,169 @@
+package sit
+
+import std.text
+
+/// The GHashTable a sequence of insertions builds, kept to know the order g_hash_table_iter_next visits.
+struct stringHashTable {
+    hashes own arena<u64>
+    entries own arena<u64>
+    size u64
+    mod u64
+    nodes u64
+    occupied u64
+}
+
+/// prime_mod of ghash.c, by table shift.
+fn stringHashPrime(shift u64) u64 {
+    if shift <= 3 return 7
+    if shift == 4 return 13
+    if shift == 5 return 31
+    if shift == 6 return 61
+    if shift == 7 return 127
+    if shift == 8 return 251
+    if shift == 9 return 509
+    if shift == 10 return 1021
+    if shift == 11 return 2039
+    if shift == 12 return 4093
+    if shift == 13 return 8191
+    if shift == 14 return 16381
+    if shift == 15 return 32749
+    65521
+}
+
+fn stringHashSlot(&values arena<u64>, index u64) u64 {
+    visitArena<u64, u64>(&values, index, fn(value u64) u64 { value })
+}
+
+fn stringHashStore(&values arena<u64>, index u64, value u64) void {
+    discard values.take(index)
+    values.restore(index, $value)
+}
+
+fn stringHashIndex(modulus u64, hash u64) u64 {
+    (hash * 11) % 4294967296 % modulus
+}
+
+fn stringHashGrow(&values arena<u64>, size u64) void {
+    while values.len() < size {
+        discard values.add(0)
+    }
+}
+
+/// g_hash_table_resize: in-place rehash with the reallocation bitmap, entries evicted along the way.
+fn stringHashResize(&table stringHashTable) void {
+    const oldSize = table.size
+    var wanted = table.nodes * 1333 / 1000
+    var shift u64 = 0
+    while wanted > 0 {
+        wanted = wanted / 2
+        shift += 1
+    }
+    if shift < 3 {
+        shift = 3
+    }
+    table.size = 1 << shift
+    table.mod = stringHashPrime(shift)
+    const mask = table.size - 1
+    const size = table.size
+    stringHashGrow(&table.hashes, size)
+    stringHashGrow(&table.entries, size)
+    var moved = newArena<u64>()
+    stringHashGrow(&moved, size)
+    var index u64 = 0
+    while index < oldSize {
+        var hash = stringHashSlot(&table.hashes, index)
+        if hash < 2 {
+            stringHashStore(&table.hashes, index, 0)
+            index += 1
+            continue
+        }
+        if stringHashSlot(&moved, index) == 1 {
+            index += 1
+            continue
+        }
+        stringHashStore(&table.hashes, index, 0)
+        var entry = stringHashSlot(&table.entries, index)
+        stringHashStore(&table.entries, index, 0)
+        var placing = true
+        while placing {
+            var target = stringHashIndex(table.mod, hash)
+            var step u64 = 0
+            while stringHashSlot(&moved, target) == 1 {
+                step += 1
+                target = (target + step) & mask
+            }
+            stringHashStore(&moved, target, 1)
+            const replaced = stringHashSlot(&table.hashes, target)
+            stringHashStore(&table.hashes, target, hash)
+            const evicted = stringHashSlot(&table.entries, target)
+            stringHashStore(&table.entries, target, entry)
+            if replaced < 2 {
+                placing = false
+                continue
+            }
+            hash = replaced
+            entry = evicted
+        }
+        index += 1
+    }
+    table.occupied = table.nodes
+}
+
+/// g_hash_table_insert of a key not yet present; a key already present keeps its place.
+fn stringHashInsert(&table stringHashTable, &keys arena<String>, position u64) void {
+    const key = visitArena<String, String>(&keys, position, fn(item String) String { text.Copy(item) })
+    const hash = busStringHash(key)
+    const mask = table.size - 1
+    var index = stringHashIndex(table.mod, hash)
+    var step u64 = 0
+    var tombstone u64 = table.size
+    while true {
+        const current = stringHashSlot(&table.hashes, index)
+        if current == 0 break
+        if current == hash {
+            const entry = stringHashSlot(&table.entries, index)
+            const existing = visitArena<String, String>(&keys, entry - 1, fn(item String) String { text.Copy(item) })
+            if text.Equal(existing, key) return
+        }
+        if current == 1 && tombstone == table.size {
+            tombstone = index
+        }
+        step += 1
+        index = (index + step) & mask
+    }
+    if tombstone != table.size {
+        index = tombstone
+    }
+    const previous = stringHashSlot(&table.hashes, index)
+    stringHashStore(&table.hashes, index, hash)
+    stringHashStore(&table.entries, index, position + 1)
+    table.nodes += 1
+    if previous != 0 return
+    table.occupied += 1
+    const grow = table.size <= table.occupied + table.occupied / 16
+    const shrink = table.size > table.nodes * 4 && table.size > 8
+    if grow || shrink {
+        stringHashResize(&table)
+    }
+}
+
+/// The positions of keys in the order g_hash_table_iter_next visits them after inserting keys in order.
+fn stringHashTableOrder(&keys arena<String>) own arena<u64> {
+    var table = stringHashTable { hashes = newArena<u64>() entries = newArena<u64>() size = 8 mod = 7 nodes = 0 occupied = 0 }
+    stringHashGrow(&table.hashes, 8)
+    stringHashGrow(&table.entries, 8)
+    var position u64 = 0
+    while position < keys.len() {
+        stringHashInsert(&table, &keys, position)
+        position += 1
+    }
+    var order = newArena<u64>()
+    var slot u64 = 0
+    while slot < table.size {
+        if stringHashSlot(&table.hashes, slot) >= 2 {
+            discard order.add(stringHashSlot(&table.entries, slot) - 1)
+        }
+        slot += 1
+    }
+    order
+}

@@ -1,0 +1,159 @@
+package sit
+
+import gvariant
+
+fn atspiCoordScreen() u64 { 0 }
+fn atspiCoordWindow() u64 { 1 }
+fn atspiCoordParent() u64 { 2 }
+
+/// gtk_at_spi_translate_coordinates_to_accessible. An unknown coordinate type asserts in the
+/// original; it is answered as a parent-relative position here.
+fn atspiToAccessible(&state UiState, widget WidgetId, coordinates u64, x i32, y i32) [2]i32 {
+    if coordinates == atspiCoordScreen() return [0, 0]
+    const bounds = a11yBoundsOf(&state, widget) else { return [x, y] }
+    var outX = x - bounds.X
+    var outY = y - bounds.Y
+    if coordinates != atspiCoordWindow() return [outX, outY]
+    var parent = a11yParentOf(&state, widget)
+    while parent.Slot != noWidget() {
+        const outer = a11yBoundsOf(&state, parent) else { break }
+        outX = outX - outer.X
+        outY = outY - outer.Y
+        parent = a11yParentOf(&state, parent)
+    }
+    [outX, outY]
+}
+
+/// gtk_at_spi_translate_coordinates_from_accessible.
+fn atspiFromAccessible(&state UiState, widget WidgetId, coordinates u64, x i32, y i32) [2]i32 {
+    if coordinates == atspiCoordScreen() return [0, 0]
+    const bounds = a11yBoundsOf(&state, widget) else { return [x, y] }
+    var outX = x + bounds.X
+    var outY = y + bounds.Y
+    if coordinates != atspiCoordWindow() return [outX, outY]
+    var parent = a11yParentOf(&state, widget)
+    while parent.Slot != noWidget() {
+        const outer = a11yBoundsOf(&state, parent) else { break }
+        outX = outX + outer.X
+        outY = outY + outer.Y
+        parent = a11yParentOf(&state, parent)
+    }
+    [outX, outY]
+}
+
+/// accessible_at_point: the deepest accessible containing the point, the last sibling winning.
+fn atspiAccessibleAtPoint(&state UiState, parent WidgetId, x i32, y i32, childrenOnly bool) WidgetId {
+    const bounds = a11yBoundsOf(&state, parent) else { return noWidgetId() }
+    var result = noWidgetId()
+    const inside = x >= bounds.X && x <= bounds.X + bounds.Width && y >= bounds.Y && y <= bounds.Y + bounds.Height
+    if !childrenOnly && inside {
+        result = parent
+    }
+    var child = a11yFirstChildOf(&state, parent)
+    while child.Slot != noWidget() {
+        const found = atspiAccessibleAtPoint(&state, child, x - bounds.X, y - bounds.Y, false)
+        if found.Slot != noWidget() {
+            result = found
+        }
+        child = a11yNextSiblingOf(&state, child)
+    }
+    result
+}
+
+fn atspiArgumentI32(arguments gvariant.Variant, index u64) i32 {
+    const value = i32.From(arguments.Child(index).Signed()) else { 0 }
+    value
+}
+
+fn atspiNotSupported() atspiReply {
+    atspiReplyError("org.freedesktop.DBus.Error.NotSupported", "")
+}
+
+/// component_handle_method.
+fn atspiComponentMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    if member == "Contains" {
+        const local = atspiToAccessible(&state, widget, arguments.Child(2).Unsigned(), atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1))
+        var inside = false
+        const bounds = a11yBoundsOf(&state, widget)
+        match bounds {
+            Some(found): { inside = local[0] >= 0 && local[0] <= found.X && local[1] >= 0 && local[1] <= found.Y }
+            None: {}
+        }
+        return atspiReplySingle(gvariant.Bool(inside))
+    }
+    if member == "GetAccessibleAtPoint" {
+        const local = atspiToAccessible(&state, widget, arguments.Child(2).Unsigned(), atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1))
+        const child = atspiAccessibleAtPoint(&state, widget, local[0], local[1], true)
+        if child.Slot == noWidget() return atspiReplySingle(atspiNullRef())
+        return atspiReplySingle(atspiRealizedRef(&state, child))
+    }
+    if member == "GetExtents" {
+        var width i32 = 0
+        var height i32 = 0
+        const bounds = a11yBoundsOf(&state, widget)
+        match bounds {
+            Some(found): {
+                width = found.Width
+                height = found.Height
+            }
+            None: {}
+        }
+        const position = atspiFromAccessible(&state, widget, arguments.Child(0).Unsigned(), 0, 0)
+        var rectangle = gvariant.NewTuple()
+        rectangle.Add(gvariant.Int32(position[0]))
+        rectangle.Add(gvariant.Int32(position[1]))
+        rectangle.Add(gvariant.Int32(width))
+        rectangle.Add(gvariant.Int32(height))
+        return atspiReplySingle(rectangle.Tuple())
+    }
+    if member == "GetPosition" {
+        const position = atspiFromAccessible(&state, widget, arguments.Child(0).Unsigned(), 0, 0)
+        var pair = gvariant.NewTuple()
+        pair.Add(gvariant.Int32(position[0]))
+        pair.Add(gvariant.Int32(position[1]))
+        return atspiReplyValue(pair.Tuple())
+    }
+    if member == "GetSize" {
+        var size = gvariant.NewTuple()
+        const bounds = a11yBoundsOf(&state, widget)
+        match bounds {
+            Some(found): {
+                size.Add(gvariant.Int32(found.Width))
+                size.Add(gvariant.Int32(found.Height))
+            }
+            None: {
+                size.Add(gvariant.Int32(0))
+                size.Add(gvariant.Int32(0))
+            }
+        }
+        return atspiReplyValue(size.Tuple())
+    }
+    if member == "GetLayer" return atspiReplySingle(gvariant.Uint32(atspiComponentLayer(&state, widget)))
+    if member == "GetMDIZOrder" return atspiReplySingle(gvariant.Int16(0))
+    if member == "GetAlpha" {
+        var opacity = 1.0
+        if !a11yIsPage(widget) {
+            const slot = liveSlot(&state, widget)
+            match slot {
+                Some(found): { opacity = visitArena<widgetNode, f64>(&state.nodes, u64.From(found), fn(node widgetNode) f64 { node.opacity }) }
+                None: {}
+            }
+        }
+        return atspiReplySingle(gvariant.Double(opacity))
+    }
+    if member == "GrabFocus" || member == "SetExtents" || member == "SetPosition" || member == "SetSize" || member == "ScrollTo" || member == "ScrollToPoint" {
+        return atspiNotSupported()
+    }
+    atspiReplyNone()
+}
+
+/// GetLayer: window for the window role, popup for a popover, widget otherwise.
+fn atspiComponentLayer(&state UiState, widget WidgetId) u32 {
+    if a11yRoleOf(&state, widget) == .Window return atspiComponentLayerCode(.Window)
+    if !a11yIsPage(widget) {
+        const slot = liveSlot(&state, widget) else { return atspiComponentLayerCode(.Widget) }
+        const kind = widgetKindOf(&state, slot)
+        if atspiKindIs(kind, .Popover) || atspiKindIs(kind, .PopoverMenu) return atspiComponentLayerCode(.Popup)
+    }
+    atspiComponentLayerCode(.Widget)
+}

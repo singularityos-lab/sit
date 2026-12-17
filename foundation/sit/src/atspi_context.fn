@@ -1,0 +1,1210 @@
+package sit
+
+import gvariant
+import std.format
+import std.text
+
+/// The arena index of the AT-SPI context of an accessible, when one is in use for it.
+fn atspiContextIndex(&state UiState, widget WidgetId) Option<u64> {
+    const key = a11yObjectKey(widget)
+    if key >= state.a11y.atspi.contexts.len() return .None
+    const generation = widget.Generation
+    const used = visitArena<atspiContext, bool>(&state.a11y.atspi.contexts, key, fn(item atspiContext) bool capture(generation) {
+        item.used && item.generation == generation
+    })
+    if !used return .None
+    .Some(key)
+}
+
+fn atspiEnsureContext(&state UiState, widget WidgetId) u64 {
+    const key = a11yObjectKey(widget)
+    while state.a11y.atspi.contexts.len() <= key {
+        discard state.a11y.atspi.contexts.add(unusedAtspiContext())
+    }
+    const generation = widget.Generation
+    editArena<atspiContext, void>(&state.a11y.atspi.contexts, key, fn(&item atspiContext) void capture(generation) {
+        if item.used && item.generation == generation return
+        item.used = true
+        item.generation = generation
+        item.path = ""
+        item.registered = false
+        item.interfaces.clear()
+    })
+    key
+}
+
+/// gtk_at_spi_context_get_context_path: empty while the context has no path.
+fn atspiPathOf(&state UiState, widget WidgetId) String {
+    const index = atspiContextIndex(&state, widget) else { return "" }
+    visitArena<atspiContext, String>(&state.a11y.atspi.contexts, index, fn(item atspiContext) String { text.Copy(item.path) })
+}
+
+/// gtk_at_spi_context_to_ref.
+fn atspiContextRef(&state UiState, widget WidgetId) gvariant.Variant {
+    const path = atspiPathOf(&state, widget)
+    if text.ByteLen(path) == 0 return atspiNullRef()
+    atspiRef(state.a11y.atspi.unique, path)
+}
+
+/// Realizes the context of an accessible and returns its reference.
+fn atspiRealizedRef(&state UiState, widget WidgetId) gvariant.Variant {
+    a11yRealize(&state, widget)
+    atspiContextRef(&state, widget)
+}
+
+/// The accessible behind a key of the context arena.
+fn atspiObjectOfKey(key u64, generation u32) Option<WidgetId> {
+    const half = u32.From(key / 2) else { return .None }
+    const widget = WidgetId { Slot = half Generation = generation }
+    if key % 2 == 1 return .Some(a11yPageOf(widget))
+    .Some(widget)
+}
+
+/// gtk_at_spi_root_get_base_path: the application object path, or one made from the program name.
+fn atspiComputeBasePath(&state UiState) String {
+    if state.objects.application.registered && !state.objects.application.remote && text.ByteLen(state.objects.application.objectPath) > 0 {
+        return text.Copy(state.objects.application.objectPath) + "/a11y"
+    }
+    var baseName = programName()
+    if text.ByteLen(baseName) == 0 {
+        baseName = "unknown"
+    }
+    const raw = "/org/sinty/sit/application/" + baseName + "/a11y"
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    const total = text.ByteLen(raw)
+    while index < total {
+        const byte = utf8Byte(raw, index)
+        index += 1
+        if byte == 47 || atspiPathByteValid(byte) {
+            discard builder.WriteCodePoint(byte)
+            continue
+        }
+        discard builder.WriteCodePoint(95)
+    }
+    const cleaned = builder.Finish() else { return raw }
+    cleaned
+}
+
+fn atspiPathByteValid(byte u64) bool {
+    if byte >= 48 && byte <= 57 return true
+    if byte >= 65 && byte <= 90 return true
+    if byte >= 97 && byte <= 122 return true
+    byte == 95
+}
+
+/// A random UUID with the '-' separators turned into '_', valid in an object path.
+fn atspiPathUuid() String {
+    const uuid = UUID.NewV4().String()
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    const total = text.ByteLen(uuid)
+    while index < total {
+        var byte = utf8Byte(uuid, index)
+        index += 1
+        if byte == 45 {
+            byte = 95
+        }
+        discard builder.WriteCodePoint(byte)
+    }
+    const cleaned = builder.Finish() else { return "" }
+    cleaned
+}
+
+/// gtk_at_spi_root_has_event_listeners.
+fn atspiHasEventListeners(&state UiState) bool {
+    !state.a11y.atspi.canUseEventListeners || state.a11y.atspi.listeners.len() > 0
+}
+
+/// The connection exists and some AT listens: the gate of every context event.
+fn atspiCanEmit(&state UiState) bool {
+    state.a11y.atspi.connected && atspiHasEventListeners(&state)
+}
+
+/// gtk_at_spi_context_realize: the context gets its path and queues its registration.
+fn atspiContextRealize(&state UiState, widget WidgetId) void {
+    const mode = state.a11y.atspi.mode
+    if mode == atspiModeNone() || mode == atspiModeTest() return
+    atspiRequestConnection(&state)
+    const key = atspiEnsureContext(&state, widget)
+    if mode == atspiModeAtspi() && !state.a11y.atspi.connected return
+    if text.ByteLen(state.a11y.atspi.basePath) == 0 {
+        state.a11y.atspi.basePath = atspiComputeBasePath(&state)
+    }
+    const path = state.a11y.atspi.basePath + "/" + atspiPathUuid()
+    editArena<atspiContext, void>(&state.a11y.atspi.contexts, key, fn(&item atspiContext) void capture(path) {
+        item.path = text.Copy(path)
+        item.registered = false
+    })
+    atspiIndexAdd(&state.a11y.atspi, path, key)
+    atspiQueueRegister(&state, widget)
+}
+
+/// gtk_at_spi_context_unrealize: defunct, out of the root and the cache, then the objects go.
+fn atspiContextUnrealize(&state UiState, widget WidgetId) void {
+    const index = atspiContextIndex(&state, widget) else { return }
+    atspiEmitDefunct(&state, widget)
+    atspiRootUnregister(&state, widget)
+    editArena<atspiContext, void>(&state.a11y.atspi.contexts, index, fn(&item atspiContext) void {
+        item.registered = false
+        item.interfaces.clear()
+        item.path = ""
+    })
+    atspiIndexRemove(&state.a11y.atspi)
+}
+
+/// The context of a destroyed accessible is dropped for good.
+fn atspiForget(&state UiState, widget WidgetId) void {
+    const index = atspiContextIndex(&state, widget) else { return }
+    atspiRootUnregister(&state, widget)
+    discard state.a11y.atspi.contexts.take(index)
+    state.a11y.atspi.contexts.restore(index, unusedAtspiContext())
+    atspiIndexRemove(&state.a11y.atspi)
+}
+
+/// gtk_at_spi_root_queue_register: registers at once when the cache exists, else waits for the root.
+fn atspiQueueRegister(&state UiState, widget WidgetId) void {
+    if state.a11y.atspi.cacheExported {
+        atspiRegisterObject(&state, widget)
+        atspiCacheAdd(&state, widget)
+        return
+    }
+    var position u64 = 0
+    while position < state.a11y.atspi.queued.len() {
+        const queued = visitArena<WidgetId, WidgetId>(&state.a11y.atspi.queued, position, fn(item WidgetId) WidgetId { item })
+        if sameWidget(queued, widget) return
+        position += 1
+    }
+    discard state.a11y.atspi.queued.add($widget)
+    atspiRootRegisterIfReady(&state)
+}
+
+/// gtk_at_spi_root_unregister.
+fn atspiRootUnregister(&state UiState, widget WidgetId) void {
+    var kept = newArena<WidgetId>()
+    var position u64 = 0
+    while position < state.a11y.atspi.queued.len() {
+        const queued = visitArena<WidgetId, WidgetId>(&state.a11y.atspi.queued, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        if !sameWidget(queued, widget) {
+            discard kept.add($queued)
+        }
+    }
+    discard replace state.a11y.atspi.queued with kept
+    if state.a11y.atspi.cacheExported {
+        atspiCacheRemove(&state, widget)
+    }
+}
+
+/// gtk_at_spi_context_register_object: the interfaces the accessible exports, in registration order.
+fn atspiRegisterObject(&state UiState, widget WidgetId) void {
+    const index = atspiContextIndex(&state, widget) else { return }
+    var interfaces = atspiInterfacesFor(&state, widget)
+    const bounds = atspiEditableBounds(&state, widget)
+    editArena<atspiContext, void>(&state.a11y.atspi.contexts, index, fn(&item atspiContext) void capture(&interfaces, bounds) {
+        item.textCursor = bounds[0]
+        item.textBound = bounds[1]
+        item.interfaces.clear()
+        var position u64 = 0
+        while position < interfaces.len() {
+            const name = visitArena<String, String>(&interfaces, position, fn(value String) String { text.Copy(value) })
+            discard item.interfaces.add($name)
+            position += 1
+        }
+        item.registered = true
+    })
+}
+
+fn atspiIsRegistered(&state UiState, widget WidgetId) bool {
+    const index = atspiContextIndex(&state, widget) else { return false }
+    visitArena<atspiContext, bool>(&state.a11y.atspi.contexts, index, fn(item atspiContext) bool { item.registered })
+}
+
+fn atspiInterfacesOf(&state UiState, widget WidgetId) own arena<String> {
+    var found = newArena<String>()
+    const index = atspiContextIndex(&state, widget) else { return found }
+    const count = visitArena<atspiContext, u64>(&state.a11y.atspi.contexts, index, fn(item atspiContext) u64 { item.interfaces.len() })
+    var position u64 = 0
+    while position < count {
+        const at = position
+        const name = editArena<atspiContext, String>(&state.a11y.atspi.contexts, index, fn(&item atspiContext) String capture(at) {
+            visitArena<String, String>(&item.interfaces, at, fn(value String) String { text.Copy(value) })
+        })
+        discard found.add($name)
+        position += 1
+    }
+    found
+}
+
+/// Whether the registered object of the accessible exports the interface.
+fn atspiExports(&state UiState, widget WidgetId, interface String) bool {
+    var interfaces = atspiInterfacesOf(&state, widget)
+    var position u64 = 0
+    while position < interfaces.len() {
+        const name = visitArena<String, String>(&interfaces, position, fn(value String) String { text.Copy(value) })
+        if text.Equal(name, interface) return true
+        position += 1
+    }
+    false
+}
+
+/// The vtable lookups of gtk_at_spi_context_register_object, as interface names.
+fn atspiInterfacesFor(&state UiState, widget WidgetId) own arena<String> {
+    var interfaces = newArena<String>()
+    discard interfaces.add("org.a11y.atspi.Accessible")
+    discard interfaces.add("org.a11y.atspi.Component")
+    if a11yIsPage(widget) return interfaces
+    const slot = liveSlot(&state, widget) else { return interfaces }
+    const kind = widgetKindOf(&state, slot)
+    if atspiKindHasText(kind) {
+        discard interfaces.add("org.a11y.atspi.Text")
+    }
+    if atspiKindIsEditable(kind) || atspiKindIs(kind, .TextView) {
+        discard interfaces.add("org.a11y.atspi.EditableText")
+    }
+    if atspiKindIsRange(kind) {
+        discard interfaces.add("org.a11y.atspi.Value")
+    }
+    if atspiHasSelection(&state, widget, slot, kind) {
+        discard interfaces.add("org.a11y.atspi.Selection")
+    }
+    discard interfaces.add("org.a11y.atspi.Action")
+    if atspiKindIs(kind, .Label) {
+        discard interfaces.add("org.a11y.atspi.Hypertext")
+    }
+    interfaces
+}
+
+fn atspiKindIs(kind widgetKind, wanted widgetKind) bool {
+    kind == wanted
+}
+
+/// GTK_IS_EDITABLE.
+fn atspiKindIsEditable(kind widgetKind) bool {
+    match kind {
+        Text: true
+        Entry: true
+        PasswordEntry: true
+        SearchEntry: true
+        SpinButton: true
+        _: false
+    }
+}
+
+/// GTK_IS_ACCESSIBLE_TEXT or GTK_IS_EDITABLE.
+fn atspiKindHasText(kind widgetKind) bool {
+    match kind {
+        Label: true
+        TextView: true
+        _: atspiKindIsEditable(kind)
+    }
+}
+
+/// GTK_IS_ACCESSIBLE_RANGE.
+fn atspiKindIsRange(kind widgetKind) bool {
+    match kind {
+        LevelBar: true
+        Paned: true
+        ProgressBar: true
+        Range: true
+        Scale: true
+        ScaleButton: true
+        Scrollbar: true
+        SpinButton: true
+        _: false
+    }
+}
+
+/// gtk_atspi_get_selection_vtable.
+fn atspiHasSelection(&state UiState, widget WidgetId, slot u32, kind widgetKind) bool {
+    match kind {
+        ListBox: true
+        ListView: true
+        GridView: true
+        FlowBox: true
+        _: atspiIsNotebookTabList(&state, widget, slot)
+    }
+}
+
+/// IS_NOTEBOOK_TAB_LIST: a tab list whose grandparent is a notebook.
+fn atspiIsNotebookTabList(&state UiState, widget WidgetId, slot u32) bool {
+    if a11yRoleOf(&state, widget) != .TabList return false
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return false
+    const grandparent = widgetLink(&state, parent, 0)
+    if grandparent == noWidget() return false
+    atspiKindIs(widgetKindOf(&state, grandparent), .Notebook)
+}
+
+/// gtk_accessible_is_password_text.
+fn atspiIsPasswordText(&state UiState, widget WidgetId) bool {
+    const slot = liveSlot(&state, widget) else { return false }
+    const textSlot = editableTextSlot(&state, slot)
+    if textSlot == noWidget() return false
+    const purpose = textOf(&state, textSlot).inputPurpose
+    purpose == .Password || purpose == .Pin
+}
+
+/// gtk_atspi_role_for_context.
+fn atspiRoleFor(&state UiState, widget WidgetId) u32 {
+    const role = a11yRoleOf(&state, widget)
+    if role == .TextBox && atspiIsPasswordText(&state, widget) return atspiRoleCode(.PasswordText)
+    if !a11yIsPage(widget) {
+        const slot = liveSlot(&state, widget) else { return atspiRoleCode(atspiRoleOf(role)) }
+        if atspiKindIs(widgetKindOf(&state, slot), .ScrolledWindow) return atspiRoleCode(.ScrollPane)
+    }
+    atspiRoleCode(atspiRoleOf(role))
+}
+
+fn atspiStateBit(which AtspiState) u64 {
+    const one u64 = 1
+    one << u64.From(atspiStateCode(which))
+}
+
+fn atspiBoolState(&state UiState, widget WidgetId, which AccessibleState) bool {
+    const value = a11yValueOf(&state, widget, .State, AccessibleStateValue(which)) else { return false }
+    value.Flag
+}
+
+fn atspiBoolProperty(&state UiState, widget WidgetId, which AccessibleProperty) bool {
+    const value = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(which)) else { return false }
+    value.Flag
+}
+
+fn atspiIsBooleanValue(value AccessibleValue) bool {
+    match value.Kind {
+        Boolean: true
+        _: false
+    }
+}
+
+fn atspiIsTristateValue(value AccessibleValue) bool {
+    match value.Kind {
+        Tristate: true
+        _: false
+    }
+}
+
+/// collect_states: the AT-SPI state set as two 32-bit words.
+fn atspiStates(&state UiState, widget WidgetId) [2]u32 {
+    var states u64 = atspiStateBit(.Visible) | atspiStateBit(.Showing)
+    if a11yPlatformStateOf(&state, widget, .Active) {
+        states = states | atspiStateBit(.Active)
+    }
+    const role = a11yRoleOf(&state, widget)
+    if role == .TextBox || role == .SearchBox || role == .SpinButton {
+        states = states | atspiStateBit(.Editable)
+    }
+    if atspiBoolProperty(&state, widget, .ReadOnly) {
+        states = (states | atspiStateBit(.ReadOnly)) & (18446744073709551615 ^ atspiStateBit(.Editable))
+    }
+    if a11yPlatformStateOf(&state, widget, .Focusable) {
+        states = states | atspiStateBit(.Focusable)
+    }
+    if a11yPlatformStateOf(&state, widget, .Focused) {
+        states = states | atspiStateBit(.Focused)
+    }
+    const orientation = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.Orientation))
+    match orientation {
+        Some(value): { states = states | atspiOrientationBit(value) }
+        None: {}
+    }
+    if atspiBoolProperty(&state, widget, .Modal) {
+        states = states | atspiStateBit(.Modal)
+    }
+    if atspiBoolProperty(&state, widget, .MultiLine) {
+        states = states | atspiStateBit(.MultiLine)
+    }
+    if atspiBoolState(&state, widget, .Busy) {
+        states = states | atspiStateBit(.Busy)
+    }
+    const checked = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Checked))
+    match checked {
+        Some(value): {
+            states = states | atspiStateBit(.Checkable)
+            if value.Integer == 1 {
+                states = states | atspiStateBit(.Checked)
+            }
+            if value.Integer == 2 {
+                states = states | atspiStateBit(.Indeterminate)
+            }
+        }
+        None: {}
+    }
+    const disabled = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Disabled))
+    match disabled {
+        Some(value): {
+            if !value.Flag {
+                states = states | atspiStateBit(.Sensitive)
+            }
+        }
+        None: { states = states | atspiStateBit(.Sensitive) }
+    }
+    const expanded = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Expanded))
+    match expanded {
+        Some(value): {
+            if atspiIsBooleanValue(value) {
+                states = states | atspiStateBit(.Expandable)
+                if value.Flag {
+                    states = states | atspiStateBit(.Expanded)
+                }
+            }
+        }
+        None: {}
+    }
+    const invalid = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Invalid))
+    match invalid {
+        Some(value): {
+            if value.Integer >= 1 && value.Integer <= 3 {
+                states = states | atspiStateBit(.InvalidEntry)
+            }
+        }
+        None: {}
+    }
+    const pressed = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Pressed))
+    match pressed {
+        Some(value): {
+            if value.Integer == 1 {
+                states = states | atspiStateBit(.Pressed)
+            }
+            if value.Integer == 2 {
+                states = states | atspiStateBit(.Indeterminate)
+            }
+        }
+        None: {}
+    }
+    const selected = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Selected))
+    match selected {
+        Some(value): {
+            if atspiIsBooleanValue(value) {
+                states = states | atspiStateBit(.Selectable)
+                if value.Flag {
+                    states = states | atspiStateBit(.Selected)
+                }
+            }
+        }
+        None: {}
+    }
+    const visited = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Visited))
+    match visited {
+        Some(value): {
+            if atspiIsBooleanValue(value) && value.Flag {
+                states = states | atspiStateBit(.Visited)
+            }
+        }
+        None: {}
+    }
+    if atspiBoolProperty(&state, widget, .Required) {
+        states = states | atspiStateBit(.Required)
+    }
+    if atspiBoolProperty(&state, widget, .MultiSelectable) {
+        states = states | atspiStateBit(.Multiselectable)
+    }
+    if atspiBoolProperty(&state, widget, .HasPopup) {
+        states = states | atspiStateBit(.HasPopup)
+    }
+    const autocomplete = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.Autocomplete))
+    match autocomplete {
+        Some(value): {
+            if value.Integer != 0 {
+                states = states | atspiStateBit(.SupportsAutocompletion)
+            }
+        }
+        None: {}
+    }
+    const low = u32.From(states % 4294967296) else { 0 }
+    const high = u32.From(states / 4294967296) else { 0 }
+    [low, high]
+}
+
+fn atspiOrientationBit(value AccessibleValue) u64 {
+    if value.Integer == 0 return atspiStateBit(.Horizontal)
+    atspiStateBit(.Vertical)
+}
+
+fn atspiStatesValue(words [2]u32) gvariant.Variant {
+    var array = gvariant.NewArray()
+    array.Add(gvariant.Uint32(words[0]))
+    array.Add(gvariant.Uint32(words[1]))
+    array.Array("u")
+}
+
+/// The relation map of collect_relations, DETAILS listed twice as in the original table.
+fn atspiRelationMap() own arena<[2]u32> {
+    var map = newArena<[2]u32>()
+    discard map.add([atspiRelationIndex(.LabelledBy), atspiRelationCode(.LabelledBy)])
+    discard map.add([atspiRelationIndex(.LabelFor), atspiRelationCode(.LabelFor)])
+    discard map.add([atspiRelationIndex(.Controls), atspiRelationCode(.ControllerFor)])
+    discard map.add([atspiRelationIndex(.ControlledBy), atspiRelationCode(.ControlledBy)])
+    discard map.add([atspiRelationIndex(.DescribedBy), atspiRelationCode(.DescribedBy)])
+    discard map.add([atspiRelationIndex(.DescriptionFor), atspiRelationCode(.DescriptionFor)])
+    discard map.add([atspiRelationIndex(.Details), atspiRelationCode(.Details)])
+    discard map.add([atspiRelationIndex(.Details), atspiRelationCode(.Details)])
+    discard map.add([atspiRelationIndex(.DetailsFor), atspiRelationCode(.DetailsFor)])
+    discard map.add([atspiRelationIndex(.ErrorMessage), atspiRelationCode(.ErrorMessage)])
+    discard map.add([atspiRelationIndex(.ErrorMessageFor), atspiRelationCode(.ErrorFor)])
+    discard map.add([atspiRelationIndex(.FlowTo), atspiRelationCode(.FlowsTo)])
+    discard map.add([atspiRelationIndex(.FlowFrom), atspiRelationCode(.FlowsFrom)])
+    map
+}
+
+fn atspiRelationIndex(relation AccessibleRelation) u32 {
+    const code = u32.From(AccessibleRelationValue(relation)) else { 0 }
+    code
+}
+
+/// collect_relations: a(ua(so)), realizing every target.
+fn atspiRelations(&state UiState, widget WidgetId) gvariant.Variant {
+    var relations = gvariant.NewArray()
+    var map = atspiRelationMap()
+    var position u64 = 0
+    while position < map.len() {
+        const entry = visitArena<[2]u32, [2]u32>(&map, position, fn(item [2]u32) [2]u32 { item })
+        position += 1
+        const code = i32.From(entry[0]) else { 0 }
+        const relation = AccessibleRelationFrom(code)
+        if !a11yHasRelation(&state, widget, relation) continue
+        var targets = a11yRelationTargets(&state, widget, relation)
+        var refs = gvariant.NewArray()
+        var index u64 = 0
+        while index < targets.len() {
+            const target = visitArena<WidgetId, WidgetId>(&targets, index, fn(item WidgetId) WidgetId { item })
+            refs.Add(atspiRealizedRef(&state, target))
+            index += 1
+        }
+        var pair = gvariant.NewTuple()
+        pair.Add(gvariant.Uint32(entry[1]))
+        pair.Add(refs.Array("(so)"))
+        relations.Add(pair.Tuple())
+    }
+    relations.Array("(ua(so))")
+}
+
+/// get_index_in: the position among the presentable accessible children, or -1.
+fn atspiIndexIn(&state UiState, parent WidgetId, child WidgetId) i32 {
+    if parent.Slot == noWidget() return -1
+    var result i32 = 0
+    var candidate = a11yFirstChildOf(&state, parent)
+    while candidate.Slot != noWidget() {
+        if sameWidget(candidate, child) return result
+        const present = a11yShouldPresent(&state, candidate)
+        candidate = a11yNextSiblingOf(&state, candidate)
+        if !present continue
+        result += 1
+    }
+    -1
+}
+
+/// gtk_at_spi_context_get_index_in_parent: toplevels count among the toplevels.
+fn atspiIndexInParent(&state UiState, widget WidgetId) i32 {
+    const parent = a11yParentOf(&state, widget)
+    if parent.Slot != noWidget() return atspiIndexIn(&state, parent, widget)
+    if a11yIsPage(widget) return -1
+    const slot = liveSlot(&state, widget) else { return -1 }
+    if !atspiKindIsRoot(widgetKindOf(&state, slot)) return -1
+    atspiIndexInToplevels(&state, widget)
+}
+
+/// GTK_IS_ROOT.
+fn atspiKindIsRoot(kind widgetKind) bool {
+    match kind {
+        Window: true
+        DragIcon: true
+        _: false
+    }
+}
+
+/// gtk_window_get_toplevels: every live window, in creation order.
+fn atspiToplevels(&state UiState) own arena<WidgetId> {
+    var found = newArena<WidgetId>()
+    var index u64 = 0
+    while index < state.windows.len() {
+        const slot = visitArena<u32, u32>(&state.windows, index, fn(value u32) u32 { value })
+        index += 1
+        if u64.From(slot) >= state.nodes.len() continue
+        const node = takeWidget(&state, slot)
+        const alive = node.live && atspiKindIs(node.kind, .Window)
+        const generation = node.generation
+        restoreWidget(&state, slot, $node)
+        if !alive continue
+        discard found.add(WidgetId { Slot = slot Generation = generation })
+    }
+    found
+}
+
+/// get_index_in_toplevels.
+fn atspiIndexInToplevels(&state UiState, widget WidgetId) i32 {
+    var toplevels = atspiToplevels(&state)
+    var result i32 = 0
+    var position u64 = 0
+    while position < toplevels.len() {
+        const window = visitArena<WidgetId, WidgetId>(&toplevels, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        if sameWidget(window, widget) return result
+        if !a11yShouldPresent(&state, window) continue
+        result += 1
+    }
+    -1
+}
+
+/// gtk_at_spi_context_get_child_count.
+fn atspiChildCount(&state UiState, widget WidgetId) i32 {
+    var count i32 = 0
+    var child = a11yFirstChildOf(&state, widget)
+    while child.Slot != noWidget() {
+        if a11yShouldPresent(&state, child) {
+            count += 1
+        }
+        child = a11yNextSiblingOf(&state, child)
+    }
+    count
+}
+
+/// get_parent_context_ref: the realized parent, or the root for a toplevel.
+fn atspiParentRef(&state UiState, widget WidgetId) gvariant.Variant {
+    const parent = a11yParentOf(&state, widget)
+    if parent.Slot == noWidget() return atspiRootRef(&state)
+    atspiRealizedRef(&state, parent)
+}
+
+/// gtk_at_spi_context_get_parent_ref, as the cache uses it.
+fn atspiCacheParentRef(&state UiState, widget WidgetId) gvariant.Variant {
+    atspiParentRef(&state, widget)
+}
+
+/// gtk_label_get_mnemonic_keyval: the key after the first single underline, or VoidSymbol.
+fn atspiLabelMnemonicKeyval(&state UiState, widget WidgetId) u32 {
+    const slot = liveSlot(&state, widget) else { return 16777215 }
+    if !atspiKindIs(widgetKindOf(&state, slot), .Label) return 16777215
+    const underline = visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.useUnderline })
+    if !underline return 16777215
+    const value = labelTextOf(&state, slot)
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    while index < total {
+        const byte = utf8Byte(value, index)
+        if byte != 95 {
+            index += 1
+            continue
+        }
+        if index + 1 >= total return 16777215
+        if utf8Byte(value, index + 1) == 95 {
+            index += 2
+            continue
+        }
+        return unicodeToKeyval(utf8DecodeAt(value, index + 1))
+    }
+    16777215
+}
+
+/// The Accessible GetAttributes dictionary.
+fn atspiAttributes(&state UiState, widget WidgetId) gvariant.Variant {
+    var attributes = gvariant.NewArray()
+    attributes.Add(gvariant.Entry(gvariant.String("toolkit"), gvariant.String("SIT")))
+    const valueText = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.ValueText))
+    match valueText {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("valuetext"), gvariant.String(value.Text))) }
+        None: {}
+    }
+    const level = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.Level))
+    match level {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("level"), gvariant.String(atspiIntegerText(value.Integer)))) }
+        None: {}
+    }
+    const placeholder = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.Placeholder))
+    match placeholder {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("placeholder-text"), gvariant.String(value.Text))) }
+        None: {}
+    }
+    const colText = a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(.ColIndexText))
+    match colText {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("colindextext"), gvariant.String(value.Text))) }
+        None: {}
+    }
+    const rowText = a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(.RowIndexText))
+    match rowText {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("rowindextext"), gvariant.String(value.Text))) }
+        None: {}
+    }
+    const position = a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(.PosInSet))
+    match position {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("posinset"), gvariant.String(atspiIntegerText(value.Integer)))) }
+        None: {}
+    }
+    const size = a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(.SetSize))
+    match size {
+        Some(value): { attributes.Add(gvariant.Entry(gvariant.String("setsize"), gvariant.String(atspiIntegerText(value.Integer)))) }
+        None: {}
+    }
+    const hasShortcuts = a11yHasProperty(&state, widget, .KeyShortcuts)
+    const hasLabelledBy = a11yHasRelation(&state, widget, .LabelledBy)
+    if hasShortcuts || hasLabelledBy {
+        var shortcuts = ""
+        if hasShortcuts {
+            shortcuts = text.Copy(a11yPropertyOf(&state, widget, .KeyShortcuts).Text)
+        }
+        if hasLabelledBy {
+            var targets = a11yRelationTargets(&state, widget, .LabelledBy)
+            var index u64 = 0
+            while index < targets.len() {
+                const target = visitArena<WidgetId, WidgetId>(&targets, index, fn(item WidgetId) WidgetId { item })
+                index += 1
+                const keyval = atspiLabelMnemonicKeyval(&state, target)
+                if keyval == 16777215 continue
+                const name = KeyvalName(keyvalToLower(keyval)) else { "" }
+                if text.ByteLen(shortcuts) > 0 {
+                    shortcuts = shortcuts + " "
+                }
+                shortcuts = shortcuts + "Alt+" + name
+            }
+        }
+        attributes.Add(gvariant.Entry(gvariant.String("keyshortcuts"), gvariant.String(shortcuts)))
+    }
+    attributes.Array("{ss}")
+}
+
+fn atspiIntegerText(value i64) String {
+    format.I64(value)
+}
+
+/// setlocale (LC_MESSAGES, NULL): the locale the process runs messages in.
+fn atspiMessagesLocale() String {
+    const all = environmentValue("LC_ALL")
+    if text.ByteLen(all) > 0 return all
+    const messages = environmentValue("LC_MESSAGES")
+    if text.ByteLen(messages) > 0 return messages
+    const lang = environmentValue("LANG")
+    if text.ByteLen(lang) > 0 return lang
+    "C"
+}
+
+/// The presentable child at a position: GetChildAtIndex walks to it, or reports none.
+fn atspiPresentableChild(&state UiState, widget WidgetId, wanted i32) WidgetId {
+    var position i32 = 0
+    var child = a11yFirstChildOf(&state, widget)
+    while child.Slot != noWidget() {
+        if a11yShouldPresent(&state, child) {
+            if position == wanted return child
+            position += 1
+        }
+        child = a11yNextSiblingOf(&state, child)
+    }
+    noWidgetId()
+}
+
+/// handle_accessible_method of a context.
+fn atspiAccessibleMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    if member == "GetRole" return atspiReplyValue(atspiSingle(gvariant.Uint32(atspiRoleFor(&state, widget))))
+    if member == "GetRoleName" || member == "GetLocalizedRoleName" {
+        return atspiReplyValue(atspiSingle(gvariant.String(accessibleRoleToName(a11yRoleOf(&state, widget)))))
+    }
+    if member == "GetState" return atspiReplyValue(atspiSingle(atspiStatesValue(atspiStates(&state, widget))))
+    if member == "GetAttributes" return atspiReplyValue(atspiSingle(atspiAttributes(&state, widget)))
+    if member == "GetApplication" return atspiReplyValue(atspiSingle(atspiRootRef(&state)))
+    if member == "GetChildAtIndex" {
+        const wanted = i32.From(arguments.Child(0).Signed()) else { -1 }
+        const child = atspiPresentableChild(&state, widget, wanted)
+        if child.Slot == noWidget() {
+            return atspiReplyError(busUnmappedIoError(busIoErrorInvalidArgument()), "No child with index " + atspiIntegerText(i64.From(wanted)))
+        }
+        return atspiReplyValue(atspiSingle(atspiRealizedRef(&state, child)))
+    }
+    if member == "GetChildren" {
+        var children = gvariant.NewArray()
+        var child = a11yFirstChildOf(&state, widget)
+        while child.Slot != noWidget() {
+            const current = child
+            child = a11yNextSiblingOf(&state, current)
+            if !a11yShouldPresent(&state, current) continue
+            children.Add(atspiRealizedRef(&state, current))
+        }
+        return atspiReplyValue(atspiSingle(children.Array("(so)")))
+    }
+    if member == "GetIndexInParent" {
+        const index = atspiIndexInParent(&state, widget)
+        if index == -1 return atspiReplyError(busErrorFailed(), "Not found")
+        return atspiReplyValue(atspiSingle(gvariant.Int32(index)))
+    }
+    if member == "GetRelationSet" return atspiReplyValue(atspiSingle(atspiRelations(&state, widget)))
+    if member == "GetInterfaces" {
+        var interfaces = atspiInterfacesOf(&state, widget)
+        var names = gvariant.NewArray()
+        var position u64 = 0
+        while position < interfaces.len() {
+            const name = visitArena<String, String>(&interfaces, position, fn(value String) String { text.Copy(value) })
+            names.Add(gvariant.String(name))
+            position += 1
+        }
+        return atspiReplyValue(atspiSingle(names.Array("s")))
+    }
+    atspiReplyNone()
+}
+
+/// handle_accessible_get_property of a context.
+fn atspiAccessibleProperty(&state UiState, widget WidgetId, property String) atspiReply {
+    if property == "Name" return atspiReplyValue(gvariant.String(a11yNameOf(&state, widget)))
+    if property == "Description" return atspiReplyValue(gvariant.String(a11yDescriptionOf(&state, widget)))
+    if property == "Locale" return atspiReplyValue(gvariant.String(atspiMessagesLocale()))
+    if property == "AccessibleId" return atspiReplyValue(gvariant.String(a11yAccessibleIdOf(&state, widget)))
+    if property == "Parent" return atspiReplyValue(atspiParentRef(&state, widget))
+    if property == "ChildCount" return atspiReplyValue(gvariant.Int32(atspiChildCount(&state, widget)))
+    if property == "HelpText" {
+        const help = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.HelpText))
+        match help {
+            Some(value): { return atspiReplyValue(gvariant.String(value.Text)) }
+            None: {}
+        }
+        return atspiReplyValue(gvariant.String(""))
+    }
+    atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Unknown property '" + property + "'")
+}
+
+fn atspiSingle(value gvariant.Variant) gvariant.Variant {
+    var tuple = gvariant.NewTuple()
+    tuple.Add(value)
+    tuple.Tuple()
+}
+
+/// emit_defunct.
+fn atspiEmitDefunct(&state UiState, widget WidgetId) void {
+    if !atspiCanEmit(&state) return
+    const path = atspiPathOf(&state, widget)
+    if text.ByteLen(path) == 0 return
+    const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "StateChanged", atspiEventArguments("defunct", 1, 0, gvariant.String("0")))
+    atspiSend(&state, $message)
+}
+
+/// emit_state_changed.
+fn atspiEmitStateChanged(&state UiState, widget WidgetId, name String, enabled bool) void {
+    if !atspiCanEmit(&state) return
+    var flag i32 = 0
+    if enabled {
+        flag = 1
+    }
+    const message = atspiSignal(atspiPathOf(&state, widget), "org.a11y.atspi.Event.Object", "StateChanged", atspiEventArguments(name, flag, 0, gvariant.String("0")))
+    atspiSend(&state, $message)
+}
+
+/// emit_property_changed.
+fn atspiEmitPropertyChanged(&state UiState, widget WidgetId, name String, value gvariant.Variant) void {
+    if !atspiCanEmit(&state) return
+    const message = atspiSignal(atspiPathOf(&state, widget), "org.a11y.atspi.Event.Object", "PropertyChange", atspiEventArguments(name, 0, 0, value))
+    atspiSend(&state, $message)
+}
+
+/// emit_window_event.
+fn atspiEmitWindowEvent(&state UiState, widget WidgetId, member String) void {
+    if !atspiCanEmit(&state) return
+    const message = atspiSignal(atspiPathOf(&state, widget), "org.a11y.atspi.Event.Window", member, atspiEventArguments("", 0, 0, gvariant.String("0")))
+    atspiSend(&state, $message)
+}
+
+fn atspiMaskHas(mask u32, code i32) bool {
+    const shift = u32.From(code) else { return false }
+    const one u32 = 1
+    (mask & (one << shift)) != 0
+}
+
+fn atspiStateChanged(mask u32, which AccessibleState) bool {
+    atspiMaskHas(mask, AccessibleStateValue(which))
+}
+
+fn atspiPropertyChanged(mask u32, which AccessibleProperty) bool {
+    atspiMaskHas(mask, AccessiblePropertyValue(which))
+}
+
+/// Emits checked or pressed with indeterminate the way the tristate value says.
+fn atspiEmitTristate(&state UiState, widget WidgetId, name String, value AccessibleValue) void {
+    if !atspiIsTristateValue(value) {
+        atspiEmitStateChanged(&state, widget, name, false)
+        atspiEmitStateChanged(&state, widget, "indeterminate", true)
+        return
+    }
+    if value.Integer == 1 {
+        atspiEmitStateChanged(&state, widget, name, true)
+        atspiEmitStateChanged(&state, widget, "indeterminate", false)
+        return
+    }
+    if value.Integer == 2 {
+        atspiEmitStateChanged(&state, widget, name, false)
+        atspiEmitStateChanged(&state, widget, "indeterminate", true)
+        return
+    }
+    if value.Integer == 0 {
+        atspiEmitStateChanged(&state, widget, name, false)
+        atspiEmitStateChanged(&state, widget, "indeterminate", false)
+    }
+}
+
+/// gtk_at_spi_context_state_change.
+fn atspiStateChange(&state UiState, widget WidgetId, states u32, properties u32, relations u32) void {
+    discard relations
+    if !a11yIsPage(widget) {
+        const slot = liveSlot(&state, widget) else { return }
+        if !widgetIsRealizedIn(&state, slot) return
+    }
+    if atspiStateChanged(states, .Hidden) {
+        const hidden = a11yStateOf(&state, widget, .Hidden).Flag
+        const isRoot = atspiIsRootAccessible(&state, widget)
+        if isRoot {
+            atspiRootChildChanged(&state, widget, !hidden)
+            atspiEmitStateChanged(&state, widget, "showing", hidden)
+            atspiEmitStateChanged(&state, widget, "visible", hidden)
+        } else {
+            const parent = a11yParentOf(&state, widget)
+            if parent.Slot != noWidget() && a11yIsRealized(&state, parent) {
+                atspiChildChange(&state, parent, widget, !hidden)
+            }
+        }
+    }
+    if atspiStateChanged(states, .Busy) {
+        const value = a11yStateOf(&state, widget, .Busy).Flag
+        atspiEmitStateChanged(&state, widget, "busy", value)
+    }
+    if atspiStateChanged(states, .Checked) {
+        const value = a11yStateOf(&state, widget, .Checked)
+        atspiEmitTristate(&state, widget, "checked", value)
+    }
+    if atspiStateChanged(states, .Disabled) {
+        const value = !a11yStateOf(&state, widget, .Disabled).Flag
+        atspiEmitStateChanged(&state, widget, "sensitive", value)
+    }
+    if atspiStateChanged(states, .Expanded) {
+        const expanded = a11yStateOf(&state, widget, .Expanded)
+        if atspiIsBooleanValue(expanded) {
+            atspiEmitStateChanged(&state, widget, "expandable", true)
+            atspiEmitStateChanged(&state, widget, "expanded", expanded.Flag)
+        } else {
+            atspiEmitStateChanged(&state, widget, "expanded", false)
+            atspiEmitStateChanged(&state, widget, "expandable", false)
+        }
+    }
+    if atspiStateChanged(states, .Invalid) {
+        const invalid = a11yStateOf(&state, widget, .Invalid).Integer
+        if invalid >= 1 && invalid <= 3 {
+            atspiEmitStateChanged(&state, widget, "invalid-entry", true)
+        }
+        if invalid == 0 {
+            atspiEmitStateChanged(&state, widget, "invalid-entry", false)
+        }
+    }
+    if atspiStateChanged(states, .Pressed) {
+        const value = a11yStateOf(&state, widget, .Pressed)
+        atspiEmitTristate(&state, widget, "pressed", value)
+    }
+    if atspiStateChanged(states, .Selected) {
+        const selected = a11yStateOf(&state, widget, .Selected)
+        if atspiIsBooleanValue(selected) {
+            atspiEmitStateChanged(&state, widget, "selectable", true)
+            atspiEmitStateChanged(&state, widget, "selected", selected.Flag)
+        } else {
+            atspiEmitStateChanged(&state, widget, "selectable", false)
+        }
+    }
+    if atspiStateChanged(states, .Visited) {
+        const visited = a11yStateOf(&state, widget, .Visited)
+        if atspiIsBooleanValue(visited) {
+            atspiEmitStateChanged(&state, widget, "visited", visited.Flag)
+        }
+    }
+    if atspiPropertyChanged(properties, .ReadOnly) {
+        const readOnly = a11yPropertyOf(&state, widget, .ReadOnly).Flag
+        atspiEmitStateChanged(&state, widget, "read-only", readOnly)
+        if a11yRoleOf(&state, widget) == .TextBox {
+            atspiEmitStateChanged(&state, widget, "editable", !readOnly)
+        }
+    }
+    if atspiPropertyChanged(properties, .Orientation) {
+        const horizontal = a11yPropertyOf(&state, widget, .Orientation).Integer == 0
+        atspiEmitStateChanged(&state, widget, "horizontal", horizontal)
+        atspiEmitStateChanged(&state, widget, "vertical", !horizontal)
+    }
+    if atspiPropertyChanged(properties, .Modal) {
+        const value = a11yPropertyOf(&state, widget, .Modal).Flag
+        atspiEmitStateChanged(&state, widget, "modal", value)
+    }
+    if atspiPropertyChanged(properties, .MultiLine) {
+        const value = a11yPropertyOf(&state, widget, .MultiLine).Flag
+        atspiEmitStateChanged(&state, widget, "multi-line", value)
+    }
+    if atspiPropertyChanged(properties, .Label) {
+        const value = gvariant.String(a11yNameOf(&state, widget))
+        atspiEmitPropertyChanged(&state, widget, "accessible-name", value)
+    }
+    if atspiPropertyChanged(properties, .Description) {
+        const value = gvariant.String(a11yDescriptionOf(&state, widget))
+        atspiEmitPropertyChanged(&state, widget, "accessible-description", value)
+    }
+    if atspiPropertyChanged(properties, .ValueNow) {
+        const value = gvariant.Double(a11yPropertyOf(&state, widget, .ValueNow).Number)
+        atspiEmitPropertyChanged(&state, widget, "accessible-value", value)
+    }
+    if atspiPropertyChanged(properties, .HelpText) {
+        const value = gvariant.String(a11yPropertyOf(&state, widget, .HelpText).Text)
+        atspiEmitPropertyChanged(&state, widget, "accessible-help-text", value)
+    }
+}
+
+/// GTK_IS_ROOT on the accessible.
+fn atspiIsRootAccessible(&state UiState, widget WidgetId) bool {
+    if a11yIsPage(widget) return false
+    const slot = liveSlot(&state, widget) else { return false }
+    atspiKindIsRoot(widgetKindOf(&state, slot))
+}
+
+/// gtk_at_spi_context_platform_change.
+fn atspiPlatformChange(&state UiState, widget WidgetId, platform AccessiblePlatformState) void {
+    if !a11yIsPage(widget) {
+        const slot = liveSlot(&state, widget) else { return }
+        if !widgetIsRealizedIn(&state, slot) return
+    }
+    const value = a11yPlatformStateOf(&state, widget, platform)
+    match platform {
+        Focusable: { atspiEmitStateChanged(&state, widget, "focusable", value) }
+        Focused: { atspiEmitStateChanged(&state, widget, "focused", value) }
+        Active: {
+            atspiEmitStateChanged(&state, widget, "active", value)
+            if a11yRoleOf(&state, widget) == .Window {
+                if value {
+                    atspiEmitWindowEvent(&state, widget, "Activate")
+                } else {
+                    atspiEmitWindowEvent(&state, widget, "Deactivate")
+                }
+            }
+        }
+    }
+}
+
+/// gtk_at_spi_context_bounds_change.
+fn atspiBoundsChange(&state UiState, widget WidgetId) void {
+    const bounds = a11yBoundsOf(&state, widget) else { return }
+    if !atspiCanEmit(&state) return
+    var rectangle = gvariant.NewTuple()
+    rectangle.Add(gvariant.Int32(bounds.X))
+    rectangle.Add(gvariant.Int32(bounds.Y))
+    rectangle.Add(gvariant.Int32(bounds.Width))
+    rectangle.Add(gvariant.Int32(bounds.Height))
+    const message = atspiSignal(atspiPathOf(&state, widget), "org.a11y.atspi.Event.Object", "BoundsChanged", atspiEventArguments("", 0, 0, rectangle.Tuple()))
+    atspiSend(&state, $message)
+}
+
+/// gtk_at_spi_context_child_change.
+fn atspiChildChange(&state UiState, context WidgetId, child WidgetId, added bool) void {
+    const parent = a11yParentOf(&state, child)
+    var index i32 = 0
+    if parent.Slot == noWidget() {
+        index = -1
+    }
+    if parent.Slot != noWidget() && sameWidget(parent, context) {
+        index = atspiIndexIn(&state, context, child)
+    }
+    if added {
+        a11yRealize(&state, child)
+    }
+    if !state.a11y.atspi.connected || !atspiHasEventListeners(&state) return
+    const parentPath = atspiPathOf(&state, context)
+    const childRef = atspiContextRef(&state, child)
+    atspiEmitChildrenChanged(&state, parentPath, added, index, childRef)
+}
+
+/// gtk_at_spi_context_announce.
+fn atspiAnnounce(&state UiState, widget WidgetId, message String, priority AccessibleAnnouncementPriority) void {
+    if !state.a11y.atspi.connected return
+    var live i32 = 1
+    if priority == .High {
+        live = 2
+    }
+    const announcement = atspiSignal(atspiPathOf(&state, widget), "org.a11y.atspi.Event.Object", "Announcement", atspiEventArguments("", live, 0, gvariant.String(message)))
+    atspiSend(&state, $announcement)
+}
+
+/// gtk_accessible_role_to_atspi_role.
+fn atspiRoleOf(role AccessibleRole) AtspiRole {
+    match role {
+        Alert: .Alert
+        AlertDialog: .Alert
+        Banner: .Filler
+        Button: .PushButton
+        Caption: .Caption
+        Cell: .TableCell
+        Checkbox: .CheckBox
+        ColumnHeader: .Filler
+        ComboBox: .ComboBox
+        Command: .Filler
+        Composite: .Filler
+        Dialog: .Dialog
+        Document: .DocumentText
+        Feed: .Filler
+        Form: .Form
+        Generic: .Panel
+        Grid: .Table
+        GridCell: .TableCell
+        Group: .Grouping
+        Heading: .Heading
+        Img: .Image
+        Input: .Entry
+        Label: .Label
+        Landmark: .Landmark
+        Legend: .Label
+        Link: .Link
+        List: .List
+        ListBox: .ListBox
+        ListItem: .ListItem
+        Log: .Log
+        Main: .Filler
+        Marquee: .Marquee
+        Math: .Math
+        Meter: .LevelBar
+        Menu: .Menu
+        MenuBar: .MenuBar
+        MenuItem: .MenuItem
+        MenuItemCheckbox: .CheckMenuItem
+        MenuItemRadio: .RadioMenuItem
+        Navigation: .Filler
+        None: .Invalid
+        Note: .Footnote
+        Option: .OptionPane
+        Presentation: .Invalid
+        ProgressBar: .ProgressBar
+        Radio: .RadioButton
+        RadioGroup: .Grouping
+        Range: .Filler
+        Region: .Filler
+        Row: .TableRow
+        RowGroup: .Grouping
+        RowHeader: .RowHeader
+        Scrollbar: .ScrollBar
+        Search: .Form
+        SearchBox: .Entry
+        Section: .Section
+        SectionHead: .Filler
+        Select: .Filler
+        Separator: .Separator
+        Slider: .Slider
+        SpinButton: .SpinButton
+        Status: .StatusBar
+        Structure: .Filler
+        Switch: .Switch
+        Tab: .PageTab
+        Table: .Table
+        TabList: .PageTabList
+        TabPanel: .Panel
+        TextBox: .Text
+        Time: .Text
+        Timer: .Timer
+        Toolbar: .ToolBar
+        Tooltip: .ToolTip
+        Tree: .Tree
+        TreeGrid: .TreeTable
+        TreeItem: .TreeItem
+        Widget: .Filler
+        Window: .Frame
+        ToggleButton: .ToggleButton
+        Application: .Frame
+        Paragraph: .Paragraph
+        BlockQuote: .BlockQuote
+        Article: .Article
+        Comment: .Comment
+        Terminal: .Terminal
+    }
+}

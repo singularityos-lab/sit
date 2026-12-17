@@ -1,0 +1,374 @@
+package sit
+
+import gvariant
+import std.text
+
+fn atspiSelectionNone() u8 { 0 }
+fn atspiSelectionListBox() u8 { 1 }
+fn atspiSelectionListView() u8 { 2 }
+fn atspiSelectionFlowBox() u8 { 3 }
+fn atspiSelectionNotebook() u8 { 4 }
+
+/// Deferred operations of the selection handlers.
+fn atspiPerformSelectRow() u16 { 10 }
+fn atspiPerformUnselectRow() u16 { 11 }
+fn atspiPerformSelectAllRows() u16 { 12 }
+fn atspiPerformUnselectAllRows() u16 { 13 }
+fn atspiPerformSelectFlowChild() u16 { 14 }
+fn atspiPerformUnselectFlowChild() u16 { 15 }
+fn atspiPerformSelectAllFlowChildren() u16 { 16 }
+fn atspiPerformUnselectAllFlowChildren() u16 { 17 }
+fn atspiPerformModelSelectItem() u16 { 18 }
+fn atspiPerformModelUnselectItem() u16 { 19 }
+fn atspiPerformModelSelectAll() u16 { 20 }
+fn atspiPerformModelUnselectAll() u16 { 21 }
+fn atspiPerformNotebookPage() u16 { 22 }
+
+/// gtk_atspi_get_selection_vtable: which selection the accessible exposes.
+fn atspiSelectionKindOf(&state UiState, widget WidgetId) u8 {
+    if a11yIsPage(widget) return atspiSelectionNone()
+    const slot = liveSlot(&state, widget) else { return atspiSelectionNone() }
+    const kind = widgetKindOf(&state, slot)
+    if kind == .ListBox return atspiSelectionListBox()
+    if kind == .ListView || kind == .GridView return atspiSelectionListView()
+    if kind == .FlowBox return atspiSelectionFlowBox()
+    if atspiIsNotebookTabList(&state, widget, slot) return atspiSelectionNotebook()
+    atspiSelectionNone()
+}
+
+/// The slots of a box sequence, in order.
+fn atspiSequenceSlots(&state UiState, sequence u32) own arena<u32> {
+    var slots = newArena<u32>()
+    const length = sequenceLength(&state, sequence)
+    var at i64 = 0
+    while at < length {
+        const slot = sequenceAt(&state, sequence, at)
+        discard slots.add(slot)
+        at += 1
+    }
+    slots
+}
+
+fn atspiSlotAt(&slots arena<u32>, index u64) u32 {
+    visitArena<u32, u32>(&slots, index, fn(value u32) u32 { value })
+}
+
+/// The rows of a list box or the children of a flow box, and whether each is selected.
+fn atspiBoxChildren(&state UiState, slot u32, flow bool) own arena<u32> {
+    if flow {
+        const flowSequence = flowBoxChildrenOf(&state, slot)
+        return atspiSequenceSlots(&state, flowSequence)
+    }
+    const rowSequence = listBoxChildrenOf(&state, slot)
+    atspiSequenceSlots(&state, rowSequence)
+}
+
+fn atspiBoxChildSelected(&state UiState, child u32, flow bool) bool {
+    if flow return flowBoxChildOf(&state, child).selected
+    listBoxRowOf(&state, child).selected
+}
+
+/// The n-th selected row or child, the way selected_foreach and find_nth count.
+fn atspiBoxNthSelected(&state UiState, slot u32, flow bool, index i32) u32 {
+    var children = atspiBoxChildren(&state, slot, flow)
+    var remaining = index
+    var position u64 = 0
+    while position < children.len() {
+        const child = atspiSlotAt(&children, position)
+        position += 1
+        if !atspiBoxChildSelected(&state, child, flow) continue
+        if remaining == 0 return child
+        remaining -= 1
+    }
+    noWidget()
+}
+
+/// gtk_list_box_get_row_at_index and gtk_flow_box_get_child_at_index.
+fn atspiBoxChildAt(&state UiState, slot u32, flow bool, index i32) u32 {
+    var children = atspiBoxChildren(&state, slot, flow)
+    if index < 0 return noWidget()
+    const position = u64.From(index) else { return noWidget() }
+    if position >= children.len() return noWidget()
+    atspiSlotAt(&children, position)
+}
+
+fn atspiBoxSelectedCount(&state UiState, slot u32, flow bool) i32 {
+    var children = atspiBoxChildren(&state, slot, flow)
+    var count i32 = 0
+    var position u64 = 0
+    while position < children.len() {
+        const child = atspiSlotAt(&children, position)
+        position += 1
+        if atspiBoxChildSelected(&state, child, flow) {
+            count += 1
+        }
+    }
+    count
+}
+
+fn atspiInvalidArgs(message String) atspiReply {
+    atspiReplyError(busErrorInvalidArgs(), message)
+}
+
+fn atspiChildRefReply(&state UiState, child u32) atspiReply {
+    const id = widgetIdOf(&state, child)
+    atspiReplySingle(atspiContextRef(&state, id))
+}
+
+fn atspiSelectionDeferred(code u16, widget WidgetId, first i32) atspiReply {
+    var call = noAtspiDeferred()
+    call.code = code
+    call.widget = widget
+    call.first = first
+    atspiReplyDeferred($call)
+}
+
+/// listbox_handle_method and flowbox_handle_method.
+fn atspiBoxSelectionMethod(&state UiState, widget WidgetId, slot u32, flow bool, member String, arguments gvariant.Variant) atspiReply {
+    if member == "SelectAll" {
+        if flow return atspiSelectionDeferred(atspiPerformSelectAllFlowChildren(), widget, 0)
+        return atspiSelectionDeferred(atspiPerformSelectAllRows(), widget, 0)
+    }
+    if member == "ClearSelection" {
+        if flow return atspiSelectionDeferred(atspiPerformUnselectAllFlowChildren(), widget, 0)
+        return atspiSelectionDeferred(atspiPerformUnselectAllRows(), widget, 0)
+    }
+    const known = member == "GetSelectedChild" || member == "SelectChild" || member == "DeselectChild" || member == "DeselectSelectedChild" || member == "IsChildSelected"
+    if !known return atspiReplyNone()
+    const index = atspiArgumentI32(arguments, 0)
+    const indexText = atspiIntegerText(i64.From(index))
+    if member == "GetSelectedChild" || member == "DeselectSelectedChild" {
+        const child = atspiBoxNthSelected(&state, slot, flow, index)
+        if child == noWidget() return atspiInvalidArgs("No selected child for " + indexText)
+        if member == "GetSelectedChild" return atspiChildRefReply(&state, child)
+        const childId = widgetIdOf(&state, child)
+        if flow return atspiSelectionDeferred(atspiPerformUnselectFlowChild(), childId, 0)
+        return atspiSelectionDeferred(atspiPerformUnselectRow(), childId, 0)
+    }
+    const child = atspiBoxChildAt(&state, slot, flow, index)
+    if child == noWidget() return atspiInvalidArgs("No child at position " + indexText)
+    if member == "IsChildSelected" return atspiReplySingle(gvariant.Bool(atspiBoxChildSelected(&state, child, flow)))
+    const childId = widgetIdOf(&state, child)
+    if member == "SelectChild" {
+        if flow return atspiSelectionDeferred(atspiPerformSelectFlowChild(), childId, 0)
+        return atspiSelectionDeferred(atspiPerformSelectRow(), childId, 0)
+    }
+    if flow return atspiSelectionDeferred(atspiPerformUnselectFlowChild(), childId, 0)
+    atspiSelectionDeferred(atspiPerformUnselectRow(), childId, 0)
+}
+
+/// The list item children of a list or grid view, the way the widget tree orders them.
+fn atspiListItems(&state UiState, slot u32) own arena<u32> {
+    var items = newArena<u32>()
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if isListItemSlot(&state, child) {
+            discard items.add(child)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+    items
+}
+
+/// listview_handle_method: children are counted among the list items present now.
+fn atspiListViewSelectionMethod(&state UiState, widget WidgetId, slot u32, member String, arguments gvariant.Variant) atspiReply {
+    const base = listBaseOf(&state, slot)
+    const model = base.model
+    if member == "SelectAll" return atspiSelectionDeferred(atspiPerformModelSelectAll(), model, 0)
+    if member == "ClearSelection" return atspiSelectionDeferred(atspiPerformModelUnselectAll(), model, 0)
+    const known = member == "GetSelectedChild" || member == "SelectChild" || member == "DeselectChild" || member == "DeselectSelectedChild" || member == "IsChildSelected"
+    if !known return atspiReplyNone()
+    var remaining = atspiArgumentI32(arguments, 0)
+    const amongSelected = member == "GetSelectedChild" || member == "DeselectSelectedChild"
+    var items = atspiListItems(&state, slot)
+    var found = noWidget()
+    var position u64 = 0
+    while position < items.len() {
+        const item = atspiSlotAt(&items, position)
+        position += 1
+        if amongSelected && !listItemOf(&state, item).selected continue
+        if remaining == 0 {
+            found = item
+            break
+        }
+        remaining -= 1
+    }
+    const remainingText = atspiIntegerText(i64.From(remaining))
+    if found == noWidget() {
+        if amongSelected return atspiInvalidArgs("No selected child for " + remainingText)
+        return atspiInvalidArgs("No child for " + remainingText)
+    }
+    if member == "GetSelectedChild" return atspiChildRefReply(&state, found)
+    const itemState = listItemOf(&state, found)
+    if member == "IsChildSelected" return atspiReplySingle(gvariant.Bool(itemState.selected))
+    const itemPosition = i32.From(itemState.position) else { 0 }
+    if member == "SelectChild" return atspiSelectionDeferred(atspiPerformModelSelectItem(), model, itemPosition)
+    atspiSelectionDeferred(atspiPerformModelUnselectItem(), model, itemPosition)
+}
+
+/// The notebook a tab list belongs to: the parent of its parent.
+fn atspiTabListNotebook(&state UiState, slot u32) u32 {
+    const parent = widgetLink(&state, slot, 0)
+    widgetLink(&state, parent, 0)
+}
+
+fn atspiNotebookCurrent(&state UiState, notebook u32) i32 {
+    const current = notebookOf(&state, notebook).curPage
+    if current == noWidget() return -1
+    notebookIndex(&state, notebook, current)
+}
+
+/// notebook_handle_method: the tab list skips a leading action widget.
+fn atspiNotebookSelectionMethod(&state UiState, widget WidgetId, slot u32, member String, arguments gvariant.Variant) atspiReply {
+    const notebook = atspiTabListNotebook(&state, slot)
+    if member == "GetSelectedChild" {
+        var remaining = atspiNotebookCurrent(&state, notebook)
+        var child = widgetLink(&state, slot, 3)
+        while child != noWidget() {
+            const childId = widgetIdOf(&state, child)
+            if a11yRoleOf(&state, childId) == .Tab {
+                if remaining == 0 break
+                remaining -= 1
+            }
+            child = widgetLink(&state, child, 2)
+        }
+        if child == noWidget() return atspiInvalidArgs("No selected child")
+        return atspiChildRefReply(&state, child)
+    }
+    if member == "SelectChild" || member == "IsChildSelected" {
+        var index = atspiArgumentI32(arguments, 0)
+        const first = widgetLink(&state, slot, 3)
+        const firstId = widgetIdOf(&state, first)
+        if a11yRoleOf(&state, firstId) != .Tab {
+            index -= 1
+        }
+        if member == "IsChildSelected" return atspiReplySingle(gvariant.Bool(index == atspiNotebookCurrent(&state, notebook)))
+        return atspiSelectionDeferred(atspiPerformNotebookPage(), widgetIdOf(&state, notebook), index)
+    }
+    if member == "DeselectChild" || member == "DeselectSelectedChild" || member == "SelectAll" || member == "ClearSelection" {
+        return atspiReplySingle(gvariant.Bool(false))
+    }
+    atspiReplyNone()
+}
+
+/// The Selection interface of a context.
+fn atspiSelectionMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    const kind = atspiSelectionKindOf(&state, widget)
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    if kind == atspiSelectionListBox() return atspiBoxSelectionMethod(&state, widget, slot, false, member, arguments)
+    if kind == atspiSelectionFlowBox() return atspiBoxSelectionMethod(&state, widget, slot, true, member, arguments)
+    if kind == atspiSelectionListView() return atspiListViewSelectionMethod(&state, widget, slot, member, arguments)
+    if kind == atspiSelectionNotebook() return atspiNotebookSelectionMethod(&state, widget, slot, member, arguments)
+    atspiReplyNone()
+}
+
+/// NSelectedChildren; any other property has no getter and the call stays unanswered.
+fn atspiSelectionProperty(&state UiState, widget WidgetId, property String) atspiReply {
+    if property != "NSelectedChildren" return atspiReplyNone()
+    const kind = atspiSelectionKindOf(&state, widget)
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    if kind == atspiSelectionListBox() return atspiReplyValue(gvariant.Int32(atspiBoxSelectedCount(&state, slot, false)))
+    if kind == atspiSelectionFlowBox() return atspiReplyValue(gvariant.Int32(atspiBoxSelectedCount(&state, slot, true)))
+    if kind == atspiSelectionNotebook() return atspiReplyValue(gvariant.Int32(1))
+    if kind != atspiSelectionListView() return atspiReplyNone()
+    const base = listBaseOf(&state, slot)
+    if !base.hasModel return atspiReplyValue(gvariant.Int32(0))
+    const total = modelCountIn(&state, base.model)
+    var selection = selectionInRangeIn(&state, base.model, 0, total)
+    const count = i32.From(rangeSetSize(&selection)) else { 0 }
+    atspiReplyValue(gvariant.Int32(count))
+}
+
+/// Runs a selection operation outside the UI state edit and gives the answer.
+fn atspiPerformSelection(call atspiDeferred) Option<atspiReply> {
+    const code = call.code
+    if code == atspiPerformSelectRow() {
+        const row = listBoxRowHandle(call.widget)
+        atspiListBoxOfRow(call.widget).SelectRow(row)
+        return .Some(atspiReplySingle(gvariant.Bool(row.IsSelected())))
+    }
+    if code == atspiPerformUnselectRow() {
+        const row = listBoxRowHandle(call.widget)
+        atspiListBoxOfRow(call.widget).UnselectRow(row)
+        return .Some(atspiReplySingle(gvariant.Bool(!row.IsSelected())))
+    }
+    if code == atspiPerformSelectAllRows() {
+        ListBox { id = call.widget thread = currentUiThread() }.SelectAll()
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    if code == atspiPerformUnselectAllRows() {
+        ListBox { id = call.widget thread = currentUiThread() }.UnselectAll()
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    if code == atspiPerformSelectFlowChild() {
+        const child = flowBoxChildHandle(call.widget)
+        atspiFlowBoxOfChild(call.widget).SelectChild(child)
+        return .Some(atspiReplySingle(gvariant.Bool(child.IsSelected())))
+    }
+    if code == atspiPerformUnselectFlowChild() {
+        const child = flowBoxChildHandle(call.widget)
+        atspiFlowBoxOfChild(call.widget).UnselectChild(child)
+        return .Some(atspiReplySingle(gvariant.Bool(!child.IsSelected())))
+    }
+    if code == atspiPerformSelectAllFlowChildren() {
+        FlowBox { id = call.widget thread = currentUiThread() }.SelectAll()
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    if code == atspiPerformUnselectAllFlowChildren() {
+        FlowBox { id = call.widget thread = currentUiThread() }.UnselectAll()
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    if code == atspiPerformModelSelectItem() {
+        const position = u32.From(call.first) else { 0 }
+        return .Some(atspiReplySingle(gvariant.Bool(SelectionModel { handle = call.widget }.SelectItem(position, false))))
+    }
+    if code == atspiPerformModelUnselectItem() {
+        const position = u32.From(call.first) else { 0 }
+        return .Some(atspiReplySingle(gvariant.Bool(SelectionModel { handle = call.widget }.UnselectItem(position))))
+    }
+    if code == atspiPerformModelSelectAll() {
+        return .Some(atspiReplySingle(gvariant.Bool(SelectionModel { handle = call.widget }.SelectAll())))
+    }
+    if code == atspiPerformModelUnselectAll() {
+        return .Some(atspiReplySingle(gvariant.Bool(SelectionModel { handle = call.widget }.UnselectAll())))
+    }
+    if code == atspiPerformNotebookPage() {
+        Notebook { id = call.widget thread = currentUiThread() }.SetCurrentPage(call.first)
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    .None
+}
+
+fn atspiListBoxOfRow(row WidgetId) ListBox {
+    const box = ui.Edit(fn(&state UiState) WidgetId capture(row) {
+        const slot = liveSlot(&state, row) else { return noWidgetId() }
+        const parent = widgetLink(&state, slot, 0)
+        if parent == noWidget() return noWidgetId()
+        widgetIdOf(&state, parent)
+    })
+    ListBox { id = box thread = currentUiThread() }
+}
+
+fn atspiFlowBoxOfChild(child WidgetId) FlowBox {
+    const box = ui.Edit(fn(&state UiState) WidgetId capture(child) {
+        const slot = liveSlot(&state, child) else { return noWidgetId() }
+        const parent = widgetLink(&state, slot, 0)
+        if parent == noWidget() return noWidgetId()
+        widgetIdOf(&state, parent)
+    })
+    FlowBox { id = box thread = currentUiThread() }
+}
+
+/// emit_selection_changed, connected when the context of a selection widget registers.
+fn atspiEmitSelectionChanged(&state UiState, widget WidgetId) void {
+    if !atspiCanEmit(&state) return
+    if !atspiIsRegistered(&state, widget) return
+    const path = atspiPathOf(&state, widget)
+    if text.ByteLen(path) == 0 return
+    const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "SelectionChanged", atspiEventArguments("", 0, 0, gvariant.String("")))
+    atspiSend(&state, $message)
+}
+
+fn atspiSelectionChangedOf(widget WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(widget) { atspiEmitSelectionChanged(&state, widget) })
+}

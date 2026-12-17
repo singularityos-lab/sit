@@ -1,0 +1,409 @@
+package sit
+
+import std.fs
+import gvariant
+import std.text
+
+/// A widget operation a handler asks for: it runs outside the UI state edit, then the call is answered.
+struct atspiDeferred {
+    code u16
+    widget WidgetId
+    name String
+    number f64
+    first i32
+    second i32
+    value String
+}
+
+fn noAtspiDeferred() atspiDeferred {
+    atspiDeferred { code = 0 widget = noWidgetId() name = "" number = 0.0 first = 0 second = 0 value = "" }
+}
+
+/// What a handler answers: nothing (the call stays unanswered), a value, an error, or a deferred operation.
+struct atspiReply {
+    kind u8
+    value gvariant.Variant
+    errorName String
+    message String
+    call atspiDeferred
+}
+
+fn atspiReplyNone() atspiReply {
+    atspiReply { kind = 0 value = gvariant.Unit() errorName = "" message = "" call = noAtspiDeferred() }
+}
+
+fn atspiReplyValue(value gvariant.Variant) atspiReply {
+    atspiReply { kind = 1 value = variantCopy(value) errorName = "" message = "" call = noAtspiDeferred() }
+}
+
+fn atspiReplyError(name String, message String) atspiReply {
+    atspiReply { kind = 2 value = gvariant.Unit() errorName = text.Copy(name) message = text.Copy(message) call = noAtspiDeferred() }
+}
+
+fn atspiReplyDeferred($call atspiDeferred) atspiReply {
+    atspiReply { kind = 3 value = gvariant.Unit() errorName = "" message = "" call = call }
+}
+
+/// A call answered once its deferred operation ran.
+struct atspiDeferredCall {
+    sender String
+    serial u32
+    quiet bool
+    call atspiDeferred
+}
+
+/// What lives at an object path: nothing, the root, the cache or a context.
+fn atspiPathNone() u8 { 0 }
+fn atspiPathRoot() u8 { 1 }
+fn atspiPathCache() u8 { 2 }
+fn atspiPathContext() u8 { 3 }
+
+struct atspiTarget {
+    kind u8
+    widget WidgetId
+}
+
+fn atspiTargetOf(&state UiState, path String) atspiTarget {
+    if state.a11y.atspi.rootExported && path == atspiRootPath() return atspiTarget { kind = atspiPathRoot() widget = noWidgetId() }
+    if state.a11y.atspi.cacheExported && path == atspiCachePath() return atspiTarget { kind = atspiPathCache() widget = noWidgetId() }
+    const found = atspiContextAt(&state, path) else { return atspiTarget { kind = atspiPathNone() widget = noWidgetId() } }
+    if !atspiIsRegistered(&state, found) return atspiTarget { kind = atspiPathNone() widget = noWidgetId() }
+    atspiTarget { kind = atspiPathContext() widget = found }
+}
+
+/// The interfaces registered at the target, in registration order.
+fn atspiTargetInterfaces(&state UiState, target atspiTarget) own arena<String> {
+    var names = newArena<String>()
+    if target.kind == atspiPathRoot() {
+        discard names.add("org.a11y.atspi.Application")
+        discard names.add("org.a11y.atspi.Accessible")
+        return names
+    }
+    if target.kind == atspiPathCache() {
+        discard names.add("org.a11y.atspi.Cache")
+        return names
+    }
+    if target.kind == atspiPathContext() return atspiInterfacesOf(&state, target.widget)
+    names
+}
+
+fn atspiListHas(&names arena<String>, wanted String) bool {
+    var position u64 = 0
+    while position < names.len() {
+        const name = visitArena<String, String>(&names, position, fn(value String) String { text.Copy(value) })
+        if text.Equal(name, wanted) return true
+        position += 1
+    }
+    false
+}
+
+/// Every object path exported on the accessibility bus.
+fn atspiRegisteredPaths(&state UiState) own arena<String> {
+    var paths = newArena<String>()
+    if state.a11y.atspi.rootExported {
+        discard paths.add(atspiRootPath())
+    }
+    if state.a11y.atspi.cacheExported {
+        discard paths.add(atspiCachePath())
+    }
+    var key u64 = 0
+    while key < state.a11y.atspi.contexts.len() {
+        const path = visitArena<atspiContext, String>(&state.a11y.atspi.contexts, key, fn(item atspiContext) String {
+            if !item.used || !item.registered return ""
+            text.Copy(item.path)
+        })
+        key += 1
+        if text.ByteLen(path) > 0 {
+            discard paths.add($path)
+        }
+    }
+    paths
+}
+
+/// g_dbus_connection_list_registered: the first path element under the path of every export below it.
+fn atspiChildNodes(&state UiState, path String) own arena<String> {
+    var names = newArena<String>()
+    var prefix = path + "/"
+    if path == "/" {
+        prefix = "/"
+    }
+    const prefixLength = text.ByteLen(prefix)
+    var paths = atspiRegisteredPaths(&state)
+    var position u64 = 0
+    while position < paths.len() {
+        const candidate = visitArena<String, String>(&paths, position, fn(value String) String { text.Copy(value) })
+        position += 1
+        if !text.StartsWith(candidate, prefix) || text.ByteLen(candidate) <= prefixLength continue
+        var end = prefixLength
+        const total = text.ByteLen(candidate)
+        while end < total && utf8Byte(candidate, end) != 47 {
+            end += 1
+        }
+        const element = text.Slice(candidate, prefixLength, end) else { continue }
+        if atspiListHas(&names, element) continue
+        discard names.add($element)
+    }
+    names
+}
+
+fn atspiNodesXml(&state UiState, path String) String {
+    var xml = ""
+    var nodes = atspiChildNodes(&state, path)
+    var position u64 = 0
+    while position < nodes.len() {
+        const name = visitArena<String, String>(&nodes, position, fn(value String) String { text.Copy(value) })
+        xml = xml + "  <node name=\"" + name + "\"/>\n"
+        position += 1
+    }
+    xml
+}
+
+/// handle_introspect for an exported object: its interfaces in the order GDBus keeps them.
+fn atspiIntrospectObject(&state UiState, target atspiTarget, path String) String {
+    var interfaces = atspiTargetInterfaces(&state, target)
+    var order = busHashOrder(&interfaces)
+    var xml = busIntrospectHeader() + busStandardInterfacesXml()
+    var position u64 = 0
+    while position < order.len() {
+        const index = visitArena<u64, u64>(&order, position, fn(value u64) u64 { value })
+        const name = visitArena<String, String>(&interfaces, index, fn(value String) String { text.Copy(value) })
+        xml = xml + atspiInterfaceXml(name)
+        position += 1
+    }
+    xml + atspiNodesXml(&state, path) + "</node>\n"
+}
+
+/// handle_generic_introspect for a path with no object.
+fn atspiIntrospectGeneric(&state UiState, path String) String {
+    busIntrospectHeader() + busStandardInterfacesXml() + atspiNodesXml(&state, path) + "</node>\n"
+}
+
+/// _g_dbus_get_machine_id.
+fn atspiMachineId() Option<String> {
+    var index u64 = 0
+    while index < 2 {
+        var path = "/var/lib/dbus/machine-id"
+        if index == 1 {
+            path = "/etc/machine-id"
+        }
+        index += 1
+        const content = atspiReadText(path) else { continue }
+        var end = text.ByteLen(content)
+        while end > 0 && atspiSpace(utf8Byte(content, end - 1)) {
+            end -= 1
+        }
+        var start u64 = 0
+        while start < end && atspiSpace(utf8Byte(content, start)) {
+            start += 1
+        }
+        const trimmed = text.Slice(content, start, end) else { continue }
+        return .Some(trimmed)
+    }
+    .None
+}
+
+fn atspiReadText(path String) Option<String> {
+    match fs.ReadTextSync(path, 65536) {
+        Ok(value): .Some(value)
+        Err(failure): {
+            discard failure
+            .None
+        }
+    }
+}
+
+fn atspiSpace(byte u64) bool {
+    byte == 32 || byte == 9 || byte == 10 || byte == 13
+}
+
+/// The method handler of one registered interface.
+fn atspiCallMethod(&state UiState, target atspiTarget, interface String, member String, arguments gvariant.Variant) atspiReply {
+    if target.kind == atspiPathRoot() {
+        if interface == "org.a11y.atspi.Application" return atspiRootApplicationMethod(&state, member, arguments)
+        return atspiRootAccessibleMethod(&state, member, arguments)
+    }
+    if target.kind == atspiPathCache() return atspiCacheMethod(&state, member)
+    const widget = target.widget
+    if interface == "org.a11y.atspi.Accessible" return atspiAccessibleMethod(&state, widget, member, arguments)
+    if interface == "org.a11y.atspi.Component" return atspiComponentMethod(&state, widget, member, arguments)
+    if interface == "org.a11y.atspi.Action" return atspiActionMethod(&state, widget, member, arguments)
+    if interface == "org.a11y.atspi.Text" return atspiTextMethod(&state, widget, member, arguments)
+    if interface == "org.a11y.atspi.EditableText" return atspiEditableTextMethod(&state, widget, member, arguments)
+    if interface == "org.a11y.atspi.Value" return atspiReplyNone()
+    if interface == "org.a11y.atspi.Selection" return atspiSelectionMethod(&state, widget, member, arguments)
+    if interface == "org.a11y.atspi.Hypertext" return atspiHypertextMethod(&state, widget, member, arguments)
+    atspiReplyNone()
+}
+
+/// The get_property handler of one registered interface.
+fn atspiGetProperty(&state UiState, target atspiTarget, interface String, property String) atspiReply {
+    if target.kind == atspiPathRoot() {
+        if interface == "org.a11y.atspi.Application" return atspiRootApplicationProperty(&state, property)
+        return atspiRootAccessibleProperty(&state, property)
+    }
+    if target.kind == atspiPathCache() return atspiCacheProperty(property)
+    const widget = target.widget
+    if interface == "org.a11y.atspi.Accessible" return atspiAccessibleProperty(&state, widget, property)
+    if interface == "org.a11y.atspi.Action" return atspiActionProperty(&state, widget, property)
+    if interface == "org.a11y.atspi.Text" return atspiTextProperty(&state, widget, property)
+    if interface == "org.a11y.atspi.Value" return atspiValueProperty(&state, widget, property)
+    if interface == "org.a11y.atspi.Selection" return atspiSelectionProperty(&state, widget, property)
+    atspiReplyNone()
+}
+
+/// The set_property handler of one registered interface.
+fn atspiSetProperty(&state UiState, target atspiTarget, interface String, property String, value gvariant.Variant) atspiReply {
+    if target.kind == atspiPathRoot() && interface == "org.a11y.atspi.Application" return atspiRootApplicationSet(&state, property, value)
+    if target.kind == atspiPathContext() && interface == "org.a11y.atspi.Value" return atspiValueSet(&state, target.widget, property, value)
+    atspiReplyNone()
+}
+
+fn atspiFindProperty(interface String, property String) Option<busPropertySignature> {
+    var properties = atspiProperties(interface)
+    var position u64 = 0
+    while position < properties.len() {
+        const entry = visitArena<busPropertySignature, busPropertySignature>(&properties, position, fn(value busPropertySignature) busPropertySignature {
+            busPropertySignature { name = text.Copy(value.name) signature = text.Copy(value.signature) readable = value.readable writable = value.writable }
+        })
+        position += 1
+        if text.Equal(entry.name, property) return .Some(entry)
+    }
+    .None
+}
+
+/// org.freedesktop.DBus.Properties on an exported object; None when GDBus would not take the call.
+fn atspiPropertiesCall(&state UiState, target atspiTarget, member String, signature String, arguments gvariant.Variant) Option<atspiReply> {
+    var interfaces = atspiTargetInterfaces(&state, target)
+    const isGet = member == "Get" && signature == "ss"
+    const isSet = member == "Set" && signature == "ssv"
+    const isGetAll = member == "GetAll" && signature == "s"
+    if !isGet && !isSet && !isGetAll return .None
+    const interface = arguments.Child(0).Text()
+    if !atspiListHas(&interfaces, interface) return .Some(atspiReplyError(busErrorInvalidArgs(), busNoSuchInterface(interface)))
+    if isGetAll return .Some(atspiGetAll(&state, target, interface))
+    const property = arguments.Child(1).Text()
+    const info = atspiFindProperty(interface, property) else { return .Some(atspiReplyError(busErrorInvalidArgs(), busNoSuchProperty(property))) }
+    if isGet {
+        if !info.readable return .Some(atspiReplyError(busErrorInvalidArgs(), busPropertyNotReadable(property)))
+        const got = atspiGetProperty(&state, target, interface, property)
+        if got.kind != 1 return .Some(got)
+        var wrapped = gvariant.NewTuple()
+        wrapped.Add(gvariant.Wrap(got.value))
+        return .Some(atspiReplyValue(wrapped.Tuple()))
+    }
+    if !info.writable return .Some(atspiReplyError(busErrorInvalidArgs(), busPropertyNotWritable(property)))
+    const value = arguments.Child(2).Child(0)
+    if value.Type() != info.signature return .Some(atspiReplyError(busErrorInvalidArgs(), busPropertyWrongType(property, info.signature, value.Type())))
+    .Some(atspiSetProperty(&state, target, interface, property, value))
+}
+
+/// GetAll: the readable properties in introspection order, skipping those the getter refuses.
+fn atspiGetAll(&state UiState, target atspiTarget, interface String) atspiReply {
+    var entries = gvariant.NewArray()
+    var properties = atspiProperties(interface)
+    var position u64 = 0
+    while position < properties.len() {
+        const entry = visitArena<busPropertySignature, busPropertySignature>(&properties, position, fn(value busPropertySignature) busPropertySignature {
+            busPropertySignature { name = text.Copy(value.name) signature = text.Copy(value.signature) readable = value.readable writable = value.writable }
+        })
+        position += 1
+        if !entry.readable continue
+        const got = atspiGetProperty(&state, target, interface, entry.name)
+        if got.kind != 1 continue
+        entries.Add(optionEntry(entry.name, got.value))
+    }
+    atspiReplySingle(entries.Array("{sv}"))
+}
+
+fn atspiReplySingle(value gvariant.Variant) atspiReply {
+    atspiReplyValue(atspiSingle(value))
+}
+
+/// GDBus dispatch of one incoming method call on the accessibility bus.
+fn atspiDispatchCall(&state UiState, event busEvent) atspiReply {
+    const path = text.Copy(event.path)
+    const interface = text.Copy(event.interface)
+    const member = text.Copy(event.member)
+    const signature = text.Copy(event.signature)
+    const target = atspiTargetOf(&state, path)
+    if target.kind != atspiPathNone() {
+        var interfaces = atspiTargetInterfaces(&state, target)
+        if atspiListHas(&interfaces, interface) {
+            const expected = atspiMethodSignature(interface, member) else { return atspiReplyError(busErrorUnknownMethod(), busNoSuchMethod(member)) }
+            const given = "(" + signature + ")"
+            if given != expected.input return atspiReplyError(busErrorInvalidArgs(), busTypeMismatch(given, expected.input))
+            return atspiCallMethod(&state, target, interface, member, event.arguments)
+        }
+        if interface == "org.freedesktop.DBus.Introspectable" && member == "Introspect" && signature == "" {
+            return atspiReplySingle(gvariant.String(atspiIntrospectObject(&state, target, path)))
+        }
+        if interface == "org.freedesktop.DBus.Properties" {
+            const handled = atspiPropertiesCall(&state, target, member, signature, event.arguments)
+            match handled {
+                Some(reply): { return reply }
+                None: {}
+            }
+        }
+    }
+    if interface == "org.freedesktop.DBus.Introspectable" && member == "Introspect" && signature == "" {
+        return atspiReplySingle(gvariant.String(atspiIntrospectGeneric(&state, path)))
+    }
+    if interface == "org.freedesktop.DBus.Peer" && member == "Ping" && signature == "" return atspiReplyValue(gvariant.Unit())
+    if interface == "org.freedesktop.DBus.Peer" && member == "GetMachineId" && signature == "" {
+        const machine = atspiMachineId() else { return atspiReplyError(busUnmappedIoError(0), "Unable to load /var/lib/dbus/machine-id or /etc/machine-id: Failed to open file “/etc/machine-id”: No such file or directory") }
+        return atspiReplySingle(gvariant.String(machine))
+    }
+    atspiReplyError(busErrorUnknownMethod(), busNoSuchInterfaceOnPath(interface, path))
+}
+
+/// Handles one message of the accessibility bus inside the UI task; a deferred call comes back
+/// to run outside the edit.
+fn atspiHandleBusEvent(&state UiState, event busEvent) Option<atspiDeferredCall> {
+    if event.kind == busEventReturn() || event.kind == busEventError() {
+        if event.interface == "org.a11y.atspi.Socket" && event.member == "Embed" {
+            atspiRegistrationReply(&state, event)
+            return .None
+        }
+        if event.interface == "org.a11y.atspi.Registry" && event.member == "GetRegisteredEvents" {
+            atspiRegisteredEventsReply(&state, event)
+        }
+        return .None
+    }
+    if event.kind == busEventSignal() {
+        atspiRegistrySignal(&state, event)
+        return .None
+    }
+    if event.kind != busEventCall() return .None
+    const sender = text.Copy(event.sender)
+    const serial = event.serial
+    const quiet = event.noReply
+    const reply = atspiDispatchCall(&state, event)
+    if reply.kind != 3 {
+        atspiAnswer(&state, sender, serial, quiet, reply)
+        return .None
+    }
+    const atspiReply { kind, value, errorName, message, call } = reply
+    discard kind
+    discard value
+    discard errorName
+    discard message
+    .Some(atspiDeferredCall { sender = sender serial = serial quiet = quiet call = call })
+}
+
+/// Sends the answer to a call unless it asked for none.
+fn atspiAnswer(&state UiState, sender String, serial u32, quiet bool, reply atspiReply) void {
+    if reply.kind == 0 || reply.kind == 3 || quiet return
+    if reply.kind == 2 {
+        var reason = gvariant.NewTuple()
+        reason.Add(gvariant.String(reply.message))
+        const message = busOutgoing { kind = busEventError() destination = text.Copy(sender) path = "" interface = "" member = "" errorName = text.Copy(reply.errorName) replySerial = serial arguments = reason.Tuple() }
+        atspiSendReply(&state, $message)
+        return
+    }
+    const message = busOutgoing { kind = busEventReturn() destination = text.Copy(sender) path = "" interface = "" member = "" errorName = "" replySerial = serial arguments = variantCopy(reply.value) }
+    atspiSendReply(&state, $message)
+}
+
+fn atspiSendReply(&state UiState, $message busOutgoing) void {
+    atspiSend(&state, $message)
+}

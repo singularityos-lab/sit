@@ -66,6 +66,7 @@ struct UiState {
     dnd own dndStore
     surfaceTransforms own arena<surfaceTransformData>
     surfaceTransformSequence u32
+    a11y own a11yStore
 }
 
 fn newUiState() UiState {
@@ -147,6 +148,7 @@ fn newUiState() UiState {
         dnd = newDndStore()
         surfaceTransforms = newArena<surfaceTransformData>()
         surfaceTransformSequence = 0
+        a11y = newA11yStore()
     }
 }
 
@@ -330,6 +332,10 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
 fn detachWidget(&state UiState, slot u32) void {
     const parent = widgetLink(&state, slot, 0)
     if parent == noWidget() return
+    a11yUpdateChildren(&state, parent, slot, false)
+    const rooted = rootWindowOf(&state, parent) != noWidget()
+    const fromStack = kindIsStack(widgetKindOf(&state, parent))
+    const detachedId = widgetIdOf(&state, slot)
     shortcutsWidgetUnparenting(&state, slot)
     menuWidgetsUnparenting(&state, slot)
     if kindIsStack(widgetKindOf(&state, parent)) {
@@ -358,6 +364,29 @@ fn detachWidget(&state UiState, slot u32) void {
     restoreWidget(&state, slot, $node)
     updateParentMuxer(&state, slot)
     listWidgetParentChanged(&state, slot)
+    if rooted {
+        unrootSubtree(&state, slot)
+    }
+    if fromStack {
+        a11yStackPageGone(&state, detachedId)
+    }
+}
+
+/// gtk_widget_unrealize then gtk_widget_unroot over a removed subtree: children first, and the
+/// accessible context of every non-root widget is unrealized.
+fn unrootSubtree(&state UiState, slot u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        unrootSubtree(&state, child)
+        child = following
+    }
+    var node = takeWidget(&state, slot)
+    node.realized = false
+    restoreWidget(&state, slot, $node)
+    if kindIsWindow(widgetKindOf(&state, slot)) return
+    const unrealized = widgetIdOf(&state, slot)
+    a11yUnrealize(&state, unrealized)
 }
 
 fn unlinkWidget(&state UiState, slot u32) void {
@@ -387,6 +416,7 @@ fn unlinkWidget(&state UiState, slot u32) void {
 /// Links a detached slot under parent right after previous, or first when previous is noWidget.
 fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     const current = widgetLink(&state, slot, 0)
+    const added = current != parent
     if current != noWidget() && current != parent {
         detachWidget(&state, slot)
     }
@@ -428,6 +458,9 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     menuWidgetsParented(&state, slot)
     listWidgetParentChanged(&state, slot)
     surfaceTransformsRooted(&state, slot)
+    if added {
+        a11yUpdateChildren(&state, parent, slot, true)
+    }
 }
 
 fn appendWidget(&state UiState, parent u32, slot u32) void {
@@ -437,7 +470,9 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 
 /// Destroys slot and its subtree: handles to them stop working and the slots are reused.
 fn destroyWidget(&state UiState, slot u32) void {
-    discard state.destroyed.add(widgetIdOf(&state, slot))
+    const destroyedId = widgetIdOf(&state, slot)
+    discard state.destroyed.add(destroyedId)
+    a11yForget(&state, destroyedId)
     releaseShortcutData(&state, slot)
     applicationForgetWindow(&state, slot)
     forgetWidgetInput(&state, slot)

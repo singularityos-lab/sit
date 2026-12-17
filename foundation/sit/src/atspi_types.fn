@@ -1,0 +1,542 @@
+package sit
+
+/// AtspiRole.
+enum AtspiRole {
+    Invalid
+    AcceleratorLabel
+    Alert
+    Animation
+    Arrow
+    Calendar
+    Canvas
+    CheckBox
+    CheckMenuItem
+    ColorChooser
+    ColumnHeader
+    ComboBox
+    DateEditor
+    DesktopIcon
+    DesktopFrame
+    Dial
+    Dialog
+    DirectoryPane
+    DrawingArea
+    FileChooser
+    Filler
+    FocusTraversable
+    FontChooser
+    Frame
+    GlassPane
+    HtmlContainer
+    Icon
+    Image
+    InternalFrame
+    Label
+    LayeredPane
+    List
+    ListItem
+    Menu
+    MenuBar
+    MenuItem
+    OptionPane
+    PageTab
+    PageTabList
+    Panel
+    PasswordText
+    PopupMenu
+    ProgressBar
+    PushButton
+    RadioButton
+    RadioMenuItem
+    RootPane
+    RowHeader
+    ScrollBar
+    ScrollPane
+    Separator
+    Slider
+    SpinButton
+    SplitPane
+    StatusBar
+    Table
+    TableCell
+    TableColumnHeader
+    TableRowHeader
+    TearoffMenuItem
+    Terminal
+    Text
+    ToggleButton
+    ToolBar
+    ToolTip
+    Tree
+    TreeTable
+    Unknown
+    Viewport
+    Window
+    Extended
+    Header
+    Footer
+    Paragraph
+    Ruler
+    Application
+    Autocomplete
+    Editbar
+    Embedded
+    Entry
+    Chart
+    Caption
+    DocumentFrame
+    Heading
+    Page
+    Section
+    RedundantObject
+    Form
+    Link
+    InputMethodWindow
+    TableRow
+    TreeItem
+    DocumentSpreadsheet
+    DocumentPresentation
+    DocumentText
+    DocumentWeb
+    DocumentEmail
+    Comment
+    ListBox
+    Grouping
+    ImageMap
+    Notification
+    InfoBar
+    LevelBar
+    TitleBar
+    BlockQuote
+    Audio
+    Video
+    Definition
+    Article
+    Landmark
+    Log
+    Marquee
+    Math
+    Rating
+    Timer
+    Static
+    MathFraction
+    MathRoot
+    Subscript
+    Superscript
+    DescriptionList
+    DescriptionTerm
+    DescriptionValue
+    Footnote
+    ContentDeletion
+    ContentInsertion
+    Mark
+    Suggestion
+    PushButtonMenu
+    Switch
+}
+
+fn atspiRoleCode(value AtspiRole) u32 {
+    match value {
+        Invalid: 0
+        AcceleratorLabel: 1
+        Alert: 2
+        Animation: 3
+        Arrow: 4
+        Calendar: 5
+        Canvas: 6
+        CheckBox: 7
+        CheckMenuItem: 8
+        ColorChooser: 9
+        ColumnHeader: 10
+        ComboBox: 11
+        DateEditor: 12
+        DesktopIcon: 13
+        DesktopFrame: 14
+        Dial: 15
+        Dialog: 16
+        DirectoryPane: 17
+        DrawingArea: 18
+        FileChooser: 19
+        Filler: 20
+        FocusTraversable: 21
+        FontChooser: 22
+        Frame: 23
+        GlassPane: 24
+        HtmlContainer: 25
+        Icon: 26
+        Image: 27
+        InternalFrame: 28
+        Label: 29
+        LayeredPane: 30
+        List: 31
+        ListItem: 32
+        Menu: 33
+        MenuBar: 34
+        MenuItem: 35
+        OptionPane: 36
+        PageTab: 37
+        PageTabList: 38
+        Panel: 39
+        PasswordText: 40
+        PopupMenu: 41
+        ProgressBar: 42
+        PushButton: 43
+        RadioButton: 44
+        RadioMenuItem: 45
+        RootPane: 46
+        RowHeader: 47
+        ScrollBar: 48
+        ScrollPane: 49
+        Separator: 50
+        Slider: 51
+        SpinButton: 52
+        SplitPane: 53
+        StatusBar: 54
+        Table: 55
+        TableCell: 56
+        TableColumnHeader: 57
+        TableRowHeader: 58
+        TearoffMenuItem: 59
+        Terminal: 60
+        Text: 61
+        ToggleButton: 62
+        ToolBar: 63
+        ToolTip: 64
+        Tree: 65
+        TreeTable: 66
+        Unknown: 67
+        Viewport: 68
+        Window: 69
+        Extended: 70
+        Header: 71
+        Footer: 72
+        Paragraph: 73
+        Ruler: 74
+        Application: 75
+        Autocomplete: 76
+        Editbar: 77
+        Embedded: 78
+        Entry: 79
+        Chart: 80
+        Caption: 81
+        DocumentFrame: 82
+        Heading: 83
+        Page: 84
+        Section: 85
+        RedundantObject: 86
+        Form: 87
+        Link: 88
+        InputMethodWindow: 89
+        TableRow: 90
+        TreeItem: 91
+        DocumentSpreadsheet: 92
+        DocumentPresentation: 93
+        DocumentText: 94
+        DocumentWeb: 95
+        DocumentEmail: 96
+        Comment: 97
+        ListBox: 98
+        Grouping: 99
+        ImageMap: 100
+        Notification: 101
+        InfoBar: 102
+        LevelBar: 103
+        TitleBar: 104
+        BlockQuote: 105
+        Audio: 106
+        Video: 107
+        Definition: 108
+        Article: 109
+        Landmark: 110
+        Log: 111
+        Marquee: 112
+        Math: 113
+        Rating: 114
+        Timer: 115
+        Static: 116
+        MathFraction: 117
+        MathRoot: 118
+        Subscript: 119
+        Superscript: 120
+        DescriptionList: 121
+        DescriptionTerm: 122
+        DescriptionValue: 123
+        Footnote: 124
+        ContentDeletion: 125
+        ContentInsertion: 126
+        Mark: 127
+        Suggestion: 128
+        PushButtonMenu: 129
+        Switch: 130
+    }
+}
+
+/// AtspiStateType.
+enum AtspiState {
+    Invalid
+    Active
+    Armed
+    Busy
+    Checked
+    Collapsed
+    Defunct
+    Editable
+    Enabled
+    Expandable
+    Expanded
+    Focusable
+    Focused
+    HasTooltip
+    Horizontal
+    Iconified
+    Modal
+    MultiLine
+    Multiselectable
+    Opaque
+    Pressed
+    Resizable
+    Selectable
+    Selected
+    Sensitive
+    Showing
+    SingleLine
+    Stale
+    Transient
+    Vertical
+    Visible
+    ManagesDescendants
+    Indeterminate
+    Required
+    Truncated
+    Animated
+    InvalidEntry
+    SupportsAutocompletion
+    SelectableText
+    IsDefault
+    Visited
+    Checkable
+    HasPopup
+    ReadOnly
+}
+
+fn atspiStateCode(value AtspiState) u32 {
+    match value {
+        Invalid: 0
+        Active: 1
+        Armed: 2
+        Busy: 3
+        Checked: 4
+        Collapsed: 5
+        Defunct: 6
+        Editable: 7
+        Enabled: 8
+        Expandable: 9
+        Expanded: 10
+        Focusable: 11
+        Focused: 12
+        HasTooltip: 13
+        Horizontal: 14
+        Iconified: 15
+        Modal: 16
+        MultiLine: 17
+        Multiselectable: 18
+        Opaque: 19
+        Pressed: 20
+        Resizable: 21
+        Selectable: 22
+        Selected: 23
+        Sensitive: 24
+        Showing: 25
+        SingleLine: 26
+        Stale: 27
+        Transient: 28
+        Vertical: 29
+        Visible: 30
+        ManagesDescendants: 31
+        Indeterminate: 32
+        Required: 33
+        Truncated: 34
+        Animated: 35
+        InvalidEntry: 36
+        SupportsAutocompletion: 37
+        SelectableText: 38
+        IsDefault: 39
+        Visited: 40
+        Checkable: 41
+        HasPopup: 42
+        ReadOnly: 43
+    }
+}
+
+/// AtspiRelationType.
+enum AtspiRelation {
+    Null
+    LabelFor
+    LabelledBy
+    ControllerFor
+    ControlledBy
+    MemberOf
+    TooltipFor
+    NodeChildOf
+    NodeParentOf
+    Extended
+    FlowsTo
+    FlowsFrom
+    SubwindowOf
+    Embeds
+    EmbeddedBy
+    PopupFor
+    ParentWindowOf
+    DescriptionFor
+    DescribedBy
+    Details
+    DetailsFor
+    ErrorMessage
+    ErrorFor
+}
+
+fn atspiRelationCode(value AtspiRelation) u32 {
+    match value {
+        Null: 0
+        LabelFor: 1
+        LabelledBy: 2
+        ControllerFor: 3
+        ControlledBy: 4
+        MemberOf: 5
+        TooltipFor: 6
+        NodeChildOf: 7
+        NodeParentOf: 8
+        Extended: 9
+        FlowsTo: 10
+        FlowsFrom: 11
+        SubwindowOf: 12
+        Embeds: 13
+        EmbeddedBy: 14
+        PopupFor: 15
+        ParentWindowOf: 16
+        DescriptionFor: 17
+        DescribedBy: 18
+        Details: 19
+        DetailsFor: 20
+        ErrorMessage: 21
+        ErrorFor: 22
+    }
+}
+
+/// AtspiTextBoundaryType.
+enum AtspiTextBoundary {
+    Char
+    WordStart
+    WordEnd
+    SentenceStart
+    SentenceEnd
+    LineStart
+    LineEnd
+}
+
+fn atspiTextBoundaryCode(value AtspiTextBoundary) u32 {
+    match value {
+        Char: 0
+        WordStart: 1
+        WordEnd: 2
+        SentenceStart: 3
+        SentenceEnd: 4
+        LineStart: 5
+        LineEnd: 6
+    }
+}
+
+/// AtspiTextGranularity.
+enum AtspiTextGranularity {
+    Char
+    Word
+    Sentence
+    Line
+    Paragraph
+}
+
+fn atspiTextGranularityCode(value AtspiTextGranularity) u32 {
+    match value {
+        Char: 0
+        Word: 1
+        Sentence: 2
+        Line: 3
+        Paragraph: 4
+    }
+}
+
+/// AtspiCoordType.
+enum AtspiCoordType {
+    Screen
+    Window
+    Parent
+}
+
+fn atspiCoordTypeCode(value AtspiCoordType) u32 {
+    match value {
+        Screen: 0
+        Window: 1
+        Parent: 2
+    }
+}
+
+/// AtspiComponentLayer.
+enum AtspiComponentLayer {
+    Invalid
+    Background
+    Canvas
+    Widget
+    Mdi
+    Popup
+    Overlay
+    Window
+}
+
+fn atspiComponentLayerCode(value AtspiComponentLayer) u32 {
+    match value {
+        Invalid: 0
+        Background: 1
+        Canvas: 2
+        Widget: 3
+        Mdi: 4
+        Popup: 5
+        Overlay: 6
+        Window: 7
+    }
+}
+
+/// AtspiScrollType.
+enum AtspiScrollType {
+    TopLeft
+    BottomRight
+    TopEdge
+    BottomEdge
+    LeftEdge
+    RightEdge
+    Anywhere
+}
+
+fn atspiScrollTypeCode(value AtspiScrollType) u32 {
+    match value {
+        TopLeft: 0
+        BottomRight: 1
+        TopEdge: 2
+        BottomEdge: 3
+        LeftEdge: 4
+        RightEdge: 5
+        Anywhere: 6
+    }
+}
+
+/// AtspiLive.
+enum AtspiLive {
+    Polite
+    Assertive
+}
+
+fn atspiLiveCode(value AtspiLive) u32 {
+    match value {
+        Polite: 1
+        Assertive: 2
+    }
+}

@@ -775,8 +775,12 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
 /// gtk_widget_set_has_focus.
 fn setHasFocus(&state UiState, slot u32, focused bool) void {
     var node = takeWidget(&state, slot)
+    const unchanged = node.hasFocus == focused
     node.hasFocus = focused
     restoreWidget(&state, slot, $node)
+    if unchanged return
+    const focusedId = widgetIdOf(&state, slot)
+    a11yPlatformChanged(&state, focusedId, .Focused)
 }
 
 /// _gtk_window_set_is_active: the focus widget crosses in or out as the window gains or loses
@@ -787,13 +791,17 @@ fn windowSetIsActive(&state UiState, window u32, active bool) void {
     node.isActive = active
     const focus = node.focusWidget
     restoreWidget(&state, window, $node)
-    if unchanged || focus == noWidget() return
-    if active {
-        changeFocusStates(&state, window, noWidget(), focus, .Active)
-    } else {
-        changeFocusStates(&state, window, focus, noWidget(), .Active)
+    if unchanged return
+    if focus != noWidget() {
+        if active {
+            changeFocusStates(&state, window, noWidget(), focus, .Active)
+        } else {
+            changeFocusStates(&state, window, focus, noWidget(), .Active)
+        }
+        setHasFocus(&state, focus, active)
     }
-    setHasFocus(&state, focus, active)
+    const windowId = widgetIdOf(&state, window)
+    a11yPlatformChanged(&state, windowId, .Active)
 }
 
 /// A focus crossing waiting to reach the controllers of widget outside the state borrow.

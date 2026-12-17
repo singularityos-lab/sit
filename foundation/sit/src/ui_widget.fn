@@ -534,7 +534,7 @@ contract Widget {
     }
 
     fn SetFocusable(self, focusable bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(focusable) { node.focusable = focusable })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(focusable) { setFocusableIn(&state, slot, focusable) })
     }
 
     fn GetFocusable(self) bool {
@@ -749,6 +749,155 @@ contract Widget {
 
     fn InDestruction(self) bool {
         false
+    }
+
+    /// gtk_accessible_get_accessible_role.
+    fn GetAccessibleRole(self) AccessibleRole {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) AccessibleRole capture(widget) { a11yRoleOf(&state, widget) })
+    }
+
+    /// gtk_widget_set_accessible_role, the accessible-role property.
+    fn SetAccessibleRole(self, role AccessibleRole) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, role) { a11ySetRole(&state, widget, role) })
+    }
+
+    /// gtk_accessible_update_state for one state.
+    fn UpdateState(self, which AccessibleState, value AccessibleValue) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, which, value) { a11yUpdateState(&state, widget, which, value) })
+    }
+
+    /// gtk_accessible_reset_state.
+    fn ResetState(self, which AccessibleState) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, which) { a11yResetState(&state, widget, which) })
+    }
+
+    /// gtk_accessible_update_property for one property.
+    fn UpdateProperty(self, which AccessibleProperty, value AccessibleValue) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, which, value) { a11yUpdateProperty(&state, widget, which, value) })
+    }
+
+    /// gtk_accessible_reset_property.
+    fn ResetProperty(self, which AccessibleProperty) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, which) { a11yResetProperty(&state, widget, which) })
+    }
+
+    /// gtk_accessible_update_relation for a single-valued relation.
+    fn UpdateRelation(self, which AccessibleRelation, value AccessibleValue) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, which, value) { a11yUpdateRelation(&state, widget, which, value) })
+    }
+
+    /// gtk_accessible_update_relation for a reference relation: the widgets it points at.
+    fn UpdateRelationTargets(self, which AccessibleRelation, &targets arena<WidgetRef>) void {
+        const widget = self.Id()
+        var ids = newArena<WidgetId>()
+        var position u64 = 0
+        while position < targets.len() {
+            const target = visitArena<WidgetRef, WidgetId>(&targets, position, fn(item WidgetRef) WidgetId { item.Id() })
+            discard ids.add(target)
+            position += 1
+        }
+        ui.Edit(fn(&state UiState) void capture(widget, which, &ids) { a11yUpdateRelationTargets(&state, widget, which, &ids) })
+    }
+
+    /// gtk_accessible_reset_relation.
+    fn ResetRelation(self, which AccessibleRelation) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, which) { a11yResetRelation(&state, widget, which) })
+    }
+
+    /// gtk_accessible_announce.
+    fn Announce(self, message String, priority AccessibleAnnouncementPriority) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, message, priority) { a11yAnnounce(&state, widget, message, priority) })
+    }
+
+    /// gtk_accessible_get_platform_state.
+    fn GetPlatformState(self, platform AccessiblePlatformState) bool {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(widget, platform) { a11yPlatformStateOf(&state, widget, platform) })
+    }
+
+    /// gtk_accessible_update_platform_state.
+    fn UpdatePlatformState(self, platform AccessiblePlatformState) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget, platform) { a11yPlatformChanged(&state, widget, platform) })
+    }
+
+    /// gtk_accessible_get_accessible_parent.
+    fn GetAccessibleParent(self) Option<WidgetRef> {
+        const widget = self.Id()
+        a11yWidgetRef(ui.Edit(fn(&state UiState) WidgetId capture(widget) { a11yParentOf(&state, widget) }))
+    }
+
+    /// gtk_accessible_get_first_accessible_child.
+    fn GetFirstAccessibleChild(self) Option<WidgetRef> {
+        const widget = self.Id()
+        a11yWidgetRef(ui.Edit(fn(&state UiState) WidgetId capture(widget) { a11yFirstChildOf(&state, widget) }))
+    }
+
+    /// gtk_accessible_get_next_accessible_sibling.
+    fn GetNextAccessibleSibling(self) Option<WidgetRef> {
+        const widget = self.Id()
+        a11yWidgetRef(ui.Edit(fn(&state UiState) WidgetId capture(widget) { a11yNextSiblingOf(&state, widget) }))
+    }
+
+    /// gtk_accessible_set_accessible_parent.
+    fn SetAccessibleParent(self, parent Widget, nextSibling Option<WidgetRef>) void {
+        const widget = self.Id()
+        const parentId = parent.Id()
+        const nextId = match nextSibling {
+            None: noWidgetId()
+            Some(next): next.Id()
+        }
+        ui.Edit(fn(&state UiState) void capture(widget, parentId, nextId) { a11ySetParent(&state, widget, parentId, nextId) })
+    }
+
+    /// gtk_accessible_set_accessible_parent with a NULL parent.
+    fn UnsetAccessibleParent(self) void {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) void capture(widget) { a11ySetParent(&state, widget, noWidgetId(), noWidgetId()) })
+    }
+
+    /// gtk_accessible_update_next_accessible_sibling.
+    fn UpdateNextAccessibleSibling(self, nextSibling Option<WidgetRef>) void {
+        const widget = self.Id()
+        const nextId = match nextSibling {
+            None: noWidgetId()
+            Some(next): next.Id()
+        }
+        ui.Edit(fn(&state UiState) void capture(widget, nextId) { a11yUpdateNextSibling(&state, widget, nextId) })
+    }
+
+    /// gtk_accessible_get_bounds.
+    fn GetBounds(self) Option<AccessibleBounds> {
+        const widget = self.Id()
+        ui.Edit(fn(&state UiState) Option<AccessibleBounds> capture(widget) { a11yBoundsOf(&state, widget) })
+    }
+
+    /// gtk_accessible_get_accessible_id: the buildable id.
+    fn GetAccessibleId(self) String {
+        self.GetBuildableId()
+    }
+
+    /// gtk_buildable_get_buildable_id.
+    fn GetBuildableId(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.buildableId) })
+    }
+
+    /// gtk_buildable_set_buildable_id: the id a widget built from a description carries.
+    fn SetBuildableId(self, id String) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(id) {
+            var node = takeWidget(&state, slot)
+            node.buildableId = text.Copy(id)
+            restoreWidget(&state, slot, $node)
+        })
     }
 }
 

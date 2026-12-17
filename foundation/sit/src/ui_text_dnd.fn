@@ -245,7 +245,8 @@ fn textDragDrop(id WidgetId, value ContentValue, x f64, y f64) bool {
     }
     const position = facts[0]
     if facts[1] == facts[2] || position < facts[1] || position > facts[2] {
-        discard textInsertText(id, dropped, length, position)
+        const after = textInsertText(id, dropped, length, position)
+        textAccessibleContents(id, true, i64.From(after), i64.From(after + textDroppedChars(dropped, length)))
         return true
     }
     textBeginChange(id)
@@ -254,7 +255,15 @@ fn textDragDrop(id WidgetId, value ContentValue, x f64, y f64) bool {
         const current = textOf(&state, slot)
         smallerInt(current.selectionBound, current.currentPos)
     })
-    discard textInsertText(id, dropped, length, bounds)
+    const placed = textInsertText(id, dropped, length, bounds)
+    textAccessibleContents(id, true, i64.From(placed), i64.From(placed + textDroppedChars(dropped, length)))
     textEndChange(id)
     true
+}
+
+/// g_utf8_strlen of the dropped text over length bytes, or all of it.
+fn textDroppedChars(value String, length i64) i32 {
+    if length < 0 return utf8Length(value)
+    const end = u64.From(length) else { 0 }
+    utf8Length(byteSlice(value, 0, end))
 }

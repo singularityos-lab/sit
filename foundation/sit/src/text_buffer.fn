@@ -1261,6 +1261,7 @@ fn bufferEmitInsert(buffer TextBuffer, offset i32, value String) void {
     if text.ByteLen(value) == 0 return
     emitText(textBufferEventId(buffer.index, buffer.generation), eventTextBufferInsertText(), i64.From(offset), value)
     bufferRealInsertText(buffer, offset, value)
+    bufferNotifyViewsText(buffer, true, offset, offset + utf8Length(value))
 }
 
 /// gtk_text_buffer_real_delete_range.
@@ -1306,6 +1307,7 @@ fn bufferEmitDelete(buffer TextBuffer, start i32, end i32) void {
     const first = smallerInt(start, end)
     const last = largerInt(start, end)
     emitValues(textBufferEventId(buffer.index, buffer.generation), eventTextBufferDeleteRange(), i64.From(first), i64.From(last), 0)
+    bufferNotifyViewsText(buffer, false, first, last)
     bufferRealDeleteRange(buffer, first, last)
 }
 
@@ -1908,6 +1910,19 @@ fn bufferNotifyViewsChanged(buffer TextBuffer) void {
         const viewer = visitArena<WidgetId, WidgetId>(&views, index, fn(value WidgetId) WidgetId { value })
         index += 1
         textViewBufferChanged(viewer)
+    }
+}
+
+/// gtk_text_view_insert_text_handler and gtk_text_view_delete_range_handler of each view of a buffer.
+fn bufferNotifyViewsText(buffer TextBuffer, insert bool, start i32, end i32) void {
+    var views = bufferViews(buffer)
+    var index u64 = 0
+    while index < views.len() {
+        const viewer = visitArena<WidgetId, WidgetId>(&views, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        ui.Edit(fn(&state UiState) void capture(viewer, insert, start, end) {
+            atspiTextContentsChanged(&state, viewer, insert, i64.From(start), i64.From(end))
+        })
     }
 }
 

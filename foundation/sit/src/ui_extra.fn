@@ -179,8 +179,13 @@ fn setOpacityIn(&state UiState, slot u32, opacity f64) void {
 
 fn setFocusableIn(&state UiState, slot u32, focusable bool) void {
     var node = takeWidget(&state, slot)
+    const unchanged = node.focusable == focusable
     node.focusable = focusable
     restoreWidget(&state, slot, $node)
+    if unchanged return
+    queueResize(&state, slot)
+    const focusableId = widgetIdOf(&state, slot)
+    a11yPlatformChanged(&state, focusableId, .Focusable)
 }
 
 fn setExpandIn(&state UiState, slot u32, horizontal bool, vertical bool) void {

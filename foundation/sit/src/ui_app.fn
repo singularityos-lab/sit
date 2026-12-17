@@ -822,6 +822,10 @@ task uiLoop($identifier String) i32 {
         Some(found): found
     }
     const busLinks { requestSender busRequests busSender outgoingReceiver } = openBusLinks()
+    const Channel { sender as atspiEventSender receiver as atspiEvents } = channel<busEvent>(16)
+    const Channel { sender as atspiOutSender receiver as atspiOutReceiver } = channel<busOutgoing>(16)
+    var atspiEnds Option<atspiBusEnds> = .Some(atspiBusEnds { events = atspiEventSender outgoing = atspiOutReceiver })
+    var atspiTask Option<Task<void>> = .None
     const Channel { sender as portalSender receiver as settingsReceiver } = channel<portalUpdate>(8)
     const applicationBusLinks { control as applicationControl inbound as applicationInbound outbound as applicationOutbound } = splitApplicationBus($sessionBus)
     const busTask = spawn applicationBusLoop($applicationInbound, $applicationOutbound, $requestSender, $outgoingReceiver, $portalSender)
@@ -1394,6 +1398,16 @@ task uiLoop($identifier String) i32 {
             const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
             $forwarding.wait()
         }
+        if atspiTakeConnectRequest() {
+            const ends = replace atspiEnds with .None
+            const handed = ends else { continue }
+            atspiTask = .Some(atspiStartBus($handed))
+        }
+        var atspiOutbox = atspiTakeOutbox()
+        if atspiOutbox.len() > 0 {
+            const forwarding = spawn sendApplicationOutbox(atspiOutSender.clone(), $atspiOutbox)
+            $forwarding.wait()
+        }
         setLoopParked(true)
         var deferred = takeDeferredTasks()
         var joined u64 = 0
@@ -1456,6 +1470,11 @@ task uiLoop($identifier String) i32 {
                 handleApplicationBusMessage(request)
                 markWindowsDirty(&records)
             }
+            const accessible = atspiEvents.receive(): {
+                setLoopParked(false)
+                atspiHandleIncoming(accessible)
+                markWindowsDirty(&records)
+            }
             const key = readyReceiver.receive(): {
                 setLoopParked(false)
                 match recordIndexOfKey(&records, key) {
@@ -1509,6 +1528,15 @@ task uiLoop($identifier String) i32 {
     discard reader
     discard settingsWatcher
     abortBus($applicationControl)
+    var atspiFinal = atspiTakeOutbox()
+    if atspiFinal.len() > 0 {
+        const forwarding = spawn sendApplicationOutbox(atspiOutSender.clone(), $atspiFinal)
+        $forwarding.wait()
+    }
+    discard atspiOutSender
+    discard atspiEnds
+    discard atspiTask
+    discard atspiEvents
     discard busSender
     discard busRequests
     discard settingsReceiver

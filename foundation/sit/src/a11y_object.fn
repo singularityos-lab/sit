@@ -1,0 +1,55 @@
+package sit
+
+/// The accessible objects that are not widgets carry this bit in their slot: a GtkStackPage is
+/// the page of the child widget whose slot is in the remaining bits.
+fn a11yPageFlag() u32 {
+    2147483648
+}
+
+fn a11yIsPage(id WidgetId) bool {
+    id.Slot != noWidget() && id.Slot >= a11yPageFlag()
+}
+
+/// The GtkStackPage accessible of a stack child.
+fn a11yPageOf(child WidgetId) WidgetId {
+    WidgetId { Slot = child.Slot + a11yPageFlag() Generation = child.Generation }
+}
+
+/// The child widget of a GtkStackPage accessible.
+fn a11yPageChild(page WidgetId) WidgetId {
+    WidgetId { Slot = page.Slot - a11yPageFlag() Generation = page.Generation }
+}
+
+/// The index of an accessible in the per-object arenas: widgets and their pages interleave.
+fn a11yObjectKey(id WidgetId) u64 {
+    if a11yIsPage(id) return u64.From(id.Slot - a11yPageFlag()) * 2 + 1
+    u64.From(id.Slot) * 2
+}
+
+/// The page accessible is alive while its widget is a child of a stack.
+fn a11yObjectAlive(&state UiState, id WidgetId) bool {
+    if !a11yIsPage(id) return liveSlot(&state, id).IsSome()
+    const child = liveSlot(&state, a11yPageChild(id)) else { return false }
+    const parent = widgetLink(&state, child, 0)
+    parent != noWidget() && kindIsStack(widgetKindOf(&state, parent))
+}
+
+/// The widget behind an accessible: the widget itself, or the child of a page.
+fn a11yObjectWidget(id WidgetId) WidgetId {
+    if a11yIsPage(id) return a11yPageChild(id)
+    id
+}
+
+/// gtk_accessible_get_first_accessible_child: a page holds its child; a stack starts with the page
+/// of its first child; a label with links starts with its first link; other widgets with their first child.
+fn a11yFirstChildOf(&state UiState, id WidgetId) WidgetId {
+    if a11yIsPage(id) {
+        if !a11yObjectAlive(&state, id) return noWidgetId()
+        return a11yPageChild(id)
+    }
+    const slot = liveSlot(&state, id) else { return noWidgetId() }
+    const first = widgetLink(&state, slot, 3)
+    if first == noWidget() return noWidgetId()
+    if kindIsStack(widgetKindOf(&state, slot)) return a11yPageOf(widgetIdOf(&state, first))
+    widgetIdOf(&state, first)
+}

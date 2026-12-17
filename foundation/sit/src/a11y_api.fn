@@ -1,0 +1,232 @@
+package sit
+
+import std.text
+
+/// A rectangle in the coordinates of the accessible parent (gtk_accessible_get_bounds).
+struct AccessibleBounds {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+}
+
+fn a11yWidgetRef(id WidgetId) Option<WidgetRef> {
+    if id.Slot == noWidget() return .None
+    .Some(WidgetRef { id = id thread = currentUiThread() })
+}
+
+fn a11yLinkOf(&state UiState, widget WidgetId, field u8) WidgetId {
+    const slot = liveSlot(&state, widget) else { return noWidgetId() }
+    const other = widgetLink(&state, slot, field)
+    if other == noWidget() return noWidgetId()
+    widgetIdOf(&state, other)
+}
+
+/// gtk_accessible_get_accessible_parent.
+fn a11yParentOf(&state UiState, widget WidgetId) WidgetId {
+    const index = a11yRecordIndex(&state, widget)
+    if index.IsSome() {
+        const found = index else { return noWidgetId() }
+        const explicit = visitArena<a11yRecord, WidgetId>(&state.a11y.records, found, fn(item a11yRecord) WidgetId {
+            if !item.hasParent return noWidgetId()
+            item.parent
+        })
+        if explicit.Slot != noWidget() return explicit
+    }
+    if a11yIsPage(widget) {
+        if !a11yObjectAlive(&state, widget) return noWidgetId()
+        return a11yLinkOf(&state, a11yPageChild(widget), 0)
+    }
+    a11yLinkOf(&state, widget, 0)
+}
+
+/// gtk_accessible_get_next_accessible_sibling.
+fn a11yNextSiblingOf(&state UiState, widget WidgetId) WidgetId {
+    const index = a11yRecordIndex(&state, widget)
+    if index.IsSome() {
+        const found = index else { return noWidgetId() }
+        const overridden = visitArena<a11yRecord, bool>(&state.a11y.records, found, fn(item a11yRecord) bool { item.hasParent })
+        if overridden {
+            return visitArena<a11yRecord, WidgetId>(&state.a11y.records, found, fn(item a11yRecord) WidgetId {
+                if !item.hasNext return noWidgetId()
+                item.next
+            })
+        }
+    }
+    if a11yIsPage(widget) {
+        if !a11yObjectAlive(&state, widget) return noWidgetId()
+        const following = a11yLinkOf(&state, a11yPageChild(widget), 2)
+        if following.Slot == noWidget() return noWidgetId()
+        return a11yPageOf(following)
+    }
+    a11yLinkOf(&state, widget, 2)
+}
+
+/// gtk_accessible_set_accessible_parent.
+fn a11ySetParent(&state UiState, widget WidgetId, parent WidgetId, next WidgetId) void {
+    const index = a11yEnsureRecord(&state, widget)
+    editArena<a11yRecord, void>(&state.a11y.records, index, fn(&item a11yRecord) void capture(parent, next) {
+        item.hasParent = parent.Slot != noWidget()
+        item.parent = parent
+        item.hasNext = next.Slot != noWidget()
+        item.next = next
+    })
+    if parent.Slot != noWidget() && a11yIsRealized(&state, parent) {
+        a11yRealize(&state, widget)
+    }
+}
+
+/// A GtkStackPage goes with its stack child: its context is disposed and the weak accessible
+/// parent of the child clears.
+fn a11yStackPageGone(&state UiState, child WidgetId) void {
+    const page = a11yPageOf(child)
+    a11yForget(&state, page)
+    const index = a11yRecordIndex(&state, child) else { return }
+    editArena<a11yRecord, void>(&state.a11y.records, index, fn(&item a11yRecord) void capture(page) {
+        if !item.hasParent || !sameWidget(item.parent, page) return
+        item.hasParent = false
+        item.parent = noWidgetId()
+        item.hasNext = false
+        item.next = noWidgetId()
+    })
+}
+
+/// gtk_accessible_update_next_accessible_sibling.
+fn a11yUpdateNextSibling(&state UiState, widget WidgetId, next WidgetId) void {
+    const index = a11yRecordIndex(&state, widget)
+    const hasParent = match index {
+        None: false
+        Some(found): visitArena<a11yRecord, bool>(&state.a11y.records, found, fn(item a11yRecord) bool { item.hasParent })
+    }
+    if !hasParent {
+        sitCritical("Failed to update next accessible sibling: no parent accessible set for this accessible")
+        return
+    }
+    const found = index else { return }
+    editArena<a11yRecord, void>(&state.a11y.records, found, fn(&item a11yRecord) void capture(next) {
+        item.hasNext = next.Slot != noWidget()
+        item.next = next
+    })
+}
+
+/// gtk_accessible_get_platform_state: the widget, window and editable delegate implementations.
+fn a11yPlatformStateOf(&state UiState, widget WidgetId, platform AccessiblePlatformState) bool {
+    const slot = liveSlot(&state, widget) else { return false }
+    if a11yHasEditableDelegate(widgetKindOf(&state, slot)) return a11yDelegatePlatformState(&state, slot, platform)
+    if platform == .Active {
+        if !kindIsWindow(widgetKindOf(&state, slot)) return false
+        return visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.isActive })
+    }
+    a11yWidgetPlatformState(&state, slot, platform)
+}
+
+/// The widgets whose platform state comes from their text delegate.
+fn a11yHasEditableDelegate(kind widgetKind) bool {
+    match kind {
+        Entry: true
+        PasswordEntry: true
+        SearchEntry: true
+        SpinButton: true
+        _: false
+    }
+}
+
+/// gtk_widget_accessible_get_platform_state.
+fn a11yWidgetPlatformState(&state UiState, slot u32, platform AccessiblePlatformState) bool {
+    match platform {
+        Focusable: visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.focusable })
+        Focused: focusHasFocus(&state, slot)
+        Active: false
+    }
+}
+
+/// gtk_editable_delegate_get_accessible_platform_state.
+fn a11yDelegatePlatformState(&state UiState, slot u32, platform AccessiblePlatformState) bool {
+    const textSlot = editableTextSlot(&state, slot)
+    if textSlot == noWidget() return false
+    match platform {
+        Focusable: visitArena<widgetNode, bool>(&state.nodes, u64.From(textSlot), fn(node widgetNode) bool { node.focusable })
+        Focused: focusHasFocus(&state, textSlot)
+        Active: false
+    }
+}
+
+/// gtk_accessible_platform_changed: only for realized widgets; an ignored widget hands the change to its parent.
+fn a11yPlatformChanged(&state UiState, widget WidgetId, platform AccessiblePlatformState) void {
+    const slot = liveSlot(&state, widget) else { return }
+    if !widgetIsRealizedIn(&state, slot) return
+    var target = widget
+    if a11yRoleOf(&state, widget) == .None {
+        const parent = a11yParentOf(&state, widget)
+        if parent.Slot != noWidget() {
+            target = parent
+        }
+    }
+    a11yRealize(&state, target)
+    atspiPlatformChange(&state, target, platform)
+    a11yContextUpdate(&state, target)
+}
+
+/// gtk_accessible_bounds_changed.
+fn a11yBoundsChanged(&state UiState, slot u32) void {
+    if rootWindowOf(&state, slot) == noWidget() return
+    const widget = widgetIdOf(&state, slot)
+    if !a11yIsRealized(&state, widget) return
+    atspiBoundsChange(&state, widget)
+}
+
+/// gtk_accessible_update_children: an ignored widget hands the change to its parent.
+fn a11yUpdateChildren(&state UiState, parentSlot u32, childSlot u32, added bool) void {
+    if rootWindowOf(&state, parentSlot) == noWidget() return
+    var context = widgetIdOf(&state, parentSlot)
+    if a11yRoleOf(&state, context) == .None {
+        context = a11yParentOf(&state, context)
+        if context.Slot == noWidget() return
+    }
+    const child = widgetIdOf(&state, childSlot)
+    if a11yIsRealized(&state, context) {
+        atspiChildChange(&state, context, child, added)
+    }
+    a11yContextUpdate(&state, context)
+}
+
+/// gtk_widget_get_realized.
+fn widgetIsRealizedIn(&state UiState, slot u32) bool {
+    visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.realized })
+}
+
+/// gtk_widget_accessible_get_bounds: the widget bounds relative to its parent.
+fn a11yBoundsOf(&state UiState, widget WidgetId) Option<AccessibleBounds> {
+    if a11yIsPage(widget) {
+        if !a11yObjectAlive(&state, widget) return .None
+        return a11yBoundsOf(&state, a11yPageChild(widget))
+    }
+    const slot = liveSlot(&state, widget) else { return .None }
+    if !widgetIsMapped(&state, slot) return .None
+    const parent = widgetLink(&state, slot, 0)
+    var relative = slot
+    if parent != noWidget() {
+        relative = parent
+    }
+    const bounds = focusBoundsIn(&state, slot, relative)
+    const x = floorInt(bounds.x)
+    const y = floorInt(bounds.y)
+    const width = ceilInt(f64.From(x) + bounds.width) - x
+    const height = ceilInt(f64.From(y) + bounds.height) - y
+    .Some(AccessibleBounds { X = x Y = y Width = width Height = height })
+}
+
+/// gtk_accessible_update_property with a string value (the call shape used for labels and value texts).
+fn UpdateAccessibleText(accessible Widget, property AccessibleProperty, value String) void {
+    const widget = accessible.Id()
+    ui.Edit(fn(&state UiState) void capture(widget, property, value) {
+        a11yUpdateProperty(&state, widget, property, AccessibleString(value))
+    })
+}
+
+/// gtk_accessible_get_accessible_id: the buildable id of a widget; a stack page has none.
+fn a11yAccessibleIdOf(&state UiState, widget WidgetId) String {
+    if a11yIsPage(widget) return ""
+    const slot = liveSlot(&state, widget) else { return "" }
+    visitArena<widgetNode, String>(&state.nodes, u64.From(slot), fn(node widgetNode) String { text.Copy(node.buildableId) })
+}

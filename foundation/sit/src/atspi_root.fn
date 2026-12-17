@@ -1,0 +1,533 @@
+package sit
+
+import dbus
+import std.fs
+import gvariant
+import std.format
+import std.text
+
+fn atspiToolkitName() String {
+    "SIT"
+}
+
+fn atspiToolkitVersion() String {
+    "4.22.4"
+}
+
+fn atspiVersion() String {
+    "2.1"
+}
+
+/// The first context asks for the accessibility bus; the UI task connects once.
+fn atspiRequestConnection(&state UiState) void {
+    if state.a11y.atspi.mode != atspiModeUnknown() return
+    state.a11y.atspi.connectRequested = true
+}
+
+/// Whether the UI task should start connecting now; it asks once.
+fn atspiTakeConnectRequest() bool {
+    ui.Edit(fn(&state UiState) bool {
+        if !state.a11y.atspi.connectRequested || state.a11y.atspi.connectStarted return false
+        state.a11y.atspi.connectStarted = true
+        true
+    })
+}
+
+/// The outcome of the connection: the backend, the bus and the sandbox check.
+fn atspiLinkReady(&state UiState, mode u8, address String, unique String, connected bool, sandboxBlocked bool) void {
+    state.a11y.atspi.mode = mode
+    state.a11y.atspi.address = text.Copy(address)
+    state.a11y.atspi.unique = text.Copy(unique)
+    state.a11y.atspi.connected = connected
+    state.a11y.atspi.sandboxBlocked = sandboxBlocked
+    if connected {
+        atspiAssignPendingPaths(&state)
+        atspiRootRegisterIfReady(&state)
+        return
+    }
+    state.a11y.atspi.queued.clear()
+    var key u64 = 0
+    while key < state.a11y.atspi.contexts.len() {
+        editArena<atspiContext, void>(&state.a11y.atspi.contexts, key, fn(&item atspiContext) void {
+            item.path = ""
+            item.registered = false
+            item.interfaces.clear()
+        })
+        key += 1
+    }
+    atspiIndexRemove(&state.a11y.atspi)
+}
+
+/// Contexts realized before the connection was known get their paths now, in realization order.
+fn atspiAssignPendingPaths(&state UiState) void {
+    if text.ByteLen(state.a11y.atspi.basePath) == 0 {
+        state.a11y.atspi.basePath = atspiComputeBasePath(&state)
+    }
+    var position u64 = 0
+    while position < state.a11y.atspi.queued.len() {
+        const widget = visitArena<WidgetId, WidgetId>(&state.a11y.atspi.queued, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        const index = atspiContextIndex(&state, widget) else { continue }
+        const missing = visitArena<atspiContext, bool>(&state.a11y.atspi.contexts, index, fn(item atspiContext) bool { text.ByteLen(item.path) == 0 })
+        if !missing continue
+        const path = state.a11y.atspi.basePath + "/" + atspiPathUuid()
+        editArena<atspiContext, void>(&state.a11y.atspi.contexts, index, fn(&item atspiContext) void capture(path) { item.path = text.Copy(path) })
+        atspiIndexAdd(&state.a11y.atspi, path, index)
+    }
+}
+
+/// gtk_running_in_sandbox and check_flatpak_portal_version (7): whether event listeners stay unknown.
+task atspiSandboxBlocksListeners() bool {
+    const sandboxed = fs.Exists("/.flatpak-info") else { false }
+    if !sandboxed return false
+    if dbus.SessionBusPath().IsNone() {
+        sitWarning("Unable to retrieve the session bus: Cannot autolaunch D-Bus without X11 $DISPLAY")
+        return true
+    }
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String("org.freedesktop.portal.Flatpak"))
+    arguments.Add(gvariant.String("version"))
+    const call = withArguments($dbus.NewMethodCall("org.freedesktop.portal.Flatpak", "/org/freedesktop/portal/Flatpak", "org.freedesktop.DBus.Properties", "Get"), arguments.Tuple())
+    const asking = spawn sessionCall($call)
+    const answered = $asking.wait()
+    const reply = answered else {
+        sitWarning("Unable to retrieve the session bus: Could not connect")
+        return true
+    }
+    if reply.kind == busEventError() {
+        sitWarning("Unable to retrieve the Flatpak portal version: " + atspiErrorText(reply))
+        return true
+    }
+    if !reply.arguments.Is("(v)") return true
+    const version = reply.arguments.Child(0).Child(0)
+    if !version.Is("u") return true
+    version.Unsigned() < 7
+}
+
+/// root_register: exports the root and asks the registry to embed it; one request at a time.
+fn atspiRootRegisterIfReady(&state UiState) void {
+    if !state.a11y.atspi.connected return
+    if state.a11y.atspi.cacheExported || state.a11y.atspi.registerPending return
+    if state.a11y.atspi.queued.len() == 0 return
+    state.a11y.atspi.rootExported = true
+    state.a11y.atspi.registerPending = true
+    var ref = gvariant.NewTuple()
+    ref.Add(atspiRootRef(&state))
+    const message = outgoingCall("org.a11y.atspi.Registry", atspiRootPath(), "org.a11y.atspi.Socket", "Embed", ref.Tuple())
+    atspiSend(&state, $message)
+}
+
+/// The GError text GDBus gives a reply of the wrong type.
+fn atspiReplyTypeError(member String, got String, expected String) String {
+    "Method '" + member + "' returned type '" + got + "', but expected '" + expected + "'"
+}
+
+/// on_registration_reply.
+fn atspiRegistrationReply(&state UiState, event busEvent) void {
+    state.a11y.atspi.registerPending = false
+    if event.kind == busEventError() {
+        sitCritical("Unable to register the application: " + atspiErrorText(event))
+        return
+    }
+    if !event.arguments.Is("((so))") {
+        sitCritical("Unable to register the application: " + atspiReplyTypeError("Embed", event.arguments.Type(), "((so))"))
+        return
+    }
+    const desktop = event.arguments.Child(0)
+    state.a11y.atspi.desktopName = desktop.Child(0).Text()
+    state.a11y.atspi.desktopPath = desktop.Child(1).Text()
+    state.a11y.atspi.cacheExported = true
+    var queued = replace state.a11y.atspi.queued with newArena<WidgetId>()
+    var position u64 = 0
+    while position < queued.len() {
+        const widget = visitArena<WidgetId, WidgetId>(&queued, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        atspiRegisterObject(&state, widget)
+        atspiCacheAdd(&state, widget)
+    }
+    state.a11y.atspi.toplevelsKnown = true
+    if state.a11y.atspi.sandboxBlocked {
+        state.a11y.atspi.canUseEventListeners = false
+        return
+    }
+    const matchRegistered = atspiAddMatch("EventListenerRegistered")
+    atspiSend(&state, $matchRegistered)
+    const matchDeregistered = atspiAddMatch("EventListenerDeregistered")
+    atspiSend(&state, $matchDeregistered)
+    const eventsRequest = outgoingCall("org.a11y.atspi.Registry", atspiRegistryPath(), "org.a11y.atspi.Registry", "GetRegisteredEvents", gvariant.Unit())
+    atspiSend(&state, $eventsRequest)
+    state.a11y.atspi.canUseEventListeners = true
+}
+
+/// g_dbus_connection_signal_subscribe on a message bus: the match rule for a registry signal.
+fn atspiAddMatch(member String) busOutgoing {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String("type='signal',sender='org.a11y.atspi.Registry',interface='org.a11y.atspi.Registry',member='" + member + "',path='" + atspiRegistryPath() + "'"))
+    outgoingCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", arguments.Tuple())
+}
+
+/// Counts one more registration of an AT; false when the count is saturated.
+fn atspiListenerAdd(&state UiState, sender String) bool {
+    var position u64 = 0
+    while position < state.a11y.atspi.listeners.len() {
+        const at = position
+        const outcome = editArena<atspiListener, u8>(&state.a11y.atspi.listeners, at, fn(&item atspiListener) u8 capture(sender) {
+            if !text.Equal(item.sender, sender) return 0
+            if item.count == 4294967295 return 2
+            item.count += 1
+            1
+        })
+        if outcome == 1 return true
+        if outcome == 2 return false
+        position += 1
+    }
+    discard state.a11y.atspi.listeners.add(atspiListener { sender = text.Copy(sender) count = 1 })
+    true
+}
+
+/// on_event_listener_deregistered.
+fn atspiListenerRemove(&state UiState, sender String) void {
+    var kept = newArena<atspiListener>()
+    var position u64 = 0
+    while position < state.a11y.atspi.listeners.len() {
+        const item = visitArena<atspiListener, atspiListener>(&state.a11y.atspi.listeners, position, fn(value atspiListener) atspiListener {
+            atspiListener { sender = text.Copy(value.sender) count = value.count }
+        })
+        position += 1
+        if text.Equal(item.sender, sender) && item.count <= 1 continue
+        if text.Equal(item.sender, sender) {
+            discard kept.add(atspiListener { sender = text.Copy(item.sender) count = item.count - 1 })
+            continue
+        }
+        discard kept.add($item)
+    }
+    discard replace state.a11y.atspi.listeners with kept
+}
+
+/// on_registered_events_reply.
+fn atspiRegisteredEventsReply(&state UiState, event busEvent) void {
+    if event.kind == busEventError() {
+        sitCritical("Unable to get the list of registered event listeners: " + atspiErrorText(event))
+        return
+    }
+    if !event.arguments.Is("(a(ss))") {
+        sitCritical("Unable to get the list of registered event listeners: " + atspiReplyTypeError("GetRegisteredEvents", event.arguments.Type(), "(a(ss))"))
+        return
+    }
+    const listeners = event.arguments.Child(0)
+    var index u64 = 0
+    while index < listeners.Len() {
+        const sender = listeners.Child(index).Child(0).Text()
+        index += 1
+        if !atspiListenerAdd(&state, sender) {
+            sitCritical("Reference count for event listener " + sender + " reached saturation")
+        }
+    }
+}
+
+/// The registry signals the root subscribed to.
+fn atspiRegistrySignal(&state UiState, event busEvent) void {
+    if !state.a11y.atspi.toplevelsKnown || state.a11y.atspi.sandboxBlocked return
+    if event.path != atspiRegistryPath() || event.interface != "org.a11y.atspi.Registry" return
+    if event.member == "EventListenerRegistered" {
+        if !event.arguments.Is("(ssas)") return
+        discard atspiListenerAdd(&state, event.arguments.Child(0).Text())
+        return
+    }
+    if event.member == "EventListenerDeregistered" {
+        if !event.arguments.Is("(ss)") return
+        atspiListenerRemove(&state, event.arguments.Child(0).Text())
+    }
+}
+
+/// gtk_at_spi_root_child_changed: a toplevel appeared or went away under the root.
+fn atspiRootChildChanged(&state UiState, child WidgetId, added bool) void {
+    if !state.a11y.atspi.toplevelsKnown return
+    var toplevels = atspiToplevels(&state)
+    var index i32 = 0
+    var position u64 = 0
+    while position < toplevels.len() {
+        const window = visitArena<WidgetId, WidgetId>(&toplevels, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        if sameWidget(window, child) break
+        if !a11yShouldPresent(&state, window) continue
+        index += 1
+    }
+    const childRef = atspiContextRef(&state, child)
+    atspiEmitChildrenChanged(&state, atspiRootPath(), added, index, childRef)
+}
+
+/// The toplevels the root lists: every visible window.
+fn atspiVisibleToplevels(&state UiState) own arena<WidgetId> {
+    var visible = newArena<WidgetId>()
+    var toplevels = atspiToplevels(&state)
+    var position u64 = 0
+    while position < toplevels.len() {
+        const window = visitArena<WidgetId, WidgetId>(&toplevels, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        const shown = visitArena<widgetNode, bool>(&state.nodes, u64.From(window.Slot), fn(node widgetNode) bool { node.visible })
+        if shown {
+            discard visible.add($window)
+        }
+    }
+    visible
+}
+
+/// A window reference the way the root builds it: the unique name and the context path as is.
+fn atspiWindowRef(&state UiState, window WidgetId) gvariant.Variant {
+    const path = atspiPathOf(&state, window)
+    atspiRef(state.a11y.atspi.unique, path)
+}
+
+/// g_get_prgname, or "Unnamed".
+fn atspiRootName() String {
+    const name = programName()
+    if text.ByteLen(name) == 0 return "Unnamed"
+    name
+}
+
+/// g_get_application_name, which falls back to the program name, or "No description".
+fn atspiRootDescription() String {
+    const name = programName()
+    if text.ByteLen(name) == 0 return "No description"
+    name
+}
+
+/// handle_accessible_method of the root.
+fn atspiRootAccessibleMethod(&state UiState, member String, arguments gvariant.Variant) atspiReply {
+    if member == "GetRole" return atspiReplyValue(atspiSingle(gvariant.Uint32(atspiRoleCode(.Application))))
+    if member == "GetRoleName" || member == "GetLocalizedRoleName" return atspiReplyValue(atspiSingle(gvariant.String("application")))
+    if member == "GetState" return atspiReplyValue(atspiSingle(atspiStatesValue([0, 0])))
+    if member == "GetAttributes" {
+        var attributes = gvariant.NewArray()
+        attributes.Add(gvariant.Entry(gvariant.String("toolkit"), gvariant.String(atspiToolkitName())))
+        return atspiReplyValue(atspiSingle(attributes.Array("{ss}")))
+    }
+    if member == "GetApplication" return atspiReplyValue(atspiSingle(atspiRef(state.a11y.atspi.desktopName, state.a11y.atspi.desktopPath)))
+    if member == "GetChildAtIndex" {
+        const wanted = arguments.Child(0).Signed()
+        var visible = atspiVisibleToplevels(&state)
+        var toplevels = atspiToplevels(&state)
+        if toplevels.len() == 0 return atspiReplyNone()
+        const last = toplevels.len() - 1
+        var chosen = visitArena<WidgetId, WidgetId>(&toplevels, last, fn(item WidgetId) WidgetId { item })
+        const position = u64.From(wanted) else { visible.len() }
+        if wanted >= 0 && position < visible.len() {
+            chosen = visitArena<WidgetId, WidgetId>(&visible, position, fn(item WidgetId) WidgetId { item })
+        }
+        return atspiReplyValue(atspiSingle(atspiWindowRef(&state, chosen)))
+    }
+    if member == "GetChildren" {
+        var children = gvariant.NewArray()
+        var visible = atspiVisibleToplevels(&state)
+        var position u64 = 0
+        while position < visible.len() {
+            const window = visitArena<WidgetId, WidgetId>(&visible, position, fn(item WidgetId) WidgetId { item })
+            children.Add(atspiWindowRef(&state, window))
+            position += 1
+        }
+        return atspiReplyValue(atspiSingle(children.Array("(so)")))
+    }
+    if member == "GetIndexInParent" return atspiReplyValue(atspiSingle(gvariant.Int32(-1)))
+    if member == "GetRelationSet" return atspiReplyValue(atspiSingle(gvariant.NewArray().Array("(ua(so))")))
+    if member == "GetInterfaces" {
+        var names = gvariant.NewArray()
+        names.Add(gvariant.String("org.a11y.atspi.Accessible"))
+        names.Add(gvariant.String("org.a11y.atspi.Application"))
+        return atspiReplyValue(atspiSingle(names.Array("s")))
+    }
+    atspiReplyNone()
+}
+
+/// handle_accessible_get_property of the root.
+fn atspiRootAccessibleProperty(&state UiState, property String) atspiReply {
+    if property == "Name" return atspiReplyValue(gvariant.String(atspiRootName()))
+    if property == "Description" return atspiReplyValue(gvariant.String(atspiRootDescription()))
+    if property == "Locale" return atspiReplyValue(gvariant.String(atspiMessagesLocale()))
+    if property == "AccessibleId" {
+        var id = ""
+        if state.objects.application.created {
+            id = text.Copy(state.objects.application.identifier)
+        }
+        return atspiReplyValue(gvariant.String(id))
+    }
+    if property == "Parent" return atspiReplyValue(atspiNullRef())
+    if property == "ChildCount" {
+        var visible = atspiVisibleToplevels(&state)
+        const count = i32.From(visible.len()) else { 0 }
+        return atspiReplyValue(gvariant.Int32(count))
+    }
+    atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Unknown property '" + property + "'")
+}
+
+/// setlocale for the facets GetLocale knows, LC_MESSAGES first.
+fn atspiLocaleFacet(facet u64) String {
+    const all = environmentValue("LC_ALL")
+    if text.ByteLen(all) > 0 return all
+    const specific = environmentValue(atspiLocaleFacetName(facet))
+    if text.ByteLen(specific) > 0 return specific
+    const lang = environmentValue("LANG")
+    if text.ByteLen(lang) > 0 return lang
+    "C"
+}
+
+/// handle_application_method.
+fn atspiRootApplicationMethod(&state UiState, member String, arguments gvariant.Variant) atspiReply {
+    if member == "GetLocale" {
+        const facet = arguments.Child(0).Unsigned()
+        if facet >= 6 return atspiReplyError(busUnmappedIoError(busIoErrorInvalidArgument()), "Not a known locale facet: " + format.U64(facet))
+        return atspiReplyValue(atspiSingle(gvariant.String(atspiLocaleFacet(facet))))
+    }
+    if member == "GetApplicationBusAddress" return atspiReplyValue(atspiSingle(gvariant.String(state.a11y.atspi.address)))
+    atspiReplyNone()
+}
+
+/// handle_application_get_property.
+fn atspiRootApplicationProperty(&state UiState, property String) atspiReply {
+    if property == "Id" return atspiReplyValue(gvariant.Int32(state.a11y.atspi.applicationId))
+    if property == "ToolkitName" return atspiReplyValue(gvariant.String(atspiToolkitName()))
+    if property == "Version" return atspiReplyValue(gvariant.String(atspiToolkitVersion()))
+    if property == "AtspiVersion" return atspiReplyValue(gvariant.String(atspiVersion()))
+    atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Unknown property '" + property + "'")
+}
+
+/// handle_application_set_property.
+fn atspiRootApplicationSet(&state UiState, property String, value gvariant.Variant) atspiReply {
+    if property == "Id" {
+        const id = i32.From(value.Signed()) else { 0 }
+        state.a11y.atspi.applicationId = id
+        return atspiReplyValue(gvariant.Unit())
+    }
+    atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Invalid property '" + property + "'")
+}
+
+/// Whether the context has a true hidden state: the cache leaves hidden objects out.
+fn atspiCacheHidden(&state UiState, widget WidgetId) bool {
+    const hidden = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Hidden)) else { return false }
+    hidden.Flag
+}
+
+fn atspiCacheContains(&state UiState, widget WidgetId) bool {
+    var position u64 = 0
+    while position < state.a11y.atspi.cache.len() {
+        const cached = visitArena<WidgetId, WidgetId>(&state.a11y.atspi.cache, position, fn(item WidgetId) WidgetId { item })
+        if sameWidget(cached, widget) return true
+        position += 1
+    }
+    false
+}
+
+/// gtk_at_spi_cache_add_context.
+fn atspiCacheAdd(&state UiState, widget WidgetId) void {
+    if text.ByteLen(atspiPathOf(&state, widget)) == 0 return
+    if atspiCacheContains(&state, widget) return
+    discard state.a11y.atspi.cache.add($widget)
+    if state.a11y.atspi.inGetItems return
+    if atspiCacheHidden(&state, widget) return
+    var item = gvariant.NewTuple()
+    item.Add(atspiCacheItem(&state, widget))
+    const message = atspiSignal(atspiCachePath(), "org.a11y.atspi.Cache", "AddAccessible", item.Tuple())
+    atspiSend(&state, $message)
+}
+
+/// gtk_at_spi_cache_remove_context.
+fn atspiCacheRemove(&state UiState, widget WidgetId) void {
+    if text.ByteLen(atspiPathOf(&state, widget)) == 0 return
+    if !atspiCacheContains(&state, widget) return
+    if !atspiCacheHidden(&state, widget) {
+        var ref = gvariant.NewTuple()
+        ref.Add(atspiContextRef(&state, widget))
+        const message = atspiSignal(atspiCachePath(), "org.a11y.atspi.Cache", "RemoveAccessible", ref.Tuple())
+        atspiSend(&state, $message)
+    }
+    var kept = newArena<WidgetId>()
+    var position u64 = 0
+    while position < state.a11y.atspi.cache.len() {
+        const cached = visitArena<WidgetId, WidgetId>(&state.a11y.atspi.cache, position, fn(item WidgetId) WidgetId { item })
+        position += 1
+        if !sameWidget(cached, widget) {
+            discard kept.add($cached)
+        }
+    }
+    discard replace state.a11y.atspi.cache with kept
+}
+
+/// collect_object: one (so)(so)(so)iiassusau cache item.
+fn atspiCacheItem(&state UiState, widget WidgetId) gvariant.Variant {
+    var item = gvariant.NewTuple()
+    item.Add(atspiContextRef(&state, widget))
+    item.Add(atspiRootRef(&state))
+    item.Add(atspiCacheParentRef(&state, widget))
+    item.Add(gvariant.Int32(atspiIndexInParent(&state, widget)))
+    item.Add(gvariant.Int32(atspiChildCount(&state, widget)))
+    var interfaces = atspiInterfacesOf(&state, widget)
+    var names = gvariant.NewArray()
+    var position u64 = 0
+    while position < interfaces.len() {
+        const name = visitArena<String, String>(&interfaces, position, fn(value String) String { text.Copy(value) })
+        names.Add(gvariant.String(name))
+        position += 1
+    }
+    item.Add(names.Array("s"))
+    item.Add(gvariant.String(a11yNameOf(&state, widget)))
+    item.Add(gvariant.Uint32(atspiRoleFor(&state, widget)))
+    item.Add(gvariant.String(a11yDescriptionOf(&state, widget)))
+    item.Add(atspiStatesValue(atspiStates(&state, widget)))
+    item.Tuple()
+}
+
+/// collect_root.
+fn atspiCacheRootItem(&state UiState) gvariant.Variant {
+    var item = gvariant.NewTuple()
+    item.Add(atspiRootRef(&state))
+    item.Add(atspiRootRef(&state))
+    item.Add(atspiNullRef())
+    item.Add(gvariant.Int32(-1))
+    item.Add(gvariant.Int32(0))
+    var names = gvariant.NewArray()
+    names.Add(gvariant.String("org.a11y.atspi.Accessible"))
+    names.Add(gvariant.String("org.a11y.atspi.Application"))
+    item.Add(names.Array("s"))
+    item.Add(gvariant.String(atspiRootName()))
+    item.Add(gvariant.Uint32(atspiRoleCode(.Application)))
+    item.Add(gvariant.String(atspiRootDescription()))
+    item.Add(atspiStatesValue([0, 0]))
+    item.Tuple()
+}
+
+/// handle_cache_method: GetItems snapshots the cache, signals held back while it collects.
+fn atspiCacheMethod(&state UiState, member String) atspiReply {
+    if member != "GetItems" return atspiReplyNone()
+    state.a11y.atspi.inGetItems = true
+    var snapshot = newArena<WidgetId>()
+    var position u64 = 0
+    while position < state.a11y.atspi.cache.len() {
+        const cached = visitArena<WidgetId, WidgetId>(&state.a11y.atspi.cache, position, fn(item WidgetId) WidgetId { item })
+        discard snapshot.add($cached)
+        position += 1
+    }
+    var items = gvariant.NewArray()
+    items.Add(atspiCacheRootItem(&state))
+    position = 0
+    while position < snapshot.len() {
+        const cached = visitArena<WidgetId, WidgetId>(&snapshot, position, fn(item WidgetId) WidgetId { item })
+        items.Add(atspiCacheItem(&state, cached))
+        position += 1
+    }
+    state.a11y.atspi.inGetItems = false
+    atspiReplyValue(atspiSingle(items.Array("((so)(so)(so)iiassusau)")))
+}
+
+/// handle_cache_get_property.
+fn atspiCacheProperty(property String) atspiReply {
+    atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Unknown property '" + property + "'")
+}
+
+fn atspiLocaleFacetName(facet u64) String {
+    if facet == 1 return "LC_COLLATE"
+    if facet == 2 return "LC_CTYPE"
+    if facet == 3 return "LC_MONETARY"
+    if facet == 4 return "LC_NUMERIC"
+    if facet == 5 return "LC_TIME"
+    "LC_MESSAGES"
+}

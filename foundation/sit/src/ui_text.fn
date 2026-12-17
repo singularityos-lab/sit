@@ -643,8 +643,12 @@ fn textSetPositions(&state UiState, slot u32, currentPos i32, selectionBound i32
     }
     storeTextState(&state, slot, value)
     if changed {
+        atspiEditableNotify(&state, value.owner)
         textRecompute(&state, slot)
         textUpdatePrimarySelection(&state, slot)
+        const widget = widgetIdOf(&state, slot)
+        atspiTextCaretChanged(&state, widget)
+        atspiTextSelectionBoundChanged(&state, widget)
     }
 }
 

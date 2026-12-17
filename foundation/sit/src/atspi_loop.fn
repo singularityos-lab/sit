@@ -1,0 +1,69 @@
+package sit
+
+import dbus
+
+/// Runs a deferred operation outside the state edit and gives the answer to its call.
+fn atspiPerform(call atspiDeferred) atspiReply {
+    const code = call.code
+    if code < atspiPerformSelectRow() {
+        const acted = atspiPerformAction(call) else { return atspiReplyNone() }
+        return acted
+    }
+    if code < atspiPerformSetValue() {
+        const selected = atspiPerformSelection(call) else { return atspiReplyNone() }
+        return selected
+    }
+    if code < atspiPerformTextCaret() {
+        const valued = atspiPerformValue(call) else { return atspiReplyNone() }
+        return valued
+    }
+    const edited = atspiPerformText(call) else { return atspiReplyNone() }
+    edited
+}
+
+/// The ends of the accessibility bus channels the UI task hands to the bus task once it connects.
+struct atspiBusEnds {
+    events Sender<busEvent>
+    outgoing Receiver<busOutgoing>
+}
+
+/// gtk_at_spi_root_constructed and the start of the bus task: connects, records the outcome and
+/// hands the connection to the bus task.
+fn atspiStartBus($ends atspiBusEnds) Task<void> {
+    const linking = spawn atspiConnect()
+    var link = $linking.wait()
+    const connected = atspiLinkConnected(&link.connection)
+    const atspiLink { mode address unique connection } = link
+    var blocked = false
+    if connected {
+        const checking = spawn atspiSandboxBlocksListeners()
+        blocked = $checking.wait()
+    }
+    const sandboxBlocked = blocked
+    ui.Edit(fn(&state UiState) void capture(mode, address, unique, connected, sandboxBlocked) {
+        atspiLinkReady(&state, mode, address, unique, connected, sandboxBlocked)
+    })
+    const atspiBusEnds { events outgoing } = ends
+    spawn atspiBusLoop($connection, $events, $outgoing)
+}
+
+fn atspiLinkConnected(&connection Option<own dbus.Connection>) bool {
+    match connection {
+        None: false
+        Some(live): true
+    }
+}
+
+/// One message from the accessibility bus: handled inside the edit, a deferred call performed
+/// outside it and answered after.
+fn atspiHandleIncoming(event busEvent) void {
+    const deferred = ui.Edit(fn(&state UiState) Option<atspiDeferredCall> capture(event) {
+        atspiHandleBusEvent(&state, event)
+    })
+    const pending = deferred else { return }
+    const atspiDeferredCall { sender serial quiet call } = pending
+    const reply = atspiPerform(call)
+    ui.Edit(fn(&state UiState) void capture(sender, serial, quiet, reply) {
+        atspiAnswer(&state, sender, serial, quiet, reply)
+    })
+}

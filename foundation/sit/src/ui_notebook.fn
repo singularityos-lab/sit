@@ -686,6 +686,14 @@ fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
     const lookup489504 = slotOrNone(&state, nb.tabsWidget)
     queueResize(&state, lookup489504)
     notebookNotify(&state, slot, 1)
+    const tabsId = notebookOf(&state, slot).tabsWidget
+    const tabs = slotOrNone(&state, tabsId)
+    if tabs != noWidget() {
+        const tabList = widgetIdOf(&state, tabs)
+        if atspiIsNotebookTabList(&state, tabList, tabs) {
+            atspiEmitSelectionChanged(&state, tabList)
+        }
+    }
 }
 
 /// gtk_notebook_page_select.

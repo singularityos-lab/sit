@@ -1,0 +1,106 @@
+package sit
+
+import std.format
+import std.text
+
+/// The in and out signatures of an exported method, as tuples.
+struct busMethodSignature {
+    input String
+    output String
+}
+
+/// One property of an exported interface.
+struct busPropertySignature {
+    name String
+    signature String
+    readable bool
+    writable bool
+}
+
+/// The start of the introspection document of an exported object.
+fn busIntrospectHeader() String {
+    "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n                      \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<!-- GDBus 2.86.5 -->\n<node>\n"
+}
+
+/// The standard interfaces every exported object answers.
+fn busStandardInterfacesXml() String {
+    "  <interface name=\"org.freedesktop.DBus.Properties\">\n    <method name=\"Get\">\n      <arg type=\"s\" name=\"interface_name\" direction=\"in\"/>\n      <arg type=\"s\" name=\"property_name\" direction=\"in\"/>\n      <arg type=\"v\" name=\"value\" direction=\"out\"/>\n    </method>\n    <method name=\"GetAll\">\n      <arg type=\"s\" name=\"interface_name\" direction=\"in\"/>\n      <arg type=\"a{sv}\" name=\"properties\" direction=\"out\"/>\n    </method>\n    <method name=\"Set\">\n      <arg type=\"s\" name=\"interface_name\" direction=\"in\"/>\n      <arg type=\"s\" name=\"property_name\" direction=\"in\"/>\n      <arg type=\"v\" name=\"value\" direction=\"in\"/>\n    </method>\n    <signal name=\"PropertiesChanged\">\n      <arg type=\"s\" name=\"interface_name\"/>\n      <arg type=\"a{sv}\" name=\"changed_properties\"/>\n      <arg type=\"as\" name=\"invalidated_properties\"/>\n    </signal>\n  </interface>\n" +
+    "  <interface name=\"org.freedesktop.DBus.Introspectable\">\n    <method name=\"Introspect\">\n      <arg type=\"s\" name=\"xml_data\" direction=\"out\"/>\n    </method>\n  </interface>\n  <interface name=\"org.freedesktop.DBus.Peer\">\n    <method name=\"Ping\"/>\n    <method name=\"GetMachineId\">\n      <arg type=\"s\" name=\"machine_uuid\" direction=\"out\"/>\n    </method>\n  </interface>\n"
+}
+
+fn busErrorUnknownMethod() String {
+    "org.freedesktop.DBus.Error.UnknownMethod"
+}
+
+fn busErrorInvalidArgs() String {
+    "org.freedesktop.DBus.Error.InvalidArgs"
+}
+
+fn busErrorFailed() String {
+    "org.freedesktop.DBus.Error.Failed"
+}
+
+/// The error name of a G_IO_ERROR code no D-Bus error is registered for.
+fn busUnmappedIoError(code i32) String {
+    "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code" + format.I32(code)
+}
+
+fn busIoErrorInvalidArgument() i32 {
+    13
+}
+
+fn busIoErrorNotSupported() i32 {
+    15
+}
+
+fn busNoSuchInterfaceOnPath(interface String, path String) String {
+    "No such interface “" + interface + "” on object at path " + path
+}
+
+fn busNoSuchMethod(method String) String {
+    "No such method “" + method + "”"
+}
+
+fn busNoSuchInterface(interface String) String {
+    "No such interface “" + interface + "”"
+}
+
+fn busNoSuchProperty(property String) String {
+    "No such property “" + property + "”"
+}
+
+fn busTypeMismatch(got String, expected String) String {
+    "Type of message, “" + got + "”, does not match expected type “" + expected + "”"
+}
+
+fn busPropertyNotReadable(property String) String {
+    "Property “" + property + "” is not readable"
+}
+
+fn busPropertyNotWritable(property String) String {
+    "Property “" + property + "” is not writable"
+}
+
+fn busPropertyWrongType(property String, expected String, got String) String {
+    "Error setting property “" + property + "”: Expected type “" + expected + "” but got “" + got + "”"
+}
+
+/// g_str_hash: djb2 over the bytes, with the GHashTable reservation of 0 and 1.
+fn busStringHash(value String) u64 {
+    var hash u64 = 5381
+    var index u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        hash = (hash * 33 + utf8Byte(value, index)) % 4294967296
+        index += 1
+    }
+    if hash <= 1 {
+        hash = 2
+    }
+    hash
+}
+
+/// The order a GHashTable with g_str_hash iterates the keys in, inserted in the given order.
+fn busHashOrder(&keys arena<String>) own arena<u64> {
+    stringHashTableOrder(&keys)
+}

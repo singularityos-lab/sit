@@ -1,0 +1,890 @@
+package sit
+
+enum AccessibleAnnouncementPriority {
+    Low
+    Medium
+    High
+}
+
+fn AccessibleAnnouncementPriorityValue(
+    value AccessibleAnnouncementPriority
+) i32 {
+    match value {
+        Low: 0
+        Medium: 1
+        High: 2
+    }
+}
+
+fn AccessibleAnnouncementPriorityFrom(value i32) AccessibleAnnouncementPriority {
+    const values [3]AccessibleAnnouncementPriority = [.Low, .Medium, .High]
+    if value < 0 || value >= 3 return .Low
+    const index = usize.From(value) else { return .Low }
+    values[index]
+}
+
+enum AccessibleAutocomplete {
+    None
+    Inline
+    List
+    Both
+}
+
+fn AccessibleAutocompleteValue(value AccessibleAutocomplete) i32 {
+    match value {
+        None: 0
+        Inline: 1
+        List: 2
+        Both: 3
+    }
+}
+
+fn AccessibleAutocompleteFrom(value i32) AccessibleAutocomplete {
+    const values [4]AccessibleAutocomplete = [.None, .Inline, .List, .Both]
+    if value < 0 || value >= 4 return .None
+    const index = usize.From(value) else { return .None }
+    values[index]
+}
+
+enum AccessibleInvalidState {
+    False
+    True
+    Grammar
+    Spelling
+}
+
+fn AccessibleInvalidStateValue(value AccessibleInvalidState) i32 {
+    match value {
+        False: 0
+        True: 1
+        Grammar: 2
+        Spelling: 3
+    }
+}
+
+fn AccessibleInvalidStateFrom(value i32) AccessibleInvalidState {
+    const values [4]AccessibleInvalidState = [.False, .True, .Grammar, .Spelling]
+    if value < 0 || value >= 4 return .False
+    const index = usize.From(value) else { return .False }
+    values[index]
+}
+
+enum AccessibleProperty {
+    Autocomplete
+    Description
+    HasPopup
+    KeyShortcuts
+    Label
+    Level
+    Modal
+    MultiLine
+    MultiSelectable
+    Orientation
+    Placeholder
+    ReadOnly
+    Required
+    RoleDescription
+    Sort
+    ValueMax
+    ValueMin
+    ValueNow
+    ValueText
+    HelpText
+}
+
+fn AccessiblePropertyValue(value AccessibleProperty) i32 {
+    match value {
+        Autocomplete: 0
+        Description: 1
+        HasPopup: 2
+        KeyShortcuts: 3
+        Label: 4
+        Level: 5
+        Modal: 6
+        MultiLine: 7
+        MultiSelectable: 8
+        Orientation: 9
+        Placeholder: 10
+        ReadOnly: 11
+        Required: 12
+        RoleDescription: 13
+        Sort: 14
+        ValueMax: 15
+        ValueMin: 16
+        ValueNow: 17
+        ValueText: 18
+        HelpText: 19
+    }
+}
+
+fn AccessiblePropertyFrom(value i32) AccessibleProperty {
+    const values [20]AccessibleProperty = [.Autocomplete, .Description, .HasPopup, .KeyShortcuts, .Label, .Level, .Modal, .MultiLine, .MultiSelectable, .Orientation, .Placeholder, .ReadOnly, .Required, .RoleDescription, .Sort, .ValueMax, .ValueMin, .ValueNow, .ValueText, .HelpText]
+    if value < 0 || value >= 20 return .Autocomplete
+    const index = usize.From(value) else { return .Autocomplete }
+    values[index]
+}
+
+enum AccessibleRelation {
+    ActiveDescendant
+    ColCount
+    ColIndex
+    ColIndexText
+    ColSpan
+    Controls
+    DescribedBy
+    Details
+    ErrorMessage
+    FlowTo
+    LabelledBy
+    Owns
+    PosInSet
+    RowCount
+    RowIndex
+    RowIndexText
+    RowSpan
+    SetSize
+    LabelFor
+    DescriptionFor
+    ControlledBy
+    DetailsFor
+    ErrorMessageFor
+    FlowFrom
+}
+
+fn AccessibleRelationValue(value AccessibleRelation) i32 {
+    match value {
+        ActiveDescendant: 0
+        ColCount: 1
+        ColIndex: 2
+        ColIndexText: 3
+        ColSpan: 4
+        Controls: 5
+        DescribedBy: 6
+        Details: 7
+        ErrorMessage: 8
+        FlowTo: 9
+        LabelledBy: 10
+        Owns: 11
+        PosInSet: 12
+        RowCount: 13
+        RowIndex: 14
+        RowIndexText: 15
+        RowSpan: 16
+        SetSize: 17
+        LabelFor: 18
+        DescriptionFor: 19
+        ControlledBy: 20
+        DetailsFor: 21
+        ErrorMessageFor: 22
+        FlowFrom: 23
+    }
+}
+
+fn AccessibleRelationFrom(value i32) AccessibleRelation {
+    const values [24]AccessibleRelation = [.ActiveDescendant, .ColCount, .ColIndex, .ColIndexText, .ColSpan, .Controls, .DescribedBy, .Details, .ErrorMessage, .FlowTo, .LabelledBy, .Owns, .PosInSet, .RowCount, .RowIndex, .RowIndexText, .RowSpan, .SetSize, .LabelFor, .DescriptionFor, .ControlledBy, .DetailsFor, .ErrorMessageFor, .FlowFrom]
+    if value < 0 || value >= 24 return .ActiveDescendant
+    const index = usize.From(value) else { return .ActiveDescendant }
+    values[index]
+}
+
+enum AccessibleRole {
+    Alert
+    AlertDialog
+    Banner
+    Button
+    Caption
+    Cell
+    Checkbox
+    ColumnHeader
+    ComboBox
+    Command
+    Composite
+    Dialog
+    Document
+    Feed
+    Form
+    Generic
+    Grid
+    GridCell
+    Group
+    Heading
+    Img
+    Input
+    Label
+    Landmark
+    Legend
+    Link
+    List
+    ListBox
+    ListItem
+    Log
+    Main
+    Marquee
+    Math
+    Meter
+    Menu
+    MenuBar
+    MenuItem
+    MenuItemCheckbox
+    MenuItemRadio
+    Navigation
+    None
+    Note
+    Option
+    Presentation
+    ProgressBar
+    Radio
+    RadioGroup
+    Range
+    Region
+    Row
+    RowGroup
+    RowHeader
+    Scrollbar
+    Search
+    SearchBox
+    Section
+    SectionHead
+    Select
+    Separator
+    Slider
+    SpinButton
+    Status
+    Structure
+    Switch
+    Tab
+    Table
+    TabList
+    TabPanel
+    TextBox
+    Time
+    Timer
+    Toolbar
+    Tooltip
+    Tree
+    TreeGrid
+    TreeItem
+    Widget
+    Window
+    ToggleButton
+    Application
+    Paragraph
+    BlockQuote
+    Article
+    Comment
+    Terminal
+}
+
+fn AccessibleRoleValue(value AccessibleRole) i32 {
+    match value {
+        Alert: 0
+        AlertDialog: 1
+        Banner: 2
+        Button: 3
+        Caption: 4
+        Cell: 5
+        Checkbox: 6
+        ColumnHeader: 7
+        ComboBox: 8
+        Command: 9
+        Composite: 10
+        Dialog: 11
+        Document: 12
+        Feed: 13
+        Form: 14
+        Generic: 15
+        Grid: 16
+        GridCell: 17
+        Group: 18
+        Heading: 19
+        Img: 20
+        Input: 21
+        Label: 22
+        Landmark: 23
+        Legend: 24
+        Link: 25
+        List: 26
+        ListBox: 27
+        ListItem: 28
+        Log: 29
+        Main: 30
+        Marquee: 31
+        Math: 32
+        Meter: 33
+        Menu: 34
+        MenuBar: 35
+        MenuItem: 36
+        MenuItemCheckbox: 37
+        MenuItemRadio: 38
+        Navigation: 39
+        None: 40
+        Note: 41
+        Option: 42
+        Presentation: 43
+        ProgressBar: 44
+        Radio: 45
+        RadioGroup: 46
+        Range: 47
+        Region: 48
+        Row: 49
+        RowGroup: 50
+        RowHeader: 51
+        Scrollbar: 52
+        Search: 53
+        SearchBox: 54
+        Section: 55
+        SectionHead: 56
+        Select: 57
+        Separator: 58
+        Slider: 59
+        SpinButton: 60
+        Status: 61
+        Structure: 62
+        Switch: 63
+        Tab: 64
+        Table: 65
+        TabList: 66
+        TabPanel: 67
+        TextBox: 68
+        Time: 69
+        Timer: 70
+        Toolbar: 71
+        Tooltip: 72
+        Tree: 73
+        TreeGrid: 74
+        TreeItem: 75
+        Widget: 76
+        Window: 77
+        ToggleButton: 78
+        Application: 79
+        Paragraph: 80
+        BlockQuote: 81
+        Article: 82
+        Comment: 83
+        Terminal: 84
+    }
+}
+
+fn AccessibleRoleFrom(value i32) AccessibleRole {
+    const values [85]AccessibleRole = [.Alert, .AlertDialog, .Banner, .Button, .Caption, .Cell, .Checkbox, .ColumnHeader, .ComboBox, .Command, .Composite, .Dialog, .Document, .Feed, .Form, .Generic, .Grid, .GridCell, .Group, .Heading, .Img, .Input, .Label, .Landmark, .Legend, .Link, .List, .ListBox, .ListItem, .Log, .Main, .Marquee, .Math, .Meter, .Menu, .MenuBar, .MenuItem, .MenuItemCheckbox, .MenuItemRadio, .Navigation, .None, .Note, .Option, .Presentation, .ProgressBar, .Radio, .RadioGroup, .Range, .Region, .Row, .RowGroup, .RowHeader, .Scrollbar, .Search, .SearchBox, .Section, .SectionHead, .Select, .Separator, .Slider, .SpinButton, .Status, .Structure, .Switch, .Tab, .Table, .TabList, .TabPanel, .TextBox, .Time, .Timer, .Toolbar, .Tooltip, .Tree, .TreeGrid, .TreeItem, .Widget, .Window, .ToggleButton, .Application, .Paragraph, .BlockQuote, .Article, .Comment, .Terminal]
+    if value < 0 || value >= 85 return .Alert
+    const index = usize.From(value) else { return .Alert }
+    values[index]
+}
+
+enum AccessibleSort {
+    None
+    Ascending
+    Descending
+    Other
+}
+
+fn AccessibleSortValue(value AccessibleSort) i32 {
+    match value {
+        None: 0
+        Ascending: 1
+        Descending: 2
+        Other: 3
+    }
+}
+
+fn AccessibleSortFrom(value i32) AccessibleSort {
+    const values [4]AccessibleSort = [.None, .Ascending, .Descending, .Other]
+    if value < 0 || value >= 4 return .None
+    const index = usize.From(value) else { return .None }
+    values[index]
+}
+
+enum AccessibleState {
+    Busy
+    Checked
+    Disabled
+    Expanded
+    Hidden
+    Invalid
+    Pressed
+    Selected
+    Visited
+}
+
+fn AccessibleStateValue(value AccessibleState) i32 {
+    match value {
+        Busy: 0
+        Checked: 1
+        Disabled: 2
+        Expanded: 3
+        Hidden: 4
+        Invalid: 5
+        Pressed: 6
+        Selected: 7
+        Visited: 8
+    }
+}
+
+fn AccessibleStateFrom(value i32) AccessibleState {
+    const values [9]AccessibleState = [.Busy, .Checked, .Disabled, .Expanded, .Hidden, .Invalid, .Pressed, .Selected, .Visited]
+    if value < 0 || value >= 9 return .Busy
+    const index = usize.From(value) else { return .Busy }
+    values[index]
+}
+
+enum AccessibleTextContentChange {
+    Insert
+    Remove
+}
+
+fn AccessibleTextContentChangeValue(value AccessibleTextContentChange) i32 {
+    match value {
+        Insert: 0
+        Remove: 1
+    }
+}
+
+fn AccessibleTextContentChangeFrom(value i32) AccessibleTextContentChange {
+    const values [2]AccessibleTextContentChange = [.Insert, .Remove]
+    if value < 0 || value >= 2 return .Insert
+    const index = usize.From(value) else { return .Insert }
+    values[index]
+}
+
+enum AccessibleTextGranularity {
+    Character
+    Word
+    Sentence
+    Line
+    Paragraph
+}
+
+fn AccessibleTextGranularityValue(value AccessibleTextGranularity) i32 {
+    match value {
+        Character: 0
+        Word: 1
+        Sentence: 2
+        Line: 3
+        Paragraph: 4
+    }
+}
+
+fn AccessibleTextGranularityFrom(value i32) AccessibleTextGranularity {
+    const values [5]AccessibleTextGranularity = [.Character, .Word, .Sentence, .Line, .Paragraph]
+    if value < 0 || value >= 5 return .Character
+    const index = usize.From(value) else { return .Character }
+    values[index]
+}
+
+enum AccessibleTristate {
+    False
+    True
+    Mixed
+}
+
+fn AccessibleTristateValue(value AccessibleTristate) i32 {
+    match value {
+        False: 0
+        True: 1
+        Mixed: 2
+    }
+}
+
+fn AccessibleTristateFrom(value i32) AccessibleTristate {
+    const values [3]AccessibleTristate = [.False, .True, .Mixed]
+    if value < 0 || value >= 3 return .False
+    const index = usize.From(value) else { return .False }
+    values[index]
+}
+
+/// The role names of gtk_accessible_role_to_name.
+fn accessibleRoleToName(role AccessibleRole) String {
+    match role {
+        Alert: "alert"
+        AlertDialog: "alert dialog"
+        Banner: "banner"
+        Button: "button"
+        Caption: "caption"
+        Cell: "cell"
+        Checkbox: "checkbox"
+        ColumnHeader: "column header"
+        ComboBox: "combo box"
+        Command: "command"
+        Composite: "composite"
+        Dialog: "dialog"
+        Document: "document"
+        Feed: "feed"
+        Form: "form"
+        Generic: "generic"
+        Grid: "grid"
+        GridCell: "grid cell"
+        Group: "group"
+        Heading: "heading"
+        Img: "image"
+        Input: "input"
+        Label: "label"
+        Landmark: "landmark"
+        Legend: "legend"
+        Link: "link"
+        List: "list"
+        ListBox: "list box"
+        ListItem: "list item"
+        Log: "log"
+        Main: "main"
+        Marquee: "marquee"
+        Math: "math"
+        Meter: "meter"
+        Menu: "menu"
+        MenuBar: "menu bar"
+        MenuItem: "menu item"
+        MenuItemCheckbox: "menu item checkbox"
+        MenuItemRadio: "menu item radio"
+        Navigation: "navigation"
+        None: "none"
+        Note: "note"
+        Option: "option"
+        Presentation: "presentation"
+        ProgressBar: "progress bar"
+        Radio: "radio"
+        RadioGroup: "radio group"
+        Range: "range"
+        Region: "region"
+        Row: "row"
+        RowGroup: "row group"
+        RowHeader: "row header"
+        Scrollbar: "scroll bar"
+        Search: "search"
+        SearchBox: "search box"
+        Section: "section"
+        SectionHead: "section head"
+        Select: "select"
+        Separator: "separator"
+        Slider: "slider"
+        SpinButton: "spin button"
+        Status: "status"
+        Structure: "structure"
+        Switch: "switch"
+        Tab: "tab"
+        Table: "table"
+        TabList: "tab list"
+        TabPanel: "tab panel"
+        TextBox: "text box"
+        Time: "time"
+        Timer: "timer"
+        Toolbar: "tool bar"
+        Tooltip: "tool tip"
+        Tree: "tree"
+        TreeGrid: "tree grid"
+        TreeItem: "tree item"
+        Widget: "widget"
+        Window: "window"
+        ToggleButton: "toggle button"
+        Application: "application"
+        Paragraph: "paragraph"
+        BlockQuote: "block quote"
+        Article: "article"
+        Comment: "comment"
+        Terminal: "terminal"
+    }
+}
+
+/// g_enum_to_string for the accessible role.
+fn accessibleRoleEnumName(role AccessibleRole) String {
+    match role {
+        Alert: "SIT_ACCESSIBLE_ROLE_ALERT"
+        AlertDialog: "SIT_ACCESSIBLE_ROLE_ALERT_DIALOG"
+        Banner: "SIT_ACCESSIBLE_ROLE_BANNER"
+        Button: "SIT_ACCESSIBLE_ROLE_BUTTON"
+        Caption: "SIT_ACCESSIBLE_ROLE_CAPTION"
+        Cell: "SIT_ACCESSIBLE_ROLE_CELL"
+        Checkbox: "SIT_ACCESSIBLE_ROLE_CHECKBOX"
+        ColumnHeader: "SIT_ACCESSIBLE_ROLE_COLUMN_HEADER"
+        ComboBox: "SIT_ACCESSIBLE_ROLE_COMBO_BOX"
+        Command: "SIT_ACCESSIBLE_ROLE_COMMAND"
+        Composite: "SIT_ACCESSIBLE_ROLE_COMPOSITE"
+        Dialog: "SIT_ACCESSIBLE_ROLE_DIALOG"
+        Document: "SIT_ACCESSIBLE_ROLE_DOCUMENT"
+        Feed: "SIT_ACCESSIBLE_ROLE_FEED"
+        Form: "SIT_ACCESSIBLE_ROLE_FORM"
+        Generic: "SIT_ACCESSIBLE_ROLE_GENERIC"
+        Grid: "SIT_ACCESSIBLE_ROLE_GRID"
+        GridCell: "SIT_ACCESSIBLE_ROLE_GRID_CELL"
+        Group: "SIT_ACCESSIBLE_ROLE_GROUP"
+        Heading: "SIT_ACCESSIBLE_ROLE_HEADING"
+        Img: "SIT_ACCESSIBLE_ROLE_IMG"
+        Input: "SIT_ACCESSIBLE_ROLE_INPUT"
+        Label: "SIT_ACCESSIBLE_ROLE_LABEL"
+        Landmark: "SIT_ACCESSIBLE_ROLE_LANDMARK"
+        Legend: "SIT_ACCESSIBLE_ROLE_LEGEND"
+        Link: "SIT_ACCESSIBLE_ROLE_LINK"
+        List: "SIT_ACCESSIBLE_ROLE_LIST"
+        ListBox: "SIT_ACCESSIBLE_ROLE_LIST_BOX"
+        ListItem: "SIT_ACCESSIBLE_ROLE_LIST_ITEM"
+        Log: "SIT_ACCESSIBLE_ROLE_LOG"
+        Main: "SIT_ACCESSIBLE_ROLE_MAIN"
+        Marquee: "SIT_ACCESSIBLE_ROLE_MARQUEE"
+        Math: "SIT_ACCESSIBLE_ROLE_MATH"
+        Meter: "SIT_ACCESSIBLE_ROLE_METER"
+        Menu: "SIT_ACCESSIBLE_ROLE_MENU"
+        MenuBar: "SIT_ACCESSIBLE_ROLE_MENU_BAR"
+        MenuItem: "SIT_ACCESSIBLE_ROLE_MENU_ITEM"
+        MenuItemCheckbox: "SIT_ACCESSIBLE_ROLE_MENU_ITEM_CHECKBOX"
+        MenuItemRadio: "SIT_ACCESSIBLE_ROLE_MENU_ITEM_RADIO"
+        Navigation: "SIT_ACCESSIBLE_ROLE_NAVIGATION"
+        None: "SIT_ACCESSIBLE_ROLE_NONE"
+        Note: "SIT_ACCESSIBLE_ROLE_NOTE"
+        Option: "SIT_ACCESSIBLE_ROLE_OPTION"
+        Presentation: "SIT_ACCESSIBLE_ROLE_PRESENTATION"
+        ProgressBar: "SIT_ACCESSIBLE_ROLE_PROGRESS_BAR"
+        Radio: "SIT_ACCESSIBLE_ROLE_RADIO"
+        RadioGroup: "SIT_ACCESSIBLE_ROLE_RADIO_GROUP"
+        Range: "SIT_ACCESSIBLE_ROLE_RANGE"
+        Region: "SIT_ACCESSIBLE_ROLE_REGION"
+        Row: "SIT_ACCESSIBLE_ROLE_ROW"
+        RowGroup: "SIT_ACCESSIBLE_ROLE_ROW_GROUP"
+        RowHeader: "SIT_ACCESSIBLE_ROLE_ROW_HEADER"
+        Scrollbar: "SIT_ACCESSIBLE_ROLE_SCROLLBAR"
+        Search: "SIT_ACCESSIBLE_ROLE_SEARCH"
+        SearchBox: "SIT_ACCESSIBLE_ROLE_SEARCH_BOX"
+        Section: "SIT_ACCESSIBLE_ROLE_SECTION"
+        SectionHead: "SIT_ACCESSIBLE_ROLE_SECTION_HEAD"
+        Select: "SIT_ACCESSIBLE_ROLE_SELECT"
+        Separator: "SIT_ACCESSIBLE_ROLE_SEPARATOR"
+        Slider: "SIT_ACCESSIBLE_ROLE_SLIDER"
+        SpinButton: "SIT_ACCESSIBLE_ROLE_SPIN_BUTTON"
+        Status: "SIT_ACCESSIBLE_ROLE_STATUS"
+        Structure: "SIT_ACCESSIBLE_ROLE_STRUCTURE"
+        Switch: "SIT_ACCESSIBLE_ROLE_SWITCH"
+        Tab: "SIT_ACCESSIBLE_ROLE_TAB"
+        Table: "SIT_ACCESSIBLE_ROLE_TABLE"
+        TabList: "SIT_ACCESSIBLE_ROLE_TAB_LIST"
+        TabPanel: "SIT_ACCESSIBLE_ROLE_TAB_PANEL"
+        TextBox: "SIT_ACCESSIBLE_ROLE_TEXT_BOX"
+        Time: "SIT_ACCESSIBLE_ROLE_TIME"
+        Timer: "SIT_ACCESSIBLE_ROLE_TIMER"
+        Toolbar: "SIT_ACCESSIBLE_ROLE_TOOLBAR"
+        Tooltip: "SIT_ACCESSIBLE_ROLE_TOOLTIP"
+        Tree: "SIT_ACCESSIBLE_ROLE_TREE"
+        TreeGrid: "SIT_ACCESSIBLE_ROLE_TREE_GRID"
+        TreeItem: "SIT_ACCESSIBLE_ROLE_TREE_ITEM"
+        Widget: "SIT_ACCESSIBLE_ROLE_WIDGET"
+        Window: "SIT_ACCESSIBLE_ROLE_WINDOW"
+        ToggleButton: "SIT_ACCESSIBLE_ROLE_TOGGLE_BUTTON"
+        Application: "SIT_ACCESSIBLE_ROLE_APPLICATION"
+        Paragraph: "SIT_ACCESSIBLE_ROLE_PARAGRAPH"
+        BlockQuote: "SIT_ACCESSIBLE_ROLE_BLOCK_QUOTE"
+        Article: "SIT_ACCESSIBLE_ROLE_ARTICLE"
+        Comment: "SIT_ACCESSIBLE_ROLE_COMMENT"
+        Terminal: "SIT_ACCESSIBLE_ROLE_TERMINAL"
+    }
+}
+
+/// The WAI-ARIA superclass pairs of gtk_accessible_role_is_subclass.
+fn accessibleRoleSuperclasses() own arena<i32> {
+    var pairs = newArena<i32>()
+    discard pairs.add(AccessibleRoleValue(.Command))
+    discard pairs.add(AccessibleRoleValue(.Button))
+    discard pairs.add(AccessibleRoleValue(.Command))
+    discard pairs.add(AccessibleRoleValue(.Link))
+    discard pairs.add(AccessibleRoleValue(.Command))
+    discard pairs.add(AccessibleRoleValue(.MenuItem))
+    discard pairs.add(AccessibleRoleValue(.Composite))
+    discard pairs.add(AccessibleRoleValue(.Grid))
+    discard pairs.add(AccessibleRoleValue(.Composite))
+    discard pairs.add(AccessibleRoleValue(.Select))
+    discard pairs.add(AccessibleRoleValue(.Composite))
+    discard pairs.add(AccessibleRoleValue(.SpinButton))
+    discard pairs.add(AccessibleRoleValue(.Composite))
+    discard pairs.add(AccessibleRoleValue(.TabList))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.Checkbox))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.ComboBox))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.Option))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.Radio))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.Slider))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.SpinButton))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.TextBox))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Banner))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Form))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Main))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Navigation))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Region))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Search))
+    discard pairs.add(AccessibleRoleValue(.Range))
+    discard pairs.add(AccessibleRoleValue(.Meter))
+    discard pairs.add(AccessibleRoleValue(.Range))
+    discard pairs.add(AccessibleRoleValue(.ProgressBar))
+    discard pairs.add(AccessibleRoleValue(.Range))
+    discard pairs.add(AccessibleRoleValue(.Scrollbar))
+    discard pairs.add(AccessibleRoleValue(.Range))
+    discard pairs.add(AccessibleRoleValue(.Slider))
+    discard pairs.add(AccessibleRoleValue(.Range))
+    discard pairs.add(AccessibleRoleValue(.SpinButton))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Alert))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.BlockQuote))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Caption))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Cell))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Group))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Img))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Landmark))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.List))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.ListItem))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Log))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Marquee))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Math))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Note))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Paragraph))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Status))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Table))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.TabPanel))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Time))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Tooltip))
+    discard pairs.add(AccessibleRoleValue(.SectionHead))
+    discard pairs.add(AccessibleRoleValue(.ColumnHeader))
+    discard pairs.add(AccessibleRoleValue(.SectionHead))
+    discard pairs.add(AccessibleRoleValue(.Heading))
+    discard pairs.add(AccessibleRoleValue(.SectionHead))
+    discard pairs.add(AccessibleRoleValue(.RowHeader))
+    discard pairs.add(AccessibleRoleValue(.SectionHead))
+    discard pairs.add(AccessibleRoleValue(.Tab))
+    discard pairs.add(AccessibleRoleValue(.Select))
+    discard pairs.add(AccessibleRoleValue(.ListBox))
+    discard pairs.add(AccessibleRoleValue(.Select))
+    discard pairs.add(AccessibleRoleValue(.Menu))
+    discard pairs.add(AccessibleRoleValue(.Select))
+    discard pairs.add(AccessibleRoleValue(.RadioGroup))
+    discard pairs.add(AccessibleRoleValue(.Select))
+    discard pairs.add(AccessibleRoleValue(.Tree))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Application))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Document))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Generic))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Presentation))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Range))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.RowGroup))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Section))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.SectionHead))
+    discard pairs.add(AccessibleRoleValue(.Structure))
+    discard pairs.add(AccessibleRoleValue(.Separator))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Command))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Composite))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.GridCell))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Input))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.ProgressBar))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Row))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Scrollbar))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Separator))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    discard pairs.add(AccessibleRoleValue(.Tab))
+    discard pairs.add(AccessibleRoleValue(.Window))
+    discard pairs.add(AccessibleRoleValue(.Dialog))
+    discard pairs.add(AccessibleRoleValue(.Checkbox))
+    discard pairs.add(AccessibleRoleValue(.Switch))
+    discard pairs.add(AccessibleRoleValue(.GridCell))
+    discard pairs.add(AccessibleRoleValue(.ColumnHeader))
+    discard pairs.add(AccessibleRoleValue(.GridCell))
+    discard pairs.add(AccessibleRoleValue(.RowHeader))
+    discard pairs.add(AccessibleRoleValue(.MenuItem))
+    discard pairs.add(AccessibleRoleValue(.MenuItemCheckbox))
+    discard pairs.add(AccessibleRoleValue(.MenuItemCheckbox))
+    discard pairs.add(AccessibleRoleValue(.MenuItemRadio))
+    discard pairs.add(AccessibleRoleValue(.Tree))
+    discard pairs.add(AccessibleRoleValue(.TreeGrid))
+    discard pairs.add(AccessibleRoleValue(.Cell))
+    discard pairs.add(AccessibleRoleValue(.ColumnHeader))
+    discard pairs.add(AccessibleRoleValue(.Cell))
+    discard pairs.add(AccessibleRoleValue(.GridCell))
+    discard pairs.add(AccessibleRoleValue(.Cell))
+    discard pairs.add(AccessibleRoleValue(.RowHeader))
+    discard pairs.add(AccessibleRoleValue(.Group))
+    discard pairs.add(AccessibleRoleValue(.Row))
+    discard pairs.add(AccessibleRoleValue(.Group))
+    discard pairs.add(AccessibleRoleValue(.Select))
+    discard pairs.add(AccessibleRoleValue(.Group))
+    discard pairs.add(AccessibleRoleValue(.Toolbar))
+    discard pairs.add(AccessibleRoleValue(.List))
+    discard pairs.add(AccessibleRoleValue(.Feed))
+    discard pairs.add(AccessibleRoleValue(.ListItem))
+    discard pairs.add(AccessibleRoleValue(.TreeItem))
+    discard pairs.add(AccessibleRoleValue(.Table))
+    discard pairs.add(AccessibleRoleValue(.Grid))
+    discard pairs.add(AccessibleRoleValue(.Alert))
+    discard pairs.add(AccessibleRoleValue(.AlertDialog))
+    discard pairs.add(AccessibleRoleValue(.Status))
+    discard pairs.add(AccessibleRoleValue(.Timer))
+    discard pairs.add(AccessibleRoleValue(.Dialog))
+    discard pairs.add(AccessibleRoleValue(.AlertDialog))
+    discard pairs.add(AccessibleRoleValue(.Document))
+    discard pairs.add(AccessibleRoleValue(.Article))
+    discard pairs.add(AccessibleRoleValue(.Article))
+    discard pairs.add(AccessibleRoleValue(.Comment))
+    discard pairs.add(AccessibleRoleValue(.Terminal))
+    discard pairs.add(AccessibleRoleValue(.Widget))
+    pairs
+}
+
+/// gtk_accessible_role_is_subclass.
+fn accessibleRoleIsSubclass(role AccessibleRole, superclass AccessibleRole) bool {
+    var pairs = accessibleRoleSuperclasses()
+    const wantedRole = AccessibleRoleValue(role)
+    const wantedSuper = AccessibleRoleValue(superclass)
+    var index u64 = 0
+    while index + 1 < pairs.len() {
+        const parent = visitArena<i32, i32>(&pairs, index, fn(item i32) i32 { item })
+        const child = visitArena<i32, i32>(&pairs, index + 1, fn(item i32) i32 { item })
+        if parent == wantedSuper && child == wantedRole return true
+        index = index + 2
+    }
+    false
+}
+
+/// gtk_accessible_role_is_range_subclass.
+fn accessibleRoleIsRangeSubclass(role AccessibleRole) bool {
+    accessibleRoleIsSubclass(role, .Range)
+}
+
+
+
+

@@ -32,6 +32,17 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
     if mapped && !nativeChildPresented(&state, slot) {
         mapped = false
     }
+    const isRoot = widgetLink(&state, slot, 0) == noWidget()
+    if mapped {
+        var realizing = takeWidget(&state, slot)
+        const fresh = !realizing.mapped
+        realizing.realized = true
+        restoreWidget(&state, slot, $realizing)
+        if fresh && isRoot {
+            const realized = widgetIdOf(&state, slot)
+            a11yRealize(&state, realized)
+        }
+    }
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
         sweepMapped(&state, child, mapped, &changes)
@@ -42,7 +53,12 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
     node.mapped = mapped
     restoreWidget(&state, slot, $node)
     if was == mapped return
-    discard changes.add(mapChange { widget = widgetIdOf(&state, slot) mapped = mapped })
+    const changed = widgetIdOf(&state, slot)
+    a11yUpdateState(&state, changed, .Hidden, AccessibleBoolean(!mapped))
+    if !mapped && isRoot {
+        a11yUnrealize(&state, changed)
+    }
+    discard changes.add(mapChange { widget = changed mapped = mapped })
 }
 
 /// Brings every widget's mapped state up to date and emits ::map and ::unmap for those that changed.

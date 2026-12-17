@@ -1,0 +1,339 @@
+package sit
+
+import reals
+import std.text
+
+/// GtkAccessibleNaming.
+enum AccessibleNaming {
+    Allowed
+    Prohibited
+    Required
+    Recommended
+    NotRecommended
+}
+
+struct a11yRoleNaming {
+    naming AccessibleNaming
+    fromAuthor bool
+    fromContent bool
+}
+
+fn namingOf(naming AccessibleNaming, fromAuthor bool, fromContent bool) a11yRoleNaming {
+    a11yRoleNaming { naming = naming fromAuthor = fromAuthor fromContent = fromContent }
+}
+
+/// The naming table of gtkatcontext.c.
+fn a11yRoleNamingOf(role AccessibleRole) a11yRoleNaming {
+    match role {
+        Alert: namingOf(.Allowed, true, false)
+        AlertDialog: namingOf(.Required, true, false)
+        Application: namingOf(.Required, true, false)
+        Article: namingOf(.Allowed, true, false)
+        Banner: namingOf(.Allowed, true, false)
+        BlockQuote: namingOf(.Allowed, true, false)
+        Button: namingOf(.Required, true, true)
+        Caption: namingOf(.Prohibited, false, false)
+        Cell: namingOf(.Allowed, true, true)
+        Checkbox: namingOf(.Required, true, true)
+        ColumnHeader: namingOf(.Required, true, true)
+        ComboBox: namingOf(.Required, true, false)
+        Command: namingOf(.Prohibited, false, false)
+        Comment: namingOf(.Allowed, true, true)
+        Composite: namingOf(.Prohibited, false, false)
+        Dialog: namingOf(.Required, true, false)
+        Document: namingOf(.Allowed, true, false)
+        Feed: namingOf(.Recommended, true, false)
+        Form: namingOf(.Required, true, false)
+        Generic: namingOf(.Prohibited, false, false)
+        Grid: namingOf(.Required, true, false)
+        GridCell: namingOf(.Allowed, true, true)
+        Group: namingOf(.Allowed, true, false)
+        Heading: namingOf(.Required, true, true)
+        Img: namingOf(.Required, true, false)
+        Input: namingOf(.Prohibited, false, false)
+        Label: namingOf(.Allowed, true, true)
+        Landmark: namingOf(.Prohibited, false, false)
+        Legend: namingOf(.Prohibited, false, false)
+        Link: namingOf(.Required, true, true)
+        List: namingOf(.Allowed, true, false)
+        ListBox: namingOf(.Required, true, false)
+        ListItem: namingOf(.Allowed, true, false)
+        Log: namingOf(.Allowed, true, false)
+        Main: namingOf(.Allowed, true, false)
+        Marquee: namingOf(.Allowed, true, false)
+        Math: namingOf(.Recommended, true, false)
+        Meter: namingOf(.Required, true, false)
+        Menu: namingOf(.Recommended, true, false)
+        MenuBar: namingOf(.Recommended, true, false)
+        MenuItem: namingOf(.Required, true, true)
+        MenuItemCheckbox: namingOf(.Required, true, true)
+        MenuItemRadio: namingOf(.Required, true, true)
+        Navigation: namingOf(.Recommended, true, false)
+        None: namingOf(.Prohibited, false, false)
+        Note: namingOf(.Allowed, true, false)
+        Option: namingOf(.Required, true, true)
+        Paragraph: namingOf(.Prohibited, false, false)
+        Presentation: namingOf(.Prohibited, false, false)
+        ProgressBar: namingOf(.Required, true, false)
+        Radio: namingOf(.Required, true, true)
+        RadioGroup: namingOf(.Required, true, false)
+        Range: namingOf(.Prohibited, false, false)
+        Region: namingOf(.Required, true, false)
+        Row: namingOf(.Allowed, true, true)
+        RowGroup: namingOf(.NotRecommended, true, false)
+        RowHeader: namingOf(.Required, true, true)
+        Scrollbar: namingOf(.Allowed, true, false)
+        Search: namingOf(.Recommended, true, false)
+        SearchBox: namingOf(.Required, true, false)
+        Section: namingOf(.Prohibited, false, false)
+        SectionHead: namingOf(.Prohibited, false, false)
+        Select: namingOf(.Prohibited, false, false)
+        Separator: namingOf(.Allowed, true, false)
+        Slider: namingOf(.Required, true, false)
+        SpinButton: namingOf(.Required, true, false)
+        Status: namingOf(.Allowed, true, false)
+        Structure: namingOf(.Prohibited, false, false)
+        Switch: namingOf(.Required, true, true)
+        Tab: namingOf(.Required, true, true)
+        Table: namingOf(.Required, true, false)
+        TabList: namingOf(.Allowed, true, false)
+        TabPanel: namingOf(.Required, true, false)
+        Terminal: namingOf(.Required, true, false)
+        TextBox: namingOf(.Required, true, false)
+        Time: namingOf(.Allowed, true, false)
+        Timer: namingOf(.Allowed, true, false)
+        ToggleButton: namingOf(.Required, true, false)
+        Toolbar: namingOf(.Recommended, true, false)
+        Tooltip: namingOf(.Required, true, true)
+        Tree: namingOf(.Required, true, false)
+        TreeGrid: namingOf(.Required, true, false)
+        TreeItem: namingOf(.Required, true, true)
+        Widget: namingOf(.Allowed, true, true)
+        Window: namingOf(.Allowed, true, false)
+    }
+}
+
+/// gtk_accessible_role_get_naming.
+fn accessibleRoleNaming(role AccessibleRole) AccessibleNaming {
+    a11yRoleNamingOf(role).naming
+}
+
+fn accessibleRoleIsNameProhibited(role AccessibleRole) bool {
+    match accessibleRoleNaming(role) {
+        Prohibited: true
+        _: false
+    }
+}
+
+/// gtk_accessible_role_supports_name_from_author.
+fn accessibleRoleSupportsNameFromAuthor(role AccessibleRole) bool {
+    a11yRoleNamingOf(role).fromAuthor
+}
+
+/// gtk_accessible_role_supports_name_from_content.
+fn accessibleRoleSupportsNameFromContent(role AccessibleRole) bool {
+    a11yRoleNamingOf(role).fromContent
+}
+
+fn a11yKindOf(&state UiState, widget WidgetId) Option<widgetKind> {
+    const slot = liveSlot(&state, widget) else { return .None }
+    .Some(widgetKindOf(&state, slot))
+}
+
+fn a11yKindIs(&state UiState, widget WidgetId, wanted widgetKind) bool {
+    const kind = a11yKindOf(&state, widget) else { return false }
+    kind == wanted
+}
+
+fn a11yIsToggleButtonKind(&state UiState, widget WidgetId) bool {
+    a11yKindIs(&state, widget, .ToggleButton) || a11yKindIs(&state, widget, .CheckButton)
+}
+
+fn a11yIsButtonKind(&state UiState, widget WidgetId) bool {
+    a11yKindIs(&state, widget, .Button) || a11yIsToggleButtonKind(&state, widget) || a11yKindIs(&state, widget, .ModelButton)
+}
+
+/// gtk_at_context_is_nested_button.
+fn a11yIsNestedButton(&state UiState, widget WidgetId) bool {
+    const parent = a11yLinkOf(&state, widget, 0)
+    if parent.Slot == noWidget() return false
+    if a11yKindIs(&state, widget, .ToggleButton) && a11yKindIs(&state, parent, .DropDown) return true
+    if a11yKindIs(&state, widget, .ToggleButton) && a11yKindIs(&state, parent, .MenuButton) return true
+    if a11yIsButtonKind(&state, widget) && a11yKindIs(&state, parent, .ColorDialogButton) return true
+    if a11yIsButtonKind(&state, widget) && a11yKindIs(&state, parent, .FontDialogButton) return true
+    if a11yIsButtonKind(&state, widget) && a11yKindIs(&state, parent, .ScaleButton) return true
+    false
+}
+
+fn a11yNotJustSpace(value String) bool {
+    var index u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        if !unicharIsSpace(utf8DecodeAt(value, index)) return true
+        const step = utf8SequenceLength(utf8Byte(value, index))
+        index += step
+    }
+    false
+}
+
+fn a11yAppendWithSpace(&builder String, value String) void {
+    if text.ByteLen(builder) > 0 {
+        builder = text.Copy(builder) + " "
+    }
+    builder = text.Copy(builder) + value
+}
+
+fn a11yContainsNode(&nodes arena<WidgetId>, widget WidgetId) bool {
+    var position u64 = 0
+    while position < nodes.len() {
+        const item = visitArena<WidgetId, WidgetId>(&nodes, position, fn(entry WidgetId) WidgetId { entry })
+        if sameWidget(item, widget) return true
+        position += 1
+    }
+    false
+}
+
+/// The %g form of printf for an accessible number.
+fn a11yNumberText(value f64) String {
+    reals.General(value, 6)
+}
+
+/// gtk_at_context_get_text_accumulate: WAI-ARIA accessible name and description computation.
+fn a11yTextAccumulate(&state UiState, widget WidgetId, &nodes arena<WidgetId>, &result String, property AccessibleProperty, relation AccessibleRelation, isRef bool, isChild bool, checkDuplicates bool) void {
+    const role = a11yRoleOf(&state, widget)
+    if !isRef {
+        const hidden = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Hidden))
+        match hidden {
+            None: {}
+            Some(value): {
+                if value.Flag return
+            }
+        }
+    }
+    if accessibleRoleSupportsNameFromAuthor(role) {
+        if !isRef && a11yHasRelation(&state, widget, relation) {
+            var targets = a11yRelationTargets(&state, widget, relation)
+            var position u64 = 0
+            while position < targets.len() {
+                const target = visitArena<WidgetId, WidgetId>(&targets, position, fn(item WidgetId) WidgetId { item })
+                position += 1
+                if a11yContainsNode(&nodes, target) continue
+                discard nodes.add(target)
+                a11yTextAccumulate(&state, target, &nodes, &result, property, relation, true, false, checkDuplicates)
+            }
+            return
+        }
+        const authored = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(property))
+        match authored {
+            None: {}
+            Some(value): {
+                if text.ByteLen(value.Text) > 0 {
+                    a11yAppendWithSpace(&result, value.Text)
+                    return
+                }
+            }
+        }
+    }
+    const labelChild = AccessiblePropertyValue(property) == AccessiblePropertyValue(.Label) && isChild
+    const labelRef = AccessibleRelationValue(relation) == AccessibleRelationValue(.LabelledBy) && isRef
+    if labelChild || labelRef {
+        if AccessibleRoleValue(role) == AccessibleRoleValue(.TextBox) {
+            const slot = liveSlot(&state, widget) else { return }
+            const target = editableTextSlot(&state, slot)
+            if target != noWidget() {
+                const content = textBufferText(&state, target)
+                if a11yNotJustSpace(content) {
+                    a11yAppendWithSpace(&result, content)
+                }
+            }
+            return
+        }
+        if accessibleRoleIsRangeSubclass(role) {
+            const valueText = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.ValueText))
+            match valueText {
+                Some(value): {
+                    a11yAppendWithSpace(&result, value.Text)
+                    return
+                }
+                None: {}
+            }
+            const valueNow = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(.ValueNow))
+            match valueNow {
+                Some(value): {
+                    if text.ByteLen(result) > 0 {
+                        result = text.Copy(result) + " "
+                    }
+                    result = text.Copy(result) + a11yNumberText(value.Number)
+                }
+                None: {}
+            }
+            return
+        }
+    }
+    if accessibleRoleSupportsNameFromContent(role) || isRef || isChild {
+        var collected = ""
+        var child = a11yFirstChildOf(&state, widget)
+        while child.Slot != noWidget() {
+            a11yTextAccumulate(&state, child, &nodes, &collected, property, relation, false, true, checkDuplicates)
+            child = a11yNextSiblingOf(&state, child)
+        }
+        if text.ByteLen(collected) > 0 {
+            a11yAppendWithSpace(&result, collected)
+            return
+        }
+    }
+    const slot = liveSlot(&state, widget) else { return }
+    const tooltip = visitArena<widgetNode, String>(&state.nodes, u64.From(slot), fn(node widgetNode) String { text.Copy(node.tooltip) })
+    if !a11yNotJustSpace(tooltip) return
+    var append = !checkDuplicates
+    if !append {
+        const description = a11yText(&state, widget, .Description, .DescribedBy, false)
+        const name = a11yText(&state, widget, .Label, .LabelledBy, false)
+        const forLabel = AccessiblePropertyValue(property) == AccessiblePropertyValue(.Label) && tooltip != description
+        const forDescription = AccessiblePropertyValue(property) == AccessiblePropertyValue(.Description) && tooltip != name
+        append = forLabel || forDescription
+    }
+    if append {
+        a11yAppendWithSpace(&result, tooltip)
+    }
+}
+
+/// gtk_at_context_get_text.
+fn a11yText(&state UiState, widget WidgetId, property AccessibleProperty, relation AccessibleRelation, checkDuplicates bool) String {
+    const role = a11yRoleOf(&state, widget)
+    if accessibleRoleIsNameProhibited(role) return ""
+    var subject = widget
+    if a11yIsNestedButton(&state, subject) {
+        subject = a11yParentOf(&state, subject)
+        if a11yIsNestedButton(&state, subject) {
+            subject = a11yParentOf(&state, subject)
+        }
+    }
+    var nodes = newArena<WidgetId>()
+    var result = ""
+    a11yTextAccumulate(&state, subject, &nodes, &result, property, relation, false, false, checkDuplicates)
+    result
+}
+
+/// gtk_at_context_get_name.
+fn a11yNameOf(&state UiState, widget WidgetId) String {
+    a11yText(&state, widget, .Label, .LabelledBy, false)
+}
+
+/// gtk_at_context_get_description.
+fn a11yDescriptionOf(&state UiState, widget WidgetId) String {
+    a11yText(&state, widget, .Description, .DescribedBy, true)
+}
+
+/// gtk_accessible_should_present.
+fn a11yShouldPresent(&state UiState, widget WidgetId) bool {
+    if !a11yObjectAlive(&state, widget) return false
+    if !a11yIsPage(widget) {
+        const visible = visitArena<widgetNode, bool>(&state.nodes, u64.From(widget.Slot), fn(node widgetNode) bool { node.visible })
+        if !visible return false
+    }
+    const role = AccessibleRoleValue(a11yRoleOf(&state, widget))
+    if role == AccessibleRoleValue(.None) || role == AccessibleRoleValue(.Presentation) return false
+    const hidden = a11yValueOf(&state, widget, .State, AccessibleStateValue(.Hidden)) else { return true }
+    !hidden.Flag
+}

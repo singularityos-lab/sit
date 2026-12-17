@@ -1537,6 +1537,9 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     finished.resizeQueued = false
     finished.allocNeeded = false
     restoreWidget(&state, slot, $finished)
+    if sizeChanged {
+        a11yBoundsChanged(&state, slot)
+    }
 }
 
 /// The children of a widget that kept its allocation follow its new position: in GTK they hold a

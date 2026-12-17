@@ -870,6 +870,10 @@ fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
     })
     if tv.hasBuffer {
         const old = tv.buffer
+        const oldCount = bufferCharCount(old)
+        ui.Edit(fn(&state UiState) void capture(id, oldCount) {
+            atspiTextContentsChanged(&state, id, false, 0, i64.From(oldCount))
+        })
         var anchored = ui.Edit(fn(&state UiState) own arena<WidgetId> capture(id) {
             var widgets = newArena<WidgetId>()
             const slot = tvSlotIn(&state, id)
@@ -932,6 +936,10 @@ fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
             if mapped {
                 next.AddSelectionClipboard(displayPrimaryClipboard())
             }
+            const nextCount = bufferCharCount(next)
+            ui.Edit(fn(&state UiState) void capture(id, nextCount) {
+                atspiTextContentsChanged(&state, id, true, 0, i64.From(nextCount))
+            })
         }
     }
     tvWithVoid(id, fn(&state UiState, slot u32) void {

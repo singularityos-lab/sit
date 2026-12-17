@@ -470,6 +470,8 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
     const previousLast = stackLast(&state, slot)
     if previousLast != noWidget() {
         setChildVisible(&state, previousLast, false)
+        const page = a11yPageOf(widgetIdOf(&state, previousLast))
+        a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(true))
     }
     stack.lastVisibleChild = noWidgetId()
     if current != noWidget() {
@@ -481,6 +483,8 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
         } else {
             setChildVisible(&state, current, false)
         }
+        const page = a11yPageOf(widgetIdOf(&state, current))
+        a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(true))
     }
     stack.visibleChild = noWidgetId()
     if target != noWidget() {
@@ -489,6 +493,8 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
     storeStack(&state, slot, stack)
     if target != noWidget() {
         setChildVisible(&state, target, true)
+        const page = a11yPageOf(widgetIdOf(&state, target))
+        a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(false))
         if containsFocus {
             const lastFocus = stackPageOf(&state, target).lastFocus
             const remembered = liveSlot(&state, lastFocus) else { noWidget() }
@@ -611,6 +617,8 @@ fn stackUpdateChildVisible(&state UiState, slot u32, child u32) stackEffects {
         cleared.lastVisibleChild = noWidgetId()
         storeStack(&state, slot, cleared)
     }
+    const page = a11yPageOf(widgetIdOf(&state, child))
+    a11yUpdateState(&state, page, .Hidden, AccessibleBoolean(!visible))
     effects
 }
 
@@ -654,6 +662,11 @@ fn stackAddPage(stack WidgetId, child WidgetId, page stackPageInfo) bool {
         const slot = liveSlot(&state, stack) else { return .None }
         const added = liveSlot(&state, child) else { return .None }
         if widgetLink(&state, added, 0) != noWidget() return .None
+        const pageId = a11yPageOf(child)
+        a11ySetParent(&state, child, pageId, noWidgetId())
+        if text.ByteLen(page.title) > 0 {
+            a11yUpdateProperty(&state, pageId, .Label, AccessibleString(page.title))
+        }
         const tail = widgetLink(&state, slot, 4)
         insertWidgetAfter(&state, added, slot, tail)
         storeStackPage(&state, added, page)
@@ -1182,12 +1195,21 @@ struct StackPage {
         text.Copy(page.title)
     }
 
+    /// gtk_stack_page_set_title: the title is also the accessible label of the page.
     fn SetTitle(self, title String) void {
-        updateStackPage(self.id, fn(&page stackPageInfo) bool capture(title) {
+        const child = self.id
+        const changed = ui.Edit(fn(&state UiState) bool capture(child, title) {
+            const slot = liveSlot(&state, child) else { return false }
+            var page = stackPageOf(&state, slot)
             if text.Equal(page.title, title) return false
             page.title = text.Copy(title)
+            storeStackPage(&state, slot, page)
+            a11yUpdateProperty(&state, a11yPageOf(child), .Label, AccessibleString(title))
             true
         })
+        if changed {
+            emitEvent(child, eventStackPageChanged())
+        }
     }
 
     fn GetIconName(self) String {

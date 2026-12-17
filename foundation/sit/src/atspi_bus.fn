@@ -1,0 +1,453 @@
+package sit
+
+import dbus
+import gvariant
+import std.text
+
+/// Which accessibility backend the contexts use: gtk_at_context_create's choice.
+fn atspiModeUnknown() u8 { 0 }
+fn atspiModeTest() u8 { 1 }
+fn atspiModeAtspi() u8 { 2 }
+fn atspiModeNone() u8 { 3 }
+
+/// One AT that listens to events, with its registration count.
+struct atspiListener {
+    sender String
+    count u32
+}
+
+/// The AT-SPI context of one widget: its object path and the interfaces it exports.
+struct atspiContext {
+    generation u32
+    used bool
+    path String
+    registered bool
+    interfaces own arena<String>
+    textCursor i32
+    textBound i32
+}
+
+fn unusedAtspiContext() atspiContext {
+    atspiContext { generation = 0 used = false path = "" registered = false interfaces = newArena<String>() textCursor = 0 textBound = 0 }
+}
+
+/// GtkAtSpiRoot and GtkAtSpiCache: the connection to the accessibility bus and the exported tree.
+struct atspiState {
+    mode u8
+    address String
+    connected bool
+    unique String
+    basePath String
+    desktopName String
+    desktopPath String
+    applicationId i32
+    rootExported bool
+    registerPending bool
+    connectRequested bool
+    connectStarted bool
+    sandboxBlocked bool
+    toplevelsKnown bool
+    cacheExported bool
+    sandboxed bool
+    canUseEventListeners bool
+    listenersKnown bool
+    listeners own arena<atspiListener>
+    queued own arena<WidgetId>
+    cache own arena<WidgetId>
+    inGetItems bool
+    contexts own arena<atspiContext>
+    pathKeys own arena<u64>
+    pathCount u64
+    outbox own arena<busOutgoing>
+}
+
+fn newAtspiState() own atspiState {
+    own atspiState {
+        mode = atspiModeUnknown()
+        address = ""
+        connected = false
+        unique = ""
+        basePath = ""
+        desktopName = ""
+        desktopPath = ""
+        applicationId = 0
+        rootExported = false
+        registerPending = false
+        connectRequested = false
+        connectStarted = false
+        sandboxBlocked = false
+        toplevelsKnown = false
+        cacheExported = false
+        sandboxed = false
+        canUseEventListeners = false
+        listenersKnown = false
+        listeners = newArena<atspiListener>()
+        queued = newArena<WidgetId>()
+        cache = newArena<WidgetId>()
+        inGetItems = false
+        contexts = newArena<atspiContext>()
+        pathKeys = newArena<u64>()
+        pathCount = 0
+        outbox = newArena<busOutgoing>()
+    }
+}
+
+fn atspiRootPath() String {
+    "/org/a11y/atspi/accessible/root"
+}
+
+fn atspiCachePath() String {
+    "/org/a11y/atspi/cache"
+}
+
+fn atspiRegistryPath() String {
+    "/org/a11y/atspi/registry"
+}
+
+fn atspiNullPath() String {
+    "/org/a11y/atspi/null"
+}
+
+/// The help SIT_A11Y=help prints.
+fn atspiPrintHelp() void {
+    print("Supported arguments for SIT_A11Y environment variable:\n   accesskit - Disabled during SIT build\n       atspi - Use the AT-SPI accessibility backend\n        test - Use the test accessibility backend\n        none - Disable the accessibility backend\n        help - Print this help\n\nOther arguments will cause a warning and be ignored.\n")
+}
+
+/// The text of a D-Bus error as GDBus puts it in a GError message.
+fn atspiErrorText(event busEvent) String {
+    var reason = ""
+    if event.arguments.Len() > 0 && event.arguments.Child(0).Is("s") {
+        reason = event.arguments.Child(0).Text()
+    }
+    "GDBus.Error:" + text.Copy(event.errorName) + ": " + reason
+}
+
+/// gtk_at_context_create's backend choice and get_bus_address: SIT_A11Y, then AT_SPI_BUS_ADDRESS,
+/// then org.a11y.Bus.GetAddress on the session bus.
+task atspiDiscover() atspiDiscovery {
+    var env = asciiLower(environmentValue("SIT_A11Y"))
+    if text.ByteLen(env) == 0 {
+        env = "0"
+    }
+    if env == "help" {
+        atspiPrintHelp()
+        env = "0"
+    }
+    if env == "none" return atspiDiscovery { mode = atspiModeNone() address = "" }
+    const wantsAtspi = env == "0" || env == "atspi"
+    if !wantsAtspi {
+        if env != "test" {
+            sitWarning("Unrecognized accessibility backend \"" + environmentValue("SIT_A11Y") + "\". Try SIT_A11Y=help")
+        }
+        return atspiDiscovery { mode = atspiModeTest() address = "" }
+    }
+    const fromEnvironment = environmentValue("AT_SPI_BUS_ADDRESS")
+    if text.ByteLen(fromEnvironment) > 0 return atspiDiscovery { mode = atspiModeAtspi() address = fromEnvironment }
+    if dbus.SessionBusPath().IsNone() {
+        sitWarning("Unable to acquire session bus: Cannot autolaunch D-Bus without X11 $DISPLAY")
+        return atspiDiscovery { mode = atspiModeTest() address = "" }
+    }
+    const asking = spawn sessionCall($dbus.NewMethodCall("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress"))
+    const answered = $asking.wait()
+    const reply = answered else {
+        sitWarning("Unable to acquire session bus: Could not connect")
+        return atspiDiscovery { mode = atspiModeTest() address = "" }
+    }
+    if reply.kind == busEventError() {
+        sitWarning("Unable to acquire the address of the accessibility bus: " + atspiErrorText(reply) + ". If you are attempting to run SIT without a11y support, SIT_A11Y should be set to 'none'.")
+        return atspiDiscovery { mode = atspiModeTest() address = "" }
+    }
+    if !reply.arguments.Is("(s)") return atspiDiscovery { mode = atspiModeTest() address = "" }
+    const address = reply.arguments.Child(0).Text()
+    if text.ByteLen(address) == 0 return atspiDiscovery { mode = atspiModeTest() address = "" }
+    atspiDiscovery { mode = atspiModeAtspi() address = address }
+}
+
+struct atspiDiscovery {
+    mode u8
+    address String
+}
+
+/// gtk_at_spi_root_constructed: the accessibility bus connection.
+struct atspiLink {
+    mode u8
+    address String
+    unique String
+    connection Option<own dbus.Connection>
+}
+
+task atspiConnect() atspiLink {
+    const discovering = spawn atspiDiscover()
+    const found = $discovering.wait()
+    const atspiDiscovery { mode address } = found
+    if mode != atspiModeAtspi() return atspiLink { mode = mode address = "" unique = "" connection = .None }
+    const socket = dbus.SessionBusPathFrom(address, "") else {
+        sitCritical("Unable to connect to the accessibility bus at '" + address + "': Unsupported address '" + address + "'")
+        return atspiLink { mode = atspiModeAtspi() address = text.Copy(address) unique = "" connection = .None }
+    }
+    const connecting = spawn dbus.Connect($socket)
+    const connected = $connecting.wait()
+    const connection = connected else error {
+        sitCritical("Unable to connect to the accessibility bus at '" + address + "': " + atspiConnectReason(error))
+        return atspiLink { mode = atspiModeAtspi() address = text.Copy(address) unique = "" connection = .None }
+    }
+    const unique = text.Copy(connection.Name)
+    atspiLink { mode = atspiModeAtspi() address = text.Copy(address) unique = unique connection = .Some(connection) }
+}
+
+/// The GError message GDBus gives for a failed connection, as far as dbus.Error tells it.
+fn atspiConnectReason(error dbus.Error) String {
+    match error {
+        Io: "Could not connect"
+        Closed: "Underlying GIOStream returned 0 bytes on an async read"
+        Rejected: "Exhausted all available authentication mechanisms (tried: EXTERNAL) (available: EXTERNAL)"
+        Protocol: "Protocol error"
+        Invalid: "Invalid message"
+    }
+}
+
+/// A call the bus task sent, so its reply can be handed on with the member it answers.
+struct atspiPendingCall {
+    serial u32
+    interface String
+    member String
+}
+
+/// The accessibility bus task: sends what the UI task queues and hands on every message it reads,
+/// with replies carrying the interface and member of the call they answer.
+task atspiBusLoop($connection Option<own dbus.Connection>, $requests Sender<busEvent>, $outgoing Receiver<busOutgoing>) void {
+    const live = connection else {
+        while true {
+            const queued = outgoing.receive() else error {
+                discard error
+                break
+            }
+            discard queued
+        }
+        discard requests
+        return
+    }
+    const dbus.Halves { Inbound Outbound Control Name ServerID } = dbus.Split($live)
+    discard Name
+    discard ServerID
+    var control = Control
+    const Channel { sender as relaySender receiver as incoming } = channel<busEvent>(16)
+    const reader = spawn busRelay($Inbound, $relaySender)
+    var writer Option<own dbus.Outbound> = .Some(Outbound)
+    var pending = newArena<atspiPendingCall>()
+    var readerOpen = true
+    while readerOpen {
+        select {
+            const queued = outgoing.receive(): {
+                const open = replace writer with .None
+                const sending = spawn sendTracked($open, $outgoingMessage(queued))
+                const sent = $sending.wait()
+                const sentMessage { writer as kept serial } = sent
+                writer = kept
+                if queued.kind == busEventCall() && serial != 0 {
+                    discard pending.add(atspiPendingCall { serial = serial interface = text.Copy(queued.interface) member = text.Copy(queued.member) })
+                }
+            }
+            const event = incoming.receive(): {
+                if event.kind == 0 {
+                    readerOpen = false
+                    continue
+                }
+                const isReply = event.kind == busEventReturn() || event.kind == busEventError()
+                const answered = event.replySerial
+                var forwarded = event
+                if isReply {
+                    var position u64 = 0
+                    while position < pending.len() {
+                        const call = pending.take(position) else {
+                            position += 1
+                            continue
+                        }
+                        if call.serial == answered {
+                            forwarded.interface = text.Copy(call.interface)
+                            forwarded.member = text.Copy(call.member)
+                            continue
+                        }
+                        pending.restore(position, $call)
+                        position += 1
+                    }
+                }
+                requests.send(forwarded) else error {
+                    discard error
+                    continue
+                }
+            }
+            else error: {
+                discard error
+                break
+            }
+        }
+    }
+    discard control.Abort()
+    discard incoming
+    discard writer
+    discard reader
+    discard requests
+}
+
+/// The index of the context paths: open addressing over slot + 1, keyed by the path hash.
+fn atspiPathHash(path String) u64 {
+    var hash u64 = 14695981039346656037
+    var index u64 = 0
+    const total = text.ByteLen(path)
+    while index < total {
+        hash = ((hash ^ utf8Byte(path, index)) * 1099511628211) % 18446744073709551615
+        index += 1
+    }
+    hash
+}
+
+fn atspiIndexRebuild(&atspi atspiState, size u64) void {
+    atspi.pathKeys.clear()
+    var bucket u64 = 0
+    while bucket < size {
+        discard atspi.pathKeys.add(0)
+        bucket += 1
+    }
+    atspi.pathCount = 0
+    var slot u64 = 0
+    while slot < atspi.contexts.len() {
+        const path = visitArena<atspiContext, String>(&atspi.contexts, slot, fn(item atspiContext) String {
+            if !item.used return ""
+            text.Copy(item.path)
+        })
+        if text.ByteLen(path) > 0 {
+            atspiIndexPlace(&atspi, path, slot)
+        }
+        slot += 1
+    }
+}
+
+fn atspiIndexPlace(&atspi atspiState, path String, slot u64) void {
+    const size = atspi.pathKeys.len()
+    var bucket = atspiPathHash(path) % size
+    while true {
+        const taken = visitArena<u64, u64>(&atspi.pathKeys, bucket, fn(item u64) u64 { item })
+        if taken == 0 {
+            discard atspi.pathKeys.take(bucket)
+            atspi.pathKeys.restore(bucket, $(slot + 1))
+            atspi.pathCount += 1
+            return
+        }
+        bucket = (bucket + 1) % size
+    }
+}
+
+/// Adds a context path to the index, growing it to keep it at most half full.
+fn atspiIndexAdd(&atspi atspiState, path String, slot u64) void {
+    if atspi.pathKeys.len() == 0 || (atspi.pathCount + 1) * 2 > atspi.pathKeys.len() {
+        var size u64 = 64
+        while size < (atspi.pathCount + 1) * 4 {
+            size = size * 2
+        }
+        atspiIndexRebuild(&atspi, size)
+    }
+    atspiIndexPlace(&atspi, path, slot)
+}
+
+/// The widget whose context lives at the path, if any.
+fn atspiContextAt(&state UiState, path String) Option<WidgetId> {
+    const size = state.a11y.atspi.pathKeys.len()
+    if size == 0 return .None
+    var bucket = atspiPathHash(path) % size
+    var probes u64 = 0
+    while probes < size {
+        const entry = visitArena<u64, u64>(&state.a11y.atspi.pathKeys, bucket, fn(item u64) u64 { item })
+        if entry == 0 return .None
+        const slot = entry - 1
+        const found = visitArena<atspiContext, Option<u32>>(&state.a11y.atspi.contexts, slot, fn(item atspiContext) Option<u32> capture(path) {
+            if !item.used return .None
+            if !text.Equal(item.path, path) return .None
+            .Some(item.generation)
+        })
+        match found {
+            Some(generation): { return atspiObjectOfKey(slot, generation) }
+            None: {}
+        }
+        bucket = (bucket + 1) % size
+        probes += 1
+    }
+    .None
+}
+
+/// Drops a context from the index; the index is rebuilt so probing stays correct.
+fn atspiIndexRemove(&atspi atspiState) void {
+    const size = atspi.pathKeys.len()
+    if size == 0 return
+    atspiIndexRebuild(&atspi, size)
+}
+
+/// Queues a message for the accessibility bus.
+fn atspiSend(&state UiState, $message busOutgoing) void {
+    if !state.a11y.atspi.connected {
+        discard message
+        return
+    }
+    discard state.a11y.atspi.outbox.add($message)
+}
+
+fn atspiTakeOutbox() own arena<busOutgoing> {
+    ui.Edit(fn(&state UiState) own arena<busOutgoing> {
+        var taken = replace state.a11y.atspi.outbox with newArena<busOutgoing>()
+        taken
+    })
+}
+
+/// A signal on the accessibility bus.
+fn atspiSignal(path String, interface String, member String, arguments gvariant.Variant) busOutgoing {
+    busOutgoing {
+        kind = busEventSignal()
+        destination = ""
+        path = text.Copy(path)
+        interface = text.Copy(interface)
+        member = text.Copy(member)
+        errorName = ""
+        replySerial = 0
+        arguments = variantCopy(arguments)
+    }
+}
+
+/// gtk_at_spi_null_ref.
+fn atspiNullRef() gvariant.Variant {
+    var ref = gvariant.NewTuple()
+    ref.Add(gvariant.String(""))
+    ref.Add(gvariant.ObjectPath(atspiNullPath()))
+    ref.Tuple()
+}
+
+fn atspiRef(name String, path String) gvariant.Variant {
+    var ref = gvariant.NewTuple()
+    ref.Add(gvariant.String(name))
+    ref.Add(gvariant.ObjectPath(path))
+    ref.Tuple()
+}
+
+/// gtk_at_spi_root_to_ref.
+fn atspiRootRef(&state UiState) gvariant.Variant {
+    atspiRef(state.a11y.atspi.unique, atspiRootPath())
+}
+
+/// The (siiva{sv}) arguments of an org.a11y.atspi.Event signal.
+fn atspiEventArguments(kind String, detail1 i32, detail2 i32, value gvariant.Variant) gvariant.Variant {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(kind))
+    arguments.Add(gvariant.Int32(detail1))
+    arguments.Add(gvariant.Int32(detail2))
+    arguments.Add(gvariant.Wrap(value))
+    arguments.Add(gvariant.NewArray().Array("{sv}"))
+    arguments.Tuple()
+}
+
+/// gtk_at_spi_emit_children_changed.
+fn atspiEmitChildrenChanged(&state UiState, path String, added bool, index i32, child gvariant.Variant) void {
+    var change = "remove"
+    if added {
+        change = "add"
+    }
+    atspiSend(&state, atspiSignal(path, "org.a11y.atspi.Event.Object", "ChildrenChanged", atspiEventArguments(change, index, 0, child)))
+}

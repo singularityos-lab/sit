@@ -244,6 +244,7 @@ struct widgetNode {
     widthRequest i32
     heightRequest i32
     opacity f64
+    buildableId String
     overflow Overflow
     direction TextDirection
     name String
@@ -325,6 +326,7 @@ struct widgetNode {
     range rangeState
     meter meterState
     mapped bool
+    realized bool
     muxer u32
     actionHelper u32
     media mediaWidgetState
@@ -380,6 +382,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         widthRequest = -1
         heightRequest = -1
         opacity = 1.0
+        buildableId = ""
         overflow = .Visible
         direction = .None
         name = ""
@@ -473,6 +476,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         range = newRangeState()
         meter = newMeterState()
         mapped = false
+        realized = false
         muxer = 0
         actionHelper = 0
         media = newMediaWidgetState()

@@ -1,0 +1,805 @@
+package sit
+
+import std.text
+
+/// A laid out text as the accessibility helpers of gtkpango.c read it: the text, one log attribute
+/// per position and the byte span [start, length] of each layout line.
+struct pangoAccessText {
+    value String
+    attrs own arena<textLogAttr>
+    lines own arena<[2]u32>
+}
+
+/// A piece of text with its character offsets.
+struct pangoSpan {
+    value String
+    start i32
+    end i32
+}
+
+fn newPangoAccessText(value String, $lines own arena<[2]u32>) pangoAccessText {
+    pangoAccessText { value = text.Copy(value) attrs = computeLogAttrs(value) lines = lines }
+}
+
+/// The single line layout of a one line text.
+fn pangoSingleLine(value String) own arena<[2]u32> {
+    var lines = newArena<[2]u32>()
+    const length = u32.From(text.ByteLen(value)) else { 0 }
+    discard lines.add([0, length])
+    lines
+}
+
+fn pangoAttrCount(&layout pangoAccessText) i32 {
+    const count = i32.From(layout.attrs.len()) else { 0 }
+    count
+}
+
+fn pangoAttrAt(&layout pangoAccessText, offset i32) textLogAttr {
+    const none = textLogAttr { cursor = false wordStart = false wordEnd = false sentenceStart = false sentenceEnd = false }
+    if offset < 0 return none
+    const index = u64.From(offset) else { return none }
+    if index >= layout.attrs.len() return none
+    visitArena<textLogAttr, textLogAttr>(&layout.attrs, index, fn(item textLogAttr) textLogAttr { item })
+}
+
+fn pangoLineAt(&layout pangoAccessText, index u64) [2]i32 {
+    const span = visitArena<[2]u32, [2]u32>(&layout.lines, index, fn(item [2]u32) [2]u32 { item })
+    const start = i32.From(span[0]) else { 0 }
+    const length = i32.From(span[1]) else { 0 }
+    [start, length]
+}
+
+fn pangoOffsetOfIndex(&layout pangoAccessText, index i32) i32 {
+    const byte = u64.From(index) else { return 0 }
+    utf8OffsetOfByte(layout.value, byte)
+}
+
+fn pangoIndexOfOffset(&layout pangoAccessText, offset i32) i32 {
+    const byte = i32.From(utf8ByteIndex(layout.value, offset)) else { 0 }
+    byte
+}
+
+/// gtk_pango_move_chars.
+fn pangoMoveChars(&layout pangoAccessText, from i32, by i32) i32 {
+    const count = pangoAttrCount(&layout)
+    var offset = from
+    var remaining = by
+    while remaining > 0 && offset < count - 1 {
+        offset += 1
+        while offset < count - 1 && !pangoAttrAt(&layout, offset).cursor {
+            offset += 1
+        }
+        remaining -= 1
+    }
+    while remaining < 0 && offset > 0 {
+        offset -= 1
+        while offset > 0 && !pangoAttrAt(&layout, offset).cursor {
+            offset -= 1
+        }
+        remaining += 1
+    }
+    offset
+}
+
+/// gtk_pango_move_words.
+fn pangoMoveWords(&layout pangoAccessText, from i32, by i32) i32 {
+    const count = pangoAttrCount(&layout)
+    var offset = from
+    var remaining = by
+    while remaining > 0 && offset < count - 1 {
+        offset += 1
+        while offset < count - 1 && !pangoAttrAt(&layout, offset).wordEnd {
+            offset += 1
+        }
+        remaining -= 1
+    }
+    while remaining < 0 && offset > 0 {
+        offset -= 1
+        while offset > 0 && !pangoAttrAt(&layout, offset).wordStart {
+            offset -= 1
+        }
+        remaining += 1
+    }
+    offset
+}
+
+/// gtk_pango_move_sentences.
+fn pangoMoveSentences(&layout pangoAccessText, from i32, by i32) i32 {
+    const count = pangoAttrCount(&layout)
+    var offset = from
+    var remaining = by
+    while remaining > 0 && offset < count - 1 {
+        offset += 1
+        while offset < count - 1 && !pangoAttrAt(&layout, offset).sentenceEnd {
+            offset += 1
+        }
+        remaining -= 1
+    }
+    while remaining < 0 && offset > 0 {
+        offset -= 1
+        while offset > 0 && !pangoAttrAt(&layout, offset).sentenceStart {
+            offset -= 1
+        }
+        remaining += 1
+    }
+    offset
+}
+
+/// gtk_pango_is_inside_word.
+fn pangoInsideWord(&layout pangoAccessText, from i32) bool {
+    var offset = from
+    while offset >= 0 && !(pangoAttrAt(&layout, offset).wordStart || pangoAttrAt(&layout, offset).wordEnd) {
+        offset -= 1
+    }
+    if offset >= 0 return pangoAttrAt(&layout, offset).wordStart
+    false
+}
+
+/// gtk_pango_is_inside_sentence.
+fn pangoInsideSentence(&layout pangoAccessText, from i32) bool {
+    var offset = from
+    while offset >= 0 && !(pangoAttrAt(&layout, offset).sentenceStart || pangoAttrAt(&layout, offset).sentenceEnd) {
+        offset -= 1
+    }
+    if offset >= 0 return pangoAttrAt(&layout, offset).sentenceStart
+    false
+}
+
+/// gtk_pango_get_line_start: the line holding offset, or the last line, up to the next line start.
+fn pangoLineStart(&layout pangoAccessText, offset i32) [2]i32 {
+    const index = pangoIndexOfOffset(&layout, offset)
+    var startIndex = 0
+    var endIndex = 0
+    var previousEnd = 0
+    var found = false
+    var line u64 = 0
+    const count = layout.lines.len()
+    while line < count {
+        const span = pangoLineAt(&layout, line)
+        startIndex = span[0]
+        endIndex = span[0] + span[1]
+        const last = line + 1 >= count
+        if index >= startIndex && (index < endIndex || last) {
+            if !last {
+                endIndex = pangoLineAt(&layout, line + 1)[0]
+            }
+            found = true
+            break
+        }
+        previousEnd = endIndex
+        line += 1
+    }
+    if !found {
+        startIndex = previousEnd
+        endIndex = startIndex
+    }
+    [pangoOffsetOfIndex(&layout, startIndex), pangoOffsetOfIndex(&layout, endIndex)]
+}
+
+fn pangoSpanOf(&layout pangoAccessText, start i32, end i32) pangoSpan {
+    pangoSpan { value = utf8Substring(layout.value, start, end) start = start end = end }
+}
+
+fn pangoEmptySpan() pangoSpan {
+    pangoSpan { value = "" start = 0 end = 0 }
+}
+
+/// gtk_pango_get_string_at with an accessible text granularity (character, word, sentence, line, paragraph).
+fn pangoStringAt(&layout pangoAccessText, offset i32, granularity u32) pangoSpan {
+    if layout.value == "" return pangoEmptySpan()
+    const count = pangoAttrCount(&layout)
+    var start = offset
+    var end = start
+    if granularity == 0 {
+        end = pangoMoveChars(&layout, end, 1)
+    }
+    if granularity == 1 {
+        if !pangoAttrAt(&layout, start).wordStart {
+            start = pangoMoveWords(&layout, start, -1)
+        }
+        if pangoInsideWord(&layout, end) {
+            end = pangoMoveWords(&layout, end, 1)
+        }
+        while !pangoAttrAt(&layout, end).wordStart && end < count - 1 {
+            end = pangoMoveChars(&layout, end, 1)
+        }
+    }
+    if granularity == 2 {
+        if !pangoAttrAt(&layout, start).sentenceStart {
+            start = pangoMoveSentences(&layout, start, -1)
+        }
+        if pangoInsideSentence(&layout, end) {
+            end = pangoMoveSentences(&layout, end, 1)
+        }
+        while !pangoAttrAt(&layout, end).sentenceStart && end < count - 1 {
+            end = pangoMoveChars(&layout, end, 1)
+        }
+    }
+    if granularity == 3 {
+        const bounds = pangoLineStart(&layout, offset)
+        start = bounds[0]
+        end = bounds[1]
+    }
+    if granularity == 4 {
+        start = 0
+        end = utf8Length(layout.value)
+    }
+    pangoSpanOf(&layout, start, end)
+}
+
+fn atspiBoundaryChar() u32 { 0 }
+fn atspiBoundaryWordStart() u32 { 1 }
+fn atspiBoundaryWordEnd() u32 { 2 }
+fn atspiBoundarySentenceStart() u32 { 3 }
+fn atspiBoundarySentenceEnd() u32 { 4 }
+fn atspiBoundaryLineStart() u32 { 5 }
+fn atspiBoundaryLineEnd() u32 { 6 }
+
+/// pango_layout_get_line_before.
+fn pangoLineBefore(&layout pangoAccessText, offset i32, boundary u32) [2]i32 {
+    const index = pangoIndexOfOffset(&layout, offset)
+    var startIndex = 0
+    var endIndex = 0
+    var previousStart = 0
+    var previousLength = 0
+    var previousPreviousStart = 0
+    var previousPreviousLength = 0
+    var lineSeen = 0
+    var found = false
+    var line u64 = 0
+    while line < layout.lines.len() {
+        const span = pangoLineAt(&layout, line)
+        startIndex = span[0]
+        const length = span[1]
+        endIndex = startIndex + length
+        if index >= startIndex && index <= endIndex {
+            if lineSeen > 0 {
+                if boundary == atspiBoundaryLineStart() {
+                    endIndex = startIndex
+                    startIndex = previousStart
+                } else {
+                    startIndex = if lineSeen > 1 { previousPreviousStart + previousPreviousLength } else { 0 }
+                    endIndex = previousStart + previousLength
+                }
+            } else {
+                startIndex = 0
+                endIndex = 0
+            }
+            found = true
+            break
+        }
+        previousPreviousStart = previousStart
+        previousPreviousLength = previousLength
+        previousStart = startIndex
+        previousLength = length
+        lineSeen += 1
+        line += 1
+    }
+    if !found {
+        startIndex = previousStart + previousLength
+        endIndex = startIndex
+    }
+    [pangoOffsetOfIndex(&layout, startIndex), pangoOffsetOfIndex(&layout, endIndex)]
+}
+
+/// pango_layout_get_line_at.
+fn pangoLineAtOffset(&layout pangoAccessText, offset i32, boundary u32) [2]i32 {
+    const index = pangoIndexOfOffset(&layout, offset)
+    var startIndex = 0
+    var endIndex = 0
+    var previousEnd = 0
+    var seen = false
+    var found = false
+    var line u64 = 0
+    const count = layout.lines.len()
+    while line < count {
+        const span = pangoLineAt(&layout, line)
+        startIndex = span[0]
+        endIndex = span[0] + span[1]
+        if index >= startIndex && index <= endIndex {
+            if boundary == atspiBoundaryLineStart() {
+                if line + 1 < count {
+                    endIndex = pangoLineAt(&layout, line + 1)[0]
+                }
+            } else {
+                if seen {
+                    startIndex = previousEnd
+                }
+            }
+            found = true
+            break
+        }
+        previousEnd = endIndex
+        seen = true
+        line += 1
+    }
+    if !found {
+        startIndex = previousEnd
+        endIndex = startIndex
+    }
+    [pangoOffsetOfIndex(&layout, startIndex), pangoOffsetOfIndex(&layout, endIndex)]
+}
+
+/// pango_layout_get_line_after.
+fn pangoLineAfter(&layout pangoAccessText, offset i32, boundary u32) [2]i32 {
+    const index = pangoIndexOfOffset(&layout, offset)
+    var startIndex = 0
+    var endIndex = 0
+    var previousEnd = 0
+    var found = false
+    var line u64 = 0
+    const count = layout.lines.len()
+    while line < count {
+        const span = pangoLineAt(&layout, line)
+        startIndex = span[0]
+        endIndex = span[0] + span[1]
+        if index >= startIndex && index <= endIndex {
+            if line + 1 < count {
+                const next = pangoLineAt(&layout, line + 1)
+                if boundary == atspiBoundaryLineStart() {
+                    startIndex = next[0]
+                    endIndex = if line + 2 < count { pangoLineAt(&layout, line + 2)[0] } else { startIndex + next[1] }
+                } else {
+                    startIndex = endIndex
+                    endIndex = next[0] + next[1]
+                }
+            } else {
+                startIndex = endIndex
+            }
+            found = true
+            break
+        }
+        previousEnd = endIndex
+        line += 1
+    }
+    if !found {
+        startIndex = previousEnd
+        endIndex = startIndex
+    }
+    [pangoOffsetOfIndex(&layout, startIndex), pangoOffsetOfIndex(&layout, endIndex)]
+}
+
+/// gtk_pango_get_text_before.
+fn pangoTextBefore(&layout pangoAccessText, offset i32, boundary u32) pangoSpan {
+    if layout.value == "" return pangoEmptySpan()
+    var start = offset
+    var end = start
+    if boundary == atspiBoundaryChar() {
+        start = pangoMoveChars(&layout, start, -1)
+    }
+    if boundary == atspiBoundaryWordStart() {
+        if !pangoAttrAt(&layout, start).wordStart {
+            start = pangoMoveWords(&layout, start, -1)
+        }
+        end = start
+        start = pangoMoveWords(&layout, start, -1)
+    }
+    if boundary == atspiBoundaryWordEnd() {
+        if pangoInsideWord(&layout, start) && !pangoAttrAt(&layout, start).wordStart {
+            start = pangoMoveWords(&layout, start, -1)
+        }
+        while !pangoAttrAt(&layout, start).wordEnd && start > 0 {
+            start = pangoMoveChars(&layout, start, -1)
+        }
+        end = start
+        start = pangoMoveWords(&layout, start, -1)
+        while !pangoAttrAt(&layout, start).wordEnd && start > 0 {
+            start = pangoMoveChars(&layout, start, -1)
+        }
+    }
+    if boundary == atspiBoundarySentenceStart() {
+        if !pangoAttrAt(&layout, start).sentenceStart {
+            start = pangoMoveSentences(&layout, start, -1)
+        }
+        end = start
+        start = pangoMoveSentences(&layout, start, -1)
+    }
+    if boundary == atspiBoundarySentenceEnd() {
+        if pangoInsideSentence(&layout, start) && !pangoAttrAt(&layout, start).sentenceStart {
+            start = pangoMoveSentences(&layout, start, -1)
+        }
+        while !pangoAttrAt(&layout, start).sentenceEnd && start > 0 {
+            start = pangoMoveChars(&layout, start, -1)
+        }
+        end = start
+        start = pangoMoveSentences(&layout, start, -1)
+        while !pangoAttrAt(&layout, start).sentenceEnd && start > 0 {
+            start = pangoMoveChars(&layout, start, -1)
+        }
+    }
+    if boundary == atspiBoundaryLineStart() || boundary == atspiBoundaryLineEnd() {
+        const bounds = pangoLineBefore(&layout, offset, boundary)
+        start = bounds[0]
+        end = bounds[1]
+    }
+    pangoSpanOf(&layout, start, end)
+}
+
+/// gtk_pango_get_text_after.
+fn pangoTextAfter(&layout pangoAccessText, offset i32, boundary u32) pangoSpan {
+    if layout.value == "" return pangoEmptySpan()
+    const count = pangoAttrCount(&layout)
+    var start = offset
+    var end = start
+    if boundary == atspiBoundaryChar() {
+        start = pangoMoveChars(&layout, start, 1)
+        end = pangoMoveChars(&layout, start, 1)
+    }
+    if boundary == atspiBoundaryWordStart() {
+        if pangoInsideWord(&layout, end) {
+            end = pangoMoveWords(&layout, end, 1)
+        }
+        while !pangoAttrAt(&layout, end).wordStart && end < count - 1 {
+            end = pangoMoveChars(&layout, end, 1)
+        }
+        start = end
+        if end < count - 1 {
+            end = pangoMoveWords(&layout, end, 1)
+            while !pangoAttrAt(&layout, end).wordStart && end < count - 1 {
+                end = pangoMoveChars(&layout, end, 1)
+            }
+        }
+    }
+    if boundary == atspiBoundaryWordEnd() {
+        end = pangoMoveWords(&layout, end, 1)
+        start = end
+        if end < count - 1 {
+            end = pangoMoveWords(&layout, end, 1)
+        }
+    }
+    if boundary == atspiBoundarySentenceStart() {
+        if pangoInsideSentence(&layout, end) {
+            end = pangoMoveSentences(&layout, end, 1)
+        }
+        while !pangoAttrAt(&layout, end).sentenceStart && end < count - 1 {
+            end = pangoMoveChars(&layout, end, 1)
+        }
+        start = end
+        if end < count - 1 {
+            end = pangoMoveSentences(&layout, end, 1)
+            while !pangoAttrAt(&layout, end).sentenceStart && end < count - 1 {
+                end = pangoMoveChars(&layout, end, 1)
+            }
+        }
+    }
+    if boundary == atspiBoundarySentenceEnd() {
+        end = pangoMoveSentences(&layout, end, 1)
+        start = end
+        if end < count - 1 {
+            end = pangoMoveSentences(&layout, end, 1)
+        }
+    }
+    if boundary == atspiBoundaryLineStart() || boundary == atspiBoundaryLineEnd() {
+        const bounds = pangoLineAfter(&layout, offset, boundary)
+        start = bounds[0]
+        end = bounds[1]
+    }
+    pangoSpanOf(&layout, start, end)
+}
+
+/// gtk_pango_get_text_at.
+fn pangoTextAt(&layout pangoAccessText, offset i32, boundary u32) pangoSpan {
+    if layout.value == "" return pangoEmptySpan()
+    const count = pangoAttrCount(&layout)
+    var start = offset
+    var end = start
+    if boundary == atspiBoundaryChar() {
+        end = pangoMoveChars(&layout, end, 1)
+    }
+    if boundary == atspiBoundaryWordStart() {
+        if !pangoAttrAt(&layout, start).wordStart {
+            start = pangoMoveWords(&layout, start, -1)
+        }
+        if pangoInsideWord(&layout, end) {
+            end = pangoMoveWords(&layout, end, 1)
+        }
+        while !pangoAttrAt(&layout, end).wordStart && end < count - 1 {
+            end = pangoMoveChars(&layout, end, 1)
+        }
+    }
+    if boundary == atspiBoundaryWordEnd() {
+        if pangoInsideWord(&layout, start) && !pangoAttrAt(&layout, start).wordStart {
+            start = pangoMoveWords(&layout, start, -1)
+        }
+        while !pangoAttrAt(&layout, start).wordEnd && start > 0 {
+            start = pangoMoveChars(&layout, start, -1)
+        }
+        end = pangoMoveWords(&layout, end, 1)
+    }
+    if boundary == atspiBoundarySentenceStart() {
+        if !pangoAttrAt(&layout, start).sentenceStart {
+            start = pangoMoveSentences(&layout, start, -1)
+        }
+        if pangoInsideSentence(&layout, end) {
+            end = pangoMoveSentences(&layout, end, 1)
+        }
+        while !pangoAttrAt(&layout, end).sentenceStart && end < count - 1 {
+            end = pangoMoveChars(&layout, end, 1)
+        }
+    }
+    if boundary == atspiBoundarySentenceEnd() {
+        if pangoInsideSentence(&layout, start) && !pangoAttrAt(&layout, start).sentenceStart {
+            start = pangoMoveSentences(&layout, start, -1)
+        }
+        while !pangoAttrAt(&layout, start).sentenceEnd && start > 0 {
+            start = pangoMoveChars(&layout, start, -1)
+        }
+        end = pangoMoveSentences(&layout, end, 1)
+    }
+    if boundary == atspiBoundaryLineStart() || boundary == atspiBoundaryLineEnd() {
+        const bounds = pangoLineAtOffset(&layout, offset, boundary)
+        start = bounds[0]
+        end = bounds[1]
+    }
+    pangoSpanOf(&layout, start, end)
+}
+
+/// PANGO_PIXELS: rounds pango units to the nearest pixel, halves up.
+fn pangoPixels(units i64) i64 {
+    const shifted = units + 512
+    if shifted >= 0 return shifted / 1024
+    -((-shifted + 1023) / 1024)
+}
+
+/// The extents of a cairo region built by unions of rectangles; empty rectangles add nothing.
+struct clipExtents {
+    x0 i64
+    y0 i64
+    x1 i64
+    y1 i64
+    empty bool
+}
+
+fn newClipExtents() clipExtents {
+    clipExtents { x0 = 0 y0 = 0 x1 = 0 y1 = 0 empty = true }
+}
+
+fn clipUnion(&extents clipExtents, x i64, y i64, width i64, height i64) void {
+    if width <= 0 || height <= 0 return
+    if extents.empty {
+        extents.x0 = x
+        extents.y0 = y
+        extents.x1 = x + width
+        extents.y1 = y + height
+        extents.empty = false
+        return
+    }
+    if x < extents.x0 {
+        extents.x0 = x
+    }
+    if y < extents.y0 {
+        extents.y0 = y
+    }
+    if x + width > extents.x1 {
+        extents.x1 = x + width
+    }
+    if y + height > extents.y1 {
+        extents.y1 = y + height
+    }
+}
+
+/// cairo_region_get_extents: [x, y, width, height], zero for an empty region.
+fn clipRectangle(extents clipExtents) [4]i32 {
+    if extents.empty return [0, 0, 0, 0]
+    const x = i32.From(extents.x0) else { 0 }
+    const y = i32.From(extents.y0) else { 0 }
+    const width = i32.From(extents.x1 - extents.x0) else { 0 }
+    const height = i32.From(extents.y1 - extents.y0) else { 0 }
+    [x, y, width, height]
+}
+
+/// One line of a layout as gdk_pango_layout_get_clip_region reads it, in pango units: the byte span,
+/// its logical rectangle x, top, width and height, its baseline and the layout width.
+struct clipLine {
+    start i64
+    length i64
+    x i64
+    top i64
+    width i64
+    height i64
+    baseline i64
+    layoutWidth i64
+}
+
+/// layout_iter_get_line_clip_region for one index range, the x positions of the range ends inside the
+/// line given by the caller (pango_layout_line_get_x_ranges, left to right lines).
+fn clipLineRange(&extents clipExtents, line clipLine, originX i64, originY i64, first i64, last i64, startX i64, endX i64) void {
+    if !(last >= line.start && first < line.start + line.length) return
+    const xOrigin = originX + pangoPixels(line.x)
+    const yOrigin = originY + pangoPixels(line.baseline)
+    var ranges = newArena<[2]i64>()
+    if line.x > 0 && first < line.start {
+        discard ranges.add([0, line.x])
+    }
+    const runStart = if first > line.start { first } else { line.start }
+    const runEnd = if last < line.start + line.length { last } else { line.start + line.length }
+    if runStart < runEnd {
+        discard ranges.add([line.x + startX, line.x + endX])
+    }
+    if last > line.start + line.length && line.x + line.width < line.layoutWidth {
+        discard ranges.add([line.x + line.width, line.layoutWidth])
+    }
+    var index u64 = 0
+    while index < ranges.len() {
+        const range = visitArena<[2]i64, [2]i64>(&ranges, index, fn(item [2]i64) [2]i64 { item })
+        index += 1
+        const xOff = pangoPixels(range[0] - line.x)
+        const yOff = pangoPixels(line.baseline - line.top)
+        const width = pangoPixels(range[1] - line.x) - xOff
+        const height = pangoPixels(line.baseline - line.top + line.height) - yOff
+        clipUnion(&extents, xOrigin + xOff, yOrigin - yOff, width, height)
+    }
+}
+
+/// The x of byte inside a run of shaped clusters, splitting a cluster evenly over its characters as
+/// pango_glyph_string_index_to_x does.
+fn clusterRunX(&clusters arena<textCluster>, value String, byte u64) i64 {
+    var x i64 = 0
+    var index u64 = 0
+    while index < clusters.len() {
+        const cluster = visitArena<textCluster, textCluster>(&clusters, index, fn(item textCluster) textCluster { item })
+        index += 1
+        const start = u64.From(cluster.start)
+        const end = u64.From(cluster.end)
+        if byte >= end {
+            x += cluster.advance
+            continue
+        }
+        if byte <= start return x
+        const total = utf8Length(byteSlice(value, start, end))
+        const before = utf8Length(byteSlice(value, start, byte))
+        if total <= 0 return x
+        return x + cluster.advance * i64.From(before) / i64.From(total)
+    }
+    x
+}
+
+/// pango_style_to_string over the CSS font-style code (normal, italic, oblique).
+fn pangoStyleName(cssStyle u8) String {
+    if cssStyle == 1 return "italic"
+    if cssStyle == 2 return "oblique"
+    "normal"
+}
+
+/// pango_style_to_string over a pango style (normal, oblique, italic).
+fn pangoStyleValueName(style u8) String {
+    if style == 1 return "oblique"
+    if style == 2 return "italic"
+    "normal"
+}
+
+/// pango_variant_to_string.
+fn pangoVariantName(variant u8) String {
+    if variant == 1 return "small_caps"
+    if variant == 2 return "all_small_caps"
+    if variant == 3 return "petite_caps"
+    if variant == 4 return "all_petite_caps"
+    if variant == 5 return "unicase"
+    if variant == 6 return "title_caps"
+    "normal"
+}
+
+/// pango_stretch_to_string.
+fn pangoStretchName(stretch u8) String {
+    if stretch == 0 return "ultra_condensed"
+    if stretch == 1 return "extra_condensed"
+    if stretch == 2 return "condensed"
+    if stretch == 3 return "semi_condensed"
+    if stretch == 5 return "semi_expanded"
+    if stretch == 6 return "expanded"
+    if stretch == 7 return "extra_expanded"
+    if stretch == 8 return "ultra_expanded"
+    "normal"
+}
+
+/// pango_underline_to_string.
+fn pangoUnderlineName(underline u8) String {
+    if underline == 1 || underline == 5 return "single"
+    if underline == 2 || underline == 6 return "double"
+    if underline == 3 return "low"
+    if underline == 4 || underline == 7 return "error"
+    "none"
+}
+
+/// pango_wrap_mode_to_string over the label wrap codes (word, char, word-char).
+fn pangoWrapName(wrap u8) String {
+    if wrap == 1 return "char"
+    if wrap == 2 return "word-char"
+    "word"
+}
+
+/// pango_align_to_string over a justification code (left, right, center).
+fn pangoAlignName(justify u8) String {
+    if justify == 1 return "right"
+    if justify == 2 return "center"
+    "left"
+}
+
+/// pango_language_get_default: the LC_CTYPE locale the process runs in, canonicalized as
+/// pango_language_from_string does (lowercase, '_' to '-', cut at the first other character).
+fn pangoDefaultLanguage() String {
+    var locale = environmentValue("LC_ALL")
+    if locale == "" {
+        locale = environmentValue("LC_CTYPE")
+    }
+    if locale == "" {
+        locale = environmentValue("LANG")
+    }
+    if locale == "" {
+        locale = "C"
+    }
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(locale)
+    var index u64 = 0
+    while index < length {
+        const byte = utf8Byte(locale, index)
+        index += 1
+        if byte == 95 || byte == 45 {
+            discard builder.WriteCodePoint(45)
+            continue
+        }
+        if byte >= 65 && byte <= 90 {
+            discard builder.WriteCodePoint(u64.From(byte + 32))
+            continue
+        }
+        if (byte >= 97 && byte <= 122) || (byte >= 48 && byte <= 57) {
+            discard builder.WriteCodePoint(u64.From(byte))
+            continue
+        }
+        break
+    }
+    const built = builder.Finish() else { "" }
+    built
+}
+
+/// An attribute dictionary built by g_hash_table_insert calls: a repeated key keeps its first place
+/// and takes the last value; iteration follows the GHashTable bucket order.
+struct attributeTable {
+    keys own arena<String>
+    values own arena<String>
+}
+
+fn newAttributeTable() attributeTable {
+    attributeTable { keys = newArena<String>() values = newArena<String>() }
+}
+
+fn attributeInsert(&table attributeTable, name String, value String) void {
+    var index u64 = 0
+    while index < table.keys.len() {
+        const key = visitArena<String, String>(&table.keys, index, fn(item String) String { text.Copy(item) })
+        if text.Equal(key, name) {
+            discard table.values.take(index)
+            const copy = text.Copy(value)
+            table.values.restore(index, $copy)
+            return
+        }
+        index += 1
+    }
+    const key = text.Copy(name)
+    const copy = text.Copy(value)
+    discard table.keys.add($key)
+    discard table.values.add($copy)
+}
+
+fn attributeKeyAt(&table attributeTable, index u64) String {
+    visitArena<String, String>(&table.keys, index, fn(item String) String { text.Copy(item) })
+}
+
+fn attributeValueAt(&table attributeTable, index u64) String {
+    visitArena<String, String>(&table.values, index, fn(item String) String { text.Copy(item) })
+}
+
+/// The table's entries in g_hash_table_iter_next order, as a new insertion ordered table.
+fn attributeHashOrdered(&table attributeTable) attributeTable {
+    var ordered = newAttributeTable()
+    var order = stringHashTableOrder(&table.keys)
+    var index u64 = 0
+    while index < order.len() {
+        const position = visitArena<u64, u64>(&order, index, fn(item u64) u64 { item })
+        index += 1
+        const key = attributeKeyAt(&table, position)
+        const value = attributeValueAt(&table, position)
+        attributeInsert(&ordered, key, value)
+    }
+    ordered
+}

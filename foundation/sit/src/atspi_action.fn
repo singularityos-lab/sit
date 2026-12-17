@@ -1,0 +1,291 @@
+package sit
+
+import gvariant
+import std.text
+
+/// One entry of a fixed action table.
+struct atspiAction {
+    name String
+    localized String
+    description String
+    keybinding String
+    enabled bool
+    perform u16
+}
+
+fn atspiActionOf(name String, localized String, description String, keybinding String, enabled bool, perform u16) atspiAction {
+    atspiAction { name = text.Copy(name) localized = text.Copy(localized) description = text.Copy(description) keybinding = text.Copy(keybinding) enabled = enabled perform = perform }
+}
+
+/// Deferred operations of the action handlers.
+fn atspiPerformActivate() u16 { 1 }
+fn atspiPerformActionName() u16 { 2 }
+fn atspiPerformPrimaryIcon() u16 { 3 }
+fn atspiPerformSecondaryIcon() u16 { 4 }
+fn atspiPerformPeek() u16 { 5 }
+fn atspiPerformClear() u16 { 6 }
+
+/// The fixed action table of a widget, or None when it uses the muxer actions.
+fn atspiActionTable(&state UiState, widget WidgetId) Option<own arena<atspiAction>> {
+    const slot = liveSlot(&state, widget) else { return .None }
+    const kind = widgetKindOf(&state, slot)
+    var actions = newArena<atspiAction>()
+    if atspiKindIs(kind, .Button) || atspiKindIs(kind, .ToggleButton) || atspiKindIs(kind, .ModelButton) {
+        discard actions.add(atspiActionOf("click", "Click", "Clicks the button", ";;Space", true, atspiPerformActivate()))
+        return .Some(actions)
+    }
+    if atspiKindIs(kind, .Entry) {
+        const entry = entryOf(&state, slot)
+        const primary = entry.icons[0] != noWidget() && entry.storage[0] != 0
+        const secondary = entry.icons[1] != noWidget() && entry.storage[1] != 0
+        discard actions.add(atspiActionOf("activate", "Activate", "Activates the entry", ";;Return", true, atspiPerformActivate()))
+        discard actions.add(atspiActionOf("activate-primary-icon", "Activate primary icon", "Activates the primary icon of the entry", "", primary, atspiPerformPrimaryIcon()))
+        discard actions.add(atspiActionOf("activate-secondary-icon", "Activate secondary icon", "Activates the secondary icon of the entry", "", secondary, atspiPerformSecondaryIcon()))
+        return .Some(actions)
+    }
+    if atspiKindIs(kind, .Expander) {
+        discard actions.add(atspiActionOf("activate", "Activate", "Activates the expander", ";;Space", true, atspiPerformActivate()))
+        return .Some(actions)
+    }
+    if atspiKindIs(kind, .PasswordEntry) {
+        const peek = entryOf(&state, slot).peekIcon != noWidget()
+        discard actions.add(atspiActionOf("activate", "Activate", "Activates the entry", ";;Return", true, atspiPerformActivate()))
+        discard actions.add(atspiActionOf("peek", "Peek", "Shows the contents of the password entry", "", peek, atspiPerformPeek()))
+        return .Some(actions)
+    }
+    if atspiKindIs(kind, .SearchEntry) {
+        const textSlot = editableTextSlot(&state, slot)
+        var filled = false
+        if textSlot != noWidget() {
+            filled = text.ByteLen(textBufferText(&state, textSlot)) > 0
+        }
+        discard actions.add(atspiActionOf("activate", "Activate", "Activates the entry", ";;Return", true, atspiPerformActivate()))
+        discard actions.add(atspiActionOf("clear", "Clear", "Clears the contents of the entry", "", filled, atspiPerformClear()))
+        return .Some(actions)
+    }
+    if atspiKindIs(kind, .Switch) {
+        discard actions.add(atspiActionOf("toggle", "Toggle", "Toggles the switch", ";;Space", true, atspiPerformActivate()))
+        return .Some(actions)
+    }
+    .None
+}
+
+/// get_keybinding: the mnemonic of the first labelling label, then the key shortcuts.
+fn atspiActionKeybinding(&state UiState, widget WidgetId) String {
+    var mnemonic = ""
+    var shortcut = ""
+    if a11yHasRelation(&state, widget, .LabelledBy) {
+        var targets = a11yRelationTargets(&state, widget, .LabelledBy)
+        if targets.len() > 0 {
+            const first = visitArena<WidgetId, WidgetId>(&targets, 0, fn(item WidgetId) WidgetId { item })
+            const keyval = atspiLabelMnemonicKeyval(&state, first)
+            if keyval != 16777215 {
+                const upperName = KeyvalName(keyvalToUpper(keyval)) else { "" }
+                mnemonic = upperName
+            }
+        }
+    }
+    if a11yHasProperty(&state, widget, .KeyShortcuts) {
+        shortcut = text.Copy(a11yPropertyOf(&state, widget, .KeyShortcuts).Text)
+    }
+    mnemonic + ";;" + shortcut
+}
+
+fn atspiActionAt(&actions arena<atspiAction>, index u64) atspiAction {
+    visitArena<atspiAction, atspiAction>(&actions, index, fn(item atspiAction) atspiAction {
+        atspiActionOf(item.name, item.localized, item.description, item.keybinding, item.enabled, item.perform)
+    })
+}
+
+fn atspiUnknownAction(index i32) atspiReply {
+    atspiReplyError(busUnmappedIoError(busIoErrorInvalidArgument()), "Unknown action " + atspiIntegerText(i64.From(index)))
+}
+
+/// action_handle_method over a fixed table.
+fn atspiTableMethod(&state UiState, widget WidgetId, &actions arena<atspiAction>, member String, arguments gvariant.Variant) atspiReply {
+    const count = actions.len()
+    if member == "GetActions" {
+        var list = gvariant.NewArray()
+        var position u64 = 0
+        while position < count {
+            const entryAction = atspiActionAt(&actions, position)
+            const first = position == 0
+            position += 1
+            if !entryAction.enabled continue
+            var keybinding = text.Copy(entryAction.keybinding)
+            if first {
+                keybinding = atspiActionKeybinding(&state, widget)
+            }
+            var entry = gvariant.NewTuple()
+            entry.Add(gvariant.String(entryAction.localized))
+            entry.Add(gvariant.String(entryAction.description))
+            entry.Add(gvariant.String(keybinding))
+            list.Add(entry.Tuple())
+        }
+        return atspiReplySingle(list.Array("(sss)"))
+    }
+    if member == "DoAction" {
+        const slot = liveSlot(&state, widget) else { return atspiReplySingle(gvariant.Bool(false)) }
+        const visible = visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.visible })
+        if !widgetIsSensitive(&state, slot) || !visible return atspiReplySingle(gvariant.Bool(false))
+    }
+    const index = atspiArgumentI32(arguments, 0)
+    const position = u64.From(index) else { count }
+    const inRange = index >= 0 && position < count
+    if member == "GetName" || member == "GetLocalizedName" || member == "GetDescription" {
+        if !inRange return atspiUnknownAction(index)
+        const entryAction = atspiActionAt(&actions, position)
+        if member == "GetName" return atspiReplySingle(gvariant.String(entryAction.name))
+        if member == "GetLocalizedName" return atspiReplySingle(gvariant.String(entryAction.localized))
+        return atspiReplySingle(gvariant.String(entryAction.description))
+    }
+    if member == "GetKeyBinding" {
+        if index == 0 return atspiReplySingle(gvariant.String(atspiActionKeybinding(&state, widget)))
+        if !inRange return atspiUnknownAction(index)
+        return atspiReplySingle(gvariant.String(atspiActionAt(&actions, position).keybinding))
+    }
+    if member == "DoAction" {
+        if !inRange return atspiUnknownAction(index)
+        const entryAction = atspiActionAt(&actions, position)
+        if !entryAction.enabled return atspiReplySingle(gvariant.Bool(false))
+        var call = noAtspiDeferred()
+        call.code = entryAction.perform
+        call.widget = widget
+        return atspiReplyDeferred($call)
+    }
+    atspiReplyNone()
+}
+
+/// The muxer actions a widget exposes: its own muxer's local actions, unless it shares the parent's.
+fn atspiMuxerActions(&state UiState, slot u32, muxer u32) own arena<String> {
+    var valid = newArena<String>()
+    const parent = widgetLink(&state, slot, 0)
+    var parentMuxer u32 = 0
+    if parent != noWidget() {
+        parentMuxer = widgetMuxer(&state, parent, false)
+    }
+    if muxer == parentMuxer return valid
+    var names = muxerListActions(&state, muxer, true)
+    var position u64 = 0
+    while position < names.len() {
+        const name = visitArena<String, String>(&names, position, fn(value String) String { text.Copy(value) })
+        position += 1
+        const query = muxerQuery(&state, muxer, name, true)
+        if !query.found || !query.enabled || query.hasParameter continue
+        discard valid.add($name)
+    }
+    valid
+}
+
+/// widget_handle_method: the muxer actions, by position among the valid ones.
+fn atspiWidgetActionMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    const muxer = widgetMuxer(&state, slot, false)
+    if muxer == 0 return atspiReplyNone()
+    var actions = atspiMuxerActions(&state, slot, muxer)
+    const sensitive = widgetIsSensitive(&state, slot)
+    if member == "GetActions" {
+        var list = gvariant.NewArray()
+        if sensitive {
+            var position u64 = 0
+            while position < actions.len() {
+                const name = visitArena<String, String>(&actions, position, fn(value String) String { text.Copy(value) })
+                position += 1
+                var entry = gvariant.NewTuple()
+                entry.Add(gvariant.String(name))
+                entry.Add(gvariant.String(name))
+                entry.Add(gvariant.String(""))
+                list.Add(entry.Tuple())
+            }
+        }
+        return atspiReplySingle(list.Array("(sss)"))
+    }
+    const known = member == "GetName" || member == "GetLocalizedName" || member == "GetDescription" || member == "DoAction" || member == "GetKeyBinding"
+    if !known return atspiReplyNone()
+    const index = atspiArgumentI32(arguments, 0)
+    const position = u64.From(index) else { actions.len() }
+    const inRange = index >= 0 && position < actions.len()
+    if !inRange || !sensitive {
+        return atspiReplyError(busUnmappedIoError(busIoErrorInvalidArgument()), "No action with index " + atspiIntegerText(i64.From(index)))
+    }
+    const name = visitArena<String, String>(&actions, position, fn(value String) String { text.Copy(value) })
+    if member == "GetKeyBinding" return atspiReplySingle(gvariant.String(""))
+    if member == "DoAction" {
+        var call = noAtspiDeferred()
+        call.code = atspiPerformActionName()
+        call.widget = widget
+        call.name = name
+        return atspiReplyDeferred($call)
+    }
+    atspiReplySingle(gvariant.String(name))
+}
+
+/// The Action interface of a context.
+fn atspiActionMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    const table = atspiActionTable(&state, widget)
+    match table {
+        Some(found): {
+            var actions = found
+            return atspiTableMethod(&state, widget, &actions, member, arguments)
+        }
+        None: {}
+    }
+    atspiWidgetActionMethod(&state, widget, member, arguments)
+}
+
+/// NActions: the enabled table entries, or the valid muxer actions.
+fn atspiActionProperty(&state UiState, widget WidgetId, property String) atspiReply {
+    const table = atspiActionTable(&state, widget)
+    match table {
+        Some(found): {
+            if property != "NActions" return atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Unknown property '" + property + "'")
+            var actions = found
+            var enabled i32 = 0
+            var position u64 = 0
+            while position < actions.len() {
+                if atspiActionAt(&actions, position).enabled {
+                    enabled += 1
+                }
+                position += 1
+            }
+            return atspiReplyValue(gvariant.Int32(enabled))
+        }
+        None: {}
+    }
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    const muxer = widgetMuxer(&state, slot, false)
+    if muxer == 0 return atspiReplyNone()
+    var actions = atspiMuxerActions(&state, slot, muxer)
+    if property != "NActions" return atspiReplyError(busUnmappedIoError(busIoErrorNotSupported()), "Unknown property '" + property + "'")
+    const count = i32.From(actions.len()) else { 0 }
+    atspiReplyValue(gvariant.Int32(count))
+}
+
+/// Runs an action operation outside the UI state edit and gives the DoAction answer.
+fn atspiPerformAction(call atspiDeferred) Option<atspiReply> {
+    if call.code == atspiPerformActivate() {
+        discard widgetActivate(call.widget)
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    if call.code == atspiPerformActionName() {
+        const done = widgetActivateActionVariant(call.widget, call.name, .None)
+        return .Some(atspiReplySingle(gvariant.Bool(done)))
+    }
+    if call.code == atspiPerformPrimaryIcon() {
+        const done = Entry { id = call.widget thread = currentUiThread() }.ActivateIcon(.Primary)
+        return .Some(atspiReplySingle(gvariant.Bool(done)))
+    }
+    if call.code == atspiPerformSecondaryIcon() {
+        const done = Entry { id = call.widget thread = currentUiThread() }.ActivateIcon(.Secondary)
+        return .Some(atspiReplySingle(gvariant.Bool(done)))
+    }
+    if call.code == atspiPerformPeek() {
+        passwordTogglePeek(call.widget)
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    if call.code == atspiPerformClear() {
+        SearchEntry { id = call.widget thread = currentUiThread() }.SetText("")
+        return .Some(atspiReplySingle(gvariant.Bool(true)))
+    }
+    .None
+}

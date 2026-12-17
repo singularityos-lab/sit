@@ -284,7 +284,10 @@ fn setWidgetSensitive(&state UiState, slot u32, sensitive bool) void {
     const unchanged = node.sensitive == sensitive
     node.sensitive = sensitive
     restoreWidget(&state, slot, $node)
-    if unchanged || parentInsensitive(&state, slot) return
+    if unchanged return
+    const sensitiveId = widgetIdOf(&state, slot)
+    a11yUpdateState(&state, sensitiveId, .Disabled, AccessibleBoolean(!sensitive))
+    if parentInsensitive(&state, slot) return
     if sensitive {
         updateStateFlags(&state, slot, 0, StateFlagsInsensitive())
         return

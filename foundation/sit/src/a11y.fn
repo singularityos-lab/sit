@@ -1,0 +1,731 @@
+package sit
+
+import std.text
+
+/// A GtkAccessibleValue: the value of one accessible state, property or relation.
+struct AccessibleValue {
+    Kind AccessibleValueKind
+    Flag bool
+    Integer i64
+    Number f64
+    Text String
+}
+
+enum AccessibleValueKind {
+    Undefined
+    Boolean
+    Tristate
+    Token
+    Integer
+    Number
+    String
+    References
+}
+
+enum a11yGroup {
+    State
+    Property
+    Relation
+}
+
+struct a11yAttr {
+    group a11yGroup
+    code i32
+    present bool
+    value AccessibleValue
+}
+
+struct a11yRef {
+    code i32
+    target WidgetId
+}
+
+/// The GtkATContext of one widget: role, attribute sets and pending updates.
+struct a11yRecord {
+    generation u32
+    used bool
+    hasRole bool
+    role AccessibleRole
+    realized bool
+    updatedStates u32
+    updatedProperties u32
+    updatedRelations u32
+    hasParent bool
+    parent WidgetId
+    hasNext bool
+    next WidgetId
+    attrs own arena<a11yAttr>
+    refs own arena<a11yRef>
+}
+
+struct a11yStore {
+    records own arena<a11yRecord>
+    atspi own atspiState
+}
+
+fn newA11yStore() own a11yStore {
+    own a11yStore {
+        records = newArena<a11yRecord>()
+        atspi = newAtspiState()
+    }
+}
+
+fn newA11yRecord(generation u32) a11yRecord {
+    a11yRecord {
+        generation = generation
+        used = true
+        hasRole = false
+        role = .Widget
+        realized = false
+        updatedStates = 0
+        updatedProperties = 0
+        updatedRelations = 0
+        hasParent = false
+        parent = noWidgetId()
+        hasNext = false
+        next = noWidgetId()
+        attrs = newArena<a11yAttr>()
+        refs = newArena<a11yRef>()
+    }
+}
+
+fn unusedA11yRecord() a11yRecord {
+    var record = newA11yRecord(0)
+    record.used = false
+    record
+}
+
+/// gtk_undefined_accessible_value_new.
+fn AccessibleUndefined() AccessibleValue {
+    AccessibleValue { Kind = .Undefined Flag = false Integer = 0 Number = 0.0 Text = "" }
+}
+
+/// gtk_boolean_accessible_value_new.
+fn AccessibleBoolean(value bool) AccessibleValue {
+    AccessibleValue { Kind = .Boolean Flag = value Integer = 0 Number = 0.0 Text = "" }
+}
+
+/// gtk_tristate_accessible_value_new.
+fn AccessibleTristateOf(value AccessibleTristate) AccessibleValue {
+    AccessibleValue { Kind = .Tristate Flag = false Integer = i64.From(AccessibleTristateValue(value)) Number = 0.0 Text = "" }
+}
+
+/// A token value: the enum value of invalid, autocomplete, orientation or sort.
+fn AccessibleToken(value i32) AccessibleValue {
+    AccessibleValue { Kind = .Token Flag = false Integer = i64.From(value) Number = 0.0 Text = "" }
+}
+
+/// gtk_int_accessible_value_new.
+fn AccessibleInteger(value i32) AccessibleValue {
+    AccessibleValue { Kind = .Integer Flag = false Integer = i64.From(value) Number = 0.0 Text = "" }
+}
+
+/// gtk_number_accessible_value_new.
+fn AccessibleNumber(value f64) AccessibleValue {
+    AccessibleValue { Kind = .Number Flag = false Integer = 0 Number = value Text = "" }
+}
+
+/// gtk_string_accessible_value_new.
+fn AccessibleString(value String) AccessibleValue {
+    AccessibleValue { Kind = .String Flag = false Integer = 0 Number = 0.0 Text = text.Copy(value) }
+}
+
+fn accessibleReferencesValue() AccessibleValue {
+    AccessibleValue { Kind = .References Flag = false Integer = 0 Number = 0.0 Text = "" }
+}
+
+fn accessibleValueCopy(value AccessibleValue) AccessibleValue {
+    AccessibleValue {
+        Kind = value.Kind
+        Flag = value.Flag
+        Integer = value.Integer
+        Number = value.Number
+        Text = text.Copy(value.Text)
+    }
+}
+
+fn accessibleKindCode(kind AccessibleValueKind) u32 {
+    match kind {
+        Undefined: 0
+        Boolean: 1
+        Tristate: 2
+        Token: 3
+        Integer: 4
+        Number: 5
+        String: 6
+        References: 7
+    }
+}
+
+/// gtk_accessible_value_equal.
+fn accessibleValueEqual(left AccessibleValue, right AccessibleValue) bool {
+    if accessibleKindCode(left.Kind) != accessibleKindCode(right.Kind) return false
+    match left.Kind {
+        Undefined: true
+        Boolean: left.Flag == right.Flag
+        Tristate: left.Integer == right.Integer
+        Token: left.Integer == right.Integer
+        Integer: left.Integer == right.Integer
+        Number: left.Number == right.Number
+        String: left.Text == right.Text
+        References: false
+    }
+}
+
+/// gtk_accessible_value_get_default_for_state.
+fn accessibleStateDefault(state AccessibleState) AccessibleValue {
+    match state {
+        Busy: AccessibleBoolean(false)
+        Disabled: AccessibleBoolean(false)
+        Hidden: AccessibleBoolean(false)
+        Invalid: AccessibleToken(0)
+        _: AccessibleUndefined()
+    }
+}
+
+/// gtk_accessible_value_get_default_for_property.
+fn accessiblePropertyDefault(property AccessibleProperty) AccessibleValue {
+    match property {
+        HasPopup: AccessibleBoolean(false)
+        Modal: AccessibleBoolean(false)
+        MultiLine: AccessibleBoolean(false)
+        MultiSelectable: AccessibleBoolean(false)
+        ReadOnly: AccessibleBoolean(false)
+        Required: AccessibleBoolean(false)
+        Level: AccessibleInteger(0)
+        ValueMax: AccessibleNumber(0.0)
+        ValueMin: AccessibleNumber(0.0)
+        ValueNow: AccessibleNumber(0.0)
+        Autocomplete: AccessibleToken(0)
+        Sort: AccessibleToken(0)
+        _: AccessibleUndefined()
+    }
+}
+
+/// gtk_accessible_value_get_default_for_relation.
+fn accessibleRelationDefault(relation AccessibleRelation) AccessibleValue {
+    match relation {
+        ColCount: AccessibleInteger(0)
+        ColIndex: AccessibleInteger(0)
+        ColSpan: AccessibleInteger(0)
+        PosInSet: AccessibleInteger(0)
+        RowCount: AccessibleInteger(0)
+        RowIndex: AccessibleInteger(0)
+        RowSpan: AccessibleInteger(0)
+        SetSize: AccessibleInteger(0)
+        _: AccessibleUndefined()
+    }
+}
+
+fn accessibleGroupCode(group a11yGroup) u32 {
+    match group {
+        State: 0
+        Property: 1
+        Relation: 2
+    }
+}
+
+/// gtk_accessible_state_get_attribute_name.
+fn accessibleStateName(state AccessibleState) String {
+    match state {
+        Busy: "busy"
+        Checked: "checked"
+        Disabled: "disabled"
+        Expanded: "expanded"
+        Hidden: "hidden"
+        Invalid: "invalid"
+        Pressed: "pressed"
+        Selected: "selected"
+        Visited: "visited"
+    }
+}
+
+/// gtk_accessible_property_get_attribute_name.
+fn accessiblePropertyName(property AccessibleProperty) String {
+    match property {
+        Autocomplete: "autocomplete"
+        Description: "description"
+        HasPopup: "haspopup"
+        KeyShortcuts: "keyshortcuts"
+        Label: "label"
+        Level: "level"
+        Modal: "modal"
+        MultiLine: "multiline"
+        MultiSelectable: "multiselectable"
+        Orientation: "orientation"
+        Placeholder: "placeholder"
+        ReadOnly: "readonly"
+        Required: "required"
+        RoleDescription: "roledescription"
+        Sort: "sort"
+        ValueMax: "valuemax"
+        ValueMin: "valuemin"
+        ValueNow: "valuenow"
+        ValueText: "valuetext"
+        HelpText: "helptext"
+    }
+}
+
+/// gtk_accessible_relation_get_attribute_name.
+fn accessibleRelationName(relation AccessibleRelation) String {
+    match relation {
+        ActiveDescendant: "activedescendant"
+        ColCount: "colcount"
+        ColIndex: "colindex"
+        ColIndexText: "colindextext"
+        ColSpan: "colspan"
+        Controls: "controls"
+        DescribedBy: "describedby"
+        Details: "details"
+        ErrorMessage: "errormessage"
+        FlowTo: "flowto"
+        LabelledBy: "labelledby"
+        Owns: "owns"
+        PosInSet: "posinset"
+        RowCount: "rowcount"
+        RowIndex: "rowindex"
+        RowIndexText: "rowindextext"
+        RowSpan: "rowspan"
+        SetSize: "setsize"
+        LabelFor: "labelfor"
+        DescriptionFor: "descriptionfor"
+        ControlledBy: "controlledby"
+        DetailsFor: "detailsfor"
+        ErrorMessageFor: "errormessagefor"
+        FlowFrom: "flowfrom"
+    }
+}
+
+/// gtk_accessible_role_is_abstract.
+fn accessibleRoleIsAbstract(role AccessibleRole) bool {
+    match role {
+        Command: true
+        Composite: true
+        Input: true
+        Landmark: true
+        Range: true
+        Section: true
+        SectionHead: true
+        Select: true
+        Structure: true
+        Widget: true
+        _: false
+    }
+}
+
+/// gtk_widget_class_set_accessible_role: the role of each widget class, inherited by subclasses.
+fn a11yClassRole(kind widgetKind) AccessibleRole {
+    match kind {
+        Window: .Window
+        Label: .Label
+        Button: .Button
+        ToggleButton: .ToggleButton
+        CheckButton: .Checkbox
+        Image: .Img
+        Picture: .Img
+        Switch: .Switch
+        Notebook: .Group
+        Revealer: .Group
+        Stack: .Group
+        Frame: .Group
+        ScaleButton: .Group
+        ColorDialogButton: .Group
+        FontDialogButton: .Group
+        Scrollbar: .Scrollbar
+        MenuButton: .Button
+        Expander: .Button
+        DropDown: .ComboBox
+        PopoverMenu: .Menu
+        PopoverMenuBar: .MenuBar
+        PopoverMenuBarItem: .MenuItem
+        ModelButton: .MenuItem
+        Scale: .Slider
+        ProgressBar: .ProgressBar
+        Spinner: .ProgressBar
+        LevelBar: .Meter
+        Text: .None
+        Entry: .TextBox
+        PasswordEntry: .TextBox
+        SearchEntry: .SearchBox
+        SpinButton: .SpinButton
+        TextView: .TextBox
+        ListBox: .List
+        ListBoxRow: .ListItem
+        FlowBox: .Grid
+        FlowBoxChild: .GridCell
+        ListView: .List
+        GridView: .Grid
+        ColumnView: .TreeGrid
+        Separator: .Separator
+        _: .Generic
+    }
+}
+
+fn a11yEnsureRecord(&state UiState, widget WidgetId) u64 {
+    const index = a11yObjectKey(widget)
+    while state.a11y.records.len() <= index {
+        discard state.a11y.records.add(unusedA11yRecord())
+    }
+    const current = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool capture(widget) {
+        item.used && item.generation == widget.Generation
+    })
+    if !current {
+        discard state.a11y.records.take(index)
+        var record = newA11yRecord(widget.Generation)
+        if a11yIsPage(widget) {
+            record.hasRole = true
+            record.role = .TabPanel
+        } else {
+            const mapped = widgetIsMapped(&state, widget.Slot)
+            discard a11yRecordSet(&record, .State, AccessibleStateValue(.Hidden), AccessibleBoolean(!mapped))
+            a11yMarkUpdated(&record, .State, AccessibleStateValue(.Hidden))
+        }
+        state.a11y.records.restore(index, $record)
+    }
+    index
+}
+
+fn a11yRecordIndex(&state UiState, widget WidgetId) Option<u64> {
+    const index = a11yObjectKey(widget)
+    if index >= state.a11y.records.len() return .None
+    const current = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool capture(widget) {
+        item.used && item.generation == widget.Generation
+    })
+    if !current return .None
+    .Some(index)
+}
+
+/// Drops the accessible context of a destroyed widget (gtk_at_context_unrealize and dispose).
+fn a11yForget(&state UiState, widget WidgetId) void {
+    a11yUnrealize(&state, widget)
+    atspiForget(&state, widget)
+    const index = a11yRecordIndex(&state, widget) else { return }
+    discard state.a11y.records.take(index)
+    state.a11y.records.restore(index, unusedA11yRecord())
+}
+
+fn a11yAttrPosition(&record a11yRecord, group a11yGroup, code i32) Option<u64> {
+    const wanted = accessibleGroupCode(group)
+    var position u64 = 0
+    while position < record.attrs.len() {
+        const matches = visitArena<a11yAttr, bool>(&record.attrs, position, fn(item a11yAttr) bool capture(wanted, code) {
+            accessibleGroupCode(item.group) == wanted && item.code == code
+        })
+        if matches return .Some(position)
+        position += 1
+    }
+    .None
+}
+
+fn a11yMarkUpdated(&record a11yRecord, group a11yGroup, code i32) void {
+    const shift = u32.From(code) else { return }
+    const one u32 = 1
+    const bit = one << shift
+    match group {
+        State: { record.updatedStates = record.updatedStates | bit }
+        Property: { record.updatedProperties = record.updatedProperties | bit }
+        Relation: { record.updatedRelations = record.updatedRelations | bit }
+    }
+}
+
+/// gtk_accessible_attribute_set_add: true when the set changed.
+fn a11yRecordSet(&record a11yRecord, group a11yGroup, code i32, value AccessibleValue) bool {
+    const found = a11yAttrPosition(&record, group, code) else {
+        const fresh = a11yAttr { group = group code = code present = true value = accessibleValueCopy(value) }
+        discard record.attrs.add($fresh)
+        return true
+    }
+    editArena<a11yAttr, bool>(&record.attrs, found, fn(&item a11yAttr) bool capture(value) {
+        if accessibleValueEqual(value, item.value) {
+            if item.present return false
+            item.present = true
+            return true
+        }
+        item.value = accessibleValueCopy(value)
+        item.present = true
+        true
+    })
+}
+
+/// gtk_accessible_attribute_set_remove: true when the set changed.
+fn a11yRecordRemove(&record a11yRecord, group a11yGroup, code i32) bool {
+    const found = a11yAttrPosition(&record, group, code) else { return false }
+    editArena<a11yAttr, bool>(&record.attrs, found, fn(&item a11yAttr) bool {
+        if !item.present return false
+        item.present = false
+        true
+    })
+}
+
+fn a11yRecordGet(&record a11yRecord, group a11yGroup, code i32) Option<AccessibleValue> {
+    const found = a11yAttrPosition(&record, group, code) else { return .None }
+    const present = visitArena<a11yAttr, bool>(&record.attrs, found, fn(item a11yAttr) bool { item.present })
+    if !present return .None
+    .Some(visitArena<a11yAttr, AccessibleValue>(&record.attrs, found, fn(item a11yAttr) AccessibleValue {
+        accessibleValueCopy(item.value)
+    }))
+}
+
+fn a11yRecordReferences(&record a11yRecord, code i32) own arena<WidgetId> {
+    var targets = newArena<WidgetId>()
+    var position u64 = 0
+    while position < record.refs.len() {
+        const entry = visitArena<a11yRef, a11yRef>(&record.refs, position, fn(item a11yRef) a11yRef { item })
+        if entry.code == code {
+            discard targets.add(entry.target)
+        }
+        position += 1
+    }
+    targets
+}
+
+fn a11ySameTargets(&left arena<WidgetId>, &right arena<WidgetId>) bool {
+    if left.len() != right.len() return false
+    var position u64 = 0
+    while position < left.len() {
+        const one = visitArena<WidgetId, WidgetId>(&left, position, fn(item WidgetId) WidgetId { item })
+        const two = visitArena<WidgetId, WidgetId>(&right, position, fn(item WidgetId) WidgetId { item })
+        if !sameWidget(one, two) return false
+        position += 1
+    }
+    true
+}
+
+fn a11yRecordReplaceReferences(&record a11yRecord, code i32, &targets arena<WidgetId>) void {
+    var kept = newArena<a11yRef>()
+    var position u64 = 0
+    while position < record.refs.len() {
+        const entry = visitArena<a11yRef, a11yRef>(&record.refs, position, fn(item a11yRef) a11yRef { item })
+        if entry.code != code {
+            discard kept.add(entry)
+        }
+        position += 1
+    }
+    position = 0
+    while position < targets.len() {
+        const target = visitArena<WidgetId, WidgetId>(&targets, position, fn(item WidgetId) WidgetId { item })
+        const entry = a11yRef { code = code target = target }
+        discard kept.add(entry)
+        position += 1
+    }
+    record.refs = kept
+}
+
+/// gtk_at_context_update: hands the accumulated changes of a realized context to the AT backend.
+fn a11yContextUpdate(&state UiState, widget WidgetId) void {
+    const index = a11yRecordIndex(&state, widget) else { return }
+    const masks = visitArena<a11yRecord, [3]u32>(&state.a11y.records, index, fn(item a11yRecord) [3]u32 {
+        if !item.realized return [0, 0, 0]
+        [item.updatedStates, item.updatedProperties, item.updatedRelations]
+    })
+    if masks[0] == 0 && masks[1] == 0 && masks[2] == 0 return
+    atspiStateChange(&state, widget, masks[0], masks[1], masks[2])
+    const again = a11yRecordIndex(&state, widget) else { return }
+    editArena<a11yRecord, void>(&state.a11y.records, again, fn(&item a11yRecord) void {
+        item.updatedStates = 0
+        item.updatedProperties = 0
+        item.updatedRelations = 0
+    })
+}
+
+fn a11yEdit(&state UiState, widget WidgetId, group a11yGroup, code i32, value Option<AccessibleValue>) void {
+    const index = a11yEnsureRecord(&state, widget)
+    const marked = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(group, code, value) {
+        const changed = match value {
+            None: a11yRecordRemove(&item, group, code)
+            Some(given): a11yRecordSet(&item, group, code, given)
+        }
+        if !changed return false
+        const always = accessibleGroupCode(group) == 0
+        if !always && !item.realized return false
+        a11yMarkUpdated(&item, group, code)
+        true
+    })
+    if marked {
+        a11yContextUpdate(&state, widget)
+    }
+}
+
+/// gtk_accessible_update_state for one state.
+fn a11yUpdateState(&state UiState, widget WidgetId, which AccessibleState, value AccessibleValue) void {
+    a11yEdit(&state, widget, .State, AccessibleStateValue(which), .Some(accessibleValueCopy(value)))
+}
+
+/// gtk_accessible_reset_state.
+fn a11yResetState(&state UiState, widget WidgetId, which AccessibleState) void {
+    a11yEdit(&state, widget, .State, AccessibleStateValue(which), .None)
+}
+
+/// gtk_accessible_update_property for one property.
+fn a11yUpdateProperty(&state UiState, widget WidgetId, which AccessibleProperty, value AccessibleValue) void {
+    a11yEdit(&state, widget, .Property, AccessiblePropertyValue(which), .Some(accessibleValueCopy(value)))
+}
+
+/// gtk_accessible_reset_property.
+fn a11yResetProperty(&state UiState, widget WidgetId, which AccessibleProperty) void {
+    a11yEdit(&state, widget, .Property, AccessiblePropertyValue(which), .None)
+}
+
+/// gtk_accessible_update_relation for a single-valued relation.
+fn a11yUpdateRelation(&state UiState, widget WidgetId, which AccessibleRelation, value AccessibleValue) void {
+    a11yEdit(&state, widget, .Relation, AccessibleRelationValue(which), .Some(accessibleValueCopy(value)))
+}
+
+/// gtk_accessible_update_relation for a reference or reference-list relation.
+fn a11yUpdateRelationTargets(&state UiState, widget WidgetId, which AccessibleRelation, &targets arena<WidgetId>) void {
+    const code = AccessibleRelationValue(which)
+    const index = a11yEnsureRecord(&state, widget)
+    var previous = editArena<a11yRecord, own arena<WidgetId>>(&state.a11y.records, index, fn(&item a11yRecord) own arena<WidgetId> capture(code) {
+        a11yRecordReferences(&item, code)
+    })
+    const present = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(code) {
+        a11yRecordGet(&item, .Relation, code).IsSome()
+    })
+    if present && a11ySameTargets(&previous, &targets) return
+    var copy = newArena<WidgetId>()
+    var position u64 = 0
+    while position < targets.len() {
+        const target = visitArena<WidgetId, WidgetId>(&targets, position, fn(item WidgetId) WidgetId { item })
+        discard copy.add(target)
+        position += 1
+    }
+    const marked = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(code, &copy) {
+        a11yRecordReplaceReferences(&item, code, &copy)
+        discard a11yRecordSet(&item, .Relation, code, accessibleReferencesValue())
+        if !item.realized return false
+        a11yMarkUpdated(&item, .Relation, code)
+        true
+    })
+    if marked {
+        a11yContextUpdate(&state, widget)
+    }
+}
+
+/// gtk_accessible_reset_relation.
+fn a11yResetRelation(&state UiState, widget WidgetId, which AccessibleRelation) void {
+    const code = AccessibleRelationValue(which)
+    const index = a11yRecordIndex(&state, widget) else { return }
+    var none = newArena<WidgetId>()
+    editArena<a11yRecord, void>(&state.a11y.records, index, fn(&item a11yRecord) void capture(code, &none) {
+        a11yRecordReplaceReferences(&item, code, &none)
+    })
+    a11yEdit(&state, widget, .Relation, code, .None)
+}
+
+fn a11yValueOf(&state UiState, widget WidgetId, group a11yGroup, code i32) Option<AccessibleValue> {
+    const index = a11yRecordIndex(&state, widget) else { return .None }
+    editArena<a11yRecord, Option<AccessibleValue>>(&state.a11y.records, index, fn(&item a11yRecord) Option<AccessibleValue> capture(group, code) {
+        a11yRecordGet(&item, group, code)
+    })
+}
+
+/// gtk_at_context_get_accessible_state: the value set, or the default.
+fn a11yStateOf(&state UiState, widget WidgetId, which AccessibleState) AccessibleValue {
+    const value = a11yValueOf(&state, widget, .State, AccessibleStateValue(which)) else { return accessibleStateDefault(which) }
+    value
+}
+
+/// gtk_at_context_get_accessible_property: the value set, or the default.
+fn a11yPropertyOf(&state UiState, widget WidgetId, which AccessibleProperty) AccessibleValue {
+    const value = a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(which)) else { return accessiblePropertyDefault(which) }
+    value
+}
+
+/// gtk_at_context_get_accessible_relation: the value set, or the default.
+fn a11yRelationOf(&state UiState, widget WidgetId, which AccessibleRelation) AccessibleValue {
+    const value = a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(which)) else { return accessibleRelationDefault(which) }
+    value
+}
+
+/// The widgets a reference relation points at.
+fn a11yRelationTargets(&state UiState, widget WidgetId, which AccessibleRelation) own arena<WidgetId> {
+    const code = AccessibleRelationValue(which)
+    const index = a11yRecordIndex(&state, widget) else { return newArena<WidgetId>() }
+    editArena<a11yRecord, own arena<WidgetId>>(&state.a11y.records, index, fn(&item a11yRecord) own arena<WidgetId> capture(code) {
+        a11yRecordReferences(&item, code)
+    })
+}
+
+/// gtk_at_context_has_accessible_state.
+fn a11yHasState(&state UiState, widget WidgetId, which AccessibleState) bool {
+    a11yValueOf(&state, widget, .State, AccessibleStateValue(which)).IsSome()
+}
+
+/// gtk_at_context_has_accessible_property.
+fn a11yHasProperty(&state UiState, widget WidgetId, which AccessibleProperty) bool {
+    a11yValueOf(&state, widget, .Property, AccessiblePropertyValue(which)).IsSome()
+}
+
+/// gtk_at_context_has_accessible_relation.
+fn a11yHasRelation(&state UiState, widget WidgetId, which AccessibleRelation) bool {
+    a11yValueOf(&state, widget, .Relation, AccessibleRelationValue(which)).IsSome()
+}
+
+/// gtk_widget_get_accessible_role.
+fn a11yRoleOf(&state UiState, widget WidgetId) AccessibleRole {
+    if a11yIsPage(widget) return .TabPanel
+    const slot = liveSlot(&state, widget) else { return .Generic }
+    const index = a11yRecordIndex(&state, widget)
+    if index.IsSome() {
+        const found = index else { return .Generic }
+        const explicit = visitArena<a11yRecord, i32>(&state.a11y.records, found, fn(item a11yRecord) i32 {
+            if !item.hasRole return -1
+            AccessibleRoleValue(item.role)
+        })
+        if explicit >= 0 && explicit != AccessibleRoleValue(.Widget) return AccessibleRoleFrom(explicit)
+    }
+    const kind = visitArena<widgetNode, widgetKind>(&state.nodes, u64.From(slot), fn(node widgetNode) widgetKind { node.kind })
+    a11yClassRole(kind)
+}
+
+/// gtk_widget_set_accessible_role: only allowed until the context is realized.
+fn a11ySetRole(&state UiState, widget WidgetId, role AccessibleRole) void {
+    if accessibleRoleIsAbstract(role) {
+        sitCritical("sit_widget_set_accessible_role: assertion '!sit_accessible_role_is_abstract (role)' failed")
+        return
+    }
+    const slot = liveSlot(&state, widget) else { return }
+    const index = a11yEnsureRecord(&state, widget)
+    const realized = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool { item.realized })
+    if realized {
+        const kind = visitArena<widgetNode, widgetKind>(&state.nodes, u64.From(slot), fn(node widgetNode) widgetKind { node.kind })
+        const current = a11yRoleOf(&state, widget)
+        sitCritical("Widget of type “" + widgetTypeName(kind) + "” already has an accessible role of type “" + accessibleRoleEnumName(current) + "”")
+        return
+    }
+    editArena<a11yRecord, void>(&state.a11y.records, index, fn(&item a11yRecord) void capture(role) {
+        item.hasRole = true
+        item.role = role
+    })
+}
+
+/// gtk_at_context_realize.
+fn a11yRealize(&state UiState, widget WidgetId) void {
+    const index = a11yEnsureRecord(&state, widget)
+    const already = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool { item.realized })
+    if already return
+    atspiContextRealize(&state, widget)
+    const again = a11yEnsureRecord(&state, widget)
+    editArena<a11yRecord, void>(&state.a11y.records, again, fn(&item a11yRecord) void { item.realized = true })
+}
+
+/// gtk_at_context_unrealize.
+fn a11yUnrealize(&state UiState, widget WidgetId) void {
+    const index = a11yRecordIndex(&state, widget) else { return }
+    const realized = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool { item.realized })
+    if !realized return
+    atspiContextUnrealize(&state, widget)
+    const again = a11yRecordIndex(&state, widget) else { return }
+    editArena<a11yRecord, void>(&state.a11y.records, again, fn(&item a11yRecord) void { item.realized = false })
+}
+
+fn a11yIsRealized(&state UiState, widget WidgetId) bool {
+    const index = a11yRecordIndex(&state, widget) else { return false }
+    visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool { item.realized })
+}
+
+/// gtk_accessible_announce.
+fn a11yAnnounce(&state UiState, widget WidgetId, message String, priority AccessibleAnnouncementPriority) void {
+    if !a11yIsRealized(&state, widget) return
+    atspiAnnounce(&state, widget, message, priority)
+}

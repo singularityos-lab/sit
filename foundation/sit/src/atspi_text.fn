@@ -1,0 +1,1444 @@
+package sit
+
+import gvariant
+import reals
+import std.format
+import std.text
+
+fn atspiTextNone() u8 { 0 }
+fn atspiTextLabel() u8 { 1 }
+fn atspiTextEntry() u8 { 2 }
+fn atspiTextView() u8 { 3 }
+fn atspiTextEditable() u8 { 4 }
+
+fn atspiPerformTextCaret() u16 { 40 }
+fn atspiPerformTextSelection() u16 { 41 }
+fn atspiPerformEditablePosition() u16 { 42 }
+fn atspiPerformEditableRegion() u16 { 43 }
+fn atspiPerformViewCaret() u16 { 44 }
+fn atspiPerformViewSelection() u16 { 45 }
+fn atspiPerformSetContents() u16 { 50 }
+fn atspiPerformInsertText() u16 { 51 }
+fn atspiPerformCopyText() u16 { 52 }
+fn atspiPerformCutText() u16 { 53 }
+fn atspiPerformDeleteText() u16 { 54 }
+fn atspiPerformPasteText() u16 { 55 }
+fn atspiPerformViewSetContents() u16 { 56 }
+fn atspiPerformViewInsertText() u16 { 57 }
+fn atspiPerformViewCopyText() u16 { 58 }
+fn atspiPerformViewCutText() u16 { 59 }
+fn atspiPerformViewDeleteText() u16 { 60 }
+fn atspiPerformViewPasteText() u16 { 61 }
+
+fn atspiIntMax() i32 { 2147483647 }
+
+/// gtk_atspi_get_text_vtable: the accessible text implementation behind a widget.
+fn atspiTextKindOf(&state UiState, slot u32) u8 {
+    const kind = widgetKindOf(&state, slot)
+    if kind == .Label return atspiTextLabel()
+    if kind == .Text return atspiTextEntry()
+    if kind == .TextView return atspiTextView()
+    if atspiKindIsEditable(kind) return atspiTextEditable()
+    atspiTextNone()
+}
+
+fn atspiTextDeferred(code u16, widget WidgetId, first i32, second i32, value String) atspiReply {
+    var call = noAtspiDeferred()
+    call.code = code
+    call.widget = widget
+    call.first = first
+    call.second = second
+    call.value = text.Copy(value)
+    atspiReplyDeferred($call)
+}
+
+fn atspiClampOffset(offset i32, length i32) i32 {
+    if offset < 0 return 0
+    if offset > length return length
+    offset
+}
+
+/// The text between two character offsets, clamped, as the label and text get_contents do.
+fn atspiClampedSlice(value String, start i32, end i32) String {
+    const length = utf8Length(value)
+    const first = atspiClampOffset(start, length)
+    const last = atspiClampOffset(end, length)
+    if last <= first return ""
+    utf8Substring(value, first, last)
+}
+
+/// The CSS font-family list as pango_font_description_get_family returns it: names joined by commas.
+fn atspiFamilyList(families String) String {
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(families)
+    var start u64 = 0
+    var first = true
+    while start <= length {
+        var end = start
+        while end < length && utf8Byte(families, end) != 44 {
+            end += 1
+        }
+        var from = start
+        var to = end
+        while from < to && atspiFamilyPadding(utf8Byte(families, from)) {
+            from += 1
+        }
+        while to > from && atspiFamilyPadding(utf8Byte(families, to - 1)) {
+            to -= 1
+        }
+        if to > from {
+            if !first {
+                discard builder.Write(",")
+            }
+            discard builder.Write(byteSlice(families, from, to))
+            first = false
+        }
+        start = end + 1
+    }
+    const built = builder.Finish() else { "" }
+    built
+}
+
+fn atspiFamilyPadding(byte u64) bool {
+    byte == 32 || byte == 9 || byte == 34 || byte == 39
+}
+
+/// accumulate_font_attributes over the CSS font of a widget.
+fn atspiFontAttributes(&state UiState, slot u32, &table attributeTable) void {
+    const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { text.Copy(style.fontFamily) })
+    const weight = withStyle<u32>(&state, slot, fn(&style cssStyle) u32 { style.fontWeight })
+    const fontStyle = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 { style.fontStyle })
+    const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
+    const units = reals.Whole(reals.Floor(size * 1024.0 + 0.5))
+    attributeInsert(&table, "style", pangoStyleName(fontStyle))
+    attributeInsert(&table, "variant", "normal")
+    attributeInsert(&table, "stretch", "normal")
+    attributeInsert(&table, "family-name", atspiFamilyList(family))
+    attributeInsert(&table, "weight", format.I64(i64.From(weight)))
+    attributeInsert(&table, "size", format.I64(units / 1024))
+}
+
+/// gtk_pango_get_default_attributes over the layout of a label or a text.
+fn atspiPangoDefaults(&state UiState, slot u32, justify u8, wrap u8) attributeTable {
+    var table = newAttributeTable()
+    attributeInsert(&table, "language", pangoDefaultLanguage())
+    atspiFontAttributes(&state, slot, &table)
+    attributeInsert(&table, "justification", pangoAlignName(justify))
+    attributeInsert(&table, "wrap-mode", pangoWrapName(wrap))
+    attributeInsert(&table, "strikethrough", "false")
+    attributeInsert(&table, "underline", "false")
+    attributeInsert(&table, "rise", "0")
+    attributeInsert(&table, "scale", "1")
+    attributeInsert(&table, "bg-full-height", "0")
+    attributeInsert(&table, "pixels-inside-wrap", "0")
+    attributeInsert(&table, "pixels-below-lines", "0")
+    attributeInsert(&table, "pixels-above-lines", "0")
+    attributeInsert(&table, "editable", "false")
+    attributeInsert(&table, "invisible", "false")
+    attributeInsert(&table, "indent", "0")
+    attributeInsert(&table, "right-margin", "0")
+    attributeInsert(&table, "left-margin", "0")
+    table
+}
+
+/// The run attributes of a layout around offset (gtk_pango_get_run_attributes) and the run's character range.
+struct atspiRun {
+    table attributeTable
+    start i32
+    end i32
+}
+
+fn atspiAttributesVariant(&table attributeTable) gvariant.Variant {
+    var entries = gvariant.NewArray()
+    var index u64 = 0
+    while index < table.keys.len() {
+        const key = attributeKeyAt(&table, index)
+        const value = attributeValueAt(&table, index)
+        entries.Add(gvariant.Entry(gvariant.String(key), gvariant.String(value)))
+        index += 1
+    }
+    entries.Array("{ss}")
+}
+
+fn atspiAttributesRangeReply(&table attributeTable, start i32, end i32) atspiReply {
+    var tuple = gvariant.NewTuple()
+    tuple.Add(atspiAttributesVariant(&table))
+    tuple.Add(gvariant.Int32(start))
+    tuple.Add(gvariant.Int32(end))
+    atspiReplyValue(tuple.Tuple())
+}
+
+fn atspiStringRangeReply(value String, start i32, end i32) atspiReply {
+    var tuple = gvariant.NewTuple()
+    tuple.Add(gvariant.String(value))
+    tuple.Add(gvariant.Int32(start))
+    tuple.Add(gvariant.Int32(end))
+    atspiReplyValue(tuple.Tuple())
+}
+
+fn atspiRectangleReply(x i32, y i32, width i32, height i32) atspiReply {
+    var tuple = gvariant.NewTuple()
+    tuple.Add(gvariant.Int32(x))
+    tuple.Add(gvariant.Int32(y))
+    tuple.Add(gvariant.Int32(width))
+    tuple.Add(gvariant.Int32(height))
+    atspiReplyValue(tuple.Tuple())
+}
+
+fn atspiPairReply(first i32, second i32) atspiReply {
+    var tuple = gvariant.NewTuple()
+    tuple.Add(gvariant.Int32(first))
+    tuple.Add(gvariant.Int32(second))
+    atspiReplyValue(tuple.Tuple())
+}
+
+fn atspiIntReply(value i32) atspiReply {
+    atspiReplySingle(gvariant.Int32(value))
+}
+
+fn atspiBoolReply(value bool) atspiReply {
+    atspiReplySingle(gvariant.Bool(value))
+}
+
+fn atspiNotSupportedMessage(message String) atspiReply {
+    atspiReplyError("org.freedesktop.DBus.Error.NotSupported", message)
+}
+
+fn atspiTextArgument(arguments gvariant.Variant, index u64) String {
+    text.Copy(arguments.Child(index).Text())
+}
+
+fn atspiUnsignedArgument(arguments gvariant.Variant, index u64) u32 {
+    const value = u32.From(arguments.Child(index).Unsigned()) else { 0 }
+    value
+}
+
+fn atspiBoolArgument(arguments gvariant.Variant, index u64) bool {
+    arguments.Child(index).Bool()
+}
+
+/// The label text, its layout lines and placement inside the label.
+fn atspiLabelAccess(&state UiState, slot u32) pangoAccessText {
+    const value = labelTextOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    var placed = labelPlacement(&state, slot, geometry)
+    var lines = newArena<[2]u32>()
+    var index u64 = 0
+    while index < placed.layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&placed.layout.lines, index, fn(item textLine) textLine { item })
+        discard lines.add([line.start, line.end - line.start])
+        index += 1
+    }
+    newPangoAccessText(value, $lines)
+}
+
+/// The layout text of a GtkText (the display text with the preedit inserted) as a one line layout.
+fn atspiEntryAccess(&state UiState, slot u32) pangoAccessText {
+    const run = textRunOf(&state, slot)
+    const lines = pangoSingleLine(run.display)
+    newPangoAccessText(run.display, $lines)
+}
+
+/// gtk_pango_get_run_attributes of a GtkText layout: the preedit underline is its only attribute run.
+fn atspiEntryRun(&state UiState, slot u32, offset i32) atspiRun {
+    const run = textRunOf(&state, slot)
+    const length = utf8Length(run.display)
+    var table = newAttributeTable()
+    const clamped = atspiClampOffset(offset, length)
+    const value = textOf(&state, slot)
+    if value.preeditLength <= 0 return atspiRun { table = table start = 0 end = length }
+    const cursorIndex = utf8ByteIndex(run.display, value.currentPos)
+    const preeditBytes = u64.From(value.preeditLength) else { 0 }
+    const preStart = utf8OffsetOfByte(run.display, cursorIndex)
+    const preEnd = utf8OffsetOfByte(run.display, cursorIndex + preeditBytes)
+    if clamped < preStart return atspiRun { table = table start = 0 end = preStart }
+    if clamped >= preEnd {
+        return atspiRun { table = table start = preEnd end = length }
+    }
+    attributeInsert(&table, "underline", "single")
+    atspiRun { table = table start = preStart end = preEnd }
+}
+
+fn atspiLabelRun(&state UiState, slot u32) atspiRun {
+    const length = utf8Length(labelTextOf(&state, slot))
+    atspiRun { table = newAttributeTable() start = 0 end = length }
+}
+
+fn atspiLabelDefaults(&state UiState, slot u32) attributeTable {
+    const node = nodeOf(&state, slot)
+    const alignment = widgetAlignment(&state, slot)
+    const justify = u8.From(reals.Whole(alignment[2])) else { 0 }
+    atspiPangoDefaults(&state, slot, justify, node.wrapMode)
+}
+
+fn atspiEntryDefaults(&state UiState, slot u32) attributeTable {
+    atspiPangoDefaults(&state, slot, 0, 0)
+}
+
+/// gdk_pango_layout_get_clip_region over a label layout placed at its layout location, for the byte
+/// range [first, last] the label extents pass (character offsets read as byte indices).
+fn atspiLabelClip(&state UiState, slot u32, first i64, last i64) [4]i32 {
+    const value = labelTextOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    var placed = labelPlacement(&state, slot, geometry)
+    var extents = newClipExtents()
+    const originX = reals.Whole(placed.x)
+    const originY = reals.Whole(placed.y)
+    var index u64 = 0
+    while index < placed.layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&placed.layout.lines, index, fn(item textLine) textLine { item })
+        const lineIndex = i64.From(index) else { 0 }
+        const lineStart = i64.From(line.start)
+        const lineEnd = i64.From(line.end)
+        const runStart = if first > lineStart { first } else { lineStart }
+        const runEnd = if last < lineEnd { last } else { lineEnd }
+        const lineValue = byteSlice(value, u64.From(line.start), u64.From(line.end))
+        const startByte = u64.From(runStart - lineStart) else { 0 }
+        const endByte = u64.From(runEnd - lineStart) else { 0 }
+        const xs = withFace<[2]i64>(&state, slot, fn(&face textFace) [2]i64 capture(lineValue, startByte, endByte) {
+            var clusters = textClusters(&face, lineValue)
+            [clusterRunX(&clusters, lineValue, startByte), clusterRunX(&clusters, lineValue, endByte)]
+        })
+        const facts = clipLine {
+            start = lineStart
+            length = lineEnd - lineStart
+            x = lineOffset(placed.justify, placed.alignWidth, line.width)
+            top = lineIndex * placed.layout.lineHeight
+            width = line.width
+            height = placed.layout.lineHeight
+            baseline = lineIndex * placed.layout.lineHeight + placed.layout.baseline
+            layoutWidth = placed.alignWidth
+        }
+        clipLineRange(&extents, facts, originX, originY, first, last, xs[0], xs[1])
+        index += 1
+    }
+    clipRectangle(extents)
+}
+
+/// gtk_label_accessible_text_get_extents.
+fn atspiLabelExtents(&state UiState, slot u32, start i32, end i32) [4]i32 {
+    const value = labelTextOf(&state, slot)
+    const startByte = u64.From(start) else { 0 }
+    const endByte = u64.From(end) else { 0 }
+    const first = i64.From(utf8OffsetOfByte(value, startByte))
+    const last = i64.From(utf8OffsetOfByte(value, endByte))
+    atspiLabelClip(&state, slot, first, last)
+}
+
+/// get_layout_index of a label: the byte under a label point and whether the point is over text.
+fn atspiLabelIndexAt(&state UiState, slot u32, x i32, y i32) Option<i32> {
+    const value = labelTextOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    var placed = labelPlacement(&state, slot, geometry)
+    const px = (i64.From(x) - reals.Whole(placed.x)) * 1024
+    const py = (i64.From(y) - reals.Whole(placed.y)) * 1024
+    const count = placed.layout.lines.len()
+    if count == 0 return .None
+    if py < 0 || py >= placed.layout.height return .None
+    const rowIndex = u64.From(py / placed.layout.lineHeight) else { 0 }
+    var lineIndex = rowIndex
+    if lineIndex >= count {
+        lineIndex = count - 1
+    }
+    const line = visitArena<textLine, textLine>(&placed.layout.lines, lineIndex, fn(item textLine) textLine { item })
+    const lineX = lineOffset(placed.justify, placed.alignWidth, line.width)
+    if px < lineX || px >= lineX + line.width return .None
+    const lineValue = byteSlice(value, u64.From(line.start), u64.From(line.end))
+    const local = px - lineX
+    const found = withFace<i64>(&state, slot, fn(&face textFace) i64 capture(lineValue, local) {
+        var clusters = textClusters(&face, lineValue)
+        var left i64 = 0
+        var index u64 = 0
+        while index < clusters.len() {
+            const cluster = visitArena<textCluster, textCluster>(&clusters, index, fn(item textCluster) textCluster { item })
+            index += 1
+            if local < left + cluster.advance {
+                const trailing = local * 2 >= left * 2 + cluster.advance
+                if trailing return i64.From(cluster.end)
+                return i64.From(cluster.start)
+            }
+            left += cluster.advance
+        }
+        atspiByteCount(lineValue)
+    })
+    const byte = i32.From(i64.From(line.start) + found) else { return .None }
+    .Some(byte)
+}
+
+/// The GtkText layout clip region for [first, last] (character offsets of the buffer text read as bytes).
+fn atspiEntryExtents(&state UiState, slot u32, start i32, end i32) [4]i32 {
+    const content = textBufferText(&state, slot)
+    const startByte = u64.From(start) else { 0 }
+    const endByte = u64.From(end) else { 0 }
+    const first = i64.From(utf8OffsetOfByte(content, startByte))
+    const last = i64.From(utf8OffsetOfByte(content, endByte))
+    var run = textRunOf(&state, slot)
+    const position = textLayoutPosition(&state, slot, &run)
+    const length = atspiByteCount(run.display)
+    const runStart = if first > 0 { first } else { 0 }
+    const runEnd = if last < length { last } else { length }
+    const startAt = u64.From(runStart) else { 0 }
+    const endAt = u64.From(runEnd) else { 0 }
+    const display = text.Copy(run.display)
+    const startX = clusterRunX(&run.clusters, display, startAt)
+    const endX = clusterRunX(&run.clusters, display, endAt)
+    const facts = clipLine {
+        start = 0
+        length = length
+        x = 0
+        top = 0
+        width = run.width
+        height = run.ascent + run.descent
+        baseline = run.ascent
+        layoutWidth = run.width
+    }
+    var extents = newClipExtents()
+    clipLineRange(&extents, facts, i64.From(position[0]), i64.From(position[1]), first, last, startX, endX)
+    clipRectangle(extents)
+}
+
+/// The selection bounds of a GtkText as gtk_editable_get_selection_bounds returns them.
+fn atspiEntrySelection(&state UiState, slot u32) Option<[2]i32> {
+    const value = textOf(&state, slot)
+    const start = if value.currentPos < value.selectionBound { value.currentPos } else { value.selectionBound }
+    const end = if value.currentPos < value.selectionBound { value.selectionBound } else { value.currentPos }
+    if start == end return .None
+    .Some([start, end])
+}
+
+/// The facts the accessible text implementations of Label, GtkText and TextView answer from.
+struct atspiTextFacts {
+    contents String
+    caret i32
+    hasSelection bool
+    selection [2]i32
+}
+
+fn atspiLabelFacts(&state UiState, slot u32) atspiTextFacts {
+    atspiTextFacts { contents = labelTextOf(&state, slot) caret = 0 hasSelection = false selection = [0, 0] }
+}
+
+fn atspiEntryFacts(&state UiState, slot u32) atspiTextFacts {
+    const contents = textDisplayText(&state, slot, 0, -1)
+    const caret = textOf(&state, slot).currentPos
+    const selection = atspiEntrySelection(&state, slot)
+    match selection {
+        None: atspiTextFacts { contents = contents caret = caret hasSelection = false selection = [0, 0] }
+        Some(bounds): atspiTextFacts { contents = contents caret = caret hasSelection = true selection = bounds }
+    }
+}
+
+/// The buffer of a text view, when it has a live one.
+fn atspiViewBuffer(&state UiState, slot u32) Option<TextBuffer> {
+    const tv = tvOf(&state, slot)
+    if !tv.hasBuffer return .None
+    if !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return .None
+    .Some(tv.buffer)
+}
+
+fn atspiViewFacts(&state UiState, slot u32) atspiTextFacts {
+    const buffer = atspiViewBuffer(&state, slot) else { return atspiTextFacts { contents = "" caret = 0 hasSelection = false selection = [0, 0] } }
+    var record = takeTextBuffer(&state, buffer.index)
+    const chars = record.chars
+    const contents = recordRangeText(&state, &record, 0, chars, false)
+    const insert = markOffsetIn(&state, record.insertMark)
+    const bound = markOffsetIn(&state, record.selectionMark)
+    restoreTextBuffer(&state, buffer.index, $record)
+    const start = if insert < bound { insert } else { bound }
+    const end = if insert < bound { bound } else { insert }
+    atspiTextFacts { contents = contents caret = insert hasSelection = start != end selection = [start, end] }
+}
+
+fn atspiTextFactsOf(&state UiState, slot u32, kind u8) atspiTextFacts {
+    if kind == atspiTextLabel() return atspiLabelFacts(&state, slot)
+    if kind == atspiTextEntry() return atspiEntryFacts(&state, slot)
+    atspiViewFacts(&state, slot)
+}
+
+/// gtk_text_view_accessible_text_get_contents: buffer text between two offsets, hidden text left out.
+fn atspiViewContents(&state UiState, slot u32, start i32, end i32) String {
+    const buffer = atspiViewBuffer(&state, slot) else { return "" }
+    var record = takeTextBuffer(&state, buffer.index)
+    const chars = record.chars
+    var first = atspiClampOffset(start, chars)
+    var last = if end < 0 { chars } else { atspiClampOffset(end, chars) }
+    if last < first {
+        const swap = first
+        first = last
+        last = swap
+    }
+    const value = recordRangeText(&state, &record, first, last, false)
+    restoreTextBuffer(&state, buffer.index, $record)
+    value
+}
+
+/// gtk_accessible_text_get_contents for the accessible text implementations.
+fn atspiTextContents(&state UiState, slot u32, kind u8, start i32, end i32) String {
+    if kind == atspiTextView() return atspiViewContents(&state, slot, start, end)
+    const facts = atspiTextFactsOf(&state, slot, kind)
+    atspiClampedSlice(facts.contents, start, end)
+}
+
+/// gtk_text_view_accessible_text_get_contents_at: string_at over the paragraph display holding offset.
+fn atspiViewStringAt(&state UiState, slot u32, offset i32, granularity u32) pangoSpan {
+    const buffer = atspiViewBuffer(&state, slot) else { return pangoEmptySpan() }
+    tvEnsureValid(&state, slot)
+    var record = takeTextBuffer(&state, buffer.index)
+    const clamped = atspiClampOffset(offset, record.chars)
+    const located = recordLocate(&record, clamped)
+    restoreTextBuffer(&state, buffer.index, $record)
+    const lineOffset = located[1]
+    const found = tvWithLayout<Option<pangoSpan>>(&state, slot, fn(&layout textViewLayout) Option<pangoSpan> capture(clamped, lineOffset, granularity) {
+        if layout.displays.len() == 0 return .None
+        const index = tvDisplayOfOffset(&layout, clamped)
+        var lines = tvLineSpans(&layout, index)
+        const value = tvWithDisplay<String>(&layout, index, "", fn(&display tvDisplay) String { text.Copy(display.layoutText) })
+        var access = newPangoAccessText(value, $lines)
+        const span = pangoStringAt(&access, clamped - lineOffset, granularity)
+        .Some(pangoSpan { value = text.Copy(span.value) start = lineOffset + span.start end = lineOffset + span.end })
+    })
+    const span = found else { return pangoEmptySpan() }
+    span
+}
+
+fn atspiTextStringAt(&state UiState, slot u32, kind u8, offset i32, granularity u32) pangoSpan {
+    if kind == atspiTextView() return atspiViewStringAt(&state, slot, offset, granularity)
+    var access = if kind == atspiTextLabel() { atspiLabelAccess(&state, slot) } else { atspiEntryAccess(&state, slot) }
+    const length = pangoAttrCount(&access) - 1
+    pangoStringAt(&access, atspiClampOffset(offset, length), granularity)
+}
+
+/// gtk_text_buffer_add_run_attributes: the attributes the tags at offset set, highest priority first.
+fn atspiViewRunAttributes(&state UiState, &record textBufferRecord, offset i32, &table attributeTable) [2]i32 {
+    var end = recordNextToggle(&record, offset, 0, true)
+    if end < 0 {
+        end = record.chars
+    }
+    var start = recordPreviousToggle(&record, end, 0, true)
+    if start < 0 {
+        start = 0
+    }
+    var lowest = recordTagsAt(&state, &record, offset)
+    var tags = newArena<u32>()
+    var position = lowest.len()
+    while position > 0 {
+        position -= 1
+        discard tags.add(u32Of(&lowest, position))
+    }
+    var scale = 1.0
+    var scaleSet = false
+    var done u64 = 0
+    var index u64 = 0
+    while index < tags.len() {
+        const tag = u32Of(&tags, index)
+        index += 1
+        const record = takeTextTag(&state, tag)
+        const props = copyTagProps(record.props)
+        restoreTextTag(&state, tag, $record)
+        if (props.setMask & tagPropScale()) != 0 {
+            scale = scale * props.scale
+            scaleSet = true
+        }
+    }
+    var order [23]u64 = [tagPropStyle(), tagPropVariant(), tagPropStretch(), tagPropJustification(), tagPropDirection(), tagPropWrapMode(), tagPropForeground(), tagPropBackground(), tagPropFamily(), tagPropLanguage(), tagPropWeight(), 0, tagPropSize(), tagPropStrikethrough(), tagPropUnderline(), tagPropRise(), tagPropBackgroundFullHeight(), tagPropPixelsInside(), tagPropPixelsBelow(), tagPropPixelsAbove(), tagPropEditable(), tagPropInvisible(), tagPropIndent()]
+    var step usize = 0
+    while step < 23 {
+        const flag = order[step]
+        step += 1
+        if flag == 0 {
+            if scaleSet {
+                attributeInsert(&table, "scale", reals.General(scale, 6))
+            }
+            continue
+        }
+        atspiViewTagAttribute(&state, &tags, flag, &table)
+    }
+    atspiViewTagAttribute(&state, &tags, tagPropRightMargin(), &table)
+    atspiViewTagAttribute(&state, &tags, tagPropLeftMargin(), &table)
+    discard done
+    [start, end]
+}
+
+/// One property loop of gtk_text_buffer_add_run_attributes: the first tag that sets it wins.
+fn atspiViewTagAttribute(&state UiState, &tags arena<u32>, flag u64, &table attributeTable) void {
+    var index u64 = 0
+    while index < tags.len() {
+        const tag = u32Of(&tags, index)
+        index += 1
+        const record = takeTextTag(&state, tag)
+        const props = copyTagProps(record.props)
+        restoreTextTag(&state, tag, $record)
+        if flag == tagPropDirection() {
+            if props.direction == .None continue
+            attributeInsert(&table, "direction", atspiDirectionName(props.direction))
+            return
+        }
+        if (props.setMask & flag) == 0 continue
+        atspiViewTagValue(props, flag, &table)
+        return
+    }
+}
+
+fn atspiViewTagValue(props tagProps, flag u64, &table attributeTable) void {
+    if flag == tagPropStyle() {
+        attributeInsert(&table, "style", pangoStyleValueName(props.style))
+        return
+    }
+    if flag == tagPropVariant() {
+        attributeInsert(&table, "variant", pangoVariantName(props.variant))
+        return
+    }
+    if flag == tagPropStretch() {
+        attributeInsert(&table, "stretch", pangoStretchName(props.stretch))
+        return
+    }
+    if flag == tagPropJustification() {
+        attributeInsert(&table, "justification", atspiJustificationName(props.justification))
+        return
+    }
+    if flag == tagPropWrapMode() {
+        attributeInsert(&table, "wrap-mode", atspiWrapModeName(props.wrapMode))
+        return
+    }
+    if flag == tagPropForeground() {
+        attributeInsert(&table, "fg-color", atspiTruncatedColor(props.foreground))
+        return
+    }
+    if flag == tagPropBackground() {
+        attributeInsert(&table, "bg-color", atspiTruncatedColor(props.background))
+        return
+    }
+    if flag == tagPropFamily() {
+        attributeInsert(&table, "family-name", props.family)
+        return
+    }
+    if flag == tagPropLanguage() {
+        attributeInsert(&table, "language", props.language)
+        return
+    }
+    if flag == tagPropWeight() {
+        attributeInsert(&table, "weight", format.I64(i64.From(props.weight)))
+        return
+    }
+    if flag == tagPropSize() {
+        attributeInsert(&table, "size", format.I64(reals.Whole(props.size * 1024.0)))
+        return
+    }
+    if flag == tagPropStrikethrough() {
+        attributeInsert(&table, "strikethrough", atspiTruth(props.strikethrough))
+        return
+    }
+    if flag == tagPropUnderline() {
+        attributeInsert(&table, "underline", pangoUnderlineName(props.underline))
+        return
+    }
+    if flag == tagPropRise() {
+        attributeInsert(&table, "rise", format.I64(i64.From(props.rise)))
+        return
+    }
+    if flag == tagPropBackgroundFullHeight() {
+        attributeInsert(&table, "bg-full-height", atspiTruth(props.backgroundFullHeight))
+        return
+    }
+    if flag == tagPropPixelsInside() {
+        attributeInsert(&table, "pixels-inside-wrap", format.I64(i64.From(props.pixelsInsideWrap)))
+        return
+    }
+    if flag == tagPropPixelsBelow() {
+        attributeInsert(&table, "pixels-below-lines", format.I64(i64.From(props.pixelsBelowLines)))
+        return
+    }
+    if flag == tagPropPixelsAbove() {
+        attributeInsert(&table, "pixels-above-lines", format.I64(i64.From(props.pixelsAboveLines)))
+        return
+    }
+    if flag == tagPropEditable() {
+        attributeInsert(&table, "editable", atspiTruth(props.editable))
+        return
+    }
+    if flag == tagPropInvisible() {
+        attributeInsert(&table, "invisible", atspiTruth(props.invisible))
+        return
+    }
+    if flag == tagPropIndent() {
+        attributeInsert(&table, "indent", format.I64(i64.From(props.indent)))
+        return
+    }
+    if flag == tagPropRightMargin() {
+        attributeInsert(&table, "right-margin", format.I64(i64.From(props.rightMargin)))
+        return
+    }
+    if flag == tagPropLeftMargin() {
+        attributeInsert(&table, "left-margin", format.I64(i64.From(props.leftMargin)))
+        return
+    }
+}
+
+fn atspiTruth(value bool) String {
+    if value return "true"
+    "false"
+}
+
+/// The tag colour as gtk_text_buffer_add_run_attributes prints it, each channel cast before the multiply.
+fn atspiTruncatedColor(color Rgba) String {
+    const red = reals.Whole(color.Red) * 65535
+    const green = reals.Whole(color.Green) * 65535
+    const blue = reals.Whole(color.Blue) * 65535
+    format.I64(red) + "," + format.I64(green) + "," + format.I64(blue)
+}
+
+/// The default attribute colour, each channel scaled then cast.
+fn atspiScaledColor(color Rgba) String {
+    const red = reals.Whole(color.Red * 65535.0)
+    const green = reals.Whole(color.Green * 65535.0)
+    const blue = reals.Whole(color.Blue * 65535.0)
+    format.I64(red) + "," + format.I64(green) + "," + format.I64(blue)
+}
+
+/// gtk_justification_to_string.
+fn atspiJustificationName(value Justification) String {
+    match value {
+        Left: "left"
+        Right: "right"
+        Center: "center"
+        Fill: "fill"
+    }
+}
+
+/// gtk_text_direction_to_string.
+fn atspiDirectionName(value TextDirection) String {
+    match value {
+        None: "none"
+        Ltr: "ltr"
+        Rtl: "rtl"
+    }
+}
+
+/// gtk_wrap_mode_to_string.
+fn atspiWrapModeName(value WrapMode) String {
+    match value {
+        None: "none"
+        Char: "char"
+        Word: "word"
+        WordChar: "word-char"
+    }
+}
+
+/// gtk_text_view_add_default_attributes, in the order the attributes are inserted.
+fn atspiViewDefaults(&state UiState, slot u32) attributeTable {
+    var inserted = newAttributeTable()
+    const tv = tvOf(&state, slot)
+    const params = tvParamsOf(&state, slot, tv, 0)
+    const attrs = tvDefaultAttrs(&state, slot, params)
+    atspiFontAttributes(&state, slot, &inserted)
+    attributeInsert(&inserted, "justification", atspiJustificationName(attrs.justification))
+    attributeInsert(&inserted, "direction", atspiDirectionName(attrs.direction))
+    attributeInsert(&inserted, "wrap-mode", atspiWrapModeName(attrs.wrapMode))
+    attributeInsert(&inserted, "underline", pangoUnderlineName(attrs.underline))
+    attributeInsert(&inserted, "editable", atspiTruth(attrs.editable))
+    attributeInsert(&inserted, "invisible", atspiTruth(attrs.invisible))
+    attributeInsert(&inserted, "bg-full-height", "false")
+    attributeInsert(&inserted, "strikethrough", atspiTruth(attrs.strikethrough))
+    attributeInsert(&inserted, "bg-color", atspiScaledColor(attrs.bg))
+    attributeInsert(&inserted, "fg-color", atspiScaledColor(attrs.fg))
+    attributeInsert(&inserted, "scale", reals.General(attrs.scale, 6))
+    attributeInsert(&inserted, "language", pangoDefaultLanguage())
+    attributeInsert(&inserted, "rise", format.I64(attrs.rise))
+    attributeInsert(&inserted, "pixels-inside-wrap", format.I64(i64.From(attrs.pixelsInside)))
+    attributeInsert(&inserted, "pixels-below-lines", format.I64(i64.From(attrs.pixelsBelow)))
+    attributeInsert(&inserted, "pixels-above-lines", format.I64(i64.From(attrs.pixelsAbove)))
+    attributeInsert(&inserted, "indent", format.I64(i64.From(attrs.indent)))
+    attributeInsert(&inserted, "left-margin", format.I64(i64.From(attrs.leftMargin)))
+    attributeInsert(&inserted, "right-margin", format.I64(i64.From(attrs.rightMargin)))
+    attributeHashOrdered(&inserted)
+}
+
+/// gtk_text_view_accessible_text_get_attributes: the tag attributes at offset, in hash order.
+fn atspiViewRun(&state UiState, slot u32, offset i32) atspiRun {
+    const buffer = atspiViewBuffer(&state, slot) else { return atspiRun { table = newAttributeTable() start = 0 end = 0 } }
+    var table = newAttributeTable()
+    var record = takeTextBuffer(&state, buffer.index)
+    const clamped = atspiClampOffset(offset, record.chars)
+    const range = atspiViewRunAttributes(&state, &record, clamped, &table)
+    restoreTextBuffer(&state, buffer.index, $record)
+    atspiRun { table = attributeHashOrdered(&table) start = range[0] end = range[1] }
+}
+
+/// gtk_accessible_text_get_attributes: the attributes of the run around offset.
+fn atspiTextRun(&state UiState, slot u32, kind u8, offset i32) atspiRun {
+    if kind == atspiTextLabel() return atspiLabelRun(&state, slot)
+    if kind == atspiTextEntry() return atspiEntryRun(&state, slot, offset)
+    atspiViewRun(&state, slot, offset)
+}
+
+/// gtk_accessible_text_get_default_attributes.
+fn atspiTextDefaults(&state UiState, slot u32, kind u8) attributeTable {
+    if kind == atspiTextLabel() return atspiLabelDefaults(&state, slot)
+    if kind == atspiTextEntry() return atspiEntryDefaults(&state, slot)
+    atspiViewDefaults(&state, slot)
+}
+
+/// gtk_text_view_accessible_text_get_extents: the union of the iter locations line by line.
+fn atspiViewExtents(&state UiState, slot u32, start i32, end i32) [4]i32 {
+    const buffer = atspiViewBuffer(&state, slot) else { return [0, 0, 0, 0] }
+    tvEnsureValid(&state, slot)
+    var record = takeTextBuffer(&state, buffer.index)
+    const chars = record.chars
+    var first = atspiClampOffset(start, chars)
+    var last = atspiClampOffset(end, chars)
+    var steps = newArena<[2]i32>()
+    var running = true
+    while running {
+        discard steps.add([first, 0])
+        first = recordForwardToLineEnd(&record, first)
+        if first > last {
+            const swap = first
+            first = last
+            last = swap
+        }
+        discard steps.add([last, 0])
+        const located = recordLocate(&record, first)
+        first = if located[0] + 1 < recordLineCount(&record) { recordLineStart(&record, located[0] + 1) } else { chars }
+        running = first < last
+    }
+    restoreTextBuffer(&state, buffer.index, $record)
+    var extents = newClipExtents()
+    var index u64 = 0
+    while index < steps.len() {
+        const step = visitArena<[2]i32, [2]i32>(&steps, index, fn(item [2]i32) [2]i32 { item })
+        index += 1
+        const offset = step[0]
+        const location = tvWithLayout<[4]i32>(&state, slot, fn(&layout textViewLayout) [4]i32 capture(offset) { tvIterLocation(&layout, offset) })
+        clipUnion(&extents, i64.From(location[0]), i64.From(location[1]), i64.From(location[2]), i64.From(location[3]))
+    }
+    const rectangle = clipRectangle(extents)
+    const window = tvBufferToWindowIn(&state, slot, .Text, rectangle[0], rectangle[1])
+    const tv = tvOf(&state, slot)
+    [window[0] + tv.borders[0], window[1] + tv.borders[2], rectangle[2], rectangle[3]]
+}
+
+/// gtk_text_view_accessible_text_get_offset.
+fn atspiViewOffsetAt(&state UiState, slot u32, x i32, y i32) Option<i32> {
+    const present = atspiViewBuffer(&state, slot) else { return .None }
+    discard present
+    tvEnsureValid(&state, slot)
+    const tv = tvOf(&state, slot)
+    const buffer = tvWindowToBufferIn(&state, slot, .Text, x - tv.borders[0], y - tv.borders[2])
+    const bx = buffer[0]
+    const by = buffer[1]
+    const found = tvWithLayout<[3]i32>(&state, slot, fn(&layout textViewLayout) [3]i32 capture(bx, by) { tvIterAtPosition(&layout, bx, by) })
+    if found[2] == 0 return .None
+    .Some(found[0] + found[1])
+}
+
+/// gtk_accessible_text_get_extents.
+fn atspiTextExtents(&state UiState, slot u32, kind u8, start i32, end i32) [4]i32 {
+    if kind == atspiTextLabel() return atspiLabelExtents(&state, slot, start, end)
+    if kind == atspiTextEntry() return atspiEntryExtents(&state, slot, start, end)
+    atspiViewExtents(&state, slot, start, end)
+}
+
+/// gtk_accessible_text_get_offset.
+fn atspiTextOffsetAt(&state UiState, slot u32, kind u8, x i32, y i32) Option<i32> {
+    if kind == atspiTextLabel() {
+        const byte = atspiLabelIndexAt(&state, slot, x, y) else { return .None }
+        const position = u64.From(byte) else { 0 }
+        return .Some(utf8OffsetOfByte(labelTextOf(&state, slot), position))
+    }
+    if kind == atspiTextEntry() {
+        var run = textRunOf(&state, slot)
+        const position = textLayoutPosition(&state, slot, &run)
+        return .Some(textFindPosition(&state, slot, x - position[0]))
+    }
+    atspiViewOffsetAt(&state, slot, x, y)
+}
+
+/// The attribute dictionary of gtk_accessible_text_get_attributes_run: defaults, then the run, in hash order.
+fn atspiAttributesRunReply(&state UiState, slot u32, kind u8, offset i32, includeDefaults bool) atspiReply {
+    var merged = newAttributeTable()
+    if includeDefaults {
+        var defaults = atspiTextDefaults(&state, slot, kind)
+        var index u64 = 0
+        while index < defaults.keys.len() {
+            attributeInsert(&merged, attributeKeyAt(&defaults, index), attributeValueAt(&defaults, index))
+            index += 1
+        }
+    }
+    var run = atspiTextRun(&state, slot, kind, offset)
+    const count = run.table.keys.len()
+    if kind == atspiTextView() && count == 0 && !includeDefaults {
+        var empty = newAttributeTable()
+        return atspiAttributesRangeReply(&empty, 0, 0)
+    }
+    var start = 0
+    var end = atspiIntMax()
+    var index u64 = 0
+    while index < count {
+        attributeInsert(&merged, attributeKeyAt(&run.table, index), attributeValueAt(&run.table, index))
+        start = if run.start > start { run.start } else { start }
+        const limit = start + (run.end - run.start)
+        end = if limit < end { limit } else { end }
+        index += 1
+    }
+    if end == atspiIntMax() {
+        end = utf8Length(atspiTextContents(&state, slot, kind, 0, -1))
+    }
+    if merged.keys.len() == 0 {
+        var empty = newAttributeTable()
+        return atspiAttributesRangeReply(&empty, 0, 0)
+    }
+    var ordered = attributeHashOrdered(&merged)
+    atspiAttributesRangeReply(&ordered, start, end)
+}
+
+fn atspiAttributeValueIn(&table attributeTable, name String) String {
+    var index u64 = 0
+    while index < table.keys.len() {
+        if text.Equal(attributeKeyAt(&table, index), name) return attributeValueAt(&table, index)
+        index += 1
+    }
+    ""
+}
+
+/// accessible_text_handle_method.
+fn atspiAccessibleTextMethod(&state UiState, widget WidgetId, slot u32, kind u8, member String, arguments gvariant.Variant) atspiReply {
+    if member == "GetCaretOffset" return atspiIntReply(atspiTextFactsOf(&state, slot, kind).caret)
+    if member == "SetCaretOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        if kind == atspiTextLabel() return atspiBoolReply(atspiLabelSelectable(&state, slot))
+        if kind == atspiTextEntry() return atspiTextDeferred(atspiPerformTextCaret(), widget, offset, offset, "")
+        return atspiTextDeferred(atspiPerformViewCaret(), widget, offset, offset, "")
+    }
+    if member == "GetText" {
+        const start = atspiArgumentI32(arguments, 0)
+        const end = atspiArgumentI32(arguments, 1)
+        if end >= 0 && end < start return atspiReplySingle(gvariant.String(""))
+        return atspiReplySingle(gvariant.String(atspiTextContents(&state, slot, kind, start, end)))
+    }
+    if member == "GetTextBeforeOffset" || member == "GetTextAtOffset" || member == "GetTextAfterOffset" {
+        return atspiNotSupportedMessage("This method is deprecated in favor of GetStringAtOffset")
+    }
+    if member == "GetCharacterAtOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const piece = atspiTextContents(&state, slot, kind, offset, offset + 1)
+        if utf8Length(piece) == 0 return atspiIntReply(0)
+        const symbol = i32.From(utf8CharAt(piece, 0)) else { 0 }
+        return atspiIntReply(symbol)
+    }
+    if member == "GetStringAtOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const granularity = atspiUnsignedArgument(arguments, 1)
+        const span = atspiTextStringAt(&state, slot, kind, offset, granularity)
+        return atspiStringRangeReply(span.value, span.start, span.end)
+    }
+    if member == "GetAttributes" {
+        const offset = atspiArgumentI32(arguments, 0)
+        var run = atspiTextRun(&state, slot, kind, offset)
+        var start = 0
+        var end = atspiIntMax()
+        var index u64 = 0
+        while index < run.table.keys.len() {
+            start = if run.start > start { run.start } else { start }
+            const limit = start + (run.end - run.start)
+            end = if limit < end { limit } else { end }
+            index += 1
+        }
+        return atspiAttributesRangeReply(&run.table, start, end)
+    }
+    if member == "GetAttributeValue" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const name = atspiTextArgument(arguments, 1)
+        var run = atspiTextRun(&state, slot, kind, offset)
+        return atspiReplySingle(gvariant.String(atspiAttributeValueIn(&run.table, name)))
+    }
+    if member == "GetAttributeRun" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const includeDefaults = atspiBoolArgument(arguments, 1)
+        return atspiAttributesRunReply(&state, slot, kind, offset, includeDefaults)
+    }
+    if member == "GetDefaultAttributes" || member == "GetDefaultAttributeSet" {
+        var defaults = atspiTextDefaults(&state, slot, kind)
+        return atspiReplySingle(atspiAttributesVariant(&defaults))
+    }
+    if member == "GetOffsetAtPoint" {
+        const coordinates = u64.From(atspiUnsignedArgument(arguments, 2))
+        if coordinates != atspiCoordParent() && coordinates != atspiCoordWindow() return atspiNotSupportedMessage("Unsupported coordinate space")
+        const local = atspiToAccessible(&state, widget, coordinates, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1))
+        const offset = atspiTextOffsetAt(&state, slot, kind, local[0], local[1]) else { return atspiReplyError(busErrorFailed(), "Could not determine offset") }
+        return atspiIntReply(offset)
+    }
+    const facts = atspiTextFactsOf(&state, slot, kind)
+    const count = if facts.hasSelection { 1 } else { 0 }
+    if member == "GetNSelections" return atspiIntReply(count)
+    if member == "GetSelection" {
+        const number = atspiArgumentI32(arguments, 0)
+        if number < 0 || number >= count return atspiInvalidArgs("Not a valid selection: " + atspiIntegerText(i64.From(number)))
+        return atspiPairReply(facts.selection[0], facts.selection[1])
+    }
+    if member == "AddSelection" {
+        if facts.hasSelection return atspiBoolReply(false)
+        return atspiTextSetSelection(&state, widget, slot, kind, 0, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1))
+    }
+    if member == "RemoveSelection" {
+        const number = atspiArgumentI32(arguments, 0)
+        if number != 0 || !facts.hasSelection return atspiBoolReply(false)
+        return atspiTextSetSelection(&state, widget, slot, kind, 0, facts.selection[1], facts.selection[1])
+    }
+    if member == "SetSelection" {
+        const number = atspiArgumentI32(arguments, 0)
+        return atspiTextSetSelection(&state, widget, slot, kind, number, atspiArgumentI32(arguments, 1), atspiArgumentI32(arguments, 2))
+    }
+    if member == "GetCharacterExtents" || member == "GetRangeExtents" {
+        const ranged = member == "GetRangeExtents"
+        const typeIndex u64 = if ranged { 2 } else { 1 }
+        const coordinates = u64.From(atspiUnsignedArgument(arguments, typeIndex))
+        if coordinates != atspiCoordParent() && coordinates != atspiCoordWindow() return atspiNotSupportedMessage("Unsupported coordinate space")
+        const start = atspiArgumentI32(arguments, 0)
+        const end = if ranged { atspiArgumentI32(arguments, 1) - 1 } else { start }
+        const extents = atspiTextExtents(&state, slot, kind, start, end)
+        const position = atspiFromAccessible(&state, widget, coordinates, extents[0], extents[1])
+        return atspiRectangleReply(position[0], position[1], extents[2], extents[3])
+    }
+    if member == "GetBoundedRanges" || member == "ScrollSubstringTo" || member == "ScrollSubstringToPoint" return atspiNotSupported()
+    atspiReplyNone()
+}
+
+/// gtk_accessible_text_set_selection for each implementation.
+fn atspiTextSetSelection(&state UiState, widget WidgetId, slot u32, kind u8, number i32, start i32, end i32) atspiReply {
+    if kind == atspiTextLabel() return atspiBoolReply(atspiLabelSelectable(&state, slot) && number == 0)
+    if number != 0 return atspiBoolReply(false)
+    if kind == atspiTextEntry() return atspiTextDeferred(atspiPerformTextSelection(), widget, start, end, "")
+    atspiTextDeferred(atspiPerformViewSelection(), widget, start, end, "")
+}
+
+/// The layout of the GtkText an editable delegates to.
+fn atspiEditableLayout(&state UiState, slot u32) pangoAccessText {
+    const inner = editableTextSlot(&state, slot)
+    atspiEntryAccess(&state, inner)
+}
+
+/// editable_handle_method: the text interface of an editable that is not itself an accessible text.
+fn atspiEditableTextMethod2(&state UiState, widget WidgetId, slot u32, member String, arguments gvariant.Variant) atspiReply {
+    const inner = editableTextSlot(&state, slot)
+    if inner == noWidget() return atspiReplyNone()
+    if member == "GetCaretOffset" return atspiIntReply(textOf(&state, inner).currentPos)
+    if member == "SetCaretOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        return atspiTextDeferred(atspiPerformEditablePosition(), widget, offset, offset, "")
+    }
+    if member == "GetText" {
+        const start = atspiArgumentI32(arguments, 0)
+        const end = atspiArgumentI32(arguments, 1)
+        return atspiReplySingle(gvariant.String(textDisplayText(&state, inner, start, end)))
+    }
+    if member == "GetTextBeforeOffset" || member == "GetTextAtOffset" || member == "GetTextAfterOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const boundary = atspiUnsignedArgument(arguments, 1)
+        var layout = atspiEntryAccess(&state, inner)
+        var span = pangoEmptySpan()
+        if member == "GetTextBeforeOffset" {
+            span = pangoTextBefore(&layout, offset, boundary)
+        }
+        if member == "GetTextAtOffset" {
+            span = pangoTextAt(&layout, offset, boundary)
+        }
+        if member == "GetTextAfterOffset" {
+            span = pangoTextAfter(&layout, offset, boundary)
+        }
+        return atspiStringRangeReply(span.value, span.start, span.end)
+    }
+    if member == "GetCharacterAtOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const content = textBufferText(&state, inner)
+        if offset < 0 || offset >= utf8Length(content) return atspiIntReply(0)
+        const symbol = i32.From(utf8CharAt(content, offset)) else { 0 }
+        return atspiIntReply(symbol)
+    }
+    if member == "GetStringAtOffset" {
+        const offset = atspiArgumentI32(arguments, 0)
+        const granularity = atspiUnsignedArgument(arguments, 1)
+        var layout = atspiEntryAccess(&state, inner)
+        const span = pangoStringAt(&layout, offset, granularity)
+        return atspiStringRangeReply(span.value, span.start, span.end)
+    }
+    if member == "GetAttributes" {
+        var run = atspiEntryRun(&state, inner, atspiArgumentI32(arguments, 0))
+        const start = run.start
+        const end = run.end
+        return atspiAttributesRangeReply(&run.table, start, end)
+    }
+    if member == "GetAttributeValue" {
+        const name = atspiTextArgument(arguments, 1)
+        var run = atspiEntryRun(&state, inner, atspiArgumentI32(arguments, 0))
+        return atspiReplySingle(gvariant.String(atspiAttributeValueIn(&run.table, name)))
+    }
+    if member == "GetAttributeRun" {
+        const offset = atspiArgumentI32(arguments, 0)
+        var combined = newAttributeTable()
+        var entries = gvariant.NewArray()
+        if atspiBoolArgument(arguments, 1) {
+            var defaults = atspiEntryDefaults(&state, inner)
+            atspiAppendEntries(&entries, &defaults)
+        }
+        var run = atspiEntryRun(&state, inner, offset)
+        atspiAppendEntries(&entries, &run.table)
+        discard combined
+        var tuple = gvariant.NewTuple()
+        tuple.Add(entries.Array("{ss}"))
+        tuple.Add(gvariant.Int32(run.start))
+        tuple.Add(gvariant.Int32(run.end))
+        return atspiReplyValue(tuple.Tuple())
+    }
+    if member == "GetDefaultAttributes" || member == "GetDefaultAttributeSet" {
+        var defaults = atspiEntryDefaults(&state, inner)
+        return atspiReplySingle(atspiAttributesVariant(&defaults))
+    }
+    const selection = atspiEntrySelection(&state, inner)
+    const selected = atspiHasBounds(selection)
+    if member == "GetNSelections" return atspiIntReply(if selected { 1 } else { 0 })
+    if member == "GetSelection" {
+        const number = atspiArgumentI32(arguments, 0)
+        const bounds = selection else { return atspiInvalidArgs("Not a valid selection: " + atspiIntegerText(i64.From(number))) }
+        if number != 0 return atspiInvalidArgs("Not a valid selection: " + atspiIntegerText(i64.From(number)))
+        return atspiPairReply(bounds[0], bounds[1])
+    }
+    if member == "AddSelection" {
+        if selected return atspiBoolReply(false)
+        return atspiTextDeferred(atspiPerformEditableRegion(), widget, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1), "")
+    }
+    if member == "RemoveSelection" {
+        if atspiArgumentI32(arguments, 0) != 0 return atspiBoolReply(false)
+        const bounds = selection else { return atspiBoolReply(false) }
+        return atspiTextDeferred(atspiPerformEditableRegion(), widget, bounds[1], bounds[1], "")
+    }
+    if member == "SetSelection" {
+        if atspiArgumentI32(arguments, 0) != 0 || !selected return atspiBoolReply(false)
+        return atspiTextDeferred(atspiPerformEditableRegion(), widget, atspiArgumentI32(arguments, 1), atspiArgumentI32(arguments, 2), "")
+    }
+    if member == "GetOffsetAtPoint" || member == "GetCharacterExtents" || member == "GetRangeExtents" || member == "GetBoundedRanges" || member == "ScrollSubstringTo" || member == "ScrollSubstringToPoint" return atspiNotSupported()
+    atspiReplyNone()
+}
+
+fn atspiAppendEntries(&entries gvariant.Builder, &table attributeTable) void {
+    var index u64 = 0
+    while index < table.keys.len() {
+        entries.Add(gvariant.Entry(gvariant.String(attributeKeyAt(&table, index)), gvariant.String(attributeValueAt(&table, index))))
+        index += 1
+    }
+}
+
+/// The method handler of org.a11y.atspi.Text.
+fn atspiTextMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    const kind = atspiTextKindOf(&state, slot)
+    if kind == atspiTextNone() return atspiReplyNone()
+    if kind == atspiTextEditable() return atspiEditableTextMethod2(&state, widget, slot, member, arguments)
+    atspiAccessibleTextMethod(&state, widget, slot, kind, member, arguments)
+}
+
+/// accessible_text_get_property and editable_get_property.
+fn atspiTextProperty(&state UiState, widget WidgetId, property String) atspiReply {
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    const kind = atspiTextKindOf(&state, slot)
+    if kind == atspiTextNone() return atspiReplyNone()
+    if kind == atspiTextEditable() {
+        const inner = editableTextSlot(&state, slot)
+        if property == "CharacterCount" return atspiReplyValue(gvariant.Int32(utf8Length(textBufferText(&state, inner))))
+        if property == "CaretOffset" return atspiReplyValue(gvariant.Int32(textOf(&state, inner).currentPos))
+        return atspiReplyNone()
+    }
+    if property == "CharacterCount" return atspiReplyValue(gvariant.Int32(utf8Length(atspiTextContents(&state, slot, kind, 0, -1))))
+    if property == "CaretOffset" return atspiReplyValue(gvariant.Int32(atspiTextFactsOf(&state, slot, kind).caret))
+    atspiReplyNone()
+}
+
+/// editable_handle_method and text_view_handle_method of org.a11y.atspi.EditableText.
+fn atspiEditableTextMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    const slot = liveSlot(&state, widget) else { return atspiReplyNone() }
+    const isView = widgetKindOf(&state, slot) == .TextView
+    const editable = atspiEditableEnabled(&state, slot, isView)
+    const base u16 = if isView { atspiPerformViewSetContents() } else { atspiPerformSetContents() }
+    if member == "SetTextContents" {
+        if !editable return atspiBoolReply(false)
+        return atspiTextDeferred(base, widget, 0, 0, atspiTextArgument(arguments, 0))
+    }
+    if member == "InsertText" {
+        if !editable return atspiBoolReply(false)
+        return atspiTextDeferred(base + 1, widget, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 2), atspiTextArgument(arguments, 1))
+    }
+    if member == "CopyText" {
+        return atspiTextDeferred(base + 2, widget, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1), "")
+    }
+    if member == "CutText" {
+        if !editable return atspiBoolReply(false)
+        return atspiTextDeferred(base + 3, widget, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1), "")
+    }
+    if member == "DeleteText" {
+        if !editable return atspiBoolReply(false)
+        return atspiTextDeferred(base + 4, widget, atspiArgumentI32(arguments, 0), atspiArgumentI32(arguments, 1), "")
+    }
+    if member == "PasteText" {
+        if !editable return atspiBoolReply(false)
+        return atspiTextDeferred(base + 5, widget, atspiArgumentI32(arguments, 0), 0, "")
+    }
+    atspiReplyNone()
+}
+
+/// gtk_editable_get_editable or gtk_text_view_get_editable.
+fn atspiEditableEnabled(&state UiState, slot u32, isView bool) bool {
+    if isView return tvOf(&state, slot).editable
+    const inner = editableTextSlot(&state, slot)
+    if inner == noWidget() return false
+    textOf(&state, inner).editable
+}
+
+/// hypertext_handle_method of a label: links come from the label's select info, which a label
+/// without markup links does not have.
+fn atspiHypertextMethod(&state UiState, widget WidgetId, member String, arguments gvariant.Variant) atspiReply {
+    discard state
+    discard widget
+    discard arguments
+    if member == "GetNLinks" return atspiIntReply(0)
+    if member == "GetLink" return atspiReplySingle(atspiNullRef())
+    if member == "GetLinkIndex" return atspiIntReply(-1)
+    atspiReplyNone()
+}
+
+/// The deferred text operations, run outside the state edit.
+fn atspiPerformText(call atspiDeferred) Option<atspiReply> {
+    const code = call.code
+    if code < atspiPerformTextCaret() || code > atspiPerformViewPasteText() return .None
+    const widget = call.widget
+    if code == atspiPerformTextCaret() || code == atspiPerformTextSelection() || code == atspiPerformEditableRegion() {
+        EditableRef { id = widget thread = currentUiThread() }.SelectRegion(call.first, call.second)
+        return .Some(atspiBoolReply(true))
+    }
+    if code == atspiPerformEditablePosition() {
+        EditableRef { id = widget thread = currentUiThread() }.SetPosition(call.first)
+        return .Some(atspiBoolReply(true))
+    }
+    if code >= atspiPerformViewCaret() && code <= atspiPerformViewSelection() return .Some(atspiPerformViewSelectionCall(call))
+    if code >= atspiPerformViewSetContents() return .Some(atspiPerformViewEdit(call))
+    .Some(atspiPerformEditableEdit(call))
+}
+
+fn atspiPerformViewSelectionCall(call atspiDeferred) atspiReply {
+    const buffer = TextView { id = call.widget thread = currentUiThread() }.GetBuffer()
+    if call.code == atspiPerformViewCaret() {
+        TextBufferPlaceCursor(buffer, TextBufferIterAtOffset(buffer, call.first))
+        return atspiBoolReply(true)
+    }
+    TextBufferSelectRange(buffer, TextBufferIterAtOffset(buffer, call.first), TextBufferIterAtOffset(buffer, call.second))
+    atspiBoolReply(true)
+}
+
+fn atspiPerformEditableEdit(call atspiDeferred) atspiReply {
+    const editable = EditableRef { id = call.widget thread = currentUiThread() }
+    const code = call.code
+    if code == atspiPerformSetContents() {
+        editable.SetText(call.value)
+        return atspiBoolReply(true)
+    }
+    if code == atspiPerformInsertText() {
+        discard editable.InsertText(call.value, -1, call.first)
+        return atspiBoolReply(true)
+    }
+    if code == atspiPerformCopyText() {
+        displayClipboard().SetText(editable.GetChars(call.first, call.second))
+        return atspiReplyValue(gvariant.Unit())
+    }
+    if code == atspiPerformCutText() {
+        displayClipboard().SetText(editable.GetChars(call.first, call.second))
+        editable.DeleteText(call.first, call.second)
+        return atspiBoolReply(true)
+    }
+    if code == atspiPerformDeleteText() {
+        editable.DeleteText(call.first, call.second)
+        return atspiBoolReply(true)
+    }
+    const widget = call.widget
+    const position = call.first
+    displayClipboard().ReadText(fn(value String) void capture(widget, position) {
+        discard EditableRef { id = widget thread = currentUiThread() }.InsertText(value, -1, position)
+    })
+    atspiBoolReply(true)
+}
+
+fn atspiPerformViewEdit(call atspiDeferred) atspiReply {
+    const buffer = TextView { id = call.widget thread = currentUiThread() }.GetBuffer()
+    const code = call.code
+    if code == atspiPerformViewSetContents() {
+        buffer.SetText(call.value, -1)
+        return atspiBoolReply(true)
+    }
+    if code == atspiPerformViewInsertText() {
+        var value = text.Copy(call.value)
+        const total = text.ByteLen(value)
+        if call.second >= 0 {
+            const wanted = u64.From(call.second) else { 0 }
+            if wanted < total {
+                value = byteSlice(value, 0, wanted)
+            }
+        }
+        TextBufferInsertAt(buffer, TextBufferIterAtOffset(buffer, call.first), value)
+        return atspiBoolReply(true)
+    }
+    const start = TextBufferIterAtOffset(buffer, call.first)
+    const end = TextBufferIterAtOffset(buffer, call.second)
+    if code == atspiPerformViewCopyText() {
+        displayClipboard().SetText(TextBufferRangeText(buffer, start, end, false))
+        return atspiReplyValue(gvariant.Unit())
+    }
+    if code == atspiPerformViewCutText() {
+        displayClipboard().SetText(TextBufferRangeText(buffer, start, end, false))
+        TextBufferDeleteRange(buffer, start, end)
+        return atspiBoolReply(true)
+    }
+    if code == atspiPerformViewDeleteText() {
+        TextBufferDeleteRange(buffer, start, end)
+        return atspiBoolReply(true)
+    }
+    const widget = call.widget
+    const position = call.first
+    displayClipboard().ReadText(fn(value String) void capture(widget, position) {
+        const target = TextView { id = widget thread = currentUiThread() }.GetBuffer()
+        TextBufferInsertAt(target, TextBufferIterAtOffset(target, position), value)
+    })
+    atspiBoolReply(true)
+}
+
+fn atspiByteCount(value String) i64 {
+    const count = i64.From(text.ByteLen(value)) else { 0 }
+    count
+}
+
+fn atspiHasBounds(bounds Option<[2]i32>) bool {
+    match bounds {
+        None: false
+        Some(found): true
+    }
+}
+
+/// gtk_label_get_selectable.
+fn atspiLabelSelectable(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const selectable = node.selectable
+    restoreWidget(&state, slot, $node)
+    selectable
+}
+
+/// gtk_at_spi_context_update_text_contents: an insertion or removal between two offsets, with the
+/// text the widget holds there now.
+fn atspiTextContentsChanged(&state UiState, widget WidgetId, insert bool, start i64, end i64) void {
+    if !atspiCanEmit(&state) return
+    const slot = liveSlot(&state, widget) else { return }
+    const kind = atspiTextKindOf(&state, slot)
+    if kind == atspiTextNone() || kind == atspiTextEditable() return
+    const path = atspiPathOf(&state, widget)
+    if text.ByteLen(path) == 0 return
+    if end < start return
+    const maximum = atspiUnsignedMax()
+    const first = i32.From(start) else { return }
+    const bounded = i32.From(end) else { atspiIntMax() }
+    const last = if end == maximum { -1 } else { bounded }
+    const contents = atspiTextContents(&state, slot, kind, first, last)
+    var stop = end
+    if end == maximum {
+        stop = i64.From(utf8Length(contents))
+    }
+    const length = i32.From(stop - start) else { 0 }
+    const name = if insert { "insert" } else { "delete" }
+    const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextChanged", atspiEventArguments(name, first, length, gvariant.String(contents)))
+    atspiSend(&state, $message)
+}
+
+fn atspiUnsignedMax() i64 { 4294967295 }
+
+/// gtk_at_spi_context_update_caret_position.
+fn atspiTextCaretChanged(&state UiState, widget WidgetId) void {
+    if !atspiCanEmit(&state) return
+    const slot = liveSlot(&state, widget) else { return }
+    const kind = atspiTextKindOf(&state, slot)
+    if kind == atspiTextNone() || kind == atspiTextEditable() return
+    const path = atspiPathOf(&state, widget)
+    if text.ByteLen(path) == 0 return
+    const offset = atspiTextFactsOf(&state, slot, kind).caret
+    const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextCaretMoved", atspiEventArguments("", offset, 0, gvariant.Int32(0)))
+    atspiSend(&state, $message)
+}
+
+/// gtk_at_spi_context_update_selection_bound.
+fn atspiTextSelectionBoundChanged(&state UiState, widget WidgetId) void {
+    if !atspiCanEmit(&state) return
+    const path = atspiPathOf(&state, widget)
+    if text.ByteLen(path) == 0 return
+    const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextSelectionChanged", atspiEventArguments("", 0, 0, gvariant.String("")))
+    atspiSend(&state, $message)
+}
+
+/// The editable wrappers' text_changed and selection_changed callbacks (gtkatspitext.c).
+fn atspiEditableTextChanged(&state UiState, owner WidgetId, name String, start i32, length i32, value String) void {
+    if !atspiCanEmit(&state) return
+    const path = atspiPathOf(&state, owner)
+    if text.ByteLen(path) == 0 return
+    const message = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextChanged", atspiEventArguments(name, start, length, gvariant.String(value)))
+    atspiSend(&state, $message)
+}
+
+/// update_selection of an editable wrapper: the caret and bound it last saw, and the signals a move gives.
+fn atspiEditableSelectionMoved(&state UiState, owner WidgetId, previous [2]i32, cursor i32, bound i32) void {
+    const caretMoved = cursor != previous[0]
+    const boundMoved = bound != previous[1]
+    if !caretMoved && !boundMoved return
+    if !atspiCanEmit(&state) return
+    const path = atspiPathOf(&state, owner)
+    if text.ByteLen(path) == 0 return
+    if caretMoved {
+        const caret = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextCaretMoved", atspiEventArguments("", cursor, 0, gvariant.Int32(0)))
+        atspiSend(&state, $caret)
+    }
+    const hadSelection = previous[0] != previous[1]
+    const hasSelection = cursor != bound
+    if hadSelection || hasSelection {
+        const selection = atspiSignal(path, "org.a11y.atspi.Event.Object", "TextSelectionChanged", atspiEventArguments("", 0, 0, gvariant.String("")))
+        atspiSend(&state, $selection)
+    }
+}
+
+/// gtk_editable_get_selection_bounds on the text widget of an editable wrapper, lowest first.
+fn atspiEditableBounds(&state UiState, widget WidgetId) [2]i32 {
+    const slot = liveSlot(&state, widget) else { return [0, 0] }
+    if atspiTextKindOf(&state, slot) != atspiTextEditable() return [0, 0]
+    const inner = editableTextSlot(&state, slot)
+    if inner == noWidget() return [0, 0]
+    const value = textOf(&state, inner)
+    [smallerInt(value.selectionBound, value.currentPos), largerInt(value.selectionBound, value.currentPos)]
+}
+
+/// notify_cb of an editable wrapper on cursor-position or selection-bound of its text widget.
+fn atspiEditableNotify(&state UiState, owner WidgetId) void {
+    const index = atspiContextIndex(&state, owner) else { return }
+    const registered = visitArena<atspiContext, bool>(&state.a11y.atspi.contexts, index, fn(item atspiContext) bool { item.registered })
+    if !registered return
+    const slot = liveSlot(&state, owner) else { return }
+    if atspiTextKindOf(&state, slot) != atspiTextEditable() return
+    const previous = visitArena<atspiContext, [2]i32>(&state.a11y.atspi.contexts, index, fn(item atspiContext) [2]i32 { [item.textCursor, item.textBound] })
+    const bounds = atspiEditableBounds(&state, owner)
+    if bounds[0] == previous[0] && bounds[1] == previous[1] return
+    editArena<atspiContext, void>(&state.a11y.atspi.contexts, index, fn(&item atspiContext) void capture(bounds) {
+        item.textCursor = bounds[0]
+        item.textBound = bounds[1]
+    })
+    atspiEditableSelectionMoved(&state, owner, previous, bounds[0], bounds[1])
+}
+
+/// insert_text_cb and delete_text_cb of an editable wrapper whose text widget changed.
+fn atspiEditableContents(&state UiState, textSlot u32, insert bool, start i32, end i32) void {
+    const owner = textOf(&state, textSlot).owner
+    const ownerSlot = liveSlot(&state, owner) else { return }
+    if atspiTextKindOf(&state, ownerSlot) != atspiTextEditable() return
+    if !atspiIsRegistered(&state, owner) return
+    const value = textDisplayText(&state, textSlot, start, end)
+    const name = if insert { "insert" } else { "delete" }
+    atspiEditableTextChanged(&state, owner, name, start, end - start, value)
+}

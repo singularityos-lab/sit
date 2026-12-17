@@ -2287,3 +2287,41 @@ fn NewApplicationWindow(application IsApplication) ApplicationWindow {
 fn ApplicationWindowType() usize {
     148
 }
+
+/// g_get_prgname: the base name of argv[0], read from /proc/self/cmdline, else of the executable.
+fn programName() String {
+    const line = programCommandLine()
+    var end u64 = 0
+    const total = text.ByteLen(line)
+    while end < total && utf8Byte(line, end) != 0 {
+        end += 1
+    }
+    const first = text.Slice(line, 0, end) else { "" }
+    if text.ByteLen(first) > 0 return programBaseName(first)
+    const executable = process.Executable() else { "" }
+    programBaseName(executable)
+}
+
+fn programCommandLine() String {
+    match fs.ReadTextSync("/proc/self/cmdline", 65536) {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            ""
+        }
+    }
+}
+
+fn programBaseName(path String) String {
+    var start u64 = 0
+    var index u64 = 0
+    const total = text.ByteLen(path)
+    while index < total {
+        if utf8Byte(path, index) == 47 {
+            start = index + 1
+        }
+        index += 1
+    }
+    const name = text.Slice(path, start, total) else { "" }
+    name
+}

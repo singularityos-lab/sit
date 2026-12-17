@@ -1477,6 +1477,7 @@ fn listBoxEmitQueued(id WidgetId) void {
         }
         if signal.kind == listSignalSelectionChanged() {
             emitEvent(id, eventListBoxSelectedRowsChanged())
+            atspiSelectionChangedOf(id)
             continue
         }
         if signal.kind == listSignalRowActivated() {
