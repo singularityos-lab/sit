@@ -1,0 +1,145 @@
+package sit
+
+import reals
+
+struct labelCell {
+    line u64
+    start u32
+    end u32
+    left i64
+    right i64
+    rtl bool
+}
+
+fn labelCellAt(&layout textLayout, index u64) labelCell {
+    visitArena<labelCell, labelCell>(&layout.cells, index, fn(item labelCell) labelCell { item })
+}
+
+fn labelLineAt(&layout textLayout, index u64) textLine {
+    visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+}
+
+fn labelAppendCells(&layout textLayout, &display tvDisplay, first u64, shift u32) void {
+    var index = first
+    while index < layout.fragments.len() {
+        const part = layoutRunAt(&layout.fragments, index)
+        index += 1
+        var pos = part.firstCluster
+        var left = part.x
+        while pos < part.limitCluster {
+            const id = if part.rtl { part.limitCluster - 1 - (pos - part.firstCluster) } else { pos }
+            const cluster = tvClusterAt(&display.clusters, id)
+            pos += 1
+            var right = left + cluster.advance
+            if pos == part.limitCluster { right = part.x + part.width }
+            discard layout.cells.add(labelCell {
+                line = part.line start = shift + cluster.start end = shift + cluster.end
+                left = left right = right rtl = part.rtl
+            })
+            left = right
+        }
+    }
+}
+
+struct labelHit {
+    position i32
+    byte u32
+    inside bool
+    first i32
+    last i32
+}
+
+fn labelHitTest(&state UiState, slot u32, x f64, y f64) labelHit {
+    const geometry = widgetGeometry(&state, slot)
+    var placed = labelPlacement(&state, slot, geometry)
+    const value = labelTextOf(&state, slot)
+    const px = reals.Whole((x - placed.x) * 1024.0)
+    const py = reals.Whole((y - placed.y) * 1024.0)
+    var row u64 = 0
+    var line = labelLineAt(&placed.layout, row)
+    while row + 1 < placed.layout.lines.len() && py >= line.y + line.height {
+        row += 1
+        line = labelLineAt(&placed.layout, row)
+    }
+    const local = px - line.x
+    const inside = py >= line.y && py < line.y + line.height && local >= 0 && local < line.width
+    var offset = if line.rtl { line.start } else { line.end }
+    var byte = offset
+    var index u64 = 0
+    while index < placed.layout.cells.len() {
+        const cell = labelCellAt(&placed.layout, index)
+        index += 1
+        if cell.line != row || local >= cell.right continue
+        byte = cell.start
+        const trailing = local * 2 >= cell.left + cell.right
+        offset = if trailing != cell.rtl { cell.end } else { cell.start }
+        break
+    }
+    labelHit {
+        position = utf8OffsetOfByte(value, u64.From(offset)) byte = byte inside = inside
+        first = utf8OffsetOfByte(value, u64.From(line.start)) last = utf8OffsetOfByte(value, u64.From(line.end))
+    }
+}
+
+fn labelCaretBox(&layout textLayout, byte u32) [3]i32 {
+    var row u64 = 0
+    var x i64 = 0
+    var index u64 = 0
+    while index < layout.cells.len() {
+        const cell = labelCellAt(&layout, index)
+        index += 1
+        if byte < cell.start || byte > cell.end continue
+        row = cell.line
+        x = if (byte == cell.end) != cell.rtl { cell.right } else { cell.left }
+        if byte < cell.end break
+    }
+    const line = labelLineAt(&layout, row)
+    [roundPixels(line.x + x), roundPixels(line.y), roundPixels(line.height)]
+}
+
+fn snapshotLabelSelection(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32, value String, &placed labelPlaced, &runs arena<labelRun>) void {
+    const node = takeWidget(&state, slot)
+    const selectable = node.selectable
+    const css = node.labelSelection
+    const anchor = node.labelAnchor
+    const caret = node.labelCaret
+    restoreWidget(&state, slot, $node)
+    if !selectable return
+    const x = realOf(geometry[0]) + placed.x
+    const y = realOf(geometry[1]) + placed.y
+    const first = tvU32OfWide(utf8ByteIndex(value, smallerInt(anchor, caret)))
+    const last = tvU32OfWide(utf8ByteIndex(value, largerInt(anchor, caret)))
+    if first == last {
+        if !focusHasFocus(&state, slot) return
+        const rect = labelCaretBox(&placed.layout, first)
+        const aspect = textSettingReal(&state, "sit-cursor-aspect-ratio")
+        const stem = clampedInt(realOf(rect[2]) * aspect + 1.0)
+        const color = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.caretColor })
+        tvAddColor(&nodes, clip, color, x + realOf(rect[0] - stem / 2), y + realOf(rect[1]), realOf(stem), realOf(rect[2]))
+        return
+    }
+    var style = textNodeStyle(&state, slot, css)
+    var boxes = cssNodeBoxes(&style, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]))
+    var index u64 = 0
+    while index < placed.layout.cells.len() {
+        const cell = labelCellAt(&placed.layout, index)
+        index += 1
+        if cell.end <= first || cell.start >= last continue
+        var right = cell.right
+        while index < placed.layout.cells.len() {
+            const next = labelCellAt(&placed.layout, index)
+            if next.line != cell.line || next.end <= first || next.start >= last break
+            right = next.right
+            index += 1
+        }
+        const line = labelLineAt(&placed.layout, cell.line)
+        const left = roundPixels(line.x + cell.left)
+        const width = roundPixels(line.x + right) - left
+        const top = roundPixels(line.y)
+        const height = roundPixels(line.y + line.height) - top
+        const area = textClipRect(clip, x + realOf(left), y + realOf(top), realOf(width), realOf(height))
+        AppendCssBackground(&state, &nodes, &scene, &style, &boxes, area)
+        const raster = scene.raster
+        drawLabelRuns(&state, &nodes, &placed.layout, &runs, area, raster, .Some(style.color))
+    }
+}

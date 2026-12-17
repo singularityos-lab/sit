@@ -476,23 +476,31 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         clipNodes(&copy, clip)
         appendNodes(&nodes, $copy)
     }
+    drawLabelRuns(&state, &nodes, &placed.layout, &runs, clip, raster, .None)
+    if decorated { drawLabelDecorations(&state, &nodes, clip, &placed.layout, value, x, y) }
+    if placed.layout.interactive {
+        snapshotLabelSelection(&state, slot, &nodes, &scene, clip, geometry, value, &placed, &runs)
+    }
+}
+
+fn drawLabelRuns(&state UiState, &nodes arena<GpuNode>, &layout textLayout, &runs arena<labelRun>, clip NodeClip, raster [4]f64, overrideColor Option<Rgba>) void {
     var run u64 = 0
     while run < runs.len() {
         const item = runs.take(run) else { break }
         if item.missing != 0 && item.missing != 9251 {
-            const font = layoutFontAt(&placed.layout.fonts, item.font)
+            const font = layoutFontAt(&layout.fonts, item.font)
             drawMissingGlyph(&state, &nodes, clip, item, font, raster)
         }
         if item.value != "" {
             const faceIndex = item.style.face
             var face = takeFace(&state, faceIndex)
-            labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.rtl, item.x + item.offset, item.baseline, item.style.fg, clip, raster)
+            const color = overrideColor else { item.style.fg }
+            labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.rtl, item.x + item.offset, item.baseline, color, clip, raster)
             state.faces.restore(faceIndex, $face)
         }
         runs.restore(run, $item)
         run += 1
     }
-    if decorated { drawLabelDecorations(&state, &nodes, clip, &placed.layout, value, x, y) }
 }
 
 struct labelRun {

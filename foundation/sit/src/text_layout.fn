@@ -56,6 +56,8 @@ struct textLine {
 
 /// The result of laying out a paragraph at one width, in pango units.
 struct textLayout {
+    cells own arena<labelCell>
+    interactive bool
     unknownGlyphs u32
     lines own arena<textLine>
     runs own arena<layoutRun>
@@ -267,7 +269,11 @@ fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode
 }
 
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8, lines i32, single bool) textLayout {
+    const owner = takeWidget(&state, slot)
+    const interactive = owner.selectable || owner.labelLinks.len() != 0
+    restoreWidget(&state, slot, $owner)
     var result = textLayout {
+        cells = newArena<labelCell>() interactive = interactive
         unknownGlyphs = 0
         lines = newArena<textLine>() runs = newArena<layoutRun>() fragments = newArena<layoutRun>() fonts = newArena<layoutFont>()
         width = 0 height = 0 baseline = 0 lineHeight = 0
@@ -381,6 +387,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
         const fragmentStart = layout.fragments.len()
         var pos = facts.first
         while pos < facts.last {
+            const firstCluster = pos
             const cluster = tvClusterAt(&display.clusters, pos)
             const style = tvStyleAt(&display.styles, u64.From(cluster.style))
             const dots = pos == gap
@@ -434,6 +441,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
                 line.width -= right
             }
             discard layout.fragments.add(layoutRun {
+                firstCluster = firstCluster limitCluster = pos
                 hyphen = hyphen offset = offset
                 rtl = rtl level = level script = script
                 trim = rtl && pos == facts.last && tail.space && tail.advance == 0
@@ -444,6 +452,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
         }
         if line.width > layout.width { layout.width = line.width }
         orderLineFragments(&layout, fragmentStart)
+        if layout.interactive { labelAppendCells(&layout, &display, fragmentStart, shift) }
         discard layout.lines.add(line)
     }
 }
