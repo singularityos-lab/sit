@@ -81,7 +81,13 @@ fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
         discard labelSelectRegion(&state, slot, 0, 0)
         var node = takeWidget(&state, slot)
         const before = labelDisplayText(node)
+        const label = text.Copy(node.text)
+        const markup = node.useMarkup
+        const underline = node.useUnderline
         change(&node)
+        const labelChanged = label != node.text
+        const markupChanged = markup != node.useMarkup
+        const underlineChanged = underline != node.useUnderline
         var parsed = labelMarkup(node)
         var old = replace node.labelLinks with newArena<labelLink>()
         const selectable = node.selectable
@@ -114,11 +120,15 @@ fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
         updated.labelLinks = replace parsed.links with newArena<labelLink>()
         restoreWidget(&state, slot, $updated)
         if before != parsed.Text { labelSetAccessibleText(&state, id, parsed.Text) }
+        if labelChanged { queueNotifyIn(&state, slot, "label") }
+        if markupChanged { queueNotifyIn(&state, slot, "use-markup") }
+        if underlineChanged { queueNotifyIn(&state, slot, "use-underline") }
         if index != 0 || old.len() != 0 { setFocusableIn(&state, slot, selectable || index != 0) }
         queueResize(&state, slot)
     })
     labelInstallControllers(id)
     labelUpdateMnemonic(id)
+    flushWidgetNotifies()
 }
 
 fn labelChannel(value f64) u32 {

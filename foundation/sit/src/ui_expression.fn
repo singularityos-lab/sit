@@ -1,0 +1,317 @@
+package sit
+
+import std.text
+
+/// A widget property whose notification can invalidate an expression. A missing widget uses this.
+struct ExpressionDependency {
+    Widget Option<WidgetRef>
+    Property String
+}
+
+fn copyExpressionDependency(dependency ExpressionDependency) ExpressionDependency {
+    ExpressionDependency { Widget = dependency.Widget Property = text.Copy(dependency.Property) }
+}
+
+struct expressionRecord {
+    references u32
+    resultType String
+    evaluate Option<fn(Option<WidgetRef>) Option<ContentValue>>
+    dependencies own arena<ExpressionDependency>
+    constant bool
+}
+
+struct expressionWatchEntry {
+    generation u64
+    expression u64
+    notify Option<fn() void>
+    subscriptions own arena<Subscription>
+}
+
+struct expressionWatches {
+    nextGeneration u64
+    entries own arena<expressionWatchEntry>
+    values own arena<expressionRecord>
+}
+
+fn newExpressionWatches() expressionWatches {
+    expressionWatches { nextGeneration = 0 entries = newArena<expressionWatchEntry>() values = newArena<expressionRecord>() }
+}
+
+@threadlocal
+var expressionWatchStore expressionWatches = newExpressionWatches()
+
+/// A live GtkExpressionWatch. Calling Unwatch also releases the notification closure.
+struct ExpressionWatch {
+    slot u64
+    generation u64
+
+    fn Unwatch(self) void {
+        const slot = self.slot
+        const generation = self.generation
+        var subscriptions = expressionWatchStore.Edit(fn(&state expressionWatches) own arena<Subscription> capture(slot, generation) {
+            const found = state.entries.take(slot) else { return newArena<Subscription>() }
+            if found.generation == generation {
+                const expressionWatchEntry { generation as discarded expression notify subscriptions } = found
+                discard discarded
+                discard notify
+                dropExpressionIn(&state, expression)
+                return $subscriptions
+            }
+            state.entries.restore(slot, $found)
+            newArena<Subscription>()
+        })
+        var index u64 = 0
+        while index < subscriptions.len() {
+            const subscription = visitArena<Subscription, Subscription>(&subscriptions, index, fn(value Subscription) Subscription { value })
+            index += 1
+            subscription.Cancel()
+        }
+    }
+}
+
+fn newExpressionWatch(expression u64, $callback fn() void) ExpressionWatch {
+    var pending Option<fn() void> = .Some(callback)
+    expressionWatchStore.Edit(fn(&state expressionWatches) ExpressionWatch capture(expression, &pending) {
+        retainExpressionIn(&state, expression)
+        const notify = replace pending with .None
+        state.nextGeneration += 1
+        const generation = state.nextGeneration
+        var item = expressionWatchEntry { generation = generation expression = expression notify = notify subscriptions = newArena<Subscription>() }
+        var index u64 = 0
+        while index < state.entries.len() {
+            const found = state.entries.take(index)
+            match found {
+                None: {
+                    state.entries.restore(index, $item)
+                    return ExpressionWatch { slot = index generation = generation }
+                }
+                Some(live): { state.entries.restore(index, $live) }
+            }
+            index += 1
+        }
+        const slot = state.entries.add($item)
+        ExpressionWatch { slot = slot generation = generation }
+    })
+}
+
+fn expressionWatchConnect(watch ExpressionWatch, subscription Subscription) void {
+    expressionWatchStore.Edit(fn(&state expressionWatches) void capture(watch, subscription) {
+        const found = state.entries.take(watch.slot) else { return }
+        var entry = found
+        if entry.generation == watch.generation { discard entry.subscriptions.add(subscription) }
+        state.entries.restore(watch.slot, $entry)
+    })
+}
+
+fn notifyExpressionWatch(watch ExpressionWatch) void {
+    const pending = expressionWatchStore.Edit(fn(&state expressionWatches) Option<fn() void> capture(watch) {
+        const found = state.entries.take(watch.slot) else { return .None }
+        var entry = found
+        var callback Option<fn() void> = .None
+        if entry.generation == watch.generation { callback = replace entry.notify with .None }
+        state.entries.restore(watch.slot, $entry)
+        callback
+    })
+    const notify = pending else { return }
+    notify()
+    var returned Option<fn() void> = .Some(notify)
+    expressionWatchStore.Edit(fn(&state expressionWatches) void capture(watch, &returned) {
+        const found = state.entries.take(watch.slot) else { return }
+        var entry = found
+        if entry.generation == watch.generation { entry.notify = replace returned with .None }
+        state.entries.restore(watch.slot, $entry)
+    })
+}
+
+fn retainExpressionIn(&state expressionWatches, slot u64) void {
+    const found = state.values.take(slot) else { return }
+    var record = found
+    record.references += 1
+    state.values.restore(slot, $record)
+}
+
+fn dropExpressionIn(&state expressionWatches, slot u64) void {
+    const found = state.values.take(slot) else { return }
+    var record = found
+    record.references -= 1
+    if record.references > 0 { state.values.restore(slot, $record) }
+}
+
+fn evaluateExpression(slot u64, context Option<WidgetRef>) Option<ContentValue> {
+    const pending = expressionWatchStore.Edit(fn(&state expressionWatches) Option<fn(Option<WidgetRef>) Option<ContentValue>> capture(slot) {
+        const found = state.values.take(slot) else { return .None }
+        var record = found
+        const evaluator = replace record.evaluate with .None
+        state.values.restore(slot, $record)
+        evaluator
+    })
+    const evaluate = pending else { return .None }
+    const result = evaluate(context)
+    var returned Option<fn(Option<WidgetRef>) Option<ContentValue>> = .Some(evaluate)
+    expressionWatchStore.Edit(fn(&state expressionWatches) void capture(slot, &returned) {
+        const found = state.values.take(slot) else { return }
+        var record = found
+        record.evaluate = replace returned with .None
+        state.values.restore(slot, $record)
+    })
+    result
+}
+
+fn watchExpression(slot u64, context Option<WidgetRef>, $notify fn() void) ExpressionWatch {
+    const watch = newExpressionWatch(slot, $notify)
+    var dependencies = expressionWatchStore.Edit(fn(&state expressionWatches) own arena<ExpressionDependency> capture(slot) {
+        var result = newArena<ExpressionDependency>()
+        const found = state.values.take(slot) else { return result }
+        var record = found
+        var index u64 = 0
+        while index < record.dependencies.len() {
+            discard result.add(visitArena<ExpressionDependency, ExpressionDependency>(&record.dependencies, index, copyExpressionDependency))
+            index += 1
+        }
+        state.values.restore(slot, $record)
+        result
+    })
+    match context {
+        Some(widget): {
+            expressionWatchConnect(watch, widget.OnDestroy(fn() void capture(watch) {
+                notifyExpressionWatch(watch)
+                watch.Unwatch()
+            }))
+        }
+        None: {}
+    }
+    var index u64 = 0
+    while index < dependencies.len() {
+        const dependency = visitArena<ExpressionDependency, ExpressionDependency>(&dependencies, index, copyExpressionDependency)
+        index += 1
+        const selected Option<WidgetRef> = match dependency.Widget {
+            Some(widget): .Some(widget)
+            None: context
+        }
+        const source = selected else { continue }
+        if !source.IsAlive() continue
+        expressionWatchConnect(watch, source.OnNotify(dependency.Property, fn() void capture(watch) { notifyExpressionWatch(watch) }))
+        match context {
+            Some(widget): { if sameWidget(widget.Id(), source.Id()) continue }
+            None: {}
+        }
+        expressionWatchConnect(watch, source.OnDestroy(fn() void capture(watch) { notifyExpressionWatch(watch) }))
+    }
+    watch
+}
+
+/// A typed expression and the widget properties that can change its evaluation.
+struct Expression {
+    slot u64
+
+    fn drop(&self) void {
+        const slot = self.slot
+        expressionWatchStore.Edit(fn(&state expressionWatches) void capture(slot) { dropExpressionIn(&state, slot) })
+    }
+
+    fn Ref(self) own Expression {
+        const slot = self.slot
+        expressionWatchStore.Edit(fn(&state expressionWatches) void capture(slot) { retainExpressionIn(&state, slot) })
+        own Expression { slot = slot }
+    }
+
+    /// The registered name of the type used by the evaluated value.
+    fn GetValueType(self) String {
+        const slot = self.slot
+        expressionWatchStore.Edit(fn(&state expressionWatches) String capture(slot) {
+            const found = state.values.take(slot) else { return "" }
+            const result = text.Copy(found.resultType)
+            state.values.restore(slot, $found)
+            result
+        })
+    }
+
+    fn IsStatic(self) bool {
+        const slot = self.slot
+        expressionWatchStore.Edit(fn(&state expressionWatches) bool capture(slot) {
+            const found = state.values.take(slot) else { return false }
+            const result = found.constant
+            state.values.restore(slot, $found)
+            result
+        })
+    }
+
+    fn Evaluate(self, context Option<WidgetRef>) Option<ContentValue> {
+        evaluateExpression(self.slot, context)
+    }
+
+    fn Watch(self, context Option<WidgetRef>, $notify fn() void) ExpressionWatch {
+        watchExpression(self.slot, context, $notify)
+    }
+
+    /// Sets the target immediately and whenever evaluation can change.
+    fn Bind(self, target Widget, context Option<WidgetRef>, $setter fn(WidgetRef, ContentValue) void) ExpressionWatch {
+        const widget = WidgetRef { id = target.Id() thread = currentUiThread() }
+        const slot = self.slot
+        const watch = watchExpression(slot, context, fn() void capture(widget, context, slot, $setter) {
+            if !widget.IsAlive() return
+            const value = evaluateExpression(slot, context) else { return }
+            setter(widget, value)
+        })
+        expressionWatchConnect(watch, widget.OnDestroy(fn() void capture(watch) { watch.Unwatch() }))
+        notifyExpressionWatch(watch)
+        watch
+    }
+}
+
+fn createExpression($created expressionRecord) own Expression {
+    var pending Option<expressionRecord> = .Some(created)
+    const slot = expressionWatchStore.Edit(fn(&state expressionWatches) u64 capture(&pending) {
+        const record = replace pending with .None else { panic("expression was already stored") }
+        state.values.add($record)
+    })
+    own Expression { slot = slot }
+}
+
+fn expressionValueCopy(value ContentValue) ContentValue {
+    ContentValue {
+        Type = text.Copy(value.Type) Text = text.Copy(value.Text) Uris = text.Copy(value.Uris)
+        Color = value.Color Image = value.Image Handle = value.Handle
+    }
+}
+
+fn NewConstantExpression(value ContentValue) own Expression {
+    const typeName = text.Copy(value.Type)
+    const stored = expressionValueCopy(value)
+    createExpression($expressionRecord {
+        references = 1 resultType = typeName constant = true dependencies = newArena<ExpressionDependency>()
+        evaluate = .Some(fn(context Option<WidgetRef>) Option<ContentValue> capture($stored) {
+            discard context
+            .Some(expressionValueCopy(stored))
+        })
+    })
+}
+
+fn NewPropertyExpression(valueType String, property String, source Option<WidgetRef>, $getter fn(WidgetRef) Option<ContentValue>) own Expression {
+    var dependencies = newArena<ExpressionDependency>()
+    discard dependencies.add(ExpressionDependency { Widget = source Property = text.Copy(property) })
+    createExpression($expressionRecord {
+        references = 1 resultType = text.Copy(valueType) constant = false dependencies = dependencies
+        evaluate = .Some(fn(context Option<WidgetRef>) Option<ContentValue> capture(source, $getter) {
+            const selected Option<WidgetRef> = match source {
+                Some(widget): .Some(widget)
+                None: context
+            }
+            const widget = selected else { return .None }
+            if !widget.IsAlive() return .None
+            getter(widget)
+        })
+    })
+}
+
+fn NewClosureExpression(valueType String, inputs [ExpressionDependency], $evaluate fn(Option<WidgetRef>) Option<ContentValue>) own Expression {
+    var dependencies = newArena<ExpressionDependency>()
+    var index usize = 0
+    while index < len(inputs) {
+        discard dependencies.add(copyExpressionDependency(inputs[index]))
+        index += 1
+    }
+    createExpression($expressionRecord {
+        references = 1 resultType = text.Copy(valueType) constant = len(inputs) == 0 dependencies = dependencies evaluate = .Some(evaluate)
+    })
+}

@@ -24,6 +24,14 @@ fn DialogErrorMessage(problem DialogError) String {
     }
 }
 
+/// Reports whether the user dismissed a dialog.
+fn DialogDismissed(problem DialogError) bool {
+    match problem {
+        Dismissed: true
+        _: false
+    }
+}
+
 fn fileFilterRulePattern() u8 {
     0
 }
