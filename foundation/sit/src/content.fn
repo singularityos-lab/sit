@@ -377,6 +377,7 @@ struct contentConverter {
 /// the locale charset is UTF-8, so g_get_charset adds none.
 fn contentSerializers() own arena<contentConverter> {
     var table = newArena<contentConverter>()
+    discard table.add(contentConverter { gtype = ContentTypeTexture() mime = "image/png" })
     discard table.add(contentConverter { gtype = ContentTypeFile() mime = "text/plain;charset=utf-8" })
     discard table.add(contentConverter { gtype = ContentTypeFile() mime = "text/uri-list" })
     discard table.add(contentConverter { gtype = ContentTypeFileList() mime = "text/plain;charset=utf-8" })
@@ -496,6 +497,14 @@ fn hasDeserializer(mime String, gtype String) bool {
 /// serializer converts the value to mime.
 fn contentSerialize(&state UiState, value ContentValue, mime String) Option<own bytes.Bytes> {
     if !hasSerializer(value.Type, mime) return .None
+    if value.Type == ContentTypeTexture() {
+        const texture = value.GetTexture() else { return .None }
+        const data = texturePngBytesIn(&state, texture.id) else error {
+            discard error
+            return .None
+        }
+        return .Some(data)
+    }
     if value.Type == ContentTypeString() {
         return .Some(selectionEncode(value.Text, mime != "text/plain"))
     }

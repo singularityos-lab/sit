@@ -1,5 +1,6 @@
 package sit
 
+import std.bytes
 import std.text
 
 fn eventEditableChanged() u8 { 40 }
@@ -63,6 +64,7 @@ fn objectListFactory() u32 { 7 }
 fn objectColumn() u32 { 8 }
 fn objectSorter() u32 { 9 }
 fn objectFilter() u32 { 10 }
+fn objectClipboard() u32 { 11 }
 
 /// The id an object's signal handlers are filed under: above every widget slot, so no widget shares it.
 fn objectEventId(family u32, index u32, generation u32) WidgetId {
@@ -99,19 +101,17 @@ struct textStore {
     contextMenus own arena<textContextMenu>
     attributeSequence u64
     capsLock bool
-    clipboard String
-    clipboardImage Option<Texture>
+    clipboardProvider u64
     clipboardLocal bool
     clipboardClaims u64
     remoteClipboardFormats u8
     remoteClipboardContent ContentFormats
-    primary String
-    primaryImage Option<Texture>
+    primaryProvider u64
     primaryOwner WidgetId
     primaryOwned bool
-    primarySet bool
     primaryLocal bool
     primaryClaims u64
+    primaryChanged bool
     remotePrimaryFormats u8
     remotePrimaryContent ContentFormats
     clipboardReads own arena<clipboardRead>
@@ -143,19 +143,17 @@ fn newTextStore() own textStore {
         contextMenus = newArena<textContextMenu>()
         attributeSequence = 0
         capsLock = false
-        clipboard = ""
-        clipboardImage = .None
-        clipboardLocal = false
+        clipboardProvider = 0
+        clipboardLocal = true
         clipboardClaims = 0
         remoteClipboardFormats = 0
         remoteClipboardContent = emptyContentFormats()
-        primary = ""
-        primaryImage = .None
+        primaryProvider = 0
         primaryOwner = noWidgetId()
         primaryOwned = false
-        primarySet = false
-        primaryLocal = false
+        primaryLocal = true
         primaryClaims = 0
+        primaryChanged = false
         remotePrimaryFormats = 0
         remotePrimaryContent = emptyContentFormats()
         clipboardReads = newArena<clipboardRead>()
@@ -677,24 +675,25 @@ struct Clipboard {
 
     /// gdk_clipboard_set_texture.
     fn SetTexture(self, texture Texture) void {
+        discard self.SetContent(NewContentProviderForValue(ContentValueOfTexture(texture)))
+    }
+
+    /// gdk_clipboard_set_content.
+    fn SetContent(self, content ContentProvider) bool {
+        replaceClipboardProvider(self.primary, content.Id)
+    }
+
+    /// gdk_clipboard_set_content with a null provider.
+    fn UnsetContent(self) bool {
+        replaceClipboardProvider(self.primary, 0)
+    }
+
+    /// gdk_clipboard_get_content: the locally held provider, if any.
+    fn GetContent(self) Option<ContentProvider> {
         const primary = self.primary
-        ui.Edit(fn(&state UiState) void capture(primary, texture) {
-            if primary {
-                state.texts.primary = ""
-                state.texts.primaryOwner = noWidgetId()
-                state.texts.primaryOwned = false
-                state.texts.primarySet = false
-                state.texts.primaryLocal = true
-                state.texts.primaryImage = .Some(texture)
-                state.texts.primaryClaims += 1
-            } else {
-                state.texts.clipboard = ""
-                state.texts.clipboardLocal = true
-                state.texts.clipboardImage = .Some(texture)
-                state.texts.clipboardClaims += 1
-            }
-            markDrawPending(&state)
-        })
+        const id = ui.Edit(fn(&state UiState) u64 capture(primary) { clipboardProviderIn(&state, primary) })
+        if id == 0 return .None
+        .Some(ContentProvider { Id = id thread = currentUiThread() })
     }
 
     /// gdk_clipboard_read_text_async, delivered on the UI thread; the primary selection of a text
@@ -709,6 +708,11 @@ struct Clipboard {
             return
         }
         queueClipboardRead(self.primary, false, .Text(handler))
+    }
+
+    /// GdkClipboard::changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribe(clipboardEventId(self.primary), eventClipboardChanged(), $handler)
     }
 
     /// gdk_clipboard_get_formats.
@@ -739,31 +743,99 @@ struct Clipboard {
     }
 }
 
-fn clipboardStore(primary bool, value String) void {
-    ui.Edit(fn(&state UiState) void capture(primary, value) {
-        if primary {
-            state.texts.primary = text.Copy(value)
-            state.texts.primaryImage = .None
-            state.texts.primaryOwned = false
-            state.texts.primarySet = true
-            state.texts.primaryLocal = true
-            state.texts.primaryClaims += 1
-            markDrawPending(&state)
-            return
-        }
-        state.texts.clipboard = text.Copy(value)
-        state.texts.clipboardImage = .None
-        state.texts.clipboardLocal = true
-        state.texts.clipboardClaims += 1
-        markDrawPending(&state)
+fn eventClipboardChanged() u8 { 0 }
+
+fn clipboardEventId(primary bool) WidgetId {
+    var index u32 = 0
+    if primary { index = 1 }
+    objectEventId(objectClipboard(), index, 0)
+}
+
+fn emitClipboardChanged(primary bool) void {
+    emitEvent(clipboardEventId(primary), eventClipboardChanged())
+}
+
+fn flushPrimaryClipboardChanged() void {
+    const changed = ui.Edit(fn(&state UiState) bool {
+        replace state.texts.primaryChanged with false
     })
+    if changed { emitClipboardChanged(true) }
+}
+
+fn clipboardStore(primary bool, value String) void {
+    const provider = NewContentProviderForValue(ContentValueOfString(value))
+    discard replaceClipboardProvider(primary, provider.Id)
+}
+
+fn clipboardProviderIn(&state UiState, primary bool) u64 {
+    if primary return state.texts.primaryProvider
+    state.texts.clipboardProvider
+}
+
+fn dropClipboardProvider(&state UiState, primary bool) void {
+    const id = clipboardProviderIn(&state, primary)
+    if id == 0 return
+    if primary {
+        state.texts.primaryProvider = 0
+    } else {
+        state.texts.clipboardProvider = 0
+    }
+    providerUnref(&state, id)
+}
+
+fn replaceClipboardProvider(primary bool, id u64) bool {
+    var changed = false
+    const accepted = ui.Edit(fn(&state UiState) bool capture(primary, id, &changed) {
+        const previous = clipboardProviderIn(&state, primary)
+        if id != 0 {
+            if previous == id return true
+            if !providerIndex(&state, id).IsSome() return false
+            providerRef(&state, id)
+        } else {
+            if previous == 0 {
+                if primary && state.texts.primaryLocal && !state.texts.primaryOwned return true
+                if !primary && state.texts.clipboardLocal return true
+            }
+        }
+        dropClipboardProvider(&state, primary)
+        changed = true
+        if primary {
+            state.texts.primaryProvider = id
+            state.texts.primaryOwned = false
+            state.texts.primaryOwner = noWidgetId()
+            state.texts.primaryLocal = true
+            state.texts.primaryChanged = false
+            state.texts.primaryClaims += 1
+        } else {
+            state.texts.clipboardProvider = id
+            state.texts.clipboardLocal = true
+            state.texts.clipboardClaims += 1
+        }
+        markDrawPending(&state)
+        true
+    })
+    if changed { emitClipboardChanged(primary) }
+    accepted
+}
+
+fn clipboardProviderValue(primary bool, kind String) Option<ContentValue> {
+    const value = ui.Edit(fn(&state UiState) Option<ContentValue> capture(primary, kind) {
+        const id = clipboardProviderIn(&state, primary)
+        providerValue(&state, id, kind)
+    })
+    if value.IsSome() return value
+    const wanted = formatsUnionDeserializeMimeTypes(ContentFormatsForGtype(kind))
+    const mime = formatsMatchMimeType(wanted, clipboardFormatsOf(primary)) else { return .None }
+    const data = ui.Edit(fn(&state UiState) Option<own bytes.Bytes> capture(primary, mime) {
+        const id = clipboardProviderIn(&state, primary)
+        providerSerialize(&state, id, mime)
+    }) else { return .None }
+    contentDeserialize(data, mime, kind)
 }
 
 fn clipboardTexture(primary bool) Option<Texture> {
-    ui.Edit(fn(&state UiState) Option<Texture> capture(primary) {
-        if primary return state.texts.primaryImage
-        state.texts.clipboardImage
-    })
+    const value = clipboardProviderValue(primary, ContentTypeTexture()) else { return .None }
+    value.GetTexture()
 }
 
 /// gdk_clipboard_read_value_async reads local content straight from its provider.
@@ -775,29 +847,30 @@ fn clipboardReadsLocally(primary bool) bool {
 }
 
 fn clipboardText(primary bool) String {
-    var owner = noWidgetId()
-    const stored = ui.Edit(fn(&state UiState) String capture(primary, &owner) {
-        if !primary return text.Copy(state.texts.clipboard)
-        if state.texts.primaryOwned {
-            owner = state.texts.primaryOwner
+    if primary {
+        const owner = ui.Edit(fn(&state UiState) WidgetId {
+            if state.texts.primaryOwned return state.texts.primaryOwner
+            noWidgetId()
+        })
+        if owner.Slot != noWidget() {
+            if (owner.Slot >> 24) == (128 | objectTextBuffer()) return textBufferPrimaryText(owner)
+            return textSelectedText(owner)
         }
-        text.Copy(state.texts.primary)
-    })
-    if owner.Slot == noWidget() return stored
-    if (owner.Slot >> 24) == (128 | objectTextBuffer()) return textBufferPrimaryText(owner)
-    textSelectedText(owner)
+    }
+    const value = clipboardProviderValue(primary, ContentTypeString()) else { return "" }
+    value.GetString()
 }
 
 /// gdk_clipboard_set_content (primary, selection_content): widget provides the primary selection.
 fn clipboardClaimPrimary(&state UiState, widget WidgetId) void {
     const same = state.texts.primaryOwned && state.texts.primaryOwner.Slot == widget.Slot && state.texts.primaryOwner.Generation == widget.Generation
+    dropClipboardProvider(&state, true)
     state.texts.primaryOwner = widget
-    state.texts.primaryImage = .None
     state.texts.primaryOwned = true
-    state.texts.primarySet = false
     if same && state.texts.primaryLocal return
     state.texts.primaryLocal = true
     state.texts.primaryClaims += 1
+    state.texts.primaryChanged = true
     markDrawPending(&state)
 }
 
@@ -807,10 +880,9 @@ fn clipboardReleasePrimary(&state UiState, widget WidgetId) void {
     if state.texts.primaryOwner.Slot != widget.Slot || state.texts.primaryOwner.Generation != widget.Generation return
     state.texts.primaryOwned = false
     state.texts.primaryOwner = noWidgetId()
-    state.texts.primary = ""
-    state.texts.primarySet = false
     state.texts.primaryLocal = true
     state.texts.primaryClaims += 1
+    state.texts.primaryChanged = true
     markDrawPending(&state)
 }
 
@@ -828,26 +900,22 @@ fn localTextFormats() ContentFormats {
     formatsUnionDeserializeGtypes(formatsUnionSerializeMimeTypes(ContentFormatsForGtype(ContentTypeString())))
 }
 
-fn localTextureFormats() ContentFormats {
-    formatsUnion(ContentFormatsForGtype(ContentTypeTexture()), ContentFormatsForMimeTypes(["image/png"]))
+fn selectionFormatsIn(&state UiState, primary bool) ContentFormats {
+    if primary && state.texts.primaryOwned return localTextFormats()
+    const id = clipboardProviderIn(&state, primary)
+    if id == 0 return emptyContentFormats()
+    formatsUnionSerializeMimeTypes(providerFormats(&state, id))
 }
 
 /// gdk_clipboard_get_formats for the clipboard or the primary selection.
 fn clipboardFormatsOf(primary bool) ContentFormats {
     ui.Edit(fn(&state UiState) ContentFormats capture(primary) {
         if primary {
-            if state.texts.primaryLocal {
-                if state.texts.primaryImage.IsSome() return localTextureFormats()
-                if state.texts.primaryOwned || state.texts.primarySet return localTextFormats()
-                return emptyContentFormats()
-            }
-            return copyFormats(state.texts.remotePrimaryContent)
+            if !state.texts.primaryLocal return copyFormats(state.texts.remotePrimaryContent)
+        } else {
+            if !state.texts.clipboardLocal return copyFormats(state.texts.remoteClipboardContent)
         }
-        if state.texts.clipboardLocal {
-            if state.texts.clipboardImage.IsSome() return localTextureFormats()
-            return localTextFormats()
-        }
-        copyFormats(state.texts.remoteClipboardContent)
+        formatsUnionDeserializeGtypes(selectionFormatsIn(&state, primary))
     })
 }
 

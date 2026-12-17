@@ -382,6 +382,13 @@ fn releaseTexturePixels(&state UiState, index u64) void {
 }
 
 /// Lends the pixels of slot index to visitor.
+fn texturePngBytesIn(&state UiState, id PaintableId) Result<own bytes.Bytes, TextureError> {
+    const record = paintableRecordOf(&state, id) else { return .Err(textureError("Texture has no pixels.")) }
+    withTexturePixels<Result<own bytes.Bytes, TextureError>>(&state, record.pixels, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<own bytes.Bytes, TextureError> {
+        savePixelsToPngBytes(&pixels)
+    })
+}
+
 fn withTexturePixels<R>(&state UiState, index u64, $fallback R, visitor fn(&texturePixels) R) R {
     if index >= state.paint.pixels.len() return fallback
     var taken = match state.paint.pixels.take(index) {
@@ -868,10 +875,7 @@ struct Texture implements IsPaintable {
     fn SaveToPngBytes(self) Result<own bytes.Bytes, TextureError> {
         const id = self.id
         ui.Edit(fn(&state UiState) Result<own bytes.Bytes, TextureError> capture(id) {
-            const record = paintableRecordOf(&state, id) else { return .Err(textureError("Texture has no pixels.")) }
-            withTexturePixels<Result<own bytes.Bytes, TextureError>>(&state, record.pixels, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<own bytes.Bytes, TextureError> {
-                savePixelsToPngBytes(&pixels)
-            })
+            texturePngBytesIn(&state, id)
         })
     }
 
