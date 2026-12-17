@@ -35,12 +35,7 @@ fn pangoAttrCount(&layout pangoAccessText) i32 {
 }
 
 fn pangoAttrAt(&layout pangoAccessText, offset i32) textLogAttr {
-    const none = textLogAttr {
-        cursor = false wordStart = false wordEnd = false sentenceStart = false sentenceEnd = false
-        lineBreak = false mandatoryBreak = false charBreak = false white = false sentenceBoundary = false
-        backspaceDeletesCharacter = false expandableSpace = false wordBoundary = false
-        breakInsertsHyphen = false breakRemovesPreceding = false
-    }
+    const none = textLogAttr { cursor = false wordStart = false wordEnd = false sentenceStart = false sentenceEnd = false }
     if offset < 0 return none
     const index = u64.From(offset) else { return none }
     if index >= layout.attrs.len() return none

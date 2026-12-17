@@ -313,7 +313,6 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
             discard display.clusters.add(tvCluster {
                 noBreak = false hyphen = 0 missing = missing start = tvU32OfWide(pos) end = tvU32OfWide(pos + step)
                 advance = box.width x = 0 style = selected space = code == 32 breakAfter = false
-                mandatoryBreak = false charBreak = false
                 tab = false shape = tvShapeNone() shapeHeight = 0 anchor = 0
             })
             pos += step

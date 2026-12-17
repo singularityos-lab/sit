@@ -230,16 +230,16 @@ struct textLogAttr {
     wordEnd bool
     sentenceStart bool
     sentenceEnd bool
-    lineBreak bool
-    mandatoryBreak bool
-    charBreak bool
-    white bool
-    sentenceBoundary bool
-    backspaceDeletesCharacter bool
-    expandableSpace bool
-    wordBoundary bool
-    breakInsertsHyphen bool
-    breakRemovesPreceding bool
+    lineBreak bool = false
+    mandatoryBreak bool = false
+    charBreak bool = false
+    white bool = false
+    sentenceBoundary bool = false
+    backspaceDeletesCharacter bool = false
+    expandableSpace bool = false
+    wordBoundary bool = false
+    breakInsertsHyphen bool = false
+    breakRemovesPreceding bool = false
 }
 
 /// pango_get_log_attrs over value: one entry per position, the length plus one.
