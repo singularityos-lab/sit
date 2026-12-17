@@ -1,0 +1,116 @@
+package sit
+
+import std.concurrent
+import std.text
+
+/// The failure of an asynchronous clipboard operation.
+enum ClipboardReadError {
+    Cancelled
+    Unsupported
+    TransferFailed
+    InvalidData
+    WrongResult
+}
+
+enum clipboardReadValue {
+    Text(String)
+    Texture(Texture)
+    Failure(ClipboardReadError)
+}
+
+/// An asynchronous clipboard result, consumed by the corresponding Finish method.
+struct ClipboardReadResult {
+    primary bool
+    texture bool
+    value clipboardReadValue
+}
+
+methods Clipboard {
+    /// gdk_clipboard_read_text_async.
+    fn ReadTextAsync(self, $cancellation Option<concurrent.Cancellation>, $ready fn(Clipboard, $ClipboardReadResult) void) void {
+        startClipboardAsync(self.primary, false, $cancellation, $ready)
+    }
+
+    /// gdk_clipboard_read_text_finish.
+    fn ReadTextFinish(self, $result ClipboardReadResult) Result<String, ClipboardReadError> {
+        const ClipboardReadResult { primary texture value } = result
+        if primary != self.primary || texture return .Err(.WrongResult)
+        match value {
+            Text(found): .Ok(found)
+            Failure(problem): .Err(problem)
+            _: .Err(.WrongResult)
+        }
+    }
+
+    /// gdk_clipboard_read_texture_async.
+    fn ReadTextureAsync(self, $cancellation Option<concurrent.Cancellation>, $ready fn(Clipboard, $ClipboardReadResult) void) void {
+        startClipboardAsync(self.primary, true, $cancellation, $ready)
+    }
+
+    /// gdk_clipboard_read_texture_finish.
+    fn ReadTextureFinish(self, $result ClipboardReadResult) Result<Texture, ClipboardReadError> {
+        const ClipboardReadResult { primary texture value } = result
+        if primary != self.primary || !texture return .Err(.WrongResult)
+        match value {
+            Texture(found): .Ok(found)
+            Failure(problem): .Err(problem)
+            _: .Err(.WrongResult)
+        }
+    }
+}
+
+fn startClipboardAsync(primary bool, texture bool, $cancellation Option<concurrent.Cancellation>, $ready fn(Clipboard, $ClipboardReadResult) void) void {
+    var entry = clipboardRead {
+        id = 0 primary = primary texture = texture started = false finished = false
+        result = "" image = .None handler = .Ready(ready) cancellation = cancellation
+    }
+    const local = clipboardReadsLocally(primary)
+    if local {
+        entry.started = true
+        entry.finished = true
+        if texture {
+            entry.image = clipboardTexture(primary)
+            if !entry.image.IsSome() { entry.problem = .Some(.Unsupported) }
+        } else {
+            const formats = clipboardFormatsOf(primary)
+            if formats.ContainGtype(ContentTypeString()) {
+                entry.result = clipboardText(primary)
+            } else {
+                entry.problem = .Some(.Unsupported)
+            }
+        }
+    }
+    addClipboardRead($entry)
+}
+
+fn clipboardCancellationRequested(cancellation Option<concurrent.Cancellation>) bool {
+    match cancellation {
+        None: false
+        Some(token): token.IsRequested()
+    }
+}
+
+fn copyClipboardCancellation(cancellation Option<concurrent.Cancellation>) Option<concurrent.Cancellation> {
+    match cancellation {
+        None: .None
+        Some(token): .Some(token.Clone())
+    }
+}
+
+fn notifyClipboardReady(primary bool, texture bool, result String, picture Option<Texture>, problem Option<ClipboardReadError>, ready fn(Clipboard, $ClipboardReadResult) void) void {
+    var value clipboardReadValue = .Text(text.Copy(result))
+    match problem {
+        Some(error): { value = .Failure(error) }
+        None: {
+            if texture {
+                match picture {
+                    Some(found): { value = .Texture(found) }
+                    None: { value = .Failure(.Unsupported) }
+                }
+            }
+        }
+    }
+    ready(Clipboard { primary = primary thread = currentUiThread() }, $ClipboardReadResult {
+        primary = primary texture = texture value = value
+    })
+}

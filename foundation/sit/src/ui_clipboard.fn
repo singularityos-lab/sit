@@ -1,5 +1,7 @@
 package sit
 
+import std.concurrent
+
 import std.bytes
 import std.text
 
@@ -97,6 +99,7 @@ struct selectionTransfer {
 enum clipboardReadHandler {
     Text(fn(String) void)
     Texture(fn(Option<Texture>) void)
+    Ready(fn(Clipboard, $ClipboardReadResult) void)
 }
 
 /// A gdk_clipboard_read_value_async waiting for an offer or a transfer.
@@ -108,6 +111,8 @@ struct clipboardRead {
     finished bool
     result String
     image Option<Texture>
+    problem Option<ClipboardReadError> = .None
+    cancellation Option<concurrent.Cancellation> = .None
     handler clipboardReadHandler
 }
 
@@ -431,23 +436,28 @@ fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransf
 fn startClipboardReads(&selections waylandSelections, &transfers arena<selectionTransfer>, stopFd i32, done Sender<u64>) void {
     while true {
         const queued = nextQueuedRead() else { break }
+        const queuedRead { id as pendingId primary as clipboardPrimary texture as wantsTexture cancellation } = queued
+        if clipboardCancellationRequested(cancellation) {
+            finishClipboardRead(pendingId, "", .Some(.Cancelled))
+            continue
+        }
         var offer = selections.offer
-        if queued.primary {
+        if clipboardPrimary {
             offer = selections.primaryOffer
         }
         if offer == 0 {
-            finishClipboardReadEmpty(queued.id, queued.texture)
+            finishClipboardRead(pendingId, "", .Some(.Unsupported))
             continue
         }
         var requested ContentFormats = ContentFormatsForGtype(ContentTypeString())
-        if queued.texture {
+        if wantsTexture {
             requested = ContentFormatsForGtype(ContentTypeTexture())
         }
         const wanted = formatsUnionDeserializeMimeTypes(requested)
-        const offered = remoteContentFormatsOf(queued.primary)
+        const offered = remoteContentFormatsOf(clipboardPrimary)
         const matched = formatsMatchMimeType(wanted, offered)
         const mime = matched else {
-            finishClipboardReadEmpty(queued.id, queued.texture)
+            finishClipboardRead(pendingId, "", .Some(.Unsupported))
             continue
         }
         const fds = nativeZeroed(8)
@@ -463,10 +473,10 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
         }
         nativeRelease(fds)
         if readFd < 0 {
-            finishClipboardReadEmpty(queued.id, queued.texture)
+            finishClipboardRead(pendingId, "", .Some(.TransferFailed))
             continue
         }
-        if queued.primary {
+        if clipboardPrimary {
             zwpPrimarySelectionOfferV1 { raw = offer }.Receive(mime, writeFd)
         } else {
             wlDataOffer { raw = offer }.Receive(mime, writeFd)
@@ -474,7 +484,7 @@ fn startClipboardReads(&selections waylandSelections, &transfers arena<selection
         discard selectionCloseNative(writeFd)
         selections.nextTransfer += 1
         const id = selections.nextTransfer
-        const reading = spawn readSelection(readFd, stopFd, queued.id, queued.texture, mime == selectionUtf8Mime(), id, done.clone())
+        const reading = spawn readSelection(readFd, stopFd, pendingId, wantsTexture, mime == selectionUtf8Mime(), id, $cancellation, done.clone())
         discard transfers.add(selectionTransfer { id = id work = reading })
     }
 }
@@ -483,6 +493,7 @@ struct queuedRead {
     id u64
     primary bool
     texture bool
+    cancellation Option<concurrent.Cancellation>
 }
 
 fn nextQueuedRead() Option<queuedRead> {
@@ -496,7 +507,10 @@ fn nextQueuedRead() Option<queuedRead> {
             var record = taken
             if !record.started {
                 record.started = true
-                const found = queuedRead { id = record.id primary = record.primary texture = record.texture }
+                const found = queuedRead {
+                    id = record.id primary = record.primary texture = record.texture
+                    cancellation = copyClipboardCancellation(record.cancellation)
+                }
                 state.texts.clipboardReads.restore(index, $record)
                 return .Some(found)
             }
@@ -515,8 +529,8 @@ fn remoteFormatsOf(primary bool) u8 {
 }
 
 /// Stores the text a read produced; the UI loop hands it to the handler.
-fn finishClipboardRead(id u64, value String) void {
-    ui.Edit(fn(&state UiState) void capture(id, value) {
+fn finishClipboardRead(id u64, value String, problem Option<ClipboardReadError>) void {
+    ui.Edit(fn(&state UiState) void capture(id, value, problem) {
         var index u64 = 0
         while index < state.texts.clipboardReads.len() {
             const taken = state.texts.clipboardReads.take(index) else {
@@ -527,27 +541,7 @@ fn finishClipboardRead(id u64, value String) void {
             if record.id == id {
                 record.finished = true
                 record.result = text.Copy(value)
-            }
-            state.texts.clipboardReads.restore(index, $record)
-            index += 1
-        }
-        markDrawPending(&state)
-    })
-}
-
-/// Marks a texture read finished without a texture, on an empty, mismatched or undecodable transfer.
-fn finishClipboardTextureRead(id u64) void {
-    ui.Edit(fn(&state UiState) void capture(id) {
-        var index u64 = 0
-        while index < state.texts.clipboardReads.len() {
-            const taken = state.texts.clipboardReads.take(index) else {
-                index += 1
-                continue
-            }
-            var record = taken
-            if record.id == id {
-                record.finished = true
-                record.image = .None
+                record.problem = problem
             }
             state.texts.clipboardReads.restore(index, $record)
             index += 1
@@ -560,9 +554,6 @@ fn finishClipboardTextureRead(id u64) void {
 fn finishClipboardTexturePixels(id u64, $pixels own texturePixels) void {
     var owned = pixels
     ui.Edit(fn(&state UiState) void capture(id, &owned) {
-        const moved = replace owned with emptyTexturePixels()
-        const created = createTexture(&state, $moved, true)
-        const made = Texture { id = created thread = currentUiThread() }
         var index u64 = 0
         while index < state.texts.clipboardReads.len() {
             const taken = state.texts.clipboardReads.take(index) else {
@@ -572,7 +563,13 @@ fn finishClipboardTexturePixels(id u64, $pixels own texturePixels) void {
             var record = taken
             if record.id == id {
                 record.finished = true
-                record.image = .Some(made)
+                if clipboardCancellationRequested(record.cancellation) {
+                    record.problem = .Some(.Cancelled)
+                } else {
+                    const moved = replace owned with emptyTexturePixels()
+                    const created = createTexture(&state, $moved, true)
+                    record.image = .Some(Texture { id = created thread = currentUiThread() })
+                }
             }
             state.texts.clipboardReads.restore(index, $record)
             index += 1
@@ -581,21 +578,16 @@ fn finishClipboardTexturePixels(id u64, $pixels own texturePixels) void {
     })
 }
 
-fn finishClipboardReadEmpty(id u64, texture bool) void {
-    if texture {
-        finishClipboardTextureRead(id)
-        return
-    }
-    finishClipboardRead(id, "")
-}
-
 /// Calls the handlers of finished reads outside the UI borrow, as the GTask callbacks run.
 fn deliverClipboardReads() void {
     while true {
         var handler Option<clipboardReadHandler> = .None
         var result = ""
         var picture Option<Texture> = .None
-        ui.Edit(fn(&state UiState) void capture(&handler, &result, &picture) {
+        var issue Option<ClipboardReadError> = .None
+        var isPrimary = false
+        var wantsTexture = false
+        ui.Edit(fn(&state UiState) void capture(&handler, &result, &picture, &issue, &isPrimary, &wantsTexture) {
             var index u64 = 0
             while index < state.texts.clipboardReads.len() {
                 const taken = state.texts.clipboardReads.take(index) else {
@@ -603,10 +595,12 @@ fn deliverClipboardReads() void {
                     continue
                 }
                 if taken.finished {
-                    const clipboardRead { id primary texture started finished result as value image as pictureValue handler as callback } = taken
+                    const clipboardRead { id primary texture started finished result as value image as pictureValue problem cancellation handler as callback } = taken
                     discard id
-                    discard primary
-                    discard texture
+                    isPrimary = primary
+                    wantsTexture = texture
+                    issue = problem
+                    if clipboardCancellationRequested(cancellation) { issue = .Some(.Cancelled) }
                     discard started
                     discard finished
                     result = value
@@ -629,30 +623,32 @@ fn deliverClipboardReads() void {
         match callback {
             Text(call): { callReadText(call, result) }
             Texture(call): { callReadTexture(call, picture) }
+            Ready(call): { notifyClipboardReady(isPrimary, wantsTexture, result, picture, issue, call) }
         }
     }
 }
 
 /// Queues gdk_clipboard_read_value_async of a remote selection for the UI loop.
 fn queueClipboardRead(primary bool, texture bool, $callback clipboardReadHandler) void {
-    var pending Option<clipboardReadHandler> = .Some(callback)
-    ui.Edit(fn(&state UiState) void capture(primary, texture, &pending) {
+    addClipboardRead($clipboardRead {
+        id = 0 primary = primary texture = texture started = false finished = false
+        result = "" image = .None handler = callback
+    })
+}
+
+fn addClipboardRead($entry clipboardRead) void {
+    var pending Option<clipboardRead> = .Some(entry)
+    ui.Edit(fn(&state UiState) void capture(&pending) {
         const moved = replace pending with .None
         const found = moved else { return }
+        var request = found
         state.texts.clipboardReadSequence += 1
-        discard state.texts.clipboardReads.add(clipboardRead {
-            id = state.texts.clipboardReadSequence
-            primary = primary
-            texture = texture
-            started = false
-            finished = false
-            result = ""
-            image = .None
-            handler = found
-        })
+        request.id = state.texts.clipboardReadSequence
+        discard state.texts.clipboardReads.add($request)
         markDrawPending(&state)
     })
 }
+
 
 /// Joins the transfer that reported done; it has already returned.
 fn joinSelectionTransfer(&transfers arena<selectionTransfer>, id u64) void {
@@ -847,11 +843,11 @@ task writeSelection(fd i32, stopFd i32, $data own bytes.Bytes, id u64, $done Sen
 
 /// The reading half of gdk_clipboard_read_value_async: the pipe to its end, deserialized as text
 /// or decoded as an image.
-task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64, $done Sender<u64>) void {
+task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64, $cancellation Option<concurrent.Cancellation>, $done Sender<u64>) void {
     const created = bytes.NewBuilder(268435456) else error {
         discard error
         discard selectionCloseNative(fd)
-        finishClipboardReadEmpty(read, texture)
+        finishClipboardRead(read, "", .Some(.TransferFailed))
         discard done.send(id)
         return
     }
@@ -859,8 +855,10 @@ task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64
     const buffer = nativeZeroed(65536)
     const entry = nativeZeroed(16)
     var complete = false
-    while true {
+    const wait = if cancellation.IsSome() { 30 } else { -1 }
+    while !clipboardCancellationRequested(cancellation) {
         var ready = false
+        var polled i32 = -1
         // SAFETY: entry holds one LoopPollPair for the whole wait.
         unsafe {
             const polls = pointerCast<*LoopPollPair>(entry)
@@ -870,9 +868,11 @@ task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            const waited = wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
-            ready = waited > 0 && (*polls).StopRevents == 0
+            const waited = wlPollBlocking(pointerCast<*u8>(entry), 2, wait)
+            polled = waited
+            ready = polled > 0 && (*polls).StopRevents == 0
         }
+        if polled == 0 continue
         if !ready break
         var count isize = -1
         // SAFETY: buffer holds 65536 writable bytes.
@@ -902,17 +902,21 @@ task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64
     nativeRelease(entry)
     nativeRelease(buffer)
     discard selectionCloseNative(fd)
-    var result = ""
+    if clipboardCancellationRequested(cancellation) {
+        finishClipboardRead(read, "", .Some(.Cancelled))
+        discard done.send(id)
+        return
+    }
     if complete {
         const finished = collected.Finish() else error {
             discard error
-            finishClipboardReadEmpty(read, texture)
+            finishClipboardRead(read, "", .Some(.TransferFailed))
             discard done.send(id)
             return
         }
         if texture {
             const decoded = decodeTextureData(finished) else {
-                finishClipboardTextureRead(read)
+                finishClipboardRead(read, "", .Some(.InvalidData))
                 discard done.send(id)
                 return
             }
@@ -921,14 +925,11 @@ task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64
             discard done.send(id)
             return
         }
-        result = selectionDecode(finished, utf8)
+        const result = selectionDecode(finished, utf8)
+        finishClipboardRead(read, result, .None)
+    } else {
+        finishClipboardRead(read, "", .Some(.TransferFailed))
     }
-    if texture {
-        finishClipboardTextureRead(read)
-        discard done.send(id)
-        return
-    }
-    finishClipboardRead(read, result)
     discard done.send(id)
 }
 
