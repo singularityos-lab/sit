@@ -82,6 +82,9 @@ struct RenderFrame {
     Opaque [4]i32
     Textures own bytes.Bytes
     TexturePixels own bytes.Bytes
+    presentation u64 = 0
+    presentationSurface u64 = 0
+    presentationTag usize = 0
 }
 
 fn sizeFrom(value u64) usize {

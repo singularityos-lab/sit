@@ -58,11 +58,15 @@ struct wpPresentation {
     }
 
     fn Feedback(self, surface wlSurface) wpPresentationFeedback {
+        self.FrameFeedback(surface, 0)
+    }
+
+    fn FrameFeedback(self, surface wlSurface, tag usize) wpPresentationFeedback {
         var arguments = wlArguments()
         wlSetObject(&arguments, 0, surface.raw)
         wlSetObject(&arguments, 1, 0)
         const created = wlMarshal(self.raw, 1, wpPresentationFeedbackId(), wlProxyVersionOf(self.raw), 0, &arguments)
-        wlAttach(created, wpPresentationFeedbackId())
+        wlAttachData(created, wpPresentationFeedbackId(), tag)
         wpPresentationFeedback { raw = created }
     }
 
@@ -108,6 +112,7 @@ struct wpPresentationFeedbackSyncOutputEvent {
 
 struct wpPresentationFeedbackPresentedEvent {
     proxy u64
+    tag u64
     tvSecHi u32
     tvSecLo u32
     tvNsec u32
@@ -119,6 +124,7 @@ struct wpPresentationFeedbackPresentedEvent {
 
 struct wpPresentationFeedbackDiscardedEvent {
     proxy u64
+    tag u64
 }
 
 fn decodeWpPresentationFeedback(proxy u64, opcode u32, arguments u64) Option<wlEvent> {
@@ -139,6 +145,7 @@ fn decodeWpPresentationFeedback(proxy u64, opcode u32, arguments u64) Option<wlE
         const flags = wlArgumentUint(arguments, 6)
         return .Some(wlEvent.WpPresentationFeedbackPresented(wpPresentationFeedbackPresentedEvent {
             proxy = proxy
+            tag = wlProxyData(proxy)
             tvSecHi = tvSecHi
             tvSecLo = tvSecLo
             tvNsec = tvNsec
@@ -151,6 +158,7 @@ fn decodeWpPresentationFeedback(proxy u64, opcode u32, arguments u64) Option<wlE
     if opcode == 2 {
         return .Some(wlEvent.WpPresentationFeedbackDiscarded(wpPresentationFeedbackDiscardedEvent {
             proxy = proxy
+            tag = wlProxyData(proxy)
         }))
     }
     .None

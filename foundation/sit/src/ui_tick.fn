@@ -1,5 +1,7 @@
 package sit
 
+import reals
+
 fn eventClockLayout() u8 {
     7
 }
@@ -16,12 +18,27 @@ struct tickHandler {
     callback fn(FrameClock) bool
 }
 
+struct clockTiming {
+    frame i64
+    presentation i64
+    refresh u32
+    complete bool
+}
+
+fn frameHistoryCapacity() i64 { 64 }
+
+fn timingSlot(counter i64) u64 {
+    const index = u64.From((counter - 1) % frameHistoryCapacity()) else { 0 }
+    index
+}
+
 /// The frame bookkeeping of one window: the time of the frame being drawn and how many were drawn.
 struct clockRecord {
     window WidgetId
     frameTime i64
     counter i64
     inFrame bool
+    history own arena<clockTiming>
 }
 
 /// GdkFrameClock of a window, reached through any widget the window holds.
@@ -60,6 +77,20 @@ struct FrameClock {
         })
     }
 
+    /// gdk_frame_clock_get_fps: compare the first and last complete frame timings.
+    fn GetFps(self) f64 {
+        const window = self.window
+        events.Edit(fn(&table eventTable) f64 capture(window) {
+            const index = clockIndex(&table, window) else { return 0.0 }
+            const found = table.clocks.take(index) else { return 0.0 }
+            var record = found
+            const counter = record.counter
+            const fps = frameHistoryRate(&record.history, counter)
+            table.clocks.restore(index, $record)
+            fps
+        })
+    }
+
     /// The layout phase of each frame, after the tick callbacks and before the window is drawn.
     fn OnLayout(self, $handler fn() void) Subscription {
         subscribe(self.window, eventClockLayout(), $handler)
@@ -69,6 +100,83 @@ struct FrameClock {
     fn OnAfterPaint(self, $handler fn() void) Subscription {
         subscribe(self.window, eventClockAfterPaint(), $handler)
     }
+}
+
+/// The current frame rate, while the widget has a frame clock.
+fn WidgetFrameRate(widget Widget) Option<f64> {
+    if !widget.GetRealized() return .None
+    const clock = widget.FrameClock() else { return .None }
+    .Some(clock.GetFps())
+}
+
+fn historyTiming(&history arena<clockTiming>, counter i64) clockTiming {
+    visitArena<clockTiming, clockTiming>(&history, timingSlot(counter), fn(timing clockTiming) clockTiming { timing })
+}
+
+fn frameHistoryRate(&history arena<clockTiming>, counter i64) f64 {
+    if counter < 5 return 0.0
+    const offset = i64.From(history.len() - 1) else { 0 }
+    var first = counter - offset
+    var last = counter
+    while first < last && !historyTiming(&history, first).complete { first += 1 }
+    while last > first && !historyTiming(&history, last).complete { last -= 1 }
+    if last - first < 4 return 0.0
+    const start = historyTiming(&history, first)
+    const end = historyTiming(&history, last)
+    var elapsed = end.presentation - start.presentation
+    if start.presentation == 0 || end.presentation == 0 { elapsed = end.frame - start.frame }
+    if end.refresh == 0 {
+        var probe = counter - offset
+        var measured = false
+        while probe < counter - 1 {
+            const earlier = historyTiming(&history, probe)
+            const later = historyTiming(&history, probe + 1)
+            if earlier.frame != 0 && later.frame != 0 {
+                measured = true
+                break
+            }
+            probe += 1
+        }
+        if !measured return 0.0
+    }
+    if elapsed <= 0 return 0.0
+    reals.Of(last - first) * 1000000.0 / reals.Of(elapsed)
+}
+
+fn appendFrameTiming(&record clockRecord) void {
+    const timing = clockTiming { frame = record.frameTime presentation = 0 refresh = 0 complete = false }
+    if record.counter <= frameHistoryCapacity() {
+        discard record.history.add(timing)
+        return
+    }
+    const position = timingSlot(record.counter)
+    discard record.history.take(position)
+    record.history.restore(position, timing)
+}
+
+fn completeFrameTiming(window WidgetId, counter i64, presented i64, refresh u32) void {
+    if counter <= 0 return
+    events.Edit(fn(&table eventTable) void capture(window, counter, presented, refresh) {
+        const index = clockIndex(&table, window) else { return }
+        const found = table.clocks.take(index) else { return }
+        var record = found
+        if counter <= record.counter && record.counter - counter < frameHistoryCapacity() {
+            const position = timingSlot(counter)
+            editArena<clockTiming, void>(&record.history, position, fn(&timing clockTiming) void capture(presented, refresh) {
+                timing.presentation = presented
+                timing.refresh = refresh
+                timing.complete = true
+            })
+        }
+        table.clocks.restore(index, $record)
+    })
+}
+
+fn resetFrameHistory(window WidgetId) void {
+    events.Edit(fn(&table eventTable) void capture(window) {
+        const index = clockIndex(&table, window) else { return }
+        discard table.clocks.take(index)
+    })
 }
 
 fn nowMicroseconds() i64 {
@@ -250,7 +358,11 @@ fn beginWindowFrame(window WidgetId) void {
     const frameTime = nowMicroseconds()
     events.Edit(fn(&table eventTable) void capture(window, frameTime) {
         match clockIndex(&table, window) {
-            None: { discard table.clocks.add(clockRecord { window = window frameTime = frameTime counter = 1 inFrame = true }) }
+            None: {
+                var record = clockRecord { window = window frameTime = frameTime counter = 1 inFrame = true history = newArena<clockTiming>() }
+                appendFrameTiming(&record)
+                discard table.clocks.add($record)
+            }
             Some(index): {
                 const found = table.clocks.take(index) else { return }
                 var record = found
@@ -259,6 +371,7 @@ fn beginWindowFrame(window WidgetId) void {
                 }
                 record.counter = record.counter + 1
                 record.inFrame = true
+                appendFrameTiming(&record)
                 table.clocks.restore(index, $record)
             }
         }
@@ -304,13 +417,17 @@ fn runTick(callback fn(FrameClock) bool, clock FrameClock) bool {
 }
 
 /// Ends the frame of window once it was handed to the render thread.
-fn endWindowFrame(window WidgetId) void {
+fn endWindowFrame(window WidgetId, expectsPresentation bool) void {
     emitEvent(window, eventClockAfterPaint())
-    events.Edit(fn(&table eventTable) void capture(window) {
+    events.Edit(fn(&table eventTable) void capture(window, expectsPresentation) {
         const index = clockIndex(&table, window) else { return }
         const found = table.clocks.take(index) else { return }
         var record = found
         record.inFrame = false
+        if !expectsPresentation {
+            const position = timingSlot(record.counter)
+            editArena<clockTiming, void>(&record.history, position, fn(&timing clockTiming) void { timing.complete = true })
+        }
         table.clocks.restore(index, $record)
     })
 }

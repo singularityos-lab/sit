@@ -51,6 +51,7 @@ struct platformGlobals {
     touchpadSequence u64
     fractionalScale Option<wpFractionalScaleManagerV1>
     viewporter Option<wpViewporter>
+    presentation u64
 }
 
 fn serverDecorationModeServer() u32 {
@@ -148,6 +149,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var snapName u32 = 0
     var fractionalName u32 = 0
     var viewporterName u32 = 0
+    var presentationName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -216,6 +218,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 if global.interface == "wp_fractional_scale_manager_v1" {
                     fractionalName = global.name
                 }
+                if global.interface == "wp_presentation" { presentationName = global.name }
                 if global.interface == "wp_viewporter" {
                     viewporterName = global.name
                 }
@@ -236,6 +239,11 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     if viewporterName != 0 {
         const bound = connection.Bind(viewporterName, wpViewporterId(), 1)
         viewporter = .Some(wpViewporter { raw = bound.raw })
+    }
+    var presentation u64 = 0
+    if presentationName != 0 {
+        const bound = connection.Bind(presentationName, wpPresentationId(), 1)
+        presentation = bound.raw
     }
     var decorationManager Option<orgKdeKwinServerDecorationManager> = .None
     var decorationMode = serverDecorationModeClient()
@@ -370,6 +378,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         touchpadSequence = 0
         fractionalScale = fractionalScale
         viewporter = viewporter
+        presentation = presentation
     })
 }
 
@@ -1693,7 +1702,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             const shadow = surfaceShadowOf(record.slot)
             recordCustomDraws(record.slot)
             const renderScale = windowRenderScale(clockWindow)
-            const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
+            var frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
             surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
             const wantedHints = windowHintsOf(record.slot, record.bounds)
             if !record.popup.active && record.toplevel.raw != 0 && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
@@ -1741,6 +1750,16 @@ task loopIterate($taken loopSession, block bool) loopStep {
                     record.bufferSize = size
                 }
             }
+            if globals.presentation != 0 {
+                const counter = FrameClock { window = clockWindow thread = currentUiThread() }.GetFrameCounter()
+                const keyBits = u32.From(record.key) else { 0 }
+                const frameBits = u32.From(counter) else { 0 }
+                const tag = if frameBits > 0 { (u64.From(keyBits) << 32) | u64.From(frameBits) } else { 0 }
+                frame.presentation = globals.presentation
+                frame.presentationSurface = record.surface.raw
+                frame.presentationTag = usize.From(tag)
+            }
+            const expectsPresentation = frame.presentationTag != 0
             const atlasVersion = frame.AtlasVersion
             const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry bufferSize inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
             discard renderReady
@@ -1792,7 +1811,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 layerSentExclusiveZone = layerSentExclusiveZone
                 layerRemap = layerRemap
             })
-            endWindowFrame(clockWindow)
+            endWindowFrame(clockWindow, expectsPresentation)
             index += 1
         }
         flushPopdowns(&records)
@@ -2007,6 +2026,17 @@ task loopIterate($taken loopSession, block bool) loopStep {
 }
 
 /// Dispatches one Wayland event of the display to its window, seat or selection.
+fn finishWindowPresentation(&records arena<windowRecord>, tag u64, presented i64, refresh u32) void {
+    if tag == 0 return
+    const key = i32.From(tag >> 32) else { return }
+    const index = recordIndexOfKey(&records, key) else { return }
+    const record = records.take(index) else { return }
+    const window = WidgetId { Slot = record.slot Generation = record.generation }
+    records.restore(index, $record)
+    const counter = i64.From(tag & 4294967295) else { return }
+    completeFrameTiming(window, counter, presented, refresh)
+}
+
 fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &records arena<windowRecord>, &pointerWindow Option<u64>, &pointerSerial u32, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &implicitGrab bool, &pressSerial u32, &grabSerial u32, &axes axisFrame, &cursorShown u32, &keyboard keyboardSeat, &selections waylandSelections, &transfers arena<selectionTransfer>, &transferDoneSender Sender<u64>, $event wlEvent) void {
     if isMonitorEvent(event) {
         monitorHandleEvent($event)
@@ -2024,6 +2054,16 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         WlSurfaceLeave(left): {
             const window = recordIdOfSurface(&records, left.proxy) else { return }
             monitorSurfaceLeave(window, left.output)
+        }
+        WpPresentationFeedbackPresented(feedback): {
+            wlProxyDestroyRaw(feedback.proxy)
+            const seconds = (u64.From(feedback.tvSecHi) << 32) | u64.From(feedback.tvSecLo)
+            const time = i64.From(seconds * 1000000 + u64.From(feedback.tvNsec) / 1000) else { 0 }
+            finishWindowPresentation(&records, feedback.tag, time, feedback.refresh / 1000)
+        }
+        WpPresentationFeedbackDiscarded(feedback): {
+            wlProxyDestroyRaw(feedback.proxy)
+            finishWindowPresentation(&records, feedback.tag, 0, 0)
         }
         WpFractionalScaleV1PreferredScale(preferred): {
             surfaceFractionalPreferred(preferred.proxy, preferred.scale)
@@ -2505,6 +2545,7 @@ task closeLoopSession($session loopSession) i32 {
         closeWindowRecord($record)
         remaining += 1
     }
+    if globals.presentation != 0 { wpPresentation { raw = globals.presentation }.Destroy() }
     discard connection.Flush()
     if application {
         applicationShutdown()
@@ -2708,6 +2749,7 @@ fn closeWindowRecord($record windowRecord) void {
     discard inputRegion
     discard opaque
     launchStateWindowRemove(slot, generation)
+    resetFrameHistory(WidgetId { Slot = slot Generation = generation })
     dropReadbackChannel(WidgetId { Slot = slot Generation = generation })
     monitorSurfaceGone(WidgetId { Slot = slot Generation = generation })
     discard key

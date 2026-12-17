@@ -61,6 +61,7 @@ extern c fn wlProxyAddDispatcherNative(
     data *const void,
     user *void
 ) i32 as wl_proxy_add_dispatcher
+extern c fn wlProxyGetUserDataNative(proxy *void) *void as wl_proxy_get_user_data
 extern c fn wlProxyGetVersionNative(proxy *void) u32 as wl_proxy_get_version
 extern c fn wlProxyDestroyNative(proxy *void) void as wl_proxy_destroy
 extern c fn wlMallocNative(size usize) *void as malloc
@@ -295,6 +296,10 @@ fn wlInterfaceName(interfaceId u32) String {
 }
 
 fn wlAttach(raw u64, interfaceId u32) void {
+    wlAttachData(raw, interfaceId, 0)
+}
+
+fn wlAttachData(raw u64, interfaceId u32, data usize) void {
     if raw == 0 || interfaceId == 0 return
     // SAFETY: raw is a proxy just created on this connection that has no dispatcher yet.
     unsafe {
@@ -302,9 +307,14 @@ fn wlAttach(raw u64, interfaceId u32) void {
             pointerFromAddress<*void>(usize.From(raw)),
             wlDispatch,
             pointerFromAddress<*const void>(usize.From(interfaceId)),
-            null<*void>()
+            pointerFromAddress<*void>(data)
         )
     }
+}
+
+fn wlProxyData(raw u64) u64 {
+    // SAFETY: the decoder reads the data tag while its Wayland proxy is live.
+    unsafe { return u64.From(pointerAddress(wlProxyGetUserDataNative(pointerFromAddress<*void>(usize.From(raw))))) }
 }
 
 fn wlTextAt(address u64) String {

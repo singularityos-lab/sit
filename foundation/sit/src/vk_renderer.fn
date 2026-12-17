@@ -1965,9 +1965,15 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             PImageIndices = addressOf(index)
             PResults = null<*u32>()
         }
+        var feedback = wpPresentationFeedback { raw = 0 }
+        if frame.presentationTag != 0 {
+            const manager = wpPresentation { raw = frame.presentation }
+            feedback = manager.FrameFeedback(wlSurface { raw = frame.presentationSurface }, frame.presentationTag)
+        }
         const presentStart = monotonicNanoseconds()
         const presented = vkQueuePresentKHR(renderer.queue, addressOf(present))
         const presentWait = (monotonicNanoseconds() - presentStart) / 1000
+        if feedback.raw != 0 && presented != 0 && presented != 1000001003 { feedback.Release() }
         if presented == -1000001004 {
             discard createSwapchain(&renderer, width, height)
         }
