@@ -803,6 +803,11 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_get_clipboard.
+    fn GetClipboard(self) Clipboard {
+        widgetGetClipboard(self.Id())
+    }
+
     fn GetScaleFactor(self) i32 {
         ui.With(fn(state UiState) i32 { state.scale })
     }
