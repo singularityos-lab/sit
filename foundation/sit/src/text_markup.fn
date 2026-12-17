@@ -75,7 +75,7 @@ struct markupParser {
                 const offset = self.length
                 self.result.Attributes.Change(TextAttribute {
                     Start = tvU32OfWide(offset) End = tvU32OfWide(offset + pos - start)
-                    Kind = "underline" Value = "low"
+                    Value = .Underline("low")
                 })
             }
         }
@@ -106,7 +106,7 @@ struct markupParser {
 
     fn open(&self, name String) u32 {
         if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" return 3
-        var fields = NewAttrList()
+        var fields = newArena<spanPair>()
         while self.pos < text.ByteLen(self.source) {
             self.space()
             const next = xmlByte(self.source, self.pos)
@@ -131,13 +131,7 @@ struct markupParser {
             if self.pos >= text.ByteLen(self.source) return 2
             const value = markupDecode(byteSlice(self.source, first, self.pos)) else { return 2 }
             self.pos += 1
-            const order = spanOrder(kind, value)
-            var index u64 = 0
-            while index < fields.Count() {
-                if fields.At(index).Kind == kind return 5
-                index += 1
-            }
-            fields.Insert(TextAttribute { Start = order End = order Kind = kind Value = value })
+            if !spanInsert(&fields, kind, value) return 5
         }
         const empty = xmlByte(self.source, self.pos) == 47
         if empty { self.pos += 1 }

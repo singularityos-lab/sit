@@ -2,15 +2,180 @@ package sit
 
 import std.text
 
-/// The byte range is half open. Kind and Value use Pango's attribute names and values.
+enum TextAttr {
+    FontDesc(String)
+    Family(String)
+    Style(String)
+    Variant(String)
+    Stretch(String)
+    Underline(String)
+    Overline(String)
+    Gravity(String)
+    GravityHint(String)
+    TextTransform(String)
+    FontScale(String)
+    Language(String)
+    FontFeatures(String)
+    Weight(u32)
+    ForegroundAlpha(u32)
+    BackgroundAlpha(u32)
+    Show(u32)
+    Size(i64)
+    AbsoluteSize(i64)
+    Rise(i64)
+    BaselineShift(i64)
+    LetterSpacing(i64)
+    AbsoluteLineHeight(i64)
+    Scale(f64)
+    LineHeight(f64)
+    Strikethrough(bool)
+    Fallback(bool)
+    AllowBreaks(bool)
+    InsertHyphens(bool)
+    Word(bool)
+    Sentence(bool)
+    Foreground([3]u32)
+    Background([3]u32)
+    UnderlineColor([3]u32)
+    OverlineColor([3]u32)
+    StrikethroughColor([3]u32)
+}
+
+fn copyTextAttr(value TextAttr) TextAttr {
+    match value {
+        FontDesc(v): .FontDesc(text.Copy(v))
+        Family(v): .Family(text.Copy(v))
+        Style(v): .Style(text.Copy(v))
+        Variant(v): .Variant(text.Copy(v))
+        Stretch(v): .Stretch(text.Copy(v))
+        Underline(v): .Underline(text.Copy(v))
+        Overline(v): .Overline(text.Copy(v))
+        Gravity(v): .Gravity(text.Copy(v))
+        GravityHint(v): .GravityHint(text.Copy(v))
+        TextTransform(v): .TextTransform(text.Copy(v))
+        FontScale(v): .FontScale(text.Copy(v))
+        Language(v): .Language(text.Copy(v))
+        FontFeatures(v): .FontFeatures(text.Copy(v))
+        Weight(v): .Weight(v)
+        ForegroundAlpha(v): .ForegroundAlpha(v)
+        BackgroundAlpha(v): .BackgroundAlpha(v)
+        Show(v): .Show(v)
+        Size(v): .Size(v)
+        AbsoluteSize(v): .AbsoluteSize(v)
+        Rise(v): .Rise(v)
+        BaselineShift(v): .BaselineShift(v)
+        LetterSpacing(v): .LetterSpacing(v)
+        AbsoluteLineHeight(v): .AbsoluteLineHeight(v)
+        Scale(v): .Scale(v)
+        LineHeight(v): .LineHeight(v)
+        Strikethrough(v): .Strikethrough(v)
+        Fallback(v): .Fallback(v)
+        AllowBreaks(v): .AllowBreaks(v)
+        InsertHyphens(v): .InsertHyphens(v)
+        Word(v): .Word(v)
+        Sentence(v): .Sentence(v)
+        Foreground(v): .Foreground(v)
+        Background(v): .Background(v)
+        UnderlineColor(v): .UnderlineColor(v)
+        OverlineColor(v): .OverlineColor(v)
+        StrikethroughColor(v): .StrikethroughColor(v)
+    }
+}
+
+fn equalTextAttr(left TextAttr, right TextAttr) bool {
+    match left {
+        FontDesc(v): match right { FontDesc(w): v == w _: false }
+        Family(v): match right { Family(w): v == w _: false }
+        Style(v): match right { Style(w): v == w _: false }
+        Variant(v): match right { Variant(w): v == w _: false }
+        Stretch(v): match right { Stretch(w): v == w _: false }
+        Underline(v): match right { Underline(w): v == w _: false }
+        Overline(v): match right { Overline(w): v == w _: false }
+        Gravity(v): match right { Gravity(w): v == w _: false }
+        GravityHint(v): match right { GravityHint(w): v == w _: false }
+        TextTransform(v): match right { TextTransform(w): v == w _: false }
+        FontScale(v): match right { FontScale(w): v == w _: false }
+        Language(v): match right { Language(w): v == w _: false }
+        FontFeatures(v): match right { FontFeatures(w): v == w _: false }
+        Weight(v): match right { Weight(w): v == w _: false }
+        ForegroundAlpha(v): match right { ForegroundAlpha(w): v == w _: false }
+        BackgroundAlpha(v): match right { BackgroundAlpha(w): v == w _: false }
+        Show(v): match right { Show(w): v == w _: false }
+        Size(v): match right { Size(w): v == w _: false }
+        AbsoluteSize(v): match right { AbsoluteSize(w): v == w _: false }
+        Rise(v): match right { Rise(w): v == w _: false }
+        BaselineShift(v): match right { BaselineShift(w): v == w _: false }
+        LetterSpacing(v): match right { LetterSpacing(w): v == w _: false }
+        AbsoluteLineHeight(v): match right { AbsoluteLineHeight(w): v == w _: false }
+        Scale(v): match right { Scale(w): v == w _: false }
+        LineHeight(v): match right { LineHeight(w): v == w _: false }
+        Strikethrough(v): match right { Strikethrough(w): v == w _: false }
+        Fallback(v): match right { Fallback(w): v == w _: false }
+        AllowBreaks(v): match right { AllowBreaks(w): v == w _: false }
+        InsertHyphens(v): match right { InsertHyphens(w): v == w _: false }
+        Word(v): match right { Word(w): v == w _: false }
+        Sentence(v): match right { Sentence(w): v == w _: false }
+        Foreground(v): match right { Foreground(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
+        Background(v): match right { Background(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
+        UnderlineColor(v): match right { UnderlineColor(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
+        OverlineColor(v): match right { OverlineColor(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
+        StrikethroughColor(v): match right { StrikethroughColor(w): v[0] == w[0] && v[1] == w[1] && v[2] == w[2] _: false }
+    }
+}
+
+/// A half-open UTF-8 byte range.
 struct TextAttribute {
     Start u32
     End u32
-    Kind String
-    Value String
+    Value TextAttr
+
+    fn Kind(self) String {
+        attrKind(self.Value)
+    }
 
     fn range(self, first u32, last u32) TextAttribute {
-        TextAttribute { Start = first End = last Kind = text.Copy(self.Kind) Value = text.Copy(self.Value) }
+        TextAttribute { Start = first End = last Value = copyTextAttr(self.Value) }
+    }
+}
+
+fn attrKind(value TextAttr) String {
+    match value {
+        FontDesc(_): "font-desc"
+        Family(_): "family"
+        Style(_): "style"
+        Variant(_): "variant"
+        Stretch(_): "stretch"
+        Underline(_): "underline"
+        Overline(_): "overline"
+        Gravity(_): "gravity"
+        GravityHint(_): "gravity-hint"
+        TextTransform(_): "text-transform"
+        FontScale(_): "font-scale"
+        Language(_): "language"
+        FontFeatures(_): "font-features"
+        Weight(_): "weight"
+        ForegroundAlpha(_): "foreground-alpha"
+        BackgroundAlpha(_): "background-alpha"
+        Show(_): "show"
+        Size(_): "size"
+        AbsoluteSize(_): "absolute-size"
+        Rise(_): "rise"
+        BaselineShift(_): "baseline-shift"
+        LetterSpacing(_): "letter-spacing"
+        AbsoluteLineHeight(_): "absolute-line-height"
+        Scale(_): "scale"
+        LineHeight(_): "line-height"
+        Strikethrough(_): "strikethrough"
+        Fallback(_): "fallback"
+        AllowBreaks(_): "allow-breaks"
+        InsertHyphens(_): "insert-hyphens"
+        Word(_): "word"
+        Sentence(_): "sentence"
+        Foreground(_): "foreground"
+        Background(_): "background"
+        UnderlineColor(_): "underline-color"
+        OverlineColor(_): "overline-color"
+        StrikethroughColor(_): "strikethrough-color"
     }
 }
 
@@ -69,7 +234,7 @@ struct AttrList {
                 continue
             }
             const old = self.At(index)
-            if old.Kind == item.Kind && old.Value == item.Value && old.End >= start {
+            if equalTextAttr(old.Value, item.Value) && old.End >= start {
                 if old.Start <= start && old.End >= end return
                 if old.Start < start { start = old.Start }
                 if old.End > end { end = old.End }
@@ -84,7 +249,7 @@ struct AttrList {
             var keep = true
             if range[1] > start && range[0] < end {
                 const old = self.At(index)
-                if old.Kind == item.Kind {
+                if old.Kind() == item.Kind() {
                     if old.End > end { discard tails.entries.add(old.range(end, old.End)) }
                     keep = old.Start < start
                     if keep { setArenaValue<TextAttribute>(&self.entries, index, old.range(old.Start, start)) }
@@ -163,12 +328,12 @@ struct AttrIterator {
         true
     }
 
-    fn Get(&self, kind String) Option<String> {
+    fn Get(&self, kind String) Option<TextAttr> {
         var index = self.active.Count()
         while index > 0 {
             index -= 1
             const item = self.active.At(index)
-            if item.Kind == kind return .Some(text.Copy(item.Value))
+            if item.Kind() == kind return .Some(copyTextAttr(item.Value))
         }
         .None
     }
