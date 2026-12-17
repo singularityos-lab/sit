@@ -400,6 +400,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     const raster = scene.raster
     var index u64 = 0
     var runs = newArena<labelRun>()
+    var decorated = false
     while index < placed.layout.fragments.len() {
         const part = visitArena<layoutRun, layoutRun>(&placed.layout.fragments, index, fn(item layoutRun) layoutRun { item })
         index += 1
@@ -418,11 +419,8 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         var piece = layoutPiece(value, u64.From(part.start), u64.From(part.end), font)
         if part.dots { piece = utf8Encode(8230) }
         if part.tab || part.missing != 0 { piece = "" }
-        var style = part.style
-        if style.underline == tvUnderlineLow() {
-            const bounds = fragmentExtents(&state, value, part, font, line)
-            style.descent = bounds.ink.y + bounds.ink.height - line.baseline + part.style.rise + style.underlineThickness * 2
-        }
+        const style = part.style
+        if style.strikethrough || style.overline != 0 || style.underline != 0 { decorated = true }
         const offset = reals.Of(spacingLeft(style.letterSpacing)) / 1024.0
         discard runs.add(labelRun {
             value = piece x = penX offset = offset baseline = baseline width = width style = style scaled = scaled
@@ -480,10 +478,10 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
             labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.x + item.offset, item.baseline, item.style.fg, clip, raster)
             state.faces.restore(faceIndex, $face)
         }
-        tvDrawDecorations(&nodes, clip, item.style, item.x, item.baseline, item.width, item.style.fg)
         runs.restore(run, $item)
         run += 1
     }
+    if decorated { drawLabelDecorations(&state, &nodes, clip, &placed.layout, value, x, y) }
 }
 
 struct labelRun {

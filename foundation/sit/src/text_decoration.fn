@@ -1,0 +1,114 @@
+package sit
+
+import reals
+
+struct labelStroke {
+    line u64
+    left i64
+    right i64
+    top i64
+    height i64
+    count i64
+    color Rgba
+}
+
+fn emptyLabelStroke() labelStroke {
+    labelStroke { line = 0 left = 0 right = 0 top = 0 height = 0 count = 0 color = transparentRgba() }
+}
+
+fn labelRectangle(&nodes arena<GpuNode>, clip NodeClip, color Rgba, x f64, y f64, width f64, height f64) void {
+    const row = reals.Floor(y)
+    if y + height <= row + 1.0 {
+        var ink = color
+        ink.Alpha *= height
+        tvAddColor(&nodes, clip, ink, x, row, width, 1.0)
+        return
+    }
+    tvAddColor(&nodes, clip, color, x, y, width, height)
+}
+
+fn flushLabelStroke(&nodes arena<GpuNode>, clip NodeClip, &stroke labelStroke, x f64, y f64) void {
+    if stroke.count == 0 return
+    const left = x + reals.Of(stroke.left) / 1024.0
+    const top = y + reals.Of(stroke.top / stroke.count) / 1024.0
+    const width = reals.Of(stroke.right - stroke.left) / 1024.0
+    const height = reals.Of(stroke.height / stroke.count) / 1024.0
+    labelRectangle(&nodes, clip, stroke.color, left, top, width, height)
+    stroke.count = 0
+}
+
+fn labelStrokeColor(style tvStyle, color Rgba, specified bool) Rgba {
+    if !specified return style.fg
+    var ink = color
+    ink.Alpha = style.fg.Alpha
+    ink
+}
+
+fn drawLabelDecorations(&state UiState, &nodes arena<GpuNode>, clip NodeClip, &layout textLayout, value String, x f64, y f64) void {
+    var strike = emptyLabelStroke()
+    var over = emptyLabelStroke()
+    var index u64 = 0
+    while index < layout.fragments.len() {
+        const part = layoutRunAt(&layout.fragments, index)
+        index += 1
+        const style = part.style
+        const strikeColor = labelStrokeColor(style, style.strikethroughColor, style.strikethroughColorSet)
+        const overColor = labelStrokeColor(style, style.overlineColor, style.overlineColorSet)
+        if strike.count != 0 && (!style.strikethrough || part.line != strike.line || !sameRgba(strike.color, strikeColor)) {
+            flushLabelStroke(&nodes, clip, &strike, x, y)
+        }
+        if over.count != 0 && (style.overline == 0 || part.line != over.line || !sameRgba(over.color, overColor)) {
+            flushLabelStroke(&nodes, clip, &over, x, y)
+        }
+        if !style.strikethrough && style.overline == 0 && style.underline == 0 continue
+        const line = visitArena<textLine, textLine>(&layout.lines, part.line, fn(item textLine) textLine { item })
+        const font = layoutFontAt(&layout.fonts, part.font)
+        const bounds = fragmentExtents(&state, value, part, font, line)
+        const ink = bounds.ink
+        const base = line.baseline - style.rise
+        if style.strikethrough {
+            const piece = if part.dots { utf8Encode(8230) } else { layoutPiece(value, u64.From(part.start), u64.From(part.end), font) }
+            var face = takeFace(&state, style.face)
+            const glyphs = face.Shape(piece)
+            state.faces.restore(style.face, $face)
+            const count = i64.From(glyphs.len()) else { 1 }
+            if strike.count == 0 {
+                strike = emptyLabelStroke()
+                strike.line = part.line
+                strike.left = ink.x
+                strike.color = strikeColor
+            }
+            strike.right = ink.x + ink.width
+            strike.top += (base - style.strikethroughPosition) * count
+            strike.height += style.strikethroughThickness * count
+            strike.count += count
+        }
+        if style.overline != 0 {
+            if over.count == 0 {
+                over = labelStroke {
+                    line = part.line left = ink.x right = 0 top = bounds.logical.y
+                    height = style.underlineThickness count = 1 color = overColor
+                }
+            }
+            if bounds.logical.y < over.top { over.top = bounds.logical.y }
+            if style.underlineThickness > over.height { over.height = style.underlineThickness }
+            over.right = ink.x + ink.width
+        }
+        if style.underline == 0 continue
+        const color = labelStrokeColor(style, style.underlineColor, style.underlineColorSet)
+        const left = if ink.x < bounds.logical.x { ink.x } else { bounds.logical.x }
+        const width = if ink.width > part.width { ink.width } else { part.width }
+        var top = base - style.underlinePosition
+        if style.underline == tvUnderlineLow() { top = ink.y + ink.height + style.underlineThickness }
+        const px = x + reals.Of(left) / 1024.0
+        const py = y + reals.Of(top) / 1024.0
+        const length = reals.Of(width) / 1024.0
+        const thickness = reals.Of(style.underlineThickness) / 1024.0
+        labelRectangle(&nodes, clip, color, px, py, length, thickness)
+        if style.underline == tvUnderlineDouble() || style.underline == 6 {
+            labelRectangle(&nodes, clip, color, px, py + 2.0 * thickness, length, thickness)
+        }
+    }
+    flushLabelStroke(&nodes, clip, &over, x, y)
+    flushLabelStroke(&nodes, clip, &strike, x, y)
+}

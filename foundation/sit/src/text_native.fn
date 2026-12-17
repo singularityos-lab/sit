@@ -151,7 +151,15 @@ extern c fn ftSetCharSizeNative(face *FreeTypeFace, width i64, height i64, horiz
 extern c fn ftLoadGlyphNative(face *FreeTypeFace, glyph u32, flags i32) i32 as FT_Load_Glyph
 extern c fn ftOutlineTranslateNative(outline *FreeTypeOutline, x i64, y i64) void as FT_Outline_Translate
 extern c fn ftEmboldenNative(slot *FreeTypeGlyphSlot) void as FT_GlyphSlot_Embolden
-extern c fn ftObliqueNative(slot *FreeTypeGlyphSlot) void as FT_GlyphSlot_Oblique
+@layout(c)
+struct FreeTypeMatrix {
+    Xx i64
+    Xy i64
+    Yx i64
+    Yy i64
+}
+
+extern c fn ftOutlineTransformNative(outline *FreeTypeOutline, matrix *const FreeTypeMatrix) void as FT_Outline_Transform
 extern c fn ftRenderGlyphNative(slot *FreeTypeGlyphSlot, mode u32) i32 as FT_Render_Glyph
 
 extern c fn fcInitNative() i32 as FcInit
@@ -326,7 +334,10 @@ struct textFace {
             const slot = (*face).Glyph
             if (*slot).Format == 1869968492 {
                 if self.embolden { ftEmboldenNative(slot) }
-                if self.oblique { ftObliqueNative(slot) }
+                if self.oblique {
+                    const skew = FreeTypeMatrix { Xx = 65536 Xy = 13107 Yx = 0 Yy = 65536 }
+                    ftOutlineTransformNative(addressOf((*slot).Outline), addressOf(skew))
+                }
                 ftOutlineTranslateNative(addressOf((*slot).Outline), i64.From(phaseX) * 16, 0 - i64.From(phaseY) * 16)
             }
             if ftRenderGlyphNative(slot, 1) != 0 return .None
