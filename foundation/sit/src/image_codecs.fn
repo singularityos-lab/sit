@@ -7,6 +7,8 @@ import std.text
 extern c fn pngBeginReadFromMemoryNative(image *PngImage, memory *const void, size usize) i32 as png_image_begin_read_from_memory
 extern c fn pngWriteToFileNative(image *PngImage, file *const u8, convertTo8Bit i32, buffer *const void, stride i32, colormap *const void) i32 as png_image_write_to_file
 
+extern c fn pngWriteToMemoryNative(image *PngImage, memory *void, size *usize, convertTo8Bit i32, buffer *const void, stride i32, colormap *const void) i32 as png_image_write_to_memory
+
 extern c fn jpegInitDecompressNative() *void as tjInitDecompress
 extern c fn jpegDecompressHeaderNative(handle *void, buffer *const u8, size u64, width *i32, height *i32, subsampling *i32, colorspace *i32) i32 as tjDecompressHeader3
 extern c fn jpegDecompressNative(handle *void, buffer *const u8, size u64, target *u8, width i32, pitch i32, height i32, pixelFormat i32, flags i32) i32 as tjDecompress2
@@ -187,7 +189,7 @@ fn isWebpData(data bytes.Bytes) bool {
 fn decodePngData(data bytes.Bytes) Option<own texturePixels> {
     const length = data.Len() else { return .None }
     const source = nativeCopyOf(data) else { return .None }
-    var image = PngImage { Opaque = 0 Version = 1 Width = 0 Height = 0 Format = 0 Flags = 0 ColormapEntries = 0 WarningOrError = 0 Message = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+    var image = newPngImage()
     var opened = false
     // SAFETY: image is a zeroed png_image of version 1 and source holds length bytes.
     unsafe {
@@ -434,11 +436,15 @@ fn layerTexturePixels(&layer rgbaLayer) own texturePixels {
     pixels
 }
 
+fn newPngImage() PngImage {
+    PngImage { Opaque = 0 Version = 1 Width = 0 Height = 0 Format = 0 Flags = 0 ColormapEntries = 0 WarningOrError = 0 Message = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+}
+
 /// gdk_texture_save_to_png: straight 8 bit RGBA written through libpng's simplified writer.
 fn savePixelsToPng(&pixels texturePixels, path String) bool {
     var straight = copyTexturePixels(&pixels)
     unpremultiplyBytes(&straight)
-    var image = PngImage { Opaque = 0 Version = 1 Width = 0 Height = 0 Format = 0 Flags = 0 ColormapEntries = 0 WarningOrError = 0 Message = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+    var image = newPngImage()
     const imageWidth = u32.From(pixels.width) else { return false }
     const imageHeight = u32.From(pixels.height) else { return false }
     image.Width = imageWidth
@@ -451,6 +457,44 @@ fn savePixelsToPng(&pixels texturePixels, path String) bool {
         written = pngWriteToFileNative(addressOf(image), pointerFromAddress<*const u8>(usize.From(name.address)), 0, pointerCast<*const void>(texturePixelsBase(&straight)), pixels.width * 4, null<*const void>()) != 0
     }
     written
+}
+
+/// gdk_texture_save_to_png_bytes: encode the same pixels as SaveToPng into a byte run.
+fn savePixelsToPngBytes(&pixels texturePixels) Result<own bytes.Bytes, TextureError> {
+    const width = u32.From(pixels.width) else { return .Err(textureError("Invalid PNG width.")) }
+    const height = u32.From(pixels.height) else { return .Err(textureError("Invalid PNG height.")) }
+    var straight = copyTexturePixels(&pixels)
+    unpremultiplyBytes(&straight)
+    var image = newPngImage()
+    image.Width = width
+    image.Height = height
+    image.Format = pngFormatRgba()
+    var size usize = 0
+    var needed = false
+    // SAFETY: straight contains the described RGBA rows; a null output asks libpng for their encoded size.
+    unsafe {
+        needed = pngWriteToMemoryNative(addressOf(image), null<*void>(), addressOf(size), 0, pointerCast<*const void>(texturePixelsBase(&straight)), pixels.width * 4, null<*const void>()) != 0
+    }
+    if !needed || size == 0 return .Err(textureError("Could not encode texture as PNG."))
+    const memory = nativeZeroed(size)
+    var written = false
+    // SAFETY: memory has the queried capacity, and libpng updates size with the number of bytes written.
+    unsafe {
+        written = pngWriteToMemoryNative(addressOf(image), memory, addressOf(size), 0, pointerCast<*const void>(texturePixelsBase(&straight)), pixels.width * 4, null<*const void>()) != 0
+    }
+    if !written {
+        nativeRelease(memory)
+        return .Err(textureError("Could not encode texture as PNG."))
+    }
+    // SAFETY: libpng initialized size bytes of memory, and CopyFromRaw owns an independent copy.
+    unsafe {
+        const result = bytes.CopyFromRaw(pointerCast<*const u8>(memory), u64.From(size))
+        nativeRelease(memory)
+        return match result {
+            Ok(data): .Ok(data)
+            Err(_): .Err(textureError("Could not copy encoded PNG."))
+        }
+    }
 }
 
 /// The inverse of premultiplication, rounding to nearest as gdk's unpremultiply does in float.

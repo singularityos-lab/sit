@@ -864,6 +864,29 @@ struct Texture implements IsPaintable {
         })
     }
 
+    /// gdk_texture_save_to_png_bytes.
+    fn SaveToPngBytes(self) Result<own bytes.Bytes, TextureError> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Result<own bytes.Bytes, TextureError> capture(id) {
+            const record = paintableRecordOf(&state, id) else { return .Err(textureError("Texture has no pixels.")) }
+            withTexturePixels<Result<own bytes.Bytes, TextureError>>(&state, record.pixels, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<own bytes.Bytes, TextureError> {
+                savePixelsToPngBytes(&pixels)
+            })
+        })
+    }
+
+    /// Copies the immutable texture to a premultiplied BGRA image surface.
+    fn ToImageSurface(self) Result<own ImageSurface, TextureError> {
+        const width = self.GetWidth()
+        const height = self.GetHeight()
+        if width <= 0 || height <= 0 return .Err(textureError("Texture has no pixels."))
+        const pixels = self.Download(.B8G8R8A8_PREMULTIPLIED) else error { return .Err(error) }
+        const surface = NewImageSurface(width, height)
+        surface.SetPixels(pixels.Data, pixels.Stride)
+        surface.MarkDirty()
+        .Ok(surface)
+    }
+
     /// gdk_texture_save_to_tiff: no TIFF encoder is linked, so it fails as a failed write does.
     fn SaveToTiff(self, filename String) bool {
         discard filename
@@ -948,6 +971,23 @@ fn NewMemoryTexture(width i32, height i32, format MemoryFormat, data bytes.Bytes
         createTexture(&state, $moved, true)
     })
     Texture { id = id thread = currentUiThread() }
+}
+
+/// Creates a texture from RGB or straight alpha RGBA rows, with optional row padding.
+fn NewRgbTexture(data bytes.Bytes, width i32, height i32, stride i32, alpha bool) Option<Texture> {
+    if width <= 0 || height <= 0 || stride <= 0 return .None
+    var channels = 3
+    var format MemoryFormat = .R8G8B8
+    if alpha {
+        channels = 4
+        format = .R8G8B8A8
+    }
+    if width > stride / channels return .None
+    const row = wideOfInt(stride)
+    const needed = row * wideOfInt(height - 1) + wideOfInt(width * channels)
+    const available = data.Len() else { return .None }
+    if available < needed return .None
+    .Some(NewMemoryTexture(width, height, format, data, row))
 }
 
 fn wideOfInt(value i32) u64 {
