@@ -417,8 +417,17 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         }
         var piece = layoutPiece(value, u64.From(part.start), u64.From(part.end), font)
         if part.dots { piece = utf8Encode(8230) }
-        if part.tab { piece = "" }
-        discard runs.add(labelRun { value = piece x = penX baseline = baseline width = width style = part.style scaled = scaled })
+        if part.tab || part.missing != 0 { piece = "" }
+        var style = part.style
+        if style.underline == tvUnderlineLow() {
+            const bounds = fragmentExtents(&state, value, part, font, line)
+            style.descent = bounds.ink.y + bounds.ink.height - line.baseline + part.style.rise + style.underlineThickness * 2
+        }
+        const offset = reals.Of(spacingLeft(style.letterSpacing)) / 1024.0
+        discard runs.add(labelRun {
+            value = piece x = penX offset = offset baseline = baseline width = width style = style scaled = scaled
+            missing = part.missing font = part.font
+        })
     }
     var style = takeStyle(&state, slot)
     var shadows = copyCssShadows(&style.textShadows)
@@ -433,7 +442,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         var run u64 = 0
         while run < runs.len() {
             const placed = runs.take(run) else { break }
-            const runX = placed.x + shadow.x
+            const runX = placed.x + placed.offset + shadow.x
             const runBaseline = placed.baseline + shadow.y
             const faceIndex = placed.style.face
             var face = takeFace(&state, faceIndex)
@@ -460,18 +469,27 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     }
     var run u64 = 0
     while run < runs.len() {
-        const placed = runs.take(run) else { break }
-        const faceIndex = placed.style.face
-        var face = takeFace(&state, faceIndex)
-        labelRunNodes(&nodes, &state, &face, faceIndex, placed.scaled, placed.value, placed.x, placed.baseline, placed.style.fg, clip, raster)
-        state.faces.restore(faceIndex, $face)
-        tvDrawDecorations(&nodes, clip, placed.style, placed.x, placed.baseline, placed.width, placed.style.fg)
-        runs.restore(run, $placed)
+        const item = runs.take(run) else { break }
+        if item.missing != 0 && item.missing != 9251 {
+            const font = layoutFontAt(&placed.layout.fonts, item.font)
+            drawMissingGlyph(&state, &nodes, clip, item, font, raster)
+        }
+        if item.value != "" {
+            const faceIndex = item.style.face
+            var face = takeFace(&state, faceIndex)
+            labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.x + item.offset, item.baseline, item.style.fg, clip, raster)
+            state.faces.restore(faceIndex, $face)
+        }
+        tvDrawDecorations(&nodes, clip, item.style, item.x, item.baseline, item.width, item.style.fg)
+        runs.restore(run, $item)
         run += 1
     }
 }
 
 struct labelRun {
+    missing u32
+    font u64
+    offset f64
     value String
     x f64
     baseline f64
@@ -483,10 +501,6 @@ struct labelRun {
 /// One run of a label's text: in place, or under the scene's raster map with glyphs from the face at scaledIndex.
 fn labelRunNodes(&nodes arena<GpuNode>, &state UiState, &face textFace, faceIndex u64, scaledIndex u64, value String, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
     const faceId = u32.From(faceIndex) else { 0 }
-    if isIdentityRaster(raster) {
-        discard TextRunNodes(&nodes, &state.atlas, &face, faceId, value, x, baseline, color, clip)
-        return
-    }
     var shaped = face.Shape(value)
     if scaledIndex == faceIndex {
         discard TextRunNodesMapped(&nodes, &state.atlas, $shaped, &face, faceId, x, baseline, color, clip, raster)
@@ -630,4 +644,32 @@ fn rectIntersection(box RoundedBox, x f32, y f32, width f32, height f32) Rounded
     const right = smallerF32(box.X + box.Width, x + width)
     const bottom = smallerF32(box.Y + box.Height, y + height)
     rectBox(left, top, largerF32(right - left, 0.0), largerF32(bottom - top, 0.0))
+}
+
+fn drawMissingGlyph(&state UiState, &nodes arena<GpuNode>, clip NodeClip, run labelRun, font layoutFont, raster [4]f64) void {
+    const box = missingGlyphBox(&state, run.style, font, run.missing)
+    if box.pad <= 0.0 return
+    const columns u64 = if run.missing > 65535 { 3 } else { 2 }
+    const pad = box.pad
+    const width = 3.0 * pad + f64.From(tvU32OfWide(columns)) * (box.digitWidth + pad)
+    const start = run.x + reals.Floor((run.width - width) * 0.5 / pad) * pad
+    const top = run.baseline + box.descent - box.height
+    const color = run.style.fg
+    const frame = SquareBox(gpuReal(start + pad), gpuReal(top), gpuReal(width), gpuReal(box.height))
+    const stroke = gpuReal(pad)
+    discard nodes.add(BorderNode(frame, [stroke, stroke, stroke, stroke], color, clip))
+    var digits = hexDigits(run.missing, true)
+    while text.ByteLen(digits) < columns * 2 { digits = "0" + digits }
+    var index u64 = 0
+    var face = takeFace(&state, box.face)
+    while index < columns * 2 {
+        const col = tvU32OfWide(index % columns)
+        const x = start + pad * 3.0 + f64.From(col) * (box.digitWidth + pad)
+        var y = run.baseline + box.descent - pad * 2.0
+        if index < columns { y -= box.digitHeight + pad }
+        const digit = byteSlice(digits, index, index + 1)
+        labelRunNodes(&nodes, &state, &face, box.face, box.face, digit, x, y, color, clip, raster)
+        index += 1
+    }
+    state.faces.restore(box.face, $face)
 }

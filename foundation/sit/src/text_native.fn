@@ -161,6 +161,7 @@ extern c fn fcPatternAddStringNative(pattern *void, name *const u8, value *const
 extern c fn fcPatternAddIntegerNative(pattern *void, name *const u8, value i32) i32 as FcPatternAddInteger
 extern c fn fcPatternAddDoubleNative(pattern *void, name *const u8, value f64) i32 as FcPatternAddDouble
 extern c fn fcPatternGetStringNative(pattern *void, name *const u8, index i32, value **u8) i32 as FcPatternGetString
+extern c fn fcPatternGetBoolNative(pattern *void, name *const u8, index i32, value *i32) i32 as FcPatternGetBool
 extern c fn fcPatternGetIntegerNative(pattern *void, name *const u8, index i32, value *i32) i32 as FcPatternGetInteger
 extern c fn fcConfigSubstituteNative(config *void, pattern *void, kind u32) i32 as FcConfigSubstitute
 extern c fn fcDefaultSubstituteNative(pattern *void) void as FcDefaultSubstitute
@@ -216,6 +217,7 @@ struct textFace {
     family String
     bold bool
     slant i32
+    hinting bool
     embolden bool
     oblique bool
     library u64
@@ -301,7 +303,7 @@ struct textFace {
                 const left = reals.Of(metrics.HoriBearingX) * factor - skew * (top + height)
                 return .Some([left, top, reals.Of(metrics.Width) * factor + strength + skew * height, height])
             }
-            if ftLoadGlyphNative(face, glyph, 65536) != 0 return .None
+            if ftLoadGlyphNative(face, glyph, if self.hinting { 65536 } else { 2 }) != 0 return .None
             const metrics = (*(*face).Glyph).Metrics
             return .Some([reals.Of(metrics.HoriBearingX) / 64.0, 0.0 - reals.Of(metrics.HoriBearingY) / 64.0, reals.Of(metrics.Width) / 64.0, reals.Of(metrics.Height) / 64.0])
         }
@@ -320,7 +322,7 @@ struct textFace {
         // right after loading and before any other call on the face.
         unsafe {
             const face = pointerFromAddress<*FreeTypeFace>(usize.From(self.face))
-            if ftLoadGlyphNative(face, glyph, 65536) != 0 return .None
+            if ftLoadGlyphNative(face, glyph, if self.hinting { 65536 } else { 2 }) != 0 return .None
             const slot = (*face).Glyph
             if (*slot).Format == 1869968492 {
                 if self.embolden { ftEmboldenNative(slot) }
@@ -382,6 +384,7 @@ struct fontFile {
     family String
     bold bool
     slant i32
+    hinting bool
     path String
     index i32
 }
@@ -389,6 +392,7 @@ struct fontFile {
 fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
     const name = wlCString(family)
     var matchedFamily = text.Copy(family)
+    var hinting i32 = 1
     var matchedWeight i32 = 0
     var slant i32 = 0
     var path = ""
@@ -418,13 +422,14 @@ fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
         if fcPatternGetStringNative(matched, cString("family"), 0, addressOf(resolved)) == 0 {
             matchedFamily = wlTextAt(u64.From(pointerAddress(resolved)))
         }
+        discard fcPatternGetBoolNative(matched, cString("hinting"), 0, addressOf(hinting))
         discard fcPatternGetIntegerNative(matched, cString("weight"), 0, addressOf(matchedWeight))
         discard fcPatternGetIntegerNative(matched, cString("slant"), 0, addressOf(slant))
         discard fcPatternGetIntegerNative(matched, cString("index"), 0, addressOf(index))
         fcPatternDestroyNative(matched)
     }
     if !found return .None
-    .Some(fontFile { path = path index = index family = matchedFamily bold = matchedWeight >= 200 slant = slant })
+    .Some(fontFile { path = path index = index family = matchedFamily bold = matchedWeight >= 200 slant = slant hinting = hinting != 0 })
 }
 
 fn openTextFace(family String, weight f64, italic bool, pixelSize f64) Option<own textFace> {
@@ -517,7 +522,7 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
     }
     const parsed = parseFaceFeatures(features)
     .Some(own textFace {
-        family = text.Copy(file.family) bold = file.bold slant = file.slant
+        family = text.Copy(file.family) bold = file.bold slant = file.slant hinting = file.hinting
         embolden = syntheticBold oblique = syntheticItalic
         library = u64.From(library)
         face = u64.From(face)
