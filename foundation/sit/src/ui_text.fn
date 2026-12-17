@@ -560,7 +560,7 @@ fn addTextCssNode(&state UiState, slot u32, name String) u32 {
 
 /// gtk_text_recompute.
 fn textRecompute(&state UiState, slot u32) void {
-    state.drawPending = true
+    markDrawPending(&state)
     if !widgetMapped(&state, slot) return
     textCheckCursorBlink(&state, slot)
     textAdjustScroll(&state, slot)
@@ -610,7 +610,7 @@ fn textUpdatePlaceholderVisibility(&state UiState, slot u32) void {
     if value.placeholder == noWidget() return
     const visible = value.preeditLength == 0 && textBufferLength(&state, slot) == 0
     setChildVisible(&state, value.placeholder, visible)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn textSettingNumber(&state UiState, name String) i64 {
@@ -696,7 +696,7 @@ fn textBlinkTick(id WidgetId) bool {
             value.cursorAlpha = 1.0
             value.blinkTick = 0
             storeTextState(&state, slot, value)
-            state.drawPending = true
+            markDrawPending(&state)
             return false
         }
         const span = value.blinkDataEnd - value.blinkDataStart
@@ -711,7 +711,7 @@ fn textBlinkTick(id WidgetId) bool {
         const alpha = gpuRealRound(textBlinkAlpha(gpuRealRound(phase)))
         if value.cursorAlpha != alpha {
             value.cursorAlpha = alpha
-            state.drawPending = true
+            markDrawPending(&state)
         }
         storeTextState(&state, slot, value)
         true
@@ -885,9 +885,8 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
             const endIndex = utf8ByteIndex(run.display, largerInt(value.selectionBound, value.currentPos))
             const left = roundPixels(textRunIndexX(&run, startIndex))
             const right = roundPixels(textRunIndexX(&run, endIndex))
-            const ascentPixels = i32.From(run.ascent / 1024) else { 0 }
-            const top = position[1] + ascentPixels
             const yOff = roundPixels(run.ascent)
+            const top = position[1] + yOff
             const rectHeight = roundPixels(run.ascent + run.descent)
             const rectX = originX + realOf(position[0] + left)
             const rectY = originY + realOf(top - yOff)
@@ -986,7 +985,7 @@ fn textStateFlagsChanged(&state UiState, slot u32, flags u32) void {
         textRemoveBlinkTimeout(&state, slot)
     }
     textUpdateCachedStyleValues(&state, slot)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// find_invisible_char: the first of the bullet characters the font has a glyph for.

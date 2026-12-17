@@ -181,12 +181,19 @@ float roundedRectDistance(RoundedRect r, vec2 p) {
 }
 
 RoundedRect roundedRectShrink(RoundedRect r, vec4 amount) {
-    vec4 bounds = r.bounds + vec4(1.0, 1.0, -1.0, -1.0) * amount.wxyz;
-    vec4 widths = max(r.widths - sign(r.widths) * amount.wyyw, 0.0);
-    vec4 heights = max(r.heights - sign(r.heights) * amount.xxzz, 0.0);
-    widths = min(widths, bounds.z - bounds.x);
-    heights = min(heights, bounds.w - bounds.y);
-    return RoundedRect(bounds, widths, heights);
+    vec2 origin = r.bounds.xy;
+    vec2 size = r.bounds.zw - r.bounds.xy;
+    vec2 total = amount.wx + amount.yz;
+    vec2 collapsed = vec2(lessThan(size - total, vec2(0.0)));
+    vec2 ratio = mix(vec2(1.0), size / max(abs(total), vec2(0.000001)) * sign(total), collapsed);
+    origin += amount.wx * ratio;
+    size = mix(size - total, vec2(0.0), collapsed);
+    vec4 widths = r.widths - vec4(greaterThan(r.widths, vec4(0.0))) * amount.wyyw;
+    vec4 heights = r.heights - vec4(greaterThan(r.heights, vec4(0.0))) * amount.xxzz;
+    vec4 keep = vec4(greaterThan(widths, vec4(0.0))) * vec4(greaterThan(heights, vec4(0.0)));
+    widths = min(widths, size.x) * keep;
+    heights = min(heights, size.y) * keep;
+    return RoundedRect(vec4(origin, origin + size), widths, heights);
 }
 
 float roundedRectCoverage(RoundedRect r, vec2 p) {
@@ -207,11 +214,20 @@ vec4 cornerBox(RoundedRect r, int corner) {
     return vec4(floor(left), floor(top), ceil(right), ceil(bottom));
 }
 
-float maskedCoverage(RoundedRect r, vec2 slot, vec2 p, float analytic) {
+vec4 unionBox(vec4 first, vec4 second) {
+    if (first.z <= first.x || first.w <= first.y) {
+        return second;
+    }
+    if (second.z <= second.x || second.w <= second.y) {
+        return first;
+    }
+    return vec4(min(first.xy, second.xy), max(first.zw, second.zw));
+}
+
+float maskedCoverageIn(vec4 boxes[4], vec2 slot, vec2 p, float analytic) {
     if (slot.x < 0.0) {
         return analytic;
     }
-    vec4 boxes[4] = vec4[4](cornerBox(r, 0), cornerBox(r, 1), cornerBox(r, 2), cornerBox(r, 3));
     float left = max(boxes[0].z - boxes[0].x, boxes[3].z - boxes[3].x);
     float top = max(boxes[0].w - boxes[0].y, boxes[1].w - boxes[1].y);
     vec2 offsets[4] = vec2[4](vec2(0.0), vec2(left, 0.0), vec2(left, top), vec2(0.0, top));
@@ -223,6 +239,18 @@ float maskedCoverage(RoundedRect r, vec2 slot, vec2 p, float analytic) {
         }
     }
     return analytic;
+}
+
+float maskedCoverage(RoundedRect r, vec2 slot, vec2 p, float analytic) {
+    vec4 boxes[4] = vec4[4](cornerBox(r, 0), cornerBox(r, 1), cornerBox(r, 2), cornerBox(r, 3));
+    return maskedCoverageIn(boxes, slot, p, analytic);
+}
+
+float differenceCoverage(RoundedRect shape, RoundedRect hole, vec2 slot, vec2 p) {
+    float analytic = roundedRectCoverage(shape, p) * (1.0 - roundedRectCoverage(hole, p));
+    vec4 boxes[4] = vec4[4](unionBox(cornerBox(shape, 0), cornerBox(hole, 0)), unionBox(cornerBox(shape, 1), cornerBox(hole, 1)),
+                            unionBox(cornerBox(shape, 2), cornerBox(hole, 2)), unionBox(cornerBox(shape, 3), cornerBox(hole, 3)));
+    return maskedCoverageIn(boxes, slot, p, analytic);
 }
 
 float shapeCoverage(RoundedRect r, vec2 p) {
@@ -402,15 +430,13 @@ void main() {
             color0 = sampled * color.a;
         }
     } else if (kind < 4.5) {
-        float clipAlpha = 1.0 - roundedRectCoverage(shape, position);
         RoundedRect shadow = roundedRectShrink(shape, -vec4(edge.z));
         shadow.bounds += edge.xyxy;
-        alpha = clipAlpha * roundedRectCoverage(shadow, position);
+        alpha = differenceCoverage(shadow, shape, masks.xy, position);
     } else {
-        float clipAlpha = roundedRectCoverage(shape, position);
         RoundedRect shadow = roundedRectShrink(shape, vec4(edge.z));
         shadow.bounds += edge.xyxy;
-        alpha = clipAlpha * (1.0 - roundedRectCoverage(shadow, position));
+        alpha = differenceCoverage(shape, shadow, masks.xy, position);
     }
     result = color0 * alpha * clipCoverage(position);
 }

@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import std.text
 
 /// The GtkScrollType value a keybinding or a signal carries as an integer.
@@ -238,14 +239,14 @@ fn newObjectStore() objectStore {
         appWindows = newArena<appWindowRecord>()
         commandLines = newArena<commandLineRecord>()
         keynames = newKeynameTables()
-        menus = newArena<menuRecord>()
-        menuItems = newArena<menuItemRecord>()
-        menuTrackers = newArena<trackerRecord>()
-        menuSections = newArena<trackerSection>()
-        trackerItems = newArena<trackerItemRecord>()
+        menus = reservedTable<menuRecord>(menuRecord { live = false mutable = false items = newArena<menuItemData>() watchers = newArena<u32>() })
+        menuItems = reservedTable<menuItemRecord>(menuItemRecord { live = false data = newMenuItemData() })
+        menuTrackers = reservedTable<trackerRecord>(trackerRecord { live = false muxer = 0 mergeSections = false macOsMode = false owner = noWidgetId() ownerKind = 0 toplevel = noWidget() })
+        menuSections = reservedTable<trackerSection>(trackerSection { live = false tracker = noWidget() modelKey = 0 items = newArena<u32>() actionNamespace = .None separatorLabel = false withSeparators = false hasSeparator = false isFake = false })
+        trackerItems = reservedTable<trackerItemRecord>(reservedTrackerItem())
         itemOwners = newArena<itemOwner>()
         menuCustomSlots = newArena<menuCustomSlot>()
-        popoverMenus = newArena<popoverMenuState>()
+        popoverMenus = reservedTable<popoverMenuState>(reservedPopoverMenuState())
         sizeGroups = newArena<sizeGroupRecord>()
         sizeGroupMembers = 0
         menuEffects = newArena<menuEffect>()
@@ -343,7 +344,7 @@ fn emitWindowArg(widget WidgetId, kind u8, window Window) void {
 }
 
 /// Calls the handlers of a signal carrying an optional variant; each gets its own copy.
-fn emitParameter(widget WidgetId, kind u8, parameter Option<Variant>) void {
+fn emitParameter(widget WidgetId, kind u8, parameter Option<gvariant.Variant>) void {
     discard emitEach(widget, kind, fn(&callback eventCallback) bool capture(parameter) {
         match callback {
             Parameter(handler): {
@@ -367,7 +368,7 @@ fn callWindowArg(call fn(Window) void, window Window) void {
     call(window)
 }
 
-fn callParameter(call fn($Option<Variant>) void, $value Option<Variant>) void {
+fn callParameter(call fn($Option<gvariant.Variant>) void, $value Option<gvariant.Variant>) void {
     call($value)
 }
 
@@ -379,10 +380,17 @@ fn callNamedFlag(call fn(String, bool) void, name String, flag bool) void {
     call(name, flag)
 }
 
-fn callNamedVariant(call fn(String, $Variant) void, name String, $value Variant) void {
+fn callNamedVariant(call fn(String, $gvariant.Variant) void, name String, $value gvariant.Variant) void {
     call(name, $value)
 }
 
 fn callPredicate(call fn() bool) bool {
     call()
+}
+
+/// A table whose index 0 holds a dead record, so noWidget() never names a live entry.
+fn reservedTable<T>($placeholder T) own arena<T> {
+    var table = newArena<T>()
+    discard table.add($placeholder)
+    table
 }

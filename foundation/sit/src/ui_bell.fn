@@ -27,7 +27,7 @@ fn widgetErrorBell(id WidgetId) void {
         restoreWidget(&state, window, $node)
         if !presented return
         queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 

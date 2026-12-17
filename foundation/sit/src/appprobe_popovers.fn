@@ -84,3 +84,22 @@ fn popoversScene() Box {
     discard right.OnMap(fn() void capture(second) { second.Popup() })
     column
 }
+
+/// The dropdown probe scene: a closed drop down with a selection and one opened when it maps.
+fn dropDownScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    column.Append(NewLabel("Drop downs"))
+    const theme = NewDropDownFromStrings(["Automatic", "Light", "Dark"])
+    theme.SetSelected(1)
+    theme.SetHalign(.Start)
+    column.Append(theme)
+    const size = NewDropDownFromStrings(["Small", "Medium", "Large", "Huge"])
+    size.SetHalign(.Start)
+    column.Append(size)
+    discard size.OnMap(fn() void capture(size) { discard size.Activate() })
+    column
+}

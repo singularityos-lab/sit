@@ -94,6 +94,33 @@ fn maskLayout(boxes [16]i64) [4]i64 {
     [columnLeft, rowTop, columnLeft + columnRight, rowTop + rowBottom]
 }
 
+/// The smallest box holding both corner boxes, either of which may be empty.
+fn unionCornerBox(first [4]i64, second [4]i64) [4]i64 {
+    if first[2] <= first[0] || first[3] <= first[1] return second
+    if second[2] <= second[0] || second[3] <= second[1] return first
+    [smallerWhole(first[0], second[0]), smallerWhole(first[1], second[1]), largerWhole(first[2], second[2]), largerWhole(first[3], second[3])]
+}
+
+fn smallerWhole(first i64, second i64) i64 {
+    if first < second return first
+    second
+}
+
+/// The corner boxes of a difference mask: where either the arcs of shape or those of the hole fall.
+fn differenceMaskBoxes(shape maskShape, hole maskShape) [16]i64 {
+    var boxes [16]i64 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var corner usize = 0
+    while corner < 4 {
+        const joined = unionCornerBox(maskCornerBox(shape, corner), maskCornerBox(hole, corner))
+        boxes[corner * 4] = joined[0]
+        boxes[corner * 4 + 1] = joined[1]
+        boxes[corner * 4 + 2] = joined[2]
+        boxes[corner * 4 + 3] = joined[3]
+        corner += 1
+    }
+    boxes
+}
+
 fn maskBoxes(shape maskShape) [16]i64 {
     const tl = maskCornerBox(shape, 0)
     const tr = maskCornerBox(shape, 1)
@@ -136,20 +163,28 @@ fn mixMaskShape(state [2]u64, shape maskShape, originX f64, originY f64) [2]u64 
     mixed
 }
 
-/// The atlas key of a mask: the shape relative to the pixel holding its origin, and the hole of a border.
-fn shapeMaskKey(shape maskShape, hole Option<maskShape>) u64 {
+/// The atlas key of a mask: the shape relative to the pixel holding its origin, the hole of a border or of
+/// a difference, and which of the two the hole is.
+fn shapeMaskKey(shape maskShape, hole Option<maskShape>, difference bool) u64 {
     const originX = reals.Floor(shape.left)
     const originY = reals.Floor(shape.top)
     const outer = mixMaskShape([2166136261, 5381], shape, originX, originY)
-    const state = match hole {
+    var state = match hole {
         None: mixMaskKey(outer, 0.0 - 1.0)
         Some(inner): mixMaskShape(outer, inner, originX, originY)
+    }
+    if difference {
+        state = mixMaskKey(state, 0.0 - 2.0)
     }
     13835058055282163712 | ((state[0] & 2147483647) << 31) | (state[1] & 2147483647)
 }
 
 fn maskShadowShape(shape maskShape) shadowShape {
     shadowShape { x = shape.left y = shape.top width = shape.right - shape.left height = shape.bottom - shape.top widths = shape.widths heights = shape.heights }
+}
+
+fn shadowMaskShape(shape shadowShape) maskShape {
+    maskShape { left = shape.x top = shape.y right = shape.x + shape.width bottom = shape.y + shape.height widths = shape.widths heights = shape.heights }
 }
 
 /// gsk_rounded_rect_path of shape, then of the hole, in the pixels of a box whose corner is at shiftX, shiftY.
@@ -169,8 +204,9 @@ fn maskPath(shape maskShape, hole Option<maskShape>, shiftX f64, shiftY f64) svg
     path
 }
 
-/// cairo's tor coverage of the shape, even-odd with the hole, over each corner box, packed as maskLayout says.
-fn shapeMaskGrid(shape maskShape, hole Option<maskShape>, boxes [16]i64, layout [4]i64) own nativeGrid {
+/// cairo's tor coverage of the shape, even-odd with the hole or minus it for a difference, over each corner
+/// box, packed as maskLayout says.
+fn shapeMaskGrid(shape maskShape, hole Option<maskShape>, difference bool, boxes [16]i64, layout [4]i64) own nativeGrid {
     const width = i32.From(layout[2]) else { 1 }
     const height = i32.From(layout[3]) else { 1 }
     var mask = newNativeGrid(width, height)
@@ -187,8 +223,7 @@ fn shapeMaskGrid(shape maskShape, hole Option<maskShape>, boxes [16]i64, layout 
         const boxW = i32.From(maskBoxWidth(box)) else { 0 }
         const boxH = i32.From(boxHeight(box)) else { 0 }
         if boxW > 0 && boxH > 0 {
-            var path = maskPath(shape, hole, reals.Of(box[0]), reals.Of(box[1]))
-            var cells = fillSvgPath(&path, identityMatrix(), boxW, boxH, evenOdd)
+            var cells = maskCells(shape, hole, difference, box, boxW, boxH, evenOdd)
             const intoX = i32.From(offsetsX[corner]) else { 0 }
             const intoY = i32.From(offsetsY[corner]) else { 0 }
             var row i32 = 0
@@ -206,13 +241,37 @@ fn shapeMaskGrid(shape maskShape, hole Option<maskShape>, boxes [16]i64, layout 
     mask
 }
 
+/// The coverage of one corner box: shape even-odd with the hole, or shape minus the hole.
+fn maskCells(shape maskShape, hole Option<maskShape>, difference bool, box [4]i64, boxW i32, boxH i32, evenOdd bool) own nativeGrid {
+    if difference {
+        match hole {
+            None: {}
+            Some(inner): {
+                var first = shadowShapePath(maskShadowShape(shape), reals.Of(box[0]), reals.Of(box[1]))
+                var second = shadowShapePath(maskShadowShape(inner), reals.Of(box[0]), reals.Of(box[1]))
+                return fillSvgDifference(&first, &second, boxW, boxH)
+            }
+        }
+    }
+    var path = maskPath(shape, hole, reals.Of(box[0]), reals.Of(box[1]))
+    fillSvgPath(&path, identityMatrix(), boxW, boxH, evenOdd)
+}
+
 /// The atlas texel holding the packed corner coverage of shape, rasterized on first use.
-fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>) Option<[2]f32> {
-    const boxes = maskBoxes(shape)
+fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>, difference bool) Option<[2]f32> {
+    var boxes = maskBoxes(shape)
+    if difference {
+        match hole {
+            None: {}
+            Some(inner): {
+                boxes = differenceMaskBoxes(shape, inner)
+            }
+        }
+    }
     const layout = maskLayout(boxes)
     if layout[2] <= 0 || layout[3] <= 0 return .None
     if layout[2] > 256 || layout[3] > 256 return .None
-    const key = shapeMaskKey(shape, hole)
+    const key = shapeMaskKey(shape, hole, difference)
     const known = atlas.Cached(key)
     match known {
         Some(slot): {
@@ -220,7 +279,7 @@ fn shapeMaskSlot(&atlas GlyphAtlas, shape maskShape, hole Option<maskShape>) Opt
         }
         None: {}
     }
-    var mask = shapeMaskGrid(shape, hole, boxes, layout)
+    var mask = shapeMaskGrid(shape, hole, difference, boxes, layout)
     const width = i32.From(layout[2]) else { return .None }
     const height = i32.From(layout[3]) else { return .None }
     const stored = atlas.StoreMask(key, &mask, width, height) else { return .None }
@@ -245,8 +304,42 @@ fn borderHole(&node GpuNode, scale f64) maskShape {
     }
 }
 
+/// The box of an unblurred box-shadow, as gsk_outset_shadow_node_draw and gsk_inset_shadow_node_draw offset
+/// the outline and grow or shrink it by the spread.
+fn shadowBoxMaskShape(&node GpuNode, outline maskShape, scale f64, inset bool) maskShape {
+    var moved = maskShadowShape(outline)
+    moved.x += wideOf(node.Edge[0]) * scale
+    moved.y += wideOf(node.Edge[1]) * scale
+    const spread = wideOf(node.Edge[2]) * scale
+    const amount = if inset { spread } else { 0.0 - spread }
+    shadowMaskShape(shadowShrink(moved, amount))
+}
+
+/// Gives an unblurred box-shadow cairo's coverage where its arcs or those of its outline fall: the box
+/// outside the outline for an outset shadow, the outline outside the box for an inset one.
+fn maskShadowNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
+    const inset = node.Params[0] == gpuNodeKindInsetShadow()
+    if !inset && node.Params[0] != gpuNodeKindOutsetShadow() return
+    if !hasRoundCorner(node.CornerWidths, node.CornerHeights) return
+    node.Outline = quantizedQuad(node.Outline)
+    node.CornerWidths = quantizedQuad(node.CornerWidths)
+    node.CornerHeights = quantizedQuad(node.CornerHeights)
+    node.Edge = quantizedQuad(node.Edge)
+    const outline = outlineMaskShape(&node, scale)
+    const box = shadowBoxMaskShape(&node, outline, scale, inset)
+    const slot = if inset { shapeMaskSlot(&atlas, outline, .Some(box), true) } else { shapeMaskSlot(&atlas, box, .Some(outline), true) }
+    match slot {
+        None: {}
+        Some(texel): {
+            node.Masks[0] = texel[0]
+            node.Masks[1] = texel[1]
+        }
+    }
+}
+
 /// Gives a node cairo's coverage on the arcs of its rounded outline and of its rounded clip.
 fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
+    maskShadowNode(&atlas, &node, scale)
     if takesShapeMask(node.Params[0]) && hasRoundCorner(node.CornerWidths, node.CornerHeights) {
         node.Outline = quantizedQuad(node.Outline)
         node.CornerWidths = quantizedQuad(node.CornerWidths)
@@ -256,7 +349,7 @@ fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
             node.Edge = quantizedQuad(node.Edge)
             hole = .Some(borderHole(&node, scale))
         }
-        match shapeMaskSlot(&atlas, outlineMaskShape(&node, scale), hole) {
+        match shapeMaskSlot(&atlas, outlineMaskShape(&node, scale), hole, false) {
             None: {}
             Some(texel): {
                 node.Masks[0] = texel[0]
@@ -268,7 +361,7 @@ fn maskShapeNode(&atlas GlyphAtlas, &node GpuNode, scale f64) void {
         node.ClipRect = quantizedQuad(node.ClipRect)
         node.ClipWidths = quantizedQuad(node.ClipWidths)
         node.ClipHeights = quantizedQuad(node.ClipHeights)
-        match shapeMaskSlot(&atlas, clipMaskShape(&node, scale), .None) {
+        match shapeMaskSlot(&atlas, clipMaskShape(&node, scale), .None, false) {
             None: {}
             Some(texel): {
                 node.Masks[2] = texel[0]

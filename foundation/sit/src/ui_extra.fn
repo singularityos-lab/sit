@@ -35,6 +35,7 @@ enum extraData {
     ColumnView(columnViewState)
     ColorScale(colorScaleState)
     ColorPlane(colorPlaneState)
+    DropDown(dropDownState)
 }
 
 /// The index of the private data of slot in the extras table, or noWidget when it has none.
@@ -147,7 +148,7 @@ fn setChildVisibleIn(&state UiState, slot u32, visible bool) void {
     node.childVisible = visible
     restoreWidget(&state, slot, $node)
     if changed {
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
 }
 
@@ -170,7 +171,7 @@ fn setOpacityIn(&state UiState, slot u32, opacity f64) void {
     var node = takeWidget(&state, slot)
     node.opacity = reals.Clamped(opacity, 0.0, 1.0)
     restoreWidget(&state, slot, $node)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn setFocusableIn(&state UiState, slot u32, focusable bool) void {
@@ -304,6 +305,7 @@ fn disposeExtra(&state UiState, data extraData) void {
         ModelButton(value): modelButtonDispose(&state, value)
         MenuSection(value): menuSectionDispose(&state, value)
         MenuButton(value): menuButtonDispose(&state, value)
+        DropDown(value): dropDownDispose(value)
         MenuBar(value): menuBarDispose(&state, value)
         MenuBarItem(value): menuBarItemDispose(&state, value)
         ListBox(value): listBoxDispose(&state, value)
@@ -397,6 +399,7 @@ fn extraActivate(id WidgetId, kind widgetKind) void {
         ScaleButton: scaleButtonRunPending(id)
         ModelButton: modelButtonEmitClicked(id, false)
         MenuButton: menuButtonActivateSignal(id)
+        DropDown: dropDownActivateSignal(id)
         PopoverMenuBarItem: menuBarItemActivateSignal(id)
         SpinButton: spinEmitActivate(id)
         ListBox: listBoxFlush(id)

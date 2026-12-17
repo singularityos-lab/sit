@@ -265,7 +265,7 @@ contract Editable {
             if value.maxWidthChars == nChars return
             value.maxWidthChars = nChars
             storeTextState(&state, slot, value)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -290,7 +290,7 @@ contract Editable {
             if value.widthChars == nChars return
             value.widthChars = nChars
             storeTextState(&state, slot, value)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 }

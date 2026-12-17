@@ -725,7 +725,7 @@ fn columnViewInsertColumn(id WidgetId, position u32, column WidgetId) void {
             discard calls.add(listItemCall { widget = cellId factory = factory signal = eventFactoryBind() })
         }
         columnTitleUpdateSortIn(&state, column)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
     var index u64 = 0
     while index < calls.len() {
@@ -802,7 +802,7 @@ fn columnViewRemoveColumn(id WidgetId, column WidgetId) void {
         }
         const index = columnIndexOf(&state, column) else { return value.columns }
         editColumn<void>(&state, index, fn(&record columnRecord) void { record.owner = noWidget() })
-        state.layoutValid = false
+        markLayoutStale(&state)
         value.columns
     })
     discard viewSorterRemoveColumn(id, column)
@@ -849,7 +849,7 @@ fn columnViewEdit(id WidgetId, change fn(&columnViewState) void) void {
         var value = columnViewOf(&state, slot)
         change(&value)
         storeColumnView(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -919,11 +919,11 @@ fn columnViewSetHadjustmentIn(&state UiState, slot u32, given Adjustment) void {
     value.hadjustment = adjustment
     value.hsubscription = adjustment.OnValueChanged(fn() void { markLayoutDirty() })
     storeColumnView(&state, slot, value)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn markLayoutDirty() void {
-    ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+    ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
 }
 
 fn columnViewDispose(&state UiState, value columnViewState) void {
@@ -1201,7 +1201,7 @@ contract IsColumnViewColumn {
             if label != noWidget() {
                 setLabelTextIn(&state, label, title)
             }
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -1259,7 +1259,7 @@ contract IsColumnViewColumn {
                     setChildVisibleIn(&state, cell, visible)
                 }
             }
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -1273,7 +1273,7 @@ contract IsColumnViewColumn {
         ui.Edit(fn(&state UiState) void capture(handle, expand) {
             const index = columnIndexOf(&state, handle) else { return }
             editColumn<void>(&state, index, fn(&record columnRecord) void capture(expand) { record.expand = expand })
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -1300,7 +1300,7 @@ contract IsColumnViewColumn {
         ui.Edit(fn(&state UiState) void capture(handle, fixedWidth) {
             const index = columnIndexOf(&state, handle) else { return }
             editColumn<void>(&state, index, fn(&record columnRecord) void capture(fixedWidth) { record.fixedWidth = largerInt(fixedWidth, -1) })
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 

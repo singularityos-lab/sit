@@ -145,7 +145,7 @@ contract Orientable {
             node.orientation = orientation
             restoreWidget(&state, slot, $node)
             setOrientationClass(&state, slot, orientation)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -741,7 +741,7 @@ contract IsWindow {
             var node = takeWidget(&state, slot)
             node.borderWidget = borderSlot
             restoreWidget(&state, slot, $node)
-            state.drawPending = true
+            markDrawPending(&state)
             true
         })
     }
@@ -753,7 +753,7 @@ contract IsWindow {
             var node = takeWidget(&state, slot)
             node.borderWidget = noWidget()
             restoreWidget(&state, slot, $node)
-            state.drawPending = true
+            markDrawPending(&state)
             true
         })
     }

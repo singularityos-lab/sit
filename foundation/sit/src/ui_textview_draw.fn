@@ -84,7 +84,7 @@ fn tvChildAdd(&state UiState, holder u32, widget u32) void {
     storeTvChild(&state, holder, value)
     const lookup493442 = widgetLink(&state, holder, 4)
     insertWidgetAfter(&state, widget, holder, lookup493442)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_text_view_child_add_overlay.
@@ -92,7 +92,7 @@ fn tvChildAddOverlay(&state UiState, holder u32, widget u32, x i32, y i32) void 
     discard state.texts.viewOverlays.add(tvOverlay { holder = widgetIdOf(&state, holder) widget = widgetIdOf(&state, widget) x = x y = y })
     const lookup493441 = widgetLink(&state, holder, 4)
     insertWidgetAfter(&state, widget, holder, lookup493441)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn tvOverlayAt(&state UiState, index u64) tvOverlay {
@@ -155,7 +155,7 @@ fn tvChildMoveOverlay(&state UiState, holder u32, widget u32, x i32, y i32) void
     discard state.texts.viewOverlays.take(index)
     state.texts.viewOverlays.restore(index, overlay)
     if widgetVisibleIn(&state, holder) && widgetVisibleIn(&state, widget) {
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
 }
 
@@ -213,7 +213,7 @@ fn tvChildSetOffset(&state UiState, holder u32, xoffset i32, yoffset i32) void {
     }
     if changed {
         storeTvChild(&state, holder, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
 }
 
@@ -528,8 +528,8 @@ fn tvValueChanged(id WidgetId, vertical bool) void {
         var after = tvOf(&state, slot)
         after.firstValidatePending = false
         storeTextView(&state, slot, after)
-        state.layoutValid = false
-        state.drawPending = true
+        markLayoutStale(&state)
+        markDrawPending(&state)
     })
     tvDragScrolled(id)
 }

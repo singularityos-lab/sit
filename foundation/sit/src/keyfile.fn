@@ -11,12 +11,78 @@ struct keyEntry {
 }
 
 /// A parsed key file with GKeyFile's reading rules: groups, comments, later duplicates win.
+/// slots is an open-addressed index of group and key: each holds an entry index plus one, or 0.
 struct keyFile {
     entries own arena<keyEntry>
+    slots own arena<u64>
+    mask u64
 }
 
 fn newKeyFile() own keyFile {
-    own keyFile { entries = newArena<keyEntry>() }
+    var file = own keyFile { entries = newArena<keyEntry>() slots = newArena<u64>() mask = 0 }
+    resizeKeySlots(&file, 256)
+    file
+}
+
+fn keyEntryHash(group String, key String) u64 {
+    (hashName(group) * 31) ^ hashName(key)
+}
+
+fn keySlotAt(&file keyFile, position u64) u64 {
+    const stored = match file.slots.take(position) {
+        None: panic("key file slot is empty")
+        Some(value): value
+    }
+    file.slots.restore(position, stored)
+    stored
+}
+
+fn keyEntryMatches(&file keyFile, index u64, group String, key String) bool {
+    const taken = file.entries.take(index) else { return false }
+    var entry = taken
+    const matches = entry.group == group && entry.key == key
+    file.entries.restore(index, $entry)
+    matches
+}
+
+/// The slot that holds group and key, or the empty slot where they would go.
+fn findKeySlot(&file keyFile, group String, key String) u64 {
+    var position = keyEntryHash(group, key) & file.mask
+    var probes u64 = 0
+    while probes <= file.mask {
+        const stored = keySlotAt(&file, position)
+        if stored == 0 return position
+        if keyEntryMatches(&file, stored - 1, group, key) return position
+        position = (position + 1) & file.mask
+        probes += 1
+    }
+    position
+}
+
+fn resizeKeySlots(&file keyFile, capacity u64) void {
+    file.slots.clear()
+    var index u64 = 0
+    while index < capacity {
+        discard file.slots.add(0)
+        index += 1
+    }
+    file.mask = capacity - 1
+    var entry u64 = 0
+    while entry < file.entries.len() {
+        const taken = file.entries.take(entry) else {
+            entry += 1
+            continue
+        }
+        var stored = taken
+        var position = keyEntryHash(stored.group, stored.key) & file.mask
+        file.entries.restore(entry, $stored)
+        while keySlotAt(&file, position) != 0 {
+            position = (position + 1) & file.mask
+        }
+        discard file.slots.take(position)
+        file.slots.restore(position, entry + 1)
+        entry += 1
+    }
 }
 
 fn isKeySpace(byte u64) bool {
@@ -69,50 +135,39 @@ fn parseKeyFile(source String) own keyFile {
 }
 
 fn setKeyValue(&file keyFile, group String, key String, value String) void {
-    var index u64 = 0
-    while index < file.entries.len() {
-        const taken = file.entries.take(index) else {
-            index += 1
-            continue
-        }
+    const position = findKeySlot(&file, group, key)
+    const stored = keySlotAt(&file, position)
+    if stored != 0 {
+        const taken = file.entries.take(stored - 1) else { return }
         var entry = taken
-        if entry.group == group && entry.key == key {
-            entry.value = text.Copy(value)
-            file.entries.restore(index, $entry)
-            return
-        }
-        file.entries.restore(index, $entry)
-        index += 1
+        entry.value = text.Copy(value)
+        file.entries.restore(stored - 1, $entry)
+        return
     }
-    discard file.entries.add(keyEntry { group = text.Copy(group) key = text.Copy(key) value = text.Copy(value) })
+    const added = file.entries.add(keyEntry { group = text.Copy(group) key = text.Copy(key) value = text.Copy(value) })
+    discard file.slots.take(position)
+    file.slots.restore(position, added + 1)
+    const capacity = file.mask + 1
+    if file.entries.len() * 2 > capacity {
+        resizeKeySlots(&file, capacity * 2)
+    }
 }
 
 /// The raw value of key in group.
 fn keyValue(&file keyFile, group String, key String) Option<String> {
-    var index u64 = 0
-    while index < file.entries.len() {
-        const taken = file.entries.take(index) else {
-            index += 1
-            continue
-        }
-        var entry = taken
-        const matches = entry.group == group && entry.key == key
-        const value = text.Copy(entry.value)
-        file.entries.restore(index, $entry)
-        if matches return .Some(value)
-        index += 1
-    }
-    .None
+    const position = findKeySlot(&file, group, key)
+    const stored = keySlotAt(&file, position)
+    if stored == 0 return .None
+    const taken = file.entries.take(stored - 1) else { return .None }
+    var entry = taken
+    const value = text.Copy(entry.value)
+    file.entries.restore(stored - 1, $entry)
+    .Some(value)
 }
 
 fn hasKey(&file keyFile, group String, key String) bool {
-    match keyValue(&file, group, key) {
-        None: false
-        Some(value): {
-            discard value
-            true
-        }
-    }
+    const position = findKeySlot(&file, group, key)
+    keySlotAt(&file, position) != 0
 }
 
 /// The value with GKeyFile's escapes \s \n \t \r \\ resolved.

@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import std.text
 
 /// Ties a handle to the thread that created it; the raw marker keeps handles off other threads.
@@ -34,7 +35,7 @@ fn widgetSet(id WidgetId, change fn(&widgetNode) void) void {
                 var node = takeWidget(&state, slot)
                 change(&node)
                 restoreWidget(&state, slot, $node)
-                state.layoutValid = false
+                markLayoutStale(&state)
             }
         }
     })
@@ -153,7 +154,7 @@ contract Widget {
     }
 
     /// gtk_widget_activate_action_variant.
-    fn ActivateActionVariant(self, name String, parameter Option<Variant>) bool {
+    fn ActivateActionVariant(self, name String, parameter Option<gvariant.Variant>) bool {
         widgetActivateActionVariant(self.Id(), name, parameter)
     }
 
@@ -226,7 +227,7 @@ contract Widget {
             if parent != noWidget() {
                 invalidateChildrenStyle(&state, parent)
             }
-            state.layoutValid = false
+            markLayoutStale(&state)
             stackParentId(&state, slot)
         })
         if hiding {
@@ -667,6 +668,11 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_activate.
+    fn Activate(self) bool {
+        widgetActivate(self.Id())
+    }
+
     fn OnMap(self, $handler fn() void) Subscription {
         subscribe(self.Id(), eventMap(), $handler)
     }
@@ -709,7 +715,7 @@ contract Widget {
     }
 
     fn QueueDraw(self) void {
-        ui.Edit(fn(&state UiState) void { state.drawPending = true })
+        ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
     }
 
     fn AddTickCallback(self, $callback fn(FrameClock) bool) u32 {
@@ -725,7 +731,7 @@ contract Widget {
     }
 
     fn QueueResize(self) void {
-        ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+        ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
     }
 
     fn GetRequestMode(self) SizeRequestMode {
@@ -862,7 +868,7 @@ fn invalidateExpand(&state UiState, slot u32) void {
         restoreWidget(&state, current, $node)
         current = parent
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_widget_compute_expand: an explicit setting wins, otherwise any visible child that expands.
@@ -888,6 +894,9 @@ fn refreshExpand(&state UiState, slot u32) void {
     var horizontal = false
     var vertical = false
     var child = widgetLink(&state, slot, 3)
+    if !kindComputesExpand(widgetKindOf(&state, slot)) {
+        child = noWidget()
+    }
     if kindIsOverlay(widgetKindOf(&state, slot)) {
         const main = overlayMain(&state, slot)
         if main != noWidget() {
@@ -925,6 +934,21 @@ fn refreshExpand(&state UiState, slot u32) void {
     node.computedVexpand = vertical
     node.expandValid = true
     restoreWidget(&state, slot, $node)
+}
+
+/// Whether the class has a compute_expand vfunc that looks at its children; GtkWidget has none,
+/// so a plain widget never expands because of a child.
+fn kindComputesExpand(kind widgetKind) bool {
+    match kind {
+        Window: true
+        Box: true
+        Grid: true
+        Button: true
+        ToggleButton: true
+        Revealer: true
+        Stack: true
+        _: false
+    }
 }
 
 fn focusQuery(id WidgetId, query fn(&UiState, u32) bool) bool {

@@ -150,7 +150,7 @@ fn addTickCallbackIn(&state UiState, widget WidgetId, $callback fn(FrameClock) b
         discard table.ticks.add($created)
         id
     })
-    state.drawPending = true
+    markDrawPending(&state)
     id
 }
 

@@ -39,6 +39,12 @@ fn newPopoverMenuState() popoverMenuState {
     }
 }
 
+fn reservedPopoverMenuState() popoverMenuState {
+    var state = newPopoverMenuState()
+    state.live = false
+    state
+}
+
 fn isPopoverMenuSlot(&state UiState, slot u32) bool {
     if slot == noWidget() return false
     widgetKindOf(&state, slot) == .PopoverMenu
@@ -56,7 +62,7 @@ fn storePopoverMenu(&state UiState, slot u32, value popoverMenuState) void {
 
 /// A free entry of the popover menu table, or a new one.
 fn allocatePopoverMenu(&state UiState) u32 {
-    var index u64 = 0
+    var index u64 = 1
     while index < state.objects.popoverMenus.len() {
         const live = visitArena<popoverMenuState, bool>(&state.objects.popoverMenus, index, fn(record popoverMenuState) bool { record.live })
         if !live {

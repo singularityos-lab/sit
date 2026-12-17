@@ -128,13 +128,13 @@ fn refreshIconTheme(&state UiState) void {
         state.iconDark = dark
         state.iconAccent = accent
         state.iconCache = newArena<resolvedIcon>()
-        state.drawPending = true
+        markDrawPending(&state)
     }
     const theme = propertyText(&state, "sit-icon-theme-name")
     if theme != state.icons.themeName {
         state.icons = newIconThemeState(theme)
         state.iconCache = newArena<resolvedIcon>()
-        state.drawPending = true
+        markDrawPending(&state)
     }
 }
 

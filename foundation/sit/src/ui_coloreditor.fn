@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import reals
 import std.text
 
@@ -161,7 +162,7 @@ fn colorScaleSliderMiddle(scale WidgetId) i32 {
 }
 
 /// popup_edit: the color.edit action opens the popup of "sv", "h" or "a", or closes it when open.
-fn colorEditorPopupEdit(widget WidgetId, parameter Option<Variant>) void {
+fn colorEditorPopupEdit(widget WidgetId, parameter Option<gvariant.Variant>) void {
     const editor = colorEditorValue(widget) else { return }
     var name = ""
     match parameter {

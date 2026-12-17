@@ -1,0 +1,70 @@
+package sit
+
+import sit.gio as gio
+
+/// What the settings watcher polls next: the keyfile watch descriptor and how long to wait.
+struct settingsWatchStep {
+    Fd i32
+    Wait i32
+}
+
+/// The channels between the UI task and the settings watcher.
+struct settingsWatchLinks {
+    watchWakeSender Sender<i32>
+    watchWakeReceiver Receiver<i32>
+    watchStepSender Sender<settingsWatchStep>
+    watchStepReceiver Receiver<settingsWatchStep>
+}
+
+fn openSettingsWatchLinks() settingsWatchLinks {
+    const Channel { sender receiver } = channel<i32>(1)
+    settingsWatchWithWake($sender, $receiver)
+}
+
+fn settingsWatchWithWake($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>) settingsWatchLinks {
+    const Channel { sender receiver } = channel<settingsWatchStep>(1)
+    settingsWatchLinks {
+        watchWakeSender = wakeSender
+        watchWakeReceiver = wakeReceiver
+        watchStepSender = sender
+        watchStepReceiver = receiver
+    }
+}
+
+/// The descriptor and wait of the keyfile backend watch, read on the UI task that owns it.
+fn currentSettingsWatchStep() settingsWatchStep {
+    const fd = gio.SettingsWatchDescriptor()
+    const deadline = gio.SettingsWatchDeadline()
+    if deadline < 0 return settingsWatchStep { Fd = fd Wait = -1 }
+    if deadline > 2147483647 return settingsWatchStep { Fd = fd Wait = 2147483647 }
+    const wait = i32.From(deadline) else { return settingsWatchStep { Fd = fd Wait = -1 } }
+    settingsWatchStep { Fd = fd Wait = wait }
+}
+
+/// Waits off the UI task for the keyfile watch to become readable or its retry to fall due, wakes
+/// the UI task, and waits for the next step it hands back after dispatching.
+task settingsWatchLoop(first settingsWatchStep, $wake Sender<i32>, $steps Receiver<settingsWatchStep>) void {
+    const entry = nativeZeroed(8)
+    var step = first
+    while true {
+        // SAFETY: entry holds one pollfd for the whole wait.
+        unsafe {
+            const poll = pointerCast<*WaylandPollFd>(entry)
+            (*poll).Fd = step.Fd
+            (*poll).Events = 1
+            (*poll).Revents = 0
+            discard wlPollNative(pointerCast<*u8>(entry), 1, step.Wait)
+        }
+        wake.send(1) else error {
+            discard error
+            nativeRelease(entry)
+            return
+        }
+        const next = steps.receive() else error {
+            discard error
+            nativeRelease(entry)
+            return
+        }
+        step = next
+    }
+}

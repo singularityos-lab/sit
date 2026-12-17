@@ -91,7 +91,7 @@ fn setActiveState(&state UiState, slot u32, active bool) void {
             updateStateFlags(&state, slot, 0, StateFlagsActive())
         }
     }
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// set_widget_active_state: the widget and its ancestors up to topmost.
@@ -215,7 +215,7 @@ fn setFlagsOn(slot u32, toSet u32, toUnset u32) void {
         restoreWidget(&state, slot, $node)
         if !live return
         updateStateFlags(&state, slot, toSet, toUnset)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 

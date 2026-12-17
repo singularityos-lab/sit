@@ -1,7 +1,9 @@
 package sit
 
+import sit.gio as gio
+
+import gvariant
 import reals
-import std.fs
 import std.text
 
 fn eventColorActivated() u8 {
@@ -25,6 +27,7 @@ struct colorChooserRecord {
     hasDefaultPalette bool
     maxCustom i32
     activated Rgba
+    settings gio.Settings
 }
 
 fn colorChooserIndex(&state UiState, chooser WidgetId) Option<u64> {
@@ -119,7 +122,13 @@ fn colorChooserSelectSwatch(chooser WidgetId, swatch WidgetId) void {
     editColorChooser(chooser, fn(&record colorChooserRecord) void capture(swatch) { record.current = swatch })
     colorSwatchChangeSelected(swatch, true)
     const color = colorSwatchRgbaOrWhite(swatch)
-    colorSettingsWrite("selected-color", "(true, " + variantDoubleText(color.Red) + ", " + variantDoubleText(color.Green) + ", " + variantDoubleText(color.Blue) + ", " + variantDoubleText(color.Alpha) + ")")
+    var selected = gvariant.NewTuple()
+    selected.Add(gvariant.Bool(true))
+    selected.Add(gvariant.Double(color.Red))
+    selected.Add(gvariant.Double(color.Green))
+    selected.Add(gvariant.Double(color.Blue))
+    selected.Add(gvariant.Double(color.Alpha))
+    discard cc.settings.SetValue("selected-color", selected.Tuple())
     if widgetRefOfId(cc.editor).GetVisible() {
         colorEditorSetRgba(cc.editor, color)
         return
@@ -136,29 +145,20 @@ fn colorChooserSwatchSelected(swatch WidgetId) void {
 /// save_custom_colors: every custom swatch with a color, after the add button, as a(dddd).
 fn colorChooserSaveCustomColors(chooser WidgetId) void {
     const cc = colorChooserValue(chooser) else { return }
-    var entries = ""
+    var entries = gvariant.NewArray()
     var child = childIdOf(cc.custom, true)
     var first = true
     while child.Slot != noWidget() {
         if !first {
             match colorSwatchGetRgba(child) {
                 None: {}
-                Some(color): {
-                    if text.ByteLen(entries) > 0 {
-                        entries = entries + ", "
-                    }
-                    entries = entries + "(" + variantDoubleText(color.Red) + ", " + variantDoubleText(color.Green) + ", " + variantDoubleText(color.Blue) + ", " + variantDoubleText(color.Alpha) + ")"
-                }
+                Some(color): entries.Add(colorActionParameter(color))
             }
         }
         first = false
         child = childIdOf(child, false)
     }
-    if text.ByteLen(entries) == 0 {
-        colorSettingsWrite("custom-colors", "@a(dddd) []")
-        return
-    }
-    colorSettingsWrite("custom-colors", "[" + entries + "]")
+    discard cc.settings.SetValue("custom-colors", entries.Array("(dddd)"))
 }
 
 /// connect_custom_signals: a custom swatch saves the custom colors when its color changes.
@@ -337,7 +337,7 @@ fn colorChooserAddDefaultPalette(chooser WidgetId) void {
 }
 
 /// gtk_color_chooser_widget_activate_color_customize.
-fn colorChooserActivateCustomize(chooser WidgetId, parameter Option<Variant>) void {
+fn colorChooserActivateCustomize(chooser WidgetId, parameter Option<gvariant.Variant>) void {
     const cc = colorChooserValue(chooser) else { return }
     colorEditorSetRgba(cc.editor, colorFromActionParameter(parameter))
     widgetRefOfId(cc.palette).SetVisible(false)
@@ -347,123 +347,10 @@ fn colorChooserActivateCustomize(chooser WidgetId, parameter Option<Variant>) vo
 }
 
 /// gtk_color_chooser_widget_activate_color_select: _gtk_color_chooser_color_activated.
-fn colorChooserActivateSelect(chooser WidgetId, parameter Option<Variant>) void {
+fn colorChooserActivateSelect(chooser WidgetId, parameter Option<gvariant.Variant>) void {
     const color = colorFromActionParameter(parameter)
     editColorChooser(chooser, fn(&record colorChooserRecord) void capture(color) { record.activated = color })
     emitEvent(chooser, eventColorActivated())
-}
-
-/// The value of a key of the org.gtk.gtk4.Settings.ColorChooser schema, as the GSettings keyfile
-/// backend stores it, or the schema default.
-fn colorSettingsRead(key String) String {
-    var fallback = "@a(dddd) []"
-    if key == "selected-color" {
-        fallback = "(false, 1.0, 1.0, 1.0, 1.0)"
-    }
-    const source = match fs.ReadTextSync(colorSettingsPath(), 16777216) {
-        Ok(found): found
-        Err(error): {
-            discard error
-            return fallback
-        }
-    }
-    var file = parseKeyFile(source)
-    const result = keyValue(&file, colorSettingsGroup(), key) else { fallback }
-    result
-}
-
-fn colorSettingsGroup() String {
-    "org/gtk/gtk4/settings/color-chooser"
-}
-
-/// The keyfile of the GSettings keyfile backend: $XDG_CONFIG_HOME/glib-2.0/settings/keyfile.
-fn colorSettingsPath() String {
-    joinPath(colorSettingsDirectory(), "keyfile")
-}
-
-fn colorSettingsDirectory() String {
-    joinPath(userConfigDirectory(), "glib-2.0/settings")
-}
-
-fn userConfigDirectory() String {
-    var config = environmentValue("XDG_CONFIG_HOME")
-    if config == "" || !text.StartsWith(config, "/") {
-        config = joinPath(homeDirectory(), ".config")
-    }
-    config
-}
-
-/// g_settings_set_value through the keyfile backend: the key line of the schema group is
-/// replaced or added, every other line kept as it is.
-fn colorSettingsWrite(key String, value String) void {
-    var root = match fs.OpenRoot(userConfigDirectory()) {
-        Ok(found): found
-        Err(error): {
-            discard error
-            return
-        }
-    }
-    match root.CreateDirectory("glib-2.0/settings") {
-        Ok: {}
-        Err(error): { discard error }
-    }
-    const source = match fs.ReadTextSync(colorSettingsPath(), 16777216) {
-        Ok(found): found
-        Err(error): {
-            discard error
-            ""
-        }
-    }
-    discard fs.WriteTextAtomic(colorSettingsPath(), keyFileWithValue(source, colorSettingsGroup(), key, value), 16777216)
-}
-
-/// source with key=value in [group], replacing the old line or appending to the group or file.
-fn keyFileWithValue(source String, group String, key String, value String) String {
-    var result = text.NewBuilder()
-    var inGroup = false
-    var written = false
-    var start u64 = 0
-    const length = text.ByteLen(source)
-    while start < length {
-        var end = start
-        while end < length && utf8Byte(source, end) != 10 {
-            end += 1
-        }
-        const line = byteSlice(source, start, end)
-        start = end + 1
-        const trimmed = trimKeyEnd(trimKeyStart(line))
-        if text.StartsWith(trimmed, "[") {
-            if inGroup && !written {
-                discard result.Write(key + "=" + value + "\n")
-                written = true
-            }
-            inGroup = trimmed == "[" + group + "]"
-            discard result.Write(line + "\n")
-            continue
-        }
-        if inGroup && !written {
-            match text.Find(trimmed, "=") {
-                None: {}
-                Some(equals): {
-                    if trimKeyEnd(byteSlice(trimmed, 0, equals)) == key {
-                        discard result.Write(key + "=" + value + "\n")
-                        written = true
-                        continue
-                    }
-                }
-            }
-        }
-        discard result.Write(line + "\n")
-    }
-    if inGroup && !written {
-        discard result.Write(key + "=" + value + "\n")
-        written = true
-    }
-    if !written {
-        discard result.Write("[" + group + "]\n" + key + "=" + value + "\n")
-    }
-    const finished = result.Finish() else { text.Copy(source) }
-    finished
 }
 
 /// gtk_color_chooser_widget_init.
@@ -489,6 +376,7 @@ fn newColorChooserWidget() WidgetId {
         hasDefaultPalette = false
         maxCustom = 0
         activated = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        settings = gio.NewSettings("org.gtk.gtk4.Settings.ColorChooser")
     }
     ui.Edit(fn(&state UiState) void capture(record) {
         var index u64 = 0
@@ -509,23 +397,20 @@ fn newColorChooserWidget() WidgetId {
     colorSwatchSetIcon(button, "list-add-symbolic")
     colorSwatchSetSelectable(button, false)
     custom.Append(widgetRefOfId(button))
-    var stored = scanColorNumbers(colorSettingsRead("custom-colors"))
+    const settings = record.settings
+    const stored = settings.GetValue("custom-colors")
     var i = 0
     var at u64 = 0
-    while at + 3 < stored.len() {
+    while at < stored.Len() {
+        const entry = stored.Child(at)
+        at += 1
+        if !entry.Is("(dddd)") continue
         i += 1
         const p = newColorSwatch()
-        const rgba = Rgba {
-            Red = visitArena<f64, f64>(&stored, at, fn(item f64) f64 { item })
-            Green = visitArena<f64, f64>(&stored, at + 1, fn(item f64) f64 { item })
-            Blue = visitArena<f64, f64>(&stored, at + 2, fn(item f64) f64 { item })
-            Alpha = visitArena<f64, f64>(&stored, at + 3, fn(item f64) f64 { item })
-        }
-        colorSwatchSetRgba(p, rgba)
+        colorSwatchSetRgba(p, colorFromTuple(entry))
         colorSwatchSetCanDrop(p, true)
         colorChooserConnectCustom(chooser, p)
         custom.Append(widgetRefOfId(p))
-        at += 4
         if i == 8 break
     }
     const editor = newColorEditor()
@@ -539,17 +424,14 @@ fn newColorChooserWidget() WidgetId {
     })
     editorRef.SetParent(chooserRef)
     editColorChooser(chooser, fn(&entry colorChooserRecord) void capture(editor) { entry.editor = editor })
-    const selected = colorSettingsRead("selected-color")
-    if text.StartsWith(selected, "(true") {
-        var numbers = scanColorNumbers(selected)
-        if numbers.len() >= 4 {
-            colorChooserSetRgba(chooser, Rgba {
-                Red = visitArena<f64, f64>(&numbers, 0, fn(item f64) f64 { item })
-                Green = visitArena<f64, f64>(&numbers, 1, fn(item f64) f64 { item })
-                Blue = visitArena<f64, f64>(&numbers, 2, fn(item f64) f64 { item })
-                Alpha = visitArena<f64, f64>(&numbers, 3, fn(item f64) f64 { item })
-            })
-        }
+    const selected = settings.GetValue("selected-color")
+    if selected.Is("(bdddd)") && selected.Child(0).Bool() {
+        colorChooserSetRgba(chooser, Rgba {
+            Red = selected.Child(1).Double()
+            Green = selected.Child(2).Double()
+            Blue = selected.Child(3).Double()
+            Alpha = selected.Child(4).Double()
+        })
     }
     editorRef.SetVisible(false)
     chooser
@@ -649,6 +531,7 @@ fn colorChooserDispose(&state UiState, slot u32) void {
     editArena<colorChooserRecord, void>(&state.objects.colorChoosers, index, fn(&record colorChooserRecord) void {
         record.widget = noWidgetId()
         record.current = noWidgetId()
+        record.settings.Close()
     })
 }
 

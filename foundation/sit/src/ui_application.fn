@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import sit.dbus as dbus
 import std.bytes
 import std.collections
@@ -542,7 +543,7 @@ fn releaseWindowInhibitors(&state UiState, window WidgetId) void {
         discard kept.add($item)
     }
     state.objects.application.inhibitors = kept
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// The zwp_idle_inhibitor_v1 a toplevel surface holds, as gdk_wayland_toplevel_inhibit_idle keeps one.
@@ -695,7 +696,7 @@ fn applicationInhibitIn(&state UiState, window WidgetId, flags u32, reason Strin
     }
     const cookie = inhibitor.cookie
     discard state.objects.application.inhibitors.add($inhibitor)
-    state.drawPending = true
+    markDrawPending(&state)
     cookie
 }
 
@@ -716,7 +717,7 @@ fn applicationUninhibitIn(&state UiState, cookie u32) void {
         }
     }
     state.objects.application.inhibitors = kept
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// The D-Bus messages the application queued, for the bus task to number and send.
@@ -1738,87 +1739,17 @@ fn applicationIntrospection() String {
     "</node>\n"
 }
 
-/// The two's complement bits of a signed 64-bit value.
-fn unsignedBitsOf(value i64) u64 {
-    if value >= 0 {
-        const plain = u64.From(value) else { 0 }
-        return plain
-    }
-    const zero i64 = 0
-    const magnitude = u64.From(zero - (value + 1)) else { 0 }
-    18446744073709551615 - magnitude
-}
 
-/// The signed 64-bit value of two's complement bits.
-fn signedBitsOf(bits u64) i64 {
-    if bits < 9223372036854775808 {
-        const plain = i64.From(bits) else { 0 }
-        return plain
-    }
-    const offset = i64.From(bits - 9223372036854775808) else { 0 }
-    offset - 9223372036854775807 - 1
-}
 
-/// Writes value as the body of a D-Bus variant.
-fn writeVariant(&message dbus.Message, value Variant) void {
-    message.BeginVariant(variantTypeString(value))
-    writeVariantValue(&message, value)
-}
-
-fn writeVariantValue(&message dbus.Message, value Variant) void {
-    match value {
-        Boolean(flag): message.WriteBool(flag)
-        Byte(number): message.WriteByte(number)
-        Int16(number): {
-            var wide = i64.From(number)
-            if wide < 0 {
-                wide = wide + 65536
-            }
-            const wrapped = u16.From(wide) else { 0 }
-            message.WriteU16(wrapped)
-        }
-        Uint16(number): message.WriteU16(number)
-        Int32(number): message.WriteI32(number)
-        Uint32(number): message.WriteU32(number)
-        Int64(number): message.WriteU64(unsignedBitsOf(number))
-        Uint64(number): message.WriteU64(number)
-        Double(number): message.WriteF64(number)
-        Str(content): message.WriteString(content)
-        ObjectPath(content): message.WriteString(content)
-        Signature(content): message.WriteSignature(content)
-    }
-}
-
-/// Reads one value of a basic signature into a Variant; other types are skipped.
-fn readVariantValue(&message dbus.Message, &cursor dbus.Cursor, signature String) Option<Variant> {
-    if signature == "b" return .Some(.Boolean(message.ReadBool(&cursor)))
-    if signature == "y" return .Some(.Byte(message.ReadByte(&cursor)))
-    if signature == "n" {
-        var raw = i32.From(message.ReadU16(&cursor))
-        if raw >= 32768 {
-            raw = raw - 65536
-        }
-        const signed = i16.From(raw) else { 0 }
-        return .Some(.Int16(signed))
-    }
-    if signature == "q" return .Some(.Uint16(message.ReadU16(&cursor)))
-    if signature == "i" return .Some(.Int32(message.ReadI32(&cursor)))
-    if signature == "u" return .Some(.Uint32(message.ReadU32(&cursor)))
-    if signature == "x" return .Some(.Int64(signedBitsOf(message.ReadU64(&cursor))))
-    if signature == "t" return .Some(.Uint64(message.ReadU64(&cursor)))
-    if signature == "d" return .Some(.Double(message.ReadF64(&cursor)))
-    if signature == "s" return .Some(.Str(message.ReadString(&cursor)))
-    if signature == "o" return .Some(.ObjectPath(message.ReadString(&cursor)))
-    if signature == "g" return .Some(.Signature(message.ReadSignature(&cursor)))
-    var index u64 = 0
-    message.Skip(&cursor, signature, &index)
-    .None
+/// Reads one value of signature into a Variant.
+fn readVariantValue(&message dbus.Message, &cursor dbus.Cursor, signature String) Option<gvariant.Variant> {
+    .Some(dbus.ReadValue(&message, &cursor, signature))
 }
 
 /// Reads an av parameter: its first element, the GVariant maybe the actions interfaces carry.
-fn readParameterArray(&message dbus.Message, &cursor dbus.Cursor) Option<Variant> {
+fn readParameterArray(&message dbus.Message, &cursor dbus.Cursor) Option<gvariant.Variant> {
     const end = message.ReadArray(&cursor, 1)
-    var first Option<Variant> = .None
+    var first Option<gvariant.Variant> = .None
     var seen = false
     while cursor.Position < end {
         const signature = message.ReadSignature(&cursor)
@@ -1852,7 +1783,7 @@ fn writeActionDescription(&state UiState, &message dbus.Message, group u32, name
             message.BeginArray(1)
             match actionState(&state, index) {
                 None: {}
-                Some(value): writeVariant(&message, value)
+                Some(value): dbus.WriteVariant(&message, value)
             }
             message.EndArray()
         }
@@ -1863,7 +1794,7 @@ fn writeActionDescription(&state UiState, &message dbus.Message, group u32, name
 struct busWork {
     kind u8
     name String
-    parameter Option<Variant>
+    parameter Option<gvariant.Variant>
     commandLine u32
     sender String
     serial u64

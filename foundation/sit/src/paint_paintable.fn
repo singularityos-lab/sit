@@ -584,9 +584,9 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
         restoreWidget(&state, widgetSlot, $node)
         if holds {
             if size {
-                state.layoutValid = false
+                markLayoutStale(&state)
             }
-            state.drawPending = true
+            markDrawPending(&state)
         }
         index += 1
     }

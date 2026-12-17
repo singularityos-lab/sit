@@ -180,6 +180,7 @@ extern c fn hbBufferResetNative(buffer *void) void as hb_buffer_reset
 extern c fn hbBufferAddUtf8Native(buffer *void, value *const u8, length i32, offset u32, count i32) void as hb_buffer_add_utf8
 extern c fn hbBufferGuessNative(buffer *void) void as hb_buffer_guess_segment_properties
 extern c fn hbShapeNative(font *void, buffer *void, features *const HarfBuzzFeature, count u32) void as hb_shape
+extern c fn hbFeatureFromStringNative(source *const u8, length i32, feature *HarfBuzzFeature) i32 as hb_feature_from_string
 extern c fn hbBufferInfosNative(buffer *void, length *u32) *HarfBuzzGlyphInfo as hb_buffer_get_glyph_infos
 extern c fn hbBufferPositionsNative(buffer *void, length *u32) *HarfBuzzGlyphPosition as hb_buffer_get_glyph_positions
 
@@ -215,6 +216,8 @@ struct textFace {
     font u64
     buffer u64
     pixelSize f64
+    features u64
+    featureCount u32
 
     fn Metrics(self) faceMetrics {
         var extents = HarfBuzzFontExtents {
@@ -246,7 +249,7 @@ struct textFace {
             hbBufferResetNative(buffer)
             hbBufferAddUtf8Native(buffer, pointerFromAddress<*const u8>(usize.From(content.address)), length, 0, length)
             hbBufferGuessNative(buffer)
-            hbShapeNative(pointerFromAddress<*void>(usize.From(self.font)), buffer, null<*const HarfBuzzFeature>(), 0)
+            hbShapeNative(pointerFromAddress<*void>(usize.From(self.font)), buffer, pointerFromAddress<*const HarfBuzzFeature>(usize.From(self.features)), self.featureCount)
             infos = pointerAddress(hbBufferInfosNative(buffer, addressOf(count)))
             positions = pointerAddress(hbBufferPositionsNative(buffer, null<*u32>()))
         }
@@ -335,6 +338,9 @@ struct textFace {
     fn drop(&self) void {
         // SAFETY: every handle is owned by this face and released exactly once.
         unsafe {
+            if self.features != 0 {
+                nativeRelease(pointerFromAddress<*void>(usize.From(self.features)))
+            }
             if self.buffer != 0 {
                 hbBufferDestroyNative(pointerFromAddress<*void>(usize.From(self.buffer)))
             }
@@ -386,12 +392,57 @@ fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
 }
 
 fn openTextFace(family String, weight f64, italic bool, pixelSize f64) Option<own textFace> {
-    openStretchedFace(family, weight, italic, pixelSize, 0.0)
+    openStretchedFace(family, weight, italic, pixelSize, 0.0, "")
+}
+
+struct faceFeatures {
+    address u64
+    count u32
+}
+
+/// The hb_feature_t values of a comma-separated font-feature-settings list, as pango hands them to
+/// hb_shape, in a native array the face releases; unparsable entries are skipped.
+fn parseFaceFeatures(list String) faceFeatures {
+    const length = text.ByteLen(list)
+    if length == 0 return faceFeatures { address = 0 count = 0 }
+    var total u64 = 1
+    var cursor u64 = 0
+    while cursor < length {
+        if byteSlice(list, cursor, cursor + 1) == "," {
+            total += 1
+        }
+        cursor += 1
+    }
+    const memory = nativeZeroed(usize.From(total) * 16)
+    var count u32 = 0
+    var start u64 = 0
+    cursor = 0
+    while cursor <= length {
+        if cursor == length || byteSlice(list, cursor, cursor + 1) == "," {
+            const piece = byteSlice(list, start, cursor)
+            const pieceLength = i32.From(text.ByteLen(piece)) else { 0 }
+            const source = wlCString(piece)
+            // SAFETY: memory holds total features and count < total; source lives across the call.
+            unsafe {
+                const slot = pointerCast<*HarfBuzzFeature>(memory) + usize.From(count)
+                if hbFeatureFromStringNative(pointerFromAddress<*const u8>(usize.From(source.address)), pieceLength, slot) != 0 {
+                    count += 1
+                }
+            }
+            start = cursor + 1
+        }
+        cursor += 1
+    }
+    if count == 0 {
+        nativeRelease(memory)
+        return faceFeatures { address = 0 count = 0 }
+    }
+    faceFeatures { address = u64.From(pointerAddress(memory)) count = count }
 }
 
 /// openTextFace rasterizing pixelWidth wide when it is positive, as cairo-ft sets a scaled font whose
 /// matrix scales the axes differently: FT_Set_Char_Size with both sizes.
-fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64) Option<own textFace> {
+fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64, features String) Option<own textFace> {
     const file = matchFontFile(family, weight, italic) else { return .None }
     const path = wlCString(file.path)
     const charSize = reals.Whole(reals.Rounded(pixelSize * 64.0))
@@ -424,11 +475,14 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         font = pointerAddress(hbFont)
         buffer = pointerAddress(hbBufferCreateNative())
     }
+    const parsed = parseFaceFeatures(features)
     .Some(own textFace {
         library = u64.From(library)
         face = u64.From(face)
         font = u64.From(font)
         buffer = u64.From(buffer)
         pixelSize = pixelSize
+        features = parsed.address
+        featureCount = parsed.count
     })
 }

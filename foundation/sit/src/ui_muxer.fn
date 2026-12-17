@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import std.text
 
 /// A GtkActionObserver: a muxer (kind 0), an action helper (kind 1), a menu tracker item (kind 2) or the
@@ -39,7 +40,7 @@ struct helperRecord {
     context u32
     hasName bool
     name String
-    target Option<Variant>
+    target Option<gvariant.Variant>
     canActivate bool
     enabled bool
     active bool
@@ -60,7 +61,7 @@ struct actionQuery {
     enabled bool
     hasParameter bool
     parameterType String
-    state Option<Variant>
+    state Option<gvariant.Variant>
 }
 
 fn missingQuery() actionQuery {
@@ -118,7 +119,7 @@ fn classActionFind(kind widgetKind, name String) Option<classAction> {
 }
 
 /// Runs a class action's activate function outside the state borrow.
-fn runClassAction(widget WidgetId, name String, parameter Option<Variant>) void {
+fn runClassAction(widget WidgetId, name String, parameter Option<gvariant.Variant>) void {
     if runTextKindClassAction(widget, name) return
     if text.Equal(name, "color.select") {
         colorChooserActivateSelect(widget, parameter)
@@ -234,6 +235,23 @@ fn widgetKindIsWindow(&state UiState, slot u32) bool {
     match widgetKindOf(&state, slot) {
         Window: true
         _: false
+    }
+}
+
+/// gtk_widget_set_parent's gtk_widget_root for a child entering a rooted tree: every widget of the
+/// subtree runs _gtk_widget_update_parent_muxer, also below containers that have no muxer.
+fn muxersWidgetParented(&state UiState, slot u32) void {
+    if rootWindowOf(&state, slot) == noWidget() return
+    muxersRootSubtree(&state, slot)
+}
+
+fn muxersRootSubtree(&state UiState, slot u32) void {
+    updateParentMuxer(&state, slot)
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        muxersRootSubtree(&state, child)
+        child = following
     }
 }
 
@@ -480,7 +498,7 @@ fn muxerActionEnabledChanged(&state UiState, muxer u32, name String, enabled boo
 }
 
 /// gtk_action_muxer_action_state_changed.
-fn muxerActionStateChanged(&state UiState, muxer u32, name String, value Variant) void {
+fn muxerActionStateChanged(&state UiState, muxer u32, name String, value gvariant.Variant) void {
     var watchers = watchersOf(&state, muxer, name)
     var index u64 = 0
     while index < watchers.len() {
@@ -678,7 +696,7 @@ fn observerEnabledChanged(&state UiState, observer observerRef, name String, ena
 }
 
 /// GtkActionObserver::action_state_changed.
-fn observerStateChanged(&state UiState, observer observerRef, name String, value Variant) void {
+fn observerStateChanged(&state UiState, observer observerRef, name String, value gvariant.Variant) void {
     if observer.kind >= 2 {
         trackerObserverStateChanged(&state, observer, value)
         return
@@ -910,7 +928,7 @@ fn resolveMuxerAction(&state UiState, muxer u32, name String) activationTarget {
 }
 
 /// gtk_action_muxer_activate_action, run outside the borrow.
-fn runActivationTarget(target activationTarget, name String, parameter Option<Variant>) void {
+fn runActivationTarget(target activationTarget, name String, parameter Option<gvariant.Variant>) void {
     if target.kind == 1 {
         runClassAction(target.widget, name, parameter)
         return
@@ -921,7 +939,7 @@ fn runActivationTarget(target activationTarget, name String, parameter Option<Va
 }
 
 /// gtk_action_muxer_change_action_state: class actions without a property ignore it.
-fn runChangeStateTarget(target activationTarget, value Variant) void {
+fn runChangeStateTarget(target activationTarget, value gvariant.Variant) void {
     if target.kind == 2 {
         simpleActionChangeState(target.actionHandle, value)
     }
@@ -1169,7 +1187,7 @@ fn helperEnabledChanged(&state UiState, helper u32, enabled bool) void {
 }
 
 /// gtk_action_helper_action_state_changed.
-fn helperStateChanged(&state UiState, helper u32, value Variant) void {
+fn helperStateChanged(&state UiState, helper u32, value gvariant.Variant) void {
     var record = takeHelper(&state, helper)
     if !record.canActivate {
         restoreHelper(&state, helper, $record)
@@ -1251,7 +1269,7 @@ fn helperReportDifferences(&state UiState, helper u32, wasEnabled bool, wasActiv
 }
 
 /// gtk_action_helper_set_action_target_value: an equal target changes nothing; otherwise the action is re-added.
-fn helperSetTarget(&state UiState, helper u32, target Option<Variant>) void {
+fn helperSetTarget(&state UiState, helper u32, target Option<gvariant.Variant>) void {
     var record = takeHelper(&state, helper)
     if optionalVariantEqual(record.target, target) {
         restoreHelper(&state, helper, $record)
@@ -1295,7 +1313,7 @@ fn helperActivationTarget(&state UiState, slot u32) Option<activationTarget> {
 struct helperActivation {
     target activationTarget
     name String
-    parameter Option<Variant>
+    parameter Option<gvariant.Variant>
 }
 
 /// gtk_action_helper_activate for the widget behind id, when it has a helper that can activate.
@@ -1395,9 +1413,9 @@ contract IsActionable {
     }
 
     /// gtk_actionable_get_action_target_value.
-    fn GetActionTargetValue(self) Option<Variant> {
+    fn GetActionTargetValue(self) Option<gvariant.Variant> {
         const id = self.Id()
-        ui.Edit(fn(&state UiState) Option<Variant> capture(id) {
+        ui.Edit(fn(&state UiState) Option<gvariant.Variant> capture(id) {
             const slot = liveSlot(&state, id) else { return .None }
             const node = takeWidget(&state, slot)
             const helper = node.actionHelper
@@ -1411,7 +1429,7 @@ contract IsActionable {
     }
 
     /// gtk_actionable_set_action_target_value.
-    fn SetActionTargetValue(self, target Option<Variant>) void {
+    fn SetActionTargetValue(self, target Option<gvariant.Variant>) void {
         const id = self.Id()
         ui.Edit(fn(&state UiState) void capture(id, target) {
             const slot = liveSlot(&state, id) else { return }
@@ -1464,7 +1482,7 @@ fn widgetActionSetEnabled(id WidgetId, actionName String, enabled bool) void {
 }
 
 /// gtk_widget_activate_action_variant.
-fn widgetActivateActionVariant(id WidgetId, name String, parameter Option<Variant>) bool {
+fn widgetActivateActionVariant(id WidgetId, name String, parameter Option<gvariant.Variant>) bool {
     const target = ui.Edit(fn(&state UiState) Option<activationTarget> capture(id, name) {
         const slot = liveSlot(&state, id) else { return .None }
         const muxer = widgetMuxer(&state, slot, false)

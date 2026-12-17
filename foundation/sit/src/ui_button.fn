@@ -76,7 +76,7 @@ fn buttonActivate(&state UiState, slot u32) void {
     updated.buttonDown = true
     restoreWidget(&state, slot, $updated)
     addWidgetClass(&state, slot, "keyboard-activating")
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_button_finish_activate.
@@ -89,7 +89,7 @@ fn buttonFinishActivate(button WidgetId, doIt bool) void {
         node.activateTimeout = 0
         node.buttonDown = false
         restoreWidget(&state, slot, $node)
-        state.drawPending = true
+        markDrawPending(&state)
         pending
     })
     removeTimeout(timer)

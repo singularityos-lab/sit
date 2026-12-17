@@ -313,9 +313,7 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
     const parentRecord = records.take(parentIndex) else { return .None }
     const parentShell = parentRecord.shell
     const parentGeometry = parentRecord.geometry
-    const parentConfigured = parentRecord.configured
     records.restore(parentIndex, $parentRecord)
-    if !parentConfigured return .None
     var grabbing = false
     if wish.autohide {
         match globals.seat {

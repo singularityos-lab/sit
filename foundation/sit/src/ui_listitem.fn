@@ -457,6 +457,7 @@ fn listItemViewOf(&state UiState, slot u32) u32 {
     if value.role == listItemRoleCell() && isListItemSlot(&state, owner) {
         owner = listItemOf(&state, owner).owner
     }
+    if !isListBaseSlot(&state, owner) return noWidget()
     owner
 }
 
@@ -559,7 +560,7 @@ fn listItemSetChildIn(&state UiState, slot u32, child u32) void {
     value = listItemOf(&state, slot)
     value.child = child
     storeListItem(&state, slot, value)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// GtkListItem: the object a factory fills for one item of a list view.

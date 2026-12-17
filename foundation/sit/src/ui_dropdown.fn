@@ -1,0 +1,908 @@
+package sit
+
+import std.text
+
+/// notify::selected and notify::selected-item of GtkDropDown.
+fn eventDropDownSelected() u8 { 136 }
+
+/// notify::model of GtkDropDown.
+fn eventDropDownModel() u8 { 137 }
+
+/// GtkDropDown::activate.
+fn eventDropDownActivate() u8 { 191 }
+
+/// The expression of a drop down, run as a handler of this private event.
+fn eventDropDownExpression() u8 { 192 }
+
+/// The fields of GtkDropDown, with the template children of gtkdropdown.ui.
+struct dropDownState {
+    button u32
+    buttonStack u32
+    buttonItem u32
+    arrow u32
+    popup u32
+    popupList u32
+    searchBox u32
+    searchEntry u32
+    model WidgetId
+    hasModel bool
+    filterModel WidgetId
+    stringFilter WidgetId
+    hasStringFilter bool
+    selection WidgetId
+    popupSelection WidgetId
+    selectionHandler Subscription
+    factory WidgetId
+    listFactory WidgetId
+    headerFactory WidgetId
+    usesDefaultFactory bool
+    usesDefaultListFactory bool
+    hasExpression bool
+    expressionHandler Subscription
+    enableSearch bool
+    showArrow bool
+    searchMatchMode StringFilterMatchMode
+}
+
+/// A list item the default factory bound, with its notify::selected-item handler.
+struct dropDownBinding {
+    item WidgetId
+    handler Subscription
+}
+
+fn dropDownOf(&state UiState, slot u32) dropDownState {
+    const data = takeExtra(&state, slot)
+    match data {
+        DropDown(value): {
+            const copy = value
+            var back extraData = .DropDown(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a drop down")
+    }
+}
+
+fn storeDropDown(&state UiState, slot u32, value dropDownState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .DropDown(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isDropDownSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .DropDown
+}
+
+fn dropDownValue(id WidgetId) Option<dropDownState> {
+    ui.Edit(fn(&state UiState) Option<dropDownState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !isDropDownSlot(&state, slot) return .None
+        .Some(dropDownOf(&state, slot))
+    })
+}
+
+fn editDropDown(id WidgetId, change fn(&dropDownState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        if !isDropDownSlot(&state, slot) return
+        var value = dropDownOf(&state, slot)
+        change(&value)
+        storeDropDown(&state, slot, value)
+    })
+}
+
+/// gtk_drop_down_measure.
+fn dropDownMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const button = dropDownOf(&state, slot).button
+    if button == noWidget() return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    measureWidget(&state, button, orientation, forSize)
+}
+
+/// gtk_drop_down_size_allocate.
+fn dropDownAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const value = dropDownOf(&state, slot)
+    if value.button != noWidget() {
+        allocateWidget(&state, value.button, x, y, 0, 0, width, height, baseline)
+    }
+    if value.popup != noWidget() {
+        setSizeRequestIn(&state, value.popup, width, -1)
+        markLayoutStale(&state)
+        popoverPresentIn(&state, value.popup)
+    }
+}
+
+/// gtk_drop_down_focus.
+fn dropDownFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const value = dropDownOf(&state, slot)
+    if value.popup != noWidget() && widgetVisibleIn(&state, value.popup) return childFocus(&state, value.popup, direction)
+    if value.button == noWidget() return false
+    childFocus(&state, value.button, direction)
+}
+
+/// gtk_drop_down_grab_focus.
+fn dropDownGrabFocus(&state UiState, slot u32) bool {
+    const button = dropDownOf(&state, slot).button
+    if button == noWidget() return false
+    grabFocus(&state, button)
+}
+
+/// gtk_drop_down_activate: the class handler of ::activate, then its handlers.
+fn dropDownActivateSignal(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    discard widgetActivate(widgetIdOfSlot(value.button))
+    emitEvent(id, eventDropDownActivate())
+}
+
+/// button_toggled.
+fn dropDownButtonToggled(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    const popup = Popover { id = widgetIdOfSlot(value.popup) thread = currentUiThread() }
+    if toggleButtonActive(widgetIdOfSlot(value.button)) {
+        popup.Popup()
+        return
+    }
+    popup.Popdown()
+}
+
+/// popover_closed.
+fn dropDownPopoverClosed(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    SearchEntry { id = widgetIdOfSlot(value.searchEntry) thread = currentUiThread() }.SetText("")
+    ToggleButton { id = widgetIdOfSlot(value.button) thread = currentUiThread() }.SetActive(false)
+}
+
+/// Resets the search of the popup filter so popup positions are the model positions.
+fn dropDownResetSearch(value dropDownState) void {
+    if !value.hasStringFilter return
+    StringFilter { handle = value.stringFilter }.SetSearch("")
+}
+
+/// row_activated.
+fn dropDownRowActivated(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    ToggleButton { id = widgetIdOfSlot(value.button) thread = currentUiThread() }.SetActive(false)
+    Popover { id = widgetIdOfSlot(value.popup) thread = currentUiThread() }.Popdown()
+    dropDownResetSearch(value)
+    const chosen = SingleSelection { handle = value.popupSelection }.GetSelected()
+    DropDown { id = id thread = currentUiThread() }.SetSelected(chosen)
+}
+
+/// selection_changed and selection_item_changed.
+fn dropDownSelectionChanged(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if !value.hasModel return
+    const selection = SingleSelection { handle = value.selection }
+    const selected = selection.GetSelected()
+    const stack = Stack { id = widgetIdOfSlot(value.buttonStack) thread = currentUiThread() }
+    if selected == InvalidListPosition() {
+        stack.SetVisibleChildName("empty")
+    } else {
+        stack.SetVisibleChildName("item")
+    }
+    dropDownUpdateButtonItem(id)
+    dropDownResetSearch(value)
+    SingleSelection { handle = value.popupSelection }.SetSelected(selected)
+    emitEvent(id, eventDropDownSelected())
+}
+
+/// gtk_list_item_base_update of the button item: unbinds the old item and binds the selected one.
+fn dropDownUpdateButtonItem(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if value.buttonItem == noWidget() return
+    const item = widgetIdOfSlot(value.buttonItem)
+    var selected = InvalidListPosition()
+    var serial u64 = 0
+    if value.hasModel {
+        selected = SingleSelection { handle = value.selection }.GetSelected()
+    }
+    const unbind = ui.Edit(fn(&state UiState) bool capture(item, value, selected, &serial) {
+        const slot = liveSlot(&state, item) else { return false }
+        var record = listItemOf(&state, slot)
+        if value.hasModel && selected != InvalidListPosition() {
+            serial = modelSerialIn(&state, value.selection, selected)
+        }
+        if record.bound && record.serial == serial && record.position == selected return false
+        const wasBound = record.bound
+        record.bound = false
+        storeListItem(&state, slot, record)
+        wasBound
+    })
+    const factory = value.factory
+    if unbind && !sameWidget(factory, noFactory()) {
+        runFactorySignal(factory, eventFactoryUnbind(), ListItem { id = item thread = currentUiThread() })
+    }
+    const bind = ui.Edit(fn(&state UiState) bool capture(item, value, selected, serial) {
+        const slot = liveSlot(&state, item) else { return false }
+        var record = listItemOf(&state, slot)
+        var found Option<ModelItem> = .None
+        if value.hasModel && selected != InvalidListPosition() {
+            found = modelItemIn(&state, value.selection, selected)
+        }
+        var present = false
+        if value.hasModel && selected != InvalidListPosition() {
+            present = modelCountIn(&state, value.selection) > selected
+        }
+        setCellItemIn(&state, record.cell, $found)
+        record.bound = present
+        storeListItem(&state, slot, record)
+        listItemUpdateIn(&state, slot, selected, serial, false)
+        present && record.setUp
+    })
+    if bind && !sameWidget(factory, noFactory()) {
+        runFactorySignal(factory, eventFactoryBind(), ListItem { id = item thread = currentUiThread() })
+    }
+}
+
+/// gtk_list_factory_widget_set_factory of the button item: tears down with the old factory, sets up with the new.
+fn dropDownSetButtonFactory(id WidgetId, old WidgetId, factory WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if value.buttonItem == noWidget() return
+    const item = widgetIdOfSlot(value.buttonItem)
+    const facts = ui.Edit(fn(&state UiState) [2]bool capture(item, factory) {
+        const slot = liveSlot(&state, item) else { return [false, false] }
+        var record = listItemOf(&state, slot)
+        const result = [record.bound, record.setUp]
+        record.bound = false
+        record.setUp = false
+        record.factory = factory
+        storeListItem(&state, slot, record)
+        result
+    })
+    if !sameWidget(old, noFactory()) {
+        if facts[0] {
+            runFactorySignal(old, eventFactoryUnbind(), ListItem { id = item thread = currentUiThread() })
+        }
+        if facts[1] {
+            runFactorySignal(old, eventFactoryTeardown(), ListItem { id = item thread = currentUiThread() })
+        }
+    }
+    if sameWidget(factory, noFactory()) return
+    ui.Edit(fn(&state UiState) void capture(item) {
+        const slot = liveSlot(&state, item) else { return }
+        var record = listItemOf(&state, slot)
+        record.setUp = true
+        storeListItem(&state, slot, record)
+    })
+    runFactorySignal(factory, eventFactorySetup(), ListItem { id = item thread = currentUiThread() })
+    ui.Edit(fn(&state UiState) void capture(item) {
+        const slot = liveSlot(&state, item) else { return }
+        var record = listItemOf(&state, slot)
+        record.bound = false
+        record.serial = 0
+        record.position = InvalidListPosition()
+        storeListItem(&state, slot, record)
+    })
+    dropDownUpdateButtonItem(id)
+}
+
+/// update_filter.
+fn dropDownUpdateFilter(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if !value.hasModel return
+    const filterModel = FilterListModel { handle = value.filterModel }
+    if value.hasExpression {
+        const filter = NewStringFilter()
+        filter.SetExpression(fn(item ModelItem) String capture(id) { dropDownItemText(id, item) })
+        filter.SetMatchMode(value.searchMatchMode)
+        filterModel.SetFilter(filter)
+        editDropDown(id, fn(&record dropDownState) void capture(filter) {
+            record.stringFilter = filter.handle
+            record.hasStringFilter = true
+        })
+        return
+    }
+    filterModel.UnsetFilter()
+    editDropDown(id, fn(&record dropDownState) void {
+        record.stringFilter = noWidgetId()
+        record.hasStringFilter = false
+    })
+}
+
+/// gtk_expression_evaluate of the drop down expression on one item; empty when there is none.
+fn dropDownItemText(id WidgetId, item ModelItem) String {
+    const found = runItemText(id, item) else { return "" }
+    found
+}
+
+/// search_changed.
+fn dropDownSearchChanged(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if !value.hasStringFilter return
+    const typed = SearchEntry { id = widgetIdOfSlot(value.searchEntry) thread = currentUiThread() }.GetText()
+    StringFilter { handle = value.stringFilter }.SetSearch(typed)
+}
+
+/// search_stop.
+fn dropDownSearchStop(id WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if !value.hasStringFilter return
+    const filter = StringFilter { handle = value.stringFilter }
+    if !text.IsEmpty(filter.GetSearch()) {
+        filter.SetSearch("")
+        return
+    }
+    Popover { id = widgetIdOfSlot(value.popup) thread = currentUiThread() }.Popdown()
+}
+
+/// setup_item of the default factory.
+fn dropDownSetupItem(listItem ListItem) void {
+    const box = NewBox(.Horizontal, 0)
+    const label = NewLabel("")
+    label.SetXalign(0.0)
+    box.Append(label)
+    const icon = NewImageFromIconName("object-select-symbolic")
+    box.Append(icon)
+    listItem.SetChild(box)
+}
+
+/// The child box of a list item the default factory set up, with its label and check icon.
+fn dropDownItemParts(listItem ListItem) Option<[2]WidgetId> {
+    const child = listItem.GetChild() else { return .None }
+    const first = child.GetFirstChild() else { return .None }
+    const last = child.GetLastChild() else { return .None }
+    .Some([first.Id(), last.Id()])
+}
+
+/// selected_item_changed: the check icon shows on the item the drop down has selected.
+fn dropDownItemSelectedChanged(id WidgetId, listItem ListItem) void {
+    const parts = dropDownItemParts(listItem) else { return }
+    const value = dropDownValue(id) else { return }
+    const item = listItem.id
+    const same = ui.Edit(fn(&state UiState) bool capture(value, item) {
+        if !value.hasModel return false
+        const slot = liveSlot(&state, item) else { return false }
+        const record = listItemOf(&state, slot)
+        const selected = singleFactsIn(&state, value.selection).selected
+        if selected == InvalidListPosition() return false
+        const chosen = modelSerialIn(&state, value.selection, selected)
+        var source = value.selection
+        if listItemViewOf(&state, slot) != noWidget() {
+            source = value.popupSelection
+        }
+        const mine = modelSerialIn(&state, source, record.position)
+        chosen != 0 && chosen == mine
+    })
+    const icon = WidgetRef { id = parts[1] thread = currentUiThread() }
+    if same {
+        icon.SetOpacity(1.0)
+        return
+    }
+    icon.SetOpacity(0.0)
+}
+
+/// root_changed: the check icon is visible only in rows of the drop down popup.
+fn dropDownItemRootChanged(id WidgetId, listItem ListItem) void {
+    const parts = dropDownItemParts(listItem) else { return }
+    const box = listItem.GetChild() else { return }
+    const boxId = box.Id()
+    const inPopup = ui.Edit(fn(&state UiState) bool capture(id, boxId) {
+        const owner = liveSlot(&state, id) else { return false }
+        const slot = liveSlot(&state, boxId) else { return false }
+        const popup = dropDownOf(&state, owner).popup
+        var current = widgetLink(&state, slot, 0)
+        while current != noWidget() {
+            if widgetKindOf(&state, current) == .Popover return current == popup
+            current = widgetLink(&state, current, 0)
+        }
+        false
+    })
+    WidgetRef { id = parts[1] thread = currentUiThread() }.SetVisible(inPopup)
+}
+
+/// bind_item of the default factory.
+fn dropDownBindItem(id WidgetId, listItem ListItem) void {
+    const parts = dropDownItemParts(listItem) else { return }
+    const label = Label { id = parts[0] thread = currentUiThread() }
+    const value = dropDownValue(id) else { return }
+    const found = listItem.GetItem() else { return }
+    if value.hasExpression {
+        label.SetLabel(dropDownItemText(id, found))
+    } else {
+        match found {
+            Text(string): { label.SetLabel(string) }
+            _: { LogLine("Either GtkDropDown:factory or GtkDropDown:expression must be set") }
+        }
+    }
+    const handler = subscribe(id, eventDropDownSelected(), fn() void capture(id, listItem) { dropDownItemSelectedChanged(id, listItem) })
+    const item = listItem.id
+    ui.Edit(fn(&state UiState) void capture(item, handler) {
+        discard state.dropDownBindings.add(dropDownBinding { item = item handler = handler })
+    })
+    dropDownItemSelectedChanged(id, listItem)
+    dropDownItemRootChanged(id, listItem)
+}
+
+/// unbind_item of the default factory.
+fn dropDownUnbindItem(listItem ListItem) void {
+    const item = listItem.id
+    var handlers = ui.Edit(fn(&state UiState) own arena<Subscription> capture(item) {
+        var found = newArena<Subscription>()
+        var kept = newArena<dropDownBinding>()
+        var index u64 = 0
+        while index < state.dropDownBindings.len() {
+            const entry = visitArena<dropDownBinding, dropDownBinding>(&state.dropDownBindings, index, fn(binding dropDownBinding) dropDownBinding { binding })
+            index += 1
+            if sameWidget(entry.item, item) {
+                discard found.add(entry.handler)
+                continue
+            }
+            discard kept.add(entry)
+        }
+        const previous = replace state.dropDownBindings with kept
+        discard previous
+        found
+    })
+    var index u64 = 0
+    while index < handlers.len() {
+        const handler = visitArena<Subscription, Subscription>(&handlers, index, fn(entry Subscription) Subscription { entry })
+        handler.Cancel()
+        index += 1
+    }
+}
+
+/// set_default_factory.
+fn dropDownSetDefaultFactory(id WidgetId) void {
+    const factory = NewSignalListItemFactory()
+    discard factory.OnSetup(fn(listItem ListItem) void { dropDownSetupItem(listItem) })
+    discard factory.OnBind(fn(listItem ListItem) void capture(id) { dropDownBindItem(id, listItem) })
+    discard factory.OnUnbind(fn(listItem ListItem) void { dropDownUnbindItem(listItem) })
+    const dropDown = DropDown { id = id thread = currentUiThread() }
+    dropDown.SetFactory(factory)
+    editDropDown(id, fn(&record dropDownState) void { record.usesDefaultFactory = true })
+    const value = dropDownValue(id) else { return }
+    if value.usesDefaultListFactory {
+        dropDown.UnsetListFactory()
+    }
+}
+
+/// gtk_drop_down_set_factory.
+fn dropDownSetFactory(id WidgetId, factory WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if sameWidget(value.factory, factory) return
+    editDropDown(id, fn(&record dropDownState) void capture(factory) { record.factory = factory })
+    dropDownSetButtonFactory(id, value.factory, factory)
+    const list = ListView { id = widgetIdOfSlot(value.popupList) thread = currentUiThread() }
+    if sameWidget(value.listFactory, noFactory()) {
+        if sameWidget(factory, noFactory()) {
+            list.UnsetFactory()
+        } else {
+            list.SetFactory(ListItemFactory { handle = factory })
+        }
+        editDropDown(id, fn(&record dropDownState) void { record.usesDefaultListFactory = true })
+    }
+    editDropDown(id, fn(&record dropDownState) void capture(factory) { record.usesDefaultFactory = !sameWidget(factory, noFactory()) })
+}
+
+/// gtk_drop_down_set_list_factory.
+fn dropDownSetListFactory(id WidgetId, factory WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if sameWidget(value.listFactory, factory) return
+    editDropDown(id, fn(&record dropDownState) void capture(factory) { record.listFactory = factory })
+    const list = ListView { id = widgetIdOfSlot(value.popupList) thread = currentUiThread() }
+    var shown = factory
+    if sameWidget(factory, noFactory()) {
+        shown = value.factory
+    }
+    if sameWidget(shown, noFactory()) {
+        list.UnsetFactory()
+    } else {
+        list.SetFactory(ListItemFactory { handle = shown })
+    }
+    editDropDown(id, fn(&record dropDownState) void capture(factory) { record.usesDefaultListFactory = !sameWidget(factory, noFactory()) })
+}
+
+/// gtk_drop_down_set_header_factory.
+fn dropDownSetHeaderFactory(id WidgetId, factory WidgetId) void {
+    const value = dropDownValue(id) else { return }
+    if sameWidget(value.headerFactory, factory) return
+    editDropDown(id, fn(&record dropDownState) void capture(factory) { record.headerFactory = factory })
+    const list = ListView { id = widgetIdOfSlot(value.popupList) thread = currentUiThread() }
+    if sameWidget(factory, noFactory()) {
+        list.UnsetHeaderFactory()
+        return
+    }
+    list.SetHeaderFactory(ListItemFactory { handle = factory })
+}
+
+/// gtk_drop_down_set_model.
+fn dropDownSetModel(id WidgetId, model Option<WidgetId>) void {
+    const value = dropDownValue(id) else { return }
+    const list = ListView { id = widgetIdOfSlot(value.popupList) thread = currentUiThread() }
+    match model {
+        None: {
+            if !value.hasModel return
+            list.UnsetModel()
+            value.selectionHandler.Cancel()
+            editDropDown(id, fn(&record dropDownState) void {
+                record.hasModel = false
+                record.model = noWidgetId()
+                record.selection = noWidgetId()
+                record.filterModel = noWidgetId()
+                record.popupSelection = noWidgetId()
+                record.stringFilter = noWidgetId()
+                record.hasStringFilter = false
+                record.selectionHandler = noSubscription()
+            })
+        }
+        Some(handle): {
+            if value.hasModel && sameWidget(value.model, handle) return
+            if value.hasModel {
+                value.selectionHandler.Cancel()
+            }
+            const source = ListModel { handle = handle }
+            const filterModel = NewFilterListModelUnfiltered(source)
+            const popupSelection = NewSingleSelection(filterModel)
+            const selection = NewSingleSelection(source)
+            editDropDown(id, fn(&record dropDownState) void capture(handle, filterModel, popupSelection, selection) {
+                record.hasModel = true
+                record.model = handle
+                record.filterModel = filterModel.handle
+                record.popupSelection = popupSelection.handle
+                record.selection = selection.handle
+                record.stringFilter = noWidgetId()
+                record.hasStringFilter = false
+            })
+            dropDownUpdateFilter(id)
+            list.SetModel(popupSelection)
+            const handler = selection.OnSelectedNotify(fn() void capture(id) { dropDownSelectionChanged(id) })
+            editDropDown(id, fn(&record dropDownState) void capture(handler) { record.selectionHandler = handler })
+            dropDownSelectionChanged(id)
+        }
+    }
+    emitEvent(id, eventDropDownModel())
+}
+
+/// gtk_drop_down_set_expression.
+fn dropDownSetExpression(id WidgetId, $expression Option<fn(ModelItem) String>) void {
+    const value = dropDownValue(id) else { return }
+    if value.hasExpression {
+        value.expressionHandler.Cancel()
+    }
+    match expression {
+        Some(call): {
+            const handler = subscribeCallback(id, eventItemText(), .ItemText(fn($item ModelItem) String capture($call) { call(item) }))
+            editDropDown(id, fn(&record dropDownState) void capture(handler) {
+                record.hasExpression = true
+                record.expressionHandler = handler
+            })
+        }
+        None: {
+            if !value.hasExpression return
+            editDropDown(id, fn(&record dropDownState) void {
+                record.hasExpression = false
+                record.expressionHandler = noSubscription()
+            })
+        }
+    }
+    if value.usesDefaultFactory {
+        dropDownSetDefaultFactory(id)
+    }
+    dropDownUpdateFilter(id)
+}
+
+/// gtk_drop_down_init with the gtkdropdown.ui template.
+fn dropDownInit(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .DropDown(dropDownState {
+            button = noWidget()
+            buttonStack = noWidget()
+            buttonItem = noWidget()
+            arrow = noWidget()
+            popup = noWidget()
+            popupList = noWidget()
+            searchBox = noWidget()
+            searchEntry = noWidget()
+            model = noWidgetId()
+            hasModel = false
+            filterModel = noWidgetId()
+            stringFilter = noWidgetId()
+            hasStringFilter = false
+            selection = noWidgetId()
+            popupSelection = noWidgetId()
+            selectionHandler = noSubscription()
+            factory = noFactory()
+            listFactory = noFactory()
+            headerFactory = noFactory()
+            usesDefaultFactory = false
+            usesDefaultListFactory = false
+            hasExpression = false
+            expressionHandler = noSubscription()
+            enableSearch = false
+            showArrow = true
+            searchMatchMode = .Prefix
+        })
+        attachExtra(&state, slot, $data)
+    })
+    const button = NewToggleButton()
+    const content = NewBox(.Horizontal, 0)
+    content.SetCanFocus(false)
+    const stack = NewStack()
+    stack.SetHexpand(true)
+    stack.SetHhomogeneous(false)
+    const empty = NewLabel("(None)")
+    empty.SetXalign(0.0)
+    discard stack.AddNamed(empty, "empty")
+    const item = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const created = createListItemWidgetIn(&state, slot, "row", listItemRoleItem(), noFactory(), false)
+        widgetIdOf(&state, created)
+    })
+    connectListItemWidget(item)
+    discard stack.AddNamed(WidgetRef { id = item thread = currentUiThread() }, "item")
+    content.Append(stack)
+    const arrow = createGizmoWithRole("arrow", gizmoRoleBuiltinIcon())
+    content.Append(WidgetRef { id = arrow thread = currentUiThread() })
+    button.SetChild(content)
+    discard button.OnToggled(fn() void capture(id) { dropDownButtonToggled(id) })
+
+    const popup = NewPopover()
+    discard popup.OnClosed(fn() void capture(id) { dropDownPopoverClosed(id) })
+    popup.SetHalign(.Start)
+    popup.SetHasArrow(false)
+    popup.AddCssClass("menu")
+    const column = NewBox(.Vertical, 0)
+    const searchBox = NewBox(.Horizontal, 0)
+    searchBox.SetVisible(false)
+    searchBox.AddCssClass("dropdown-searchbar")
+    const searchEntry = NewSearchEntry()
+    discard searchEntry.OnSearchChanged(fn() void capture(id) { dropDownSearchChanged(id) })
+    discard searchEntry.OnStopSearch(fn() void capture(id) { dropDownSearchStop(id) })
+    searchEntry.SetHexpand(true)
+    searchEntry.SetMaxWidthChars(6)
+    searchEntry.SetWidthChars(6)
+    searchEntry.SetPlaceholderText("Search…")
+    searchBox.Append(searchEntry)
+    column.Append(searchBox)
+    const scrolled = NewScrolledWindow()
+    scrolled.SetPolicy(.Never, .Automatic)
+    scrolled.SetMaxContentHeight(400)
+    scrolled.SetPropagateNaturalHeight(true)
+    const list = NewListView(.None, .None)
+    discard list.OnActivate(fn(position u32) void capture(id) {
+        discard position
+        dropDownRowActivated(id)
+    })
+    list.SetSingleClickActivate(true)
+    scrolled.SetChild(list)
+    column.Append(scrolled)
+    popup.SetChild(column)
+
+    const parts = [button.Id(), stack.Id(), item, arrow, popup.Id(), list.Id(), searchBox.Id(), searchEntry.Id()]
+    ui.Edit(fn(&state UiState) void capture(id, parts) {
+        const slot = liveSlot(&state, id) else { return }
+        var value = dropDownOf(&state, slot)
+        value.button = slotOrNone(&state, parts[0])
+        value.buttonStack = slotOrNone(&state, parts[1])
+        value.buttonItem = slotOrNone(&state, parts[2])
+        value.arrow = slotOrNone(&state, parts[3])
+        value.popup = slotOrNone(&state, parts[4])
+        value.popupList = slotOrNone(&state, parts[5])
+        value.searchBox = slotOrNone(&state, parts[6])
+        value.searchEntry = slotOrNone(&state, parts[7])
+        value.showArrow = widgetVisibleIn(&state, value.arrow)
+        storeDropDown(&state, slot, value)
+        setParentIn(&state, value.button, slot)
+        setParentIn(&state, value.popup, slot)
+    })
+    dropDownSetDefaultFactory(id)
+}
+
+/// gtk_drop_down_dispose: the handlers on the selection and the expression.
+fn dropDownDispose(value dropDownState) void {
+    value.selectionHandler.Cancel()
+    value.expressionHandler.Cancel()
+}
+
+/// GtkDropDown.
+contract IsDropDown {
+    fn Id(self) WidgetId
+
+    /// ::activate.
+    fn OnActivate(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventDropDownActivate(), $handler)
+    }
+
+    /// notify::selected and notify::selected-item.
+    fn OnSelectedNotify(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventDropDownSelected(), $handler)
+    }
+
+    /// notify::model.
+    fn OnModelNotify(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventDropDownModel(), $handler)
+    }
+
+    /// gtk_drop_down_get_model.
+    fn GetModel(self) Option<ListModel> {
+        const value = dropDownValue(self.Id()) else { return .None }
+        if !value.hasModel return .None
+        .Some(ListModel { handle = value.model })
+    }
+
+    /// gtk_drop_down_set_model.
+    fn SetModel(self, model IsListModel) void {
+        dropDownSetModel(self.Id(), .Some(model.ModelHandle()))
+    }
+
+    /// gtk_drop_down_set_model with no model.
+    fn UnsetModel(self) void {
+        dropDownSetModel(self.Id(), .None)
+    }
+
+    /// gtk_drop_down_get_factory.
+    fn GetFactory(self) Option<ListItemFactory> {
+        const value = dropDownValue(self.Id()) else { return .None }
+        if sameWidget(value.factory, noFactory()) return .None
+        .Some(ListItemFactory { handle = value.factory })
+    }
+
+    /// gtk_drop_down_set_factory.
+    fn SetFactory(self, factory IsListItemFactory) void {
+        dropDownSetFactory(self.Id(), factory.FactoryHandle())
+    }
+
+    /// gtk_drop_down_set_factory with no factory.
+    fn UnsetFactory(self) void {
+        dropDownSetFactory(self.Id(), noFactory())
+    }
+
+    /// gtk_drop_down_get_list_factory.
+    fn GetListFactory(self) Option<ListItemFactory> {
+        const value = dropDownValue(self.Id()) else { return .None }
+        if sameWidget(value.listFactory, noFactory()) return .None
+        .Some(ListItemFactory { handle = value.listFactory })
+    }
+
+    /// gtk_drop_down_set_list_factory.
+    fn SetListFactory(self, factory IsListItemFactory) void {
+        dropDownSetListFactory(self.Id(), factory.FactoryHandle())
+    }
+
+    /// gtk_drop_down_set_list_factory with no factory.
+    fn UnsetListFactory(self) void {
+        dropDownSetListFactory(self.Id(), noFactory())
+    }
+
+    /// gtk_drop_down_get_header_factory.
+    fn GetHeaderFactory(self) Option<ListItemFactory> {
+        const value = dropDownValue(self.Id()) else { return .None }
+        if sameWidget(value.headerFactory, noFactory()) return .None
+        .Some(ListItemFactory { handle = value.headerFactory })
+    }
+
+    /// gtk_drop_down_set_header_factory.
+    fn SetHeaderFactory(self, factory IsListItemFactory) void {
+        dropDownSetHeaderFactory(self.Id(), factory.FactoryHandle())
+    }
+
+    /// gtk_drop_down_set_header_factory with no factory.
+    fn UnsetHeaderFactory(self) void {
+        dropDownSetHeaderFactory(self.Id(), noFactory())
+    }
+
+    /// gtk_drop_down_get_selected.
+    fn GetSelected(self) u32 {
+        const value = dropDownValue(self.Id()) else { return InvalidListPosition() }
+        if !value.hasModel return InvalidListPosition()
+        SingleSelection { handle = value.selection }.GetSelected()
+    }
+
+    /// gtk_drop_down_set_selected.
+    fn SetSelected(self, position u32) void {
+        const value = dropDownValue(self.Id()) else { return }
+        if !value.hasModel return
+        const selection = SingleSelection { handle = value.selection }
+        if selection.GetSelected() == position return
+        selection.SetSelected(position)
+    }
+
+    /// gtk_drop_down_get_selected_item.
+    fn GetSelectedItem(self) Option<ModelItem> {
+        const value = dropDownValue(self.Id()) else { return .None }
+        if !value.hasModel return .None
+        SingleSelection { handle = value.selection }.GetSelectedItem()
+    }
+
+    /// gtk_drop_down_get_enable_search.
+    fn GetEnableSearch(self) bool {
+        const value = dropDownValue(self.Id()) else { return false }
+        value.enableSearch
+    }
+
+    /// gtk_drop_down_set_enable_search.
+    fn SetEnableSearch(self, enableSearch bool) void {
+        const value = dropDownValue(self.Id()) else { return }
+        if value.enableSearch == enableSearch return
+        editDropDown(self.Id(), fn(&record dropDownState) void capture(enableSearch) { record.enableSearch = enableSearch })
+        SearchEntry { id = widgetIdOfSlot(value.searchEntry) thread = currentUiThread() }.SetText("")
+        setWidgetVisible(widgetIdOfSlot(value.searchBox), enableSearch)
+    }
+
+    /// gtk_drop_down_set_expression.
+    fn SetExpression(self, $expression fn(ModelItem) String) void {
+        dropDownSetExpression(self.Id(), .Some(expression))
+    }
+
+    /// gtk_drop_down_set_expression with no expression.
+    fn UnsetExpression(self) void {
+        dropDownSetExpression(self.Id(), .None)
+    }
+
+    /// gtk_drop_down_get_show_arrow.
+    fn GetShowArrow(self) bool {
+        const value = dropDownValue(self.Id()) else { return false }
+        value.showArrow
+    }
+
+    /// gtk_drop_down_set_show_arrow.
+    fn SetShowArrow(self, showArrow bool) void {
+        const value = dropDownValue(self.Id()) else { return }
+        if value.showArrow == showArrow return
+        editDropDown(self.Id(), fn(&record dropDownState) void capture(showArrow) { record.showArrow = showArrow })
+        setWidgetVisible(widgetIdOfSlot(value.arrow), showArrow)
+    }
+
+    /// gtk_drop_down_get_search_match_mode.
+    fn GetSearchMatchMode(self) StringFilterMatchMode {
+        const value = dropDownValue(self.Id()) else { return .Prefix }
+        value.searchMatchMode
+    }
+
+    /// gtk_drop_down_set_search_match_mode.
+    fn SetSearchMatchMode(self, searchMatchMode StringFilterMatchMode) void {
+        const value = dropDownValue(self.Id()) else { return }
+        if value.searchMatchMode == searchMatchMode return
+        editDropDown(self.Id(), fn(&record dropDownState) void capture(searchMatchMode) { record.searchMatchMode = searchMatchMode })
+        dropDownUpdateFilter(self.Id())
+    }
+}
+
+struct DropDown implements Widget, IsDropDown {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+/// gtk_drop_down_new.
+fn NewDropDown(model IsListModel, $expression Option<fn(ModelItem) String>) DropDown {
+    const id = createHandleId(.DropDown)
+    dropDownInit(id)
+    dropDownSetModel(id, .Some(model.ModelHandle()))
+    match expression {
+        Some(call): { dropDownSetExpression(id, .Some(call)) }
+        None: {}
+    }
+    DropDown { id = id thread = currentUiThread() }
+}
+
+/// gtk_drop_down_new with no model.
+fn NewDropDownEmpty() DropDown {
+    const id = createHandleId(.DropDown)
+    dropDownInit(id)
+    DropDown { id = id thread = currentUiThread() }
+}
+
+/// gtk_drop_down_new_from_strings.
+fn NewDropDownFromStrings(strings [String]) DropDown {
+    NewDropDown(NewStringList(strings), .None)
+}
+
+/// GTK_DROP_DOWN: the drop down behind a widget handle, when it is one.
+fn DropDownOf(widget Widget) Option<DropDown> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isDropDownSlot(&state, slot)
+    })
+    if !matches return .None
+    .Some(DropDown { id = id thread = currentUiThread() })
+}
+
+fn DropDownType() usize {
+    50
+}

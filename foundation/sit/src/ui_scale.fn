@@ -42,7 +42,7 @@ fn forgetMeasures(&state UiState, slot u32) void {
         state.measures.restore(u64.From(at), $newArena<measureEntry>())
         at = widgetLink(&state, at, 0)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_widget_class_set_css_name for one instance, as the "css-name" construct property sets it.
@@ -791,7 +791,7 @@ contract IsScale {
             const had = rangeOf(&state, slot).highlight != noWidget()
             if had == hasOrigin return
             rangeSetHasOrigin(&state, slot, hasOrigin)
-            state.drawPending = true
+            markDrawPending(&state)
         })
         flushDestroyedWidgets()
     }
@@ -863,7 +863,12 @@ fn scaleClearMarks(&state UiState, slot u32) void {
 
 /// gtk_scale_add_mark: the mark joins the sorted list and a "mark" gizmo with an "indicator" and a markup label goes into the marks gizmo of its side.
 fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option<String>) void {
-    ui.Edit(fn(&state UiState) void capture(id, markValue, position, markup) {
+    var markupText = ""
+    match markup {
+        None: {}
+        Some(given): { markupText = text.Copy(given) }
+    }
+    ui.Edit(fn(&state UiState) void capture(id, markValue, position, markupText) {
         const slot = liveSlot(&state, id) else { return }
         var value = rangeOf(&state, slot)
         if value.lists == 0 return
@@ -898,11 +903,6 @@ fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option
         const indicator = createGizmoIn(&state, "indicator", gizmoRolePlain())
         appendWidget(&state, markWidget, indicator)
         var label = noWidget()
-        var markupText = ""
-        match markup {
-            None: {}
-            Some(given): { markupText = text.Copy(given) }
-        }
         if text.ByteLen(markupText) > 0 {
             label = createWidget(&state, .Label).Slot
             var node = takeWidget(&state, label)

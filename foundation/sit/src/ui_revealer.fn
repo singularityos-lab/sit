@@ -171,7 +171,7 @@ fn setWidgetOverflow(&state UiState, slot u32, overflow Overflow) void {
     var node = takeWidget(&state, slot)
     node.overflow = overflow
     restoreWidget(&state, slot, $node)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_revealer_set_position; the notifications it raises are returned for after the borrow.
@@ -183,51 +183,51 @@ fn revealerSetPosition(&state UiState, slot u32, position f64) bool {
     const child = revealerChild(&state, slot)
     if child != noWidget() && shown != childIsVisible(&state, child) {
         setChildVisible(&state, child, shown)
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
     const transition = effectiveTransition(&state, slot)
     match transition {
         None: {
-            state.drawPending = true
+            markDrawPending(&state)
         }
         Crossfade: {
-            state.drawPending = true
+            markDrawPending(&state)
         }
         SlideRight: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SlideLeft: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SlideUp: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SlideDown: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SwingRight: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SwingLeft: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SwingUp: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         SwingDown: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         FadeSlideRight: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         FadeSlideLeft: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         FadeSlideUp: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         FadeSlideDown: {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
     }
     if position != revealer.target return false
@@ -599,7 +599,7 @@ fn setRevealerChild(revealer WidgetId, child WidgetId) void {
             const shown = revealerOf(&state, slot).current != 0.0
             setChildVisible(&state, replacement, shown)
         }
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -669,7 +669,7 @@ struct Revealer implements Widget {
             if value.transition == transition return
             value.transition = transition
             storeRevealer(&state, slot, value)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 

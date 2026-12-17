@@ -176,7 +176,7 @@ fn colorSwatchSetRgbaIn(&state UiState, slot u32, color Rgba) void {
         addWidgetClass(&state, slot, "dark")
         removeWidgetClass(&state, slot, "light")
     }
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_color_swatch_measure: the overlay, at least the size request or 48 by 32.
@@ -728,7 +728,6 @@ fn NewFontDialogButton() FontDialogButton {
         storeFontButton(&state, slot, initial)
         notifyProperty(id, "font-desc")
         addWidgetClass(&state, button, "font")
-        setWidgetSensitive(&state, button, false)
     })
     flushStateChanges()
     FontDialogButton { id = id thread = currentUiThread() }

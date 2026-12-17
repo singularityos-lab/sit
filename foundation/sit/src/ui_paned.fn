@@ -80,10 +80,11 @@ fn panedHandleContains(&state UiState, slot u32, x f64, y f64) bool {
     restoreStyle(&state, slot, $style)
     var area = [f64.From(boxes.border.X), f64.From(boxes.border.Y), f64.From(boxes.border.Width), f64.From(boxes.border.Height)]
     const paned = widgetLink(&state, slot, 0)
-    const lookup491376 = panedOf(&state, paned)
-    const lookup491377 = panedWideHandle(&state, lookup491376)
-    if paned != noWidget() && widgetKindOf(&state, paned) == .Paned && !lookup491377 {
-        area = insetRect(area, 0.0 - realOf(handleExtraSize()))
+    if paned != noWidget() && widgetKindOf(&state, paned) == .Paned {
+        const parent = panedOf(&state, paned)
+        if !panedWideHandle(&state, parent) {
+            area = insetRect(area, 0.0 - realOf(handleExtraSize()))
+        }
     }
     rectContainsPoint(area, x, y)
 }
@@ -368,7 +369,7 @@ fn panedSetPositionIn(&state UiState, slot u32, position i32) void {
     var paned = panedOf(&state, slot)
     if position >= 0 {
         if paned.startChildSize != position {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         paned.startChildSize = position
         paned.positionSet = true
@@ -978,7 +979,7 @@ struct Paned implements Widget, Orientable {
             }
             restoreWidget(&state, paned.handle, $handle)
             setControllerOrientation(&state, paned.panGesture, orientation)
-            state.layoutValid = false
+            markLayoutStale(&state)
             paned.panGesture
         })
         discard pan

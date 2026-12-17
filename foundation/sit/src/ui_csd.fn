@@ -96,15 +96,15 @@ fn setWindowTitlebar(&state UiState, window u32, titlebar u32) void {
     if titlebar == noWidget() {
         removeWidgetClass(&state, window, "csd")
         removeWidgetClass(&state, window, "solid-csd")
-        state.layoutValid = false
-        state.drawPending = true
+        markLayoutStale(&state)
+        markDrawPending(&state)
         return
     }
     enableClientDecorations(&state, window)
     appendWidget(&state, window, titlebar)
     addWidgetClass(&state, titlebar, "titlebar")
-    state.layoutValid = false
-    state.drawPending = true
+    markLayoutStale(&state)
+    markDrawPending(&state)
 }
 
 /// sit_window_set_child: the content replaces the previous content and sits before the titlebar.

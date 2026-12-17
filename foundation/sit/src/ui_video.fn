@@ -548,7 +548,7 @@ fn offloadSetEnabled(offload WidgetId, enabled GraphicsOffloadEnabled) void {
     var value = found
     value.enabled = enabled
     storeOffload(offload, value)
-    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
     emitEvent(offload, eventOffloadNotifyEnabled())
 }
 
@@ -559,7 +559,7 @@ fn offloadSetBlackBackground(offload WidgetId, black bool) void {
     var value = found
     value.blackBackground = black
     storeOffload(offload, value)
-    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
     emitEvent(offload, eventOffloadNotifyBlackBackground())
 }
 

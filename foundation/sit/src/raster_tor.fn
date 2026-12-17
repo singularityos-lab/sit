@@ -25,6 +25,13 @@ fn torSet(&grid nativeWords, edge i64, field i64, value i64) void {
     setWord(&grid, edge * torStride() + field, value)
 }
 
+/// Whether winding leaves a sample outside the fill: nonzero for mask -1, even-odd for 1, and for 0 the
+/// difference of two paths whose second path counts twice, inside only where the first alone winds.
+fn torOutside(winding i64, windingMask i64) bool {
+    if windingMask == 0 return winding != 1 && winding != -1
+    (winding & windingMask) == 0
+}
+
 fn torCellOf(&grid nativeWords, edge i64) i64 {
     torGet(&grid, edge, torCell())
 }
@@ -320,7 +327,7 @@ fn torSubRow(&grid nativeWords, &cells nativeWords, width i64, head i64, tail i6
             torUnlink(&grid, edge)
         }
         winding += torGet(&grid, edge, torDirection())
-        if (winding & windingMask) == 0 {
+        if torOutside(winding, windingMask) {
             if torCellOf(&grid, following) != end {
                 if start != -torFar() {
                     torAddSubspan(&cells, width, start, end)
@@ -481,6 +488,38 @@ fn torFullRow(&grid nativeWords, &cells nativeWords, width i64, head i64, tail i
     }
 }
 
+/// full_row on the polygon cairo intersects a fill with its clip: spans open where the difference rule
+/// turns inside and close where it turns outside, the edges in between only moving down the row.
+fn torFullRowDifference(&grid nativeWords, &cells nativeWords, width i64, head i64, tail i64) void {
+    var edge = torNextOf(&grid, head)
+    var winding i64 = 0
+    var open = false
+    var left i64 = 0
+    while edge != tail {
+        torDecrease(&grid, edge, torSubrows())
+        const following = torNextOf(&grid, edge)
+        winding += torGet(&grid, edge, torDirection())
+        const outside = torOutside(winding, 0)
+        if !open {
+            if outside {
+                torFullStep(&grid, edge)
+            } else {
+                open = true
+                left = edge
+            }
+        } else {
+            if outside && torCellOf(&grid, following) != torCellOf(&grid, edge) {
+                torRenderEdge(&grid, &cells, width, left, 1)
+                torRenderEdge(&grid, &cells, width, edge, -1)
+                open = false
+            } else {
+                torFullStep(&grid, edge)
+            }
+        }
+        edge = following
+    }
+}
+
 /// blit_a8: the coverage of each pixel of the row out of 2 * 256 * 15, to eight bits.
 fn torBlit(&cells nativeWords, width i64, &mask nativeGrid, row i64) void {
     var cover = wordAt(&cells, width * 2) * 512
@@ -504,6 +543,15 @@ fn torBlit(&cells nativeWords, width i64, &mask nativeGrid, row i64) void {
 /// glitter_scan_converter_render over a width by height A8 surface: cairo's tor scan converter on polygon,
 /// edges bucketed by pixel row in polygon order. One level from 0 to 255 per cell.
 fn torRasterize(&polygon arena<fixedEdge>, width i32, height i32, evenOdd bool) own nativeGrid {
+    var windingMask i64 = -1
+    if evenOdd {
+        windingMask = 1
+    }
+    torRasterizeRule(&polygon, width, height, windingMask)
+}
+
+/// torRasterize under a winding rule as torOutside reads windingMask.
+fn torRasterizeRule(&polygon arena<fixedEdge>, width i32, height i32, windingMask i64) own nativeGrid {
     var mask = newNativeGrid(width, height)
     const rows = i64.From(height)
     const wide = i64.From(width)
@@ -554,10 +602,6 @@ fn torRasterize(&polygon arena<fixedEdge>, width i32, height i32, evenOdd bool) 
         edge += 1
     }
     var cells = newNativeWords(wide * 2 + 1)
-    var windingMask i64 = -1
-    if evenOdd {
-        windingMask = 1
-    }
     var fresh = newNativeWords(count)
     row = 0
     while row < rows {
@@ -586,9 +630,13 @@ fn torRasterize(&polygon arena<fixedEdge>, width i32, height i32, evenOdd bool) 
             }
             full = torCanDoFullRow(&grid, head, tail)
         }
-        if full {
+        if full && windingMask == 0 {
+            torFullRowDifference(&grid, &cells, wide, head, tail)
+        }
+        if full && windingMask != 0 {
             torFullRow(&grid, &cells, wide, head, tail, windingMask)
-        } else {
+        }
+        if !full {
             var sub i64 = 0
             while sub < torSubrows() {
                 if !(sub == 0 && mergedFirst) {

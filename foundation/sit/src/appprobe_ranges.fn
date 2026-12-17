@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import reals
 
 fn probeRowLabel(caption String) Label {
@@ -21,7 +22,7 @@ fn actionsScene(app Application) Box {
     column.Append(status)
     const group = NewActionGroup()
     const greet = NewSimpleAction("greet", .None)
-    discard greet.OnActivate(fn(parameter Option<Variant>) void capture(status) {
+    discard greet.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(status) {
         discard parameter
         status.SetLabel("scene.greet activated")
     })
@@ -29,7 +30,7 @@ fn actionsScene(app Application) Box {
     const disabled = NewSimpleAction("disabled", .None)
     disabled.SetEnabled(false)
     group.AddAction(disabled)
-    const dark = NewSimpleActionStateful("dark", .None, VariantNewBoolean(true))
+    const dark = NewSimpleActionStateful("dark", .None, gvariant.Bool(true))
     group.AddAction(dark)
     column.InsertActionGroup("scene", group)
     const buttons = NewBox(.Horizontal, 6)
@@ -50,7 +51,7 @@ fn actionsScene(app Application) Box {
     switchRow.Append(toggle)
     column.Append(switchRow)
     const about = NewSimpleAction("about", .None)
-    discard about.OnActivate(fn(parameter Option<Variant>) void capture(status) {
+    discard about.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(status) {
         discard parameter
         status.SetLabel("app.about activated")
     })

@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import reals
 import std.text
 
@@ -176,21 +177,21 @@ fn colorScaleSetRgba(scale WidgetId, color Rgba) void {
         var value = found
         value.color = color
         storeColorScale(&state, slot, value)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 
 /// The color.edit activation of a color scale or plane: its widget name as the parameter.
 fn colorEditActivate(widget WidgetId) void {
     const name = WidgetRef { id = widget thread = currentUiThread() }.GetName()
-    discard widgetActivateActionVariant(widget, "color.edit", .Some(.Str(name)))
+    discard widgetActivateActionVariant(widget, "color.edit", .Some(gvariant.String(name)))
 }
 
 /// The Shift+F10 and Menu shortcuts of the color scale and plane: color.edit with component.
 fn colorEditShortcuts(widget WidgetId, component String) void {
     const controller = NewShortcutController()
     const shortcut = NewShortcut(NewAlternativeTrigger(NewKeyvalTrigger(keyvalF10(), ModifierTypeShiftMask()), NewKeyvalTrigger(keyvalMenu(), 0)), NewNamedAction("color.edit"))
-    shortcut.SetArguments(.Some(.Str(text.Copy(component))))
+    shortcut.SetArguments(.Some(gvariant.String(text.Copy(component))))
     controller.AddShortcut(shortcut)
     WidgetRef { id = widget thread = currentUiThread() }.AddController(controller)
 }
@@ -343,7 +344,7 @@ fn colorPlaneHueChanged(plane WidgetId) void {
     ui.Edit(fn(&state UiState) void capture(plane) {
         const slot = liveSlot(&state, plane) else { return }
         colorPlaneCreateTexture(&state, slot)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 

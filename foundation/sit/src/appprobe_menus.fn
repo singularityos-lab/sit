@@ -1,5 +1,7 @@
 package sit
 
+import gvariant
+
 /// The menu model of the menus probe scene: two plain items, a check item, a radio group, a submenu.
 fn menusProbeModel() Menu {
     const menu = NewMenu()
@@ -46,19 +48,19 @@ fn menusScene() Box {
     status.SetXalign(0.0)
     const group = NewActionGroup()
     const created = NewSimpleAction("new", .None)
-    discard created.OnActivate(fn(parameter Option<Variant>) void capture(status) {
+    discard created.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(status) {
         discard parameter
         status.SetLabel("menu.new activated")
     })
     group.AddAction(created)
     const opened = NewSimpleAction("open", .None)
-    discard opened.OnActivate(fn(parameter Option<Variant>) void capture(status) {
+    discard opened.OnActivate(fn(parameter Option<gvariant.Variant>) void capture(status) {
         discard parameter
         status.SetLabel("menu.open activated")
     })
     group.AddAction(opened)
-    group.AddAction(NewSimpleActionStateful("bold", .None, VariantNewBoolean(true)))
-    group.AddAction(NewSimpleActionStateful("align", .Some("s"), VariantNewString("left")))
+    group.AddAction(NewSimpleActionStateful("bold", .None, gvariant.Bool(true)))
+    group.AddAction(NewSimpleActionStateful("align", .Some("s"), gvariant.String("left")))
     group.AddAction(NewSimpleAction("about", .None))
     group.AddAction(NewSimpleAction("help", .None))
     column.InsertActionGroup("menu", group)

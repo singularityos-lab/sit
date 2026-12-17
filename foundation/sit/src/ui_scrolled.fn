@@ -876,7 +876,7 @@ fn scrolledUpdateUseIndicators(&state UiState, slot u32) void {
     if sw.realized {
         scrolledSyncUseIndicators(&state, slot)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_scrolled_window_sync_use_indicators.
@@ -953,7 +953,7 @@ fn indicatorSetOver(id WidgetId, vertical bool, over bool) void {
         } else {
             removeWidgetClass(&state, indicator.scrollbar, "hovering")
         }
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -1259,7 +1259,7 @@ fn hasOvershoot(value [2]f64) bool {
 
 /// gtk_scrolled_window_invalidate_overshoot: the next frame redraws the overshoot edges.
 fn scrolledInvalidateOvershoot(id WidgetId) void {
-    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+    ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
 }
 
 /// _gtk_scrolled_window_set_adjustment_value.
@@ -1693,7 +1693,7 @@ fn scrolledAdjustmentChanged(id WidgetId, vertical bool) void {
             const visible = sw.hscrollbarVisible
             updateScrollbarVisibilityFlags(&state, &sw, true)
             if sw.hscrollbarVisible != visible {
-                state.layoutValid = false
+                markLayoutStale(&state)
             }
             if sw.hasHscrolling {
                 const record = adjustmentRecordIn(&state, sw.hadjustment)
@@ -1709,7 +1709,7 @@ fn scrolledAdjustmentChanged(id WidgetId, vertical bool) void {
             const visible = sw.vscrollbarVisible
             updateScrollbarVisibilityFlags(&state, &sw, false)
             if sw.vscrollbarVisible != visible {
-                state.layoutValid = false
+                markLayoutStale(&state)
             }
             if sw.hasVscrolling {
                 const record = adjustmentRecordIn(&state, sw.vadjustment)
@@ -2358,7 +2358,7 @@ fn scrolledSetPolicy(id WidgetId, hpolicy PolicyType, vpolicy PolicyType) void {
         sw.hscrollbarPolicy = hpolicy
         sw.vscrollbarPolicy = vpolicy
     })
-    ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+    ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
 }
 
 /// GtkScrolledWindow.
@@ -2441,7 +2441,7 @@ struct ScrolledWindow implements Widget {
             sw.windowPlacement = windowPlacement
             storeScrolled(&state, slot, sw)
             updateScrollbarPositions(&state, slot, sw)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -2601,7 +2601,7 @@ fn scrolledSetContentSize(id WidgetId, field u8, value i32) void {
         }
         if !changed return
         storeScrolled(&state, slot, sw)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -2617,7 +2617,7 @@ fn scrolledSetPropagate(id WidgetId, vertical bool, propagate bool) void {
             sw.propagateNaturalWidth = propagate
         }
         storeScrolled(&state, slot, sw)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 

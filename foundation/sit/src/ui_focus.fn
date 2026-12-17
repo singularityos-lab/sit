@@ -613,6 +613,7 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         ScrolledWindow: scrolledFocus(&state, slot, direction)
         ModelButton: modelButtonFocus(&state, slot, direction)
         MenuButton: menuButtonFocus(&state, slot, direction)
+        DropDown: dropDownFocus(&state, slot, direction)
         PopoverMenuBar: menuBarFocus(&state, slot, direction)
         PopoverMenuBarItem: realFocusHandler(&state, slot, direction)
         Paned: panedFocus(&state, slot, direction)
@@ -727,9 +728,11 @@ fn grabFocusSelf(&state UiState, slot u32) bool {
     const root = focusRoot(&state, slot)
     if root == noWidget() return false
     if widgetGrabsFocusChild(&state, slot) return grabFocusChild(&state, slot)
-    const lookup486425 = menuButtonOf(&state, slot)
-    const lookup486426 = grabFocus(&state, lookup486425.button)
-    if isMenuButtonSlot(&state, slot) return lookup486426
+    if isMenuButtonSlot(&state, slot) {
+        const button = menuButtonOf(&state, slot).button
+        return grabFocus(&state, button)
+    }
+    if isDropDownSlot(&state, slot) return dropDownGrabFocus(&state, slot)
     if !focusFocusable(&state, slot) return false
     setRootFocus(&state, root, slot)
     true
@@ -758,7 +761,7 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
     if focus != noWidget() {
         setHasFocus(&state, focus, active)
     }
-    state.drawPending = true
+    markDrawPending(&state)
     var updated = takeWidget(&state, window)
     updated.focusWidget = focus
     if updated.moveFocus && focus != noWidget() && focusVisibleFlag(&state, focus) {
@@ -964,7 +967,7 @@ fn setWindowFocusVisible(&state UiState, window u32, setting bool) void {
     const focus = node.focusWidget
     restoreWidget(&state, window, $node)
     if !changed return
-    state.drawPending = true
+    markDrawPending(&state)
     var current = focus
     while current != noWidget() {
         const widget = takeWidget(&state, current)

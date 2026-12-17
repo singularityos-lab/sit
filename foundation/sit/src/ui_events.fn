@@ -1,5 +1,7 @@
 package sit
 
+import gvariant
+
 fn eventClicked() u8 {
     1
 }
@@ -26,12 +28,12 @@ enum eventCallback {
     Real(fn(f64) void)
     ChangeValue(fn(ScrollType, f64) bool)
     WindowArg(fn(Window) void)
-    Parameter(fn($Option<Variant>) void)
+    Parameter(fn($Option<gvariant.Variant>) void)
     CommandLine(fn(ApplicationCommandLine) i32)
     Opened(fn(ApplicationCommandLine) void)
     Name(fn(String) void)
     NamedFlag(fn(String, bool) void)
-    NamedVariant(fn(String, $Variant) void)
+    NamedVariant(fn(String, $gvariant.Variant) void)
     Predicate(fn() bool)
     RowTest(fn(WidgetId) bool)
     RowCompare(fn(WidgetId, WidgetId) i32)

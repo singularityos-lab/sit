@@ -458,7 +458,7 @@ fn listBaseEnsureApply(&state UiState, slot u32, &destroy arena<u32>) own arena<
         }
         position += 1
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
     created
 }
 
@@ -523,7 +523,7 @@ fn connectCreatedItems(&calls arena<listItemCall>) void {
 /// Queues a manager pass for a view whose trackers moved inside a borrow.
 fn listBaseQueueSync(&state UiState, slot u32) void {
     discard state.listModels.pendingViews.add(widgetIdOf(&state, slot))
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// Runs the manager passes queued inside borrows.
@@ -630,7 +630,7 @@ fn listBaseItemsChanged(id WidgetId, position u32, removed u32, added u32) void 
         value.focus = trackerItemsChanged(&state, value.focus, serials[1], position, removed, added, count, &reused)
         value.selected = trackerItemsChanged(&state, value.selected, serials[2], position, removed, added, count, &reused)
         storeListBase(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
     listBaseSync(id)
 }
@@ -653,7 +653,7 @@ fn listBaseSelectionChanged(id WidgetId, position u32, count u32) void {
             }
             at += 1
         }
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 
@@ -740,7 +740,7 @@ fn listBaseSetModel(id WidgetId, model Option<WidgetId>) bool {
         value.anchorSideAcross = packStart()
         value.anchorSideAlong = packStart()
         storeListBase(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
     listBaseSync(id)
     true
@@ -795,7 +795,7 @@ fn listBaseSetFactory(id WidgetId, factory WidgetId) void {
                 discard fresh.add(listItemCall { widget = target factory = factory signal = eventFactoryBind() })
             }
         }
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
     runListItemCalls(&fresh, eventFactorySetup())
     runListItemCalls(&fresh, eventFactoryBind())
@@ -816,7 +816,7 @@ fn listBaseSetAnchorIn(&state UiState, slot u32, position u32, alignAcross f64, 
     if before[0] != after[0] || before[1] != after[1] {
         listBaseQueueSync(&state, slot)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_list_base_set_anchor_max_widgets.
@@ -1084,7 +1084,7 @@ fn listBaseSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, gi
     const id = widgetIdOf(&state, slot)
     value.subscriptions[axis] = adjustment.OnValueChanged(fn() void capture(id, axis) { listBaseAdjustmentValueChanged(id, axis) })
     storeListBase(&state, slot, value)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_list_base_set_adjustment_values.
@@ -1301,12 +1301,6 @@ fn listBaseMeasure(&state UiState, slot u32, orientation Orientation, forSize i3
         }
     }
     sizeRequest { minimum = result[0] natural = result[1] minimumBaseline = -1 naturalBaseline = -1 }
-}
-
-fn listBaseRequestMode(&state UiState, slot u32) SizeRequestMode {
-    discard state
-    discard slot
-    .HeightForWidth
 }
 
 /// gtk_list_view_size_allocate.
@@ -1799,9 +1793,10 @@ fn runListBaseBinding(id WidgetId, binding u32) void {
     const listView = ui.Edit(fn(&state UiState) WidgetId capture(id) {
         const slot = liveSlot(&state, id) else { return noWidgetId() }
         if isListBaseSlot(&state, slot) return id
-        const lookup487253 = columnViewListOf(&state, slot)
-        const lookup487254 = widgetIdOf(&state, lookup487253)
-        if widgetKindOf(&state, slot) == .ColumnView return lookup487254
+        if widgetKindOf(&state, slot) == .ColumnView {
+            const list = columnViewListOf(&state, slot)
+            return widgetIdOf(&state, list)
+        }
         noWidgetId()
     })
     if listView.Slot == noWidget() return

@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import std.text
 
 /// GtkCallbackAction: the callback a shortcut runs, as a signal of the action's handle.
@@ -449,7 +450,7 @@ fn ActivateActionGet() ShortcutAction {
 struct shortcutRecord {
     trigger u32
     operation u32
-    arguments Option<Variant>
+    arguments Option<gvariant.Variant>
 }
 
 fn shortcutAt(&state UiState, index u32) shortcutRecord {
@@ -525,16 +526,16 @@ struct Shortcut implements IsShortcut {
     }
 
     /// gtk_shortcut_get_arguments.
-    fn GetArguments(self) Option<Variant> {
+    fn GetArguments(self) Option<gvariant.Variant> {
         const handle = self.handle
-        ui.Edit(fn(&state UiState) Option<Variant> capture(handle) {
+        ui.Edit(fn(&state UiState) Option<gvariant.Variant> capture(handle) {
             const record = shortcutAt(&state, handle)
             variantOptionCopy(record.arguments)
         })
     }
 
     /// gtk_shortcut_set_arguments.
-    fn SetArguments(self, args Option<Variant>) void {
+    fn SetArguments(self, args Option<gvariant.Variant>) void {
         const handle = self.handle
         ui.Edit(fn(&state UiState) void capture(handle, args) {
             editShortcut(&state, handle, fn(&record shortcutRecord) void capture(args) { record.arguments = variantOptionCopy(args) })
@@ -958,7 +959,7 @@ struct shortcutCandidate {
     operation u32
     actionKind u8
     actionName String
-    arguments Option<Variant>
+    arguments Option<gvariant.Variant>
     widget WidgetId
 }
 
@@ -1078,10 +1079,13 @@ fn shortcutActionRun(candidate shortcutCandidate, exclusive bool) bool {
 fn kindHasActivateSignal(kind widgetKind) bool {
     match kind {
         Button: true
+        ToggleButton: true
+        CheckButton: true
         Switch: true
         Expander: true
         ModelButton: true
         MenuButton: true
+        DropDown: true
         PopoverMenuBarItem: true
         ColorDialogButton: true
         FontDialogButton: true
@@ -1146,7 +1150,7 @@ fn widgetMnemonicActivate(widget WidgetId, groupCycling bool) bool {
 }
 
 /// check_parameter_type.
-fn shortcutParameterMatches(args Option<Variant>, query actionQuery) bool {
+fn shortcutParameterMatches(args Option<gvariant.Variant>, query actionQuery) bool {
     match args {
         Some(value): query.hasParameter && variantIsOfType(value, query.parameterType)
         None: !query.hasParameter
@@ -1154,7 +1158,7 @@ fn shortcutParameterMatches(args Option<Variant>, query actionQuery) bool {
 }
 
 /// gtk_named_action_activate.
-fn namedActionActivate(widget WidgetId, name String, args Option<Variant>) bool {
+fn namedActionActivate(widget WidgetId, name String, args Option<gvariant.Variant>) bool {
     const target = ui.Edit(fn(&state UiState) Option<activationTarget> capture(widget, name, args) {
         const slot = liveSlot(&state, widget) else { return .None }
         const muxer = widgetMuxer(&state, slot, false)
@@ -1332,7 +1336,7 @@ fn shortcutDetailedName(&state UiState, shortcut u32) Option<String> {
     .Some(printDetailedName(operation.name, record.arguments))
 }
 
-fn shortcutTargets(&state UiState, shortcut u32, name String, target Option<Variant>) bool {
+fn shortcutTargets(&state UiState, shortcut u32, name String, target Option<gvariant.Variant>) bool {
     const record = shortcutAt(&state, shortcut)
     const operation = shortcutActionAt(&state, record.operation)
     if operation.kind != shortcutActionNamed() || !text.Equal(operation.name, name) return false

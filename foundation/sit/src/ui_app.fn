@@ -1,5 +1,7 @@
 package sit
 
+import sit.gio as gio
+
 import foundation.worker
 import reals
 import std.bytes
@@ -799,6 +801,8 @@ task uiLoop($identifier String) i32 {
     const exitStatus = applicationLocalCommandLine()
     const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
     const reader = spawn wlReadLoop(connection.display, $wakeSender, $resumeReceiver)
+    const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
+    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), $watchWakeSender, $watchStepReceiver)
     var records = newArena<windowRecord>()
     var idleInhibitors = newArena<idleInhibitorRecord>()
     var nextKey i32 = 1
@@ -814,7 +818,9 @@ task uiLoop($identifier String) i32 {
     var axes = newAxisFrame()
     var cursorShown u32 = 0
     var keyboard = newKeyboardSeat()
+    const frameReceiver = openFrameWake()
     while true {
+        setLoopParked(false)
         discard connection.DispatchPending()
         while true {
             const event = wlNextEvent() else { break }
@@ -1226,6 +1232,7 @@ task uiLoop($identifier String) i32 {
             const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
             $forwarding.wait()
         }
+        setLoopParked(true)
         var deferred = takeDeferredTasks()
         var joined u64 = 0
         while joined < deferred.len() {
@@ -1248,7 +1255,14 @@ task uiLoop($identifier String) i32 {
             lookWait = repeatWait
         }
         select {
+            const frame = frameReceiver.receive(): {
+                setLoopParked(false)
+                discard frame
+                clearFrameWake()
+                markWindowsDirty(&records)
+            }
             const woken = wakeReceiver.receive(): {
+                setLoopParked(false)
                 discard woken
                 discard connection.DispatchPending()
                 resumeSender.send(1) else error {
@@ -1257,14 +1271,27 @@ task uiLoop($identifier String) i32 {
                 }
             }
             const changed = settingsReceiver.receive(): {
+                setLoopParked(false)
                 applySettingsBytes(changed)
                 markWindowsDirty(&records)
             }
+            const watched = watchWakeReceiver.receive(): {
+                setLoopParked(false)
+                discard watched
+                gio.SettingsDispatch()
+                watchStepSender.send(currentSettingsWatchStep()) else error {
+                    discard error
+                    break
+                }
+                markWindowsDirty(&records)
+            }
             const request = busRequests.receive(): {
+                setLoopParked(false)
                 handleApplicationBusMessage(request)
                 markWindowsDirty(&records)
             }
             const key = readyReceiver.receive(): {
+                setLoopParked(false)
                 match recordIndexOfKey(&records, key) {
                     None: {}
                     Some(found): {
@@ -1276,6 +1303,7 @@ task uiLoop($identifier String) i32 {
                 }
             }
             timeout lookWait: {
+                setLoopParked(false)
                 dispatchTimeouts()
                 lookEdgeReached()
                 expireFocusRings()
@@ -1283,6 +1311,7 @@ task uiLoop($identifier String) i32 {
                 markWindowsDirty(&records)
             }
             else error: {
+                setLoopParked(false)
                 discard error
                 break
             }
@@ -1306,6 +1335,7 @@ task uiLoop($identifier String) i32 {
         $forwarding.wait()
     }
     discard reader
+    discard settingsWatcher
     discard settings
     discard busTask
     exitStatus

@@ -196,7 +196,7 @@ fn expanderSetExpandedIn(&state UiState, slot u32, expanded bool) void {
         } else {
             unparentIn(&state, child)
         }
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
 }
 
@@ -222,7 +222,7 @@ fn expanderSetLabelWidgetIn(&state UiState, slot u32, label u32) void {
     if label != noWidget() {
         appendWidget(&state, expander.title, label)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_expander_set_label: an empty label unsets the label widget, as NULL does.
@@ -261,7 +261,7 @@ fn expanderSetChildIn(&state UiState, slot u32, child WidgetId) void {
     } else {
         unparentIn(&state, next)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_expander_dispose: a collapsed expander drops the child it was keeping.
@@ -292,7 +292,7 @@ fn expanderSetLabelFlag(id WidgetId, markup bool, value bool) void {
             node.useUnderline = value
         }
         restoreWidget(&state, expander.label, $node)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 

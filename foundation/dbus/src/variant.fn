@@ -1,0 +1,177 @@
+package sit.dbus
+
+import gvariant
+import std.text
+
+fn signatureSlice(signature String, start u64, end u64) String {
+    const part = text.Slice(signature, start, end) else { return "" }
+    part
+}
+
+fn wrappedBits(value i64, range i64) u64 {
+    var wide = value
+    if wide < 0 {
+        wide = wide + range
+    }
+    const bits = u64.From(wide) else { 0 }
+    bits
+}
+
+/// Writes value in the D-Bus marshalling of its type. Maybe types have no D-Bus form and write nothing.
+fn WriteValue(&message Message, value gvariant.Variant) void {
+    const kind = value.Type()
+    const code = signatureByte(kind, 0)
+    if code == 98 {
+        message.WriteBool(value.Bool())
+        return
+    }
+    if code == 121 {
+        const byte = u8.From(value.Unsigned()) else { 0 }
+        message.WriteByte(byte)
+        return
+    }
+    if code == 110 {
+        const bits = u16.From(wrappedBits(value.Signed(), 65536)) else { 0 }
+        message.WriteU16(bits)
+        return
+    }
+    if code == 113 {
+        const number = u16.From(value.Unsigned()) else { 0 }
+        message.WriteU16(number)
+        return
+    }
+    if code == 105 || code == 104 {
+        const number = i32.From(value.Signed()) else { 0 }
+        message.WriteI32(number)
+        return
+    }
+    if code == 117 {
+        const number = u32.From(value.Unsigned()) else { 0 }
+        message.WriteU32(number)
+        return
+    }
+    if code == 120 {
+        const magnitude = value.Signed()
+        if magnitude >= 0 {
+            const bits = u64.From(magnitude) else { 0 }
+            message.WriteU64(bits)
+            return
+        }
+        const zero i64 = 0
+        const complement = u64.From(zero - (magnitude + 1)) else { 0 }
+        message.WriteU64(~complement)
+        return
+    }
+    if code == 116 {
+        message.WriteU64(value.Unsigned())
+        return
+    }
+    if code == 100 {
+        message.WriteF64(value.Double())
+        return
+    }
+    if code == 115 || code == 111 {
+        message.WriteString(value.Text())
+        return
+    }
+    if code == 103 {
+        message.WriteSignature(value.Text())
+        return
+    }
+    if code == 118 {
+        const inner = value.Child(0)
+        message.BeginVariant(inner.Type())
+        WriteValue(&message, inner)
+        return
+    }
+    if code == 97 {
+        message.BeginArray(typeAlignment(signatureByte(kind, 1)))
+        const count = value.Len()
+        var index u64 = 0
+        while index < count {
+            WriteValue(&message, value.Child(index))
+            index += 1
+        }
+        message.EndArray()
+        return
+    }
+    if code == 40 || code == 123 {
+        message.BeginStruct()
+        const count = value.Len()
+        var index u64 = 0
+        while index < count {
+            WriteValue(&message, value.Child(index))
+            index += 1
+        }
+    }
+}
+
+/// Writes value as a D-Bus variant: its signature, then its marshalled form.
+fn WriteVariant(&message Message, value gvariant.Variant) void {
+    message.BeginVariant(value.Type())
+    WriteValue(&message, value)
+}
+
+/// Reads one complete value of signature into a GVariant of the same type.
+fn ReadValue(&message Message, &cursor Cursor, signature String) gvariant.Variant {
+    const code = signatureByte(signature, 0)
+    if code == 98 return gvariant.Bool(message.ReadBool(&cursor))
+    if code == 121 return gvariant.Byte(u64.From(message.ReadByte(&cursor)))
+    if code == 110 {
+        var raw = i32.From(message.ReadU16(&cursor))
+        if raw >= 32768 {
+            raw = raw - 65536
+        }
+        const signed = i16.From(raw) else { 0 }
+        return gvariant.Int16(signed)
+    }
+    if code == 113 return gvariant.Uint16(message.ReadU16(&cursor))
+    if code == 105 return gvariant.Int32(message.ReadI32(&cursor))
+    if code == 104 return gvariant.Handle(message.ReadI32(&cursor))
+    if code == 117 return gvariant.Uint32(message.ReadU32(&cursor))
+    if code == 120 {
+        const bits = message.ReadU64(&cursor)
+        if bits < 9223372036854775808 {
+            const plain = i64.From(bits) else { 0 }
+            return gvariant.Int64(plain)
+        }
+        const complement = i64.From(~bits) else { 0 }
+        const zero i64 = 0
+        return gvariant.Int64(zero - complement - 1)
+    }
+    if code == 116 return gvariant.Uint64(message.ReadU64(&cursor))
+    if code == 100 return gvariant.Double(message.ReadF64(&cursor))
+    if code == 115 return gvariant.String(message.ReadString(&cursor))
+    if code == 111 return gvariant.ObjectPath(message.ReadString(&cursor))
+    if code == 103 return gvariant.Signature(message.ReadSignature(&cursor))
+    if code == 118 {
+        const inner = message.ReadSignature(&cursor)
+        return gvariant.Wrap(ReadValue(&message, &cursor, inner))
+    }
+    if code == 97 {
+        const element = signatureSlice(signature, 1, text.ByteLen(signature))
+        const end = message.ReadArray(&cursor, typeAlignment(signatureByte(element, 0)))
+        var items = gvariant.NewArray()
+        while cursor.Position < end {
+            items.Add(ReadValue(&message, &cursor, element))
+        }
+        cursor.Position = end
+        return items.Array(element)
+    }
+    if code == 40 || code == 123 {
+        message.ReadStruct(&cursor)
+        var members = gvariant.NewTuple()
+        var index u64 = 1
+        while index < text.ByteLen(signature) - 1 {
+            const start = index
+            skipSignature(signature, &index)
+            members.Add(ReadValue(&message, &cursor, signatureSlice(signature, start, index)))
+        }
+        if code == 123 {
+            const tuple = members.Tuple()
+            return gvariant.Entry(tuple.Child(0), tuple.Child(1))
+        }
+        return members.Tuple()
+    }
+    gvariant.Unit()
+}

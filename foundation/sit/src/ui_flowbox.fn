@@ -1494,7 +1494,7 @@ fn flowBoxClickPressed(id WidgetId, click u32, presses i32, x f64, y f64) void {
         }
         value.activeChild = child
         storeFlowBox(&state, box, value)
-        state.drawPending = true
+        markDrawPending(&state)
         if presses == 2 && !value.activateSingleClick {
             claim = true
             flowBoxQueueSignal(&state, box, listSignalRowActivated(), child)
@@ -1562,7 +1562,7 @@ fn flowBoxClickStopped(id WidgetId) void {
         var value = flowBoxOf(&state, box)
         value.activeChild = noWidget()
         storeFlowBox(&state, box, value)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 
@@ -1625,7 +1625,7 @@ fn flowBoxDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
                 value.rubberbandLast = child
             }
             storeFlowBox(&state, box, value)
-            state.drawPending = true
+            markDrawPending(&state)
         }
         claimed
     })
@@ -1641,7 +1641,7 @@ fn flowBoxStopRubberband(&state UiState, box u32) void {
     value.rubberbandFirst = noWidget()
     value.rubberbandLast = noWidget()
     storeFlowBox(&state, box, value)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_flow_box_drag_gesture_end.

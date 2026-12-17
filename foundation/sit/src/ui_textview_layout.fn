@@ -8,6 +8,7 @@ extern c fn hbOtMetricsPositionNative(font *void, tag u32, position *i32) i32 as
 /// GtkTextAttributes as gtk_text_view_set_attributes_from_style fills them and the tags of a run refine them.
 struct tvAttrs {
     familyTag u32
+    featuresTag u32
     weight u32
     fontStyle u8
     size f64
@@ -295,6 +296,7 @@ fn tvDefaultAttrs(&state UiState, slot u32, params tvLayoutParams) tvAttrs {
         }
         tvAttrs {
             familyTag = noWidget()
+            featuresTag = noWidget()
             weight = css.fontWeight
             fontStyle = css.fontStyle
             size = css.fontSize
@@ -375,6 +377,9 @@ fn tvFillFromTags(&state UiState, base tvAttrs, &tags arena<u32>) tvAttrs {
         }
         if (mask & tagPropFamily()) != 0 {
             attrs.familyTag = tag
+        }
+        if (mask & tagPropFontFeatures()) != 0 {
+            attrs.featuresTag = tag
         }
         if (mask & tagPropSize()) != 0 {
             attrs.size = tvPointsToPixels(&state, props.size)
@@ -486,10 +491,20 @@ fn tvFontMetric(&face textFace, tag u32) Option<i64> {
     .Some(i64.From(position))
 }
 
-/// The run style of attrs: its face from the family, weight, style and scaled size, and pango's font metrics.
-fn tvStyleOf(&state UiState, attrs tvAttrs, family String) tvStyle {
+/// The font features a run is shaped with: those of the tag that set them last, else the view's.
+fn tvFeaturesOf(&state UiState, slot u32, attrs tvAttrs) String {
+    if attrs.featuresTag == noWidget() return withStyle<String>(&state, slot, fn(&css cssStyle) String { text.Copy(css.fontFeatures) })
+    const record = takeTextTag(&state, attrs.featuresTag)
+    const chosen = text.Copy(record.props.fontFeatures)
+    restoreTextTag(&state, attrs.featuresTag, $record)
+    chosen
+}
+
+/// The run style of attrs: its face from the family, weight, style, scaled size and features, and pango's font metrics.
+fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     const chosen = tvFamilyOf(&state, attrs, family)
-    const faceIndex = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale)
+    const features = tvFeaturesOf(&state, slot, attrs)
+    const faceIndex = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, features)
     var face = takeFace(&state, faceIndex)
     const metrics = face.Metrics()
     const ascent = pangoUnits(metrics.ascent)
@@ -693,7 +708,7 @@ fn tvCreateDisplay(&state UiState, &record textBufferRecord, slot u32, params tv
     display.layoutText = text.Copy(layoutText)
     tvShapeDisplay(&state, &record, slot, &display, &runAttrs, &charRun, family)
     if display.styles.len() == 0 {
-        discard display.styles.add(tvStyleOf(&state, para, family))
+        discard display.styles.add(tvStyleOf(&state, slot, para, family))
     }
     tvBreakLines(&display, para)
     tvAddCursors(&state, &record, &display, params)
@@ -755,7 +770,7 @@ fn tvShapeDisplay(&state UiState, &record textBufferRecord, slot u32, &display t
         if styleIndex == noWidget() {
             const attrs = visitArena<tvAttrs, tvAttrs>(&runAttrs, u64.From(run), fn(item tvAttrs) tvAttrs { item })
             styleIndex = tvU32OfWide(display.styles.len())
-            discard display.styles.add(tvStyleOf(&state, attrs, family))
+            discard display.styles.add(tvStyleOf(&state, slot, attrs, family))
             discard styleOfRun.take(u64.From(run))
             styleOfRun.restore(u64.From(run), styleIndex)
         }

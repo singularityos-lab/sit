@@ -170,7 +170,7 @@ fn layerBounds(rect [4]f64, area RoundedBox) [4]f32 {
 /// _gtk_css_bg_size_value_compute_size for the images a layer can hold.
 fn backgroundConcreteSize(size cssBackgroundSize, &image cssImage, width f64, height f64, fontSize f64) [2]f64 {
     const intrinsic = cssImageIntrinsic(&image)
-    if size.kind != 0 {
+    if size.kind == 1 || size.kind == 2 {
         const aspect = intrinsic[2]
         if aspect == 0.0 return [width, height]
         const cover = size.kind == 1

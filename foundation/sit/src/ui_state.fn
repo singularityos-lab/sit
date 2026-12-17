@@ -14,6 +14,9 @@ struct UiState {
     initial cssStyle
     layoutValid bool
     drawPending bool
+    loopParked bool
+    frameWakeQueued bool
+    frameWake Option<Sender<i32>>
     scale i32
     windows own arena<u32>
     layoutGeneration u32
@@ -51,6 +54,7 @@ struct UiState {
     destroyed own arena<WidgetId>
     activations own arena<WidgetId>
     notebookSignals own arena<notebookSignal>
+    dropDownBindings own arena<dropDownBinding>
     lists listWidgetStore
     listModels listModelStore
     adjustments own arena<adjustmentRecord>
@@ -76,6 +80,8 @@ fn newUiState() UiState {
     var sheet = newCssSheet()
     var measures = newArena<own arena<measureEntry>>()
     discard measures.add(newArena<measureEntry>())
+    var extras = newArena<extraData>()
+    discard extras.add(extraData.None)
     UiState {
         nodes = nodes
         styles = styles
@@ -87,6 +93,9 @@ fn newUiState() UiState {
         initial = initialCssStyle("Sans", 13.333333333333334)
         layoutValid = false
         drawPending = true
+        loopParked = false
+        frameWakeQueued = false
+        frameWake = .None
         scale = 1
         windows = newArena<u32>()
         layoutGeneration = 1
@@ -124,12 +133,13 @@ fn newUiState() UiState {
         destroyed = newArena<WidgetId>()
         activations = newArena<WidgetId>()
         notebookSignals = newArena<notebookSignal>()
+        dropDownBindings = newArena<dropDownBinding>()
         lists = newListWidgetStore()
         listModels = newListModelStore()
         adjustments = newArena<adjustmentRecord>()
         adjustmentSignals = newArena<adjustmentSignal>()
         objects = newObjectStore()
-        extras = newArena<extraData>()
+        extras = extras
         extraFree = newArena<u32>()
         texts = newTextStore()
         paint = newPaintState()
@@ -213,6 +223,7 @@ fn createWidget(&state UiState, kind widgetKind) WidgetId {
         restoreWidget(&state, slot, $renewed)
         const startFlags = directionFlag(state.defaultDirection)
         setCssStates(&state.css, css, cssStatesFromFlags(startFlags))
+        discard state.styles.take(u64.From(slot))
         state.styles.restore(u64.From(slot), $initialCssStyle("Inter", 14.6667))
         discard state.measures.take(u64.From(slot))
         state.measures.restore(u64.From(slot), $newArena<measureEntry>())
@@ -298,7 +309,7 @@ fn invalidateStyle(&state UiState, slot u32) void {
         invalidateStyle(&state, child)
         child = widgetLink(&state, child, 2)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn invalidateChildrenStyle(&state UiState, parent u32) void {
@@ -307,7 +318,7 @@ fn invalidateChildrenStyle(&state UiState, parent u32) void {
         invalidateStyle(&state, child)
         child = widgetLink(&state, child, 2)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// Detaches slot from its parent, keeping its own subtree.
@@ -395,6 +406,7 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     invalidateChildrenStyle(&state, parent)
     inheritParentState(&state, slot)
     updateParentMuxer(&state, slot)
+    muxersWidgetParented(&state, slot)
     shortcutsWidgetParented(&state, slot)
     menuWidgetsParented(&state, slot)
     listWidgetParentChanged(&state, slot)
@@ -438,7 +450,7 @@ fn destroyWidget(&state UiState, slot u32) void {
     restoreWidget(&state, slot, $node)
     dropRowBaselines(&state, slot)
     discard state.free.add(slot)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// Recomputes the style of slot from its parent's when stale; parents are brought up to date first.
@@ -539,7 +551,7 @@ fn restyleAll(&state UiState) void {
         state.nodes.restore(slot, $node)
         slot += 1
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// The state flag a resolved direction sets, as sit_widget_init does.
@@ -584,7 +596,7 @@ fn applyDirection(&state UiState, slot u32) void {
     if hadDirection && wasRtl != widgetIsRtl(&state, slot) {
         widgetDirectionChanged(&state, slot)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// The class direction_changed handlers.
@@ -607,4 +619,63 @@ fn resetLayoutChild(&state UiState, slot u32) void {
     node.overlayClip = false
     node.fixedTransform = transformIdentity()
     restoreWidget(&state, slot, $node)
+}
+
+/// Marks the layout stale and wakes the UI loop when the change comes from a task while it waits.
+fn markLayoutStale(&state UiState) void {
+    state.layoutValid = false
+    wakeParkedLoop(&state)
+}
+
+/// Queues a redraw and wakes the UI loop when the change comes from a task while it waits.
+fn markDrawPending(&state UiState) void {
+    state.drawPending = true
+    wakeParkedLoop(&state)
+}
+
+/// A widget change made while the UI loop waits comes from another task: the loop gets one wake
+/// so the change reaches the screen, as a GLib source does for an async callback.
+fn wakeParkedLoop(&state UiState) void {
+    if !state.loopParked || state.frameWakeQueued return
+    var held = replace state.frameWake with .None
+    match held {
+        None: {}
+        Some(sender): {
+            const copy = sender.clone()
+            state.frameWake = .Some(sender)
+            state.frameWakeQueued = true
+            const waking = spawn sendFrameWake($copy)
+            discard state.objects.deferredTasks.add($waking)
+        }
+    }
+}
+
+task sendFrameWake($sender Sender<i32>) void {
+    sender.send(1) else error {
+        discard error
+        return
+    }
+}
+
+/// Opens the channel the UI loop listens on for frame wakes and keeps its sender in the UI state.
+fn openFrameWake() Receiver<i32> {
+    const Channel { sender receiver } = channel<i32>(1)
+    var held Option<Sender<i32>> = .Some(sender)
+    ui.Edit(fn(&state UiState) void capture(&held) {
+        state.frameWake = replace held with .None
+    })
+    receiver
+}
+
+/// Marks whether the UI loop waits in its select; a frame wake it received is cleared.
+fn setLoopParked(parked bool) void {
+    ui.Edit(fn(&state UiState) void capture(parked) {
+        state.loopParked = parked
+    })
+}
+
+fn clearFrameWake() void {
+    ui.Edit(fn(&state UiState) void {
+        state.frameWakeQueued = false
+    })
 }

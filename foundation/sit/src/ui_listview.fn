@@ -27,7 +27,7 @@ fn listBaseSetHeaderFactory(id WidgetId, factory WidgetId) void {
         var value = listBaseOf(&state, slot)
         value.headerFactory = factory
         storeListBase(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -58,7 +58,7 @@ fn listBaseEdit(id WidgetId, change fn(&listBaseState) void) void {
         var value = listBaseOf(&state, slot)
         change(&value)
         storeListBase(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -130,7 +130,7 @@ fn listBaseSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePoli
         if value.policies[axis] == policy return
         value.policies[axis] = policy
         storeListBase(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -336,7 +336,7 @@ fn gridViewSetColumns(id WidgetId, minimum Option<u32>, maximum Option<u32>) voi
         if resize {
             listBaseSetAnchorMaxWidgetsIn(&state, slot, value.maxColumns * gridViewMaxVisibleRows(), value.maxColumns)
         }
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
     flushListViews()
 }

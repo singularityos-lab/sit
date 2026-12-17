@@ -338,7 +338,7 @@ fn listErrorBellIn(&state UiState, slot u32) void {
     restoreWidget(&state, window, $node)
     if !presented return
     queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_adjustment_clamp_page inside the UI borrow.
@@ -364,7 +364,7 @@ fn listClampPageIn(&state UiState, adjustment Adjustment, lower f64, upper f64) 
 
 /// queue_resize for a list widget inside the UI borrow.
 fn listQueueResize(&state UiState) void {
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// The private fields of GtkListBox.
@@ -692,7 +692,7 @@ fn listBoxUpdateCursor(&state UiState, box u32, row u32, takeFocus bool) void {
             discard grabFocus(&state, row)
         }
     }
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_list_box_update_selection_full.
@@ -2199,7 +2199,7 @@ fn listBoxClickStopped(id WidgetId) void {
         if value.activeRow == noWidget() return
         value.activeRow = noWidget()
         storeListBox(&state, box, value)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }
 

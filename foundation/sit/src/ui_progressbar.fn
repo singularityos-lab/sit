@@ -177,7 +177,7 @@ fn progressTick(id WidgetId, frameTime i64) bool {
         }
         storeMeter(&state, slot, value)
         progressUpdateNodeClasses(&state, slot)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
     true
 }
@@ -382,7 +382,7 @@ contract IsProgressBar {
         progressSetActivityMode(id, false)
         ui.Edit(fn(&state UiState) void capture(id) {
             const slot = liveSlot(&state, id) else { return }
-            state.layoutValid = false
+            markLayoutStale(&state)
             progressUpdateFractionClasses(&state, slot)
         })
     }
@@ -400,7 +400,7 @@ contract IsProgressBar {
             if value.inverted == inverted return
             value.inverted = inverted
             storeMeter(&state, slot, value)
-            state.layoutValid = false
+            markLayoutStale(&state)
             progressUpdateNodeClasses(&state, slot)
         })
     }

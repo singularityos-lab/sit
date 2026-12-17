@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import std.text
 
 /// The first handle of the GMenuModel objects.
@@ -14,7 +15,7 @@ fn eventMenuItemsChanged() u8 { 110 }
 /// One attribute of a menu item.
 struct menuAttribute {
     name String
-    value Variant
+    value gvariant.Variant
 }
 
 /// One link of a menu item.
@@ -66,10 +67,10 @@ fn copyMenuItemData(&data menuItemData) menuItemData {
 }
 
 /// g_menu_item_get_attribute_value on the tables, with an optional expected type string.
-fn itemDataAttribute(&data menuItemData, name String, expected Option<String>) Option<Variant> {
+fn itemDataAttribute(&data menuItemData, name String, expected Option<String>) Option<gvariant.Variant> {
     var index u64 = 0
     while index < data.attributes.len() {
-        const found = visitArena<menuAttribute, Option<Variant>>(&data.attributes, index, fn(item menuAttribute) Option<Variant> capture(name) {
+        const found = visitArena<menuAttribute, Option<gvariant.Variant>>(&data.attributes, index, fn(item menuAttribute) Option<gvariant.Variant> capture(name) {
             if !text.Equal(item.name, name) return .None
             .Some(variantCopy(item.value))
         })
@@ -105,7 +106,7 @@ fn itemDataLink(&data menuItemData, name String) u32 {
 }
 
 /// g_menu_item_set_attribute_value: no value removes the attribute.
-fn itemDataSetAttribute(&data menuItemData, name String, value Option<Variant>) void {
+fn itemDataSetAttribute(&data menuItemData, name String, value Option<gvariant.Variant>) void {
     var index u64 = 0
     while index < data.attributes.len() {
         const matches = visitArena<menuAttribute, bool>(&data.attributes, index, fn(item menuAttribute) bool capture(name) { text.Equal(item.name, name) })
@@ -149,14 +150,14 @@ fn itemDataSetLink(&data menuItemData, name String, menu u32) void {
 }
 
 /// g_menu_item_set_action_and_target_value.
-fn itemDataSetActionAndTarget(&data menuItemData, actionName Option<String>, target Option<Variant>) void {
+fn itemDataSetActionAndTarget(&data menuItemData, actionName Option<String>, target Option<gvariant.Variant>) void {
     match actionName {
         None: {
             itemDataSetAttribute(&data, "action", .None)
             itemDataSetAttribute(&data, "target", .None)
         }
         Some(name): {
-            itemDataSetAttribute(&data, "action", .Some(.Str(text.Copy(name))))
+            itemDataSetAttribute(&data, "action", .Some(gvariant.String(text.Copy(name))))
             itemDataSetAttribute(&data, "target", target)
         }
     }
@@ -176,7 +177,7 @@ fn newItemData(label Option<String>, detailedAction Option<String>) menuItemData
     var data = newMenuItemData()
     match label {
         None: {}
-        Some(value): itemDataSetAttribute(&data, "label", .Some(.Str(text.Copy(value))))
+        Some(value): itemDataSetAttribute(&data, "label", .Some(gvariant.String(text.Copy(value))))
     }
     match detailedAction {
         None: {}
@@ -228,12 +229,12 @@ fn menuItemCount(&state UiState, menu u32) i32 {
 }
 
 /// g_menu_model_get_item_attribute_value.
-fn menuItemAttribute(&state UiState, menu u32, item i32, name String, expected Option<String>) Option<Variant> {
+fn menuItemAttribute(&state UiState, menu u32, item i32, name String, expected Option<String>) Option<gvariant.Variant> {
     if item < 0 return .None
     const position = u64.From(item) else { 0 }
-    editArena<menuRecord, Option<Variant>>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) Option<Variant> capture(position, name, expected) {
+    editArena<menuRecord, Option<gvariant.Variant>>(&state.objects.menus, u64.From(menu), fn(&record menuRecord) Option<gvariant.Variant> capture(position, name, expected) {
         if position >= record.items.len() return .None
-        editArena<menuItemData, Option<Variant>>(&record.items, position, fn(&data menuItemData) Option<Variant> capture(name, expected) { itemDataAttribute(&data, name, expected) })
+        editArena<menuItemData, Option<gvariant.Variant>>(&record.items, position, fn(&data menuItemData) Option<gvariant.Variant> capture(name, expected) { itemDataAttribute(&data, name, expected) })
     })
 }
 
@@ -428,9 +429,9 @@ contract IsMenuModel {
     }
 
     /// g_menu_model_get_item_attribute_value.
-    fn GetItemAttributeValue(self, itemIndex i32, attributeName String, expectedType Option<String>) Option<Variant> {
+    fn GetItemAttributeValue(self, itemIndex i32, attributeName String, expectedType Option<String>) Option<gvariant.Variant> {
         const model = self.MenuModelHandle()
-        ui.Edit(fn(&state UiState) Option<Variant> capture(model, itemIndex, attributeName, expectedType) {
+        ui.Edit(fn(&state UiState) Option<gvariant.Variant> capture(model, itemIndex, attributeName, expectedType) {
             const index = liveMenu(&state, model) else { return .None }
             menuItemAttribute(&state, index, itemIndex, attributeName, expectedType)
         })
@@ -618,7 +619,7 @@ struct MenuItem {
     handle WidgetId
 
     /// g_menu_item_set_attribute_value.
-    fn SetAttributeValue(self, attributeName String, value Option<Variant>) void {
+    fn SetAttributeValue(self, attributeName String, value Option<gvariant.Variant>) void {
         menuItemEdit(self.handle, fn(&state UiState, &data menuItemData) void capture(attributeName, value) {
             discard state
             itemDataSetAttribute(&data, attributeName, value)
@@ -629,16 +630,16 @@ struct MenuItem {
     fn SetAttribute(self, attributeName String, value Option<String>) void {
         match value {
             None: self.SetAttributeValue(attributeName, .None)
-            Some(found): self.SetAttributeValue(attributeName, .Some(.Str(text.Copy(found))))
+            Some(found): self.SetAttributeValue(attributeName, .Some(gvariant.String(text.Copy(found))))
         }
     }
 
     /// g_menu_item_get_attribute_value.
-    fn GetAttributeValue(self, attributeName String, expectedType Option<String>) Option<Variant> {
+    fn GetAttributeValue(self, attributeName String, expectedType Option<String>) Option<gvariant.Variant> {
         const item = self.handle
-        ui.Edit(fn(&state UiState) Option<Variant> capture(item, attributeName, expectedType) {
+        ui.Edit(fn(&state UiState) Option<gvariant.Variant> capture(item, attributeName, expectedType) {
             const index = liveMenuItem(&state, item) else { return .None }
-            editArena<menuItemRecord, Option<Variant>>(&state.objects.menuItems, u64.From(index), fn(&record menuItemRecord) Option<Variant> capture(attributeName, expectedType) { itemDataAttribute(&record.data, attributeName, expectedType) })
+            editArena<menuItemRecord, Option<gvariant.Variant>>(&state.objects.menuItems, u64.From(index), fn(&record menuItemRecord) Option<gvariant.Variant> capture(attributeName, expectedType) { itemDataAttribute(&record.data, attributeName, expectedType) })
         })
     }
 
@@ -689,7 +690,7 @@ struct MenuItem {
     }
 
     /// g_menu_item_set_action_and_target_value.
-    fn SetActionAndTargetValue(self, actionName Option<String>, target Option<Variant>) void {
+    fn SetActionAndTargetValue(self, actionName Option<String>, target Option<gvariant.Variant>) void {
         menuItemEdit(self.handle, fn(&state UiState, &data menuItemData) void capture(actionName, target) {
             discard state
             itemDataSetActionAndTarget(&data, actionName, target)
@@ -754,7 +755,7 @@ struct menuEffect {
     kind u8
     widget WidgetId
     name String
-    value Option<Variant>
+    value Option<gvariant.Variant>
     flag bool
     muxer u32
     flags u32
@@ -787,7 +788,7 @@ fn menuEffectStackApply() u8 { 12 }
 
 fn menuEffectNestedPopover() u8 { 13 }
 
-fn queueMenuEffect(&state UiState, kind u8, widget WidgetId, name String, value Option<Variant>, flag bool, muxer u32) void {
+fn queueMenuEffect(&state UiState, kind u8, widget WidgetId, name String, value Option<gvariant.Variant>, flag bool, muxer u32) void {
     discard state.objects.menuEffects.add(menuEffect { kind = kind widget = widget name = text.Copy(name) value = variantOptionCopy(value) flag = flag muxer = muxer flags = 0 stack = noStackEffects() })
 }
 

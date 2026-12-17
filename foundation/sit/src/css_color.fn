@@ -436,7 +436,7 @@ fn evalCssRelativeColor(
     var result [4]f64 = [0.0, 0.0, 0.0, origin.Alpha]
     var slot usize = 0
     while slot < 3 {
-        result[slot] = match evalCssChannelSum(&tokens, &index, &channels, scales[slot]) {
+        result[slot] = match evalCssChannelTerm(&tokens, &index, &channels, scales[slot]) {
             None: { return .None }
             Some(value): value
         }
@@ -445,7 +445,7 @@ fn evalCssRelativeColor(
     skipCssSpaceAt(&tokens, &index)
     if cssCodeAt(&tokens, index) == 19 && cssTokenTextAt(&tokens, index) == "/" {
         index += 1
-        result[3] = match evalCssChannelSum(&tokens, &index, &channels, 1.0) {
+        result[3] = match evalCssChannelTerm(&tokens, &index, &channels, 1.0) {
             None: { return .None }
             Some(value): value
         }

@@ -883,6 +883,23 @@ fn fillSvgPath(&path svgPath, matrix svgMatrix, width i32, height i32, evenOdd b
     fillFixedPath(&fixed, width, height, evenOdd)
 }
 
+/// cairo's tor coverage of first minus second, the polygon cairo rasterizes when it fills first through a
+/// clip that excludes second; both paths must wind the same way.
+fn fillSvgDifference(&first svgPath, &second svgPath, width i32, height i32) own nativeGrid {
+    var outer = fixedPathOf(&first, identityMatrix())
+    var inner = fixedPathOf(&second, identityMatrix())
+    var edges = fixedPathPolygon(&outer, width, height)
+    var holes = fixedPathPolygon(&inner, width, height)
+    var index u64 = 0
+    while index < holes.len() {
+        var edge = fixedEdgeAt(&holes, index)
+        edge.direction = edge.direction * 2
+        discard edges.add(edge)
+        index += 1
+    }
+    torRasterizeRule(&edges, width, height, 0)
+}
+
 fn fillFixedPath(&path fixedPath, width i32, height i32, evenOdd bool) own nativeGrid {
     var edges = fixedPathPolygon(&path, width, height)
     if !fixedFillIsRectilinear(&path) return torRasterize(&edges, width, height, evenOdd)

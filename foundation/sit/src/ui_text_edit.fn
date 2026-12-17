@@ -35,7 +35,7 @@ fn textErrorBellIn(&state UiState, slot u32) void {
     restoreWidget(&state, window, $node)
     if !presented return
     queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// begin_change.
@@ -169,7 +169,7 @@ fn textInsertTextDirect(id WidgetId, piece String, position i32) i32 {
     textWithVoid(id, fn(&state UiState, slot u32) void {
         textUpdatePlaceholderVisibility(&state, slot)
         if textOf(&state, slot).propagateTextWidth {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
     })
     position + addedCount
@@ -197,7 +197,7 @@ fn textDeleteText(id WidgetId, startPos i32, endPos i32) void {
     textWithVoid(id, fn(&state UiState, slot u32) void {
         textUpdatePlaceholderVisibility(&state, slot)
         if textOf(&state, slot).propagateTextWidth {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
     })
 }
@@ -755,7 +755,7 @@ fn textToggleOverwrite(&state UiState, slot u32) void {
     }
     storeTextState(&state, slot, value)
     textPendCursorBlink(&state, slot)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_text_real_activate.
@@ -1228,7 +1228,7 @@ fn textMotion(id WidgetId) void {
 /// gtk_text_focus_changed.
 fn textFocusChanged(id WidgetId, focusIn bool) void {
     textWithVoid(id, fn(&state UiState, slot u32) void capture(focusIn) {
-        state.drawPending = true
+        markDrawPending(&state)
         if focusIn {
             textResetBlinkTime(&state, slot)
             textCheckCursorBlink(&state, slot)
@@ -1786,7 +1786,7 @@ fn textSetPlaceholderText(id WidgetId, chars String) void {
             var label = takeWidget(&state, existing)
             label.text = text.Copy(chars)
             restoreWidget(&state, existing, $label)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     } else {
         const label = NewLabel(chars)
@@ -1951,7 +1951,7 @@ struct Text implements Widget, Editable {
 
     fn SetPropagateTextWidth(self, propagateTextWidth bool) void {
         textEditState(self.id, fn(&value textState) void capture(propagateTextWidth) { value.propagateTextWidth = propagateTextWidth })
-        ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+        ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
     }
 
     fn GetTextLength(self) u16 {
@@ -1987,7 +1987,7 @@ fn textEditState(id WidgetId, change fn(&textState) void) void {
         var value = textOf(&state, slot)
         change(&value)
         storeTextState(&state, slot, value)
-        state.drawPending = true
+        markDrawPending(&state)
     })
     flushStateChanges()
 }

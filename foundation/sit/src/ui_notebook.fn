@@ -511,7 +511,7 @@ fn notebookSetVisibleIn(&state UiState, slot u32, visible bool) void {
     if parent != noWidget() {
         invalidateChildrenStyle(&state, parent)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn notebookSetHexpandIn(&state UiState, slot u32, horizontal bool, vertical bool) void {
@@ -547,7 +547,7 @@ fn notebookStackAdd(&state UiState, slot u32, stack u32, child u32) void {
     insertWidgetAfter(&state, child, stack, tail)
     storeStackPage(&state, child, newStackPageInfo())
     setChildVisible(&state, child, false)
-    state.layoutValid = false
+    markLayoutStale(&state)
     if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)
         const lookup489512 = stackSetVisibleChild(&state, stack, child, value.transition)
@@ -888,7 +888,7 @@ fn notebookChildReordered(&state UiState, slot u32, page u32) void {
     notebookInsertAfter(&state, page, tabs, sibling)
     notebookUpdateArrowState(&state, slot)
     notebookUpdateLabels(&state, slot)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// update_arrow_state.
@@ -1242,7 +1242,7 @@ fn notebookStopReorder(&state UiState, slot u32) void {
         nb.dndTimer = 0
     }
     storeNotebook(&state, slot, nb)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_notebook_gesture_released.
@@ -1314,7 +1314,7 @@ fn notebookScrollTimer(id WidgetId) bool {
         if firstTab != noWidget() && nb.curPage != noWidget() {
             nb.firstTab = firstTab
             storeNotebook(&state, slot, nb)
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
         true
     })
@@ -1361,7 +1361,7 @@ fn notebookMotion(id WidgetId, x f64, y f64, modifiers u32) void {
             }
         }
         if nb.operation == notebookDragReorder() {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
     })
     notebookFlush()

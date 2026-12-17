@@ -244,9 +244,9 @@ fn pictureSetPaintable(&state UiState, slot u32, paintable PaintableId, &notes a
     storePicture(&state, slot, changed)
     releasePaintable(&state, previous)
     if sizeChanged {
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
-    state.drawPending = true
+    markDrawPending(&state)
     discard notes.add(eventPictureNotifyPaintable())
 }
 
@@ -324,9 +324,9 @@ fn pictureSetContentFit(&state UiState, slot u32, fit ContentFit, &notes arena<u
     changed.contentFit = fit
     storePicture(&state, slot, changed)
     if resize {
-        state.layoutValid = false
+        markLayoutStale(&state)
     }
-    state.drawPending = true
+    markDrawPending(&state)
     discard notes.add(eventPictureNotifyContentFit())
     if notifyKeep {
         discard notes.add(eventPictureNotifyKeepAspectRatio())
@@ -399,7 +399,7 @@ contract IsPicture {
             var changed = picture
             changed.canShrink = canShrink
             storePicture(&state, slot, changed)
-            state.layoutValid = false
+            markLayoutStale(&state)
             discard notes.add(eventPictureNotifyCanShrink())
         })
     }
@@ -482,7 +482,7 @@ contract IsPicture {
             var changed = picture
             changed.isolateContents = isolateContents
             storePicture(&state, slot, changed)
-            state.layoutValid = false
+            markLayoutStale(&state)
             discard notes.add(eventPictureNotifyIsolateContents())
         })
     }

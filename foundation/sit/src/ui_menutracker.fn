@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import std.text
 
 /// GtkMenuTracker: the observable muxer, the flags, who receives the inserted items and the toplevel section.
@@ -57,6 +58,32 @@ struct trackerItemRecord {
     hasOpener bool
     openerAction String
     openerFirstTime bool
+}
+
+fn reservedTrackerItem() trackerItemRecord {
+    trackerItemRecord {
+        live = false
+        refs = 0
+        muxer = 0
+        actionNamespace = .None
+        actionAndTarget = .None
+        data = newMenuItemData()
+        role = itemRoleNormal()
+        isSeparator = false
+        canActivate = false
+        sensitive = false
+        toggled = false
+        submenuShown = false
+        submenuRequested = false
+        hiddenWhen = hiddenNever()
+        isVisible = false
+        fakeSection = noWidget()
+        observed = false
+        bindings = newArena<itemBinding>()
+        hasOpener = false
+        openerAction = ""
+        openerFirstTime = false
+    }
 }
 
 /// The "GtkMenuTrackerItem" data of a widget built from a tracker item.
@@ -167,7 +194,7 @@ fn itemString(&state UiState, item u32, name String) Option<String> {
     }
 }
 
-fn itemValue(&state UiState, item u32, name String) Option<Variant> {
+fn itemValue(&state UiState, item u32, name String) Option<gvariant.Variant> {
     var record = takeTrackerItem(&state, item)
     const found = itemDataAttribute(&record.data, name, .None)
     restoreTrackerItem(&state, item, $record)
@@ -442,7 +469,7 @@ fn trackerItemEnabledChanged(&state UiState, item u32, enabled bool) void {
 }
 
 /// gtk_menu_tracker_item_action_state_changed.
-fn trackerItemStateChanged(&state UiState, item u32, value Variant) void {
+fn trackerItemStateChanged(&state UiState, item u32, value gvariant.Variant) void {
     var record = takeTrackerItem(&state, item)
     if !record.canActivate {
         restoreTrackerItem(&state, item, $record)
@@ -679,7 +706,7 @@ fn trackerOpenerUpdate(&state UiState, item u32) void {
         trackerItemSetSubmenuShown(&state, item, true)
     }
     if !isOpen || first {
-        queueMenuEffect(&state, menuEffectChangeState(), WidgetId { Slot = noWidget() Generation = 0 }, actionName, .Some(.Boolean(true)), false, muxer)
+        queueMenuEffect(&state, menuEffectChangeState(), WidgetId { Slot = noWidget() Generation = 0 }, actionName, .Some(gvariant.Bool(true)), false, muxer)
         var updated = takeTrackerItem(&state, item)
         updated.openerFirstTime = false
         restoreTrackerItem(&state, item, $updated)
@@ -715,7 +742,7 @@ fn trackerOpenerFinalize(&state UiState, item u32) void {
     const actionName = text.Copy(record.openerAction)
     restoreTrackerItem(&state, item, $record)
     unregisterObserver(&state, muxer, actionName, observerRef { kind = 3 id = item })
-    queueMenuEffect(&state, menuEffectChangeState(), WidgetId { Slot = noWidget() Generation = 0 }, actionName, .Some(.Boolean(false)), false, muxer)
+    queueMenuEffect(&state, menuEffectChangeState(), WidgetId { Slot = noWidget() Generation = 0 }, actionName, .Some(gvariant.Bool(false)), false, muxer)
     trackerItemSetSubmenuShown(&state, item, false)
 }
 
@@ -770,7 +797,7 @@ fn trackerObserverEnabledChanged(&state UiState, observer observerRef, enabled b
     trackerOpenerUpdate(&state, observer.id)
 }
 
-fn trackerObserverStateChanged(&state UiState, observer observerRef, value Variant) void {
+fn trackerObserverStateChanged(&state UiState, observer observerRef, value gvariant.Variant) void {
     if !trackerItemLive(&state, observer.id) return
     if observer.kind == 2 {
         trackerItemStateChanged(&state, observer.id, value)

@@ -345,7 +345,7 @@ fn centerSetChildIn(&state UiState, slot u32, position usize, child u32) void {
     center.children[position] = child
     storeCenter(&state, slot, center)
     if child == noWidget() {
-        state.layoutValid = false
+        markLayoutStale(&state)
         return
     }
     if position == 0 {
@@ -357,7 +357,7 @@ fn centerSetChildIn(&state UiState, slot u32, position usize, child u32) void {
             appendWidget(&state, slot, child)
         }
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 fn centerChildRemoved(&state UiState, slot u32, child u32) void {
@@ -401,7 +401,7 @@ struct CenterBox implements Widget, Orientable {
             node.orientation = orientation
             restoreWidget(&state, slot, $node)
             setOrientationClass(&state, slot, orientation)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -448,7 +448,7 @@ struct CenterBox implements Widget, Orientable {
             if center.baselinePos == position return
             center.baselinePos = position
             storeCenter(&state, slot, center)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -464,7 +464,7 @@ struct CenterBox implements Widget, Orientable {
             if center.shrinkCenterLast == shrinkCenterLast return
             center.shrinkCenterLast = shrinkCenterLast
             storeCenter(&state, slot, center)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 

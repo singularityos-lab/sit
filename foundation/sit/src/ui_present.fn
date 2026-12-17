@@ -7,8 +7,8 @@ fn requestWindowSurface(id WidgetId) void {
         var node = takeWidget(&state, slot)
         node.presented = true
         restoreWidget(&state, slot, $node)
-        state.drawPending = true
-        state.layoutValid = false
+        markDrawPending(&state)
+        markLayoutStale(&state)
     })
 }
 
@@ -19,6 +19,6 @@ fn releaseWindowSurface(id WidgetId) void {
         var node = takeWidget(&state, slot)
         node.presented = false
         restoreWidget(&state, slot, $node)
-        state.drawPending = true
+        markDrawPending(&state)
     })
 }

@@ -378,6 +378,10 @@ fn setProbeScene(window Window, app Application, column Box) void {
         window.SetChild(textScene())
         return
     }
+    if scene == "dropdown" {
+        window.SetChild(dropDownScene())
+        return
+    }
     window.SetChild(column)
 }
 

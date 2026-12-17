@@ -1114,8 +1114,8 @@ fn bufferInvalidateViews(&state UiState, &record textBufferRecord) void {
             Some(slot): { textViewInvalidate(&state, slot) }
         }
     }
-    state.layoutValid = false
-    state.drawPending = true
+    markLayoutStale(&state)
+    markDrawPending(&state)
 }
 
 /// gtk_text_buffer_commit_notify: each matching callback is lent out of the buffer for its call.

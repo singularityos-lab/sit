@@ -117,7 +117,7 @@ fn widgetSetHalignIn(&state UiState, slot u32, align Align) void {
     var node = takeWidget(&state, slot)
     node.halign = align
     restoreWidget(&state, slot, $node)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_widget_set_valign inside a UI borrow.
@@ -125,7 +125,7 @@ fn widgetSetValignIn(&state UiState, slot u32, align Align) void {
     var node = takeWidget(&state, slot)
     node.valign = align
     restoreWidget(&state, slot, $node)
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_widget_set_hexpand inside a UI borrow.
@@ -153,7 +153,7 @@ fn widgetSetVisibleIn(&state UiState, slot u32, visible bool) void {
     if parent != noWidget() {
         invalidateChildrenStyle(&state, parent)
     }
-    state.layoutValid = false
+    markLayoutStale(&state)
 }
 
 /// gtk_widget_set_margin_top inside a UI borrow.
@@ -685,7 +685,7 @@ fn modelButtonSetActiveIn(&state UiState, slot u32, active bool) void {
     button.active = active
     storeModelButton(&state, slot, button)
     modelButtonUpdateState(&state, slot)
-    state.drawPending = true
+    markDrawPending(&state)
 }
 
 /// gtk_model_button_set_menu_name.

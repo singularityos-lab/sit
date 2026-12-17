@@ -115,7 +115,7 @@ fn switchTick(id WidgetId, clock FrameClock) bool {
             value.tick = 0
         }
         storeSwitch(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
         true
     })
     if !alive return false
@@ -169,7 +169,7 @@ fn switchSetActive(id WidgetId, isActive bool) void {
             value.handlePos = 0.0
         }
         storeSwitch(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
         true
     })
     if !changed return
@@ -251,7 +251,7 @@ fn switchPan(id WidgetId, pan u32, direction PanDirection, distance f64) void {
         offset /= half
         value.handlePos = reals.Clamped(offset, 0.0, 1.0)
         storeSwitch(&state, slot, value)
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
@@ -283,7 +283,7 @@ fn switchPanEnd(id WidgetId, pan u32) void {
     })
     if !apply return
     switchSetActive(id, active)
-    ui.Edit(fn(&state UiState) void { state.layoutValid = false })
+    ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
 }
 
 /// gtk_switch_direction_changed: the handle keeps its side relative to the reading direction.

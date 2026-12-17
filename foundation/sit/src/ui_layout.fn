@@ -147,6 +147,18 @@ fn shouldLayout(&state UiState, slot u32) bool {
     visible && !kindIsNative(kind)
 }
 
+/// allocate_native_children of gtk_layout_manager_allocate: popover children present themselves.
+fn presentNativeChildren(&state UiState, slot u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        if isPopoverSlot(&state, child) {
+            popoverPresentIn(&state, child)
+        }
+        child = following
+    }
+}
+
 fn usesLayoutManager(kind widgetKind) bool {
     match kind {
         Box: true
@@ -297,9 +309,9 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         ListBoxRow: childrenRequestMode(&state, slot)
         FlowBox: flowBoxRequestMode(&state, slot)
         FlowBoxChild: childrenRequestMode(&state, slot)
-        ListView: listBaseRequestMode(&state, slot)
-        GridView: listBaseRequestMode(&state, slot)
-        ColumnView: .HeightForWidth
+        ListView: .ConstantSize
+        GridView: .ConstantSize
+        ColumnView: .ConstantSize
         ListItemWidget: listItemRequestMode(&state, slot)
         Separator: .ConstantSize
         Window: childrenRequestMode(&state, slot)
@@ -513,7 +525,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         Viewport: viewportMeasure(&state, slot, orientation, forSize)
         Scrollbar: boxMeasure(&state, slot, orientation, forSize)
         MenuButton: menuButtonMeasure(&state, slot, orientation, forSize)
-        DropDown: binMeasure(&state, slot, orientation, forSize)
+        DropDown: dropDownMeasure(&state, slot, orientation, forSize)
         Popover: popoverMeasure(&state, slot, orientation, forSize)
         PopoverMenu: popoverMeasure(&state, slot, orientation, forSize)
         PopoverMenuBar: boxMeasure(&state, slot, orientation, forSize)
@@ -1227,16 +1239,17 @@ fn faceIndexAt(&state UiState, slot u32, factorX f64, factorY f64) u64 {
     const weight = withStyle<u32>(&state, slot, fn(&style cssStyle) u32 { style.fontWeight })
     const fontStyle = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 { style.fontStyle })
     const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
-    faceIndexScaled(&state, family, weight, fontStyle, size, factorX, factorY)
+    const features = withStyle<String>(&state, slot, fn(&style cssStyle) String { text.Copy(style.fontFeatures) })
+    faceIndexScaled(&state, family, weight, fontStyle, size, features, factorX, factorY)
 }
 
 /// The cached face of one family, weight, style and pixel size, opened on first use.
-fn faceIndexForFont(&state UiState, family String, weight u32, fontStyle u8, size f64) u64 {
-    faceIndexScaled(&state, family, weight, fontStyle, size, 1.0, 1.0)
+fn faceIndexForFont(&state UiState, family String, weight u32, fontStyle u8, size f64, features String) u64 {
+    faceIndexScaled(&state, family, weight, fontStyle, size, features, 1.0, 1.0)
 }
 
-fn faceIndexScaled(&state UiState, family String, weight u32, fontStyle u8, size f64, factorX f64, factorY f64) u64 {
-    const base = family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size)
+fn faceIndexScaled(&state UiState, family String, weight u32, fontStyle u8, size f64, features String, factorX f64, factorY f64) u64 {
+    const base = family + "|" + format.U32(weight) + "|" + format.U8(fontStyle) + "|" + reals.Shortest(size) + "|" + features
     const key = if factorX == 1.0 && factorY == 1.0 { base } else { base + "@" + reals.Shortest(factorX) + "x" + reals.Shortest(factorY) }
     var index u64 = 0
     while index < state.faceKeys.len() {
@@ -1245,7 +1258,7 @@ fn faceIndexScaled(&state UiState, family String, weight u32, fontStyle u8, size
         index += 1
     }
     const width = if factorX == factorY { 0.0 } else { size * factorX }
-    const opened = openStretchedFace(family, f64.From(weight), fontStyle != 0, size * factorY, width) else { panic("text: no face for " + key) }
+    const opened = openStretchedFace(family, f64.From(weight), fontStyle != 0, size * factorY, width, features) else { panic("text: no face for " + key) }
     discard state.faces.add($opened)
     discard state.faceKeys.add(text.Copy(key))
     state.faces.len() - 1
@@ -1495,6 +1508,9 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
         }
     }
     restoreWidget(&state, slot, $stored)
+    if usesLayoutManager(node.kind) {
+        presentNativeChildren(&state, slot)
+    }
     match node.kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Grid: gridAllocate(&state, slot, contentX, contentY, aw, ah)
@@ -1512,7 +1528,7 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
         Viewport: viewportAllocate(&state, slot, contentX, contentY, aw, ah)
         Scrollbar: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         MenuButton: menuButtonAllocate(&state, slot, contentX, contentY, aw, ah, ab)
-        DropDown: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        DropDown: dropDownAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Popover: popoverAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         PopoverMenu: popoverAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         PopoverMenuBar: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)

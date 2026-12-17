@@ -1,5 +1,6 @@
 package sit
 
+import gvariant
 import reals
 import std.text
 
@@ -133,54 +134,27 @@ fn colorSwatchPrimaryAction(swatch WidgetId) bool {
     false
 }
 
-/// The "(dddd)" parameter of the color actions, in GVariant text form.
-fn colorActionParameter(color Rgba) Variant {
-    .Str("(" + variantDoubleText(color.Red) + ", " + variantDoubleText(color.Green) + ", " + variantDoubleText(color.Blue) + ", " + variantDoubleText(color.Alpha) + ")")
+/// The "(dddd)" parameter of the color actions.
+fn colorActionParameter(color Rgba) gvariant.Variant {
+    var members = gvariant.NewTuple()
+    members.Add(gvariant.Double(color.Red))
+    members.Add(gvariant.Double(color.Green))
+    members.Add(gvariant.Double(color.Blue))
+    members.Add(gvariant.Double(color.Alpha))
+    members.Tuple()
 }
 
-/// The four doubles of a color action parameter.
-fn colorFromActionParameter(parameter Option<Variant>) Rgba {
-    var color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
-    const source = match parameter {
-        None: { return color }
-        Some(value): variantString(value)
+/// The four doubles of a "(dddd)" color action parameter.
+fn colorFromActionParameter(parameter Option<gvariant.Variant>) Rgba {
+    match parameter {
+        None: Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        Some(value): colorFromTuple(value)
     }
-    var numbers = scanColorNumbers(source)
-    if numbers.len() < 4 return color
-    color.Red = visitArena<f64, f64>(&numbers, 0, fn(item f64) f64 { item })
-    color.Green = visitArena<f64, f64>(&numbers, 1, fn(item f64) f64 { item })
-    color.Blue = visitArena<f64, f64>(&numbers, 2, fn(item f64) f64 { item })
-    color.Alpha = visitArena<f64, f64>(&numbers, 3, fn(item f64) f64 { item })
-    color
 }
 
-/// Every number of a GVariant text value, in order.
-fn scanColorNumbers(source String) own arena<f64> {
-    var numbers = newArena<f64>()
-    const length = text.ByteLen(source)
-    var index u64 = 0
-    while index < length {
-        const byte = utf8Byte(source, index)
-        const starts = (byte >= 48 && byte <= 57) || byte == 45 || byte == 46
-        if !starts {
-            index += 1
-            continue
-        }
-        var end = index
-        while end < length {
-            const inner = utf8Byte(source, end)
-            const part = (inner >= 48 && inner <= 57) || inner == 45 || inner == 43 || inner == 46 || inner == 101 || inner == 69
-            if !part break
-            end += 1
-        }
-        const word = byteSlice(source, index, end)
-        const scanned = reals.Scan(word)
-        if scanned.Used == text.ByteLen(word) {
-            discard numbers.add(scanned.Value)
-        }
-        index = end
-    }
-    numbers
+fn colorFromTuple(value gvariant.Variant) Rgba {
+    if !value.Is("(dddd)") return Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    Rgba { Red = value.Child(0).Double() Green = value.Child(1).Double() Blue = value.Child(2).Double() Alpha = value.Child(3).Double() }
 }
 
 /// gtk_color_swatch_activate: color.select with the swatch color.

@@ -177,7 +177,7 @@ fn setOverlayFlag(id WidgetId, child WidgetId, index u8, value bool) void {
         }
         restoreWidget(&state, childSlot, $node)
         if changed {
-            state.layoutValid = false
+            markLayoutStale(&state)
         }
     })
 }
@@ -210,7 +210,7 @@ struct Overlay implements Widget {
             const childSlot = liveSlot(&state, added) else { return }
             if childSlot == overlayMain(&state, slot) return
             appendWidget(&state, slot, childSlot)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -222,7 +222,7 @@ struct Overlay implements Widget {
             const childSlot = liveSlot(&state, removed) else { return }
             if widgetLink(&state, childSlot, 0) != slot || childSlot == overlayMain(&state, slot) return
             detachWidget(&state, childSlot)
-            state.layoutValid = false
+            markLayoutStale(&state)
         })
     }
 
@@ -286,7 +286,7 @@ fn setOverlayChild(overlay WidgetId, child WidgetId) void {
         if replacement != noWidget() {
             insertWidgetAfter(&state, replacement, slot, noWidget())
         }
-        state.layoutValid = false
+        markLayoutStale(&state)
     })
 }
 
