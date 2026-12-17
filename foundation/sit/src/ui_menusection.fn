@@ -182,17 +182,6 @@ fn nthChild(&state UiState, parent u32, position i32) u32 {
     noWidget()
 }
 
-/// gtk_stack_get_child_by_name inside a UI borrow.
-fn stackChildByNameIn(&state UiState, stack u32, name String) u32 {
-    var child = widgetLink(&state, stack, 3)
-    while child != noWidget() {
-        const page = stackPageOf(&state, child)
-        if page.named && text.Equal(page.name, name) return child
-        child = widgetLink(&state, child, 2)
-    }
-    noWidget()
-}
-
 /// gtk_stack_add_named inside a UI borrow; the visible child change is applied once the state is released.
 fn menuStackAddNamedIn(&state UiState, stack u32, child u32, name String) void {
     const tail = widgetLink(&state, stack, 4)
@@ -540,6 +529,9 @@ fn menuSectionNewSection(&state UiState, item u32, parent u32) u32 {
                 widgetSetHexpandIn(&state, title, true)
                 widgetSetHalignIn(&state, title, .Start)
                 appendWidget(&state, box.itemBox, title)
+                const sectionId = widgetIdOf(&state, slot)
+                const titleId = widgetIdOf(&state, title)
+                a11yRelateTo(&state, sectionId, .LabelledBy, titleId)
             }
         }
         const itemBox = menuBoxIn(&state, .Horizontal, 0)
@@ -577,6 +569,9 @@ fn menuSectionNewSection(&state UiState, item u32, parent u32) u32 {
         restoreWidget(&state, title, $node)
         addWidgetClass(&state, title, "title")
         appendWidget(&state, holder, title)
+        const sectionId = widgetIdOf(&state, slot)
+        const titleId = widgetIdOf(&state, title)
+        a11yRelateTo(&state, sectionId, .LabelledBy, titleId)
         box.separator = holder
     } else {
         box.separator = createSeparatorIn(&state, .Horizontal)

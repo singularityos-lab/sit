@@ -300,6 +300,8 @@ fn menuBarPopoverUnmapped(&state UiState, item u32, popover u32) void {
 
 /// popover_shown.
 fn menuBarPopoverShown(&state UiState, item u32) void {
+    const shown = widgetIdOf(&state, item)
+    a11yUpdateState(&state, shown, .Expanded, AccessibleBoolean(true))
     const tracker = widgetTrackerItem(&state, item)
     if tracker == noWidget() || !trackerItemLive(&state, tracker) return
     if trackerItemShouldRequestShow(&state, tracker) {
@@ -309,6 +311,8 @@ fn menuBarPopoverShown(&state UiState, item u32) void {
 
 /// popover_hidden.
 fn menuBarPopoverHidden(&state UiState, item u32) void {
+    const hidden = widgetIdOf(&state, item)
+    a11yUpdateState(&state, hidden, .Expanded, AccessibleBoolean(false))
     const tracker = widgetTrackerItem(&state, item)
     if tracker == noWidget() || !trackerItemLive(&state, tracker) return
     if trackerItemShouldRequestShow(&state, tracker) {
@@ -431,6 +435,46 @@ fn menuRootSubtree(&state UiState, slot u32, window u32, rooting bool) void {
         const following = widgetLink(&state, child, 2)
         menuRootSubtree(&state, child, window, rooting)
         child = following
+    }
+}
+
+/// The accessible updates the root vfuncs make once a subtree joins a window: children first, as
+/// gtk_widget_root chains up before the class handler continues.
+fn widgetRootAccessibleSubtree(&state UiState, slot u32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const following = widgetLink(&state, child, 2)
+        widgetRootAccessibleSubtree(&state, child)
+        child = following
+    }
+    widgetRootAccessible(&state, slot)
+}
+
+/// gtk_popover_menu_bar_item_root, gtk_popover_menu_bar_root, gtk_popover_menu_root and
+/// gtk_flow_box_child_root.
+fn widgetRootAccessible(&state UiState, slot u32) void {
+    const widget = widgetIdOf(&state, slot)
+    match widgetKindOf(&state, slot) {
+        PopoverMenuBarItem: {
+            const item = menuBarItemOf(&state, slot)
+            const label = slotIdOrNone(&state, item.label)
+            const popover = slotIdOrNone(&state, item.popover)
+            var labels = newArena<WidgetId>()
+            discard labels.add(label)
+            a11yBatchRelationTargets(&state, widget, .LabelledBy, &labels)
+            var controls = newArena<WidgetId>()
+            discard controls.add(popover)
+            a11yBatchRelationTargets(&state, widget, .Controls, &controls)
+            a11yContextUpdate(&state, widget)
+            a11yUpdateProperty(&state, widget, .HasPopup, AccessibleBoolean(true))
+        }
+        PopoverMenuBar: { a11yUpdateProperty(&state, widget, .Orientation, AccessibleToken(0)) }
+        PopoverMenu: { a11yUpdateProperty(&state, widget, .Orientation, AccessibleToken(1)) }
+        FlowBoxChild: {
+            const selected = flowBoxChildOf(&state, slot).selected
+            a11yUpdateState(&state, widget, .Selected, AccessibleBoolean(selected))
+        }
+        _: {}
     }
 }
 

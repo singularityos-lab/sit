@@ -36,8 +36,12 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
     if mapped {
         var realizing = takeWidget(&state, slot)
         const fresh = !realizing.mapped
+        const firstRealize = !realizing.realized
         realizing.realized = true
         restoreWidget(&state, slot, $realizing)
+        if firstRealize {
+            widgetRealizeAccessible(&state, slot)
+        }
         if fresh && isRoot {
             const realized = widgetIdOf(&state, slot)
             a11yRealize(&state, realized)

@@ -502,9 +502,19 @@ fn spinAdjustmentChanged(id WidgetId) void {
         value.timerStep = record.stepIncrement
         storeSpinState(&state, slot, value)
         spinUpdateButtonsSensitivity(&state, slot)
+        spinAccessibleRange(&state, slot, record)
         queueResize(&state, slot)
     })
     flushStateChanges()
+}
+
+/// The value range and value a spin button reports to accessibility.
+fn spinAccessibleRange(&state UiState, slot u32, record adjustmentRecord) void {
+    const widget = widgetIdOf(&state, slot)
+    a11yBatchProperty(&state, widget, .ValueMax, AccessibleNumber(record.upper - record.pageSize))
+    a11yBatchProperty(&state, widget, .ValueMin, AccessibleNumber(record.lower))
+    a11yBatchProperty(&state, widget, .ValueNow, AccessibleNumber(record.value))
+    a11yContextUpdate(&state, widget)
 }
 
 /// gtk_spin_button_unset_adjustment.
@@ -667,6 +677,15 @@ fn spinValueChanged(id WidgetId) void {
     }
     emitEvent(id, eventSpinValueChanged())
     spinDo(id, fn(&state UiState, slot u32) void {
+        const spin = spinOf(&state, slot)
+        const current = adjustmentRecordOf(&state, spin.adjustmentIndex, spin.adjustmentGeneration)
+        match current {
+            None: {}
+            Some(record): {
+                const widget = widgetIdOf(&state, slot)
+                a11yUpdateProperty(&state, widget, .ValueNow, AccessibleNumber(record.value))
+            }
+        }
         spinUpdateButtonsSensitivity(&state, slot)
         var value = spinOf(&state, slot)
         value.edited = false
@@ -997,6 +1016,11 @@ fn spinConfigure(id WidgetId, adjustment Adjustment, climbRate f64, digits u32) 
         spin.climbRate = climbRate
     })
     spinUpdateWidthChars(id)
+    spinDo(id, fn(&state UiState, slot u32) void {
+        const spin = spinOf(&state, slot)
+        const record = adjustmentRecordOf(&state, spin.adjustmentIndex, spin.adjustmentGeneration) else { return }
+        spinAccessibleRange(&state, slot, record)
+    })
     spinValueChanged(id)
 }
 

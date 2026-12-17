@@ -727,6 +727,7 @@ fn createTextView() WidgetId {
         node.cursor = "text"
         restoreWidget(&state, slot, $node)
         addWidgetClass(&state, slot, "view")
+        a11yUpdateProperty(&state, id, .MultiLine, AccessibleBoolean(true))
         var tv = newTextViewState()
         tv.record = createViewRecord(&state)
         tv.textCss = addCssChildNode(&state, slot, "text")

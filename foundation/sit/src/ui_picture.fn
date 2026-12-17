@@ -365,6 +365,8 @@ contract IsPicture {
             changed.alternativeText = text.Copy(alternativeText)
             changed.hasAlternativeText = true
             storePicture(&state, slot, changed)
+            const widget = widgetIdOf(&state, slot)
+            a11yUpdateProperty(&state, widget, .Description, AccessibleString(alternativeText))
             discard notes.add(eventPictureNotifyAlternativeText())
         })
     }
@@ -378,6 +380,8 @@ contract IsPicture {
             changed.alternativeText = ""
             changed.hasAlternativeText = false
             storePicture(&state, slot, changed)
+            const widget = widgetIdOf(&state, slot)
+            a11yResetProperty(&state, widget, .Description)
             discard notes.add(eventPictureNotifyAlternativeText())
         })
     }

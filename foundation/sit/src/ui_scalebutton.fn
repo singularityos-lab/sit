@@ -453,6 +453,18 @@ fn scaleButtonScaleValueChanged(id WidgetId) void {
     WidgetRef { id = parts.plusButton thread = currentUiThread() }.SetSensitive(current < upper)
     WidgetRef { id = parts.minusButton thread = currentUiThread() }.SetSensitive(lower < current)
     emitReal(id, eventScaleButtonValueChanged(), current)
+    ui.Edit(fn(&state UiState) void capture(id, current) { a11yUpdateProperty(&state, id, .ValueNow, AccessibleNumber(current)) })
+}
+
+/// The value range and value gtk_scale_button_init and set_adjustment report.
+fn scaleButtonAccessibleRange(id WidgetId, adjustment Adjustment) void {
+    const facts = adjustmentFacts(adjustment)
+    ui.Edit(fn(&state UiState) void capture(id, facts) {
+        a11yBatchProperty(&state, id, .ValueMax, AccessibleNumber(facts.upper - facts.pageSize))
+        a11yBatchProperty(&state, id, .ValueMin, AccessibleNumber(facts.lower))
+        a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(facts.value))
+        a11yContextUpdate(&state, id)
+    })
 }
 
 /// gtk_scale_button_set_value.
@@ -506,6 +518,7 @@ fn scaleButtonSetAdjustmentOption(id WidgetId, adjustment Option<Adjustment>) vo
     if parts.scale.Slot != noWidget() {
         Scale { id = parts.scale thread = currentUiThread() }.SetAdjustment(chosen)
     }
+    scaleButtonAccessibleRange(id, chosen)
 }
 
 /// gtk_scale_button_set_adjustment.
@@ -616,6 +629,7 @@ fn initScaleButton(id WidgetId) void {
         addWidgetClass(&state, slot, "scale")
     })
     scale.SetAdjustment(adjustment)
+    scaleButtonAccessibleRange(id, adjustment)
     const scroll = NewEventControllerScroll(scrollFlagVertical())
     discard scroll.OnScroll(fn(dx f64, dy f64) bool capture(id) {
         discard dx

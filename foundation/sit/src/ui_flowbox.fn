@@ -181,6 +181,8 @@ fn flowBoxChildSetSelected(&state UiState, child u32, selected bool) bool {
     } else {
         widgetUpdateStateFlags(&state, child, 0, StateFlagsSelected())
     }
+    const widget = widgetIdOf(&state, child)
+    a11yUpdateState(&state, widget, .Selected, AccessibleBoolean(selected))
     true
 }
 
@@ -2011,6 +2013,7 @@ struct FlowBox implements Widget, Orientable {
             }
             value.selectionMode = mode
             storeFlowBox(&state, box, value)
+            a11yUpdateProperty(&state, self.id, .MultiSelectable, AccessibleBoolean(mode == .Multiple))
             if dirty {
                 flowBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
             }

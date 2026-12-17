@@ -60,11 +60,15 @@ contract IsSpinner {
     /// gtk_spinner_start.
     fn Start(self) void {
         self.SetSpinning(true)
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id) { a11yUpdateState(&state, id, .Busy, AccessibleBoolean(true)) })
     }
 
     /// gtk_spinner_stop.
     fn Stop(self) void {
         self.SetSpinning(false)
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id) { a11yUpdateState(&state, id, .Busy, AccessibleBoolean(false)) })
     }
 }
 

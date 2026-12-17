@@ -471,6 +471,10 @@ fn initLevelBar(id WidgetId) void {
         levelUpdateModeClasses(&state, slot)
         levelUpdateBlockNodes(&state, slot)
         levelUpdateLevelClasses(&state, slot)
+        a11yBatchProperty(&state, id, .ValueMax, AccessibleNumber(1.0))
+        a11yBatchProperty(&state, id, .ValueMin, AccessibleNumber(0.0))
+        a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(0.0))
+        a11yContextUpdate(&state, id)
     })
     discard subscribe(id, eventDestroy(), fn() void capture(id) {
         ui.Edit(fn(&state UiState) void capture(id) {
@@ -630,6 +634,10 @@ contract IsLevelBar {
             levelEnsureOffsetsInRange(&state, slot)
             levelUpdateBlockNodes(&state, slot)
             levelUpdateLevelClasses(&state, slot)
+            const updated = meterOf(&state, slot)
+            a11yBatchProperty(&state, id, .ValueMax, AccessibleNumber(updated.maxValue))
+            a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(updated.curValue))
+            a11yContextUpdate(&state, id)
         })
         flushDestroyedWidgets()
     }
@@ -651,6 +659,10 @@ contract IsLevelBar {
             }
             levelUpdateBlockNodes(&state, slot)
             levelUpdateLevelClasses(&state, slot)
+            const updated = meterOf(&state, slot)
+            a11yBatchProperty(&state, id, .ValueMin, AccessibleNumber(updated.minValue))
+            a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(updated.curValue))
+            a11yContextUpdate(&state, id)
         })
         flushDestroyedWidgets()
     }
@@ -681,6 +693,8 @@ contract IsLevelBar {
             if valueValue == meterOf(&state, slot).curValue return
             levelSetValueInternal(&state, slot, valueValue)
             levelUpdateLevelClasses(&state, slot)
+            const current = meterOf(&state, slot).curValue
+            a11yUpdateProperty(&state, id, .ValueNow, AccessibleNumber(current))
         })
     }
 }

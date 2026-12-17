@@ -69,10 +69,25 @@ fn frameSetLabelWidgetIn(&state UiState, slot u32, label u32) void {
     frame.label = noWidget()
     storeFrame(&state, slot, frame)
     unparentIn(&state, old)
-    if label == noWidget() return
-    frame.label = label
-    storeFrame(&state, slot, frame)
-    setParentIn(&state, label, slot)
+    if label != noWidget() {
+        frame.label = label
+        storeFrame(&state, slot, frame)
+        setParentIn(&state, label, slot)
+    }
+    frameUpdateAccessibleRelation(&state, slot)
+}
+
+/// update_accessible_relation: the child is labelled by the label widget.
+fn frameUpdateAccessibleRelation(&state UiState, slot u32) void {
+    const frame = frameOf(&state, slot)
+    if frame.child == noWidget() return
+    const child = widgetIdOf(&state, frame.child)
+    if frame.label != noWidget() {
+        const label = widgetIdOf(&state, frame.label)
+        a11yRelateTo(&state, child, .LabelledBy, label)
+        return
+    }
+    a11yResetRelation(&state, child, .LabelledBy)
 }
 
 /// gtk_frame_set_child.
@@ -83,10 +98,12 @@ fn frameSetChildIn(&state UiState, slot u32, child u32) void {
     frame.child = noWidget()
     storeFrame(&state, slot, frame)
     unparentIn(&state, old)
-    if child == noWidget() return
-    frame.child = child
-    storeFrame(&state, slot, frame)
-    setParentIn(&state, child, slot)
+    if child != noWidget() {
+        frame.child = child
+        storeFrame(&state, slot, frame)
+        setParentIn(&state, child, slot)
+    }
+    frameUpdateAccessibleRelation(&state, slot)
 }
 
 /// Clears the label or child pointer when that widget is unparented.

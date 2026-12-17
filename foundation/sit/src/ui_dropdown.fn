@@ -140,9 +140,11 @@ fn dropDownButtonToggled(id WidgetId) void {
     const popup = Popover { id = widgetIdOfSlot(value.popup) thread = currentUiThread() }
     if toggleButtonActive(widgetIdOfSlot(value.button)) {
         popup.Popup()
-        return
+    } else {
+        popup.Popdown()
     }
-    popup.Popdown()
+    const expanded = toggleButtonActive(widgetIdOfSlot(value.button))
+    ui.Edit(fn(&state UiState) void capture(id, expanded) { a11yUpdateState(&state, id, .Expanded, AccessibleBoolean(expanded)) })
 }
 
 /// popover_closed.
@@ -174,6 +176,10 @@ fn dropDownSelectionChanged(id WidgetId) void {
     if !value.hasModel return
     const selection = SingleSelection { handle = value.selection }
     const selected = selection.GetSelected()
+    ui.Edit(fn(&state UiState) void capture(id) { a11yResetProperty(&state, id, .ValueText) })
+    if selected != InvalidListPosition() {
+        dropDownAccessibleValue(id, value.hasExpression, selection.GetSelectedItem())
+    }
     const stack = Stack { id = widgetIdOfSlot(value.buttonStack) thread = currentUiThread() }
     if selected == InvalidListPosition() {
         stack.SetVisibleChildName("empty")
@@ -184,6 +190,28 @@ fn dropDownSelectionChanged(id WidgetId) void {
     dropDownResetSearch(value)
     SingleSelection { handle = value.popupSelection }.SetSelected(selected)
     emitEvent(id, eventDropDownSelected())
+}
+
+/// The value text selection_changed gives: the expression on the item, else a string object's string.
+fn dropDownAccessibleValue(id WidgetId, hasExpression bool, item Option<ModelItem>) void {
+    match item {
+        Some(chosen): dropDownAccessibleItem(id, hasExpression, chosen)
+        None: {}
+    }
+}
+
+fn dropDownAccessibleItem(id WidgetId, hasExpression bool, chosen ModelItem) void {
+    if hasExpression {
+        const evaluated = runItemText(id, chosen) else { return }
+        ui.Edit(fn(&state UiState) void capture(id, evaluated) { a11yUpdateProperty(&state, id, .ValueText, AccessibleString(evaluated)) })
+        return
+    }
+    match chosen {
+        Text(string): {
+            ui.Edit(fn(&state UiState) void capture(id, string) { a11yUpdateProperty(&state, id, .ValueText, AccessibleString(string)) })
+        }
+        _: {}
+    }
 }
 
 /// gtk_list_item_base_update of the button item: unbinds the old item and binds the selected one.

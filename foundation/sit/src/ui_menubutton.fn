@@ -175,7 +175,16 @@ fn menuButtonUpdatePopoverDirection(&state UiState, slot u32) void {
 /// update_sensitivity.
 fn menuButtonUpdateSensitivity(&state UiState, slot u32) void {
     const value = menuButtonOf(&state, slot)
-    setWidgetSensitive(&state, value.button, value.popover != noWidget() || value.hasCreatePopup)
+    const hasPopup = value.popover != noWidget() || value.hasCreatePopup
+    setWidgetSensitive(&state, value.button, hasPopup)
+    const button = widgetIdOf(&state, value.button)
+    a11yUpdateProperty(&state, button, .HasPopup, AccessibleBoolean(hasPopup))
+    if value.popover != noWidget() {
+        const popover = widgetIdOf(&state, value.popover)
+        a11yRelateTo(&state, button, .Controls, popover)
+        return
+    }
+    a11yResetRelation(&state, button, .Controls)
 }
 
 /// gtk_menu_button_toggled.
@@ -190,9 +199,11 @@ fn menuButtonToggled(id WidgetId) void {
     const popover = widgetIdOfSlot(current.popover)
     if active {
         popoverPopup(popover)
+        ui.Edit(fn(&state UiState) void capture(id) { a11yUpdateState(&state, id, .Expanded, AccessibleBoolean(true)) })
         return
     }
     popoverPopdown(popover)
+    ui.Edit(fn(&state UiState) void capture(id) { a11yResetState(&state, id, .Expanded) })
 }
 
 /// The id of a live slot, for handles taken out of a state copy.
@@ -275,6 +286,7 @@ fn menuButtonSetPopover(id WidgetId, popover WidgetId) void {
 fn menuButtonSetMenuModel(id WidgetId, model u32) void {
     if model != noWidget() {
         const popover = popoverMenuNewFromModelFull(model, PopoverMenuFlagsSliding())
+        ui.Edit(fn(&state UiState) void capture(id, popover) { a11yRelateTo(&state, popover, .LabelledBy, id) })
         menuButtonSetPopover(id, popover)
     } else {
         menuButtonSetPopover(id, noWidgetId())

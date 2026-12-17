@@ -19,6 +19,8 @@ fn setOrientationClass(&state UiState, slot u32, orientation Orientation) void {
             removeWidgetClass(&state, slot, "horizontal")
         }
     }
+    const widget = widgetIdOf(&state, slot)
+    a11yUpdateProperty(&state, widget, .Orientation, AccessibleToken(if isHorizontal(orientation) { 0 } else { 1 }))
 }
 
 /// Appends child to the end of parent's children, moving it out of any previous parent.
@@ -481,6 +483,10 @@ struct Button implements Widget, IsActionable {
             setSingleChild(id, label.id)
             const underline = widgetBool(id, fn(node widgetNode) bool { node.useUnderline })
             label.SetUseUnderline(underline)
+            if !underline {
+                const labelId = label.id
+                ui.Edit(fn(&state UiState) void capture(id, labelId) { a11yRelateTo(&state, id, .LabelledBy, labelId) })
+            }
         }
         label.SetLabel(value)
         const canShrink = widgetBool(id, fn(node widgetNode) bool { node.canShrink })
@@ -647,6 +653,8 @@ contract IsWindow {
 
     fn SetTitle(self, title String) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, title) { a11yUpdateProperty(&state, id, .Label, AccessibleString(title)) })
     }
 
     fn GetTitle(self) String {
@@ -811,7 +819,16 @@ contract IsWindow {
     }
 
     fn SetModal(self, setting bool) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(setting) { node.modal = setting })
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, setting) {
+            const slot = liveSlot(&state, id) else { return }
+            var node = takeWidget(&state, slot)
+            const same = node.modal == setting
+            node.modal = setting
+            restoreWidget(&state, slot, $node)
+            if same return
+            a11yUpdateProperty(&state, id, .Modal, AccessibleBoolean(setting))
+        })
     }
 
     fn GetModal(self) bool {
@@ -904,6 +921,7 @@ fn NewWindow() Window {
         setCssVisible(&state.css, css, false)
         addWidgetClass(&state, created.Slot, "background")
         discard state.windows.add(created.Slot)
+        a11yUpdateState(&state, created, .Hidden, AccessibleBoolean(true))
         created
     })
     attachShortcutManager(id)

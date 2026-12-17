@@ -106,12 +106,30 @@ fn checkButtonSetActive(button WidgetId, setting bool) void {
         }
         node.toggleActive = setting
         restoreWidget(&state, slot, $node)
+        checkUpdateAccessibleState(&state, slot)
         true
     })
     flushStateChanges()
     if changed {
         emitEvent(button, eventToggled())
     }
+}
+
+/// update_accessible_state: mixed when inconsistent, else the active state.
+fn checkUpdateAccessibleState(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const inconsistent = node.inconsistent
+    const active = node.toggleActive
+    restoreWidget(&state, slot, $node)
+    var checked AccessibleTristate = .False
+    if active {
+        checked = .True
+    }
+    if inconsistent {
+        checked = .Mixed
+    }
+    const widget = widgetIdOf(&state, slot)
+    a11yUpdateState(&state, widget, .Checked, AccessibleTristateOf(checked))
 }
 
 /// gtk_check_button_set_inconsistent.
@@ -130,12 +148,14 @@ fn checkButtonSetInconsistent(button WidgetId, inconsistent bool) void {
             if indicator != noWidget() {
                 widgetUpdateStateFlags(&state, indicator, StateFlagsInconsistent(), 0)
             }
+            checkUpdateAccessibleState(&state, slot)
             return
         }
         widgetUpdateStateFlags(&state, slot, 0, StateFlagsInconsistent())
         if indicator != noWidget() {
             widgetUpdateStateFlags(&state, indicator, 0, StateFlagsInconsistent())
         }
+        checkUpdateAccessibleState(&state, slot)
     })
     flushStateChanges()
 }
@@ -304,9 +324,10 @@ struct CheckButton implements Widget {
     fn SetLabel(self, label String) void {
         const id = self.id
         if label == "" {
-            widgetDo(id, fn(&state UiState, slot u32) void {
+            widgetDo(id, fn(&state UiState, slot u32) void capture(label) {
                 checkButtonPlaceChild(&state, slot, noWidget(), 1)
                 removeWidgetClass(&state, slot, "text-button")
+                checkLabelAccessible(&state, slot, label)
             })
             return
         }
@@ -342,6 +363,7 @@ struct CheckButton implements Widget {
             })
         }
         Label { id = labelId thread = currentUiThread() }.SetLabel(label)
+        widgetDo(id, fn(&state UiState, slot u32) void capture(label) { checkLabelAccessible(&state, slot, label) })
     }
 
     fn GetLabel(self) String {
@@ -437,6 +459,7 @@ fn NewCheckButton() CheckButton {
         node.focusable = true
         node.childType = 1
         restoreWidget(&state, slot, $node)
+        checkUpdateAccessibleState(&state, slot)
     })
     attachClassShortcuts(id)
     const click = createController(.Click)
@@ -481,4 +504,19 @@ fn NewCheckButtonWithMnemonic(label String) CheckButton {
     button.SetUseUnderline(true)
     button.SetLabel(label)
     button
+}
+
+/// The label property gtk_check_button_set_label gives: the label child's text, mnemonics stripped.
+fn checkLabelAccessible(&state UiState, slot u32, label String) void {
+    const node = takeWidget(&state, slot)
+    const childType = node.childType
+    restoreWidget(&state, slot, $node)
+    const child = checkChildSlot(&state, slot)
+    const widget = widgetIdOf(&state, slot)
+    if childType == 1 && child != noWidget() {
+        const shown = labelTextOf(&state, child)
+        a11yUpdateProperty(&state, widget, .Label, AccessibleString(shown))
+        return
+    }
+    a11yUpdateProperty(&state, widget, .Label, AccessibleString(label))
 }

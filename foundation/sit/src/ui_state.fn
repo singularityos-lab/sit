@@ -212,7 +212,14 @@ fn widgetIdOf(&state UiState, slot u32) WidgetId {
     id
 }
 
+/// gtk_widget_init: a new widget node, whose accessible starts hidden.
 fn createWidget(&state UiState, kind widgetKind) WidgetId {
+    const created = createWidgetNode(&state, kind)
+    a11yUpdateState(&state, created, .Hidden, AccessibleBoolean(true))
+    created
+}
+
+fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
     const element = internName(&state.names, widgetCssName(kind))
     const css = addCssNode(&state.css, element, noCssNode())
     const count = state.free.len()
@@ -456,6 +463,9 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     muxersWidgetParented(&state, slot)
     shortcutsWidgetParented(&state, slot)
     menuWidgetsParented(&state, slot)
+    if rootWindowOf(&state, slot) != noWidget() {
+        widgetRootAccessibleSubtree(&state, slot)
+    }
     listWidgetParentChanged(&state, slot)
     surfaceTransformsRooted(&state, slot)
     if added {

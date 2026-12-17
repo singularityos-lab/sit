@@ -44,6 +44,7 @@ struct modelButtonState {
     focusPartner WidgetId
     clickKind u8
     clickItem u32
+    parentButton u32
 }
 
 fn copyModelButtonState(value modelButtonState) modelButtonState {
@@ -71,6 +72,7 @@ fn copyModelButtonState(value modelButtonState) modelButtonState {
         focusPartner = value.focusPartner
         clickKind = value.clickKind
         clickItem = value.clickItem
+        parentButton = value.parentButton
     }
 }
 
@@ -349,6 +351,7 @@ fn createModelButtonIn(&state UiState) u32 {
         focusPartner = noWidgetId()
         clickKind = 0
         clickItem = noWidget()
+        parentButton = noWidget()
     })
     attachExtra(&state, slot, $data)
     updateNodeOrdering(&state, slot)
@@ -605,6 +608,63 @@ fn modelButtonSetRoleIn(&state UiState, slot u32, role u8) void {
     }
     updateNodeName(&state, slot)
     modelButtonUpdateState(&state, slot)
+    modelButtonUpdateAtContext(&state, slot)
+    modelButtonUpdateAccessible(&state, slot)
+}
+
+/// update_at_context: the role follows the button role.
+fn modelButtonUpdateAtContext(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    var role AccessibleRole = .MenuItem
+    if button.role == buttonRoleCheck() {
+        role = .MenuItemCheckbox
+    }
+    if button.role == buttonRoleRadio() {
+        role = .MenuItemRadio
+    }
+    const widget = widgetIdOf(&state, slot)
+    a11yContextSetRole(&state, widget, role)
+}
+
+/// update_accessible_properties.
+fn modelButtonUpdateAccessible(&state UiState, slot u32) void {
+    const button = modelButtonOf(&state, slot)
+    const widget = widgetIdOf(&state, slot)
+    const hasMenu = optionalTextSet(button.menuName)
+    if hasMenu || button.popover != noWidget() {
+        a11yUpdateState(&state, widget, .Expanded, AccessibleBoolean(false))
+        a11yUpdateProperty(&state, widget, .HasPopup, AccessibleBoolean(true))
+    } else {
+        a11yResetProperty(&state, widget, .HasPopup)
+        a11yResetState(&state, widget, .Expanded)
+    }
+    a11yResetRelation(&state, widget, .Controls)
+    if button.popover != noWidget() {
+        const popover = widgetIdOf(&state, button.popover)
+        a11yRelateTo(&state, widget, .Controls, popover)
+    }
+    if button.role == buttonRoleCheck() || button.role == buttonRoleRadio() {
+        a11yUpdateState(&state, widget, .Checked, AccessibleTristateOf(if button.active { .True } else { .False }))
+    } else {
+        a11yResetState(&state, widget, .Checked)
+    }
+    a11yResetRelation(&state, widget, .LabelledBy)
+    const label = widgetIdOf(&state, button.label)
+    a11yRelateTo(&state, widget, .LabelledBy, label)
+    const accel = optionalText(button.accel)
+    match accel {
+        Some(value): {
+            const parsed = acceleratorParseIn(&state, value)
+            var keyval u32 = 0
+            var mods u32 = 0
+            if parsed.ok {
+                keyval = parsed.keyval
+                mods = parsed.mods
+            }
+            a11yUpdateProperty(&state, widget, .KeyShortcuts, AccessibleString(acceleratorAccessibleLabel(keyval, mods)))
+        }
+        None: { a11yResetProperty(&state, widget, .KeyShortcuts) }
+    }
 }
 
 /// update_visibility.
@@ -688,6 +748,10 @@ fn modelButtonSetTextIn(&state UiState, slot u32, value Option<String>) void {
     queueResize(&state, button.label)
     modelButtonUpdateVisibility(&state, slot)
     modelButtonUpdateTooltip(&state, slot)
+    const widget = widgetIdOf(&state, slot)
+    a11yResetRelation(&state, widget, .LabelledBy)
+    const label = widgetIdOf(&state, button.label)
+    a11yRelateTo(&state, widget, .LabelledBy, label)
 }
 
 /// gtk_model_button_set_use_markup.
@@ -708,6 +772,7 @@ fn modelButtonSetActiveIn(&state UiState, slot u32, active bool) void {
     if button.active == active return
     button.active = active
     storeModelButton(&state, slot, button)
+    modelButtonUpdateAccessible(&state, slot)
     modelButtonUpdateState(&state, slot)
     markDrawPending(&state)
 }
@@ -719,6 +784,7 @@ fn modelButtonSetMenuNameIn(&state UiState, slot u32, menuName Option<String>) v
     storeModelButton(&state, slot, button)
     updateNodeName(&state, slot)
     modelButtonUpdateState(&state, slot)
+    modelButtonUpdateAccessible(&state, slot)
     queueResize(&state, slot)
 }
 
@@ -775,6 +841,7 @@ fn modelButtonSetPopoverIn(&state UiState, slot u32, popover u32) void {
         setParentIn(&state, popover, slot)
         popoverSetPositionIn(&state, popover, .Right)
     }
+    modelButtonUpdateAccessible(&state, slot)
     updateNodeName(&state, slot)
     modelButtonUpdateState(&state, slot)
     queueResize(&state, slot)
@@ -787,6 +854,8 @@ fn modelButtonUpdateAccel(&state UiState, slot u32, accel Option<String>) void {
         Some(value): {
             if button.accelLabel == noWidget() {
                 const label = createLabelIn(&state, "")
+                const labelId = widgetIdOf(&state, label)
+                a11ySetRole(&state, labelId, .Presentation)
                 setWidgetCssName(&state, label, "accelerator")
                 widgetInsertBeforeIn(&state, label, slot, noWidget())
                 widgetSetHexpandIn(&state, label, true)
@@ -815,6 +884,7 @@ fn modelButtonUpdateAccel(&state UiState, slot u32, accel Option<String>) void {
         }
     }
     queueWidgetEffect(&state, menuEffectAccel(), slot)
+    modelButtonUpdateAccessible(&state, slot)
 }
 
 /// gtk_model_button_set_accel.
@@ -936,6 +1006,27 @@ fn modelButtonSwitchMenu(&state UiState, slot u32) void {
     const button = modelButtonOf(&state, slot)
     const menuName = optionalText(button.menuName)
     const name = menuName else { return }
+    const widget = widgetIdOf(&state, slot)
+    if button.role == buttonRoleNormal() {
+        const page = stackChildByNameIn(&state, stack, name)
+        const titleButton = widgetLink(&state, page, 3)
+        a11yUpdateState(&state, widget, .Expanded, AccessibleBoolean(true))
+        const titleId = widgetIdOf(&state, titleButton)
+        a11yUpdateState(&state, titleId, .Expanded, AccessibleBoolean(true))
+        if isModelButtonSlot(&state, titleButton) {
+            var title = modelButtonOf(&state, titleButton)
+            title.parentButton = slot
+            storeModelButton(&state, titleButton, title)
+        }
+    }
+    if button.role == buttonRoleTitle() {
+        const parentId = slotIdOrNone(&state, button.parentButton)
+        a11yUpdateState(&state, parentId, .Expanded, AccessibleBoolean(false))
+        a11yUpdateState(&state, widget, .Expanded, AccessibleBoolean(false))
+        var cleared = modelButtonOf(&state, slot)
+        cleared.parentButton = noWidget()
+        storeModelButton(&state, slot, cleared)
+    }
     const lookup489084 = widgetIdOf(&state, stack)
     queueMenuEffect(&state, menuEffectOpenSubmenu(), lookup489084, name, .None, false, 0)
 }
@@ -945,12 +1036,13 @@ struct modelClickPlan {
     popup WidgetId
     popdown WidgetId
     helper bool
+    collapse bool
 }
 
 /// gtk_model_button_clicked, then the ::clicked handlers the section box connected, then the user handlers.
 fn modelButtonEmitClicked(id WidgetId, keepOpen bool) void {
     const plan = ui.Edit(fn(&state UiState) modelClickPlan capture(id, keepOpen) {
-        var result = modelClickPlan { popup = noWidgetId() popdown = noWidgetId() helper = false }
+        var result = modelClickPlan { popup = noWidgetId() popdown = noWidgetId() helper = false collapse = false }
         const slot = liveSlot(&state, id) else { return result }
         if !isModelButtonSlot(&state, slot) return result
         var button = modelButtonOf(&state, slot)
@@ -978,14 +1070,19 @@ fn modelButtonEmitClicked(id WidgetId, keepOpen bool) void {
             if popover != noWidget() {
                 result.popdown = widgetIdOf(&state, popover)
             }
+            result.collapse = true
         }
         result
     })
     if plan.popup.Slot != noWidget() {
         popoverPopup(plan.popup)
+        ui.Edit(fn(&state UiState) void capture(id) { a11yUpdateState(&state, id, .Expanded, AccessibleBoolean(true)) })
     }
     if plan.popdown.Slot != noWidget() {
         popoverPopdown(plan.popdown)
+    }
+    if plan.collapse {
+        ui.Edit(fn(&state UiState) void capture(id) { a11yUpdateState(&state, id, .Expanded, AccessibleBoolean(false)) })
     }
     if plan.helper {
         activateActionHelper(id)

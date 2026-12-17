@@ -567,6 +567,8 @@ fn listBoxRowSetSelected(&state UiState, row u32, selected bool) bool {
     } else {
         widgetUpdateStateFlags(&state, row, 0, StateFlagsSelected())
     }
+    const widget = widgetIdOf(&state, row)
+    a11yUpdateState(&state, widget, .Selected, AccessibleBoolean(selected))
     true
 }
 
@@ -821,6 +823,12 @@ fn listBoxUpdateRow(&state UiState, box u32, row u32) void {
     } else {
         removeWidgetClass(&state, row, "activatable")
     }
+    const widget = widgetIdOf(&state, row)
+    if value.selectable && canSelect {
+        a11yUpdateState(&state, widget, .Selected, AccessibleBoolean(value.selected))
+        return
+    }
+    a11yResetState(&state, widget, .Selected)
 }
 
 /// gtk_list_box_update_rows.
@@ -2472,6 +2480,7 @@ struct ListBox implements Widget {
             value.selectionMode = mode
             storeListBox(&state, box, value)
             listBoxUpdateRows(&state, box)
+            a11yUpdateProperty(&state, self.id, .MultiSelectable, AccessibleBoolean(mode == .Multiple))
             if dirty {
                 listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
                 listBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())

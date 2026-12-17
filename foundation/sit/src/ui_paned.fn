@@ -350,6 +350,7 @@ fn panedAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, 
         allocateWidget(&state, before.handle, originX, originY, handleRect[0], handleRect[1], handleRect[2], handleRect[3], -1)
         allocateWidget(&state, before.startChild, originX, originY, startRect[0], startRect[1], startRect[2], startRect[3], -1)
         allocateWidget(&state, before.endChild, originX, originY, endRect[0], endRect[1], endRect[2], endRect[3], -1)
+        panedAccessibleValue(&state, slot, orientation, width, height)
         return
     }
     if before.startChild != noWidget() && widgetVisibleIn(&state, before.startChild) {
@@ -362,6 +363,21 @@ fn panedAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, 
         }
     }
     setChildVisibleIn(&state, before.handle, false)
+    panedAccessibleValue(&state, slot, orientation, width, height)
+}
+
+/// The value range gtk_paned_size_allocate reports: the start child size within the allocation.
+fn panedAccessibleValue(&state UiState, slot u32, orientation Orientation, width i32, height i32) void {
+    const widget = widgetIdOf(&state, slot)
+    var extent = height
+    if isHorizontal(orientation) {
+        extent = width
+    }
+    const startSize = panedOf(&state, slot).startChildSize
+    a11yBatchProperty(&state, widget, .ValueMin, AccessibleNumber(0.0))
+    a11yBatchProperty(&state, widget, .ValueMax, AccessibleNumber(realOf(extent)))
+    a11yBatchProperty(&state, widget, .ValueNow, AccessibleNumber(realOf(startSize)))
+    a11yContextUpdate(&state, widget)
 }
 
 /// gtk_paned_set_position.

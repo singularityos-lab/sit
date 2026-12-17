@@ -2278,7 +2278,10 @@ fn scrolledSetChild(id WidgetId, child WidgetId) void {
         })
     }
     const childAlive = ui.Edit(fn(&state UiState) bool capture(child) { slotOrNone(&state, child) != noWidget() })
-    if !childAlive return
+    if !childAlive {
+        scrolledAccessibleControls(id)
+        return
+    }
     const withBars = scrolledValue(id) else { return }
     if withBars.hscrollbar == noWidget() {
         scrolledSetAdjustment(id, false, .None)
@@ -2309,7 +2312,27 @@ fn scrolledSetChild(id WidgetId, child WidgetId) void {
         scrollableSetAdjustmentIn(&state, childSlot, .Horizontal, current.hadjustment)
         scrollableSetAdjustmentIn(&state, childSlot, .Vertical, current.vadjustment)
     })
+    scrolledAccessibleControls(id)
     flushAdjustmentSignals()
+}
+
+/// The controls relation gtk_scrolled_window_set_child gives both scrollbars.
+fn scrolledAccessibleControls(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        const sw = scrolledOf(&state, slot)
+        if sw.hscrollbar == noWidget() || sw.vscrollbar == noWidget() return
+        const hbar = widgetIdOf(&state, sw.hscrollbar)
+        const vbar = widgetIdOf(&state, sw.vscrollbar)
+        if sw.child != noWidget() {
+            const child = widgetIdOf(&state, sw.child)
+            a11yRelateTo(&state, hbar, .Controls, child)
+            a11yRelateTo(&state, vbar, .Controls, child)
+            return
+        }
+        a11yResetRelation(&state, hbar, .Controls)
+        a11yResetRelation(&state, vbar, .Controls)
+    })
 }
 
 /// The child of a scrolled window was unparented from elsewhere.

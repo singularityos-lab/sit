@@ -93,6 +93,7 @@ fn toggleButtonSetActive(button WidgetId, isActive bool) void {
         } else {
             widgetUpdateStateFlags(&state, slot, 0, StateFlagsChecked())
         }
+        a11yUpdateState(&state, button, .Pressed, AccessibleTristateOf(if isActive { .True } else { .False }))
         true
     })
     flushStateChanges()
@@ -270,4 +271,14 @@ fn NewToggleButtonWithMnemonic(label String) ToggleButton {
 fn createToggleButtonIn(&state UiState) u32 {
     const created = createWidget(&state, .ToggleButton)
     created.Slot
+}
+
+/// The realize class handlers that update accessible state: gtk_toggle_button_realize.
+fn widgetRealizeAccessible(&state UiState, slot u32) void {
+    if widgetKindOf(&state, slot) != .ToggleButton return
+    const node = takeWidget(&state, slot)
+    const active = node.toggleActive
+    restoreWidget(&state, slot, $node)
+    const widget = widgetIdOf(&state, slot)
+    a11yUpdateState(&state, widget, .Pressed, AccessibleTristateOf(if active { .True } else { .False }))
 }

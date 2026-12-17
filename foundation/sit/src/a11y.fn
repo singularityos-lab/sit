@@ -529,6 +529,14 @@ fn a11yContextUpdate(&state UiState, widget WidgetId) void {
 }
 
 fn a11yEdit(&state UiState, widget WidgetId, group a11yGroup, code i32, value Option<AccessibleValue>) void {
+    if a11yEditQuiet(&state, widget, group, code, value) {
+        a11yContextUpdate(&state, widget)
+    }
+}
+
+/// One attribute of a varargs gtk_accessible_update_* call: stored and marked, sent with the
+/// others by a11yContextUpdate.
+fn a11yEditQuiet(&state UiState, widget WidgetId, group a11yGroup, code i32, value Option<AccessibleValue>) bool {
     const index = a11yEnsureRecord(&state, widget)
     const marked = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(group, code, value) {
         const changed = match value {
@@ -541,9 +549,17 @@ fn a11yEdit(&state UiState, widget WidgetId, group a11yGroup, code i32, value Op
         a11yMarkUpdated(&item, group, code)
         true
     })
-    if marked {
-        a11yContextUpdate(&state, widget)
-    }
+    marked
+}
+
+/// A state of a varargs gtk_accessible_update_state; a11yContextUpdate sends the batch.
+fn a11yBatchState(&state UiState, widget WidgetId, which AccessibleState, value AccessibleValue) void {
+    discard a11yEditQuiet(&state, widget, .State, AccessibleStateValue(which), .Some(accessibleValueCopy(value)))
+}
+
+/// A property of a varargs gtk_accessible_update_property; a11yContextUpdate sends the batch.
+fn a11yBatchProperty(&state UiState, widget WidgetId, which AccessibleProperty, value AccessibleValue) void {
+    discard a11yEditQuiet(&state, widget, .Property, AccessiblePropertyValue(which), .Some(accessibleValueCopy(value)))
 }
 
 /// gtk_accessible_update_state for one state.
@@ -573,6 +589,18 @@ fn a11yUpdateRelation(&state UiState, widget WidgetId, which AccessibleRelation,
 
 /// gtk_accessible_update_relation for a reference or reference-list relation.
 fn a11yUpdateRelationTargets(&state UiState, widget WidgetId, which AccessibleRelation, &targets arena<WidgetId>) void {
+    if a11yRelationTargetsQuiet(&state, widget, which, &targets) {
+        a11yContextUpdate(&state, widget)
+    }
+}
+
+/// A reference relation of a varargs gtk_accessible_update_relation; a11yContextUpdate sends the batch.
+fn a11yBatchRelationTargets(&state UiState, widget WidgetId, which AccessibleRelation, &targets arena<WidgetId>) void {
+    discard a11yRelationTargetsQuiet(&state, widget, which, &targets)
+}
+
+/// Sets a reference relation without sending it; true when the realized context recorded a change.
+fn a11yRelationTargetsQuiet(&state UiState, widget WidgetId, which AccessibleRelation, &targets arena<WidgetId>) bool {
     const code = AccessibleRelationValue(which)
     const index = a11yEnsureRecord(&state, widget)
     var previous = editArena<a11yRecord, own arena<WidgetId>>(&state.a11y.records, index, fn(&item a11yRecord) own arena<WidgetId> capture(code) {
@@ -581,7 +609,7 @@ fn a11yUpdateRelationTargets(&state UiState, widget WidgetId, which AccessibleRe
     const present = editArena<a11yRecord, bool>(&state.a11y.records, index, fn(&item a11yRecord) bool capture(code) {
         a11yRecordGet(&item, .Relation, code).IsSome()
     })
-    if present && a11ySameTargets(&previous, &targets) return
+    if present && a11ySameTargets(&previous, &targets) return false
     var copy = newArena<WidgetId>()
     var position u64 = 0
     while position < targets.len() {
@@ -596,9 +624,14 @@ fn a11yUpdateRelationTargets(&state UiState, widget WidgetId, which AccessibleRe
         a11yMarkUpdated(&item, .Relation, code)
         true
     })
-    if marked {
-        a11yContextUpdate(&state, widget)
-    }
+    marked
+}
+
+/// gtk_accessible_update_relation with a single target.
+fn a11yRelateTo(&state UiState, widget WidgetId, which AccessibleRelation, target WidgetId) void {
+    var targets = newArena<WidgetId>()
+    discard targets.add(target)
+    a11yUpdateRelationTargets(&state, widget, which, &targets)
 }
 
 /// gtk_accessible_reset_relation.
@@ -697,6 +730,21 @@ fn a11ySetRole(&state UiState, widget WidgetId, role AccessibleRole) void {
         item.hasRole = true
         item.role = role
     })
+}
+
+/// gtk_at_context_set_accessible_role on a widget's context, unrealizing it around the change.
+fn a11yContextSetRole(&state UiState, widget WidgetId, role AccessibleRole) void {
+    const index = a11yEnsureRecord(&state, widget)
+    const wasRealized = visitArena<a11yRecord, bool>(&state.a11y.records, index, fn(item a11yRecord) bool { item.realized })
+    a11yUnrealize(&state, widget)
+    const again = a11yEnsureRecord(&state, widget)
+    editArena<a11yRecord, void>(&state.a11y.records, again, fn(&item a11yRecord) void capture(role) {
+        item.hasRole = true
+        item.role = role
+    })
+    if wasRealized {
+        a11yRealize(&state, widget)
+    }
 }
 
 /// gtk_at_context_realize.

@@ -205,6 +205,7 @@ fn createEntry() WidgetId {
         var value = newEntryState()
         value.text = textSlot
         storeEntryState(&state, slot, value)
+        a11yUpdateProperty(&state, id, .HasPopup, AccessibleBoolean(true))
     })
     attachCatchallClick(id)
     id
@@ -942,6 +943,8 @@ struct Entry implements Widget, Editable {
     fn SetPlaceholderText(self, textValue String) void {
         textSetPlaceholderText(entryTextId(self.id), textValue)
         flushStateChanges()
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, textValue) { a11yUpdateProperty(&state, id, .Placeholder, AccessibleString(textValue)) })
     }
 
     fn GetProgressFraction(self) f64 {
@@ -1266,6 +1269,8 @@ struct PasswordEntry implements Widget, Editable {
     fn SetPlaceholderText(self, textValue String) void {
         textSetPlaceholderText(entryTextId(self.id), textValue)
         flushStateChanges()
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, textValue) { a11yUpdateProperty(&state, id, .Placeholder, AccessibleString(textValue)) })
     }
 
     fn GetShowPeekIcon(self) bool {

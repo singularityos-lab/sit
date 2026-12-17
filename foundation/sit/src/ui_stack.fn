@@ -1378,13 +1378,8 @@ struct Stack implements Widget {
         const stack = self.id
         const found = ui.Edit(fn(&state UiState) WidgetId capture(stack, name) {
             const slot = liveSlot(&state, stack) else { return noWidgetId() }
-            var child = widgetLink(&state, slot, 3)
-            while child != noWidget() {
-                const page = stackPageOf(&state, child)
-                if page.named && text.Equal(page.name, name) return widgetIdOf(&state, child)
-                child = widgetLink(&state, child, 2)
-            }
-            noWidgetId()
+            const child = stackChildByNameIn(&state, slot, name)
+            slotIdOrNone(&state, child)
         })
         if found.Slot == noWidget() return .None
         .Some(WidgetRef { id = found thread = currentUiThread() })
@@ -1561,4 +1556,15 @@ fn updateStack(id WidgetId, change fn(&stackState) bool) void {
 
 fn NewStack() Stack {
     Stack { id = createHandleId(.Stack) thread = currentUiThread() }
+}
+
+/// gtk_stack_get_child_by_name inside a UI borrow.
+fn stackChildByNameIn(&state UiState, slot u32, name String) u32 {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const page = stackPageOf(&state, child)
+        if page.named && text.Equal(page.name, name) return child
+        child = widgetLink(&state, child, 2)
+    }
+    noWidget()
 }

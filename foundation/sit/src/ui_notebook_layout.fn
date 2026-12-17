@@ -872,6 +872,9 @@ fn notebookUpdateArrowNodes(id WidgetId) void {
             })
         }
         button.SetIconName(names[0])
+        const arrowId = button.id
+        const caption = text.Copy(names[1])
+        ui.Edit(fn(&state UiState) void capture(arrowId, caption) { a11yUpdateProperty(&state, arrowId, .Label, AccessibleString(caption)) })
     }
 }
 

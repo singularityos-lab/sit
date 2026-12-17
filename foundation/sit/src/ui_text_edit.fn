@@ -1736,6 +1736,7 @@ fn textSetEditable(&state UiState, slot u32, isEditable bool) void {
     }
     keySetImContext(&state, value.key, widget, imClientText(), isEditable)
     textUpdateHistory(&state, slot)
+    a11yUpdateProperty(&state, widget, .ReadOnly, AccessibleBoolean(!isEditable))
 }
 
 /// gtk_text_im_set_focus_in.

@@ -190,13 +190,17 @@ fn expanderSetExpandedIn(&state UiState, slot u32, expanded bool) void {
         widgetUpdateStateFlags(&state, expander.arrow, 0, StateFlagsChecked())
     }
     const child = expanderChildSlot(&state, expander)
+    const widget = widgetIdOf(&state, slot)
     if child != noWidget() {
         if expanded {
             appendWidget(&state, expander.box, child)
+            a11yRelateTo(&state, widget, .Controls, expander.child)
         } else {
+            a11yResetRelation(&state, widget, .Controls)
             unparentIn(&state, child)
         }
     }
+    a11yUpdateState(&state, widget, .Expanded, AccessibleBoolean(expanded))
 }
 
 /// The activate signal: handlers first, then gtk_expander_activate, as G_SIGNAL_RUN_LAST orders them.
@@ -252,12 +256,18 @@ fn expanderSetChildIn(&state UiState, slot u32, child WidgetId) void {
             unparentIn(&state, current)
         }
     }
-    if next == noWidget() return
+    const widget = widgetIdOf(&state, slot)
+    if next == noWidget() {
+        a11yResetRelation(&state, widget, .Controls)
+        return
+    }
     expander.child = child
     storeExpander(&state, slot, expander)
     if expander.expanded {
         appendWidget(&state, expander.box, next)
+        a11yRelateTo(&state, widget, .Controls, child)
     } else {
+        a11yResetRelation(&state, widget, .Controls)
         unparentIn(&state, next)
     }
 }
@@ -438,6 +448,7 @@ fn expanderInit(id WidgetId) void {
             resizeToplevel = false
         })
         attachExtra(&state, slot, $data)
+        a11yUpdateState(&state, id, .Expanded, AccessibleBoolean(false))
         widgetIdOf(&state, title)
     })
     const gesture = NewGestureClick()

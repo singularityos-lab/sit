@@ -188,6 +188,7 @@ fn progressActModeEnter(id WidgetId) void {
         const slot = liveSlot(&state, id) else { return }
         var value = meterOf(&state, slot)
         addWidgetClass(&state, value.progress, "pulse")
+        a11yUpdateState(&state, id, .Busy, AccessibleBoolean(true))
         const inverted = progressRealInverted(&state, slot, value)
         if !inverted {
             value.activityPos = 0.0
@@ -224,6 +225,7 @@ fn progressActModeLeave(id WidgetId) void {
         const old = value.tickId
         value.tickId = 0
         storeMeter(&state, slot, value)
+        a11yUpdateState(&state, id, .Busy, AccessibleBoolean(false))
         removeWidgetClass(&state, value.progress, "pulse")
         progressUpdateNodeClasses(&state, slot)
         old
@@ -304,6 +306,10 @@ fn initProgressBar(id WidgetId) void {
         restoreWidget(&state, slot, $node)
         progressSetOrientation(&state, slot, .Horizontal)
         setOrientationClass(&state, slot, .Horizontal)
+        a11yBatchProperty(&state, id, .ValueMax, AccessibleNumber(1.0))
+        a11yBatchProperty(&state, id, .ValueMin, AccessibleNumber(0.0))
+        a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(0.0))
+        a11yContextUpdate(&state, id)
     })
     discard subscribe(id, eventDestroy(), fn() void capture(id) {
         if meterValue(id).activityMode {
@@ -380,11 +386,22 @@ contract IsProgressBar {
             }
         })
         progressSetActivityMode(id, false)
-        ui.Edit(fn(&state UiState) void capture(id) {
+        ui.Edit(fn(&state UiState) void capture(id, fraction) {
             const slot = liveSlot(&state, id) else { return }
             const trough = meterOf(&state, slot).trough
             queueAllocate(&state, trough)
             progressUpdateFractionClasses(&state, slot)
+            a11yBatchProperty(&state, id, .ValueMax, AccessibleNumber(1.0))
+            a11yBatchProperty(&state, id, .ValueMin, AccessibleNumber(0.0))
+            a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(fraction))
+            a11yContextUpdate(&state, id)
+            const label = meterOf(&state, slot).label
+            if label == noWidget() {
+                a11yResetProperty(&state, id, .ValueText)
+                return
+            }
+            const valueText = progressCurrentText(&state, slot)
+            a11yUpdateProperty(&state, id, .ValueText, AccessibleString(valueText))
         })
     }
 

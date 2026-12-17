@@ -460,6 +460,9 @@ fn ViewportType() usize {
 struct scrollbarState {
     orientation Orientation
     range u32
+    changedHandler Subscription
+    valueHandler Subscription
+    hasHandlers bool
 }
 
 fn scrollbarOf(&state UiState, slot u32) scrollbarState {
@@ -491,7 +494,13 @@ fn createScrollbar(orientation Orientation, adjustment Adjustment) WidgetId {
     ui.Edit(fn(&state UiState) void capture(id, range) {
         const slot = liveSlot(&state, id) else { return }
         const rangeSlot = liveSlot(&state, range) else { return }
-        var data extraData = .Scrollbar(scrollbarState { orientation = .Horizontal range = rangeSlot })
+        var data extraData = .Scrollbar(scrollbarState {
+            orientation = .Horizontal
+            range = rangeSlot
+            changedHandler = noSubscription()
+            valueHandler = noSubscription()
+            hasHandlers = false
+        })
         attachExtra(&state, slot, $data)
         setExpandIn(&state, rangeSlot, true, true)
         setParentIn(&state, rangeSlot, slot)
@@ -499,6 +508,7 @@ fn createScrollbar(orientation Orientation, adjustment Adjustment) WidgetId {
         node.orientation = .Horizontal
         restoreWidget(&state, slot, $node)
         setOrientationClass(&state, slot, .Horizontal)
+        a11yUpdateProperty(&state, id, .Orientation, AccessibleToken(0))
     })
     ScrollbarOf(id).SetOrientation(orientation)
     ScrollbarOf(id).SetAdjustment(adjustment)
@@ -526,7 +536,9 @@ struct Scrollbar implements Widget, Orientable {
             const data = scrollbarOf(&state, slot)
             if data.orientation == orientation return false
             discard takeExtra(&state, slot)
-            var back extraData = .Scrollbar(scrollbarState { orientation = orientation range = data.range })
+            var updated = data
+            updated.orientation = orientation
+            var back extraData = .Scrollbar(updated)
             restoreExtra(&state, slot, $back)
             var node = takeWidget(&state, slot)
             node.orientation = orientation
@@ -537,6 +549,10 @@ struct Scrollbar implements Widget, Orientable {
         })
         if !changed return
         RangeOf(scrollbarRangeId(self.id)).SetOrientation(orientation)
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id, orientation) {
+            a11yUpdateProperty(&state, id, .Orientation, AccessibleToken(if isHorizontal(orientation) { 0 } else { 1 }))
+        })
     }
 
     fn GetOrientation(self) Orientation {
@@ -550,7 +566,35 @@ struct Scrollbar implements Widget, Orientable {
     fn SetAdjustment(self, adjustment Adjustment) void {
         const range = RangeOf(scrollbarRangeId(self.id))
         if sameAdjustment(range.GetAdjustment(), adjustment) return
+        const id = self.id
+        const previous = ui.Edit(fn(&state UiState) Option<scrollbarState> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            .Some(scrollbarOf(&state, slot))
+        })
+        match previous {
+            Some(data): {
+                if data.hasHandlers {
+                    data.changedHandler.Cancel()
+                    data.valueHandler.Cancel()
+                }
+            }
+            None: {}
+        }
         range.SetAdjustment(adjustment)
+        const handle = adjustmentHandleId(adjustment.index, adjustment.generation)
+        const changed = subscribe(handle, eventAdjustmentChanged(), fn() void capture(id) { scrollbarAccessibleRange(id, false) })
+        const moved = subscribe(handle, eventAdjustmentValueChanged(), fn() void capture(id) { scrollbarAccessibleValue(id) })
+        ui.Edit(fn(&state UiState) void capture(id, changed, moved) {
+            const slot = liveSlot(&state, id) else { return }
+            var data = scrollbarOf(&state, slot)
+            data.changedHandler = changed
+            data.valueHandler = moved
+            data.hasHandlers = true
+            discard takeExtra(&state, slot)
+            var back extraData = .Scrollbar(data)
+            restoreExtra(&state, slot, $back)
+        })
+        scrollbarAccessibleRange(id, true)
     }
 
     /// gtk_scrollbar_get_adjustment.
@@ -559,6 +603,27 @@ struct Scrollbar implements Widget, Orientable {
         if range.Slot == noWidget() return noAdjustment()
         RangeOf(range).GetAdjustment()
     }
+}
+
+/// gtk_scrollbar_adjustment_changed, and with the value the update gtk_scrollbar_set_adjustment makes.
+fn scrollbarAccessibleRange(id WidgetId, withValue bool) void {
+    const facts = rangeAdjustmentFacts(scrollbarRangeId(id))
+    ui.Edit(fn(&state UiState) void capture(id, withValue, facts) {
+        a11yBatchProperty(&state, id, .ValueMax, AccessibleNumber(facts.upper - facts.pageSize))
+        a11yBatchProperty(&state, id, .ValueMin, AccessibleNumber(facts.lower))
+        if withValue {
+            a11yBatchProperty(&state, id, .ValueNow, AccessibleNumber(facts.value))
+        }
+        a11yContextUpdate(&state, id)
+    })
+}
+
+/// gtk_scrollbar_adjustment_value_changed.
+fn scrollbarAccessibleValue(id WidgetId) void {
+    const facts = rangeAdjustmentFacts(scrollbarRangeId(id))
+    ui.Edit(fn(&state UiState) void capture(id, facts) {
+        a11yUpdateProperty(&state, id, .ValueNow, AccessibleNumber(facts.value))
+    })
 }
 
 fn ScrollbarOf(id WidgetId) Scrollbar {

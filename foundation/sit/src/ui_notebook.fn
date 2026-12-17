@@ -652,12 +652,19 @@ fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
             childHasFocus = isAncestorIn(&state, focus, lookup489508)
         }
         widgetUpdateStateFlags(&state, nb.curPage, 0, StateFlagsChecked())
+        const previousTab = widgetIdOf(&state, nb.curPage)
+        a11yUpdateState(&state, previousTab, .Selected, AccessibleBoolean(false))
     }
     nb.curPage = page
     storeNotebook(&state, slot, nb)
     widgetUpdateStateFlags(&state, page, StateFlagsChecked(), 0)
     const lookup489507 = slotOrNone(&state, nb.headerWidget)
     notebookSetVisibleIn(&state, lookup489507, nb.showTabs)
+    const currentTab = widgetIdOf(&state, page)
+    if widgetIsRealizedIn(&state, slot) {
+        a11yRealize(&state, currentTab)
+    }
+    a11yUpdateState(&state, currentTab, .Selected, AccessibleBoolean(true))
     nb = notebookOf(&state, slot)
     if nb.focusTab == noWidget() || nb.focusTab != nb.curPage {
         nb.focusTab = nb.curPage
@@ -917,6 +924,8 @@ fn notebookUpdateLabels(&state UiState, slot u32) void {
         var page = notebookPageOf(&state, list)
         const caption = "Page " + decimalSigned(i64.From(pageNum))
         pageNum += 1
+        const tabId = widgetIdOf(&state, list)
+        a11yUpdateProperty(&state, tabId, .Label, AccessibleString(caption))
         if nb.showTabs {
             if page.defaultTab {
                 if slotOrNone(&state, page.tabLabel) == noWidget() {

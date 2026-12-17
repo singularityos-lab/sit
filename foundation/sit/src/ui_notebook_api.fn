@@ -44,9 +44,16 @@ fn notebookInsertNotebookPage(&state UiState, slot u32, child u32, tabLabel u32,
     }
     const lookup490431 = slotOrNone(&state, nb.stackWidget)
     notebookStackAdd(&state, slot, lookup490431, child)
+    const tabId = widgetIdOf(&state, tab)
     if tabLabel != noWidget() {
         setParentIn(&state, tabLabel, tab)
+        const labelId = widgetIdOf(&state, tabLabel)
+        a11yRelateTo(&state, tabId, .LabelledBy, labelId)
     }
+    const stackPage = a11yPageOf(widgetIdOf(&state, child))
+    a11yRelateTo(&state, tabId, .Controls, stackPage)
+    a11yRelateTo(&state, stackPage, .LabelledBy, tabId)
+    a11yUpdateState(&state, tabId, .Selected, AccessibleBoolean(false))
     notebookUpdateLabels(&state, slot)
     nb = notebookOf(&state, slot)
     if nb.firstTab == noWidget() {

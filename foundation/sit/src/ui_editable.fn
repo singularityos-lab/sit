@@ -245,6 +245,16 @@ contract Editable {
 
     fn SetEditable(self, isEditable bool) void {
         editableDo(self.Id(), fn(&state UiState, slot u32) void capture(isEditable) { textSetEditable(&state, slot, isEditable) })
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, isEditable) {
+            const slot = liveSlot(&state, id) else { return }
+            match widgetKindOf(&state, slot) {
+                Entry: a11yUpdateProperty(&state, id, .ReadOnly, AccessibleBoolean(!isEditable))
+                SearchEntry: a11yUpdateProperty(&state, id, .ReadOnly, AccessibleBoolean(!isEditable))
+                PasswordEntry: a11yUpdateProperty(&state, id, .ReadOnly, AccessibleBoolean(!isEditable))
+                _: {}
+            }
+        })
     }
 
     /// gtk_text_set_enable_undo.

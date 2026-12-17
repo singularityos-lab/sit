@@ -406,6 +406,7 @@ fn tvSetEditable(id WidgetId, setting bool) void {
         }
         keySetImContext(&state, tv.key, widget, imClientTextView(), setting)
         tvDefaultStyleChanged(&state, slot)
+        a11yUpdateProperty(&state, widget, .ReadOnly, AccessibleBoolean(!setting))
         true
     })
     flushStateChanges()

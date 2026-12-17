@@ -8,11 +8,32 @@ struct Separator implements Widget, Orientable {
     fn Id(self) WidgetId {
         self.id
     }
+
+    /// gtk_separator_set_orientation.
+    fn SetOrientation(self, orientation Orientation) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(orientation) {
+            var node = takeWidget(&state, slot)
+            const changed = node.orientation != orientation
+            node.orientation = orientation
+            restoreWidget(&state, slot, $node)
+            if !changed return
+            setOrientationClass(&state, slot, orientation)
+            queueResize(&state, slot)
+            const widget = widgetIdOf(&state, slot)
+            a11yUpdateProperty(&state, widget, .Orientation, AccessibleToken(if orientation == .Horizontal { 0 } else { 1 }))
+        })
+    }
 }
 
 /// gtk_separator_new.
 fn NewSeparator(orientation Orientation) Separator {
     const separator = Separator { id = createHandleId(.Separator) thread = currentUiThread() }
+    widgetDo(separator.id, fn(&state UiState, slot u32) void {
+        var node = takeWidget(&state, slot)
+        node.orientation = .Horizontal
+        restoreWidget(&state, slot, $node)
+        setOrientationClass(&state, slot, .Horizontal)
+    })
     separator.SetOrientation(orientation)
     separator
 }

@@ -178,6 +178,9 @@ fn switchSetActive(id WidgetId, isActive bool) void {
         switchSetState(id, isActive)
     }
     emitEvent(id, eventSwitchActive())
+    ui.Edit(fn(&state UiState) void capture(id, isActive) {
+        a11yUpdateState(&state, id, .Checked, AccessibleTristateOf(if isActive { .True } else { .False }))
+    })
 }
 
 /// gtk_switch_set_state: the underlying state, shown by the :checked state flag.
@@ -469,6 +472,7 @@ fn NewSwitch() Switch {
         value.onImage = onImage.id.Slot
         value.offImage = offImage.id.Slot
         value.slider = slider.Slot
+        a11yUpdateState(&state, id, .Checked, AccessibleTristateOf(.False))
         if switchIsRightSide(&state, slot, false) {
             value.handlePos = 1.0
         } else {
