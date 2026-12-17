@@ -1,0 +1,157 @@
+package sit
+
+import reals
+
+struct textBounds {
+    x i64
+    y i64
+    width i64
+    height i64
+}
+
+struct textExtents {
+    logical textBounds
+    ink textBounds
+}
+
+struct layoutExtents {
+    bounds textExtents
+    lines own arena<textExtents>
+    runs own arena<textExtents>
+}
+
+fn textUnion(a textBounds, b textBounds) textBounds {
+    if a.width == 0 || a.height == 0 return b
+    if b.width == 0 || b.height == 0 return a
+    const x = if a.x < b.x { a.x } else { b.x }
+    const y = if a.y < b.y { a.y } else { b.y }
+    const right = if a.x + a.width > b.x + b.width { a.x + a.width } else { b.x + b.width }
+    const bottom = if a.y + a.height > b.y + b.height { a.y + a.height } else { b.y + b.height }
+    textBounds { x = x y = y width = right - x height = bottom - y }
+}
+
+fn decorationInk(&ink textBounds, logical textBounds, style tvStyle, baseline i64) void {
+    if style.underline == 0 && style.overline == 0 && !style.strikethrough return
+    if ink.x > logical.x {
+        const left = ink.x - logical.x
+        ink.width += left
+        ink.x = logical.x
+    }
+    if ink.x + ink.width < logical.x + logical.width {
+        ink.width = logical.x + logical.width - ink.x
+    }
+    if style.strikethrough && ink.height == 0 {
+        ink.height = style.strikethroughThickness
+        ink.y = baseline - style.strikethroughPosition
+    }
+    const thickness = style.underlineThickness
+    if style.overline != 0 {
+        ink.y -= thickness
+        ink.height += thickness
+    }
+    if style.underline == tvUnderlineLow() {
+        ink.height += thickness * 2
+        return
+    }
+    if style.underline == 0 return
+    const count i64 = if style.underline == tvUnderlineSingle() { 1 } else { 3 }
+    const bottom = baseline + thickness * count - style.underlinePosition
+    if ink.y + ink.height < bottom { ink.height = bottom - ink.y }
+}
+
+fn fragmentExtents(&state UiState, value String, part layoutRun, font layoutFont, line textLine) textExtents {
+    const x = line.x + part.x
+    const baseline = line.baseline - part.style.rise
+    if part.missing != 0 && part.missing != 9251 && !part.dots {
+        const box = missingGlyphBox(&state, part.style, font, part.missing)
+        const top = box.descent - box.height
+        const columns = if part.missing > 65535 { 3.0 } else { 2.0 }
+        return textExtents {
+            logical = textBounds {
+                x = x y = baseline + reals.Whole((top - box.pad) * 1024.0)
+                width = part.width height = reals.Whole((box.height + 2.0 * box.pad) * 1024.0)
+            }
+            ink = textBounds {
+                x = x + reals.Whole(box.pad * 1024.0) y = baseline + reals.Whole(top * 1024.0)
+                width = reals.Whole((4.0 * box.pad + columns * (box.digitWidth + box.pad)) * 1024.0)
+                height = reals.Whole(box.height * 1024.0)
+            }
+        }
+    }
+    var face = takeFace(&state, part.style.face)
+    const metrics = face.Metrics()
+    const logical = textBounds {
+        x = x y = baseline - pangoUnits(metrics.ascent) width = part.width
+        height = pangoUnits(metrics.ascent) + pangoUnits(metrics.descent)
+    }
+    var ink = textBounds { x = x y = baseline width = 0 height = 0 }
+    if !part.tab && part.missing != 9251 {
+        const piece = if part.dots { utf8Encode(8230) } else { layoutPiece(value, u64.From(part.start), u64.From(part.end), font) }
+        var glyphs = face.Shape(piece)
+        var pen = x + spacingLeft(part.style.letterSpacing)
+        var index u64 = 0
+        while index < glyphs.len() {
+            const glyph = visitArena<shapedGlyph, shapedGlyph>(&glyphs, index, fn(item shapedGlyph) shapedGlyph { item })
+            index += 1
+            const origin = pen + pangoUnits(glyph.offsetX)
+            pen += pangoUnits(glyph.advance)
+            const box = face.glyphBox(glyph.glyph, true) else { continue }
+            if box[2] == 0.0 || box[3] == 0.0 continue
+            ink = textUnion(ink, textBounds {
+                x = origin + pangoUnits(box[0]) y = baseline - pangoUnits(glyph.offsetY) + pangoUnits(box[1])
+                width = pangoUnits(box[2]) height = pangoUnits(box[3])
+            })
+        }
+    }
+    state.faces.restore(part.style.face, $face)
+    textExtents { logical = logical ink = ink }
+}
+
+fn spacingLeft(spacing i64) i64 {
+    if spacing % 1024 == 0 return ((spacing / 2 + 512) / 1024) * 1024
+    spacing / 2
+}
+
+/// Resolve ink only when requested, in layout coordinates.
+fn measureTextExtents(&state UiState, &layout textLayout, value String) layoutExtents {
+    const empty = textBounds { x = 0 y = 0 width = 0 height = 0 }
+    var result = layoutExtents {
+        bounds = textExtents {
+            logical = textBounds { x = 0 y = 0 width = layout.width height = layout.height }
+            ink = empty
+        }
+        lines = newArena<textExtents>() runs = newArena<textExtents>()
+    }
+    var index u64 = 0
+    var run u64 = 0
+    var fragment u64 = 0
+    while index < layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+        var ink = empty
+        ink.y = line.baseline
+        const logical = textBounds { x = line.x y = line.y width = line.width height = line.height }
+        while run < layout.runs.len() {
+            const part = layoutRunAt(&layout.runs, run)
+            if part.line != index break
+            var bounds = textExtents { logical = empty ink = empty }
+            while fragment < layout.fragments.len() {
+                const piece = layoutRunAt(&layout.fragments, fragment)
+                if piece.line != index || piece.start < part.start || piece.end > part.end break
+                const font = layoutFontAt(&layout.fonts, piece.font)
+                const extents = fragmentExtents(&state, value, piece, font, line)
+                bounds.ink = textUnion(bounds.ink, extents.ink)
+                bounds.logical = textUnion(bounds.logical, extents.logical)
+                fragment += 1
+            }
+            const runLogical = bounds.logical
+            decorationInk(&bounds.ink, runLogical, part.style, line.baseline - part.style.rise)
+            ink = textUnion(ink, bounds.ink)
+            discard result.runs.add(bounds)
+            run += 1
+        }
+        discard result.lines.add(textExtents { logical = logical ink = ink })
+        result.bounds.ink = textUnion(result.bounds.ink, ink)
+        index += 1
+    }
+    result
+}

@@ -150,6 +150,8 @@ extern c fn ftDoneFaceNative(face *FreeTypeFace) i32 as FT_Done_Face
 extern c fn ftSetCharSizeNative(face *FreeTypeFace, width i64, height i64, horizontal u32, vertical u32) i32 as FT_Set_Char_Size
 extern c fn ftLoadGlyphNative(face *FreeTypeFace, glyph u32, flags i32) i32 as FT_Load_Glyph
 extern c fn ftOutlineTranslateNative(outline *FreeTypeOutline, x i64, y i64) void as FT_Outline_Translate
+extern c fn ftEmboldenNative(slot *FreeTypeGlyphSlot) void as FT_GlyphSlot_Embolden
+extern c fn ftObliqueNative(slot *FreeTypeGlyphSlot) void as FT_GlyphSlot_Oblique
 extern c fn ftRenderGlyphNative(slot *FreeTypeGlyphSlot, mode u32) i32 as FT_Render_Glyph
 
 extern c fn fcInitNative() i32 as FcInit
@@ -211,6 +213,11 @@ struct glyphBitmap {
 
 /// A font face resolved by fontconfig, shaped by HarfBuzz and rasterized by FreeType.
 struct textFace {
+    family String
+    bold bool
+    slant i32
+    embolden bool
+    oblique bool
     library u64
     face u64
     font u64
@@ -286,9 +293,13 @@ struct textFace {
             if unscaled && (*face).UnitsPerEm > 0 {
                 if ftLoadGlyphNative(face, glyph, 1) != 0 return .None
                 const metrics = (*(*face).Glyph).Metrics
-                const factor = self.pixelSize / f64.From((*face).UnitsPerEm)
-                return .Some([reals.Of(metrics.HoriBearingX) * factor, 0.0 - reals.Of(metrics.HoriBearingY) * factor,
-                    reals.Of(metrics.Width) * factor, reals.Of(metrics.Height) * factor])
+                const factor = reals.Of(pangoUnits(self.pixelSize)) / 1024.0 / f64.From((*face).UnitsPerEm)
+                const strength = if self.embolden { self.pixelSize / 24.0 } else { 0.0 }
+                const skew = if self.oblique { 0.2 } else { 0.0 }
+                const top = 0.0 - reals.Of(metrics.HoriBearingY) * factor - reals.Truncated(strength * 1024.0) / 1024.0
+                const height = reals.Of(metrics.Height) * factor + strength
+                const left = reals.Of(metrics.HoriBearingX) * factor - skew * (top + height)
+                return .Some([left, top, reals.Of(metrics.Width) * factor + strength + skew * height, height])
             }
             if ftLoadGlyphNative(face, glyph, 65536) != 0 return .None
             const metrics = (*(*face).Glyph).Metrics
@@ -312,6 +323,8 @@ struct textFace {
             if ftLoadGlyphNative(face, glyph, 65536) != 0 return .None
             const slot = (*face).Glyph
             if (*slot).Format == 1869968492 {
+                if self.embolden { ftEmboldenNative(slot) }
+                if self.oblique { ftObliqueNative(slot) }
                 ftOutlineTranslateNative(addressOf((*slot).Outline), i64.From(phaseX) * 16, 0 - i64.From(phaseY) * 16)
             }
             if ftRenderGlyphNative(slot, 1) != 0 return .None
@@ -366,12 +379,18 @@ struct textFace {
 }
 
 struct fontFile {
+    family String
+    bold bool
+    slant i32
     path String
     index i32
 }
 
 fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
     const name = wlCString(family)
+    var matchedFamily = text.Copy(family)
+    var matchedWeight i32 = 0
+    var slant i32 = 0
     var path = ""
     var index i32 = 0
     var found = false
@@ -395,11 +414,17 @@ fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
             path = wlTextAt(u64.From(pointerAddress(file)))
             found = true
         }
+        var resolved = null<*u8>()
+        if fcPatternGetStringNative(matched, cString("family"), 0, addressOf(resolved)) == 0 {
+            matchedFamily = wlTextAt(u64.From(pointerAddress(resolved)))
+        }
+        discard fcPatternGetIntegerNative(matched, cString("weight"), 0, addressOf(matchedWeight))
+        discard fcPatternGetIntegerNative(matched, cString("slant"), 0, addressOf(slant))
         discard fcPatternGetIntegerNative(matched, cString("index"), 0, addressOf(index))
         fcPatternDestroyNative(matched)
     }
     if !found return .None
-    .Some(fontFile { path = path index = index })
+    .Some(fontFile { path = path index = index family = matchedFamily bold = matchedWeight >= 200 slant = slant })
 }
 
 fn openTextFace(family String, weight f64, italic bool, pixelSize f64) Option<own textFace> {
@@ -459,6 +484,8 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
     const charSize = reals.Whole(reals.Rounded(pixelSize * 64.0))
     const charWidth = if pixelWidth > 0.0 { reals.Whole(reals.Rounded(pixelWidth * 64.0)) } else { 0 }
     const scale = i32.From(reals.Whole(reals.Rounded(pixelSize * 1024.0))) else { return .None }
+    var syntheticBold = false
+    var syntheticItalic = false
     var library usize = 0
     var face usize = 0
     var font usize = 0
@@ -472,6 +499,8 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         if ftNewFaceNative(libraryPointer, pointerFromAddress<*const u8>(usize.From(path.address)), i64.From(file.index), addressOf(facePointer)) != 0 {
             return .None
         }
+        syntheticBold = file.bold && ((*facePointer).StyleFlags & 2) == 0
+        syntheticItalic = file.slant != 0 && ((*facePointer).StyleFlags & 1) == 0
         discard ftSetCharSizeNative(facePointer, charWidth, charSize, 72, 72)
         const blob = hbBlobFromFileNative(pointerFromAddress<*const u8>(usize.From(path.address)))
         const index = u32.From(file.index) else { return .None }
@@ -488,6 +517,8 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
     }
     const parsed = parseFaceFeatures(features)
     .Some(own textFace {
+        family = text.Copy(file.family) bold = file.bold slant = file.slant
+        embolden = syntheticBold oblique = syntheticItalic
         library = u64.From(library)
         face = u64.From(face)
         font = u64.From(font)

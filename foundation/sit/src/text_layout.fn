@@ -8,7 +8,7 @@ fn pangoScale() i64 {
 }
 
 fn pangoUnits(value f64) i64 {
-    reals.Whole(reals.Rounded(value * 1024.0))
+    reals.Whole(reals.Floor(value * 1024.0 + 0.5))
 }
 
 /// PANGO_PIXELS_FLOOR.
@@ -348,7 +348,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
                 line.gapStart = shift + cluster.start
                 line.gapEnd = shift + last
             }
-            if !dots && cluster.missing != 0 { layout.unknownGlyphs += 1 }
+            if !dots && cluster.missing != 0 && cluster.missing != 9251 { layout.unknownGlyphs += 1 }
             while cluster.missing == 0 && !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
                 const next = tvClusterAt(&display.clusters, pos)
                 if next.missing != 0 || next.tab || next.style != cluster.style break
