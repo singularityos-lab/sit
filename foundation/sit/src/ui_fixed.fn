@@ -104,7 +104,8 @@ fn setFixedTransformIn(&state UiState, slot u32, matrix [16]f64) void {
     var node = takeWidget(&state, slot)
     node.fixedTransform = matrix
     restoreWidget(&state, slot, $node)
-    markLayoutStale(&state)
+    const parent = widgetLink(&state, slot, 0)
+    queueResize(&state, parent)
 }
 
 /// gtk_fixed_get_request_mode.

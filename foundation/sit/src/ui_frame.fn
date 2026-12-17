@@ -261,7 +261,7 @@ struct Frame implements Widget {
             if frame.labelXalign == clamped return
             frame.labelXalign = clamped
             storeFrame(&state, slot, frame)
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         })
     }
 

@@ -115,7 +115,7 @@ fn notebookRealRemove(&state UiState, slot u32, tab u32) void {
             unparentIn(&state, menuLabel)
         }
         popoverSetChild(&state, menu, noWidget())
-        forgetMeasures(&state, menu)
+        queueResize(&state, menu)
     }
     if page.defaultMenu && menuLabel != noWidget() {
         destroyWidget(&state, menuLabel)
@@ -123,7 +123,7 @@ fn notebookRealRemove(&state UiState, slot u32, tab u32) void {
     destroyWidget(&state, tab)
     notebookUpdateLabels(&state, slot)
     if needResize {
-        forgetMeasures(&state, slot)
+        queueResize(&state, slot)
     }
 }
 
@@ -141,7 +141,7 @@ fn notebookSetOrientationIn(&state UiState, slot u32, orientation Orientation) v
     var node = takeWidget(&state, slot)
     node.orientation = orientation
     restoreWidget(&state, slot, $node)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_notebook_update_tab_pos.
@@ -232,7 +232,7 @@ fn notebookSetTabLabel(&state UiState, slot u32, child WidgetId, tabLabel u32) v
     if nb.showTabs && widgetVisibleIn(&state, lookup490426) {
         const lookup490425 = notebookTabLabelSlot(&state, list)
         notebookSetVisibleIn(&state, lookup490425, true)
-        forgetMeasures(&state, slot)
+        queueResize(&state, slot)
     }
     if slotOrNone(&state, nb.menu) != noWidget() {
         const lookup490424 = widgetIdOf(&state, list)
@@ -325,7 +325,7 @@ fn notebookSetShowTabs(&state UiState, slot u32, showTabs bool) void {
         index += 1
     }
     notebookUpdateTabPos(&state, slot)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
     notebookNotify(&state, slot, 2)
 }
 
@@ -351,7 +351,7 @@ fn notebookSetActionWidget(&state UiState, slot u32, widget u32, packType PackTy
         }
         setChildVisibleIn(&state, widget, nb.showTabs)
     }
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 fn notebookRefOf(found WidgetId) Option<WidgetRef> {
@@ -425,7 +425,7 @@ struct NotebookPage {
                 page.detachable = value
             }
             storeNotebookPage(&state, slot, page)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
     }
 
@@ -728,7 +728,7 @@ struct Notebook implements Widget {
             if notebookPosCode(nb.tabPos) == notebookPosCode(pos) return
             nb.tabPos = pos
             storeNotebook(&state, slot, nb)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
             notebookUpdateTabPos(&state, slot)
             notebookNotify(&state, slot, 4)
         })
@@ -753,7 +753,7 @@ struct Notebook implements Widget {
         notebookUpdateArrowNodes(self.id)
         self.withSlot(fn(&state UiState, slot u32) void {
             notebookUpdateArrowState(&state, slot)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
             notebookNotify(&state, slot, 5)
         })
     }

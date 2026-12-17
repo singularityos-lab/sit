@@ -99,7 +99,7 @@ fn sizeGroupRemoveWidget(&state UiState, group u32, slot u32) void {
     if !removed return
     state.objects.sizeGroupMembers -= 1
     sizeGroupQueueResize(&state, group)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// queue_resize_on_group: the widgets of the group measure again.
@@ -110,7 +110,27 @@ fn sizeGroupQueueResize(&state UiState, group u32) void {
         const member = visitArena<WidgetId, WidgetId>(&members, index, fn(item WidgetId) WidgetId { item })
         index += 1
         const slot = liveSlot(&state, member) else { continue }
-        forgetMeasures(&state, slot)
+        queueResize(&state, slot)
+    }
+}
+
+/// The size groups of gtk_widget_queue_resize: every group of the widget queues its other widgets.
+fn sizeGroupQueueResizeOf(&state UiState, slot u32) void {
+    if state.objects.sizeGroupMembers == 0 return
+    const member = widgetIdOf(&state, slot)
+    var group u64 = 0
+    while group < state.objects.sizeGroups.len() {
+        const index = u32.From(group) else { return }
+        group += 1
+        if !sizeGroupHas(&state, index, member) continue
+        var members = sizeGroupMembersOf(&state, index)
+        var at u64 = 0
+        while at < members.len() {
+            const peer = visitArena<WidgetId, WidgetId>(&members, at, fn(item WidgetId) WidgetId { item })
+            at += 1
+            const peerSlot = liveSlot(&state, peer) else { continue }
+            queueResize(&state, peerSlot)
+        }
     }
 }
 

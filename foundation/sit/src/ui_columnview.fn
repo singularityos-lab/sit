@@ -725,7 +725,7 @@ fn columnViewInsertColumn(id WidgetId, position u32, column WidgetId) void {
             discard calls.add(listItemCall { widget = cellId factory = factory signal = eventFactoryBind() })
         }
         columnTitleUpdateSortIn(&state, column)
-        markLayoutStale(&state)
+        columnQueueResizeIn(&state, column)
     })
     var index u64 = 0
     while index < calls.len() {
@@ -802,7 +802,6 @@ fn columnViewRemoveColumn(id WidgetId, column WidgetId) void {
         }
         const index = columnIndexOf(&state, column) else { return value.columns }
         editColumn<void>(&state, index, fn(&record columnRecord) void { record.owner = noWidget() })
-        markLayoutStale(&state)
         value.columns
     })
     discard viewSorterRemoveColumn(id, column)
@@ -849,7 +848,6 @@ fn columnViewEdit(id WidgetId, change fn(&columnViewState) void) void {
         var value = columnViewOf(&state, slot)
         change(&value)
         storeColumnView(&state, slot, value)
-        markLayoutStale(&state)
     })
 }
 
@@ -917,13 +915,51 @@ fn columnViewSetHadjustmentIn(&state UiState, slot u32, given Adjustment) void {
     }
     adjustmentRetain(&state, adjustment)
     value.hadjustment = adjustment
-    value.hsubscription = adjustment.OnValueChanged(fn() void { markLayoutDirty() })
+    const owner = widgetIdOf(&state, slot)
+    value.hsubscription = adjustment.OnValueChanged(fn() void capture(owner) { columnViewAdjustmentChanged(owner) })
     storeColumnView(&state, slot, value)
-    markLayoutStale(&state)
 }
 
-fn markLayoutDirty() void {
-    ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
+/// adjustment_value_changed_cb: scrolling reallocates the columns.
+fn columnViewAdjustmentChanged(owner WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(owner) {
+        const slot = liveSlot(&state, owner) else { return }
+        queueAllocate(&state, slot)
+    })
+}
+
+/// gtk_column_view_column_queue_resize: the title and every cell of the column measure again.
+fn columnQueueResizeIn(&state UiState, column WidgetId) void {
+    const facts = columnFacts(&state, column)
+    if facts.header != noWidget() {
+        queueResize(&state, facts.header)
+    }
+    if facts.owner == noWidget() return
+    var columns = columnViewColumnsIn(&state, facts.owner)
+    var position u64 = 0
+    var found = false
+    while position < columns.len() {
+        const entry = columnAt(&columns, position)
+        if entry.Slot == column.Slot && entry.Generation == column.Generation {
+            found = true
+            break
+        }
+        position += 1
+    }
+    if !found return
+    const listSlot = columnViewListOf(&state, facts.owner)
+    const list = listBaseOf(&state, listSlot)
+    const count = tileCountIn(&state, list.tiles)
+    var at u32 = 0
+    while at < count {
+        const row = tileWidgetIn(&state, list.tiles, at)
+        at += 1
+        if row == noWidget() continue
+        const cell = rowCellAt(&state, row, position)
+        if cell != noWidget() {
+            queueResize(&state, cell)
+        }
+    }
 }
 
 fn columnViewDispose(&state UiState, value columnViewState) void {
@@ -1201,7 +1237,6 @@ contract IsColumnViewColumn {
             if label != noWidget() {
                 setLabelTextIn(&state, label, title)
             }
-            markLayoutStale(&state)
         })
     }
 
@@ -1257,9 +1292,9 @@ contract IsColumnViewColumn {
                 const cell = rowCellAt(&state, row, position)
                 if cell != noWidget() {
                     setChildVisibleIn(&state, cell, visible)
+                    queueResize(&state, row)
                 }
             }
-            markLayoutStale(&state)
         })
     }
 
@@ -1273,7 +1308,10 @@ contract IsColumnViewColumn {
         ui.Edit(fn(&state UiState) void capture(handle, expand) {
             const index = columnIndexOf(&state, handle) else { return }
             editColumn<void>(&state, index, fn(&record columnRecord) void capture(expand) { record.expand = expand })
-            markLayoutStale(&state)
+            const facts = columnFacts(&state, handle)
+            if facts.visible && facts.owner != noWidget() {
+                queueResize(&state, facts.owner)
+            }
         })
     }
 
@@ -1300,7 +1338,7 @@ contract IsColumnViewColumn {
         ui.Edit(fn(&state UiState) void capture(handle, fixedWidth) {
             const index = columnIndexOf(&state, handle) else { return }
             editColumn<void>(&state, index, fn(&record columnRecord) void capture(fixedWidth) { record.fixedWidth = largerInt(fixedWidth, -1) })
-            markLayoutStale(&state)
+            columnQueueResizeIn(&state, handle)
         })
     }
 

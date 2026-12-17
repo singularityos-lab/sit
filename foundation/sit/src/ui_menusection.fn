@@ -199,7 +199,6 @@ fn menuStackAddNamedIn(&state UiState, stack u32, child u32, name String) void {
     insertWidgetAfter(&state, child, stack, tail)
     storeStackPage(&state, child, namedPage(name, "", true))
     setChildVisible(&state, child, false)
-    markLayoutStale(&state)
     var effects = noStackEffects()
     if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)
@@ -605,7 +604,7 @@ fn boxSetHomogeneousIn(&state UiState, slot u32, homogeneous bool) void {
     var node = takeWidget(&state, slot)
     node.homogeneous = homogeneous
     restoreWidget(&state, slot, $node)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_orientable_set_orientation on a box inside a UI borrow.
@@ -614,7 +613,7 @@ fn boxSetOrientationIn(&state UiState, slot u32, orientation Orientation) void {
     node.orientation = orientation
     restoreWidget(&state, slot, $node)
     setOrientationClass(&state, slot, orientation)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_menu_section_box_dispose.

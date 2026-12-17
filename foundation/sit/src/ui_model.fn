@@ -255,6 +255,13 @@ struct widgetNode {
     baseline i32
     allocatedWidth i32
     allocatedHeight i32
+    allocatedX i32
+    allocatedY i32
+    allocatedBaseline i32
+    allocNeeded bool
+    allocNeededOnChild bool
+    resizeQueued bool
+    styleComputed bool
     orientation Orientation
     spacing i32
     homogeneous bool
@@ -384,6 +391,13 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         baseline = -1
         allocatedWidth = 0
         allocatedHeight = 0
+        allocatedX = 0
+        allocatedY = 0
+        allocatedBaseline = -1
+        allocNeeded = true
+        allocNeededOnChild = true
+        resizeQueued = false
+        styleComputed = false
         orientation = .Horizontal
         spacing = 0
         homogeneous = false

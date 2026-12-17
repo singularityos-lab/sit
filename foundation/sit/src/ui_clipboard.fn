@@ -1,0 +1,803 @@
+package sit
+
+import std.bytes
+import std.text
+
+extern c fn selectionReadNative(fd i32, buffer *u8, size u64) i64 as read
+extern c fn selectionCloseNative(fd i32) i32 as close
+extern c fn selectionPipeNative(fds *i32, flags i32) i32 as pipe2
+
+/// The mime types the string serializers of gdkcontentserializer.c offer, in registration order.
+fn selectionUtf8Mime() String {
+    "text/plain;charset=utf-8"
+}
+
+fn selectionPlainMime() String {
+    "text/plain"
+}
+
+/// The bit a mime type sets in a formats mask: 1 for UTF-8 text, 2 for plain text, 0 otherwise.
+fn selectionMimeBit(mime String) u8 {
+    if mime == selectionUtf8Mime() return 1
+    if mime == selectionPlainMime() return 2
+    0
+}
+
+/// gdk_content_formats_match_mime_type of the string deserializers against an offer: the first
+/// deserializer mime the offer carries.
+fn selectionReadMime(formats u8) String {
+    if (formats & 1) != 0 return selectionUtf8Mime()
+    if (formats & 2) != 0 return selectionPlainMime()
+    ""
+}
+
+/// The Wayland objects of the clipboard and the primary selection (gdkclipboard-wayland.c,
+/// gdkprimary-wayland.c and the data devices of gdkseat-wayland.c).
+struct waylandSelections {
+    manager Option<wlDataDeviceManager>
+    device Option<wlDataDevice>
+    primaryManager Option<zwpPrimarySelectionDeviceManagerV1>
+    primaryDevice Option<zwpPrimarySelectionDeviceV1>
+    source Option<wlDataSource>
+    primarySource Option<zwpPrimarySelectionSourceV1>
+    offer u64
+    pendingOffer u64
+    pendingFormats u8
+    primaryOffer u64
+    pendingPrimary u64
+    pendingPrimaryFormats u8
+    claims u64
+    primaryClaims u64
+    keySerial u32
+    pressSerial u32
+    nextTransfer u64
+}
+
+fn newWaylandSelections(manager Option<wlDataDeviceManager>, primaryManager Option<zwpPrimarySelectionDeviceManagerV1>) waylandSelections {
+    waylandSelections {
+        manager = manager
+        device = .None
+        primaryManager = primaryManager
+        primaryDevice = .None
+        source = .None
+        primarySource = .None
+        offer = 0
+        pendingOffer = 0
+        pendingFormats = 0
+        primaryOffer = 0
+        pendingPrimary = 0
+        pendingPrimaryFormats = 0
+        claims = 0
+        primaryClaims = 0
+        keySerial = 0
+        pressSerial = 0
+        nextTransfer = 0
+    }
+}
+
+/// One pipe a selection is written to or read from, off the UI task.
+struct selectionTransfer {
+    id u64
+    work Task<void>
+}
+
+/// A gdk_clipboard_read_text_async waiting for a remote offer.
+struct clipboardRead {
+    id u64
+    primary bool
+    started bool
+    finished bool
+    result String
+    handler fn(String) void
+}
+
+/// The data devices of the seat, made once the seat and the managers are bound.
+fn selectionsBindSeat(&selections waylandSelections, seat Option<wlSeat>) void {
+    const live = seat else { return }
+    match selections.manager {
+        None: {}
+        Some(manager): {
+            if !optionHasDataDevice(&selections) {
+                selections.device = .Some(manager.GetDataDevice(live))
+            }
+        }
+    }
+    match selections.primaryManager {
+        None: {}
+        Some(manager): {
+            if !optionHasPrimaryDevice(&selections) {
+                selections.primaryDevice = .Some(manager.GetDevice(live))
+            }
+        }
+    }
+}
+
+fn optionHasDataDevice(&selections waylandSelections) bool {
+    match selections.device {
+        None: false
+        Some(device): {
+            discard device
+            true
+        }
+    }
+}
+
+fn optionHasPrimaryDevice(&selections waylandSelections) bool {
+    match selections.primaryDevice {
+        None: false
+        Some(device): {
+            discard device
+            true
+        }
+    }
+}
+
+/// _gdk_wayland_seat_get_last_implicit_grab_serial: the newest key or button press serial.
+fn selectionSerial(&selections waylandSelections) u32 {
+    if selections.pressSerial > selections.keySerial return selections.pressSerial
+    selections.keySerial
+}
+
+fn destroyOfferRaw(raw u64) void {
+    if raw == 0 return
+    wlDataOffer { raw = raw }.Destroy()
+}
+
+fn destroyPrimaryOfferRaw(raw u64) void {
+    if raw == 0 return
+    zwpPrimarySelectionOfferV1 { raw = raw }.Destroy()
+}
+
+/// data_device_data_offer: a new offer collects its mime types until the selection names it.
+fn selectionDataOffer(&selections waylandSelections, id u64) void {
+    destroyOfferRaw(selections.pendingOffer)
+    selections.pendingOffer = id
+    selections.pendingFormats = 0
+}
+
+/// data_offer_offer: one mime type of the pending offer.
+fn selectionOfferMime(&selections waylandSelections, proxy u64, mime String) void {
+    if proxy == selections.pendingOffer {
+        selections.pendingFormats = selections.pendingFormats | selectionMimeBit(mime)
+        return
+    }
+    if proxy == selections.pendingPrimary {
+        selections.pendingPrimaryFormats = selections.pendingPrimaryFormats | selectionMimeBit(mime)
+    }
+}
+
+fn selectionPrimaryDataOffer(&selections waylandSelections, id u64) void {
+    destroyPrimaryOfferRaw(selections.pendingPrimary)
+    selections.pendingPrimary = id
+    selections.pendingPrimaryFormats = 0
+}
+
+fn hasDataSource(&selections waylandSelections) bool {
+    match selections.source {
+        None: false
+        Some(source): {
+            discard source
+            true
+        }
+    }
+}
+
+fn hasPrimarySource(&selections waylandSelections) bool {
+    match selections.primarySource {
+        None: false
+        Some(source): {
+            discard source
+            true
+        }
+    }
+}
+
+/// data_device_selection with gdk_wayland_clipboard_claim_remote: the offer of another client
+/// becomes the clipboard; the offer of the own source is ignored.
+fn selectionClipboardChanged(&selections waylandSelections, id u64) void {
+    var formats u8 = 0
+    if id != 0 && id == selections.pendingOffer {
+        formats = selections.pendingFormats
+        selections.pendingOffer = 0
+        selections.pendingFormats = 0
+    }
+    if hasDataSource(&selections) {
+        if id != selections.offer {
+            destroyOfferRaw(id)
+        }
+        return
+    }
+    if selections.offer != id {
+        destroyOfferRaw(selections.offer)
+    }
+    selections.offer = id
+    clipboardClaimRemote(false, formats)
+}
+
+fn selectionPrimaryChanged(&selections waylandSelections, id u64) void {
+    var formats u8 = 0
+    if id != 0 && id == selections.pendingPrimary {
+        formats = selections.pendingPrimaryFormats
+        selections.pendingPrimary = 0
+        selections.pendingPrimaryFormats = 0
+    }
+    if hasPrimarySource(&selections) {
+        if id != selections.primaryOffer {
+            destroyPrimaryOfferRaw(id)
+        }
+        return
+    }
+    if selections.primaryOffer != id {
+        destroyPrimaryOfferRaw(selections.primaryOffer)
+    }
+    selections.primaryOffer = id
+    clipboardClaimRemote(true, formats)
+}
+
+/// gdk_clipboard_claim_remote: the selection belongs to another client and offers formats.
+fn clipboardClaimRemote(primary bool, formats u8) void {
+    ui.Edit(fn(&state UiState) void capture(primary, formats) {
+        if primary {
+            state.texts.primaryLocal = false
+            state.texts.primaryOwned = false
+            state.texts.primaryOwner = noWidgetId()
+            state.texts.primary = ""
+            state.texts.remotePrimaryFormats = formats
+            return
+        }
+        state.texts.clipboardLocal = false
+        state.texts.clipboard = ""
+        state.texts.remoteClipboardFormats = formats
+    })
+}
+
+/// data_source_cancelled: another client took the selection away from the own source.
+fn selectionSourceCancelled(&selections waylandSelections, proxy u64) void {
+    match selections.source {
+        None: {}
+        Some(source): {
+            if source.raw == proxy {
+                source.Destroy()
+                selections.source = .None
+                clipboardClaimRemote(false, 0)
+            }
+        }
+    }
+}
+
+fn selectionPrimarySourceCancelled(&selections waylandSelections, proxy u64) void {
+    match selections.primarySource {
+        None: {}
+        Some(source): {
+            if source.raw == proxy {
+                source.Destroy()
+                selections.primarySource = .None
+                clipboardClaimRemote(true, 0)
+            }
+        }
+    }
+}
+
+/// What the local content of a selection offers, and its generation.
+struct localSelection {
+    claims u64
+    local bool
+    offersText bool
+}
+
+fn localSelectionOf(primary bool) localSelection {
+    ui.Edit(fn(&state UiState) localSelection capture(primary) {
+        if primary {
+            return localSelection {
+                claims = state.texts.primaryClaims
+                local = state.texts.primaryLocal
+                offersText = state.texts.primaryOwned || state.texts.primarySet
+            }
+        }
+        localSelection {
+            claims = state.texts.clipboardClaims
+            local = state.texts.clipboardLocal
+            offersText = state.texts.clipboardLocal
+        }
+    })
+}
+
+/// gdk_wayland_clipboard_claim and gdk_wayland_primary_claim for claims made since the last sync:
+/// a new source offers the text mime types and becomes the selection of the seat.
+fn syncSelectionClaims(&selections waylandSelections) void {
+    const clipboard = localSelectionOf(false)
+    if clipboard.claims != selections.claims {
+        selections.claims = clipboard.claims
+        if clipboard.local {
+            claimClipboardSource(&selections, clipboard.offersText)
+        }
+    }
+    const primary = localSelectionOf(true)
+    if primary.claims != selections.primaryClaims {
+        selections.primaryClaims = primary.claims
+        if primary.local {
+            claimPrimarySource(&selections, primary.offersText)
+        }
+    }
+}
+
+fn claimClipboardSource(&selections waylandSelections, offersText bool) void {
+    const manager = selections.manager else { return }
+    const device = selections.device else { return }
+    destroyOfferRaw(selections.offer)
+    selections.offer = 0
+    match selections.source {
+        None: {}
+        Some(previous): { previous.Destroy() }
+    }
+    const source = manager.CreateDataSource()
+    if offersText {
+        source.Offer(selectionUtf8Mime())
+        source.Offer(selectionPlainMime())
+    }
+    selections.source = .Some(source)
+    device.SetSelection(.Some(source), selectionSerial(&selections))
+}
+
+fn claimPrimarySource(&selections waylandSelections, offersText bool) void {
+    const manager = selections.primaryManager else { return }
+    const device = selections.primaryDevice else { return }
+    destroyPrimaryOfferRaw(selections.primaryOffer)
+    selections.primaryOffer = 0
+    match selections.primarySource {
+        None: {}
+        Some(previous): { previous.Destroy() }
+    }
+    const source = manager.CreateSource()
+    if offersText {
+        source.Offer(selectionUtf8Mime())
+        source.Offer(selectionPlainMime())
+    }
+    selections.primarySource = .Some(source)
+    device.SetSelection(.Some(source), selectionSerial(&selections))
+}
+
+/// data_source_send: the local text, serialized for mime, written to fd off the UI task.
+fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransfer>, primary bool, mime String, fd i32, stopFd i32, done Sender<u64>) void {
+    const bit = selectionMimeBit(mime)
+    if bit == 0 {
+        discard selectionCloseNative(fd)
+        return
+    }
+    const value = clipboardText(primary)
+    const encoded = selectionEncode(value, bit == 1)
+    selections.nextTransfer += 1
+    const id = selections.nextTransfer
+    const writing = spawn writeSelection(fd, stopFd, $encoded, id, done.clone())
+    discard transfers.add(selectionTransfer { id = id work = writing })
+}
+
+/// gdk_wayland_clipboard_read_async for the reads queued since the last sync: the offer is asked
+/// for its best text mime type on a pipe read off the UI task.
+fn startClipboardReads(&selections waylandSelections, &transfers arena<selectionTransfer>, stopFd i32, done Sender<u64>) void {
+    while true {
+        const queued = nextQueuedRead() else { break }
+        const formats = remoteFormatsOf(queued.primary)
+        const mime = selectionReadMime(formats)
+        var offer = selections.offer
+        if queued.primary {
+            offer = selections.primaryOffer
+        }
+        if offer == 0 || text.IsEmpty(mime) {
+            finishClipboardRead(queued.id, "")
+            continue
+        }
+        const fds = nativeZeroed(8)
+        var readFd i32 = -1
+        var writeFd i32 = -1
+        // SAFETY: fds holds the two descriptors pipe2 fills.
+        unsafe {
+            const pair = pointerCast<*i32>(fds)
+            if selectionPipeNative(pair, 524288) == 0 {
+                readFd = *pair
+                writeFd = *pointerCast<*i32>(pointerFromAddress<*void>(pointerAddress(fds) + 4))
+            }
+        }
+        nativeRelease(fds)
+        if readFd < 0 {
+            finishClipboardRead(queued.id, "")
+            continue
+        }
+        if queued.primary {
+            zwpPrimarySelectionOfferV1 { raw = offer }.Receive(mime, writeFd)
+        } else {
+            wlDataOffer { raw = offer }.Receive(mime, writeFd)
+        }
+        discard selectionCloseNative(writeFd)
+        selections.nextTransfer += 1
+        const id = selections.nextTransfer
+        const reading = spawn readSelection(readFd, stopFd, queued.id, mime == selectionUtf8Mime(), id, done.clone())
+        discard transfers.add(selectionTransfer { id = id work = reading })
+    }
+}
+
+struct queuedRead {
+    id u64
+    primary bool
+}
+
+fn nextQueuedRead() Option<queuedRead> {
+    ui.Edit(fn(&state UiState) Option<queuedRead> {
+        var index u64 = 0
+        while index < state.texts.clipboardReads.len() {
+            const taken = state.texts.clipboardReads.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if !record.started {
+                record.started = true
+                const found = queuedRead { id = record.id primary = record.primary }
+                state.texts.clipboardReads.restore(index, $record)
+                return .Some(found)
+            }
+            state.texts.clipboardReads.restore(index, $record)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn remoteFormatsOf(primary bool) u8 {
+    ui.Edit(fn(&state UiState) u8 capture(primary) {
+        if primary return state.texts.remotePrimaryFormats
+        state.texts.remoteClipboardFormats
+    })
+}
+
+/// Stores the text a read produced; the UI loop hands it to the handler.
+fn finishClipboardRead(id u64, value String) void {
+    ui.Edit(fn(&state UiState) void capture(id, value) {
+        var index u64 = 0
+        while index < state.texts.clipboardReads.len() {
+            const taken = state.texts.clipboardReads.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if record.id == id {
+                record.finished = true
+                record.result = text.Copy(value)
+            }
+            state.texts.clipboardReads.restore(index, $record)
+            index += 1
+        }
+        markDrawPending(&state)
+    })
+}
+
+/// Calls the handlers of finished reads outside the UI borrow, as the GTask callbacks run.
+fn deliverClipboardReads() void {
+    while true {
+        var handler Option<fn(String) void> = .None
+        var result = ""
+        ui.Edit(fn(&state UiState) void capture(&handler, &result) {
+            var index u64 = 0
+            while index < state.texts.clipboardReads.len() {
+                const taken = state.texts.clipboardReads.take(index) else {
+                    index += 1
+                    continue
+                }
+                if taken.finished {
+                    const clipboardRead { id primary started finished result as value handler as callback } = taken
+                    discard id
+                    discard primary
+                    discard started
+                    discard finished
+                    result = value
+                    handler = .Some(callback)
+                    const last = state.texts.clipboardReads.len() - 1
+                    if index != last {
+                        const moved = state.texts.clipboardReads.take(last) else { return }
+                        state.texts.clipboardReads.restore(index, $moved)
+                    }
+                    state.texts.clipboardReads.truncate(last)
+                    return
+                }
+                state.texts.clipboardReads.restore(index, $taken)
+                index += 1
+            }
+        })
+        const found = replace handler with .None
+        const callback = found else { break }
+        callReadText(callback, result)
+    }
+}
+
+/// Queues gdk_clipboard_read_text_async of a remote selection for the UI loop.
+fn queueClipboardRead(primary bool, $handler fn(String) void) void {
+    var pending Option<fn(String) void> = .Some(handler)
+    ui.Edit(fn(&state UiState) void capture(primary, &pending) {
+        const moved = replace pending with .None
+        const callback = moved else { return }
+        state.texts.clipboardReadSequence += 1
+        discard state.texts.clipboardReads.add(clipboardRead {
+            id = state.texts.clipboardReadSequence
+            primary = primary
+            started = false
+            finished = false
+            result = ""
+            handler = callback
+        })
+        markDrawPending(&state)
+    })
+}
+
+/// Joins the transfer that reported done; it has already returned.
+fn joinSelectionTransfer(&transfers arena<selectionTransfer>, id u64) void {
+    var index u64 = 0
+    while index < transfers.len() {
+        const taken = transfers.take(index) else {
+            index += 1
+            continue
+        }
+        if taken.id == id {
+            const last = transfers.len() - 1
+            if index != last {
+                const moved = transfers.take(last) else { return }
+                transfers.restore(index, $moved)
+            }
+            transfers.truncate(last)
+            const selectionTransfer { id as joined work } = taken
+            discard joined
+            $work.wait()
+            return
+        }
+        transfers.restore(index, $taken)
+        index += 1
+    }
+}
+
+fn joinAllSelectionTransfers(&transfers arena<selectionTransfer>) void {
+    var index u64 = 0
+    while index < transfers.len() {
+        const taken = transfers.take(index) else {
+            index += 1
+            continue
+        }
+        const selectionTransfer { id work } = taken
+        discard id
+        $work.wait()
+        index += 1
+    }
+    transfers.truncate(0)
+}
+
+/// string_serializer: UTF-8 as is, or ASCII where each byte outside it becomes \XX, as the
+/// GCharsetConverter fallback writes it.
+fn selectionEncode(value String, utf8 bool) own bytes.Bytes {
+    if utf8 return bytes.FromText(value)
+    var out = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const code = text.ByteAt(value, index) else { break }
+        index += 1
+        if code < 128 {
+            discard out.WriteCodePoint(code)
+            continue
+        }
+        discard out.Write(hexEscape(code))
+    }
+    const built = out.Finish() else error {
+        discard error
+        return bytes.FromText("")
+    }
+    bytes.FromText(built)
+}
+
+fn hexEscape(code u64) String {
+    const digits = "0123456789ABCDEF"
+    const high = text.Slice(digits, code / 16, code / 16 + 1) else { return "\\" }
+    const low = text.Slice(digits, code % 16, code % 16 + 1) else { return "\\" }
+    "\\" + high + low
+}
+
+/// The length of the valid UTF-8 sequence at index, or 0 where iconv stops.
+fn utf8SequenceAt(data bytes.Bytes, index u64, size u64) u64 {
+    const lead = data.At(index) else { return 0 }
+    if lead < 128 return 1
+    var length u64 = 0
+    var minimum u64 = 0
+    var value u64 = 0
+    if lead >= 194 && lead <= 223 {
+        length = 2
+        minimum = 128
+        value = lead & 31
+    }
+    if lead >= 224 && lead <= 239 {
+        length = 3
+        minimum = 2048
+        value = lead & 15
+    }
+    if lead >= 240 && lead <= 244 {
+        length = 4
+        minimum = 65536
+        value = lead & 7
+    }
+    if length == 0 || index + length > size return 0
+    var offset u64 = 1
+    while offset < length {
+        const next = data.At(index + offset) else { return 0 }
+        if next < 128 || next > 191 return 0
+        value = value * 64 + (next & 63)
+        offset += 1
+    }
+    if value < minimum || value > 1114111 return 0
+    if value >= 55296 && value <= 57343 return 0
+    length
+}
+
+/// string_deserializer: the bytes as UTF-8, each byte that does not convert written as \XX.
+fn selectionDecode(data bytes.Bytes, utf8 bool) String {
+    const size = data.Len() else { return "" }
+    var out = text.NewBuilder()
+    var index u64 = 0
+    while index < size {
+        var length u64 = 0
+        if utf8 {
+            length = utf8SequenceAt(data, index, size)
+        } else {
+            const code = data.At(index) else { break }
+            if code < 128 {
+                length = 1
+            }
+        }
+        if length == 0 {
+            const code = data.At(index) else { break }
+            discard out.Write(hexEscape(code))
+            index += 1
+            continue
+        }
+        const piece = data.Slice(index, index + length) else { break }
+        const decoded = piece.Text() else { break }
+        discard out.Write(decoded)
+        index += length
+    }
+    const built = out.Finish() else error {
+        discard error
+        return ""
+    }
+    built
+}
+
+/// gdk_clipboard_write_async on a GUnixOutputStream: the serialized text, then the end of the pipe.
+task writeSelection(fd i32, stopFd i32, $data own bytes.Bytes, id u64, $done Sender<u64>) void {
+    const size = data.Len() else { 0 }
+    if size > 0 {
+        const buffer = nativeZeroed(usize.From(size))
+        var copied = false
+        // SAFETY: buffer holds size writable bytes.
+        unsafe {
+            match data.CopyToRaw(pointerCast<*u8>(buffer), size) {
+                Err(error): { discard error }
+                Ok: { copied = true }
+            }
+        }
+        const entry = nativeZeroed(16)
+        var written u64 = 0
+        while copied && written < size {
+            var ready = false
+            // SAFETY: entry holds one LoopPollPair for the whole wait.
+            unsafe {
+                const polls = pointerCast<*LoopPollPair>(entry)
+                (*polls).WatchedFd = fd
+                (*polls).WatchedEvents = 4
+                (*polls).WatchedRevents = 0
+                (*polls).StopFd = stopFd
+                (*polls).StopEvents = 1
+                (*polls).StopRevents = 0
+                const waited = wlPollNative(pointerCast<*u8>(entry), 2, -1)
+                ready = waited > 0 && (*polls).StopRevents == 0
+            }
+            if !ready break
+            var chunk = size - written
+            if chunk > 4096 {
+                chunk = 4096
+            }
+            var count i64 = -1
+            // SAFETY: buffer holds size bytes; the chunk from written stays inside it, and a pipe
+            // that polled writable takes 4096 bytes without blocking.
+            unsafe {
+                const start = pointerFromAddress<*u8>(pointerAddress(buffer) + usize.From(written))
+                count = fdWriteNative(fd, start, chunk)
+            }
+            if count <= 0 break
+            const advanced = u64.From(count) else { break }
+            written += advanced
+        }
+        nativeRelease(entry)
+        nativeRelease(buffer)
+    }
+    discard selectionCloseNative(fd)
+    discard done.send(id)
+}
+
+/// The reading half of gdk_clipboard_read_text_async: the pipe to its end, deserialized.
+task readSelection(fd i32, stopFd i32, read u64, utf8 bool, id u64, $done Sender<u64>) void {
+    const created = bytes.NewBuilder(268435456) else error {
+        discard error
+        discard selectionCloseNative(fd)
+        finishClipboardRead(read, "")
+        discard done.send(id)
+        return
+    }
+    var collected = created
+    const buffer = nativeZeroed(65536)
+    const entry = nativeZeroed(16)
+    var complete = false
+    while true {
+        var ready = false
+        // SAFETY: entry holds one LoopPollPair for the whole wait.
+        unsafe {
+            const polls = pointerCast<*LoopPollPair>(entry)
+            (*polls).WatchedFd = fd
+            (*polls).WatchedEvents = 1
+            (*polls).WatchedRevents = 0
+            (*polls).StopFd = stopFd
+            (*polls).StopEvents = 1
+            (*polls).StopRevents = 0
+            const waited = wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            ready = waited > 0 && (*polls).StopRevents == 0
+        }
+        if !ready break
+        var count i64 = -1
+        // SAFETY: buffer holds 65536 writable bytes.
+        unsafe {
+            count = selectionReadNative(fd, pointerCast<*u8>(buffer), 65536)
+        }
+        if count == 0 {
+            complete = true
+            break
+        }
+        if count < 0 break
+        const length = u64.From(count) else { break }
+        var chunk Option<own bytes.Bytes> = .None
+        // SAFETY: the first length bytes of buffer were just read.
+        unsafe {
+            match bytes.CopyFromRaw(pointerCast<*const u8>(buffer), length) {
+                Err(error): { discard error }
+                Ok(value): { chunk = .Some(value) }
+            }
+        }
+        const piece = chunk else { break }
+        collected.Write(piece) else error {
+            discard error
+            break
+        }
+    }
+    nativeRelease(entry)
+    nativeRelease(buffer)
+    discard selectionCloseNative(fd)
+    var result = ""
+    if complete {
+        const finished = collected.Finish() else error {
+            discard error
+            finishClipboardRead(read, "")
+            discard done.send(id)
+            return
+        }
+        result = selectionDecode(finished, utf8)
+    }
+    finishClipboardRead(read, result)
+    discard done.send(id)
+}
+
+fn sourceIsClipboard(&selections waylandSelections, proxy u64) bool {
+    match selections.source {
+        None: false
+        Some(source): source.raw == proxy
+    }
+}
+
+fn sourceIsPrimary(&selections waylandSelections, proxy u64) bool {
+    match selections.primarySource {
+        None: false
+        Some(source): source.raw == proxy
+    }
+}

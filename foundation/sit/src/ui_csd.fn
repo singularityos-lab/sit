@@ -96,14 +96,12 @@ fn setWindowTitlebar(&state UiState, window u32, titlebar u32) void {
     if titlebar == noWidget() {
         removeWidgetClass(&state, window, "csd")
         removeWidgetClass(&state, window, "solid-csd")
-        markLayoutStale(&state)
         markDrawPending(&state)
         return
     }
     enableClientDecorations(&state, window)
     appendWidget(&state, window, titlebar)
     addWidgetClass(&state, titlebar, "titlebar")
-    markLayoutStale(&state)
     markDrawPending(&state)
 }
 

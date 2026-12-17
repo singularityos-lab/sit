@@ -19,7 +19,6 @@ struct UiState {
     frameWake Option<Sender<i32>>
     scale i32
     windows own arena<u32>
-    layoutGeneration u32
     measures own arena<own arena<measureEntry>>
     faces own arena<own textFace>
     faceKeys own arena<String>
@@ -98,7 +97,6 @@ fn newUiState() UiState {
         frameWake = .None
         scale = 1
         windows = newArena<u32>()
-        layoutGeneration = 1
         measures = measures
         faces = newArena<own textFace>()
         faceKeys = newArena<String>()
@@ -337,8 +335,14 @@ fn detachWidget(&state UiState, slot u32) void {
     if focusChildOf(&state, parent) == slot {
         setFocusChildOf(&state, parent, noWidget())
     }
+    markDrawPending(&state)
+    if widgetVisibleIn(&state, slot) && widgetVisibleIn(&state, parent) {
+        queueResize(&state, parent)
+    }
     unlinkWidget(&state, slot)
     var node = takeWidget(&state, slot)
+    node.width = 0
+    node.height = 0
     node.childVisible = true
     node.projected = false
     restoreWidget(&state, slot, $node)
@@ -404,6 +408,9 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     const parentCss = widgetCss(&state, parent)
     insertCssNodeAfter(&state.css, css, parentCss, previousCss)
     invalidateChildrenStyle(&state, parent)
+    if widgetVisibleIn(&state, parent) && widgetVisibleIn(&state, slot) {
+        queueResize(&state, parent)
+    }
     inheritParentState(&state, slot)
     updateParentMuxer(&state, slot)
     muxersWidgetParented(&state, slot)
@@ -450,7 +457,6 @@ fn destroyWidget(&state UiState, slot u32) void {
     restoreWidget(&state, slot, $node)
     dropRowBaselines(&state, slot)
     discard state.free.add(slot)
-    markLayoutStale(&state)
 }
 
 /// Recomputes the style of slot from its parent's when stale; parents are brought up to date first.
@@ -459,9 +465,24 @@ fn ensureStyle(&state UiState, slot u32) void {
     const valid = node.styleValid
     const parent = node.parent
     const css = node.css
+    const first = !node.styleComputed
     node.styleValid = true
+    node.styleComputed = true
     restoreWidget(&state, slot, $node)
     if valid return
+    var computed = computeFreshStyle(&state, parent, css)
+    const now = cssChangeKeysOf(&computed)
+    var old = match state.styles.take(u64.From(slot)) {
+        None: panic("widget style slot is empty")
+        Some(found): found
+    }
+    const before = cssChangeKeysOf(&old)
+    discard old
+    state.styles.restore(u64.From(slot), $computed)
+    widgetCssChanged(&state, slot, first, before, now)
+}
+
+fn computeFreshStyle(&state UiState, parent u32, css u32) cssStyle {
     if parent != noWidget() {
         ensureStyle(&state, parent)
         var parentStyle = match state.styles.take(u64.From(parent)) {
@@ -470,14 +491,10 @@ fn ensureStyle(&state UiState, slot u32) void {
         }
         const computed = computeUiStyle(&state, css, &parentStyle)
         state.styles.restore(u64.From(parent), $parentStyle)
-        discard state.styles.take(u64.From(slot))
-        state.styles.restore(u64.From(slot), $computed)
-        return
+        return computed
     }
     var rootStyle = initialCssStyle(state.initial.fontFamily, state.initial.fontSize)
-    const computed = computeUiStyle(&state, css, &rootStyle)
-    discard state.styles.take(u64.From(slot))
-    state.styles.restore(u64.From(slot), $computed)
+    computeUiStyle(&state, css, &rootStyle)
 }
 
 /// Lends the sheet, index, tree and initial style to computeCssStyle, which needs them as separate bindings.
@@ -595,8 +612,8 @@ fn applyDirection(&state UiState, slot u32) void {
     setWidgetFlags(&state, slot, kept | directionFlag(resolved))
     if hadDirection && wasRtl != widgetIsRtl(&state, slot) {
         widgetDirectionChanged(&state, slot)
+        queueResize(&state, slot)
     }
-    markLayoutStale(&state)
 }
 
 /// The class direction_changed handlers.
@@ -625,6 +642,75 @@ fn resetLayoutChild(&state UiState, slot u32) void {
 fn markLayoutStale(&state UiState) void {
     state.layoutValid = false
     wakeParkedLoop(&state)
+}
+
+/// gtk_widget_set_alloc_needed: the widget reallocates, and every ancestor up to the first one
+/// already marked, a hidden one or the native learns a child needs it; reaching a native queues its
+/// relayout.
+fn widgetSetAllocNeeded(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.allocNeeded = true
+    restoreWidget(&state, slot, $node)
+    var at = slot
+    while at != noWidget() {
+        var current = takeWidget(&state, at)
+        if current.allocNeededOnChild {
+            restoreWidget(&state, at, $current)
+            return
+        }
+        current.allocNeededOnChild = true
+        const visible = current.visible
+        const native = kindIsNative(current.kind)
+        restoreWidget(&state, at, $current)
+        if !visible return
+        if native {
+            markLayoutStale(&state)
+            return
+        }
+        at = widgetLink(&state, at, 0)
+    }
+}
+
+/// gtk_widget_queue_allocate: the widget runs size_allocate again at its current size.
+fn queueAllocate(&state UiState, slot u32) void {
+    if slot == noWidget() return
+    markDrawPending(&state)
+    widgetSetAllocNeeded(&state, slot)
+}
+
+/// gtk_widget_queue_resize: the widget's size request is measured again and the change goes up the
+/// parents, a native asking its parent only for a new allocation.
+fn queueResize(&state UiState, slot u32) void {
+    if slot == noWidget() return
+    var node = takeWidget(&state, slot)
+    if node.resizeQueued {
+        restoreWidget(&state, slot, $node)
+        return
+    }
+    node.resizeQueued = true
+    const visible = node.visible
+    const native = kindIsNative(node.kind)
+    restoreWidget(&state, slot, $node)
+    markDrawPending(&state)
+    discard state.measures.take(u64.From(slot))
+    state.measures.restore(u64.From(slot), $newArena<measureEntry>())
+    widgetSetAllocNeeded(&state, slot)
+    sizeGroupQueueResizeOf(&state, slot)
+    if !visible return
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    if native {
+        queueAllocate(&state, parent)
+        return
+    }
+    queueResize(&state, parent)
+}
+
+/// gtk_widget_clear_resize_queued.
+fn clearResizeQueued(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    node.resizeQueued = false
+    restoreWidget(&state, slot, $node)
 }
 
 /// Queues a redraw and wakes the UI loop when the change comes from a task while it waits.

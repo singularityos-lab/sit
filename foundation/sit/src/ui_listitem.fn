@@ -560,7 +560,6 @@ fn listItemSetChildIn(&state UiState, slot u32, child u32) void {
     value = listItemOf(&state, slot)
     value.child = child
     storeListItem(&state, slot, value)
-    markLayoutStale(&state)
 }
 
 /// GtkListItem: the object a factory fills for one item of a list view.

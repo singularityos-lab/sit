@@ -1,7 +1,8 @@
 package sit
 
 import reals
-import sit.dbus as dbus
+import dbus
+import gvariant
 import std.text
 
 fn settingString() u8 {
@@ -197,85 +198,73 @@ fn settingIndex(&settings displaySettings, setting String) Option<u64> {
     .None
 }
 
-/// Reads one variant value at cursor into the entry at index, as apply_portal_setting does.
-fn applyPortalSetting(&settings displaySettings, index u64, &message dbus.Message, &cursor dbus.Cursor) void {
-    const signature = message.ReadSignature(&cursor)
+/// Takes one portal value into the entry at index, as apply_portal_setting does.
+fn applyPortalSetting(&settings displaySettings, index u64, value gvariant.Variant) void {
+    const signature = value.Type()
     const taken = settings.entries.take(index) else { return }
     var entry = taken
-    var consumed = false
     const kind = entry.kind
     if kind == settingString() && signature == "s" {
-        entry.text = message.ReadString(&cursor)
-        consumed = true
+        entry.text = value.Text()
     }
     if kind == settingInt() && signature == "i" {
-        entry.number = message.ReadI32(&cursor)
-        consumed = true
+        const number = i32.From(value.Signed()) else { 0 }
+        entry.number = number
     }
     if kind == settingBool() && signature == "b" {
-        entry.flag = message.ReadBool(&cursor)
-        consumed = true
+        entry.flag = value.Bool()
     }
     if kind == settingEnum() {
         if entry.key == "font-rendering" && signature == "s" {
-            entry.number = fontRenderingOf(message.ReadString(&cursor))
-            consumed = true
+            entry.number = fontRenderingOf(value.Text())
         }
         if (entry.key == "color-scheme" || entry.key == "contrast") && signature == "u" {
-            const value = i32.From(message.ReadU32(&cursor)) else { 0 }
-            entry.number = value + 1
-            consumed = true
+            const number = i32.From(value.Unsigned()) else { 0 }
+            entry.number = number + 1
         }
         if entry.key == "reduced-motion" && signature == "u" {
-            const value = i32.From(message.ReadU32(&cursor)) else { 0 }
-            entry.number = value
-            consumed = true
+            const number = i32.From(value.Unsigned()) else { 0 }
+            entry.number = number
         }
     }
     if kind == settingDerived() {
-        consumed = applyDerived(&entry, &message, &cursor, signature)
+        applyDerived(&entry, value)
     }
     entry.valid = true
     const setting = text.Copy(entry.setting)
     const derived = kind == settingDerived()
     settings.entries.restore(index, $entry)
-    if !consumed {
-        var skip u64 = 0
-        message.Skip(&cursor, signature, &skip)
-    }
     discard settings.changed.add($setting)
     if derived {
         updateXftSettings(&settings)
     }
 }
 
-fn applyDerived(&entry translationEntry, &message dbus.Message, &cursor dbus.Cursor, signature String) bool {
+fn applyDerived(&entry translationEntry, value gvariant.Variant) void {
+    const signature = value.Type()
     if entry.key == "serial" && signature == "i" {
-        entry.number = message.ReadI32(&cursor)
-        return true
+        const number = i32.From(value.Signed()) else { 0 }
+        entry.number = number
+        return
     }
-    if entry.key == "high-contrast" {
-        return false
-    }
+    if entry.key == "high-contrast" return
     if signature == "d" && entry.key == "text-scaling-factor" {
-        const factor = message.ReadF64(&cursor)
-        entry.number = wholeInt(reals.Truncated(factor * 65536.0))
-        return true
+        entry.number = wholeInt(reals.Truncated(value.Double() * 65536.0))
+        return
     }
-    if signature != "s" return false
-    const value = message.ReadString(&cursor)
+    if signature != "s" return
+    const name = value.Text()
     if entry.key == "antialiasing" || entry.key == "font-antialiasing" {
-        entry.number = antialiasingOf(value)
-        return true
+        entry.number = antialiasingOf(name)
+        return
     }
     if entry.key == "hinting" || entry.key == "font-hinting" {
-        entry.number = hintingOf(value)
-        return true
+        entry.number = hintingOf(name)
+        return
     }
     if entry.key == "rgba-order" || entry.key == "font-rgba-order" {
-        entry.number = orderOf(value)
+        entry.number = orderOf(name)
     }
-    true
 }
 
 fn entryNumber(&settings displaySettings, schema String, key String) i32 {
@@ -345,20 +334,22 @@ fn updateXftSettings(&settings displaySettings) void {
 }
 
 /// Applies the reply of Settings.ReadAll, (a{sa{sv}}); false when it carried no settings.
-fn applyReadAll(&settings displaySettings, &message dbus.Message) bool {
-    if message.Kind != dbus.MethodReturnType() || message.Signature != "a{sa{sv}}" return false
-    var cursor = message.Body()
-    const namespaces = message.ReadArray(&cursor, 8)
-    if cursor.Position >= namespaces return false
+fn applyReadAll(&settings displaySettings, arguments gvariant.Variant) bool {
+    if !arguments.Is("(a{sa{sv}})") return false
+    const namespaces = arguments.Child(0)
+    if namespaces.Len() == 0 return false
     settings.portal = true
-    while cursor.Position < namespaces {
-        message.ReadStruct(&cursor)
-        const schema = message.ReadString(&cursor)
-        const values = message.ReadArray(&cursor, 8)
-        while cursor.Position < values {
-            message.ReadStruct(&cursor)
-            const key = message.ReadString(&cursor)
-            applyPortalValue(&settings, schema, key, &message, &cursor)
+    var index u64 = 0
+    while index < namespaces.Len() {
+        const namespace = namespaces.Child(index)
+        index += 1
+        const schema = namespace.Child(0).Text()
+        const values = namespace.Child(1)
+        var at u64 = 0
+        while at < values.Len() {
+            const pair = values.Child(at)
+            at += 1
+            applyPortalValue(&settings, schema, pair.Child(0).Text(), pair.Child(1).Child(0))
         }
     }
     updateXftSettings(&settings)
@@ -366,37 +357,22 @@ fn applyReadAll(&settings displaySettings, &message dbus.Message) bool {
 }
 
 /// Applies a Settings.SettingChanged signal, (ssv).
-fn applySettingChanged(&settings displaySettings, &message dbus.Message) void {
+fn applySettingChanged(&settings displaySettings, arguments gvariant.Variant) void {
     if !settings.portal return
-    if message.Kind != dbus.SignalType() || message.Member != "SettingChanged" || message.Signature != "ssv" return
-    var cursor = message.Body()
-    const schema = message.ReadString(&cursor)
-    const key = message.ReadString(&cursor)
-    applyPortalValue(&settings, schema, key, &message, &cursor)
+    if !arguments.Is("(ssv)") return
+    applyPortalValue(&settings, arguments.Child(0).Text(), arguments.Child(1).Text(), arguments.Child(2).Child(0))
 }
 
-/// Every entry for schema and key takes the variant at cursor; unknown pairs are skipped.
-fn applyPortalValue(&settings displaySettings, schema String, key String, &message dbus.Message, &cursor dbus.Cursor) void {
-    const start = cursor.Position
-    var end = start
-    var matched = false
+/// Every entry for schema and key takes the value; unknown pairs are ignored.
+fn applyPortalValue(&settings displaySettings, schema String, key String, value gvariant.Variant) void {
     var index u64 = 0
     while index < settings.entries.len() {
         const matches = entryMatches(&settings, index, schema, key)
         if matches {
-            cursor.Position = start
-            applyPortalSetting(&settings, index, &message, &cursor)
-            end = cursor.Position
-            matched = true
+            applyPortalSetting(&settings, index, value)
         }
         index += 1
     }
-    if matched {
-        cursor.Position = end
-        return
-    }
-    var skip u64 = 0
-    message.Skip(&cursor, "v", &skip)
 }
 
 /// A string setting, when the portal supplies settings.
@@ -427,12 +403,16 @@ fn SettingNumber(&settings displaySettings, setting String) Option<i32> {
 /// The Settings.ReadAll call sit_wayland_display_init_settings makes.
 fn portalReadAll() own dbus.Message {
     var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "ReadAll")
-    call.Signature = "as"
-    call.BeginArray(4)
-    call.WriteString("org.gnome.*")
-    call.WriteString("org.freedesktop.appearance")
-    call.WriteString("dev.sinty.desktop")
-    call.EndArray()
+    var namespaces = gvariant.NewArray()
+    namespaces.Add(gvariant.String("org.gnome.*"))
+    namespaces.Add(gvariant.String("org.freedesktop.appearance"))
+    namespaces.Add(gvariant.String("dev.sinty.desktop"))
+    var arguments = gvariant.NewTuple()
+    arguments.Add(namespaces.Array("s"))
+    const created = dbus.NewEncoder() else { return call }
+    var encoder = created
+    const signature = dbus.EncodeArguments(&encoder, arguments.Tuple())
+    discard call.SetArguments(signature, $encoder)
     call
 }
 

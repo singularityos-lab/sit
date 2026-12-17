@@ -1,96 +1,38 @@
 package sit
 
 import reals
-import sit.dbus as dbus
-import std.bytes
+import dbus
+import gvariant
 import std.text
 
-/// Connects to the session bus, reads the Settings portal and then follows its changes. The first
-/// message sent to updates is the ReadAll reply, or empty bytes when the portal cannot be used.
-task settingsService($updates Sender<own bytes.Bytes>) void {
-    const connecting = spawn dbus.ConnectSession()
-    const connected = $connecting.wait()
-    var connection = match connected {
-        None: {
-            updates.send(bytes.FromText("")) else error {
-                discard error
-                return
-            }
-            return
-        }
-        Some(found): found
-    }
-    const fd = connection.Fd()
-    var rule = dbus.NewAddMatch(portalChangedRule())
-    const ruleBytes = connection.Prepare(&rule)
-    rule.Release()
-    const addingRule = spawn dbus.WriteMessage(fd, $ruleBytes)
-    const ruleSent = $addingRule.wait()
-    var call = portalReadAll()
-    const callBytes = connection.Prepare(&call)
-    const serial = call.Serial
-    call.Release()
-    const asking = spawn dbus.WriteMessage(fd, $callBytes)
-    const asked = $asking.wait()
-    if !ruleSent || !asked {
-        connection.Close()
-        updates.send(bytes.FromText("")) else error {
-            discard error
-            return
-        }
-        return
-    }
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
-    const reader = spawn dbus.ReadMessages(fd, $sender)
-    var answered = false
-    while true {
-        const arrived = receiver.receive() else error {
-            discard error
-            break
-        }
-        const decoded = dbus.MessageFromBytes(arrived) else { continue }
-        var message = decoded
-        const isReply = message.ReplySerial == serial && (message.Kind == dbus.MethodReturnType() || message.Kind == dbus.ErrorType())
-        const isChange = message.Kind == dbus.SignalType() && message.Member == "SettingChanged" && message.Interface == "org.freedesktop.portal.Settings"
-        message.Release()
-        if isReply && !answered {
-            answered = true
-            updates.send(arrived) else error {
-                discard error
-                break
-            }
-            continue
-        }
-        if isChange && answered {
-            updates.send(arrived) else error {
-                discard error
-                break
-            }
-        }
-    }
-    if !answered {
-        updates.send(bytes.FromText("")) else error {
-            discard error
-            discard reader
-            connection.Close()
-            return
-        }
-    }
-    discard reader
-    connection.Close()
+/// What the Settings portal told: nothing usable, the ReadAll reply (a{sa{sv}}) or one
+/// SettingChanged signal (ssv), with its arguments as one tuple.
+struct portalUpdate {
+    kind u8
+    arguments gvariant.Variant
 }
 
-/// Applies one message from settingsService to the UI state; returns the SitSettings
+fn portalUnavailable() portalUpdate {
+    portalUpdate { kind = 0 arguments = gvariant.Unit() }
+}
+
+fn portalArguments(message dbus.Message) gvariant.Variant {
+    const created = message.Arguments() else { return gvariant.Unit() }
+    var decoder = created
+    const arguments = dbus.DecodeArguments(&decoder, message.Signature)
+    if decoder.Failed() return gvariant.Unit()
+    arguments
+}
+
+/// Applies one message from the Settings portal to the UI state; returns the SitSettings
 /// properties whose value changed, for notification outside the UI borrow.
-fn applySettingsMessage(&state UiState, value bytes.Bytes) own arena<u64> {
-    const decoded = dbus.MessageFromBytes(value) else { return newArena<u64>() }
-    var message = decoded
-    if message.Kind == dbus.SignalType() {
-        applySettingChanged(&state.display, &message)
-    } else {
-        discard applyReadAll(&state.display, &message)
+fn applySettingsMessage(&state UiState, update portalUpdate) own arena<u64> {
+    if update.kind == 1 {
+        discard applyReadAll(&state.display, update.arguments)
     }
-    message.Release()
+    if update.kind == 2 {
+        applySettingChanged(&state.display, update.arguments)
+    }
     reactToSettings(&state)
 }
 

@@ -307,17 +307,103 @@ struct textRun {
     width i64
     ascent i64
     descent i64
+    preeditStart u64
+    preeditEnd u64
+    boldStart u64
+    boldEnd u64
+    boldFace u64
+    underlinePosition i64
+    underlineThickness i64
 }
 
-/// gtk_text_ensure_layout: the display text shaped with the widget font, in single paragraph mode.
+/// gtk_text_ensure_layout with the preedit: the display text with the preedit string at the cursor, shaped
+/// with the widget font in single paragraph mode. The preedit carries a single underline and its cursor
+/// range is bold, as gtk_im_context_wayland_get_preedit_string sets them; pango shapes the bold range as
+/// its own item.
 fn textRunOf(&state UiState, slot u32) textRun {
-    const display = textDisplayText(&state, slot, 0, -1)
-    withFace<textRun>(&state, slot, fn(&face textFace) textRun capture(display) {
-        var clusters = textClusters(&face, display)
-        const width = fullWidth(&clusters)
-        const metrics = face.Metrics()
-        textRun { display = text.Copy(display) clusters = clusters width = width ascent = pangoUnits(metrics.ascent) descent = pangoUnits(metrics.descent) }
-    })
+    const plain = textDisplayText(&state, slot, 0, -1)
+    var display = text.Copy(plain)
+    var preeditStart u64 = 0
+    var preeditEnd u64 = 0
+    var boldStart u64 = 0
+    var boldEnd u64 = 0
+    const value = textOf(&state, slot)
+    if value.preeditLength > 0 {
+        const widget = widgetIdOf(&state, slot)
+        const preedit = imPreeditOf(&state, widget)
+        const at = utf8ByteIndex(plain, value.currentPos)
+        const head = byteSlice(plain, 0, at)
+        const tail = byteSlice(plain, at, text.ByteLen(plain))
+        display = text.Copy(head + preedit.value + tail)
+        preeditStart = at
+        preeditEnd = at + text.ByteLen(preedit.value)
+        if preedit.begin != preedit.end && preedit.begin >= 0 && preedit.end >= 0 {
+            const first = u64.From(smallerInt(preedit.begin, preedit.end)) else { 0 }
+            const last = u64.From(largerInt(preedit.begin, preedit.end)) else { 0 }
+            const size = text.ByteLen(preedit.value)
+            boldStart = at + smallerU64(first, size)
+            boldEnd = at + smallerU64(last, size)
+        }
+    }
+    var boldFace u64 = 0
+    if boldEnd > boldStart {
+        boldFace = textBoldFaceIndex(&state, slot)
+    }
+    const faceIndex = faceIndexFor(&state, slot)
+    var face = takeFace(&state, faceIndex)
+    var clusters = newArena<textCluster>()
+    if boldEnd > boldStart {
+        textAppendClusters(&clusters, &face, byteSlice(display, 0, boldStart), 0)
+        var bold = takeFace(&state, boldFace)
+        textAppendClusters(&clusters, &bold, byteSlice(display, boldStart, boldEnd), boldStart)
+        state.faces.restore(boldFace, $bold)
+        textAppendClusters(&clusters, &face, byteSlice(display, boldEnd, text.ByteLen(display)), boldEnd)
+        markClusterBreaks(&clusters, display)
+    } else {
+        clusters = textClusters(&face, display)
+    }
+    const width = fullWidth(&clusters)
+    const metrics = face.Metrics()
+    const underlineThickness = tvFontMetric(&face, 1970168947) else { 1024 }
+    const underlinePosition = tvFontMetric(&face, 1970168943) else { -1024 }
+    state.faces.restore(faceIndex, $face)
+    const underline = tvQuantizeLine(underlineThickness, underlinePosition)
+    textRun {
+        display = text.Copy(display)
+        clusters = clusters
+        width = width
+        ascent = pangoUnits(metrics.ascent)
+        descent = pangoUnits(metrics.descent)
+        preeditStart = preeditStart
+        preeditEnd = preeditEnd
+        boldStart = boldStart
+        boldEnd = boldEnd
+        boldFace = boldFace
+        underlinePosition = underline[1]
+        underlineThickness = underline[0]
+    }
+}
+
+/// The face of slot's computed font at PANGO_WEIGHT_BOLD.
+fn textBoldFaceIndex(&state UiState, slot u32) u64 {
+    const family = withStyle<String>(&state, slot, fn(&style cssStyle) String { primaryFamily(style.fontFamily) })
+    const fontStyle = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 { style.fontStyle })
+    const size = withStyle<f64>(&state, slot, fn(&style cssStyle) f64 { style.fontSize })
+    const features = withStyle<String>(&state, slot, fn(&style cssStyle) String { text.Copy(style.fontFeatures) })
+    faceIndexForFont(&state, family, 700, fontStyle, size, features)
+}
+
+/// The clusters of one shaped item appended to clusters, its byte offsets moved by start.
+fn textAppendClusters(&clusters arena<textCluster>, &face textFace, value String, start u64) void {
+    if text.ByteLen(value) == 0 return
+    const offset = u32.From(start) else { 0 }
+    var shaped = textClusters(&face, value)
+    var index u64 = 0
+    while index < shaped.len() {
+        const taken = shaped.take(index) else { break }
+        index += 1
+        discard clusters.add(textCluster { start = taken.start + offset end = taken.end + offset advance = taken.advance space = false breakAfter = false })
+    }
 }
 
 /// The x of byte index inside the line, in pango units; inside a cluster the advance is shared out per character.
@@ -433,9 +519,22 @@ fn textCursorX(&run textRun, pos i32) i32 {
 /// gtk_text_find_position.
 fn textFindPosition(&state UiState, slot u32, x i32) i32 {
     var run = textRunOf(&state, slot)
+    const value = textOf(&state, slot)
+    const cursorIndex = utf8ByteIndex(run.display, value.currentPos)
     const found = textRunXToIndex(&run, i64.From(x) * 1024)
-    const position = utf8OffsetOfByte(run.display, found[0])
-    const trailing = i32.From(found[1]) else { 0 }
+    var index = found[0]
+    const foundTrailing = i32.From(found[1]) else { 0 }
+    var trailing = foundTrailing
+    const preedit = u64.From(largerInt(0, value.preeditLength)) else { 0 }
+    if index >= cursorIndex && preedit > 0 {
+        if index >= cursorIndex + preedit {
+            index -= preedit
+        } else {
+            index = cursorIndex
+            trailing = 0
+        }
+    }
+    const position = utf8OffsetOfByte(run.display, index)
     position + trailing
 }
 
@@ -564,6 +663,22 @@ fn textRecompute(&state UiState, slot u32) void {
     if !widgetMapped(&state, slot) return
     textCheckCursorBlink(&state, slot)
     textAdjustScroll(&state, slot)
+    textUpdateImCursorLocation(&state, slot)
+}
+
+/// update_im_cursor_location: the strong cursor in the visible part of the text, as tall as the widget.
+fn textUpdateImCursorLocation(&state UiState, slot u32) void {
+    if state.texts.im.module != imModuleWayland() return
+    var run = textRunOf(&state, slot)
+    const value = textOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    var strong i32 = 0
+    if textDisplayMode(value) != 2 {
+        strong = textCaretPixels(&run, value.currentPos + value.preeditCursor)[0]
+    }
+    const offset = clampInt(strong - value.scrollOffset, 0, geometry[2])
+    const widget = widgetIdOf(&state, slot)
+    imSetCursorLocation(&state, widget, imClientText(), [offset, 0, 0, geometry[3]])
 }
 
 /// gtk_text_set_selection_bounds.
@@ -583,12 +698,14 @@ fn textSetSelectionBounds(&state UiState, slot u32, start i32, end i32) void {
     textSetPositions(&state, slot, current, bound)
 }
 
-/// gtk_text_reset_im_context: the simple input method keeps no preedit, so only the flag clears.
+/// gtk_text_reset_im_context.
 fn textResetImContext(&state UiState, slot u32) void {
     var value = textOf(&state, slot)
     if !value.needImReset return
     value.needImReset = false
     storeTextState(&state, slot, value)
+    const widget = widgetIdOf(&state, slot)
+    imReset(&state, widget)
 }
 
 /// gtk_text_update_primary_selection.
@@ -610,7 +727,6 @@ fn textUpdatePlaceholderVisibility(&state UiState, slot u32) void {
     if value.placeholder == noWidget() return
     const visible = value.preeditLength == 0 && textBufferLength(&state, slot) == 0
     setChildVisible(&state, value.placeholder, visible)
-    markLayoutStale(&state)
 }
 
 fn textSettingNumber(&state UiState, name String) i64 {
@@ -804,6 +920,7 @@ fn textAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, h
     }
     textAdjustScroll(&state, slot)
     textCheckCursorBlink(&state, slot)
+    textUpdateImCursorLocation(&state, slot)
 }
 
 /// The rectangle x, y, width, height cut to the bounds of clip.
@@ -857,10 +974,38 @@ fn widgetFlagsOf(&state UiState, slot u32) u32 {
 /// gtk_css_style_snapshot_layout for the single line of run at x, y in the given color.
 fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x f64, y f64, color Rgba, clip NodeClip) void {
     if run.display == "" return
+    const baseline = y + reals.Of(run.ascent) / 1024.0
     const faceIndex = faceIndexFor(&state, slot)
+    const size = text.ByteLen(run.display)
+    const boldStart = run.boldStart
+    const boldEnd = run.boldEnd
+    const boldFace = run.boldFace
+    const preeditStart = run.preeditStart
+    const preeditEnd = run.preeditEnd
+    const underlineThickness = run.underlineThickness
+    const underlinePosition = run.underlinePosition
+    if boldEnd > boldStart {
+        textDrawItem(&state, &nodes, &run, faceIndex, 0, boldStart, x, baseline, color, clip)
+        textDrawItem(&state, &nodes, &run, boldFace, boldStart, boldEnd, x, baseline, color, clip)
+        textDrawItem(&state, &nodes, &run, faceIndex, boldEnd, size, x, baseline, color, clip)
+    } else {
+        textDrawItem(&state, &nodes, &run, faceIndex, 0, size, x, baseline, color, clip)
+    }
+    if preeditEnd > preeditStart {
+        const left = reals.Of(textRunIndexX(&run, preeditStart)) / 1024.0
+        const right = reals.Of(textRunIndexX(&run, preeditEnd)) / 1024.0
+        const thickness = reals.Larger(1.0, reals.Of(underlineThickness) / 1024.0)
+        tvAddColor(&nodes, clip, color, x + left, baseline - reals.Of(underlinePosition) / 1024.0, right - left, thickness)
+    }
+}
+
+/// The glyphs of the bytes [start, end) of run in the face at faceIndex, from where they sit on the line.
+fn textDrawItem(&state UiState, &nodes arena<GpuNode>, &run textRun, faceIndex u64, start u64, end u64, x f64, baseline f64, color Rgba, clip NodeClip) void {
+    if end <= start return
+    const offset = reals.Of(textRunIndexX(&run, start)) / 1024.0
     var face = takeFace(&state, faceIndex)
     const faceId = u32.From(faceIndex) else { 0 }
-    discard TextRunNodes(&nodes, &state.atlas, &face, faceId, run.display, x, y + reals.Of(run.ascent) / 1024.0, color, clip)
+    discard TextRunNodes(&nodes, &state.atlas, &face, faceId, byteSlice(run.display, start, end), x + offset, baseline, color, clip)
     state.faces.restore(faceIndex, $face)
 }
 
@@ -893,7 +1038,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
             const selectionClip = textClipRect(inner, rectX, rectY, realOf(right - left), realOf(rectHeight))
             var selectionStyle = textNodeStyle(&state, slot, value.selectionNode)
             var boxes = cssNodeBoxes(&selectionStyle, originX, originY, realOf(geometry[2]), realOf(geometry[3]))
-            AppendCssBackground(&nodes, &scene.stops, &state.atlas, &selectionStyle, &boxes, selectionClip)
+            AppendCssBackground(&state, &nodes, &scene, &selectionStyle, &boxes, selectionClip)
             const selectionColor = selectionStyle.color
             textDrawRun(&state, slot, &nodes, &run, originX + realOf(position[0]), originY + realOf(position[1]), selectionColor, selectionClip)
         }
@@ -930,7 +1075,7 @@ fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
         const bounds = textClipRect(clip, originX + realOf(roundPixels(left)), originY, realOf(roundPixels(right - left)), realOf(roundPixels(run.ascent + run.descent)))
         var blockStyle = textNodeStyle(&state, slot, value.blockCursorNode)
         var boxes = cssNodeBoxes(&blockStyle, realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3]))
-        AppendCssBackground(&nodes, &scene.stops, &state.atlas, &blockStyle, &boxes, bounds)
+        AppendCssBackground(&state, &nodes, &scene, &blockStyle, &boxes, bounds)
         const blockColor = blockStyle.color
         textDrawRun(&state, slot, &nodes, &run, originX, originY, blockColor, bounds)
         return
@@ -956,13 +1101,13 @@ fn textDrawUndershoot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene sn
     if value.scrollOffset > limits[0] {
         var style = textNodeStyle(&state, slot, value.undershoot[0])
         var boxes = cssNodeBoxes(&style, realOf(geometry[0]), realOf(geometry[1]), realOf(size), realOf(geometry[3]))
-        AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+        AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
         AppendCssBorder(&nodes, &style, &boxes, clip)
     }
     if value.scrollOffset < limits[1] {
         var style = textNodeStyle(&state, slot, value.undershoot[1])
         var boxes = cssNodeBoxes(&style, realOf(geometry[0] + geometry[2] - size), realOf(geometry[1]), realOf(size), realOf(geometry[3]))
-        AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+        AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
         AppendCssBorder(&nodes, &style, &boxes, clip)
     }
 }

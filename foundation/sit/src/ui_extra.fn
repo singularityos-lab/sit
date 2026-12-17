@@ -147,8 +147,11 @@ fn setChildVisibleIn(&state UiState, slot u32, visible bool) void {
     const changed = node.childVisible != visible
     node.childVisible = visible
     restoreWidget(&state, slot, $node)
+    if changed && !visible {
+        unsetFocusFor(&state, slot)
+    }
     if changed {
-        markLayoutStale(&state)
+        markDrawPending(&state)
     }
 }
 
@@ -171,7 +174,7 @@ fn setOpacityIn(&state UiState, slot u32, opacity f64) void {
     var node = takeWidget(&state, slot)
     node.opacity = reals.Clamped(opacity, 0.0, 1.0)
     restoreWidget(&state, slot, $node)
-    markLayoutStale(&state)
+    markDrawPending(&state)
 }
 
 fn setFocusableIn(&state UiState, slot u32, focusable bool) void {
@@ -272,7 +275,7 @@ fn widgetFlagsIn(&state UiState, slot u32) u32 {
 fn snapshotCssNodeBox(&state UiState, owner u32, css u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, x i32, y i32, width i32, height i32) void {
     var style = cssNodeStyleIn(&state, owner, css)
     var boxes = cssNodeBoxes(&style, realOf(x), realOf(y), realOf(width), realOf(height))
-    AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+    AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
     AppendCssBorder(&nodes, &style, &boxes, clip)
 }
 

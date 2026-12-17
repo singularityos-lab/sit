@@ -555,7 +555,7 @@ fn calendarSelectAndFocusDay(id WidgetId, day i32) void {
 
 /// calendar_queue_refresh.
 fn calendarQueueRefresh(id WidgetId) void {
-    widgetDo(id, fn(&state UiState, slot u32) void { forgetMeasures(&state, slot) })
+    widgetDo(id, fn(&state UiState, slot u32) void { queueResize(&state, slot) })
 }
 
 /// gtk_calendar_button_press: a press on a day label of another month turns the page first.
@@ -813,7 +813,7 @@ struct Calendar implements Widget {
                 calendarChildFlags(&state, value.dayNumberLabels[index], StateFlagsChecked(), false)
                 index += 1
             }
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
     }
 

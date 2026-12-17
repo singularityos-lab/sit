@@ -78,7 +78,6 @@ fn styleExtent(&state UiState, slot u32) cssExtent {
 struct measureEntry {
     horizontal bool
     forSize i32
-    generation u32
     request sizeRequest
 }
 
@@ -249,6 +248,7 @@ fn preferredSizeFromHeight(&state UiState, slot u32) [4]i32 {
 
 /// gtk_widget_get_request_mode.
 fn requestMode(&state UiState, slot u32) SizeRequestMode {
+    clearResizeQueued(&state, slot)
     const node = nodeOf(&state, slot)
     match node.kind {
         Label: {
@@ -340,8 +340,8 @@ fn childrenRequestMode(&state UiState, slot u32) SizeRequestMode {
     .HeightForWidth
 }
 
+/// The size request cache of a widget, emptied by gtk_widget_queue_resize.
 fn cachedMeasure(&state UiState, slot u32, horizontal bool, forSize i32) Option<sizeRequest> {
-    const generation = state.layoutGeneration
     var cache = match state.measures.take(u64.From(slot)) {
         None: newArena<measureEntry>()
         Some(found): found
@@ -350,7 +350,7 @@ fn cachedMeasure(&state UiState, slot u32, horizontal bool, forSize i32) Option<
     var index u64 = 0
     while index < cache.len() {
         const entry = visitArena<measureEntry, measureEntry>(&cache, index, fn(item measureEntry) measureEntry { item })
-        if entry.generation == generation && entry.horizontal == horizontal && entry.forSize == forSize {
+        if entry.horizontal == horizontal && entry.forSize == forSize {
             result = .Some(entry.request)
         }
         index += 1
@@ -360,19 +360,14 @@ fn cachedMeasure(&state UiState, slot u32, horizontal bool, forSize i32) Option<
 }
 
 fn storeMeasure(&state UiState, slot u32, horizontal bool, forSize i32, request sizeRequest) void {
-    const generation = state.layoutGeneration
     var cache = match state.measures.take(u64.From(slot)) {
         None: newArena<measureEntry>()
         Some(found): found
     }
-    var stale = false
-    if cache.len() > 0 {
-        stale = visitArena<measureEntry, bool>(&cache, 0, fn(item measureEntry) bool capture(generation) { item.generation != generation })
-    }
-    if stale || cache.len() >= 16 {
+    if cache.len() >= 16 {
         cache = newArena<measureEntry>()
     }
-    discard cache.add(measureEntry { horizontal = horizontal forSize = forSize generation = generation request = request })
+    discard cache.add(measureEntry { horizontal = horizontal forSize = forSize request = request })
     state.measures.restore(u64.From(slot), $cache)
 }
 
@@ -389,6 +384,7 @@ fn measureWidget(&state UiState, slot u32, orientation Orientation, requested i3
 
 /// sit_widget_query_size_for_orientation.
 fn queryWidgetSize(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
+    clearResizeQueued(&state, slot)
     var forSize = requested
     if forSize >= 0 {
         const opposite = measureWidget(&state, slot, oppositeOrientation(orientation), -1)
@@ -453,8 +449,13 @@ fn queryWidgetSize(&state UiState, slot u32, orientation Orientation, requested 
     }
     var minimum = largerInt(0, largerInt(reported.minimum, cssMin)) + cssExtra
     var natural = largerInt(0, largerInt(reported.natural, cssMin)) + cssExtra
-    if minimum > natural {
+    const inverted = minimum > natural
+    if inverted {
         natural = minimum
+    }
+    if !inverted && minimum < 0 {
+        minimum = 0
+        natural = 0
     }
     var adjustedMinimum = minimum
     var adjustedNatural = natural
@@ -1491,13 +1492,19 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
     const transform = cssWidgetTransform(&style, borderWidth, borderHeight)
     restoreStyle(&state, slot, $style)
     var stored = takeWidget(&state, slot)
+    const allocNeeded = stored.allocNeeded
+    stored.allocNeeded = false
+    const baselineChanged = stored.allocatedBaseline != baseline
+    const sizeChanged = stored.width != aw || stored.height != ah
+    const shiftX = contentX - stored.x
+    const shiftY = contentY - stored.y
     stored.x = contentX
     stored.y = contentY
-    stored.width = aw
-    stored.height = ah
-    stored.baseline = ab
     stored.allocatedWidth = width
     stored.allocatedHeight = height
+    stored.allocatedX = originX + x
+    stored.allocatedY = originY + y
+    stored.allocatedBaseline = baseline
     stored.projected = false
     match transform {
         None: {}
@@ -1507,11 +1514,89 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
             stored.projectionOrigin = [borderX, borderY]
         }
     }
+    if !allocNeeded && !sizeChanged && !baselineChanged {
+        restoreWidget(&state, slot, $stored)
+        if shiftX != 0 || shiftY != 0 {
+            translateChildren(&state, slot, shiftX, shiftY)
+        }
+        ensureAllocateOnChildren(&state, slot)
+        return
+    }
+    stored.width = aw
+    stored.height = ah
+    stored.baseline = ab
+    stored.allocNeededOnChild = false
     restoreWidget(&state, slot, $stored)
-    if usesLayoutManager(node.kind) {
+    allocateContents(&state, slot, node.kind, contentX, contentY, aw, ah, ab)
+    var finished = takeWidget(&state, slot)
+    finished.resizeQueued = false
+    finished.allocNeeded = false
+    restoreWidget(&state, slot, $finished)
+}
+
+/// The children of a widget that kept its allocation follow its new position: in GTK they hold a
+/// transform relative to it, here their boxes are absolute.
+fn translateChildren(&state UiState, slot u32, shiftX i32, shiftY i32) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        var node = takeWidget(&state, child)
+        if kindIsNative(node.kind) {
+            restoreWidget(&state, child, $node)
+            child = next
+            continue
+        }
+        node.x += shiftX
+        node.y += shiftY
+        node.allocatedX += shiftX
+        node.allocatedY += shiftY
+        node.projectionOrigin = [node.projectionOrigin[0] + shiftX, node.projectionOrigin[1] + shiftY]
+        restoreWidget(&state, child, $node)
+        translateChildren(&state, child, shiftX, shiftY)
+        child = next
+    }
+}
+
+/// gtk_widget_ensure_allocate_on_children.
+fn ensureAllocateOnChildren(&state UiState, slot u32) void {
+    var node = takeWidget(&state, slot)
+    const onChild = node.allocNeededOnChild
+    node.allocNeededOnChild = false
+    restoreWidget(&state, slot, $node)
+    if !onChild return
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        if shouldLayout(&state, child) {
+            ensureAllocate(&state, child)
+        }
+        child = next
+    }
+}
+
+/// gtk_widget_ensure_allocate: a widget flagged for allocation runs it again with the box it was last
+/// given; one only waiting on a child passes the call down.
+fn ensureAllocate(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const needs = node.visible && node.childVisible && (node.resizeQueued || node.allocNeeded || node.allocNeededOnChild)
+    const allocNeeded = node.allocNeeded
+    const box = [node.allocatedX, node.allocatedY, node.allocatedWidth, node.allocatedHeight, node.allocatedBaseline]
+    restoreWidget(&state, slot, $node)
+    if !needs return
+    clearResizeQueued(&state, slot)
+    if allocNeeded {
+        allocateWidget(&state, slot, 0, 0, box[0], box[1], box[2], box[3], box[4])
+        return
+    }
+    ensureAllocateOnChildren(&state, slot)
+}
+
+/// The size_allocate of each widget kind, at its content box.
+fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, contentY i32, aw i32, ah i32, ab i32) void {
+    if usesLayoutManager(kind) {
         presentNativeChildren(&state, slot)
     }
-    match node.kind {
+    match kind {
         Box: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Grid: gridAllocate(&state, slot, contentX, contentY, aw, ah)
         Overlay: overlayAllocate(&state, slot, contentX, contentY, aw, ah)
@@ -1751,14 +1836,14 @@ fn boxSoleExpander(&state UiState, child u32, orientation Orientation, homogeneo
     !homogeneous && inconstant == 1 && expanding == 1 && constantSameAsNatural && computeExpand(&state, child, orientation)
 }
 
-/// Measures and allocates a toplevel at the given size, bumping the layout generation first.
+/// Measures and allocates a toplevel at the given size.
 fn layoutWindow(&state UiState, slot u32, width i32, height i32) void {
     layoutWindowAt(&state, slot, 0, 0, width, height)
 }
 
 /// sit_window_native_layout: the window takes the surface minus its shadow, offset by the shadow.
 fn layoutWindowAt(&state UiState, slot u32, x i32, y i32, width i32, height i32) void {
-    state.layoutGeneration += 1
+    validateStyles(&state, slot)
     allocateWidget(&state, slot, 0, 0, x, y, width, height, -1)
     state.layoutValid = true
 }

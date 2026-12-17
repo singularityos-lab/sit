@@ -1,7 +1,7 @@
 package sit
 
-import sit.dbus as dbus
-import std.bytes
+import dbus
+import gvariant
 import std.text
 
 /// A color task kept alive in the UI state on behalf of the widget that started it.
@@ -56,76 +56,25 @@ fn finishColorTask(editor WidgetId) void {
     })
 }
 
-/// One method call on the session bus and its reply, or None when the bus fails.
-task colorPortalCall($request own dbus.Message) Option<own bytes.Bytes> {
-    var call = request
-    const connecting = spawn dbus.ConnectSession()
-    const connected = $connecting.wait()
-    var bus = match connected {
-        None: {
-            call.Release()
-            return .None
-        }
-        Some(found): found
-    }
-    const encoded = bus.Prepare(&call)
-    const serial = call.Serial
-    call.Release()
-    const fd = bus.Fd()
-    const sending = spawn dbus.WriteMessage(fd, $encoded)
-    const sendingDone = $sending.wait()
-    if !sendingDone {
-        bus.Close()
-        return .None
-    }
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
-    const reader = spawn dbus.ReadMessages(fd, $sender)
-    var reply Option<own bytes.Bytes> = .None
-    while true {
-        const arrived = receiver.receive() else error {
-            discard error
-            break
-        }
-        const decoded = dbus.MessageFromBytes(arrived) else { continue }
-        var message = decoded
-        const answered = message.ReplySerial == serial && (message.Kind == dbus.MethodReturnType() || message.Kind == dbus.ErrorType())
-        if answered && message.Kind == dbus.MethodReturnType() {
-            reply = .Some(message.ToBytes())
-        }
-        message.Release()
-        if answered break
-    }
-    bus.Close()
-    discard reader
-    reply
-}
-
 /// gtk_color_picker_portal_initable_init: the editor shows the picker button when the
 /// Screenshot portal answers with version 2.
 task colorPickerProbeTask(editor WidgetId) void {
-    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Properties", "Get")
-    call.Signature = "ss"
-    call.WriteString("org.freedesktop.portal.Screenshot")
-    call.WriteString("version")
-    const asking = spawn colorPortalCall($call)
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String("org.freedesktop.portal.Screenshot"))
+    arguments.Add(gvariant.String("version"))
+    const call = withArguments($dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Properties", "Get"), arguments.Tuple())
+    const asking = spawn sessionCall($call)
     const answered = $asking.wait()
-    var version u32 = 0
+    var version u64 = 0
     match answered {
         None: {}
-        Some(found): {
-            const decoded = dbus.MessageFromBytes(found) else {
-                finishColorTask(editor)
-                return
-            }
-            var message = decoded
-            if message.Signature == "v" {
-                var cursor = message.Body()
-                const signature = message.ReadSignature(&cursor)
-                if signature == "u" {
-                    version = message.ReadU32(&cursor)
+        Some(reply): {
+            if reply.kind == busEventReturn() && reply.arguments.Is("(v)") {
+                const value = reply.arguments.Child(0).Child(0)
+                if value.Is("u") {
+                    version = value.Unsigned()
                 }
             }
-            message.Release()
         }
     }
     if version == 2 {
@@ -147,73 +96,71 @@ fn colorPickerProbe(editor WidgetId) void {
 /// gtk_color_picker_portal_pick with portal_response_received: the picked color becomes the
 /// editor's color; a failed or refused pick leaves it as it was.
 task colorPickerPickTask(editor WidgetId) void {
-    const connecting = spawn dbus.ConnectSession()
-    const connected = $connecting.wait()
-    var bus = match connected {
-        None: {
-            colorEditorPickDone(editor)
-            return
-        }
-        Some(found): found
-    }
-    const token = "sit" + decimalUnsigned(u64.From(colorPickToken()))
-    const handle = portalRequestPath(bus.Unique, token)
-    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Screenshot", "PickColor")
-    call.Signature = "sa{sv}"
-    call.WriteString("")
-    call.BeginArray(8)
-    call.BeginStruct()
-    call.WriteString("handle_token")
-    call.BeginVariant("s")
-    call.WriteString(token)
-    call.EndArray()
-    const encoded = bus.Prepare(&call)
-    call.Release()
-    const fd = bus.Fd()
-    const sending = spawn dbus.WriteMessage(fd, $encoded)
-    const sendingDone = $sending.wait()
-    if !sendingDone {
-        bus.Close()
+    const path = dbus.SessionBusPath() else {
         colorEditorPickDone(editor)
         return
     }
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
-    const reader = spawn dbus.ReadMessages(fd, $sender)
+    const connecting = spawn dbus.Connect($path)
+    const connected = $connecting.wait()
+    const connection = connected else error {
+        discard error
+        colorEditorPickDone(editor)
+        return
+    }
+    const dbus.Halves { Inbound Outbound Control Name ServerID } = dbus.Split($connection)
+    discard ServerID
+    discard Control
+    const token = "sit" + decimalUnsigned(u64.From(colorPickToken()))
+    const handle = portalRequestPath(Name, token)
+    var options = gvariant.NewArray()
+    options.Add(optionEntry("handle_token", gvariant.String(token)))
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(""))
+    arguments.Add(options.Array("{sv}"))
+    const call = withArguments($dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Screenshot", "PickColor"), arguments.Tuple())
+    const sending = spawn dbus.SendOn($Outbound, $call)
+    const sent = $sending.wait()
+    const dbus.OutboundOutcome { Outbound as afterSend Value as serial } = sent
+    const kept = afterSend
+    const callSerial = serial else error {
+        discard error
+        colorEditorPickDone(editor)
+        return
+    }
+    discard callSerial
     var picked = false
     var color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    var source = Inbound
     while true {
-        const arrived = receiver.receive() else error {
+        const reading = spawn dbus.ReceiveOn($source)
+        const read = $reading.wait()
+        const dbus.InboundOutcome { Inbound as restored Value } = read
+        const message = Value else error {
             discard error
             break
         }
-        const decoded = dbus.MessageFromBytes(arrived) else { continue }
-        var message = decoded
-        const response = message.Kind == dbus.SignalType() && message.Path == handle && message.Interface == "org.freedesktop.portal.Request" && message.Member == "Response"
-        if response && message.Signature == "ua{sv}" {
-            var cursor = message.Body()
-            const code = message.ReadU32(&cursor)
-            const end = message.ReadArray(&cursor, 8)
-            while code == 0 && cursor.Position < end {
-                message.ReadStruct(&cursor)
-                const key = message.ReadString(&cursor)
-                const signature = message.ReadSignature(&cursor)
-                if key == "color" && signature == "(ddd)" {
-                    message.ReadStruct(&cursor)
-                    color.Red = message.ReadF64(&cursor)
-                    color.Green = message.ReadF64(&cursor)
-                    color.Blue = message.ReadF64(&cursor)
+        const event = busEventOf(message)
+        const response = event.kind == busEventSignal() && event.path == handle && event.interface == "org.freedesktop.portal.Request" && event.member == "Response"
+        if response && event.arguments.Is("(ua{sv})") && event.arguments.Child(0).Unsigned() == 0 {
+            const results = event.arguments.Child(1)
+            var index u64 = 0
+            while index < results.Len() {
+                const entry = results.Child(index)
+                index += 1
+                const value = entry.Child(1).Child(0)
+                if entry.Child(0).Text() == "color" && value.Is("(ddd)") {
+                    color.Red = value.Child(0).Double()
+                    color.Green = value.Child(1).Double()
+                    color.Blue = value.Child(2).Double()
                     picked = true
-                    continue
                 }
-                var skipAt u64 = 0
-                message.Skip(&cursor, signature, &skipAt)
             }
         }
-        message.Release()
         if response break
+        const next = restored else { break }
+        source = next
     }
-    bus.Close()
-    discard reader
+    discard kept
     if picked {
         colorEditorSetRgba(editor, color)
     }

@@ -32,6 +32,9 @@ struct platformGlobals {
     systemBell Option<xdgSystemBellV1>
     lastBell u64
     idleInhibitManager Option<zwpIdleInhibitManagerV1>
+    dataDeviceManager Option<wlDataDeviceManager>
+    primarySelectionManager Option<zwpPrimarySelectionDeviceManagerV1>
+    textInputManager Option<zwpTextInputManagerV3>
 }
 
 fn serverDecorationModeServer() u32 {
@@ -98,6 +101,10 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var cursorVersion u32 = 0
     var bellName u32 = 0
     var idleName u32 = 0
+    var dataDeviceName u32 = 0
+    var dataDeviceVersion u32 = 0
+    var primarySelectionName u32 = 0
+    var textInputName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -126,6 +133,16 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 }
                 if global.interface == "zwp_idle_inhibit_manager_v1" {
                     idleName = global.name
+                }
+                if global.interface == "wl_data_device_manager" {
+                    dataDeviceName = global.name
+                    dataDeviceVersion = global.version
+                }
+                if global.interface == "zwp_primary_selection_device_manager_v1" {
+                    primarySelectionName = global.name
+                }
+                if global.interface == "zwp_text_input_manager_v3" {
+                    textInputName = global.name
                 }
             }
             _: {}
@@ -172,6 +189,21 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const bound = connection.Bind(idleName, zwpIdleInhibitManagerV1Id(), 1)
         idleInhibitManager = .Some(zwpIdleInhibitManagerV1 { raw = bound.raw })
     }
+    var dataDeviceManager Option<wlDataDeviceManager> = .None
+    if dataDeviceName > 0 {
+        const bound = connection.Bind(dataDeviceName, wlDataDeviceManagerId(), smallerVersion(dataDeviceVersion, 3))
+        dataDeviceManager = .Some(wlDataDeviceManager { raw = bound.raw })
+    }
+    var primarySelectionManager Option<zwpPrimarySelectionDeviceManagerV1> = .None
+    if primarySelectionName > 0 {
+        const bound = connection.Bind(primarySelectionName, zwpPrimarySelectionDeviceManagerV1Id(), 1)
+        primarySelectionManager = .Some(zwpPrimarySelectionDeviceManagerV1 { raw = bound.raw })
+    }
+    var textInputManager Option<zwpTextInputManagerV3> = .None
+    if textInputName > 0 {
+        const bound = connection.Bind(textInputName, zwpTextInputManagerV3Id(), 1)
+        textInputManager = .Some(zwpTextInputManagerV3 { raw = bound.raw })
+    }
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
@@ -187,7 +219,25 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         systemBell = systemBell
         lastBell = 0
         idleInhibitManager = idleInhibitManager
+        dataDeviceManager = dataDeviceManager
+        primarySelectionManager = primarySelectionManager
+        textInputManager = textInputManager
     })
+}
+
+/// registry_handle_global of GtkIMContextWaylandGlobal: the text input of the seat, then the module choice.
+fn bindTextInput(&globals platformGlobals) void {
+    var textInput u64 = 0
+    match globals.textInputManager {
+        None: {}
+        Some(manager): {
+            match globals.seat {
+                None: {}
+                Some(seat): { textInput = manager.GetTextInput(seat).raw }
+            }
+        }
+    }
+    ui.Edit(fn(&state UiState) void capture(textInput) { imBindTextInput(&state, textInput) })
 }
 
 /// The live toplevels marked presented, as slot and generation pairs.
@@ -717,19 +767,19 @@ fn withResume($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>, $resumeSende
 
 /// The channels between the UI thread and the application's bus task.
 struct busLinks {
-    requestSender Sender<own bytes.Bytes>
-    busRequests Receiver<own bytes.Bytes>
-    busSender Sender<own bytes.Bytes>
-    outgoingReceiver Receiver<own bytes.Bytes>
+    requestSender Sender<busEvent>
+    busRequests Receiver<busEvent>
+    busSender Sender<busOutgoing>
+    outgoingReceiver Receiver<busOutgoing>
 }
 
 fn openBusLinks() busLinks {
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    const Channel { sender receiver } = channel<busEvent>(16)
     withBusRequests($sender, $receiver)
 }
 
-fn withBusRequests($requestSender Sender<own bytes.Bytes>, $busRequests Receiver<own bytes.Bytes>) busLinks {
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+fn withBusRequests($requestSender Sender<busEvent>, $busRequests Receiver<busEvent>) busLinks {
+    const Channel { sender receiver } = channel<busOutgoing>(16)
     busLinks {
         requestSender = requestSender
         busRequests = busRequests
@@ -771,14 +821,15 @@ task uiLoop($identifier String) i32 {
         }
         Some(found): found
     }
-    const Channel { sender receiver } = channel<own bytes.Bytes>(8)
-    const settingsReceiver = receiver
-    const settings = spawn settingsService($sender)
+    const busLinks { requestSender busRequests busSender outgoingReceiver } = openBusLinks()
+    const Channel { sender as portalSender receiver as settingsReceiver } = channel<portalUpdate>(8)
+    const applicationBusLinks { control as applicationControl inbound as applicationInbound outbound as applicationOutbound } = splitApplicationBus($sessionBus)
+    const busTask = spawn applicationBusLoop($applicationInbound, $applicationOutbound, $requestSender, $outgoingReceiver, $portalSender)
     const initialSettings = settingsReceiver.receive() else error {
         discard error
-        bytes.FromText("")
+        portalUnavailable()
     }
-    applySettingsBytes(initialSettings)
+    applyPortalUpdate(initialSettings)
     ui.Edit(fn(&state UiState) void {
         refreshIconTheme(&state)
         refreshDefaultFont(&state)
@@ -795,14 +846,14 @@ task uiLoop($identifier String) i32 {
         }
     }
     ui.Edit(fn(&state UiState) void capture(idleAvailable) { state.objects.application.idleInhibitAvailable = idleAvailable })
-    const busLinks { requestSender busRequests busSender outgoingReceiver } = openBusLinks()
-    const busTask = spawn applicationBusLoop($sessionBus, $requestSender, $outgoingReceiver)
+    bindTextInput(&globals)
     applicationStartup()
     const exitStatus = applicationLocalCommandLine()
     const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
-    const reader = spawn wlReadLoop(connection.display, $wakeSender, $resumeReceiver)
+    const loopStop = openLoopStop()
+    const reader = spawn wlReadLoop(connection.display, loopStop.fd, $wakeSender, $resumeReceiver)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
-    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), $watchWakeSender, $watchStepReceiver)
+    const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), loopStop.fd, $watchWakeSender, $watchStepReceiver)
     var records = newArena<windowRecord>()
     var idleInhibitors = newArena<idleInhibitorRecord>()
     var nextKey i32 = 1
@@ -819,13 +870,58 @@ task uiLoop($identifier String) i32 {
     var cursorShown u32 = 0
     var keyboard = newKeyboardSeat()
     const frameReceiver = openFrameWake()
+    var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
+    selectionsBindSeat(&selections, globals.seat)
+    var transfers = newArena<selectionTransfer>()
+    const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
     while true {
         setLoopParked(false)
         discard connection.DispatchPending()
+        deliverClipboardReads()
         while true {
             const event = wlNextEvent() else { break }
             match event {
                 XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
+                WlDataDeviceDataOffer(offer): selectionDataOffer(&selections, offer.id)
+                WlDataOfferOffer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
+                WlDataDeviceSelection(selection): selectionClipboardChanged(&selections, selection.id)
+                WlDataSourceSend(send): {
+                    if sourceIsClipboard(&selections, send.proxy) {
+                        selectionSend(&selections, &transfers, false, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+                    } else {
+                        discard selectionCloseNative(send.fd)
+                    }
+                }
+                WlDataSourceCancelled(cancelled): selectionSourceCancelled(&selections, cancelled.proxy)
+                ZwpPrimarySelectionDeviceV1DataOffer(offer): selectionPrimaryDataOffer(&selections, offer.offer)
+                ZwpPrimarySelectionOfferV1Offer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
+                ZwpPrimarySelectionDeviceV1Selection(selection): selectionPrimaryChanged(&selections, selection.id)
+                ZwpPrimarySelectionSourceV1Send(send): {
+                    if sourceIsPrimary(&selections, send.proxy) {
+                        selectionSend(&selections, &transfers, true, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+                    } else {
+                        discard selectionCloseNative(send.fd)
+                    }
+                }
+                ZwpPrimarySelectionSourceV1Cancelled(cancelled): selectionPrimarySourceCancelled(&selections, cancelled.proxy)
+                ZwpTextInputV3Enter(entered): {
+                    discard entered
+                    discard ui.Edit(fn(&state UiState) Option<WidgetId> { imTextInputFocus(&state, true) })
+                }
+                ZwpTextInputV3Leave(left): {
+                    discard left
+                    imDispatchLeave()
+                }
+                ZwpTextInputV3PreeditString(preedit): {
+                    ui.Edit(fn(&state UiState) void capture(preedit) { imPendingPreedit(&state, preedit.text, preedit.cursorBegin, preedit.cursorEnd) })
+                }
+                ZwpTextInputV3CommitString(committed): {
+                    ui.Edit(fn(&state UiState) void capture(committed) { imPendingCommit(&state, committed.text) })
+                }
+                ZwpTextInputV3DeleteSurroundingText(deleted): {
+                    ui.Edit(fn(&state UiState) void capture(deleted) { imPendingDelete(&state, deleted.beforeLength, deleted.afterLength) })
+                }
+                ZwpTextInputV3Done(done): imDispatchDone(done.serial)
                 WlSeatCapabilities(capabilities): {
                     seatCapabilitiesChanged(&globals, capabilities.capabilities)
                 }
@@ -1033,6 +1129,7 @@ task uiLoop($identifier String) i32 {
                     keyboard.repeatDelay = info.delay
                 }
                 WlKeyboardKey(key): {
+                    selections.keySerial = key.serial
                     if keyboard.focus == 0 continue
                     const focused = keyboardWindowOf(&records, keyboard.focus) else { continue }
                     const window = focused.Slot
@@ -1058,6 +1155,7 @@ task uiLoop($identifier String) i32 {
                     if pressed {
                         pressSerial = button.serial
                         grabSerial = button.serial
+                        selections.pressSerial = button.serial
                     }
                     var kind EventType = .ButtonRelease
                     if pressed {
@@ -1132,6 +1230,7 @@ task uiLoop($identifier String) i32 {
         if takeDrawRequest() {
             markAllDirty(&records)
         }
+        var framed = newArena<u32>()
         index = 0
         while index < records.len() {
             const taken = records.take(index) else {
@@ -1149,13 +1248,34 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             beginWindowFrame(clockWindow)
-            const shadow = surfaceShadowOf(record.slot)
-            settleListViews(record.slot, shadow, record.width, record.height)
-            const wanted = [shadow.left, shadow.top, record.width, record.height]
-            if wanted[0] != record.geometry[0] || wanted[1] != record.geometry[1] || wanted[2] != record.geometry[2] || wanted[3] != record.geometry[3] {
-                record.shell.SetWindowGeometry(wanted[0], wanted[1], wanted[2], wanted[3])
-                record.geometry = wanted
+            const laidShadow = surfaceShadowOf(record.slot)
+            settleListViews(record.slot, laidShadow, record.width, record.height)
+            const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
+            if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
+                record.shell.SetWindowGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
+                record.geometry = geometry
             }
+            discard framed.add(record.slot)
+            records.restore(index, $record)
+            index += 1
+        }
+        if framed.len() > 0 {
+            syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
+        }
+        index = 0
+        while index < records.len() {
+            const taken = records.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if !slotListed(&framed, record.slot) || !(record.configured && record.renderReady && record.dirty && record.width > 0 && record.height > 0) {
+                records.restore(index, $record)
+                index += 1
+                continue
+            }
+            const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
+            const shadow = surfaceShadowOf(record.slot)
             const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence)
             const wantedHints = windowHintsOf(record.slot, record.bounds)
             if !record.popup.active && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
@@ -1227,6 +1347,8 @@ task uiLoop($identifier String) i32 {
         }
         flushPopdowns(&records)
         syncIdleInhibitors(&records, &globals, &idleInhibitors)
+        syncSelectionClaims(&selections)
+        startClipboardReads(&selections, &transfers, loopStop.fd, transferDoneSender)
         var outbox = takeApplicationOutbox()
         if outbox.len() > 0 {
             const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
@@ -1272,7 +1394,7 @@ task uiLoop($identifier String) i32 {
             }
             const changed = settingsReceiver.receive(): {
                 setLoopParked(false)
-                applySettingsBytes(changed)
+                applyPortalUpdate(changed)
                 markWindowsDirty(&records)
             }
             const watched = watchWakeReceiver.receive(): {
@@ -1284,6 +1406,10 @@ task uiLoop($identifier String) i32 {
                     break
                 }
                 markWindowsDirty(&records)
+            }
+            const finished = transferDoneReceiver.receive(): {
+                setLoopParked(false)
+                joinSelectionTransfer(&transfers, finished)
             }
             const request = busRequests.receive(): {
                 setLoopParked(false)
@@ -1334,10 +1460,20 @@ task uiLoop($identifier String) i32 {
         const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
         $forwarding.wait()
     }
+    discard wakeReceiver
+    discard resumeSender
+    discard watchWakeReceiver
+    discard watchStepSender
+    loopStop.Signal()
+    joinAllSelectionTransfers(&transfers)
     discard reader
     discard settingsWatcher
-    discard settings
+    abortBus($applicationControl)
+    discard busSender
+    discard busRequests
+    discard settingsReceiver
     discard busTask
+    loopStop.Close()
     exitStatus
 }
 
@@ -1361,7 +1497,7 @@ fn takeDeferredTasks() own arena<Task<void>> {
 }
 
 /// Hands the D-Bus messages the application queued to the bus task.
-task sendApplicationOutbox($outgoing Sender<own bytes.Bytes>, $queued own arena<own bytes.Bytes>) void {
+task sendApplicationOutbox($outgoing Sender<busOutgoing>, $queued own arena<busOutgoing>) void {
     var pending = queued
     var index u64 = 0
     while index < pending.len() {
@@ -1377,9 +1513,9 @@ task sendApplicationOutbox($outgoing Sender<own bytes.Bytes>, $queued own arena<
     }
 }
 
-fn applySettingsBytes(value bytes.Bytes) void {
-    var changed = ui.Edit(fn(&state UiState) own arena<u64> capture(value) {
-        applySettingsMessage(&state, value)
+fn applyPortalUpdate(update portalUpdate) void {
+    var changed = ui.Edit(fn(&state UiState) own arena<u64> capture(update) {
+        applySettingsMessage(&state, update)
     })
     var index u64 = 0
     while index < changed.len() {

@@ -563,10 +563,62 @@ struct WaylandPollFd {
 @blocking
 extern c fn wlPollNative(entries *u8, count u64, waitMilliseconds i32) i32 as poll
 
+extern c fn loopStopOpenNative(initial u32, flags i32) i32 as eventfd
+extern c fn fdWriteNative(fd i32, data *u8, size u64) i64 as write
+extern c fn loopStopCloseNative(fd i32) i32 as close
+
+/// The pollfd of a task's own descriptor beside the loop stop.
+@layout(c)
+struct LoopPollPair {
+    WatchedFd i32
+    WatchedEvents i16
+    WatchedRevents i16
+    StopFd i32
+    StopEvents i16
+    StopRevents i16
+}
+
+/// An eventfd the UI loop signals once when it stops, so the tasks it joins leave their polls.
+struct loopStopSignal {
+    fd i32
+
+    fn Signal(self) void {
+        if self.fd < 0 return
+        const value = nativeZeroed(8)
+        // SAFETY: value holds the eight byte counter increment eventfd reads.
+        unsafe {
+            const counter = pointerCast<*u64>(value)
+            *counter = 1
+            discard fdWriteNative(self.fd, pointerCast<*u8>(value), 8)
+        }
+        nativeRelease(value)
+    }
+
+    fn Close(self) void {
+        if self.fd < 0 return
+        discard loopStopCloseNative(self.fd)
+    }
+}
+
+fn openLoopStop() loopStopSignal {
+    loopStopSignal { fd = loopStopOpenNative(0, 524288) }
+}
+
+/// Whether the loop stop of a polled pair became readable.
+fn loopStopRaised(entries *void) bool {
+    var raised = false
+    // SAFETY: entries holds one LoopPollPair.
+    unsafe {
+        const polls = pointerCast<*LoopPollPair>(entries)
+        raised = (*polls).StopRevents != 0
+    }
+    raised
+}
+
 /// Reads the socket off the UI task: prepares, waits for input on the blocking pool, reads into the
 /// queue, then wakes the UI task and waits until it has dispatched before preparing again.
-task wlReadLoop(display u64, $wake Sender<i32>, $resume Receiver<i32>) void {
-    const entry = nativeZeroed(8)
+task wlReadLoop(display u64, stopFd i32, $wake Sender<i32>, $resume Receiver<i32>) void {
+    const entry = nativeZeroed(16)
     while true {
         var prepared = false
         var fd i32 = -1
@@ -577,27 +629,35 @@ task wlReadLoop(display u64, $wake Sender<i32>, $resume Receiver<i32>) void {
             if prepared {
                 discard wlDisplayFlushNative(handle)
                 fd = wlDisplayGetFdNative(handle)
-                const poll = pointerCast<*WaylandPollFd>(entry)
-                (*poll).Fd = fd
-                (*poll).Events = 1
-                (*poll).Revents = 0
+                const polls = pointerCast<*LoopPollPair>(entry)
+                (*polls).WatchedFd = fd
+                (*polls).WatchedEvents = 1
+                (*polls).WatchedRevents = 0
+                (*polls).StopFd = stopFd
+                (*polls).StopEvents = 1
+                (*polls).StopRevents = 0
             }
         }
         if prepared {
-            var status i32 = -1
-            // SAFETY: entry holds one pollfd for the whole wait.
+            var readable = false
+            // SAFETY: entry holds two pollfds for the whole wait.
             unsafe {
-                const waited = wlPollNative(pointerCast<*u8>(entry), 1, -1)
-                status = waited
+                const waited = wlPollNative(pointerCast<*u8>(entry), 2, -1)
+                const polls = pointerCast<*LoopPollPair>(entry)
+                readable = waited > 0 && (*polls).WatchedRevents != 0
             }
             // SAFETY: exactly one read or cancel follows the successful prepare.
             unsafe {
                 const handle = pointerFromAddress<*void>(usize.From(display))
-                if status > 0 {
+                if readable {
                     discard wlDisplayReadEventsNative(handle)
                 } else {
                     wlDisplayCancelReadNative(handle)
                 }
+            }
+            if loopStopRaised(entry) {
+                nativeRelease(entry)
+                return
             }
         }
         wake.send(1) else error {

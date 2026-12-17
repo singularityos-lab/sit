@@ -502,7 +502,7 @@ fn spinAdjustmentChanged(id WidgetId) void {
         value.timerStep = record.stepIncrement
         storeSpinState(&state, slot, value)
         spinUpdateButtonsSensitivity(&state, slot)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
     flushStateChanges()
 }
@@ -560,7 +560,6 @@ fn spinSetOrientation(id WidgetId, orientation Orientation) void {
                 insertWidgetAfter(&state, value.upButton, slot, value.downButton)
             }
         }
-        markLayoutStale(&state)
     })
     flushStateChanges()
 }
@@ -589,7 +588,7 @@ fn spinUpdateWidthChars(id WidgetId) void {
         if textValue.widthChars == widthChars return
         textValue.widthChars = widthChars
         storeTextState(&state, entry, textValue)
-        markLayoutStale(&state)
+        queueResize(&state, entry)
     })
 }
 
@@ -990,7 +989,7 @@ fn spinConfigure(id WidgetId, adjustment Adjustment, climbRate f64, digits u32) 
                 Some(found): { value.timerStep = found.stepIncrement }
             }
             storeSpinState(&state, slot, value)
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         })
     }
     spinEditState(id, fn(&spin spinState) void capture(digits, climbRate) {
@@ -1019,8 +1018,7 @@ fn spinSetDigits(id WidgetId, digits u32) void {
     spinEditState(id, fn(&spin spinState) void capture(digits) { spin.digits = digits })
     spinValueChanged(id)
     spinDo(id, fn(&state UiState, slot u32) void {
-        discard slot
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
 }
 

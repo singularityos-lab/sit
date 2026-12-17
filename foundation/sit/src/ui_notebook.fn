@@ -497,21 +497,7 @@ fn notebookSearchPage(&state UiState, slot u32, list u32, direction u8, findVisi
 /// gtk_widget_set_visible inside a UI borrow, for the notebook's own parts and tab labels.
 fn notebookSetVisibleIn(&state UiState, slot u32, visible bool) void {
     if slot == noWidget() return
-    var node = takeWidget(&state, slot)
-    const changed = node.visible != visible
-    node.visible = visible
-    const css = node.css
-    restoreWidget(&state, slot, $node)
-    if !changed return
-    if !visible {
-        unsetFocusFor(&state, slot)
-    }
-    setCssVisible(&state.css, css, visible)
-    const parent = widgetLink(&state, slot, 0)
-    if parent != noWidget() {
-        invalidateChildrenStyle(&state, parent)
-    }
-    markLayoutStale(&state)
+    widgetSetVisibleIn(&state, slot, visible)
 }
 
 fn notebookSetHexpandIn(&state UiState, slot u32, horizontal bool, vertical bool) void {
@@ -547,7 +533,6 @@ fn notebookStackAdd(&state UiState, slot u32, stack u32, child u32) void {
     insertWidgetAfter(&state, child, stack, tail)
     storeStackPage(&state, child, newStackPageInfo())
     setChildVisible(&state, child, false)
-    markLayoutStale(&state)
     if stackVisible(&state, stack) == noWidget() && shouldLayout(&state, child) {
         const value = stackOf(&state, stack)
         const lookup489512 = stackSetVisibleChild(&state, stack, child, value.transition)
@@ -697,9 +682,9 @@ fn notebookRealSwitchPage(&state UiState, slot u32, page u32) void {
         }
     }
     notebookUpdateArrowState(&state, slot)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
     const lookup489504 = slotOrNone(&state, nb.tabsWidget)
-    forgetMeasures(&state, lookup489504)
+    queueResize(&state, lookup489504)
     notebookNotify(&state, slot, 1)
 }
 
@@ -888,7 +873,7 @@ fn notebookChildReordered(&state UiState, slot u32, page u32) void {
     notebookInsertAfter(&state, page, tabs, sibling)
     notebookUpdateArrowState(&state, slot)
     notebookUpdateLabels(&state, slot)
-    markLayoutStale(&state)
+    queueAllocate(&state, slot)
 }
 
 /// update_arrow_state.
@@ -1242,7 +1227,7 @@ fn notebookStopReorder(&state UiState, slot u32) void {
         nb.dndTimer = 0
     }
     storeNotebook(&state, slot, nb)
-    markLayoutStale(&state)
+    queueAllocate(&state, slot)
 }
 
 /// gtk_notebook_gesture_released.
@@ -1314,7 +1299,7 @@ fn notebookScrollTimer(id WidgetId) bool {
         if firstTab != noWidget() && nb.curPage != noWidget() {
             nb.firstTab = firstTab
             storeNotebook(&state, slot, nb)
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         }
         true
     })
@@ -1361,7 +1346,7 @@ fn notebookMotion(id WidgetId, x f64, y f64, modifiers u32) void {
             }
         }
         if nb.operation == notebookDragReorder() {
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         }
     })
     notebookFlush()

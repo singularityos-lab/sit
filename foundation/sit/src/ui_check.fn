@@ -68,7 +68,6 @@ fn checkButtonUpdateRole(&state UiState, slot u32, radio bool) void {
     } else {
         removeWidgetClass(&state, slot, "grouped")
     }
-    markLayoutStale(&state)
 }
 
 /// gtk_check_button_set_active: the checked state on button and indicator, the group cleared first.
@@ -255,7 +254,6 @@ fn checkButtonPlaceChild(&state UiState, slot u32, child u32, childType u8) void
     var node = takeWidget(&state, slot)
     node.childType = childType
     restoreWidget(&state, slot, $node)
-    markLayoutStale(&state)
 }
 
 /// SitCheckButton: a check box or, inside a group, a radio button, with a label or a child.

@@ -458,7 +458,7 @@ fn listBaseEnsureApply(&state UiState, slot u32, &destroy arena<u32>) own arena<
         }
         position += 1
     }
-    markLayoutStale(&state)
+    queueResize(&state, slot)
     created
 }
 
@@ -523,7 +523,7 @@ fn connectCreatedItems(&calls arena<listItemCall>) void {
 /// Queues a manager pass for a view whose trackers moved inside a borrow.
 fn listBaseQueueSync(&state UiState, slot u32) void {
     discard state.listModels.pendingViews.add(widgetIdOf(&state, slot))
-    markLayoutStale(&state)
+    queueResize(&state, slot)
 }
 
 /// Runs the manager passes queued inside borrows.
@@ -630,7 +630,7 @@ fn listBaseItemsChanged(id WidgetId, position u32, removed u32, added u32) void 
         value.focus = trackerItemsChanged(&state, value.focus, serials[1], position, removed, added, count, &reused)
         value.selected = trackerItemsChanged(&state, value.selected, serials[2], position, removed, added, count, &reused)
         storeListBase(&state, slot, value)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
     listBaseSync(id)
 }
@@ -740,7 +740,7 @@ fn listBaseSetModel(id WidgetId, model Option<WidgetId>) bool {
         value.anchorSideAcross = packStart()
         value.anchorSideAlong = packStart()
         storeListBase(&state, slot, value)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
     listBaseSync(id)
     true
@@ -795,7 +795,7 @@ fn listBaseSetFactory(id WidgetId, factory WidgetId) void {
                 discard fresh.add(listItemCall { widget = target factory = factory signal = eventFactoryBind() })
             }
         }
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
     runListItemCalls(&fresh, eventFactorySetup())
     runListItemCalls(&fresh, eventFactoryBind())
@@ -816,7 +816,7 @@ fn listBaseSetAnchorIn(&state UiState, slot u32, position u32, alignAcross f64, 
     if before[0] != after[0] || before[1] != after[1] {
         listBaseQueueSync(&state, slot)
     }
-    markLayoutStale(&state)
+    queueAllocate(&state, slot)
 }
 
 /// gtk_list_base_set_anchor_max_widgets.
@@ -1084,7 +1084,7 @@ fn listBaseSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, gi
     const id = widgetIdOf(&state, slot)
     value.subscriptions[axis] = adjustment.OnValueChanged(fn() void capture(id, axis) { listBaseAdjustmentValueChanged(id, axis) })
     storeListBase(&state, slot, value)
-    markLayoutStale(&state)
+    queueAllocate(&state, slot)
 }
 
 /// gtk_list_base_set_adjustment_values.

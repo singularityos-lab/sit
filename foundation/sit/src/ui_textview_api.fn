@@ -197,7 +197,7 @@ fn tvSetGutter(id WidgetId, win TextWindowType, widget Option<WidgetId>) void {
         var updated = tvOf(&state, slot)
         updated.children[usize.From(index)] = holder
         storeTextView(&state, slot, updated)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
 }
 
@@ -307,7 +307,6 @@ fn textViewChildRemoved(&state UiState, parent u32, child u32) void {
         if tv.children[usize.From(index)] == child {
             tv.children[usize.From(index)] = noWidget()
             storeTextView(&state, parent, tv)
-            markLayoutStale(&state)
             return
         }
         index += 1
@@ -393,10 +392,18 @@ fn tvSetEditable(id WidgetId, setting bool) void {
         if tv.editable == setting return false
         if !setting {
             tvResetImContext(&state, slot)
+            if focusHasFocus(&state, slot) {
+                const widget = widgetIdOf(&state, slot)
+                discard imFocusOut(&state, widget)
+            }
         }
         tv = tvOf(&state, slot)
         tv.editable = setting
         storeTextView(&state, slot, tv)
+        if setting && focusHasFocus(&state, slot) {
+            const widget = widgetIdOf(&state, slot)
+            imFocusIn(&state, widget, imClientTextView())
+        }
         tvDefaultStyleChanged(&state, slot)
         true
     })
@@ -820,6 +827,8 @@ struct TextView implements Widget, IsTextView {
             KeyPress: {}
             _: { return false }
         }
+        if tvWaylandFilterKeypress(self.id, event.keyval, event.modifiers) return true
+        if tvImIsWayland() return false
         const unichar = keyvalToUnicode(event.keyval)
         if (event.modifiers & textNoInputModifiers()) != 0 || unichar == 0 || unicharIsControl(unichar) return false
         tvCommitText(self.id, utf8Encode(unichar))

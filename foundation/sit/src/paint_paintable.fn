@@ -211,6 +211,7 @@ struct paintState {
     frozen own arena<frozenNotify>
     canvases own arena<own textureCanvas>
     canvasUses own arena<canvasUse>
+    urlImages own arena<urlImage>
     widgetPaintables u32
 }
 
@@ -230,6 +231,7 @@ fn newPaintState() own paintState {
         signals = newArena<mediaSignal>()
         frozen = newArena<frozenNotify>()
         canvases = newArena<own textureCanvas>()
+        urlImages = newArena<urlImage>()
         canvasUses = newArena<canvasUse>()
         widgetPaintables = 0
     }
@@ -584,7 +586,7 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
         restoreWidget(&state, widgetSlot, $node)
         if holds {
             if size {
-                markLayoutStale(&state)
+                queueResize(&state, widgetSlot)
             }
             markDrawPending(&state)
         }

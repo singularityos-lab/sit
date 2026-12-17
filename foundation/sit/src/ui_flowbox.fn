@@ -1298,7 +1298,10 @@ fn flowBoxApplyFilterAll(id WidgetId) void {
         flowBoxApplyFilter(id, visitArena<WidgetId, WidgetId>(&children, index, fn(value WidgetId) WidgetId { value }))
         index += 1
     }
-    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const box = liveSlot(&state, id) else { return }
+        queueResize(&state, box)
+    })
 }
 
 /// gtk_flow_box_invalidate_sort: the children sorted again and reordered as gtk_flow_box_reorder_foreach does.
@@ -1325,7 +1328,7 @@ fn flowBoxInvalidateSort(id WidgetId) void {
         }
         const lookup486409 = flowBoxOf(&state, box)
         sequenceReplace(&state, lookup486409.children, &slots)
-        listQueueResize(&state)
+        queueResize(&state, box)
     })
 }
 
@@ -1358,7 +1361,7 @@ fn flowBoxApplySort(id WidgetId, child WidgetId) void {
             previous = sequenceAt(&state, sequence, placed - 1)
         }
         insertWidgetAfter(&state, slot, box, previous)
-        listQueueResize(&state)
+        queueResize(&state, box)
     })
 }
 
@@ -1429,7 +1432,7 @@ fn flowBoxRemove(id WidgetId, widget WidgetId) void {
         sequenceRemoveAt(&state, value.children, lookup486407)
         unparentIn(&state, child)
         if wasVisible && widgetVisibleIn(&state, box) {
-            listQueueResize(&state)
+            queueResize(&state, box)
         }
         if wasSelected {
             flowBoxQueueSignal(&state, box, listSignalSelectionChanged(), noWidget())
@@ -1459,7 +1462,7 @@ fn flowBoxChildRemoved(&state UiState, box u32, child u32) void {
         value.rubberbandSelect = false
     }
     storeFlowBox(&state, box, value)
-    listQueueResize(&state)
+    queueResize(&state, box)
 }
 
 fn flowBoxChildChildRemoved(&state UiState, slot u32, child u32) void {
@@ -1717,7 +1720,7 @@ fn flowBoxUpdate(id WidgetId, change fn(&flowBoxState) bool) void {
         var value = flowBoxOf(&state, box)
         if !change(&value) return
         storeFlowBox(&state, box, value)
-        listQueueResize(&state)
+        queueResize(&state, box)
     })
 }
 

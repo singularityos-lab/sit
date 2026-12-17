@@ -98,9 +98,19 @@ struct textStore {
     contextMenus own arena<textContextMenu>
     capsLock bool
     clipboard String
+    clipboardLocal bool
+    clipboardClaims u64
+    remoteClipboardFormats u8
     primary String
     primaryOwner WidgetId
     primaryOwned bool
+    primarySet bool
+    primaryLocal bool
+    primaryClaims u64
+    remotePrimaryFormats u8
+    clipboardReads own arena<clipboardRead>
+    clipboardReadSequence u64
+    im own imGlobal
 }
 
 /// A key binding of a text widget waiting to run outside the UI borrow.
@@ -127,9 +137,19 @@ fn newTextStore() own textStore {
         contextMenus = newArena<textContextMenu>()
         capsLock = false
         clipboard = ""
+        clipboardLocal = false
+        clipboardClaims = 0
+        remoteClipboardFormats = 0
         primary = ""
         primaryOwner = noWidgetId()
         primaryOwned = false
+        primarySet = false
+        primaryLocal = false
+        primaryClaims = 0
+        remotePrimaryFormats = 0
+        clipboardReads = newArena<clipboardRead>()
+        clipboardReadSequence = 0
+        im = newImGlobal()
     }
 }
 
@@ -647,7 +667,15 @@ struct Clipboard {
     /// gdk_clipboard_read_text_async, delivered on the UI thread; the primary selection of a text
     /// widget is read from its selection at that moment, as its content provider does.
     fn ReadText(self, $handler fn(String) void) void {
-        callReadText(handler, clipboardText(self.primary))
+        if clipboardReadsLocally(self.primary) {
+            callReadText(handler, clipboardText(self.primary))
+            return
+        }
+        if remoteFormatsOf(self.primary) == 0 {
+            callReadText(handler, "")
+            return
+        }
+        queueClipboardRead(self.primary, $handler)
     }
 
     fn IsPrimary(self) bool {
@@ -660,9 +688,24 @@ fn clipboardStore(primary bool, value String) void {
         if primary {
             state.texts.primary = text.Copy(value)
             state.texts.primaryOwned = false
+            state.texts.primarySet = true
+            state.texts.primaryLocal = true
+            state.texts.primaryClaims += 1
+            markDrawPending(&state)
             return
         }
         state.texts.clipboard = text.Copy(value)
+        state.texts.clipboardLocal = true
+        state.texts.clipboardClaims += 1
+        markDrawPending(&state)
+    })
+}
+
+/// gdk_clipboard_read_value_async reads local content straight from its provider.
+fn clipboardReadsLocally(primary bool) bool {
+    ui.Edit(fn(&state UiState) bool capture(primary) {
+        if primary return state.texts.primaryLocal
+        state.texts.clipboardLocal
     })
 }
 
@@ -682,8 +725,14 @@ fn clipboardText(primary bool) String {
 
 /// gdk_clipboard_set_content (primary, selection_content): widget provides the primary selection.
 fn clipboardClaimPrimary(&state UiState, widget WidgetId) void {
+    const same = state.texts.primaryOwned && state.texts.primaryOwner.Slot == widget.Slot && state.texts.primaryOwner.Generation == widget.Generation
     state.texts.primaryOwner = widget
     state.texts.primaryOwned = true
+    state.texts.primarySet = false
+    if same && state.texts.primaryLocal return
+    state.texts.primaryLocal = true
+    state.texts.primaryClaims += 1
+    markDrawPending(&state)
 }
 
 /// gdk_clipboard_set_content (primary, NULL) when widget still provides it.
@@ -693,6 +742,10 @@ fn clipboardReleasePrimary(&state UiState, widget WidgetId) void {
     state.texts.primaryOwned = false
     state.texts.primaryOwner = noWidgetId()
     state.texts.primary = ""
+    state.texts.primarySet = false
+    state.texts.primaryLocal = true
+    state.texts.primaryClaims += 1
+    markDrawPending(&state)
 }
 
 fn callReadText(callback fn(String) void, value String) void {

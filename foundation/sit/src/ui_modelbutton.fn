@@ -117,7 +117,7 @@ fn widgetSetHalignIn(&state UiState, slot u32, align Align) void {
     var node = takeWidget(&state, slot)
     node.halign = align
     restoreWidget(&state, slot, $node)
-    markLayoutStale(&state)
+    queueAllocate(&state, slot)
 }
 
 /// gtk_widget_set_valign inside a UI borrow.
@@ -125,7 +125,7 @@ fn widgetSetValignIn(&state UiState, slot u32, align Align) void {
     var node = takeWidget(&state, slot)
     node.valign = align
     restoreWidget(&state, slot, $node)
-    markLayoutStale(&state)
+    queueAllocate(&state, slot)
 }
 
 /// gtk_widget_set_hexpand inside a UI borrow.
@@ -139,21 +139,45 @@ fn widgetSetHexpandIn(&state UiState, slot u32, expand bool) void {
 
 /// gtk_widget_set_visible inside a UI borrow, for widgets that are neither natives nor stack pages.
 fn widgetSetVisibleIn(&state UiState, slot u32, visible bool) void {
-    var node = takeWidget(&state, slot)
-    const changed = node.visible != visible
-    node.visible = visible
-    const css = node.css
-    restoreWidget(&state, slot, $node)
+    const shown = takeWidget(&state, slot)
+    const changed = shown.visible != visible
+    const css = shown.css
+    restoreWidget(&state, slot, $shown)
     if !changed return
-    if !visible {
-        unsetFocusFor(&state, slot)
-    }
-    setCssVisible(&state.css, css, visible)
     const parent = widgetLink(&state, slot, 0)
+    if visible {
+        queueResize(&state, parent)
+        setCssVisible(&state.css, css, true)
+        var node = takeWidget(&state, slot)
+        node.visible = true
+        restoreWidget(&state, slot, $node)
+        if parent != noWidget() {
+            invalidateChildrenStyle(&state, parent)
+        }
+        return
+    }
+    unsetFocusFor(&state, slot)
+    setCssVisible(&state.css, css, false)
+    widgetResetAllocation(&state, slot, false)
     if parent != noWidget() {
         invalidateChildrenStyle(&state, parent)
     }
-    markLayoutStale(&state)
+    queueResize(&state, parent)
+    queueAllocate(&state, slot)
+}
+
+/// _gtk_widget_set_visible_flag and gtk_widget_real_hide: a widget leaving the screen forgets its
+/// allocation, so showing it again allocates it afresh.
+fn widgetResetAllocation(&state UiState, slot u32, visible bool) void {
+    var node = takeWidget(&state, slot)
+    node.visible = visible
+    node.allocatedWidth = 0
+    node.allocatedHeight = 0
+    node.allocatedBaseline = 0
+    node.width = 0
+    node.height = 0
+    node.baseline = 0
+    restoreWidget(&state, slot, $node)
 }
 
 /// gtk_widget_set_margin_top inside a UI borrow.
@@ -163,7 +187,7 @@ fn widgetSetMarginTopIn(&state UiState, slot u32, margin i32) void {
     node.margin[0] = margin
     restoreWidget(&state, slot, $node)
     if changed {
-        forgetMeasures(&state, slot)
+        queueResize(&state, slot)
     }
 }
 
@@ -642,7 +666,7 @@ fn modelButtonSetIconIn(&state UiState, slot u32, icon Option<String>) void {
                 var node = takeWidget(&state, button.image)
                 node.iconName = text.Copy(name)
                 restoreWidget(&state, button.image, $node)
-                forgetMeasures(&state, button.image)
+                queueResize(&state, button.image)
             }
         }
     }
@@ -661,7 +685,7 @@ fn modelButtonSetTextIn(&state UiState, slot u32, value Option<String>) void {
     node.useMarkup = false
     node.useUnderline = true
     restoreWidget(&state, button.label, $node)
-    forgetMeasures(&state, button.label)
+    queueResize(&state, button.label)
     modelButtonUpdateVisibility(&state, slot)
     modelButtonUpdateTooltip(&state, slot)
 }
@@ -673,7 +697,7 @@ fn modelButtonSetUseMarkupIn(&state UiState, slot u32, useMarkup bool) void {
     var node = takeWidget(&state, button.label)
     node.useMarkup = useMarkup
     restoreWidget(&state, button.label, $node)
-    forgetMeasures(&state, button.label)
+    queueResize(&state, button.label)
     modelButtonUpdateVisibility(&state, slot)
     modelButtonUpdateTooltip(&state, slot)
 }
@@ -695,7 +719,7 @@ fn modelButtonSetMenuNameIn(&state UiState, slot u32, menuName Option<String>) v
     storeModelButton(&state, slot, button)
     updateNodeName(&state, slot)
     modelButtonUpdateState(&state, slot)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_model_button_set_iconic.
@@ -753,7 +777,7 @@ fn modelButtonSetPopoverIn(&state UiState, slot u32, popover u32) void {
     }
     updateNodeName(&state, slot)
     modelButtonUpdateState(&state, slot)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// update_accel: the accelerator label; the shortcut controller follows once the state is released.

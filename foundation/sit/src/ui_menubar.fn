@@ -255,7 +255,7 @@ fn menuBarTrackerInsert(&state UiState, bar u32, item u32, position i32) void {
     }
     node.useMarkup = false
     restoreWidget(&state, label, $node)
-    forgetMeasures(&state, label)
+    queueResize(&state, label)
     const model = trackerItemLink(&state, item, "submenu")
     setWidgetTrackerItem(&state, widget, item)
     var sibling = noWidget()

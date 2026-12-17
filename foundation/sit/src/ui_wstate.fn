@@ -166,7 +166,6 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
     const layoutStates = toplevelStateFullscreen() | toplevelStateMaximized() | toplevelStateTiled() | toplevelTiledEdges()
     if (changed & layoutStates) == 0 return
     updateWindowStyleClasses(&state, window)
-    markLayoutStale(&state)
     markDrawPending(&state)
 }
 

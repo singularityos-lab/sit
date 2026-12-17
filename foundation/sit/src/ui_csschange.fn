@@ -1,0 +1,98 @@
+package sit
+
+import std.format
+
+/// What a style change touches, as gtk_css_style_change_affects reads it for css_changed.
+struct cssChangeKeys {
+    size String
+    textSize String
+    transform String
+}
+
+fn cssSidesKey(sides cssBoxSides) String {
+    format.F64(sides.top) + "," + format.F64(sides.right) + "," + format.F64(sides.bottom) + "," + format.F64(sides.left)
+}
+
+fn cssLengthKey(length cssLength) String {
+    format.F64(length.px) + "/" + format.F64(length.em) + "/" + format.F64(length.percent)
+}
+
+/// The values of the properties flagged GTK_CSS_AFFECTS_SIZE, GTK_CSS_AFFECTS_TEXT_SIZE and
+/// GTK_CSS_AFFECTS_TRANSFORM, so two computed styles compare by what each change affects.
+fn cssChangeKeysOf(&style cssStyle) cssChangeKeys {
+    const styles = style.borderStyles
+    const size = cssSidesKey(style.margin) + ";" + cssSidesKey(style.padding) + ";" + cssSidesKey(style.borderWidth) + ";" +
+        format.U32(u32.From(styles.top)) + format.U32(u32.From(styles.right)) + format.U32(u32.From(styles.bottom)) + format.U32(u32.From(styles.left)) + ";" +
+        format.F64(style.minWidth) + "x" + format.F64(style.minHeight) + ";" + format.F64(style.borderSpacingX) + "," + format.F64(style.borderSpacingY) + ";" +
+        format.F64(style.iconSize) + ";" + format.F64(style.fontSize)
+    const textSize = style.fontFamily + ";" + format.F64(style.fontSize) + ";" + format.U32(u32.From(style.fontStyle)) + ";" + format.U32(style.fontWeight) + ";" +
+        format.F64(style.letterSpacing) + ";" + format.U32(u32.From(style.textTransform)) + ";" + style.fontFeatures
+    var transform = ""
+    var index u64 = 0
+    while index < style.transforms.len() {
+        const op = visitArena<cssTransformOp, cssTransformOp>(&style.transforms, index, fn(item cssTransformOp) cssTransformOp { item })
+        transform = transform + format.U32(u32.From(op.kind)) + ":" + cssLengthKey(op.x) + ":" + cssLengthKey(op.y) + ":" + format.F64(op.a) + "," +
+            format.F64(op.b) + "," + format.F64(op.c) + "," + format.F64(op.d) + "," + format.F64(op.e) + "," + format.F64(op.f) + ";"
+        index += 1
+    }
+    cssChangeKeys { size = size textSize = textSize transform = transform }
+}
+
+/// gtk_widget_peek_pango_context: the widget kinds that lay out text themselves.
+fn widgetKindHasText(kind widgetKind) bool {
+    match kind {
+        Label: true
+        Text: true
+        TextView: true
+        Calendar: true
+        _: false
+    }
+}
+
+/// gtk_widget_get_root: the topmost ancestor is a window.
+fn widgetIsRooted(&state UiState, slot u32) bool {
+    var at = slot
+    while true {
+        const parent = widgetLink(&state, at, 0)
+        if parent == noWidget() return kindIsWindow(widgetKindOf(&state, at))
+        at = parent
+    }
+    false
+}
+
+/// gtk_css_node_validate before a layout: every stale style below slot is computed again, so each
+/// widget reacts to its change before anything is measured.
+fn validateStyles(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const valid = node.styleValid
+    const first = node.firstChild
+    restoreWidget(&state, slot, $node)
+    if !valid {
+        ensureStyle(&state, slot)
+    }
+    var child = first
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        validateStyles(&state, child)
+        child = next
+    }
+}
+
+/// gtk_widget_real_css_changed: a first style or one changing the size resizes the widget, one moving
+/// only its transform reallocates the parent, any other only redraws.
+fn widgetCssChanged(&state UiState, slot u32, first bool, old cssChangeKeys, now cssChangeKeys) void {
+    if !widgetIsRooted(&state, slot) return
+    if first {
+        queueResize(&state, slot)
+        return
+    }
+    if old.size != now.size || (widgetKindHasText(widgetKindOf(&state, slot)) && old.textSize != now.textSize) {
+        queueResize(&state, slot)
+        return
+    }
+    if old.transform != now.transform {
+        const parent = widgetLink(&state, slot, 0)
+        queueAllocate(&state, parent)
+    }
+    markDrawPending(&state)
+}

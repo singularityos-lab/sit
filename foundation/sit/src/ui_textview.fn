@@ -64,6 +64,19 @@ struct textViewRecord {
     layout textViewLayout
     anchored own arena<tvAnchored>
     live bool
+    preedit tvPreedit
+}
+
+/// The preedit of GtkTextLayout: its string, the cursor in bytes and the bold cursor range in bytes.
+struct tvPreedit {
+    text String
+    cursor i32
+    begin i32
+    end i32
+}
+
+fn noTvPreedit() tvPreedit {
+    tvPreedit { text = "" cursor = 0 begin = 0 end = 0 }
 }
 
 /// GtkTextViewPrivate, kept beside the node.
@@ -117,6 +130,7 @@ struct textViewState {
     overwriteMode bool
     cursorVisible bool
     needImReset bool
+    imSpotIdle u32
     acceptsTab bool
     mouseCursorObscured bool
     scrollAfterPaste bool
@@ -208,6 +222,7 @@ fn newTextViewState() textViewState {
         overwriteMode = false
         cursorVisible = true
         needImReset = false
+        imSpotIdle = 0
         acceptsTab = true
         mouseCursorObscured = false
         scrollAfterPaste = false
@@ -263,7 +278,7 @@ fn restoreViewRecord(&state UiState, index u32, $record textViewRecord) void {
 
 /// A fresh layout record for a new tv, reusing a released one when free.
 fn createViewRecord(&state UiState) u32 {
-    const fresh = textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = true }
+    const fresh = textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = true preedit = noTvPreedit() }
     const count = state.texts.freeViewRecords.len()
     if count > 0 {
         const reused = u32Of(&state.texts.freeViewRecords, count - 1)
@@ -279,7 +294,7 @@ fn createViewRecord(&state UiState) u32 {
 
 fn releaseViewRecord(&state UiState, index u32) void {
     discard takeViewRecord(&state, index)
-    restoreViewRecord(&state, index, $textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = false })
+    restoreViewRecord(&state, index, $textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = false preedit = noTvPreedit() })
     discard state.texts.freeViewRecords.add(index)
 }
 
@@ -337,7 +352,7 @@ fn textViewInvalidate(&state UiState, slot u32) void {
     tv.layoutStale = true
     tv.firstValidatePending = true
     storeTextView(&state, slot, tv)
-    markLayoutStale(&state)
+    queueResize(&state, slot)
     markDrawPending(&state)
 }
 
@@ -361,9 +376,9 @@ fn tvEnsureValid(&state UiState, slot u32) void {
     if !tv.layoutStale && !tv.cursorsStale return
     var record = takeViewRecord(&state, tv.record)
     const params = tvParamsOf(&state, slot, tv, record.layout.width)
-    if tv.layoutStale {
+    if tv.layoutStale || text.ByteLen(record.preedit.text) > 0 {
         if tv.hasBuffer && textBufferLive(&state, tv.buffer.index, tv.buffer.generation) {
-            record.layout = tvLayoutBuild(&state, slot, tv.buffer, params)
+            record.layout = tvLayoutBuild(&state, slot, tv.buffer, params, record.preedit)
         } else {
             record.layout = emptyTextViewLayout()
         }
@@ -377,6 +392,7 @@ fn tvEnsureValid(&state UiState, slot u32) void {
     tv.layoutStale = false
     tv.cursorsStale = false
     storeTextView(&state, slot, tv)
+    tvQueueImSpotLocation(&state, slot)
 }
 
 /// gtk_text_layout_update_cursors for every paragraph: the cursors of the visible marks placed again.
@@ -800,6 +816,10 @@ fn tvDispose(id WidgetId) void {
     if tv.scrollTimeout != 0 {
         removeTimeout(tv.scrollTimeout)
     }
+    if tv.imSpotIdle != 0 {
+        removeTimeout(tv.imSpotIdle)
+    }
+    ui.Edit(fn(&state UiState) void capture(id) { imRemoveClient(&state, id) })
     tvSetBuffer(id, .None)
     ui.Edit(fn(&state UiState) void capture(id, tv) {
         var index usize = 0
@@ -865,7 +885,7 @@ fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
             updated.pendingScroll = false
             storeTextView(&state, slot, updated)
             discard takeViewRecord(&state, updated.record)
-            restoreViewRecord(&state, updated.record, $textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = true })
+            restoreViewRecord(&state, updated.record, $textViewRecord { layout = emptyTextViewLayout() anchored = newArena<tvAnchored>() live = true preedit = noTvPreedit() })
         })
         tvCancelPendingScroll(id, tv)
     }
@@ -958,12 +978,14 @@ fn tvPasteDone(id WidgetId) void {
     })
 }
 
-/// gtk_text_view_reset_im_context: the simple input method keeps no preedit, so a reset only clears the flag.
+/// gtk_text_view_reset_im_context.
 fn tvResetImContext(&state UiState, slot u32) void {
     var tv = tvOf(&state, slot)
     if !tv.needImReset return
     tv.needImReset = false
     storeTextView(&state, slot, tv)
+    const widget = widgetIdOf(&state, slot)
+    imReset(&state, widget)
 }
 
 /// cursor_visible: the caret setting or the view's own flag.
@@ -1106,6 +1128,8 @@ fn tvFocusIn(id WidgetId) void {
         if tv.editable {
             tv.needImReset = true
             storeTextView(&state, slot, tv)
+            const widget = widgetIdOf(&state, slot)
+            imFocusIn(&state, widget, imClientTextView())
         }
     })
 }
@@ -1113,7 +1137,8 @@ fn tvFocusIn(id WidgetId) void {
 /// gtk_text_view_focus_out.
 fn tvFocusOut(id WidgetId) void {
     tvEndSelectionDrag(id)
-    tvWithVoid(id, fn(&state UiState, slot u32) void {
+    var preeditCleared = false
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(&preeditCleared) {
         markDrawPending(&state)
         const lookup493443 = tvOf(&state, slot)
         if tvCursorVisible(&state, lookup493443) {
@@ -1124,8 +1149,13 @@ fn tvFocusOut(id WidgetId) void {
         if tv.editable {
             tv.needImReset = true
             storeTextView(&state, slot, tv)
+            const widget = widgetIdOf(&state, slot)
+            preeditCleared = imFocusOut(&state, widget)
         }
     })
+    if preeditCleared {
+        textViewImPreeditChanged(id)
+    }
 }
 
 /// gtk_text_view_obscure_mouse_cursor.

@@ -1,0 +1,223 @@
+package sit
+
+import std.format
+import std.text
+
+/// The wait of one poll of the input method probe on the display descriptor.
+task imeProbePoll(fd i32, milliseconds i32) i32 {
+    const entries = nativeZeroed(8)
+    var ready i32 = 0
+    // SAFETY: entries holds one pollfd that poll reads and fills during the call.
+    unsafe {
+        const entry = pointerCast<*WaylandPollFd>(entries)
+        (*entry).Fd = fd
+        (*entry).Events = 1
+        const waited = wlPollNative(pointerCast<*u8>(entries), 1, milliseconds)
+        ready = waited
+    }
+    nativeRelease(entries)
+    ready
+}
+
+/// What the probe has seen of the input method so far.
+struct imeProbeState {
+    active bool
+    done u32
+}
+
+/// Reads and prints the events of the input method for up to milliseconds.
+fn imeProbePump(&connection wlConnection, &seen imeProbeState, milliseconds i32) void {
+    while !connection.PrepareRead() {
+        discard connection.DispatchPending()
+    }
+    discard connection.Flush()
+    const fd = connection.Fd()
+    const ready = spawn imeProbePoll(fd, milliseconds)
+    const count = $ready.wait()
+    if count > 0 {
+        discard connection.ReadEvents()
+    } else {
+        connection.CancelRead()
+    }
+    discard connection.DispatchPending()
+    while true {
+        const event = wlNextEvent() else { break }
+        match event {
+            ZwpInputMethodV2Activate(activated): {
+                discard activated
+                seen.active = true
+                print("im activate")
+            }
+            ZwpInputMethodV2Deactivate(deactivated): {
+                discard deactivated
+                seen.active = false
+                print("im deactivate")
+            }
+            ZwpInputMethodV2SurroundingText(surrounding): {
+                print("im surrounding [" + surrounding.text + "] cursor " + format.U32(surrounding.cursor) + " anchor " + format.U32(surrounding.anchor))
+            }
+            ZwpInputMethodV2TextChangeCause(cause): print("im cause " + format.U32(cause.cause))
+            ZwpInputMethodV2ContentType(content): print("im content hint " + format.U32(content.hint) + " purpose " + format.U32(content.purpose))
+            ZwpInputMethodV2Done(done): {
+                discard done
+                seen.done += 1
+                print("im done " + format.U32(seen.done))
+            }
+            ZwpInputMethodV2Unavailable(unavailable): {
+                discard unavailable
+                print("im unavailable")
+            }
+            _: {}
+        }
+    }
+}
+
+/// The field of a step after its name, split at colons.
+fn imeProbeField(step String, index u32) String {
+    var rest = text.Copy(step)
+    var at u32 = 0
+    while true {
+        var head = text.Copy(rest)
+        var tail = ""
+        match text.Find(rest, ":") {
+            None: {}
+            Some(position): {
+                const before = text.Slice(rest, 0, position) else { "" }
+                const after = text.Slice(rest, position + 1, text.ByteLen(rest)) else { "" }
+                head = text.Copy(before)
+                tail = text.Copy(after)
+            }
+        }
+        if at == index return head
+        if text.ByteLen(tail) == 0 && !text.Contains(rest, ":") return ""
+        rest = text.Copy(tail)
+        at += 1
+    }
+    ""
+}
+
+fn imeProbeNumber(value String) i32 {
+    var result i32 = 0
+    var negative = false
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const byte = utf8Byte(value, index)
+        index += 1
+        if byte == 45 {
+            negative = true
+            continue
+        }
+        if byte < 48 || byte > 57 continue
+        const digit = i32.From(byte - 48) else { 0 }
+        result = result * 10 + digit
+    }
+    if negative return -result
+    result
+}
+
+/// One transaction of the script: requests joined by +, then commit with the count of done events.
+fn imeProbeApply(method zwpInputMethodV2, transaction String, done u32) void {
+    var rest = text.Copy(transaction)
+    while text.ByteLen(rest) > 0 {
+        var step = text.Copy(rest)
+        rest = ""
+        match text.Find(step, "+") {
+            None: {}
+            Some(position): {
+                const before = text.Slice(step, 0, position) else { "" }
+                const after = text.Slice(step, position + 1, text.ByteLen(step)) else { "" }
+                step = text.Copy(before)
+                rest = text.Copy(after)
+            }
+        }
+        const kind = imeProbeField(step, 0)
+        if kind == "preedit" {
+            method.SetPreeditString(imeProbeField(step, 1), imeProbeNumber(imeProbeField(step, 2)), imeProbeNumber(imeProbeField(step, 3)))
+            continue
+        }
+        if kind == "commit" {
+            method.CommitString(imeProbeField(step, 1))
+            continue
+        }
+        if kind == "delete" {
+            const before = u32.From(imeProbeNumber(imeProbeField(step, 1))) else { 0 }
+            const after = u32.From(imeProbeNumber(imeProbeField(step, 2))) else { 0 }
+            method.DeleteSurroundingText(before, after)
+        }
+    }
+    method.Commit(done)
+    print("im sent " + transaction + " serial " + format.U32(done))
+}
+
+/// --ime SCRIPT: an input method on the seat. Once a text input activates it, each transaction of the
+/// semicolon separated script goes out after a pause, and every event the compositor relays is printed.
+fn imeProbe(script String) i32 {
+    var connection = match wlConnect() {
+        None: {
+            print("ime: cannot connect")
+            return 1
+        }
+        Some(found): found
+    }
+    discard connection.Roundtrip()
+    var seatName u32 = 0
+    var managerName u32 = 0
+    while true {
+        const event = wlNextEvent() else { break }
+        match event {
+            WlRegistryGlobal(global): {
+                if global.interface == "wl_seat" && seatName == 0 {
+                    seatName = global.name
+                }
+                if global.interface == "zwp_input_method_manager_v2" {
+                    managerName = global.name
+                }
+            }
+            _: {}
+        }
+    }
+    if seatName == 0 || managerName == 0 {
+        print("ime: no seat or input method manager")
+        return 1
+    }
+    const seat = wlSeat { raw = connection.Bind(seatName, wlSeatId(), 1).raw }
+    const manager = zwpInputMethodManagerV2 { raw = connection.Bind(managerName, zwpInputMethodManagerV2Id(), 1).raw }
+    const method = manager.GetInputMethod(seat)
+    var seen = imeProbeState { active = false done = 0 }
+    var waited = 0
+    while !(seen.active && seen.done > 0) && waited < 20000 {
+        imeProbePump(&connection, &seen, 100)
+        waited += 100
+    }
+    if !seen.active {
+        print("ime: never activated")
+        return 1
+    }
+    var rest = text.Copy(script)
+    while text.ByteLen(rest) > 0 {
+        var transaction = text.Copy(rest)
+        rest = ""
+        match text.Find(transaction, ";") {
+            None: {}
+            Some(position): {
+                const before = text.Slice(transaction, 0, position) else { "" }
+                const after = text.Slice(transaction, position + 1, text.ByteLen(transaction)) else { "" }
+                transaction = text.Copy(before)
+                rest = text.Copy(after)
+            }
+        }
+        var pause = 0
+        while pause < 800 {
+            imeProbePump(&connection, &seen, 100)
+            pause += 100
+        }
+        if imeProbeField(transaction, 0) == "wait" continue
+        imeProbeApply(method, transaction, seen.done)
+    }
+    var tail = 0
+    while tail < 1500 {
+        imeProbePump(&connection, &seen, 100)
+        tail += 100
+    }
+    0
+}

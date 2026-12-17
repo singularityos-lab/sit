@@ -84,7 +84,6 @@ fn tvChildAdd(&state UiState, holder u32, widget u32) void {
     storeTvChild(&state, holder, value)
     const lookup493442 = widgetLink(&state, holder, 4)
     insertWidgetAfter(&state, widget, holder, lookup493442)
-    markLayoutStale(&state)
 }
 
 /// gtk_text_view_child_add_overlay.
@@ -92,7 +91,6 @@ fn tvChildAddOverlay(&state UiState, holder u32, widget u32, x i32, y i32) void 
     discard state.texts.viewOverlays.add(tvOverlay { holder = widgetIdOf(&state, holder) widget = widgetIdOf(&state, widget) x = x y = y })
     const lookup493441 = widgetLink(&state, holder, 4)
     insertWidgetAfter(&state, widget, holder, lookup493441)
-    markLayoutStale(&state)
 }
 
 fn tvOverlayAt(&state UiState, index u64) tvOverlay {
@@ -155,7 +153,7 @@ fn tvChildMoveOverlay(&state UiState, holder u32, widget u32, x i32, y i32) void
     discard state.texts.viewOverlays.take(index)
     state.texts.viewOverlays.restore(index, overlay)
     if widgetVisibleIn(&state, holder) && widgetVisibleIn(&state, widget) {
-        markLayoutStale(&state)
+        queueAllocate(&state, holder)
     }
 }
 
@@ -213,7 +211,7 @@ fn tvChildSetOffset(&state UiState, holder u32, xoffset i32, yoffset i32) void {
     }
     if changed {
         storeTvChild(&state, holder, value)
-        markLayoutStale(&state)
+        queueAllocate(&state, holder)
     }
 }
 
@@ -528,7 +526,7 @@ fn tvValueChanged(id WidgetId, vertical bool) void {
         var after = tvOf(&state, slot)
         after.firstValidatePending = false
         storeTextView(&state, slot, after)
-        markLayoutStale(&state)
+        queueAllocate(&state, slot)
         markDrawPending(&state)
     })
     tvDragScrolled(id)
@@ -614,7 +612,7 @@ fn tvDrawText(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotSc
     const textClip = intersectClipRect(clip, gpuReal(originX), gpuReal(originY), gpuReal(realOf(screenWidth)), gpuReal(realOf(screenHeight)))
     var style = cssNodeStyleIn(&state, slot, tv.textCss)
     var boxes = cssNodeBoxes(&style, originX - tv.xoffset, originY - tv.yoffset - realOf(tv.topMargin), realOf(largerInt(screenWidth, tv.width)), realOf(largerInt(screenHeight, tv.height)))
-    AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, textClip)
+    AppendCssBackground(&state, &nodes, &scene, &style, &boxes, textClip)
     AppendCssBorder(&nodes, &style, &boxes, textClip)
     tvPaint(&state, slot, &nodes, &scene, textClip, originX - tv.xoffset, originY - tv.yoffset, clampedInt(tv.yoffset), geometry[3])
     var updated = tvOf(&state, slot)

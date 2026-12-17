@@ -26,7 +26,7 @@ fn widgetDo(id WidgetId, work fn(&UiState, u32) void) void {
     flushStateChanges()
 }
 
-/// Changes the node of id and marks the layout stale.
+/// Changes the node of id and queues its resize.
 fn widgetSet(id WidgetId, change fn(&widgetNode) void) void {
     ui.Edit(fn(&state UiState) void capture(id, change) {
         match liveSlot(&state, id) {
@@ -35,7 +35,7 @@ fn widgetSet(id WidgetId, change fn(&widgetNode) void) void {
                 var node = takeWidget(&state, slot)
                 change(&node)
                 restoreWidget(&state, slot, $node)
-                markLayoutStale(&state)
+                queueResize(&state, slot)
             }
         }
     })
@@ -213,21 +213,8 @@ contract Widget {
         const hiding = !visible && self.GetVisible()
         const stack = ui.Edit(fn(&state UiState) WidgetId capture(id, visible) {
             const slot = liveSlot(&state, id) else { return noWidgetId() }
-            var node = takeWidget(&state, slot)
-            const changed = node.visible != visible
-            node.visible = visible
-            const css = node.css
-            restoreWidget(&state, slot, $node)
-            if !changed return noWidgetId()
-            if !visible {
-                unsetFocusFor(&state, slot)
-            }
-            setCssVisible(&state.css, css, visible)
-            const parent = widgetLink(&state, slot, 0)
-            if parent != noWidget() {
-                invalidateChildrenStyle(&state, parent)
-            }
-            markLayoutStale(&state)
+            if widgetVisibleIn(&state, slot) == visible return noWidgetId()
+            widgetSetVisibleIn(&state, slot, visible)
             stackParentId(&state, slot)
         })
         if hiding {
@@ -731,7 +718,7 @@ contract Widget {
     }
 
     fn QueueResize(self) void {
-        ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void { queueResize(&state, slot) })
     }
 
     fn GetRequestMode(self) SizeRequestMode {
@@ -868,7 +855,7 @@ fn invalidateExpand(&state UiState, slot u32) void {
         restoreWidget(&state, current, $node)
         current = parent
     }
-    markLayoutStale(&state)
+    queueResize(&state, slot)
 }
 
 /// gtk_widget_compute_expand: an explicit setting wins, otherwise any visible child that expands.

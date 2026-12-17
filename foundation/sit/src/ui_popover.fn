@@ -416,7 +416,7 @@ fn popoverUpdateLayout(&state UiState, slot u32, layout popupLayout, width i32, 
     const changed = popover.finalPosition != previous || popover.finalRect[2] != width || popover.finalRect[3] != height || attachmentPointChanged
     storePopover(&state, slot, popover)
     if changed {
-        markLayoutStale(&state)
+        queueAllocate(&state, slot)
     }
     markDrawPending(&state)
 }
@@ -499,7 +499,7 @@ fn popoverNativeLayout(&state UiState, slot u32, width i32, height i32) void {
     }
     const popover = popoverOf(&state, slot)
     popoverUpdateLayout(&state, slot, popover.layout, width, height)
-    state.layoutGeneration += 1
+    validateStyles(&state, slot)
     allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
     state.layoutValid = true
 }
@@ -1064,7 +1064,7 @@ fn popoverSetMnemonicsVisibleIn(&state UiState, slot u32, visible bool) void {
     const pending = popover.mnemonicsTimeout
     popover.mnemonicsTimeout = 0
     storePopover(&state, slot, popover)
-    markLayoutStale(&state)
+    queueResize(&state, slot)
     if pending != 0 {
         removeTimeout(pending)
     }
@@ -1466,7 +1466,7 @@ fn popoverSurfaceConfigured(id WidgetId, x i32, y i32, width i32, height i32, re
         popover.surface.rectAnchor = rectAnchor
         popover.surface.surfaceAnchor = surfaceAnchor
         storePopover(&state, slot, popover)
-        markLayoutStale(&state)
+        queueAllocate(&state, slot)
     })
 }
 
@@ -1494,7 +1494,7 @@ fn popoverSetPositionIn(&state UiState, slot u32, position PositionType) void {
     popover.position = position
     popover.finalPosition = position
     storePopover(&state, slot, popover)
-    markLayoutStale(&state)
+    queueResize(&state, slot)
     popoverPresentIn(&state, slot)
     popoverMenuPositionChanged(&state, slot)
 }
@@ -1517,7 +1517,7 @@ fn popoverSetHasArrowIn(&state UiState, slot u32, hasArrow bool) void {
     if popover.hasArrow == hasArrow return
     popover.hasArrow = hasArrow
     storePopover(&state, slot, popover)
-    markLayoutStale(&state)
+    queueResize(&state, slot)
 }
 
 /// gtk_popover_set_offset.

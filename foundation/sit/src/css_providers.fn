@@ -192,6 +192,16 @@ fn followInterfacePreferences(&state UiState) bool {
 /// The display of the UI thread: the Wayland connection the application runs on.
 struct Display {
     handle u32
+
+    /// gdk_display_get_clipboard.
+    fn GetClipboard(self) Clipboard {
+        displayClipboard()
+    }
+
+    /// gdk_display_get_primary_clipboard.
+    fn GetPrimaryClipboard(self) Clipboard {
+        displayPrimaryClipboard()
+    }
 }
 
 fn DisplayGetDefault() Option<Display> {

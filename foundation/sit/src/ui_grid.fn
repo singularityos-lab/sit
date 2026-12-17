@@ -74,7 +74,8 @@ fn setGridAttach(&state UiState, child u32, attach [4]i32) void {
     var node = takeWidget(&state, child)
     node.gridAttach = attach
     restoreWidget(&state, child, $node)
-    markLayoutStale(&state)
+    const parent = widgetLink(&state, child, 0)
+    queueResize(&state, parent)
 }
 
 fn gridLineOffset(index i32) usize {
@@ -175,13 +176,13 @@ fn setRowBaselinePosition(&state UiState, slot u32, row i32, position BaselinePo
         if entry.grid == slot && entry.row == row {
             discard state.rowBaselines.take(index)
             state.rowBaselines.restore(index, gridRowBaseline { grid = slot row = row position = position })
-            markLayoutStale(&state)
+            queueResize(&state, slot)
             return
         }
         index += 1
     }
     discard state.rowBaselines.add(gridRowBaseline { grid = slot row = row position = position })
-    markLayoutStale(&state)
+    queueResize(&state, slot)
 }
 
 /// The row properties of a destroyed grid go with it.
@@ -888,7 +889,7 @@ fn gridRemoveLine(&state UiState, slot u32, orientation i32, position i32) void 
         }
         if span <= 0 {
             detachWidget(&state, child)
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         } else {
             if orientation == 0 {
                 attach[0] = start

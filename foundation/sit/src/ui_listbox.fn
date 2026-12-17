@@ -362,10 +362,6 @@ fn listClampPageIn(&state UiState, adjustment Adjustment, lower f64, upper f64) 
     }
 }
 
-/// queue_resize for a list widget inside the UI borrow.
-fn listQueueResize(&state UiState) void {
-    markLayoutStale(&state)
-}
 
 /// The private fields of GtkListBox.
 struct listBoxState {
@@ -936,7 +932,7 @@ fn listBoxChildRemoved(&state UiState, box u32, child u32) void {
         value.dragHighlightedRow = noWidget()
     }
     storeListBox(&state, box, value)
-    listQueueResize(&state)
+    queueResize(&state, box)
 }
 
 fn listBoxRowChildRemoved(&state UiState, row u32, child u32) void {
@@ -1754,7 +1750,7 @@ fn listBoxUpdateHeader(id WidgetId, row WidgetId) void {
             rowValue.header = noWidget()
             storeListBoxRow(&state, rowSlot, rowValue)
             unparentIn(&state, header)
-            listQueueResize(&state)
+            queueResize(&state, box)
         }
         false
     })
@@ -1781,7 +1777,7 @@ fn listBoxUpdateHeader(id WidgetId, row WidgetId) void {
             sequenceHeaderInsert(&state, children, newHeader, rowSlot)
             setParentIn(&state, newHeader, box)
         }
-        listQueueResize(&state)
+        queueResize(&state, box)
     })
 }
 
@@ -1826,7 +1822,10 @@ fn listBoxDoReseparate(id WidgetId) void {
         listBoxUpdateHeader(id, visitArena<WidgetId, WidgetId>(&rows, index, fn(value WidgetId) WidgetId { value }))
         index += 1
     }
-    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const box = liveSlot(&state, id) else { return }
+        queueResize(&state, box)
+    })
 }
 
 /// gtk_list_box_invalidate_headers.
@@ -1860,7 +1859,10 @@ fn listBoxApplyFilter(id WidgetId, row WidgetId) void {
 fn listBoxInvalidateFilter(id WidgetId) void {
     listBoxApplyFilterAll(id)
     listBoxInvalidateHeaders(id)
-    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const box = liveSlot(&state, id) else { return }
+        queueResize(&state, box)
+    })
 }
 
 /// gtk_list_box_invalidate_sort: the rows sorted again and the widget children reordered to match.
@@ -1889,7 +1891,10 @@ fn listBoxInvalidateSort(id WidgetId) void {
         sequenceReplace(&state, lookup487631.children, &slots)
     })
     listBoxInvalidateHeaders(id)
-    ui.Edit(fn(&state UiState) void { listQueueResize(&state) })
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const box = liveSlot(&state, id) else { return }
+        queueResize(&state, box)
+    })
 }
 
 /// gtk_list_box_got_row_changed.
@@ -1917,7 +1922,7 @@ fn listBoxGotRowChanged(id WidgetId, row WidgetId) void {
             const lookup487630 = sequenceFind(&state, children, rowSlot)
             sequenceRemoveAt(&state, children, lookup487630)
             discard sequenceInsert(&state, children, position, rowSlot)
-            listQueueResize(&state)
+            queueResize(&state, box)
         })
     }
     listBoxApplyFilter(id, row)
@@ -2044,7 +2049,7 @@ fn listBoxRemove(id WidgetId, child WidgetId) void {
             storeListBox(&state, box, value)
             unparentIn(&state, slot)
             if wasVisible && widgetVisibleIn(&state, box) {
-                listQueueResize(&state)
+                queueResize(&state, box)
             }
             return
         }
@@ -2057,7 +2062,7 @@ fn listBoxRemove(id WidgetId, child WidgetId) void {
             storeListBoxRow(&state, owner, ownerValue)
             unparentIn(&state, slot)
             if wasVisible && widgetVisibleIn(&state, box) {
-                listQueueResize(&state)
+                queueResize(&state, box)
             }
             return
         }
@@ -2098,7 +2103,7 @@ fn listBoxRemove(id WidgetId, child WidgetId) void {
         unparentIn(&state, slot)
         update = widgetVisibleIn(&state, box)
         if wasVisible && update {
-            listQueueResize(&state)
+            queueResize(&state, box)
         }
         if wasSelected {
             listBoxQueueSignal(&state, box, listSignalRowSelected(), noWidget())
@@ -2654,7 +2659,7 @@ fn listBoxSetPlaceholderIn(&state UiState, box u32, placeholder u32) void {
     storeListBox(&state, box, value)
     if old != noWidget() {
         unparentIn(&state, old)
-        listQueueResize(&state)
+        queueResize(&state, box)
     }
     value = listBoxOf(&state, box)
     value.placeholder = placeholder

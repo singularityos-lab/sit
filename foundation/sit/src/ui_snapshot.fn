@@ -158,7 +158,7 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         None: {}
         Some(border): { boxes = cssBoxesFromBorder(&style, border) }
     }
-    AppendCssBackground(&nodes, &scene.stops, &state.atlas, &style, &boxes, clip)
+    AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
     AppendCssBorder(&nodes, &style, &boxes, clip)
     const color = style.color
     restoreStyle(&state, slot, $style)

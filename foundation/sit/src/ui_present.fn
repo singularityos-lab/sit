@@ -7,8 +7,7 @@ fn requestWindowSurface(id WidgetId) void {
         var node = takeWidget(&state, slot)
         node.presented = true
         restoreWidget(&state, slot, $node)
-        markDrawPending(&state)
-        markLayoutStale(&state)
+        queueAllocate(&state, slot)
     })
 }
 

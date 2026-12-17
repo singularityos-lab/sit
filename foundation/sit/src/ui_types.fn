@@ -145,7 +145,7 @@ contract Orientable {
             node.orientation = orientation
             restoreWidget(&state, slot, $node)
             setOrientationClass(&state, slot, orientation)
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         })
     }
 

@@ -1,0 +1,225 @@
+package sit
+
+import dbus
+import gvariant
+import std.text
+
+/// One message read from the bus, in the plain form the UI task and the request tasks handle.
+struct busEvent {
+    kind u8
+    serial u32
+    replySerial u32
+    path String
+    interface String
+    member String
+    errorName String
+    sender String
+    signature String
+    noReply bool
+    arguments gvariant.Variant
+}
+
+fn busEventReturn() u8 {
+    1
+}
+
+fn busEventError() u8 {
+    2
+}
+
+fn busEventSignal() u8 {
+    3
+}
+
+fn busEventCall() u8 {
+    4
+}
+
+/// The arguments of a message as one tuple, or the unit when they cannot be read.
+fn messageArguments(message dbus.Message) gvariant.Variant {
+    const created = message.Arguments() else { return gvariant.Unit() }
+    var decoder = created
+    const arguments = dbus.DecodeArguments(&decoder, message.Signature)
+    if decoder.Failed() return gvariant.Unit()
+    arguments
+}
+
+fn busEventOf(message dbus.Message) busEvent {
+    var kind = busEventCall()
+    if message.IsReturn() {
+        kind = busEventReturn()
+    }
+    if message.IsFailure() {
+        kind = busEventError()
+    }
+    if message.IsSignal() {
+        kind = busEventSignal()
+    }
+    busEvent {
+        kind = kind
+        serial = message.Serial
+        replySerial = message.ReplySerial
+        path = text.Copy(message.Path)
+        interface = text.Copy(message.Interface)
+        member = text.Copy(message.Member)
+        errorName = text.Copy(message.ErrorName)
+        sender = text.Copy(message.Sender)
+        signature = text.Copy(message.Signature)
+        noReply = message.NoReply
+        arguments = messageArguments(message)
+    }
+}
+
+/// The message with the members of the tuple arguments as its body.
+fn withArguments($message own dbus.Message, arguments gvariant.Variant) own dbus.Message {
+    var built = message
+    if arguments.Type() == "()" return built
+    const created = dbus.NewEncoder() else { return built }
+    var encoder = created
+    const signature = dbus.EncodeArguments(&encoder, arguments)
+    discard built.SetArguments(signature, $encoder)
+    built
+}
+
+/// One {sv} entry of an options dictionary.
+fn optionEntry(key String, value gvariant.Variant) gvariant.Variant {
+    gvariant.Entry(gvariant.String(key), gvariant.Wrap(value))
+}
+
+/// A path as the nul-terminated byte string (ay) the portals take.
+fn byteStringValue(value String) gvariant.Variant {
+    var bytesOf = gvariant.NewArray()
+    var index u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        bytesOf.Add(gvariant.Byte(utf8Byte(value, index)))
+        index += 1
+    }
+    bytesOf.Add(gvariant.Byte(0))
+    bytesOf.Array("y")
+}
+
+/// The text of a nul-terminated byte string (ay).
+fn byteStringText(value gvariant.Variant) String {
+    var collected = newArena<u64>()
+    var index u64 = 0
+    while index < value.Len() {
+        const byte = value.Child(index).Unsigned()
+        index += 1
+        if byte != 0 {
+            discard collected.add(byte)
+        }
+    }
+    textOfBytes(&collected)
+}
+
+/// Reads the inbound half of a connection until it closes or nobody listens, handing every message
+/// on as a busEvent.
+task busForward($inbound own dbus.Inbound, $events Sender<busEvent>) void {
+    var source = inbound
+    while true {
+        const reading = spawn dbus.ReceiveOn($source)
+        const read = $reading.wait()
+        const dbus.InboundOutcome { Inbound as restored Value } = read
+        const message = Value else error {
+            discard error
+            return
+        }
+        events.send(busEventOf(message)) else error {
+            discard error
+            return
+        }
+        const next = restored else { return }
+        source = next
+    }
+}
+
+/// One method call on the session bus and its reply, or None when the bus fails.
+task sessionCall($call own dbus.Message) Option<busEvent> {
+    const path = dbus.SessionBusPath() else { return .None }
+    const connecting = spawn dbus.Connect($path)
+    const connected = $connecting.wait()
+    const connection = connected else error {
+        discard error
+        return .None
+    }
+    const calling = spawn dbus.Call($connection, $call)
+    const called = $calling.wait()
+    const dbus.Outcome { Connection Value } = called
+    discard Connection
+    const reply = Value else error {
+        discard error
+        return .None
+    }
+    .Some(busEventOf(reply))
+}
+
+/// One message the UI task queues for the bus task to number and send.
+struct busOutgoing {
+    kind u8
+    destination String
+    path String
+    interface String
+    member String
+    errorName String
+    replySerial u32
+    arguments gvariant.Variant
+}
+
+/// A method call with the members of the tuple arguments.
+fn outgoingCall(destination String, path String, interface String, member String, arguments gvariant.Variant) busOutgoing {
+    busOutgoing {
+        kind = busEventCall()
+        destination = text.Copy(destination)
+        path = text.Copy(path)
+        interface = text.Copy(interface)
+        member = text.Copy(member)
+        errorName = ""
+        replySerial = 0
+        arguments = variantCopy(arguments)
+    }
+}
+
+/// The reply to the call event, with the members of the tuple arguments.
+fn outgoingReturn(event busEvent, arguments gvariant.Variant) busOutgoing {
+    busOutgoing {
+        kind = busEventReturn()
+        destination = text.Copy(event.sender)
+        path = ""
+        interface = ""
+        member = ""
+        errorName = ""
+        replySerial = event.serial
+        arguments = variantCopy(arguments)
+    }
+}
+
+/// The error reply to the call event.
+fn outgoingError(event busEvent, name String, description String) busOutgoing {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(description))
+    busOutgoing {
+        kind = busEventError()
+        destination = text.Copy(event.sender)
+        path = ""
+        interface = ""
+        member = ""
+        errorName = text.Copy(name)
+        replySerial = event.serial
+        arguments = arguments.Tuple()
+    }
+}
+
+/// The message an outgoing entry stands for.
+fn outgoingMessage(entry busOutgoing) own dbus.Message {
+    if entry.kind == busEventReturn() return withArguments($dbus.NewReturnFor(entry.destination, entry.replySerial), entry.arguments)
+    if entry.kind == busEventError() {
+        var reason = ""
+        if entry.arguments.Is("(s)") {
+            reason = entry.arguments.Child(0).Text()
+        }
+        return dbus.NewFailureFor(entry.destination, entry.replySerial, entry.errorName, reason)
+    }
+    if entry.kind == busEventSignal() return withArguments($dbus.NewSignal(entry.path, entry.interface, entry.member), entry.arguments)
+    withArguments($dbus.NewMethodCall(entry.destination, entry.path, entry.interface, entry.member), entry.arguments)
+}

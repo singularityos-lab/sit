@@ -169,7 +169,7 @@ fn textInsertTextDirect(id WidgetId, piece String, position i32) i32 {
     textWithVoid(id, fn(&state UiState, slot u32) void {
         textUpdatePlaceholderVisibility(&state, slot)
         if textOf(&state, slot).propagateTextWidth {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
     })
     position + addedCount
@@ -197,7 +197,7 @@ fn textDeleteText(id WidgetId, startPos i32, endPos i32) void {
     textWithVoid(id, fn(&state UiState, slot u32) void {
         textUpdatePlaceholderVisibility(&state, slot)
         if textOf(&state, slot).propagateTextWidth {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
     })
 }
@@ -1175,7 +1175,18 @@ fn keyvalToUnicode(keyval u32) u32 {
 fn textKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
     const editable = textIsEditable(id)
     const unichar = keyvalToUnicode(keyval)
-    if editable && (modifiers & textNoInputModifiers()) == 0 && unichar != 0 && !unicharIsControl(unichar) {
+    const wayland = ui.Edit(fn(&state UiState) bool { state.texts.im.module == imModuleWayland() })
+    if editable && wayland {
+        match imWaylandFilterKeypress(keyval, modifiers) {
+            None: {}
+            Some(chars): {
+                textImCommit(id, chars)
+                imAfterCommit(id)
+                return true
+            }
+        }
+    }
+    if editable && !wayland && (modifiers & textNoInputModifiers()) == 0 && unichar != 0 && !unicharIsControl(unichar) {
         textEnterText(id, utf8Encode(unichar))
         textWithVoid(id, fn(&state UiState, slot u32) void {
             textObscureMouseCursor(&state, slot)
@@ -1227,9 +1238,11 @@ fn textMotion(id WidgetId) void {
 
 /// gtk_text_focus_changed.
 fn textFocusChanged(id WidgetId, focusIn bool) void {
-    textWithVoid(id, fn(&state UiState, slot u32) void capture(focusIn) {
+    var preeditCleared = false
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(focusIn, &preeditCleared) {
         markDrawPending(&state)
         if focusIn {
+            textImSetFocusIn(&state, slot)
             textResetBlinkTime(&state, slot)
             textCheckCursorBlink(&state, slot)
             textUpdatePrimarySelection(&state, slot)
@@ -1239,11 +1252,16 @@ fn textFocusChanged(id WidgetId, focusIn bool) void {
         if value.editable {
             value.needImReset = true
             storeTextState(&state, slot, value)
+            const widget = widgetIdOf(&state, slot)
+            preeditCleared = imFocusOut(&state, widget)
         }
         if value.blinkTick != 0 {
             textRemoveBlinkTimeout(&state, slot)
         }
     })
+    if preeditCleared {
+        textImPreeditChanged(id)
+    }
     const owner = textWith<WidgetId>(id, noWidgetId(), fn(&state UiState, slot u32) WidgetId {
         const found = textOf(&state, slot).owner
         const ownerSlot = liveSlot(&state, found) else { return noWidgetId() }
@@ -1655,6 +1673,7 @@ fn textDisposed(id WidgetId) void {
             index += 1
         }
         clipboardReleasePrimary(&state, id)
+        imRemoveClient(&state, id)
     })
 }
 
@@ -1708,6 +1727,10 @@ fn textSetEditable(&state UiState, slot u32, isEditable bool) void {
     if isEditable == value.editable return
     if !isEditable {
         textResetImContext(&state, slot)
+        if focusHasFocus(&state, slot) {
+            const widget = widgetIdOf(&state, slot)
+            discard imFocusOut(&state, widget)
+        }
         value = textOf(&state, slot)
         value.preeditLength = 0
         value.preeditCursor = 0
@@ -1717,7 +1740,71 @@ fn textSetEditable(&state UiState, slot u32, isEditable bool) void {
     }
     value.editable = isEditable
     storeTextState(&state, slot, value)
+    if isEditable && focusHasFocus(&state, slot) {
+        const widget = widgetIdOf(&state, slot)
+        imFocusIn(&state, widget, imClientText())
+    }
     textUpdateHistory(&state, slot)
+}
+
+/// gtk_text_im_set_focus_in.
+fn textImSetFocusIn(&state UiState, slot u32) void {
+    var value = textOf(&state, slot)
+    if !value.editable return
+    value.needImReset = true
+    storeTextState(&state, slot, value)
+    const widget = widgetIdOf(&state, slot)
+    imFocusIn(&state, widget, imClientText())
+}
+
+/// gtk_text_preedit_start_cb.
+fn textImPreeditStart(id WidgetId) void {
+    textDeleteSelection(id)
+}
+
+/// gtk_text_commit_cb.
+fn textImCommit(id WidgetId, chars String) void {
+    if !textIsEditable(id) return
+    textEnterText(id, chars)
+    textWithVoid(id, fn(&state UiState, slot u32) void { textObscureMouseCursor(&state, slot) })
+}
+
+/// gtk_text_preedit_changed_cb: ::preedit-changed, then the preedit length in bytes and its cursor in
+/// characters.
+fn textImPreeditChanged(id WidgetId) void {
+    if !textIsEditable(id) return
+    const preedit = textWith<String>(id, "", fn(&state UiState, slot u32) String capture(id) {
+        textObscureMouseCursor(&state, slot)
+        const current = imPreeditOf(&state, id)
+        text.Copy(current.value)
+    })
+    emitText(id, eventPreeditChanged(), 0, preedit)
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(id) {
+        const current = imPreeditOf(&state, id)
+        const length = i32.From(text.ByteLen(current.value)) else { 0 }
+        var value = textOf(&state, slot)
+        value.preeditLength = length
+        value.preeditCursor = clampInt(current.cursor, 0, utf8Length(current.value))
+        storeTextState(&state, slot, value)
+        textRecompute(&state, slot)
+        textUpdatePlaceholderVisibility(&state, slot)
+    })
+}
+
+/// gtk_text_retrieve_surrounding_cb: the display text with the cursor and the selection bound in bytes.
+fn textImRetrieveSurrounding(&state UiState, slot u32, index u64) void {
+    const display = textDisplayText(&state, slot, 0, -1)
+    const value = textOf(&state, slot)
+    const cursor = i32.From(utf8ByteIndex(display, value.currentPos)) else { 0 }
+    const anchor = i32.From(utf8ByteIndex(display, value.selectionBound)) else { 0 }
+    imSetSurrounding(&state, index, display, cursor, anchor)
+}
+
+/// gtk_text_delete_surrounding_cb.
+fn textImDeleteSurrounding(id WidgetId, offset i32, length i32) void {
+    if !textIsEditable(id) return
+    const current = textPositions(id)[0]
+    textDeleteText(id, current + offset, current + offset + length)
 }
 
 /// gtk_text_set_visibility.
@@ -1786,7 +1873,7 @@ fn textSetPlaceholderText(id WidgetId, chars String) void {
             var label = takeWidget(&state, existing)
             label.text = text.Copy(chars)
             restoreWidget(&state, existing, $label)
-            markLayoutStale(&state)
+            queueResize(&state, existing)
         })
     } else {
         const label = NewLabel(chars)
@@ -1951,7 +2038,11 @@ struct Text implements Widget, Editable {
 
     fn SetPropagateTextWidth(self, propagateTextWidth bool) void {
         textEditState(self.id, fn(&value textState) void capture(propagateTextWidth) { value.propagateTextWidth = propagateTextWidth })
-        ui.Edit(fn(&state UiState) void { markLayoutStale(&state) })
+        const id = self.id
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const slot = liveSlot(&state, id) else { return }
+            queueResize(&state, slot)
+        })
     }
 
     fn GetTextLength(self) u16 {

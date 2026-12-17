@@ -43,17 +43,24 @@ fn currentSettingsWatchStep() settingsWatchStep {
 
 /// Waits off the UI task for the keyfile watch to become readable or its retry to fall due, wakes
 /// the UI task, and waits for the next step it hands back after dispatching.
-task settingsWatchLoop(first settingsWatchStep, $wake Sender<i32>, $steps Receiver<settingsWatchStep>) void {
-    const entry = nativeZeroed(8)
+task settingsWatchLoop(first settingsWatchStep, stopFd i32, $wake Sender<i32>, $steps Receiver<settingsWatchStep>) void {
+    const entry = nativeZeroed(16)
     var step = first
     while true {
-        // SAFETY: entry holds one pollfd for the whole wait.
+        // SAFETY: entry holds two pollfds for the whole wait.
         unsafe {
-            const poll = pointerCast<*WaylandPollFd>(entry)
-            (*poll).Fd = step.Fd
-            (*poll).Events = 1
-            (*poll).Revents = 0
-            discard wlPollNative(pointerCast<*u8>(entry), 1, step.Wait)
+            const polls = pointerCast<*LoopPollPair>(entry)
+            (*polls).WatchedFd = step.Fd
+            (*polls).WatchedEvents = 1
+            (*polls).WatchedRevents = 0
+            (*polls).StopFd = stopFd
+            (*polls).StopEvents = 1
+            (*polls).StopRevents = 0
+            discard wlPollNative(pointerCast<*u8>(entry), 2, step.Wait)
+        }
+        if loopStopRaised(entry) {
+            nativeRelease(entry)
+            return
         }
         wake.send(1) else error {
             discard error

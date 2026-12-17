@@ -107,7 +107,7 @@ fn dropDownAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i3
     }
     if value.popup != noWidget() {
         setSizeRequestIn(&state, value.popup, width, -1)
-        markLayoutStale(&state)
+        queueResize(&state, value.popup)
         popoverPresentIn(&state, value.popup)
     }
 }

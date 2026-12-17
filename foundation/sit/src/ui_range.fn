@@ -1349,7 +1349,7 @@ fn rangeAdjustmentChanged(id WidgetId) void {
         const value = rangeOf(&state, slot)
         const adjustment = rangeAdjustment(&state, value)
         const visible = adjustment.upper != adjustment.lower || !value.isScale
-        markLayoutStale(&state)
+        queueAllocate(&state, value.trough)
         if !visible return [value.slider, 0]
         [value.slider, 1]
     })
@@ -1363,8 +1363,9 @@ fn rangeAdjustmentValueChanged(id WidgetId) void {
     emitEvent(id, eventRangeValueChanged())
     const scale = ui.Edit(fn(&state UiState) bool capture(id) {
         const slot = liveSlot(&state, id) else { return false }
-        markLayoutStale(&state)
-        rangeOf(&state, slot).isScale
+        const value = rangeOf(&state, slot)
+        queueAllocate(&state, value.trough)
+        value.isScale
     })
     if scale {
         scaleValueChanged(id)
@@ -1634,7 +1635,7 @@ contract IsRange {
             value.fillLevel = fillLevel
             storeRange(&state, slot, value)
             if value.showFillLevel {
-                markLayoutStale(&state)
+                queueAllocate(&state, slot)
             }
             value.restrictToFillLevel
         })
@@ -1657,7 +1658,7 @@ contract IsRange {
             value.flippable = flippable
             storeRange(&state, slot, value)
             rangeUpdatePositions(&state, slot)
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         })
     }
 
@@ -1675,7 +1676,7 @@ contract IsRange {
             value.inverted = setting
             storeRange(&state, slot, value)
             rangeUpdatePositions(&state, slot)
-            markLayoutStale(&state)
+            queueResize(&state, slot)
             if value.isScale {
                 scaleSortMarks(&state, slot)
             }
@@ -1754,7 +1755,7 @@ contract IsRange {
                 value.fill = noWidget()
                 storeRange(&state, slot, value)
             }
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         })
         flushDestroyedWidgets()
     }
@@ -1786,7 +1787,7 @@ contract IsRange {
             if value.sliderSizeFixed == sizeFixed return
             value.sliderSizeFixed = sizeFixed
             storeRange(&state, slot, value)
-            markLayoutStale(&state)
+            queueAllocate(&state, value.trough)
         })
     }
 
@@ -1855,7 +1856,7 @@ fn rangeSetOrientation(id WidgetId, orientation Orientation) void {
         restoreWidget(&state, slot, $node)
         if same return
         setOrientationClass(&state, slot, orientation)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
 }
 

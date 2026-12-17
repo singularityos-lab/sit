@@ -1,6 +1,7 @@
 package sit
 
-import sit.dbus as dbus
+import dbus
+import gvariant
 import std.bytes
 import std.collections
 import std.concurrent
@@ -760,116 +761,87 @@ fn fileDialogRequest(&state UiState, index u32, chooserAction fileChooserAction,
     request
 }
 
-fn writeFilterBody(&call dbus.Message, name String, &entries arena<portalFilterEntry>, filter u32) void {
-    call.BeginStruct()
-    call.WriteString(name)
-    call.BeginArray(8)
+/// One (sa(us)) filter: its name and the patterns and mime types of the entries of filter.
+fn filterValue(name String, &entries arena<portalFilterEntry>, filter u32) gvariant.Variant {
+    var rules = gvariant.NewArray()
     var index u64 = 0
     while index < entries.len() {
         const entry = visitArena<portalFilterEntry, portalFilterEntry>(&entries, index, fn(item portalFilterEntry) portalFilterEntry { portalFilterEntry { filter = item.filter kind = item.kind value = text.Copy(item.value) } })
         index += 1
         if entry.filter != filter continue
-        call.BeginStruct()
-        call.WriteU32(entry.kind)
-        call.WriteString(entry.value)
+        var rule = gvariant.NewTuple()
+        rule.Add(gvariant.Uint32(entry.kind))
+        rule.Add(gvariant.String(entry.value))
+        rules.Add(rule.Tuple())
     }
-    call.EndArray()
+    var value = gvariant.NewTuple()
+    value.Add(gvariant.String(name))
+    value.Add(rules.Array("(us)"))
+    value.Tuple()
 }
 
 /// show_portal_file_chooser: the FileChooser call with its a{sv} options.
 fn portalFileChooserCall(&request portalRequest) own dbus.Message {
-    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser", request.method)
-    call.Signature = "ssa{sv}"
-    call.WriteString(request.parentWindow)
-    call.WriteString(request.title)
-    call.BeginArray(8)
-    call.BeginStruct()
-    call.WriteString("handle_token")
-    call.BeginVariant("s")
-    call.WriteString(request.token)
-    call.BeginStruct()
-    call.WriteString("multiple")
-    call.BeginVariant("b")
-    call.WriteBool(request.multiple)
-    call.BeginStruct()
-    call.WriteString("directory")
-    call.BeginVariant("b")
-    call.WriteBool(request.directory)
-    call.BeginStruct()
-    call.WriteString("accept_label")
-    call.BeginVariant("s")
-    call.WriteString(request.acceptLabel)
-    call.BeginStruct()
-    call.WriteString("cancel_label")
-    call.BeginVariant("s")
-    call.WriteString(request.cancelLabel)
-    call.BeginStruct()
-    call.WriteString("modal")
-    call.BeginVariant("b")
-    call.WriteBool(request.modal)
-    call.BeginStruct()
-    call.WriteString("filters")
-    call.BeginVariant("a(sa(us))")
-    call.BeginArray(8)
+    var options = gvariant.NewArray()
+    options.Add(optionEntry("handle_token", gvariant.String(request.token)))
+    options.Add(optionEntry("multiple", gvariant.Bool(request.multiple)))
+    options.Add(optionEntry("directory", gvariant.Bool(request.directory)))
+    options.Add(optionEntry("accept_label", gvariant.String(request.acceptLabel)))
+    options.Add(optionEntry("cancel_label", gvariant.String(request.cancelLabel)))
+    options.Add(optionEntry("modal", gvariant.Bool(request.modal)))
+    var filters = gvariant.NewArray()
     var index u64 = 0
     while index < request.filterNames.len() {
         const name = visitArena<String, String>(&request.filterNames, index, fn(entry String) String { text.Copy(entry) })
         const number = u32.From(index) else { 0 }
-        writeFilterBody(&call, name, &request.filterEntries, number)
+        filters.Add(filterValue(name, &request.filterEntries, number))
         index += 1
     }
-    call.EndArray()
+    options.Add(optionEntry("filters", filters.Array("(sa(us))")))
     if request.hasCurrentFilter {
-        call.BeginStruct()
-        call.WriteString("current_filter")
-        call.BeginVariant("(sa(us))")
         const currentFilterName = text.Copy(request.currentFilterName)
-    writeFilterBody(&call, currentFilterName, &request.currentFilterEntries, 0)
+        options.Add(optionEntry("current_filter", filterValue(currentFilterName, &request.currentFilterEntries, 0)))
     }
     if request.hasCurrentName {
-        call.BeginStruct()
-        call.WriteString("current_name")
-        call.BeginVariant("s")
-        call.WriteString(request.currentName)
+        options.Add(optionEntry("current_name", gvariant.String(request.currentName)))
     }
     if request.hasCurrentFolder {
-        call.BeginStruct()
-        call.WriteString("current_folder")
-        call.BeginVariant("ay")
-        writeByteString(&call, request.currentFolder)
+        options.Add(optionEntry("current_folder", byteStringValue(request.currentFolder)))
     }
     if request.choiceIds.len() > 0 {
-        call.BeginStruct()
-        call.WriteString("choices")
-        call.BeginVariant("a(ssa(ss)s)")
-        call.BeginArray(8)
+        var choices = gvariant.NewArray()
         var choice u64 = 0
         while choice < request.choiceIds.len() {
             const id = visitArena<String, String>(&request.choiceIds, choice, fn(entry String) String { text.Copy(entry) })
             const label = visitArena<String, String>(&request.choiceLabels, choice, fn(entry String) String { text.Copy(entry) })
             const selected = visitArena<String, String>(&request.choiceSelected, choice, fn(entry String) String { text.Copy(entry) })
             const number = u32.From(choice) else { 0 }
-            call.BeginStruct()
-            call.WriteString(id)
-            call.WriteString(label)
-            call.BeginArray(8)
+            var pairs = gvariant.NewArray()
             var option u64 = 0
             while option < request.choiceOptions.len() {
                 const entry = visitArena<portalChoiceOption, portalChoiceOption>(&request.choiceOptions, option, fn(item portalChoiceOption) portalChoiceOption { portalChoiceOption { choice = item.choice option = text.Copy(item.option) label = text.Copy(item.label) } })
                 option += 1
                 if entry.choice != number continue
-                call.BeginStruct()
-                call.WriteString(entry.option)
-                call.WriteString(entry.label)
+                var pair = gvariant.NewTuple()
+                pair.Add(gvariant.String(entry.option))
+                pair.Add(gvariant.String(entry.label))
+                pairs.Add(pair.Tuple())
             }
-            call.EndArray()
-            call.WriteString(selected)
+            var described = gvariant.NewTuple()
+            described.Add(gvariant.String(id))
+            described.Add(gvariant.String(label))
+            described.Add(pairs.Array("(ss)"))
+            described.Add(gvariant.String(selected))
+            choices.Add(described.Tuple())
             choice += 1
         }
-        call.EndArray()
+        options.Add(optionEntry("choices", choices.Array("(ssa(ss)s)")))
     }
-    call.EndArray()
-    call
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(request.parentWindow))
+    arguments.Add(gvariant.String(request.title))
+    arguments.Add(options.Array("{sv}"))
+    withArguments($dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser", request.method), arguments.Tuple())
 }
 
 /// send_close: Request.Close on the portal handle.
@@ -878,7 +850,7 @@ fn portalCloseCall(handle String) own dbus.Message {
 }
 
 /// response_cb: the response code, the uris and the choices of a Request.Response signal.
-fn readPortalResponse(&message dbus.Message, &request portalRequest) portalOutcome {
+fn readPortalResponse(arguments gvariant.Variant, &request portalRequest) portalOutcome {
     var outcome = portalOutcome { failed = false message = "" response = 2 uris = newArena<String>() choiceIds = newArena<String>() choiceValues = newArena<String>() }
     var index u64 = 0
     while index < request.choiceIds.len() {
@@ -888,27 +860,31 @@ fn readPortalResponse(&message dbus.Message, &request portalRequest) portalOutco
         discard outcome.choiceValues.add($selected)
         index += 1
     }
-    if message.Signature != "ua{sv}" return outcome
-    var cursor = message.Body()
-    outcome.response = message.ReadU32(&cursor)
-    const end = message.ReadArray(&cursor, 8)
-    while cursor.Position < end {
-        message.ReadStruct(&cursor)
-        const key = message.ReadString(&cursor)
-        const signature = message.ReadSignature(&cursor)
-        if key == "uris" && signature == "as" {
-            const listEnd = message.ReadArray(&cursor, 4)
-            while cursor.Position < listEnd {
-                discard outcome.uris.add(message.ReadString(&cursor))
+    if !arguments.Is("(ua{sv})") return outcome
+    const code = u32.From(arguments.Child(0).Unsigned()) else { 2 }
+    outcome.response = code
+    const results = arguments.Child(1)
+    var at u64 = 0
+    while at < results.Len() {
+        const entry = results.Child(at)
+        at += 1
+        const key = entry.Child(0).Text()
+        const value = entry.Child(1).Child(0)
+        if key == "uris" && value.Is("as") {
+            var uri u64 = 0
+            while uri < value.Len() {
+                discard outcome.uris.add(value.Child(uri).Text())
+                uri += 1
             }
             continue
         }
-        if key == "choices" && signature == "a(ss)" {
-            const listEnd = message.ReadArray(&cursor, 8)
-            while cursor.Position < listEnd {
-                message.ReadStruct(&cursor)
-                const id = message.ReadString(&cursor)
-                const selected = message.ReadString(&cursor)
+        if key == "choices" && value.Is("a(ss)") {
+            var pair u64 = 0
+            while pair < value.Len() {
+                const chosen = value.Child(pair)
+                pair += 1
+                const id = chosen.Child(0).Text()
+                const selected = chosen.Child(1).Text()
                 var slot u64 = 0
                 while slot < outcome.choiceIds.len() {
                     const matches = visitArena<String, bool>(&outcome.choiceIds, slot, fn(entry String) bool capture(id) { entry == id })
@@ -918,10 +894,7 @@ fn readPortalResponse(&message dbus.Message, &request portalRequest) portalOutco
                     slot += 1
                 }
             }
-            continue
         }
-        var skipAt u64 = 0
-        message.Skip(&cursor, signature, &skipAt)
     }
     outcome
 }
@@ -929,69 +902,56 @@ fn readPortalResponse(&message dbus.Message, &request portalRequest) portalOutco
 /// gtk_file_chooser_native_portal_show and its response: one FileChooser request on the session bus.
 task fileChooserPortal($request portalRequest, $cancellation Option<concurrent.Cancellation>) portalOutcome {
     var asked = request
-    const connecting = spawn dbus.ConnectSession()
+    const path = dbus.SessionBusPath() else { return failedOutcome("The session bus is not available") }
+    const connecting = spawn dbus.Connect($path)
     const connected = $connecting.wait()
-    var bus = match connected {
-        None: { return failedOutcome("The session bus is not available") }
-        Some(found): found
+    const connection = connected else error {
+        discard error
+        return failedOutcome("The session bus is not available")
     }
-    var handle = portalRequestPath(bus.Unique, asked.token)
-    var call = portalFileChooserCall(&asked)
-    const encoded = bus.Prepare(&call)
-    const serial = call.Serial
-    call.Release()
-    const fd = bus.Fd()
-    const sending = spawn dbus.WriteMessage(fd, $encoded)
-    const sendingDone = $sending.wait()
-    if !sendingDone {
-        bus.Close()
+    const dbus.Halves { Inbound Outbound Control Name ServerID } = dbus.Split($connection)
+    discard ServerID
+    var control = Control
+    var handle = portalRequestPath(Name, asked.token)
+    const call = portalFileChooserCall(&asked)
+    const sending = spawn dbus.SendOn($Outbound, $call)
+    const sent = $sending.wait()
+    const dbus.OutboundOutcome { Outbound as afterSend Value as sendResult } = sent
+    const serial = sendResult else error {
+        discard error
         return failedOutcome("Unable to send the FileChooser request")
     }
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
-    const reader = spawn dbus.ReadMessages(fd, $sender)
+    var writer Option<own dbus.Outbound> = afterSend
+    const Channel { sender receiver } = channel<busEvent>(16)
+    const reader = spawn busForward($Inbound, $sender)
     var outcome = failedOutcome("The session bus closed")
-    var closing = false
     const waitNanoseconds = cancellationPollInterval(cancellation)
     while true {
-        if !closing && cancellationRequested(cancellation) {
-            var close = portalCloseCall(handle)
-            const closeBytes = bus.Prepare(&close)
-            close.Release()
-            const closed = spawn dbus.WriteMessage(fd, $closeBytes)
-            const closeSent = $closed.wait()
-            discard closeSent
-            closing = true
+        if cancellationRequested(cancellation) {
+            const open = replace writer with .None
+            const closing = spawn closePortalRequest($open, $handle)
+            $closing.wait()
             outcome = failedOutcome("Cancelled by application")
             outcome.failed = false
             outcome.response = portalResponseClosed()
             break
         }
         select {
-            const arrived = receiver.receive(): {
-                const decoded = dbus.MessageFromBytes(arrived) else { continue }
-                var message = decoded
-                if message.ReplySerial == serial && message.Kind == dbus.ErrorType() {
-                    outcome = failedOutcome(text.Copy(message.ErrorName))
-                    message.Release()
+            const event = receiver.receive(): {
+                if event.replySerial == serial && event.kind == busEventError() {
+                    outcome = failedOutcome(text.Copy(event.errorName))
                     break
                 }
-                if message.ReplySerial == serial && message.Kind == dbus.MethodReturnType() {
-                    if message.Signature == "o" {
-                        var cursor = message.Body()
-                        const returned = message.ReadString(&cursor)
-                        if returned != handle {
-                            handle = returned
-                        }
+                if event.replySerial == serial && event.kind == busEventReturn() {
+                    if event.arguments.Is("(o)") {
+                        handle = event.arguments.Child(0).Text()
                     }
-                    message.Release()
                     continue
                 }
-                if message.Kind == dbus.SignalType() && message.Path == handle && message.Interface == "org.freedesktop.portal.Request" && message.Member == "Response" {
-                    outcome = readPortalResponse(&message, &asked)
-                    message.Release()
+                if event.kind == busEventSignal() && event.path == handle && event.interface == "org.freedesktop.portal.Request" && event.member == "Response" {
+                    outcome = readPortalResponse(event.arguments, &asked)
                     break
                 }
-                message.Release()
             }
             timeout waitNanoseconds: {}
             else error: {
@@ -1000,9 +960,24 @@ task fileChooserPortal($request portalRequest, $cancellation Option<concurrent.C
             }
         }
     }
-    bus.Close()
+    discard writer
+    discard control.Abort()
     discard reader
     outcome
+}
+
+/// send_close: Request.Close for handle on the outbound half, when it is still open.
+task closePortalRequest($writer Option<own dbus.Outbound>, $handle String) void {
+    const live = writer else { return }
+    const closing = spawn dbus.SendOn($live, $portalCloseCall(handle))
+    const closed = $closing.wait()
+    const dbus.OutboundOutcome { Outbound Value } = closed
+    discard Outbound
+    const sentSerial = Value else error {
+        discard error
+        return
+    }
+    discard sentSerial
 }
 
 /// GTK_RESPONSE_CLOSE as the outcome of a cancelled request.

@@ -351,7 +351,7 @@ fn entryClearIcon(&state UiState, slot u32, index usize) void {
     value.paintables[index] = noPaintableId()
     value.storage[index] = 0
     storeEntryState(&state, slot, value)
-    markLayoutStale(&state)
+    queueResize(&state, icon)
 }
 
 /// gtk_entry_measure.
@@ -724,7 +724,7 @@ struct Entry implements Widget, Editable {
             var node = takeWidget(&state, icon)
             node.iconName = text.Copy(iconName)
             restoreWidget(&state, icon, $node)
-            markLayoutStale(&state)
+            queueResize(&state, icon)
             markDrawPending(&state)
         })
     }
@@ -758,7 +758,7 @@ struct Entry implements Widget, Editable {
                     var node = takeWidget(&state, value.icons[index])
                     node.iconName = ""
                     restoreWidget(&state, value.icons[index], $node)
-                    markLayoutStale(&state)
+                    queueResize(&state, value.icons[index])
                 })
             }
         }
@@ -1370,7 +1370,7 @@ fn searchEntryChanged(id WidgetId) void {
         const value = entryOf(&state, slot)
         const isEmpty = textBufferLength(&state, value.text) == 0
         setChildVisible(&state, value.clearIcon, !isEmpty)
-        markLayoutStale(&state)
+        queueAllocate(&state, slot)
         isEmpty
     })
     if empty {

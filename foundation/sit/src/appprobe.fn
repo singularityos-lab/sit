@@ -206,6 +206,7 @@ fn appProbe(path String) i32 {
         return 0
     }
     const app = NewApplication("dev.sinty.sit.probe", 0)
+    probeClipboard(environmentValue("SIT_PROBE_CLIP"))
     const stylesheet = text.Copy(path)
     discard app.OnActivate(fn() void capture($stylesheet, app) {
         if stylesheet != "none" {
@@ -218,6 +219,7 @@ fn appProbe(path String) i32 {
         }
         const window = NewWindow()
         windowSetApplication(window.Id(), app)
+        probeCloseLater(window)
         window.SetTitle("sit")
         window.SetDefaultSize(420, 320)
         const column = NewBox(.Vertical, 12)
@@ -432,13 +434,38 @@ fn geometryLines(&state UiState, slot u32, originX i32, originY i32, depth u64) 
         indent = indent + "  "
         level += 1
     }
-    var lines = indent + widgetKindName(node.kind) + " x=" + lookSignedText(i64.From(box[0] - originX)) + " y=" + lookSignedText(i64.From(box[1] - originY)) + " w=" + lookSignedText(i64.From(box[2])) + " h=" + lookSignedText(i64.From(box[3])) + " baseline=" + lookSignedText(i64.From(box[4])) + "\n"
+    var lines = indent + widgetKindName(node.kind) + " x=" + lookSignedText(i64.From(box[0] - originX)) + " y=" + lookSignedText(i64.From(box[1] - originY)) + " w=" + lookSignedText(i64.From(box[2])) + " h=" + lookSignedText(i64.From(box[3])) + " baseline=" + lookSignedText(i64.From(box[4])) + extentText(&state, slot) + "\n"
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
         lines = lines + geometryLines(&state, child, originX, originY, depth + 1)
         child = widgetLink(&state, child, 2)
     }
     lines
+}
+
+/// The used CSS margin, border, padding and minimum size of slot, when SIT_LOOK_EXTENT is set.
+fn extentText(&state UiState, slot u32) String {
+    if environmentValue("SIT_LOOK_EXTENT") == "" return ""
+    const extent = styleExtent(&state, slot)
+    var line = " m="
+    var index usize = 0
+    while index < 4 {
+        line = line + lookSignedText(i64.From(extent.margin[index])) + ","
+        index += 1
+    }
+    line = line + " b="
+    index = 0
+    while index < 4 {
+        line = line + lookSignedText(i64.From(extent.border[index])) + ","
+        index += 1
+    }
+    line = line + " p="
+    index = 0
+    while index < 4 {
+        line = line + lookSignedText(i64.From(extent.padding[index])) + ","
+        index += 1
+    }
+    line + " min=" + lookSignedText(i64.From(extent.minWidth)) + "x" + lookSignedText(i64.From(extent.minHeight))
 }
 
 fn widgetKindName(kind widgetKind) String {
@@ -547,4 +574,38 @@ fn printSwingRow(name String, position f64, matrix [16]f64) void {
         corner += 1
     }
     print(line)
+}
+
+/// SIT_PROBE_CLIP=set:TEXT puts TEXT on the clipboard; SIT_PROBE_CLIP=read prints what the
+/// clipboard holds two seconds after start.
+fn probeClipboard(command String) void {
+    if text.StartsWith(command, "set:") {
+        const value = text.Slice(command, 4, text.ByteLen(command)) else { return }
+        discard addTimeout(500, fn() bool capture($value) {
+            const display = DisplayGetDefault() else { return false }
+            display.GetClipboard().SetText(value)
+            print("clip-set")
+            false
+        })
+        return
+    }
+    if command == "read" {
+        discard addTimeout(2000, fn() bool {
+            const display = DisplayGetDefault() else { return false }
+            display.GetClipboard().ReadText(fn(value String) void {
+                print("clip-read:" + value)
+            })
+            false
+        })
+    }
+}
+
+/// SIT_PROBE_CLOSE=ms closes the probe window after ms, so the application ends as its last
+/// window goes.
+fn probeCloseLater(window Window) void {
+    const delay = parse.U32(environmentValue("SIT_PROBE_CLOSE")) else { return }
+    discard addTimeout(delay, fn() bool capture(window) {
+        window.Close()
+        false
+    })
 }

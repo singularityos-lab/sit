@@ -183,7 +183,7 @@ fn revealerSetPosition(&state UiState, slot u32, position f64) bool {
     const child = revealerChild(&state, slot)
     if child != noWidget() && shown != childIsVisible(&state, child) {
         setChildVisible(&state, child, shown)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     }
     const transition = effectiveTransition(&state, slot)
     match transition {
@@ -194,40 +194,40 @@ fn revealerSetPosition(&state UiState, slot u32, position f64) bool {
             markDrawPending(&state)
         }
         SlideRight: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SlideLeft: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SlideUp: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SlideDown: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SwingRight: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SwingLeft: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SwingUp: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         SwingDown: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         FadeSlideRight: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         FadeSlideLeft: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         FadeSlideUp: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
         FadeSlideDown: {
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         }
     }
     if position != revealer.target return false
@@ -599,7 +599,7 @@ fn setRevealerChild(revealer WidgetId, child WidgetId) void {
             const shown = revealerOf(&state, slot).current != 0.0
             setChildVisible(&state, replacement, shown)
         }
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
 }
 
@@ -669,7 +669,7 @@ struct Revealer implements Widget {
             if value.transition == transition return
             value.transition = transition
             storeRevealer(&state, slot, value)
-            markLayoutStale(&state)
+            queueResize(&state, slot)
         })
     }
 

@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import std.text
 
 /// A color stop after positioning: its offset on the gradient line and the transition hint toward it.
 struct placedStop {
@@ -10,13 +11,13 @@ struct placedStop {
 }
 
 /// gtk_css_style_snapshot_background: outset shadows, the color under the image layers drawn last to first, inset shadows.
-fn AppendCssBackground(&nodes arena<GpuNode>, &stops arena<GpuStop>, &atlas GlyphAtlas, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
+fn AppendCssBackground(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, clip NodeClip) void {
     const layers = style.backgroundImages.len()
     const hasColor = style.backgroundColor.Alpha > 0.0
     const hasImage = layers > 0 && cssLayerKind(&style.backgroundImages, 0) != 0
     const hasShadow = style.boxShadows.len() > 0
     if !hasColor && !hasImage && !hasShadow return
-    appendOutsetShadows(&nodes, &atlas, &style, &boxes, clip)
+    appendOutsetShadows(&nodes, &state.atlas, &style, &boxes, clip)
     if hasColor {
         var last u64 = 0
         if layers > 0 {
@@ -29,10 +30,10 @@ fn AppendCssBackground(&nodes arena<GpuNode>, &stops arena<GpuStop>, &atlas Glyp
         var index = layers
         while index > 0 {
             index -= 1
-            appendBackgroundLayer(&nodes, &stops, &style, &boxes, index, clip)
+            appendBackgroundLayer(&state, &nodes, &scene, &style, &boxes, index, clip)
         }
     }
-    appendInsetShadows(&nodes, &atlas, &style, &boxes, clip)
+    appendInsetShadows(&nodes, &state.atlas, &style, &boxes, clip)
 }
 
 fn cssLayerKind(&images arena<cssImage>, index u64) u8 {
@@ -74,15 +75,15 @@ fn wideOf(value f32) f64 {
     f64.From(value)
 }
 
-fn appendBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssStyle, &boxes cssBoxes, index u64, clip NodeClip) void {
+fn appendBackgroundLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, index u64, clip NodeClip) void {
     const image = style.backgroundImages.take(index) else { return }
     var held = image
-    drawBackgroundLayer(&nodes, &stops, &style, &boxes, index, &held, clip)
+    drawBackgroundLayer(&state, &nodes, &scene, &style, &boxes, index, &held, clip)
     style.backgroundImages.restore(index, $held)
 }
 
 /// gtk_theming_background_snapshot_layer: sizes, positions and tiles one image inside its clip box.
-fn drawBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssStyle, &boxes cssBoxes, index u64, &image cssImage, clip NodeClip) void {
+fn drawBackgroundLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &style cssStyle, &boxes cssBoxes, index u64, &image cssImage, clip NodeClip) void {
     if image.kind == 0 return
     const fontSize = style.fontSize
     const position = cssLayerPosition(&style.backgroundPositions, index)
@@ -93,7 +94,8 @@ fn drawBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssS
     if width <= 0.0 || height <= 0.0 return
     const area = cssBoxFor(&boxes, cssLayerU8(&style.backgroundClips, index))
     const size = cssLayerSize(&style.backgroundSizes, index)
-    const concrete = backgroundConcreteSize(size, &image, width, height, fontSize)
+    const intrinsic = cssImageIntrinsic(&state, &image, scene.scale)
+    const concrete = backgroundConcreteSize(size, intrinsic, width, height, fontSize)
     var imageWidth = concrete[0]
     var imageHeight = concrete[1]
     if imageWidth <= 0.0 || imageHeight <= 0.0 return
@@ -110,7 +112,7 @@ fn drawBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssS
     if horizontal == 1 && vertical == 1 {
         const place = GradientPlacement { X = gpuReal(x) Y = gpuReal(y) Width = gpuReal(imageWidth) Height = gpuReal(imageHeight) PeriodX = 0.0 PeriodY = 0.0 }
         const bounds = layerBounds([x - 1.0, y - 1.0, imageWidth + 2.0, imageHeight + 2.0], area)
-        appendLayerImage(&nodes, &stops, &image, area, place, bounds, fontSize, clip)
+        appendLayerImage(&state, &nodes, &scene, &image, area, place, bounds, fontSize, clip)
         return
     }
     if horizontal == 3 {
@@ -154,7 +156,7 @@ fn drawBackgroundLayer(&nodes arena<GpuNode>, &stops arena<GpuStop>, &style cssS
         fill[3] = imageHeight
     }
     const place = GradientPlacement { X = gpuReal(x) Y = gpuReal(y) Width = gpuReal(imageWidth) Height = gpuReal(imageHeight) PeriodX = gpuReal(repeatWidth) PeriodY = gpuReal(repeatHeight) }
-    appendLayerImage(&nodes, &stops, &image, area, place, layerBounds(fill, area), fontSize, clip)
+    appendLayerImage(&state, &nodes, &scene, &image, area, place, layerBounds(fill, area), fontSize, clip)
 }
 
 /// The rectangle a layer instance rasterizes: rect cut to the clip box grown by a pixel for its antialiased edge.
@@ -168,8 +170,7 @@ fn layerBounds(rect [4]f64, area RoundedBox) [4]f32 {
 }
 
 /// _gtk_css_bg_size_value_compute_size for the images a layer can hold.
-fn backgroundConcreteSize(size cssBackgroundSize, &image cssImage, width f64, height f64, fontSize f64) [2]f64 {
-    const intrinsic = cssImageIntrinsic(&image)
+fn backgroundConcreteSize(size cssBackgroundSize, intrinsic [3]f64, width f64, height f64, fontSize f64) [2]f64 {
     if size.kind == 1 || size.kind == 2 {
         const aspect = intrinsic[2]
         if aspect == 0.0 return [width, height]
@@ -231,25 +232,163 @@ fn concreteImageSize(intrinsic [3]f64, specifiedWidth f64, specifiedHeight f64, 
 }
 
 /// Intrinsic width, height and aspect ratio of an image; gradients and colors have none.
-fn cssImageIntrinsic(&image cssImage) [3]f64 {
+fn cssImageIntrinsic(&state UiState, &image cssImage, scale f64) [3]f64 {
     if image.kind == 4 return [0.0, 0.0, 1.0]
+    if image.kind == 1 {
+        const texture = cssUrlTexture(&state, image.path) else { return [0.0, 0.0, 0.0] }
+        const record = paintableRecordOf(&state, texture) else { return [0.0, 0.0, 0.0] }
+        if record.width <= 0 || record.height <= 0 return [0.0, 0.0, 0.0]
+        return [realOf(record.width), realOf(record.height), realOf(record.width) / realOf(record.height)]
+    }
+    if image.kind == 8 {
+        const chosen = scaledImageChoice(&image, scale)
+        const factor = scaledImageFactor(&image, chosen)
+        const part = image.parts.take(chosen) else { return [0.0, 0.0, 0.0] }
+        var held = part
+        const inner = cssImageIntrinsic(&state, &held, scale)
+        image.parts.restore(chosen, $held)
+        return [reals.Truncated(inner[0] / factor), reals.Truncated(inner[1] / factor), inner[2]]
+    }
     [0.0, 0.0, 0.0]
 }
 
+/// gtk_css_image_scaled_compute: the image whose scale is the window's, else the nearest one.
+fn scaledImageChoice(&image cssImage, scale f64) u64 {
+    const wanted = reals.Larger(reals.Ceil(scale), 1.0)
+    var best u64 = 0
+    var index u64 = 0
+    while index < image.parts.len() {
+        const candidate = scaledImageFactor(&image, index)
+        const current = scaledImageFactor(&image, best)
+        if candidate == wanted return index
+        if (current < candidate && candidate < wanted) || (wanted < candidate && candidate < current) || (current < wanted && candidate > wanted) {
+            best = index
+        }
+        index += 1
+    }
+    best
+}
+
+fn scaledImageFactor(&image cssImage, index u64) f64 {
+    const factor = image.weights.take(index) else { return 1.0 }
+    image.weights.restore(index, factor)
+    reals.Larger(reals.Truncated(factor), 1.0)
+}
+
+/// gtk_css_image_url_load_image: a url() image decoded once per location and kept as a texture.
+fn cssUrlTexture(&state UiState, location String) Option<PaintableId> {
+    var index u64 = 0
+    while index < state.paint.urlImages.len() {
+        const entry = visitArena<urlImage, urlImage>(&state.paint.urlImages, index, fn(item urlImage) urlImage { urlImage { location = text.Copy(item.location) texture = item.texture } })
+        index += 1
+        if entry.location == location return entry.texture
+    }
+    var texture Option<PaintableId> = .None
+    match loadTextureLocation(location) {
+        None: {}
+        Some(pixels): {
+            texture = .Some(createTexture(&state, $pixels, true))
+        }
+    }
+    discard state.paint.urlImages.add(urlImage { location = text.Copy(location) texture = texture })
+    texture
+}
+
+/// gtk_css_image_snapshot of a url() or -sit-scaled() image at rect: the texture of the url, or of
+/// the part a scaled image keeps for the window scale.
+fn appendImageTexture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &image cssImage, rect [4]f64, clip NodeClip) void {
+    if image.kind == 8 {
+        const chosen = scaledImageChoice(&image, scene.scale)
+        const part = image.parts.take(chosen) else { return }
+        var held = part
+        appendImageTexture(&state, &nodes, &scene, &held, rect, clip)
+        image.parts.restore(chosen, $held)
+        return
+    }
+    if image.kind != 1 return
+    const texture = cssUrlTexture(&state, image.path) else { return }
+    const record = paintableRecordOf(&state, texture) else { return }
+    snapshotTexture(&state, record, texture, &nodes, &scene, clip, rect)
+}
+
+/// gtk_css_image_snapshot of a url() or -sit-scaled() image: its texture over each tile of the
+/// repeat node gtk_theming_background_snapshot_layer pushes, inside the background clip box.
+fn appendTextureLayer(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, clip NodeClip) void {
+    if image.kind == 8 {
+        const chosen = scaledImageChoice(&image, scene.scale)
+        const part = image.parts.take(chosen) else { return }
+        var held = part
+        appendTextureLayer(&state, &nodes, &scene, &held, area, place, bounds, clip)
+        image.parts.restore(chosen, $held)
+        return
+    }
+    if image.kind != 1 return
+    const texture = cssUrlTexture(&state, image.path) else { return }
+    const record = paintableRecordOf(&state, texture) else { return }
+    const inside = intersectRoundedClip(clip, area)
+    const x = wideOf(place.X)
+    const y = wideOf(place.Y)
+    const width = wideOf(place.Width)
+    const height = wideOf(place.Height)
+    const periodX = wideOf(place.PeriodX)
+    const periodY = wideOf(place.PeriodY)
+    if periodX <= 0.0 && periodY <= 0.0 {
+        snapshotTexture(&state, record, texture, &nodes, &scene, inside, [x, y, width, height])
+        return
+    }
+    const fill = intersectClipRect(inside, bounds[0], bounds[1], bounds[2], bounds[3])
+    const left = wideOf(bounds[0])
+    const top = wideOf(bounds[1])
+    const right = left + wideOf(bounds[2])
+    const bottom = top + wideOf(bounds[3])
+    var stepX = periodX
+    var columnStart = x
+    var columnEnd = x + 1.0
+    if stepX > 0.0 {
+        columnStart = x + reals.Floor((left - x) / stepX) * stepX
+        columnEnd = right
+    } else {
+        stepX = width
+    }
+    var stepY = periodY
+    var rowStart = y
+    var rowEnd = y + 1.0
+    if stepY > 0.0 {
+        rowStart = y + reals.Floor((top - y) / stepY) * stepY
+        rowEnd = bottom
+    } else {
+        stepY = height
+    }
+    var row = rowStart
+    while row < rowEnd {
+        var column = columnStart
+        while column < columnEnd {
+            const tile = intersectClipRect(fill, gpuReal(column), gpuReal(row), gpuReal(stepX), gpuReal(stepY))
+            snapshotTexture(&state, record, texture, &nodes, &scene, tile, [column + 0.5 * (stepX - width), row + 0.5 * (stepY - height), width, height])
+            column += stepX
+        }
+        row += stepY
+    }
+}
+
 /// gtk_css_image_snapshot for the image kinds drawn by the gradient pipeline.
-fn appendLayerImage(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
+fn appendLayerImage(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &image cssImage, area RoundedBox, place GradientPlacement, bounds [4]f32, fontSize f64, clip NodeClip) void {
     if bounds[2] <= 0.0 || bounds[3] <= 0.0 return
+    if image.kind == 1 || image.kind == 8 {
+        appendTextureLayer(&state, &nodes, &scene, &image, area, place, bounds, clip)
+        return
+    }
     if image.kind == 2 {
-        appendLinearGradient(&nodes, &stops, &image, area, place, bounds, fontSize, clip)
+        appendLinearGradient(&nodes, &scene.stops, &image, area, place, bounds, fontSize, clip)
         return
     }
     if image.kind == 3 {
-        appendRadialGradient(&nodes, &stops, &image, area, place, bounds, fontSize, clip)
+        appendRadialGradient(&nodes, &scene.stops, &image, area, place, bounds, fontSize, clip)
         return
     }
     if image.kind == 5 {
         if image.color.Alpha <= 0.0 return
-        appendSolidLayer(&nodes, &stops, image.color, area, place, bounds, clip)
+        appendSolidLayer(&nodes, &scene.stops, image.color, area, place, bounds, clip)
     }
 }
 
@@ -648,4 +787,10 @@ fn appendRadialGradient(&nodes arena<GpuNode>, &stops arena<GpuStop>, &image css
     const first = commitStops(&stops, &sorted) else { return }
     const geometry = [gpuReal(x), gpuReal(y), gpuReal(inner), gpuReal(outer)]
     discard nodes.add(GradientNode(gpuNodeKindRadialGradient(), bounds, area, place, geometry, image.repeating, gpuReal(radius / radii[1]), first, sorted.len(), clip))
+}
+
+/// A url() location and the texture it decoded to, none when it did not load.
+struct urlImage {
+    location String
+    texture Option<PaintableId>
 }

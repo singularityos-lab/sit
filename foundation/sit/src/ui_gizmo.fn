@@ -153,6 +153,18 @@ fn builtinIconMeasure(&state UiState, slot u32) sizeRequest {
 /// style, recolored with the CSS color, centered at the icon size.
 fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     if geometry[2] <= 0 || geometry[3] <= 0 return
+    const kind = withStyle<u8>(&state, slot, fn(&style cssStyle) u8 {
+        if style.iconBuiltin return 0
+        style.iconSource.kind
+    })
+    if kind == 7 {
+        recolorIconSnapshot(&state, slot, &nodes, &scene, clip, color, geometry)
+        return
+    }
+    if kind == 1 || kind == 8 {
+        textureIconSnapshot(&state, slot, &nodes, &scene, clip, geometry)
+        return
+    }
     const name = withStyle<String>(&state, slot, fn(&style cssStyle) String {
         if style.iconBuiltin || style.iconSource.kind != 4 return ""
         text.Copy(style.iconSource.path)
@@ -164,4 +176,46 @@ fn builtinIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene s
     restoreWidget(&state, slot, $node)
     if name == "" return
     snapshotImage(&state, slot, &nodes, &scene, clip, color, geometry)
+}
+
+/// gtk_css_image_recolor_snapshot: the symbolic SVG of a -gtk-recolor() icon source, recolored with
+/// the CSS color and palette, fit to the allocation keeping its aspect ratio and centered.
+fn recolorIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
+    const location = withStyle<String>(&state, slot, fn(&style cssStyle) String {
+        const part = style.iconSource.parts.take(0) else { return "" }
+        var path = ""
+        if part.kind == 1 {
+            path = text.Copy(part.path)
+        }
+        style.iconSource.parts.restore(0, $part)
+        path
+    })
+    if location == "" return
+    const cached = resolveSymbolicLocation(&state, location) else { return }
+    const facts = iconFacts(&state, cached)
+    if facts.path == "" || facts.width <= 0.0 || facts.height <= 0.0 return
+    const palette = symbolicPalette(&state, color)
+    const width = realOf(geometry[2])
+    const height = realOf(geometry[3])
+    var renderWidth = width
+    var renderHeight = height * (facts.height / facts.width)
+    if facts.width < facts.height {
+        renderWidth = width * (facts.width / facts.height)
+        renderHeight = height
+    }
+    const x = realOf(geometry[0])
+    const y = realOf(geometry[1])
+    const key = text.Copy(facts.path) + "|" + colorKey(palette[0]) + "|" + colorKey(palette[1]) + "|" + colorKey(palette[2]) + "|" + colorKey(palette[3])
+    placeCachedIcon(&state, slot, &nodes, &scene, clip, cached, key, palette, [x + (width - renderWidth) / 2.0, y + (height - renderHeight) / 2.0, renderWidth, renderHeight], [x, y, width, height])
+}
+
+/// gtk_css_image_snapshot of a url() or -gtk-scaled() icon source: its texture over the allocation.
+fn textureIconSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, geometry [5]i32) void {
+    var image = withStyle<cssImage>(&state, slot, fn(&style cssStyle) cssImage { copyCssImage(&style.iconSource) })
+    const box = [realOf(geometry[0]), realOf(geometry[1]), realOf(geometry[2]), realOf(geometry[3])]
+    var icon = newArena<GpuNode>()
+    appendImageTexture(&state, &icon, &scene, &image, box, .Unclipped)
+    var style = takeStyle(&state, slot)
+    appendIconEffects(&nodes, &scene, $icon, &style, box, clip)
+    restoreStyle(&state, slot, $style)
 }

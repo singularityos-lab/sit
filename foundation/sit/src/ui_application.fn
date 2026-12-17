@@ -1,7 +1,7 @@
 package sit
 
 import gvariant
-import sit.dbus as dbus
+import dbus
 import std.bytes
 import std.collections
 import std.fs
@@ -111,7 +111,7 @@ struct applicationRecord {
     nextToken u32
     startupId String
     arguments own arena<String>
-    outbox own arena<own bytes.Bytes>
+    outbox own arena<busOutgoing>
     serviceHold bool
     menubar bool
     idleInhibitAvailable bool
@@ -142,7 +142,7 @@ fn newApplicationRecord() applicationRecord {
         nextToken = 0
         startupId = ""
         arguments = newArena<String>()
-        outbox = newArena<own bytes.Bytes>()
+        outbox = newArena<busOutgoing>()
         serviceHold = false
         menubar = false
         idleInhibitAvailable = false
@@ -581,13 +581,16 @@ fn syncIdleInhibitors(&records arena<windowRecord>, &globals platformGlobals, &i
     }
     var index u64 = 0
     while index < records.len() {
-        const facts = visitArena<windowRecord, [3]u32>(&records, index, fn(entry windowRecord) [3]u32 {
-            var popup u32 = 0
-            if entry.popup.active {
-                popup = 1
-            }
-            [entry.slot, entry.generation, popup]
-        })
+        const entry = records.take(index) else {
+            index += 1
+            continue
+        }
+        var popup u32 = 0
+        if entry.popup.active {
+            popup = 1
+        }
+        const facts [3]u32 = [entry.slot, entry.generation, popup]
+        records.restore(index, $entry)
         index += 1
         if facts[2] == 1 continue
         const window = WidgetId { Slot = facts[0] Generation = facts[1] }
@@ -624,11 +627,8 @@ fn windowIdleInhibited(slot u32, generation u32) bool {
     })
 }
 
-fn queueBusMessage(&state UiState, $message own dbus.Message) void {
-    var built = message
-    const encoded = built.ToBytes()
-    built.Release()
-    discard state.objects.application.outbox.add($encoded)
+fn queueBusMessage(&state UiState, $entry busOutgoing) void {
+    discard state.objects.application.outbox.add($entry)
 }
 
 /// The portal request path a call made with handle_token gets, from the unique name.
@@ -673,24 +673,18 @@ fn applicationInhibitIn(&state UiState, window WidgetId, flags u32, reason Strin
     if rest != 0 && state.objects.application.busAvailable {
         state.objects.application.nextToken += 1
         const token = "sit" + decimalUnsigned(u64.From(state.objects.application.nextToken))
-        var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Inhibit", "Inhibit")
-        call.Signature = "sua{sv}"
-        call.WriteString("")
-        call.WriteU32(rest)
-        call.BeginArray(8)
-        call.BeginStruct()
-        call.WriteString("handle_token")
-        call.BeginVariant("s")
-        call.WriteString(token)
-        call.BeginStruct()
-        call.WriteString("reason")
-        call.BeginVariant("s")
+        var stated = text.Copy(reason)
         if text.ByteLen(reason) == 0 {
-            call.WriteString("Reason not specified")
-        } else {
-            call.WriteString(reason)
+            stated = "Reason not specified"
         }
-        call.EndArray()
+        var options = gvariant.NewArray()
+        options.Add(optionEntry("handle_token", gvariant.String(token)))
+        options.Add(optionEntry("reason", gvariant.String(stated)))
+        var arguments = gvariant.NewTuple()
+        arguments.Add(gvariant.String(""))
+        arguments.Add(gvariant.Uint32(rest))
+        arguments.Add(options.Array("{sv}"))
+        const call = outgoingCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Inhibit", "Inhibit", arguments.Tuple())
         queueBusMessage(&state, $call)
         inhibitor.portalHandle = portalRequestPath(state.objects.application.busUnique, token)
     }
@@ -712,8 +706,7 @@ fn applicationUninhibitIn(&state UiState, cookie u32) void {
             continue
         }
         if text.ByteLen(item.portalHandle) > 0 {
-            const close = dbus.NewMethodCall("org.freedesktop.portal.Desktop", item.portalHandle, "org.freedesktop.portal.Request", "Close")
-            queueBusMessage(&state, $close)
+            queueBusMessage(&state, outgoingCall("org.freedesktop.portal.Desktop", item.portalHandle, "org.freedesktop.portal.Request", "Close", gvariant.Unit()))
         }
     }
     state.objects.application.inhibitors = kept
@@ -721,9 +714,9 @@ fn applicationUninhibitIn(&state UiState, cookie u32) void {
 }
 
 /// The D-Bus messages the application queued, for the bus task to number and send.
-fn takeApplicationOutbox() own arena<own bytes.Bytes> {
-    ui.Edit(fn(&state UiState) own arena<own bytes.Bytes> {
-        var taken = replace state.objects.application.outbox with newArena<own bytes.Bytes>()
+fn takeApplicationOutbox() own arena<busOutgoing> {
+    ui.Edit(fn(&state UiState) own arena<busOutgoing> {
+        var taken = replace state.objects.application.outbox with newArena<busOutgoing>()
         taken
     })
 }
@@ -1136,10 +1129,9 @@ fn commandLinePrint(handle u32, message String, toError bool) void {
         if toError {
             member = "PrintError"
         }
-        var call = dbus.NewMethodCall(sender, commandLineObjectPath(), "org.gtk.private.CommandLine", member)
-        call.Signature = "s"
-        call.WriteString(message)
-        queueBusMessage(&state, $call)
+        var arguments = gvariant.NewTuple()
+        arguments.Add(gvariant.String(message))
+        queueBusMessage(&state, outgoingCall(sender, commandLineObjectPath(), "org.gtk.private.CommandLine", member, arguments.Tuple()))
         true
     })
     if remote return
@@ -1397,113 +1389,56 @@ fn localRegistration() busRegistration {
     busRegistration { primary = true remote = false available = false unique = "" sessionBus = .None }
 }
 
-/// Sends message and waits for its reply on a connection no reader task owns yet.
-fn busCall(&connection dbus.Connection, $message own dbus.Message, waitMilliseconds i32) Option<own dbus.Message> {
-    var call = message
-    const encoded = connection.Prepare(&call)
-    const serial = call.Serial
-    call.Release()
-    const fd = connection.Fd()
-    const sending = spawn dbus.WriteMessage(fd, $encoded)
-    if !$sending.wait() return .None
-    const waiting = spawn dbus.ReadReply(fd, serial, waitMilliseconds)
-    const replied = $waiting.wait()
-    const raw = replied else { return .None }
-    dbus.MessageFromBytes(raw)
-}
-
 /// g_application_impl_register: the session bus, then RequestName unless the application is non-unique.
 fn applicationRegisterBus(identifier String, flags u32) busRegistration {
-    const connecting = spawn dbus.ConnectSession()
+    const path = dbus.SessionBusPath() else { return localRegistration() }
+    const connecting = spawn dbus.Connect($path)
     const connected = $connecting.wait()
-    var connection = match connected {
-        None: { return localRegistration() }
-        Some(found): found
+    const connection = connected else error {
+        discard error
+        return localRegistration()
     }
-    const unique = text.Copy(connection.Unique)
+    const unique = text.Copy(connection.Name)
     if text.ByteLen(identifier) == 0 || (flags & ApplicationFlagsNonUnique()) != 0 {
         return busRegistration { primary = true remote = false available = true unique = unique sessionBus = .Some(connection) }
     }
-    var nameFlags u32 = 4
+    var nameFlags u32 = dbus.DoNotQueue()
     if (flags & ApplicationFlagsAllowReplacement()) != 0 {
         nameFlags = nameFlags | 1
     }
     if (flags & ApplicationFlagsReplace()) != 0 {
         nameFlags = nameFlags | 2
     }
-    var request = dbus.NewMethodCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName")
-    request.Signature = "su"
-    request.WriteString(identifier)
-    request.WriteU32(nameFlags)
-    const answered = busCall(&connection, $request, 25000)
-    const replied = answered else {
-        connection.Close()
+    const requesting = spawn dbus.RequestName($connection, text.Copy(identifier), nameFlags)
+    const requested = $requesting.wait()
+    const dbus.Outcome { Connection Value } = requested
+    const reply = Value else error {
+        discard error
+        discard Connection
         return localRegistration()
     }
-    var reply = replied
-    if reply.Kind != dbus.MethodReturnType() {
-        reply.Release()
-        connection.Close()
-        return localRegistration()
+    const live = Connection else { return localRegistration() }
+    match reply {
+        Exists: busRegistration { primary = false remote = true available = true unique = unique sessionBus = .Some(live) }
+        _: busRegistration { primary = true remote = false available = true unique = unique sessionBus = .Some(live) }
     }
-    var cursor = reply.Body()
-    const result = reply.ReadU32(&cursor)
-    reply.Release()
-    if result == 3 {
-        return busRegistration { primary = false remote = true available = true unique = unique sessionBus = .Some(connection) }
-    }
-    busRegistration { primary = true remote = false available = true unique = unique sessionBus = .Some(connection) }
 }
 
-/// GtkApplication's add_platform_data: the activation token of the launcher.
-fn writePlatformData(&message dbus.Message, cwd String) void {
-    message.BeginArray(8)
+/// GtkApplication's add_platform_data: the activation token of the launcher and the working directory.
+fn platformDataValue(cwd String) gvariant.Variant {
+    var entries = gvariant.NewArray()
     var token = environmentValue("XDG_ACTIVATION_TOKEN")
     if text.ByteLen(token) == 0 {
         token = environmentValue("DESKTOP_STARTUP_ID")
     }
     if text.ByteLen(token) > 0 {
-        message.BeginStruct()
-        message.WriteString("activation-token")
-        message.BeginVariant("s")
-        message.WriteString(token)
-        message.BeginStruct()
-        message.WriteString("desktop-startup-id")
-        message.BeginVariant("s")
-        message.WriteString(token)
+        entries.Add(optionEntry("activation-token", gvariant.String(token)))
+        entries.Add(optionEntry("desktop-startup-id", gvariant.String(token)))
     }
     if text.ByteLen(cwd) > 0 {
-        message.BeginStruct()
-        message.WriteString("cwd")
-        message.BeginVariant("ay")
-        writeByteString(&message, cwd)
+        entries.Add(optionEntry("cwd", byteStringValue(cwd)))
     }
-    message.EndArray()
-}
-
-fn writeByteString(&message dbus.Message, value String) void {
-    message.BeginArray(1)
-    var index u64 = 0
-    const total = text.ByteLen(value)
-    while index < total {
-        const byte = u8.From(utf8Byte(value, index)) else { 0 }
-        message.WriteByte(byte)
-        index += 1
-    }
-    message.WriteByte(0)
-    message.EndArray()
-}
-
-fn readByteString(&message dbus.Message, &cursor dbus.Cursor) String {
-    const end = message.ReadArray(&cursor, 1)
-    var collected = newArena<u64>()
-    while cursor.Position < end {
-        const byte = message.ReadByte(&cursor)
-        if byte != 0 {
-            discard collected.add(u64.From(byte))
-        }
-    }
-    textOfBytes(&collected)
+    entries.Array("{sv}")
 }
 
 /// The platform data GtkApplication's before_emit reads.
@@ -1512,33 +1447,31 @@ struct platformData {
     cwd String
 }
 
-fn readPlatformData(&message dbus.Message, &cursor dbus.Cursor) platformData {
+fn readPlatformData(value gvariant.Variant) platformData {
     var data = platformData { token = "" cwd = "" }
-    const end = message.ReadArray(&cursor, 8)
-    while cursor.Position < end {
-        message.ReadStruct(&cursor)
-        const key = message.ReadString(&cursor)
-        const signature = message.ReadSignature(&cursor)
-        if (key == "activation-token" || key == "desktop-startup-id") && signature == "s" {
-            const value = message.ReadString(&cursor)
+    if !value.Is("a{sv}") return data
+    var index u64 = 0
+    while index < value.Len() {
+        const entry = value.Child(index)
+        index += 1
+        const key = entry.Child(0).Text()
+        const inner = entry.Child(1).Child(0)
+        if (key == "activation-token" || key == "desktop-startup-id") && inner.Is("s") {
             if text.ByteLen(data.token) == 0 {
-                data.token = value
+                data.token = inner.Text()
             }
             continue
         }
-        if key == "cwd" && signature == "ay" {
-            data.cwd = readByteString(&message, &cursor)
-            continue
+        if key == "cwd" && inner.Is("ay") {
+            data.cwd = byteStringText(inner)
         }
-        var index u64 = 0
-        message.Skip(&cursor, signature, &index)
     }
     data
 }
 
 /// The run of a remote instance: forwards activation, files or the command line to the primary.
 fn applicationRunRemote($connection own dbus.Connection, identifier String, flags u32) i32 {
-    var bus = connection
+    const bus = connection
     const path = applicationObjectPath(identifier)
     var arguments = ui.Edit(fn(&state UiState) own arena<String> {
         var copy = newArena<String>()
@@ -1556,30 +1489,33 @@ fn applicationRunRemote($connection own dbus.Connection, identifier String, flag
     }
     if arguments.len() > 1 && (flags & ApplicationFlagsHandlesOpen()) == 0 {
         discard io.WriteStderrText("This application can not open files.\n")
-        bus.Close()
+        discard bus
         return 1
     }
-    var call = dbus.NewMethodCall(identifier, path, "org.gtk.Application", "Activate")
+    var member = "Activate"
+    var body = gvariant.NewTuple()
     if arguments.len() > 1 {
-        call = dbus.NewMethodCall(identifier, path, "org.gtk.Application", "Open")
-        call.Signature = "asa{sv}"
-        call.BeginArray(4)
+        member = "Open"
+        var uris = gvariant.NewArray()
         var index u64 = 1
         while index < arguments.len() {
-            call.WriteString(uriOfArgument(visitArena<String, String>(&arguments, index, fn(entry String) String { text.Copy(entry) })))
+            uris.Add(gvariant.String(uriOfArgument(visitArena<String, String>(&arguments, index, fn(entry String) String { text.Copy(entry) }))))
             index += 1
         }
-        call.EndArray()
-        call.WriteString("")
-    } else {
-        call.Signature = "a{sv}"
+        body.Add(uris.Array("s"))
+        body.Add(gvariant.String(""))
     }
-    writePlatformData(&call, "")
-    const encoded = bus.Prepare(&call)
-    call.Release()
-    const sending = spawn dbus.WriteMessage(bus.Fd(), $encoded)
-    discard $sending.wait()
-    bus.Close()
+    body.Add(platformDataValue(""))
+    const call = withArguments($dbus.NewMethodCall(identifier, path, "org.gtk.Application", member), body.Tuple())
+    const sending = spawn dbus.Send($bus, $call)
+    const sent = $sending.wait()
+    const dbus.Outcome { Connection Value } = sent
+    discard Connection
+    const serial = Value else error {
+        discard error
+        return 1
+    }
+    discard serial
     0
 }
 
@@ -1608,18 +1544,13 @@ fn uriOfArgument(argument String) String {
 
 /// The remote half of GApplicationCommandLine: the primary prints through Print and PrintError.
 task remoteCommandLine($connection own dbus.Connection, $identifier String, $path String, $arguments own arena<String>) i32 {
-    var bus = connection
-    var call = dbus.NewMethodCall(identifier, path, "org.gtk.Application", "CommandLine")
-    call.Signature = "oaaya{sv}"
-    call.WriteString(commandLineObjectPath())
-    call.BeginArray(4)
     var argumentList = arguments
+    var list = gvariant.NewArray()
     var index u64 = 0
     while index < argumentList.len() {
-        writeByteString(&call, visitArena<String, String>(&argumentList, index, fn(entry String) String { text.Copy(entry) }))
+        list.Add(byteStringValue(visitArena<String, String>(&argumentList, index, fn(entry String) String { text.Copy(entry) })))
         index += 1
     }
-    call.EndArray()
     const cwd = match process.WorkingDirectory() {
         Ok(found): found
         Err(error): {
@@ -1627,94 +1558,286 @@ task remoteCommandLine($connection own dbus.Connection, $identifier String, $pat
             ""
         }
     }
-    writePlatformData(&call, cwd)
-    const encoded = bus.Prepare(&call)
-    const serial = call.Serial
-    call.Release()
-    const fd = bus.Fd()
-    const sending = spawn dbus.WriteMessage(fd, $encoded)
+    var body = gvariant.NewTuple()
+    body.Add(gvariant.ObjectPath(commandLineObjectPath()))
+    body.Add(list.Array("ay"))
+    body.Add(platformDataValue(cwd))
+    const call = withArguments($dbus.NewMethodCall(identifier, path, "org.gtk.Application", "CommandLine"), body.Tuple())
+    const dbus.Halves { Inbound Outbound Control Name ServerID } = dbus.Split($connection)
+    discard Name
+    discard ServerID
+    discard Control
+    const sending = spawn dbus.SendOn($Outbound, $call)
     const sent = $sending.wait()
-    if !sent {
-        bus.Close()
+    const dbus.OutboundOutcome { Outbound as afterSend Value as sendResult } = sent
+    const serial = sendResult else error {
+        discard error
         return 1
     }
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
-    const reader = spawn dbus.ReadMessages(fd, $sender)
+    var writer Option<own dbus.Outbound> = afterSend
     var status i32 = 1
+    var source = Inbound
     while true {
-        const arrived = receiver.receive() else error {
+        const reading = spawn dbus.ReceiveOn($source)
+        const read = $reading.wait()
+        const dbus.InboundOutcome { Inbound as restored Value } = read
+        const message = Value else error {
             discard error
             break
         }
-        const decoded = dbus.MessageFromBytes(arrived) else { continue }
-        var message = decoded
-        if message.ReplySerial == serial && (message.Kind == dbus.MethodReturnType() || message.Kind == dbus.ErrorType()) {
-            if message.Kind == dbus.MethodReturnType() && message.Signature == "i" {
-                var cursor = message.Body()
-                status = message.ReadI32(&cursor)
+        const event = busEventOf(message)
+        if event.replySerial == serial && (event.kind == busEventReturn() || event.kind == busEventError()) {
+            if event.kind == busEventReturn() && event.arguments.Is("(i)") {
+                const returned = i32.From(event.arguments.Child(0).Signed()) else { 1 }
+                status = returned
             }
-            message.Release()
             break
         }
-        if message.Kind == dbus.MethodCallType() && message.Path == commandLineObjectPath() && message.Interface == "org.gtk.private.CommandLine" && message.Signature == "s" {
-            var cursor = message.Body()
-            const printed = message.ReadString(&cursor)
-            if message.Member == "PrintError" {
+        if event.kind == busEventCall() && event.path == commandLineObjectPath() && event.interface == "org.gtk.private.CommandLine" && event.arguments.Is("(s)") {
+            const printed = event.arguments.Child(0).Text()
+            if event.member == "PrintError" {
                 discard io.WriteStderrText(printed)
             } else {
                 discard io.WriteStdoutText(printed)
             }
-            if (message.Flags & 1) == 0 {
-                var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-                const replyBytes = bus.Prepare(&reply)
-                reply.Release()
-                const answering = spawn dbus.WriteMessage(fd, $replyBytes)
-                const answered = $answering.wait()
-                discard answered
+            if !event.noReply {
+                const open = replace writer with .None
+                const answering = spawn sendOutgoing($open, $outgoingReturn(event, gvariant.Unit()))
+                const kept = $answering.wait()
+                writer = kept
             }
         }
-        message.Release()
+        const next = restored else { break }
+        source = next
     }
-    discard reader
-    bus.Close()
+    discard writer
     status
 }
 
+/// Sends one queued message on the outbound half and hands the half back while it still works.
+task sendOutgoing($writer Option<own dbus.Outbound>, $entry busOutgoing) Option<own dbus.Outbound> {
+    const live = writer else { return .None }
+    const sending = spawn dbus.SendOn($live, $outgoingMessage(entry))
+    const sent = $sending.wait()
+    const dbus.OutboundOutcome { Outbound Value } = sent
+    const serial = Value else error {
+        discard error
+        return Outbound
+    }
+    discard serial
+    Outbound
+}
+
+/// The primary instance's session bus connection, split so the UI loop keeps its control.
+struct applicationBusLinks {
+    control Option<own dbus.Control>
+    inbound Option<own dbus.Inbound>
+    outbound Option<own dbus.Outbound>
+}
+
+fn splitApplicationBus($connection Option<own dbus.Connection>) applicationBusLinks {
+    const live = connection else {
+        return applicationBusLinks { control = .None inbound = .None outbound = .None }
+    }
+    const dbus.Halves { Inbound Outbound Control Name ServerID } = dbus.Split($live)
+    discard Name
+    discard ServerID
+    applicationBusLinks { control = .Some(Control) inbound = .Some(Inbound) outbound = .Some(Outbound) }
+}
+
+/// Closes a bus connection the UI loop kept the control of, so the tasks reading it return.
+fn abortBus($control Option<own dbus.Control>) void {
+    const live = control else { return }
+    var open = live
+    discard open.Abort()
+}
+
 /// The primary instance's bus task: hands incoming messages to the UI loop and sends what it queues.
-task applicationBusLoop($connection Option<own dbus.Connection>, $requests Sender<own bytes.Bytes>, $outgoing Receiver<own bytes.Bytes>) void {
-    var bus = match connection {
-        None: {
-            while true {
-                const queued = outgoing.receive() else error {
-                    discard error
-                    break
-                }
-                discard queued
-            }
-            discard requests
+/// The outbound half after one message, and the serial the message was given (0 when it was not sent).
+struct sentMessage {
+    writer Option<own dbus.Outbound>
+    serial u32
+}
+
+task sendTracked($writer Option<own dbus.Outbound>, $message own dbus.Message) sentMessage {
+    const live = writer else {
+        discard message
+        return sentMessage { writer = .None serial = 0 }
+    }
+    const sending = spawn dbus.SendOn($live, $message)
+    const sent = $sending.wait()
+    const dbus.OutboundOutcome { Outbound Value } = sent
+    const serial = Value else error {
+        discard error
+        return sentMessage { writer = Outbound serial = 0 }
+    }
+    sentMessage { writer = Outbound serial = serial }
+}
+
+/// The event the relay hands on once the bus closes: no message has kind 0.
+fn busClosedEvent() busEvent {
+    busEvent {
+        kind = 0
+        serial = 0
+        replySerial = 0
+        path = ""
+        interface = ""
+        member = ""
+        errorName = ""
+        sender = ""
+        signature = ""
+        noReply = true
+        arguments = gvariant.Unit()
+    }
+}
+
+/// Reads the inbound half until the bus closes, then hands on busClosedEvent.
+task busRelay($inbound own dbus.Inbound, $events Sender<busEvent>) void {
+    var source = inbound
+    while true {
+        const reading = spawn dbus.ReceiveOn($source)
+        const read = $reading.wait()
+        const dbus.InboundOutcome { Inbound as restored Value } = read
+        const message = Value else error {
+            discard error
+            break
+        }
+        events.send(busEventOf(message)) else error {
+            discard error
             return
         }
-        Some(found): found
+        const next = restored else { break }
+        source = next
     }
-    const fd = bus.Fd()
-    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
-    const reader = spawn dbus.ReadMessages(fd, $sender)
-    while true {
-        select {
-            const arrived = receiver.receive(): {
-                requests.send(arrived) else error {
-                    discard error
-                    break
-                }
+    discard events.send(busClosedEvent())
+}
+
+/// The portal state of the shared connection: the ReadAll serial, and the changes that arrived
+/// before its reply, which GDBus dispatches after the synchronous call returns.
+struct portalRoute {
+    serial u32
+    answered bool
+    held own arena<gvariant.Variant>
+}
+
+/// The Settings portal updates one bus event makes when it answers ReadAll or carries
+/// SettingChanged, or None when the event belongs to the application.
+fn portalUpdatesFor(&route portalRoute, event busEvent) Option<own arena<portalUpdate>> {
+    var updates = newArena<portalUpdate>()
+    const reply = (event.kind == busEventReturn() || event.kind == busEventError()) && route.serial != 0 && event.replySerial == route.serial
+    if reply {
+        if route.answered return .Some(updates)
+        route.answered = true
+        var kind u8 = 0
+        if event.kind == busEventReturn() && event.signature == "a{sa{sv}}" {
+            kind = 1
+        }
+        discard updates.add(portalUpdate { kind = kind arguments = variantCopy(event.arguments) })
+        var index u64 = 0
+        while index < route.held.len() {
+            const change = visitArena<gvariant.Variant, gvariant.Variant>(&route.held, index, fn(value gvariant.Variant) gvariant.Variant { variantCopy(value) })
+            discard updates.add(portalUpdate { kind = 2 arguments = change })
+            index += 1
+        }
+        route.held.truncate(0)
+        return .Some(updates)
+    }
+    const change = event.kind == busEventSignal() && event.member == "SettingChanged" && event.interface == "org.freedesktop.portal.Settings"
+    if !change return .None
+    if event.signature != "ssv" return .Some(updates)
+    if route.answered {
+        discard updates.add(portalUpdate { kind = 2 arguments = variantCopy(event.arguments) })
+        return .Some(updates)
+    }
+    discard route.held.add(variantCopy(event.arguments))
+    .Some(updates)
+}
+
+task sendPortalUpdates($portal Sender<portalUpdate>, $updates own arena<portalUpdate>) void {
+    var pending = updates
+    var index u64 = 0
+    while index < pending.len() {
+        const update = pending.take(index) else {
+            index += 1
+            continue
+        }
+        portal.send(update) else error {
+            discard error
+            return
+        }
+        index += 1
+    }
+}
+
+/// The application's session bus connection, shared as GDBus shares one per process: it subscribes
+/// to the Settings portal and asks ReadAll as gdk_wayland_display_init_settings does, then sends
+/// what the UI queues, hands the portal its replies and changes, and the application everything else.
+task applicationBusLoop($inbound Option<own dbus.Inbound>, $outbound Option<own dbus.Outbound>, $requests Sender<busEvent>, $outgoing Receiver<busOutgoing>, $portal Sender<portalUpdate>) void {
+    const source = inbound else {
+        discard portal.send(portalUnavailable())
+        while true {
+            const queued = outgoing.receive() else error {
+                discard error
+                break
             }
+            discard queued
+        }
+        discard requests
+        discard outbound
+        discard portal
+        return
+    }
+    const matching = spawn sendTracked($outbound, $dbus.NewAddMatch(portalChangedRule()))
+    const matched = $matching.wait()
+    const sentMessage { writer as afterMatch serial as matchSerial } = matched
+    var askSerial u32 = 0
+    var writer Option<own dbus.Outbound> = .None
+    if matchSerial != 0 {
+        const asking = spawn sendTracked($afterMatch, $portalReadAll())
+        const asked = $asking.wait()
+        const sentMessage { writer as afterAsk serial } = asked
+        askSerial = serial
+        writer = afterAsk
+    } else {
+        writer = afterMatch
+    }
+    var route = portalRoute { serial = askSerial answered = false held = newArena<gvariant.Variant>() }
+    if askSerial == 0 {
+        route.answered = true
+        discard portal.send(portalUnavailable())
+    }
+    const Channel { sender as relaySender receiver as incoming } = channel<busEvent>(16)
+    const reader = spawn busRelay($source, $relaySender)
+    var readerOpen = true
+    while readerOpen {
+        select {
             const queued = outgoing.receive(): {
-                const decoded = dbus.MessageFromBytes(queued) else { continue }
-                var message = decoded
-                const encoded = bus.Prepare(&message)
-                message.Release()
-                const sending = spawn dbus.WriteMessage(fd, $encoded)
-                const written = $sending.wait()
-                discard written
+                const open = replace writer with .None
+                const sending = spawn sendOutgoing($open, $queued)
+                const kept = $sending.wait()
+                writer = kept
+            }
+            const event = incoming.receive(): {
+                if event.kind == 0 {
+                    readerOpen = false
+                    if !route.answered {
+                        route.answered = true
+                        discard portal.send(portalUnavailable())
+                    }
+                    continue
+                }
+                match portalUpdatesFor(&route, event) {
+                    None: {}
+                    Some(updates): {
+                        const delivering = spawn sendPortalUpdates(portal.clone(), $updates)
+                        $delivering.wait()
+                        continue
+                    }
+                }
+                requests.send(event) else error {
+                    discard error
+                    continue
+                }
             }
             else error: {
                 discard error
@@ -1722,8 +1845,21 @@ task applicationBusLoop($connection Option<own dbus.Connection>, $requests Sende
             }
         }
     }
-    bus.Close()
+    while !readerOpen {
+        const queued = outgoing.receive() else error {
+            discard error
+            break
+        }
+        const open = replace writer with .None
+        const sending = spawn sendOutgoing($open, $queued)
+        const kept = $sending.wait()
+        writer = kept
+    }
+    discard incoming
+    discard writer
     discard reader
+    discard requests
+    discard portal
 }
 
 /// The introspection data of the objects the application exports.
@@ -1741,53 +1877,37 @@ fn applicationIntrospection() String {
 
 
 
-/// Reads one value of signature into a Variant.
-fn readVariantValue(&message dbus.Message, &cursor dbus.Cursor, signature String) Option<gvariant.Variant> {
-    .Some(dbus.ReadValue(&message, &cursor, signature))
-}
-
-/// Reads an av parameter: its first element, the GVariant maybe the actions interfaces carry.
-fn readParameterArray(&message dbus.Message, &cursor dbus.Cursor) Option<gvariant.Variant> {
-    const end = message.ReadArray(&cursor, 1)
-    var first Option<gvariant.Variant> = .None
-    var seen = false
-    while cursor.Position < end {
-        const signature = message.ReadSignature(&cursor)
-        const value = readVariantValue(&message, &cursor, signature)
-        if !seen {
-            first = value
-            seen = true
-        }
-    }
-    first
+/// The first element of an av parameter, the GVariant maybe the actions interfaces carry.
+fn parameterOf(value gvariant.Variant) Option<gvariant.Variant> {
+    if !value.Is("av") || value.Len() == 0 return .None
+    .Some(value.Child(0).Child(0))
 }
 
 /// The (bgav) description org.gtk.Actions gives of one action of the "app" group.
-fn writeActionDescription(&state UiState, &message dbus.Message, group u32, name String) void {
-    message.BeginStruct()
+fn actionDescription(&state UiState, group u32, name String) gvariant.Variant {
+    var description = gvariant.NewTuple()
+    var states = gvariant.NewArray()
     const found = groupLookup(&state, group, name)
     match found {
         None: {
-            message.WriteBool(false)
-            message.WriteSignature("")
-            message.BeginArray(1)
-            message.EndArray()
+            description.Add(gvariant.Bool(false))
+            description.Add(gvariant.Signature(""))
         }
         Some(index): {
-            message.WriteBool(actionEnabled(&state, index))
+            description.Add(gvariant.Bool(actionEnabled(&state, index)))
             const parameter = match actionParameterType(&state, index) {
                 None: ""
                 Some(spelled): spelled
             }
-            message.WriteSignature(parameter)
-            message.BeginArray(1)
+            description.Add(gvariant.Signature(parameter))
             match actionState(&state, index) {
                 None: {}
-                Some(value): dbus.WriteVariant(&message, value)
+                Some(value): states.Add(gvariant.Wrap(value))
             }
-            message.EndArray()
         }
     }
+    description.Add(states.Array("v"))
+    description.Tuple()
 }
 
 /// What a bus request asks the UI to run once the state borrow ends.
@@ -1797,7 +1917,7 @@ struct busWork {
     parameter Option<gvariant.Variant>
     commandLine u32
     sender String
-    serial u64
+    serial u32
     token String
 }
 
@@ -1819,39 +1939,42 @@ fn noBusWork() busWork {
     busWork { kind = busWorkNone() name = "" parameter = .None commandLine = 0 sender = "" serial = 0 token = "" }
 }
 
-fn replyEmpty(&state UiState, &message dbus.Message) void {
-    if (message.Flags & 1) != 0 return
-    const reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-    queueBusMessage(&state, $reply)
+fn replyEmpty(&state UiState, event busEvent) void {
+    if event.noReply return
+    queueBusMessage(&state, outgoingReturn(event, gvariant.Unit()))
 }
 
-fn replyError(&state UiState, &message dbus.Message, name String, description String) void {
-    if (message.Flags & 1) != 0 return
-    const reply = dbus.NewErrorReply(message.Sender, message.Serial, name, description)
-    queueBusMessage(&state, $reply)
+fn replyValue(&state UiState, event busEvent, value gvariant.Variant) void {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(value)
+    queueBusMessage(&state, outgoingReturn(event, arguments.Tuple()))
+}
+
+fn replyError(&state UiState, event busEvent, name String, description String) void {
+    if event.noReply return
+    queueBusMessage(&state, outgoingError(event, name, description))
 }
 
 /// g_application_impl_method_call and the exported org.gtk.Actions, Peer, Properties and Introspectable.
-fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
+fn decodeBusRequest(&state UiState, event busEvent) busWork {
     var work = noBusWork()
     const path = text.Copy(state.objects.application.objectPath)
-    if message.Kind == dbus.SignalType() {
-        if message.Interface == "org.freedesktop.DBus" && message.Member == "NameLost" && message.Signature == "s" {
-            var cursor = message.Body()
-            const lost = message.ReadString(&cursor)
-            if lost == state.objects.application.identifier {
+    const arguments = variantCopy(event.arguments)
+    if event.kind == busEventSignal() {
+        if event.interface == "org.freedesktop.DBus" && event.member == "NameLost" && arguments.Is("(s)") {
+            if arguments.Child(0).Text() == state.objects.application.identifier {
                 work.kind = busWorkNameLost()
             }
         }
         return work
     }
-    if message.Kind != dbus.MethodCallType() return work
-    if message.Interface == "org.freedesktop.DBus.Peer" {
-        if message.Member == "Ping" {
-            replyEmpty(&state, &message)
+    if event.kind != busEventCall() return work
+    if event.interface == "org.freedesktop.DBus.Peer" {
+        if event.member == "Ping" {
+            replyEmpty(&state, event)
             return work
         }
-        if message.Member == "GetMachineId" {
+        if event.member == "GetMachineId" {
             var machine = match fs.ReadTextSync("/etc/machine-id", 4096) {
                 Ok(found): found
                 Err(error): {
@@ -1862,77 +1985,69 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             if text.EndsWith(machine, "\n") {
                 machine = sliceOrEmpty(machine, 0, text.ByteLen(machine) - 1)
             }
-            var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-            reply.Signature = "s"
-            reply.WriteString(machine)
-            queueBusMessage(&state, $reply)
+            replyValue(&state, event, gvariant.String(machine))
             return work
         }
     }
-    if message.Path != path {
-        const unknownPath = text.Copy(message.Path)
-    replyError(&state, &message, "org.freedesktop.DBus.Error.UnknownObject", "No such object path '" + unknownPath + "'")
+    if event.path != path {
+        replyError(&state, event, "org.freedesktop.DBus.Error.UnknownObject", "No such object path '" + text.Copy(event.path) + "'")
         return work
     }
-    if message.Interface == "org.freedesktop.DBus.Introspectable" && message.Member == "Introspect" {
-        var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-        reply.Signature = "s"
-        reply.WriteString(applicationIntrospection())
-        queueBusMessage(&state, $reply)
+    if event.interface == "org.freedesktop.DBus.Introspectable" && event.member == "Introspect" {
+        replyValue(&state, event, gvariant.String(applicationIntrospection()))
         return work
     }
-    if message.Interface == "org.freedesktop.DBus.Properties" {
-        var cursor = message.Body()
-        const iface = message.ReadString(&cursor)
-        if message.Member == "GetAll" {
-            var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-            reply.Signature = "a{sv}"
-            reply.BeginArray(8)
+    if event.interface == "org.freedesktop.DBus.Properties" {
+        var iface = ""
+        if arguments.Len() > 0 && arguments.Child(0).Is("s") {
+            iface = arguments.Child(0).Text()
+        }
+        if event.member == "GetAll" {
+            var properties = gvariant.NewArray()
             if iface == "org.gtk.Application" {
-                reply.BeginStruct()
-                reply.WriteString("Busy")
-                reply.BeginVariant("b")
-                reply.WriteBool(false)
+                properties.Add(optionEntry("Busy", gvariant.Bool(false)))
             }
-            reply.EndArray()
-            queueBusMessage(&state, $reply)
+            replyValue(&state, event, properties.Array("{sv}"))
             return work
         }
-        if message.Member == "Get" {
-            const property = message.ReadString(&cursor)
+        if event.member == "Get" {
+            var property = ""
+            if arguments.Is("(ss)") {
+                property = arguments.Child(1).Text()
+            }
             if iface == "org.gtk.Application" && property == "Busy" {
-                var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-                reply.Signature = "v"
-                reply.BeginVariant("b")
-                reply.WriteBool(false)
-                queueBusMessage(&state, $reply)
+                replyValue(&state, event, gvariant.Wrap(gvariant.Bool(false)))
                 return work
             }
-            replyError(&state, &message, "org.freedesktop.DBus.Error.InvalidArgs", "No such property '" + property + "'")
+            replyError(&state, event, "org.freedesktop.DBus.Error.InvalidArgs", "No such property '" + property + "'")
             return work
         }
     }
-    if message.Interface == "org.gtk.Application" || message.Interface == "org.freedesktop.Application" {
-        var cursor = message.Body()
-        if message.Member == "Activate" {
-            const data = readPlatformData(&message, &cursor)
+    if event.interface == "org.gtk.Application" || event.interface == "org.freedesktop.Application" {
+        if event.member == "Activate" && arguments.Is("(a{sv})") {
+            const data = readPlatformData(arguments.Child(0))
             work.kind = busWorkActivate()
             work.token = text.Copy(data.token)
-            replyEmpty(&state, &message)
+            replyEmpty(&state, event)
             return work
         }
-        if message.Member == "Open" {
+        const openArguments = arguments.Is("(asa{sv})") || arguments.Is("(assa{sv})")
+        if event.member == "Open" && openArguments {
             const handle = newCommandLineIn(&state, false, "", "")
             var files = newArena<String>()
-            const end = message.ReadArray(&cursor, 4)
-            while cursor.Position < end {
-                discard files.add(fileOfUri(message.ReadString(&cursor)))
+            const uris = arguments.Child(0)
+            var index u64 = 0
+            while index < uris.Len() {
+                discard files.add(fileOfUri(uris.Child(index).Text()))
+                index += 1
             }
             var hint = ""
-            if message.Interface == "org.gtk.Application" {
-                hint = message.ReadString(&cursor)
+            var dataAt u64 = 1
+            if arguments.Is("(assa{sv})") {
+                hint = arguments.Child(1).Text()
+                dataAt = 2
             }
-            const data = readPlatformData(&message, &cursor)
+            const data = readPlatformData(arguments.Child(dataAt))
             editArena<commandLineRecord, void>(&state.objects.commandLines, u64.From(handle), fn(&item commandLineRecord) void capture(&files, hint) {
                 item.files = replace files with newArena<String>()
                 item.hint = text.Copy(hint)
@@ -1940,57 +2055,54 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
             work.kind = busWorkOpen()
             work.commandLine = handle
             work.token = text.Copy(data.token)
-            replyEmpty(&state, &message)
+            replyEmpty(&state, event)
             return work
         }
-        if message.Member == "CommandLine" && message.Interface == "org.gtk.Application" {
-            discard message.ReadString(&cursor)
-            var arguments = newArena<String>()
-            const end = message.ReadArray(&cursor, 4)
-            while cursor.Position < end {
-                discard arguments.add(readByteString(&message, &cursor))
+        if event.member == "CommandLine" && event.interface == "org.gtk.Application" && arguments.Is("(oaaya{sv})") {
+            var lines = newArena<String>()
+            const list = arguments.Child(1)
+            var index u64 = 0
+            while index < list.Len() {
+                discard lines.add(byteStringText(list.Child(index)))
+                index += 1
             }
-            const data = readPlatformData(&message, &cursor)
-            const handle = newCommandLineIn(&state, true, message.Sender, data.cwd)
-            editArena<commandLineRecord, void>(&state.objects.commandLines, u64.From(handle), fn(&item commandLineRecord) void capture(&arguments) {
-                item.arguments = replace arguments with newArena<String>()
+            const data = readPlatformData(arguments.Child(2))
+            const handle = newCommandLineIn(&state, true, event.sender, data.cwd)
+            editArena<commandLineRecord, void>(&state.objects.commandLines, u64.From(handle), fn(&item commandLineRecord) void capture(&lines) {
+                item.arguments = replace lines with newArena<String>()
             })
             work.kind = busWorkCommandLine()
             work.commandLine = handle
-            work.sender = text.Copy(message.Sender)
-            work.serial = message.Serial
+            work.sender = text.Copy(event.sender)
+            work.serial = event.serial
             work.token = text.Copy(data.token)
             return work
         }
-        if message.Member == "ActivateAction" && message.Interface == "org.freedesktop.Application" {
+        if event.member == "ActivateAction" && event.interface == "org.freedesktop.Application" && arguments.Is("(sava{sv})") {
             work.kind = busWorkActivateAction()
-            work.name = message.ReadString(&cursor)
-            work.parameter = readParameterArray(&message, &cursor)
-            const data = readPlatformData(&message, &cursor)
+            work.name = arguments.Child(0).Text()
+            work.parameter = parameterOf(arguments.Child(1))
+            const data = readPlatformData(arguments.Child(2))
             work.token = text.Copy(data.token)
-            replyEmpty(&state, &message)
+            replyEmpty(&state, event)
             return work
         }
     }
-    if message.Interface == "org.gtk.Actions" {
+    if event.interface == "org.gtk.Actions" {
         const group = state.objects.application.group
-        var cursor = message.Body()
-        if message.Member == "List" {
+        if event.member == "List" {
             var names = groupNames(&state, group)
-            var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-            reply.Signature = "as"
-            reply.BeginArray(4)
+            var list = gvariant.NewArray()
             var index u64 = 0
             while index < names.len() {
-                reply.WriteString(visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) }))
+                list.Add(gvariant.String(visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) })))
                 index += 1
             }
-            reply.EndArray()
-            queueBusMessage(&state, $reply)
+            replyValue(&state, event, list.Array("s"))
             return work
         }
-        if message.Member == "Describe" {
-            const name = message.ReadString(&cursor)
+        if event.member == "Describe" && arguments.Is("(s)") {
+            const name = arguments.Child(0).Text()
             const known = match groupLookup(&state, group, name) {
                 None: false
                 Some(found): {
@@ -1999,63 +2111,52 @@ fn decodeBusRequest(&state UiState, &message dbus.Message) busWork {
                 }
             }
             if !known {
-                replyError(&state, &message, "org.freedesktop.DBus.Error.InvalidArgs", "The named action ('" + name + "') does not exist.")
+                replyError(&state, event, "org.freedesktop.DBus.Error.InvalidArgs", "The named action ('" + name + "') does not exist.")
                 return work
             }
-            var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-            reply.Signature = "(bgav)"
-            writeActionDescription(&state, &reply, group, name)
-            queueBusMessage(&state, $reply)
+            const description = actionDescription(&state, group, name)
+            replyValue(&state, event, description)
             return work
         }
-        if message.Member == "DescribeAll" {
+        if event.member == "DescribeAll" {
             var names = groupNames(&state, group)
-            var reply = dbus.NewMethodReturn(message.Sender, message.Serial)
-            reply.Signature = "a{s(bgav)}"
-            reply.BeginArray(8)
+            var all = gvariant.NewArray()
             var index u64 = 0
             while index < names.len() {
                 const name = visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) })
                 index += 1
-                reply.BeginStruct()
-                reply.WriteString(name)
-                writeActionDescription(&state, &reply, group, name)
+                const description = actionDescription(&state, group, name)
+                all.Add(gvariant.Entry(gvariant.String(name), description))
             }
-            reply.EndArray()
-            queueBusMessage(&state, $reply)
+            replyValue(&state, event, all.Array("{s(bgav)}"))
             return work
         }
-        if message.Member == "Activate" {
+        if event.member == "Activate" && arguments.Is("(sava{sv})") {
             work.kind = busWorkActivateAction()
-            work.name = message.ReadString(&cursor)
-            work.parameter = readParameterArray(&message, &cursor)
-            const data = readPlatformData(&message, &cursor)
+            work.name = arguments.Child(0).Text()
+            work.parameter = parameterOf(arguments.Child(1))
+            const data = readPlatformData(arguments.Child(2))
             work.token = text.Copy(data.token)
-            replyEmpty(&state, &message)
+            replyEmpty(&state, event)
             return work
         }
-        if message.Member == "SetState" {
+        if event.member == "SetState" && arguments.Is("(sva{sv})") {
             work.kind = busWorkSetState()
-            work.name = message.ReadString(&cursor)
-            const signature = message.ReadSignature(&cursor)
-            work.parameter = readVariantValue(&message, &cursor, signature)
-            const data = readPlatformData(&message, &cursor)
+            work.name = arguments.Child(0).Text()
+            work.parameter = .Some(arguments.Child(1).Child(0))
+            const data = readPlatformData(arguments.Child(2))
             work.token = text.Copy(data.token)
-            replyEmpty(&state, &message)
+            replyEmpty(&state, event)
             return work
         }
     }
-    const unknownMember = text.Copy(message.Member)
-    replyError(&state, &message, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + unknownMember + "'")
+    replyError(&state, event, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + text.Copy(event.member) + "'")
     work
 }
 
 /// One message the bus task handed over: decoded in the borrow, its signal emitted after.
-fn handleApplicationBusMessage(value bytes.Bytes) void {
-    const decoded = dbus.MessageFromBytes(value) else { return }
-    var message = decoded
-    const work = ui.Edit(fn(&state UiState) busWork capture(&message) { decodeBusRequest(&state, &message) })
-    message.Release()
+fn handleApplicationBusMessage(event busEvent) void {
+    const work = ui.Edit(fn(&state UiState) busWork capture(event) { decodeBusRequest(&state, event) })
     if work.kind == busWorkNone() return
     if work.kind == busWorkNameLost() {
         const kept = emitEach(applicationHandle(), eventApplicationNameLost(), fn(&callback eventCallback) bool {
@@ -2084,10 +2185,18 @@ fn handleApplicationBusMessage(value bytes.Bytes) void {
         const status = emitCommandLine(work.commandLine)
         releaseCommandLine(work.commandLine)
         ui.Edit(fn(&state UiState) void capture(work, status) {
-            var reply = dbus.NewMethodReturn(work.sender, work.serial)
-            reply.Signature = "i"
-            reply.WriteI32(status)
-            queueBusMessage(&state, $reply)
+            var arguments = gvariant.NewTuple()
+            arguments.Add(gvariant.Int32(status))
+            queueBusMessage(&state, busOutgoing {
+                kind = busEventReturn()
+                destination = text.Copy(work.sender)
+                path = ""
+                interface = ""
+                member = ""
+                errorName = ""
+                replySerial = work.serial
+                arguments = arguments.Tuple()
+            })
         })
     }
     if work.kind == busWorkActivateAction() || work.kind == busWorkSetState() {

@@ -35,15 +35,7 @@ fn positionCode(position PositionType) u8 {
 }
 
 /// gtk_widget_queue_resize over a borrowed state: the widget and its ancestors measure again.
-fn forgetMeasures(&state UiState, slot u32) void {
-    var at = slot
-    while at != noWidget() {
-        discard state.measures.take(u64.From(at))
-        state.measures.restore(u64.From(at), $newArena<measureEntry>())
-        at = widgetLink(&state, at, 0)
-    }
-    markLayoutStale(&state)
-}
+
 
 /// gtk_widget_class_set_css_name for one instance, as the "css-name" construct property sets it.
 fn setWidgetCssName(&state UiState, slot u32, name String) void {
@@ -58,7 +50,7 @@ fn setLabelTextIn(&state UiState, slot u32, value String) void {
     node.useMarkup = false
     node.useUnderline = false
     restoreWidget(&state, slot, $node)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 fn setSizeRequestIn(&state UiState, slot u32, width i32, height i32) void {
@@ -66,7 +58,7 @@ fn setSizeRequestIn(&state UiState, slot u32, width i32, height i32) void {
     node.widthRequest = width
     node.heightRequest = height
     restoreWidget(&state, slot, $node)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_widget_focus_self: a widget not yet focused takes the focus and keeps it.
@@ -202,10 +194,10 @@ fn scaleSortMarks(&state UiState, slot u32) void {
     restoreRangeLists(&state, value.lists, $lists)
     scaleSyncStopValues(&state, slot)
     if value.topMarks != noWidget() {
-        forgetMeasures(&state, value.topMarks)
+        queueResize(&state, value.topMarks)
     }
     if value.bottomMarks != noWidget() {
-        forgetMeasures(&state, value.bottomMarks)
+        queueResize(&state, value.bottomMarks)
     }
 }
 
@@ -741,7 +733,7 @@ contract IsScale {
             if value.valueWidget != noWidget() {
                 scaleUpdateLabelRequest(&state, slot)
             }
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
     }
 
@@ -774,7 +766,7 @@ contract IsScale {
                 }
                 storeRange(&state, slot, value)
             }
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
         flushDestroyedWidgets()
     }
@@ -822,7 +814,7 @@ contract IsScale {
             value.valuePos = pos
             storeRange(&state, slot, value)
             scaleUpdateValuePosition(&state, slot)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
     }
 }
@@ -858,7 +850,7 @@ fn scaleClearMarks(&state UiState, slot u32) void {
     removeWidgetClass(&state, slot, "marks-after")
     var empty = newArena<f64>()
     rangeSetStopValues(&state, slot, &empty)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_scale_add_mark: the mark joins the sorted list and a "mark" gizmo with an "indicator" and a markup label goes into the marks gizmo of its side.
@@ -910,9 +902,9 @@ fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option
             node.useMarkup = true
             restoreWidget(&state, label, $node)
             if marksWidget == value.topMarks {
-                appendWidget(&state, markWidget, label)
-            } else {
                 insertWidgetAfter(&state, label, markWidget, noWidget())
+            } else {
+                appendWidget(&state, markWidget, label)
             }
         }
         var lists = takeRangeLists(&state, value.lists)
@@ -981,7 +973,7 @@ fn scaleAddMark(id WidgetId, markValue f64, position PositionType, markup Option
         if current.bottomMarks != noWidget() {
             addWidgetClass(&state, slot, "marks-after")
         }
-        forgetMeasures(&state, slot)
+        queueResize(&state, slot)
     })
 }
 

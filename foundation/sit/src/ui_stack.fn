@@ -386,10 +386,10 @@ fn stackBinY(&state UiState, slot u32) i32 {
 fn stackProgressUpdated(&state UiState, slot u32) void {
     var stack = stackOf(&state, slot)
     if !stack.vhomogeneous || !stack.hhomogeneous {
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     } else {
         if isWindowMovingTransition(stack.activeTransition) {
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         } else {
             markDrawPending(&state)
         }
@@ -400,7 +400,6 @@ fn stackProgressUpdated(&state UiState, slot u32) void {
     setChildVisible(&state, last, false)
     stack.lastVisibleChild = noWidgetId()
     storeStack(&state, slot, stack)
-    markLayoutStale(&state)
 }
 
 /// gtk_stack_unschedule_ticks.
@@ -520,7 +519,12 @@ fn stackSetVisibleChild(&state UiState, slot u32, requested u32, requestedTransi
             transition = simpleTransition(newFirst, transition)
         }
     }
-    markLayoutStale(&state)
+    const homogeneous = stackOf(&state, slot)
+    if homogeneous.hhomogeneous && homogeneous.vhomogeneous {
+        queueAllocate(&state, slot)
+    } else {
+        queueResize(&state, slot)
+    }
     effects.changed = true
     stackStartTransition(&state, slot, transition, &effects)
     effects
@@ -606,7 +610,6 @@ fn stackUpdateChildVisible(&state UiState, slot u32, child u32) stackEffects {
         var cleared = stackOf(&state, slot)
         cleared.lastVisibleChild = noWidgetId()
         storeStack(&state, slot, cleared)
-        markLayoutStale(&state)
     }
     effects
 }
@@ -642,7 +645,7 @@ fn stackChildRemoved(&state UiState, slot u32, child u32) void {
     }
     storeStack(&state, slot, stack)
     storeStackPage(&state, child, newStackPageInfo())
-    markLayoutStale(&state)
+    queueResize(&state, slot)
 }
 
 /// gtk_stack_add_page.
@@ -655,7 +658,7 @@ fn stackAddPage(stack WidgetId, child WidgetId, page stackPageInfo) bool {
         insertWidgetAfter(&state, added, slot, tail)
         storeStackPage(&state, added, page)
         setChildVisible(&state, added, false)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
         if stackVisible(&state, slot) == noWidget() && shouldLayout(&state, added) {
             const value = stackOf(&state, slot)
             return .Some(stackSetVisibleChild(&state, slot, added, value.transition))
@@ -1530,7 +1533,7 @@ fn updateStack(id WidgetId, change fn(&stackState) bool) void {
         var value = stackOf(&state, slot)
         if !change(&value) return
         storeStack(&state, slot, value)
-        markLayoutStale(&state)
+        queueResize(&state, slot)
     })
 }
 

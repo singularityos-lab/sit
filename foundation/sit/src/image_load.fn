@@ -279,16 +279,24 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         renderWidth = iconSide * (intrinsic[0] / intrinsic[1])
         renderHeight = iconSide
     }
-    const device = realOf(scale)
-    const originX = (realOf(geometry[0]) + imageX + helperX + (iconSide - renderWidth) / 2.0) * device
-    const originY = (realOf(geometry[1]) + imageY + helperY + (iconSide - renderHeight) / 2.0) * device
+    const iconBox = [realOf(geometry[0]) + imageX + helperX, realOf(geometry[1]) + imageY + helperY, iconSide, iconSide]
+    const place = [iconBox[0] + (iconSide - renderWidth) / 2.0, iconBox[1] + (iconSide - renderHeight) / 2.0, renderWidth, renderHeight]
+    placeCachedIcon(&state, slot, &nodes, &scene, clip, cached, key, palette, place, iconBox)
+}
+
+/// The cached icon at index rasterized at place, in window coordinates, through the glyph atlas,
+/// then the style's icon transform, filter and shadows around iconBox.
+fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
+    const device = realOf(state.scale)
+    const originX = place[0] * device
+    const originY = place[1] * device
     const left = reals.Floor(originX)
     const top = reals.Floor(originY)
-    const box = [originX - left, originY - top, renderWidth * device, renderHeight * device]
+    const box = [originX - left, originY - top, place[2] * device, place[3] * device]
     const canvasWidth = ceilInt(box[0] + box[2])
     const canvasHeight = ceilInt(box[1] + box[3])
     if canvasWidth <= 0 || canvasHeight <= 0 return
-    key = key + "|" + formatReal(box[0]) + "," + formatReal(box[1]) + "," + formatReal(box[2]) + "," + formatReal(box[3])
+    const key = cacheKey + "|" + formatReal(box[0]) + "," + formatReal(box[1]) + "," + formatReal(box[2]) + "," + formatReal(box[3])
     const atlasKey = imageAtlasKey(key)
     var placed = state.atlas.Cached(atlasKey)
     match placed {
@@ -316,7 +324,6 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     ]
     var icon = newArena<GpuNode>()
     discard icon.add(TextureNode(gpuReal(left / device), gpuReal(top / device), gpuReal(realOf(slotFound.Width) / device), gpuReal(realOf(slotFound.Height) / device), uv, 1.0, .Unclipped))
-    const iconBox = [realOf(geometry[0]) + imageX + helperX, realOf(geometry[1]) + imageY + helperY, iconSide, iconSide]
     var style = takeStyle(&state, slot)
     appendIconEffects(&nodes, &scene, $icon, &style, iconBox, clip)
     restoreStyle(&state, slot, $style)
@@ -350,26 +357,13 @@ fn iconCacheSize() u64 {
 /// that resolves to nothing is cached too, with an empty path.
 fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64> {
     const key = iconName + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
-    state.iconClock += 1
-    const clock = state.iconClock
-    var index u64 = 0
-    var victim u64 = 0
-    var oldest u64 = 18446744073709551615
-    while index < state.iconCache.len() {
-        const taken = state.iconCache.take(index) else { return .None }
-        var entry = taken
-        const hit = entry.key == key
-        if hit {
-            entry.used = clock
+    match cachedIconIndex(&state, key) {
+        Some(found): {
+            return .Some(found)
         }
-        if entry.used < oldest {
-            oldest = entry.used
-            victim = index
-        }
-        state.iconCache.restore(index, $entry)
-        if hit return .Some(index)
-        index += 1
+        None: {}
     }
+    const clock = state.iconClock
     var names = themedIconNames(iconName)
     var entry = resolvedIcon {
         key = key
@@ -411,12 +405,85 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
             }
         }
     }
-    if state.iconCache.len() < iconCacheSize() {
-        return .Some(state.iconCache.add($entry))
+    .Some(storeResolvedIcon(&state, $entry))
+}
+
+/// The cache slot holding key, marked used now; none on a miss.
+fn cachedIconIndex(&state UiState, key String) Option<u64> {
+    state.iconClock += 1
+    const clock = state.iconClock
+    var index u64 = 0
+    while index < state.iconCache.len() {
+        const taken = state.iconCache.take(index) else { return .None }
+        var entry = taken
+        const hit = entry.key == key
+        if hit {
+            entry.used = clock
+        }
+        state.iconCache.restore(index, $entry)
+        if hit return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// Keeps entry in the cache, in place of the least recently used one once the cache is full.
+fn storeResolvedIcon(&state UiState, $entry resolvedIcon) u64 {
+    if state.iconCache.len() < iconCacheSize() return state.iconCache.add($entry)
+    var victim u64 = 0
+    var oldest u64 = 18446744073709551615
+    var index u64 = 0
+    while index < state.iconCache.len() {
+        const taken = state.iconCache.take(index) else { break }
+        if taken.used < oldest {
+            oldest = taken.used
+            victim = index
+        }
+        state.iconCache.restore(index, $taken)
+        index += 1
     }
     discard state.iconCache.take(victim)
     state.iconCache.restore(victim, $entry)
-    .Some(victim)
+    victim
+}
+
+/// gtk_css_image_recolor_load_node: the symbolic SVG behind a url() location, kept in the icon
+/// cache next to the themed icons.
+fn resolveSymbolicLocation(&state UiState, location String) Option<u64> {
+    const key = "url|" + location
+    match cachedIconIndex(&state, key) {
+        Some(found): {
+            return .Some(found)
+        }
+        None: {}
+    }
+    var entry = resolvedIcon {
+        key = key
+        path = ""
+        symbolic = false
+        source = ""
+        width = 0.0
+        height = 0.0
+        texture = .None
+        used = state.iconClock
+    }
+    match loadLocationBytes(location) {
+        None: {}
+        Some(data): {
+            match bytesText(data) {
+                None: {}
+                Some(source): {
+                    const intrinsic = svgIntrinsicSize(source)
+                    entry.path = text.Copy(location)
+                    entry.symbolic = true
+                    entry.width = intrinsic[0]
+                    entry.height = intrinsic[1]
+                    entry.source = source
+                }
+            }
+        }
+    }
+    .Some(storeResolvedIcon(&state, $entry))
 }
 
 fn iconFacts(&state UiState, index u64) resolvedFacts {

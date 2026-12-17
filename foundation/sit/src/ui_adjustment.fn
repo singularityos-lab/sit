@@ -94,7 +94,7 @@ fn storeAdjustment(&state UiState, index u32, record adjustmentRecord) void {
 
 fn queueAdjustmentSignal(&state UiState, index u32, generation u32, changed bool) void {
     discard state.adjustmentSignals.add(adjustmentSignal { index = index generation = generation changed = changed })
-    markLayoutStale(&state)
+    wakeParkedLoop(&state)
 }
 
 /// gtk_adjustment_get_bounded_upper.

@@ -177,7 +177,7 @@ fn progressTick(id WidgetId, frameTime i64) bool {
         }
         storeMeter(&state, slot, value)
         progressUpdateNodeClasses(&state, slot)
-        markLayoutStale(&state)
+        queueAllocate(&state, value.trough)
     })
     true
 }
@@ -251,7 +251,7 @@ fn progressSetActivityMode(id WidgetId, activityMode bool) void {
     }
     ui.Edit(fn(&state UiState) void capture(id) {
         const slot = liveSlot(&state, id) else { return }
-        forgetMeasures(&state, slot)
+        queueResize(&state, slot)
     })
 }
 
@@ -279,7 +279,7 @@ fn progressSetOrientation(&state UiState, slot u32, orientation Orientation) voi
     }
     setOrientationClass(&state, slot, orientation)
     progressUpdateNodeClasses(&state, slot)
-    forgetMeasures(&state, slot)
+    queueResize(&state, slot)
 }
 
 /// gtk_progress_bar_direction_changed.
@@ -358,7 +358,7 @@ contract IsProgressBar {
             var labelNode = takeWidget(&state, label)
             labelNode.ellipsize = code
             restoreWidget(&state, label, $labelNode)
-            forgetMeasures(&state, label)
+            queueResize(&state, label)
         })
     }
 
@@ -382,7 +382,8 @@ contract IsProgressBar {
         progressSetActivityMode(id, false)
         ui.Edit(fn(&state UiState) void capture(id) {
             const slot = liveSlot(&state, id) else { return }
-            markLayoutStale(&state)
+            const trough = meterOf(&state, slot).trough
+            queueAllocate(&state, trough)
             progressUpdateFractionClasses(&state, slot)
         })
     }
@@ -400,7 +401,7 @@ contract IsProgressBar {
             if value.inverted == inverted return
             value.inverted = inverted
             storeMeter(&state, slot, value)
-            markLayoutStale(&state)
+            queueAllocate(&state, value.trough)
             progressUpdateNodeClasses(&state, slot)
         })
     }
@@ -451,7 +452,7 @@ contract IsProgressBar {
                 value.label = noWidget()
             }
             storeMeter(&state, slot, value)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
         flushDestroyedWidgets()
     }

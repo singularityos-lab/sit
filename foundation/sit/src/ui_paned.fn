@@ -369,7 +369,7 @@ fn panedSetPositionIn(&state UiState, slot u32, position i32) void {
     var paned = panedOf(&state, slot)
     if position >= 0 {
         if paned.startChildSize != position {
-            markLayoutStale(&state)
+            queueAllocate(&state, slot)
         }
         paned.startChildSize = position
         paned.positionSet = true
@@ -979,7 +979,7 @@ struct Paned implements Widget, Orientable {
             }
             restoreWidget(&state, paned.handle, $handle)
             setControllerOrientation(&state, paned.panGesture, orientation)
-            markLayoutStale(&state)
+            queueResize(&state, slot)
             paned.panGesture
         })
         discard pan

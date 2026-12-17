@@ -451,7 +451,7 @@ fn levelSetValueInternal(&state UiState, slot u32, newValue f64) void {
     var value = meterOf(&state, slot)
     value.curValue = newValue
     storeMeter(&state, slot, value)
-    markLayoutStale(&state)
+    queueAllocate(&state, value.trough)
 }
 
 /// gtk_level_bar_init: a "trough" gizmo, the low, high and full offsets, continuous mode.
@@ -607,7 +607,7 @@ contract IsLevelBar {
             if value.inverted == inverted return
             value.inverted = inverted
             storeMeter(&state, slot, value)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
             levelUpdateLevelClasses(&state, slot)
         })
     }
@@ -625,7 +625,7 @@ contract IsLevelBar {
             if value.maxValue < value.curValue {
                 levelSetValueInternal(&state, slot, value.maxValue)
             } else {
-                markLayoutStale(&state)
+                queueAllocate(&state, value.trough)
             }
             levelEnsureOffsetsInRange(&state, slot)
             levelUpdateBlockNodes(&state, slot)
@@ -647,7 +647,7 @@ contract IsLevelBar {
             if value.minValue > value.curValue {
                 levelSetValueInternal(&state, slot, value.minValue)
             } else {
-                markLayoutStale(&state)
+                queueAllocate(&state, value.trough)
             }
             levelUpdateBlockNodes(&state, slot)
             levelUpdateLevelClasses(&state, slot)
@@ -668,7 +668,7 @@ contract IsLevelBar {
             levelUpdateModeClasses(&state, slot)
             levelUpdateBlockNodes(&state, slot)
             levelUpdateLevelClasses(&state, slot)
-            forgetMeasures(&state, slot)
+            queueResize(&state, slot)
         })
         flushDestroyedWidgets()
     }
