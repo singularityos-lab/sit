@@ -518,11 +518,11 @@ fn tvFeaturesOf(&state UiState, slot u32, attrs tvAttrs) String {
 fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     const chosen = tvFamilyOf(&state, attrs, family)
     const features = tvFeaturesOf(&state, slot, attrs)
-    textRunStyle(&state, attrs, chosen, features, true)
+    const index = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, features)
+    textRunStyle(&state, attrs, index, true)
 }
 
-fn textRunStyle(&state UiState, attrs tvAttrs, chosen String, features String, measureChars bool) tvStyle {
-    const faceIndex = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, features)
+fn textRunStyle(&state UiState, attrs tvAttrs, faceIndex u64, measureChars bool) tvStyle {
     var face = takeFace(&state, faceIndex)
     const metrics = face.Metrics()
     const ascent = pangoUnits(metrics.ascent)

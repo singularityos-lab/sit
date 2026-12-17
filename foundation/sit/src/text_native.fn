@@ -189,6 +189,8 @@ extern c fn hbBufferCreateNative() *void as hb_buffer_create
 extern c fn hbBufferDestroyNative(buffer *void) void as hb_buffer_destroy
 extern c fn hbBufferResetNative(buffer *void) void as hb_buffer_reset
 extern c fn hbBufferAddUtf8Native(buffer *void, value *const u8, length i32, offset u32, count i32) void as hb_buffer_add_utf8
+extern c fn hbLanguageNative(name *const u8, length i32) *const void as hb_language_from_string
+extern c fn hbBufferLanguageNative(buffer *void, language *const void) void as hb_buffer_set_language
 extern c fn hbBufferGuessNative(buffer *void) void as hb_buffer_guess_segment_properties
 extern c fn hbShapeNative(font *void, buffer *void, features *const HarfBuzzFeature, count u32) void as hb_shape
 extern c fn hbFeatureFromStringNative(source *const u8, length i32, feature *HarfBuzzFeature) i32 as hb_feature_from_string
@@ -232,6 +234,7 @@ struct textFace {
     face u64
     font u64
     buffer u64
+    language u64
     pixelSize f64
     features u64
     featureCount u32
@@ -265,6 +268,9 @@ struct textFace {
             const buffer = pointerFromAddress<*void>(usize.From(self.buffer))
             hbBufferResetNative(buffer)
             hbBufferAddUtf8Native(buffer, pointerFromAddress<*const u8>(usize.From(content.address)), length, 0, length)
+            if self.language != 0 {
+                hbBufferLanguageNative(buffer, pointerFromAddress<*const void>(usize.From(self.language)))
+            }
             hbBufferGuessNative(buffer)
             hbShapeNative(pointerFromAddress<*void>(usize.From(self.font)), buffer, pointerFromAddress<*const HarfBuzzFeature>(usize.From(self.features)), self.featureCount)
             infos = pointerAddress(hbBufferInfosNative(buffer, addressOf(count)))
@@ -401,6 +407,11 @@ struct fontFile {
 }
 
 fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
+    matchFontPattern(family, weight, italic, 100, "")
+}
+
+fn matchFontPattern(family String, weight f64, italic bool, stretch i32, language String) Option<fontFile> {
+    const lang = wlCString(language)
     const name = wlCString(family)
     var matchedFamily = text.Copy(family)
     var hinting i32 = 1
@@ -417,7 +428,11 @@ fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
         if isNull(pattern) return .None
         discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
         discard fcPatternAddDoubleNative(pattern, cString("weight"), fcWeightFromOpenTypeNative(weight))
+        discard fcPatternAddIntegerNative(pattern, cString("width"), stretch)
         discard fcPatternAddIntegerNative(pattern, cString("slant"), if italic { 100 } else { 0 })
+        if language != "" {
+            discard fcPatternAddStringNative(pattern, cString("lang"), pointerFromAddress<*const u8>(usize.From(lang.address)))
+        }
         discard fcConfigSubstituteNative(null<*void>(), pattern, 0)
         fcDefaultSubstituteNative(pattern)
         var result i32 = 0
@@ -444,7 +459,7 @@ fn matchFontFile(family String, weight f64, italic bool) Option<fontFile> {
 }
 
 fn openTextFace(family String, weight f64, italic bool, pixelSize f64) Option<own textFace> {
-    openStretchedFace(family, weight, italic, pixelSize, 0.0, "")
+    openStretchedFace(family, weight, italic, pixelSize, 0.0, "", 100, "")
 }
 
 struct faceFeatures {
@@ -494,8 +509,8 @@ fn parseFaceFeatures(list String) faceFeatures {
 
 /// openTextFace rasterizing pixelWidth wide when it is positive, as cairo-ft sets a scaled font whose
 /// matrix scales the axes differently: FT_Set_Char_Size with both sizes.
-fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64, features String) Option<own textFace> {
-    const file = matchFontFile(family, weight, italic) else { return .None }
+fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixelWidth f64, features String, stretch i32, language String) Option<own textFace> {
+    const file = matchFontPattern(family, weight, italic, stretch, language) else { return .None }
     const path = wlCString(file.path)
     const charSize = reals.Whole(reals.Rounded(pixelSize * 64.0))
     const charWidth = if pixelWidth > 0.0 { reals.Whole(reals.Rounded(pixelWidth * 64.0)) } else { 0 }
@@ -506,6 +521,8 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
     var face usize = 0
     var font usize = 0
     var buffer usize = 0
+    var languageId usize = 0
+    const name = wlCString(language)
     // SAFETY: the FreeType library, face, HarfBuzz blob, face, font and buffer are created here
     // and handed to the returned textFace, which releases them in drop.
     unsafe {
@@ -530,6 +547,9 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         face = pointerAddress(facePointer)
         font = pointerAddress(hbFont)
         buffer = pointerAddress(hbBufferCreateNative())
+        if language != "" {
+            languageId = pointerAddress(hbLanguageNative(pointerFromAddress<*const u8>(usize.From(name.address)), -1))
+        }
     }
     const parsed = parseFaceFeatures(features)
     .Some(own textFace {
@@ -539,6 +559,7 @@ fn openStretchedFace(family String, weight f64, italic bool, pixelSize f64, pixe
         face = u64.From(face)
         font = u64.From(font)
         buffer = u64.From(buffer)
+        language = u64.From(languageId)
         pixelSize = pixelSize
         features = parsed.address
         featureCount = parsed.count
@@ -559,7 +580,7 @@ fn faceCovers(&face textFace, code u32) bool {
     }
 }
 
-fn fallbackFamily(family String, weight u32, italic bool, code u32, language String) String {
+fn fallbackFamily(family String, weight u32, italic bool, code u32, stretch i32, language String) String {
     const name = wlCString(family)
     const lang = wlCString(language)
     var chosen = ""
@@ -577,6 +598,7 @@ fn fallbackFamily(family String, weight u32, italic bool, code u32, language Str
         fcCharSetDestroyNative(charset)
         discard fcPatternAddStringNative(pattern, cString("family"), pointerFromAddress<*const u8>(usize.From(name.address)))
         discard fcPatternAddDoubleNative(pattern, cString("weight"), fcWeightFromOpenTypeNative(f64.From(weight)))
+        discard fcPatternAddIntegerNative(pattern, cString("width"), stretch)
         discard fcPatternAddIntegerNative(pattern, cString("slant"), if italic { 100 } else { 0 })
         if language != "" {
             discard fcPatternAddStringNative(pattern, cString("lang"), pointerFromAddress<*const u8>(usize.From(lang.address)))

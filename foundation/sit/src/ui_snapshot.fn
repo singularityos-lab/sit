@@ -414,7 +414,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         const font = layoutFontAt(&placed.layout.fonts, part.font)
         var scaled = part.style.face
         if !isIdentityRaster(raster) {
-            scaled = faceIndexScaled(&state, font.family, font.weight, font.fontStyle, font.size, font.features, raster[0], raster[1])
+            scaled = cachedTextFace(&state, font.family, font.weight, font.fontStyle, font.size, font.features, raster[0], raster[1], true, font.stretch, font.language)
         }
         var piece = layoutFragmentText(value, part, font)
         if part.tab || part.missing != 0 { piece = "" }

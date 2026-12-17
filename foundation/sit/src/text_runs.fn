@@ -14,6 +14,8 @@ struct layoutFont {
     show u32
     family String
     features String
+    stretch i32
+    language String
     weight u32
     fontStyle u8
     size f64
@@ -39,6 +41,7 @@ fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
     visitArena<layoutFont, layoutFont>(&fonts, index, fn(font layoutFont) layoutFont {
         layoutFont {
             separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+            stretch = font.stretch language = text.Copy(font.language)
             weight = font.weight fontStyle = font.fontStyle size = font.size
         }
     })
@@ -67,11 +70,26 @@ fn layoutScript(&state UiState, previous u64, script String, scale bool) f64 {
     sign * reals.Of(position) / divisor
 }
 
+fn fontStretch(name String, fallback i32) i32 {
+    if name == "ultra-condensed" return 50
+    if name == "extra-condensed" return 63
+    if name == "condensed" return 75
+    if name == "semi-condensed" return 87
+    if name == "normal" return 100
+    if name == "semi-expanded" return 113
+    if name == "expanded" return 125
+    if name == "extra-expanded" return 150
+    if name == "ultra-expanded" return 200
+    fallback
+}
+
 fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAttrs, family String, features String, previous u64) layoutAppearance {
     var attrs = base
     const initialSize = attrs.size
     var chosen = text.Copy(family)
     var settings = text.Copy(features)
+    var stretch i32 = 100
+    var language = ""
     var separate = false
     var script = "none"
     var transform u8 = 0
@@ -99,6 +117,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
                 if desc.size > 0.0 {
                     attrs.size = if desc.absolute { desc.size } else { tvPointsToPixels(&state, desc.size) }
                 }
+                stretch = 100
                 attrs.weight = 400
                 attrs.fontStyle = 0
                 var start = text.ByteLen(desc.family)
@@ -107,6 +126,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
                     if cursor == text.ByteLen(value) || xmlIsSpace(xmlByte(value, cursor)) {
                         const word = asciiLower(byteSlice(value, start, cursor))
                         if isFontStyleWord(word) {
+                            stretch = fontStretch(word, stretch)
                             attrs.weight = layoutWeight(word, attrs.weight)
                             const code = cssFontStyleCode(word) else { attrs.fontStyle }
                             attrs.fontStyle = code
@@ -128,6 +148,8 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
                 const code = cssFontStyleCode(value) else { 0 }
                 attrs.fontStyle = code
             }
+            Language(value): { language = text.Copy(value) }
+            Stretch(value): { stretch = fontStretch(value, 100) }
             FontFeatures(value): { settings = text.Copy(value) }
             Variant(value): {
                 if value == "small-caps" { settings = settings + ",smcp" }
@@ -197,14 +219,16 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
     if script != "none" {
         var reference = previous
         if script == "small-caps" {
-            reference = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings)
+            reference = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size, settings, 1.0, 1.0, true, stretch, language)
         }
         const factor = layoutScript(&state, reference, script, true)
         const points = reals.Truncated(reals.Rounded(attrs.size * 1024.0) / units)
         attrs.size = reals.Truncated(points * factor) * units / 1024.0
     }
-    var style = textRunStyle(&state, attrs, chosen, settings, false)
+    const id = cachedTextFace(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, settings, 1.0, 1.0, true, stretch, language)
+    var style = textRunStyle(&state, attrs, id, false)
     discard layout.fonts.add(layoutFont {
+        stretch = stretch language = language
         separate = separate transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
     })
     layoutLineHeight(&style, lineHeight, absoluteHeight)
@@ -230,19 +254,10 @@ fn layoutCoverage(&state UiState, id u64, code u32) bool {
 
 fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstFont u64, primary u32, attrs tvAttrs, code u32, &iter AttrIterator) u32 {
     const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
-    var lang = ""
-    match iter.Get("language") {
-        Some(prop): {
-            match prop {
-                Language(value): { lang = text.Copy(value) }
-                _: {}
-            }
-        }
-        None: {}
-    }
-    const family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, lang)
+    const family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, font.stretch, font.language)
     if family == "" || family == font.family return primary
-    var style = textRunStyle(&state, attrs, family, font.features, false)
+    const id = cachedTextFace(&state, family, font.weight, font.fontStyle, font.size, font.features, 1.0, 1.0, true, font.stretch, font.language)
+    var style = textRunStyle(&state, attrs, id, false)
     var relative = 0.0
     var absolute i64 = 0
     var index u64 = 0
@@ -260,6 +275,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     layoutLineHeight(&style, relative, absolute)
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
+        stretch = font.stretch language = text.Copy(font.language)
         separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
     })
     tvU32OfWide(display.styles.add(style))
@@ -403,7 +419,7 @@ fn missingGlyphBox(&state UiState, style tvStyle, font layoutFont, code u32) gly
         }
     }
     const size = reals.Of(pangoUnits(font.size / 2.2)) / 1024.0
-    const id = cachedTextFace(&state, "monospace", font.weight, font.fontStyle, size, "", 1.0, 1.0, false)
+    const id = cachedTextFace(&state, "monospace", font.weight, font.fontStyle, size, "", 1.0, 1.0, false, 100, "")
     var face = takeFace(&state, id)
     var digits = face.Shape("0123456789ABCDEF")
     var index u64 = 0
