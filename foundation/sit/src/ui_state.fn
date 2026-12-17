@@ -18,6 +18,7 @@ struct UiState {
     frameWakeQueued bool
     frameWake Option<Sender<i32>>
     scale i32
+    glassAccelerated bool
     windows own arena<u32>
     measures own arena<own arena<measureEntry>>
     faces own arena<own textFace>
@@ -113,6 +114,7 @@ fn newUiState() UiState {
         frameWakeQueued = false
         frameWake = .None
         scale = 1
+        glassAccelerated = false
         windows = newArena<u32>()
         measures = measures
         faces = newArena<own textFace>()

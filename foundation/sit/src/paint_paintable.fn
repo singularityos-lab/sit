@@ -210,6 +210,7 @@ struct paintState {
     signals own arena<mediaSignal>
     frozen own arena<frozenNotify>
     canvases own arena<own textureCanvas>
+    rawCanvases own arena<own rawTextureCanvas>
     canvasUses own arena<canvasUse>
     urlImages own arena<urlImage>
     widgetPaintables u32
@@ -231,6 +232,7 @@ fn newPaintState() own paintState {
         signals = newArena<mediaSignal>()
         frozen = newArena<frozenNotify>()
         canvases = newArena<own textureCanvas>()
+        rawCanvases = newArena<own rawTextureCanvas>()
         urlImages = newArena<urlImage>()
         canvasUses = newArena<canvasUse>()
         widgetPaintables = 0

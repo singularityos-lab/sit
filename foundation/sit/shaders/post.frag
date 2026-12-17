@@ -2,8 +2,16 @@
 
 layout(set = 0, binding = 0) uniform sampler2D atlas;
 layout(set = 0, binding = 1) uniform sampler2D group;
+layout(std430, set = 0, binding = 2) readonly buffer GradientStops {
+    vec4 stops[];
+};
 
 layout(push_constant) uniform Pass {
+    vec4 p0;
+    vec4 p1;
+    vec4 p2;
+    vec4 p3;
+    vec4 p4;
     int mode;
     int size;
     int offset;
@@ -52,6 +60,46 @@ void main() {
     }
     if ((pass.mode & 16) != 0) {
         result = textureLod(group, vec2(here) + 0.5, 0.0);
+        return;
+    }
+    if ((pass.mode & 32) != 0) {
+        vec4 sampled = textureLod(group, vec2(here), 0.0);
+        int first = pass.size;
+        vec4 row0 = stops[2 * first];
+        vec4 row1 = stops[2 * first + 2];
+        vec4 row2 = stops[2 * first + 4];
+        vec4 row3 = stops[2 * first + 6];
+        vec4 add = stops[2 * first + 8];
+        vec4 bytes = floor(sampled * 255.0 + 0.5);
+        vec4 pixel = vec4(0.0);
+        if (bytes.a > 0.0) {
+            float a = bytes.a / 255.0;
+            vec4 value = vec4(bytes.rgb / (255.0 * a), a);
+            pixel = vec4(dot(row0, value), dot(row1, value), dot(row2, value), dot(row3, value));
+        }
+        pixel += add;
+        float alpha = pixel.w;
+        if (alpha <= 0.0) {
+            result = vec4(0.0);
+            return;
+        }
+        alpha = min(alpha, 1.0);
+        result = vec4(floor(clamp(pixel.rgb, 0.0, 1.0) * alpha * 255.0 + 0.5), floor(alpha * 255.0 + 0.5)) / 255.0;
+        return;
+    }
+    if ((pass.mode & 64) != 0) {
+        vec2 here = gl_FragCoord.xy;
+        vec2 outputSize = pass.p3.xy;
+        vec2 mapCoord = here / max(outputSize, vec2(1.0));
+        vec4 mapSample = textureLod(atlas, mapCoord, 0.0);
+        vec2 displacement = pass.p0.zw * (mapSample.rg - pass.p1.xy);
+        displacement = clamp(displacement, -pass.p0.xy, pass.p0.xy);
+        vec2 childCoord = here + pass.p2.xy + displacement;
+        vec4 child = vec4(0.0);
+        if (childCoord.x >= 0.0 && childCoord.y >= 0.0 && childCoord.x < pass.p2.z && childCoord.y < pass.p2.w) {
+            child = textureLod(group, childCoord, 0.0);
+        }
+        result = child;
         return;
     }
     bool vertical = (pass.mode & 2) != 0;

@@ -22,6 +22,7 @@ struct rendererTextures {
     images own arena<rendererTexture>
     freeSets own arena<u64>
     frameSets own arena<u64>
+    frameViews own arena<u64>
     staging u64
     stagingMemory u64
     stagingMap u64
@@ -29,7 +30,7 @@ struct rendererTextures {
 }
 
 fn newRendererTextures() own rendererTextures {
-    own rendererTextures { images = newArena<rendererTexture>() freeSets = newArena<u64>() frameSets = newArena<u64>() staging = 0 stagingMemory = 0 stagingMap = 0 stagingSize = 0 }
+    own rendererTextures { images = newArena<rendererTexture>() freeSets = newArena<u64>() frameSets = newArena<u64>() frameViews = newArena<u64>() staging = 0 stagingMemory = 0 stagingMap = 0 stagingSize = 0 }
 }
 
 /// The descriptor set a draw with group index samples: a frame texture for indices from -2 down.
@@ -37,6 +38,11 @@ fn frameTextureSet(&renderer VulkanRenderer, group i32) u64 {
     const index = u64.From(-2 - group) else { return renderer.descriptorSet }
     if index >= renderer.textures.frameSets.len() return renderer.descriptorSet
     visitArena<u64, u64>(&renderer.textures.frameSets, index, fn(item u64) u64 { item })
+}
+
+fn frameTextureView(&renderer VulkanRenderer, index u64) u64 {
+    if index >= renderer.textures.frameViews.len() return 0
+    visitArena<u64, u64>(&renderer.textures.frameViews, index, fn(item u64) u64 { item })
 }
 
 /// Grows the texture staging buffer to hold length bytes; the frame fence was waited on.
@@ -73,7 +79,7 @@ fn releaseRendererTexture(device *void, texture rendererTexture) void {
 }
 
 /// A sampled RGBA8 image of width by height with its own descriptor set.
-fn createRendererTexture(&renderer VulkanRenderer, key u64, width u32, height u32) Option<rendererTexture> {
+fn createRendererTexture(&renderer VulkanRenderer, key u64, width u32, height u32, format u32) Option<rendererTexture> {
     var image u64 = 0
     var memory u64 = 0
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
@@ -83,7 +89,7 @@ fn createRendererTexture(&renderer VulkanRenderer, key u64, width u32, height u3
             PNext = null<*const void>()
             Flags = 0
             ImageType = 1
-            Format = 37
+            Format = format
             Extent = VkExtent3D { Width = width Height = height Depth = 1 }
             MipLevels = 1
             ArrayLayers = 1
@@ -112,7 +118,7 @@ fn createRendererTexture(&renderer VulkanRenderer, key u64, width u32, height u3
         }
         discard vkBindImageMemory(renderer.device, image, memory, 0)
     }
-    const sampled = createView(renderer.device, image, 37)
+    const sampled = createView(renderer.device, image, format)
     var set u64 = 0
     const free = renderer.textures.freeSets.len()
     if free > 0 {
@@ -163,6 +169,7 @@ fn recordTextureUpload(&renderer VulkanRenderer, image u64, offset u64, width u3
 /// released, new pixels are uploaded, and each entry's descriptor set is listed in table order.
 fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels bytes.Bytes) void {
     renderer.textures.frameSets.truncate(0)
+    renderer.textures.frameViews.truncate(0)
     const tableLength = table.Len() else { 0 }
     const stride = u64.From(sizeOf<GpuTexture>())
     const count = tableLength / stride
@@ -214,7 +221,7 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
     }
     var entry u64 = 0
     while entry < count {
-        var item = GpuTexture { Key = 0 Width = 0 Height = 0 Offset = 0 Length = 0 }
+        var item = GpuTexture { Key = 0 Width = 0 Height = 0 Offset = 0 Length = 0 Format = 0 }
         // SAFETY: memory holds count records copied out of the table.
         unsafe {
             item = *(pointerCast<*GpuTexture>(memory) + usize.From(entry))
@@ -224,6 +231,7 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
         const height = u32.From(item.Height) else { 0 }
         if width == 0 || height == 0 {
             discard renderer.textures.frameSets.add(renderer.descriptorSet)
+            discard renderer.textures.frameViews.add(0)
             continue
         }
         var slot = rendererTextureIndex(&renderer, item.Key)
@@ -233,7 +241,11 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
             }
             None: {
                 if item.Length > 0 && staged {
-                    match createRendererTexture(&renderer, item.Key, width, height) {
+                    var imageFormat u32 = 37
+                    if item.Format == 1 {
+                        imageFormat = 84
+                    }
+                    match createRendererTexture(&renderer, item.Key, width, height, imageFormat) {
                         None: {}
                         Some(created): {
                             slot = .Some(renderer.textures.images.add(created))
@@ -244,6 +256,7 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
         }
         const at = slot else {
             discard renderer.textures.frameSets.add(renderer.descriptorSet)
+            discard renderer.textures.frameViews.add(0)
             continue
         }
         const texture = visitArena<rendererTexture, rendererTexture>(&renderer.textures.images, at, fn(value rendererTexture) rendererTexture { value })
@@ -251,6 +264,7 @@ fn prepareFrameTextures(&renderer VulkanRenderer, table bytes.Bytes, pixels byte
             recordTextureUpload(&renderer, texture.image, item.Offset, texture.width, texture.height)
         }
         discard renderer.textures.frameSets.add(texture.set)
+        discard renderer.textures.frameViews.add(texture.imageView)
     }
     nativeRelease(memory)
 }

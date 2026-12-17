@@ -122,7 +122,7 @@ fn nodeShapeOpaque(node GpuNode, &stops arena<GpuStop>) Option<[4]f32> {
         if node.Color[3] < 1.0 return .None
         return roundedLargestCover(nodeOutlineBox(node), node.Bounds)
     }
-    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() {
+    if kind == gpuNodeKindLinearGradient() || kind == gpuNodeKindRadialGradient() || kind == gpuNodeKindConicGradient() {
         if node.Uv[2] != 0.0 || node.Uv[3] != 0.0 return .None
         const first = u64.From(reals.Whole(f64.From(node.Params[1]))) else { return .None }
         const count = u64.From(reals.Whole(f64.From(node.Params[2]))) else { return .None }

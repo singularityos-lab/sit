@@ -213,6 +213,16 @@ contract Widget {
         widgetSetVisualClip(self.Id(), .None)
     }
 
+    /// sit_widget_set_glass: draws the border box as glass below its background; None removes it.
+    fn SetGlass(self, glass Option<Glass>) bool {
+        widgetSetGlass(self.Id(), glass)
+    }
+
+    /// sit_widget_get_glass_accelerated.
+    fn GlassAccelerated(self) bool {
+        widgetGlassAccelerated(self.Id())
+    }
+
     /// singularity_snap_button_available: whether the compositor offers snap layouts.
     fn SnapLayoutsAvailable(self) bool {
         snapLayoutsAvailable()

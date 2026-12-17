@@ -46,6 +46,7 @@ struct platformGlobals {
     gestureHold Option<zwpPointerGestureHoldV1>
     gestureFingers u32
     touchpadSequence u64
+    fractionalScale Option<wpFractionalScaleManagerV1>
 }
 
 fn serverDecorationModeServer() u32 {
@@ -138,6 +139,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var blurName u32 = 0
     var blurVersion u32 = 0
     var snapName u32 = 0
+    var fractionalName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -199,6 +201,9 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 if global.interface == "zsingularity_snap_manager_v1" && global.version >= 2 {
                     snapName = global.name
                 }
+                if global.interface == "wp_fractional_scale_manager_v1" {
+                    fractionalName = global.name
+                }
             }
             _: {}
         }
@@ -207,6 +212,11 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     const compositor = connection.Bind(compositorName, wlCompositorId(), smallerVersion(compositorVersion, 6))
     const wmBase = connection.Bind(wmName, xdgWmBaseId(), smallerVersion(wmVersion, 7))
     var seat Option<wlSeat> = .None
+    var fractionalScale Option<wpFractionalScaleManagerV1> = .None
+    if fractionalName != 0 {
+        const bound = connection.Bind(fractionalName, wpFractionalScaleManagerV1Id(), 1)
+        fractionalScale = .Some(wpFractionalScaleManagerV1 { raw = bound.raw })
+    }
     var decorationManager Option<orgKdeKwinServerDecorationManager> = .None
     var decorationMode = serverDecorationModeClient()
     if decorationName != 0 {
@@ -323,6 +333,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         gestureHold = .None
         gestureFingers = 0
         touchpadSequence = 0
+        fractionalScale = fractionalScale
     })
 }
 
@@ -439,6 +450,7 @@ fn windowDecoratedOf(id WidgetId) bool {
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
     const surface = globals.compositor.CreateSurface()
     surfaceExtrasAttach(id, surface.raw)
+    surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
     const layerConfig = layerConfigForWindow(id)
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const pool = worker.NewPool(1)
@@ -635,7 +647,7 @@ fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
                 var group = taken
                 const pass = i32.From(index) else { -1 }
                 appendPass(&passes, &group.nodes, pass)
-                discard passes.groups.add(GpuGroup { X = gpuReal(realOf(group.x)) + group.shiftX Y = gpuReal(realOf(group.y)) + group.shiftY Width = group.width Height = group.height Effect = group.effect Size = group.size Alpha = group.alpha Spare = 0 })
+                discard passes.groups.add(GpuGroup { X = gpuReal(realOf(group.x)) + group.shiftX Y = gpuReal(realOf(group.y)) + group.shiftY Width = group.width Height = group.height Effect = group.effect Size = group.size Alpha = group.alpha Spare = 0 Source = group.source Aux = group.aux Params = group.params })
             }
         }
         index += 1
@@ -1791,15 +1803,29 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 atspiHandleIncoming(accessible)
                 markWindowsDirty(&records)
             }
-            const key = readyReceiver.receive(): {
+            const readyCode = readyReceiver.receive(): {
                 setLoopParked(false)
                 dispatched = true
+                var key = readyCode
+                var accelerated = false
+                if key >= 1073741824 {
+                    key -= 1073741824
+                    accelerated = true
+                }
+                const updated = ui.Edit(fn(&state UiState) bool capture(accelerated) {
+                    const previous = state.glassAccelerated
+                    state.glassAccelerated = accelerated
+                    previous != accelerated
+                })
                 match recordIndexOfKey(&records, key) {
                     None: {}
                     Some(found): {
                         const taken = records.take(found) else { continue }
                         var record = taken
                         record.renderReady = true
+                        if updated {
+                            record.dirty = true
+                        }
                         records.restore(found, $record)
                     }
                 }
@@ -1895,6 +1921,10 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         WlSurfaceLeave(left): {
             const window = recordIdOfSurface(&records, left.proxy) else { return }
             monitorSurfaceLeave(window, left.output)
+        }
+        WpFractionalScaleV1PreferredScale(preferred): {
+            surfaceFractionalPreferred(preferred.proxy, preferred.scale)
+            markWindowsDirty(&records)
         }
         WlDataDeviceDataOffer(offer): selectionDataOffer(&selections, offer.id)
         WlDataOfferOffer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)

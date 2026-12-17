@@ -189,11 +189,13 @@ fn mapNodes(&scene snapshotScene, &nodes arena<GpuNode>, map [4]f64) void {
 
 /// gsk_transform_node_draw for a 2D widget transform: the subtree is drawn straight under the
 /// transform, with its text rasterized at the transformed size, instead of through an offscreen.
-fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, local [4]f64) void {
+fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, local [4]f64, hasBackdrop bool, &backdrop arena<GpuNode>) void {
     const outer = scene.raster
     scene.raster = composeRaster(outer, local)
     var inner = newArena<GpuNode>()
-    snapshotOpaque(&state, slot, &inner, &scene, .Unclipped, opacity)
+    var emptyBackdrop = newArena<GpuNode>()
+    discard hasBackdrop
+    snapshotOpaque(&state, slot, &inner, &scene, .Unclipped, opacity, false, &emptyBackdrop)
     scene.raster = outer
     mapNodes(&scene, &inner, local)
     clipNodes(&inner, clip)

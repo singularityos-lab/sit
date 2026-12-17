@@ -9,6 +9,15 @@ struct textureCanvas {
     pixels own texturePixels
 }
 
+/// A raw texture a window's last frame drew: format 1 is R16G16B16_UNORM packed as six bytes per pixel.
+struct rawTextureCanvas {
+    key u64
+    width i32
+    height i32
+    format i32
+    pixels own bytes.Bytes
+}
+
 /// A canvas a window's last frame drew, so the render thread already holds it.
 struct canvasUse {
     window u32
@@ -24,6 +33,7 @@ struct GpuTexture {
     Height i32
     Offset u64
     Length u64
+    Format i32
 }
 
 /// pixman_fixed_1.
@@ -510,6 +520,43 @@ struct frameTextures {
     pixels own bytes.Bytes
 }
 
+fn rawCanvasIndexOf(&state UiState, key u64) Option<u64> {
+    var index u64 = 0
+    while index < state.paint.rawCanvases.len() {
+        const found = state.paint.rawCanvases.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = found.key == key
+        state.paint.rawCanvases.restore(index, $found)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn rawCanvasCopyInto(&state UiState, index u64, memory *void, offset u64, length u64) void {
+    var found = match state.paint.rawCanvases.take(index) {
+        None: {
+            return
+        }
+        Some(value): value
+    }
+    // SAFETY: memory holds offset + length bytes and the raw canvas holds length bytes.
+    unsafe {
+        const target = pointerFromAddress<*u8>(pointerAddress(memory) + usize.From(offset))
+        discard found.pixels.CopyToRaw(target, length)
+    }
+    state.paint.rawCanvases.restore(index, $found)
+}
+
+fn rawCanvasSize(&state UiState, index u64) [2]i32 {
+    const found = state.paint.rawCanvases.take(index) else { return [0, 0] }
+    const size = [found.width, found.height]
+    state.paint.rawCanvases.restore(index, $found)
+    size
+}
+
 fn frameTextureTables(&state UiState, window u32, fresh bool, &scene snapshotScene) frameTextures {
     var previous = newArena<u64>()
     var kept = newArena<canvasUse>()
@@ -531,16 +578,36 @@ fn frameTextureTables(&state UiState, window u32, fresh bool, &scene snapshotSce
     while position < scene.textures.len() {
         const key = visitArena<u64, u64>(&scene.textures, position, fn(item u64) u64 { item })
         position += 1
-        const canvasIndex = canvasIndexOf(&state, key) else {
-            discard entries.add(GpuTexture { Key = key Width = 0 Height = 0 Offset = 0 Length = 0 })
+        const canvasIndex = canvasIndexOf(&state, key)
+        match canvasIndex {
+            Some(found): {
+                discard found
+                const size = canvasSize(&state, found)
+                var length u64 = 0
+                if !arenaHasKey(&previous, key) {
+                    length = wideOfInt(size[0]) * wideOfInt(size[1]) * 4
+                }
+                discard entries.add(GpuTexture { Key = key Width = size[0] Height = size[1] Offset = total Length = length Format = 0 })
+                total += length
+                discard kept.add(canvasUse { window = window key = key })
+                continue
+            }
+            None: {}
+        }
+        const rawIndex = rawCanvasIndexOf(&state, key) else {
+            discard entries.add(GpuTexture { Key = key Width = 0 Height = 0 Offset = 0 Length = 0 Format = 0 })
             continue
         }
-        const size = canvasSize(&state, canvasIndex)
+        const size = rawCanvasSize(&state, rawIndex)
         var length u64 = 0
         if !arenaHasKey(&previous, key) {
-            length = wideOfInt(size[0]) * wideOfInt(size[1]) * 4
+            length = wideOfInt(size[0]) * wideOfInt(size[1]) * 6
         }
-        discard entries.add(GpuTexture { Key = key Width = size[0] Height = size[1] Offset = total Length = length })
+        const remainder = total % 4
+        if remainder != 0 {
+            total = total + (4 - remainder)
+        }
+        discard entries.add(GpuTexture { Key = key Width = size[0] Height = size[1] Offset = total Length = length Format = 1 })
         total += length
         discard kept.add(canvasUse { window = window key = key })
     }
@@ -552,8 +619,16 @@ fn frameTextureTables(&state UiState, window u32, fresh bool, &scene snapshotSce
             const item = visitArena<GpuTexture, GpuTexture>(&entries, entry, fn(value GpuTexture) GpuTexture { value })
             entry += 1
             if item.Length == 0 continue
-            const canvasIndex = canvasIndexOf(&state, item.Key) else { continue }
-            copyCanvasInto(&state, canvasIndex, memory, item.Offset, item.Length)
+            const canvasIndex = canvasIndexOf(&state, item.Key)
+            match canvasIndex {
+                Some(found): {
+                    copyCanvasInto(&state, found, memory, item.Offset, item.Length)
+                    continue
+                }
+                None: {}
+            }
+            const rawIndex = rawCanvasIndexOf(&state, item.Key) else { continue }
+            rawCanvasCopyInto(&state, rawIndex, memory, item.Offset, item.Length)
         }
         run = packedBytes(memory, total)
     }
@@ -595,6 +670,30 @@ fn copyCanvasInto(&state UiState, index u64, memory *void, offset u64, length u6
 
 /// Drops the canvases no window's last frame drew.
 fn evictUnusedCanvases(&state UiState) void {
+    var rawIndex u64 = 0
+    while rawIndex < state.paint.rawCanvases.len() {
+        const taken = state.paint.rawCanvases.take(rawIndex) else {
+            rawIndex += 1
+            continue
+        }
+        var raw = taken
+        var used = false
+        var useIndex u64 = 0
+        while useIndex < state.paint.canvasUses.len() && !used {
+            const use = visitArena<canvasUse, canvasUse>(&state.paint.canvasUses, useIndex, fn(item canvasUse) canvasUse { item })
+            if use.key == raw.key {
+                used = true
+            }
+            useIndex += 1
+        }
+        if used {
+            state.paint.rawCanvases.restore(rawIndex, $raw)
+            rawIndex += 1
+            continue
+        }
+        state.paint.rawCanvases.restore(rawIndex, own rawTextureCanvas { key = 0 width = 0 height = 0 format = 0 pixels = bytes.FromText("") })
+        rawIndex += 1
+    }
     var index u64 = 0
     while index < state.paint.canvases.len() {
         const found = state.paint.canvases.take(index) else {
@@ -824,7 +923,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
             originX = taken.x + wholeInt(dx * scale)
             originY = taken.y + wholeInt(dy * scale)
         }
-        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height effect = taken.effect size = taken.size alpha = taken.alpha shiftX = taken.shiftX shiftY = taken.shiftY })
+        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height effect = taken.effect size = taken.size alpha = taken.alpha shiftX = taken.shiftX shiftY = taken.shiftY source = taken.source aux = taken.aux params = taken.params })
         image.groups.restore(group, $taken)
         group += 1
     }
@@ -854,7 +953,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
     const right = reals.Ceil((record.bounds[0] + record.bounds[2]) * scale)
     const bottom = reals.Ceil((record.bounds[1] + record.bounds[3]) * scale)
     if right <= left || bottom <= top return
-    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 })
+    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
     const drawX = placement.x + (left / scale - record.bounds[0]) * scaleX
     const drawY = placement.y + (top / scale - record.bounds[1]) * scaleY
     var node = GroupNode(gpuReal(drawX), gpuReal(drawY), gpuReal((right - left) / scale * scaleX), gpuReal((bottom - top) / scale * scaleY), gpuReal(right - left), gpuReal(bottom - top), 1.0, target, false)

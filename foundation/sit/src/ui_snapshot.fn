@@ -40,6 +40,9 @@ struct nodeGroup {
     alpha i32
     shiftX f32
     shiftY f32
+    source i32
+    aux i32
+    params [12]f32
 }
 
 /// The offscreens a window snapshot collects, innermost first, and the device bounds that clip them.
@@ -70,6 +73,12 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
     if !node.visible || !childIsVisible(&state, slot) return
     const opacity = widgetOpacity(&state, slot)
     if opacity <= 0.0 return
+    var backdrop = newArena<GpuNode>()
+    var hasBackdrop = false
+    if widgetOwnBackdrop(&state, slot) {
+        backdrop = copyNodes(&nodes)
+        hasBackdrop = true
+    }
     pushWidgetPaintables(&state, slot)
     match projectionOf(&state, slot) {
         None: {}
@@ -77,43 +86,43 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
             match axisAlignedRaster(projection) {
                 None: {}
                 Some(local): {
-                    snapshotRastered(&state, slot, &nodes, &scene, clip, opacity, local)
+                    snapshotRastered(&state, slot, &nodes, &scene, clip, opacity, local, hasBackdrop, &backdrop)
                     return
                 }
             }
             var projected = newArena<GpuNode>()
-            snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity)
+            snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity, hasBackdrop, &backdrop)
             appendProjectedGroup(&nodes, &scene, $projected, projection, clip)
             popWidgetPaintables(&state, slot)
             return
         }
     }
-    snapshotOpaque(&state, slot, &nodes, &scene, clip, opacity)
+    snapshotOpaque(&state, slot, &nodes, &scene, clip, opacity, hasBackdrop, &backdrop)
     popWidgetPaintables(&state, slot)
 }
 
-fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64) void {
+fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, hasBackdrop bool, &backdrop arena<GpuNode>) void {
     const visualClip = visualClipOf(&state, slot, clip)
     if opacity >= 1.0 {
-        snapshotFiltered(&state, slot, &nodes, &scene, visualClip)
+        snapshotFiltered(&state, slot, &nodes, &scene, visualClip, hasBackdrop, &backdrop)
         return
     }
     var inner = newArena<GpuNode>()
-    snapshotFiltered(&state, slot, &inner, &scene, visualClip)
+    snapshotFiltered(&state, slot, &inner, &scene, visualClip, hasBackdrop, &backdrop)
     appendOpacityGroup(&nodes, &scene, $inner, opacity)
 }
 
 /// The CSS filter of slot pushed around its contents, inside the opacity, as gtk_widget_create_render_node does.
-fn snapshotFiltered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn snapshotFiltered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, hasBackdrop bool, &backdrop arena<GpuNode>) void {
     var style = takeStyle(&state, slot)
     var filters = copyCssFilters(&style.filters)
     restoreStyle(&state, slot, $style)
     if filters.len() == 0 {
-        snapshotWidgetContents(&state, slot, &nodes, &scene, clip)
+        snapshotWidgetContents(&state, slot, &nodes, &scene, clip, hasBackdrop, &backdrop)
         return
     }
     var inner = newArena<GpuNode>()
-    snapshotWidgetContents(&state, slot, &inner, &scene, .Unclipped)
+    snapshotWidgetContents(&state, slot, &inner, &scene, .Unclipped, hasBackdrop, &backdrop)
     appendCssFiltered(&nodes, &scene, $inner, &filters, clip)
 }
 
@@ -149,7 +158,7 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
     }
 }
 
-fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, hasBackdrop bool, &backdrop arena<GpuNode>) void {
     const node = nodeOf(&state, slot)
     const geometry = widgetGeometry(&state, slot)
     const frame = windowFrameBox(&state, slot, node.kind)
@@ -158,6 +167,22 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     match frame {
         None: {}
         Some(border): { boxes = cssBoxesFromBorder(&style, border) }
+    }
+    if style.backdropFilters.len() > 0 {
+        appendBackdropFilter(&state, &nodes, &scene, &backdrop, hasBackdrop, &style.backdropFilters, boxes.border, clip)
+    }
+    match widgetGlassOf(&state, slot) {
+        None: {}
+        Some(glass): {
+            if glassValid(glass) && widgetGlassAcceleratedIn(&state, slot) {
+                var emptyBackdrop = newArena<GpuNode>()
+                if hasBackdrop {
+                    appendGlassBox(&state, &nodes, &scene, &backdrop, boxes.border, glass, clip)
+                } else {
+                    appendGlassBox(&state, &nodes, &scene, &emptyBackdrop, boxes.border, glass, clip)
+                }
+            }
+        }
     }
     AppendCssBackground(&state, &nodes, &scene, &style, &boxes, clip)
     AppendCssBorder(&nodes, &style, &boxes, clip)
@@ -249,7 +274,7 @@ fn appendGroupNode(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena
     const y = i32.From(reals.Whole(top)) else { return }
     const width = i32.From(reals.Whole(right - left)) else { return }
     const height = i32.From(reals.Whole(bottom - top)) else { return }
-    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 })
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
     const pixelWidth = right - left
     const pixelHeight = bottom - top
     discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index, additive))

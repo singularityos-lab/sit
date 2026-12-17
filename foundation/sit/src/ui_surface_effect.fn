@@ -29,6 +29,9 @@ struct surfaceEffect {
     cornerRadius u32
     dirty bool
     proxy u64
+    fractionalProxy u64
+    fractionalScale f64
+    fractionalHas bool
 }
 
 /// A widget whose snap button entered the compositor's snap layouts, with the surface it entered on.
@@ -81,7 +84,7 @@ fn surfaceEffectEntry(&table surfaceExtraTable, window WidgetId) u64 {
     }
     table.surfaces.add(surfaceEffect {
         window = window surface = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
-        cornerRadius = 0 dirty = false proxy = 0
+        cornerRadius = 0 dirty = false proxy = 0 fractionalProxy = 0 fractionalScale = 0.0 fractionalHas = false
     })
 }
 
@@ -98,6 +101,44 @@ fn surfaceExtrasAttach(window WidgetId, surface u64) void {
 
 /// gdk_wayland_surface_destroy_wl_surface and sit_wayland_surface_destroy_background_effect: the protocol object goes
 /// before its surface, the queued material stays for the next surface of the native.
+fn surfaceFractionalAttach(window WidgetId, surfaceRaw u64, manager Option<wpFractionalScaleManagerV1>) void {
+    const chosen = manager else { return }
+    const proxy = chosen.GetFractionalScale(wlSurface { raw = surfaceRaw })
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, proxy) {
+        const index = surfaceEffectEntry(&table, window)
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(proxy) {
+            item.fractionalProxy = proxy.raw
+        })
+    })
+}
+
+fn surfaceFractionalPreferred(proxy u64, scale u32) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(proxy, scale) {
+        var index u64 = 0
+        while index < table.surfaces.len() {
+            editArena<surfaceEffect, bool>(&table.surfaces, index, fn(&item surfaceEffect) bool capture(proxy, scale) {
+                if item.fractionalProxy != proxy return false
+                item.fractionalScale = f64.From(scale) / 120.0
+                item.fractionalHas = true
+                true
+            })
+            index += 1
+        }
+    })
+}
+
+fn windowFractionalScale(window WidgetId) Option<f64> {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<f64> capture(window) {
+        const index = surfaceEffectIndex(&table, window) else { return .None }
+        const found = visitArena<surfaceEffect, Option<f64>>(&table.surfaces, index, fn(item surfaceEffect) Option<f64> capture(window) {
+            discard window
+            if !item.fractionalHas return .None
+            .Some(item.fractionalScale)
+        })
+        found
+    })
+}
+
 fn surfaceExtrasDetach(window WidgetId) void {
     surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window) {
         const index = surfaceEffectIndex(&table, window) else { return }
@@ -105,6 +146,10 @@ fn surfaceExtrasDetach(window WidgetId) void {
             if item.proxy != 0 {
                 zsingularityBlurV1 { raw = item.proxy }.Destroy()
                 item.proxy = 0
+            }
+            if item.fractionalProxy != 0 {
+                wpFractionalScaleV1 { raw = item.fractionalProxy }.Destroy()
+                item.fractionalProxy = 0
             }
             item.surface = 0
             item.dirty = true

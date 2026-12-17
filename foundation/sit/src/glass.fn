@@ -1,0 +1,696 @@
+package sit
+
+import reals
+import std.bytes
+
+extern c fn lrintfNative(value f32) i64 as lrintf
+
+extern c fn sqrtfNative(value f32) f32 as sqrtf
+
+extern c fn hypotfNative(x f32, y f32) f32 as hypotf
+
+fn glassMapScale() f64 { 2.0 }
+
+fn glassMapMaxSize() i32 { 384 }
+
+fn glassMapCacheSize() u64 { 48 }
+
+/// SitGlass: the parameters of native glass.
+struct Glass {
+    Blur f32
+    Refraction f32
+    Bezel f32
+    Zoom f32
+    Saturation f32
+    Opacity f32
+}
+
+fn zeroGlass() Glass {
+    Glass { Blur = 0.0 Refraction = 0.0 Bezel = 0.0 Zoom = 1.0 Saturation = 1.0 Opacity = 1.0 }
+}
+
+fn glassValid(glass Glass) bool {
+    if !realFinite(f64.From(glass.Blur)) || glass.Blur < 0.0 return false
+    if !realFinite(f64.From(glass.Refraction)) || glass.Refraction < 0.0 return false
+    if !realFinite(f64.From(glass.Bezel)) || glass.Bezel < 0.0 return false
+    if !realFinite(f64.From(glass.Zoom)) || glass.Zoom <= 0.0 return false
+    if !realFinite(f64.From(glass.Saturation)) || glass.Saturation < 0.0 return false
+    if !realFinite(f64.From(glass.Opacity)) return false
+    true
+}
+
+fn glassF32(value f64) f32 {
+    nearestF32(value)
+}
+
+fn glassSqrt(value f32) f32 {
+    sqrtfNative(value)
+}
+
+fn glassAbs(value f32) f32 {
+    if value < 0.0 return 0.0 - value
+    value
+}
+
+fn glassMax(left f32, right f32) f32 {
+    if left > right return left
+    right
+}
+
+fn glassMin(left f32, right f32) f32 {
+    if left < right return left
+    right
+}
+
+fn glassClamp(value f32, low f32, high f32) f32 {
+    glassMax(low, glassMin(high, value))
+}
+
+fn glassHalf() f32 { 0.5 }
+
+fn glassChannelMax() f32 { 65535.0 }
+
+fn glassTwo() f32 { 2.0 }
+
+/// displacement_at of sitglass.c.
+fn glassDisplacementAt(x f32, y f32, halfWidth f32, halfHeight f32, radius f32, bezel f32, refraction f32, shrink f32) [2]f32 {
+    const zero f32 = 0.0
+    const one f32 = 1.0
+    const qx = glassAbs(x) - (halfWidth - radius)
+    const qy = glassAbs(y) - (halfHeight - radius)
+    const outside = hypotfNative(glassMax(qx, zero), glassMax(qy, zero))
+    const inside = glassMin(glassMax(qx, qy), zero)
+    const depth = radius - outside - inside
+    var nx f32 = zero
+    var ny f32 = zero
+    if qx > zero && qy > zero && outside > zero {
+        nx = qx / outside
+        ny = qy / outside
+    } else {
+        if qx > qy {
+            nx = one
+        } else {
+            ny = one
+        }
+    }
+    if x < zero {
+        nx = zero - nx
+    }
+    if y < zero {
+        ny = zero - ny
+    }
+    var dx = (zero - x) * shrink
+    var dy = (zero - y) * shrink
+    if bezel > zero && depth < bezel {
+        const k = one - glassMax(depth, zero) / bezel
+        const inner = glassMax(zero, one - k * k)
+        const amount = refraction * (one - glassSqrt(inner))
+        dx = dx - nx * amount
+        dy = dy - ny * amount
+    }
+    [dx, dy]
+}
+
+struct glassMapKey {
+    width i32
+    height i32
+    radius i32
+    bezel i32
+    refraction i32
+    zoom i32
+}
+
+struct glassMapEntry {
+    key glassMapKey
+    max f32
+    textureKey u64
+}
+
+struct glassMapStore {
+    entries own arena<glassMapEntry>
+    nextKey u64
+}
+
+@threadlocal
+var glassMapCache glassMapStore = glassMapStore { entries = newArena<glassMapEntry>() nextKey = 1 }
+
+fn glassWide(value i32) i64 {
+    const widened i64 = i64.From(value)
+    widened
+}
+
+fn glassKeyValue(value i64) i32 {
+    const narrowed = i32.From(value) else { return 0 }
+    narrowed
+}
+
+fn glassMapKeyOf(width f32, height f32, radius f32, bezel f32, refraction f32, zoom f32) glassMapKey {
+    glassMapKey {
+        width = glassKeyValue(lrintfNative(width * glassF32(4.0)))
+        height = glassKeyValue(lrintfNative(height * glassF32(4.0)))
+        radius = glassKeyValue(lrintfNative(radius * glassF32(4.0)))
+        bezel = glassKeyValue(lrintfNative(bezel * glassF32(4.0)))
+        refraction = glassKeyValue(lrintfNative(refraction * glassF32(4.0)))
+        zoom = glassKeyValue(lrintfNative(zoom * glassF32(1000.0)))
+    }
+}
+
+fn glassMapKeyEqual(left glassMapKey, right glassMapKey) bool {
+    left.width == right.width && left.height == right.height && left.radius == right.radius && left.bezel == right.bezel && left.refraction == right.refraction && left.zoom == right.zoom
+}
+
+fn glassMapWriteU16(&builder bytes.Builder, value u64) void {
+    discard builder.WriteByte(value % 256)
+    discard builder.WriteByte(value / 256)
+}
+
+fn glassMapChannel(&builder bytes.Builder, value f32) void {
+    const rounded = lrintfNative(value)
+    var clamped = rounded
+    if clamped < 0 {
+        clamped = 0
+    }
+    if clamped > 65535 {
+        clamped = 65535
+    }
+    const wide = u64.From(clamped) else { 0 }
+    glassMapWriteU16(&builder, wide)
+}
+
+struct glassMapTexture {
+    key u64
+    max f32
+}
+
+fn glassCreateMap(&state UiState, key glassMapKey, width f32, height f32, radius f32, bezel f32, refraction f32, zoom f32) glassMapTexture {
+    const scaledWidth = width * glassF32(glassMapScale())
+    const scaledHeight = height * glassF32(glassMapScale())
+    var mapWidth = wholeInt(reals.Ceil(f64.From(scaledWidth)))
+    var mapHeight = wholeInt(reals.Ceil(f64.From(scaledHeight)))
+    if mapWidth < 2 {
+        mapWidth = 2
+    }
+    if mapHeight < 2 {
+        mapHeight = 2
+    }
+    if mapWidth > glassMapMaxSize() {
+        mapWidth = glassMapMaxSize()
+    }
+    if mapHeight > glassMapMaxSize() {
+        mapHeight = glassMapMaxSize()
+    }
+    const zero f32 = 0.0
+    const one f32 = 1.0
+    const two = glassTwo()
+    var shrink f32 = zero
+    if zoom > zero {
+        shrink = one - one / zoom
+    }
+    const largeSide = glassMax(width, height)
+    const maxValue = glassMax(one, refraction + glassAbs(shrink) * largeSide / two)
+    const total = wideOfInt(mapWidth) * wideOfInt(mapHeight) * 6
+    var built = match bytes.NewBuilder(total) {
+        Ok(created): created
+        Err(error): {
+            discard error
+            return glassMapTexture { key = 0 max = maxValue }
+        }
+    }
+    const halfWidth = width / two
+    const halfHeight = height / two
+    const denominator = two * maxValue
+    const widthF = nearestF32(f64.From(mapWidth))
+    const heightF = nearestF32(f64.From(mapHeight))
+    var j i32 = 0
+    while j < mapHeight {
+        const jf = nearestF32(f64.From(j)) + glassHalf()
+        const yf = (jf / heightF - glassHalf()) * height
+        var i i32 = 0
+        while i < mapWidth {
+            const ifl = nearestF32(f64.From(i)) + glassHalf()
+            const xf = (ifl / widthF - glassHalf()) * width
+            const offset = glassDisplacementAt(xf, yf, halfWidth, halfHeight, radius, bezel, refraction, shrink)
+            glassMapChannel(&built, (glassHalf() + offset[0] / denominator) * glassChannelMax())
+            glassMapChannel(&built, (glassHalf() + offset[1] / denominator) * glassChannelMax())
+            glassMapWriteU16(&built, 0)
+            i += 1
+        }
+        j += 1
+    }
+    const finished = match built.Finish() {
+        Ok(made): made
+        Err(error): {
+            discard error
+            bytes.FromText("")
+        }
+    }
+    const textureKey = glassMapCache.Edit(fn(&cache glassMapStore) u64 {
+        const keyValue = cache.nextKey
+        cache.nextKey += 1
+        u64.From(1152921504606846976) + keyValue
+    })
+    discard state.paint.rawCanvases.add(own rawTextureCanvas { key = textureKey width = mapWidth height = mapHeight format = 1 pixels = finished })
+    glassMapTexture { key = textureKey max = maxValue }
+}
+
+fn glassMapLookup(&state UiState, width f32, height f32, radius f32, bezel f32, refraction f32, zoom f32) glassMapTexture {
+    const key = glassMapKeyOf(width, height, radius, bezel, refraction, zoom)
+    var slot = noIndex()
+    var textureKey u64 = 0
+    var maxValue f32 = 0.0
+    glassMapCache.Edit(fn(&cache glassMapStore) void capture(key, &slot, &textureKey, &maxValue) {
+        var index u64 = 0
+        while index < cache.entries.len() {
+            const taken = cache.entries.take(index) else {
+                index += 1
+                continue
+            }
+            var entry = taken
+            const matches = glassMapKeyEqual(entry.key, key)
+            const candidate = entry.textureKey
+            const candidateMax = entry.max
+            cache.entries.restore(index, $entry)
+            if matches {
+                slot = index
+                textureKey = candidate
+                maxValue = candidateMax
+                return
+            }
+            index += 1
+        }
+    })
+    var updateSlot = noIndex()
+    if slot != noIndex() {
+        const present = rawCanvasIndexOf(&state, textureKey)
+        match present {
+            Some(found): {
+                discard found
+                return glassMapTexture { key = textureKey max = maxValue }
+            }
+            None: {
+                updateSlot = slot
+            }
+        }
+    }
+    if updateSlot == noIndex() {
+        glassMapCache.Edit(fn(&cache glassMapStore) void {
+            if cache.entries.len() >= u64.From(glassMapCacheSize()) {
+                cache.entries.truncate(0)
+            }
+        })
+    }
+    const created = glassCreateMap(&state, key, width, height, radius, bezel, refraction, zoom)
+    if updateSlot != noIndex() {
+        glassMapCache.Edit(fn(&cache glassMapStore) void capture(updateSlot, created) {
+            editArena<glassMapEntry, void>(&cache.entries, updateSlot, fn(&entry glassMapEntry) void capture(created) {
+                entry.max = created.max
+                entry.textureKey = created.key
+            })
+        })
+        return created
+    }
+    glassMapCache.Edit(fn(&cache glassMapStore) void capture(key, created) {
+        discard cache.entries.add(glassMapEntry { key = key max = created.max textureKey = created.key })
+    })
+    created
+}
+
+fn glassRoundedRadius(shape RoundedBox) f32 {
+    var radius = shape.Widths[0]
+    var index usize = 1
+    while index < 4 {
+        radius = glassMin(radius, shape.Widths[index])
+        index += 1
+    }
+    index = 0
+    while index < 4 {
+        radius = glassMin(radius, shape.Heights[index])
+        index += 1
+    }
+    const half = glassMin(shape.Width, shape.Height) / 2.0
+    glassClamp(radius, 0.0, half)
+}
+
+struct glassGroupRef {
+    index u64
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+fn glassZeroParams() [12]f32 {
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
+fn glassAddGroup(&scene snapshotScene, $inner own arena<GpuNode>, x i32, y i32, width i32, height i32, effect i32, source i32, aux i32, params [12]f32) Option<glassGroupRef> {
+    if width <= 0 || height <= 0 return .None
+    const index = scene.groups.add(nodeGroup {
+        nodes = inner x = x y = y width = width height = height
+        effect = effect size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0
+        source = source aux = aux params = params
+    })
+    .Some(glassGroupRef { index = index x = x y = y width = width height = height })
+}
+
+fn glassGroupNode(&scene snapshotScene, ref glassGroupRef, opacity f64, additive bool) GpuNode {
+    const scale = scene.scale
+    GroupNode(gpuReal(realOf(ref.x) / scale), gpuReal(realOf(ref.y) / scale), gpuReal(realOf(ref.width) / scale), gpuReal(realOf(ref.height) / scale), gpuReal(realOf(ref.width)), gpuReal(realOf(ref.height)), gpuReal(opacity), ref.index, additive)
+}
+
+fn glassPasteGroup(&scene snapshotScene, &baseline arena<GpuNode>, bounds [4]f64) Option<glassGroupRef> {
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(bounds[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(bounds[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil((bounds[0] + bounds[2]) * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil((bounds[1] + bounds[3]) * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return .None
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    var copied = copyNodes(&baseline)
+    if baseline.len() > 0 {
+        clipNodes(&copied, .Rect(rectBox(gpuReal(bounds[0]), gpuReal(bounds[1]), gpuReal(bounds[2]), gpuReal(bounds[3]))))
+    }
+    glassAddGroup(&scene, $copied, x, y, width, height, groupEffectNone(), -1, -1, glassZeroParams())
+}
+
+fn glassBlurGroup(&scene snapshotScene, $children own arena<GpuNode>, radius f64) Option<glassGroupRef> {
+    var held = children
+    const padding = blurComputePixels(0.5 * radius)
+    const extent = nodeExtent(&held)
+    const area = intersectExtents(grownExtents(clipExtents(.Unclipped, &scene), padding), grownExtents(extent, padding))
+    if area[2] <= area[0] || area[3] <= area[1] return .None
+    const width = reals.Ceil(area[2] - area[0])
+    const height = reals.Ceil(area[3] - area[1])
+    const reach = wholeOf(reals.Ceil(0.5 * radius))
+    const scale = scene.scale
+    const left = reals.Floor(area[0] * scale)
+    const top = reals.Floor(area[1] * scale)
+    const right = reals.Ceil((area[0] + width) * scale)
+    const bottom = reals.Ceil((area[1] + height) * scale)
+    glassAddGroup(&scene, $held, wholeInt(left), wholeInt(top), wholeInt(right - left), wholeInt(bottom - top), groupEffectBlurNode(), -1, -1, glassZeroParams())
+}
+
+fn glassColorMatrixGroup(&scene snapshotScene, source glassGroupRef, matrix [16]f64, offset [4]f64) Option<glassGroupRef> {
+    const first = scene.stops.len()
+    var row usize = 0
+    while row < 4 {
+        const base = row * 4
+        discard scene.stops.add(GpuStop {
+            Color = [gpuReal(matrix[base]), gpuReal(matrix[base + 1]), gpuReal(matrix[base + 2]), gpuReal(matrix[base + 3])]
+            Data = [0.0, 0.0, 0.0, 0.0]
+        })
+        row += 1
+    }
+    discard scene.stops.add(GpuStop {
+        Color = [gpuReal(offset[0]), gpuReal(offset[1]), gpuReal(offset[2]), gpuReal(offset[3])]
+        Data = [0.0, 0.0, 0.0, 0.0]
+    })
+    const sourceSlot = i32.From(source.index) else { return .None }
+    const stopSlot = i32.From(first) else { return .None }
+    var empty = newArena<GpuNode>()
+    glassAddGroup(&scene, $empty, source.x, source.y, source.width, source.height, groupEffectColorMatrix(), sourceSlot, stopSlot, glassZeroParams())
+}
+
+fn glassDisplacementGroup(&scene snapshotScene, child glassGroupRef, shape RoundedBox, maxValue f32, mapIndex i32) Option<glassGroupRef> {
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(f64.From(shape.X) * scale), 0.0)
+    const top = largerWide(reals.Floor(f64.From(shape.Y) * scale), 0.0)
+    const right = smallerWide(reals.Ceil((f64.From(shape.X) + f64.From(shape.Width)) * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil((f64.From(shape.Y) + f64.From(shape.Height)) * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return .None
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    const twoMax = maxValue + maxValue
+    const params = [
+        maxValue, maxValue, twoMax, twoMax,
+        glassHalf(), glassHalf(),
+        gpuReal(realOf(x - child.x)), gpuReal(realOf(y - child.y)),
+        gpuReal(realOf(child.width)), gpuReal(realOf(child.height)),
+        gpuReal(realOf(width)), gpuReal(realOf(height))
+    ]
+    const sourceSlot = i32.From(child.index) else { return .None }
+    var empty = newArena<GpuNode>()
+    glassAddGroup(&scene, $empty, x, y, width, height, groupEffectDisplacement(), sourceSlot, mapIndex, params)
+}
+
+fn glassTileReflect(&scene snapshotScene, paste glassGroupRef, childBounds [4]f64, repeatBounds [4]f64) own arena<GpuNode> {
+    var nodes = newArena<GpuNode>()
+    const scale = scene.scale
+    const x0 = childBounds[0]
+    const y0 = childBounds[1]
+    const cw = childBounds[2]
+    const ch = childBounds[3]
+    if cw <= 0.0 || ch <= 0.0 return nodes
+    const left = largerWide(repeatBounds[0], 0.0)
+    const top = largerWide(repeatBounds[1], 0.0)
+    const right = smallerWide(repeatBounds[0] + repeatBounds[2], scene.width)
+    const bottom = smallerWide(repeatBounds[1] + repeatBounds[3], scene.height)
+    if right <= left || bottom <= top return nodes
+    const pasteWide = glassWide(paste.width)
+    const pasteHeight = glassWide(paste.height)
+    var kx = wholeOf(reals.Floor((left - x0) / cw))
+    var tileX = x0 + reals.Of(glassWide(kx)) * cw
+    while tileX < right && kx < 64 {
+        var ky = wholeOf(reals.Floor((top - y0) / ch))
+        var tileY = y0 + reals.Of(glassWide(ky)) * ch
+        while tileY < bottom && ky < 64 {
+            const nodeLeft = largerWide(tileX, left)
+            const nodeTop = largerWide(tileY, top)
+            const nodeRight = smallerWide(tileX + cw, right)
+            const nodeBottom = smallerWide(tileY + ch, bottom)
+            if nodeRight > nodeLeft && nodeBottom > nodeTop {
+                var node = glassGroupNode(&scene, paste, 1.0, false)
+                node.Bounds = [gpuReal(tileX / scale), gpuReal(tileY / scale), gpuReal(cw / scale), gpuReal(ch / scale)]
+                node.Outline = node.Bounds
+                var uLeft = 0.0
+                var uRight = reals.Of(pasteWide)
+                if kx % 2 != 0 {
+                    uLeft = reals.Of(pasteWide)
+                    uRight = 0.0
+                }
+                var vTop = 0.0
+                var vBottom = reals.Of(pasteHeight)
+                if ky % 2 != 0 {
+                    vTop = reals.Of(pasteHeight)
+                    vBottom = 0.0
+                }
+                node.Uv = [gpuReal(uLeft), gpuReal(vTop), gpuReal(uRight), gpuReal(vBottom)]
+                applyNodeClip(&node, .Rect(rectBox(gpuReal(repeatBounds[0]), gpuReal(repeatBounds[1]), gpuReal(repeatBounds[2]), gpuReal(repeatBounds[3]))))
+                discard nodes.add(node)
+            }
+            ky += 1
+            tileY = y0 + reals.Of(glassWide(ky)) * ch
+        }
+        kx += 1
+        tileX = x0 + reals.Of(glassWide(kx)) * cw
+    }
+    nodes
+}
+
+fn glassSaturationMatrix(saturation f64) colorMatrix {
+    const r = lumaRed()
+    const g = lumaGreen()
+    const b = lumaBlue()
+    colorMatrix {
+        rows = [
+            r + (1.0 - r) * saturation, r - r * saturation, r - r * saturation, 0.0,
+            g - g * saturation, g + (1.0 - g) * saturation, g - g * saturation, 0.0,
+            b - b * saturation, b - b * saturation, b + (1.0 - b) * saturation, 0.0,
+            0.0, 0.0, 0.0, 1.0
+        ]
+        offset = [0.0, 0.0, 0.0, 0.0]
+    }
+}
+
+/// sit_snapshot_append_glass with the map cache of sitglass.c.
+fn appendGlassBox(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &baseline arena<GpuNode>, shapeIn RoundedBox, glass Glass, clip NodeClip) void {
+    if !glassValid(glass) return
+    var opacity = f64.From(glass.Opacity)
+    if opacity > 1.0 {
+        opacity = 1.0
+    }
+    if opacity < 0.0 {
+        opacity = 0.0
+    }
+    const width = shapeIn.Width
+    const height = shapeIn.Height
+    if opacity <= 0.0 || width < 1.0 || height < 1.0 return
+    const shape = normalizedRoundedBox(shapeIn)
+    const radius = glassRoundedRadius(shape)
+    const bezel = glassMin(glass.Bezel, glassMin(width, height) / glassTwo())
+    const mapValue = glassMapLookup(&state, width, height, radius, bezel, glass.Refraction, glass.Zoom)
+    if mapValue.key == 0 return
+    const maxValue = mapValue.max
+    const blur = glass.Blur
+    const blurExtra = f64.From(maxValue) + 2.0 * f64.From(blur)
+    const pasteBounds = [
+        f64.From(shape.X) - blurExtra,
+        f64.From(shape.Y) - blurExtra,
+        f64.From(width) + 2.0 * blurExtra,
+        f64.From(height) + 2.0 * blurExtra
+    ]
+    const paste = glassPasteGroup(&scene, &baseline, pasteBounds) else { return }
+    var current = paste
+    var currentArena = newArena<GpuNode>()
+    discard currentArena.add(glassGroupNode(&scene, paste, 1.0, false))
+    if blur > 0.0 {
+        const blurred = glassBlurGroup(&scene, $currentArena, f64.From(blur)) else { return }
+        current = blurred
+        currentArena = newArena<GpuNode>()
+        discard currentArena.add(glassGroupNode(&scene, current, 1.0, false))
+    }
+    if glass.Saturation != 1.0 {
+        const saturation = glassSaturationMatrix(f64.From(glass.Saturation))
+        const saturated = glassColorMatrixGroup(&scene, current, saturation.rows, saturation.offset) else { return }
+        current = saturated
+        currentArena = newArena<GpuNode>()
+        discard currentArena.add(glassGroupNode(&scene, current, 1.0, false))
+    }
+    discard currentArena
+    const mapIndex = sceneTextureIndex(&scene, mapValue.key)
+    const mapSlot = i32.From(mapIndex) else { return }
+    const displaced = glassDisplacementGroup(&scene, current, shape, maxValue, mapSlot) else { return }
+    var piece = newArena<GpuNode>()
+    discard piece.add(glassGroupNode(&scene, displaced, 1.0, false))
+    clipNodes(&piece, .Rounded(shape))
+    var result = newArena<GpuNode>()
+    if opacity < 1.0 {
+        appendOpacityGroup(&result, &scene, $piece, opacity)
+    } else {
+        appendNodes(&result, $piece)
+    }
+    clipNodes(&result, clip)
+    appendNodes(&nodes, $result)
+}
+
+fn backdropFilterExtra(&filters arena<cssFilterOp>) f64 {
+    var extra = 0.0
+    var index u64 = 0
+    while index < filters.len() {
+        const op = filterOpAt(&filters, index)
+        index += 1
+        if op.kind == 1 {
+            extra += blurComputePixels(op.amount)
+        }
+    }
+    extra
+}
+
+/// gtk_widget_create_render_node backdrop-filter: paste the backdrop, filter it and clip it to the border box.
+fn appendBackdropFilter(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &baseline arena<GpuNode>, hasBackdrop bool, &filters arena<cssFilterOp>, shapeIn RoundedBox, clip NodeClip) void {
+    discard state
+    if filters.len() == 0 return
+    var shape = normalizedRoundedBox(shapeIn)
+    if shape.Width <= 0.0 || shape.Height <= 0.0 return
+    const bounds = [f64.From(shape.X), f64.From(shape.Y), f64.From(shape.Width), f64.From(shape.Height)]
+    var emptyBaseline = newArena<GpuNode>()
+    var paste Option<glassGroupRef> = .None
+    if hasBackdrop {
+        paste = glassPasteGroup(&scene, &baseline, bounds)
+    } else {
+        paste = glassPasteGroup(&scene, &emptyBaseline, bounds)
+    }
+    const created = paste else { return }
+    var child = newArena<GpuNode>()
+    const extra = backdropFilterExtra(&filters)
+    if extra > 0.0 {
+        const enlarged = [bounds[0] - extra, bounds[1] - extra, bounds[2] + 2.0 * extra, bounds[3] + 2.0 * extra]
+        child = glassTileReflect(&scene, created, bounds, enlarged)
+    } else {
+        discard child.add(glassGroupNode(&scene, created, 1.0, false))
+    }
+    if child.len() == 0 return
+    var filtered = newArena<GpuNode>()
+    appendCssFiltered(&filtered, &scene, $child, &filters, .Unclipped)
+    clipNodes(&filtered, .Rounded(shape))
+    clipNodes(&filtered, clip)
+    appendNodes(&nodes, $filtered)
+    discard shape
+}
+
+fn glassSame(left Glass, right Glass) bool {
+    left.Blur == right.Blur && left.Refraction == right.Refraction && left.Bezel == right.Bezel && left.Zoom == right.Zoom && left.Saturation == right.Saturation && left.Opacity == right.Opacity
+}
+
+/// sit_widget_set_glass: copied glass parameters, None removes them.
+fn widgetSetGlass(id WidgetId, glass Option<Glass>) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, glass) {
+        const slot = liveSlot(&state, id) else { return false }
+        var node = takeWidget(&state, slot)
+        var accepted = true
+        var changed = false
+        match glass {
+            None: {
+                if node.glassSet {
+                    node.glassSet = false
+                    node.glass = zeroGlass()
+                    changed = true
+                }
+            }
+            Some(value): {
+                if !glassValid(value) {
+                    accepted = false
+                } else {
+                    if !node.glassSet || !glassSame(node.glass, value) {
+                        node.glassSet = true
+                        node.glass = value
+                        changed = true
+                    }
+                }
+            }
+        }
+        restoreWidget(&state, slot, $node)
+        if accepted && changed {
+            markDrawPending(&state)
+        }
+        accepted
+    })
+}
+
+fn widgetGlassAcceleratedIn(&state UiState, slot u32) bool {
+    if !state.glassAccelerated return false
+    var current = slot
+    while current != noWidget() {
+        if kindIsNative(widgetKindOf(&state, current)) return true
+        current = widgetLink(&state, current, 0)
+    }
+    false
+}
+
+/// sit_widget_get_glass_accelerated: false when the native renders on a CPU Vulkan device or has none.
+fn widgetGlassAccelerated(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetGlassAcceleratedIn(&state, slot)
+    })
+}
+
+/// sit_glass_supported.
+fn GlassSupported() bool {
+    true
+}
+
+fn widgetOwnBackdrop(&state UiState, slot u32) bool {
+    var style = takeStyle(&state, slot)
+    const backdrop = style.backdropFilters.len() > 0
+    restoreStyle(&state, slot, $style)
+    if backdrop return true
+    const node = takeWidget(&state, slot)
+    const glass = node.glassSet
+    restoreWidget(&state, slot, $node)
+    glass
+}
+
+fn widgetGlassOf(&state UiState, slot u32) Option<Glass> {
+    const node = takeWidget(&state, slot)
+    const present = node.glassSet
+    const glass = node.glass
+    restoreWidget(&state, slot, $node)
+    if !present return .None
+    .Some(glass)
+}

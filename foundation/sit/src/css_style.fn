@@ -74,6 +74,7 @@ enum cssProperty {
     BoxShadow
     Opacity
     Filter
+    BackdropFilter
     Transform
     Font
     FontFamily
@@ -144,6 +145,7 @@ struct cssStyle {
     boxShadows own arena<cssShadow>
     opacity f64
     filters own arena<cssFilterOp>
+    backdropFilters own arena<cssFilterOp>
     transforms own arena<cssTransformOp>
     fontFamily String
     fontSize f64
@@ -244,6 +246,7 @@ fn initialCssStyle(fontFamily String, fontSize f64) cssStyle {
         boxShadows = newArena<cssShadow>()
         opacity = 1.0
         filters = newArena<cssFilterOp>()
+        backdropFilters = newArena<cssFilterOp>()
         transforms = newArena<cssTransformOp>()
         fontFamily = text.Copy(fontFamily)
         fontSize = fontSize
@@ -384,6 +387,7 @@ fn copyCssProperty(&style cssStyle, &source cssStyle, property cssProperty) void
         BoxShadow: { style.boxShadows = copyCssShadows(&source.boxShadows) }
         Opacity: { style.opacity = source.opacity }
         Filter: { style.filters = copyCssFilters(&source.filters) }
+        BackdropFilter: { style.backdropFilters = copyCssFilters(&source.backdropFilters) }
         Transform: { style.transforms = copyCssTransforms(&source.transforms) }
         FontFamily: { style.fontFamily = text.Copy(source.fontFamily) }
         FontSize: { style.fontSize = source.fontSize }
@@ -503,6 +507,7 @@ fn cssAllProperties() own arena<cssProperty> {
     discard list.add(.BoxShadow)
     discard list.add(.Opacity)
     discard list.add(.Filter)
+    discard list.add(.BackdropFilter)
     discard list.add(.Transform)
     discard list.add(.TextDecoration)
     discard list.add(.IconSource)
@@ -610,6 +615,7 @@ fn cssPropertyCode(name String) cssProperty {
     if name == "box-shadow" return .BoxShadow
     if name == "opacity" return .Opacity
     if name == "filter" return .Filter
+    if name == "backdrop-filter" return .BackdropFilter
     if name == "transform" return .Transform
     if name == "font" return .Font
     if name == "font-family" return .FontFamily
@@ -2102,6 +2108,15 @@ fn applyCssDeclaration(
                 None: false
                 Some(value): {
                     style.filters = value
+                    true
+                }
+            }
+        }
+        BackdropFilter: {
+            match evalCssFilter(&tokens, &colors, style.color, lenient, fontSize) {
+                None: false
+                Some(value): {
+                    style.backdropFilters = value
                     true
                 }
             }

@@ -69,12 +69,39 @@ struct VulkanRenderer {
     stopMemory u64
     stopMap *void
     groupSampler u64
+    mapSampler u64
+    accelerated bool
     targets own arena<groupTarget>
     setPools own arena<u64>
     textures own rendererTextures
 }
 
 /// An offscreen a group renders into, kept across frames and grown in steps of 64 pixels.
+@layout(c)
+struct PostPush {
+    P0 [4]f32
+    P1 [4]f32
+    P2 [4]f32
+    P3 [4]f32
+    P4 [4]f32
+    Mode i32
+    Size i32
+    Offset i32
+    Extent i32
+    Alpha i32
+}
+
+fn postPushBase(mode i32, size i32, offset i32, extent i32, alpha i32) PostPush {
+    PostPush {
+        Mode = mode Size = size Offset = offset Extent = extent Alpha = alpha
+        P0 = [0.0, 0.0, 0.0, 0.0]
+        P1 = [0.0, 0.0, 0.0, 0.0]
+        P2 = [0.0, 0.0, 0.0, 0.0]
+        P3 = [0.0, 0.0, 0.0, 0.0]
+        P4 = [0.0, 0.0, 0.0, 0.0]
+    }
+}
+
 struct groupTarget {
     image u64
     memory u64
@@ -145,6 +172,18 @@ fn graphicsFamily(physical *void, surface u64) i32 {
     }
 }
 
+fn physicalDeviceType(physical *void) u32 {
+    // SAFETY: the properties block is sized for VkPhysicalDeviceProperties and released after reading.
+    unsafe {
+        const memory = nativeZeroed(sizeOf<VkPhysicalDeviceProperties>())
+        const props = pointerCast<*VkPhysicalDeviceProperties>(memory)
+        vkGetPhysicalDeviceProperties(physical, props)
+        const kind = (*props).DeviceType
+        nativeRelease(memory)
+        return kind
+    }
+}
+
 fn pickDevice(&renderer VulkanRenderer) bool {
     // SAFETY: the device list is a local array of eight slots and count limits the enumeration.
     unsafe {
@@ -162,6 +201,7 @@ fn pickDevice(&renderer VulkanRenderer) bool {
             if family >= 0 {
                 renderer.physical = devices[slot]
                 renderer.family = wordFromInt(family)
+                renderer.accelerated = physicalDeviceType(devices[slot]) != 4
                 return true
             }
             index += 1
@@ -472,6 +512,29 @@ fn createAtlas(&renderer VulkanRenderer) bool {
         var groupSampler u64 = 0
         discard vkOk(vkCreateSampler(renderer.device, addressOf(unnormalized), null<*const VkAllocationCallbacks>(), addressOf(groupSampler)), "group sampler")
         renderer.groupSampler = groupSampler
+        const mapFilter = VkSamplerCreateInfo {
+            SType = 31
+            PNext = null<*const void>()
+            Flags = 0
+            MagFilter = 1
+            MinFilter = 1
+            MipmapMode = 0
+            AddressModeU = 2
+            AddressModeV = 2
+            AddressModeW = 2
+            MipLodBias = 0.0
+            AnisotropyEnable = 0
+            MaxAnisotropy = 1.0
+            CompareEnable = 0
+            CompareOp = 0
+            MinLod = 0.0
+            MaxLod = 0.0
+            BorderColor = 0
+            UnnormalizedCoordinates = 0
+        }
+        var mapSampler u64 = 0
+        discard vkOk(vkCreateSampler(renderer.device, addressOf(mapFilter), null<*const VkAllocationCallbacks>(), addressOf(mapSampler)), "map sampler")
+        renderer.mapSampler = mapSampler
         const sideBytes = u64.From(AtlasBytes()) else { return false }
         const staging = createBuffer(renderer.device, renderer.physical, sideBytes, 1)
         renderer.staging = staging.Handle
@@ -703,7 +766,7 @@ fn createPostPipeline(&renderer VulkanRenderer) bool {
     // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
     unsafe {
         var setLayout = renderer.setLayout
-        const push = VkPushConstantRange { StageFlags = 16 Offset = 0 Size = 20 }
+        const push = VkPushConstantRange { StageFlags = 16 Offset = 0 Size = 100 }
         const layoutInfo = VkPipelineLayoutCreateInfo {
             SType = 30
             PNext = null<*const void>()
@@ -944,8 +1007,8 @@ fn recordShadowBlur(&renderer VulkanRenderer, target u64, area GpuGroup) void {
                 mode += 2
             }
             const length = if vertical { area.Height } else { area.Width }
-            var constants [5]i32 = [mode, passSize, passOffset, length, area.Alpha]
-            vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 20, pointerCast<*const void>(addressOf(constants[0])))
+            var constants = postPushBase(mode, passSize, passOffset, length, area.Alpha)
+            vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 100, pointerCast<*const void>(addressOf(constants)))
             vkCmdDraw(renderer.command, 3, 1, 0, 0)
             vkCmdEndRendering(renderer.command)
             imageBarrier(renderer.command, writeImage, 2, 5, 256, 32, 1024, 128)
@@ -1031,6 +1094,8 @@ fn OpenVulkan(displayAddress u64, surfaceAddress u64, width u32, height u32) Opt
         stopMemory = 0
         stopMap = instance
         groupSampler = 0
+        mapSampler = 0
+        accelerated = false
         targets = newArena<groupTarget>()
         setPools = newArena<u64>()
         textures = newRendererTextures()
@@ -1381,7 +1446,7 @@ fn targetSet(&renderer VulkanRenderer, index i32) u64 {
 }
 
 /// Fullscreen post pass writing image through view with set, clear/don't-care target, leaving it shader readable.
-fn recordPostQuad(&renderer VulkanRenderer, passView u64, image u64, width u32, height u32, passSet u64, constants [5]i32) void {
+fn recordPostQuad(&renderer VulkanRenderer, passView u64, image u64, width u32, height u32, passSet u64, constants PostPush) void {
     imageBarrier(renderer.command, image, 0, 2, 0, 256, 128, 1024)
     // SAFETY: the attachment, extent and push constants are locals and the images belong to renderer targets.
     unsafe {
@@ -1417,7 +1482,7 @@ fn recordPostQuad(&renderer VulkanRenderer, passView u64, image u64, width u32, 
         vkCmdSetScissor(renderer.command, 0, 1, addressOf(scissor))
         vkCmdBindPipeline(renderer.command, 0, renderer.post)
         vkCmdBindDescriptorSets(renderer.command, 0, renderer.postLayout, 0, 1, addressOf(passSet), 0, null<*const u32>())
-        vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 20, pointerCast<*const void>(addressOf(constants[0])))
+        vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 100, pointerCast<*const void>(addressOf(constants)))
         vkCmdDraw(renderer.command, 3, 1, 0, 0)
         vkCmdEndRendering(renderer.command)
     }
@@ -1475,10 +1540,63 @@ fn recordMaskEffect(&renderer VulkanRenderer, target u64, maskSlot u64, maskMode
     if passHeight > 0 {
         maskHeight = passHeight
     }
-    const combine [5]i32 = [8, maskMode, 0, 0, 255]
+    const combine = postPushBase(8, maskMode, 0, 0, 255)
     recordPostQuad(&renderer, scratchView, scratchImage, maskWidth, maskHeight, maskSet, combine)
-    const copy [5]i32 = [16, 0, 0, 0, 255]
+    const copy = postPushBase(16, 0, 0, 0, 255)
     recordPostQuad(&renderer, mainView, mainImage, maskWidth, maskHeight, scratchSet, copy)
+}
+
+/// groupEffectColorMatrix: applies the color matrix stored at stops index area.Aux to group source area.Source.
+fn recordColorMatrixEffect(&renderer VulkanRenderer, target u64, area GpuGroup) void {
+    const sourceIndex = area.Source
+    if sourceIndex < 0 return
+    const sourceSet = targetSet(&renderer, sourceIndex)
+    if sourceSet == 0 return
+    const found = match renderer.targets.take(target) {
+        None: {
+            return
+        }
+        Some(value): value
+    }
+    const mainView = found.imageView
+    const mainImage = found.image
+    renderer.targets.restore(target, found)
+    if mainView == 0 return
+    const width = u32.From(area.Width) else { return }
+    const height = u32.From(area.Height) else { return }
+    const constants = postPushBase(32, area.Aux, 0, 0, 255)
+    recordPostQuad(&renderer, mainView, mainImage, width, height, sourceSet, constants)
+}
+
+/// groupEffectDisplacement: samples the child group area.Source through the displacement map texture area.Aux.
+fn recordDisplacementEffect(&renderer VulkanRenderer, target u64, area GpuGroup) void {
+    if area.Source < 0 || area.Aux < 0 return
+    const childSlot = u64.From(area.Source) else { return }
+    if childSlot >= renderer.targets.len() return
+    const childView = targetView(&renderer, childSlot)
+    const mapIndex = u64.From(area.Aux) else { return }
+    const mapView = frameTextureView(&renderer, mapIndex)
+    if childView == 0 || mapView == 0 return
+    const found = match renderer.targets.take(target) {
+        None: {
+            return
+        }
+        Some(value): value
+    }
+    const mainView = found.imageView
+    const mainImage = found.image
+    const effectSet = found.maskSet
+    renderer.targets.restore(target, found)
+    if mainView == 0 || effectSet == 0 return
+    writeSet(renderer.device, effectSet, renderer.mapSampler, mapView, renderer.groupSampler, childView, renderer.stops)
+    const width = u32.From(area.Width) else { return }
+    const height = u32.From(area.Height) else { return }
+    var constants = postPushBase(64, 0, 0, 0, 255)
+    constants.P0 = [area.Params[0], area.Params[1], area.Params[2], area.Params[3]]
+    constants.P1 = [area.Params[4], area.Params[5], 0.0, 0.0]
+    constants.P2 = [area.Params[6], area.Params[7], area.Params[8], area.Params[9]]
+    constants.P3 = [area.Params[10], area.Params[11], 0.0, 0.0]
+    recordPostQuad(&renderer, mainView, mainImage, width, height, effectSet, constants)
 }
 
 /// One rendering instance: clears target, then records every draw of pass from cursor on.
@@ -1613,6 +1731,19 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             const area = *(groups + group)
             const target = u64.From(group)
             const pass = i32.From(group) else { break }
+            const deferred = area.Effect == groupEffectColorMatrix() || area.Effect == groupEffectDisplacement()
+            if deferred {
+                if ensureTarget(&renderer, target, area.Width, area.Height) != 0 {
+                    if area.Effect == groupEffectColorMatrix() {
+                        recordColorMatrixEffect(&renderer, target, area)
+                    }
+                    if area.Effect == groupEffectDisplacement() {
+                        recordDisplacementEffect(&renderer, target, area)
+                    }
+                }
+                group += 1
+                continue
+            }
             if ensureTarget(&renderer, target, area.Width, area.Height) == 0 {
                 while cursor < drawCount && (*(draws + cursor)).Pass == pass {
                     cursor += 1

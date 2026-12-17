@@ -59,6 +59,7 @@ fn recordFrame(&stats FrameStats, name String, builtAt u64, drawStart u64, waite
 }
 
 task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
+    const readyLater = ready.clone()
     ready.send(key) else error {
         discard error
         return
@@ -74,6 +75,14 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>
         None: {
             return
         }
+    }
+    var readyCode = key
+    if renderer.accelerated {
+        readyCode = key + 1073741824
+    }
+    readyLater.send(readyCode) else error {
+        discard error
+        return
     }
     var stats = newStats()
     var drawStart = monotonicNanoseconds()

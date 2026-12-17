@@ -722,6 +722,64 @@ fn borderMatrixUsable(matrix [16]f64) bool {
     true
 }
 
+fn borderTransformedRegion(box WidgetBorderBox, matrix [16]f64, nativeWidth i32, nativeHeight i32, nativeX i32, nativeY i32) Option<own Region> {
+    if !borderMatrixUsable(matrix) return .None
+    const xx = matrix[0]
+    const yx = matrix[1]
+    const xy = matrix[4]
+    const yy = matrix[5]
+    if xy != 0.0 || yx != 0.0 return .None
+    if xx == 0.0 || yy == 0.0 return .Some(NewRegion())
+    const x = box.X * xx + matrix[12] + realOf(nativeX)
+    const y = box.Y * yy + matrix[13] + realOf(nativeY)
+    const width = box.Width * xx
+    const height = box.Height * yy
+    const scaledLeft = reals.Smaller(x, x + width)
+    const scaledTop = reals.Smaller(y, y + height)
+    var flipped usize = 0
+    if xx < 0.0 {
+        flipped = flipped ^ 1
+    }
+    if yy < 0.0 {
+        flipped = flipped ^ 3
+    }
+    var widths [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var heights [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var corner usize = 0
+    while corner < 4 {
+        const source usize = corner
+        var mapped = source
+        if corner == 0 {
+            mapped = 0 ^ flipped
+        }
+        if corner == 1 {
+            mapped = 1 ^ flipped
+        }
+        if corner == 2 {
+            mapped = 2 ^ flipped
+        }
+        if corner == 3 {
+            mapped = 3 ^ flipped
+        }
+        widths[source] = box.CornerWidths[mapped] * reals.Abs(xx)
+        heights[source] = box.CornerHeights[mapped] * reals.Abs(yy)
+        corner += 1
+    }
+    const scaled = WidgetBorderBox { X = scaledLeft Y = scaledTop Width = reals.Abs(width) Height = reals.Abs(height) CornerWidths = widths CornerHeights = heights }
+    .Some(borderRegionRows(scaled, nativeWidth, nativeHeight))
+}
+
+fn widgetVisualClipBoxFor(node widgetNode) WidgetBorderBox {
+    WidgetBorderBox {
+        X = f64.From(node.visualClip.X)
+        Y = f64.From(node.visualClip.Y)
+        Width = f64.From(node.visualClip.Width)
+        Height = f64.From(node.visualClip.Height)
+        CornerWidths = [f64.From(node.visualClip.Widths[0]), f64.From(node.visualClip.Widths[1]), f64.From(node.visualClip.Widths[2]), f64.From(node.visualClip.Widths[3])]
+        CornerHeights = [f64.From(node.visualClip.Heights[0]), f64.From(node.visualClip.Heights[1]), f64.From(node.visualClip.Heights[2]), f64.From(node.visualClip.Heights[3])]
+    }
+}
+
 fn widgetCreateBorderRegion(id WidgetId, transform Transform) Option<own Region> {
     ui.Edit(fn(&state UiState) Option<own Region> capture(id, transform) {
         const slot = liveSlot(&state, id) else { return .None }
@@ -745,51 +803,28 @@ fn widgetCreateBorderRegion(id WidgetId, transform Transform) Option<own Region>
         if !nativePresented || nativeWidth <= 0 || nativeHeight <= 0 return .None
         const toNative = widgetComputeTransformIn(&state, slot, native) else { return .None }
         const matrix = transformMultiply(transform.matrix, toNative)
-        if !borderMatrixUsable(matrix) return .None
-        const xx = matrix[0]
-        const yx = matrix[1]
-        const xy = matrix[4]
-        const yy = matrix[5]
-        if xy != 0.0 || yx != 0.0 return .None
-        if xx == 0.0 || yy == 0.0 return .Some(NewRegion())
         const box = widgetBorderBoxIn(&state, slot)
-        const x = box.X * xx + matrix[12] + realOf(nativeX)
-        const y = box.Y * yy + matrix[13] + realOf(nativeY)
-        const width = box.Width * xx
-        const height = box.Height * yy
-        const scaledLeft = reals.Smaller(x, x + width)
-        const scaledTop = reals.Smaller(y, y + height)
-        var flipped usize = 0
-        if xx < 0.0 {
-            flipped = flipped ^ 1
+        var region = match borderTransformedRegion(box, matrix, nativeWidth, nativeHeight, nativeX, nativeY) {
+            None: { return .None }
+            Some(value): value
         }
-        if yy < 0.0 {
-            flipped = flipped ^ 3
+        var ancestor = slot
+        while ancestor != native {
+            const ancestorNode = takeWidget(&state, ancestor)
+            const hasClip = ancestorNode.visualClipSet
+            const clipBox = widgetVisualClipBoxFor(ancestorNode)
+            restoreWidget(&state, ancestor, $ancestorNode)
+            if hasClip {
+                const ancestorToSlot = widgetComputeTransformIn(&state, ancestor, slot) else { return .None }
+                const clipMatrix = transformMultiply(ancestorToSlot, matrix)
+                var clipRegion = match borderTransformedRegion(clipBox, clipMatrix, nativeWidth, nativeHeight, nativeX, nativeY) {
+                    None: { return .None }
+                    Some(value): value
+                }
+                RegionIntersect(&region, &clipRegion)
+            }
+            ancestor = widgetLink(&state, ancestor, 0)
         }
-        var widths [4]f64 = [0.0, 0.0, 0.0, 0.0]
-        var heights [4]f64 = [0.0, 0.0, 0.0, 0.0]
-        var corner usize = 0
-        while corner < 4 {
-            const source usize = corner
-            var mapped = source
-            if corner == 0 {
-                mapped = 0 ^ flipped
-            }
-            if corner == 1 {
-                mapped = 1 ^ flipped
-            }
-            if corner == 2 {
-                mapped = 2 ^ flipped
-            }
-            if corner == 3 {
-                mapped = 3 ^ flipped
-            }
-            widths[source] = box.CornerWidths[mapped] * reals.Abs(xx)
-            heights[source] = box.CornerHeights[mapped] * reals.Abs(yy)
-            corner += 1
-        }
-        const scaled = WidgetBorderBox { X = scaledLeft Y = scaledTop Width = reals.Abs(width) Height = reals.Abs(height) CornerWidths = widths CornerHeights = heights }
-        const region = borderRegionRows(scaled, nativeWidth, nativeHeight)
         .Some(region)
     })
 }

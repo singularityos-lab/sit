@@ -130,7 +130,11 @@ struct Native implements Widget {
 
     /// gtk_native_get_surface_scale: the fractional scale of the native surface.
     fn GetSurfaceScale(self) f64 {
-        ui.Edit(fn(&state UiState) f64 { f64.From(state.scale) })
+        const id = self.id
+        ui.Edit(fn(&state UiState) f64 capture(id) {
+            const fractional = windowFractionalScale(id) else { return f64.From(state.scale) }
+            fractional
+        })
     }
 
     /// gtk_native_get_surface_transform: where the native's own coordinates start on its surface.
