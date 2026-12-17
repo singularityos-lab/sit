@@ -375,6 +375,7 @@ fn listBaseEnsurePlan(&state UiState, slot u32, &binds arena<listItemCall>, &des
                 }
             }
             setTileIn(&state, value.tiles, position, reused, serial)
+            listTileAccessiblePosition(&state, reused, position, count)
             var item = listItemOf(&state, reused)
             item.serial = 0
             item.bound = false
@@ -608,6 +609,8 @@ fn listBaseItemsChanged(id WidgetId, position u32, removed u32, added u32) void 
                 if entry[1] == serial && serial != 0 && entry[0] != u64.From(noWidget()) {
                     const widget = u32.From(entry[0]) else { noWidget() }
                     setTileIn(&state, value.tiles, at, widget, serial)
+                    const total = modelCountIn(&state, value.model)
+                    listTileAccessiblePosition(&state, widget, at, total)
                     discard released.take(index)
                     var cleared [2]u64 = [u64.From(noWidget()), 0]
                     released.restore(index, $cleared)
@@ -631,8 +634,38 @@ fn listBaseItemsChanged(id WidgetId, position u32, removed u32, added u32) void 
         value.selected = trackerItemsChanged(&state, value.selected, serials[2], position, removed, added, count, &reused)
         storeListBase(&state, slot, value)
         queueResize(&state, slot)
+        if removed != added {
+            listTilesAccessibleSetSize(&state, slot)
+        }
     })
     listBaseSync(id)
+}
+
+/// The POS_IN_SET and SET_SIZE relations gtk_list_item_manager gives a widget it puts on an item.
+fn listTileAccessiblePosition(&state UiState, widget u32, position u32, total u32) void {
+    if listItemOf(&state, widget).role == listItemRoleCell() return
+    const id = widgetIdOf(&state, widget)
+    const index = i32.From(position + 1) else { return }
+    const size = i32.From(total) else { return }
+    a11yUpdateRelation(&state, id, .PosInSet, AccessibleInteger(index))
+    a11yUpdateRelation(&state, id, .SetSize, AccessibleInteger(size))
+}
+
+/// gtk_list_item_manager_model_n_items_changed_cb: every item widget gets the new SET_SIZE.
+fn listTilesAccessibleSetSize(&state UiState, slot u32) void {
+    const value = listBaseOf(&state, slot)
+    const total = modelCountIn(&state, value.model)
+    const size = i32.From(total) else { return }
+    const count = tileCountIn(&state, value.tiles)
+    var position u32 = 0
+    while position < count {
+        const widget = tileWidgetIn(&state, value.tiles, position)
+        position += 1
+        if widget == noWidget() continue
+        if listItemOf(&state, widget).role == listItemRoleCell() continue
+        const id = widgetIdOf(&state, widget)
+        a11yUpdateRelation(&state, id, .SetSize, AccessibleInteger(size))
+    }
 }
 
 /// The selection-changed handler of the item manager: the selected state of the widgets in range.

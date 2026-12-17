@@ -193,6 +193,7 @@ fn colorSwatchChangeSelected(swatch WidgetId, selected bool) void {
         target.UnsetStateFlags(StateFlagsSelected())
     }
     const now = colorSwatchIsSelected(swatch)
+    colorSwatchUpdateAccessible(swatch)
     if was == now return
     colorSwatchUpdateIcon(swatch)
     if now {
@@ -298,7 +299,21 @@ fn colorSwatchSetSelectable(swatch WidgetId, selectable bool) void {
     const value = swatchValue(swatch)
     if value.selectable == selectable return
     editSwatch(swatch, fn(&entry colorSwatchState) void capture(selectable) { entry.selectable = selectable })
+    colorSwatchUpdateAccessible(swatch)
     notifyProperty(swatch, "selectable")
+}
+
+/// update_accessible_properties: CHECKED follows the selection of a selectable swatch.
+fn colorSwatchUpdateAccessible(swatch WidgetId) void {
+    const selectable = swatchValue(swatch).selectable
+    const selected = colorSwatchIsSelected(swatch)
+    ui.Edit(fn(&state UiState) void capture(swatch, selectable, selected) {
+        if !selectable {
+            a11yResetState(&state, swatch, .Checked)
+            return
+        }
+        a11yUpdateState(&state, swatch, .Checked, AccessibleTristateOf(if selected { .True } else { .False }))
+    })
 }
 
 /// The has-menu property.

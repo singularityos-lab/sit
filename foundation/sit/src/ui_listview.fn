@@ -157,11 +157,14 @@ struct ListView implements Widget {
 
     /// gtk_list_view_set_model.
     fn SetModel(self, model IsSelectionModel) void {
-        discard listBaseSetModel(self.id, .Some(model.ModelHandle()))
+        const handle = model.ModelHandle()
+        if !listBaseSetModel(self.id, .Some(handle)) return
+        listViewAccessibleMulti(self.id, .Some(handle))
     }
 
     fn UnsetModel(self) void {
-        discard listBaseSetModel(self.id, .None)
+        if !listBaseSetModel(self.id, .None) return
+        listViewAccessibleMulti(self.id, .None)
     }
 
     fn GetFactory(self) Option<ListItemFactory> {
@@ -363,11 +366,14 @@ struct GridView implements Widget {
     }
 
     fn SetModel(self, model IsSelectionModel) void {
-        discard listBaseSetModel(self.id, .Some(model.ModelHandle()))
+        const handle = model.ModelHandle()
+        if !listBaseSetModel(self.id, .Some(handle)) return
+        listViewAccessibleMulti(self.id, .Some(handle))
     }
 
     fn UnsetModel(self) void {
-        discard listBaseSetModel(self.id, .None)
+        if !listBaseSetModel(self.id, .None) return
+        listViewAccessibleMulti(self.id, .None)
     }
 
     fn GetFactory(self) Option<ListItemFactory> {
@@ -511,4 +517,16 @@ fn GridViewOf(widget Widget) Option<GridView> {
     })
     if !matches return .None
     .Some(GridView { id = id thread = currentUiThread() })
+}
+
+/// The MULTI_SELECTABLE update of gtk_list_view_set_model and gtk_grid_view_set_model.
+fn listViewAccessibleMulti(id WidgetId, model Option<WidgetId>) void {
+    ui.Edit(fn(&state UiState) void capture(id, model) {
+        var multi = false
+        match model {
+            None: {}
+            Some(handle): { multi = modelKindIn(&state, handle) == modelKindMulti() }
+        }
+        a11yUpdateProperty(&state, id, .MultiSelectable, AccessibleBoolean(multi))
+    })
 }

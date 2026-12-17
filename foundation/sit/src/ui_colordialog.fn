@@ -323,6 +323,7 @@ fn colorButtonSetRgbaIn(&state UiState, slot u32, color Rgba) void {
         None: {}
         Some(swatch): colorSwatchSetRgbaIn(&state, swatch, color)
     }
+    a11yUpdateProperty(&state, button.swatch, .Label, AccessibleString(accessibleColorName(color)))
     notifyProperty(widgetIdOf(&state, slot), "rgba")
 }
 
@@ -431,6 +432,7 @@ fn NewColorDialogButton(dialog Option<ColorDialog>) ColorDialogButton {
         attachExtra(&state, slot, $data)
         colorButtonSetRgbaIn(&state, slot, Rgba { Red = 0.75 Green = 0.25 Blue = 0.25 Alpha = 1.0 })
         colorButtonUpdateSensitivity(&state, slot)
+        a11yUpdateProperty(&state, inner.id, .HasPopup, AccessibleBoolean(true))
     })
     discard inner.OnClicked(fn() void capture(id) { colorButtonClicked(id) })
     const created = ColorDialogButton { id = id thread = currentUiThread() }
@@ -726,6 +728,7 @@ fn NewFontDialogButton() FontDialogButton {
         storeFontButton(&state, slot, initial)
         notifyProperty(id, "font-desc")
         addWidgetClass(&state, button, "font")
+        a11yUpdateProperty(&state, inner.id, .HasPopup, AccessibleBoolean(true))
     })
     flushStateChanges()
     FontDialogButton { id = id thread = currentUiThread() }

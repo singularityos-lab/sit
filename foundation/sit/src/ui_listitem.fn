@@ -1,5 +1,7 @@
 package sit
 
+import std.text
+
 fn eventFactorySetup() u8 { 185 }
 fn eventFactoryBind() u8 { 186 }
 fn eventFactoryUnbind() u8 { 187 }
@@ -33,6 +35,8 @@ struct factoryRecord {
 struct cellRecord {
     live bool
     item Option<ModelItem>
+    accessibleLabel String
+    accessibleDescription String
 }
 
 /// GtkListItemBase, GtkListFactoryWidget and GtkListItem of one item widget.
@@ -85,6 +89,15 @@ fn runFactorySignal(factory WidgetId, kind u8, item ListItem) void {
             _: {}
         }
         false
+    })
+    if kind != eventFactoryTeardown() return
+    const id = item.id
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        if !isListItemSlot(&state, slot) return
+        if listItemOf(&state, slot).role != listItemRoleItem() return
+        a11yResetProperty(&state, id, .Label)
+        a11yResetProperty(&state, id, .Description)
     })
 }
 
@@ -208,7 +221,7 @@ fn scrollInfoAxisCompute(enabled bool, areaOrigin i32, areaSize i32, viewportOri
 }
 
 fn createCellIn(&state UiState) u32 {
-    const added = state.listModels.cells.add(cellRecord { live = true item = .None })
+    const added = state.listModels.cells.add(cellRecord { live = true item = .None accessibleLabel = "" accessibleDescription = "" })
     const tail487638 = u32.From(added) else { panic("list item table is full") }
     tail487638
 }
@@ -542,6 +555,51 @@ fn listItemUpdateIn(&state UiState, slot u32, position u32, serial u64, selected
         }
     }
     storeListItem(&state, slot, value)
+    const widget = widgetIdOf(&state, slot)
+    a11yUpdateState(&state, widget, .Selected, AccessibleBoolean(selected))
+}
+
+/// Stores the accessible label or description of the GtkListItem a cell holds; false when unchanged.
+fn cellSetAccessibleText(&state UiState, cell u32, description bool, value String) bool {
+    const at = u64.From(cell)
+    if at >= state.listModels.cells.len() return false
+    editArena<cellRecord, bool>(&state.listModels.cells, at, fn(&record cellRecord) bool capture(description, value) {
+        if description {
+            if text.Equal(record.accessibleDescription, value) return false
+            record.accessibleDescription = text.Copy(value)
+            return true
+        }
+        if text.Equal(record.accessibleLabel, value) return false
+        record.accessibleLabel = text.Copy(value)
+        true
+    })
+}
+
+/// The accessible label or description of the GtkListItem a cell holds.
+fn cellAccessibleText(&state UiState, cell u32, description bool) String {
+    const at = u64.From(cell)
+    if at >= state.listModels.cells.len() return ""
+    editArena<cellRecord, String>(&state.listModels.cells, at, fn(&record cellRecord) String capture(description) {
+        if description return text.Copy(record.accessibleDescription)
+        text.Copy(record.accessibleLabel)
+    })
+}
+
+/// gtk_list_item_set_accessible_label and gtk_list_item_set_accessible_description: an empty
+/// string clears the property, as NULL does.
+fn listItemSetAccessibleText(id WidgetId, description bool, value String) void {
+    ui.Edit(fn(&state UiState) void capture(id, description, value) {
+        const slot = liveSlot(&state, id) else { return }
+        if !isListItemSlot(&state, slot) return
+        const cell = listItemOf(&state, slot).cell
+        if !cellSetAccessibleText(&state, cell, description, value) return
+        const property AccessibleProperty = if description { .Description } else { .Label }
+        if text.ByteLen(value) == 0 {
+            a11yResetProperty(&state, id, property)
+            return
+        }
+        a11yUpdateProperty(&state, id, property, AccessibleString(value))
+    })
 }
 
 /// gtk_list_item_set_child inside a UI borrow.
@@ -588,6 +646,34 @@ struct ListItem {
             const value = listItemOf(&state, slot)
             if !value.bound return InvalidListPosition()
             value.position
+        })
+    }
+
+    /// gtk_list_item_set_accessible_label.
+    fn SetAccessibleLabel(self, label String) void {
+        listItemSetAccessibleText(self.id, false, label)
+    }
+
+    /// gtk_list_item_get_accessible_label.
+    fn GetAccessibleLabel(self) String {
+        ui.Edit(fn(&state UiState) String capture(self) {
+            const slot = liveSlot(&state, self.id) else { return "" }
+            const cell = listItemOf(&state, slot).cell
+            cellAccessibleText(&state, cell, false)
+        })
+    }
+
+    /// gtk_list_item_set_accessible_description.
+    fn SetAccessibleDescription(self, description String) void {
+        listItemSetAccessibleText(self.id, true, description)
+    }
+
+    /// gtk_list_item_get_accessible_description.
+    fn GetAccessibleDescription(self) String {
+        ui.Edit(fn(&state UiState) String capture(self) {
+            const slot = liveSlot(&state, self.id) else { return "" }
+            const cell = listItemOf(&state, slot).cell
+            cellAccessibleText(&state, cell, true)
         })
     }
 

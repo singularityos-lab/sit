@@ -121,6 +121,9 @@ fn colorEditorEntryApply(widget WidgetId) void {
 
 /// update_color: the sample swatch, the alpha scale and the entry follow the color.
 fn colorEditorUpdateColor(editor colorEditorRecord, color Rgba) void {
+    const swatch = editor.swatch
+    const label = "Color: " + accessibleColorName(color)
+    ui.Edit(fn(&state UiState) void capture(swatch, label) { a11yUpdateProperty(&state, swatch, .Label, AccessibleString(label)) })
     colorSwatchSetRgba(editor.swatch, color)
     colorScaleSetRgba(editor.aSlider, color)
     colorEditorEntrySetRgba(editor, color)

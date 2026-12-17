@@ -239,7 +239,7 @@ fn colorChooserRemovePalette(chooser WidgetId) void {
 }
 
 /// add_palette: a grid of swatches, edge classes on the first and last of each line.
-fn colorChooserAddPalette(chooser WidgetId, orientation Orientation, colorsPerLine i32, &colors arena<Rgba>) void {
+fn colorChooserAddPalette(chooser WidgetId, orientation Orientation, colorsPerLine i32, &colors arena<Rgba>, &names arena<String>) void {
     const cc = colorChooserValue(chooser) else { return }
     if colors.len() == 0 {
         colorChooserRemovePalette(chooser)
@@ -263,6 +263,13 @@ fn colorChooserAddPalette(chooser WidgetId, orientation Orientation, colorsPerLi
         const p = newColorSwatch()
         const at = u64.From(i) else { break }
         const color = visitArena<Rgba, Rgba>(&colors, at, fn(item Rgba) Rgba { item })
+        var swatchLabel = ""
+        if names.len() > 0 {
+            swatchLabel = visitArena<String, String>(&names, at, fn(item String) String { text.Copy(item) })
+        } else {
+            swatchLabel = "Color: " + accessibleColorName(color)
+        }
+        ui.Edit(fn(&state UiState) void capture(p, swatchLabel) { a11yUpdateProperty(&state, p, .Label, AccessibleString(swatchLabel)) })
         colorSwatchSetRgba(p, color)
         const line = i / colorsPerLine
         const pos = i % colorsPerLine
@@ -319,6 +326,10 @@ fn hexRgba(hex String) Rgba {
     rgbaFromPacked(packed, 1.0)
 }
 
+fn defaultPaletteNames() [45]String {
+    ["Very Light Blue", "Light Blue", "Blue", "Dark Blue", "Very Dark Blue", "Very Light Green", "Light Green", "Green", "Dark Green", "Very Dark Green", "Very Light Yellow", "Light Yellow", "Yellow", "Dark Yellow", "Very Dark Yellow", "Very Light Orange", "Light Orange", "Orange", "Dark Orange", "Very Dark Orange", "Very Light Red", "Light Red", "Red", "Dark Red", "Very Dark Red", "Very Light Purple", "Light Purple", "Purple", "Dark Purple", "Very Dark Purple", "Very Light Brown", "Light Brown", "Brown", "Dark Brown", "Very Dark Brown", "White", "Light Gray 1", "Light Gray 2", "Light Gray 3", "Light Gray 4", "Dark Gray 1", "Dark Gray 2", "Dark Gray 3", "Dark Gray 4", "Black"]
+}
+
 fn defaultPaletteHex() [45]String {
     ["99c1f1", "62a0ea", "3584e4", "1c71d8", "1a5fb4", "8ff0a4", "57e389", "33d17a", "2ec27e", "26a269", "f9f06b", "f8e45c", "f6d32d", "f5c211", "e5a50a", "ffbe6f", "ffa348", "ff7800", "e66100", "c64600", "f66151", "ed333b", "e01b24", "c01c28", "a51d2d", "dc8add", "c061cb", "9141ac", "813d9c", "613583", "cdab8f", "b5835a", "986a44", "865e3c", "63452c", "ffffff", "f6f5f4", "deddda", "c0bfbc", "9a9996", "77767b", "5e5c64", "3d3846", "241f31", "000000"]
 }
@@ -326,13 +337,16 @@ fn defaultPaletteHex() [45]String {
 /// add_default_palette: the 9 by 5 GNOME palette, one column per hue.
 fn colorChooserAddDefaultPalette(chooser WidgetId) void {
     const hexes = defaultPaletteHex()
+    const labels = defaultPaletteNames()
     var colors = newArena<Rgba>()
+    var names = newArena<String>()
     var index usize = 0
     while index < 45 {
         discard colors.add(hexRgba(hexes[index]))
+        discard names.add(text.Copy(labels[index]))
         index += 1
     }
-    colorChooserAddPalette(chooser, .Vertical, 5, &colors)
+    colorChooserAddPalette(chooser, .Vertical, 5, &colors, &names)
     editColorChooser(chooser, fn(&record colorChooserRecord) void { record.hasDefaultPalette = true })
 }
 
@@ -364,6 +378,7 @@ fn newColorChooserWidget() WidgetId {
     const custom = NewBox(.Horizontal, 4)
     custom.SetMarginTop(12)
     const button = newColorSwatch()
+    ui.Edit(fn(&state UiState) void capture(button) { a11yUpdateProperty(&state, button, .Label, AccessibleString("Add Color")) })
     const record = colorChooserRecord {
         widget = chooser
         palette = palette.id
@@ -407,7 +422,10 @@ fn newColorChooserWidget() WidgetId {
         if !entry.Is("(dddd)") continue
         i += 1
         const p = newColorSwatch()
-        colorSwatchSetRgba(p, colorFromTuple(entry))
+        const customColor = colorFromTuple(entry)
+        colorSwatchSetRgba(p, customColor)
+        const customLabel = "Custom color " + decimalSigned(i64.From(i)) + ": " + accessibleColorName(customColor)
+        ui.Edit(fn(&state UiState) void capture(p, customLabel) { a11yUpdateProperty(&state, p, .Label, AccessibleString(customLabel)) })
         colorSwatchSetCanDrop(p, true)
         colorChooserConnectCustom(chooser, p)
         custom.Append(widgetRefOfId(p))
@@ -517,7 +535,8 @@ fn colorChooserAddCustomPalette(chooser WidgetId, orientation Orientation, color
         discard list.add(colors[index])
         index += 1
     }
-    colorChooserAddPalette(chooser, orientation, colorsPerLine, &list)
+    var noNames = newArena<String>()
+    colorChooserAddPalette(chooser, orientation, colorsPerLine, &list, &noNames)
     const cc = colorChooserValue(chooser) else { return }
     const palette = Box { id = cc.palette thread = currentUiThread() }
     palette.ReorderChildAfter(widgetRefOfId(cc.customLabel), widgetRefOfId(lastChildIdOf(cc.palette)))

@@ -447,3 +447,22 @@ fn rec2100LinearToRec2020Linear(r f64, g f64, b f64) colorTriple {
 fn rec2020LinearToRec2100Linear(r f64, g f64, b f64) colorTriple {
     triple(r, g, b)
 }
+
+/// scale_round of gtkcolorchooserwidget.c.
+fn colorScaleRound(value f64, scale f64) i64 {
+    var rounded = reals.Floor(value * scale + 0.5)
+    if rounded < 0.0 { rounded = 0.0 }
+    if rounded > scale { rounded = scale }
+    const whole = i64.From(rounded) else { 0 }
+    whole
+}
+
+/// accessible_color_name: the color as red, green, blue and, when translucent, alpha percentages.
+fn accessibleColorName(color Rgba) String {
+    const red = decimalSigned(colorScaleRound(color.Red, 100.0))
+    const green = decimalSigned(colorScaleRound(color.Green, 100.0))
+    const blue = decimalSigned(colorScaleRound(color.Blue, 100.0))
+    const base = "Red " + red + "%, Green " + green + "%, Blue " + blue + "%"
+    if color.Alpha < 1.0 return base + ", Alpha " + decimalSigned(colorScaleRound(color.Alpha, 100.0)) + "%"
+    base
+}
