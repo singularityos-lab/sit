@@ -165,11 +165,6 @@ fn pointerSequence() u64 {
 }
 
 /// GdkEvent: one input event of a surface, positions in surface coordinates.
-/// The seat (GdkSeat) an input event came from: the display has one, with the source class as device.
-struct Seat {
-    source InputSource
-}
-
 struct InputEvent {
     kind EventType
     window u32
@@ -212,6 +207,7 @@ struct InputEvent {
 }
 
 fn newInputEvent(kind EventType, window u32, source InputSource, time u32, modifiers u32) InputEvent {
+    mirrorEventTime(source, time)
     InputEvent {
         kind = kind
         window = window

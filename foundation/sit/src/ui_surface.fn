@@ -141,6 +141,12 @@ struct Surface {
         self.nativeHandle().GetFrameClock()
     }
 
+    /// gdk_surface_get_device_position: where the pointer is over the surface and the modifier and
+    /// button mask; None while it is over another surface.
+    fn GetDevicePosition(self, device Device) Option<SurfaceDevicePosition> {
+        surfaceDevicePosition(self.native, device)
+    }
+
     /// gdk_surface_set_input_region: only the region, in surface coordinates, takes pointer and
     /// touch input; an empty region lets every event through to the surfaces below.
     fn SetInputRegion(self, &region Region) void {

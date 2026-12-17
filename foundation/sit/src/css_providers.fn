@@ -225,6 +225,12 @@ struct Display {
         })
     }
 
+    /// gdk_display_get_default_seat.
+    fn GetDefaultSeat(self) Option<Seat> {
+        discard self
+        displayDefaultSeat()
+    }
+
     /// gdk_display_get_monitor_at_surface.
     fn GetMonitorAtSurface(self, surface Surface) Option<Monitor> {
         discard self

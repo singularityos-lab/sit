@@ -764,6 +764,7 @@ fn takeFocusOnClick(&state UiState, slot u32) void {
 /// seat_handle_capabilities: binds a device when its capability appears and releases it when
 /// the capability goes away, so a pointer or keyboard that comes back gets a fresh object.
 fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
+    mirrorCapabilities(capabilities)
     const hasPointer = (capabilities & 1) != 0
     const hasKeyboard = (capabilities & 2) != 0
     match globals.pointer {
@@ -1519,6 +1520,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             dispatched = true
             const previous = swapInputDispatch(true)
             loopDispatchEvent(&globals, &loopStop, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &axes, &cursorShown, &keyboard, &selections, &transfers, &transferDoneSender, $event)
+            mirrorPointer(pointerSlot, pointerX, pointerY, buttonMask)
             discard swapInputDispatch(previous)
         }
         var wanted = presentedWindows()
@@ -2088,11 +2090,13 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
         WlPointerFrame(frame): loopOnWlPointerFrame(&globals, &records, &pointerX, &pointerY, &pointerSlot, &buttonMask, &axes, &keyboard, frame)
         WlKeyboardKeymap(keymap): {
             discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
+            mirrorKeyboard(keyboard.xkb)
         }
         WlKeyboardEnter(enter): loopOnWlKeyboardEnter(&records, &keyboard, enter)
         WlKeyboardLeave(leave): loopOnWlKeyboardLeave(&records, &keyboard, leave)
         WlKeyboardModifiers(modifiers): {
             keyboardModifiers(&keyboard, modifiers.modsDepressed, modifiers.modsLatched, modifiers.modsLocked, modifiers.group)
+            mirrorKeyboard(keyboard.xkb)
         }
         WlKeyboardRepeatInfo(info): {
             keyboard.haveServerRepeat = true

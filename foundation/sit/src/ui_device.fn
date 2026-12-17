@@ -1,0 +1,407 @@
+package sit
+
+import std.text
+
+extern c fn xkbKeymapNumLayoutsNative(keymap *void) u32 as xkb_keymap_num_layouts
+extern c fn xkbKeymapLayoutGetNameNative(keymap *void, layout u32) *const u8 as xkb_keymap_layout_get_name
+
+fn deviceHandleBase() u32 { 3422552064 }
+
+fn eventDeviceChanged() u8 { 25 }
+
+fn eventDeviceNotify() u8 { 26 }
+
+fn devicePointerId() u32 { 1 }
+
+fn deviceKeyboardId() u32 { 2 }
+
+fn deviceHandleId(device u32) WidgetId {
+    WidgetId { Slot = deviceHandleBase() + device Generation = 0 }
+}
+
+/// The logical pointer and keyboard of the seat as the UI thread last saw them.
+struct seatMirror {
+    hasPointer bool
+    hasKeyboard bool
+    pointerWindow u32
+    pointerX f64
+    pointerY f64
+    buttons u32
+    xkb xkbKeyboard
+    pointerTime u32
+    keyboardTime u32
+    capsLock bool
+    numLock bool
+    scrollLock bool
+    modifiers u32
+    layoutIndex i32
+    layoutNames own arena<String>
+}
+
+@threadlocal
+var seatState seatMirror = seatMirror {
+    hasPointer = false
+    hasKeyboard = false
+    pointerWindow = 4294967295
+    pointerX = 0.0
+    pointerY = 0.0
+    buttons = 0
+    xkb = xkbKeyboard { context = 0 keymap = 0 state = 0 }
+    pointerTime = 0
+    keyboardTime = 0
+    capsLock = false
+    numLock = false
+    scrollLock = false
+    modifiers = 0
+    layoutIndex = -1
+    layoutNames = newArena<String>()
+}
+
+fn xkbLedActive(&keyboard xkbKeyboard, name String) bool {
+    if keyboard.state == 0 return false
+    var active i32 = 0
+    const label = wlCString(name)
+    // SAFETY: the state belongs to keyboard and label is NUL-terminated for the call.
+    unsafe {
+        active = xkbStateLedNameIsActiveNative(xkbPointer(keyboard.state), pointerFromAddress<*const u8>(usize.From(label.address)))
+    }
+    active > 0
+}
+
+/// gdk_keymap_get_active_layout_index of the Wayland keymap.
+fn xkbActiveLayout(&keyboard xkbKeyboard) i32 {
+    if keyboard.state == 0 return -1
+    var layout u32 = 0
+    // SAFETY: the state belongs to keyboard.
+    unsafe {
+        layout = xkbStateSerializeLayoutNative(xkbPointer(keyboard.state), xkbStateLayoutEffective())
+    }
+    const index = i32.From(layout) else { return -1 }
+    index
+}
+
+/// gdk_keymap_get_layout_names of the Wayland keymap.
+fn xkbLayoutNames(&keyboard xkbKeyboard) own arena<String> {
+    var names = newArena<String>()
+    if keyboard.keymap == 0 return names
+    var count u32 = 0
+    // SAFETY: the keymap belongs to keyboard.
+    unsafe {
+        count = xkbKeymapNumLayoutsNative(xkbPointer(keyboard.keymap))
+    }
+    var index u32 = 0
+    while index < count {
+        var address u64 = 0
+        // SAFETY: index is below the keymap's layout count.
+        unsafe {
+            address = u64.From(pointerAddress(xkbKeymapLayoutGetNameNative(xkbPointer(keyboard.keymap), index)))
+        }
+        if address == 0 {
+            discard names.add("")
+        } else {
+            discard names.add(wlTextAt(address))
+        }
+        index += 1
+    }
+    names
+}
+
+fn sameNames(&left arena<String>, &right arena<String>) bool {
+    if left.len() != right.len() return false
+    var index u64 = 0
+    while index < left.len() {
+        const first = visitArena<String, String>(&left, index, fn(value String) String { text.Copy(value) })
+        const second = visitArena<String, String>(&right, index, fn(value String) String { text.Copy(value) })
+        if first != second return false
+        index += 1
+    }
+    true
+}
+
+fn copyNames(&names arena<String>) own arena<String> {
+    var copied = newArena<String>()
+    var index u64 = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(value String) String { text.Copy(value) })
+        discard copied.add($name)
+        index += 1
+    }
+    copied
+}
+
+/// The pointer side after a Wayland event: the surface it is over, where, and its buttons.
+fn mirrorPointer(window u32, x f64, y f64, buttons u32) void {
+    seatState.Edit(fn(&seat seatMirror) void capture(window, x, y, buttons) {
+        seat.pointerWindow = window
+        seat.pointerX = x
+        seat.pointerY = y
+        seat.buttons = buttons
+    })
+}
+
+/// wl_seat capabilities: which logical devices the seat has.
+fn mirrorCapabilities(capabilities u32) void {
+    seatState.Edit(fn(&seat seatMirror) void capture(capabilities) {
+        seat.hasPointer = (capabilities & 1) != 0
+        seat.hasKeyboard = (capabilities & 2) != 0
+    })
+}
+
+/// gdk_device_set_timestamp from the time of an event.
+fn mirrorEventTime(source InputSource, time u32) void {
+    seatState.Edit(fn(&seat seatMirror) void capture(source, time) {
+        match source {
+            Keyboard: { seat.keyboardTime = time }
+            _: { seat.pointerTime = time }
+        }
+    })
+}
+
+/// keyboard_handle_keymap and keyboard_handle_modifiers: the logical keyboard notifies every
+/// property the new keymap or modifier state changed.
+fn mirrorKeyboard(keyboard xkbKeyboard) void {
+    var current = keyboard
+    var names = xkbLayoutNames(&current)
+    const caps = xkbLedActive(&current, "Caps Lock")
+    const num = xkbLedActive(&current, "Num Lock")
+    const scroll = xkbLedActive(&current, "Scroll Lock")
+    const modifiers = xkbModifierState(&current)
+    const layout = xkbActiveLayout(&current)
+    var changed = seatState.Edit(fn(&seat seatMirror) own arena<String> capture(current, &names, caps, num, scroll, modifiers, layout) {
+        var notes = newArena<String>()
+        if seat.layoutIndex != layout { discard notes.add("active-layout-index") }
+        if seat.capsLock != caps { discard notes.add("caps-lock-state") }
+        if seat.numLock != num { discard notes.add("num-lock-state") }
+        if seat.scrollLock != scroll { discard notes.add("scroll-lock-state") }
+        if seat.modifiers != modifiers { discard notes.add("modifier-state") }
+        if !sameNames(&seat.layoutNames, &names) { discard notes.add("layout-names") }
+        seat.xkb = current
+        seat.capsLock = caps
+        seat.numLock = num
+        seat.scrollLock = scroll
+        seat.modifiers = modifiers
+        seat.layoutIndex = layout
+        seat.layoutNames = copyNames(&names)
+        notes
+    })
+    var index u64 = 0
+    while index < changed.len() {
+        const property = visitArena<String, String>(&changed, index, fn(value String) String { text.Copy(value) })
+        emitDeviceNotify(deviceHandleId(deviceKeyboardId()), property)
+        index += 1
+    }
+}
+
+fn emitDeviceNotify(target WidgetId, property String) void {
+    discard emitEach(target, eventDeviceNotify(), fn(&callback eventCallback) bool capture(property) {
+        match callback {
+            Name(call): { callMonitorName(call, text.Copy(property)) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// GdkSeat: the display's seat with its logical pointer and keyboard.
+struct Seat {
+    source InputSource
+
+    /// gdk_seat_get_display.
+    fn GetDisplay(self) Display {
+        discard self
+        Display { handle = 1 }
+    }
+
+    /// gdk_seat_get_capabilities: GdkSeatCapabilities of the logical devices.
+    fn GetCapabilities(self) u32 {
+        discard self
+        seatState.Edit(fn(&seat seatMirror) u32 {
+            var capabilities u32 = 0
+            if seat.hasPointer {
+                capabilities = capabilities | SeatCapabilityPointer()
+            }
+            if seat.hasKeyboard {
+                capabilities = capabilities | SeatCapabilityKeyboard()
+            }
+            capabilities
+        })
+    }
+
+    /// gdk_seat_get_pointer.
+    fn GetPointer(self) Option<Device> {
+        discard self
+        const present = seatState.Edit(fn(&seat seatMirror) bool { seat.hasPointer })
+        if !present return .None
+        .Some(Device { id = devicePointerId() })
+    }
+
+    /// gdk_seat_get_keyboard.
+    fn GetKeyboard(self) Option<Device> {
+        discard self
+        const present = seatState.Edit(fn(&seat seatMirror) bool { seat.hasKeyboard })
+        if !present return .None
+        .Some(Device { id = deviceKeyboardId() })
+    }
+}
+
+fn SeatCapabilityPointer() u32 { 1 }
+
+fn SeatCapabilityTouch() u32 { 2 }
+
+fn SeatCapabilityTabletStylus() u32 { 4 }
+
+fn SeatCapabilityKeyboard() u32 { 8 }
+
+fn SeatCapabilityTabletPad() u32 { 16 }
+
+/// GdkDevice: the logical pointer or keyboard of the seat.
+struct Device {
+    id u32
+
+    fn keyboard(self) bool {
+        self.id == deviceKeyboardId()
+    }
+
+    /// gdk_device_get_name.
+    fn GetName(self) String {
+        if self.keyboard() return "Wayland Keyboard"
+        "Wayland Pointer"
+    }
+
+    /// gdk_device_get_source.
+    fn GetSource(self) InputSource {
+        if self.keyboard() return .Keyboard
+        .Mouse
+    }
+
+    /// gdk_device_get_has_cursor.
+    fn GetHasCursor(self) bool {
+        !self.keyboard()
+    }
+
+    /// gdk_device_get_display.
+    fn GetDisplay(self) Display {
+        discard self
+        Display { handle = 1 }
+    }
+
+    /// gdk_device_get_seat.
+    fn GetSeat(self) Seat {
+        Seat { source = self.GetSource() }
+    }
+
+    /// gdk_device_get_timestamp: the time of the last event of the device.
+    fn GetTimestamp(self) u32 {
+        const keyboard = self.keyboard()
+        seatState.Edit(fn(&seat seatMirror) u32 capture(keyboard) {
+            if keyboard return seat.keyboardTime
+            seat.pointerTime
+        })
+    }
+
+    /// gdk_device_get_modifier_state.
+    fn GetModifierState(self) u32 {
+        if !self.keyboard() return 0
+        seatState.Edit(fn(&seat seatMirror) u32 { seat.modifiers })
+    }
+
+    /// gdk_device_get_caps_lock_state.
+    fn GetCapsLockState(self) bool {
+        if !self.keyboard() return false
+        seatState.Edit(fn(&seat seatMirror) bool { seat.capsLock })
+    }
+
+    /// gdk_device_get_num_lock_state.
+    fn GetNumLockState(self) bool {
+        if !self.keyboard() return false
+        seatState.Edit(fn(&seat seatMirror) bool { seat.numLock })
+    }
+
+    /// gdk_device_get_scroll_lock_state.
+    fn GetScrollLockState(self) bool {
+        if !self.keyboard() return false
+        seatState.Edit(fn(&seat seatMirror) bool { seat.scrollLock })
+    }
+
+    /// gdk_device_get_active_layout_index: -1 for a pointer.
+    fn GetActiveLayoutIndex(self) i32 {
+        if !self.keyboard() return -1
+        seatState.Edit(fn(&seat seatMirror) i32 { seat.layoutIndex })
+    }
+
+    /// gdk_device_get_layout_names: empty for a pointer.
+    fn GetLayoutNames(self) own arena<String> {
+        if !self.keyboard() return newArena<String>()
+        seatState.Edit(fn(&seat seatMirror) own arena<String> { copyNames(&seat.layoutNames) })
+    }
+
+    /// gdk_device_get_device_tool: logical devices carry no tablet tool.
+    fn GetDeviceTool(self) Option<DeviceTool> {
+        discard self
+        .None
+    }
+
+    /// gdk_device_get_surface_at_position: the surface under the pointer and the position on it.
+    fn GetSurfaceAtPosition(self) Option<DeviceSurfacePosition> {
+        if self.keyboard() return .None
+        const found = seatState.Edit(fn(&seat seatMirror) Option<[3]f64> {
+            if seat.pointerWindow == noWidget() return .None
+            .Some([f64.From(seat.pointerWindow), seat.pointerX, seat.pointerY])
+        })
+        const position = found else { return .None }
+        const slot = u32.From(position[0]) else { return .None }
+        const window = ui.Edit(fn(&state UiState) WidgetId capture(slot) { widgetIdOf(&state, slot) })
+        .Some(DeviceSurfacePosition { Surface = Surface { native = window thread = currentUiThread() } X = position[1] Y = position[2] })
+    }
+
+    /// GdkDevice::changed.
+    fn OnChanged(self, $handler fn() void) Subscription {
+        subscribeCallback(deviceHandleId(self.id), eventDeviceChanged(), .Plain(handler))
+    }
+
+    /// notify::property of the device; an empty property follows them all.
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        const wanted = text.Copy(property)
+        subscribeCallback(deviceHandleId(self.id), eventDeviceNotify(), .Name(fn(changed String) void capture($wanted, $handler) {
+            if text.ByteLen(wanted) == 0 || changed == wanted {
+                invokeHandler(handler)
+            }
+        }))
+    }
+}
+
+/// The result of gdk_device_get_surface_at_position.
+struct DeviceSurfacePosition {
+    Surface Surface
+    X f64
+    Y f64
+}
+
+/// The result of gdk_surface_get_device_position.
+struct SurfaceDevicePosition {
+    X f64
+    Y f64
+    Mask u32
+}
+
+/// GdkDeviceTool: a tablet tool; the logical devices never report one.
+struct DeviceTool {
+    serial u64
+}
+
+/// gdk_display_get_default_seat.
+fn displayDefaultSeat() Option<Seat> {
+    const present = seatState.Edit(fn(&seat seatMirror) bool { seat.hasPointer || seat.hasKeyboard })
+    if !present return .None
+    .Some(Seat { source = .Mouse })
+}
+
+/// gdk_surface_get_device_position: the pointer position over the surface and the modifier and
+/// button mask, while the pointer is over it.
+fn surfaceDevicePosition(native WidgetId, device Device) Option<SurfaceDevicePosition> {
+    if device.keyboard() return .None
+    seatState.Edit(fn(&seat seatMirror) Option<SurfaceDevicePosition> capture(native) {
+        if seat.pointerWindow != native.Slot return .None
+        .Some(SurfaceDevicePosition { X = seat.pointerX Y = seat.pointerY Mask = seat.modifiers | seat.buttons })
+    })
+}
