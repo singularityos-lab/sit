@@ -40,6 +40,12 @@ struct platformGlobals {
     layerShellVersion u32
     activation Option<xdgActivationV1>
     exporter Option<zxdgExporterV2>
+    pointerGestures Option<zwpPointerGesturesV1>
+    gestureSwipe Option<zwpPointerGestureSwipeV1>
+    gesturePinch Option<zwpPointerGesturePinchV1>
+    gestureHold Option<zwpPointerGestureHoldV1>
+    gestureFingers u32
+    touchpadSequence u64
 }
 
 fn serverDecorationModeServer() u32 {
@@ -117,6 +123,8 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var decorationName u32 = 0
     var cursorName u32 = 0
     var cursorVersion u32 = 0
+    var gesturesName u32 = 0
+    var gesturesVersion u32 = 0
     var bellName u32 = 0
     var idleName u32 = 0
     var dataDeviceName u32 = 0
@@ -149,6 +157,10 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 }
                 if global.interface == "org_kde_kwin_server_decoration_manager" {
                     decorationName = global.name
+                }
+                if global.interface == "zwp_pointer_gestures_v1" {
+                    gesturesName = global.name
+                    gesturesVersion = global.version
                 }
                 if global.interface == "wp_cursor_shape_manager_v1" {
                     cursorName = global.name
@@ -217,6 +229,11 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     if cursorName != 0 {
         const bound = connection.Bind(cursorName, wpCursorShapeManagerV1Id(), shapesVersion)
         cursorShapes = .Some(wpCursorShapeManagerV1 { raw = bound.raw })
+    }
+    var pointerGestures Option<zwpPointerGesturesV1> = .None
+    if gesturesName != 0 {
+        const bound = connection.Bind(gesturesName, zwpPointerGesturesV1Id(), smallerVersion(gesturesVersion, 3))
+        pointerGestures = .Some(zwpPointerGesturesV1 { raw = bound.raw })
     }
     if seatName != 0 {
         const bound = connection.Bind(seatName, wlSeatId(), smallerVersion(seatVersion, 9))
@@ -300,6 +317,12 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         layerShellVersion = layerShellVersion
         activation = activation
         exporter = exporter
+        pointerGestures = pointerGestures
+        gestureSwipe = .None
+        gesturePinch = .None
+        gestureHold = .None
+        gestureFingers = 0
+        touchpadSequence = 0
     })
 }
 
@@ -717,6 +740,7 @@ fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
                     Some(seat): {
                         const pointer = seat.GetPointer()
                         globals.pointer = .Some(pointer)
+                        createPointerGestures(&globals, pointer)
                         match globals.cursorShapes {
                             None: {}
                             Some(shapes): { globals.cursorDevice = .Some(shapes.GetPointer(pointer)) }
@@ -732,6 +756,7 @@ fn seatCapabilitiesChanged(&globals platformGlobals, capabilities u32) void {
                     Some(device): { device.Destroy() }
                 }
                 globals.cursorDevice = .None
+                destroyPointerGestures(&globals)
                 existing.Release()
                 globals.pointer = .None
             }
@@ -887,6 +912,63 @@ fn buttonMaskOf(button u32) u32 {
 }
 
 /// Delivers one pointing event and runs what it queued: window requests, dead controllers.
+/// The swipe, pinch and hold objects of the pointer, when the compositor offers pointer gestures; hold from
+/// version 3.
+fn createPointerGestures(&globals platformGlobals, pointer wlPointer) void {
+    const gestures = globals.pointerGestures else { return }
+    globals.gestureSwipe = .Some(gestures.GetSwipeGesture(pointer))
+    globals.gesturePinch = .Some(gestures.GetPinchGesture(pointer))
+    if wlProxyVersionOf(gestures.raw) >= 3 {
+        globals.gestureHold = .Some(gestures.GetHoldGesture(pointer))
+    }
+}
+
+fn destroyPointerGestures(&globals platformGlobals) void {
+    match globals.gestureSwipe {
+        Some(swipe): { swipe.Destroy() }
+        None: {}
+    }
+    match globals.gesturePinch {
+        Some(pinch): { pinch.Destroy() }
+        None: {}
+    }
+    match globals.gestureHold {
+        Some(hold): { hold.Destroy() }
+        None: {}
+    }
+    globals.gestureSwipe = .None
+    globals.gesturePinch = .None
+    globals.gestureHold = .None
+}
+
+fn touchpadEndPhase(cancelled i32) TouchpadPhase {
+    if cancelled != 0 return .Cancel
+    .End
+}
+
+/// emit_gesture_swipe_event, emit_gesture_pinch_event and emit_gesture_hold_event: a touchpad event at the
+/// pointer position, a new sequence at each begin; motion holds dx, dy, scale and the angle delta in radians.
+fn touchpadGesture(&globals platformGlobals, kind EventType, phase TouchpadPhase, time u32, window u32, modifiers u32, x f64, y f64, motion [4]f64) Option<InputEvent> {
+    if window == noWidget() return .None
+    if touchpadPhaseCode(phase) == touchpadPhaseCode(.Begin) {
+        globals.touchpadSequence += 1
+    }
+    var event = pointerEvent(kind, window, time, modifiers, x, y)
+    event.sequence = globals.touchpadSequence + 1
+    event.touchpadPhase = phase
+    event.fingers = globals.gestureFingers
+    event.deltaX = motion[0]
+    event.deltaY = motion[1]
+    event.scale = motion[2]
+    event.angleDelta = motion[3]
+    .Some(event)
+}
+
+fn deliverTouchpad(&records arena<windowRecord>, &globals platformGlobals, gesture Option<InputEvent>) void {
+    const event = gesture else { return }
+    deliverPointing(&records, &globals, event)
+}
+
 fn deliverPointing(&records arena<windowRecord>, &globals platformGlobals, event InputEvent) void {
     discard dispatchPointingEvent(event)
     flushStateChanges()
@@ -1909,6 +1991,45 @@ fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &record
             if pointerSlot != noWidget() {
                 axes.inverted = relative.direction == 1
             }
+        }
+        ZwpPointerGestureSwipeV1Begin(begun): {
+            globals.gestureFingers = begun.fingers
+            const gesture = touchpadGesture(&globals, .TouchpadSwipe, .Begin, begun.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGestureSwipeV1Update(moved): {
+            const gesture = touchpadGesture(&globals, .TouchpadSwipe, .Update, moved.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [moved.dx, moved.dy, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGestureSwipeV1End(ended): {
+            const phase = touchpadEndPhase(ended.cancelled)
+            const gesture = touchpadGesture(&globals, .TouchpadSwipe, phase, ended.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGesturePinchV1Begin(begun): {
+            globals.gestureFingers = begun.fingers
+            const gesture = touchpadGesture(&globals, .TouchpadPinch, .Begin, begun.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGesturePinchV1Update(moved): {
+            const radians = moved.rotation * piValue() / 180.0
+            const gesture = touchpadGesture(&globals, .TouchpadPinch, .Update, moved.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [moved.dx, moved.dy, moved.scale, radians])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGesturePinchV1End(ended): {
+            const phase = touchpadEndPhase(ended.cancelled)
+            const gesture = touchpadGesture(&globals, .TouchpadPinch, phase, ended.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGestureHoldV1Begin(begun): {
+            globals.gestureFingers = begun.fingers
+            const gesture = touchpadGesture(&globals, .TouchpadHold, .Begin, begun.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
+        }
+        ZwpPointerGestureHoldV1End(ended): {
+            const phase = touchpadEndPhase(ended.cancelled)
+            const gesture = touchpadGesture(&globals, .TouchpadHold, phase, ended.time, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY, [0.0, 0.0, 1.0, 0.0])
+            deliverTouchpad(&records, &globals, gesture)
         }
         WlPointerFrame(frame): loopOnWlPointerFrame(&globals, &records, &pointerX, &pointerY, &pointerSlot, &buttonMask, &axes, &keyboard, frame)
         WlKeyboardKeymap(keymap): {

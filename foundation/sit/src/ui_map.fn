@@ -124,6 +124,7 @@ fn flushMapChanges() void {
         const change = visitArena<mapChange, mapChange>(&changes, index, fn(item mapChange) mapChange { item })
         index += 1
         if change.mapped {
+            emitMapEmissionHooks(change.widget)
             emitEvent(change.widget, eventMap())
         } else {
             emitEvent(change.widget, eventUnmap())
@@ -143,4 +144,30 @@ fn widgetIsMapped(&state UiState, slot u32) bool {
     const mapped = node.mapped
     restoreWidget(&state, slot, $node)
     mapped
+}
+
+/// The emission hooks of GtkWidget::map, which run for every widget that maps.
+fn eventMapEmissionHook() u8 { 250 }
+
+fn callMappedHook(handler fn(WidgetId) void, widget WidgetId) void {
+    handler(widget)
+}
+
+fn emitMapEmissionHooks(widget WidgetId) void {
+    discard emitEach(noWidgetId(), eventMapEmissionHook(), fn(&callback eventCallback) bool capture(widget) {
+        match callback {
+            Target(handler): { callMappedHook(handler, widget) }
+            _: {}
+        }
+        false
+    })
+}
+
+/// g_signal_add_emission_hook on GtkWidget::map: handler runs with every widget that maps, before its own ::map
+/// handlers, until the subscription is cancelled.
+fn OnWidgetMapped($handler fn(WidgetRef) void) Subscription {
+    const thread = currentUiThread()
+    subscribeCallback(noWidgetId(), eventMapEmissionHook(), .Target(fn(widget WidgetId) void capture($handler, thread) {
+        handler(WidgetRef { id = widget thread = thread })
+    }))
 }

@@ -1,0 +1,28 @@
+package sit
+
+import reals
+import std.text
+
+/// gtk_css_style_get_pango_font: the family list, absolute size, style and weight of the widget's computed style.
+fn widgetFontDescription(id WidgetId) FontDescription {
+    ui.Edit(fn(&state UiState) FontDescription capture(id) {
+        const slot = liveSlot(&state, id) else { return NewFontDescription() }
+        withStyle<FontDescription>(&state, slot, fn(&style cssStyle) FontDescription {
+            var font = NewFontDescription()
+            font.family = text.Copy(style.fontFamily)
+            font.size = wholeInt(reals.Rounded(style.fontSize * 1024.0))
+            font.absolute = true
+            font.style = style.fontStyle
+            font.weight = style.fontWeight
+            font
+        })
+    })
+}
+
+/// gtk_widget_create_pango_layout: a layout in the widget's font holding value.
+fn widgetPangoLayout(id WidgetId, value String) Layout {
+    Layout {
+        value = text.Copy(value) markup = false font = widgetFontDescription(id) width = -1 wrap = .Word ellipsize = .None
+        alignment = .Left attributes = NewAttrList()
+    }
+}

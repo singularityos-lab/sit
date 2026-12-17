@@ -163,6 +163,24 @@ contract Gesture {
         })
     }
 
+    /// gtk_gesture_get_bounding_box: x, y, width and height around the points still down.
+    fn GetBoundingBox(self) Option<[4]f64> {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) Option<[4]f64> capture(id) {
+            if !controllerLive(&state, id) return .None
+            gestureBoundingBox(&state, id.Slot)
+        })
+    }
+
+    /// gtk_gesture_get_bounding_box_center: the touchpad point of a touchpad gesture, else the centre of the box.
+    fn GetBoundingBoxCenter(self) Option<EventPosition> {
+        const id = self.ControllerId()
+        ui.Edit(fn(&state UiState) Option<EventPosition> capture(id) {
+            if !controllerLive(&state, id) return .None
+            gestureBoundingBoxCenter(&state, id.Slot)
+        })
+    }
+
     fn GetLastUpdatedSequence(self) EventSequence {
         const id = self.ControllerId()
         ui.Edit(fn(&state UiState) EventSequence capture(id) {
@@ -178,12 +196,11 @@ contract Gesture {
         ui.Edit(fn(&state UiState) own arena<EventSequence> capture(id) {
             var found = newArena<EventSequence>()
             if !controllerLive(&state, id) return found
-            var sequences = pointSequences(&state, id.Slot)
+            var sequences = liveSequences(&state, id.Slot)
             var index u64 = 0
             while index < sequences.len() {
                 const sequence = visitArena<u64, u64>(&sequences, index, fn(value u64) u64 { value })
                 index += 1
-                if sequenceStateCode(gestureSequenceState(&state, id.Slot, sequence)) == sequenceStateCode(.Denied) continue
                 discard found.add(EventSequence { Id = sequence })
             }
             found
@@ -441,6 +458,26 @@ struct EventControllerMotion implements EventController {
     }
 }
 
+/// GtkEventControllerLegacy: every event reaches ::event before the other controllers of its phase.
+struct EventControllerLegacy implements EventController {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    /// GtkEventControllerLegacy::event: true stops the event.
+    fn OnEvent(self, $handler fn(InputEvent) bool) SignalHandler {
+        connectLegacy(self.id.Slot, $handler)
+    }
+}
+
+/// gtk_event_controller_legacy_new.
+fn NewEventControllerLegacy() EventControllerLegacy {
+    EventControllerLegacy { id = createController(.Legacy) thread = currentUiThread() }
+}
+
 fn NewEventControllerMotion() EventControllerMotion {
     EventControllerMotion { id = createController(.Motion) thread = currentUiThread() }
 }
@@ -514,6 +551,35 @@ fn NewGestureLongPress() GestureLongPress {
 }
 
 /// GtkGestureSwipe.
+/// GtkGestureZoom: two touch points or a two-finger touchpad pinch.
+struct GestureZoom implements EventController, Gesture {
+    id ControllerId
+    thread UiThread
+
+    fn ControllerId(self) ControllerId {
+        self.id
+    }
+
+    /// GtkGestureZoom::scale-changed: the distance between the points over the distance at begin.
+    fn OnScaleChanged(self, $handler fn(f64) void) SignalHandler {
+        connectScale(self.id.Slot, signalScaleChanged(), $handler)
+    }
+
+    /// gtk_gesture_zoom_get_scale_delta.
+    fn GetScaleDelta(self) f64 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) f64 capture(id) {
+            if !controllerLive(&state, id) return 1.0
+            zoomScaleDelta(&state, id.Slot)
+        })
+    }
+}
+
+/// gtk_gesture_zoom_new.
+fn NewGestureZoom() GestureZoom {
+    GestureZoom { id = createController(.Zoom) thread = currentUiThread() }
+}
+
 struct GestureSwipe implements EventController, Gesture, GestureSingle {
     id ControllerId
     thread UiThread

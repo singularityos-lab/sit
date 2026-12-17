@@ -1,0 +1,200 @@
+package sit
+
+fn propertyKindOf(id WidgetId) Option<widgetKind> {
+    ui.Edit(fn(&state UiState) Option<widgetKind> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        .Some(widgetKindOf(&state, slot))
+    })
+}
+
+fn integerOfReal(value f64) i32 {
+    truncInt(value)
+}
+
+fn unsignedOfReal(value f64) u32 {
+    if value <= 0.0 return 0
+    const whole = u32.From(truncInt(value)) else { 0 }
+    whole
+}
+
+fn missingPropertyWarning(call String, typeName String, name String) void {
+    Warning("GLib-GObject", call + ": object class '" + typeName + "' has no property named '" + name + "'")
+}
+
+/// g_object_get of a numeric property of a widget, as a double; GtkWidget's own properties, then those of its class.
+fn widgetNumericProperty(widget WidgetRef, name String) f64 {
+    if name == "opacity" return widget.GetOpacity()
+    if name == "margin-start" return realOf(widget.GetMarginStart())
+    if name == "margin-end" return realOf(widget.GetMarginEnd())
+    if name == "margin-top" return realOf(widget.GetMarginTop())
+    if name == "margin-bottom" return realOf(widget.GetMarginBottom())
+    if name == "width-request" return realOf(widget.GetSizeRequest()[0])
+    if name == "height-request" return realOf(widget.GetSizeRequest()[1])
+    const kind = propertyKindOf(widget.id) else { return 0.0 }
+    match kind {
+        ProgressBar: {
+            const bar = ProgressBar { id = widget.id thread = widget.thread }
+            if name == "fraction" return bar.GetFraction()
+            if name == "pulse-step" return bar.GetPulseStep()
+        }
+        LevelBar: {
+            const level = LevelBar { id = widget.id thread = widget.thread }
+            if name == "value" return level.GetValue()
+            if name == "min-value" return level.GetMinValue()
+            if name == "max-value" return level.GetMaxValue()
+        }
+        Paned: {
+            if name == "position" return realOf(Paned { id = widget.id thread = widget.thread }.GetPosition())
+        }
+        SpinButton: {
+            const spin = SpinButton { id = widget.id thread = widget.thread }
+            if name == "value" return spin.GetValue()
+            if name == "climb-rate" return spin.GetClimbRate()
+            if name == "digits" {
+                const digits = i32.From(spin.GetDigits()) else { 0 }
+                return realOf(digits)
+            }
+        }
+        _: {}
+    }
+    missingPropertyWarning("g_object_get_is_valid_property", widgetTypeName(kind), name)
+    0.0
+}
+
+/// g_object_set of a numeric property of a widget from a double, truncated for integer properties.
+fn setWidgetNumericProperty(widget WidgetRef, name String, value f64) void {
+    if name == "opacity" {
+        widget.SetOpacity(value)
+        return
+    }
+    if name == "margin-start" {
+        widget.SetMarginStart(integerOfReal(value))
+        return
+    }
+    if name == "margin-end" {
+        widget.SetMarginEnd(integerOfReal(value))
+        return
+    }
+    if name == "margin-top" {
+        widget.SetMarginTop(integerOfReal(value))
+        return
+    }
+    if name == "margin-bottom" {
+        widget.SetMarginBottom(integerOfReal(value))
+        return
+    }
+    if name == "width-request" {
+        widget.SetSizeRequest(integerOfReal(value), widget.GetSizeRequest()[1])
+        return
+    }
+    if name == "height-request" {
+        widget.SetSizeRequest(widget.GetSizeRequest()[0], integerOfReal(value))
+        return
+    }
+    const kind = propertyKindOf(widget.id) else { return }
+    match kind {
+        ProgressBar: {
+            const bar = ProgressBar { id = widget.id thread = widget.thread }
+            if name == "fraction" {
+                bar.SetFraction(value)
+                return
+            }
+            if name == "pulse-step" {
+                bar.SetPulseStep(value)
+                return
+            }
+        }
+        LevelBar: {
+            const level = LevelBar { id = widget.id thread = widget.thread }
+            if name == "value" {
+                level.SetValue(value)
+                return
+            }
+            if name == "min-value" {
+                level.SetMinValue(value)
+                return
+            }
+            if name == "max-value" {
+                level.SetMaxValue(value)
+                return
+            }
+        }
+        Paned: {
+            if name == "position" {
+                Paned { id = widget.id thread = widget.thread }.SetPosition(integerOfReal(value))
+                return
+            }
+        }
+        SpinButton: {
+            const spin = SpinButton { id = widget.id thread = widget.thread }
+            if name == "value" {
+                spin.SetValue(value)
+                return
+            }
+            if name == "climb-rate" {
+                spin.SetClimbRate(value)
+                return
+            }
+            if name == "digits" {
+                spin.SetDigits(unsignedOfReal(value))
+                return
+            }
+        }
+        _: {}
+    }
+    missingPropertyWarning("g_object_set_is_valid_property", widgetTypeName(kind), name)
+}
+
+methods Adjustment {
+    /// g_object_get of a GtkAdjustment property as a double.
+    fn GetNumericProperty(self, name String) f64 {
+        if name == "value" return self.GetValue()
+        if name == "lower" return self.GetLower()
+        if name == "upper" return self.GetUpper()
+        if name == "step-increment" return self.GetStepIncrement()
+        if name == "page-increment" return self.GetPageIncrement()
+        if name == "page-size" return self.GetPageSize()
+        missingPropertyWarning("g_object_get_is_valid_property", "GtkAdjustment", name)
+        0.0
+    }
+
+    /// g_object_set of a GtkAdjustment property from a double.
+    fn SetNumericProperty(self, name String, value f64) void {
+        if name == "value" {
+            self.SetValue(value)
+            return
+        }
+        if name == "lower" {
+            self.SetLower(value)
+            return
+        }
+        if name == "upper" {
+            self.SetUpper(value)
+            return
+        }
+        if name == "step-increment" {
+            self.SetStepIncrement(value)
+            return
+        }
+        if name == "page-increment" {
+            self.SetPageIncrement(value)
+            return
+        }
+        if name == "page-size" {
+            self.SetPageSize(value)
+            return
+        }
+        missingPropertyWarning("g_object_set_is_valid_property", "GtkAdjustment", name)
+    }
+}
+
+/// g_menu_model as GMenu: every menu model of the toolkit is a GMenu while it lives.
+fn menuModelAsMenu(handle WidgetId) Option<Menu> {
+    const live = ui.Edit(fn(&state UiState) bool capture(handle) {
+        const index = liveMenu(&state, handle) else { return false }
+        discard index
+        true
+    })
+    if !live return .None
+    .Some(Menu { handle = handle })
+}

@@ -131,25 +131,10 @@ fn rebuildCascade(&state UiState) void {
         }
         index += 1
     }
-    var sheet = newCssSheet()
-    var ruleOrder u32 = 0
-    var rank u64 = 0
-    while rank < order.len() {
-        const slot = visitArena<u64, u64>(&order, rank, fn(value u64) u64 { value })
-        const taken = state.providers.take(slot) else {
-            rank += 1
-            continue
-        }
-        const source = text.Copy(taken.source)
-        const base = text.Copy(taken.base)
-        const features = cssFeaturesFor(taken.colorScheme, taken.contrast, taken.motion)
-        state.providers.restore(slot, $taken)
-        const level = u32.From(rank + 1) else { 4294967295 }
-        parseCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base)
-        rank += 1
-    }
+    var sheet = sheetOfProviders(&state, &order)
     state.index = buildCssIndex(&sheet)
     state.sheet = sheet
+    rebuildStyleCascades(&state)
     restyleAll(&state)
 }
 
@@ -303,6 +288,11 @@ fn reloadProvider(slot u32, source String, base String) void {
         })
         if attached {
             rebuildCascade(&state)
+            return
+        }
+        if providerInCascades(&state, slot) {
+            rebuildStyleCascades(&state)
+            restyleAll(&state)
         }
     })
 }
@@ -335,4 +325,26 @@ fn StyleContextRemoveProviderForDisplay(display Display, provider CssProvider) v
             rebuildCascade(&state)
         }
     })
+}
+
+/// The stylesheet of providers in cascade order, lowest precedence first.
+fn sheetOfProviders(&state UiState, &order arena<u64>) cssSheet {
+    var sheet = newCssSheet()
+    var ruleOrder u32 = 0
+    var rank u64 = 0
+    while rank < order.len() {
+        const slot = visitArena<u64, u64>(&order, rank, fn(value u64) u64 { value })
+        const taken = state.providers.take(slot) else {
+            rank += 1
+            continue
+        }
+        const source = text.Copy(taken.source)
+        const base = text.Copy(taken.base)
+        const features = cssFeaturesFor(taken.colorScheme, taken.contrast, taken.motion)
+        state.providers.restore(slot, $taken)
+        const level = u32.From(rank + 1) else { 4294967295 }
+        parseCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base)
+        rank += 1
+    }
+    sheet
 }

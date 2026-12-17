@@ -32,6 +32,7 @@ struct UiState {
     properties own arena<settingsProperty>
     providers own arena<styleProvider>
     providerSequence u64
+    cascades own arena<styleCascade>
     iconCache own arena<resolvedIcon>
     iconClock u64
     defaultDirection TextDirection
@@ -125,6 +126,7 @@ fn newUiState() UiState {
         iconAccent = noIconAccent()
         properties = newSettingsProperties()
         providers = newStyleProviders()
+        cascades = newArena<styleCascade>()
         providerSequence = u64.From(lookLayerCount()) + 1
         iconCache = newArena<resolvedIcon>()
         iconClock = 0
@@ -258,6 +260,7 @@ fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
         var renewed = newWidgetNode(kind, generation, css)
         renewed.flags = directionFlag(state.defaultDirection)
         restoreWidget(&state, slot, $renewed)
+        setCssOwner(&state.css, css, slot)
         const startFlags = directionFlag(state.defaultDirection)
         setCssStates(&state.css, css, cssStatesFromFlags(startFlags))
         discard state.styles.take(u64.From(slot))
@@ -274,6 +277,7 @@ fn createWidgetNode(&state UiState, kind widgetKind) WidgetId {
     discard state.styles.add(initialCssStyle("Inter", 14.6667))
     discard state.measures.add(newArena<measureEntry>())
     const slot = u32.From(added) else { panic("widget tree is full") }
+    setCssOwner(&state.css, css, slot)
     WidgetId { Slot = slot Generation = 1 }
 }
 
@@ -589,6 +593,10 @@ fn computeFreshStyle(&state UiState, parent u32, css u32) cssStyle {
 
 /// Lends the sheet, index, tree and initial style to computeCssStyle, which needs them as separate bindings.
 fn computeUiStyle(&state UiState, css u32, &parent cssStyle) cssStyle {
+    match styleCascadeOf(&state, css) {
+        Some(cascade): { return computeCascadeStyle(&state, cascade, css, &parent) }
+        None: {}
+    }
     var sheet = replace state.sheet with newCssSheet()
     var index = replace state.index with emptyCssIndex()
     var tree = replace state.css with newCssTree()

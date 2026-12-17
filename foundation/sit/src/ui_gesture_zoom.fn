@@ -1,0 +1,107 @@
+package sit
+
+import reals
+
+fn signalScaleChanged() u8 { 60 }
+
+/// gtk_gesture_get_sequences: the sequences neither denied nor ended by a touch end or button release.
+fn liveSequences(&state UiState, id u32) own arena<u64> {
+    var found = newArena<u64>()
+    var sequences = pointSequences(&state, id)
+    var index u64 = 0
+    while index < sequences.len() {
+        const sequence = visitArena<u64, u64>(&sequences, index, fn(value u64) u64 { value })
+        index += 1
+        const point = pointOf(&state, id, sequence) else { continue }
+        if sequenceStateCode(point.state) == sequenceStateCode(.Denied) continue
+        if eventIs(point.event, .TouchEnd) || eventIs(point.event, .ButtonRelease) continue
+        discard found.add(sequence)
+    }
+    found
+}
+
+fn gestureBoundingBox(&state UiState, id u32) Option<[4]f64> {
+    var sequences = liveSequences(&state, id)
+    if sequences.len() == 0 return .None
+    var low = [1.7976931348623157e308, 1.7976931348623157e308]
+    var high = [0.0 - 1.7976931348623157e308, 0.0 - 1.7976931348623157e308]
+    var index u64 = 0
+    while index < sequences.len() {
+        const sequence = visitArena<u64, u64>(&sequences, index, fn(value u64) u64 { value })
+        index += 1
+        const point = pointOf(&state, id, sequence) else { continue }
+        low = [reals.Smaller(low[0], point.widgetX), reals.Smaller(low[1], point.widgetY)]
+        high = [reals.Larger(high[0], point.widgetX), reals.Larger(high[1], point.widgetY)]
+    }
+    .Some([low[0], low[1], high[0] - low[0], high[1] - low[1]])
+}
+
+fn gestureBoundingBoxCenter(&state UiState, id u32) Option<EventPosition> {
+    const record = takeController(&state, id) else { return .None }
+    const last = record.lastSequence
+    restoreController(&state, id, $record)
+    match pointOf(&state, id, last) {
+        Some(point): {
+            if isTouchpadGesture(point.event) return .Some(EventPosition { X = point.widgetX Y = point.widgetY })
+        }
+        None: {}
+    }
+    const box = gestureBoundingBox(&state, id) else { return .None }
+    .Some(EventPosition { X = box[0] + box[2] / 2.0 Y = box[1] + box[3] / 2.0 })
+}
+
+/// _gtk_gesture_zoom_get_distance: the pinch scale of a touchpad pinch, else the distance between the first two
+/// sequences; none before recognition or after a cancelled pinch.
+fn zoomDistance(&state UiState, id u32) Option<f64> {
+    if !gestureRecognized(&state, id) return .None
+    var sequences = liveSequences(&state, id)
+    if sequences.len() == 0 return .None
+    const count = sequences.len()
+    const first = visitArena<u64, u64>(&sequences, count - 1, fn(value u64) u64 { value })
+    const point = pointOf(&state, id, first) else { return .None }
+    if eventIs(point.event, .TouchpadPinch) {
+        if touchpadPhaseCode(point.event.touchpadPhase) == touchpadPhaseCode(.Cancel) return .None
+        return .Some(point.event.scale)
+    }
+    if count < 2 return .None
+    const second = visitArena<u64, u64>(&sequences, count - 2, fn(value u64) u64 { value })
+    const other = pointOf(&state, id, second) else { return .None }
+    const dx = point.widgetX - other.widgetX
+    const dy = point.widgetY - other.widgetY
+    .Some(reals.Sqrt(dx * dx + dy * dy))
+}
+
+/// gtk_gesture_zoom_begin.
+fn zoomBegin(id u32) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const distance = zoomDistance(&state, id) else { return }
+        const record = takeController(&state, id) else { return }
+        var updated = record
+        updated.zoomInitial = distance
+        restoreController(&state, id, $updated)
+    })
+}
+
+fn zoomInitialOf(&state UiState, id u32) f64 {
+    const record = takeController(&state, id) else { return 0.0 }
+    const initial = record.zoomInitial
+    restoreController(&state, id, $record)
+    initial
+}
+
+/// _gtk_gesture_zoom_check_emit.
+fn zoomCheckEmit(id u32) void {
+    const zoom = ui.Edit(fn(&state UiState) Option<f64> capture(id) {
+        const distance = zoomDistance(&state, id) else { return .None }
+        const initial = zoomInitialOf(&state, id)
+        if distance == 0.0 || initial == 0.0 return .None
+        .Some(distance / initial)
+    })
+    const scale = zoom else { return }
+    emitScale(id, signalScaleChanged(), scale)
+}
+
+fn zoomScaleDelta(&state UiState, id u32) f64 {
+    const distance = zoomDistance(&state, id) else { return 1.0 }
+    distance / zoomInitialOf(&state, id)
+}

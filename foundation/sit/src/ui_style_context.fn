@@ -1,0 +1,224 @@
+package sit
+
+/// One provider of a widget's own GtkStyleCascade.
+struct cascadeEntry {
+    provider u32
+    priority u32
+    sequence u64
+}
+
+/// The GtkStyleCascade gtk_style_context_add_provider gives a widget: its providers over the display's, and the
+/// stylesheet both make.
+struct styleCascade {
+    owner WidgetId
+    live bool
+    entries own arena<cascadeEntry>
+    sheet cssSheet
+    index cssIndex
+}
+
+fn setCssOwner(&tree cssTree, css u32, slot u32) void {
+    var node = takeCssNode(&tree, css)
+    node.owner = slot
+    restoreCssNode(&tree, css, $node)
+}
+
+/// gtk_css_node_get_style_provider: the cascade of the first widget node at or above css; a widget without its
+/// own cascade uses the display's, which its subnodes inherit.
+fn styleCascadeOf(&state UiState, css u32) Option<u32> {
+    if state.cascades.len() == 0 return .None
+    var current = css
+    while current != noCssNode() {
+        const value = takeCssNode(&state.css, current)
+        const owner = value.owner
+        const parent = value.parent
+        restoreCssNode(&state.css, current, $value)
+        if owner != noWidget() {
+            const node = takeWidget(&state, owner)
+            const cascade = node.cascade
+            restoreWidget(&state, owner, $node)
+            if cascade == 0 return .None
+            return .Some(cascade - 1)
+        }
+        current = parent
+    }
+    .None
+}
+
+fn computeCascadeStyle(&state UiState, cascade u32, css u32, &parent cssStyle) cssStyle {
+    const position = u64.From(cascade)
+    const taken = state.cascades.take(position) else { panic("style cascade slot is empty") }
+    var held = taken
+    var tree = replace state.css with newCssTree()
+    var initial = replace state.initial with initialCssStyle("Inter", 14.6667)
+    var sheet = replace held.sheet with newCssSheet()
+    var index = replace held.index with emptyCssIndex()
+    const computed = computeCssStyle(&sheet, &index, &tree, css, &parent, &initial)
+    held.sheet = sheet
+    held.index = index
+    state.css = tree
+    state.initial = initial
+    state.cascades.restore(position, $held)
+    computed
+}
+
+/// gtk_style_cascade_iter_next over a widget cascade and the display's: ascending priority, the widget's providers
+/// above the display's at equal priority, later additions above earlier ones.
+fn cascadeOrder(&state UiState, &entries arena<cascadeEntry>) own arena<u64> {
+    var keys = newArena<[4]u64>()
+    var index u64 = 0
+    while index < state.providers.len() {
+        const taken = state.providers.take(index) else {
+            index += 1
+            continue
+        }
+        const attached = taken.live && taken.attached
+        const key = [u64.From(taken.priority), 0, taken.sequence, index]
+        state.providers.restore(index, $taken)
+        if attached {
+            insertCascadeKey(&keys, key)
+        }
+        index += 1
+    }
+    var position u64 = 0
+    while position < entries.len() {
+        const entry = visitArena<cascadeEntry, cascadeEntry>(&entries, position, fn(item cascadeEntry) cascadeEntry { item })
+        insertCascadeKey(&keys, [u64.From(entry.priority), 1, entry.sequence, u64.From(entry.provider)])
+        position += 1
+    }
+    var order = newArena<u64>()
+    position = 0
+    while position < keys.len() {
+        const key = visitArena<[4]u64, [4]u64>(&keys, position, fn(item [4]u64) [4]u64 { item })
+        discard order.add(key[3])
+        position += 1
+    }
+    order
+}
+
+fn cascadeKeyBefore(first [4]u64, second [4]u64) bool {
+    if first[0] != second[0] return first[0] < second[0]
+    if first[1] != second[1] return first[1] < second[1]
+    first[2] < second[2]
+}
+
+fn insertCascadeKey(&keys arena<[4]u64>, key [4]u64) void {
+    discard keys.add(key)
+    var position = keys.len() - 1
+    while position > 0 {
+        const previous = visitArena<[4]u64, [4]u64>(&keys, position - 1, fn(item [4]u64) [4]u64 { item })
+        if !cascadeKeyBefore(key, previous) break
+        setArenaValue<[4]u64>(&keys, position, previous)
+        position -= 1
+    }
+    setArenaValue<[4]u64>(&keys, position, key)
+}
+
+fn rebuildStyleCascade(&state UiState, cascade u64) void {
+    const taken = state.cascades.take(cascade) else { return }
+    var held = taken
+    if held.live && liveSlot(&state, held.owner).IsSome() {
+        var order = cascadeOrder(&state, &held.entries)
+        var sheet = sheetOfProviders(&state, &order)
+        held.index = buildCssIndex(&sheet)
+        held.sheet = sheet
+    } else {
+        held.live = false
+    }
+    state.cascades.restore(cascade, $held)
+}
+
+/// Every widget cascade follows the display cascade it extends.
+fn rebuildStyleCascades(&state UiState) void {
+    var cascade u64 = 0
+    while cascade < state.cascades.len() {
+        rebuildStyleCascade(&state, cascade)
+        cascade += 1
+    }
+}
+
+fn providerInCascades(&state UiState, provider u32) bool {
+    var cascade u64 = 0
+    while cascade < state.cascades.len() {
+        const found = editArena<styleCascade, bool>(&state.cascades, cascade, fn(&held styleCascade) bool capture(provider) {
+            if !held.live return false
+            var position u64 = 0
+            while position < held.entries.len() {
+                const entry = visitArena<cascadeEntry, cascadeEntry>(&held.entries, position, fn(item cascadeEntry) cascadeEntry { item })
+                if entry.provider == provider return true
+                position += 1
+            }
+            false
+        })
+        if found return true
+        cascade += 1
+    }
+    false
+}
+
+/// gtk_style_context_add_provider: the provider joins the widget's own cascade, created over the display's on first
+/// use; a provider added again moves behind those of its priority.
+fn widgetAddStyleProvider(id WidgetId, provider CssProvider, priority u32) void {
+    ui.Edit(fn(&state UiState) void capture(id, provider, priority) {
+        const slot = liveSlot(&state, id) else { return }
+        var node = takeWidget(&state, slot)
+        var cascade = node.cascade
+        if cascade == 0 {
+            const added = state.cascades.add(styleCascade {
+                owner = id live = true entries = newArena<cascadeEntry>() sheet = newCssSheet() index = emptyCssIndex()
+            })
+            const narrow = u32.From(added + 1) else { panic("too many style cascades") }
+            cascade = narrow
+            node.cascade = cascade
+        }
+        restoreWidget(&state, slot, $node)
+        state.providerSequence += 1
+        const sequence = state.providerSequence
+        const position = u64.From(cascade - 1)
+        editArena<styleCascade, void>(&state.cascades, position, fn(&held styleCascade) void capture(provider, priority, sequence) {
+            var kept = newArena<cascadeEntry>()
+            var index u64 = 0
+            while index < held.entries.len() {
+                const entry = visitArena<cascadeEntry, cascadeEntry>(&held.entries, index, fn(item cascadeEntry) cascadeEntry { item })
+                index += 1
+                if entry.provider == provider.slot continue
+                discard kept.add(entry)
+            }
+            discard kept.add(cascadeEntry { provider = provider.slot priority = priority sequence = sequence })
+            held.entries = kept
+        })
+        rebuildStyleCascade(&state, position)
+        restyleAll(&state)
+    })
+}
+
+/// gtk_style_context_remove_provider.
+fn widgetRemoveStyleProvider(id WidgetId, provider CssProvider) void {
+    ui.Edit(fn(&state UiState) void capture(id, provider) {
+        const slot = liveSlot(&state, id) else { return }
+        const node = takeWidget(&state, slot)
+        const cascade = node.cascade
+        restoreWidget(&state, slot, $node)
+        if cascade == 0 return
+        const position = u64.From(cascade - 1)
+        const removed = editArena<styleCascade, bool>(&state.cascades, position, fn(&held styleCascade) bool capture(provider) {
+            var kept = newArena<cascadeEntry>()
+            var found = false
+            var index u64 = 0
+            while index < held.entries.len() {
+                const entry = visitArena<cascadeEntry, cascadeEntry>(&held.entries, index, fn(item cascadeEntry) cascadeEntry { item })
+                index += 1
+                if entry.provider == provider.slot {
+                    found = true
+                    continue
+                }
+                discard kept.add(entry)
+            }
+            held.entries = kept
+            found
+        })
+        if !removed return
+        rebuildStyleCascade(&state, position)
+        restyleAll(&state)
+    })
+}

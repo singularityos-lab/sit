@@ -49,6 +49,8 @@ struct signalTable {
     crossings own arena<signalSlot<fn(CrossingData) void>>
     keyReleases own arena<signalSlot<fn(u32, u32, u32) void>>
     modifiers own arena<signalSlot<fn(u32) bool>>
+    legacy own arena<signalSlot<fn(InputEvent) bool>>
+    scales own arena<signalSlot<fn(f64) void>>
     dnd own dndSignalTable
     disconnected own arena<u64>
     generation u32
@@ -68,6 +70,8 @@ fn newSignalTable() signalTable {
         crossings = newArena<signalSlot<fn(CrossingData) void>>()
         keyReleases = newArena<signalSlot<fn(u32, u32, u32) void>>()
         modifiers = newArena<signalSlot<fn(u32) bool>>()
+        legacy = newArena<signalSlot<fn(InputEvent) bool>>()
+        scales = newArena<signalSlot<fn(f64) void>>()
         dnd = newDndSignalTable()
         disconnected = newArena<u64>()
         generation = 0
@@ -115,6 +119,8 @@ fn killFamilySlot(&signals signalTable, family u8, slot u64, generation u32) boo
     if family == signalArenaKeyRelease() return killSlot<fn(u32, u32, u32) void>(&signals.keyReleases, slot, generation)
     if family == signalArenaModifiers() return killSlot<fn(u32) bool>(&signals.modifiers, slot, generation)
     if family == signalArenaCrossing() return killSlot<fn(CrossingData) void>(&signals.crossings, slot, generation)
+    if family == signalArenaLegacy() return killSlot<fn(InputEvent) bool>(&signals.legacy, slot, generation)
+    if family == signalArenaScale() return killSlot<fn(f64) void>(&signals.scales, slot, generation)
     killDndFamilySlot(&signals, family, slot, generation)
 }
 
@@ -683,3 +689,91 @@ fn callKey(callback fn(u32, u32, u32) bool, keyval u32, keycode u32, modifiers u
 fn callCrossing(callback fn(CrossingData) void, crossing CrossingData) void { callback(crossing) }
 fn callKeyRelease(callback fn(u32, u32, u32) void, keyval u32, keycode u32, modifiers u32) void { callback(keyval, keycode, modifiers) }
 fn callModifiers(callback fn(u32) bool, state u32) bool { callback(state) }
+
+fn signalArenaLegacy() u8 { 23 }
+
+/// GtkEventControllerLegacy::event.
+fn signalLegacyEvent() u8 { 1 }
+
+fn connectLegacy(controller u32, $callback fn(InputEvent) bool) SignalHandler {
+    var pending Option<fn(InputEvent) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(InputEvent) bool>(&table.signals.legacy, generation, controller, signalLegacyEvent(), $handler)
+        SignalHandler { family = signalArenaLegacy() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callLegacy(callback fn(InputEvent) bool, event InputEvent) bool { callback(event) }
+
+/// gtk_event_controller_legacy_handle_event: ::event runs until a handler returns true.
+fn emitLegacyEvent(controller u32, event InputEvent) bool {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller) {
+        slotsFor<fn(InputEvent) bool>(&table.signals.legacy, controller, signalLegacyEvent())
+    })
+    var handled = false
+    var index u64 = 0
+    while index < slots.len() && !handled {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(InputEvent) bool>> capture(slot) { table.signals.legacy.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            handled = callLegacy(handler.callback, event)
+        }
+        var back Option<signalSlot<fn(InputEvent) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaLegacy(), slot) {
+                item.live = false
+            }
+            table.signals.legacy.restore(slot, $item)
+        })
+    }
+    handled
+}
+
+fn signalArenaScale() u8 { 24 }
+
+fn connectScale(controller u32, signal u8, $callback fn(f64) void) SignalHandler {
+    var pending Option<fn(f64) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(f64) void>(&table.signals.scales, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaScale() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callScale(callback fn(f64) void, value f64) void { callback(value) }
+
+fn emitScale(controller u32, signal u8, value f64) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(f64) void>(&table.signals.scales, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(f64) void>> capture(slot) { table.signals.scales.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callScale(handler.callback, value)
+        }
+        var back Option<signalSlot<fn(f64) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaScale(), slot) {
+                item.live = false
+            }
+            table.signals.scales.restore(slot, $item)
+        })
+    }
+}

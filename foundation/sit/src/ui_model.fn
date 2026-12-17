@@ -344,6 +344,7 @@ struct widgetNode {
     retainOpacity bool
     visualClipSet bool
     visualClip RoundedBox
+    cascade u32
     revealer revealerState
     toggle switchState
     gizmoRole u8
@@ -550,6 +551,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         retainOpacity = false
         visualClipSet = false
         visualClip = rectBox(0.0, 0.0, 0.0, 0.0)
+        cascade = 0
         revealer = newRevealerState()
         toggle = newSwitchState()
         gizmoRole = 0

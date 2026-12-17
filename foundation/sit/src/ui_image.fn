@@ -354,7 +354,13 @@ fn NewImageFromPaintable(paintable IsPaintable) Image {
 /// gtk_image_new_from_gicon.
 fn NewImageFromGicon($icon gio.Icon) Image {
     const image = NewImage()
-    const id = image.id
+    imageSetGicon(image.id, $icon)
+    image
+}
+
+/// gtk_image_set_from_gicon: a themed or file icon by its serialized name, a bytes icon as a texture.
+fn imageSetGicon(id WidgetId, $icon gio.Icon) void {
+    const image = Image { id = id thread = currentUiThread() }
     var taken = icon
     const serialized = gio.IconToString(&taken)
     match serialized {
@@ -380,5 +386,4 @@ fn NewImageFromGicon($icon gio.Icon) Image {
             }
         }
     }
-    image
 }

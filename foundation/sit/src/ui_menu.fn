@@ -486,6 +486,11 @@ struct MenuModel implements IsMenuModel {
     fn MenuModelHandle(self) WidgetId {
         self.handle
     }
+
+    /// G_IS_MENU and the cast to GMenu.
+    fn AsMenu(self) Option<Menu> {
+        menuModelAsMenu(self.handle)
+    }
 }
 
 /// A GMenu.

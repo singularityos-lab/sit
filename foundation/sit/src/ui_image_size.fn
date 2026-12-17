@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import std.text
 
 fn eventImageNotifyIconSize() u8 {
@@ -93,6 +94,11 @@ contract IsImage {
             if node.image.storage != 1 return ""
             text.Copy(node.iconName)
         })
+    }
+
+    /// gtk_image_set_from_gicon.
+    fn SetFromGicon(self, $icon gio.Icon) void {
+        imageSetGicon(self.Id(), $icon)
     }
 
     /// gtk_image_set_from_paintable.

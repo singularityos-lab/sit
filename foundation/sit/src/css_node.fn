@@ -17,6 +17,7 @@ struct cssNode {
     visible bool
     direction u8
     live bool
+    owner u32
 }
 
 struct cssTree {
@@ -93,6 +94,7 @@ fn addCssNode(&tree cssTree, element u32, parent u32) u32 {
         visible = true
         direction = 1
         live = true
+        owner = noWidget()
     }
     const previous = node.previous
     var index u32 = 0

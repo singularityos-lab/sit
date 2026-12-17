@@ -685,6 +685,11 @@ fn paintableHandleThread() UiThread {
 contract IsPaintable {
     fn PaintableId(self) PaintableId
 
+    /// GDK_PAINTABLE: the same live paintable as a plain GdkPaintable.
+    fn AsPaintable(self) Paintable {
+        Paintable { id = self.PaintableId() thread = paintableHandleThread() }
+    }
+
     fn GetIntrinsicWidth(self) i32 {
         const id = self.PaintableId()
         ui.Edit(fn(&state UiState) i32 capture(id) { paintableIntrinsicWidth(&state, id) })

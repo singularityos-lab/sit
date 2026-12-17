@@ -16,6 +16,8 @@ enum controllerKind {
     DropTarget
     DropTargetAsync
     DropMotion
+    Legacy
+    Zoom
 }
 
 fn controllerKindCode(kind controllerKind) u32 {
@@ -34,6 +36,8 @@ fn controllerKindCode(kind controllerKind) u32 {
         DropTarget: 12
         DropTargetAsync: 13
         DropMotion: 14
+        Legacy: 15
+        Zoom: 16
     }
 }
 
@@ -45,6 +49,7 @@ fn kindIsGesture(kind controllerKind) bool {
         LongPress: true
         Swipe: true
         DragSource: true
+        Zoom: true
         _: false
     }
 }
@@ -133,6 +138,7 @@ struct controllerRecord {
     lastY f64
     orientation Orientation
     panning bool
+    zoomInitial f64
     pointerInside bool
     pointerContains bool
     delayFactor f64
@@ -214,6 +220,7 @@ fn newControllerRecord(kind controllerKind, generation u32, group u32) controlle
         lastY = 0.0
         orientation = .Horizontal
         panning = false
+        zoomInitial = 0.0
         pointerInside = false
         pointerContains = false
         delayFactor = 1.0
@@ -264,6 +271,9 @@ fn createController(kind controllerKind) ControllerId {
         var record = newControllerRecord(kind, generation, id)
         if controllerKindCode(kind) == controllerKindCode(.Pan) {
             record.orientation = .Horizontal
+        }
+        if controllerKindCode(kind) == controllerKindCode(.Zoom) {
+            record.nPoints = 2
         }
         discard state.controllers.add($record)
         ControllerId { Slot = id Generation = generation }
@@ -438,6 +448,10 @@ fn controllerFilterEvent(&state UiState, id u32, event InputEvent, target u32) b
     if controllerKindCode(kind) == controllerKindCode(.DropTarget) || controllerKindCode(kind) == controllerKindCode(.DropTargetAsync) {
         return !isDndEvent(event)
     }
+    if controllerKindCode(kind) == controllerKindCode(.Zoom) {
+        if eventIs(event, .TouchpadPinch) return event.fingers != 2
+        if eventIs(event, .TouchpadHold) return true
+    }
     if kindIsGesture(kind) {
         if controllerKindCode(kind) == controllerKindCode(.DragSource) && eventIs(event, .TouchpadSwipe) {
             return event.fingers != nPoints
@@ -522,6 +536,8 @@ fn controllerHandleEvent(id u32, event InputEvent, target u32, x f64, y f64) boo
         DropTarget: { handled = dropTargetHandleEvent(id, event, x, y) }
         DropTargetAsync: { handled = dropTargetAsyncHandleEvent(id, event, x, y) }
         DropMotion: { handled = dropMotionHandleEvent(id, event, x, y) }
+        Legacy: { handled = emitLegacyEvent(id, event) }
+        Zoom: { handled = gestureHandleEvent(id, event, x, y) }
     }
     clearCurrentEvent(id)
     handled

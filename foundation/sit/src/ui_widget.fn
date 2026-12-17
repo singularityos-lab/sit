@@ -149,6 +149,37 @@ contract Widget {
         widgetInsertActionGroup(self.Id(), name, .None)
     }
 
+    /// gtk_style_context_add_provider: provider styles this widget and its own CSS subnodes, over the display's
+    /// providers.
+    fn AddStyleProvider(self, provider CssProvider, priority u32) void {
+        widgetAddStyleProvider(self.Id(), provider, priority)
+    }
+
+    /// gtk_style_context_remove_provider.
+    fn RemoveStyleProvider(self, provider CssProvider) void {
+        widgetRemoveStyleProvider(self.Id(), provider)
+    }
+
+    /// pango_context_get_font_description (gtk_widget_get_pango_context): the font of the widget's style.
+    fn GetFontDescription(self) FontDescription {
+        widgetFontDescription(self.Id())
+    }
+
+    /// gtk_widget_create_pango_layout.
+    fn CreatePangoLayout(self, value String) Layout {
+        widgetPangoLayout(self.Id(), value)
+    }
+
+    /// g_object_get of a numeric property, as a double.
+    fn GetNumericProperty(self, name String) f64 {
+        widgetNumericProperty(WidgetRef { id = self.Id() thread = currentUiThread() }, name)
+    }
+
+    /// g_object_set of a numeric property from a double, truncated for integer properties.
+    fn SetNumericProperty(self, name String, value f64) void {
+        setWidgetNumericProperty(WidgetRef { id = self.Id() thread = currentUiThread() }, name, value)
+    }
+
     /// sit_widget_set_visual_transform: composes transform, in content coordinates, with the allocation and CSS
     /// transform for rendering, picking and coordinate conversion, without a new layout; None restores the allocation
     /// transform. Natives and non-finite transforms are refused.
