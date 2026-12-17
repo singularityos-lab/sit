@@ -7,7 +7,7 @@ struct mapChange {
 }
 
 /// The ::realize and ::unrealize a sweep found: realizes come before the maps of the same sweep,
-/// unrealizes after its unmaps, each parent before its children.
+/// unrealizes after its unmaps. Realize runs parent first; unrealize runs children first.
 struct realizeChanges {
     realized own arena<WidgetId>
     unrealized own arena<WidgetId>
@@ -32,22 +32,23 @@ fn noteRealizeChange(&state UiState, slot u32, &found realizeChanges) void {
 fn rootMapped(&state UiState, slot u32) bool {
     if !kindIsWindow(widgetKindOf(&state, slot)) return false
     const node = takeWidget(&state, slot)
-    const mapped = node.live && node.visible && node.presented
+    const mapped = node.live && node.visible && node.presented && node.surfaceReset == 0
     restoreWidget(&state, slot, $node)
     mapped
 }
 
-fn nodeShownIn(&state UiState, slot u32) bool {
-    const node = takeWidget(&state, slot)
-    const shown = node.live && node.visible && node.childVisible
+fn nodeShownIn(&state UiState, slot u32, parentRemapped bool) bool {
+    var node = takeWidget(&state, slot)
+    if parentRemapped { node.mapInhibited = false }
+    const shown = node.live && node.visible && node.childVisible && !node.mapInhibited
     restoreWidget(&state, slot, $node)
     shown
 }
 
 /// gtk_widget_map and gtk_widget_unmap over a subtree: a widget is mapped when it is shown and its
 /// parent is; the class handler maps the children first, so the changes are recorded children first.
-fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapChange>, &realizing realizeChanges) void {
-    var mapped = parentMapped && nodeShownIn(&state, slot)
+fn sweepMapped(&state UiState, slot u32, parentMapped bool, parentRemapped bool, &changes arena<mapChange>, &realizing realizeChanges) void {
+    var mapped = parentMapped && nodeShownIn(&state, slot, parentRemapped)
     if widgetLink(&state, slot, 0) == noWidget() {
         mapped = rootMapped(&state, slot)
     }
@@ -55,9 +56,10 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
         mapped = false
     }
     const isRoot = widgetLink(&state, slot, 0) == noWidget()
+    var fresh = false
     if mapped {
         var realizing = takeWidget(&state, slot)
-        const fresh = !realizing.mapped
+        fresh = !realizing.mapped
         const firstRealize = !realizing.realized
         realizing.realized = true
         restoreWidget(&state, slot, $realizing)
@@ -69,12 +71,13 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
             a11yRealize(&state, realized)
         }
     }
-    noteRealizeChange(&state, slot, &realizing)
+    if mapped { noteRealizeChange(&state, slot, &realizing) }
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
-        sweepMapped(&state, child, mapped, &changes, &realizing)
+        sweepMapped(&state, child, mapped, fresh, &changes, &realizing)
         child = widgetLink(&state, child, 2)
     }
+    if !mapped { noteRealizeChange(&state, slot, &realizing) }
     var node = takeWidget(&state, slot)
     const was = node.mapped
     const modal = node.modal
@@ -111,7 +114,7 @@ fn flushMapChanges() void {
             restoreWidget(&state, index, $node)
             if !live continue
             if widgetLink(&state, index, 0) != noWidget() continue
-            sweepMapped(&state, index, false, &found, &realizing)
+            sweepMapped(&state, index, false, false, &found, &realizing)
         }
         found
     })
@@ -138,6 +141,25 @@ fn flushMapChanges() void {
         index += 1
         emitEvent(unrealized, eventUnrealize())
     }
+}
+
+/// gtk_widget_unrealize: unmap the subtree and release any native surface it owns.
+fn widgetUnrealize(id WidgetId) void {
+    const changed = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !widgetIsRealizedIn(&state, slot) return false
+        var node = takeWidget(&state, slot)
+        node.mapInhibited = true
+        if kindIsWindow(node.kind) {
+            node.presented = false
+            node.surfaceReset = 1
+        }
+        restoreWidget(&state, slot, $node)
+        unrealizeSubtree(&state, slot)
+        markDrawPending(&state)
+        true
+    })
+    if changed { flushMapChanges() }
 }
 
 /// gtk_widget_get_mapped.

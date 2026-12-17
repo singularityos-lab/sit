@@ -153,6 +153,7 @@ fn widgetSetVisibleIn(&state UiState, slot u32, visible bool) void {
         setCssVisible(&state.css, css, true)
         var node = takeWidget(&state, slot)
         node.visible = true
+        node.mapInhibited = false
         restoreWidget(&state, slot, $node)
         if parent != noWidget() {
             invalidateChildrenStyle(&state, parent)

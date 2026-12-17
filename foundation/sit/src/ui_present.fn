@@ -8,6 +8,7 @@ fn requestWindowSurface(id WidgetId) void {
         const slot = liveSlot(&state, id) else { return }
         var node = takeWidget(&state, slot)
         node.presented = true
+        node.mapInhibited = false
         restoreWidget(&state, slot, $node)
         queueAllocate(&state, slot)
     })

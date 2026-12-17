@@ -409,7 +409,7 @@ fn detachWidget(&state UiState, slot u32) void {
     updateParentMuxer(&state, slot)
     listWidgetParentChanged(&state, slot)
     if rooted {
-        unrootSubtree(&state, slot)
+        unrealizeSubtree(&state, slot)
         notifyRootSubtree(&state, slot)
     }
     if fromStack {
@@ -417,19 +417,20 @@ fn detachWidget(&state UiState, slot u32) void {
     }
 }
 
-/// gtk_widget_unrealize then gtk_widget_unroot over a removed subtree: children first, and the
-/// accessible context of every non-root widget is unrealized.
-fn unrootSubtree(&state UiState, slot u32) void {
+/// Clears realization on the children before their parent, as gtk_widget_real_unrealize does.
+fn unrealizeSubtree(&state UiState, slot u32) void {
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
         const following = widgetLink(&state, child, 2)
-        unrootSubtree(&state, child)
+        unrealizeSubtree(&state, child)
         child = following
     }
     var node = takeWidget(&state, slot)
+    const realized = node.realized
     node.realized = false
     restoreWidget(&state, slot, $node)
-    if kindIsWindow(widgetKindOf(&state, slot)) return
+    if !realized return
+    if isPopoverSlot(&state, slot) { popoverUnmapIn(&state, slot) }
     const unrealized = widgetIdOf(&state, slot)
     a11yUnrealize(&state, unrealized)
 }

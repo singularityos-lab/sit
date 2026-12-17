@@ -389,15 +389,22 @@ fn bindTextInput(&globals platformGlobals) void {
 }
 
 /// The live toplevels marked presented, as slot and generation pairs.
-fn presentedWindows() own arena<WidgetId> {
-    ui.Edit(fn(&state UiState) own arena<WidgetId> {
+fn presentedWindows(&resetting bool) own arena<WidgetId> {
+    ui.Edit(fn(&state UiState) own arena<WidgetId> capture(&resetting) {
         var found = newArena<WidgetId>()
         var index u64 = 0
         while index < state.windows.len() {
             const slot = visitArena<u32, u32>(&state.windows, index, fn(value u32) u32 { value })
             index += 1
-            const node = takeWidget(&state, slot)
-            const wanted = node.live && node.presented
+            var node = takeWidget(&state, slot)
+            const discardSurface = node.surfaceReset == 1
+            if discardSurface {
+                node.surfaceReset = 2
+                resetting = true
+            } else {
+                node.surfaceReset = 0
+            }
+            const wanted = node.live && node.presented && !discardSurface
             const generation = node.generation
             restoreWidget(&state, slot, $node)
             if wanted {
@@ -1563,7 +1570,8 @@ task loopIterate($taken loopSession, block bool) loopStep {
             mirrorPointer(pointerSlot, pointerX, pointerY, buttonMask)
             discard swapInputDispatch(previous)
         }
-        var wanted = presentedWindows()
+        var resetting = false
+        var wanted = presentedWindows(&resetting)
         var index u64 = 0
         while index < wanted.len() {
             const id = visitArena<WidgetId, WidgetId>(&wanted, index, fn(value WidgetId) WidgetId { value })
@@ -1827,7 +1835,7 @@ task loopIterate($taken loopSession, block bool) loopStep {
             dispatched = true
         }
         var lookWait = uiDeadlineWait()
-        if popupWorkPending(&records) {
+        if resetting || popupWorkPending(&records) {
             lookWait = 0
         }
         const repeatWait = keyRepeatWait(&keyboard)

@@ -1072,6 +1072,11 @@ contract Widget {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.realized })
     }
 
+    /// gtk_widget_unrealize.
+    fn Unrealize(self) void {
+        widgetUnrealize(self.Id())
+    }
+
     /// gtk_widget_is_drawable: visible and mapped.
     fn IsDrawable(self) bool {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.visible && node.mapped })
