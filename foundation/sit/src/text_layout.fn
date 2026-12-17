@@ -53,6 +53,7 @@ struct textLine {
 
 /// The result of laying out a paragraph at one width, in pango units.
 struct textLayout {
+    unknownGlyphs u32
     lines own arena<textLine>
     runs own arena<layoutRun>
     fonts own arena<layoutFont>
@@ -237,6 +238,7 @@ fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode
 
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8) textLayout {
     var result = textLayout {
+        unknownGlyphs = 0
         lines = newArena<textLine>() runs = newArena<layoutRun>() fonts = newArena<layoutFont>()
         width = 0 height = 0 baseline = 0 lineHeight = 0
     }
@@ -338,9 +340,10 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
                 line.gapStart = shift + cluster.start
                 line.gapEnd = shift + last
             }
-            while !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
+            if !dots && cluster.missing != 0 { layout.unknownGlyphs += 1 }
+            while cluster.missing == 0 && !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
                 const next = tvClusterAt(&display.clusters, pos)
-                if next.tab || next.style != cluster.style break
+                if next.missing != 0 || next.tab || next.style != cluster.style break
                 last = next.end
                 advance += next.advance
                 pos += 1
@@ -348,7 +351,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
             discard layout.runs.add(layoutRun {
                 start = shift + cluster.start end = shift + last line = layout.lines.len()
                 x = cluster.x width = advance style = style font = firstFont + u64.From(cluster.style)
-                dots = dots tab = cluster.tab
+                dots = dots tab = cluster.tab missing = cluster.missing
             })
         }
         discard layout.lines.add(line)
@@ -400,6 +403,7 @@ fn ellipsizeDisplay(&state UiState, &display tvDisplay, width i64, mode u8) u64 
     }
     var dots = tvClusterAt(&display.clusters, first)
     dots.end = tvClusterAt(&display.clusters, last - 1).end
+    dots.missing = 0
     dots.space = false
     dots.tab = false
     const available = width - total + right - left

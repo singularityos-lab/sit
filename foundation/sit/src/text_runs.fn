@@ -19,6 +19,7 @@ struct layoutFont {
 }
 
 struct layoutRun {
+    missing u32
     start u32
     end u32
     line u64
@@ -264,6 +265,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
         }
         None: {}
     }
+    const font = layoutFontAt(&layout.fonts, firstFont + u64.From(primary))
     const original = tvStyleAt(&display.styles, u64.From(primary))
     var current = primary
     var style = original
@@ -285,6 +287,26 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
             if current == primary || !layoutCoverage(&state, style.face, code) {
                 selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, &iter)
             }
+        }
+        const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
+        var missing u32 = 0
+        if code >= 128 && code != 8205 && code != 65039 && !unicharIsSpace(code) && !layoutCoverage(&state, selectedStyle.face, code) {
+            missing = code
+        }
+        if code == 32 && (font.show & 1) != 0 && !layoutCoverage(&state, selectedStyle.face, 9251) {
+            missing = 9251
+        }
+        if missing != 0 {
+            if pos > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, pos) }
+            const box = missingGlyphBox(&state, selectedStyle, font, missing)
+            discard display.clusters.add(tvCluster {
+                missing = missing start = tvU32OfWide(pos) end = tvU32OfWide(pos + step)
+                advance = box.width x = 0 style = selected space = code == 32 breakAfter = false
+                tab = false shape = tvShapeNone() shapeHeight = 0 anchor = 0
+            })
+            pos += step
+            first = pos
+            continue
         }
         if selected != current || direction != rtl {
             if pos > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, pos) }
@@ -349,5 +371,55 @@ fn shapeLayoutPiece(&state UiState, &layout textLayout, &display tvDisplay, firs
         cluster.end = tvU32OfWide(source)
         setArenaValue<tvCluster>(&display.clusters, index, cluster)
         index += 1
+    }
+}
+
+struct glyphBoxMetrics {
+    width i64
+    height f64
+    pad f64
+    digitWidth f64
+    digitHeight f64
+    descent f64
+    face u64
+}
+
+fn missingGlyphBox(&state UiState, style tvStyle, font layoutFont, code u32) glyphBoxMetrics {
+    if code == 9251 {
+        return glyphBoxMetrics {
+            width = pangoUnits(font.size) / 4 height = 0.0 pad = 0.0 digitWidth = 0.0
+            digitHeight = 0.0 descent = 0.0 face = style.face
+        }
+    }
+    const size = reals.Of(pangoUnits(font.size / 2.2)) / 1024.0
+    const id = faceIndexForFont(&state, "monospace", font.weight, font.fontStyle, size, "")
+    var face = takeFace(&state, id)
+    var digits = face.Shape("0123456789ABCDEF")
+    var index u64 = 0
+    var width = 0.0
+    var height = 0.0
+    while index < digits.len() {
+        const glyph = visitArena<shapedGlyph, u32>(&digits, index, fn(item shapedGlyph) u32 { item.glyph })
+        index += 1
+        const rect = face.glyphBox(glyph, true) else { continue }
+        if rect[2] > width { width = rect[2] }
+        if rect[3] > height { height = rect[3] }
+    }
+    state.faces.restore(id, $face)
+    const ascent = reals.Of(style.ascent) / 1024.0
+    const descent = reals.Of(style.descent) / 1024.0
+    const pad = (ascent + descent) / 43.0
+    const columns = if code > 65535 { 3.0 } else { 2.0 }
+    const boxHeight = 5.0 * pad + 2.0 * height
+    var bottom = 2.0 * pad
+    if boxHeight > ascent {
+        bottom = 2.0 * pad + boxHeight - ascent
+        if boxHeight > ascent + descent - 2.0 * pad && ascent + descent > 0.0 {
+            bottom = descent * boxHeight / (ascent + descent)
+        }
+    }
+    glyphBoxMetrics {
+        width = reals.Whole((5.0 * pad + columns * (width + pad)) * 1024.0)
+        height = boxHeight pad = pad digitWidth = width digitHeight = height descent = bottom face = id
     }
 }

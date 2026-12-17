@@ -90,6 +90,7 @@ struct tvStyle {
 
 /// A grapheme cluster of the layout text with its advance and, once lines are broken, its x on its line.
 struct tvCluster {
+    missing u32
     start u32
     end u32
     advance i64
@@ -857,6 +858,7 @@ fn shapeTextPiece(&state UiState, &display tvDisplay, style tvStyle, styleIndex 
         const lead = text.ByteAt(value, u64.From(cluster.start)) else { 0 }
         const tab = lead == 9
         discard display.clusters.add(tvCluster {
+            missing = 0
             start = cluster.start + base
             end = cluster.end + base
             advance = if tab { 0 } else { cluster.advance + style.letterSpacing }
@@ -883,6 +885,7 @@ fn tvShapeAnchor(&state UiState, &record textBufferRecord, slot u32, &display tv
         display.hasChildren = true
     }
     discard display.clusters.add(tvCluster {
+        missing = 0
         start = tvU32OfWide(first)
         end = tvU32OfWide(last)
         advance = tvUnits(size[0])
