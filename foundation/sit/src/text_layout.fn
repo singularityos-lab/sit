@@ -282,6 +282,7 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
     const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
     const features = tvFeaturesOf(&state, slot, base)
     var iter = content.Attributes.Iterator()
+    var breaks = content.Attributes.Iterator()
     var start u64 = 0
     while true {
         const end = paragraphEnd(content.Text, start)
@@ -304,10 +305,17 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
             if limit > end { limit = end }
             while limit < end && (utf8Byte(content.Text, limit) & 192) == 128 { limit += 1 }
             if limit <= pos break
-            const first = display.clusters.len()
             shapeLayoutRange(&state, &result, &display, &iter, firstFont, id, appearance.attrs, pos - start, limit - start)
-            if display.wrapped { layoutBreaks(&state, &display, &iter, start, first) }
             pos = limit
+        }
+        if display.wrapped {
+            tvMarkClusterBreaks(&display)
+            var first u64 = 0
+            while first < display.clusters.len() {
+                const offset = start + u64.From(tvClusterAt(&display.clusters, first).start)
+                while u64.From(breaks.End) <= offset && breaks.Next(&content.Attributes) {}
+                first = layoutBreaks(&state, &display, &breaks, start, first)
+            }
         }
         var gap = display.clusters.len()
         if !wrap && ellipsize != 0 && width >= 0 {

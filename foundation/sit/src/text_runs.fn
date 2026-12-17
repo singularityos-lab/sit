@@ -505,14 +505,7 @@ fn layoutFragmentText(value String, part layoutRun, font layoutFont) String {
     text.Copy(piece)
 }
 
-/// Han, Hangul, Hiragana and Katakana use inter-character breaks.
-fn layoutIdeograph(code u32) bool {
-    if code < 4352 return false
-    const script = unicharScript(code)
-    script == 1214344809 || script == 1214344807 || script == 1214870113 || script == 1264676449
-}
-
-fn layoutBreaks(&state UiState, &display tvDisplay, &iter AttrIterator, start u64, first u64) void {
+fn layoutBreaks(&state UiState, &display tvDisplay, &iter AttrIterator, start u64, first u64) u64 {
     var protectedEnd u64 = 0
     var wordEnd u64 = 0
     var insertHyphens = true
@@ -533,17 +526,16 @@ fn layoutBreaks(&state UiState, &display tvDisplay, &iter AttrIterator, start u6
     index = first
     while index < display.clusters.len() {
         var cluster = tvClusterAt(&display.clusters, index)
+        if start + u64.From(cluster.start) >= u64.From(iter.End) break
         index += 1
         const end = u64.From(cluster.end)
         if end == text.ByteLen(display.layoutText) break
         const current = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
         const next = utf8DecodeAt(display.layoutText, end)
-        const ideograph = layoutIdeograph(current)
         const inside = end + start < protectedEnd
         cluster.noBreak = inside
         const separator = current == 45 || current == 8208 || current == 8203 || current == 173
-        const wordBreak = cluster.space && !unicharIsSpace(next)
-        const boundary = end + start == wordEnd || wordBreak || ideograph || layoutIdeograph(next)
+        const boundary = end + start == wordEnd || cluster.breakAfter
         cluster.breakAfter = separator || (!inside && end + start >= wordEnd && boundary)
         if separator { cluster.noBreak = false }
         if current == 173 || (insertHyphens && !inside && !boundary && unicharIsAlpha(current) && unicharIsAlpha(next)) {
@@ -559,4 +551,5 @@ fn layoutBreaks(&state UiState, &display tvDisplay, &iter AttrIterator, start u6
         }
         setArenaValue<tvCluster>(&display.clusters, index - 1, cluster)
     }
+    index
 }
