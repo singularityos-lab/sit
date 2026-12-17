@@ -635,7 +635,7 @@ task readDropBytes(fd i32, stopFd i32, read u64, id u64, $done Sender<u64>) void
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            const waited = wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            const waited = wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
             ready = waited > 0 && (*polls).StopRevents == 0
         }
         if !ready break

@@ -39,6 +39,14 @@ struct PortalPollFd {
     Revents i16
 }
 
+@layout(c)
+struct PortalTimespec {
+    Seconds i64
+    Nanoseconds i64
+}
+
+extern c fn portalPpollNative(entries *u8, count u64, limit *const PortalTimespec, signals *const u8) i32 as ppoll
+
 extern c fn portalSocketNative(domain i32, kind i32, protocol i32) i32 as socket
 extern c fn portalConnectNative(fd i32, address *const PortalSockAddrUn, length u32) i32 as connect
 extern c fn portalSendNative(fd i32, buffer *const u8, length usize, flags i32) isize as send
@@ -423,10 +431,13 @@ fn portalConnectSession() Option<portalChannel> {
 
 fn portalWaitReadable(fd i32, timeoutMilliseconds i32) bool {
     var entry = PortalPollFd { Fd = fd Events = portalPollInput() Revents = 0 }
-    // SAFETY: entry is a valid pollfd for the duration of the call.
+    const milliseconds = i64.From(timeoutMilliseconds)
+    const span = PortalTimespec { Seconds = milliseconds / 1000 Nanoseconds = (milliseconds % 1000) * 1000000 }
+    // SAFETY: entry is a valid pollfd and timeout a valid timespec for the duration of the call.
     unsafe {
         const entryPointer = pointerCast<*u8>(addressOf(entry))
-        const waited = wlPollNative(entryPointer, 1, timeoutMilliseconds)
+        const limit = if timeoutMilliseconds < 0 { pointerFromAddress<*const PortalTimespec>(0) } else { addressOf(span) }
+        const waited = portalPpollNative(entryPointer, 1, limit, pointerFromAddress<*const u8>(0))
         return waited > 0 && (entry.Revents & portalPollEvents()) != 0
     }
 }

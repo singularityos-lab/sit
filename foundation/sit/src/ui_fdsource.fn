@@ -90,7 +90,7 @@ task fdPollLoop(id u32, fd i32, events u32, rearmFd i32, stopFd i32, $posts Send
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            discard wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            discard wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
             stopped = (*polls).StopRevents != 0
             seen = (*polls).WatchedRevents
         }
@@ -103,13 +103,15 @@ task fdPollLoop(id u32, fd i32, events u32, rearmFd i32, stopFd i32, $posts Send
             discard error
             break
         }
-        if !waitRearm(rearmFd, stopFd) break
+        const rearming = spawn waitRearm(rearmFd, stopFd)
+        const rearmed = $rearming.wait()
+        if !rearmed break
     }
     nativeRelease(entry)
 }
 
 /// Waits until the UI thread rearms the watch; false when it stops it instead.
-fn waitRearm(rearmFd i32, stopFd i32) bool {
+task waitRearm(rearmFd i32, stopFd i32) bool {
     const entry = nativeZeroed(16)
     var rearmed = false
     var stopped = false
@@ -123,7 +125,7 @@ fn waitRearm(rearmFd i32, stopFd i32) bool {
             (*polls).StopFd = stopFd
             (*polls).StopEvents = 1
             (*polls).StopRevents = 0
-            discard wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            discard wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
             stopped = (*polls).StopRevents != 0
             rearmed = (*polls).WatchedRevents != 0
         }

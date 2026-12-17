@@ -12,7 +12,7 @@ task imeProbePoll(fd i32, milliseconds i32) i32 {
         const entry = pointerCast<*WaylandPollFd>(entries)
         (*entry).Fd = fd
         (*entry).Events = 1
-        const waited = wlPollNative(pointerCast<*u8>(entries), 1, milliseconds)
+        const waited = wlPollBlocking(pointerCast<*u8>(entries), 1, milliseconds)
         ready = waited
     }
     nativeRelease(entries)

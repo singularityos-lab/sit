@@ -560,7 +560,8 @@ struct WaylandPollFd {
     Revents i16
 }
 
-extern c fn wlPollNative(entries *u8, count u64, waitMilliseconds i32) i32 as poll
+@blocking
+extern c fn wlPollBlocking(entries *u8, count u64, waitMilliseconds i32) i32 as poll
 
 extern c fn loopStopOpenNative(initial u32, flags i32) i32 as eventfd
 extern c fn fdWriteNative(fd i32, data *u8, size u64) i64 as write
@@ -641,7 +642,7 @@ task wlReadLoop(display u64, stopFd i32, $wake Sender<i32>, $resume Receiver<i32
             var readable = false
             // SAFETY: entry holds two pollfds for the whole wait.
             unsafe {
-                const waited = wlPollNative(pointerCast<*u8>(entry), 2, -1)
+                const waited = wlPollBlocking(pointerCast<*u8>(entry), 2, -1)
                 const polls = pointerCast<*LoopPollPair>(entry)
                 readable = waited > 0 && (*polls).WatchedRevents != 0
             }
