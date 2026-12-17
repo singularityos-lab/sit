@@ -823,6 +823,12 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
     while index < requests.len() {
         const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
         index += 1
+        if request.kind == windowRequestBell() {
+            const native = WidgetId { Slot = request.window Generation = request.serial }
+            const raw = launchSurfaceOfWindow(native)
+            if raw != 0 { ringSystemBell(&globals, wlSurface { raw = raw }) }
+            continue
+        }
         const position = recordIndexOfSlot(&records, request.window) else {
             ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
             continue
@@ -836,12 +842,8 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
             continue
         }
         const record = records.take(position) else { continue }
-        if request.kind == windowRequestBell() {
-            ringSystemBell(&globals, record.surface)
-        } else {
-            if record.toplevel.raw != 0 {
-                sendWindowRequest(record.toplevel, globals.seat, request)
-            }
+        if record.toplevel.raw != 0 {
+            sendWindowRequest(record.toplevel, globals.seat, request)
         }
         records.restore(position, $record)
     }
@@ -858,7 +860,7 @@ fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32) void
         if request.kind == layerRequestPush() {
             continue
         }
-        if request.window == slot && request.kind != windowRequestSetParent() {
+        if request.window == slot && request.kind != windowRequestSetParent() && request.kind != windowRequestBell() {
             sendWindowRequest(toplevel, seat, request)
             continue
         }

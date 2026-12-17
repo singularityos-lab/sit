@@ -10,24 +10,35 @@ fn minSystemBellDelay() u64 {
     20000000
 }
 
-/// gtk_widget_error_bell: the window of widget beeps when sit-error-bell is on and it has a surface.
+/// gtk_widget_error_bell.
 fn widgetErrorBell(id WidgetId) void {
-    var enabled = true
-    match SettingsGetDefault() {
-        None: {}
-        Some(settings): { enabled = settings.GetBool("sit-error-bell") }
-    }
-    if !enabled return
     ui.Edit(fn(&state UiState) void capture(id) {
         const slot = liveSlot(&state, id) else { return }
-        const window = rootWindowOf(&state, slot)
-        if window == noWidget() return
-        var node = takeWidget(&state, window)
-        const presented = node.presented
-        restoreWidget(&state, window, $node)
-        if !presented return
-        queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
-        markDrawPending(&state)
+        widgetErrorBellIn(&state, slot)
+    })
+}
+
+fn widgetErrorBellIn(&state UiState, slot u32) void {
+    if !settingFlag(&state, "sit-error-bell") return
+    const native = widgetNativeSlot(&state, slot)
+    if native == noWidget() return
+    if !widgetIsRealizedIn(&state, native) return
+    const id = widgetIdOf(&state, native)
+    queueWindowRequest(&state, id.Slot, windowRequestBell(), id.Generation, 0.0, 0.0)
+    markDrawPending(&state)
+}
+
+/// gtk_widget_real_keynav_failed.
+fn widgetKeynavFailedIn(&state UiState, slot u32, direction DirectionType) bool {
+    if direction == .TabForward || direction == .TabBackward return false
+    widgetErrorBellIn(&state, slot)
+    true
+}
+
+fn widgetKeynavFailed(id WidgetId, direction DirectionType) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, direction) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKeynavFailedIn(&state, slot, direction)
     })
 }
 

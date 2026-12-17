@@ -995,7 +995,7 @@ fn flowBoxFocus(&state UiState, box u32, direction DirectionType) bool {
     }
     if next == noWidget() {
         if direction == .Up || direction == .Down || direction == .Left || direction == .Right {
-            if listKeynavFailed(&state, box, direction) return true
+            if widgetKeynavFailedIn(&state, box, direction) return true
         }
         return false
     }
@@ -1219,7 +1219,7 @@ fn flowBoxMoveCursor(id WidgetId, step MovementStep, count i32, extend bool, mod
         }
         if child == noWidget() || child == value.cursorChild {
             const direction DirectionType = if count < 0 { .Up } else { .Down }
-            discard listKeynavFailed(&state, box, direction)
+            discard widgetKeynavFailedIn(&state, box, direction)
             return
         }
         if !flowWidgetFocusable(&state, child) {

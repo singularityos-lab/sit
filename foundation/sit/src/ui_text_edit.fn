@@ -27,19 +27,6 @@ fn textApi(id WidgetId, work fn(&UiState, u32) void) void {
     flushStateChanges()
 }
 
-/// gtk_widget_error_bell inside the UI borrow.
-fn textErrorBellIn(&state UiState, slot u32) void {
-    if propertyNumber(&state, "sit-error-bell") == 0 return
-    const window = rootWindowOf(&state, slot)
-    if window == noWidget() return
-    const node = takeWidget(&state, window)
-    const presented = node.presented
-    restoreWidget(&state, window, $node)
-    if !presented return
-    queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
-    markDrawPending(&state)
-}
-
 /// begin_change.
 fn textBeginChange(id WidgetId) void {
     textWithVoid(id, fn(&state UiState, slot u32) void {
@@ -383,7 +370,7 @@ fn textMoveCursor(id WidgetId, step u32, count i32, extendSelection bool) void {
                     if !extendSelection {
                         keynav = if steps > 0 { 1 } else { -1 }
                     } else {
-                        textErrorBellIn(&state, slot)
+                        widgetErrorBellIn(&state, slot)
                     }
                 }
             }
@@ -400,13 +387,13 @@ fn textMoveCursor(id WidgetId, step u32, count i32, extendSelection bool) void {
                     steps += 1
                 }
                 if value.currentPos == newPos {
-                    textErrorBellIn(&state, slot)
+                    widgetErrorBellIn(&state, slot)
                 }
             }
             if step == movementDisplayLineEnds() || step == movementParagraphEnds() || step == movementBufferEnds() {
                 newPos = if steps < 0 { 0 } else { textBufferLength(&state, slot) }
                 if value.currentPos == newPos {
-                    textErrorBellIn(&state, slot)
+                    widgetErrorBellIn(&state, slot)
                 }
             }
         }
@@ -430,18 +417,6 @@ fn textMoveCursor(id WidgetId, step u32, count i32, extendSelection bool) void {
             if root == noWidget() return
             discard childFocus(&state, root, direction)
         })
-    }
-}
-
-/// gtk_widget_keynav_failed: the default handler lets focus leave when it moves out of the widget.
-fn widgetKeynavFailed(id WidgetId, direction DirectionType) bool {
-    match direction {
-        TabForward: false
-        TabBackward: false
-        Up: false
-        Down: false
-        Left: false
-        Right: false
     }
 }
 

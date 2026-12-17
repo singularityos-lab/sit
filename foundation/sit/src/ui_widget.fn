@@ -845,6 +845,27 @@ contract Widget {
         })
     }
 
+    /// gtk_drag_check_threshold.
+    fn DragCheckThreshold(self, startX i32, startY i32, currentX i32, currentY i32) bool {
+        if !self.IsAlive() return false
+        dragCheckThreshold(realOf(startX), realOf(startY), realOf(currentX), realOf(currentY))
+    }
+
+    /// gtk_widget_error_bell.
+    fn ErrorBell(self) void {
+        widgetErrorBell(self.Id())
+    }
+
+    /// gtk_widget_keynav_failed.
+    fn KeynavFailed(self, direction DirectionType) bool {
+        widgetKeynavFailed(self.Id(), direction)
+    }
+
+    /// gtk_widget_mnemonic_activate.
+    fn MnemonicActivate(self, groupCycling bool) bool {
+        widgetMnemonicActivate(self.Id(), groupCycling)
+    }
+
     /// gtk_widget_activate.
     fn Activate(self) bool {
         widgetActivate(self.Id())

@@ -319,30 +319,6 @@ fn sequenceNextEffect(&state UiState, index u32) u8 {
     effect
 }
 
-/// gtk_widget_real_keynav_failed: Tab lets focus leave, any other direction rings the error bell and stays.
-fn listKeynavFailed(&state UiState, slot u32, direction DirectionType) bool {
-    match direction {
-        TabForward: { return false }
-        TabBackward: { return false }
-        _: {}
-    }
-    listErrorBellIn(&state, slot)
-    true
-}
-
-/// gtk_widget_error_bell inside the UI borrow.
-fn listErrorBellIn(&state UiState, slot u32) void {
-    if !settingFlag(&state, "sit-error-bell") return
-    const window = rootWindowOf(&state, slot)
-    if window == noWidget() return
-    const node = takeWidget(&state, window)
-    const presented = node.presented
-    restoreWidget(&state, window, $node)
-    if !presented return
-    queueWindowRequest(&state, window, windowRequestBell(), 0, 0.0, 0.0)
-    markDrawPending(&state)
-}
-
 /// gtk_adjustment_clamp_page inside the UI borrow.
 fn listClampPageIn(&state UiState, adjustment Adjustment, lower f64, upper f64) void {
     const recordFound = adjustmentRecordOf(&state, adjustment.index, adjustment.generation) else { return }
@@ -1286,7 +1262,7 @@ fn listBoxFocus(&state UiState, box u32, direction DirectionType) bool {
     }
     if nextFocusRow == noWidget() {
         if direction == .Up || direction == .Down {
-            if listKeynavFailed(&state, box, direction) return true
+            if widgetKeynavFailedIn(&state, box, direction) return true
         }
         return false
     }
@@ -1568,7 +1544,7 @@ fn listBoxMoveCursor(id WidgetId, step MovementStep, count i32, extend bool, mod
         }
         if row == noWidget() || row == value.cursorRow {
             const direction DirectionType = if count < 0 { .Up } else { .Down }
-            if !listKeynavFailed(&state, box, direction) {
+            if !widgetKeynavFailedIn(&state, box, direction) {
                 const toplevel = focusRoot(&state, box)
                 if toplevel != noWidget() {
                     const tab DirectionType = if direction == .Up { .TabBackward } else { .TabForward }
