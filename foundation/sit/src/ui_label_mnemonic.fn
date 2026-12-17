@@ -86,11 +86,15 @@ fn labelMnemonicsVisible(&state UiState, slot u32) bool {
 fn windowSetMnemonicVisibility(&state UiState, slot u32, visible bool) void {
     var node = takeWidget(&state, slot)
     const pending = node.mnemonicDelay
+    const changed = node.mnemonicsVisible != visible
     node.mnemonicDelay = 0
     node.mnemonicsVisible = visible
     restoreWidget(&state, slot, $node)
     if pending != 0 { removeTimeout(pending) }
-    markDrawPending(&state)
+    if changed {
+        markDrawPending(&state)
+        queueNotifyIn(&state, slot, "mnemonics-visible")
+    }
 }
 
 fn windowUpdateMnemonics(&state UiState, slot u32, keyval u32, modifiers u32, press bool) void {

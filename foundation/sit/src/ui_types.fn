@@ -1053,6 +1053,23 @@ contract IsWindow extends Widget {
         requestWindowSurface(self.Id())
     }
 
+    /// gtk_window_get_mnemonics_visible.
+    fn GetMnemonicsVisible(self) bool {
+        focusQuery(self.Id(), fn(&state UiState, slot u32) bool {
+            const node = takeWidget(&state, slot)
+            const visible = node.mnemonicsVisible
+            restoreWidget(&state, slot, $node)
+            visible
+        })
+    }
+
+    /// gtk_window_set_mnemonics_visible.
+    fn SetMnemonicsVisible(self, visible bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(visible) {
+            windowSetMnemonicVisibility(&state, slot, visible)
+        })
+    }
+
     fn GetFocusVisible(self) bool {
         focusQuery(self.Id(), fn(&state UiState, slot u32) bool { windowFocusVisible(&state, slot) })
     }

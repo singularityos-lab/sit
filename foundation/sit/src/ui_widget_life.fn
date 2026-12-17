@@ -104,7 +104,14 @@ struct Root implements Widget {
         const target = focus.Id()
         widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
             const found = liveSlot(&state, target) else { return }
-            discard grabFocus(&state, found)
+            setRootFocus(&state, slot, found)
+        })
+    }
+
+    /// gtk_root_set_focus with no focus widget.
+    fn UnsetFocus(self) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void {
+            setRootFocus(&state, slot, noWidget())
         })
     }
 }

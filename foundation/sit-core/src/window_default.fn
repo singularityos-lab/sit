@@ -8,6 +8,9 @@ var focusNotifies u32 = 0
 @threadlocal
 var focusVisibleNotifies u32 = 0
 
+@threadlocal
+var mnemonicNotifies u32 = 0
+
 fn windowDefaultProbe() i32 {
     sit.Init()
     const window = sit.NewWindow()
@@ -21,6 +24,21 @@ fn windowDefaultProbe() i32 {
     box.Append(submit)
     box.Append(cancel)
     window.SetChild(box)
+    const root = entry.GetRoot() else { return 1 }
+    root.SetFocus(box)
+    const initialFocus = root.GetFocus() else { return 1 }
+    if initialFocus.Id().Slot != box.Id().Slot return 1
+    root.UnsetFocus()
+    if !root.GetFocus().IsNone() return 1
+    if window.GetMnemonicsVisible() return 1
+    discard window.OnNotify("mnemonics-visible", fn() void {
+        mnemonicNotifies.Edit(fn(&count u32) void { count += 1 })
+    })
+    window.SetMnemonicsVisible(true)
+    window.SetMnemonicsVisible(true)
+    if !window.GetMnemonicsVisible() return 1
+    window.SetMnemonicsVisible(false)
+    if !mnemonicNotifies.Edit(fn(&count u32) bool { count == 2 }) return 1
     discard submit.OnClicked(fn() void { print("clicked Apply") })
     discard cancel.OnClicked(fn() void { print("clicked Cancel") })
     if !cancel.GetReceivesDefault() || entry.GetReceivesDefault() return 1
