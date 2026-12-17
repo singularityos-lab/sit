@@ -276,12 +276,14 @@ fn clipboardClaimRemote(primary bool, formats u8, mimes String) void {
             state.texts.primaryOwned = false
             state.texts.primaryOwner = noWidgetId()
             state.texts.primary = ""
+            state.texts.primaryImage = .None
             state.texts.remotePrimaryFormats = formats
             state.texts.remotePrimaryContent = copyFormats(full)
             return
         }
         state.texts.clipboardLocal = false
         state.texts.clipboard = ""
+        state.texts.clipboardImage = .None
         state.texts.remoteClipboardFormats = formats
         state.texts.remoteClipboardContent = copyFormats(full)
     })
@@ -319,6 +321,7 @@ struct localSelection {
     claims u64
     local bool
     offersText bool
+    offersPng bool
 }
 
 fn localSelectionOf(primary bool) localSelection {
@@ -328,36 +331,38 @@ fn localSelectionOf(primary bool) localSelection {
                 claims = state.texts.primaryClaims
                 local = state.texts.primaryLocal
                 offersText = state.texts.primaryOwned || state.texts.primarySet
+                offersPng = state.texts.primaryImage.IsSome()
             }
         }
         localSelection {
             claims = state.texts.clipboardClaims
             local = state.texts.clipboardLocal
-            offersText = state.texts.clipboardLocal
+            offersText = state.texts.clipboardLocal && !state.texts.clipboardImage.IsSome()
+            offersPng = state.texts.clipboardImage.IsSome()
         }
     })
 }
 
 /// gdk_wayland_clipboard_claim and gdk_wayland_primary_claim for claims made since the last sync:
-/// a new source offers the text mime types and becomes the selection of the seat.
+/// a new source offers local mime types and becomes the selection of the seat.
 fn syncSelectionClaims(&selections waylandSelections) void {
     const clipboard = localSelectionOf(false)
     if clipboard.claims != selections.claims {
         selections.claims = clipboard.claims
         if clipboard.local {
-            claimClipboardSource(&selections, clipboard.offersText)
+            claimClipboardSource(&selections, clipboard)
         }
     }
     const primary = localSelectionOf(true)
     if primary.claims != selections.primaryClaims {
         selections.primaryClaims = primary.claims
         if primary.local {
-            claimPrimarySource(&selections, primary.offersText)
+            claimPrimarySource(&selections, primary)
         }
     }
 }
 
-fn claimClipboardSource(&selections waylandSelections, offersText bool) void {
+fn claimClipboardSource(&selections waylandSelections, content localSelection) void {
     const manager = selections.manager else { return }
     const device = selections.device else { return }
     destroyOfferRaw(selections.offer)
@@ -367,15 +372,16 @@ fn claimClipboardSource(&selections waylandSelections, offersText bool) void {
         Some(previous): { previous.Destroy() }
     }
     const source = manager.CreateDataSource()
-    if offersText {
+    if content.offersText {
         source.Offer(selectionUtf8Mime())
         source.Offer(selectionPlainMime())
     }
+    if content.offersPng { source.Offer("image/png") }
     selections.source = .Some(source)
     device.SetSelection(.Some(source), selectionSerial(&selections))
 }
 
-fn claimPrimarySource(&selections waylandSelections, offersText bool) void {
+fn claimPrimarySource(&selections waylandSelections, content localSelection) void {
     const manager = selections.primaryManager else { return }
     const device = selections.primaryDevice else { return }
     destroyPrimaryOfferRaw(selections.primaryOffer)
@@ -385,23 +391,35 @@ fn claimPrimarySource(&selections waylandSelections, offersText bool) void {
         Some(previous): { previous.Destroy() }
     }
     const source = manager.CreateSource()
-    if offersText {
+    if content.offersText {
         source.Offer(selectionUtf8Mime())
         source.Offer(selectionPlainMime())
     }
+    if content.offersPng { source.Offer("image/png") }
     selections.primarySource = .Some(source)
     device.SetSelection(.Some(source), selectionSerial(&selections))
 }
 
-/// data_source_send: the local text, serialized for mime, written to fd off the UI task.
-fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransfer>, primary bool, mime String, fd i32, stopFd i32, done Sender<u64>) void {
+fn selectionBytes(primary bool, mime String) Option<own bytes.Bytes> {
+    if mime == "image/png" {
+        const texture = clipboardTexture(primary) else { return .None }
+        const data = texture.SaveToPngBytes() else error {
+            discard error
+            return .None
+        }
+        return .Some(data)
+    }
     const bit = selectionMimeBit(mime)
-    if bit == 0 {
+    if bit == 0 || clipboardTexture(primary).IsSome() return .None
+    .Some(selectionEncode(clipboardText(primary), bit == 1))
+}
+
+/// data_source_send: serialize the local content and write to fd off the UI task.
+fn selectionSend(&selections waylandSelections, &transfers arena<selectionTransfer>, primary bool, mime String, fd i32, stopFd i32, done Sender<u64>) void {
+    const encoded = selectionBytes(primary, mime) else {
         discard selectionCloseNative(fd)
         return
     }
-    const value = clipboardText(primary)
-    const encoded = selectionEncode(value, bit == 1)
     selections.nextTransfer += 1
     const id = selections.nextTransfer
     const writing = spawn writeSelection(fd, stopFd, $encoded, id, done.clone())

@@ -247,7 +247,7 @@ fn contextMenuPopover(owner WidgetId, forView bool) PopoverMenu {
 
 /// Whether the clipboard offers text, as gdk_content_formats_contain_gtype (formats, G_TYPE_STRING) tells.
 fn clipboardHasText() bool {
-    ui.Edit(fn(&state UiState) bool { state.texts.clipboardLocal || state.texts.remoteClipboardFormats != 0 })
+    clipboardFormatsOf(false).ContainGtype(ContentTypeString())
 }
 
 /// gtk_text_update_clipboard_actions.
