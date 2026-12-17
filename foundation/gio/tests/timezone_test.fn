@@ -1,0 +1,52 @@
+package sit.gio
+
+test "Rome from its TZif file is CEST in July and CET in January" {
+    const zone = NewTimeZone(.Some("Europe/Rome"))
+    const summer = zone.FindInterval(.Universal, 1782907200)
+    expect(zone.GetOffset(summer) == 7200)
+    expect(zone.GetAbbreviation(summer) == "CEST")
+    expect(zone.IsDst(summer))
+    const winter = zone.FindInterval(.Universal, 1768478400)
+    expect(zone.GetOffset(winter) == 3600)
+    expect(zone.GetAbbreviation(winter) == "CET")
+    expect(!zone.IsDst(winter))
+    expect(zone.GetIdentifier() == "Europe/Rome")
+}
+
+test "a POSIX rule gives the same Rome offsets" {
+    const zone = NewTimeZone(.Some("CET-1CEST,M3.5.0,M10.5.0/3"))
+    expect(zone.GetOffset(zone.FindInterval(.Universal, 1782907200)) == 7200)
+    expect(zone.GetAbbreviation(zone.FindInterval(.Universal, 1782907200)) == "CEST")
+    expect(zone.GetOffset(zone.FindInterval(.Universal, 1768478400)) == 3600)
+}
+
+test "New York past its last explicit transition follows the footer rule" {
+    const zone = NewTimeZone(.Some("America/New_York"))
+    const interval = zone.FindInterval(.Universal, 4118126400)
+    expect(zone.GetOffset(interval) == -14400)
+    expect(zone.GetAbbreviation(interval) == "EDT")
+}
+
+test "a constant offset zone has one interval" {
+    const zone = NewTimeZone(.Some("+05:30"))
+    expect(zone.GetOffset(0) == 19800)
+    expect(zone.GetAbbreviation(0) == "+05:30")
+    expect(!zone.IsDst(0))
+    expect(NewTimeZoneOffset(-3600).GetIdentifier() == "-01:00:00")
+    expect(NewTimeZoneOffset(-3600).GetOffset(0) == -3600)
+}
+
+test "a local time skipped by the spring change does not exist and adjusts forward" {
+    const zone = NewTimeZone(.Some("Europe/Rome"))
+    expect(zone.FindInterval(.Standard, 1774751400) == -1)
+    const adjusted = zone.AdjustTime(.Standard, 1774751400)
+    expect(adjusted.Time == 1774753200)
+    expect(zone.GetOffset(adjusted.Interval) == 7200)
+}
+
+test "an unknown identifier fails and NewTimeZone falls back to UTC" {
+    expect(NewTimeZoneIdentifier(.Some("Not/AZone")).IsNone())
+    const zone = NewTimeZone(.Some("Not/AZone"))
+    expect(zone.GetOffset(0) == 0)
+    expect(NewTimeZoneUtc().GetAbbreviation(0) == "UTC")
+}

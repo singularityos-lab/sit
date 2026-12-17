@@ -1,0 +1,1197 @@
+package sit.gio
+
+import sinty.collections
+import std.bytes
+import std.env
+import std.format
+import std.fs
+import std.text
+
+/// GTimeType: how a local time is read against a zone's daylight intervals.
+enum TimeType {
+    Standard
+    Daylight
+    Universal
+}
+
+fn timeZoneMinYear() i32 { 1916 }
+
+fn timeZoneMaxYear() i32 { 2999 }
+
+fn timeZoneMinTime() i64 { -9223372036854775807 - 1 }
+
+fn timeZoneMaxTime() i64 { 9223372036854775807 }
+
+/// TransitionInfo: the offset, daylight flag and abbreviation of one kind of interval.
+struct timeZoneInfo implements collections.Cloner<timeZoneInfo> {
+    offset i32
+    dst bool
+    abbrev String
+
+    fn Clone(self) timeZoneInfo {
+        timeZoneInfo { offset = self.offset dst = self.dst abbrev = text.Copy(self.abbrev) }
+    }
+}
+
+/// Transition: the UTC second an interval starts and the info it uses.
+struct timeZoneTransition implements collections.Cloner<timeZoneTransition> {
+    time i64
+    info i32
+
+    fn Clone(self) timeZoneTransition {
+        timeZoneTransition { time = self.time info = self.info }
+    }
+}
+
+/// TimeZoneDate: a rule boundary, either a fixed date or the weekday of a week of a month.
+struct timeZoneDate {
+    year i32
+    mon i32
+    mday i32
+    wday i32
+    week i32
+    offset i32
+}
+
+/// TimeZoneRule: standard and daylight offsets and names with their yearly boundaries.
+struct timeZoneRule implements collections.Cloner<timeZoneRule> {
+    startYear i32
+    stdOffset i32
+    dltOffset i32
+    dltStart timeZoneDate
+    dltEnd timeZoneDate
+    stdName String
+    dltName String
+
+    fn Clone(self) timeZoneRule {
+        timeZoneRule {
+            startYear = self.startYear
+            stdOffset = self.stdOffset
+            dltOffset = self.dltOffset
+            dltStart = self.dltStart
+            dltEnd = self.dltEnd
+            stdName = text.Copy(self.stdName)
+            dltName = text.Copy(self.dltName)
+        }
+    }
+}
+
+fn timeZoneEmptyDate() timeZoneDate {
+    timeZoneDate { year = 0 mon = 0 mday = 0 wday = 0 week = 0 offset = 0 }
+}
+
+fn timeZoneEmptyRule() timeZoneRule {
+    timeZoneRule {
+        startYear = 0
+        stdOffset = 0
+        dltOffset = 0
+        dltStart = timeZoneEmptyDate()
+        dltEnd = timeZoneEmptyDate()
+        stdName = ""
+        dltName = ""
+    }
+}
+
+/// GTimeZone: a list of intervals, each with an offset from UTC, a daylight flag and an abbreviation.
+/// A zone without transitions has a single interval 0.
+struct TimeZone implements collections.Cloner<TimeZone> {
+    name String
+    infos collections.Vec<timeZoneInfo>
+    transitions collections.Vec<timeZoneTransition>
+    hasTransitions bool
+
+    fn Clone(self) TimeZone {
+        TimeZone {
+            name = text.Copy(self.name)
+            infos = collections.CloneVec(self.infos)
+            transitions = collections.CloneVec(self.transitions)
+            hasTransitions = self.hasTransitions
+        }
+    }
+
+    /// g_time_zone_get_identifier.
+    fn GetIdentifier(self) String {
+        text.Copy(self.name)
+    }
+
+    fn transitionCount(self) i32 {
+        if !self.hasTransitions return 0
+        self.transitions.Len()
+    }
+
+    fn transitionAt(self, index i32) timeZoneTransition {
+        collections.At(self.transitions, index)
+    }
+
+    fn intervalInfo(self, interval i32) timeZoneInfo {
+        if interval > 0 && self.hasTransitions && interval <= self.transitions.Len() {
+            return collections.At(self.infos, self.transitionAt(interval - 1).info)
+        }
+        var index i32 = 0
+        while index < self.infos.Len() {
+            const info = collections.At(self.infos, index)
+            if !info.dst return info
+            index += 1
+        }
+        collections.At(self.infos, 0)
+    }
+
+    fn intervalStart(self, interval i32) i64 {
+        if interval == 0 || !self.hasTransitions || self.transitions.Len() == 0 return timeZoneMinTime()
+        var capped = interval
+        if capped > self.transitions.Len() {
+            capped = self.transitions.Len()
+        }
+        self.transitionAt(capped - 1).time
+    }
+
+    fn intervalEnd(self, interval i32) i64 {
+        if self.hasTransitions && interval < self.transitions.Len() {
+            const limit = self.transitionAt(interval).time
+            if limit == timeZoneMinTime() return limit
+            return limit - 1
+        }
+        timeZoneMaxTime()
+    }
+
+    fn intervalOffset(self, interval i32) i32 {
+        self.intervalInfo(interval).offset
+    }
+
+    fn intervalIsDst(self, interval i32) bool {
+        self.intervalInfo(interval).dst
+    }
+
+    fn intervalLocalStart(self, interval i32) i64 {
+        if interval == 0 return timeZoneMinTime()
+        self.intervalStart(interval) + i64.From(self.intervalOffset(interval))
+    }
+
+    fn intervalLocalEnd(self, interval i32) i64 {
+        if self.hasTransitions && interval < self.transitions.Len() {
+            return self.intervalEnd(interval) + i64.From(self.intervalOffset(interval))
+        }
+        timeZoneMaxTime()
+    }
+
+    fn intervalValid(self, interval i32) bool {
+        if !self.hasTransitions return interval == 0
+        interval >= 0 && interval <= self.transitions.Len()
+    }
+
+    fn utcInterval(self, time i64) i32 {
+        const intervals = self.transitions.Len()
+        var index i32 = 0
+        while index <= intervals {
+            if time <= self.intervalEnd(index) return index
+            index += 1
+        }
+        intervals
+    }
+
+    fn dstMismatch(self, interval i32, kind TimeType) bool {
+        const dst = self.intervalIsDst(interval)
+        const daylight = kind == .Daylight
+        dst != daylight
+    }
+
+    /// g_time_zone_find_interval: the interval holding time, read as UTC for Universal and as local time
+    /// otherwise; -1 when that local time does not exist.
+    fn FindInterval(self, kind TimeType, time i64) i32 {
+        if !self.hasTransitions return 0
+        const intervals = self.transitions.Len()
+        var index = self.utcInterval(time)
+        if kind == .Universal return index
+        if time < self.intervalLocalStart(index) {
+            index -= 1
+            if time > self.intervalLocalEnd(index) return -1
+            return index
+        }
+        if time > self.intervalLocalEnd(index) {
+            index += 1
+            if time < self.intervalLocalStart(index) return -1
+            return index
+        }
+        if !self.dstMismatch(index, kind) return index
+        if index > 0 && time <= self.intervalLocalEnd(index - 1) return index - 1
+        if index < intervals && time >= self.intervalLocalStart(index + 1) return index + 1
+        index
+    }
+
+    /// g_time_zone_adjust_time: like FindInterval, but a local time that does not exist moves forward to
+    /// the start of the next interval.
+    fn AdjustTime(self, kind TimeType, time i64) TimeZoneAdjustment {
+        if !self.hasTransitions return TimeZoneAdjustment { Interval = 0 Time = time }
+        const intervals = self.transitions.Len()
+        var index = self.utcInterval(time)
+        if kind == .Universal return TimeZoneAdjustment { Interval = index Time = time }
+        if time < self.intervalLocalStart(index) {
+            index -= 1
+            if time > self.intervalLocalEnd(index) {
+                index += 1
+                return TimeZoneAdjustment { Interval = index Time = self.intervalLocalStart(index) }
+            }
+            return TimeZoneAdjustment { Interval = index Time = time }
+        }
+        if time > self.intervalLocalEnd(index) {
+            index += 1
+            if time < self.intervalLocalStart(index) {
+                return TimeZoneAdjustment { Interval = index Time = self.intervalLocalStart(index) }
+            }
+            return TimeZoneAdjustment { Interval = index Time = time }
+        }
+        if !self.dstMismatch(index, kind) return TimeZoneAdjustment { Interval = index Time = time }
+        if index > 0 && time <= self.intervalLocalEnd(index - 1) {
+            return TimeZoneAdjustment { Interval = index - 1 Time = time }
+        }
+        if index < intervals && time >= self.intervalLocalStart(index + 1) {
+            return TimeZoneAdjustment { Interval = index + 1 Time = time }
+        }
+        TimeZoneAdjustment { Interval = index Time = time }
+    }
+
+    /// g_time_zone_get_abbreviation; empty for an invalid interval.
+    fn GetAbbreviation(self, interval i32) String {
+        if !self.intervalValid(interval) return ""
+        text.Copy(self.intervalInfo(interval).abbrev)
+    }
+
+    /// g_time_zone_get_offset: seconds east of UTC; 0 for an invalid interval.
+    fn GetOffset(self, interval i32) i32 {
+        if !self.intervalValid(interval) return 0
+        self.intervalOffset(interval)
+    }
+
+    /// g_time_zone_is_dst.
+    fn IsDst(self, interval i32) bool {
+        if !self.intervalValid(interval) return false
+        if !self.hasTransitions return false
+        self.intervalIsDst(interval)
+    }
+}
+
+/// The result of TimeZone.AdjustTime: the interval and the time, moved forward when it did not exist.
+struct TimeZoneAdjustment {
+    Interval i32
+    Time i64
+}
+
+fn timeZoneEmpty(name String) TimeZone {
+    TimeZone {
+        name = text.Copy(name)
+        infos = collections.NewVec<timeZoneInfo>()
+        transitions = collections.NewVec<timeZoneTransition>()
+        hasTransitions = false
+    }
+}
+
+/// A read position over the bytes of a zone string; 0 past the end, as the NUL of the C string.
+struct timeZoneCursor {
+    codes collections.Vec<i32>
+    pos i32
+
+    fn Peek(self) i32 {
+        if self.pos >= self.codes.Len() return 0
+        collections.IntAt(self.codes, self.pos)
+    }
+
+    fn Next(&self) i32 {
+        const code = self.Peek()
+        self.pos += 1
+        code
+    }
+
+    fn Skip(&self) void {
+        self.pos += 1
+    }
+
+    fn Slice(self, start i32, end i32) collections.Vec<i32> {
+        var part = collections.NewVec<i32>()
+        var index = start
+        while index < end && index < self.codes.Len() {
+            part.Push(collections.IntAt(self.codes, index))
+            index += 1
+        }
+        part
+    }
+
+    fn Rest(self) collections.Vec<i32> {
+        self.Slice(self.pos, self.codes.Len())
+    }
+}
+
+fn timeZoneCodes(value String) collections.Vec<i32> {
+    var codes = collections.NewVec<i32>()
+    const data = bytes.FromText(value)
+    const size = data.Len() else { return codes }
+    var index u64 = 0
+    while index < size {
+        const code = data.At(index) else { return codes }
+        const narrow = i32.From(code) else { return codes }
+        codes.Push(narrow)
+        index += 1
+    }
+    codes
+}
+
+fn timeZoneCursorOf(codes collections.Vec<i32>) timeZoneCursor {
+    timeZoneCursor { codes = collections.CloneInts(codes) pos = 0 }
+}
+
+fn timeZoneText(codes collections.Vec<i32>) String {
+    const limit = u64.From(codes.Len()) else { 0 }
+    const made = bytes.NewBuilder(limit) else { return "" }
+    var builder = made
+    var index i32 = 0
+    while index < codes.Len() {
+        const code = u64.From(collections.IntAt(codes, index)) else { return "" }
+        builder.WriteByte(code) else { return "" }
+        index += 1
+    }
+    const finished = builder.Finish() else { return "" }
+    const value = finished.Text() else { return "" }
+    text.Copy(value)
+}
+
+fn timeZoneIsDigit(code i32) bool {
+    code >= 48 && code <= 57
+}
+
+fn timeZoneIsAlpha(code i32) bool {
+    (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+/// parse_time: [h]h[[:]mm[[:]ss]] as seconds; with rfc8536 the hours reach 167 and colons are required.
+fn timeZoneParseTime(codes collections.Vec<i32>, rfc8536 bool) Option<i32> {
+    var at = timeZoneCursorOf(codes)
+    if !timeZoneIsDigit(at.Peek()) return .None
+    var offset = 3600 * (at.Next() - 48)
+    if at.Peek() == 0 return .Some(offset)
+    if at.Peek() != 58 {
+        if !timeZoneIsDigit(at.Peek()) return .None
+        offset = offset * 10 + 3600 * (at.Next() - 48)
+        if rfc8536 {
+            if timeZoneIsDigit(at.Peek()) {
+                offset = offset * 10 + 3600 * (at.Next() - 48)
+            }
+            if offset > 167 * 3600 return .None
+        }
+        if !rfc8536 && offset > 24 * 3600 return .None
+        if at.Peek() == 0 return .Some(offset)
+    }
+    const minuteColon = at.Peek() == 58
+    if minuteColon {
+        at.Skip()
+    }
+    if !minuteColon && rfc8536 return .None
+    if at.Peek() < 48 || at.Peek() > 53 return .None
+    offset += 600 * (at.Next() - 48)
+    if !timeZoneIsDigit(at.Peek()) return .None
+    offset += 60 * (at.Next() - 48)
+    if at.Peek() == 0 return .Some(offset)
+    const secondColon = at.Peek() == 58
+    if secondColon {
+        at.Skip()
+    }
+    if !secondColon && rfc8536 return .None
+    if at.Peek() < 48 || at.Peek() > 53 return .None
+    offset += 10 * (at.Next() - 48)
+    if !timeZoneIsDigit(at.Peek()) return .None
+    offset += at.Next() - 48
+    if at.Peek() != 0 return .None
+    .Some(offset)
+}
+
+/// parse_constant_offset: UTC, Z, or a signed or unsigned time.
+fn timeZoneParseConstantOffset(codes collections.Vec<i32>, rfc8536 bool) Option<i32> {
+    if !rfc8536 && timeZoneText(collections.CloneInts(codes)) == "UTC" return .Some(0)
+    var at = timeZoneCursorOf(codes)
+    const first = at.Peek()
+    if timeZoneIsDigit(first) return timeZoneParseTime(at.Rest(), rfc8536)
+    at.Skip()
+    if first == 90 {
+        if rfc8536 || at.Peek() != 0 return .None
+        return .Some(0)
+    }
+    if first == 43 return timeZoneParseTime(at.Rest(), rfc8536)
+    if first != 45 return .None
+    const parsed = timeZoneParseTime(at.Rest(), rfc8536) else { return .None }
+    .Some(0 - parsed)
+}
+
+fn timeZoneForConstantOffset(name String) Option<TimeZone> {
+    const offset = timeZoneParseConstantOffset(timeZoneCodes(name), false) else { return .None }
+    var zone = timeZoneEmpty(text.Copy(name))
+    zone.infos.Push(timeZoneInfo { offset = offset dst = false abbrev = text.Copy(name) })
+    .Some(zone)
+}
+
+fn timeZoneIsLeapYear(year i32) bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn timeZoneDaysInMonth(month i32, year i32) i32 {
+    if month == 2 && timeZoneIsLeapYear(year) return 29
+    if month == 2 return 28
+    if month == 4 || month == 6 || month == 9 || month == 11 return 30
+    31
+}
+
+fn timeZoneDayOfYear(year i32, month i32, day i32) i32 {
+    var total = day
+    var index i32 = 1
+    while index < month {
+        total += timeZoneDaysInMonth(index, year)
+        index += 1
+    }
+    total
+}
+
+/// g_date_get_julian: day 1 is 1 January of year 1.
+fn timeZoneJulian(year i32, month i32, day i32) i64 {
+    const before = i64.From(year - 1)
+    before * 365 + before / 4 - before / 100 + before / 400 + i64.From(timeZoneDayOfYear(year, month, day))
+}
+
+/// g_date_get_weekday: Monday 1 to Sunday 7.
+fn timeZoneWeekday(year i32, month i32, day i32) i32 {
+    const julian = timeZoneJulian(year, month, day)
+    const weekday = i32.From((julian - 1) % 7) else { return 1 }
+    weekday + 1
+}
+
+/// g_date_set_julian then the civil date of that day.
+fn timeZoneFromJulian(julian i64) timeZoneDate {
+    var year i32 = 1
+    var remaining = julian
+    var span = timeZoneYearDays(year)
+    while remaining > span {
+        remaining -= span
+        year += 1
+        span = timeZoneYearDays(year)
+    }
+    var month i32 = 1
+    var monthDays = i64.From(timeZoneDaysInMonth(month, year))
+    while remaining > monthDays {
+        remaining -= monthDays
+        month += 1
+        monthDays = i64.From(timeZoneDaysInMonth(month, year))
+    }
+    const day = i32.From(remaining) else { 1 }
+    timeZoneDate { year = year mon = month mday = day wday = 0 week = 0 offset = 0 }
+}
+
+fn timeZoneYearDays(year i32) i64 {
+    if timeZoneIsLeapYear(year) return 366
+    365
+}
+
+/// find_relative_date: resolves a Julian or month-week-weekday boundary to a day of buffer.year.
+fn timeZoneFindRelativeDate(buffer timeZoneDate) timeZoneDate {
+    var found = buffer
+    const wday = buffer.wday
+    if buffer.mon == 13 || buffer.mon == 14 {
+        var julian = timeZoneJulian(buffer.year, 1, 1)
+        if wday >= 59 && buffer.mon == 13 && timeZoneIsLeapYear(buffer.year) {
+            julian += i64.From(wday)
+        }
+        if !(wday >= 59 && buffer.mon == 13 && timeZoneIsLeapYear(buffer.year)) {
+            julian += i64.From(wday - 1)
+        }
+        const civil = timeZoneFromJulian(julian)
+        found.mon = civil.mon
+        found.mday = civil.mday
+        found.wday = 0
+        return found
+    }
+    const daysInMonth = timeZoneDaysInMonth(buffer.mon, buffer.year)
+    const firstWday = timeZoneWeekday(buffer.year, buffer.mon, 1)
+    if firstWday > wday {
+        found.week += 1
+    }
+    var days = 7 * (found.week - 1) + wday - firstWday
+    while days >= daysInMonth {
+        days -= 7
+    }
+    found.mday = 1 + days
+    found
+}
+
+/// boundary_for_year: the UTC second of boundary in year, given the offset in force before it; 0 with no
+/// month.
+fn timeZoneBoundaryForYear(boundary timeZoneDate, year i32, offset i32) i64 {
+    if boundary.mon == 0 return 0
+    var buffer = boundary
+    if boundary.year == 0 {
+        buffer.year = year
+        if buffer.wday != 0 {
+            buffer = timeZoneFindRelativeDate(buffer)
+        }
+    }
+    (timeZoneJulian(buffer.year, buffer.mon, buffer.mday) - 719163) * 86400 + i64.From(buffer.offset) - i64.From(offset)
+}
+
+fn timeZoneInfoFromRule(rule timeZoneRule, dst bool) timeZoneInfo {
+    if dst return timeZoneInfo { offset = rule.dltOffset dst = true abbrev = text.Copy(rule.dltName) }
+    timeZoneInfo { offset = rule.stdOffset dst = false abbrev = text.Copy(rule.stdName) }
+}
+
+fn timeZoneSouthern(rule timeZoneRule) bool {
+    (rule.dltStart.mon > 12 && rule.dltStart.wday > rule.dltEnd.wday) || rule.dltStart.mon > rule.dltEnd.mon
+}
+
+/// init_zone_from_rules: expands yearly rules into explicit transitions; the last rule only bounds the years.
+fn timeZoneFromRules(rules collections.Vec<timeZoneRule>, name String) TimeZone {
+    var zone = timeZoneEmpty(name)
+    zone.hasTransitions = true
+    var infoIndex i32 = 0
+    var skipFirstStd = true
+    var lastOffset = collections.At(rules, 0).stdOffset
+    const count = rules.Len()
+    var ri i32 = 0
+    while ri < count - 1 {
+        const rule = collections.At(rules, ri)
+        if (rule.stdOffset != 0 || rule.dltOffset != 0) && rule.dltStart.mon == 0 && rule.dltEnd.mon == 0 {
+            zone.infos.Push(timeZoneInfoFromRule(rule.Clone(), false))
+            if ri > 0 && timeZoneSouthern(collections.At(rules, ri - 1)) {
+                const stdTime = timeZoneBoundaryForYear(rule.dltEnd, rule.startYear, lastOffset)
+                zone.transitions.Push(timeZoneTransition { time = stdTime info = infoIndex })
+            }
+            lastOffset = rule.stdOffset
+            infoIndex += 1
+            skipFirstStd = true
+        }
+        if !((rule.stdOffset != 0 || rule.dltOffset != 0) && rule.dltStart.mon == 0 && rule.dltEnd.mon == 0) {
+            const endYear = collections.At(rules, ri + 1).startYear
+            var dltFirst = rule.dltStart.mon > rule.dltEnd.mon
+            if rule.dltStart.mon > 12 {
+                dltFirst = rule.dltStart.wday > rule.dltEnd.wday
+            }
+            zone.infos.Push(timeZoneInfoFromRule(rule.Clone(), false))
+            zone.infos.Push(timeZoneInfoFromRule(rule.Clone(), true))
+            var year = rule.startYear
+            while year < endYear {
+                var dltOffset = rule.dltOffset
+                var stdOffset = lastOffset
+                if dltFirst {
+                    dltOffset = lastOffset
+                    stdOffset = rule.stdOffset
+                }
+                const stdTime = timeZoneBoundaryForYear(rule.dltEnd, year, dltOffset)
+                const dltTime = timeZoneBoundaryForYear(rule.dltStart, year, stdOffset)
+                lastOffset = rule.stdOffset
+                if dltFirst {
+                    lastOffset = rule.dltOffset
+                }
+                if dltFirst {
+                    if !skipFirstStd && stdTime != 0 {
+                        zone.transitions.Push(timeZoneTransition { time = stdTime info = infoIndex })
+                    }
+                    skipFirstStd = false
+                    if dltTime != 0 {
+                        zone.transitions.Push(timeZoneTransition { time = dltTime info = infoIndex + 1 })
+                    }
+                }
+                if !dltFirst {
+                    if dltTime != 0 {
+                        zone.transitions.Push(timeZoneTransition { time = dltTime info = infoIndex + 1 })
+                    }
+                    if stdTime != 0 {
+                        zone.transitions.Push(timeZoneTransition { time = stdTime info = infoIndex })
+                    }
+                }
+                year += 1
+            }
+            infoIndex += 2
+        }
+        ri += 1
+    }
+    if ri > 0 && timeZoneSouthern(collections.At(rules, ri - 1)) {
+        const previous = collections.At(rules, ri - 1)
+        zone.infos.Push(timeZoneInfoFromRule(previous.Clone(), false))
+        const year = collections.At(rules, ri).startYear
+        zone.transitions.Push(timeZoneTransition {
+            time = timeZoneBoundaryForYear(previous.dltEnd, year, lastOffset)
+            info = infoIndex
+        })
+    }
+    zone
+}
+
+/// parse_mwd_boundary: m.w.d after the M.
+fn timeZoneParseMwd(&at timeZoneCursor) Option<timeZoneDate> {
+    if !timeZoneIsDigit(at.Peek()) return .None
+    var month = at.Next() - 48
+    const second = at.Peek()
+    if (month == 1 && second >= 48 && second <= 50) || (month == 0 && timeZoneIsDigit(second)) {
+        month = month * 10 + (at.Next() - 48)
+    }
+    if at.Next() != 46 || month == 0 return .None
+    if at.Peek() < 49 || at.Peek() > 53 return .None
+    const week = at.Next() - 48
+    if at.Next() != 46 return .None
+    if at.Peek() < 48 || at.Peek() > 54 return .None
+    var day = at.Next() - 48
+    if day == 0 {
+        day += 7
+    }
+    var boundary = timeZoneEmptyDate()
+    boundary.mon = month
+    boundary.week = week
+    boundary.wday = day
+    .Some(boundary)
+}
+
+/// parse_julian_boundary: Jn (1 to 365, never counting 29 February) or n (0 to 365).
+fn timeZoneParseJulian(&at timeZoneCursor, ignoreLeap bool) Option<timeZoneDate> {
+    var day i32 = 0
+    while timeZoneIsDigit(at.Peek()) {
+        day = day * 10 + (at.Next() - 48)
+    }
+    if ignoreLeap {
+        if day < 1 || day > 365 return .None
+        if day >= 59 {
+            day += 1
+        }
+    }
+    if !ignoreLeap {
+        if day < 0 || day > 365 return .None
+        day += 1
+    }
+    const civil = timeZoneFromJulian(i64.From(day))
+    var boundary = timeZoneEmptyDate()
+    boundary.mon = civil.mon
+    boundary.mday = civil.mday
+    .Some(boundary)
+}
+
+/// parse_tz_boundary: a date with an optional /time, 02:00 when absent.
+fn timeZoneParseBoundary(codes collections.Vec<i32>) Option<timeZoneDate> {
+    var at = timeZoneCursorOf(codes)
+    const first = at.Peek()
+    var parsed Option<timeZoneDate> = .None
+    if first == 77 {
+        at.Skip()
+        parsed = timeZoneParseMwd(&at)
+    }
+    if first == 74 {
+        at.Skip()
+        parsed = timeZoneParseJulian(&at, true)
+    }
+    if timeZoneIsDigit(first) {
+        parsed = timeZoneParseJulian(&at, false)
+    }
+    const found = parsed else { return .None }
+    var boundary = found
+    if at.Peek() == 47 {
+        at.Skip()
+        const offset = timeZoneParseConstantOffset(at.Rest(), true) else { return .None }
+        boundary.offset = offset
+        return .Some(boundary)
+    }
+    boundary.offset = 7200
+    if at.Peek() != 0 return .None
+    .Some(boundary)
+}
+
+/// parse_offset: the run of sign, colon and digit bytes read as a constant offset.
+fn timeZoneParseOffset(&at timeZoneCursor) Option<i32> {
+    const start = at.pos
+    while at.Peek() == 43 || at.Peek() == 45 || at.Peek() == 58 || timeZoneIsDigit(at.Peek()) {
+        at.Skip()
+    }
+    timeZoneParseConstantOffset(at.Slice(start, at.pos), false)
+}
+
+/// parse_identifier_boundary: the boundary up to the next comma.
+fn timeZoneParseIdentifierBoundary(&at timeZoneCursor) Option<timeZoneDate> {
+    const start = at.pos
+    while at.Peek() != 44 && at.Peek() != 0 {
+        at.Skip()
+    }
+    timeZoneParseBoundary(at.Slice(start, at.pos))
+}
+
+/// set_tz_name: an alphabetic name or a quoted <name> of letters, digits and signs, three bytes at least and
+/// at most 32 kept.
+fn timeZoneParseName(&at timeZoneCursor) Option<String> {
+    const quoted = at.Peek() == 60
+    var start = at.pos
+    if quoted {
+        start += 1
+        at.Skip()
+        while timeZoneIsAlpha(at.Peek()) || timeZoneIsDigit(at.Peek()) || at.Peek() == 45 || at.Peek() == 43 {
+            at.Skip()
+        }
+        if at.Peek() != 62 return .None
+    }
+    if !quoted {
+        while timeZoneIsAlpha(at.Peek()) {
+            at.Skip()
+        }
+    }
+    if at.pos - start < 3 return .None
+    var end = at.pos
+    if end - start > 32 {
+        end = start + 32
+    }
+    const name = timeZoneText(at.Slice(start, end))
+    if quoted {
+        at.Skip()
+    }
+    .Some(name)
+}
+
+/// rules_from_identifier: a POSIX TZ string, std offset [dst [offset] ,start[/time],end[/time]].
+fn timeZoneRulesFromIdentifier(identifier String) Option<collections.Vec<timeZoneRule>> {
+    var at = timeZoneCursorOf(timeZoneCodes(identifier))
+    var rule = timeZoneEmptyRule()
+    const stdName = timeZoneParseName(&at) else { return .None }
+    rule.stdName = stdName
+    const stdOffset = timeZoneParseOffset(&at) else { return .None }
+    rule.stdOffset = stdOffset
+    if at.Peek() == 0 return .Some(timeZoneRuleset(rule))
+    const dltName = timeZoneParseName(&at) else { return .None }
+    rule.dltName = dltName
+    const dltOffset = timeZoneParseOffset(&at) else { 0 }
+    rule.dltOffset = dltOffset
+    if rule.dltOffset == 0 {
+        rule.dltOffset = rule.stdOffset - 3600
+    }
+    if at.Peek() == 0 return .None
+    if at.Next() != 44 return .None
+    const dltStart = timeZoneParseIdentifierBoundary(&at) else { return .None }
+    rule.dltStart = dltStart
+    if at.Next() != 44 return .None
+    const dltEnd = timeZoneParseIdentifierBoundary(&at) else { return .None }
+    rule.dltEnd = dltEnd
+    .Some(timeZoneRuleset(rule))
+}
+
+/// create_ruleset_from_rule: the rule from 1916 with POSIX west-positive offsets flipped, closed in 2999.
+fn timeZoneRuleset(rule timeZoneRule) collections.Vec<timeZoneRule> {
+    var rules = collections.NewVec<timeZoneRule>()
+    var first = timeZoneEmptyRule()
+    first.startYear = timeZoneMinYear()
+    first.stdOffset = 0 - rule.stdOffset
+    first.dltOffset = 0 - rule.dltOffset
+    first.dltStart = rule.dltStart
+    first.dltEnd = rule.dltEnd
+    first.stdName = text.Copy(rule.stdName)
+    first.dltName = text.Copy(rule.dltName)
+    rules.Push($first)
+    var last = timeZoneEmptyRule()
+    last.startYear = timeZoneMaxYear()
+    rules.Push($last)
+    rules
+}
+
+fn timeZoneFromIdentifierRules(identifier String, name String) Option<TimeZone> {
+    const rules = timeZoneRulesFromIdentifier(identifier) else { return .None }
+    if rules.Len() < 2 return .None
+    .Some(timeZoneFromRules(rules, name))
+}
+
+fn timeZoneUnsigned(data bytes.Bytes, offset u64, width u64) Option<u64> {
+    var value u64 = 0
+    var index u64 = 0
+    while index < width {
+        const byte = data.At(offset + index) else { return .None }
+        value = (value << 8) | byte
+        index += 1
+    }
+    .Some(value)
+}
+
+fn timeZoneSigned32(data bytes.Bytes, offset u64) Option<i64> {
+    const raw = timeZoneUnsigned(data, offset, 4) else { return .None }
+    const wide = i64.From(raw) else { return .None }
+    if raw >= 2147483648 return .Some(wide - 4294967296)
+    .Some(wide)
+}
+
+fn timeZoneSigned64(data bytes.Bytes, offset u64) Option<i64> {
+    const raw = timeZoneUnsigned(data, offset, 8) else { return .None }
+    if raw < 9223372036854775808 {
+        const positive = i64.From(raw) else { return .None }
+        return .Some(positive)
+    }
+    const magnitude = (raw ^ 18446744073709551615) + 1
+    const below = i64.From(magnitude - 1) else { return .None }
+    .Some(0 - below - 1)
+}
+
+fn timeZoneTransitionTime(data bytes.Bytes, start u64, width u64, index u64) Option<i64> {
+    if width == 8 return timeZoneSigned64(data, start + 8 * index)
+    timeZoneSigned32(data, start + 4 * index)
+}
+
+fn timeZoneCString(data bytes.Bytes, offset u64) String {
+    var codes = collections.NewVec<i32>()
+    var index = offset
+    while true {
+        const byte = data.At(index) else { return timeZoneText(codes) }
+        if byte == 0 return timeZoneText(codes)
+        const narrow = i32.From(byte) else { return timeZoneText(codes) }
+        codes.Push(narrow)
+        index += 1
+    }
+    timeZoneText(codes)
+}
+
+/// init_zone_from_iana_info: a TZif file, the 64-bit block for version 2 and later, extended past its last
+/// transition by the POSIX rule of its footer.
+fn timeZoneFromIana(data bytes.Bytes, name String) Option<TimeZone> {
+    const size = data.Len() else { return .None }
+    if size < 44 return .None
+    const magic = timeZoneUnsigned(data, 0, 4) else { return .None }
+    if magic != 1415211366 return .None
+    const version = data.At(4) else { return .None }
+    var header u64 = 0
+    var timeSize u64 = 4
+    if version >= 50 {
+        const gmtCount = timeZoneUnsigned(data, 20, 4) else { return .None }
+        const stdCount = timeZoneUnsigned(data, 24, 4) else { return .None }
+        const leapCount = timeZoneUnsigned(data, 28, 4) else { return .None }
+        const oldTimes = timeZoneUnsigned(data, 32, 4) else { return .None }
+        const oldTypes = timeZoneUnsigned(data, 36, 4) else { return .None }
+        const oldChars = timeZoneUnsigned(data, 40, 4) else { return .None }
+        header = 44 + gmtCount + stdCount + 8 * leapCount + 5 * oldTimes + 6 * oldTypes + oldChars
+        timeSize = 8
+    }
+    const timeCount = timeZoneUnsigned(data, header + 32, 4) else { return .None }
+    const typeCount = timeZoneUnsigned(data, header + 36, 4) else { return .None }
+    var footer Option<TimeZone> = .None
+    if version >= 50 {
+        const gmtCount = timeZoneUnsigned(data, header + 20, 4) else { return .None }
+        const stdCount = timeZoneUnsigned(data, header + 24, 4) else { return .None }
+        const leapCount = timeZoneUnsigned(data, header + 28, 4) else { return .None }
+        const charCount = timeZoneUnsigned(data, header + 40, 4) else { return .None }
+        const footerStart = header + 44 + gmtCount + stdCount + 12 * leapCount + 9 * timeCount + 6 * typeCount + charCount
+        if footerStart + 2 > size return .None
+        const newline = data.At(footerStart) else { return .None }
+        if newline != 10 return .None
+        var footerLast = footerStart + 1
+        while footerLast < size {
+            const byte = data.At(footerLast) else { return .None }
+            if byte == 10 break
+            footerLast += 1
+        }
+        if footerLast >= size return .None
+        if footerLast - footerStart != 1 {
+            var codes = collections.NewVec<i32>()
+            var index = footerStart + 1
+            while index < footerLast {
+                const byte = data.At(index) else { return .None }
+                const narrow = i32.From(byte) else { return .None }
+                codes.Push(narrow)
+                index += 1
+            }
+            const rule = timeZoneFromIdentifierRules(timeZoneText(codes), "") else { return .None }
+            footer = .Some(rule)
+        }
+    }
+    const transitionsAt = header + 44
+    const typeIndexAt = transitionsAt + timeSize * timeCount
+    const infoAt = typeIndexAt + timeCount
+    const abbrevAt = infoAt + 6 * typeCount
+    var zone = timeZoneEmpty(name)
+    zone.hasTransitions = true
+    var index u64 = 0
+    while index < typeCount {
+        const entry = infoAt + 6 * index
+        const offset = timeZoneSigned32(data, entry) else { return .None }
+        const dst = data.At(entry + 4) else { return .None }
+        const abbrevIndex = data.At(entry + 5) else { return .None }
+        const narrowOffset = i32.From(offset) else { return .None }
+        zone.infos.Push(timeZoneInfo {
+            offset = narrowOffset
+            dst = dst != 0
+            abbrev = timeZoneCString(data, abbrevAt + abbrevIndex)
+        })
+        index += 1
+    }
+    var lastExplicit i64 = 0
+    index = 0
+    while index < timeCount {
+        const read = timeZoneTransitionTime(data, transitionsAt, timeSize, index)
+        const time = read else { return .None }
+        lastExplicit = time
+        const typeIndex = data.At(typeIndexAt + index) else { return .None }
+        if typeIndex >= typeCount return .None
+        const info = i32.From(typeIndex) else { return .None }
+        zone.transitions.Push(timeZoneTransition { time = time info = info })
+        index += 1
+    }
+    const extra = footer else { return .Some(zone) }
+    const typeBase = i32.From(typeCount) else { return .None }
+    var extraIndex i32 = 0
+    while extraIndex < extra.infos.Len() {
+        zone.infos.Push(collections.At(extra.infos, extraIndex))
+        extraIndex += 1
+    }
+    extraIndex = 0
+    while extraIndex < extra.transitions.Len() {
+        const transition = collections.At(extra.transitions, extraIndex)
+        if timeCount == 0 || lastExplicit < transition.time {
+            zone.transitions.Push(timeZoneTransition { time = transition.time info = typeBase + transition.info })
+        }
+        extraIndex += 1
+    }
+    .Some(zone)
+}
+
+/// zone_info_base_dir.
+fn timeZoneInfoBaseDir() String {
+    const usual = fs.IsDirectory("/usr/share/zoneinfo") else { false }
+    if usual return "/usr/share/zoneinfo"
+    const illumos = fs.IsDirectory("/usr/share/lib/zoneinfo") else { false }
+    if illumos return "/usr/share/lib/zoneinfo"
+    "/usr/share/zoneinfo"
+}
+
+fn timeZoneDir() String {
+    const found = env.Get("TZDIR") else { return timeZoneInfoBaseDir() }
+    const value = found else { return timeZoneInfoBaseDir() }
+    value
+}
+
+fn timeZoneIsAbsolute(path String) bool {
+    text.StartsWith(path, "/")
+}
+
+/// g_canonicalize_filename: lexical, folding repeated slashes, . and .. without reading the file system.
+fn timeZoneCanonicalize(path String, base String) String {
+    var full = text.Copy(path)
+    if !timeZoneIsAbsolute(path) {
+        full = base + "/" + path
+    }
+    var parts = collections.NewVec<String>()
+    const codes = timeZoneCodes(full + "/")
+    var index i32 = 0
+    var start i32 = 0
+    while index < codes.Len() {
+        if collections.IntAt(codes, index) == 47 {
+            var slice = collections.NewVec<i32>()
+            var at = start
+            while at < index {
+                slice.Push(collections.IntAt(codes, at))
+                at += 1
+            }
+            const segment = timeZoneText(slice)
+            if segment == ".." && parts.Len() > 0 {
+                discard parts.Pop()
+            }
+            if segment != "" && segment != "." && segment != ".." {
+                parts.Push($segment)
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    var out = ""
+    var part i32 = 0
+    while part < parts.Len() {
+        out = out + "/" + collections.TextAt(parts, part)
+        part += 1
+    }
+    if out == "" return "/"
+    out
+}
+
+fn timeZoneChomp(value String) String {
+    var codes = timeZoneCodes(value)
+    while codes.Len() > 0 {
+        const last = collections.IntAt(codes, codes.Len() - 1)
+        if last != 32 && last != 9 && last != 10 && last != 13 && last != 11 && last != 12 break
+        discard codes.Pop()
+    }
+    timeZoneText(codes)
+}
+
+/// zone_identifier_unix: the zone /etc/localtime links to, relative to the zoneinfo directory, or the
+/// name in /var/db/zoneinfo or /etc/timezone when /etc/localtime is a plain file.
+fn timeZoneIdentifierUnix() Option<String> {
+    var resolved Option<String> = .None
+    var notSymlink = false
+    match fs.ReadLink("/etc/localtime") {
+        Ok(target): {
+            var absolute = text.Copy(target)
+            if !timeZoneIsAbsolute(target) {
+                absolute = "/etc/" + target
+            }
+            match fs.Kind(absolute) {
+                Ok(kind): {
+                    if kind == .File {
+                        resolved = .Some(timeZoneCanonicalize(absolute, "/etc"))
+                    }
+                    if kind != .File {
+                        notSymlink = true
+                    }
+                }
+                Err(failure): {
+                    discard failure
+                }
+            }
+        }
+        Err(failure): {
+            notSymlink = failure == .InvalidPath
+        }
+    }
+    const found = resolved else {
+        if !notSymlink return .None
+        const database = fs.ReadTextSync("/var/db/zoneinfo", 4096) else {
+            const named = fs.ReadTextSync("/etc/timezone", 4096) else { return .None }
+            return .Some(timeZoneChomp(named))
+        }
+        return .Some(timeZoneChomp(database))
+    }
+    var identifier = found
+    const directory = timeZoneDir()
+    if text.StartsWith(identifier, directory) {
+        var codes = timeZoneCodes(identifier)
+        var cut = timeZoneCodes(directory).Len()
+        while cut < codes.Len() && collections.IntAt(codes, cut) == 47 {
+            cut += 1
+        }
+        var rest = collections.NewVec<i32>()
+        while cut < codes.Len() {
+            rest.Push(collections.IntAt(codes, cut))
+            cut += 1
+        }
+        identifier = timeZoneText(rest)
+    }
+    .Some(identifier)
+}
+
+/// zone_info_unix: the TZif file of identifier under TZDIR, or /etc/localtime for the default zone.
+fn timeZoneInfoFile(identifier Option<String>) String {
+    match identifier {
+        Some(given): {
+            var name = text.Copy(given)
+            if text.StartsWith(name, ":") {
+                const rest = text.Slice(name, 1, text.ByteLen(name)) else { "" }
+                name = text.Copy(rest)
+            }
+            if timeZoneIsAbsolute(name) return name
+            return timeZoneDir() + "/" + name
+        }
+        None: {
+            return "/etc/localtime"
+        }
+    }
+}
+
+@threadlocal
+var timeZoneCache collections.Vec<TimeZone> = collections.NewVec<TimeZone>()
+
+@threadlocal
+var timeZoneDefaultCache collections.Vec<TimeZone> = collections.NewVec<TimeZone>()
+
+/// g_time_zone_new_identifier: a constant offset, a POSIX TZ rule, or a TZif file under TZDIR; the
+/// system zone for None. Zones are cached by identifier, and the system zone while /etc/localtime
+/// still resolves to the same name.
+fn NewTimeZoneIdentifier(identifier Option<String>) Option<TimeZone> {
+    match identifier {
+        Some(given): {
+            const wanted = text.Copy(given)
+            return timeZoneCache.Edit(fn(&zones collections.Vec<TimeZone>) Option<TimeZone> capture(wanted) {
+                var found Option<TimeZone> = .None
+                var index i32 = 0
+                while index < zones.Len() && found.IsNone() {
+                    zones.Visit(index, fn(zone TimeZone) void capture(&found, wanted) {
+                        if text.Copy(zone.name) == text.Copy(wanted) {
+                            found = .Some(zone.Clone())
+                        }
+                    })
+                    index += 1
+                }
+                if found.IsSome() return found
+                const loaded = timeZoneLoad(.Some(text.Copy(wanted)), text.Copy(wanted)) else { return .None }
+                zones.Push(loaded.Clone())
+                .Some(loaded)
+            })
+        }
+        None: {
+            const resolvedName = timeZoneIdentifierUnix()
+            const resolved = resolvedName.IsSome()
+            var wanted = ""
+            match resolvedName {
+                Some(name): {
+                    wanted = text.Copy(name)
+                }
+                None: {}
+            }
+            return timeZoneDefaultCache.Edit(fn(&zones collections.Vec<TimeZone>) Option<TimeZone> capture(wanted, resolved) {
+                var found Option<TimeZone> = .None
+                if zones.Len() > 0 {
+                    zones.Visit(0, fn(zone TimeZone) void capture(&found, wanted, resolved) {
+                        const name = text.Copy(zone.name)
+                        if (!resolved && name == "UTC") || name == text.Copy(wanted) {
+                            found = .Some(zone.Clone())
+                        }
+                    })
+                }
+                if found.IsSome() return found
+                zones.Clear()
+                if !resolved return .None
+                const loaded = timeZoneLoad(.None, text.Copy(wanted)) else { return .None }
+                zones.Push(loaded.Clone())
+                .Some(loaded)
+            })
+        }
+    }
+}
+
+fn timeZoneLoad(identifier Option<String>, name String) Option<TimeZone> {
+    match identifier {
+        Some(given): {
+            const constant = timeZoneForConstantOffset(text.Copy(given))
+            if constant.IsSome() return constant
+            const ruled = timeZoneFromIdentifierRules(text.Copy(given), text.Copy(name))
+            if ruled.IsSome() return ruled
+        }
+        None: {}
+    }
+    const data = fs.ReadBytesSync(timeZoneInfoFile(identifier), 16777216) else { return .None }
+    timeZoneFromIana(data, name)
+}
+
+/// g_time_zone_new: NewTimeZoneIdentifier with UTC when the identifier cannot be loaded.
+fn NewTimeZone(identifier Option<String>) TimeZone {
+    const zone = NewTimeZoneIdentifier(identifier) else { return NewTimeZoneUtc() }
+    zone
+}
+
+/// g_time_zone_new_utc.
+fn NewTimeZoneUtc() TimeZone {
+    const zone = NewTimeZoneIdentifier(.Some("UTC")) else {
+        var fallback = timeZoneEmpty("UTC")
+        fallback.infos.Push(timeZoneInfo { offset = 0 dst = false abbrev = "UTC" })
+        return fallback
+    }
+    zone
+}
+
+/// g_time_zone_new_local: the zone named by TZ, or the system zone, or UTC.
+fn NewTimeZoneLocal() TimeZone {
+    const variable = env.Get("TZ") else { return NewTimeZone(.None) }
+    NewTimeZone(variable)
+}
+
+/// g_time_zone_new_offset: a constant zone named +hh:mm:ss.
+fn NewTimeZoneOffset(seconds i32) TimeZone {
+    var magnitude = seconds
+    var sign = "+"
+    if seconds < 0 {
+        magnitude = 0 - seconds
+        sign = "-"
+    }
+    const name = sign + timeZoneTwoDigits(magnitude / 3600) + ":" + timeZoneTwoDigits((magnitude / 60) % 60) + ":" + timeZoneTwoDigits(magnitude % 60)
+    NewTimeZone(.Some(name))
+}
+
+fn timeZoneTwoDigits(value i32) String {
+    if value < 10 return "0" + format.I32(value)
+    format.I32(value)
+}
