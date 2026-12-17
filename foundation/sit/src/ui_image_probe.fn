@@ -1,0 +1,69 @@
+package sit
+
+import std.bytes
+import std.text
+
+/// Dimensions reported by an image header.
+struct ImageSize {
+    Width i32
+    Height i32
+}
+
+fn positiveImageSize(width i32, height i32) Option<ImageSize> {
+    if width <= 0 || height <= 0 return .None
+    .Some(ImageSize { Width = width Height = height })
+}
+
+/// Reads the dimensions of PNG, JPEG, WebP or SVG without decoding its pixels.
+fn ProbeImageSize(file String) Option<ImageSize> {
+    const data = loadFileBytes(file) else { return .None }
+    const length = data.Len() else { return .None }
+    if isPngData(data) || isJpegData(data) || isWebpData(data) {
+        const source = nativeCopyOf(data) else { return .None }
+        const dimensions = probeRasterImage(data, source, length)
+        nativeRelease(source)
+        return dimensions
+    }
+    const content = bytesText(data) else { return .None }
+    const parsed = parseXml(content) else { return .None }
+    var document = parsed
+    const name = document.Name(0)
+    if name != "svg" && !text.EndsWith(name, ":svg") return .None
+    const declared = svgDocumentSize(&document)
+    positiveImageSize(ceilInt(declared[0]), ceilInt(declared[1]))
+}
+
+fn probeRasterImage(data bytes.Bytes, source *void, length u64) Option<ImageSize> {
+    var width i32 = 0
+    var height i32 = 0
+    if isPngData(data) {
+        var image = newPngImage()
+        // SAFETY: source holds length bytes; libpng borrows it until the reader is released.
+        unsafe {
+            if pngBeginReadFromMemoryNative(addressOf(image), pointerCast<*const void>(source), usize.From(length)) == 0 return .None
+        }
+        const imageWidth = i32.From(image.Width) else { 0 }
+        const imageHeight = i32.From(image.Height) else { 0 }
+        releasePng(&image)
+        return positiveImageSize(imageWidth, imageHeight)
+    }
+    if isJpegData(data) {
+        var supported = false
+        // SAFETY: the decoder, source and output locations stay live for the complete header read.
+        unsafe {
+            const decoder = jpegInitDecompressNative()
+            if isNull(decoder) return .None
+            var subsampling i32 = 0
+            var colorspace i32 = 0
+            supported = jpegDecompressHeaderNative(decoder, pointerCast<*const u8>(source), length, addressOf(width), addressOf(height), addressOf(subsampling), addressOf(colorspace)) == 0
+            discard jpegDestroyNative(decoder)
+        }
+        if !supported return .None
+        return positiveImageSize(width, height)
+    }
+    // SAFETY: source holds length bytes and both out parameters are local.
+    unsafe {
+        if webpGetInfoNative(pointerCast<*const u8>(source), usize.From(length), addressOf(width), addressOf(height)) == 0 return .None
+    }
+    positiveImageSize(width, height)
+}
