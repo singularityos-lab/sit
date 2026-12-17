@@ -161,21 +161,18 @@ fn checkButtonSetInconsistent(button WidgetId, inconsistent bool) void {
 }
 
 /// gtk_check_button_real_activate: a lone button or an inactive group member flips its state.
-fn checkButtonToggleRequest(button WidgetId) Option<bool> {
-    ui.Edit(fn(&state UiState) Option<bool> capture(button) {
+fn checkButtonToggleRequest(button WidgetId) Option<checkFlip> {
+    ui.Edit(fn(&state UiState) Option<checkFlip> capture(button) {
         const slot = liveSlot(&state, button) else { return .None }
         const active = checkActiveOf(&state, slot)
         if active && checkGrouped(&state, slot) return .None
-        .Some(!active)
+        .Some(checkFlipOf(&state, slot))
     })
 }
 
 /// ::activate, run-first: the class handler, then the handlers.
 fn checkButtonActivate(button WidgetId) void {
-    match checkButtonToggleRequest(button) {
-        None: {}
-        Some(value): checkButtonSetActive(button, value)
-    }
+    runCheckFlip(button, checkButtonToggleRequest(button))
     emitEvent(button, eventCheckActivate())
 }
 
@@ -187,15 +184,34 @@ fn checkButtonClickReleased(button WidgetId, click u32, x f64, y f64) void {
     })
     if blocked return
     discard gestureSetState(click, .Claimed)
-    const flip = ui.Edit(fn(&state UiState) Option<bool> capture(button, x, y) {
+    const flip = ui.Edit(fn(&state UiState) Option<checkFlip> capture(button, x, y) {
         const slot = liveSlot(&state, button) else { return .None }
         if !widgetIsSensitive(&state, slot) || !widgetContainsLocal(&state, slot, x, y) return .None
-        .Some(!checkActiveOf(&state, slot))
+        .Some(checkFlipOf(&state, slot))
     })
-    match flip {
-        None: {}
-        Some(value): checkButtonSetActive(button, value)
+    runCheckFlip(button, flip)
+}
+
+struct checkFlip {
+    helper bool
+    active bool
+}
+
+fn checkFlipOf(&state UiState, slot u32) checkFlip {
+    const node = takeWidget(&state, slot)
+    const helper = node.actionHelper != 0
+    restoreWidget(&state, slot, $node)
+    checkFlip { helper = helper active = !checkActiveOf(&state, slot) }
+}
+
+/// The action helper activates when there is one, otherwise the state flips.
+fn runCheckFlip(button WidgetId, flip Option<checkFlip>) void {
+    const found = flip else { return }
+    if found.helper {
+        activateActionHelper(button)
+        return
     }
+    checkButtonSetActive(button, found.active)
 }
 
 /// gtk_check_button_focus: inside a group the arrows move the focus and activate the next member.
@@ -277,7 +293,7 @@ fn checkButtonPlaceChild(&state UiState, slot u32, child u32, childType u8) void
 }
 
 /// SitCheckButton: a check box or, inside a group, a radio button, with a label or a child.
-struct CheckButton implements Widget {
+struct CheckButton implements Widget, IsActionable {
     id WidgetId
     thread UiThread
 

@@ -1001,6 +1001,8 @@ fn actionableActive(&state UiState, slot u32) Option<bool> {
     match widgetKindOf(&state, slot) {
         Switch: .Some(switchOf(&state, slot).isActive)
         ModelButton: .Some(modelButtonOf(&state, slot).active)
+        ToggleButton: .Some(checkActiveOf(&state, slot))
+        CheckButton: .Some(checkActiveOf(&state, slot))
         _: .None
     }
 }
@@ -1010,6 +1012,8 @@ fn actionableHasActive(kind widgetKind) bool {
     match kind {
         Switch: true
         ModelButton: true
+        ToggleButton: true
+        CheckButton: true
         _: false
     }
 }
@@ -1027,6 +1031,8 @@ fn actionableSetActive(widget WidgetId, kind widgetKind, active bool) void {
     match kind {
         Switch: switchSetActive(widget, active)
         ModelButton: modelButtonSetActive(widget, active)
+        ToggleButton: toggleButtonSetActive(widget, active)
+        CheckButton: checkButtonSetActive(widget, active)
         _: {}
     }
 }

@@ -1291,6 +1291,11 @@ contract Widget {
         widgetAsWindow(self.Id())
     }
 
+    /// GTK_WIDGET: the widget as a plain handle.
+    fn AsWidget(self) WidgetRef {
+        widgetRefOfId(self.Id())
+    }
+
     /// gtk_widget_compute_point.
     fn ComputePoint(self, target Widget, x f64, y f64) Option<[2]f64> {
         const targetId = target.Id()

@@ -702,12 +702,8 @@ struct Window implements Widget, IsWindow {
 }
 
 /// The GtkWindow methods, shared by every toplevel.
-contract IsWindow {
+contract IsWindow extends Widget {
     fn Id(self) WidgetId
-
-    fn SnapshotTexture(self) Option<Texture> {
-        windowSnapshotTexture(self.Id())
-    }
 
     fn RenderTexture(self) Option<Texture> {
         windowRenderTexture(self.Id())
