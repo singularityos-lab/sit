@@ -1,0 +1,49 @@
+package sit
+
+struct labelTab {
+    position i64
+    alignment u8
+    decimal u32
+}
+
+fn labelTabAt(&tabs arena<labelTab>, index u64) labelTab {
+    visitArena<labelTab, labelTab>(&tabs, index, fn(item labelTab) labelTab { item })
+}
+
+fn labelTabAdvance(&display tvDisplay, x i64, index u64) i64 {
+    var previous i64 = 0
+    var stop = labelTabAt(&display.tabs, 0)
+    var next u64 = 1
+    while stop.position <= x && next < display.tabs.len() {
+        previous = stop.position
+        stop = labelTabAt(&display.tabs, next)
+        next += 1
+    }
+    if stop.position <= x {
+        var step = stop.position - previous
+        if step <= 0 {
+            const style = tvStyleAt(&display.styles, 0)
+            step = style.spaceWidth * 8
+        }
+        if step <= 0 return 0
+        const increment = ((x - stop.position) / step + 1) * step
+        stop.position += increment
+    }
+    const distance = stop.position - x
+    if stop.alignment == 0 return distance
+    var offset i64 = 0
+    var pos = index + 1
+    while pos < display.clusters.len() {
+        const cluster = tvClusterAt(&display.clusters, pos)
+        if cluster.tab break
+        if stop.alignment == 3 && utf8DecodeAt(display.layoutText, u64.From(cluster.start)) == stop.decimal {
+            offset += cluster.advance / 2
+            break
+        }
+        offset += cluster.advance
+        pos += 1
+    }
+    if stop.alignment == 2 { offset = offset / 2 }
+    if offset >= distance return 0
+    distance - offset
+}

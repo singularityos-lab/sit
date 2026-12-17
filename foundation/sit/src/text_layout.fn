@@ -227,6 +227,7 @@ fn newParagraphDisplay(start i32, chars i32, contentChars i32) tvDisplay {
         chars = chars
         contentChars = contentChars
         layoutText = ""
+        tabs = newArena<labelTab>()
         charBytes = newArena<u32>()
         visible = newArena<bool>()
         clusters = newArena<tvCluster>()
@@ -290,6 +291,14 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
         const value = byteSlice(content.Text, start, end)
         const count = utf8Length(value)
         var display = newParagraphDisplay(0, count, count)
+        var widget = takeWidget(&state, slot)
+        var tabIndex u64 = 0
+        while tabIndex < widget.labelTabs.len() {
+            const tab = labelTabAt(&widget.labelTabs, tabIndex)
+            discard display.tabs.add(tab)
+            tabIndex += 1
+        }
+        restoreWidget(&state, slot, $widget)
         display.layoutText = text.Copy(value)
         display.rtl = textBaseDirectionRtl(value)
         var levels = paragraphLevels(value, display.rtl)

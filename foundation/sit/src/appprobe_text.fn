@@ -27,3 +27,40 @@ fn textScene() Box {
     column.Append(scrolled)
     column
 }
+
+fn labelWrapScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    var index i32 = 0
+    while index < 3 {
+        const item = NewLabel("One two three four five six seven eight nine ten eleven twelve")
+        item.SetWrap(true)
+        const mode = u8.From(index) else { 0 }
+        widgetSet(item.Id(), fn(&node widgetNode) void capture(mode) {
+            node.wrapMode = wrapWordChar()
+            node.naturalWrapMode = mode
+        })
+        item.SetWidthChars(15 + index * 6)
+        item.SetMaxWidthChars(15 + index * 6)
+        item.SetHalign(.Start)
+        item.SetXalign(0.0)
+        item.SetLines(2)
+        item.SetEllipsize(.End)
+        column.Append(item)
+        index += 1
+    }
+    const tabbed = NewLabel("Name\tCount\tTotal")
+    tabbed.SetXalign(0.0)
+    widgetSet(tabbed.Id(), fn(&node widgetNode) void {
+        discard node.labelTabs.add(labelTab { position = tvUnits(80) alignment = 0 decimal = 46 })
+        discard node.labelTabs.add(labelTab { position = tvUnits(180) alignment = 0 decimal = 46 })
+    })
+    column.Append(tabbed)
+    const single = NewLabel("Single\nline")
+    single.SetSingleLineMode(true)
+    single.SetXalign(0.0)
+    column.Append(single)
+    column
+}

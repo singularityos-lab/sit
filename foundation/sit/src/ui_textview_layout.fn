@@ -138,6 +138,7 @@ struct tvDisplay {
     chars i32
     contentChars i32
     layoutText String
+    tabs own arena<labelTab>
     charBytes own arena<u32>
     visible own arena<bool>
     clusters own arena<tvCluster>
@@ -916,7 +917,8 @@ fn tvShapeAnchor(&state UiState, &record textBufferRecord, slot u32, &display tv
 }
 
 /// The tab stop pango places after x: the single stop repeats; default stops are eight spaces apart.
-fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64) i64 {
+fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64, index u64) i64 {
+    if display.tabs.len() != 0 return labelTabAdvance(&display, x, index)
     const firstStyle = tvStyleAt(&display.styles, 0)
     var stop = tvUnits(para.tabWidth)
     var minimum i64 = 1
@@ -1111,7 +1113,7 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
     while index < count {
         var cluster = tvClusterAt(&display.clusters, index)
         if cluster.tab {
-            cluster.advance = tvTabAdvance(&display, para, used)
+            cluster.advance = tvTabAdvance(&display, para, used, index)
         }
         if (overflow || (!cluster.space && used + cluster.advance > limit)) && index > start {
             match para.wrapMode {
@@ -1163,7 +1165,7 @@ fn tvLineFrom(&display tvDisplay, para tvAttrs, from u64, to u64, wrappedHere bo
     while index < to {
         var cluster = tvClusterAt(&display.clusters, index)
         if cluster.tab {
-            cluster.advance = tvTabAdvance(&display, para, x)
+            cluster.advance = tvTabAdvance(&display, para, x, index)
         }
         if wrappedHere && index + 1 == to {
             const hyphen = cluster.hyphen
