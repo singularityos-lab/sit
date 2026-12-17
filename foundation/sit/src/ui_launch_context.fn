@@ -1,0 +1,354 @@
+package sit
+
+import sit.gio as gio
+import std.text
+
+extern c fn launchCreateQueueNative(display *void) *void as wl_display_create_queue
+extern c fn launchProxySetQueueNative(proxy *void, queue *void) void as wl_proxy_set_queue
+extern c fn launchRoundtripQueueNative(display *void, queue *void) i32 as wl_display_roundtrip_queue
+extern c fn launchEventQueueDestroyNative(queue *void) void as wl_event_queue_destroy
+extern c fn launchDisplayFlushNative(display *void) i32 as wl_display_flush
+
+/// One toplevel surface the launch code can export as a parent window handle.
+struct windowLaunchSurface {
+    slot u32
+    generation u32
+    surface u64
+}
+
+/// The Wayland state launch contexts and portals read: the display, activation, seat focus and serials.
+struct launchRecord {
+    display u64
+    activation u64
+    exporter u64
+    seat u64
+    focused u64
+    keyboardSerial u32
+    pointerSerial u32
+    windows own arena<windowLaunchSurface>
+    portalVersionNames own arena<String>
+    portalVersionValues own arena<u32>
+    portalOpenuriChecked bool
+    portalOpenuriAvailable bool
+    portalOpenuriVersion u32
+    portalEnvironmentChecked bool
+    portalEnvironmentHas bool
+    portalRegisteredAppId String
+}
+
+fn newLaunchRecord() launchRecord {
+    launchRecord {
+        display = 0
+        activation = 0
+        exporter = 0
+        seat = 0
+        focused = 0
+        keyboardSerial = 0
+        pointerSerial = 0
+        windows = newArena<windowLaunchSurface>()
+        portalVersionNames = newArena<String>()
+        portalVersionValues = newArena<u32>()
+        portalOpenuriChecked = false
+        portalOpenuriAvailable = false
+        portalOpenuriVersion = 0
+        portalEnvironmentChecked = false
+        portalEnvironmentHas = false
+        portalRegisteredAppId = ""
+    }
+}
+
+/// Records the Wayland objects the UI loop bound for the launch code.
+fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
+    const display = connection.display
+    var activationRaw u64 = 0
+    match globals.activation {
+        None: {}
+        Some(found): { activationRaw = found.raw }
+    }
+    var exporterRaw u64 = 0
+    match globals.exporter {
+        None: {}
+        Some(found): { exporterRaw = found.raw }
+    }
+    var seatRaw u64 = 0
+    match globals.seat {
+        None: {}
+        Some(found): { seatRaw = found.raw }
+    }
+    ui.Edit(fn(&state UiState) void capture(display, activationRaw, exporterRaw, seatRaw) {
+        state.launch.display = display
+        state.launch.activation = activationRaw
+        state.launch.exporter = exporterRaw
+        state.launch.seat = seatRaw
+    })
+}
+
+/// Records the surface the keyboard focuses, 0 when focus leaves.
+fn launchStateFocus(surface u64) void {
+    ui.Edit(fn(&state UiState) void capture(surface) {
+        state.launch.focused = surface
+    })
+}
+
+/// Records the serial of the last keyboard key event.
+fn launchStateKeySerial(serial u32) void {
+    ui.Edit(fn(&state UiState) void capture(serial) {
+        state.launch.keyboardSerial = serial
+    })
+}
+
+/// Records the serial of the last pointer press event.
+fn launchStatePointerSerial(serial u32) void {
+    ui.Edit(fn(&state UiState) void capture(serial) {
+        state.launch.pointerSerial = serial
+    })
+}
+
+/// Records the surface of a presented toplevel for handle export.
+fn launchStateWindowAdd(id WidgetId, surface u64) void {
+    ui.Edit(fn(&state UiState) void capture(id, surface) {
+        var index u64 = 0
+        while index < state.launch.windows.len() {
+            const slot = id.Slot
+            const generation = id.Generation
+            const matches = visitArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(item windowLaunchSurface) bool capture(slot, generation) {
+                item.slot == slot && item.generation == generation
+            })
+            if matches {
+                const entry = windowLaunchSurface { slot = id.Slot generation = id.Generation surface = surface }
+                state.launch.windows.restore(index, $entry)
+                return
+            }
+            index += 1
+        }
+        discard state.launch.windows.add(windowLaunchSurface { slot = id.Slot generation = id.Generation surface = surface })
+    })
+}
+
+/// Drops the surface of a closed toplevel.
+fn launchStateWindowRemove(slot u32, generation u32) void {
+    ui.Edit(fn(&state UiState) void capture(slot, generation) {
+        var index u64 = 0
+        while index < state.launch.windows.len() {
+            const matches = visitArena<windowLaunchSurface, bool>(&state.launch.windows, index, fn(item windowLaunchSurface) bool capture(slot, generation) {
+                item.slot == slot && item.generation == generation
+            })
+            if matches {
+                const entry = windowLaunchSurface { slot = slot generation = generation surface = 0 }
+                state.launch.windows.restore(index, $entry)
+                return
+            }
+            index += 1
+        }
+    })
+}
+
+/// The raw wl_surface of a window, 0 when it is not mapped.
+fn launchSurfaceOfWindow(id WidgetId) u64 {
+    ui.Edit(fn(&state UiState) u64 capture(id) {
+        var index u64 = 0
+        while index < state.launch.windows.len() {
+            const surface = visitArena<windowLaunchSurface, u64>(&state.launch.windows, index, fn(item windowLaunchSurface) u64 capture(id) {
+                if item.slot == id.Slot && item.generation == id.Generation {
+                    return item.surface
+                }
+                0
+            })
+            if surface != 0 return surface
+            index += 1
+        }
+        0
+    })
+}
+
+struct launchSnapshot {
+    display u64
+    activation u64
+    exporter u64
+    seat u64
+    focused u64
+    keyboardSerial u32
+    pointerSerial u32
+}
+
+fn launchStateSnapshot() launchSnapshot {
+    ui.Edit(fn(&state UiState) launchSnapshot {
+        launchSnapshot {
+            display = state.launch.display
+            activation = state.launch.activation
+            exporter = state.launch.exporter
+            seat = state.launch.seat
+            focused = state.launch.focused
+            keyboardSerial = state.launch.keyboardSerial
+            pointerSerial = state.launch.pointerSerial
+        }
+    })
+}
+
+fn launchWaylandQueueCreate(display u64) u64 {
+    if display == 0 return 0
+    // SAFETY: display is the live compositor connection of the application.
+    unsafe {
+        return u64.From(pointerAddress(launchCreateQueueNative(pointerFromAddress<*void>(usize.From(display)))))
+    }
+}
+
+fn launchWaylandSetQueue(proxy u64, queue u64) void {
+    if proxy == 0 || queue == 0 return
+    // SAFETY: proxy is a live proxy and queue is the event queue created on its display.
+    unsafe {
+        launchProxySetQueueNative(pointerFromAddress<*void>(usize.From(proxy)), pointerFromAddress<*void>(usize.From(queue)))
+    }
+}
+
+fn launchWaylandRoundtripQueue(display u64, queue u64) i32 {
+    if display == 0 || queue == 0 return -1
+    // SAFETY: display and queue are live libwayland objects.
+    unsafe {
+        return launchRoundtripQueueNative(pointerFromAddress<*void>(usize.From(display)), pointerFromAddress<*void>(usize.From(queue)))
+    }
+}
+
+fn launchWaylandQueueDestroy(queue u64) void {
+    if queue == 0 return
+    // SAFETY: queue came from wl_display_create_queue and is not used afterwards.
+    unsafe {
+        launchEventQueueDestroyNative(pointerFromAddress<*void>(usize.From(queue)))
+    }
+}
+
+fn launchWaylandFlush(display u64) void {
+    if display == 0 return
+    // SAFETY: display is the live compositor connection of the application.
+    unsafe {
+        discard launchDisplayFlushNative(pointerFromAddress<*void>(usize.From(display)))
+    }
+}
+
+/// An exported toplevel handle: the prefixed handle string and the protocol objects holding it.
+struct exportedWindow {
+    handle String
+    display u64
+    proxy u64
+    queue u64
+
+    /// gdk_toplevel_unexport_handle.
+    fn Release(self) void {
+        if self.proxy != 0 {
+            zxdgExportedV2 { raw = self.proxy }.Destroy()
+            launchWaylandFlush(self.display)
+        }
+        launchWaylandQueueDestroy(self.queue)
+    }
+}
+
+fn launchExportToplevel(surfaceRaw u64) Option<exportedWindow> {
+    const snapshot = launchStateSnapshot()
+    if snapshot.display == 0 || snapshot.exporter == 0 || surfaceRaw == 0 return .None
+    const queue = launchWaylandQueueCreate(snapshot.display)
+    if queue == 0 return .None
+    const exporter = zxdgExporterV2 { raw = snapshot.exporter }
+    const exported = exporter.ExportToplevel(wlSurface { raw = surfaceRaw })
+    launchWaylandSetQueue(exported.raw, queue)
+    var handle = ""
+    var found = false
+    var attempts u32 = 0
+    while !found && attempts < 8 {
+        const status = launchWaylandRoundtripQueue(snapshot.display, queue)
+        if status < 0 break
+        while true {
+            const event = wlNextEvent() else { break }
+            match event {
+                ZxdgExportedV2Handle(announced): {
+                    if announced.proxy == exported.raw && !found {
+                        handle = text.Copy(announced.handle)
+                        found = true
+                    }
+                }
+                _: {}
+            }
+        }
+        attempts += 1
+    }
+    if !found {
+        exported.Destroy()
+        launchWaylandFlush(snapshot.display)
+        launchWaylandQueueDestroy(queue)
+        return .None
+    }
+    .Some(exportedWindow {
+        handle = "wayland:" + handle
+        display = snapshot.display
+        proxy = exported.raw
+        queue = queue
+    })
+}
+
+/// gtk_window_export_handle for a presented sit window.
+fn launchExportWindow(window Window) Option<exportedWindow> {
+    const surface = launchSurfaceOfWindow(window.Id())
+    if surface == 0 return .None
+    launchExportToplevel(surface)
+}
+
+/// gdk_wayland_app_launch_context_get_startup_notify_id: a token from xdg_activation_v1.
+fn launchStartupNotifyId() Option<String> {
+    const snapshot = launchStateSnapshot()
+    if snapshot.display == 0 || snapshot.activation == 0 return .None
+    const queue = launchWaylandQueueCreate(snapshot.display)
+    if queue == 0 return .None
+    const activation = xdgActivationV1 { raw = snapshot.activation }
+    const token = activation.GetActivationToken()
+    launchWaylandSetQueue(token.raw, queue)
+    var serial = snapshot.keyboardSerial
+    if snapshot.pointerSerial > serial {
+        serial = snapshot.pointerSerial
+    }
+    if snapshot.seat != 0 {
+        token.SetSerial(serial, wlSeat { raw = snapshot.seat })
+    }
+    if snapshot.focused != 0 {
+        token.SetSurface(wlSurface { raw = snapshot.focused })
+    }
+    token.Commit()
+    var value = ""
+    var found = false
+    var attempts u32 = 0
+    while !found && attempts < 8 {
+        const status = launchWaylandRoundtripQueue(snapshot.display, queue)
+        if status < 0 break
+        while true {
+            const event = wlNextEvent() else { break }
+            match event {
+                XdgActivationTokenV1Done(done): {
+                    if done.proxy == token.raw && !found {
+                        value = text.Copy(done.token)
+                        found = true
+                    }
+                }
+                _: {}
+            }
+        }
+        attempts += 1
+    }
+    token.Destroy()
+    launchWaylandFlush(snapshot.display)
+    launchWaylandQueueDestroy(queue)
+    if !found return .None
+    .Some(value)
+}
+
+/// gdk_wayland_display_get_name.
+fn launchDisplayName() String {
+    const name = environmentValue("WAYLAND_DISPLAY")
+    if text.ByteLen(name) == 0 return "wayland-0"
+    name
+}
+
+/// gdk_wayland_display_get_app_launch_context.
+fn launchAppLaunchContext() gio.AppLaunchContext {
+    var context = gio.NewAppLaunchContext()
+    context.SetDisplayNameProvider(fn() String { launchDisplayName() })
+    context.SetStartupNotifyIdProvider(fn() Option<String> { launchStartupNotifyId() })
+    context
+}

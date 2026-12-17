@@ -76,6 +76,8 @@ struct UiState {
     decorations own decorationsState
     switchers own switcherStore
     pointer seatPointer
+    launch launchRecord
+    launchers own arena<launcherRecord>
 }
 
 fn newUiState() UiState {
@@ -167,6 +169,8 @@ fn newUiState() UiState {
         decorations = newDecorationsState()
         switchers = newSwitcherStore()
         pointer = newSeatPointer()
+        launch = newLaunchRecord()
+        launchers = newArena<launcherRecord>()
     }
 }
 

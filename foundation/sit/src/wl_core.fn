@@ -560,7 +560,6 @@ struct WaylandPollFd {
     Revents i16
 }
 
-@blocking
 extern c fn wlPollNative(entries *u8, count u64, waitMilliseconds i32) i32 as poll
 
 extern c fn loopStopOpenNative(initial u32, flags i32) i32 as eventfd

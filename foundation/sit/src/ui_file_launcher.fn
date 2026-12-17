@@ -1,0 +1,167 @@
+package sit
+
+import sit.gio as gio
+import std.concurrent
+import std.text
+
+/// The local or remote target a FileLauncher file names.
+struct fileLaunchTarget {
+    native bool
+    path String
+    uri String
+}
+
+fn fileLaunchTargetOf(file String) fileLaunchTarget {
+    const scheme = gio.UriPeekScheme(file)
+    match scheme {
+        None: { return fileLaunchTarget { native = true path = text.Copy(file) uri = "" } }
+        Some(found): {
+            if text.Equal(found, "file") {
+                const local = gio.FileUriPath(file)
+                match local {
+                    Some(path): { return fileLaunchTarget { native = true path = path uri = "" } }
+                    None: {}
+                }
+            }
+            return fileLaunchTarget { native = false path = "" uri = text.Copy(file) }
+        }
+    }
+}
+
+fn launchRequiredFile(file Option<String>, message String) Result<String, LaunchError> {
+    match file {
+        None: .Err(.Failed(text.Copy(message)))
+        Some(found): .Ok(text.Copy(found))
+    }
+}
+
+fn fileLauncherLaunchBlocking(file Option<String>, alwaysAsk bool, writable bool, parent Option<Window>, cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    const value = launchRequiredFile(file, "No file to launch") else error {
+        return .Err(error)
+    }
+    const target = fileLaunchTargetOf(value)
+    if gdkDisplayShouldUsePortal("org.freedesktop.portal.OpenURI", 3) {
+        if target.native {
+            const opened = gtkOpenuriPortalOpenFile(target.path, false, alwaysAsk, writable, parent, cancellation)
+            match opened {
+                Ok: { return .Ok(true) }
+                Err(problem): { return .Err(problem) }
+            }
+        }
+        const opened = gtkOpenuriPortalOpenUri(target.uri, alwaysAsk, writable, parent, cancellation)
+        match opened {
+            Ok: { return .Ok(true) }
+            Err(problem): { return .Err(problem) }
+        }
+    }
+    if cancellationRequestedOption(cancellation) return .Err(.Cancelled("Cancelled by user"))
+    var uri = text.Copy(target.uri)
+    if target.native {
+        uri = gio.LocalFileUri(target.path)
+    }
+    const shown = launchShowUriBlocking(uri, parent, 0)
+    match shown {
+        Ok: .Ok(true)
+        Err(problem): .Err(problem)
+    }
+}
+
+task fileLauncherLaunchTask($file Option<String>, $alwaysAsk bool, $writable bool, $parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    fileLauncherLaunchBlocking(file, alwaysAsk, writable, parent, cancellation)
+}
+
+fn fileLauncherOpenFolderBlocking(file Option<String>, parent Option<Window>, cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    const value = launchRequiredFile(file, "No file to open") else error {
+        return .Err(error)
+    }
+    const target = fileLaunchTargetOf(value)
+    if !target.native return .Err(.Failed("Operation not supported on non-native files"))
+    if gtkOpenuriPortalIsAvailable() {
+        const opened = gtkOpenuriPortalOpenFile(target.path, true, false, false, parent, cancellation)
+        match opened {
+            Ok: { return .Ok(true) }
+            Err(problem): { return .Err(problem) }
+        }
+    }
+    const uri = gio.LocalFileUri(target.path)
+    const shown = portalShowItemsSync(uri, cancellation)
+    match shown {
+        Ok: .Ok(true)
+        Err(problem): .Err(problem)
+    }
+}
+
+task fileLauncherOpenFolderTask($file Option<String>, $parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    fileLauncherOpenFolderBlocking(file, parent, cancellation)
+}
+
+/// GtkFileLauncher: opens a file or shows it in its folder.
+struct FileLauncher {
+    index u32
+
+    /// gtk_file_launcher_get_file.
+    fn GetFile(self) Option<String> {
+        launcherRecordText(self.index)
+    }
+
+    /// gtk_file_launcher_set_file.
+    fn SetFile(self, file Option<String>) void {
+        launcherRecordSetText(self.index, file)
+    }
+
+    /// gtk_file_launcher_get_always_ask.
+    fn GetAlwaysAsk(self) bool {
+        editLauncher(self.index, fn(&record launcherRecord) bool { record.alwaysAsk }, false)
+    }
+
+    /// gtk_file_launcher_set_always_ask.
+    fn SetAlwaysAsk(self, alwaysAsk bool) void {
+        editLauncherVoid(self.index, fn(&record launcherRecord) void capture(alwaysAsk) {
+            record.alwaysAsk = alwaysAsk
+        })
+    }
+
+    /// gtk_file_launcher_get_writable.
+    fn GetWritable(self) bool {
+        editLauncher(self.index, fn(&record launcherRecord) bool { record.writable }, false)
+    }
+
+    /// gtk_file_launcher_set_writable.
+    fn SetWritable(self, writable bool) void {
+        editLauncherVoid(self.index, fn(&record launcherRecord) void capture(writable) {
+            record.writable = writable
+        })
+    }
+
+    /// gtk_file_launcher_launch with gtk_file_launcher_launch_finish.
+    fn Launch(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<bool, LaunchError>> {
+        const copy = launcherRecordText(self.index)
+        const ask = editLauncher(self.index, fn(&record launcherRecord) bool { record.alwaysAsk }, false)
+        const canWrite = editLauncher(self.index, fn(&record launcherRecord) bool { record.writable }, false)
+        spawn fileLauncherLaunchTask($copy, $ask, $canWrite, $parent, $cancellation)
+    }
+
+    /// gtk_file_launcher_open_containing_folder with its finish.
+    fn OpenContainingFolder(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<bool, LaunchError>> {
+        const copy = launcherRecordText(self.index)
+        spawn fileLauncherOpenFolderTask($copy, $parent, $cancellation)
+    }
+}
+
+/// gtk_file_launcher_new.
+fn NewFileLauncher(file Option<String>) FileLauncher {
+    match file {
+        None: FileLauncher { index = addLauncherRecord(1, "", false) }
+        Some(found): FileLauncher { index = addLauncherRecord(1, text.Copy(found), true) }
+    }
+}
+
+/// A GtkFileLauncher for a local path or URI.
+fn NewFileLauncherFor(file String) FileLauncher {
+    FileLauncher { index = addLauncherRecord(1, text.Copy(file), true) }
+}
+
+/// A GtkFileLauncher with no file.
+fn NewEmptyFileLauncher() FileLauncher {
+    FileLauncher { index = addLauncherRecord(1, "", false) }
+}

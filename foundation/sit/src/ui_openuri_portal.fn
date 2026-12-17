@@ -1,0 +1,1067 @@
+package sit
+
+import dbus
+import gvariant
+import std.bytes
+import sinty.collections as sintyCollections
+import std.concurrent
+import std.fs
+import sit.gio as gio
+import std.text
+
+@layout(c)
+struct PortalSockAddrUn {
+    Family u16
+    Path [108]u8
+}
+
+@layout(c)
+struct PortalIoVec {
+    Base *const u8
+    Length usize
+}
+
+@layout(c)
+struct PortalMsgHdr {
+    Name *const void
+    NameLength u32
+    Iov *const PortalIoVec
+    IovLength usize
+    Control *const void
+    ControlLength usize
+    Flags i32
+}
+
+@layout(c)
+struct PortalPollFd {
+    Fd i32
+    Events i16
+    Revents i16
+}
+
+extern c fn portalSocketNative(domain i32, kind i32, protocol i32) i32 as socket
+extern c fn portalConnectNative(fd i32, address *const PortalSockAddrUn, length u32) i32 as connect
+extern c fn portalSendNative(fd i32, buffer *const u8, length usize, flags i32) isize as send
+extern c fn portalRecvNative(fd i32, buffer *u8, length usize, flags i32) isize as recv
+extern c fn portalSendmsgNative(fd i32, message *const PortalMsgHdr, flags i32) isize as sendmsg
+extern c fn portalCloseNative(fd i32) i32 as close
+extern c fn portalOpenNative(path *const u8, flags i32, mode u32) i32 as open
+extern c fn portalErrnoNative() *i32 as __errno_location
+
+fn portalNativeBytes(memory *void) *u8 {
+    // SAFETY: memory is an allocation with the requested writable bytes.
+    unsafe {
+        return portalNativeBytes(memory)
+    }
+}
+
+fn portalNativeConst(memory *void) *const u8 {
+    // SAFETY: memory is an allocation with the requested readable bytes.
+    unsafe {
+        return portalNativeConst(memory)
+    }
+}
+
+fn portalNativeInts(memory *void) *i32 {
+    // SAFETY: memory is an allocation holding at least one i32 slot.
+    unsafe {
+        return pointerCast<*i32>(memory)
+    }
+}
+
+fn portalErrnoValue() i32 {
+    var value i32 = 0
+    // SAFETY: __errno_location returns the thread's valid errno location.
+    unsafe {
+        value = *portalErrnoNative()
+    }
+    value
+}
+
+fn portalErrnoInterrupted() i32 {
+    4
+}
+
+fn portalSocketStreamCloexec() i32 {
+    524289
+}
+
+fn portalSockaddrFamilyUnix() u16 {
+    1
+}
+
+fn portalMsgNoSignal() i32 {
+    16384
+}
+
+fn portalSolSocket() i32 {
+    1
+}
+
+fn portalScmRights() i32 {
+    1
+}
+
+fn portalOpenFlagCloexec() i32 {
+    524288
+}
+
+fn portalOpenFlagReadWrite() i32 {
+    2
+}
+
+fn portalPollInput() i16 {
+    1
+}
+
+fn portalPollEvents() i16 {
+    25
+}
+
+fn portalCopyTextToNative(value String, memory *u8) void {
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    // SAFETY: memory has total writable bytes.
+    unsafe {
+        while index < total {
+            const byte = utf8Byte(value, index)
+            const narrow = u8.From(byte) else { 0 }
+            *(memory + usize.From(index)) = narrow
+            index += 1
+        }
+    }
+}
+
+/// One raw connection to the session bus with its serial counter and unique name.
+struct portalChannel {
+    fd i32
+    serial u32
+    unique String
+}
+
+fn portalCloseFd(fd i32) void {
+    if fd < 0 return
+    // SAFETY: fd is an open descriptor owned by this code.
+    unsafe {
+        discard portalCloseNative(fd)
+    }
+}
+
+fn portalCountOf(value isize) usize {
+    const wide = u64.From(value) else { return 0 }
+    usize.From(wide)
+}
+
+fn portalSendAll(fd i32, memory *const u8, length usize) bool {
+    var offset usize = 0
+    while offset < length {
+        var sent isize = 0
+        // SAFETY: memory holds length readable bytes.
+        unsafe {
+            sent = portalSendNative(fd, memory + offset, length - offset, portalMsgNoSignal())
+        }
+        if sent < 0 {
+            if portalErrnoValue() == portalErrnoInterrupted() continue
+            return false
+        }
+        if sent == 0 return false
+        const step = portalCountOf(sent)
+        offset += step
+    }
+    true
+}
+
+fn portalSendText(fd i32, value String) bool {
+    const total = text.ByteLen(value)
+    const memory = nativeZeroed(usize.From(total + 1))
+    portalCopyTextToNative(value, portalNativeBytes(memory))
+    const good = portalSendAll(fd, portalNativeConst(memory), usize.From(total))
+    nativeRelease(memory)
+    good
+}
+
+fn portalRecvExact(fd i32, memory *u8, length usize) bool {
+    var got usize = 0
+    while got < length {
+        var count isize = 0
+        // SAFETY: memory has length writable bytes.
+        unsafe {
+            count = portalRecvNative(fd, memory + got, length - got, 0)
+        }
+        if count < 0 {
+            if portalErrnoValue() == portalErrnoInterrupted() continue
+            return false
+        }
+        if count == 0 return false
+        const step = portalCountOf(count)
+        got += step
+    }
+    true
+}
+
+fn portalReadLine(fd i32) String {
+    var line = ""
+    var previous u8 = 0
+    while true {
+        var byte u8 = 0
+        // SAFETY: reads one byte into a valid local.
+        unsafe {
+            const count = portalRecvNative(fd, addressOf(byte), 1, 0)
+            if count != 1 {
+                if count < 0 && portalErrnoValue() == portalErrnoInterrupted() continue
+                return line
+            }
+        }
+        if previous == 13 && byte == 10 {
+            const total = text.ByteLen(line)
+            if total == 0 return ""
+            const slice = text.Slice(line, 0, total - 1) else { return line }
+            return text.Copy(slice)
+        }
+        const codePoint = u32.From(byte)
+        line = line + utf8Encode(codePoint)
+        previous = byte
+    }
+    return line
+}
+
+fn portalConnectSocket(path String) i32 {
+    // SAFETY: creates a close-on-exec stream socket.
+    const fd = portalSocketNative(1, portalSocketStreamCloexec(), 0)
+    if fd < 0 return -1
+    var name = text.Copy(path)
+    var abstract = false
+    if text.ByteLen(name) > 0 && utf8Byte(name, 0) == 64 {
+        abstract = true
+        const slice = text.Slice(name, 1, text.ByteLen(name)) else { "" }
+        name = text.Copy(slice)
+    }
+    const nameLength = text.ByteLen(name)
+    const memory = nativeZeroed(110)
+    var offset u64 = 2
+    if abstract {
+        offset = 3
+    }
+    const offsetIndex = usize.From(offset)
+    // SAFETY: memory is a zeroed sockaddr_un of 110 bytes.
+    unsafe {
+        const address = pointerCast<*PortalSockAddrUn>(memory)
+        (*address).Family = portalSockaddrFamilyUnix()
+        const addressBytes = pointerCast<*u8>(address)
+        portalCopyTextToNative(name, addressBytes + offsetIndex)
+        const lengthValue = offset + nameLength
+        const baseLength = u32.From(lengthValue) else {
+            nativeRelease(memory)
+            portalCloseFd(fd)
+            return -1
+        }
+        var length = baseLength
+        if !abstract {
+            length += 1
+        }
+        const status = portalConnectNative(fd, address, length)
+        if status != 0 {
+            nativeRelease(memory)
+            portalCloseFd(fd)
+            return -1
+        }
+    }
+    nativeRelease(memory)
+    fd
+}
+
+fn portalAuthenticate(fd i32) bool {
+    if !portalSendText(fd, "\0AUTH EXTERNAL\r\n") return false
+    var line = portalReadLine(fd)
+    if text.StartsWith(line, "DATA") {
+        if !portalSendText(fd, "DATA\r\n") return false
+        line = portalReadLine(fd)
+    }
+    if !text.StartsWith(line, "OK ") return false
+    portalSendText(fd, "BEGIN\r\n")
+}
+
+fn portalSendMessage(&channel portalChannel, $message own dbus.Message, passFd i32) Option<u32> {
+    var built = message
+    if passFd >= 0 {
+        built.Descriptors = 1
+    }
+    var next = channel.serial + 1
+    if next == 0 {
+        next = 1
+    }
+    const marshalled = dbus.Marshal(built, next) else { return .None }
+    const length = marshalled.Len() else { return .None }
+    const lengthSize = usize.From(length)
+    const memory = nativeZeroed(lengthSize)
+    var copied = false
+    match marshalled.CopyToRaw(portalNativeBytes(memory), length) {
+        Ok: { copied = true }
+        Err(problem): {
+            discard problem
+            copied = false
+        }
+    }
+    if !copied {
+        nativeRelease(memory)
+        return .None
+    }
+    var sent = false
+    if passFd >= 0 {
+        var first = true
+        var offset usize = 0
+        const total = lengthSize
+        while offset < total {
+            const remaining = total - offset
+            var count isize = 0
+            if first {
+                const control = nativeZeroed(24)
+                // SAFETY: control holds the 24 byte cmsghdr with SCM_RIGHTS carrying passFd, and
+                // header and vector stay valid for the sendmsg call.
+                unsafe {
+                    const base = portalNativeBytes(control)
+                    *pointerCast<*usize>(control) = usize.From(20)
+                    *pointerCast<*i32>(base + usize.From(8)) = portalSolSocket()
+                    *pointerCast<*i32>(base + usize.From(12)) = portalScmRights()
+                    *pointerCast<*i32>(base + usize.From(16)) = passFd
+                    var vector = PortalIoVec { Base = portalNativeConst(memory) + offset Length = remaining }
+                    const header = PortalMsgHdr {
+                        Name = null<*const void>()
+                        NameLength = 0
+                        Iov = addressOf(vector)
+                        IovLength = 1
+                        Control = control
+                        ControlLength = 24
+                        Flags = 0
+                    }
+                    count = portalSendmsgNative(channel.fd, addressOf(header), portalMsgNoSignal())
+                }
+                nativeRelease(control)
+                first = false
+            } else {
+                // SAFETY: memory holds length readable bytes from offset on.
+                unsafe {
+                    count = portalSendNative(channel.fd, portalNativeConst(memory) + offset, remaining, portalMsgNoSignal())
+                }
+            }
+            if count < 0 {
+                if portalErrnoValue() == portalErrnoInterrupted() continue
+                break
+            }
+            if count == 0 break
+            const step = portalCountOf(count)
+            offset += step
+        }
+        sent = offset == total
+    } else {
+        sent = portalSendAll(channel.fd, portalNativeConst(memory), lengthSize)
+    }
+    nativeRelease(memory)
+    if !sent return .None
+    channel.serial = next
+    .Some(next)
+}
+
+fn portalReadMessage(fd i32) Option<own dbus.Message> {
+    const head = nativeZeroed(16)
+    if !portalRecvExact(fd, portalNativeBytes(head), 16) {
+        nativeRelease(head)
+        return .None
+    }
+    const headBytes = bytes.CopyFromRaw(portalNativeConst(head), 16) else {
+        nativeRelease(head)
+        return .None
+    }
+    nativeRelease(head)
+    const preamble = dbus.ParsePreamble($headBytes) else { return .None }
+    const restLength = preamble.Rest()
+    const restSize = usize.From(restLength)
+    const rest = nativeZeroed(restSize)
+    if !portalRecvExact(fd, portalNativeBytes(rest), restSize) {
+        nativeRelease(rest)
+        return .None
+    }
+    const restBytes = bytes.CopyFromRaw(portalNativeConst(rest), restLength) else {
+        nativeRelease(rest)
+        return .None
+    }
+    nativeRelease(rest)
+    dbus.Parse(preamble, $restBytes)
+}
+
+fn portalSendHello(&channel portalChannel) Option<String> {
+    const call = dbus.NewMethodCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+    const serial = portalSendMessage(&channel, $call, -1) else { return .None }
+    while true {
+        const incoming = portalReadMessage(channel.fd) else { return .None }
+        if !incoming.IsReturn() continue
+        if incoming.ReplySerial != serial continue
+        const arguments = messageArguments(incoming)
+        discard incoming
+        if !arguments.Is("(s)") return .None
+        return .Some(arguments.Child(0).Text())
+    }
+    return .None
+}
+
+fn portalConnectSession() Option<portalChannel> {
+    const path = dbus.SessionBusPath() else { return .None }
+    const fd = portalConnectSocket(path)
+    if fd < 0 return .None
+    if !portalAuthenticate(fd) {
+        portalCloseFd(fd)
+        return .None
+    }
+    var channel = portalChannel { fd = fd serial = 0 unique = "" }
+    const unique = portalSendHello(&channel) else {
+        portalCloseFd(fd)
+        return .None
+    }
+    channel.unique = unique
+    .Some(channel)
+}
+
+fn portalWaitReadable(fd i32, timeoutMilliseconds i32) bool {
+    var entry = PortalPollFd { Fd = fd Events = portalPollInput() Revents = 0 }
+    // SAFETY: entry is a valid pollfd for the duration of the call.
+    unsafe {
+        const entryPointer = pointerCast<*u8>(addressOf(entry))
+        const waited = wlPollNative(entryPointer, 1, timeoutMilliseconds)
+        return waited > 0 && (entry.Revents & portalPollEvents()) != 0
+    }
+}
+
+fn portalFailureText(message dbus.Message) String {
+    const name = text.Copy(message.ErrorName)
+    var detail = ""
+    const arguments = messageArguments(message)
+    if arguments.Is("(s)") {
+        const textValue = arguments.Child(0).Text()
+        if text.ByteLen(textValue) > 0 {
+            detail = text.Copy(textValue)
+        }
+    }
+    if text.ByteLen(name) == 0 return "D-Bus call failed"
+    if text.ByteLen(detail) == 0 return "GDBus.Error:" + name
+    "GDBus.Error:" + name + ": " + detail
+}
+
+fn portalWithArguments(destination String, path String, interfaceName String, memberName String, arguments gvariant.Variant) own dbus.Message {
+    withArguments($dbus.NewMethodCall(destination, path, interfaceName, memberName), arguments)
+}
+
+fn portalCallOneWay(&channel portalChannel, destination String, path String, interfaceName String, memberName String, arguments gvariant.Variant) bool {
+    const call = portalWithArguments(destination, path, interfaceName, memberName, arguments)
+    const sent = portalSendMessage(&channel, $call, -1)
+    match sent {
+        Some(_): true
+        None: false
+    }
+}
+
+fn portalSendAddMatch(&channel portalChannel, rule String) void {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(rule))
+    discard portalCallOneWay(&channel, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", arguments.Tuple())
+}
+
+fn portalResponseRule(path String) String {
+    "type='signal',sender='org.freedesktop.portal.Desktop',interface='org.freedesktop.portal.Request',member='Response',path='" + path + "'"
+}
+
+/// Calls one method on the session bus and waits for its reply without cancellation.
+fn portalCallSync($call own dbus.Message, passFd i32) Result<own dbus.Message, String> {
+    const connected = portalConnectSession() else { return .Err("Session bus not available") }
+    var channel = connected
+    const serial = portalSendMessage(&channel, $call, passFd) else {
+        portalCloseFd(channel.fd)
+        return .Err("Failed to send the message")
+    }
+    while true {
+        if !portalWaitReadable(channel.fd, -1) {
+            portalCloseFd(channel.fd)
+            return .Err("The connection is closed")
+        }
+        const incoming = portalReadMessage(channel.fd) else {
+            portalCloseFd(channel.fd)
+            return .Err("The connection is closed")
+        }
+        if incoming.IsSignal() || incoming.IsCall() {
+            continue
+        }
+        if incoming.ReplySerial != serial continue
+        if incoming.IsFailure() {
+            const failure = portalFailureText(incoming)
+            portalCloseFd(channel.fd)
+            return .Err(failure)
+        }
+        if incoming.IsReturn() {
+            portalCloseFd(channel.fd)
+            return .Ok(incoming)
+        }
+    }
+    return .Err("The connection is closed")
+}
+
+fn portalVersionOfInterface(interfaceName String) u32 {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(interfaceName))
+    arguments.Add(gvariant.String("version"))
+    const call = portalWithArguments("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Properties", "Get", arguments.Tuple())
+    const reply = portalCallSync($call, -1) else error {
+        discard error
+        return 0
+    }
+    const read = messageArguments(reply)
+    discard reply
+    if !read.Is("(v)") return 0
+    const boxed = read.Child(0)
+    const inner = boxed.Child(0)
+    const version = u32.From(inner.Unsigned()) else { 0 }
+    version
+}
+
+fn portalGetAllVersion(interfaceName String) u32 {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(interfaceName))
+    const call = portalWithArguments("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.DBus.Properties", "GetAll", arguments.Tuple())
+    const reply = portalCallSync($call, -1) else error {
+        discard error
+        return 0
+    }
+    const read = messageArguments(reply)
+    discard reply
+    if !read.Is("(a{sv})") return 0
+    const properties = read.Child(0)
+    var index u64 = 0
+    while index < properties.Len() {
+        const entry = properties.Child(index)
+        index += 1
+        const key = entry.Child(0).Text()
+        if !text.Equal(key, "version") continue
+        const inner = entry.Child(1).Child(0)
+        const version = u32.From(inner.Unsigned()) else { 0 }
+        return version
+    }
+    0
+}
+
+fn launchPortalCheckInterface(interfaceName String, minVersion u32) bool {
+    var minimum = minVersion
+    if minimum < 1 {
+        minimum = 1
+    }
+    const wanted = text.Copy(interfaceName)
+    var cachedVersion u32 = 0
+    var known = false
+    ui.Edit(fn(&state UiState) void capture(wanted, &cachedVersion, &known) {
+        var index u64 = 0
+        while index < state.launch.portalVersionNames.len() {
+            const matchName = visitArena<String, bool>(&state.launch.portalVersionNames, index, fn(entry String) bool capture(wanted) {
+                text.Equal(entry, wanted)
+            })
+            if matchName {
+                cachedVersion = visitArena<u32, u32>(&state.launch.portalVersionValues, index, fn(entry u32) u32 { entry })
+                known = true
+                return
+            }
+            index += 1
+        }
+    })
+    if known return cachedVersion >= minimum
+    const version = portalVersionOfInterface(interfaceName)
+    ui.Edit(fn(&state UiState) void capture(wanted, version) {
+        discard state.launch.portalVersionNames.add(text.Copy(wanted))
+        discard state.launch.portalVersionValues.add(version)
+    })
+    version >= minimum
+}
+
+fn launchPortalOpenuriInit() Option<u32> {
+    var checked = false
+    var available = false
+    var version u32 = 0
+    ui.Edit(fn(&state UiState) void capture(&checked, &available, &version) {
+        checked = state.launch.portalOpenuriChecked
+        available = state.launch.portalOpenuriAvailable
+        version = state.launch.portalOpenuriVersion
+    })
+    if checked {
+        if available return .Some(version)
+        return .None
+    }
+    const found = portalGetAllVersion("org.freedesktop.portal.OpenURI")
+    var ok = found >= 3
+    if !ok {
+        ok = false
+    }
+    ui.Edit(fn(&state UiState) void capture(ok, found) {
+        state.launch.portalOpenuriChecked = true
+        state.launch.portalOpenuriAvailable = ok
+        state.launch.portalOpenuriVersion = found
+    })
+    if ok return .Some(found)
+    .None
+}
+
+fn gtkOpenuriPortalIsAvailable() bool {
+    const version = launchPortalOpenuriInit()
+    match version {
+        Some(_): true
+        None: false
+    }
+}
+
+fn launchEnvironmentHasPortals() bool {
+    var checked = false
+    var has = false
+    ui.Edit(fn(&state UiState) void capture(&checked, &has) {
+        checked = state.launch.portalEnvironmentChecked
+        has = state.launch.portalEnvironmentHas
+    })
+    if checked return has
+    const call = dbus.NewMethodCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListActivatableNames")
+    const reply = portalCallSync($call, -1) else error {
+        discard error
+        return false
+    }
+    const arguments = messageArguments(reply)
+    discard reply
+    var found = false
+    if arguments.Is("(as)") {
+        const names = arguments.Child(0)
+        var index u64 = 0
+        while index < names.Len() {
+            const name = names.Child(index).Text()
+            index += 1
+            if text.Equal(name, "org.freedesktop.portal.Desktop") {
+                found = true
+                break
+            }
+        }
+    }
+    ui.Edit(fn(&state UiState) void capture(found) {
+        state.launch.portalEnvironmentChecked = true
+        state.launch.portalEnvironmentHas = found
+    })
+    found
+}
+
+fn launchEnsurePortalsAppIdRegistered() void {
+    const identifier = ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
+    if text.ByteLen(identifier) == 0 return
+    const already = ui.Edit(fn(&state UiState) bool capture(identifier) {
+        text.Equal(state.launch.portalRegisteredAppId, identifier)
+    })
+    if already return
+    ui.Edit(fn(&state UiState) void capture(identifier) {
+        state.launch.portalRegisteredAppId = text.Copy(identifier)
+    })
+    if !launchPortalCheckInterface("org.freedesktop.host.portal.Registry", 1) return
+    var options = gvariant.NewArray()
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(identifier))
+    arguments.Add(options.Array("{sv}"))
+    const call = portalWithArguments("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.host.portal.Registry", "Register", arguments.Tuple())
+    const reply = portalCallSync($call, -1) else error {
+        discard error
+        return
+    }
+    discard reply
+}
+
+fn launchDebugPortalsFlags() u32 {
+    const value = environmentValue("GDK_DEBUG")
+    const total = text.ByteLen(value)
+    var selectedPortals = false
+    var selectedNoPortals = false
+    var invert = false
+    var index u64 = 0
+    while index < total {
+        var end = index
+        while end < total {
+            const byte = utf8Byte(value, end)
+            const separator = byte == 58 || byte == 59 || byte == 44 || byte == 32 || byte == 9
+            if separator break
+            end += 1
+        }
+        const size = end - index
+        if size == 3 && launchTokenIs(value, index, "all") {
+            invert = true
+        }
+        if size == 7 && launchTokenIs(value, index, "portals") {
+            selectedPortals = true
+        }
+        if size == 10 && launchTokenIs(value, index, "no-portals") {
+            selectedNoPortals = true
+        }
+        index = end
+        if index < total {
+            index += 1
+        }
+    }
+    var portalsBit = selectedPortals
+    var noPortalsBit = selectedNoPortals
+    if invert {
+        portalsBit = !selectedPortals
+        noPortalsBit = !selectedNoPortals
+    }
+    var flags u32 = 0
+    if portalsBit {
+        flags = flags | 1
+    }
+    if noPortalsBit {
+        flags = flags | 2
+    }
+    flags
+}
+
+fn launchTokenIs(value String, start u64, expected String) bool {
+    var index u64 = 0
+    while index < text.ByteLen(expected) {
+        const left = utf8Byte(value, start + index)
+        const right = utf8Byte(expected, index)
+        var leftLower = left
+        if left >= 65 && left <= 90 {
+            leftLower = left + 32
+        }
+        var rightLower = right
+        if right >= 65 && right <= 90 {
+            rightLower = right + 32
+        }
+        if leftLower != rightLower return false
+        index += 1
+    }
+    true
+}
+
+/// gdk_display_should_use_portal for the default display.
+fn gdkDisplayShouldUsePortal(portalInterface String, minVersion u32) bool {
+    const flags = launchDebugPortalsFlags()
+    if (flags & 2) != 0 return false
+    if (flags & 1) != 0 return true
+    const sandboxed = fs.Exists("/.flatpak-info") else { false }
+    if sandboxed return true
+    if !launchEnvironmentHasPortals() return false
+    launchEnsurePortalsAppIdRegistered()
+    if text.ByteLen(portalInterface) == 0 return true
+    launchPortalCheckInterface(portalInterface, minVersion)
+}
+
+struct portalOpenRequest {
+    parentWindow String
+    activationToken String
+    token String
+    uri String
+    filePath String
+    nativeFile bool
+    openFolder bool
+    ask bool
+    writable bool
+}
+
+fn portalNewToken() String {
+    const stamp = monotonicNanoseconds() % 2147483646
+    "sit" + decimalUnsigned(stamp + 1)
+}
+
+fn portalOpenOptions(request portalOpenRequest) gvariant.Variant {
+    var options = gvariant.NewArray()
+    options.Add(optionEntry("handle_token", gvariant.String(request.token)))
+    if text.ByteLen(request.activationToken) > 0 {
+        options.Add(optionEntry("activation_token", gvariant.String(request.activationToken)))
+    }
+    if !request.openFolder {
+        if request.ask {
+            options.Add(optionEntry("ask", gvariant.Bool(true)))
+        }
+        if request.writable {
+            options.Add(optionEntry("writable", gvariant.Bool(true)))
+        }
+    }
+    options.Array("{sv}")
+}
+
+fn portalOpenCall(request portalOpenRequest) own dbus.Message {
+    const options = portalOpenOptions(request)
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(request.parentWindow))
+    if request.nativeFile {
+        var method = "OpenFile"
+        if request.openFolder {
+            method = "OpenDirectory"
+        }
+        arguments.Add(gvariant.Handle(0))
+        arguments.Add(options)
+        var call = withArguments($dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", method), arguments.Tuple())
+        call.Descriptors = 1
+        return call
+    }
+    arguments.Add(gvariant.String(request.uri))
+    arguments.Add(options)
+    withArguments($dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "OpenURI"), arguments.Tuple())
+}
+
+fn portalRequestOpenuriFailure() LaunchError {
+    .Failed("The OpenURI portal is not available")
+}
+
+fn portalAcquireActivationToken() String {
+    const context = launchAppLaunchContext()
+    var files = sintyCollections.NewVec<String>()
+    const token = context.StartupNotifyId(.None, files)
+    match token {
+        Some(found): { return text.Copy(found) }
+        None: {}
+    }
+    ""
+}
+
+fn gtkOpenuriPortalOpenUri(uri String, ask bool, writable bool, parent Option<Window>, cancellation Option<concurrent.Cancellation>) Result<void, LaunchError> {
+    const available = launchPortalOpenuriInit()
+    match available {
+        None: { return .Err(portalRequestOpenuriFailure()) }
+        Some(_): {}
+    }
+    var parentWindow = ""
+    var exported Option<exportedWindow> = .None
+    match parent {
+        Some(window): {
+            const found = launchExportWindow(window)
+            match found {
+                Some(value): {
+                    parentWindow = text.Copy(value.handle)
+                    exported = .Some(value)
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const activation = portalAcquireActivationToken()
+    const request = portalOpenRequest {
+        parentWindow = parentWindow
+        activationToken = activation
+        token = portalNewToken()
+        uri = text.Copy(uri)
+        filePath = ""
+        nativeFile = false
+        openFolder = false
+        ask = ask
+        writable = writable
+    }
+    const result = portalOpenRequestWithCancellation(request, -1, cancellation)
+    launchReleaseExported(exported)
+    result
+}
+
+fn gtkOpenuriPortalOpenFile(filePath String, openFolder bool, ask bool, writable bool, parent Option<Window>, cancellation Option<concurrent.Cancellation>) Result<void, LaunchError> {
+    const available = launchPortalOpenuriInit()
+    match available {
+        None: { return .Err(portalRequestOpenuriFailure()) }
+        Some(_): {}
+    }
+    var parentWindow = ""
+    var exported Option<exportedWindow> = .None
+    match parent {
+        Some(window): {
+            const found = launchExportWindow(window)
+            match found {
+                Some(value): {
+                    parentWindow = text.Copy(value.handle)
+                    exported = .Some(value)
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const activation = portalAcquireActivationToken()
+    var flags = portalOpenFlagCloexec()
+    if writable {
+        flags = flags | portalOpenFlagReadWrite()
+    }
+    const pathBuffer = nativeCString(filePath)
+    var fd i32 = -1
+    // SAFETY: pathBuffer holds filePath as a nul-terminated C string.
+    unsafe {
+        fd = portalOpenNative(portalNativeConst(pathBuffer), flags, 0)
+    }
+    const openErrno = portalErrnoValue()
+    nativeRelease(pathBuffer)
+    if fd < 0 {
+        launchReleaseExported(exported)
+        return .Err(.Io(launchIoFailure { code = gio.IoErrorCodeFromErrno(openErrno) message = "Failed to open file" }))
+    }
+    const request = portalOpenRequest {
+        parentWindow = parentWindow
+        activationToken = activation
+        token = portalNewToken()
+        uri = ""
+        filePath = text.Copy(filePath)
+        nativeFile = true
+        openFolder = openFolder
+        ask = ask
+        writable = writable
+    }
+    const result = portalOpenRequestWithCancellation(request, fd, cancellation)
+    portalCloseFd(fd)
+    launchReleaseExported(exported)
+    result
+}
+
+fn nativeCString(value String) *void {
+    const total = text.ByteLen(value)
+    const memory = nativeZeroed(usize.From(total + 1))
+    portalCopyTextToNative(value, portalNativeBytes(memory))
+    memory
+}
+
+fn cancellationRequestedOption(cancellation Option<concurrent.Cancellation>) bool {
+    match cancellation {
+        None: false
+        Some(token): token.IsRequested()
+    }
+}
+
+fn portalOpenRequestWithCancellation(request portalOpenRequest, passFd i32, cancellation Option<concurrent.Cancellation>) Result<void, LaunchError> {
+    portalOpenRequestRun(request, passFd, cancellation)
+}
+
+fn portalOpenRequestRun(request portalOpenRequest, passFd i32, cancellation Option<concurrent.Cancellation>) Result<void, LaunchError> {
+    const connected = portalConnectSession() else {
+        return .Err(.Failed("The session bus is not available"))
+    }
+    var channel = connected
+    var handle = portalRequestPath(channel.unique, request.token)
+    portalSendAddMatch(&channel, portalResponseRule(handle))
+    const call = portalOpenCall(request)
+    const serialOption = portalSendMessage(&channel, $call, passFd)
+    var serial u32 = 0
+    match serialOption {
+        Some(value): { serial = value }
+        None: {
+            portalCloseFd(channel.fd)
+            return .Err(.Failed("Unable to send the OpenURI request"))
+        }
+    }
+    var gotReply = false
+    while true {
+        if cancellationRequestedOption(cancellation) {
+            discard portalCallOneWay(&channel, "org.freedesktop.portal.Desktop", handle, "org.freedesktop.portal.Request", "Close", gvariant.Unit())
+            portalCloseFd(channel.fd)
+            return .Err(.Cancelled("The OpenURI portal call was cancelled by the application"))
+        }
+        if !portalWaitReadable(channel.fd, 100) {
+            continue
+        }
+        const incoming = portalReadMessage(channel.fd) else {
+            portalCloseFd(channel.fd)
+            return .Err(.Failed("The connection is closed"))
+        }
+        if incoming.IsFailure() && !gotReply && incoming.ReplySerial == serial {
+            const failure = portalFailureText(incoming)
+            portalCloseFd(channel.fd)
+            return .Err(.Failed(failure))
+        }
+        if incoming.IsReturn() && !gotReply && incoming.ReplySerial == serial {
+            const arguments = messageArguments(incoming)
+            if arguments.Is("(o)") {
+                const path = arguments.Child(0).Text()
+                if !text.Equal(path, handle) {
+                    portalSendAddMatch(&channel, portalResponseRule(path))
+                    handle = text.Copy(path)
+                }
+                gotReply = true
+            }
+            continue
+        }
+        if incoming.IsSignal() && text.Equal(incoming.Path, handle) && text.Equal(incoming.Interface, "org.freedesktop.portal.Request") && text.Equal(incoming.Member, "Response") {
+            const arguments = messageArguments(incoming)
+            const code = u32.From(arguments.Child(0).Unsigned()) else { 2 }
+            portalCloseFd(channel.fd)
+            if code == 0 return .Ok()
+            if code == 1 return .Err(.Dismissed("The portal dialog was dismissed by the user"))
+            return .Err(.Failed("The application launch failed"))
+        }
+    }
+    return .Err(.Failed("The connection is closed"))
+}
+
+fn portalSchemeSupportedSync(scheme String) bool {
+    var options = gvariant.NewArray()
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(scheme))
+    arguments.Add(options.Array("{sv}"))
+    const call = portalWithArguments("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "SchemeSupported", arguments.Tuple())
+    const reply = portalCallSync($call, -1) else error {
+        discard error
+        return true
+    }
+    const read = messageArguments(reply)
+    discard reply
+    if !read.Is("(b)") return true
+    read.Child(0).Bool()
+}
+
+fn gtkOpenuriPortalCanOpen(uri String) bool {
+    const scheme = gio.UriPeekScheme(uri) else { return false }
+    const available = launchPortalOpenuriInit()
+    var version u32 = 0
+    match available {
+        Some(found): { version = found }
+        None: { return false }
+    }
+    if version < 5 return true
+    portalSchemeSupportedSync(scheme)
+}
+
+fn portalShowItemsSync(uri String, cancellation Option<concurrent.Cancellation>) Result<void, LaunchError> {
+    const connected = portalConnectSession() else {
+        return .Err(.Failed("Session bus not available"))
+    }
+    var channel = connected
+    var uris = gvariant.NewArray()
+    uris.Add(gvariant.String(uri))
+    var arguments = gvariant.NewTuple()
+    arguments.Add(uris.Array("s"))
+    arguments.Add(gvariant.String(""))
+    const call = portalWithArguments("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", "ShowItems", arguments.Tuple())
+    const serialOption = portalSendMessage(&channel, $call, -1)
+    var serial u32 = 0
+    match serialOption {
+        Some(value): { serial = value }
+        None: {
+            portalCloseFd(channel.fd)
+            return .Err(.Failed("Failed to send the message"))
+        }
+    }
+    while true {
+        if cancellationRequestedOption(cancellation) {
+            portalCloseFd(channel.fd)
+            return .Err(.Cancelled("Cancelled by user"))
+        }
+        if !portalWaitReadable(channel.fd, 100) continue
+        const incoming = portalReadMessage(channel.fd) else {
+            portalCloseFd(channel.fd)
+            return .Err(.Failed("The connection is closed"))
+        }
+        if incoming.IsFailure() && incoming.ReplySerial == serial {
+            const failure = portalFailureText(incoming)
+            portalCloseFd(channel.fd)
+            return .Err(.Failed(failure))
+        }
+        if incoming.IsReturn() && incoming.ReplySerial == serial {
+            portalCloseFd(channel.fd)
+            return .Ok()
+        }
+    }
+    return .Err(.Failed("The connection is closed"))
+}
+
+fn launchReleaseExported(option Option<exportedWindow>) void {
+    match option {
+        Some(value): value.Release()
+        None: {}
+    }
+}

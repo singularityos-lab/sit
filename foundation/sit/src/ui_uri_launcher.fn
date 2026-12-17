@@ -1,0 +1,289 @@
+package sit
+
+import sit.gio as gio
+import std.concurrent
+import std.text
+
+/// GtkDialogError: the ways an asynchronous dialog or launcher operation ends without a result.
+struct launchIoFailure {
+    code i32
+    message String
+}
+
+enum LaunchError {
+    Failed(String)
+    Cancelled(String)
+    Dismissed(String)
+    Io(launchIoFailure)
+}
+
+/// The GError domain name of a launch error.
+fn LaunchErrorDomain(problem LaunchError) String {
+    match problem {
+        Io(failure): {
+            discard failure
+            "g-io-error-quark"
+        }
+        _: "sit-dialog-error-quark"
+    }
+}
+
+/// The GtkDialogError code of a launch error, or the GIO error code of an Io error.
+fn LaunchErrorCode(problem LaunchError) i32 {
+    match problem {
+        Failed(_): 0
+        Cancelled(_): 1
+        Dismissed(_): 2
+        Io(failure): failure.code
+    }
+}
+
+/// The GError message GTK sets on a launch error.
+fn LaunchErrorMessage(problem LaunchError) String {
+    match problem {
+        Failed(message): text.Copy(message)
+        Cancelled(message): text.Copy(message)
+        Dismissed(message): text.Copy(message)
+        Io(failure): text.Copy(failure.message)
+    }
+}
+
+/// One GtkUriLauncher or GtkFileLauncher property record, held in the UI state like FileDialog.
+struct launcherRecord {
+    kind u8
+    text String
+    hasText bool
+    alwaysAsk bool
+    writable bool
+}
+
+fn newLauncherRecord(kind u8, value String, hasText bool) launcherRecord {
+    launcherRecord { kind = kind text = text.Copy(value) hasText = hasText alwaysAsk = false writable = false }
+}
+
+fn addLauncherRecord(kind u8, value String, hasText bool) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(kind, value, hasText) {
+        const added = state.launchers.add(newLauncherRecord(kind, value, hasText))
+        const narrow = u32.From(added) else { 0 }
+        narrow
+    })
+}
+
+fn editLauncherVoid(index u32, work fn(&launcherRecord) void) void {
+    ui.Edit(fn(&state UiState) void capture(index, work) {
+        const at = u64.From(index)
+        if at >= state.launchers.len() return
+        editArena<launcherRecord, void>(&state.launchers, at, work)
+    })
+}
+
+fn editLauncher<R>(index u32, work fn(&launcherRecord) R, $fallback R) R {
+    var spare Option<R> = .Some(fallback)
+    ui.Edit(fn(&state UiState) R capture(index, work, &spare) {
+        const at = u64.From(index)
+        if at >= state.launchers.len() {
+            const unused = replace spare with .None
+            const given = unused else { panic("fallback already used") }
+            return given
+        }
+        editArena<launcherRecord, R>(&state.launchers, at, work)
+    })
+}
+
+fn launcherRecordText(index u32) Option<String> {
+    editLauncher(index, fn(&record launcherRecord) Option<String> {
+        if !record.hasText return .None
+        .Some(text.Copy(record.text))
+    }, .None)
+}
+
+fn launcherRecordSetText(index u32, value Option<String>) void {
+    match value {
+        None: {
+            editLauncherVoid(index, fn(&record launcherRecord) void {
+                record.hasText = false
+                record.text = ""
+            })
+        }
+        Some(found): {
+            const copy = text.Copy(found)
+            editLauncherVoid(index, fn(&record launcherRecord) void capture(copy) {
+                record.hasText = true
+                record.text = text.Copy(copy)
+            })
+        }
+    }
+}
+
+fn launchCopyOptionText(value Option<String>) Option<String> {
+    match value {
+        None: .None
+        Some(item): .Some(text.Copy(item))
+    }
+}
+
+fn launchErrorFromGio(error gio.GioError) LaunchError {
+    match error.Domain {
+        Io: {
+            if error.Code == gio.IoErrorCancelled() {
+                return .Cancelled("Cancelled by user")
+            }
+        }
+        _: {}
+    }
+    .Failed(text.Copy(error.Message))
+}
+
+fn gtkCanShowUri(uri String) bool {
+    const scheme = gio.UriPeekScheme(uri) else { return false }
+    const direct = gio.AppInfoGetDefaultForUriScheme(scheme)
+    match direct {
+        Some(info): {
+            discard info
+            return true
+        }
+        None: {}
+    }
+    const queried = gio.QueryDefaultHandler(uri)
+    match queried {
+        Ok(info): {
+            discard info
+            true
+        }
+        Err(problem): {
+            discard problem
+            false
+        }
+    }
+}
+
+fn launchShowUriBlocking(uri String, parent Option<Window>, timestamp u32) Result<void, LaunchError> {
+    var context = launchAppLaunchContext()
+    context.SetTimestamp(timestamp)
+    var exported Option<exportedWindow> = .None
+    match parent {
+        Some(window): {
+            const found = launchExportWindow(window)
+            match found {
+                Some(value): {
+                    context.Setenv("PARENT_WINDOW_ID", text.Copy(value.handle))
+                    exported = .Some(value)
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    const outcome = gio.AppInfoLaunchDefaultForUri(uri, context)
+    launchReleaseExported(exported)
+    match outcome {
+        Ok: .Ok()
+        Err(problem): .Err(launchErrorFromGio(problem))
+    }
+}
+
+task launchShowUriTask($uri String, $parent Option<Window>, $timestamp u32, $cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    if cancellationRequestedOption(cancellation) return .Err(.Cancelled("Cancelled by user"))
+    const shown = launchShowUriBlocking(uri, parent, timestamp)
+    match shown {
+        Ok: .Ok(true)
+        Err(problem): .Err(problem)
+    }
+}
+
+/// gtk_show_uri_full.
+fn ShowUriFull(parent Option<Window>, uri String, timestamp u32, $cancellation Option<concurrent.Cancellation>) Task<Result<bool, LaunchError>> {
+    var copy = text.Copy(uri)
+    spawn launchShowUriTask($copy, $parent, $timestamp, $cancellation)
+}
+
+fn uriLauncherLaunchWith(uri String, parent Option<Window>, cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    const invalid = gio.UriIsValid(uri)
+    match invalid {
+        Some(problem): {
+            const message = text.Copy(problem.Message)
+            return .Err(.Failed(text.Copy(uri) + " is not a valid uri: " + message))
+        }
+        None: {}
+    }
+    if gdkDisplayShouldUsePortal("org.freedesktop.portal.OpenURI", 3) {
+        const opened = gtkOpenuriPortalOpenUri(uri, false, false, parent, cancellation)
+        match opened {
+            Ok: { return .Ok(true) }
+            Err(problem): { return .Err(problem) }
+        }
+    }
+    if cancellationRequestedOption(cancellation) return .Err(.Cancelled("Cancelled by user"))
+    const shown = launchShowUriBlocking(uri, parent, 0)
+    match shown {
+        Ok: .Ok(true)
+        Err(problem): .Err(problem)
+    }
+}
+
+fn uriLauncherLaunchBlocking(uri Option<String>, parent Option<Window>, cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    match uri {
+        None: .Err(.Failed("No uri to launch"))
+        Some(value): uriLauncherLaunchWith(value, parent, cancellation)
+    }
+}
+
+task uriLauncherLaunchTask($uri Option<String>, $parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Result<bool, LaunchError> {
+    uriLauncherLaunchBlocking(uri, parent, cancellation)
+}
+
+/// GtkUriLauncher: opens a URI with the default handler.
+struct UriLauncher {
+    index u32
+
+    /// gtk_uri_launcher_get_uri.
+    fn GetUri(self) Option<String> {
+        launcherRecordText(self.index)
+    }
+
+    /// gtk_uri_launcher_set_uri.
+    fn SetUri(self, uri Option<String>) void {
+        launcherRecordSetText(self.index, uri)
+    }
+
+    /// gtk_uri_launcher_can_launch.
+    fn CanLaunch(self, parent Option<Window>) bool {
+        uriLauncherCanLaunchOption(launcherRecordText(self.index), parent)
+    }
+
+    /// gtk_uri_launcher_launch with gtk_uri_launcher_launch_finish.
+    fn Launch(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<bool, LaunchError>> {
+        const copy = launcherRecordText(self.index)
+        spawn uriLauncherLaunchTask($copy, $parent, $cancellation)
+    }
+}
+
+fn uriLauncherCanLaunchOption(uri Option<String>, parent Option<Window>) bool {
+    match uri {
+        None: false
+        Some(value): uriLauncherCanLaunchWith(value, parent)
+    }
+}
+
+fn uriLauncherCanLaunchWith(uri String, parent Option<Window>) bool {
+    discard parent
+    const invalid = gio.UriIsValid(uri)
+    match invalid {
+        Some(_): { return false }
+        None: {}
+    }
+    if gdkDisplayShouldUsePortal("org.freedesktop.portal.OpenURI", 3) {
+        return gtkOpenuriPortalCanOpen(uri)
+    }
+    gtkCanShowUri(uri)
+}
+
+/// gtk_uri_launcher_new.
+fn NewUriLauncher(uri String) UriLauncher {
+    UriLauncher { index = addLauncherRecord(0, text.Copy(uri), true) }
+}
+
+/// A GtkUriLauncher whose uri property is unset.
+fn NewEmptyUriLauncher() UriLauncher {
+    UriLauncher { index = addLauncherRecord(0, "", false) }
+}
