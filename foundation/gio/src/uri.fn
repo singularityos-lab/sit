@@ -199,8 +199,44 @@ fn uriParseHost(value String, start u64, end u64) Result<void, GioError> {
     .Ok()
 }
 
+/// The component bounds g_uri_split_internal finds, each checked for its %-encoding and UTF-8.
+struct uriBounds {
+    schemeEnd u64
+    hasScheme bool
+    hasAuthority bool
+    userStart u64
+    userEnd u64
+    hasUser bool
+    hostStart u64
+    hostEnd u64
+    portStart u64
+    portEnd u64
+    port i32
+    pathStart u64
+    pathEnd u64
+    queryStart u64
+    queryEnd u64
+    hasQuery bool
+    fragmentStart u64
+    hasFragment bool
+}
+
 /// g_uri_is_valid with G_URI_FLAGS_NONE.
 fn UriIsValid(uri String) Option<GioError> {
+    const bounds = uriSplitBounds(uri) else error { return .Some(error) }
+    if !bounds.hasScheme {
+        return .Some(uriError(UriErrorBadScheme(), "URI ‘" + uri + "’ is not an absolute URI"))
+    }
+    .None
+}
+
+/// g_uri_split_internal with G_URI_FLAGS_NONE, up to the bounds of each component.
+fn uriSplitBounds(uri String) Result<uriBounds, GioError> {
+    var bounds = uriBounds {
+        schemeEnd = 0 hasScheme = false hasAuthority = false userStart = 0 userEnd = 0 hasUser = false hostStart = 0
+        hostEnd = 0 portStart = 0 portEnd = 0 port = -1 pathStart = 0 pathEnd = 0 queryStart = 0 queryEnd = 0
+        hasQuery = false fragmentStart = 0 hasFragment = false
+    }
     const length = text.ByteLen(uri)
     var p u64 = 0
     var hasScheme = false
@@ -217,12 +253,15 @@ fn UriIsValid(uri String) Option<GioError> {
             }
             if scan < length && pathByteAt(uri, scan) == 58 {
                 hasScheme = true
+                bounds.hasScheme = true
+                bounds.schemeEnd = scan
                 p = scan + 1
             }
         }
     }
     if p + 1 < length && pathByteAt(uri, p) == 47 && pathByteAt(uri, p + 1) == 47 {
         p += 2
+        bounds.hasAuthority = true
         var pathStart = p
         while pathStart < length {
             const byte = pathByteAt(uri, pathStart)
@@ -243,9 +282,12 @@ fn UriIsValid(uri String) Option<GioError> {
         if atFound {
             const userProblem = uriCheckComponent(uri, p, at)
             match userProblem {
-                Some(problem): { return .Some(uriComponentError(problem, UriErrorBadUser())) }
+                Some(problem): { return .Err(uriComponentError(problem, UriErrorBadUser())) }
                 None: {}
             }
+            bounds.hasUser = true
+            bounds.userStart = p
+            bounds.userEnd = at
             p = at + 1
         }
         var colon = uriNoPosition()
@@ -278,15 +320,17 @@ fn UriIsValid(uri String) Option<GioError> {
         }
         const hostResult = uriParseHost(uri, p, hostEnd)
         match hostResult {
-            Err(problem): { return .Some(problem) }
+            Err(problem): { return .Err(problem) }
             Ok: {}
         }
-        if colon != uriNoPosition() && colon + 1 != pathStart - 1 {
+        bounds.hostStart = p
+        bounds.hostEnd = hostEnd
+        if colon != uriNoPosition() && colon != pathStart - 1 {
             const portStart = colon + 1
             const portLength = pathStart - portStart
             const shown = uriSubstring(uri, portStart, pathStart)
             if portLength == 0 || pathByteAt(uri, portStart) < 48 || pathByteAt(uri, portStart) > 57 {
-                return .Some(uriError(UriErrorBadPort(), "Could not parse port ‘" + shown + "’ in URI"))
+                return .Err(uriError(UriErrorBadPort(), "Could not parse port ‘" + shown + "’ in URI"))
             }
             var digits u64 = 0
             var value u64 = 0
@@ -304,11 +348,13 @@ fn UriIsValid(uri String) Option<GioError> {
                 digits += 1
             }
             if invalid {
-                return .Some(uriError(UriErrorBadPort(), "Could not parse port ‘" + shown + "’ in URI"))
+                return .Err(uriError(UriErrorBadPort(), "Could not parse port ‘" + shown + "’ in URI"))
             }
             if value > 65535 {
-                return .Some(uriError(UriErrorBadPort(), "Port ‘" + shown + "’ in URI is out of range"))
+                return .Err(uriError(UriErrorBadPort(), "Port ‘" + shown + "’ in URI is out of range"))
             }
+            const narrowed = i32.From(value) else { -1 }
+            bounds.port = narrowed
         }
         p = pathStart
     }
@@ -324,9 +370,11 @@ fn UriIsValid(uri String) Option<GioError> {
     if fragmentAt != uriNoPosition() {
         const fragmentProblem = uriCheckComponent(uri, fragmentAt + 1, length)
         match fragmentProblem {
-            Some(problem): { return .Some(uriComponentError(problem, UriErrorBadFragment())) }
+            Some(problem): { return .Err(uriComponentError(problem, UriErrorBadFragment())) }
             None: {}
         }
+        bounds.hasFragment = true
+        bounds.fragmentStart = fragmentAt + 1
     }
     var queryEnd = end
     var questionAt = uriNoPosition()
@@ -341,20 +389,23 @@ fn UriIsValid(uri String) Option<GioError> {
     if questionAt != uriNoPosition() {
         const queryProblem = uriCheckComponent(uri, questionAt + 1, end)
         match queryProblem {
-            Some(problem): { return .Some(uriComponentError(problem, UriErrorBadQuery())) }
+            Some(problem): { return .Err(uriComponentError(problem, UriErrorBadQuery())) }
             None: {}
         }
+        bounds.hasQuery = true
+        bounds.queryStart = questionAt + 1
+        bounds.queryEnd = end
         queryEnd = questionAt
     }
     const pathProblem = uriCheckComponent(uri, p, queryEnd)
     match pathProblem {
-        Some(problem): { return .Some(uriComponentError(problem, UriErrorBadPath())) }
+        Some(problem): { return .Err(uriComponentError(problem, UriErrorBadPath())) }
         None: {}
     }
-    if !hasScheme {
-        return .Some(uriError(UriErrorBadScheme(), "URI ‘" + uri + "’ is not an absolute URI"))
-    }
-    .None
+    discard hasScheme
+    bounds.pathStart = p
+    bounds.pathEnd = queryEnd
+    .Ok(bounds)
 }
 
 /// g_uri_peek_scheme: the lowercase scheme of a URI, or none when it has none.
@@ -373,4 +424,114 @@ fn UriPeekScheme(uri String) Option<String> {
     if index >= length || pathByteAt(uri, index) != 58 return .None
     const raw = uriSubstring(uri, 0, index)
     .Some(asciiDown(raw))
+}
+
+/// GUri as g_uri_parse with G_URI_FLAGS_NONE fills it: the scheme in lowercase, every other component decoded, the
+/// port -1 when the URI names none.
+struct UriParts {
+    Scheme String
+    Userinfo Option<String>
+    Host Option<String>
+    Port i32
+    Path String
+    Query Option<String>
+    Fragment Option<String>
+}
+
+/// %-decodes a component already checked by uriSplitBounds.
+fn uriDecodeComponent(value String, start u64, end u64, code i32) Result<String, GioError> {
+    const checked = uriCheckComponent(value, start, end)
+    match checked {
+        Some(problem): { return .Err(uriComponentError(problem, code)) }
+        None: {}
+    }
+    const made = bytes.NewBuilder(end - start + 1) else { return .Err(uriError(code, "Non-UTF-8 characters in URI")) }
+    var builder = made
+    var index = start
+    while index < end {
+        const byte = pathByteAt(value, index)
+        var decoded = byte
+        var advance u64 = 1
+        if byte == 37 {
+            const high = pathAsciiHexValue(pathByteAt(value, index + 1))
+            const low = pathAsciiHexValue(pathByteAt(value, index + 2))
+            const joined = u64.From(high * 16 + low) else { return .Err(uriError(code, "Invalid %-encoding in URI")) }
+            decoded = joined
+            advance = 3
+        }
+        builder.WriteByte(decoded) else error {
+            discard error
+            return .Err(uriError(code, "Non-UTF-8 characters in URI"))
+        }
+        index += advance
+    }
+    const finished = builder.Finish() else { return .Err(uriError(code, "Non-UTF-8 characters in URI")) }
+    const result = finished.Text() else { return .Err(uriError(code, "Non-UTF-8 characters in URI")) }
+    .Ok(result)
+}
+
+/// parse_host's output: the address of an IP literal with its decoded zone, a dotted IPv4 address as written, or the
+/// decoded name, converted to ASCII when it is internationalized.
+fn uriHostValue(value String, start u64, end u64) Result<String, GioError> {
+    const length = end - start
+    if length > 0 && pathByteAt(value, start) == 91 {
+        const inner = uriSubstring(value, start + 1, end - 1)
+        const innerLength = text.ByteLen(inner)
+        var pct = innerLength
+        var cursor u64 = 0
+        while cursor < innerLength {
+            if pathByteAt(inner, cursor) == 37 {
+                pct = cursor
+                break
+            }
+            cursor += 1
+        }
+        if pct == innerLength return .Ok(inner)
+        const address = uriSubstring(inner, 0, pct)
+        const zone = uriDecodeComponent(inner, pct + 3, innerLength, UriErrorBadHost()) else error { return .Err(error) }
+        return .Ok(address + "%" + zone)
+    }
+    if length > 0 {
+        const first = pathByteAt(value, start)
+        if first >= 48 && first <= 57 {
+            const candidate = uriSubstring(value, start, end)
+            if uriHostnameIsIp(candidate) return .Ok(candidate)
+        }
+    }
+    const decoded = uriDecodeComponent(value, start, end, UriErrorBadHost()) else error { return .Err(error) }
+    if !HostnameIsNonAscii(decoded) return .Ok(decoded)
+    const shown = uriSubstring(value, start, end)
+    const ascii = HostnameToAscii(decoded) else { return .Err(uriError(UriErrorBadHost(), "Illegal internationalized hostname ‘" + shown + "’ in URI")) }
+    .Ok(ascii)
+}
+
+/// g_uri_parse with G_URI_FLAGS_NONE.
+fn ParseUri(uri String) Result<UriParts, GioError> {
+    const bounds = uriSplitBounds(uri) else error { return .Err(error) }
+    if !bounds.hasScheme {
+        return .Err(uriError(UriErrorFailed(), "URI is not absolute, and no base URI was provided"))
+    }
+    const scheme = asciiDown(uriSubstring(uri, 0, bounds.schemeEnd))
+    var userinfo Option<String> = .None
+    if bounds.hasUser {
+        const decodedUser = uriDecodeComponent(uri, bounds.userStart, bounds.userEnd, UriErrorBadUser()) else error { return .Err(error) }
+        userinfo = .Some(decodedUser)
+    }
+    var host Option<String> = .None
+    if bounds.hasAuthority {
+        const decodedHost = uriHostValue(uri, bounds.hostStart, bounds.hostEnd) else error { return .Err(error) }
+        host = .Some(decodedHost)
+    }
+    const path = uriDecodeComponent(uri, bounds.pathStart, bounds.pathEnd, UriErrorBadPath()) else error { return .Err(error) }
+    var query Option<String> = .None
+    if bounds.hasQuery {
+        const decodedQuery = uriDecodeComponent(uri, bounds.queryStart, bounds.queryEnd, UriErrorBadQuery()) else error { return .Err(error) }
+        query = .Some(decodedQuery)
+    }
+    var fragment Option<String> = .None
+    if bounds.hasFragment {
+        const decodedFragment = uriDecodeComponent(uri, bounds.fragmentStart, text.ByteLen(uri), UriErrorBadFragment()) else error { return .Err(error) }
+        fragment = .Some(decodedFragment)
+    }
+    .Ok(UriParts { Scheme = scheme Userinfo = userinfo Host = host Port = bounds.port Path = path Query = query Fragment = fragment })
 }

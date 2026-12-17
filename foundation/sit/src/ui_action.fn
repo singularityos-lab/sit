@@ -214,6 +214,9 @@ fn emitActionNote(note actionNote) void {
         emitWindowRemovedNote(note)
         return
     }
+    if kind == eventGroupActionAdded() || kind == eventGroupActionRemoved() || kind == eventGroupActionEnabledChanged() || kind == eventGroupActionStateChanged() {
+        exportActionNote(note.handle, kind, note.name)
+    }
     if kind == eventGroupActionAdded() || kind == eventGroupActionRemoved() {
         emitName(note.handle, kind, note.name)
         return

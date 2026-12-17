@@ -1,0 +1,75 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// The byte at index of value, or zero past its end.
+fn uniByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte
+}
+
+/// The length in bytes of the UTF-8 sequence that starts with lead, as g_utf8_skip gives it.
+fn uniSequenceLength(lead u64) u64 {
+    if lead < 128 return 1
+    if lead < 224 return 2
+    if lead < 240 return 3
+    4
+}
+
+/// g_utf8_get_char at a byte index.
+fn uniDecodeAt(value String, index u64) u32 {
+    const lead = uniByte(value, index)
+    const length = uniSequenceLength(lead)
+    var code u64 = lead
+    if length == 2 {
+        code = lead & 31
+    }
+    if length == 3 {
+        code = lead & 15
+    }
+    if length == 4 {
+        code = lead & 7
+    }
+    var step u64 = 1
+    while step < length {
+        code = (code << 6) | (uniByte(value, index + step) & 63)
+        step += 1
+    }
+    const result = u32.From(code) else { 0 }
+    result
+}
+
+fn uniPointAt(&points collections.Vec<u32>, index u64) u32 {
+    if index >= uniCount(points) return 0
+    const position = i32.From(index) else { return 0 }
+    var found u32 = 0
+    points.Visit(position, fn(value u32) void capture(&found) { found = value })
+    found
+}
+
+/// The number of values in a vector as an unsigned count.
+fn uniCount<T>(values collections.Vec<T>) u64 {
+    const count = u64.From(values.Len()) else { 0 }
+    count
+}
+
+fn uniU32(value u64) u32 {
+    const narrowed = u32.From(value & 4294967295) else { 0 }
+    narrowed
+}
+
+
+fn uniZeroed(size usize) *void {
+    // SAFETY: calloc returns null or size zeroed bytes owned by the caller.
+    unsafe {
+        return gioCallocNative(1, size)
+    }
+}
+
+fn uniRelease(memory *void) void {
+    // SAFETY: memory came from uniZeroed and is released exactly once.
+    unsafe {
+        gioFreeNative(memory)
+    }
+}

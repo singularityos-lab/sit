@@ -1,0 +1,270 @@
+package sit
+
+extern c fn fdSourceReadNative(fd i32, buffer *u8, size u64) i64 as read
+
+/// The due time of a source that runs only when its descriptor is ready.
+fn sourceNeverDue() u64 { 18446744073709551615 }
+
+/// One g_unix_fd_add_full watch: the descriptor, the conditions it waits for, the conditions the last poll saw,
+/// the eventfds that rearm and stop its poll task, and the callback.
+struct fdWatch {
+    id u32
+    revents u32
+    rearmFd i32
+    stopFd i32
+    callback Option<fn(u32) bool>
+    poller Option<Task<void>>
+}
+
+struct fdWatchTable {
+    watches own arena<fdWatch>
+}
+
+@threadlocal
+var fdWatches fdWatchTable = fdWatchTable { watches = newArena<fdWatch>() }
+
+/// g_unix_fd_add_full: callback runs with the ready conditions (the GIOCondition bits, as poll reports them) each time
+/// fd is ready for one of events, until it returns false or the source is removed.
+fn AddFd(priority i32, fd i32, events u32, $callback fn(u32) bool) u32 {
+    const rearmFd = loopStopOpenNative(0, 524288)
+    const stopFd = loopStopOpenNative(0, 524288)
+    if rearmFd < 0 || stopFd < 0 {
+        if rearmFd >= 0 {
+            discard loopStopCloseNative(rearmFd)
+        }
+        if stopFd >= 0 {
+            discard loopStopCloseNative(stopFd)
+        }
+        discard callback
+        return 0
+    }
+    const id = storeWatchSource(priority)
+    const dispatcher = GetUiDispatcher()
+    const watching = spawn fdPollLoop(id, fd, events, rearmFd, stopFd, dispatcher.sender.clone())
+    var pending Option<fn(u32) bool> = .Some(callback)
+    var started Option<Task<void>> = .Some(watching)
+    fdWatches.Edit(fn(&table fdWatchTable) void capture(id, rearmFd, stopFd, &pending, &started) {
+        const handler = replace pending with .None
+        const running = replace started with .None
+        discard table.watches.add(fdWatch { id = id revents = 0 rearmFd = rearmFd stopFd = stopFd callback = handler poller = running })
+    })
+    id
+}
+
+fn storeWatchSource(priority i32) u32 {
+    const id = storeSource(priority, 0, sourceNeverDue(), false, false, fn() bool { false })
+    events.Edit(fn(&table eventTable) void capture(id) {
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            var source = found
+            if source.id == id {
+                source.watch = true
+                source.callback = fn() bool capture(id) { dispatchFdWatch(id) }
+            }
+            table.timeouts.restore(index, $source)
+            index += 1
+        }
+    })
+    id
+}
+
+/// Polls fd off the UI thread; on readiness hands the conditions to the UI loop and waits for the rearm that
+/// follows the dispatch, so a descriptor that stays ready is reported once per dispatch.
+task fdPollLoop(id u32, fd i32, events u32, rearmFd i32, stopFd i32, $posts Sender<uiPost>) void {
+    const entry = nativeZeroed(16)
+    const wanted = i16.From(events & 32767) else { 0 }
+    while true {
+        var revents u32 = 0
+        var seen i16 = 0
+        var stopped = false
+        // SAFETY: entry holds two pollfds for the whole wait.
+        unsafe {
+            const polls = pointerCast<*LoopPollPair>(entry)
+            (*polls).WatchedFd = fd
+            (*polls).WatchedEvents = wanted
+            (*polls).WatchedRevents = 0
+            (*polls).StopFd = stopFd
+            (*polls).StopEvents = 1
+            (*polls).StopRevents = 0
+            discard wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            stopped = (*polls).StopRevents != 0
+            seen = (*polls).WatchedRevents
+        }
+        const widened = u32.From(i32.From(seen) & 65535) else { 0 }
+        revents = widened
+        if stopped break
+        if revents == 0 continue
+        const reported = revents & 65535
+        posts.send(uiPost { run = fn() void capture(id, reported) { fdWatchReady(id, reported) } }) else error {
+            discard error
+            break
+        }
+        if !waitRearm(rearmFd, stopFd) break
+    }
+    nativeRelease(entry)
+}
+
+/// Waits until the UI thread rearms the watch; false when it stops it instead.
+fn waitRearm(rearmFd i32, stopFd i32) bool {
+    const entry = nativeZeroed(16)
+    var rearmed = false
+    var stopped = false
+    while !rearmed && !stopped {
+        // SAFETY: entry holds two pollfds for the whole wait.
+        unsafe {
+            const polls = pointerCast<*LoopPollPair>(entry)
+            (*polls).WatchedFd = rearmFd
+            (*polls).WatchedEvents = 1
+            (*polls).WatchedRevents = 0
+            (*polls).StopFd = stopFd
+            (*polls).StopEvents = 1
+            (*polls).StopRevents = 0
+            discard wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            stopped = (*polls).StopRevents != 0
+            rearmed = (*polls).WatchedRevents != 0
+        }
+    }
+    nativeRelease(entry)
+    if stopped return false
+    drainEventFd(rearmFd)
+    true
+}
+
+fn drainEventFd(fd i32) void {
+    const counter = nativeZeroed(8)
+    // SAFETY: counter holds the eight bytes an eventfd read returns.
+    unsafe {
+        discard fdSourceReadNative(fd, pointerCast<*u8>(counter), 8)
+    }
+    nativeRelease(counter)
+}
+
+fn signalEventFd(fd i32) void {
+    loopStopSignal { fd = fd }.Signal()
+}
+
+/// The poll task saw the descriptor ready: the source becomes due at its priority.
+fn fdWatchReady(id u32, revents u32) void {
+    const known = fdWatches.Edit(fn(&table fdWatchTable) bool capture(id, revents) {
+        const index = fdWatchIndex(&table, id) else { return false }
+        editArena<fdWatch, void>(&table.watches, index, fn(&watch fdWatch) void capture(revents) { watch.revents = revents })
+        true
+    })
+    if !known return
+    events.Edit(fn(&table eventTable) void capture(id) {
+        var index u64 = 0
+        while index < table.timeouts.len() {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            var source = found
+            if source.id == id && source.live {
+                source.due = 1
+            }
+            table.timeouts.restore(index, $source)
+            index += 1
+        }
+    })
+}
+
+fn fdWatchIndex(&table fdWatchTable, id u32) Option<u64> {
+    var index u64 = 0
+    while index < table.watches.len() {
+        const matches = visitArena<fdWatch, bool>(&table.watches, index, fn(watch fdWatch) bool capture(id) { watch.id == id })
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// The dispatch of a ready watch: the callback gets the conditions; returning true rearms the poll.
+fn dispatchFdWatch(id u32) bool {
+    var taken Option<fn(u32) bool> = .None
+    const revents = fdWatches.Edit(fn(&table fdWatchTable) u32 capture(id, &taken) {
+        const index = fdWatchIndex(&table, id) else { return 0 }
+        editArena<fdWatch, u32>(&table.watches, index, fn(&watch fdWatch) u32 capture(&taken) {
+            taken = replace watch.callback with .None
+            const seen = watch.revents + 0
+            watch.revents = 0
+            seen
+        })
+    })
+    const callback = replace taken with .None else { return false }
+    const again = callFdCallback(callback, revents)
+    var back Option<fn(u32) bool> = .Some(callback)
+    fdWatches.Edit(fn(&table fdWatchTable) void capture(id, &back) {
+        const index = fdWatchIndex(&table, id) else { return }
+        editArena<fdWatch, void>(&table.watches, index, fn(&watch fdWatch) void capture(&back) { watch.callback = replace back with .None })
+    })
+    again
+}
+
+fn callFdCallback(callback fn(u32) bool, revents u32) bool {
+    callback(revents)
+}
+
+/// After a dispatch that keeps the source: the poll task waits for the descriptor again.
+fn rearmFdWatch(id u32) void {
+    const fd = fdWatches.Edit(fn(&table fdWatchTable) i32 capture(id) {
+        const index = fdWatchIndex(&table, id) else { return -1 }
+        visitArena<fdWatch, i32>(&table.watches, index, fn(watch fdWatch) i32 { watch.rearmFd })
+    })
+    if fd >= 0 {
+        signalEventFd(fd)
+    }
+}
+
+/// The source ended or was removed: its poll task stops and is joined, and the callback is released.
+fn stopFdWatch(id u32) void {
+    var taken Option<fdWatch> = fdWatches.Edit(fn(&table fdWatchTable) Option<fdWatch> capture(id) {
+        const index = fdWatchIndex(&table, id) else { return .None }
+        var kept = newArena<fdWatch>()
+        var removed Option<fdWatch> = .None
+        var position u64 = 0
+        while position < table.watches.len() {
+            const found = table.watches.take(position) else {
+                position += 1
+                continue
+            }
+            if position == index {
+                removed = .Some(found)
+            } else {
+                discard kept.add($found)
+            }
+            position += 1
+        }
+        table.watches = kept
+        removed
+    })
+    const found = replace taken with .None else { return }
+    const fdWatch { id as stoppedId revents rearmFd stopFd callback poller } = found
+    discard stoppedId
+    discard revents
+    discard callback
+    signalEventFd(stopFd)
+    match poller {
+        None: {}
+        Some(running): {
+            $running.wait()
+        }
+    }
+    discard loopStopCloseNative(rearmFd)
+    discard loopStopCloseNative(stopFd)
+}
+
+/// Every watch ends with the loop that dispatched it.
+fn stopAllFdWatches() void {
+    while true {
+        const next = fdWatches.Edit(fn(&table fdWatchTable) u32 {
+            if table.watches.len() == 0 return 0
+            visitArena<fdWatch, u32>(&table.watches, 0, fn(watch fdWatch) u32 { watch.id })
+        })
+        if next == 0 break
+        stopFdWatch(next)
+    }
+}

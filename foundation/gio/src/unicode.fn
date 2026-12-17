@@ -1,5 +1,6 @@
-package sit
+package sit.gio
 
+import sinty.collections
 import std.bytes
 import std.text
 
@@ -11,12 +12,12 @@ extern c fn hbUnicodeCombiningClassNative(funcs *void, codepoint u32) u32 as hb_
 extern c fn hbUnicodeScriptNative(funcs *void, codepoint u32) u32 as hb_unicode_script
 
 /// HB_SCRIPT_GREEK, the tag Grek.
-fn unicodeScriptGreek() u32 {
+fn UnicodeScriptGreek() u32 {
     1198678635
 }
 
 /// g_unichar_isalpha: an uppercase, lowercase, titlecase, modifier or other letter.
-fn unicharIsAlpha(codepoint u32) bool {
+fn UnicharIsAlpha(codepoint u32) bool {
     var category u32 = 0
     // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
     unsafe {
@@ -26,7 +27,7 @@ fn unicharIsAlpha(codepoint u32) bool {
 }
 
 /// g_unichar_get_script as the ISO 15924 tag.
-fn unicharScript(codepoint u32) u32 {
+fn UnicharScript(codepoint u32) u32 {
     var script u32 = 0
     // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
     unsafe {
@@ -36,7 +37,7 @@ fn unicharScript(codepoint u32) u32 {
 }
 
 /// g_unichar_combining_class.
-fn unicharCombiningClass(codepoint u32) u32 {
+fn UnicharCombiningClass(codepoint u32) u32 {
     var combining u32 = 0
     // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
     unsafe {
@@ -58,7 +59,7 @@ fn unicharCompose(a u32, b u32) u32 {
 }
 
 /// The full canonical decomposition of codepoint, appended to into.
-fn unicharDecomposeInto(&into arena<u32>, codepoint u32) void {
+fn unicharDecomposeInto(&into collections.Vec<u32>, codepoint u32) void {
     var first u32 = 0
     var second u32 = 0
     var found i32 = 0
@@ -67,7 +68,7 @@ fn unicharDecomposeInto(&into arena<u32>, codepoint u32) void {
         found = hbUnicodeDecomposeNative(hbUnicodeFuncsDefaultNative(), codepoint, addressOf(first), addressOf(second))
     }
     if found == 0 {
-        discard into.add(codepoint)
+        into.Push(codepoint)
         return
     }
     unicharDecomposeInto(&into, first)
@@ -76,49 +77,49 @@ fn unicharDecomposeInto(&into arena<u32>, codepoint u32) void {
     }
 }
 
-fn setCodepointAt(&values arena<u32>, index u64, codepoint u32) void {
-    discard values.take(index)
-    values.restore(index, $codepoint)
+fn uniSetPointAt(&values collections.Vec<u32>, index u64, codepoint u32) void {
+    const position = i32.From(index) else { return }
+    values.Put(position, codepoint)
 }
 
 /// The canonical decomposition of value with its combining marks in canonical order.
-fn utf8CanonicalDecomposition(value String) own arena<u32> {
-    var decomposed = newArena<u32>()
+fn utf8CanonicalDecomposition(value String) collections.Vec<u32> {
+    var decomposed = collections.NewVec<u32>()
     var index u64 = 0
     const size = text.ByteLen(value)
     while index < size {
-        const lead = utf8Byte(value, index)
-        unicharDecomposeInto(&decomposed, utf8DecodeAt(value, index))
-        index += utf8SequenceLength(lead)
+        const lead = uniByte(value, index)
+        unicharDecomposeInto(&decomposed, uniDecodeAt(value, index))
+        index += uniSequenceLength(lead)
     }
     unicodeCanonicalOrder(&decomposed)
     decomposed
 }
 
 /// The canonical ordering algorithm: combining marks sorted by class, stable, between starters.
-fn unicodeCanonicalOrder(&decomposed arena<u32>) void {
+fn unicodeCanonicalOrder(&decomposed collections.Vec<u32>) void {
     var position u64 = 1
-    while position < decomposed.len() {
-        const current = codepointAt(&decomposed, position)
-        const currentClass = unicharCombiningClass(current)
+    while position < uniCount(decomposed) {
+        const current = uniPointAt(&decomposed, position)
+        const currentClass = UnicharCombiningClass(current)
         var back = position
         while back > 0 && currentClass != 0 {
-            const before = codepointAt(&decomposed, back - 1)
-            const beforeClass = unicharCombiningClass(before)
+            const before = uniPointAt(&decomposed, back - 1)
+            const beforeClass = UnicharCombiningClass(before)
             if beforeClass <= currentClass break
-            setCodepointAt(&decomposed, back, before)
+            uniSetPointAt(&decomposed, back, before)
             back -= 1
         }
-        setCodepointAt(&decomposed, back, current)
+        uniSetPointAt(&decomposed, back, current)
         position += 1
     }
 }
 
-fn encodeCodepoints(&values arena<u32>) String {
+fn encodeCodepoints(&values collections.Vec<u32>) String {
     var builder = text.NewBuilder()
     var index u64 = 0
-    while index < values.len() {
-        discard builder.WriteCodePoint(u64.From(codepointAt(&values, index)))
+    while index < uniCount(values) {
+        discard builder.WriteCodePoint(u64.From(uniPointAt(&values, index)))
         index += 1
     }
     const encoded = builder.Finish() else { "" }
@@ -126,54 +127,54 @@ fn encodeCodepoints(&values arena<u32>) String {
 }
 
 /// g_utf8_normalize with G_NORMALIZE_NFD.
-fn utf8NormalizeNfd(value String) String {
+fn Utf8NormalizeNfd(value String) String {
     var decomposed = utf8CanonicalDecomposition(value)
     encodeCodepoints(&decomposed)
 }
 
 /// g_utf8_normalize with G_NORMALIZE_NFC: canonical decomposition, canonical ordering of the
 /// combining marks, then canonical composition.
-fn utf8NormalizeNfc(value String) String {
+fn Utf8NormalizeNfc(value String) String {
     var decomposed = utf8CanonicalDecomposition(value)
     unicodeCanonicalComposition(&decomposed)
 }
 
 /// The canonical composition algorithm over a decomposed, canonically ordered sequence.
-fn unicodeCanonicalComposition(&decomposed arena<u32>) String {
-    var composed = newArena<u32>()
-    if decomposed.len() == 0 return ""
-    var starter = codepointAt(&decomposed, 0)
+fn unicodeCanonicalComposition(&decomposed collections.Vec<u32>) String {
+    var composed = collections.NewVec<u32>()
+    if uniCount(decomposed) == 0 return ""
+    var starter = uniPointAt(&decomposed, 0)
     var starterAt u64 = 0
-    var lastClass = unicharCombiningClass(starter)
+    var lastClass = UnicharCombiningClass(starter)
     if lastClass != 0 {
         lastClass = 256
     }
-    discard composed.add(starter)
+    composed.Push(starter)
     var position u64 = 1
-    while position < decomposed.len() {
-        const current = codepointAt(&decomposed, position)
+    while position < uniCount(decomposed) {
+        const current = uniPointAt(&decomposed, position)
         position += 1
-        const currentClass = unicharCombiningClass(current)
+        const currentClass = UnicharCombiningClass(current)
         if lastClass < currentClass || lastClass == 0 {
             const pair = unicharCompose(starter, current)
             if pair != 0 {
                 starter = pair
-                setCodepointAt(&composed, starterAt, pair)
+                uniSetPointAt(&composed, starterAt, pair)
                 continue
             }
         }
         if currentClass == 0 {
-            starterAt = composed.len()
+            starterAt = uniCount(composed)
             starter = current
         }
         lastClass = currentClass
-        discard composed.add(current)
+        composed.Push(current)
     }
     encodeCodepoints(&composed)
 }
 
 /// g_unichar_isgraph over the HarfBuzz general category: not control, format, unassigned, surrogate or space separator.
-fn unicharIsGraph(codepoint u32) bool {
+fn UnicharIsGraph(codepoint u32) bool {
     var category u32 = 0
     // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
     unsafe {
@@ -182,18 +183,8 @@ fn unicharIsGraph(codepoint u32) bool {
     category != 0 && category != 1 && category != 2 && category != 4 && category != 29
 }
 
-/// gdk_unicode_to_keyval.
-fn unicodeToKeyval(codepoint u32) u32 {
-    var keyval u32 = 0
-    // SAFETY: xkb_utf32_to_keysym is a pure lookup on the codepoint.
-    unsafe {
-        keyval = xkbUtf32ToKeysymNative(codepoint)
-    }
-    keyval
-}
-
 /// The general category of codepoint as the HarfBuzz enumeration.
-fn unicharCategory(codepoint u32) u32 {
+fn UnicharCategory(codepoint u32) u32 {
     var category u32 = 0
     // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
     unsafe {
@@ -203,35 +194,46 @@ fn unicharCategory(codepoint u32) u32 {
 }
 
 /// g_unichar_isalnum: a letter or a decimal, letter or other number.
-fn unicharIsAlnum(codepoint u32) bool {
-    const category = unicharCategory(codepoint)
+fn UnicharIsAlnum(codepoint u32) bool {
+    const category = UnicharCategory(codepoint)
     (category >= 5 && category <= 9) || (category >= 13 && category <= 15)
 }
 
 /// g_unichar_ismark: a spacing, enclosing or non-spacing mark.
-fn unicharIsMark(codepoint u32) bool {
-    const category = unicharCategory(codepoint)
+fn UnicharIsMark(codepoint u32) bool {
+    const category = UnicharCategory(codepoint)
     category >= 10 && category <= 12
 }
 
 /// The case folding and compatibility decomposition tables of unicode_data.fn, decoded once.
 struct unicodeTables {
     loaded bool
-    words own arena<u32>
-    casefoldCodes own arena<u32>
-    casefoldOffsets own arena<u32>
-    compatibilityCodes own arena<u32>
-    compatibilityOffsets own arena<u32>
+    words collections.Vec<u32>
+    casefoldCodes collections.Vec<u32>
+    casefoldOffsets collections.Vec<u32>
+    compatibilityCodes collections.Vec<u32>
+    compatibilityOffsets collections.Vec<u32>
+    lowercaseCodes collections.Vec<u32>
+    lowercaseOffsets collections.Vec<u32>
 }
 
-fn newUnicodeTables() own unicodeTables {
-    own unicodeTables {
+/// The mapping tables unicodeTables indexes.
+enum unicodeTableKind {
+    Casefold
+    Compatibility
+    Lowercase
+}
+
+fn newUnicodeTables() unicodeTables {
+    unicodeTables {
         loaded = false
-        words = newArena<u32>()
-        casefoldCodes = newArena<u32>()
-        casefoldOffsets = newArena<u32>()
-        compatibilityCodes = newArena<u32>()
-        compatibilityOffsets = newArena<u32>()
+        words = collections.NewVec<u32>()
+        casefoldCodes = collections.NewVec<u32>()
+        casefoldOffsets = collections.NewVec<u32>()
+        compatibilityCodes = collections.NewVec<u32>()
+        compatibilityOffsets = collections.NewVec<u32>()
+        lowercaseCodes = collections.NewVec<u32>()
+        lowercaseOffsets = collections.NewVec<u32>()
     }
 }
 
@@ -240,11 +242,11 @@ fn unicodeWord(data bytes.Bytes, at u64) u32 {
     const b1 = data.At(at + 1) else { 0 }
     const b2 = data.At(at + 2) else { 0 }
     const b3 = data.At(at + 3) else { 0 }
-    composeU32(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24))
+    uniU32(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24))
 }
 
 /// Decodes one table into the word store and its code point index.
-fn unicodeLoadTable(&tables unicodeTables, encoded String, count u64, casefold bool) void {
+fn unicodeLoadTable(&tables unicodeTables, encoded String, count u64, kind unicodeTableKind) void {
     const data = bytes.DecodeBase64(encoded) else error {
         discard error
         return
@@ -255,19 +257,26 @@ fn unicodeLoadTable(&tables unicodeTables, encoded String, count u64, casefold b
     while entry < count && at + 8 <= size {
         const code = unicodeWord(data, at)
         const length = unicodeWord(data, at + 4)
-        const offset = composeU32(tables.words.len())
-        discard tables.words.add(length)
+        const offset = uniU32(uniCount(tables.words))
+        tables.words.Push(length)
         var index u64 = 0
         while index < u64.From(length) {
-            discard tables.words.add(unicodeWord(data, at + 8 + index * 4))
+            tables.words.Push(unicodeWord(data, at + 8 + index * 4))
             index += 1
         }
-        if casefold {
-            discard tables.casefoldCodes.add(code)
-            discard tables.casefoldOffsets.add(offset)
-        } else {
-            discard tables.compatibilityCodes.add(code)
-            discard tables.compatibilityOffsets.add(offset)
+        match kind {
+            Casefold: {
+                tables.casefoldCodes.Push(code)
+                tables.casefoldOffsets.Push(offset)
+            }
+            Compatibility: {
+                tables.compatibilityCodes.Push(code)
+                tables.compatibilityOffsets.Push(offset)
+            }
+            Lowercase: {
+                tables.lowercaseCodes.Push(code)
+                tables.lowercaseOffsets.Push(offset)
+            }
         }
         at += 8 + u64.From(length) * 4
         entry += 1
@@ -277,26 +286,33 @@ fn unicodeLoadTable(&tables unicodeTables, encoded String, count u64, casefold b
 fn unicodeEnsureTables(&tables unicodeTables) void {
     if tables.loaded return
     tables.loaded = true
-    unicodeLoadTable(&tables, unicodeCasefoldBase64(), unicodeCasefoldCount(), true)
-    unicodeLoadTable(&tables, unicodeCompatibilityBase64(), unicodeCompatibilityCount(), false)
+    unicodeLoadTable(&tables, unicodeCasefoldBase64(), unicodeCasefoldCount(), .Casefold)
+    unicodeLoadTable(&tables, unicodeCompatibilityBase64(), unicodeCompatibilityCount(), .Compatibility)
+    unicodeLoadTable(&tables, unicodeLowercaseBase64(), unicodeLowercaseCount(), .Lowercase)
 }
 
 /// The word store offset of the mapping of codepoint in an ordered index, or none.
-fn unicodeFind(&tables unicodeTables, casefold bool, codepoint u32) Option<u64> {
+fn unicodeFind(&tables unicodeTables, kind unicodeTableKind, codepoint u32) Option<u64> {
     var low u64 = 0
-    var high = tables.compatibilityCodes.len()
-    if casefold {
-        high = tables.casefoldCodes.len()
+    var high = match kind {
+        Casefold: uniCount(tables.casefoldCodes)
+        Compatibility: uniCount(tables.compatibilityCodes)
+        Lowercase: uniCount(tables.lowercaseCodes)
     }
     while low < high {
         const middle = (low + high) / 2
-        var code = codepointAt(&tables.compatibilityCodes, middle)
-        if casefold {
-            code = codepointAt(&tables.casefoldCodes, middle)
+        const code = match kind {
+            Casefold: uniPointAt(&tables.casefoldCodes, middle)
+            Compatibility: uniPointAt(&tables.compatibilityCodes, middle)
+            Lowercase: uniPointAt(&tables.lowercaseCodes, middle)
         }
         if code == codepoint {
-            if casefold return .Some(u64.From(codepointAt(&tables.casefoldOffsets, middle)))
-            return .Some(u64.From(codepointAt(&tables.compatibilityOffsets, middle)))
+            const offset = match kind {
+                Casefold: uniPointAt(&tables.casefoldOffsets, middle)
+                Compatibility: uniPointAt(&tables.compatibilityOffsets, middle)
+                Lowercase: uniPointAt(&tables.lowercaseOffsets, middle)
+            }
+            return .Some(u64.From(offset))
         }
         if code < codepoint {
             low = middle + 1
@@ -308,15 +324,15 @@ fn unicodeFind(&tables unicodeTables, casefold bool, codepoint u32) Option<u64> 
 }
 
 /// The full compatibility decomposition of codepoint, appended to into.
-fn unicharCompatibilityDecomposeInto(&tables unicodeTables, &into arena<u32>, codepoint u32) void {
-    const found = unicodeFind(&tables, false, codepoint)
+fn unicharCompatibilityDecomposeInto(&tables unicodeTables, &into collections.Vec<u32>, codepoint u32) void {
+    const found = unicodeFind(&tables, .Compatibility, codepoint)
     match found {
         None: {}
         Some(offset): {
-            const length = u64.From(codepointAt(&tables.words, offset))
+            const length = u64.From(uniPointAt(&tables.words, offset))
             var index u64 = 0
             while index < length {
-                const part = codepointAt(&tables.words, offset + 1 + index)
+                const part = uniPointAt(&tables.words, offset + 1 + index)
                 unicharCompatibilityDecomposeInto(&tables, &into, part)
                 index += 1
             }
@@ -331,7 +347,7 @@ fn unicharCompatibilityDecomposeInto(&tables unicodeTables, &into arena<u32>, co
         decomposed = hbUnicodeDecomposeNative(hbUnicodeFuncsDefaultNative(), codepoint, addressOf(first), addressOf(second))
     }
     if decomposed == 0 {
-        discard into.add(codepoint)
+        into.Push(codepoint)
         return
     }
     unicharCompatibilityDecomposeInto(&tables, &into, first)
@@ -344,13 +360,13 @@ fn unicharCompatibilityDecomposeInto(&tables unicodeTables, &into arena<u32>, co
 /// canonical composition.
 fn utf8NormalizeNfkc(&tables unicodeTables, value String) String {
     unicodeEnsureTables(&tables)
-    var decomposed = newArena<u32>()
+    var decomposed = collections.NewVec<u32>()
     var index u64 = 0
     const size = text.ByteLen(value)
     while index < size {
-        const lead = utf8Byte(value, index)
-        unicharCompatibilityDecomposeInto(&tables, &decomposed, utf8DecodeAt(value, index))
-        index += utf8SequenceLength(lead)
+        const lead = uniByte(value, index)
+        unicharCompatibilityDecomposeInto(&tables, &decomposed, uniDecodeAt(value, index))
+        index += uniSequenceLength(lead)
     }
     unicodeCanonicalOrder(&decomposed)
     unicodeCanonicalComposition(&decomposed)
@@ -359,21 +375,21 @@ fn utf8NormalizeNfkc(&tables unicodeTables, value String) String {
 /// g_utf8_casefold: every code point replaced by its full case folding.
 fn utf8Casefold(&tables unicodeTables, value String) String {
     unicodeEnsureTables(&tables)
-    var folded = newArena<u32>()
+    var folded = collections.NewVec<u32>()
     var index u64 = 0
     const size = text.ByteLen(value)
     while index < size {
-        const lead = utf8Byte(value, index)
-        const codepoint = utf8DecodeAt(value, index)
-        index += utf8SequenceLength(lead)
-        const found = unicodeFind(&tables, true, codepoint)
+        const lead = uniByte(value, index)
+        const codepoint = uniDecodeAt(value, index)
+        index += uniSequenceLength(lead)
+        const found = unicodeFind(&tables, .Casefold, codepoint)
         match found {
-            None: { discard folded.add(codepoint) }
+            None: { folded.Push(codepoint) }
             Some(offset): {
-                const length = u64.From(codepointAt(&tables.words, offset))
+                const length = u64.From(uniPointAt(&tables.words, offset))
                 var part u64 = 0
                 while part < length {
-                    discard folded.add(codepointAt(&tables.words, offset + 1 + part))
+                    folded.Push(uniPointAt(&tables.words, offset + 1 + part))
                     part += 1
                 }
             }
@@ -384,16 +400,16 @@ fn utf8Casefold(&tables unicodeTables, value String) String {
 
 /// split_words of g_str_tokenize_and_fold: runs of letters, numbers and marks, each normalized to
 /// NFKC and case folded.
-fn strTokenizeAndFold(&tables unicodeTables, value String) own arena<String> {
-    var words = newArena<String>()
+fn strTokenizeAndFold(&tables unicodeTables, value String) collections.Vec<String> {
+    var words = collections.NewVec<String>()
     var index u64 = 0
     var start u64 = 0
     var inWord = false
     const size = text.ByteLen(value)
     while index < size {
-        const lead = utf8Byte(value, index)
-        const codepoint = utf8DecodeAt(value, index)
-        const wordChar = unicharIsAlnum(codepoint) || unicharIsMark(codepoint)
+        const lead = uniByte(value, index)
+        const codepoint = uniDecodeAt(value, index)
+        const wordChar = UnicharIsAlnum(codepoint) || UnicharIsMark(codepoint)
         if !inWord && wordChar {
             inWord = true
             start = index
@@ -402,14 +418,14 @@ fn strTokenizeAndFold(&tables unicodeTables, value String) own arena<String> {
             inWord = false
             const word = text.Slice(value, start, index) else { "" }
             const normal = utf8NormalizeNfkc(&tables, word)
-            discard words.add(utf8Casefold(&tables, normal))
+            words.Push(utf8Casefold(&tables, normal))
         }
-        index += utf8SequenceLength(lead)
+        index += uniSequenceLength(lead)
     }
     if inWord {
         const word = text.Slice(value, start, size) else { "" }
         const normal = utf8NormalizeNfkc(&tables, word)
-        discard words.add(utf8Casefold(&tables, normal))
+        words.Push(utf8Casefold(&tables, normal))
     }
     words
 }

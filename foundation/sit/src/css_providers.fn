@@ -1,6 +1,7 @@
 package sit
 import sit.gio as gio
 
+import std.collections
 import std.fs
 import std.text
 
@@ -202,6 +203,47 @@ struct Display {
     /// gdk_display_get_primary_clipboard.
     fn GetPrimaryClipboard(self) Clipboard {
         displayPrimaryClipboard()
+    }
+
+    /// gdk_display_get_monitors: the monitors in the order the compositor announced them.
+    fn GetMonitors(self) own collections.List<Monitor> {
+        discard self
+        var list = collections.NewList<Monitor>()
+        var index = displayMonitorCount()
+        while index > 0 {
+            index -= 1
+            match displayMonitorAt(index) {
+                None: {}
+                Some(found): list.PushFront(found)
+            }
+        }
+        list
+    }
+
+    /// g_list_model_get_n_items on gdk_display_get_monitors.
+    fn GetMonitorCount(self) u32 {
+        discard self
+        displayMonitorCount()
+    }
+
+    /// g_list_model_get_item on gdk_display_get_monitors.
+    fn GetMonitor(self, position u32) Option<Monitor> {
+        discard self
+        displayMonitorAt(position)
+    }
+
+    /// items-changed of gdk_display_get_monitors: position, removed, added.
+    fn OnMonitorsChanged(self, $handler fn(u32, u32, u32) void) Subscription {
+        discard self
+        subscribeValues(displayHandleId(), eventMonitorsChanged(), fn(position i64, removed i64, added i64) void capture($handler) {
+            handler(narrowMonitorCount(position), narrowMonitorCount(removed), narrowMonitorCount(added))
+        })
+    }
+
+    /// gdk_display_get_monitor_at_surface for the surface of a window.
+    fn GetMonitorAtSurface(self, window IsWindow) Option<Monitor> {
+        discard self
+        monitorOfWindow(window.Id())
     }
 
     /// gdk_display_get_app_launch_context.

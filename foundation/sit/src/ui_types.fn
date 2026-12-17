@@ -700,6 +700,31 @@ struct Window implements Widget, IsWindow {
 contract IsWindow {
     fn Id(self) WidgetId
 
+    /// GTK_APPLICATION_WINDOW: the window as an application window, when it is one.
+    fn AsApplicationWindow(self) Option<ApplicationWindow> {
+        const id = self.Id()
+        if !windowIsApplicationWindow(id) return .None
+        .Some(ApplicationWindow { id = id thread = currentUiThread() })
+    }
+
+    /// The monitor the window's surface is on: the last output it entered, else the first monitor.
+    fn GetMonitor(self) Option<Monitor> {
+        match monitorOfWindow(self.Id()) {
+            Some(found): .Some(found)
+            None: displayMonitorAt(0)
+        }
+    }
+
+    /// GdkSurface::enter-monitor.
+    fn OnEnterMonitor(self, $handler fn(Monitor) void) Subscription {
+        subscribeTarget(self.Id(), eventWindowEnterMonitor(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
+    }
+
+    /// GdkSurface::leave-monitor.
+    fn OnLeaveMonitor(self, $handler fn(Monitor) void) Subscription {
+        subscribeTarget(self.Id(), eventWindowLeaveMonitor(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
+    }
+
     /// gtk_window_get_application.
     fn GetApplication(self) Option<Application> {
         windowGetApplication(self.Id())
@@ -716,6 +741,28 @@ contract IsWindow {
             const serial = state.pressSerial
             queueWindowRequest(&state, slot, windowRequestMove(), serial, x, y)
         })
+    }
+
+    /// gtk_window_set_application.
+    fn SetApplication(self, application IsApplication) void {
+        windowSetApplication(self.Id(), application)
+    }
+
+    /// gtk_window_set_application with NULL.
+    fn UnsetApplication(self) void {
+        windowUnsetApplication(self.Id())
+    }
+
+    /// singularity_window_sync_system_bars: tints the system bars of an Android toplevel; false on Wayland, which has
+    /// none.
+    fn SyncSystemBars(self) bool {
+        false
+    }
+
+    /// singularity_window_reserve_start_edge: reserves the start edge of an Android toplevel; false on Wayland.
+    fn ReserveStartEdge(self, reserved bool) bool {
+        discard reserved
+        false
     }
 
     fn SetTitle(self, title String) void {

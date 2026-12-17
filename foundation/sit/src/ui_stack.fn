@@ -1568,3 +1568,14 @@ fn stackChildByNameIn(&state UiState, slot u32, name String) u32 {
     }
     noWidget()
 }
+
+/// GTK_STACK: the stack behind a widget handle, when it is one.
+fn StackOf(widget Widget) Option<Stack> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Stack
+    })
+    if !matches return .None
+    .Some(Stack { id = id thread = currentUiThread() })
+}

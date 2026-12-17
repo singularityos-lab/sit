@@ -40,6 +40,19 @@ def casefold_entries():
     return entries
 
 
+def lowercase_entries():
+    entries = []
+    for code in range(0x110000):
+        if 0xD800 <= code <= 0xDFFF:
+            continue
+        if unicodedata.category(chr(code)) not in ("Lu", "Lt"):
+            continue
+        lowered = chr(code).lower()
+        if lowered != chr(code):
+            entries.append((code, [ord(c) for c in lowered]))
+    return entries
+
+
 def compatibility_entries():
     entries = []
     for code in range(0x110000):
@@ -58,8 +71,9 @@ def main():
         sys.exit("usage: unicodegen.py OUTPUT")
     casefold, casefold_count = table(casefold_entries())
     compatibility, compatibility_count = table(compatibility_entries())
+    lowercase, lowercase_count = table(lowercase_entries())
     lines = [
-        "package sit",
+        "package sit.gio",
         "",
         f"/// The Unicode version of the tables below.",
         f"fn unicodeDataVersion() String {{ \"{unicodedata.unidata_version}\" }}",
@@ -72,7 +86,12 @@ def main():
         "/// The code points with a compatibility decomposition.",
         f"fn unicodeCompatibilityCount() u64 {{ {compatibility_count} }}",
         "",
-    ] + encoded_function("unicodeCompatibilityBase64", ["One level of compatibility decomposition: code point, length, code points; little-endian", "32-bit words, ordered by code point, base64 encoded."], compatibility)
+    ] + encoded_function("unicodeCompatibilityBase64", ["One level of compatibility decomposition: code point, length, code points; little-endian", "32-bit words, ordered by code point, base64 encoded."], compatibility) + [
+        "",
+        "/// The code points with a full lowercase mapping.",
+        f"fn unicodeLowercaseCount() u64 {{ {lowercase_count} }}",
+        "",
+    ] + encoded_function("unicodeLowercaseBase64", ["Full lowercase mappings: code point, length, lowered code points; little-endian 32-bit words,", "ordered by code point, base64 encoded."], lowercase)
     open(sys.argv[1], "w").write("\n".join(lines) + "\n")
 
 

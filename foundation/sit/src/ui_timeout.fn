@@ -1,57 +1,115 @@
 package sit
 
-/// A g_timeout_add source of the UI thread: called every interval until it returns false.
+/// A source of the UI thread's main context: a timeout called every interval, or an idle called on every
+/// iteration with nothing more urgent, until it returns false.
 struct timeoutSource {
     id u32
     live bool
     interval u64
     due u64
+    priority i32
+    idle bool
+    seconds bool
+    watch bool
     callback fn() bool
 }
 
-/// g_timeout_add: calls callback after milliseconds and again each interval while it returns true.
-fn addTimeout(milliseconds u32, $callback fn() bool) u32 {
+/// G_PRIORITY_HIGH.
+fn PriorityHigh() i32 { -100 }
+
+/// G_PRIORITY_DEFAULT, the priority of timeouts and of input.
+fn PriorityDefault() i32 { 0 }
+
+/// G_PRIORITY_HIGH_IDLE.
+fn PriorityHighIdle() i32 { 100 }
+
+/// G_PRIORITY_DEFAULT_IDLE.
+fn PriorityDefaultIdle() i32 { 200 }
+
+/// G_PRIORITY_LOW.
+fn PriorityLow() i32 { 300 }
+
+fn storeSource(priority i32, interval u64, due u64, idle bool, seconds bool, $callback fn() bool) u32 {
     var pending Option<fn() bool> = .Some(callback)
-    events.Edit(fn(&table eventTable) u32 capture(milliseconds, &pending) {
+    events.Edit(fn(&table eventTable) u32 capture(priority, interval, due, idle, seconds, &pending) {
         const moved = replace pending with .None
-        const handler = moved else { panic("timeout was already stored") }
+        const handler = moved else { panic("source was already stored") }
         table.timeoutSequence = table.timeoutSequence + 1
+        if table.timeoutSequence == 0 {
+            table.timeoutSequence = 1
+        }
         const id = table.timeoutSequence
-        const interval = u64.From(milliseconds) * 1000000
         discard table.timeouts.add(timeoutSource {
-            id = id
-            live = true
-            interval = interval
-            due = monotonicNanoseconds() + interval
-            callback = handler
+            id = id live = true interval = interval due = due priority = priority idle = idle seconds = seconds watch = false callback = handler
         })
         id
     })
 }
 
+/// g_timeout_add: calls callback after milliseconds and again each interval while it returns true.
+fn addTimeout(milliseconds u32, $callback fn() bool) u32 {
+    AddTimeout(PriorityDefault(), milliseconds, $callback)
+}
+
+/// g_timeout_add_full.
+fn AddTimeout(priority i32, milliseconds u32, $callback fn() bool) u32 {
+    const interval = u64.From(milliseconds) * 1000000
+    storeSource(priority, interval, monotonicNanoseconds() + interval, false, false, $callback)
+}
+
+/// g_timeout_add_seconds_full: whole seconds, due on a second boundary so that the wakeups of several
+/// sources coalesce.
+fn AddTimeoutSeconds(priority i32, seconds u32, $callback fn() bool) u32 {
+    const interval = u64.From(seconds) * 1000000000
+    storeSource(priority, interval, secondBoundary(monotonicNanoseconds() + interval), false, true, $callback)
+}
+
+/// g_idle_add_full: callback runs on each iteration in which no source of a more urgent priority is ready.
+fn AddIdle(priority i32, $callback fn() bool) u32 {
+    storeSource(priority, 0, 1, true, false, $callback)
+}
+
+/// g_source_remove: whether a live source had that id.
+fn RemoveSource(id u32) bool {
+    if id == 0 return false
+    const removed = events.Edit(fn(&table eventTable) bool capture(id) { cancelSource(&table, id) })
+    if removed {
+        stopFdWatch(id)
+    }
+    removed
+}
+
+fn secondBoundary(time u64) u64 {
+    const second u64 = 1000000000
+    ((time + second - 1) / second) * second
+}
+
 /// g_source_remove for a timeout; removing one that already ran out is harmless.
 fn removeTimeout(id u32) void {
-    if id == 0 return
-    events.Edit(fn(&table eventTable) void capture(id) {
-        var seen = false
-        var index u64 = 0
-        while index < table.timeouts.len() {
-            const found = table.timeouts.take(index) else {
-                index += 1
-                continue
-            }
-            var source = found
-            if source.id == id {
-                source.live = false
-                seen = true
-            }
-            table.timeouts.restore(index, $source)
+    discard RemoveSource(id)
+}
+
+fn cancelSource(&table eventTable, id u32) bool {
+    var seen = false
+    var index u64 = 0
+    while index < table.timeouts.len() {
+        const found = table.timeouts.take(index) else {
             index += 1
+            continue
         }
-        if !seen {
-            discard table.timeoutsCancelled.add(id)
+        var source = found
+        if source.id == id && source.live {
+            source.live = false
+            seen = true
         }
-    })
+        table.timeouts.restore(index, $source)
+        index += 1
+    }
+    if !seen && id == table.runningSource {
+        discard table.timeoutsCancelled.add(id)
+        seen = true
+    }
+    seen
 }
 
 /// The earliest due time among the live timeouts, or zero when there is none.
@@ -67,7 +125,7 @@ fn nextTimeoutDeadline() u64 {
             const live = found.live
             const due = found.due
             table.timeouts.restore(index, $found)
-            if live && (earliest == 0 || due < earliest) {
+            if live && due != sourceNeverDue() && (earliest == 0 || due < earliest) {
                 earliest = due
             }
             index += 1
@@ -76,18 +134,41 @@ fn nextTimeoutDeadline() u64 {
     })
 }
 
-/// Runs the timeouts that are due, each outside any borrow, and drops the finished ones.
-fn dispatchTimeouts() void {
+/// g_main_context_dispatch of the sources: of those ready, the ones at the most urgent priority run, each outside
+/// any borrow, and the finished ones are dropped.
+fn dispatchTimeouts() bool {
+    const previous = swapInputDispatch(false)
+    const ran = dispatchDueSources()
+    discard swapInputDispatch(previous)
+    ran
+}
+
+fn dispatchDueSources() bool {
     const now = monotonicNanoseconds()
     var due = events.Edit(fn(&table eventTable) own arena<u32> capture(now) {
         var ids = newArena<u32>()
+        var best i32 = 0
+        var any = false
         var index u64 = 0
         while index < table.timeouts.len() {
             const found = table.timeouts.take(index) else {
                 index += 1
                 continue
             }
-            if found.live && found.due <= now {
+            if found.live && found.due <= now && (!any || found.priority < best) {
+                best = found.priority
+                any = true
+            }
+            table.timeouts.restore(index, $found)
+            index += 1
+        }
+        index = 0
+        while index < table.timeouts.len() && any {
+            const found = table.timeouts.take(index) else {
+                index += 1
+                continue
+            }
+            if found.live && found.due <= now && found.priority == best {
                 discard ids.add(found.id)
             }
             table.timeouts.restore(index, $found)
@@ -117,6 +198,7 @@ fn dispatchTimeouts() void {
         table.timeouts = kept
         table.timeoutsCancelled = newArena<u32>()
     })
+    due.len() > 0
 }
 
 fn runTimeout(id u32) void {
@@ -137,20 +219,48 @@ fn runTimeout(id u32) void {
     })
     const slot = replace taken with .None else { return }
     const timeoutSlot { index source } = slot
+    const running = source.id
+    events.Edit(fn(&table eventTable) void capture(running) { table.runningSource = running })
     const again = callTimer(source.callback)
     var back Option<timeoutSource> = .Some(source)
-    events.Edit(fn(&table eventTable) void capture(index, again, &back) {
+    const outcome = events.Edit(fn(&table eventTable) u8 capture(index, again, &back) {
         const restored = replace back with .None
-        const parked = restored else { return }
+        const parked = restored else { return 0 }
         var source = parked
+        table.runningSource = 0
         const cancelled = takeCancelledTimeout(&table, source.id)
+        const watched = source.watch == true
+        var outcome u8 = 0
         if again && source.live && !cancelled {
-            source.due = monotonicNanoseconds() + source.interval
+            source.due = nextSourceDue(source.idle, source.seconds, watched, source.interval)
+            if watched {
+                outcome = 1
+            }
         } else {
             source.live = false
+            if watched {
+                outcome = 2
+            }
         }
         table.timeouts.restore(index, $source)
+        outcome
     })
+    if outcome == 1 {
+        rearmFdWatch(id)
+    }
+    if outcome == 2 {
+        stopFdWatch(id)
+    }
+}
+
+/// When a source that asked to continue is due next: never for a watch until its descriptor is ready again,
+/// at once for an idle, one interval on for a timeout.
+fn nextSourceDue(idle bool, seconds bool, watched bool, interval u64) u64 {
+    if watched return sourceNeverDue()
+    if idle return 1
+    const due = monotonicNanoseconds() + interval
+    if seconds return secondBoundary(due)
+    due
 }
 
 struct timeoutSlot {

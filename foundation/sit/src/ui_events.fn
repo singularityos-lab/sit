@@ -64,6 +64,7 @@ struct eventTable {
     timeouts own arena<timeoutSource>
     timeoutSequence u32
     timeoutsCancelled own arena<u32>
+    runningSource u32
     signals signalTable
 }
 
@@ -77,6 +78,7 @@ fn newEventTable() eventTable {
         timeouts = newArena<timeoutSource>()
         timeoutSequence = 0
         timeoutsCancelled = newArena<u32>()
+        runningSource = 0
         signals = newSignalTable()
     }
 }

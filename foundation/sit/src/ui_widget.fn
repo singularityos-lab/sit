@@ -149,6 +149,54 @@ contract Widget {
         widgetInsertActionGroup(self.Id(), name, .None)
     }
 
+    /// sit_widget_set_visual_transform: composes transform, in content coordinates, with the allocation and CSS
+    /// transform for rendering, picking and coordinate conversion, without a new layout; None restores the allocation
+    /// transform. Natives and non-finite transforms are refused.
+    fn SetVisualTransform(self, transform Option<Transform>) bool {
+        widgetSetVisualTransform(self.Id(), transform)
+    }
+
+    /// sit_widget_get_visual_transform.
+    fn GetVisualTransform(self) Option<Transform> {
+        widgetVisualTransform(self.Id())
+    }
+
+    /// sit_widget_set_visual_opacity: sets the opacity and keeps the content for later fades.
+    fn SetVisualOpacity(self, opacity f64) bool {
+        widgetSetVisualOpacity(self.Id(), opacity)
+    }
+
+    /// sit_widget_set_visual_clip with gsk_rounded_rect_init_from_rect: clips drawing and picking to the rectangle in
+    /// content coordinates with every corner of radius, without a new layout.
+    fn SetVisualClip(self, x f64, y f64, width f64, height f64, radius f64) bool {
+        const corner = narrowReal(radius)
+        const box = RoundedBox {
+            X = narrowReal(x) Y = narrowReal(y) Width = narrowReal(width) Height = narrowReal(height)
+            Widths = [corner, corner, corner, corner] Heights = [corner, corner, corner, corner]
+        }
+        widgetSetVisualClip(self.Id(), .Some(box))
+    }
+
+    /// sit_widget_set_visual_clip with NULL.
+    fn UnsetVisualClip(self) bool {
+        widgetSetVisualClip(self.Id(), .None)
+    }
+
+    /// singularity_snap_button_available: whether the compositor offers snap layouts.
+    fn SnapLayoutsAvailable(self) bool {
+        snapLayoutsAvailable()
+    }
+
+    /// singularity_snap_button_enter: opens the compositor's snap layouts over this widget's box.
+    fn SnapLayoutEnter(self) void {
+        snapLayoutEnter(self)
+    }
+
+    /// singularity_snap_button_leave: closes the snap layouts this widget opened.
+    fn SnapLayoutLeave(self) void {
+        snapLayoutLeave(self)
+    }
+
     /// gtk_widget_action_set_enabled.
     fn ActionSetEnabled(self, actionName String, enabled bool) void {
         widgetActionSetEnabled(self.Id(), actionName, enabled)
@@ -425,6 +473,20 @@ contract Widget {
 
     fn GetMarginStart(self) i32 {
         widgetMargin(self.Id(), 3)
+    }
+
+    /// gtk_widget_get_size_request: width and height, -1 where unset.
+    fn GetSizeRequest(self) [2]i32 {
+        const width = widgetI32(self.Id(), fn(node widgetNode) i32 { node.widthRequest })
+        const height = widgetI32(self.Id(), fn(node widgetNode) i32 { node.heightRequest })
+        [width, height]
+    }
+
+    /// G_OBJECT_TYPE_NAME.
+    fn GetTypeName(self) String {
+        const id = self.Id()
+        if windowIsApplicationWindow(id) return "SitApplicationWindow"
+        widgetText(id, fn(node widgetNode) String { widgetTypeName(node.kind) })
     }
 
     fn SetSizeRequest(self, width i32, height i32) void {
@@ -845,6 +907,13 @@ contract Widget {
     /// ::destroy.
     fn OnDestroy(self, $handler fn() void) Subscription {
         subscribe(self.Id(), eventDestroy(), $handler)
+    }
+
+    /// Called with the new monitor whenever the window holding the widget moves to another monitor.
+    fn OnMonitorChanged(self, $handler fn(Monitor) void) Subscription {
+        const id = self.Id()
+        watchMonitorChanges(id)
+        subscribeTarget(id, eventMonitorChanged(), fn(target WidgetId) void capture($handler) { callMonitorHandler(handler, target) })
     }
 
     /// gtk_widget_get_root: the window or drag icon at the top of the widget's tree.

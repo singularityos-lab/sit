@@ -113,7 +113,7 @@ struct applicationRecord {
     arguments own arena<String>
     outbox own arena<busOutgoing>
     serviceHold bool
-    menubar bool
+    menubar WidgetId
     idleInhibitAvailable bool
 }
 
@@ -144,7 +144,7 @@ fn newApplicationRecord() applicationRecord {
         arguments = newArena<String>()
         outbox = newArena<busOutgoing>()
         serviceHold = false
-        menubar = false
+        menubar = WidgetId { Slot = noWidget() Generation = 0 }
         idleInhibitAvailable = false
     }
 }
@@ -327,9 +327,33 @@ fn applicationKeepsRunning() bool {
 fn applicationWindowFocused(&state UiState, slot u32) void {
     const window = widgetIdOf(&state, slot)
     const position = windowListIndex(&state, window) else { return }
-    if position == 0 return
-    removeWindowFromList(&state, window)
-    prependWindow(&state, window)
+    if position != 0 {
+        removeWindowFromList(&state, window)
+        prependWindow(&state, window)
+    }
+    queueApplicationNotify(&state, "active-window")
+}
+
+fn queueApplicationNotify(&state UiState, property String) void {
+    discard state.notifies.add(pendingNotify { widget = applicationHandle() property = text.Copy(property) })
+}
+
+/// gtk_application_set_menubar.
+fn applicationSetMenubar(handle WidgetId) void {
+    const allowed = ui.Edit(fn(&state UiState) bool { state.objects.application.registered && !state.objects.application.remote })
+    if !allowed {
+        discard io.WriteStderrText("gtk_application_set_menubar: assertion 'g_application_get_is_registered (G_APPLICATION (application))' failed\n")
+        return
+    }
+    const changed = ui.Edit(fn(&state UiState) bool capture(handle) {
+        const current = state.objects.application.menubar
+        if current.Slot == handle.Slot && current.Generation == handle.Generation return false
+        state.objects.application.menubar = handle
+        true
+    })
+    if !changed return
+    applicationExportMenubar(handle)
+    notifyProperty(applicationHandle(), "menubar")
 }
 
 fn appWindowIndex(&state UiState, window WidgetId) Option<u32> {
@@ -360,16 +384,29 @@ fn applicationWindowAddedClass(window WidgetId) void {
     })
     windowSetApplicationIn(window, true)
     ui.Edit(fn(&state UiState) void { applicationHoldIn(&state) })
+    notifyProperty(applicationHandle(), "active-window")
 }
 
 /// gtk_application_window_removed, the class handler of window-removed.
 fn applicationWindowRemovedClass(window WidgetId) void {
-    ui.Edit(fn(&state UiState) void capture(window) {
+    const activeChanged = ui.Edit(fn(&state UiState) bool capture(window) {
+        const before = firstWindow(&state)
         releaseWindowInhibitors(&state, window)
         applicationReleaseIn(&state)
         removeWindowFromList(&state, window)
+        const after = firstWindow(&state)
+        match before {
+            None: { return after.IsSome() }
+            Some(old): {
+                const now = after else { return true }
+                return old.Slot != now.Slot || old.Generation != now.Generation
+            }
+        }
     })
     windowSetApplicationIn(window, false)
+    if activeChanged {
+        notifyProperty(applicationHandle(), "active-window")
+    }
 }
 
 /// gtk_application_add_window.
@@ -854,7 +891,42 @@ contract IsApplication {
 
     /// gtk_application_set_menubar with no menu: the application has no menubar.
     fn UnsetMenubar(self) void {
-        ui.Edit(fn(&state UiState) void { state.objects.application.menubar = false })
+        applicationSetMenubar(WidgetId { Slot = noWidget() Generation = 0 })
+    }
+
+    /// gtk_application_set_menubar: the menu bar of the application's windows, exported for the shell's global menu.
+    fn SetMenubar(self, menubar IsMenuModel) void {
+        applicationSetMenubar(menubar.MenuModelHandle())
+    }
+
+    /// gtk_application_get_menubar.
+    fn GetMenubar(self) Option<MenuModel> {
+        const handle = ui.Edit(fn(&state UiState) WidgetId {
+            const current = state.objects.application.menubar
+            const index = liveMenu(&state, current) else { return WidgetId { Slot = noWidget() Generation = 0 } }
+            discard index
+            current
+        })
+        if handle.Slot == noWidget() return .None
+        .Some(MenuModel { handle = handle })
+    }
+
+    /// notify::menubar.
+    fn OnMenubarChanged(self, $handler fn() void) Subscription {
+        subscribeNotify(applicationHandle(), "menubar", $handler)
+    }
+
+    /// notify::active-window: the most recently focused window changed.
+    fn OnActiveWindowChanged(self, $handler fn() void) Subscription {
+        subscribeNotify(applicationHandle(), "active-window", $handler)
+    }
+
+    /// g_application_get_dbus_object_path: empty unless the application is registered on the session bus.
+    fn GetDBusObjectPath(self) String {
+        ui.Edit(fn(&state UiState) String {
+            if !state.objects.application.registered || !state.objects.application.busAvailable return ""
+            text.Copy(state.objects.application.objectPath)
+        })
     }
 
     /// The window-added signal.
@@ -983,16 +1055,41 @@ struct Application implements IsActionGroup, IsApplication {
             discard stored.add(text.Copy(args[index]))
             index += 1
         }
-        ui.Edit(fn(&state UiState) void capture(&stored) {
-            state.objects.application.arguments = replace stored with newArena<String>()
-        })
-        const identifier = ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
-        const running = spawn uiLoop($identifier)
-        $running.wait()
+        applicationRunStored($stored)
+    }
+
+    /// g_application_run with the arguments in a list.
+    fn RunWithArguments(self, $arguments own collections.List<String>) i32 {
+        var values = arguments
+        var stored = newArena<String>()
+        var index i32 = 0
+        while index < values.Len() {
+            const value = values.At(index, fn(value String) String { text.Copy(value) }) else { "" }
+            discard stored.add($value)
+            index += 1
+        }
+        applicationRunStored($stored)
     }
 }
 
+fn applicationRunStored($arguments own arena<String>) i32 {
+    var stored = arguments
+    ui.Edit(fn(&state UiState) void capture(&stored) {
+        state.objects.application.arguments = replace stored with newArena<String>()
+    })
+    const identifier = ui.Edit(fn(&state UiState) String { text.Copy(state.objects.application.identifier) })
+    const running = spawn uiLoop($identifier)
+    $running.wait()
+}
+
 /// gtk_application_new: an invalid id is treated as none.
+/// g_application_get_default: the application of this UI thread once created.
+fn ApplicationGetDefault() Option<Application> {
+    const created = ui.Edit(fn(&state UiState) bool { state.objects.application.created == true })
+    if !created return .None
+    .Some(Application { thread = currentUiThread() })
+}
+
 fn NewApplication(identifier String, flags u32) Application {
     var id = text.Copy(identifier)
     if !applicationIdIsValid(id) {
@@ -1915,6 +2012,7 @@ fn actionDescription(&state UiState, group u32, name String) gvariant.Variant {
 /// What a bus request asks the UI to run once the state borrow ends.
 struct busWork {
     kind u8
+    group u32
     name String
     parameter Option<gvariant.Variant>
     commandLine u32
@@ -1938,7 +2036,7 @@ fn busWorkSetState() u8 { 5 }
 fn busWorkNameLost() u8 { 6 }
 
 fn noBusWork() busWork {
-    busWork { kind = busWorkNone() name = "" parameter = .None commandLine = 0 sender = "" serial = 0 token = "" }
+    busWork { kind = busWorkNone() group = 0 name = "" parameter = .None commandLine = 0 sender = "" serial = 0 token = "" }
 }
 
 fn replyEmpty(&state UiState, event busEvent) void {
@@ -1963,6 +2061,12 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
     const path = text.Copy(state.objects.application.objectPath)
     const arguments = variantCopy(event.arguments)
     if event.kind == busEventSignal() {
+        if event.interface == "org.freedesktop.DBus" && event.member == "NameOwnerChanged" && arguments.Is("(sss)") {
+            if text.ByteLen(arguments.Child(2).Text()) == 0 {
+                exportNameVanished(&state, arguments.Child(0).Text())
+            }
+            return work
+        }
         if event.interface == "org.freedesktop.DBus" && event.member == "NameLost" && arguments.Is("(s)") {
             if arguments.Child(0).Text() == state.objects.application.identifier {
                 work.kind = busWorkNameLost()
@@ -1991,7 +2095,20 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
             return work
         }
     }
+    if decodeMenusCall(&state, event, arguments) return work
     if event.path != path {
+        match exportedGroupAt(&state, event.path) {
+            None: {}
+            Some(windowGroup): {
+                if event.interface == "org.freedesktop.DBus.Introspectable" && event.member == "Introspect" {
+                    replyValue(&state, event, gvariant.String(windowActionsIntrospection()))
+                    return work
+                }
+                if decodeActionsCall(&state, event, arguments, windowGroup, &work) return work
+                replyError(&state, event, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + text.Copy(event.member) + "'")
+                return work
+            }
+        }
         replyError(&state, event, "org.freedesktop.DBus.Error.UnknownObject", "No such object path '" + text.Copy(event.path) + "'")
         return work
     }
@@ -2082,6 +2199,7 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
         }
         if event.member == "ActivateAction" && event.interface == "org.freedesktop.Application" && arguments.Is("(sava{sv})") {
             work.kind = busWorkActivateAction()
+            work.group = state.objects.application.group
             work.name = arguments.Child(0).Text()
             work.parameter = parameterOf(arguments.Child(1))
             const data = readPlatformData(arguments.Child(2))
@@ -2090,70 +2208,77 @@ fn decodeBusRequest(&state UiState, event busEvent) busWork {
             return work
         }
     }
-    if event.interface == "org.gtk.Actions" {
-        const group = state.objects.application.group
-        if event.member == "List" {
-            var names = groupNames(&state, group)
-            var list = gvariant.NewArray()
-            var index u64 = 0
-            while index < names.len() {
-                list.Add(gvariant.String(visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) })))
-                index += 1
-            }
-            replyValue(&state, event, list.Array("s"))
-            return work
-        }
-        if event.member == "Describe" && arguments.Is("(s)") {
-            const name = arguments.Child(0).Text()
-            const known = match groupLookup(&state, group, name) {
-                None: false
-                Some(found): {
-                    discard found
-                    true
-                }
-            }
-            if !known {
-                replyError(&state, event, "org.freedesktop.DBus.Error.InvalidArgs", "The named action ('" + name + "') does not exist.")
-                return work
-            }
-            const description = actionDescription(&state, group, name)
-            replyValue(&state, event, description)
-            return work
-        }
-        if event.member == "DescribeAll" {
-            var names = groupNames(&state, group)
-            var all = gvariant.NewArray()
-            var index u64 = 0
-            while index < names.len() {
-                const name = visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) })
-                index += 1
-                const description = actionDescription(&state, group, name)
-                all.Add(gvariant.Entry(gvariant.String(name), description))
-            }
-            replyValue(&state, event, all.Array("{s(bgav)}"))
-            return work
-        }
-        if event.member == "Activate" && arguments.Is("(sava{sv})") {
-            work.kind = busWorkActivateAction()
-            work.name = arguments.Child(0).Text()
-            work.parameter = parameterOf(arguments.Child(1))
-            const data = readPlatformData(arguments.Child(2))
-            work.token = text.Copy(data.token)
-            replyEmpty(&state, event)
-            return work
-        }
-        if event.member == "SetState" && arguments.Is("(sva{sv})") {
-            work.kind = busWorkSetState()
-            work.name = arguments.Child(0).Text()
-            work.parameter = .Some(arguments.Child(1).Child(0))
-            const data = readPlatformData(arguments.Child(2))
-            work.token = text.Copy(data.token)
-            replyEmpty(&state, event)
-            return work
-        }
-    }
+    const appGroup = state.objects.application.group + 0
+    if decodeActionsCall(&state, event, arguments, appGroup, &work) return work
     replyError(&state, event, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + text.Copy(event.member) + "'")
     work
+}
+
+/// org.gtk.Actions on the path of an exported group: GActionGroupExporter's method calls.
+fn decodeActionsCall(&state UiState, event busEvent, arguments gvariant.Variant, group u32, &work busWork) bool {
+    if event.interface != "org.gtk.Actions" return false
+    if event.member == "List" {
+        var names = groupNames(&state, group)
+        var list = gvariant.NewArray()
+        var index u64 = 0
+        while index < names.len() {
+            list.Add(gvariant.String(visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) })))
+            index += 1
+        }
+        replyValue(&state, event, list.Array("s"))
+        return true
+    }
+    if event.member == "Describe" && arguments.Is("(s)") {
+        const name = arguments.Child(0).Text()
+        const known = match groupLookup(&state, group, name) {
+            None: false
+            Some(found): {
+                discard found
+                true
+            }
+        }
+        if !known {
+            replyError(&state, event, "org.freedesktop.DBus.Error.InvalidArgs", "The named action ('" + name + "') does not exist.")
+            return true
+        }
+        const description = actionDescription(&state, group, name)
+        replyValue(&state, event, description)
+        return true
+    }
+    if event.member == "DescribeAll" {
+        var names = groupNames(&state, group)
+        var all = gvariant.NewArray()
+        var index u64 = 0
+        while index < names.len() {
+            const name = visitArena<String, String>(&names, index, fn(entry String) String { text.Copy(entry) })
+            index += 1
+            const description = actionDescription(&state, group, name)
+            all.Add(gvariant.Entry(gvariant.String(name), description))
+        }
+        replyValue(&state, event, all.Array("{s(bgav)}"))
+        return true
+    }
+    if event.member == "Activate" && arguments.Is("(sava{sv})") {
+        work.kind = busWorkActivateAction()
+        work.group = group
+        work.name = arguments.Child(0).Text()
+        work.parameter = parameterOf(arguments.Child(1))
+        const data = readPlatformData(arguments.Child(2))
+        work.token = text.Copy(data.token)
+        replyEmpty(&state, event)
+        return true
+    }
+    if event.member == "SetState" && arguments.Is("(sva{sv})") {
+        work.kind = busWorkSetState()
+        work.group = group
+        work.name = arguments.Child(0).Text()
+        work.parameter = .Some(arguments.Child(1).Child(0))
+        const data = readPlatformData(arguments.Child(2))
+        work.token = text.Copy(data.token)
+        replyEmpty(&state, event)
+        return true
+    }
+    false
 }
 
 /// One message the bus task handed over: decoded in the borrow, its signal emitted after.
@@ -2202,10 +2327,8 @@ fn handleApplicationBusMessage(event busEvent) void {
         })
     }
     if work.kind == busWorkActivateAction() || work.kind == busWorkSetState() {
-        const group = ui.Edit(fn(&state UiState) WidgetId {
-            const group = state.objects.application.group
-            groupHandleOf(&state, group)
-        })
+        const target = work.group
+        const group = ui.Edit(fn(&state UiState) WidgetId capture(target) { groupHandleOf(&state, target) })
         if work.kind == busWorkActivateAction() {
             groupActivateAction(group, work.name, work.parameter)
         } else {
@@ -2290,8 +2413,40 @@ fn ApplicationWindowType() usize {
     148
 }
 
-/// g_get_prgname: the base name of argv[0], read from /proc/self/cmdline, else of the executable.
+struct programNaming {
+    program String
+    application String
+}
+
+@threadlocal
+var programNames programNaming = programNaming { program = "" application = "" }
+
+/// g_set_prgname.
+fn SetProgramName(name String) void {
+    programNames.Edit(fn(&naming programNaming) void capture(name) { naming.program = text.Copy(name) })
+}
+
+/// g_set_application_name: the localized name shown to the user.
+fn SetApplicationName(name String) void {
+    programNames.Edit(fn(&naming programNaming) void capture(name) { naming.application = text.Copy(name) })
+}
+
+/// g_get_prgname.
+fn GetProgramName() String {
+    programName()
+}
+
+/// g_get_application_name: the name set, else the program name.
+fn GetApplicationName() String {
+    const set = programNames.Edit(fn(&naming programNaming) String { text.Copy(naming.application) })
+    if text.ByteLen(set) > 0 return set
+    programName()
+}
+
+/// g_get_prgname: the name set, else the base name of argv[0], read from /proc/self/cmdline, else of the executable.
 fn programName() String {
+    const set = programNames.Edit(fn(&naming programNaming) String { text.Copy(naming.program) })
+    if text.ByteLen(set) > 0 return set
     const line = programCommandLine()
     var end u64 = 0
     const total = text.ByteLen(line)
@@ -2326,4 +2481,24 @@ fn programBaseName(path String) String {
     }
     const name = text.Slice(path, start, total) else { "" }
     name
+}
+
+fn windowIsApplicationWindow(window WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(window) {
+        const found = appWindowIndex(&state, window) else { return false }
+        discard found
+        true
+    })
+}
+
+/// gtk_window_get_toplevels: every live window, in creation order.
+fn WindowGetToplevels() own collections.List<Window> {
+    var found = ui.Edit(fn(&state UiState) own arena<WidgetId> { atspiToplevels(&state) })
+    var list = collections.NewList<Window>()
+    var index = found.len()
+    while index > 0 {
+        index -= 1
+        list.PushFront(Window { id = visitArena<WidgetId, WidgetId>(&found, index, fn(value WidgetId) WidgetId { value }) thread = currentUiThread() })
+    }
+    list
 }

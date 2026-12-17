@@ -339,6 +339,11 @@ struct widgetNode {
     projected bool
     projection [16]f64
     projectionOrigin [2]i32
+    visualSet bool
+    visual [16]f64
+    retainOpacity bool
+    visualClipSet bool
+    visualClip RoundedBox
     revealer revealerState
     toggle switchState
     gizmoRole u8
@@ -540,6 +545,11 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         layerSentExclusiveZone = 0
         projection = transformIdentity()
         projectionOrigin = [0, 0]
+        visualSet = false
+        visual = transformIdentity()
+        retainOpacity = false
+        visualClipSet = false
+        visualClip = rectBox(0.0, 0.0, 0.0, 0.0)
         revealer = newRevealerState()
         toggle = newSwitchState()
         gizmoRole = 0

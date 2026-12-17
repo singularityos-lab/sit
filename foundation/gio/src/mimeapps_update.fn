@@ -1,0 +1,210 @@
+package sit.gio
+
+import keyfile
+import std.fs
+import std.text
+import texts
+
+/// The UpdateMimeFlags of update_mimeapps_list.
+fn updateMimeSetDefault() u32 { 1 }
+
+fn updateMimeSetNonDefault() u32 { 2 }
+
+fn updateMimeRemove() u32 { 4 }
+
+fn updateMimeSetLastUsed() u32 { 8 }
+
+/// The keys of a group, or none when it is missing.
+fn mimeappsKeys(kf keyfile.KeyFile, group String) texts.List {
+    const keys = kf.Keys(group) else { return texts.NewList() }
+    keys
+}
+
+/// The string list of a key, empty when the key is missing.
+fn mimeappsList(kf keyfile.KeyFile, group String, key String) texts.List {
+    const items = kf.StringList(group, key) else { return texts.NewList() }
+    items
+}
+
+fn mimeappsRemoveKey(&kf keyfile.KeyFile, group String, key String) void {
+    match kf.RemoveKey(group, key) {
+        Ok: {}
+        Err(problem): { discard problem }
+    }
+}
+
+/// update_mimeapps_list: the user's mimeapps.list with desktopId made the default, added, moved to the front or
+/// removed for contentType, or for every type listed when contentType is none.
+fn updateMimeappsList(desktopId Option<String>, contentType Option<String>, requested u32) Result<void, GioError> {
+    var flags = requested
+    const dirname = XdgUserConfigDir()
+    makeDirectories(dirname)
+    if !pathIsDirectory(dirname) {
+        return .Err(ioError(IoErrorFailed(), "Can’t create user application configuration folder " + dirname))
+    }
+    const filename = BuildFilename(dirname, "mimeapps.list")
+    var kf = keyfile.New()
+    match keyfile.Open(filename, keyfile.NoFlags()) {
+        Ok(loaded): {
+            const known = loaded.HasGroup("Added Associations") || loaded.HasGroup("Removed Associations") || loaded.HasGroup("Default Applications")
+            if known {
+                kf = loaded
+            }
+        }
+        Err(problem): { discard problem }
+    }
+    const id = optionText(desktopId, "")
+    const hasId = optionTextPresent(desktopId)
+    var types = texts.NewList()
+    const singleType = optionTextPresent(contentType)
+    match contentType {
+        Some(single): { types.Append(text.Copy(single)) }
+        None: { types = mimeappsKeys(kf, "Default Applications") }
+    }
+    var index = 0
+    while index < types.Len() {
+        const type = types.At(index)
+        index += 1
+        var current Option<String> = .None
+        match kf.String("Default Applications", type) {
+            Ok(found): { current = .Some(found) }
+            Err(problem): { discard problem }
+        }
+        const same = hasId && optionTextPresent(current) && text.Equal(optionText(current, ""), id)
+        if !same && (flags & updateMimeSetDefault()) != 0 {
+            current = copyOptionText(desktopId)
+            flags = flags | updateMimeSetNonDefault()
+        }
+        if !optionTextPresent(current) || !hasId {
+            mimeappsRemoveKey(&kf, "Default Applications", type)
+            continue
+        }
+        match kf.SetString("Default Applications", type, optionText(current, "")) {
+            Ok: {}
+            Err(problem): { discard problem }
+        }
+    }
+    if !singleType {
+        types = mimeappsKeys(kf, "Added Associations")
+    }
+    index = 0
+    while index < types.Len() {
+        const type = types.At(index)
+        index += 1
+        const previous = mimeappsList(kf, "Added Associations", type)
+        var list = texts.NewList()
+        if (flags & updateMimeSetLastUsed()) != 0 {
+            if (flags & updateMimeSetNonDefault()) != 0 {
+                flags = flags ^ updateMimeSetNonDefault()
+            }
+            list.Append(text.Copy(id))
+        }
+        var entry = 0
+        while entry < previous.Len() {
+            const item = previous.At(entry)
+            entry += 1
+            if !hasId || !text.Equal(item, id) {
+                list.Append(text.Copy(item))
+                continue
+            }
+            if (flags & updateMimeSetNonDefault()) != 0 {
+                flags = flags ^ updateMimeSetNonDefault()
+                list.Append(text.Copy(item))
+            }
+        }
+        if (flags & updateMimeSetNonDefault()) != 0 {
+            list.Append(text.Copy(id))
+        }
+        if list.Len() == 0 || !hasId {
+            mimeappsRemoveKey(&kf, "Added Associations", type)
+            continue
+        }
+        match kf.SetStringList("Added Associations", type, list) {
+            Ok: {}
+            Err(problem): { discard problem }
+        }
+    }
+    if !singleType {
+        types = mimeappsKeys(kf, "Removed Associations")
+    }
+    index = 0
+    while index < types.Len() {
+        const type = types.At(index)
+        index += 1
+        const previous = mimeappsList(kf, "Removed Associations", type)
+        var list = texts.NewList()
+        if (flags & updateMimeRemove()) != 0 {
+            list.Append(text.Copy(id))
+        }
+        var entry = 0
+        while entry < previous.Len() {
+            const item = previous.At(entry)
+            entry += 1
+            if !hasId || !text.Equal(item, id) {
+                list.Append(text.Copy(item))
+            }
+        }
+        if list.Len() == 0 || !hasId {
+            mimeappsRemoveKey(&kf, "Removed Associations", type)
+            continue
+        }
+        match kf.SetStringList("Removed Associations", type, list) {
+            Ok: {}
+            Err(problem): { discard problem }
+        }
+    }
+    match fs.WriteTextAtomic(filename, kf.Text(), 16777216) {
+        Ok: .Ok()
+        Err(problem): {
+            discard problem
+            .Err(ioError(IoErrorFailed(), "Failed to write " + filename))
+        }
+    }
+}
+
+/// Whether an optional text is set.
+fn optionTextPresent(value Option<String>) bool {
+    match value {
+        Some(_): true
+        None: false
+    }
+}
+
+/// The desktop id update_mimeapps_list needs, or the error GLib gives for an entry without one.
+fn requireDesktopId(info AppInfo) Result<String, GioError> {
+    match info.GetId() {
+        Some(id): .Ok(id)
+        None: .Err(ioError(IoErrorFailed(), "Application information lacks an identifier"))
+    }
+}
+
+methods AppInfo {
+/// g_app_info_set_as_default_for_type.
+fn SetAsDefaultForType(self, contentType String) Result<void, GioError> {
+    const id = requireDesktopId(self) else error { return .Err(error) }
+    updateMimeappsList(.Some(id), .Some(text.Copy(contentType)), updateMimeSetDefault())
+}
+
+/// g_app_info_set_as_last_used_for_type.
+fn SetAsLastUsedForType(self, contentType String) Result<void, GioError> {
+    const id = requireDesktopId(self) else error { return .Err(error) }
+    updateMimeappsList(.Some(id), .Some(text.Copy(contentType)), updateMimeSetNonDefault() | updateMimeSetLastUsed())
+}
+
+/// g_app_info_add_supports_type.
+fn AddSupportsType(self, contentType String) Result<void, GioError> {
+    const id = requireDesktopId(self) else error { return .Err(error) }
+    updateMimeappsList(.Some(id), .Some(text.Copy(contentType)), updateMimeSetNonDefault())
+}
+
+/// g_app_info_remove_supports_type.
+fn RemoveSupportsType(self, contentType String) Result<void, GioError> {
+    const id = requireDesktopId(self) else error { return .Err(error) }
+    updateMimeappsList(.Some(id), .Some(text.Copy(contentType)), updateMimeRemove())
+}
+}
+
+/// g_app_info_reset_type_associations.
+fn ResetTypeAssociations(contentType String) Result<void, GioError> {
+    updateMimeappsList(.None, .Some(text.Copy(contentType)), 0)
+}

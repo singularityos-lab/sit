@@ -1,0 +1,20 @@
+package sit
+
+/// The surface coordinates gdk_event_get_position returns.
+struct EventPosition {
+    X f64
+    Y f64
+}
+
+methods InputEvent {
+/// gdk_event_get_event_type.
+fn GetEventType(self) EventType {
+    self.kind
+}
+
+/// gdk_event_get_position: none for an event that carries no position.
+fn GetPosition(self) Option<EventPosition> {
+    if !self.hasPosition return .None
+    .Some(EventPosition { X = self.x Y = self.y })
+}
+}

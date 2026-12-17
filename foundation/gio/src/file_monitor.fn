@@ -1,0 +1,941 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+import std.time
+
+extern c fn monitorInotifyInitNative(flags i32) i32 as inotify_init1
+extern c fn monitorAddWatchNative(fd i32, path *const u8, mask u32) i32 as inotify_add_watch
+extern c fn monitorRemoveWatchNative(fd i32, wd i32) i32 as inotify_rm_watch
+extern c fn contextEventfdNative(initial u32, flags i32) i32 as eventfd
+extern c fn monitorStatxNative(directory i32, path *const u8, flags i32, mask u32, buffer *u8) i32 as statx
+
+/// GFileMonitorEvent.
+enum FileEvent {
+    Changed
+    ChangesDone
+    Deleted
+    Created
+    AttributeChanged
+    PreUnmount
+    Unmounted
+    Moved
+    Renamed
+    MovedIn
+    MovedOut
+}
+
+fn inModify() u32 { 2 }
+fn inAttrib() u32 { 4 }
+fn inCloseWrite() u32 { 8 }
+fn inMovedFrom() u32 { 64 }
+fn inMovedTo() u32 { 128 }
+fn inCreate() u32 { 256 }
+fn inDelete() u32 { 512 }
+fn inDeleteSelf() u32 { 1024 }
+fn inMoveSelf() u32 { 2048 }
+fn inUnmount() u32 { 8192 }
+fn inQueueOverflow() u32 { 16384 }
+fn inIgnored() u32 { 32768 }
+fn inOnlyDir() u32 { 16777216 }
+fn inIsDir() u32 { 1073741824 }
+
+/// IP_INOTIFY_DIR_MASK.
+fn inotifyDirMask() u32 {
+    inModify() | inAttrib() | inMovedFrom() | inMovedTo() | inDelete() | inCreate() | inDeleteSelf() | inUnmount() | inMoveSelf() | inCloseWrite()
+}
+
+/// DEFAULT_RATE_LIMIT in microseconds.
+fn monitorRateLimit() i64 { 800000 }
+
+/// VIRTUAL_CHANGES_DONE_DELAY in microseconds.
+fn virtualChangesDoneDelay() i64 { 2000000 }
+
+/// MOVE_PAIR_DELAY in microseconds.
+fn movePairDelay() i64 { 10000 }
+
+/// MOVE_PAIR_DISTANCE.
+fn movePairDistance() u64 { 100 }
+
+/// BOREDOM_SLEEP_TIME in microseconds.
+fn boredomSleepTime() i64 { 100000 }
+
+/// SCAN_MISSING_TIME in microseconds.
+fn scanMissingTime() i64 { 4000000 }
+
+fn monitorNow() i64 {
+    const nanoseconds = time.MonotonicNow().Nanoseconds()
+    const micro = i64.From(nanoseconds / 1000) else { 0 }
+    micro
+}
+
+/// One kernel event, with the IN_MOVED_TO that completed an IN_MOVED_FROM folded into it.
+struct kernelRecord {
+    wd i32
+    mask u32
+    cookie u32
+    name String
+    hasName bool
+    timestamp i64
+    paired bool
+    pairWd i32
+    pairMask u32
+    pairName String
+    pairHasName bool
+}
+
+/// ip_watched_dir_t: one inotify watch and the subscriptions it serves.
+struct watchedDirectory {
+    wd i32
+    path String
+    subs collections.Vec<u32>
+}
+
+/// PendingChange: a child that changed, rate limited until its next CHANGED or its virtual CHANGES_DONE.
+struct pendingChange {
+    child String
+    lastEmission i64
+    dirty bool
+}
+
+/// QueuedEvent: an event ready to reach the callback, with the child and other paths.
+struct queuedFileEvent {
+    kind FileEvent
+    child String
+    other String
+}
+
+/// inotify_sub with its GFileMonitorSource.
+struct monitorSubscription {
+    id u32
+    dirname String
+    filename String
+    hasFilename bool
+    missing bool
+    pendings collections.Vec<pendingChange>
+    queue collections.Vec<queuedFileEvent>
+    callback Option<fn(String, String, FileEvent) void>
+}
+
+/// The inotify kernel source, the watched directories and the subscriptions of the calling thread.
+struct monitorHub {
+    fd i32
+    bored bool
+    boredUntil i64
+    kernel collections.Vec<kernelRecord>
+    nextId u32
+    subs collections.Vec<monitorSubscription>
+    dirs collections.Vec<watchedDirectory>
+    missingScanAt i64
+    wakeFd i32
+}
+
+@threadlocal
+var monitors monitorHub = monitorHub {
+    fd = -1 bored = false boredUntil = 0 kernel = collections.NewVec<kernelRecord>() nextId = 0
+    subs = collections.NewVec<monitorSubscription>() dirs = collections.NewVec<watchedDirectory>() missingScanAt = -1 wakeFd = -1
+}
+
+/// A GFileMonitor on a local path; events stop after Cancel.
+struct FileMonitor {
+    id u32
+
+    /// g_file_monitor_cancel.
+    fn Cancel(self) void {
+        cancelMonitor(self.id)
+    }
+}
+
+/// g_file_monitor_directory or g_file_monitor_file with G_FILE_MONITOR_WATCH_MOVES: callback gets the basenames of
+/// the child and of the other file, empty when there is none, and the event, on the thread that runs
+/// ContextDispatch. A path that does not exist yet is watched for from the moment it appears.
+fn MonitorPath(path String, directory bool, $callback fn(String, String, FileEvent) void) Option<FileMonitor> {
+    var dirname = text.Copy(path)
+    var filename = ""
+    if !directory {
+        dirname = PathDirname(path)
+        filename = PathBasename(path)
+    }
+    var pending Option<fn(String, String, FileEvent) void> = .Some(callback)
+    const id = monitors.Edit(fn(&hub monitorHub) u32 capture(dirname, filename, directory, &pending) {
+        if hub.fd < 0 {
+            var opened i32 = -1
+            // SAFETY: inotify_init1 takes only flags; IN_NONBLOCK | IN_CLOEXEC.
+            unsafe {
+                opened = monitorInotifyInitNative(526336)
+            }
+            if opened < 0 return 0
+            hub.fd = opened
+        }
+        hub.nextId = hub.nextId + 1
+        const id = hub.nextId
+        const handler = replace pending with .None
+        hub.subs.Push(monitorSubscription {
+            id = id dirname = text.Copy(dirname) filename = text.Copy(filename) hasFilename = !directory missing = false
+            pendings = collections.NewVec<pendingChange>() queue = collections.NewVec<queuedFileEvent>() callback = handler
+        })
+        if !startWatching(&hub, id) {
+            markMissing(&hub, id, monitorNow())
+        }
+        wakeContext(&hub)
+        id
+    })
+    if id == 0 return .None
+    .Some(FileMonitor { id = id })
+}
+
+fn subIndex(&hub monitorHub, id u32) Option<i32> {
+    var index = 0
+    while index < hub.subs.Len() {
+        var found = false
+        hub.subs.Visit(index, fn(sub monitorSubscription) void capture(id, &found) { found = sub.id == id })
+        if found return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn dirIndexByPath(&hub monitorHub, path String) Option<i32> {
+    var index = 0
+    while index < hub.dirs.Len() {
+        var found = false
+        hub.dirs.Visit(index, fn(dir watchedDirectory) void capture(path, &found) { found = text.Equal(dir.path, path) })
+        if found return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn dirIndexByWd(&hub monitorHub, wd i32) Option<i32> {
+    var index = 0
+    while index < hub.dirs.Len() {
+        var found = false
+        hub.dirs.Visit(index, fn(dir watchedDirectory) void capture(wd, &found) { found = dir.wd == wd })
+        if found return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn subDirname(&hub monitorHub, id u32) String {
+    const index = subIndex(&hub, id) else { return "" }
+    var dirname = ""
+    hub.subs.Visit(index, fn(sub monitorSubscription) void capture(&dirname) { dirname = text.Copy(sub.dirname) })
+    dirname
+}
+
+/// _ip_start_watching: the subscription joins the watch of its directory, added when there is none.
+fn startWatching(&hub monitorHub, id u32) bool {
+    const dirname = subDirname(&hub, id)
+    match dirIndexByPath(&hub, dirname) {
+        Some(index): {
+            hub.dirs.Edit(index, fn(&dir watchedDirectory) void capture(id) { dir.subs.Push(id) })
+            return true
+        }
+        None: {}
+    }
+    const path = newCBuffer(dirname)
+    var wd i32 = -1
+    // SAFETY: path is NUL terminated and outlives the call.
+    unsafe {
+        wd = monitorAddWatchNative(hub.fd, pointerCast<*const u8>(path.data), inotifyDirMask() | inOnlyDir())
+    }
+    if wd < 0 return false
+    var subs = collections.NewVec<u32>()
+    subs.Push(id)
+    hub.dirs.Push(watchedDirectory { wd = wd path = dirname subs = subs })
+    true
+}
+
+/// _im_add: the subscription waits for its directory, scanned for every four seconds.
+fn markMissing(&hub monitorHub, id u32, now i64) void {
+    const index = subIndex(&hub, id) else { return }
+    hub.subs.Edit(index, fn(&sub monitorSubscription) void { sub.missing = true })
+    if hub.missingScanAt < 0 {
+        hub.missingScanAt = now + scanMissingTime()
+    }
+}
+
+/// _ih_sub_cancel: the subscription leaves its directory, whose watch goes with its last subscription.
+fn cancelMonitor(id u32) void {
+    monitors.Edit(fn(&hub monitorHub) void capture(id) {
+        detachFromDirectories(&hub, id)
+        const index = subIndex(&hub, id) else { return }
+        discard hub.subs.RemoveAt(index)
+    })
+}
+
+fn detachFromDirectories(&hub monitorHub, id u32) void {
+    var index = 0
+    while index < hub.dirs.Len() {
+        var emptied = false
+        var wd i32 = -1
+        hub.dirs.Edit(index, fn(&dir watchedDirectory) void capture(id, &emptied, &wd) {
+            var position = 0
+            while position < dir.subs.Len() {
+                var matches = false
+                dir.subs.Visit(position, fn(value u32) void capture(id, &matches) { matches = value == id })
+                if matches {
+                    discard dir.subs.RemoveAt(position)
+                    continue
+                }
+                position += 1
+            }
+            emptied = dir.subs.Len() == 0
+            wd = dir.wd
+        })
+        if emptied {
+            // SAFETY: wd names a watch on the hub's inotify descriptor.
+            unsafe {
+                discard monitorRemoveWatchNative(hub.fd, wd)
+            }
+            discard hub.dirs.RemoveAt(index)
+            continue
+        }
+        index += 1
+    }
+}
+
+/// g_main_context_wakeup: a main loop polling the context descriptors returns and reads them again.
+fn wakeContext(&hub monitorHub) void {
+    if hub.wakeFd < 0 return
+    const counter = uniZeroed(8)
+    // SAFETY: counter holds the eight byte increment an eventfd write takes.
+    unsafe {
+        *pointerCast<*u64>(counter) = 1
+        discard gioWriteNative(hub.wakeFd, pointerCast<*u8>(counter), 8)
+    }
+    uniRelease(counter)
+}
+
+fn drainContextWake(&hub monitorHub) void {
+    if hub.wakeFd < 0 return
+    const counter = uniZeroed(8)
+    // SAFETY: counter holds the eight bytes an eventfd read returns; the descriptor is non-blocking.
+    unsafe {
+        discard gioReadNative(hub.wakeFd, pointerCast<*u8>(counter), 8)
+    }
+    uniRelease(counter)
+}
+
+/// The descriptors a main loop polls for input: the settings watch, the inotify source (-1 while it rests) and the
+/// context wakeup, read again after every ContextDispatch.
+fn ContextDescriptors() [3]i32 {
+    const settingsFd = SettingsWatchDescriptor()
+    monitors.Edit(fn(&hub monitorHub) [3]i32 capture(settingsFd) {
+        if hub.wakeFd < 0 {
+            var opened i32 = -1
+            // SAFETY: eventfd takes a counter and flags; EFD_NONBLOCK | EFD_CLOEXEC.
+            unsafe {
+                opened = contextEventfdNative(0, 526336)
+            }
+            hub.wakeFd = opened
+        }
+        var monitorFd = hub.fd + 0
+        if hub.bored {
+            monitorFd = -1
+        }
+        [settingsFd, monitorFd, hub.wakeFd + 0]
+    })
+}
+
+/// How many milliseconds a main loop may wait before calling ContextDispatch, -1 for no limit.
+fn ContextWait() i32 {
+    const settings = SettingsWatchDeadline()
+    const now = monitorNow()
+    const ready = monitors.Edit(fn(&hub monitorHub) i64 capture(now) { hubReadyTime(&hub, now) })
+    var wait i64 = -1
+    if settings >= 0 {
+        wait = settings
+    }
+    if ready >= 0 {
+        var milliseconds i64 = 0
+        if ready > now {
+            milliseconds = (ready - now + 999) / 1000
+        }
+        if wait < 0 || milliseconds < wait {
+            wait = milliseconds
+        }
+    }
+    if wait > 2147483647 return 2147483647
+    const narrowed = i32.From(wait) else { -1 }
+    narrowed
+}
+
+/// ik_source_get_dispatch_time.
+fn kernelDispatchTime(&hub monitorHub) i64 {
+    if hub.kernel.Len() == 0 return -1
+    var mask u32 = 0
+    var paired = false
+    var timestamp i64 = 0
+    hub.kernel.Visit(0, fn(record kernelRecord) void capture(&mask, &paired, &timestamp) {
+        mask = record.mask
+        paired = record.paired
+        timestamp = record.timestamp
+    })
+    if (mask & inMovedFrom()) == 0 || paired return 0
+    const length = u64.From(hub.kernel.Len()) else { 0 }
+    if length > movePairDistance() return 0
+    timestamp + movePairDelay()
+}
+
+/// The earliest time anything of the hub is due, -1 when nothing is.
+fn hubReadyTime(&hub monitorHub, now i64) i64 {
+    var ready = kernelDispatchTime(&hub)
+    if hub.bored {
+        ready = earliestTime(ready, hub.boredUntil)
+    }
+    if hub.missingScanAt >= 0 {
+        ready = earliestTime(ready, hub.missingScanAt)
+    }
+    var index = 0
+    while index < hub.subs.Len() {
+        var subReady i64 = -1
+        hub.subs.Visit(index, fn(sub monitorSubscription) void capture(&subReady) { subReady = subscriptionReadyTime(sub) })
+        ready = earliestTime(ready, subReady)
+        index += 1
+    }
+    discard now
+    ready
+}
+
+fn earliestTime(first i64, second i64) i64 {
+    if first < 0 return second
+    if second < 0 return first
+    if second < first return second
+    first
+}
+
+/// pending_change_get_ready_time.
+fn pendingReadyTime(change pendingChange) i64 {
+    if change.dirty return change.lastEmission + monitorRateLimit()
+    change.lastEmission + virtualChangesDoneDelay()
+}
+
+/// g_file_monitor_source_get_ready_time.
+fn subscriptionReadyTime(sub monitorSubscription) i64 {
+    if sub.queue.Len() > 0 return 0
+    var ready i64 = -1
+    var index = 0
+    while index < sub.pendings.Len() {
+        var due i64 = -1
+        sub.pendings.Visit(index, fn(change pendingChange) void capture(&due) { due = pendingReadyTime(change) })
+        ready = earliestTime(ready, due)
+        index += 1
+    }
+    ready
+}
+
+/// One event a dispatch hands to a callback.
+struct deliveredEvent {
+    sub u32
+    kind FileEvent
+    child String
+    other String
+}
+
+/// Runs what the settings watch and the file monitors have ready: settings changes are announced, kernel events
+/// are read, paired and turned into monitor events, and every due event reaches its callback.
+fn ContextDispatch() void {
+    SettingsDispatch()
+    const now = monitorNow()
+    var delivered = monitors.Edit(fn(&hub monitorHub) collections.Vec<deliveredEvent> capture(now) {
+        drainContextWake(&hub)
+        processKernel(&hub, now)
+        scanMissing(&hub, now)
+        collectDue(&hub, now)
+    })
+    var index = 0
+    while index < delivered.Len() {
+        var event Option<deliveredEvent> = .None
+        delivered.Visit(index, fn(item deliveredEvent) void capture(&event) {
+            event = .Some(deliveredEvent { sub = item.sub kind = item.kind child = text.Copy(item.child) other = text.Copy(item.other) })
+        })
+        index += 1
+        const found = replace event with .None else { continue }
+        deliverEvent(found)
+    }
+}
+
+fn deliverEvent(event deliveredEvent) void {
+    const id = event.sub
+    var taken Option<fn(String, String, FileEvent) void> = .None
+    monitors.Edit(fn(&hub monitorHub) void capture(id, &taken) {
+        const index = subIndex(&hub, id) else { return }
+        hub.subs.Edit(index, fn(&sub monitorSubscription) void capture(&taken) { taken = replace sub.callback with .None })
+    })
+    const callback = replace taken with .None else { return }
+    callFileCallback(callback, PathBasename(event.child), otherBasename(event.other), event.kind)
+    var back Option<fn(String, String, FileEvent) void> = .Some(callback)
+    monitors.Edit(fn(&hub monitorHub) void capture(id, &back) {
+        const index = subIndex(&hub, id) else { return }
+        hub.subs.Edit(index, fn(&sub monitorSubscription) void capture(&back) { sub.callback = replace back with .None })
+    })
+}
+
+fn otherBasename(path String) String {
+    if text.ByteLen(path) == 0 return ""
+    PathBasename(path)
+}
+
+fn callFileCallback(callback fn(String, String, FileEvent) void, child String, other String, kind FileEvent) void {
+    callback(child, other, kind)
+}
+
+/// g_file_monitor_source_dispatch for every subscription: due pending changes become events, then each queue is
+/// taken whole.
+fn collectDue(&hub monitorHub, now i64) collections.Vec<deliveredEvent> {
+    var delivered = collections.NewVec<deliveredEvent>()
+    var index = 0
+    while index < hub.subs.Len() {
+        hub.subs.Edit(index, fn(&sub monitorSubscription) void capture(now, &delivered) {
+            flushDuePendings(&sub, now)
+            var position = 0
+            while position < sub.queue.Len() {
+                const id = sub.id + 0
+                sub.queue.Visit(position, fn(event queuedFileEvent) void capture(id, &delivered) {
+                    delivered.Push(deliveredEvent { sub = id kind = event.kind child = text.Copy(event.child) other = text.Copy(event.other) })
+                })
+                position += 1
+            }
+            sub.queue.Clear()
+        })
+        index += 1
+    }
+    delivered
+}
+
+fn flushDuePendings(&sub monitorSubscription, now i64) void {
+    while true {
+        const next = earliestPending(sub) else { return }
+        var change Option<pendingChange> = .None
+        sub.pendings.Visit(next, fn(item pendingChange) void capture(&change) {
+            change = .Some(pendingChange { child = text.Copy(item.child) lastEmission = item.lastEmission dirty = item.dirty })
+        })
+        const found = replace change with .None else { return }
+        if pendingReadyTime(found) > now return
+        if found.dirty {
+            queueFileEvent(&sub, .Changed, found.child, "")
+            sub.pendings.Edit(next, fn(&item pendingChange) void capture(now) {
+                item.lastEmission = now
+                item.dirty = false
+            })
+            continue
+        }
+        queueFileEvent(&sub, .ChangesDone, found.child, "")
+        discard sub.pendings.RemoveAt(next)
+    }
+}
+
+fn earliestPending(sub monitorSubscription) Option<i32> {
+    var best = -1
+    var bestTime i64 = 0
+    var index = 0
+    while index < sub.pendings.Len() {
+        var due i64 = 0
+        sub.pendings.Visit(index, fn(change pendingChange) void capture(&due) { due = pendingReadyTime(change) })
+        if best < 0 || due < bestTime {
+            best = index
+            bestTime = due
+        }
+        index += 1
+    }
+    if best < 0 return .None
+    .Some(best)
+}
+
+fn pendingIndex(sub monitorSubscription, child String) Option<i32> {
+    var index = 0
+    while index < sub.pendings.Len() {
+        var matches = false
+        sub.pendings.Visit(index, fn(change pendingChange) void capture(child, &matches) { matches = text.Equal(change.child, child) })
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// g_file_monitor_source_queue_event: child is a basename of the watched directory, or empty for the monitored
+/// path itself; other is a full path or empty.
+fn queueFileEvent(&sub monitorSubscription, kind FileEvent, child String, other String) void {
+    var path = text.Copy(sub.dirname)
+    if text.ByteLen(child) > 0 {
+        path = BuildFilename(sub.dirname, child)
+    } else {
+        if sub.hasFilename {
+            path = BuildFilename(sub.dirname, sub.filename)
+        }
+    }
+    sub.queue.Push(queuedFileEvent { kind = kind child = path other = text.Copy(other) })
+}
+
+/// g_file_monitor_source_file_changes_done.
+fn sourceChangesDone(&sub monitorSubscription, child String) void {
+    const index = pendingIndex(sub, child) else { return }
+    var dirty = false
+    sub.pendings.Visit(index, fn(change pendingChange) void capture(&dirty) { dirty = change.dirty })
+    if dirty {
+        queueFileEvent(&sub, .Changed, child, "")
+    }
+    queueFileEvent(&sub, .ChangesDone, child, "")
+    discard sub.pendings.RemoveAt(index)
+}
+
+/// g_file_monitor_source_file_changed.
+fn sourceChanged(&sub monitorSubscription, child String, now i64) bool {
+    match pendingIndex(sub, child) {
+        Some(index): {
+            var wasDirty = false
+            sub.pendings.Edit(index, fn(&change pendingChange) void capture(&wasDirty) {
+                wasDirty = change.dirty
+                change.dirty = true
+            })
+            return !wasDirty
+        }
+        None: {}
+    }
+    queueFileEvent(&sub, .Changed, child, "")
+    sub.pendings.Push(pendingChange { child = text.Copy(child) lastEmission = now dirty = false })
+    true
+}
+
+/// g_file_monitor_source_file_created.
+fn sourceCreated(&sub monitorSubscription, child String, now i64) void {
+    sourceChangesDone(&sub, child)
+    queueFileEvent(&sub, .Created, child, "")
+    sub.pendings.Push(pendingChange { child = text.Copy(child) lastEmission = now dirty = false })
+}
+
+/// g_file_monitor_source_send_event.
+fn sourceSend(&sub monitorSubscription, kind FileEvent, child String, other String) void {
+    sourceChangesDone(&sub, child)
+    queueFileEvent(&sub, kind, child, other)
+}
+
+/// g_file_monitor_source_handle_event with G_FILE_MONITOR_WATCH_MOVES.
+fn sourceHandle(&sub monitorSubscription, kind FileEvent, child String, renameTo String, other String, now i64) bool {
+    if sub.hasFilename {
+        const childMatches = text.Equal(child, sub.filename)
+        const renameMatches = text.ByteLen(renameTo) > 0 && text.Equal(renameTo, sub.filename)
+        if !childMatches && !renameMatches return true
+    }
+    match kind {
+        Created: {
+            sourceCreated(&sub, child, now)
+            true
+        }
+        Changed: sourceChanged(&sub, child, now)
+        ChangesDone: {
+            sourceChangesDone(&sub, child)
+            true
+        }
+        Renamed: {
+            const target = BuildFilename(sub.dirname, renameTo)
+            sourceChangesDone(&sub, renameTo)
+            sourceSend(&sub, .Renamed, child, target)
+            true
+        }
+        _: {
+            sourceSend(&sub, kind, child, other)
+            true
+        }
+    }
+}
+
+/// ih_mask_to_EventFlags.
+fn maskEvent(mask u32) Option<FileEvent> {
+    const plain = mask & (4294967295 ^ inIsDir())
+    if plain == inModify() return .Some(.Changed)
+    if plain == inCloseWrite() return .Some(.ChangesDone)
+    if plain == inAttrib() return .Some(.AttributeChanged)
+    if plain == inMoveSelf() || plain == inDelete() || plain == inDeleteSelf() return .Some(.Deleted)
+    if plain == inCreate() return .Some(.Created)
+    if plain == inMovedFrom() return .Some(.MovedOut)
+    if plain == inMovedTo() return .Some(.MovedIn)
+    if plain == inUnmount() return .Some(.Unmounted)
+    .None
+}
+
+/// Whether the child an IN_CREATE names is a regular file with one link, which IN_CLOSE_WRITE will finish.
+fn createdRegularSingleLink(path String) bool {
+    const name = newCBuffer(path)
+    const buffer = uniZeroed(256)
+    var result i32 = -1
+    var mode u64 = 0
+    var links u64 = 0
+    // SAFETY: name is NUL terminated and buffer holds the 256 bytes of a struct statx.
+    unsafe {
+        result = monitorStatxNative(-100, pointerCast<*const u8>(name.data), 0, 5, pointerCast<*u8>(buffer))
+        const base = u64.From(pointerAddress(buffer))
+        links = u64.From(*pointerFromAddress<*u32>(usize.From(base + 16)))
+        mode = u64.From(*pointerFromAddress<*u16>(usize.From(base + 28)))
+    }
+    uniRelease(buffer)
+    result == 0 && (mode & 61440) == 32768 && links == 1
+}
+
+/// ih_event_callback for one subscription.
+fn helperEvent(&sub monitorSubscription, record kernelRecord, dirPath String, otherPath String, now i64) bool {
+    var interesting = false
+    const isMove = (record.mask & (inMovedFrom() | inMovedTo())) != 0
+    const kind = maskEvent(record.mask)
+    if isMove && record.paired && record.pairWd == record.wd {
+        interesting = sourceHandle(&sub, .Renamed, record.name, record.pairName, "", record.timestamp)
+    } else {
+        match kind {
+            Some(found): { interesting = sourceHandle(&sub, found, record.name, "", otherPath, record.timestamp) }
+            None: {}
+        }
+    }
+    if (record.mask & inCreate()) != 0 {
+        if !createdRegularSingleLink(BuildFilename(dirPath, record.name)) {
+            discard sourceHandle(&sub, .ChangesDone, record.name, "", "", record.timestamp)
+        }
+    }
+    discard now
+    interesting
+}
+
+/// ip_event_dispatch: the subscriptions of the directory a record belongs to, filtered by their file name.
+fn dispatchRecord(&hub monitorHub, record kernelRecord, now i64) bool {
+    const dirAt = dirIndexByWd(&hub, record.wd) else { return false }
+    var dirPath = ""
+    var ids = collections.NewVec<u32>()
+    hub.dirs.Visit(dirAt, fn(dir watchedDirectory) void capture(&dirPath, &ids) {
+        dirPath = text.Copy(dir.path)
+        var index = 0
+        while index < dir.subs.Len() {
+            dir.subs.Visit(index, fn(value u32) void capture(&ids) { ids.Push(value) })
+            index += 1
+        }
+    })
+    var otherPath = ""
+    if record.paired && record.pairWd != record.wd {
+        const pairAt = dirIndexByWd(&hub, record.pairWd)
+        match pairAt {
+            Some(found): {
+                hub.dirs.Visit(found, fn(dir watchedDirectory) void capture(record, &otherPath) { otherPath = BuildFilename(dir.path, record.pairName) })
+            }
+            None: {}
+        }
+    }
+    var interesting = false
+    var index = 0
+    while index < ids.Len() {
+        var id u32 = 0
+        ids.Visit(index, fn(value u32) void capture(&id) { id = value })
+        index += 1
+        const at = subIndex(&hub, id) else { continue }
+        hub.subs.Edit(at, fn(&sub monitorSubscription) void capture(record, dirPath, otherPath, now, &interesting) {
+            if sub.hasFilename {
+                if !record.hasName return
+                const nameMatches = text.Equal(sub.filename, record.name)
+                const pairMatches = record.paired && record.pairHasName && text.Equal(sub.filename, record.pairName)
+                if !nameMatches && !pairMatches return
+            }
+            if helperEvent(&sub, record, dirPath, otherPath, now) {
+                interesting = true
+            }
+        })
+    }
+    interesting
+}
+
+/// The paired event seen from the other side of a move: the IN_MOVED_TO with its IN_MOVED_FROM as the pair.
+fn swappedRecord(record kernelRecord) kernelRecord {
+    kernelRecord {
+        wd = record.pairWd mask = record.pairMask cookie = record.cookie name = text.Copy(record.pairName)
+        hasName = record.pairHasName timestamp = record.timestamp paired = true pairWd = record.wd pairMask = record.mask
+        pairName = text.Copy(record.name) pairHasName = record.hasName
+    }
+}
+
+/// ip_event_callback.
+fn pathEvent(&hub monitorHub, record kernelRecord, now i64) bool {
+    if (record.mask & (inIgnored() | inQueueOverflow())) != 0 return true
+    var interesting = false
+    if (record.mask & inotifyDirMask()) != 0 {
+        interesting = dispatchRecord(&hub, record, now)
+    }
+    if record.paired && record.pairWd != record.wd && (record.pairMask & inotifyDirMask()) != 0 {
+        if dispatchRecord(&hub, swappedRecord(record), now) {
+            interesting = true
+        }
+    }
+    if (record.mask & (inDeleteSelf() | inMoveSelf() | inUnmount())) != 0 {
+        directoryGone(&hub, record.wd, now)
+    }
+    interesting
+}
+
+/// ip_wd_delete: the subscriptions of a vanished directory wait for it again.
+fn directoryGone(&hub monitorHub, wd i32, now i64) void {
+    const index = dirIndexByWd(&hub, wd) else { return }
+    var ids = collections.NewVec<u32>()
+    hub.dirs.Visit(index, fn(dir watchedDirectory) void capture(&ids) {
+        var position = 0
+        while position < dir.subs.Len() {
+            dir.subs.Visit(position, fn(value u32) void capture(&ids) { ids.Push(value) })
+            position += 1
+        }
+    })
+    discard hub.dirs.RemoveAt(index)
+    var position = 0
+    while position < ids.Len() {
+        var id u32 = 0
+        ids.Visit(position, fn(value u32) void capture(&id) { id = value })
+        markMissing(&hub, id, now)
+        position += 1
+    }
+}
+
+/// im_scan_missing: each waiting subscription tries its directory again and reports its path created once found.
+fn scanMissing(&hub monitorHub, now i64) void {
+    if hub.missingScanAt < 0 || now < hub.missingScanAt return
+    var remaining = false
+    var index = 0
+    while index < hub.subs.Len() {
+        var id u32 = 0
+        var missing = false
+        hub.subs.Visit(index, fn(sub monitorSubscription) void capture(&id, &missing) {
+            id = sub.id
+            missing = sub.missing
+        })
+        index += 1
+        if !missing continue
+        if !startWatching(&hub, id) {
+            remaining = true
+            continue
+        }
+        const at = subIndex(&hub, id) else { continue }
+        hub.subs.Edit(at, fn(&sub monitorSubscription) void capture(now) {
+            sub.missing = false
+            const name = text.Copy(sub.filename)
+            discard sourceHandle(&sub, .Created, name, "", "", now)
+            discard sourceHandle(&sub, .ChangesDone, name, "", "", now)
+        })
+    }
+    hub.missingScanAt = -1
+    if remaining {
+        hub.missingScanAt = now + scanMissingTime()
+    }
+}
+
+/// ik_source_dispatch: new kernel events are read and paired, then every event whose move pairing window closed
+/// reaches the subscriptions; with nothing interesting the descriptor rests for the boredom time.
+fn processKernel(&hub monitorHub, now i64) void {
+    if hub.fd < 0 return
+    var interesting = false
+    const wasBored = hub.bored
+    if !hub.bored || now >= hub.boredUntil {
+        const read = readKernel(&hub, now)
+        if read.moves {
+            interesting = true
+        }
+        if read.count == 0 && wasBored {
+            interesting = true
+        }
+    }
+    while true {
+        const due = kernelDispatchTime(&hub)
+        if due < 0 || due > now break
+        var record Option<kernelRecord> = .None
+        var taken = hub.kernel.RemoveAt(0)
+        record = .Some(taken)
+        const found = replace record with .None else { break }
+        if pathEvent(&hub, found, now) {
+            interesting = true
+        }
+    }
+    if interesting {
+        hub.bored = false
+        return
+    }
+    hub.bored = true
+    hub.boredUntil = now + boredomSleepTime()
+}
+
+/// What one read of the inotify descriptor brought.
+struct kernelRead {
+    count u64
+    moves bool
+}
+
+/// Reads every queued inotify event; an IN_MOVED_TO that completes a waiting IN_MOVED_FROM joins it.
+fn readKernel(&hub monitorHub, now i64) kernelRead {
+    const size u64 = 65536
+    const buffer = uniZeroed(usize.From(size))
+    var count u64 = 0
+    var moves = false
+    while true {
+        var got i64 = 0
+        // SAFETY: buffer holds size writable bytes for the whole read.
+        unsafe {
+            got = gioReadNative(hub.fd, pointerCast<*u8>(buffer), size)
+        }
+        if got <= 0 break
+        const length = u64.From(got) else { break }
+        const base = u64.From(pointerAddress(buffer))
+        var offset u64 = 0
+        while offset + 16 <= length {
+            var wd i32 = 0
+            var mask u32 = 0
+            var cookie u32 = 0
+            var nameLength u32 = 0
+            // SAFETY: the kernel wrote whole inotify_event records into the first length bytes.
+            unsafe {
+                wd = *pointerFromAddress<*i32>(usize.From(base + offset))
+                mask = *pointerFromAddress<*u32>(usize.From(base + offset + 4))
+                cookie = *pointerFromAddress<*u32>(usize.From(base + offset + 8))
+                nameLength = *pointerFromAddress<*u32>(usize.From(base + offset + 12))
+            }
+            const nameBytes = u64.From(nameLength)
+            var name = ""
+            if nameBytes > 0 {
+                // SAFETY: the name field holds nameBytes bytes ending in at least one NUL.
+                unsafe {
+                    name = cTextOf(pointerFromAddress<*const u8>(usize.From(base + offset + 16)), nameBytes)
+                }
+            }
+            offset += 16 + nameBytes
+            count += 1
+            const record = kernelRecord {
+                wd = wd mask = mask cookie = cookie name = name hasName = nameBytes > 0 timestamp = now paired = false
+                pairWd = -1 pairMask = 0 pairName = "" pairHasName = false
+            }
+            if (mask & inMovedTo()) != 0 {
+                if pairMove(&hub, record) continue
+                moves = true
+            }
+            if (mask & inMovedFrom()) != 0 {
+                moves = true
+            }
+            hub.kernel.Push($record)
+        }
+    }
+    uniRelease(buffer)
+    kernelRead { count = count moves = moves }
+}
+
+/// Joins an IN_MOVED_TO to the waiting IN_MOVED_FROM with its cookie.
+fn pairMove(&hub monitorHub, record kernelRecord) bool {
+    var index = 0
+    while index < hub.kernel.Len() {
+        var matches = false
+        hub.kernel.Visit(index, fn(waiting kernelRecord) void capture(record, &matches) {
+            matches = (waiting.mask & inMovedFrom()) != 0 && !waiting.paired && waiting.cookie == record.cookie
+        })
+        if matches {
+            hub.kernel.Edit(index, fn(&waiting kernelRecord) void capture(record) {
+                waiting.paired = true
+                waiting.pairWd = record.wd
+                waiting.pairMask = record.mask
+                waiting.pairName = text.Copy(record.name)
+                waiting.pairHasName = record.hasName
+            })
+            return true
+        }
+        index += 1
+    }
+    false
+}

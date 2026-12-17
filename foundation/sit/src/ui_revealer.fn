@@ -753,3 +753,14 @@ fn appendProjectedGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own 
     }
     discard nodes.add(ProjectedGroupNode(cornersX, cornersY, cornersW, gpuReal(right - left), gpuReal(bottom - top), index, clip))
 }
+
+/// The revealer behind a widget handle, when it is one.
+fn RevealerOf(widget Widget) Option<Revealer> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Revealer
+    })
+    if !matches return .None
+    .Some(Revealer { id = id thread = currentUiThread() })
+}

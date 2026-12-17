@@ -212,3 +212,17 @@ fn normaliseDetailedActionName(detailed String) String {
     const parsed = parseDetailedName(detailed)
     printActionAndTarget("", parsed.name, parsed.target)
 }
+
+/// g_action_print_detailed_name: name, name::target for a valid string target, or name(target) in GVariant text.
+fn ActionPrintDetailedName(name String, target Option<gvariant.Variant>) String {
+    match target {
+        None: { return text.Copy(name) }
+        Some(value): {
+            if value.Is("s") {
+                const chosen = value.Text()
+                if actionNameIsValid(chosen) return text.Copy(name) + "::" + chosen
+            }
+            return text.Copy(name) + "(" + gvariant.Print(value, true) + ")"
+        }
+    }
+}

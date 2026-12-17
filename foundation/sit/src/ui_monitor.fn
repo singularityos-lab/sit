@@ -1,0 +1,882 @@
+package sit
+
+import std.text
+
+fn monitorHandleBase() u32 { 3405774848 }
+
+fn eventMonitorsChanged() u8 { 246 }
+
+fn eventMonitorInvalidate() u8 { 247 }
+
+fn eventMonitorNotify() u8 { 248 }
+
+fn eventWindowEnterMonitor() u8 { 244 }
+
+fn eventWindowLeaveMonitor() u8 { 245 }
+
+fn eventMonitorChanged() u8 { 249 }
+
+/// wl_output.subpixel, as GdkSubpixelLayout.
+enum SubpixelLayout {
+    Unknown
+    None
+    HorizontalRgb
+    HorizontalBgr
+    VerticalRgb
+    VerticalBgr
+}
+
+/// GdkWaylandMonitor: one wl_output, its xdg_output, and the GdkMonitor properties applied at wl_output.done.
+struct monitorRecord {
+    id u32
+    name u32
+    output u64
+    xdgOutput u64
+    valid bool
+    outputX i32
+    outputY i32
+    outputWidth i32
+    outputHeight i32
+    logicalX i32
+    logicalY i32
+    logicalWidth i32
+    logicalHeight i32
+    geometry [4]i32
+    widthMm i32
+    heightMm i32
+    manufacturer String
+    model String
+    connector String
+    description String
+    scaleFactor i32
+    scale f64
+    refreshRate i32
+    subpixel i32
+}
+
+/// The outputs a window's surface entered, most recent last.
+struct surfaceOutput {
+    window WidgetId
+    output u64
+}
+
+struct monitorTable {
+    monitors own arena<monitorRecord>
+    nextId u32
+    registry u64
+    outputManager u64
+    pendingOutputs own arena<[2]u32>
+    pendingManager [2]u32
+    entered own arena<surfaceOutput>
+    watchers own arena<WidgetId>
+}
+
+@threadlocal
+var monitorState monitorTable = monitorTable {
+    monitors = newArena<monitorRecord>()
+    nextId = 1
+    registry = 0
+    outputManager = 0
+    pendingOutputs = newArena<[2]u32>()
+    pendingManager = [0, 0]
+    entered = newArena<surfaceOutput>()
+    watchers = newArena<WidgetId>()
+}
+
+/// A notification to deliver once the monitor table is no longer borrowed.
+struct monitorNote {
+    target WidgetId
+    kind u8
+    property String
+    values [3]i64
+    monitor u32
+}
+
+fn displayHandleId() WidgetId {
+    WidgetId { Slot = monitorHandleBase() Generation = 0 }
+}
+
+fn monitorHandleId(id u32) WidgetId {
+    WidgetId { Slot = monitorHandleBase() + id Generation = 0 }
+}
+
+/// GdkMonitor.
+struct Monitor {
+    id u32
+
+    /// A number that stays the same for this output while it is connected.
+    fn Id(self) u64 {
+        u64.From(self.id)
+    }
+
+    /// gdk_monitor_get_display.
+    fn GetDisplay(self) Display {
+        discard self
+        Display { handle = 1 }
+    }
+
+    /// gdk_monitor_get_geometry: the area in the logical coordinates of the compositor's layout.
+    fn GetGeometry(self) Rectangle {
+        const geometry = monitorRead<[4]i32>(self.id, fn(&record monitorRecord) [4]i32 { record.geometry }) else { [0, 0, 0, 0] }
+        Rectangle { X = geometry[0] Y = geometry[1] Width = geometry[2] Height = geometry[3] }
+    }
+
+    /// gdk_monitor_get_width_mm.
+    fn GetWidthMm(self) i32 {
+        const read = monitorRead<i32>(self.id, fn(&record monitorRecord) i32 { record.widthMm }) else { 0 }
+        read
+    }
+
+    /// gdk_monitor_get_height_mm.
+    fn GetHeightMm(self) i32 {
+        const read = monitorRead<i32>(self.id, fn(&record monitorRecord) i32 { record.heightMm }) else { 0 }
+        read
+    }
+
+    /// gdk_monitor_get_manufacturer.
+    fn GetManufacturer(self) Option<String> {
+        monitorText(self.id, fn(&record monitorRecord) String { text.Copy(record.manufacturer) })
+    }
+
+    /// gdk_monitor_get_model.
+    fn GetModel(self) Option<String> {
+        monitorText(self.id, fn(&record monitorRecord) String { text.Copy(record.model) })
+    }
+
+    /// gdk_monitor_get_connector: the output name, such as eDP-1.
+    fn GetConnector(self) Option<String> {
+        monitorText(self.id, fn(&record monitorRecord) String { text.Copy(record.connector) })
+    }
+
+    /// gdk_monitor_get_description.
+    fn GetDescription(self) Option<String> {
+        monitorText(self.id, fn(&record monitorRecord) String { text.Copy(record.description) })
+    }
+
+    /// gdk_monitor_get_scale_factor: wl_output.scale.
+    fn GetScaleFactor(self) i32 {
+        const read = monitorRead<i32>(self.id, fn(&record monitorRecord) i32 { record.scaleFactor }) else { 1 }
+        read
+    }
+
+    /// gdk_monitor_get_scale: the ratio of the output mode to the logical size, fractional when the compositor scales so.
+    fn GetScale(self) f64 {
+        const read = monitorRead<f64>(self.id, fn(&record monitorRecord) f64 { record.scale }) else { 1.0 }
+        read
+    }
+
+    /// gdk_monitor_get_refresh_rate: millihertz, zero when unknown.
+    fn GetRefreshRate(self) i32 {
+        const read = monitorRead<i32>(self.id, fn(&record monitorRecord) i32 { record.refreshRate }) else { 0 }
+        read
+    }
+
+    /// gdk_monitor_get_subpixel_layout.
+    fn GetSubpixelLayout(self) SubpixelLayout {
+        const code = monitorRead<i32>(self.id, fn(&record monitorRecord) i32 { record.subpixel }) else { 0 }
+        subpixelLayoutOf(code)
+    }
+
+    /// gdk_monitor_is_valid: false once the output went away.
+    fn IsValid(self) bool {
+        const read = monitorRead<bool>(self.id, fn(&record monitorRecord) bool { record.valid }) else { false }
+        read
+    }
+
+    /// The wl_output of the monitor, for layer surfaces and other protocols that name an output.
+    fn GetWlOutput(self) wlOutput {
+        const read = monitorRead<u64>(self.id, fn(&record monitorRecord) u64 { record.output }) else { 0 }
+        wlOutput { raw = read }
+    }
+
+    /// ::invalidate: the output was removed.
+    fn OnInvalidate(self, $handler fn() void) Subscription {
+        subscribe(monitorHandleId(self.id), eventMonitorInvalidate(), $handler)
+    }
+
+    /// notify::property for one of geometry, width-mm, height-mm, manufacturer, model, connector, description,
+    /// scale-factor, scale, refresh-rate, subpixel-layout or valid; an empty property follows them all.
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        const wanted = text.Copy(property)
+        subscribeCallback(monitorHandleId(self.id), eventMonitorNotify(), .Name(fn(changed String) void capture($wanted, $handler) {
+            if text.ByteLen(wanted) == 0 || changed == wanted {
+                invokeHandler(handler)
+            }
+        }))
+    }
+}
+
+fn monitorText(id u32, read fn(&monitorRecord) String) Option<String> {
+    const found = monitorRead<String>(id, read) else { return .None }
+    if text.ByteLen(found) == 0 return .None
+    .Some(found)
+}
+
+fn subpixelLayoutOf(code i32) SubpixelLayout {
+    if code == 1 return .None
+    if code == 2 return .HorizontalRgb
+    if code == 3 return .HorizontalBgr
+    if code == 4 return .VerticalRgb
+    if code == 5 return .VerticalBgr
+    .Unknown
+}
+
+fn monitorRead<T>(id u32, read fn(&monitorRecord) T) Option<T> {
+    monitorState.Edit(fn(&table monitorTable) Option<T> capture(id, read) {
+        const index = monitorIndexOfId(&table, id) else { return .None }
+        const taken = table.monitors.take(index) else { return .None }
+        var record = taken
+        const value = read(&record)
+        table.monitors.restore(index, $record)
+        .Some(value)
+    })
+}
+
+fn monitorIndexOfId(&table monitorTable, id u32) Option<u64> {
+    var index u64 = 0
+    while index < table.monitors.len() {
+        const taken = table.monitors.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = taken.id == id
+        table.monitors.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn monitorIndexOfOutput(&table monitorTable, output u64) Option<u64> {
+    var index u64 = 0
+    while index < table.monitors.len() {
+        const taken = table.monitors.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = taken.output == output
+        table.monitors.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn monitorIndexOfXdgOutput(&table monitorTable, xdgOutput u64) Option<u64> {
+    var index u64 = 0
+    while index < table.monitors.len() {
+        const taken = table.monitors.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = taken.xdgOutput == xdgOutput
+        table.monitors.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn monitorIdAt(&table monitorTable, index u64) u32 {
+    const taken = table.monitors.take(index) else { return 0 }
+    const id = taken.id
+    table.monitors.restore(index, $taken)
+    id
+}
+
+fn monitorIdOfOutput(&table monitorTable, output u64) u32 {
+    const index = monitorIndexOfOutput(&table, output) else { return 0 }
+    monitorIdAt(&table, index)
+}
+
+/// Display.GetMonitorCount: g_list_model_get_n_items on gdk_display_get_monitors.
+fn displayMonitorCount() u32 {
+    monitorState.Edit(fn(&table monitorTable) u32 {
+        const count = u32.From(table.monitors.len()) else { 0 }
+        count
+    })
+}
+
+/// Display.GetMonitor: g_list_model_get_item on gdk_display_get_monitors.
+fn displayMonitorAt(position u32) Option<Monitor> {
+    const id = monitorState.Edit(fn(&table monitorTable) u32 capture(position) { monitorIdAt(&table, u64.From(position)) })
+    if id == 0 return .None
+    .Some(Monitor { id = id })
+}
+
+/// registry_handle_global before the loop runs: wl_output and zxdg_output_manager_v1 are bound once the display
+/// is set up, so their first events reach the monitors.
+fn monitorNoteGlobal(registry u64, name u32, interface String, version u32) void {
+    const output = interface == "wl_output"
+    const manager = interface == "zxdg_output_manager_v1"
+    monitorState.Edit(fn(&table monitorTable) void capture(registry, name, output, manager, version) {
+        table.registry = registry
+        if output && version >= 2 {
+            discard table.pendingOutputs.add([name, version])
+        }
+        if manager && version >= 3 {
+            table.pendingManager = [name, version]
+        }
+    })
+}
+
+/// Binds the outputs noted while the display opened, the xdg-output manager first so every monitor gets its
+/// logical geometry from the start.
+fn monitorBindPending() void {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> {
+        var notes = newArena<monitorNote>()
+        const manager = table.pendingManager
+        table.pendingManager = [0, 0]
+        if manager[0] != 0 {
+            bindOutputManager(&table, manager[0], manager[1])
+        }
+        var pending = replace table.pendingOutputs with newArena<[2]u32>()
+        var index u64 = 0
+        while index < pending.len() {
+            const entry = visitArena<[2]u32, [2]u32>(&pending, index, fn(value [2]u32) [2]u32 { value })
+            addOutput(&table, &notes, entry[0], entry[1])
+            index += 1
+        }
+        notes
+    })
+    deliverMonitorNotes(&notes)
+}
+
+/// The monitor events the roundtrip after binding brought: handled at once, so the monitors are complete when
+/// Init returns, as after gdk_display_open; every other event stays queued in order for the loop.
+fn monitorDrainQueued() void {
+    var taken = wlState.Edit(fn(&state wlClient) own arena<wlEvent> {
+        var kept = newArena<wlEvent>()
+        var mine = newArena<wlEvent>()
+        while state.head < state.events.len() {
+            const found = state.events.take(state.head)
+            state.head += 1
+            match found {
+                None: {}
+                Some(event): {
+                    if isMonitorEvent(event) {
+                        discard mine.add($event)
+                    } else {
+                        discard kept.add($event)
+                    }
+                }
+            }
+        }
+        state.events = kept
+        state.head = 0
+        mine
+    })
+    var index u64 = 0
+    while index < taken.len() {
+        const found = taken.take(index) else {
+            index += 1
+            continue
+        }
+        index += 1
+        monitorHandleEvent($found)
+    }
+}
+
+fn isMonitorEvent(event wlEvent) bool {
+    match event {
+        WlOutputGeometry(_): true
+        WlOutputMode(_): true
+        WlOutputDone(_): true
+        WlOutputScale(_): true
+        WlOutputName(_): true
+        WlOutputDescription(_): true
+        ZxdgOutputV1LogicalPosition(_): true
+        ZxdgOutputV1LogicalSize(_): true
+        ZxdgOutputV1Done(_): true
+        ZxdgOutputV1Name(_): true
+        ZxdgOutputV1Description(_): true
+        _: false
+    }
+}
+
+/// The wl_output and zxdg_output_v1 listeners of GdkWaylandMonitor.
+fn monitorHandleEvent($event wlEvent) void {
+    var pending Option<wlEvent> = .Some(event)
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(&pending) {
+        var notes = newArena<monitorNote>()
+        const moved = replace pending with .None
+        const found = moved else { return notes }
+        match found {
+            WlOutputGeometry(geometry): {
+                setOutput(&table, &notes, geometry.proxy, fn(&record monitorRecord) void capture(geometry) {
+                    record.outputX = geometry.x
+                    record.outputY = geometry.y
+                    const rotated = geometry.transform == 1 || geometry.transform == 3 || geometry.transform == 5 || geometry.transform == 7
+                    if rotated {
+                        record.widthMm = geometry.physicalHeight
+                        record.heightMm = geometry.physicalWidth
+                    } else {
+                        record.widthMm = geometry.physicalWidth
+                        record.heightMm = geometry.physicalHeight
+                    }
+                    record.subpixel = geometry.subpixel
+                    record.manufacturer = text.Copy(geometry.make)
+                    record.model = text.Copy(geometry.model)
+                })
+            }
+            WlOutputMode(mode): {
+                if (mode.flags & 1) != 0 {
+                    setOutput(&table, &notes, mode.proxy, fn(&record monitorRecord) void capture(mode) {
+                        record.outputWidth = mode.width
+                        record.outputHeight = mode.height
+                        record.refreshRate = mode.refresh
+                    })
+                }
+            }
+            WlOutputScale(scaled): {
+                setOutput(&table, &notes, scaled.proxy, fn(&record monitorRecord) void capture(scaled) { record.scaleFactor = scaled.factor })
+            }
+            WlOutputName(named): {
+                setOutput(&table, &notes, named.proxy, fn(&record monitorRecord) void capture(named) { record.connector = text.Copy(named.name) })
+            }
+            WlOutputDescription(described): {
+                setOutput(&table, &notes, described.proxy, fn(&record monitorRecord) void capture(described) { record.description = text.Copy(described.description) })
+            }
+            WlOutputDone(done): applyMonitorChange(&table, &notes, done.proxy)
+            ZxdgOutputV1LogicalPosition(position): {
+                editXdgOutput(&table, position.proxy, fn(&record monitorRecord) void capture(position) {
+                    record.logicalX = position.x
+                    record.logicalY = position.y
+                })
+            }
+            ZxdgOutputV1LogicalSize(size): {
+                editXdgOutput(&table, size.proxy, fn(&record monitorRecord) void capture(size) {
+                    record.logicalWidth = size.width
+                    record.logicalHeight = size.height
+                })
+            }
+            _: {}
+        }
+        notes
+    })
+    deliverMonitorNotes(&notes)
+}
+
+/// registry_handle_global while the loop runs: a hotplugged output, or the xdg-output manager arriving late.
+fn monitorRegistryGlobal(name u32, interface String, version u32) void {
+    const output = interface == "wl_output"
+    const manager = interface == "zxdg_output_manager_v1"
+    if !output && !manager return
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(name, output, manager, version) {
+        var notes = newArena<monitorNote>()
+        if table.registry == 0 return notes
+        if output && version >= 2 {
+            addOutput(&table, &notes, name, version)
+        }
+        if manager && version >= 3 && table.outputManager == 0 {
+            bindOutputManager(&table, name, version)
+        }
+        notes
+    })
+    deliverMonitorNotes(&notes)
+}
+
+/// gdk_wayland_display_remove_output: the monitor leaves the list and is invalidated.
+fn monitorRegistryRemove(name u32) void {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(name) {
+        var notes = newArena<monitorNote>()
+        const index = monitorIndexOfName(&table, name) else { return notes }
+        var kept = newArena<monitorRecord>()
+        var id u32 = 0
+        var position u64 = 0
+        while position < table.monitors.len() {
+            const taken = table.monitors.take(position) else {
+                position += 1
+                continue
+            }
+            if position == index {
+                var record = taken
+                record.valid = false
+                id = record.id
+                releaseOutput(&record)
+            } else {
+                discard kept.add($taken)
+            }
+            position += 1
+        }
+        table.monitors = kept
+        const removedAt = i64.From(index) else { 0 }
+        discard notes.add(monitorNote { target = displayHandleId() kind = eventMonitorsChanged() property = "" values = [removedAt, 1, 0] monitor = 0 })
+        discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorNotify() property = "valid" values = [0, 0, 0] monitor = id })
+        discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorInvalidate() property = "" values = [0, 0, 0] monitor = id })
+        notes
+    })
+    deliverMonitorNotes(&notes)
+}
+
+fn monitorIndexOfName(&table monitorTable, name u32) Option<u64> {
+    var index u64 = 0
+    while index < table.monitors.len() {
+        const taken = table.monitors.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = taken.name == name
+        table.monitors.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn releaseOutput(&record monitorRecord) void {
+    if record.xdgOutput != 0 {
+        zxdgOutputV1 { raw = record.xdgOutput }.Destroy()
+        record.xdgOutput = 0
+    }
+    if record.output != 0 && wlProxyVersionOf(record.output) >= 3 {
+        wlOutput { raw = record.output }.Release()
+    }
+}
+
+fn bindOutputManager(&table monitorTable, name u32, version u32) void {
+    const bound = wlRegistry { raw = table.registry }.Bind(name, zxdgOutputManagerV1Id(), smallerVersion(version, 3))
+    table.outputManager = bound.raw
+    var index u64 = 0
+    while index < table.monitors.len() {
+        const taken = table.monitors.take(index) else {
+            index += 1
+            continue
+        }
+        var record = taken
+        if record.xdgOutput == 0 {
+            record.xdgOutput = zxdgOutputManagerV1 { raw = bound.raw }.GetXdgOutput(wlOutput { raw = record.output }).raw
+        }
+        table.monitors.restore(index, $record)
+        index += 1
+    }
+}
+
+/// gdk_wayland_display_add_output: the monitor joins the list at once and gets its properties at wl_output.done.
+fn addOutput(&table monitorTable, &notes arena<monitorNote>, name u32, version u32) void {
+    const bound = wlRegistry { raw = table.registry }.Bind(name, wlOutputId(), smallerVersion(version, 4))
+    var xdgOutput u64 = 0
+    if table.outputManager != 0 {
+        xdgOutput = zxdgOutputManagerV1 { raw = table.outputManager }.GetXdgOutput(wlOutput { raw = bound.raw }).raw
+    }
+    const id = table.nextId
+    table.nextId += 1
+    const position = i64.From(table.monitors.len()) else { 0 }
+    discard table.monitors.add(monitorRecord {
+        id = id name = name output = bound.raw xdgOutput = xdgOutput valid = true
+        outputX = 0 outputY = 0 outputWidth = 0 outputHeight = 0
+        logicalX = 0 logicalY = 0 logicalWidth = 0 logicalHeight = 0
+        geometry = [0, 0, 0, 0] widthMm = 0 heightMm = 0
+        manufacturer = "" model = "" connector = "" description = ""
+        scaleFactor = 1 scale = 1.0 refreshRate = 0 subpixel = 0
+    })
+    discard notes.add(monitorNote { target = displayHandleId() kind = eventMonitorsChanged() property = "" values = [position, 0, 1] monitor = 0 })
+}
+
+/// The gdk_monitor_set_* setters: each property notifies when its value changes.
+fn noteMonitorProperties(&notes arena<monitorNote>, &before monitorRecord, &after monitorRecord) void {
+    const id = after.id
+    if before.widthMm != after.widthMm {
+        noteMonitorProperty(&notes, id, "width-mm")
+    }
+    if before.heightMm != after.heightMm {
+        noteMonitorProperty(&notes, id, "height-mm")
+    }
+    if before.subpixel != after.subpixel {
+        noteMonitorProperty(&notes, id, "subpixel-layout")
+    }
+    if before.manufacturer != after.manufacturer {
+        noteMonitorProperty(&notes, id, "manufacturer")
+    }
+    if before.model != after.model {
+        noteMonitorProperty(&notes, id, "model")
+    }
+    if before.refreshRate != after.refreshRate {
+        noteMonitorProperty(&notes, id, "refresh-rate")
+    }
+    if before.scaleFactor != after.scaleFactor {
+        noteMonitorProperty(&notes, id, "scale-factor")
+    }
+    if before.connector != after.connector {
+        noteMonitorProperty(&notes, id, "connector")
+    }
+    if before.description != after.description {
+        noteMonitorProperty(&notes, id, "description")
+    }
+}
+
+fn noteMonitorProperty(&notes arena<monitorNote>, id u32, property String) void {
+    discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorNotify() property = text.Copy(property) values = [0, 0, 0] monitor = id })
+}
+
+fn copyMonitorRecord(&record monitorRecord) monitorRecord {
+    monitorRecord {
+        id = record.id name = record.name output = record.output xdgOutput = record.xdgOutput valid = record.valid
+        outputX = record.outputX outputY = record.outputY outputWidth = record.outputWidth outputHeight = record.outputHeight
+        logicalX = record.logicalX logicalY = record.logicalY logicalWidth = record.logicalWidth logicalHeight = record.logicalHeight
+        geometry = record.geometry widthMm = record.widthMm heightMm = record.heightMm
+        manufacturer = text.Copy(record.manufacturer) model = text.Copy(record.model) connector = text.Copy(record.connector) description = text.Copy(record.description)
+        scaleFactor = record.scaleFactor scale = record.scale refreshRate = record.refreshRate subpixel = record.subpixel
+    }
+}
+
+/// Runs one wl_output handler on the monitor of output and queues the notifications its setters raise.
+fn setOutput(&table monitorTable, &notes arena<monitorNote>, output u64, change fn(&monitorRecord) void) void {
+    const index = monitorIndexOfOutput(&table, output) else { return }
+    const taken = table.monitors.take(index) else { return }
+    var record = taken
+    var before = copyMonitorRecord(&record)
+    change(&record)
+    noteMonitorProperties(&notes, &before, &record)
+    table.monitors.restore(index, $record)
+}
+
+fn editXdgOutput(&table monitorTable, xdgOutput u64, change fn(&monitorRecord) void) void {
+    const index = monitorIndexOfXdgOutput(&table, xdgOutput) else { return }
+    const taken = table.monitors.take(index) else { return }
+    var record = taken
+    change(&record)
+    table.monitors.restore(index, $record)
+}
+
+/// apply_monitor_change: logical geometry from xdg-output, or the output geometry divided by the integer scale,
+/// then the gdk_monitor_set_* setters, each of which notifies only on a change.
+fn applyMonitorChange(&table monitorTable, &notes arena<monitorNote>, output u64) void {
+    const index = monitorIndexOfOutput(&table, output) else { return }
+    const taken = table.monitors.take(index) else { return }
+    var record = taken
+    var scale f64 = 1.0
+    if record.xdgOutput != 0 && record.logicalWidth > 0 && record.logicalHeight > 0 {
+        const horizontal = f64.From(record.outputWidth) / f64.From(record.logicalWidth)
+        const vertical = f64.From(record.outputHeight) / f64.From(record.logicalHeight)
+        scale = horizontal
+        if vertical > scale {
+            scale = vertical
+        }
+    } else {
+        var factor = record.scaleFactor
+        if factor < 1 {
+            factor = 1
+        }
+        scale = f64.From(factor)
+        record.logicalX = record.outputX / factor
+        record.logicalY = record.outputY / factor
+        record.logicalWidth = record.outputWidth / factor
+        record.logicalHeight = record.outputHeight / factor
+    }
+    const geometry = [record.logicalX, record.logicalY, record.logicalWidth, record.logicalHeight]
+    const id = record.id
+    if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
+        record.geometry = geometry
+        discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorNotify() property = "geometry" values = [0, 0, 0] monitor = id })
+    }
+    if scale != record.scale {
+        record.scale = scale
+        discard notes.add(monitorNote { target = monitorHandleId(id) kind = eventMonitorNotify() property = "scale" values = [0, 0, 0] monitor = id })
+    }
+    table.monitors.restore(index, $record)
+}
+
+fn deliverMonitorNotes(&notes arena<monitorNote>) void {
+    var index u64 = 0
+    while index < notes.len() {
+        const found = notes.take(index) else {
+            index += 1
+            continue
+        }
+        index += 1
+        const kind = found.kind
+        if kind == eventMonitorsChanged() {
+            emitValues(found.target, kind, found.values[0], found.values[1], found.values[2])
+            continue
+        }
+        if kind == eventMonitorNotify() {
+            emitMonitorNotify(found.target, found.property)
+            continue
+        }
+        if kind == eventWindowEnterMonitor() || kind == eventWindowLeaveMonitor() || kind == eventMonitorChanged() {
+            emitTarget(found.target, kind, monitorHandleId(found.monitor))
+            continue
+        }
+        emitEvent(found.target, kind)
+    }
+}
+
+fn emitMonitorNotify(target WidgetId, property String) void {
+    discard emitEach(target, eventMonitorNotify(), fn(&callback eventCallback) bool capture(property) {
+        match callback {
+            Name(call): { callMonitorName(call, text.Copy(property)) }
+            _: {}
+        }
+        false
+    })
+}
+
+fn callMonitorName(call fn(String) void, value String) void {
+    call(value)
+}
+
+/// surface_enter: the output goes to the front of the surface's list and the surface enters its monitor.
+fn monitorSurfaceEnter(window WidgetId, output u64) void {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(window, output) {
+        var notes = newArena<monitorNote>()
+        const before = surfaceMonitor(&table, window)
+        discard table.entered.add(surfaceOutput { window = window output = output })
+        const monitor = monitorIdOfOutput(&table, output)
+        if monitor != 0 {
+            discard notes.add(monitorNote { target = window kind = eventWindowEnterMonitor() property = "" values = [0, 0, 0] monitor = monitor })
+        }
+        noteMonitorChange(&table, &notes, window, before)
+        notes
+    })
+    deliverMonitorNotes(&notes)
+}
+
+/// surface_leave: the output leaves the surface's list and the surface leaves its monitor.
+fn monitorSurfaceLeave(window WidgetId, output u64) void {
+    var notes = monitorState.Edit(fn(&table monitorTable) own arena<monitorNote> capture(window, output) {
+        var notes = newArena<monitorNote>()
+        const before = surfaceMonitor(&table, window)
+        dropSurfaceOutputs(&table, window, output)
+        const monitor = monitorIdOfOutput(&table, output)
+        if monitor != 0 {
+            discard notes.add(monitorNote { target = window kind = eventWindowLeaveMonitor() property = "" values = [0, 0, 0] monitor = monitor })
+        }
+        noteMonitorChange(&table, &notes, window, before)
+        notes
+    })
+    deliverMonitorNotes(&notes)
+}
+
+/// The surface of a closed window entered no output any more.
+fn monitorSurfaceGone(window WidgetId) void {
+    monitorState.Edit(fn(&table monitorTable) void capture(window) { dropSurfaceOutputs(&table, window, 0) })
+}
+
+fn dropSurfaceOutputs(&table monitorTable, window WidgetId, output u64) void {
+    var kept = newArena<surfaceOutput>()
+    var removed = false
+    var index u64 = 0
+    while index < table.entered.len() {
+        const taken = table.entered.take(index) else {
+            index += 1
+            continue
+        }
+        index += 1
+        const same = taken.window.Slot == window.Slot && taken.window.Generation == window.Generation
+        if same && (output == 0 || (taken.output == output && !removed)) {
+            removed = output != 0
+            continue
+        }
+        discard kept.add(taken)
+    }
+    table.entered = kept
+}
+
+/// gdk_wayland_surface_get_wl_output then gdk_wayland_display_get_monitor: the last entered output's monitor.
+fn surfaceMonitor(&table monitorTable, window WidgetId) u32 {
+    var index = table.entered.len()
+    while index > 0 {
+        index -= 1
+        const taken = table.entered.take(index) else { continue }
+        const same = taken.window.Slot == window.Slot && taken.window.Generation == window.Generation
+        const output = taken.output
+        table.entered.restore(index, taken)
+        if same return monitorIdOfOutput(&table, output)
+    }
+    0
+}
+
+/// Widget.OnMonitorChanged: the window and every watcher inside it hear when the window's monitor changes.
+fn noteMonitorChange(&table monitorTable, &notes arena<monitorNote>, window WidgetId, before u32) void {
+    const after = surfaceMonitor(&table, window)
+    if after == before || after == 0 return
+    discard notes.add(monitorNote { target = window kind = eventMonitorChanged() property = "" values = [0, 0, 0] monitor = after })
+    var index u64 = 0
+    while index < table.watchers.len() {
+        const watcher = visitArena<WidgetId, WidgetId>(&table.watchers, index, fn(value WidgetId) WidgetId { value })
+        index += 1
+        if watcher.Slot == window.Slot && watcher.Generation == window.Generation continue
+        if widgetRootSlot(watcher) != window.Slot continue
+        discard notes.add(monitorNote { target = watcher kind = eventMonitorChanged() property = "" values = [0, 0, 0] monitor = after })
+    }
+}
+
+fn widgetRootSlot(widget WidgetId) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(widget) {
+        const slot = liveSlot(&state, widget) else { return 0 }
+        rootWindowOf(&state, slot)
+    })
+}
+
+fn watchMonitorChanges(widget WidgetId) void {
+    monitorState.Edit(fn(&table monitorTable) void capture(widget) {
+        var index u64 = 0
+        while index < table.watchers.len() {
+            const watcher = visitArena<WidgetId, WidgetId>(&table.watchers, index, fn(value WidgetId) WidgetId { value })
+            if watcher.Slot == widget.Slot && watcher.Generation == widget.Generation return
+            index += 1
+        }
+        discard table.watchers.add(widget)
+    })
+}
+
+/// gdk_display_get_monitor_at_surface for the window of slot, or none before its surface entered an output.
+fn windowMonitorId(window WidgetId) u32 {
+    monitorState.Edit(fn(&table monitorTable) u32 capture(window) { surfaceMonitor(&table, window) })
+}
+
+fn monitorOfWindow(window WidgetId) Option<Monitor> {
+    const id = windowMonitorId(window)
+    if id == 0 return .None
+    .Some(Monitor { id = id })
+}
+
+fn monitorOfTarget(target WidgetId) Monitor {
+    Monitor { id = target.Slot - monitorHandleBase() }
+}
+
+fn callMonitorHandler(handler fn(Monitor) void, target WidgetId) void {
+    handler(monitorOfTarget(target))
+}
+
+/// The window a widget lives in, as the GdkSurface whose monitor it is on.
+fn widgetWindowId(widget WidgetId) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(widget) {
+        const slot = liveSlot(&state, widget) else { return WidgetId { Slot = 0 Generation = 0 } }
+        const root = rootWindowOf(&state, slot)
+        widgetIdOf(&state, root)
+    })
+}
+
+fn narrowMonitorCount(value i64) u32 {
+    const narrowed = u32.From(value) else { 0 }
+    narrowed
+}
+
+/// gdk_display_dispose for the monitors: every output is released and the list empties with the connection.
+fn forgetMonitors() void {
+    monitorState.Edit(fn(&table monitorTable) void {
+        var index u64 = 0
+        while index < table.monitors.len() {
+            const taken = table.monitors.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            record.valid = false
+            releaseOutput(&record)
+            index += 1
+        }
+        if table.outputManager != 0 {
+            zxdgOutputManagerV1 { raw = table.outputManager }.Destroy()
+        }
+        table.monitors = newArena<monitorRecord>()
+        table.registry = 0
+        table.outputManager = 0
+        table.pendingOutputs = newArena<[2]u32>()
+        table.pendingManager = [0, 0]
+        table.entered = newArena<surfaceOutput>()
+        table.watchers = newArena<WidgetId>()
+    })
+}

@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import reals
 import std.text
 
@@ -423,7 +424,7 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
             if font.gravity == 3 && !rtl { level += 1 }
             if levels.len() != 0 {
                 const code = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
-                if unicharIsAlpha(code) { script = unicharScript(code) }
+                if gio.UnicharIsAlpha(code) { script = gio.UnicharScript(code) }
             }
             var last = cluster.end
             var advance = cluster.advance
@@ -440,8 +441,8 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, fi
                 if bidiAt(&levels, u64.From(next.start)) != baseLevel break
                 if levels.len() != 0 {
                     const nextCode = utf8DecodeAt(display.layoutText, u64.From(next.start))
-                    if unicharIsAlpha(nextCode) {
-                        const nextScript = unicharScript(nextCode)
+                    if gio.UnicharIsAlpha(nextCode) {
+                        const nextScript = gio.UnicharScript(nextCode)
                         if script != 0 && script != nextScript break
                         script = nextScript
                     }

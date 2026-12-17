@@ -2,9 +2,11 @@ package sit
 
 import sit.gio as gio
 
-/// What the settings watcher polls next: the keyfile watch descriptor and how long to wait.
+/// What the settings watcher polls next: the descriptors of the system context and how long to wait.
 struct settingsWatchStep {
     Fd i32
+    MonitorFd i32
+    WakeFd i32
     Wait i32
 }
 
@@ -31,34 +33,40 @@ fn settingsWatchWithWake($wakeSender Sender<i32>, $wakeReceiver Receiver<i32>) s
     }
 }
 
-/// The descriptor and wait of the keyfile backend watch, read on the UI task that owns it.
+/// The descriptors and wait of the system context (settings watch and file monitors), read on the UI task that
+/// owns it.
 fn currentSettingsWatchStep() settingsWatchStep {
-    const fd = gio.SettingsWatchDescriptor()
-    const deadline = gio.SettingsWatchDeadline()
-    if deadline < 0 return settingsWatchStep { Fd = fd Wait = -1 }
-    if deadline > 2147483647 return settingsWatchStep { Fd = fd Wait = 2147483647 }
-    const wait = i32.From(deadline) else { return settingsWatchStep { Fd = fd Wait = -1 } }
-    settingsWatchStep { Fd = fd Wait = wait }
+    const descriptors = gio.ContextDescriptors()
+    settingsWatchStep { Fd = descriptors[0] MonitorFd = descriptors[1] WakeFd = descriptors[2] Wait = gio.ContextWait() }
 }
 
 /// Waits off the UI task for the keyfile watch to become readable or its retry to fall due, wakes
 /// the UI task, and waits for the next step it hands back after dispatching.
 task settingsWatchLoop(first settingsWatchStep, stopFd i32, $wake Sender<i32>, $steps Receiver<settingsWatchStep>) void {
-    const entry = nativeZeroed(16)
+    const entry = nativeZeroed(32)
     var step = first
     while true {
-        // SAFETY: entry holds two pollfds for the whole wait.
+        var stopped = false
+        // SAFETY: entry holds four pollfds for the whole wait.
         unsafe {
-            const polls = pointerCast<*LoopPollPair>(entry)
-            (*polls).WatchedFd = step.Fd
-            (*polls).WatchedEvents = 1
-            (*polls).WatchedRevents = 0
-            (*polls).StopFd = stopFd
-            (*polls).StopEvents = 1
-            (*polls).StopRevents = 0
-            discard wlPollNative(pointerCast<*u8>(entry), 2, step.Wait)
+            const first = pointerCast<*LoopPollPair>(entry)
+            const second = pointerFromAddress<*LoopPollPair>(usize.From(u64.From(pointerAddress(entry)) + 16))
+            (*first).WatchedFd = step.Fd
+            (*first).WatchedEvents = 1
+            (*first).WatchedRevents = 0
+            (*first).StopFd = step.MonitorFd
+            (*first).StopEvents = 1
+            (*first).StopRevents = 0
+            (*second).WatchedFd = step.WakeFd
+            (*second).WatchedEvents = 1
+            (*second).WatchedRevents = 0
+            (*second).StopFd = stopFd
+            (*second).StopEvents = 1
+            (*second).StopRevents = 0
+            discard wlPollNative(pointerCast<*u8>(entry), 4, step.Wait)
+            stopped = (*second).StopRevents != 0
         }
-        if loopStopRaised(entry) {
+        if stopped {
             nativeRelease(entry)
             return
         }

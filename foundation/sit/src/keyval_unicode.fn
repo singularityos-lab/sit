@@ -914,3 +914,13 @@ fn keyvalToUnicode(keyval u32) u32 {
     }
     0
 }
+
+/// gdk_unicode_to_keyval.
+fn unicodeToKeyval(codepoint u32) u32 {
+    var keyval u32 = 0
+    // SAFETY: xkb_utf32_to_keysym is a pure lookup on the codepoint.
+    unsafe {
+        keyval = xkbUtf32ToKeysymNative(codepoint)
+    }
+    keyval
+}

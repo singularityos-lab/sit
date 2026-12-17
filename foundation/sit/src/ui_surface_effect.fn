@@ -1,0 +1,363 @@
+package sit
+
+/// SitBackgroundEffect: the material a compositor draws behind a surface.
+enum BackgroundEffect {
+    Disabled
+    Glass
+    Blur
+    Liquid
+}
+
+fn backgroundEffectCode(mode BackgroundEffect) u32 {
+    match mode {
+        Disabled: 0
+        Glass: 1
+        Blur: 2
+        Liquid: 3
+    }
+}
+
+/// SitWaylandSurfaceEffect of one native: the queued material, its region and the protocol object of the surface.
+struct surfaceEffect {
+    window WidgetId
+    surface u64
+    configured bool
+    mode u32
+    strength u32
+    hasRegion bool
+    rects own arena<RectangleInt>
+    cornerRadius u32
+    dirty bool
+    proxy u64
+}
+
+/// A widget whose snap button entered the compositor's snap layouts, with the surface it entered on.
+struct snapEntered {
+    widget WidgetId
+    surface u64
+}
+
+/// The singularity surface globals of the connection and the effect state of every native surface.
+struct surfaceExtraTable {
+    display u64
+    compositor u64
+    blurManager u64
+    snapManager u64
+    surfaces own arena<surfaceEffect>
+    entered own arena<snapEntered>
+}
+
+@threadlocal
+var surfaceExtras surfaceExtraTable = surfaceExtraTable {
+    display = 0 compositor = 0 blurManager = 0 snapManager = 0 surfaces = newArena<surfaceEffect>() entered = newArena<snapEntered>()
+}
+
+/// registry_handle_global for zsingularity_blur_manager_v1 and zsingularity_snap_manager_v1.
+fn surfaceExtrasSetGlobals(display u64, compositor u64, blurManager u64, snapManager u64) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(display, compositor, blurManager, snapManager) {
+        table.display = display
+        table.compositor = compositor
+        table.blurManager = blurManager
+        table.snapManager = snapManager
+    })
+}
+
+fn surfaceEffectIndex(&table surfaceExtraTable, window WidgetId) Option<u64> {
+    var index u64 = 0
+    while index < table.surfaces.len() {
+        const matches = visitArena<surfaceEffect, bool>(&table.surfaces, index, fn(item surfaceEffect) bool capture(window) {
+            item.window.Slot == window.Slot && item.window.Generation == window.Generation
+        })
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn surfaceEffectEntry(&table surfaceExtraTable, window WidgetId) u64 {
+    match surfaceEffectIndex(&table, window) {
+        Some(found): { return found }
+        None: {}
+    }
+    table.surfaces.add(surfaceEffect {
+        window = window surface = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
+        cornerRadius = 0 dirty = false proxy = 0
+    })
+}
+
+/// The wl_surface of a native was created.
+fn surfaceExtrasAttach(window WidgetId, surface u64) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, surface) {
+        const index = surfaceEffectEntry(&table, window)
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(surface) {
+            item.surface = surface
+            item.dirty = item.configured
+        })
+    })
+}
+
+/// gdk_wayland_surface_destroy_wl_surface and sit_wayland_surface_destroy_background_effect: the protocol object goes
+/// before its surface, the queued material stays for the next surface of the native.
+fn surfaceExtrasDetach(window WidgetId) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window) {
+        const index = surfaceEffectIndex(&table, window) else { return }
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void {
+            if item.proxy != 0 {
+                zsingularityBlurV1 { raw = item.proxy }.Destroy()
+                item.proxy = 0
+            }
+            item.surface = 0
+            item.dirty = true
+        })
+        dropSnapEntries(&table, 0, window)
+    })
+}
+
+fn surfaceOfWindow(&table surfaceExtraTable, window WidgetId) u64 {
+    const index = surfaceEffectIndex(&table, window) else { return 0 }
+    visitArena<surfaceEffect, u64>(&table.surfaces, index, fn(item surfaceEffect) u64 { item.surface })
+}
+
+/// sit_wayland_surface_set_background_effect_region: queues mode, region and strength for the next surface update.
+fn queueBackgroundEffect(window WidgetId, mode BackgroundEffect, hasRegion bool, &region Region, strength u32) bool {
+    const code = backgroundEffectCode(mode)
+    var clamped = strength
+    if clamped > 100 {
+        clamped = 100
+    }
+    var rects = newArena<RectangleInt>()
+    if hasRegion {
+        var index = 0
+        const count = RegionRectangleCount(&region)
+        while index < count {
+            match RegionRectangle(&region, index) {
+                Some(area): { discard rects.add(area) }
+                None: {}
+            }
+            index += 1
+        }
+    }
+    var pending Option<own arena<RectangleInt>> = .Some(rects)
+    const queued = surfaceExtras.Edit(fn(&table surfaceExtraTable) bool capture(window, code, clamped, hasRegion, &pending) {
+        if table.blurManager == 0 return false
+        if hasRegion && wlProxyVersionOf(table.blurManager) < 2 return false
+        const index = surfaceEffectEntry(&table, window)
+        const taken = replace pending with .None else { return false }
+        var wanted = taken
+        editArena<surfaceEffect, bool>(&table.surfaces, index, fn(&item surfaceEffect) bool capture(code, clamped, hasRegion, &wanted) {
+            if item.configured && item.mode == code && item.strength == clamped && item.hasRegion == hasRegion && (!hasRegion || sameEffectRects(&item.rects, &wanted)) {
+                return true
+            }
+            item.configured = true
+            item.mode = code
+            item.strength = clamped
+            item.hasRegion = hasRegion
+            item.rects = replace wanted with newArena<RectangleInt>()
+            item.dirty = true
+            true
+        })
+    })
+    if queued {
+        requestSurfaceUpdate()
+    }
+    queued
+}
+
+fn sameEffectRects(&left arena<RectangleInt>, &right arena<RectangleInt>) bool {
+    if left.len() != right.len() return false
+    var index u64 = 0
+    while index < left.len() {
+        const first = visitArena<RectangleInt, RectangleInt>(&left, index, fn(item RectangleInt) RectangleInt { item })
+        const second = visitArena<RectangleInt, RectangleInt>(&right, index, fn(item RectangleInt) RectangleInt { item })
+        if first.X != second.X || first.Y != second.Y || first.Width != second.Width || first.Height != second.Height return false
+        index += 1
+    }
+    true
+}
+
+/// gdk_surface_queue_render: the next frame of every window carries the queued surface state.
+fn requestSurfaceUpdate() void {
+    ui.Edit(fn(&state UiState) void { state.drawPending = true })
+}
+
+/// sit_wayland_surface_set_background_effect_corner_radius.
+fn queueBackgroundCornerRadius(window WidgetId, radius u32) bool {
+    const queued = surfaceExtras.Edit(fn(&table surfaceExtraTable) i32 capture(window, radius) {
+        if table.blurManager == 0 return 0
+        const index = surfaceEffectEntry(&table, window)
+        editArena<surfaceEffect, i32>(&table.surfaces, index, fn(&item surfaceEffect) i32 capture(radius) {
+            if item.cornerRadius == radius return 1
+            item.cornerRadius = radius
+            item.dirty = true
+            2
+        })
+    })
+    if queued == 2 {
+        requestSurfaceUpdate()
+    }
+    queued > 0
+}
+
+/// sit_wayland_surface_sync_background_effect, run by gdk_wayland_surface_sync before the surface commit.
+fn syncBackgroundEffect(window WidgetId) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window) {
+        const index = surfaceEffectIndex(&table, window) else { return }
+        const manager = table.blurManager
+        const compositor = table.compositor
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(manager, compositor) {
+            if !item.configured || !item.dirty || item.surface == 0 return
+            if item.proxy == 0 {
+                if manager == 0 return
+                item.proxy = zsingularityBlurManagerV1 { raw = manager }.GetBlur(wlSurface { raw = item.surface }).raw
+            }
+            const proxy = zsingularityBlurV1 { raw = item.proxy }
+            const version = wlProxyVersionOf(item.proxy)
+            if version >= 2 {
+                var mode = item.mode
+                if mode == 3 && version < 5 {
+                    mode = 1
+                }
+                proxy.SetMode(mode)
+                if version >= 3 {
+                    proxy.SetStrength(item.strength)
+                }
+                if version >= 5 {
+                    proxy.SetCornerRadius(item.cornerRadius)
+                }
+                if item.hasRegion {
+                    const region = wlCompositor { raw = compositor }.CreateRegion()
+                    var rect u64 = 0
+                    while rect < item.rects.len() {
+                        const area = visitArena<RectangleInt, RectangleInt>(&item.rects, rect, fn(value RectangleInt) RectangleInt { value })
+                        region.Add(area.X, area.Y, area.Width, area.Height)
+                        rect += 1
+                    }
+                    proxy.SetRegion(.Some(region))
+                    region.Destroy()
+                } else {
+                    proxy.SetRegion(.None)
+                }
+            } else {
+                var radius u32 = 24
+                if item.mode == 0 {
+                    radius = 0
+                }
+                proxy.SetRadius(radius)
+                proxy.SetNoise(0)
+            }
+            proxy.Commit()
+            item.dirty = false
+        })
+    })
+}
+
+methods Native {
+    /// sit_wayland_surface_set_background_effect: the material behind the native's surface, over a surface-local
+    /// rectangle or the whole surface, with strength clamped to 100; false when the compositor has no materials.
+    fn SetBackgroundEffect(self, mode BackgroundEffect, area Option<RectangleInt>, strength u32) bool {
+        match area {
+            None: {
+                var whole = NewRegion()
+                return queueBackgroundEffect(self.id, mode, false, &whole, strength)
+            }
+            Some(rect): {
+                if rect.Width <= 0 || rect.Height <= 0 return false
+                var region = NewRectangleRegion(rect)
+                return queueBackgroundEffect(self.id, mode, true, &region, strength)
+            }
+        }
+    }
+
+    /// sit_wayland_surface_set_background_effect_region: an empty region excludes the whole surface; needs protocol
+    /// version 2.
+    fn SetBackgroundEffectRegion(self, mode BackgroundEffect, &region Region, strength u32) bool {
+        queueBackgroundEffect(self.id, mode, true, &region, strength)
+    }
+
+    /// sit_wayland_surface_set_background_effect_corner_radius: the corner radius of refractive materials, ignored
+    /// before protocol version 5.
+    fn SetBackgroundEffectCornerRadius(self, radius u32) bool {
+        queueBackgroundCornerRadius(self.id, radius)
+    }
+}
+
+/// singularity_snap_button_available: whether the compositor offers snap layouts.
+fn snapLayoutsAvailable() bool {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) bool { table.snapManager != 0 })
+}
+
+fn windowNativeOf(widget WidgetId) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(widget) {
+        const start = liveSlot(&state, widget) else { return .None }
+        var current = start
+        while current != noWidget() {
+            const kind = widgetKindOf(&state, current)
+            if kindIsNative(kind) {
+                if !kindIsWindow(kind) return .None
+                return .Some(widgetIdOf(&state, current))
+            }
+            current = widgetLink(&state, current, 0)
+        }
+        .None
+    })
+}
+
+fn dropSnapEntries(&table surfaceExtraTable, widget u32, window WidgetId) void {
+    var kept = newArena<snapEntered>()
+    var index u64 = 0
+    while index < table.entered.len() {
+        const entry = visitArena<snapEntered, snapEntered>(&table.entered, index, fn(item snapEntered) snapEntered { item })
+        index += 1
+        if widget != 0 && entry.widget.Slot == widget continue
+        if widget == 0 && surfaceOfWindow(&table, window) == entry.surface continue
+        discard kept.add(entry)
+    }
+    table.entered = kept
+}
+
+/// singularity_snap_button_enter: the snap layouts open over the widget's box in its window surface.
+fn snapLayoutEnter(widget Widget) void {
+    const window = windowNativeOf(widget.Id()) else { return }
+    const native = Native { id = window thread = currentUiThread() }
+    const bounds = widget.ComputeBounds(native) else { return }
+    const offset = native.GetSurfaceTransform()
+    const x = truncInt(bounds.X + offset[0])
+    const y = truncInt(bounds.Y + offset[1])
+    const width = truncInt(bounds.Width)
+    const height = truncInt(bounds.Height)
+    if width < 1 || height < 1 return
+    const id = widget.Id()
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, id, x, y, width, height) {
+        if table.snapManager == 0 return
+        const surface = surfaceOfWindow(&table, window)
+        if surface == 0 return
+        zsingularitySnapManagerV1 { raw = table.snapManager }.ButtonEnter(wlSurface { raw = surface }, x, y, width, height)
+        dropSnapEntries(&table, id.Slot, window)
+        discard table.entered.add(snapEntered { widget = id surface = surface })
+        discard wlConnection { display = table.display registry = wlRegistry { raw = 0 } }.Flush()
+    })
+}
+
+/// singularity_snap_button_leave: the snap layouts close if the widget's surface is the one they opened on.
+fn snapLayoutLeave(widget Widget) void {
+    const id = widget.Id()
+    const window = windowNativeOf(id)
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(id, window) {
+        var entered u64 = 0
+        var index u64 = 0
+        while index < table.entered.len() {
+            const entry = visitArena<snapEntered, snapEntered>(&table.entered, index, fn(item snapEntered) snapEntered { item })
+            if entry.widget.Slot == id.Slot && entry.widget.Generation == id.Generation {
+                entered = entry.surface
+            }
+            index += 1
+        }
+        if entered == 0 return
+        dropSnapEntries(&table, id.Slot, noWidgetId())
+        if table.snapManager == 0 return
+        const found = window else { return }
+        if surfaceOfWindow(&table, found) != entered return
+        zsingularitySnapManagerV1 { raw = table.snapManager }.ButtonLeave(wlSurface { raw = entered })
+        discard wlConnection { display = table.display registry = wlRegistry { raw = 0 } }.Flush()
+    })
+}

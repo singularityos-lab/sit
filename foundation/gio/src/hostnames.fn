@@ -1,0 +1,243 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// g_hostname_is_non_ascii.
+fn HostnameIsNonAscii(hostname String) bool {
+    const size = text.ByteLen(hostname)
+    var index u64 = 0
+    while index < size {
+        if uniByte(hostname, index) > 127 return true
+        index += 1
+    }
+    false
+}
+
+/// idna_is_junk: the presentation characters nameprep drops.
+fn idnaIsJunk(codepoint u32) bool {
+    if codepoint == 173 || codepoint == 6150 || codepoint == 8203 || codepoint == 8288 || codepoint == 65279 return true
+    if codepoint == 847 || codepoint == 6155 || codepoint == 6156 || codepoint == 6157 return true
+    if codepoint == 8204 || codepoint == 8205 return true
+    codepoint >= 65024 && codepoint <= 65039
+}
+
+/// idna_is_prohibited.
+fn idnaIsProhibited(codepoint u32) bool {
+    const category = UnicharCategory(codepoint)
+    if category <= 4 return true
+    if category == 27 || category == 28 || category == 29 return true
+    if category == 26 {
+        return codepoint == 65532 || codepoint == 65533 || (codepoint >= 12272 && codepoint <= 12283)
+    }
+    if category == 12 {
+        return codepoint == 832 || codepoint == 833
+    }
+    false
+}
+
+/// contains_uppercase_letters: any code point of general category Lu.
+fn containsUppercaseLetters(value String) bool {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        if UnicharCategory(uniDecodeAt(value, index)) == 9 return true
+        const step = uniSequenceLength(uniByte(value, index))
+        index += step
+    }
+    false
+}
+
+/// remove_junk.
+fn removeJunk(value String) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const codepoint = uniDecodeAt(value, index)
+        const step = uniSequenceLength(uniByte(value, index))
+        index += step
+        if idnaIsJunk(codepoint) continue
+        discard builder.WriteCodePoint(u64.From(codepoint))
+    }
+    const cleaned = builder.Finish() else { "" }
+    cleaned
+}
+
+/// The result of nameprep: the prepared name and whether it still holds non-ASCII characters.
+struct preparedName {
+    name String
+    unicode bool
+}
+
+/// nameprep: junk removed, lowercased, NFKC normalized and lowercased again, with prohibited characters refused.
+fn nameprep(hostname String) Option<preparedName> {
+    var name = removeJunk(hostname)
+    if containsUppercaseLetters(name) {
+        name = Utf8Strdown(name)
+    }
+    if !HostnameIsNonAscii(name) return .Some(preparedName { name = name unicode = false })
+    name = Utf8NormalizeNfkc(name)
+    if containsUppercaseLetters(name) {
+        name = Utf8Strdown(name)
+    }
+    const size = text.ByteLen(name)
+    var index u64 = 0
+    while index < size {
+        if idnaIsProhibited(uniDecodeAt(name, index)) return .None
+        const indexStep = uniSequenceLength(uniByte(name, index))
+        index += indexStep
+    }
+    .Some(preparedName { name = name unicode = true })
+}
+
+/// idna_is_dot: the full stop and the three ideographic and fullwidth stops RFC 3490 treats as one.
+fn idnaIsDot(codepoint u32) bool {
+    codepoint == 46 || codepoint == 12290 || codepoint == 65294 || codepoint == 65377
+}
+
+fn punycodeAdapt(delta u64, points u64, first bool) u64 {
+    var scaled = delta / 2
+    if first {
+        scaled = delta / 700
+    }
+    const scaledStep = scaled / points
+    scaled += scaledStep
+    var k u64 = 0
+    while scaled > ((36 - 1) * 26) / 2 {
+        scaled = scaled / (36 - 1)
+        k += 36
+    }
+    k + ((36 - 1 + 1) * scaled) / (scaled + 38)
+}
+
+fn punycodeDigit(digit u64) u64 {
+    if digit < 26 return digit + 97
+    digit - 26 + 48
+}
+
+/// punycode_encode of one label, appended to builder; false on overflow.
+fn punycodeEncode(&input collections.Vec<u32>, &builder text.Builder) bool {
+    const count = uniCount(input)
+    var basic u64 = 0
+    var index u64 = 0
+    while index < count {
+        const codepoint = u64.From(uniPointAt(&input, index))
+        if codepoint < 128 {
+            var lowered = codepoint
+            if codepoint >= 65 && codepoint <= 90 {
+                lowered = codepoint + 32
+            }
+            discard builder.WriteCodePoint(lowered)
+            basic += 1
+        }
+        index += 1
+    }
+    if basic > 0 {
+        discard builder.WriteCodePoint(45)
+    }
+    const limit u64 = 4294967295
+    var handled = basic
+    var delta u64 = 0
+    var bias u64 = 72
+    var n u64 = 128
+    while handled < count {
+        var m = limit
+        index = 0
+        while index < count {
+            const codepoint = u64.From(uniPointAt(&input, index))
+            if codepoint >= n && codepoint < m {
+                m = codepoint
+            }
+            index += 1
+        }
+        if m - n > (limit - delta) / (handled + 1) return false
+        delta += (m - n) * (handled + 1)
+        n = m
+        index = 0
+        while index < count {
+            const codepoint = u64.From(uniPointAt(&input, index))
+            index += 1
+            if codepoint < n {
+                delta += 1
+                if delta > limit return false
+                continue
+            }
+            if codepoint != n continue
+            var q = delta
+            var k u64 = 36
+            while true {
+                var t u64 = 26
+                if k <= bias {
+                    t = 1
+                }
+                if k > bias && k < bias + 26 {
+                    t = k - bias
+                }
+                if q < t break
+                discard builder.WriteCodePoint(punycodeDigit(t + (q - t) % (36 - t)))
+                q = (q - t) / (36 - t)
+                k += 36
+            }
+            discard builder.WriteCodePoint(punycodeDigit(q))
+            bias = punycodeAdapt(delta, handled + 1, handled == basic)
+            delta = 0
+            handled += 1
+        }
+        delta += 1
+        n += 1
+    }
+    true
+}
+
+/// g_hostname_to_ascii: each internationalized label of the nameprep'd name punycode encoded behind "xn--"; none
+/// when the name is too long, holds a prohibited character, or a label would pass 63 bytes.
+fn HostnameToAscii(hostname String) Option<String> {
+    if text.ByteLen(hostname) > 4 * 255 return .None
+    const prepared = nameprep(hostname) else { return .None }
+    const preparedName { name unicode as prepUnicode } = prepared
+    if !prepUnicode return .Some(name)
+    const size = text.ByteLen(name)
+    var output = ""
+    var labelStart u64 = 0
+    while labelStart < size {
+        var labelEnd = labelStart
+        var unicode = false
+        while labelEnd < size && !idnaIsDot(uniDecodeAt(name, labelEnd)) {
+            if uniByte(name, labelEnd) > 128 {
+                unicode = true
+            }
+            const labelEndStep = uniSequenceLength(uniByte(name, labelEnd))
+            labelEnd += labelEndStep
+        }
+        const label = text.Slice(name, labelStart, labelEnd) else { return .None }
+        var encoded = text.NewBuilder()
+        if unicode {
+            if text.StartsWith(label, "xn--") return .None
+            discard encoded.Write("xn--")
+            var points = collections.NewVec<u32>()
+            var index u64 = 0
+            const labelSize = text.ByteLen(label)
+            while index < labelSize {
+                points.Push(uniDecodeAt(label, index))
+                const indexStep = uniSequenceLength(uniByte(label, index))
+                index += indexStep
+            }
+            if !punycodeEncode(&points, &encoded) return .None
+        } else {
+            discard encoded.Write(label)
+        }
+        const piece = encoded.Finish() else { return .None }
+        if text.ByteLen(piece) > 63 return .None
+        output = output + piece
+        labelStart = labelEnd
+        if labelStart < size {
+            const labelStartStep = uniSequenceLength(uniByte(name, labelStart))
+            labelStart += labelStartStep
+        }
+        if labelStart < size {
+            output = output + "."
+        }
+    }
+    .Some(output)
+}

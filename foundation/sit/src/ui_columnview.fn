@@ -1575,3 +1575,14 @@ fn columnViewSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, 
         }
     }
 }
+
+/// The columnview behind a widget handle, when it is one.
+fn ColumnViewOf(widget Widget) Option<ColumnView> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .ColumnView
+    })
+    if !matches return .None
+    .Some(ColumnView { id = id thread = currentUiThread() })
+}

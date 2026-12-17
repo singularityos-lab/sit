@@ -2,6 +2,7 @@ package sit
 
 import sit.gio as gio
 
+import dbus
 import foundation.worker
 import reals
 import std.bytes
@@ -126,10 +127,14 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var layerVersion u32 = 0
     var activationName u32 = 0
     var exporterName u32 = 0
+    var blurName u32 = 0
+    var blurVersion u32 = 0
+    var snapName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
             WlRegistryGlobal(global): {
+                monitorNoteGlobal(connection.registry.raw, global.name, global.interface, global.version)
                 if global.interface == "wl_compositor" {
                     compositorName = global.name
                     compositorVersion = global.version
@@ -174,6 +179,13 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 }
                 if global.interface == "zxdg_exporter_v2" {
                     exporterName = global.name
+                }
+                if global.interface == "zsingularity_blur_manager_v1" {
+                    blurName = global.name
+                    blurVersion = global.version
+                }
+                if global.interface == "zsingularity_snap_manager_v1" && global.version >= 2 {
+                    snapName = global.name
                 }
             }
             _: {}
@@ -254,6 +266,18 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         const bound = connection.Bind(exporterName, zxdgExporterV2Id(), 1)
         exporter = .Some(zxdgExporterV2 { raw = bound.raw })
     }
+    var blurManager u64 = 0
+    if blurName > 0 {
+        blurManager = connection.Bind(blurName, zsingularityBlurManagerV1Id(), smallerVersion(blurVersion, 5)).raw
+    }
+    var snapManager u64 = 0
+    if snapName > 0 {
+        snapManager = connection.Bind(snapName, zsingularitySnapManagerV1Id(), 2).raw
+    }
+    surfaceExtrasSetGlobals(connection.display, compositor.raw, blurManager, snapManager)
+    monitorBindPending()
+    discard connection.Roundtrip()
+    monitorDrainQueued()
     .Some(platformGlobals {
         compositor = wlCompositor { raw = compositor.raw }
         wmBase = xdgWmBase { raw = wmBase.raw }
@@ -391,6 +415,7 @@ fn windowDecoratedOf(id WidgetId) bool {
 /// Creates the toplevel, xdg or layer, and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
     const surface = globals.compositor.CreateSurface()
+    surfaceExtrasAttach(id, surface.raw)
     const layerConfig = layerConfigForWindow(id)
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const pool = worker.NewPool(1)
@@ -925,6 +950,101 @@ fn withBusRequests($requestSender Sender<busEvent>, $busRequests Receiver<busEve
 }
 
 /// The UI thread: dispatches Wayland, keeps toplevels in step with the widget tree and feeds render threads.
+/// The display connection and the state of the UI thread's main context between two iterations, as GDK's
+/// display and GMainContext keep it.
+struct loopSession {
+    connection own wlConnection
+    globals platformGlobals
+    identifier String
+    application bool
+    adopted bool
+    stopped bool
+    broken bool
+    busRequests Receiver<busEvent>
+    busSender Sender<busOutgoing>
+    settingsReceiver Receiver<portalUpdate>
+    applicationControl Option<own dbus.Control>
+    busTask Task<void>
+    atspiEvents Receiver<busEvent>
+    atspiOutSender Sender<busOutgoing>
+    atspiEnds Option<atspiBusEnds>
+    atspiTask Option<Task<void>>
+    exitStatus i32
+    wakeReceiver Receiver<i32>
+    resumeSender Sender<i32>
+    readySender Sender<i32>
+    readyReceiver Receiver<i32>
+    loopStop loopStopSignal
+    reader Task<void>
+    watchWakeReceiver Receiver<i32>
+    watchStepSender Sender<settingsWatchStep>
+    settingsWatcher Task<void>
+    records own arena<windowRecord>
+    idleInhibitors own arena<idleInhibitorRecord>
+    nextKey i32
+    pointerWindow Option<u64>
+    pointerSerial u32
+    pointerX f64
+    pointerY f64
+    pointerSlot u32
+    buttonMask u32
+    implicitGrab bool
+    pressSerial u32
+    grabSerial u32
+    axes axisFrame
+    cursorShown u32
+    dragShape u32
+    keyboard keyboardSeat
+    frameReceiver Receiver<i32>
+    selections waylandSelections
+    transfers own arena<selectionTransfer>
+    transferDoneSender Sender<u64>
+    transferDoneReceiver Receiver<u64>
+    postReceiver Receiver<uiPost>
+}
+
+/// The session lives here between iterations; present and ended stay valid while an iteration holds it.
+struct loopHostState {
+    session Option<loopSession>
+    present bool
+    ended bool
+}
+
+@threadlocal
+var inputDispatch bool = false
+
+fn swapInputDispatch(value bool) bool {
+    inputDispatch.Edit(fn(&current bool) bool capture(value) {
+        const previous = current == true
+        current = value
+        previous
+    })
+}
+
+/// True while the display's event source is dispatching: the code running was reached from a compositor event,
+/// such as user input, rather than from a timeout, an idle or a posted callback.
+fn InInputDispatch() bool {
+    inputDispatch.Edit(fn(&current bool) bool { current == true })
+}
+
+@threadlocal
+var loopHost loopHostState = loopHostState { session = .None present = false ended = false }
+
+/// The result of one iteration: the session handed back and whether anything was dispatched.
+struct loopStep {
+    session loopSession
+    dispatched bool
+}
+
+/// The application's bus task and the channels to it once the portal sent the first settings.
+struct sessionBusParts {
+    busRequests Receiver<busEvent>
+    busSender Sender<busOutgoing>
+    settingsReceiver Receiver<portalUpdate>
+    applicationControl Option<own dbus.Control>
+    busTask Task<void>
+}
+
 task uiLoop($identifier String) i32 {
     const flags = ui.Edit(fn(&state UiState) u32 { state.objects.application.flags })
     const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus(identifier, flags)
@@ -943,28 +1063,159 @@ task uiLoop($identifier String) i32 {
         state.objects.application.busAvailable = available
         state.objects.application.busUnique = text.Copy(unique)
     })
-    var connection = match wlConnect() {
-        None: {
-            print("sit: cannot connect to the Wayland display")
-            return 1
-        }
-        Some(found): found
+    var hosted = releaseLoopSession()
+    const starting = spawn startLoopSession(text.Copy(identifier), $sessionBus, $hosted)
+    var started = $starting.wait()
+    const session = replace started with .None else { return 1 }
+    hostLoopSession($session)
+    while loopSessionRunning() {
+        discard Iterate(true)
     }
-    var globals = match bindGlobals(&connection) {
-        None: {
-            print("sit: the compositor lacks wl_compositor or xdg_wm_base")
-            return 1
-        }
-        Some(found): found
+    const ending = releaseLoopSession() else { return 0 }
+    if ending.adopted && !ending.broken {
+        var kept = ending
+        kept.application = false
+        kept.adopted = false
+        kept.stopped = false
+        const status = kept.exitStatus
+        applicationShutdown()
+        hostLoopSession($kept)
+        return status
     }
-    const prefersServer = prefersServerDecorations(&globals)
-    ui.Edit(fn(&state UiState) void capture(prefersServer) { state.decorations.prefersServer = prefersServer })
-    launchStateBind(&connection, &globals)
+    const closing = spawn closeLoopSession($ending)
+    const status = $closing.wait()
+    status
+}
+
+/// gtk_init: opens the display and starts the UI thread's main context without an application, so that
+/// windows can be shown and the loop driven with Iterate; a later Application.Run adopts this display.
+fn Init() void {
+    if loopSessionPresent() return
+    const busRegistration { primary remote available unique sessionBus } = applicationRegisterBus("", 0)
+    discard primary
+    discard remote
+    discard available
+    discard unique
+    const opening = spawn openLoopSession("", false, $sessionBus)
+    var opened = $opening.wait()
+    const session = replace opened with .None else {
+        print("sit: cannot open the display")
+        return
+    }
+    hostLoopSession($session)
+}
+
+/// g_main_context_iteration on the UI thread's context: dispatches what is ready (input, the frame, the
+/// bus, timeouts and idles by priority), waiting for something when block is set. Called from a handler
+/// that the loop is dispatching, it runs the timeouts and idles only, since the display is in use.
+fn Iterate(block bool) bool {
+    var held = takeLoopSession()
+    const session = replace held with .None else { return iterateSources(block) }
+    const running = spawn loopIterate($session, block)
+    const step = $running.wait()
+    const loopStep { session as stepped dispatched } = step
+    hostLoopSession($stepped)
+    dispatched
+}
+
+fn iterateSources(block bool) bool {
+    if dispatchTimeouts() return true
+    if !block return false
+    const deadline = nextTimeoutDeadline()
+    if deadline == 0 return false
+    const now = monotonicNanoseconds()
+    if deadline > now {
+        const sleeping = spawn sleepNanoseconds(deadline - now)
+        $sleeping.wait()
+    }
+    dispatchTimeouts()
+}
+
+task sleepNanoseconds(duration u64) void {
+    const Channel { sender receiver } = channel<i32>(1)
+    select {
+        const never = receiver.receive(): { discard never }
+        timeout duration: {}
+        else error: { discard error }
+    }
+    discard sender
+}
+
+fn takeLoopSession() Option<loopSession> {
+    loopHost.Edit(fn(&host loopHostState) Option<loopSession> { replace host.session with .None })
+}
+
+fn hostLoopSession($session loopSession) void {
+    const ended = session.stopped || session.broken
+    var pending Option<loopSession> = .Some(session)
+    loopHost.Edit(fn(&host loopHostState) void capture(&pending, ended) {
+        const moved = replace pending with .None
+        const previous = replace host.session with moved
+        discard previous
+        host.present = true
+        host.ended = ended
+    })
+}
+
+/// Takes the session for good: the display is no longer the loop's.
+fn releaseLoopSession() Option<loopSession> {
+    loopHost.Edit(fn(&host loopHostState) Option<loopSession> {
+        host.present = false
+        host.ended = false
+        replace host.session with .None
+    })
+}
+
+fn loopSessionPresent() bool {
+    loopHost.Edit(fn(&host loopHostState) bool { host.present })
+}
+
+fn loopSessionRunning() bool {
+    loopHost.Edit(fn(&host loopHostState) bool { host.present && !host.ended })
+}
+
+task startLoopSession($identifier String, $sessionBus Option<own dbus.Connection>, $hosted Option<loopSession>) Option<loopSession> {
+    match hosted {
+        None: {
+            const opening = spawn openLoopSession($identifier, true, $sessionBus)
+            const opened = $opening.wait()
+            opened
+        }
+        Some(existing): {
+            const adopting = spawn adoptLoopSession($existing, $identifier, $sessionBus)
+            const adopted = $adopting.wait()
+            .Some(adopted)
+        }
+    }
+}
+
+/// g_application_run after gtk_init: the display stays, the application's bus replaces the plain one.
+task adoptLoopSession($taken loopSession, $identifier String, $sessionBus Option<own dbus.Connection>) loopSession {
+    var session = taken
+    const connecting = spawn connectSessionBus($sessionBus)
+    const parts = $connecting.wait()
+    const sessionBusParts { busRequests busSender settingsReceiver applicationControl busTask } = parts
+    const oldControl = replace session.applicationControl with applicationControl
+    abortBus($oldControl)
+    const oldTask = replace session.busTask with busTask
+    discard oldTask
+    const oldRequests = replace session.busRequests with busRequests
+    discard oldRequests
+    const oldSender = replace session.busSender with busSender
+    discard oldSender
+    const oldSettings = replace session.settingsReceiver with settingsReceiver
+    discard oldSettings
+    session.identifier = identifier
+    session.application = true
+    session.adopted = true
+    applicationStartup()
+    session.exitStatus = applicationLocalCommandLine()
+    session
+}
+
+/// Starts the bus task on the session bus and applies the portal's first settings.
+task connectSessionBus($sessionBus Option<own dbus.Connection>) sessionBusParts {
     const busLinks { requestSender busRequests busSender outgoingReceiver } = openBusLinks()
-    const Channel { sender as atspiEventSender receiver as atspiEvents } = channel<busEvent>(16)
-    const Channel { sender as atspiOutSender receiver as atspiOutReceiver } = channel<busOutgoing>(16)
-    var atspiEnds Option<atspiBusEnds> = .Some(atspiBusEnds { events = atspiEventSender outgoing = atspiOutReceiver })
-    var atspiTask Option<Task<void>> = .None
     const Channel { sender as portalSender receiver as settingsReceiver } = channel<portalUpdate>(8)
     const applicationBusLinks { control as applicationControl inbound as applicationInbound outbound as applicationOutbound } = splitApplicationBus($sessionBus)
     const busTask = spawn applicationBusLoop($applicationInbound, $applicationOutbound, $requestSender, $outgoingReceiver, $portalSender)
@@ -981,6 +1232,41 @@ task uiLoop($identifier String) i32 {
         rebuildCascade(&state)
     })
     flushLookNotifications()
+    sessionBusParts {
+        busRequests = busRequests
+        busSender = busSender
+        settingsReceiver = settingsReceiver
+        applicationControl = applicationControl
+        busTask = busTask
+    }
+}
+
+/// gdk_display_open and the UI loop's setup; application runs the GApplication startup and command line.
+task openLoopSession($identifier String, application bool, $sessionBus Option<own dbus.Connection>) Option<loopSession> {
+    var connection = match wlConnect() {
+        None: {
+            print("sit: cannot connect to the Wayland display")
+            return .None
+        }
+        Some(found): found
+    }
+    var globals = match bindGlobals(&connection) {
+        None: {
+            print("sit: the compositor lacks wl_compositor or xdg_wm_base")
+            return .None
+        }
+        Some(found): found
+    }
+    const prefersServer = prefersServerDecorations(&globals)
+    ui.Edit(fn(&state UiState) void capture(prefersServer) { state.decorations.prefersServer = prefersServer })
+    launchStateBind(&connection, &globals)
+    const connecting = spawn connectSessionBus($sessionBus)
+    const parts = $connecting.wait()
+    const sessionBusParts { busRequests busSender settingsReceiver applicationControl busTask } = parts
+    const Channel { sender as atspiEventSender receiver as atspiEvents } = channel<busEvent>(16)
+    const Channel { sender as atspiOutSender receiver as atspiOutReceiver } = channel<busOutgoing>(16)
+    const atspiEnds Option<atspiBusEnds> = .Some(atspiBusEnds { events = atspiEventSender outgoing = atspiOutReceiver })
+    const atspiTask Option<Task<void>> = .None
     const idleAvailable = match globals.idleInhibitManager {
         None: false
         Some(manager): {
@@ -990,34 +1276,123 @@ task uiLoop($identifier String) i32 {
     }
     ui.Edit(fn(&state UiState) void capture(idleAvailable) { state.objects.application.idleInhibitAvailable = idleAvailable })
     bindTextInput(&globals)
-    applicationStartup()
-    const exitStatus = applicationLocalCommandLine()
+    var exitStatus i32 = 0
+    if application {
+        applicationStartup()
+        exitStatus = applicationLocalCommandLine()
+    }
     const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
     const loopStop = openLoopStop()
     const reader = spawn wlReadLoop(connection.display, loopStop.fd, $wakeSender, $resumeReceiver)
     const settingsWatchLinks { watchWakeSender watchWakeReceiver watchStepSender watchStepReceiver } = openSettingsWatchLinks()
     const settingsWatcher = spawn settingsWatchLoop(currentSettingsWatchStep(), loopStop.fd, $watchWakeSender, $watchStepReceiver)
-    var records = newArena<windowRecord>()
-    var idleInhibitors = newArena<idleInhibitorRecord>()
-    var nextKey i32 = 1
-    var pointerWindow Option<u64> = .None
-    var pointerSerial u32 = 0
-    var pointerX f64 = 0.0
-    var pointerY f64 = 0.0
-    var pointerSlot = noWidget()
-    var buttonMask u32 = 0
-    var implicitGrab = false
-    var pressSerial u32 = 0
-    var grabSerial u32 = 0
-    var axes = newAxisFrame()
-    var cursorShown u32 = 0
-    var dragShape u32 = 0
-    var keyboard = newKeyboardSeat()
-    const frameReceiver = openFrameWake()
     var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
     selectionsBindSeat(&selections, globals.seat)
-    var transfers = newArena<selectionTransfer>()
     const Channel { sender as transferDoneSender receiver as transferDoneReceiver } = channel<u64>(16)
+    .Some(loopSession {
+        connection = connection
+        globals = globals
+        identifier = identifier
+        application = application
+        adopted = false
+        stopped = false
+        broken = false
+        busRequests = busRequests
+        busSender = busSender
+        settingsReceiver = settingsReceiver
+        applicationControl = applicationControl
+        busTask = busTask
+        atspiEvents = atspiEvents
+        atspiOutSender = atspiOutSender
+        atspiEnds = atspiEnds
+        atspiTask = atspiTask
+        exitStatus = exitStatus
+        wakeReceiver = wakeReceiver
+        resumeSender = resumeSender
+        readySender = readySender
+        readyReceiver = readyReceiver
+        loopStop = loopStop
+        reader = reader
+        watchWakeReceiver = watchWakeReceiver
+        watchStepSender = watchStepSender
+        settingsWatcher = settingsWatcher
+        records = newArena<windowRecord>()
+        idleInhibitors = newArena<idleInhibitorRecord>()
+        nextKey = 1
+        pointerWindow = .None
+        pointerSerial = 0
+        pointerX = 0.0
+        pointerY = 0.0
+        pointerSlot = noWidget()
+        buttonMask = 0
+        implicitGrab = false
+        pressSerial = 0
+        grabSerial = 0
+        axes = newAxisFrame()
+        cursorShown = 0
+        dragShape = 0
+        keyboard = newKeyboardSeat()
+        frameReceiver = openFrameWake()
+        selections = selections
+        transfers = newArena<selectionTransfer>()
+        transferDoneSender = transferDoneSender
+        transferDoneReceiver = transferDoneReceiver
+        postReceiver = takeUiPostReceiver()
+    })
+}
+
+/// One pass of the UI loop: input, layout and paint, the bus, then the sources and the wait.
+task loopIterate($taken loopSession, block bool) loopStep {
+    const loopSession { connection as enteringConnection globals as enteringGlobals identifier as enteringIdentifier application as enteringApplication adopted as enteringAdopted stopped as enteringStopped broken as enteringBroken busRequests as enteringBusRequests busSender as enteringBusSender settingsReceiver as enteringSettingsReceiver applicationControl as enteringApplicationControl busTask as enteringBusTask atspiEvents as enteringAtspiEvents atspiOutSender as enteringAtspiOutSender atspiEnds as enteringAtspiEnds atspiTask as enteringAtspiTask exitStatus as enteringExitStatus wakeReceiver as enteringWakeReceiver resumeSender as enteringResumeSender readySender as enteringReadySender readyReceiver as enteringReadyReceiver loopStop as enteringLoopStop reader as enteringReader watchWakeReceiver as enteringWatchWakeReceiver watchStepSender as enteringWatchStepSender settingsWatcher as enteringSettingsWatcher records as enteringRecords idleInhibitors as enteringIdleInhibitors nextKey as enteringNextKey pointerWindow as enteringPointerWindow pointerSerial as enteringPointerSerial pointerX as enteringPointerX pointerY as enteringPointerY pointerSlot as enteringPointerSlot buttonMask as enteringButtonMask implicitGrab as enteringImplicitGrab pressSerial as enteringPressSerial grabSerial as enteringGrabSerial axes as enteringAxes cursorShown as enteringCursorShown dragShape as enteringDragShape keyboard as enteringKeyboard frameReceiver as enteringFrameReceiver selections as enteringSelections transfers as enteringTransfers transferDoneSender as enteringTransferDoneSender transferDoneReceiver as enteringTransferDoneReceiver postReceiver as enteringPostReceiver } = taken
+    var connection = enteringConnection
+    var globals = enteringGlobals
+    var identifier = enteringIdentifier
+    var application = enteringApplication
+    var adopted = enteringAdopted
+    var stopped = enteringStopped
+    var broken = enteringBroken
+    var busRequests = enteringBusRequests
+    var busSender = enteringBusSender
+    var settingsReceiver = enteringSettingsReceiver
+    var applicationControl = enteringApplicationControl
+    var busTask = enteringBusTask
+    var atspiEvents = enteringAtspiEvents
+    var atspiOutSender = enteringAtspiOutSender
+    var atspiEnds = enteringAtspiEnds
+    var atspiTask = enteringAtspiTask
+    var exitStatus = enteringExitStatus
+    var wakeReceiver = enteringWakeReceiver
+    var resumeSender = enteringResumeSender
+    var readySender = enteringReadySender
+    var readyReceiver = enteringReadyReceiver
+    var loopStop = enteringLoopStop
+    var reader = enteringReader
+    var watchWakeReceiver = enteringWatchWakeReceiver
+    var watchStepSender = enteringWatchStepSender
+    var settingsWatcher = enteringSettingsWatcher
+    var records = enteringRecords
+    var idleInhibitors = enteringIdleInhibitors
+    var nextKey = enteringNextKey
+    var pointerWindow = enteringPointerWindow
+    var pointerSerial = enteringPointerSerial
+    var pointerX = enteringPointerX
+    var pointerY = enteringPointerY
+    var pointerSlot = enteringPointerSlot
+    var buttonMask = enteringButtonMask
+    var implicitGrab = enteringImplicitGrab
+    var pressSerial = enteringPressSerial
+    var grabSerial = enteringGrabSerial
+    var axes = enteringAxes
+    var cursorShown = enteringCursorShown
+    var dragShape = enteringDragShape
+    var keyboard = enteringKeyboard
+    var frameReceiver = enteringFrameReceiver
+    var selections = enteringSelections
+    var transfers = enteringTransfers
+    var transferDoneSender = enteringTransferDoneSender
+    var transferDoneReceiver = enteringTransferDoneReceiver
+    var postReceiver = enteringPostReceiver
+    var dispatched = false
     while true {
         setLoopParked(false)
         discard connection.DispatchPending()
@@ -1025,349 +1400,10 @@ task uiLoop($identifier String) i32 {
         deliverDropReads()
         while true {
             const event = wlNextEvent() else { break }
-            match event {
-                XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
-                WlDataDeviceDataOffer(offer): selectionDataOffer(&selections, offer.id)
-                WlDataOfferOffer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
-                WlDataDeviceSelection(selection): selectionClipboardChanged(&selections, selection.id)
-                WlDataSourceSend(send): {
-                    if sourceIsClipboard(&selections, send.proxy) {
-                        selectionSend(&selections, &transfers, false, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
-                        continue
-                    }
-                    if isDragSource(send.proxy) {
-                        dragSourceSend(&selections, &transfers, send.proxy, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
-                        continue
-                    }
-                    discard selectionCloseNative(send.fd)
-                }
-                WlDataSourceCancelled(cancelled): {
-                    if isDragSource(cancelled.proxy) {
-                        dragSourceCancelled(cancelled.proxy)
-                    } else {
-                        selectionSourceCancelled(&selections, cancelled.proxy)
-                    }
-                }
-                WlDataSourceDndDropPerformed(performed): dragSourceDropPerformed(performed.proxy)
-                WlDataSourceDndFinished(finished): dragSourceDndFinished(finished.proxy)
-                WlDataSourceAction(chosen): dragSourceAction(chosen.proxy, chosen.dndAction)
-                WlDataDeviceEnter(entered): dndDeviceEnter(&records, &globals, &selections, entered)
-                WlDataDeviceLeave(left): {
-                    discard left
-                    dndDeviceLeave(&records, &globals)
-                }
-                WlDataDeviceMotion(moved): dndDeviceMotion(&records, &globals, &selections, moved)
-                WlDataDeviceDrop(dropped): {
-                    discard dropped
-                    dndDeviceDrop(&records, &globals, &selections)
-                }
-                WlDataOfferSourceActions(offered): dndOfferSourceActions(&records, &globals, &selections, offered.proxy, offered.sourceActions)
-                WlDataOfferAction(offered): dndOfferAction(&records, &globals, &selections, offered.proxy, offered.dndAction)
-                ZwpPrimarySelectionDeviceV1DataOffer(offer): selectionPrimaryDataOffer(&selections, offer.offer)
-                ZwpPrimarySelectionOfferV1Offer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
-                ZwpPrimarySelectionDeviceV1Selection(selection): selectionPrimaryChanged(&selections, selection.id)
-                ZwpPrimarySelectionSourceV1Send(send): {
-                    if sourceIsPrimary(&selections, send.proxy) {
-                        selectionSend(&selections, &transfers, true, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
-                    } else {
-                        discard selectionCloseNative(send.fd)
-                    }
-                }
-                ZwpPrimarySelectionSourceV1Cancelled(cancelled): selectionPrimarySourceCancelled(&selections, cancelled.proxy)
-                ZwpTextInputV3Enter(entered): {
-                    discard entered
-                    discard ui.Edit(fn(&state UiState) Option<WidgetId> { imTextInputFocus(&state, true) })
-                }
-                ZwpTextInputV3Leave(left): {
-                    discard left
-                    imDispatchLeave()
-                }
-                ZwpTextInputV3PreeditString(preedit): {
-                    ui.Edit(fn(&state UiState) void capture(preedit) { imPendingPreedit(&state, preedit.text, preedit.cursorBegin, preedit.cursorEnd) })
-                }
-                ZwpTextInputV3CommitString(committed): {
-                    ui.Edit(fn(&state UiState) void capture(committed) { imPendingCommit(&state, committed.text) })
-                }
-                ZwpTextInputV3DeleteSurroundingText(deleted): {
-                    ui.Edit(fn(&state UiState) void capture(deleted) { imPendingDelete(&state, deleted.beforeLength, deleted.afterLength) })
-                }
-                ZwpTextInputV3Done(done): imDispatchDone(done.serial)
-                WlSeatCapabilities(capabilities): {
-                    seatCapabilitiesChanged(&globals, capabilities.capabilities)
-                }
-                XdgToplevelConfigure(configure): {
-                    match recordIndexOfSurface(&records, configure.proxy) {
-                        None: {}
-                        Some(index): {
-                            const taken = records.take(index) else { continue }
-                            var record = taken
-                            var width = configure.width
-                            var height = configure.height
-                            var configuredEvent = configure
-                            const toplevelState = toplevelStateFromXdg(&configuredEvent.states, globals.wmVersion)
-                            if width > 0 && height > 0 && (toplevelState & windowFixedSizeStates()) == 0 {
-                                width = constrainedWindowSize(width, record.hints[0], record.hints[2])
-                                height = constrainedWindowSize(height, record.hints[1], record.hints[3])
-                            }
-                            if width <= 0 || height <= 0 {
-                                const size = initialWindowSize(record.slot, record.bounds)
-                                if width <= 0 {
-                                    width = size[0]
-                                }
-                                if height <= 0 {
-                                    height = size[1]
-                                }
-                            }
-                            if width != record.width || height != record.height {
-                                record.dirty = true
-                            }
-                            const configured = record.slot
-                            const configuredWidth = width
-                            const configuredHeight = height
-                            ui.Edit(fn(&state UiState) void capture(configured, toplevelState, configuredWidth, configuredHeight) {
-                                applyToplevelState(&state, configured, toplevelState)
-                                windowSizeChanged(&state, configured, configuredWidth, configuredHeight)
-                            })
-                            record.width = width
-                            record.height = height
-                            records.restore(index, $record)
-                        }
-                    }
-                }
-                XdgToplevelConfigureBounds(announced): {
-                    match recordIndexOfSurface(&records, announced.proxy) {
-                        None: {}
-                        Some(index): {
-                            const taken = records.take(index) else { continue }
-                            var record = taken
-                            record.bounds = [announced.width, announced.height]
-                            records.restore(index, $record)
-                        }
-                    }
-                }
-                XdgSurfaceConfigure(configure): {
-                    match recordIndexOfSurface(&records, configure.proxy) {
-                        None: {}
-                        Some(index): {
-                            const taken = records.take(index) else { continue }
-                            var record = taken
-                            record.shell.AckConfigure(configure.serial)
-                            record.popup.lastSerial = configure.serial
-                            const isPopup = record.popup.active
-                            if !isPopup {
-                                record.configured = true
-                                record.dirty = true
-                            }
-                            records.restore(index, $record)
-                            if isPopup {
-                                popupSurfaceConfigured(&records, index)
-                            }
-                        }
-                    }
-                }
-                XdgPopupConfigure(placed): {
-                    popupConfigureEvent(&records, placed.proxy, placed.x, placed.y, placed.width, placed.height)
-                }
-                XdgPopupRepositioned(moved): {
-                    popupRepositionedEvent(&records, moved.proxy, moved.token)
-                }
-                XdgPopupPopupDone(done): {
-                    popupDoneEvent(&records, done.proxy)
-                }
-                XdgToplevelClose(close): {
-                    match recordIndexOfSurface(&records, close.proxy) {
-                        None: {}
-                        Some(index): {
-                            const record = records.take(index) else { continue }
-                            const id = WidgetId { Slot = record.slot Generation = record.generation }
-                            records.restore(index, $record)
-                            windowDeleteEvent(id)
-                        }
-                    }
-                }
-                ZwlrLayerSurfaceV1Configure(configure): {
-                    match recordIndexOfSurface(&records, configure.proxy) {
-                        None: {}
-                        Some(index): {
-                            layerHandleConfigure(&records, index, configure.width, configure.height, configure.serial)
-                        }
-                    }
-                }
-                ZwlrLayerSurfaceV1Closed(closed): {
-                    layerHandleClosed(&records, closed.proxy)
-                }
-                WlPointerEnter(enter): {
-                    pointerWindow = recordIndexOfSurface(&records, enter.surface)
-                    match pointerWindow {
-                        None: {}
-                        Some(index): {
-                            const record = records.take(index) else { continue }
-                            const slot = record.slot
-                            records.restore(index, $record)
-                            pointerSlot = slot
-                            pointerSerial = enter.serial
-                            pointerX = enter.surfaceX
-                            pointerY = enter.surfaceY
-                            seatPointerMoved(slot, pointerX, pointerY)
-                            buttonMask = 0
-                            cursorShown = 0
-                            var entered = pointerEvent(.EnterNotify, slot, 0, keyboard.modifiers, pointerX, pointerY)
-                            entered.serial = enter.serial
-                            deliverPointing(&records, &globals, entered)
-                            cursorShown = showCursor(&globals, slot, pointerX, pointerY, pointerSerial, cursorShown)
-                        }
-                    }
-                }
-                WlPointerMotion(motion): {
-                    if pointerSlot == noWidget() continue
-                    pointerX = motion.surfaceX
-                    pointerY = motion.surfaceY
-                    seatPointerMoved(pointerSlot, pointerX, pointerY)
-                    var moved = pointerEvent(.MotionNotify, pointerSlot, motion.time, keyboard.modifiers | buttonMask, pointerX, pointerY)
-                    moved.serial = pressSerial
-                    deliverPointing(&records, &globals, moved)
-                    cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
-                }
-                WlPointerLeave(leave): {
-                    discard leave
-                    seatPointerMoved(noWidget(), 0.0, 0.0)
-                    if pointerSlot != noWidget() {
-                        if buttonMask != 0 && implicitGrab {
-                            implicitGrab = false
-                            deliverPointing(&records, &globals, grabBrokenEvent(pointerSlot, keyboard.modifiers | buttonMask))
-                        }
-                        var left = pointerEvent(.LeaveNotify, pointerSlot, 0, keyboard.modifiers | buttonMask, pointerX, pointerY)
-                        left.serial = pressSerial
-                        deliverPointing(&records, &globals, left)
-                    }
-                    pointerWindow = .None
-                    pointerSlot = noWidget()
-                }
-                WlPointerAxis(axis): {
-                    if pointerSlot != noWidget() {
-                        axisValue(&axes, axis.axis, axis.value, axis.time)
-                    }
-                }
-                WlPointerAxisSource(source): {
-                    if pointerSlot != noWidget() {
-                        axes.source = source.axisSource
-                    }
-                }
-                WlPointerAxisStop(halted): {
-                    if pointerSlot != noWidget() {
-                        axisStop(&axes, halted.axis, halted.time)
-                    }
-                }
-                WlPointerAxisDiscrete(notch): {
-                    if pointerSlot != noWidget() {
-                        axisValue120(&axes, notch.axis, notch.discrete * 120)
-                    }
-                }
-                WlPointerAxisValue120(fine): {
-                    if pointerSlot != noWidget() {
-                        axisValue120(&axes, fine.axis, fine.value120)
-                    }
-                }
-                WlPointerAxisRelativeDirection(relative): {
-                    if pointerSlot != noWidget() {
-                        axes.inverted = relative.direction == 1
-                    }
-                }
-                WlPointerFrame(frame): {
-                    discard frame
-                    if pointerSlot != noWidget() {
-                        match flushAxisFrame(&axes, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY) {
-                            None: {}
-                            Some(scrolled): { deliverPointing(&records, &globals, scrolled) }
-                        }
-                    }
-                    axes = newAxisFrame()
-                }
-                WlKeyboardKeymap(keymap): {
-                    discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
-                }
-                WlKeyboardEnter(enter): {
-                    match keyboardWindowOf(&records, enter.surface) {
-                        None: {}
-                        Some(window): {
-                            keyboard.focus = enter.surface
-                            keyboard.repeatKey = 0
-                            setWindowActive(window, true)
-                            launchStateFocus(enter.surface)
-                        }
-                    }
-                }
-                WlKeyboardLeave(leave): {
-                    discard leave
-                    launchStateFocus(0)
-                    match keyboardWindowOf(&records, keyboard.focus) {
-                        None: {}
-                        Some(window): { setWindowActive(window, false) }
-                    }
-                    keyboardLeft(&keyboard)
-                }
-                WlKeyboardModifiers(modifiers): {
-                    keyboardModifiers(&keyboard, modifiers.modsDepressed, modifiers.modsLatched, modifiers.modsLocked, modifiers.group)
-                }
-                WlKeyboardRepeatInfo(info): {
-                    keyboard.haveServerRepeat = true
-                    keyboard.repeatRate = info.rate
-                    keyboard.repeatDelay = info.delay
-                }
-                WlKeyboardKey(key): {
-                    selections.keySerial = key.serial
-                    launchStateKeySerial(key.serial)
-                    if keyboard.focus == 0 continue
-                    const focused = keyboardWindowOf(&records, keyboard.focus) else { continue }
-                    const window = focused.Slot
-                    if key.stateValue == 1 {
-                        grabSerial = key.serial
-                    }
-                    keyboard.keyTime = key.time
-                    deliverKey(&keyboard, window, key.key + 8, key.stateValue == 1 || key.stateValue == 2, false, buttonMask)
-                }
-                WlCallbackDone(done): {
-                    if done.proxy != keyboard.repeatCallback || keyboard.repeatCallback == 0 continue
-                    wlProxyDestroyRaw(keyboard.repeatCallback)
-                    keyboard.repeatCallback = 0
-                    if keyboard.focus == 0 || keyboard.repeatKey == 0 continue
-                    const focused = keyboardWindowOf(&records, keyboard.focus) else { continue }
-                    const window = focused.Slot
-                    const repeated = keyboard.repeatKey
-                    deliverKey(&keyboard, window, repeated, true, true, buttonMask)
-                }
-                WlPointerButton(button): {
-                    if pointerSlot == noWidget() continue
-                    const pressed = button.stateValue == 1
-                    if pressed {
-                        pressSerial = button.serial
-                        grabSerial = button.serial
-                        selections.pressSerial = button.serial
-                        launchStatePointerSerial(button.serial)
-                    }
-                    var kind EventType = .ButtonRelease
-                    if pressed {
-                        kind = .ButtonPress
-                    }
-                    var clicked = buttonEvent(kind, pointerSlot, button.time, keyboard.modifiers | buttonMask, gdkButtonOf(button.button), pointerX, pointerY)
-                    clicked.serial = pressSerial
-                    const bit = buttonMaskOf(button.button)
-                    if pressed && !implicitGrab {
-                        implicitGrab = true
-                    }
-                    if !pressed && implicitGrab && (buttonMask & ~bit) == 0 {
-                        implicitGrab = false
-                    }
-                    if pressed {
-                        buttonMask = buttonMask | bit
-                    } else {
-                        buttonMask = buttonMask & ~bit
-                    }
-                    deliverPointing(&records, &globals, clicked)
-                    cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
-                }
-                _: {}
-            }
+            dispatched = true
+            const previous = swapInputDispatch(true)
+            loopDispatchEvent(&globals, &loopStop, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &axes, &cursorShown, &keyboard, &selections, &transfers, &transferDoneSender, $event)
+            discard swapInputDispatch(previous)
         }
         var wanted = presentedWindows()
         var index u64 = 0
@@ -1509,6 +1545,7 @@ task uiLoop($identifier String) i32 {
                 }
                 record.opaque = frameOpaque
             }
+            syncBackgroundEffect(clockWindow)
             const atlasVersion = frame.AtlasVersion
             const windowRecord { slot generation key surface shell toplevel configured width height renderReady dirty sentAtlas sequence frames pool decoration geometry inputRegion opaque bounds hints popup layerSurface layerNamespace layerNamespaceSet layerLayer layerMonitorRaw layerPendingWidth layerPendingHeight layerConfiguredWidth layerConfiguredHeight layerSentWidth layerSentHeight layerSentExclusiveZone layerRemap } = record
             discard renderReady
@@ -1594,8 +1631,13 @@ task uiLoop($identifier String) i32 {
             $lent.wait()
         }
         discard connection.Flush()
-        if !applicationKeepsRunning() break
-        dispatchTimeouts()
+        if application && !applicationKeepsRunning() {
+            stopped = true
+            break
+        }
+        if dispatchTimeouts() {
+            dispatched = true
+        }
         var lookWait = uiDeadlineWait()
         if popupWorkPending(&records) {
             lookWait = 0
@@ -1604,53 +1646,72 @@ task uiLoop($identifier String) i32 {
         if repeatWait < lookWait {
             lookWait = repeatWait
         }
+        if !block {
+            lookWait = 0
+        }
         select {
             const frame = frameReceiver.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 discard frame
                 clearFrameWake()
                 markWindowsDirty(&records)
             }
             const woken = wakeReceiver.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 discard woken
                 discard connection.DispatchPending()
                 resumeSender.send(1) else error {
                     discard error
+                    broken = true
                     break
                 }
             }
             const changed = settingsReceiver.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 applyPortalUpdate(changed)
                 markWindowsDirty(&records)
             }
             const watched = watchWakeReceiver.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 discard watched
-                gio.SettingsDispatch()
+                gio.ContextDispatch()
                 watchStepSender.send(currentSettingsWatchStep()) else error {
                     discard error
+                    broken = true
                     break
                 }
                 markWindowsDirty(&records)
             }
             const finished = transferDoneReceiver.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 joinSelectionTransfer(&transfers, finished)
+            }
+            const posted = postReceiver.receive(): {
+                setLoopParked(false)
+                dispatched = true
+                runUiPost(posted)
+                markWindowsDirty(&records)
             }
             const request = busRequests.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 handleApplicationBusMessage(request)
                 markWindowsDirty(&records)
             }
             const accessible = atspiEvents.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 atspiHandleIncoming(accessible)
                 markWindowsDirty(&records)
             }
             const key = readyReceiver.receive(): {
                 setLoopParked(false)
+                dispatched = true
                 match recordIndexOfKey(&records, key) {
                     None: {}
                     Some(found): {
@@ -1663,7 +1724,9 @@ task uiLoop($identifier String) i32 {
             }
             timeout lookWait: {
                 setLoopParked(false)
-                dispatchTimeouts()
+                if dispatchTimeouts() {
+                    dispatched = true
+                }
                 lookEdgeReached()
                 expireFocusRings()
                 keyRepeatDue(&keyboard, wlDisplay { raw = connection.display })
@@ -1672,10 +1735,502 @@ task uiLoop($identifier String) i32 {
             else error: {
                 setLoopParked(false)
                 discard error
+                broken = true
                 break
             }
         }
+        break
     }
+    loopStep {
+        session = loopSession {
+            connection = connection
+            globals = globals
+            identifier = identifier
+            application = application
+            adopted = adopted
+            stopped = stopped
+            broken = broken
+            busRequests = busRequests
+            busSender = busSender
+            settingsReceiver = settingsReceiver
+            applicationControl = applicationControl
+            busTask = busTask
+            atspiEvents = atspiEvents
+            atspiOutSender = atspiOutSender
+            atspiEnds = atspiEnds
+            atspiTask = atspiTask
+            exitStatus = exitStatus
+            wakeReceiver = wakeReceiver
+            resumeSender = resumeSender
+            readySender = readySender
+            readyReceiver = readyReceiver
+            loopStop = loopStop
+            reader = reader
+            watchWakeReceiver = watchWakeReceiver
+            watchStepSender = watchStepSender
+            settingsWatcher = settingsWatcher
+            records = records
+            idleInhibitors = idleInhibitors
+            nextKey = nextKey
+            pointerWindow = pointerWindow
+            pointerSerial = pointerSerial
+            pointerX = pointerX
+            pointerY = pointerY
+            pointerSlot = pointerSlot
+            buttonMask = buttonMask
+            implicitGrab = implicitGrab
+            pressSerial = pressSerial
+            grabSerial = grabSerial
+            axes = axes
+            cursorShown = cursorShown
+            dragShape = dragShape
+            keyboard = keyboard
+            frameReceiver = frameReceiver
+            selections = selections
+            transfers = transfers
+            transferDoneSender = transferDoneSender
+            transferDoneReceiver = transferDoneReceiver
+            postReceiver = postReceiver
+        }
+        dispatched = dispatched
+    }
+}
+
+/// Dispatches one Wayland event of the display to its window, seat or selection.
+fn loopDispatchEvent(&globals platformGlobals, &loopStop loopStopSignal, &records arena<windowRecord>, &pointerWindow Option<u64>, &pointerSerial u32, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &implicitGrab bool, &pressSerial u32, &grabSerial u32, &axes axisFrame, &cursorShown u32, &keyboard keyboardSeat, &selections waylandSelections, &transfers arena<selectionTransfer>, &transferDoneSender Sender<u64>, $event wlEvent) void {
+    if isMonitorEvent(event) {
+        monitorHandleEvent($event)
+        return
+    }
+    match event {
+        XdgWmBasePing(ping): globals.wmBase.Pong(ping.serial)
+        WlRegistryGlobal(global): monitorRegistryGlobal(global.name, global.interface, global.version)
+        WlRegistryGlobalRemove(removed): monitorRegistryRemove(removed.name)
+        WlSurfaceEnter(entered): {
+            const window = recordIdOfSurface(&records, entered.proxy) else { return }
+            monitorSurfaceEnter(window, entered.output)
+        }
+        WlSurfaceLeave(left): {
+            const window = recordIdOfSurface(&records, left.proxy) else { return }
+            monitorSurfaceLeave(window, left.output)
+        }
+        WlDataDeviceDataOffer(offer): selectionDataOffer(&selections, offer.id)
+        WlDataOfferOffer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
+        WlDataDeviceSelection(selection): selectionClipboardChanged(&selections, selection.id)
+        WlDataSourceSend(send): loopOnWlDataSourceSend(&loopStop, &selections, &transfers, &transferDoneSender, send)
+        WlDataSourceCancelled(cancelled): loopOnWlDataSourceCancelled(&selections, cancelled)
+        WlDataSourceDndDropPerformed(performed): dragSourceDropPerformed(performed.proxy)
+        WlDataSourceDndFinished(finished): dragSourceDndFinished(finished.proxy)
+        WlDataSourceAction(chosen): dragSourceAction(chosen.proxy, chosen.dndAction)
+        WlDataDeviceEnter(entered): dndDeviceEnter(&records, &globals, &selections, entered)
+        WlDataDeviceLeave(left): {
+            discard left
+            dndDeviceLeave(&records, &globals)
+        }
+        WlDataDeviceMotion(moved): dndDeviceMotion(&records, &globals, &selections, moved)
+        WlDataDeviceDrop(dropped): {
+            discard dropped
+            dndDeviceDrop(&records, &globals, &selections)
+        }
+        WlDataOfferSourceActions(offered): dndOfferSourceActions(&records, &globals, &selections, offered.proxy, offered.sourceActions)
+        WlDataOfferAction(offered): dndOfferAction(&records, &globals, &selections, offered.proxy, offered.dndAction)
+        ZwpPrimarySelectionDeviceV1DataOffer(offer): selectionPrimaryDataOffer(&selections, offer.offer)
+        ZwpPrimarySelectionOfferV1Offer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
+        ZwpPrimarySelectionDeviceV1Selection(selection): selectionPrimaryChanged(&selections, selection.id)
+        ZwpPrimarySelectionSourceV1Send(send): loopOnZwpPrimarySelectionSourceV1Send(&loopStop, &selections, &transfers, &transferDoneSender, send)
+        ZwpPrimarySelectionSourceV1Cancelled(cancelled): selectionPrimarySourceCancelled(&selections, cancelled.proxy)
+        ZwpTextInputV3Enter(entered): {
+            discard entered
+            discard ui.Edit(fn(&state UiState) Option<WidgetId> { imTextInputFocus(&state, true) })
+        }
+        ZwpTextInputV3Leave(left): {
+            discard left
+            imDispatchLeave()
+        }
+        ZwpTextInputV3PreeditString(preedit): {
+            ui.Edit(fn(&state UiState) void capture(preedit) { imPendingPreedit(&state, preedit.text, preedit.cursorBegin, preedit.cursorEnd) })
+        }
+        ZwpTextInputV3CommitString(committed): {
+            ui.Edit(fn(&state UiState) void capture(committed) { imPendingCommit(&state, committed.text) })
+        }
+        ZwpTextInputV3DeleteSurroundingText(deleted): {
+            ui.Edit(fn(&state UiState) void capture(deleted) { imPendingDelete(&state, deleted.beforeLength, deleted.afterLength) })
+        }
+        ZwpTextInputV3Done(done): imDispatchDone(done.serial)
+        WlSeatCapabilities(capabilities): {
+            seatCapabilitiesChanged(&globals, capabilities.capabilities)
+        }
+        XdgToplevelConfigure(configure): loopOnXdgToplevelConfigure(&globals, &records, $configure)
+        XdgToplevelConfigureBounds(announced): loopOnXdgToplevelConfigureBounds(&records, announced)
+        XdgSurfaceConfigure(configure): loopOnXdgSurfaceConfigure(&records, configure)
+        XdgPopupConfigure(placed): {
+            popupConfigureEvent(&records, placed.proxy, placed.x, placed.y, placed.width, placed.height)
+        }
+        XdgPopupRepositioned(moved): {
+            popupRepositionedEvent(&records, moved.proxy, moved.token)
+        }
+        XdgPopupPopupDone(done): {
+            popupDoneEvent(&records, done.proxy)
+        }
+        XdgToplevelClose(close): loopOnXdgToplevelClose(&records, close)
+        ZwlrLayerSurfaceV1Configure(configure): loopOnZwlrLayerSurfaceV1Configure(&records, configure)
+        ZwlrLayerSurfaceV1Closed(closed): {
+            layerHandleClosed(&records, closed.proxy)
+        }
+        WlPointerEnter(enter): loopOnWlPointerEnter(&globals, &records, &pointerWindow, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &cursorShown, &keyboard, enter)
+        WlPointerMotion(motion): loopOnWlPointerMotion(&globals, &records, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &pressSerial, &cursorShown, &keyboard, motion)
+        WlPointerLeave(leave): loopOnWlPointerLeave(&globals, &records, &pointerWindow, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &keyboard, leave)
+        WlPointerAxis(axis): {
+            if pointerSlot != noWidget() {
+                axisValue(&axes, axis.axis, axis.value, axis.time)
+            }
+        }
+        WlPointerAxisSource(source): {
+            if pointerSlot != noWidget() {
+                axes.source = source.axisSource
+            }
+        }
+        WlPointerAxisStop(halted): {
+            if pointerSlot != noWidget() {
+                axisStop(&axes, halted.axis, halted.time)
+            }
+        }
+        WlPointerAxisDiscrete(notch): {
+            if pointerSlot != noWidget() {
+                axisValue120(&axes, notch.axis, notch.discrete * 120)
+            }
+        }
+        WlPointerAxisValue120(fine): {
+            if pointerSlot != noWidget() {
+                axisValue120(&axes, fine.axis, fine.value120)
+            }
+        }
+        WlPointerAxisRelativeDirection(relative): {
+            if pointerSlot != noWidget() {
+                axes.inverted = relative.direction == 1
+            }
+        }
+        WlPointerFrame(frame): loopOnWlPointerFrame(&globals, &records, &pointerX, &pointerY, &pointerSlot, &buttonMask, &axes, &keyboard, frame)
+        WlKeyboardKeymap(keymap): {
+            discard loadXkbKeymap(&keyboard.xkb, keymap.formatValue, keymap.fd, keymap.size)
+        }
+        WlKeyboardEnter(enter): loopOnWlKeyboardEnter(&records, &keyboard, enter)
+        WlKeyboardLeave(leave): loopOnWlKeyboardLeave(&records, &keyboard, leave)
+        WlKeyboardModifiers(modifiers): {
+            keyboardModifiers(&keyboard, modifiers.modsDepressed, modifiers.modsLatched, modifiers.modsLocked, modifiers.group)
+        }
+        WlKeyboardRepeatInfo(info): {
+            keyboard.haveServerRepeat = true
+            keyboard.repeatRate = info.rate
+            keyboard.repeatDelay = info.delay
+        }
+        WlKeyboardKey(key): loopOnWlKeyboardKey(&records, &buttonMask, &grabSerial, &keyboard, &selections, key)
+        WlCallbackDone(done): loopOnWlCallbackDone(&records, &buttonMask, &keyboard, done)
+        WlPointerButton(button): loopOnWlPointerButton(&globals, &records, &pointerSerial, &pointerX, &pointerY, &pointerSlot, &buttonMask, &implicitGrab, &pressSerial, &grabSerial, &cursorShown, &keyboard, &selections, button)
+        _: {}
+    }
+}
+
+fn loopOnWlDataSourceSend(&loopStop loopStopSignal, &selections waylandSelections, &transfers arena<selectionTransfer>, &transferDoneSender Sender<u64>, send wlDataSourceSendEvent) void {
+    if sourceIsClipboard(&selections, send.proxy) {
+        selectionSend(&selections, &transfers, false, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+        return
+    }
+    if isDragSource(send.proxy) {
+        dragSourceSend(&selections, &transfers, send.proxy, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+        return
+    }
+    discard selectionCloseNative(send.fd)
+}
+
+fn loopOnWlDataSourceCancelled(&selections waylandSelections, cancelled wlDataSourceCancelledEvent) void {
+    if isDragSource(cancelled.proxy) {
+        dragSourceCancelled(cancelled.proxy)
+    } else {
+        selectionSourceCancelled(&selections, cancelled.proxy)
+    }
+}
+
+fn loopOnZwpPrimarySelectionSourceV1Send(&loopStop loopStopSignal, &selections waylandSelections, &transfers arena<selectionTransfer>, &transferDoneSender Sender<u64>, send zwpPrimarySelectionSourceV1SendEvent) void {
+    if sourceIsPrimary(&selections, send.proxy) {
+        selectionSend(&selections, &transfers, true, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+    } else {
+        discard selectionCloseNative(send.fd)
+    }
+}
+
+fn loopOnXdgToplevelConfigure(&globals platformGlobals, &records arena<windowRecord>, $configure xdgToplevelConfigureEvent) void {
+    match recordIndexOfSurface(&records, configure.proxy) {
+        None: {}
+        Some(index): {
+            const taken = records.take(index) else { return }
+            var record = taken
+            var width = configure.width
+            var height = configure.height
+            var configuredEvent = configure
+            const toplevelState = toplevelStateFromXdg(&configuredEvent.states, globals.wmVersion)
+            if width > 0 && height > 0 && (toplevelState & windowFixedSizeStates()) == 0 {
+                width = constrainedWindowSize(width, record.hints[0], record.hints[2])
+                height = constrainedWindowSize(height, record.hints[1], record.hints[3])
+            }
+            if width <= 0 || height <= 0 {
+                const size = initialWindowSize(record.slot, record.bounds)
+                if width <= 0 {
+                    width = size[0]
+                }
+                if height <= 0 {
+                    height = size[1]
+                }
+            }
+            if width != record.width || height != record.height {
+                record.dirty = true
+            }
+            const configured = record.slot
+            const configuredWidth = width
+            const configuredHeight = height
+            ui.Edit(fn(&state UiState) void capture(configured, toplevelState, configuredWidth, configuredHeight) {
+                applyToplevelState(&state, configured, toplevelState)
+                windowSizeChanged(&state, configured, configuredWidth, configuredHeight)
+            })
+            record.width = width
+            record.height = height
+            records.restore(index, $record)
+        }
+    }
+}
+
+fn loopOnXdgToplevelConfigureBounds(&records arena<windowRecord>, announced xdgToplevelConfigureBoundsEvent) void {
+    match recordIndexOfSurface(&records, announced.proxy) {
+        None: {}
+        Some(index): {
+            const taken = records.take(index) else { return }
+            var record = taken
+            record.bounds = [announced.width, announced.height]
+            records.restore(index, $record)
+        }
+    }
+}
+
+fn loopOnXdgSurfaceConfigure(&records arena<windowRecord>, configure xdgSurfaceConfigureEvent) void {
+    match recordIndexOfSurface(&records, configure.proxy) {
+        None: {}
+        Some(index): {
+            const taken = records.take(index) else { return }
+            var record = taken
+            record.shell.AckConfigure(configure.serial)
+            record.popup.lastSerial = configure.serial
+            const isPopup = record.popup.active
+            if !isPopup {
+                record.configured = true
+                record.dirty = true
+            }
+            records.restore(index, $record)
+            if isPopup {
+                popupSurfaceConfigured(&records, index)
+            }
+        }
+    }
+}
+
+fn loopOnXdgToplevelClose(&records arena<windowRecord>, close xdgToplevelCloseEvent) void {
+    match recordIndexOfSurface(&records, close.proxy) {
+        None: {}
+        Some(index): {
+            const record = records.take(index) else { return }
+            const id = WidgetId { Slot = record.slot Generation = record.generation }
+            records.restore(index, $record)
+            windowDeleteEvent(id)
+        }
+    }
+}
+
+fn loopOnZwlrLayerSurfaceV1Configure(&records arena<windowRecord>, configure zwlrLayerSurfaceV1ConfigureEvent) void {
+    match recordIndexOfSurface(&records, configure.proxy) {
+        None: {}
+        Some(index): {
+            layerHandleConfigure(&records, index, configure.width, configure.height, configure.serial)
+        }
+    }
+}
+
+fn loopOnWlPointerEnter(&globals platformGlobals, &records arena<windowRecord>, &pointerWindow Option<u64>, &pointerSerial u32, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &cursorShown u32, &keyboard keyboardSeat, enter wlPointerEnterEvent) void {
+    pointerWindow = recordIndexOfSurface(&records, enter.surface)
+    match pointerWindow {
+        None: {}
+        Some(index): {
+            const record = records.take(index) else { return }
+            const slot = record.slot
+            records.restore(index, $record)
+            pointerSlot = slot
+            pointerSerial = enter.serial
+            pointerX = enter.surfaceX
+            pointerY = enter.surfaceY
+            seatPointerMoved(slot, pointerX, pointerY)
+            buttonMask = 0
+            cursorShown = 0
+            var entered = pointerEvent(.EnterNotify, slot, 0, keyboard.modifiers, pointerX, pointerY)
+            entered.serial = enter.serial
+            deliverPointing(&records, &globals, entered)
+            cursorShown = showCursor(&globals, slot, pointerX, pointerY, pointerSerial, cursorShown)
+        }
+    }
+}
+
+fn loopOnWlPointerMotion(&globals platformGlobals, &records arena<windowRecord>, &pointerSerial u32, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &pressSerial u32, &cursorShown u32, &keyboard keyboardSeat, motion wlPointerMotionEvent) void {
+    if pointerSlot == noWidget() return
+    pointerX = motion.surfaceX
+    pointerY = motion.surfaceY
+    seatPointerMoved(pointerSlot, pointerX, pointerY)
+    var moved = pointerEvent(.MotionNotify, pointerSlot, motion.time, keyboard.modifiers | buttonMask, pointerX, pointerY)
+    const lastPress = pressSerial + 0
+    moved.serial = lastPress
+    deliverPointing(&records, &globals, moved)
+    cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
+}
+
+fn loopOnWlPointerLeave(&globals platformGlobals, &records arena<windowRecord>, &pointerWindow Option<u64>, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &implicitGrab bool, &pressSerial u32, &keyboard keyboardSeat, leave wlPointerLeaveEvent) void {
+    discard leave
+    seatPointerMoved(noWidget(), 0.0, 0.0)
+    if pointerSlot != noWidget() {
+        if buttonMask != 0 && implicitGrab {
+            implicitGrab = false
+            deliverPointing(&records, &globals, grabBrokenEvent(pointerSlot, keyboard.modifiers | buttonMask))
+        }
+        var left = pointerEvent(.LeaveNotify, pointerSlot, 0, keyboard.modifiers | buttonMask, pointerX, pointerY)
+        const lastPress = pressSerial + 0
+        left.serial = lastPress
+        deliverPointing(&records, &globals, left)
+    }
+    pointerWindow = .None
+    pointerSlot = noWidget()
+}
+
+fn loopOnWlPointerFrame(&globals platformGlobals, &records arena<windowRecord>, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &axes axisFrame, &keyboard keyboardSeat, frame wlPointerFrameEvent) void {
+    discard frame
+    if pointerSlot != noWidget() {
+        match flushAxisFrame(&axes, pointerSlot, keyboard.modifiers | buttonMask, pointerX, pointerY) {
+            None: {}
+            Some(scrolled): { deliverPointing(&records, &globals, scrolled) }
+        }
+    }
+    axes = newAxisFrame()
+}
+
+fn loopOnWlKeyboardEnter(&records arena<windowRecord>, &keyboard keyboardSeat, enter wlKeyboardEnterEvent) void {
+    match keyboardWindowOf(&records, enter.surface) {
+        None: {}
+        Some(window): {
+            keyboard.focus = enter.surface
+            keyboard.repeatKey = 0
+            setWindowActive(window, true)
+            launchStateFocus(enter.surface)
+        }
+    }
+}
+
+fn loopOnWlKeyboardLeave(&records arena<windowRecord>, &keyboard keyboardSeat, leave wlKeyboardLeaveEvent) void {
+    discard leave
+    launchStateFocus(0)
+    match keyboardWindowOf(&records, keyboard.focus) {
+        None: {}
+        Some(window): { setWindowActive(window, false) }
+    }
+    keyboardLeft(&keyboard)
+}
+
+fn loopOnWlKeyboardKey(&records arena<windowRecord>, &buttonMask u32, &grabSerial u32, &keyboard keyboardSeat, &selections waylandSelections, key wlKeyboardKeyEvent) void {
+    selections.keySerial = key.serial
+    launchStateKeySerial(key.serial)
+    if keyboard.focus == 0 return
+    const focused = keyboardWindowOf(&records, keyboard.focus) else { return }
+    const window = focused.Slot
+    if key.stateValue == 1 {
+        grabSerial = key.serial
+    }
+    keyboard.keyTime = key.time
+    deliverKey(&keyboard, window, key.key + 8, key.stateValue == 1 || key.stateValue == 2, false, buttonMask)
+}
+
+fn loopOnWlCallbackDone(&records arena<windowRecord>, &buttonMask u32, &keyboard keyboardSeat, done wlCallbackDoneEvent) void {
+    if done.proxy != keyboard.repeatCallback || keyboard.repeatCallback == 0 return
+    wlProxyDestroyRaw(keyboard.repeatCallback)
+    keyboard.repeatCallback = 0
+    if keyboard.focus == 0 || keyboard.repeatKey == 0 return
+    const focused = keyboardWindowOf(&records, keyboard.focus) else { return }
+    const window = focused.Slot
+    const repeated = keyboard.repeatKey
+    deliverKey(&keyboard, window, repeated, true, true, buttonMask)
+}
+
+fn loopOnWlPointerButton(&globals platformGlobals, &records arena<windowRecord>, &pointerSerial u32, &pointerX f64, &pointerY f64, &pointerSlot u32, &buttonMask u32, &implicitGrab bool, &pressSerial u32, &grabSerial u32, &cursorShown u32, &keyboard keyboardSeat, &selections waylandSelections, button wlPointerButtonEvent) void {
+    if pointerSlot == noWidget() return
+    const pressed = button.stateValue == 1
+    if pressed {
+        pressSerial = button.serial
+        grabSerial = button.serial
+        selections.pressSerial = button.serial
+        launchStatePointerSerial(button.serial)
+    }
+    var kind EventType = .ButtonRelease
+    if pressed {
+        kind = .ButtonPress
+    }
+    var clicked = buttonEvent(kind, pointerSlot, button.time, keyboard.modifiers | buttonMask, gdkButtonOf(button.button), pointerX, pointerY)
+    const lastPress = pressSerial + 0
+    clicked.serial = lastPress
+    const bit = buttonMaskOf(button.button)
+    if pressed && !implicitGrab {
+        implicitGrab = true
+    }
+    if !pressed && implicitGrab && (buttonMask & ~bit) == 0 {
+        implicitGrab = false
+    }
+    if pressed {
+        buttonMask = buttonMask | bit
+    } else {
+        buttonMask = buttonMask & ~bit
+    }
+    deliverPointing(&records, &globals, clicked)
+    cursorShown = showCursor(&globals, pointerSlot, pointerX, pointerY, pointerSerial, cursorShown)
+}
+
+/// gdk_display_close: closes the windows, the bus and the loop's helper tasks.
+task closeLoopSession($session loopSession) i32 {
+    const loopSession { connection as closingConnection globals identifier application adopted stopped broken busRequests busSender settingsReceiver applicationControl busTask atspiEvents atspiOutSender atspiEnds atspiTask exitStatus wakeReceiver resumeSender readySender readyReceiver loopStop reader watchWakeReceiver watchStepSender settingsWatcher records as closingRecords idleInhibitors as closingIdleInhibitors nextKey pointerWindow pointerSerial pointerX pointerY pointerSlot buttonMask implicitGrab pressSerial grabSerial axes cursorShown dragShape keyboard frameReceiver selections transfers as closingTransfers transferDoneSender transferDoneReceiver postReceiver } = session
+    var records = closingRecords
+    var idleInhibitors = closingIdleInhibitors
+    var transfers = closingTransfers
+    var connection = closingConnection
+    discard globals
+    discard identifier
+    discard adopted
+    discard stopped
+    discard broken
+    discard readySender
+    discard readyReceiver
+    discard nextKey
+    discard pointerWindow
+    discard pointerSerial
+    discard pointerX
+    discard pointerY
+    discard pointerSlot
+    discard buttonMask
+    discard implicitGrab
+    discard pressSerial
+    discard grabSerial
+    discard axes
+    discard cursorShown
+    discard dragShape
+    discard keyboard
+    discard frameReceiver
+    discard selections
+    discard transferDoneSender
+    discard transferDoneReceiver
+    discard postReceiver
+    forgetUiPostChannel()
+    forgetMonitors()
+    forgetMenuExports()
+    stopAllFdWatches()
     var remaining u64 = 0
     while remaining < records.len() {
         const record = records.take(remaining) else {
@@ -1687,7 +2242,9 @@ task uiLoop($identifier String) i32 {
         remaining += 1
     }
     discard connection.Flush()
-    applicationShutdown()
+    if application {
+        applicationShutdown()
+    }
     var outbox = takeApplicationOutbox()
     if outbox.len() > 0 {
         const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
@@ -1717,6 +2274,92 @@ task uiLoop($identifier String) i32 {
     discard busTask
     loopStop.Close()
     exitStatus
+}
+
+/// A function another thread asked the UI thread to run.
+struct uiPost {
+    run transferable fn() void
+}
+
+struct uiPostLinks {
+    open bool
+    sender Option<Sender<uiPost>>
+    receiver Option<Receiver<uiPost>>
+}
+
+@threadlocal
+var uiPosts uiPostLinks = uiPostLinks { open = false sender = .None receiver = .None }
+
+/// A handle on the UI thread's loop that any thread can hold: functions posted through it run on the UI
+/// thread in the order they were posted, as g_main_context_invoke on the default context does.
+struct UiDispatcher {
+    sender Sender<uiPost>
+
+    /// Queues callback and wakes the UI loop; the loop runs it between two iterations.
+    fn Post(self, $callback transferable fn() void) void {
+        const sending = spawn sendUiPost(self.sender.clone(), uiPost { run = callback })
+        $sending.wait()
+    }
+}
+
+/// The dispatcher of the calling thread's UI loop, usable from other threads once moved there.
+fn GetUiDispatcher() UiDispatcher {
+    ensureUiPostChannel()
+    const sender = uiPosts.Edit(fn(&links uiPostLinks) Sender<uiPost> {
+        const live = replace links.sender with .None else { panic("the UI post channel is missing") }
+        const copy = live.clone()
+        links.sender = .Some(live)
+        copy
+    })
+    UiDispatcher { sender = sender }
+}
+
+task sendUiPost($sender Sender<uiPost>, $post uiPost) void {
+    sender.send(post) else error {
+        discard error
+        return
+    }
+}
+
+fn ensureUiPostChannel() void {
+    uiPosts.Edit(fn(&links uiPostLinks) void {
+        if links.open return
+        links.open = true
+        const Channel { sender receiver } = channel<uiPost>(4096)
+        links.sender = .Some(sender)
+        links.receiver = .Some(receiver)
+    })
+}
+
+fn takeUiPostReceiver() Receiver<uiPost> {
+    ensureUiPostChannel()
+    uiPosts.Edit(fn(&links uiPostLinks) Receiver<uiPost> {
+        const taken = replace links.receiver with .None else { panic("the UI post receiver is already in use") }
+        taken
+    })
+}
+
+/// The loop closed: dispatchers handed out so far fail quietly, a later loop gets a new channel.
+fn forgetUiPostChannel() void {
+    uiPosts.Edit(fn(&links uiPostLinks) void {
+        links.open = false
+        const sender = replace links.sender with .None
+        discard sender
+        const receiver = replace links.receiver with .None
+        discard receiver
+    })
+}
+
+fn runUiPost(post uiPost) void {
+    callUiPost(post.run)
+}
+
+fn callUiPost(run transferable fn() void) void { run() }
+
+/// Keeps a task a handler spawned so that the handler can return at once: the UI loop joins it after the
+/// handlers of the iteration ran, before it waits for the next event.
+fn DeferTask($work Task<void>) void {
+    deferTask($work)
 }
 
 /// Keeps a task spawned from a signal handler until the UI loop joins it after the handlers ran.
@@ -1791,6 +2434,7 @@ fn closeWindowRecord($record windowRecord) void {
     discard inputRegion
     discard opaque
     launchStateWindowRemove(slot, generation)
+    monitorSurfaceGone(WidgetId { Slot = slot Generation = generation })
     discard key
     discard configured
     discard width
@@ -1833,5 +2477,6 @@ fn closeWindowRecord($record windowRecord) void {
     if shell.raw != 0 {
         shell.Destroy()
     }
+    surfaceExtrasDetach(WidgetId { Slot = slot Generation = generation })
     surface.Destroy()
 }

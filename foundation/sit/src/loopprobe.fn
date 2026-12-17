@@ -1,0 +1,115 @@
+package sit
+
+import foundation.worker
+import std.text
+
+struct loopProbeLog {
+    entries own arena<String>
+    ticks u32
+    mapped bool
+}
+
+@threadlocal
+var loopProbeEntries loopProbeLog = loopProbeLog { entries = newArena<String>() ticks = 0 mapped = false }
+
+fn loopProbeNote(entry String) void {
+    loopProbeEntries.Edit(fn(&log loopProbeLog) void capture(entry) { discard log.entries.add(text.Copy(entry)) })
+}
+
+fn loopProbeJoined() String {
+    loopProbeEntries.Edit(fn(&log loopProbeLog) String {
+        var joined = ""
+        var index u64 = 0
+        while index < log.entries.len() {
+            const entry = visitArena<String, String>(&log.entries, index, fn(value String) String { text.Copy(value) })
+            if index > 0 {
+                joined = joined + " "
+            }
+            joined = joined + entry
+            index += 1
+        }
+        joined
+    })
+}
+
+task loopProbePoster($dispatcher UiDispatcher) void {
+    dispatcher.Post(fn() void { loopProbeNote("posted1") })
+    dispatcher.Post(fn() void { loopProbeNote("posted2") })
+}
+
+/// Drives the UI loop without an application: sources by priority, removal, a nested iteration, posts from a
+/// worker thread and a window mapped through Init and Iterate alone.
+fn loopProbe() i32 {
+    Init()
+    SetProgramName("sit-loop-probe")
+    SetApplicationName("Loop Probe")
+    discard AddIdle(PriorityDefaultIdle(), fn() bool {
+        loopProbeNote("idle200")
+        false
+    })
+    discard AddIdle(PriorityHighIdle(), fn() bool {
+        loopProbeNote("idle100")
+        false
+    })
+    discard AddTimeout(PriorityDefault(), 0, fn() bool {
+        loopProbeNote("timeout0")
+        false
+    })
+    const removed = AddIdle(PriorityDefaultIdle(), fn() bool {
+        loopProbeNote("removed-ran")
+        false
+    })
+    loopProbeNote("remove:" + boolText(RemoveSource(removed)) + "," + boolText(RemoveSource(removed)))
+    discard AddTimeout(PriorityDefault(), 30, fn() bool {
+        const count = loopProbeEntries.Edit(fn(&log loopProbeLog) u32 {
+            log.ticks += 1
+            log.ticks
+        })
+        loopProbeNote("tick")
+        count < 3
+    })
+    discard AddIdle(PriorityLow(), fn() bool {
+        discard AddIdle(PriorityHigh(), fn() bool {
+            loopProbeNote("inner")
+            false
+        })
+        loopProbeNote("nested:" + boolText(Iterate(false)))
+        false
+    })
+    const pool = worker.NewPool(1)
+    pool.Start(spawn loopProbePoster(GetUiDispatcher()))
+    const window = NewWindow()
+    window.SetTitle("Loop probe")
+    window.SetDefaultSize(240, 120)
+    window.SetChild(NewLabel("Init and Iterate"))
+    discard window.OnMap(fn() void {
+        loopProbeEntries.Edit(fn(&log loopProbeLog) void { log.mapped = true })
+    })
+    window.Present()
+    const started = monotonicNanoseconds()
+    var iterations u32 = 0
+    while monotonicNanoseconds() - started < 3000000000 {
+        discard Iterate(true)
+        iterations += 1
+        const done = loopProbeEntries.Edit(fn(&log loopProbeLog) bool { log.mapped && log.ticks >= 3 && log.entries.len() >= 11 })
+        if done break
+    }
+    const mapped = loopProbeEntries.Edit(fn(&log loopProbeLog) bool { log.mapped })
+    const joined = loopProbeJoined()
+    print("loop: " + joined)
+    print("loop: mapped " + boolText(mapped) + " program " + GetProgramName() + " application " + GetApplicationName())
+    const expected = "remove:true,false timeout0 idle100 idle200 nested:true inner"
+    if !mapped || !text.StartsWith(joined, expected) || !text.Contains(joined, "posted1 posted2") || text.Contains(joined, "removed-ran") {
+        print("loop: FAIL expected prefix " + expected)
+        pool.Shutdown()
+        return 1
+    }
+    print("loop: OK")
+    pool.Shutdown()
+    0
+}
+
+fn boolText(value bool) String {
+    if value return "true"
+    "false"
+}

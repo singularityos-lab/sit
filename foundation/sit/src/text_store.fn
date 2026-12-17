@@ -96,7 +96,6 @@ struct textStore {
     viewOverlays own arena<tvOverlay>
     retiredScrollMarks own arena<tvRetiredMark>
     contextMenus own arena<textContextMenu>
-    unicode own unicodeTables
     capsLock bool
     clipboard String
     clipboardLocal bool
@@ -138,7 +137,6 @@ fn newTextStore() own textStore {
         viewOverlays = newArena<tvOverlay>()
         retiredScrollMarks = newArena<tvRetiredMark>()
         contextMenus = newArena<textContextMenu>()
-        unicode = newUnicodeTables()
         capsLock = false
         clipboard = ""
         clipboardLocal = false

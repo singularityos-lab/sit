@@ -388,6 +388,7 @@ fn menuRemoveAllIn(&state UiState, menu u32) menuChange {
 fn emitMenuChange(menu WidgetId, change menuChange) void {
     flushMenuEffects()
     if !change.emitted return
+    exportMenuChanged(menu, change.position, change.removed, change.added)
     emitValues(menu, eventMenuItemsChanged(), i64.From(change.position), i64.From(change.removed), i64.From(change.added))
 }
 

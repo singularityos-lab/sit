@@ -1,0 +1,216 @@
+package sit
+
+/// The allocation transform composed with the visual transform of the widget, which acts first in the widget's
+/// content coordinates at x, y, as _gtk_widget_set_visual_transform makes priv->transform.
+fn composeVisualTransform(&node widgetNode, x i32, y i32) void {
+    if !node.visualSet return
+    if node.projected {
+        const dx = realOf(node.projectionOrigin[0] - x)
+        const dy = realOf(node.projectionOrigin[1] - y)
+        const allocation = transformMultiply(transformMultiply(translationMatrix(0.0 - dx, 0.0 - dy), node.projection), translationMatrix(dx, dy))
+        node.projection = transformMultiply(node.visual, allocation)
+    } else {
+        node.projection = node.visual
+    }
+    node.projected = true
+    node.projectionOrigin = [x, y]
+}
+
+fn matrixFinite(matrix [16]f64) bool {
+    var index usize = 0
+    while index < 16 {
+        const value = matrix[index]
+        if value != value || value - value != 0.0 return false
+        index += 1
+    }
+    true
+}
+
+fn realFinite(value f64) bool {
+    value == value && value - value == 0.0
+}
+
+/// _gtk_widget_set_visual_transform: rendering, picking and coordinate conversion follow the transform without a new
+/// layout; natives and non-finite transforms are refused.
+fn widgetSetVisualTransform(id WidgetId, transform Option<Transform>) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, transform) {
+        const slot = liveSlot(&state, id) else { return false }
+        if kindIsNative(widgetKindOf(&state, slot)) return false
+        var wanted = transformIdentity()
+        var present = false
+        match transform {
+            None: {}
+            Some(found): {
+                if !matrixFinite(found.matrix) return false
+                wanted = found.matrix
+                present = true
+            }
+        }
+        var node = takeWidget(&state, slot)
+        if node.visualSet == present && (!present || sameMatrix(node.visual, wanted)) {
+            restoreWidget(&state, slot, $node)
+            return true
+        }
+        node.visualSet = present
+        node.visual = wanted
+        const parent = node.parent
+        restoreWidget(&state, slot, $node)
+        queueAllocate(&state, slot)
+        a11yBoundsChanged(&state, slot)
+        if parent != noWidget() {
+            markDrawPending(&state)
+        }
+        true
+    })
+}
+
+/// _gtk_widget_get_visual_transform.
+fn widgetVisualTransform(id WidgetId) Option<Transform> {
+    ui.Edit(fn(&state UiState) Option<Transform> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const node = takeWidget(&state, slot)
+        const present = node.visualSet
+        const matrix = node.visual
+        restoreWidget(&state, slot, $node)
+        if !present return .None
+        .Some(Transform { matrix = matrix })
+    })
+}
+
+/// _gtk_widget_set_visual_opacity: later opacity changes reuse the widget's content.
+fn widgetSetVisualOpacity(id WidgetId, opacity f64) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, opacity) {
+        const slot = liveSlot(&state, id) else { return false }
+        if kindIsNative(widgetKindOf(&state, slot)) || !realFinite(opacity) return false
+        var node = takeWidget(&state, slot)
+        node.retainOpacity = true
+        var clamped = opacity
+        if clamped < 0.0 {
+            clamped = 0.0
+        }
+        if clamped > 1.0 {
+            clamped = 1.0
+        }
+        const alpha = roundReal(clamped * 255.0) / 255.0
+        node.opacity = alpha
+        restoreWidget(&state, slot, $node)
+        markDrawPending(&state)
+        true
+    })
+}
+
+fn roundReal(value f64) f64 {
+    const whole = truncInt(value + 0.5)
+    realOf(whole)
+}
+
+/// gsk_rounded_rect_normalize: radii that do not fit the box shrink by one common factor.
+fn normalizedRoundedBox(box RoundedBox) RoundedBox {
+    var factor f32 = 1.0
+    const top = box.Widths[0] + box.Widths[1]
+    const bottom = box.Widths[3] + box.Widths[2]
+    const left = box.Heights[0] + box.Heights[3]
+    const right = box.Heights[1] + box.Heights[2]
+    if top > box.Width {
+        factor = smallerF32(factor, box.Width / top)
+    }
+    if bottom > box.Width {
+        factor = smallerF32(factor, box.Width / bottom)
+    }
+    if left > box.Height {
+        factor = smallerF32(factor, box.Height / left)
+    }
+    if right > box.Height {
+        factor = smallerF32(factor, box.Height / right)
+    }
+    if factor >= 1.0 return box
+    var scaled = box
+    var corner usize = 0
+    while corner < 4 {
+        scaled.Widths[corner] = box.Widths[corner] * factor
+        scaled.Heights[corner] = box.Heights[corner] * factor
+        corner += 1
+    }
+    scaled
+}
+
+fn sameRoundedBox(first RoundedBox, second RoundedBox) bool {
+    if first.X != second.X || first.Y != second.Y || first.Width != second.Width || first.Height != second.Height return false
+    var corner usize = 0
+    while corner < 4 {
+        if first.Widths[corner] != second.Widths[corner] || first.Heights[corner] != second.Heights[corner] return false
+        corner += 1
+    }
+    true
+}
+
+/// _gtk_widget_set_visual_clip: a rounded clip in content coordinates for the widget's drawing and picking, without
+/// a new layout; None removes it.
+fn widgetSetVisualClip(id WidgetId, clip Option<RoundedBox>) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, clip) {
+        const slot = liveSlot(&state, id) else { return false }
+        if kindIsNative(widgetKindOf(&state, slot)) return false
+        var normalized = rectBox(0.0, 0.0, 0.0, 0.0)
+        var present = false
+        match clip {
+            None: {}
+            Some(box): {
+                const extents = [box.X, box.Y, box.Width, box.Height]
+                var index usize = 0
+                while index < 4 {
+                    if !realFinite(f64.From(extents[index])) return false
+                    index += 1
+                }
+                if box.Width < 0.0 || box.Height < 0.0 return false
+                var corner usize = 0
+                while corner < 4 {
+                    if !realFinite(f64.From(box.Widths[corner])) || !realFinite(f64.From(box.Heights[corner])) return false
+                    if box.Widths[corner] < 0.0 || box.Heights[corner] < 0.0 return false
+                    corner += 1
+                }
+                normalized = normalizedRoundedBox(box)
+                present = true
+            }
+        }
+        var node = takeWidget(&state, slot)
+        if !present && !node.visualClipSet {
+            restoreWidget(&state, slot, $node)
+            return true
+        }
+        if present && node.visualClipSet && sameRoundedBox(node.visualClip, normalized) {
+            restoreWidget(&state, slot, $node)
+            return true
+        }
+        node.visualClipSet = present
+        node.visualClip = normalized
+        restoreWidget(&state, slot, $node)
+        markDrawPending(&state)
+        true
+    })
+}
+
+/// The visual clip of slot in window coordinates, if it has one.
+fn visualClipBox(&state UiState, slot u32) Option<RoundedBox> {
+    const node = takeWidget(&state, slot)
+    const present = node.visualClipSet
+    var box = node.visualClip
+    const x = node.x
+    const y = node.y
+    restoreWidget(&state, slot, $node)
+    if !present return .None
+    box.X = box.X + narrowReal(realOf(x))
+    box.Y = box.Y + narrowReal(realOf(y))
+    .Some(box)
+}
+
+/// The clip the contents of slot draw under: the one they inherit and the widget's visual clip.
+fn visualClipOf(&state UiState, slot u32, clip NodeClip) NodeClip {
+    const box = visualClipBox(&state, slot) else { return clip }
+    intersectRoundedClip(clip, box)
+}
+
+/// sit_clip_contains.
+fn visualClipContains(&state UiState, slot u32, x f64, y f64) bool {
+    const box = visualClipBox(&state, slot) else { return true }
+    roundedContains(box, x, y)
+}

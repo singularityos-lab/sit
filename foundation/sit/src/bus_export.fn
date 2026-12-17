@@ -1,0 +1,945 @@
+package sit
+
+import gvariant
+import std.text
+
+fn actionAddedEvent() u32 { 1 }
+
+fn actionRemovedEvent() u32 { 2 }
+
+fn actionStateChangedEvent() u32 { 4 }
+
+fn actionEnabledChangedEvent() u32 { 8 }
+
+/// A signal broadcast from an object path of the application.
+fn outgoingSignal(path String, interface String, member String, arguments gvariant.Variant) busOutgoing {
+    busOutgoing {
+        kind = busEventSignal()
+        destination = ""
+        path = text.Copy(path)
+        interface = text.Copy(interface)
+        member = text.Copy(member)
+        errorName = ""
+        replySerial = 0
+        arguments = variantCopy(arguments)
+    }
+}
+
+/// The pending events of one action of an exported group.
+struct pendingActionEvent {
+    name String
+    events u32
+}
+
+/// GActionGroupExporter's pending_changes and pending_source for one group.
+struct actionExportQueue {
+    group WidgetId
+    pending own arena<pendingActionEvent>
+    source u32
+}
+
+struct actionExportTable {
+    queues own arena<actionExportQueue>
+}
+
+@threadlocal
+var actionExports actionExportTable = actionExportTable { queues = newArena<actionExportQueue>() }
+
+/// Whether the application exports its groups on the session bus.
+fn applicationExports(&state UiState) bool {
+    state.objects.application.registered && !state.objects.application.remote && state.objects.application.busAvailable
+}
+
+/// The object path a group is exported at: the application path for the "app" group, PATH/window/ID for the
+/// group of an application window.
+fn exportedGroupPath(&state UiState, group WidgetId) Option<String> {
+    if !applicationExports(&state) return .None
+    const base = text.Copy(state.objects.application.objectPath)
+    const appIndex = state.objects.application.group + 0
+    const appGroup = groupHandleOf(&state, appIndex)
+    if appGroup.Slot == group.Slot && appGroup.Generation == group.Generation return .Some(base)
+    var index u64 = 0
+    while index < state.objects.appWindows.len() {
+        const record = visitArena<appWindowRecord, appWindowRecord>(&state.objects.appWindows, index, fn(item appWindowRecord) appWindowRecord { item })
+        index += 1
+        if !record.live || record.id == 0 continue
+        const handle = groupHandleOf(&state, record.group)
+        if handle.Slot != group.Slot || handle.Generation != group.Generation continue
+        return .Some(base + "/window/" + lookDecimal(u64.From(record.id)))
+    }
+    .None
+}
+
+/// The group exported at path, when one is.
+fn exportedGroupAt(&state UiState, path String) Option<u32> {
+    if !applicationExports(&state) return .None
+    const base = text.Copy(state.objects.application.objectPath)
+    if path == base return .Some(state.objects.application.group)
+    const prefix = base + "/window/"
+    if !text.StartsWith(path, prefix) return .None
+    const digits = sliceOrEmpty(path, text.ByteLen(prefix), text.ByteLen(path))
+    const id = decimalId(digits) else { return .None }
+    var index u64 = 0
+    while index < state.objects.appWindows.len() {
+        const record = visitArena<appWindowRecord, appWindowRecord>(&state.objects.appWindows, index, fn(item appWindowRecord) appWindowRecord { item })
+        index += 1
+        if record.live && record.id == id && windowListIndex(&state, record.window).IsSome() return .Some(record.group)
+    }
+    .None
+}
+
+fn decimalId(digits String) Option<u32> {
+    const total = text.ByteLen(digits)
+    if total == 0 || total > 9 return .None
+    var value u32 = 0
+    var index u64 = 0
+    while index < total {
+        const byte = utf8Byte(digits, index)
+        if byte < 48 || byte > 57 return .None
+        const digit = u32.From(byte - 48) else { return .None }
+        value = value * 10 + digit
+        index += 1
+    }
+    .Some(value)
+}
+
+/// The group signals of an exported group become queued Changed events, as GActionGroupExporter's handlers do.
+fn exportActionNote(group WidgetId, kind u8, name String) void {
+    const exported = ui.Edit(fn(&state UiState) bool capture(group) { exportedGroupPath(&state, group).IsSome() })
+    if !exported return
+    const schedule = actionExports.Edit(fn(&table actionExportTable) bool capture(group, kind, name) {
+        const queue = actionQueueIndex(&table, group)
+        var events = queueEvents(&table, queue, name)
+        if kind == eventGroupActionAdded() {
+            events = events | actionAddedEvent()
+        }
+        if kind == eventGroupActionRemoved() {
+            if (events & actionAddedEvent()) != 0 {
+                events = events & ~actionAddedEvent()
+            } else {
+                events = (events | actionRemovedEvent()) & ~(actionStateChangedEvent() | actionEnabledChangedEvent())
+            }
+        }
+        if kind == eventGroupActionStateChanged() && (events & actionAddedEvent()) == 0 {
+            events = events | actionStateChangedEvent()
+        }
+        if kind == eventGroupActionEnabledChanged() && (events & actionAddedEvent()) == 0 {
+            events = events | actionEnabledChangedEvent()
+        }
+        setQueueEvents(&table, queue, name, events)
+    })
+    if !schedule return
+    const source = AddIdle(PriorityDefaultIdle(), fn() bool capture(group) {
+        dispatchActionExport(group)
+        false
+    })
+    actionExports.Edit(fn(&table actionExportTable) void capture(group, source) {
+        const queue = actionQueueIndex(&table, group)
+        editArena<actionExportQueue, void>(&table.queues, queue, fn(&item actionExportQueue) void capture(source) { item.source = source })
+    })
+}
+
+fn actionQueueIndex(&table actionExportTable, group WidgetId) u64 {
+    var index u64 = 0
+    while index < table.queues.len() {
+        const handle = visitArena<actionExportQueue, WidgetId>(&table.queues, index, fn(item actionExportQueue) WidgetId { item.group })
+        if handle.Slot == group.Slot && handle.Generation == group.Generation return index
+        index += 1
+    }
+    discard table.queues.add(actionExportQueue { group = group pending = newArena<pendingActionEvent>() source = 0 })
+    table.queues.len() - 1
+}
+
+fn queueEvents(&table actionExportTable, queue u64, name String) u32 {
+    editArena<actionExportQueue, u32>(&table.queues, queue, fn(&item actionExportQueue) u32 capture(name) {
+        var index u64 = 0
+        while index < item.pending.len() {
+            const entry = visitArena<pendingActionEvent, pendingActionEvent>(&item.pending, index, fn(value pendingActionEvent) pendingActionEvent { pendingActionEvent { name = text.Copy(value.name) events = value.events } })
+            if text.Equal(entry.name, name) return entry.events
+            index += 1
+        }
+        0
+    })
+}
+
+/// g_action_group_exporter_set_events: true when the idle dispatch must be scheduled now.
+fn setQueueEvents(&table actionExportTable, queue u64, name String, events u32) bool {
+    editArena<actionExportQueue, bool>(&table.queues, queue, fn(&item actionExportQueue) bool capture(name, events) {
+        var kept = newArena<pendingActionEvent>()
+        var found = false
+        var index u64 = 0
+        while index < item.pending.len() {
+            const entry = visitArena<pendingActionEvent, pendingActionEvent>(&item.pending, index, fn(value pendingActionEvent) pendingActionEvent { pendingActionEvent { name = text.Copy(value.name) events = value.events } })
+            index += 1
+            if text.Equal(entry.name, name) {
+                found = true
+                if events != 0 {
+                    discard kept.add(pendingActionEvent { name = text.Copy(name) events = events })
+                }
+                continue
+            }
+            discard kept.add($entry)
+        }
+        if !found && events != 0 {
+            discard kept.add(pendingActionEvent { name = text.Copy(name) events = events })
+        }
+        item.pending = kept
+        const haveEvents = item.pending.len() > 0
+        const queued = item.source != 0
+        if !haveEvents && queued {
+            discard RemoveSource(item.source)
+            item.source = 0
+        }
+        haveEvents && !queued
+    })
+}
+
+/// g_action_group_exporter_dispatch_events: one Changed signal with the removals, enabled and state changes and
+/// the additions queued since the last one.
+fn dispatchActionExport(group WidgetId) void {
+    var pending = actionExports.Edit(fn(&table actionExportTable) own arena<pendingActionEvent> capture(group) {
+        const queue = actionQueueIndex(&table, group)
+        editArena<actionExportQueue, own arena<pendingActionEvent>>(&table.queues, queue, fn(&item actionExportQueue) own arena<pendingActionEvent> {
+            item.source = 0
+            var taken = replace item.pending with newArena<pendingActionEvent>()
+            taken
+        })
+    })
+    ui.Edit(fn(&state UiState) void capture(group, &pending) {
+        const path = exportedGroupPath(&state, group) else { return }
+        const index = group.Slot - groupHandleBase()
+        var removes = gvariant.NewArray()
+        var enabled = gvariant.NewArray()
+        var states = gvariant.NewArray()
+        var adds = gvariant.NewArray()
+        var position u64 = 0
+        while position < pending.len() {
+            const entry = visitArena<pendingActionEvent, pendingActionEvent>(&pending, position, fn(value pendingActionEvent) pendingActionEvent { pendingActionEvent { name = text.Copy(value.name) events = value.events } })
+            position += 1
+            if (entry.events & actionRemovedEvent()) != 0 {
+                removes.Add(gvariant.String(entry.name))
+            }
+            const found = groupLookup(&state, index, entry.name)
+            if (entry.events & actionEnabledChangedEvent()) != 0 {
+                const on = match found {
+                    None: false
+                    Some(entryIndex): actionEnabled(&state, entryIndex)
+                }
+                enabled.Add(gvariant.Entry(gvariant.String(entry.name), gvariant.Bool(on)))
+            }
+            if (entry.events & actionStateChangedEvent()) != 0 {
+                match found {
+                    None: {}
+                    Some(entryIndex): {
+                        match actionState(&state, entryIndex) {
+                            None: {}
+                            Some(value): states.Add(gvariant.Entry(gvariant.String(entry.name), gvariant.Wrap(value)))
+                        }
+                    }
+                }
+            }
+            if (entry.events & actionAddedEvent()) != 0 {
+                adds.Add(gvariant.Entry(gvariant.String(entry.name), actionDescription(&state, index, entry.name)))
+            }
+        }
+        var arguments = gvariant.NewTuple()
+        arguments.Add(removes.Array("s"))
+        arguments.Add(enabled.Array("{sb}"))
+        arguments.Add(states.Array("{sv}"))
+        arguments.Add(adds.Array("{s(bgav)}"))
+        queueBusMessage(&state, outgoingSignal(path, "org.gtk.Actions", "Changed", arguments.Tuple()))
+    })
+}
+
+/// One exported menu: GMenuExporterMenu.
+struct exportMenu {
+    live bool
+    group u32
+    id u32
+    model u32
+    prepared bool
+    items own arena<exportItemLinks>
+}
+
+/// The links of one item: GMenuExporterLink list, in the order the model reports them.
+struct exportItemLinks {
+    names own arena<String>
+    menus own arena<u32>
+}
+
+/// GMenuExporterGroup.
+struct exportGroup {
+    live bool
+    id u32
+    menus own arena<u32>
+    nextMenuId u32
+    prepared bool
+    subscribed i32
+}
+
+/// GMenuExporterRemote: the groups one bus name subscribed, with their counts.
+struct exportRemote {
+    live bool
+    sender String
+    groups own arena<u32>
+    counts own arena<u32>
+}
+
+/// GMenuExporter for one exported model.
+struct menuExporter {
+    live bool
+    path String
+    root u32
+    nextGroupId u32
+    menus own arena<exportMenu>
+    groups own arena<exportGroup>
+    remotes own arena<exportRemote>
+}
+
+struct menuExportTable {
+    exporters own arena<menuExporter>
+}
+
+@threadlocal
+var menuExports menuExportTable = menuExportTable { exporters = newArena<menuExporter>() }
+
+fn menusInterface() String {
+    "org.gtk.Menus"
+}
+
+/// gtk_application_impl_dbus_set_menubar: the menubar is exported at PATH/menus/menubar, the previous one unexported.
+fn applicationExportMenubar(handle WidgetId) void {
+    const publish = ui.Edit(fn(&state UiState) Option<String> {
+        if !applicationExports(&state) return .None
+        .Some(text.Copy(state.objects.application.objectPath) + "/menus/menubar")
+    })
+    const path = publish else { return }
+    unexportMenuModel(path)
+    const model = ui.Edit(fn(&state UiState) Option<u32> capture(handle) { liveMenu(&state, handle) })
+    const index = model else { return }
+    exportMenuModel(path, index)
+}
+
+/// g_dbus_connection_export_menu_model: the root menu goes in a new group.
+fn exportMenuModel(path String, model u32) void {
+    ui.Edit(fn(&state UiState) void capture(path, model) {
+        menuExports.Edit(fn(&table menuExportTable) void capture(&state, path, model) {
+            discard table.exporters.add(menuExporter {
+                live = true path = text.Copy(path) root = 0 nextGroupId = 0
+                menus = newArena<exportMenu>() groups = newArena<exportGroup>() remotes = newArena<exportRemote>()
+            })
+            const exporter = table.exporters.len() - 1
+            editArena<menuExporter, void>(&table.exporters, exporter, fn(&ex menuExporter) void capture(&state, model) {
+                const group = exportCreateGroup(&ex)
+                ex.root = exportGroupAddMenu(&state, &ex, group, model)
+            })
+        })
+    })
+}
+
+/// g_dbus_connection_unexport_menu_model: the exporter and the name watches of its remotes go away.
+fn unexportMenuModel(path String) void {
+    ui.Edit(fn(&state UiState) void capture(path) {
+        menuExports.Edit(fn(&table menuExportTable) void capture(&state, path) {
+            var index u64 = 0
+            while index < table.exporters.len() {
+                editArena<menuExporter, void>(&table.exporters, index, fn(&ex menuExporter) void capture(&state, path) {
+                    if !ex.live || !text.Equal(ex.path, path) return
+                    var remote u64 = 0
+                    while remote < ex.remotes.len() {
+                        const sender = editArena<exportRemote, String>(&ex.remotes, remote, fn(&item exportRemote) String {
+                            if !item.live return ""
+                            item.live = false
+                            text.Copy(item.sender)
+                        })
+                        remote += 1
+                        if text.ByteLen(sender) > 0 {
+                            queueBusMessage(&state, nameWatchMessage("RemoveMatch", sender))
+                        }
+                    }
+                    ex.live = false
+                    ex.menus = newArena<exportMenu>()
+                    ex.groups = newArena<exportGroup>()
+                    ex.remotes = newArena<exportRemote>()
+                })
+                index += 1
+            }
+        })
+    })
+}
+
+/// g_bus_watch_name_on_connection and g_bus_unwatch_name for a remote's bus name.
+fn nameWatchMessage(member String, sender String) busOutgoing {
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',path='/org/freedesktop/DBus',arg0='" + sender + "'"))
+    outgoingCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", member, arguments.Tuple())
+}
+
+fn exportCreateGroup(&ex menuExporter) u32 {
+    const id = ex.nextGroupId
+    ex.nextGroupId += 1
+    discard ex.groups.add(exportGroup { live = true id = id menus = newArena<u32>() nextMenuId = 0 prepared = false subscribed = 0 })
+    id
+}
+
+fn exportGroupIndex(&ex menuExporter, id u32) Option<u64> {
+    var index u64 = 0
+    while index < ex.groups.len() {
+        const matches = visitArena<exportGroup, bool>(&ex.groups, index, fn(item exportGroup) bool capture(id) { item.live && item.id == id })
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// g_menu_exporter_lookup_group: a group a remote names before it exists is created empty.
+fn exportLookupGroup(&ex menuExporter, id u32) u64 {
+    match exportGroupIndex(&ex, id) {
+        Some(found): { return found }
+        None: {}
+    }
+    discard ex.groups.add(exportGroup { live = true id = id menus = newArena<u32>() nextMenuId = 0 prepared = false subscribed = 0 })
+    ex.groups.len() - 1
+}
+
+/// g_menu_exporter_group_add_menu: the menu's key in the exporter's menu table.
+fn exportGroupAddMenu(&state UiState, &ex menuExporter, group u32, model u32) u32 {
+    const groupIndex = exportLookupGroup(&ex, group)
+    const placed = editArena<exportGroup, [2]u32>(&ex.groups, groupIndex, fn(&item exportGroup) [2]u32 {
+        const id = item.nextMenuId
+        item.nextMenuId += 1
+        var prepared u32 = 0
+        if item.prepared {
+            prepared = 1
+        }
+        [id, prepared]
+    })
+    const key = u32.From(ex.menus.len()) else { 0 }
+    discard ex.menus.add(exportMenu { live = true group = group id = placed[0] model = model prepared = false items = newArena<exportItemLinks>() })
+    editArena<exportGroup, void>(&ex.groups, groupIndex, fn(&item exportGroup) void capture(key) { discard item.menus.add(key) })
+    if placed[1] == 1 {
+        exportMenuPrepare(&state, &ex, key)
+    }
+    key
+}
+
+/// g_menu_exporter_menu_prepare.
+fn exportMenuPrepare(&state UiState, &ex menuExporter, key u32) void {
+    const model = editArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(&menu exportMenu) u32 {
+        menu.prepared = true
+        menu.model
+    })
+    const count = menuItemCount(&state, model)
+    if count > 0 {
+        exportMenuItemsChanged(&state, &ex, key, 0, 0, count)
+    }
+}
+
+/// g_menu_exporter_menu_items_changed: the links of the replaced items are rebuilt, and subscribers hear the change.
+fn exportMenuItemsChanged(&state UiState, &ex menuExporter, key u32, position i32, removed i32, added i32) void {
+    const model = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.model })
+    var old = editArena<exportMenu, own arena<exportItemLinks>>(&ex.menus, u64.From(key), fn(&menu exportMenu) own arena<exportItemLinks> {
+        var taken = replace menu.items with newArena<exportItemLinks>()
+        taken
+    })
+    var rebuilt = newArena<exportItemLinks>()
+    const start = u64.From(position) else { 0 }
+    const gone = u64.From(removed) else { 0 }
+    var index u64 = 0
+    while index < old.len() && index < start {
+        const kept = old.take(index) else { break }
+        discard rebuilt.add($kept)
+        index += 1
+    }
+    while index < old.len() && index < start + gone {
+        const dropped = old.take(index) else { break }
+        exportFreeLinks(&ex, $dropped)
+        index += 1
+    }
+    var item = position
+    while item < position + added {
+        const links = exportCreateLinks(&state, &ex, key, model, item)
+        discard rebuilt.add($links)
+        item += 1
+    }
+    while index < old.len() {
+        const kept = old.take(index) else { break }
+        discard rebuilt.add($kept)
+        index += 1
+    }
+    editArena<exportMenu, void>(&ex.menus, u64.From(key), fn(&menu exportMenu) void capture(&rebuilt) {
+        menu.items = replace rebuilt with newArena<exportItemLinks>()
+    })
+    const group = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.group })
+    const id = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.id })
+    if !exportGroupSubscribed(&ex, group) return
+    var report = gvariant.NewTuple()
+    report.Add(gvariant.Uint32(group))
+    report.Add(gvariant.Uint32(id))
+    const reportedPosition = u32.From(position) else { 0 }
+    const reportedRemoved = u32.From(removed) else { 0 }
+    report.Add(gvariant.Uint32(reportedPosition))
+    report.Add(gvariant.Uint32(reportedRemoved))
+    var items = gvariant.NewArray()
+    item = position
+    while item < position + added {
+        items.Add(exportDescribeItem(&state, &ex, key, item))
+        item += 1
+    }
+    report.Add(items.Array("a{sv}"))
+    var reports = gvariant.NewArray()
+    reports.Add(report.Tuple())
+    var arguments = gvariant.NewTuple()
+    arguments.Add(reports.Array("(uuuuaa{sv})"))
+    queueBusMessage(&state, outgoingSignal(ex.path, menusInterface(), "Changed", arguments.Tuple()))
+}
+
+/// g_menu_exporter_menu_create_links: a section stays in the menu's group, any other link opens a new group.
+fn exportCreateLinks(&state UiState, &ex menuExporter, key u32, model u32, item i32) exportItemLinks {
+    const group = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.group })
+    var found = menuItemLinks(&state, model, item)
+    var links = exportItemLinks { names = newArena<String>() menus = newArena<u32>() }
+    var index u64 = 0
+    while index < found.len() {
+        const entry = visitArena<menuLinkEntry, menuLinkEntry>(&found, index, fn(value menuLinkEntry) menuLinkEntry { menuLinkEntry { name = text.Copy(value.name) menu = value.menu } })
+        index += 1
+        if entry.menu == 0 continue
+        var target = group
+        if entry.name != "section" {
+            target = exportCreateGroup(&ex)
+        }
+        const child = exportGroupAddMenu(&state, &ex, target, entry.menu - 1)
+        discard links.names.add(":" + entry.name)
+        discard links.menus.add(child)
+    }
+    links
+}
+
+/// The links of one item of a menu, in the order g_menu_model_iterate_item_links gives them.
+fn menuItemLinks(&state UiState, model u32, item i32) own arena<menuLinkEntry> {
+    var found = newArena<menuLinkEntry>()
+    const position = u64.From(item) else { return found }
+    editArena<menuRecord, own arena<menuLinkEntry>>(&state.objects.menus, u64.From(model), fn(&record menuRecord) own arena<menuLinkEntry> capture(position) {
+        var copy = newArena<menuLinkEntry>()
+        if position >= record.items.len() return copy
+        editArena<menuItemData, own arena<menuLinkEntry>>(&record.items, position, fn(&data menuItemData) own arena<menuLinkEntry> {
+            var links = newArena<menuLinkEntry>()
+            var index u64 = 0
+            while index < data.links.len() {
+                discard links.add(visitArena<menuLinkEntry, menuLinkEntry>(&data.links, index, fn(value menuLinkEntry) menuLinkEntry { menuLinkEntry { name = text.Copy(value.name) menu = value.menu } }))
+                index += 1
+            }
+            links
+        })
+    })
+}
+
+/// The attributes of one item of a menu.
+fn menuItemAttributes(&state UiState, model u32, item i32) own arena<menuAttribute> {
+    var found = newArena<menuAttribute>()
+    const position = u64.From(item) else { return found }
+    editArena<menuRecord, own arena<menuAttribute>>(&state.objects.menus, u64.From(model), fn(&record menuRecord) own arena<menuAttribute> capture(position) {
+        var copy = newArena<menuAttribute>()
+        if position >= record.items.len() return copy
+        editArena<menuItemData, own arena<menuAttribute>>(&record.items, position, fn(&data menuItemData) own arena<menuAttribute> {
+            var attributes = newArena<menuAttribute>()
+            var index u64 = 0
+            while index < data.attributes.len() {
+                discard attributes.add(visitArena<menuAttribute, menuAttribute>(&data.attributes, index, fn(value menuAttribute) menuAttribute { menuAttribute { name = text.Copy(value.name) value = variantCopy(value.value) } }))
+                index += 1
+            }
+            attributes
+        })
+    })
+}
+
+/// g_menu_exporter_menu_describe_item: the attributes, then each link as (group, menu).
+fn exportDescribeItem(&state UiState, &ex menuExporter, key u32, item i32) gvariant.Variant {
+    const model = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.model })
+    var dictionary = gvariant.NewArray()
+    var attributes = menuItemAttributes(&state, model, item)
+    var index u64 = 0
+    while index < attributes.len() {
+        const entry = visitArena<menuAttribute, menuAttribute>(&attributes, index, fn(value menuAttribute) menuAttribute { menuAttribute { name = text.Copy(value.name) value = variantCopy(value.value) } })
+        index += 1
+        dictionary.Add(gvariant.Entry(gvariant.String(entry.name), gvariant.Wrap(entry.value)))
+    }
+    const position = u64.From(item) else { 0 }
+    var names = newArena<String>()
+    var menus = newArena<u32>()
+    editArena<exportMenu, void>(&ex.menus, u64.From(key), fn(&menu exportMenu) void capture(position, &names, &menus) {
+        if position >= menu.items.len() return
+        editArena<exportItemLinks, void>(&menu.items, position, fn(&links exportItemLinks) void capture(&names, &menus) {
+            var link = links.names.len()
+            while link > 0 {
+                link -= 1
+                discard names.add(visitArena<String, String>(&links.names, link, fn(value String) String { text.Copy(value) }))
+                discard menus.add(visitArena<u32, u32>(&links.menus, link, fn(value u32) u32 { value }))
+            }
+        })
+    })
+    index = 0
+    while index < names.len() {
+        const name = visitArena<String, String>(&names, index, fn(value String) String { text.Copy(value) })
+        const child = visitArena<u32, u32>(&menus, index, fn(value u32) u32 { value })
+        index += 1
+        const group = visitArena<exportMenu, u32>(&ex.menus, u64.From(child), fn(menu exportMenu) u32 { menu.group })
+        const id = visitArena<exportMenu, u32>(&ex.menus, u64.From(child), fn(menu exportMenu) u32 { menu.id })
+        var pair = gvariant.NewTuple()
+        pair.Add(gvariant.Uint32(group))
+        pair.Add(gvariant.Uint32(id))
+        dictionary.Add(gvariant.Entry(gvariant.String(name), gvariant.Wrap(pair.Tuple())))
+    }
+    dictionary.Array("{sv}")
+}
+
+/// g_menu_exporter_link_free: every menu a removed item linked to goes away with its own links.
+fn exportFreeLinks(&ex menuExporter, $freed exportItemLinks) void {
+    var links = freed
+    var index u64 = 0
+    while index < links.menus.len() {
+        const child = visitArena<u32, u32>(&links.menus, index, fn(value u32) u32 { value })
+        index += 1
+        exportFreeMenu(&ex, child)
+    }
+}
+
+/// g_menu_exporter_menu_free.
+fn exportFreeMenu(&ex menuExporter, key u32) void {
+    var items = editArena<exportMenu, own arena<exportItemLinks>>(&ex.menus, u64.From(key), fn(&menu exportMenu) own arena<exportItemLinks> {
+        menu.live = false
+        var taken = replace menu.items with newArena<exportItemLinks>()
+        taken
+    })
+    const group = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.group })
+    exportGroupRemoveMenu(&ex, group, key)
+    var index u64 = 0
+    while index < items.len() {
+        const links = items.take(index) else {
+            index += 1
+            continue
+        }
+        index += 1
+        exportFreeLinks(&ex, $links)
+    }
+}
+
+/// g_menu_exporter_group_remove_menu.
+fn exportGroupRemoveMenu(&ex menuExporter, group u32, key u32) void {
+    const groupIndex = exportGroupIndex(&ex, group) else { return }
+    editArena<exportGroup, void>(&ex.groups, groupIndex, fn(&item exportGroup) void capture(key) {
+        var kept = newArena<u32>()
+        var index u64 = 0
+        while index < item.menus.len() {
+            const menu = visitArena<u32, u32>(&item.menus, index, fn(value u32) u32 { value })
+            index += 1
+            if menu != key {
+                discard kept.add(menu)
+            }
+        }
+        item.menus = kept
+    })
+    exportGroupCheckUseless(&ex, groupIndex)
+}
+
+/// g_menu_exporter_group_check_if_useless.
+fn exportGroupCheckUseless(&ex menuExporter, groupIndex u64) void {
+    editArena<exportGroup, void>(&ex.groups, groupIndex, fn(&item exportGroup) void {
+        if item.menus.len() == 0 && item.subscribed == 0 {
+            item.live = false
+        }
+    })
+}
+
+fn exportGroupSubscribed(&ex menuExporter, group u32) bool {
+    const index = exportGroupIndex(&ex, group) else { return false }
+    visitArena<exportGroup, bool>(&ex.groups, index, fn(item exportGroup) bool { item.subscribed > 0 })
+}
+
+/// g_menu_exporter_group_subscribe: the first subscription prepares the root menu, then every non-empty menu of
+/// the group is described.
+fn exportGroupSubscribe(&state UiState, &ex menuExporter, group u32, &described gvariant.Builder) void {
+    const groupIndex = exportLookupGroup(&ex, group)
+    const wasPrepared = editArena<exportGroup, bool>(&ex.groups, groupIndex, fn(&item exportGroup) bool {
+        const before = item.prepared == true
+        item.prepared = true
+        before
+    })
+    if !wasPrepared {
+        const root = exportGroupMenuWithId(&ex, groupIndex, 0)
+        match root {
+            None: {}
+            Some(key): exportMenuPrepare(&state, &ex, key)
+        }
+    }
+    var keys = editArena<exportGroup, own arena<u32>>(&ex.groups, groupIndex, fn(&item exportGroup) own arena<u32> {
+        item.subscribed += 1
+        var copy = newArena<u32>()
+        var index u64 = 0
+        while index < item.menus.len() {
+            discard copy.add(visitArena<u32, u32>(&item.menus, index, fn(value u32) u32 { value }))
+            index += 1
+        }
+        copy
+    })
+    var index u64 = 0
+    while index < keys.len() {
+        const key = visitArena<u32, u32>(&keys, index, fn(value u32) u32 { value })
+        index += 1
+        const count = visitArena<exportMenu, u64>(&ex.menus, u64.From(key), fn(menu exportMenu) u64 { menu.items.len() })
+        if count == 0 continue
+        const id = visitArena<exportMenu, u32>(&ex.menus, u64.From(key), fn(menu exportMenu) u32 { menu.id })
+        var entry = gvariant.NewTuple()
+        entry.Add(gvariant.Uint32(group))
+        entry.Add(gvariant.Uint32(id))
+        var items = gvariant.NewArray()
+        const total = i32.From(count) else { 0 }
+        var item i32 = 0
+        while item < total {
+            items.Add(exportDescribeItem(&state, &ex, key, item))
+            item += 1
+        }
+        entry.Add(items.Array("a{sv}"))
+        described.Add(entry.Tuple())
+    }
+}
+
+fn exportGroupMenuWithId(&ex menuExporter, groupIndex u64, id u32) Option<u32> {
+    var keys = editArena<exportGroup, own arena<u32>>(&ex.groups, groupIndex, fn(&item exportGroup) own arena<u32> {
+        var copy = newArena<u32>()
+        var index u64 = 0
+        while index < item.menus.len() {
+            discard copy.add(visitArena<u32, u32>(&item.menus, index, fn(value u32) u32 { value }))
+            index += 1
+        }
+        copy
+    })
+    var index u64 = 0
+    while index < keys.len() {
+        const key = visitArena<u32, u32>(&keys, index, fn(value u32) u32 { value })
+        index += 1
+        const matches = visitArena<exportMenu, bool>(&ex.menus, u64.From(key), fn(menu exportMenu) bool capture(id) { menu.live && menu.id == id })
+        if matches return .Some(key)
+    }
+    .None
+}
+
+/// g_menu_exporter_group_unsubscribe.
+fn exportGroupUnsubscribe(&ex menuExporter, group u32, count u32) void {
+    const groupIndex = exportGroupIndex(&ex, group) else { return }
+    const amount = i32.From(count) else { 0 }
+    editArena<exportGroup, void>(&ex.groups, groupIndex, fn(&item exportGroup) void capture(amount) { item.subscribed -= amount })
+    exportGroupCheckUseless(&ex, groupIndex)
+}
+
+fn exportRemoteIndex(&ex menuExporter, sender String) Option<u64> {
+    var index u64 = 0
+    while index < ex.remotes.len() {
+        const matches = visitArena<exportRemote, bool>(&ex.remotes, index, fn(item exportRemote) bool capture(sender) { item.live && text.Equal(item.sender, sender) })
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// g_menu_exporter_remote_free: every count the remote still holds is given back.
+fn exportRemoteFree(&state UiState, &ex menuExporter, remote u64) void {
+    var groups = newArena<u32>()
+    var counts = newArena<u32>()
+    const sender = editArena<exportRemote, String>(&ex.remotes, remote, fn(&item exportRemote) String capture(&groups, &counts) {
+        item.live = false
+        groups = replace item.groups with newArena<u32>()
+        counts = replace item.counts with newArena<u32>()
+        text.Copy(item.sender)
+    })
+    var index u64 = 0
+    while index < groups.len() {
+        const group = visitArena<u32, u32>(&groups, index, fn(value u32) u32 { value })
+        const count = visitArena<u32, u32>(&counts, index, fn(value u32) u32 { value })
+        index += 1
+        exportGroupUnsubscribe(&ex, group, count)
+    }
+    queueBusMessage(&state, nameWatchMessage("RemoveMatch", sender))
+}
+
+/// g_menu_exporter_subscribe: Start(au) from a bus name.
+fn exportStart(&state UiState, &ex menuExporter, sender String, ids gvariant.Variant) gvariant.Variant {
+    const remote = match exportRemoteIndex(&ex, sender) {
+        Some(found): found
+        None: {
+            discard ex.remotes.add(exportRemote { live = true sender = text.Copy(sender) groups = newArena<u32>() counts = newArena<u32>() })
+            queueBusMessage(&state, nameWatchMessage("AddMatch", sender))
+            ex.remotes.len() - 1
+        }
+    }
+    var described = gvariant.NewArray()
+    var index u64 = 0
+    while index < ids.Len() {
+        const group = u32.From(ids.Child(index).Unsigned()) else { 0 }
+        index += 1
+        editArena<exportRemote, void>(&ex.remotes, remote, fn(&item exportRemote) void capture(group) { remoteCountAdd(&item, group, 1) })
+        exportGroupSubscribe(&state, &ex, group, &described)
+    }
+    described.Array("(uuaa{sv})")
+}
+
+/// g_menu_exporter_unsubscribe: End(au).
+fn exportEnd(&state UiState, &ex menuExporter, sender String, ids gvariant.Variant) void {
+    const remote = exportRemoteIndex(&ex, sender) else { return }
+    var index u64 = 0
+    while index < ids.Len() {
+        const group = u32.From(ids.Child(index).Unsigned()) else { 0 }
+        index += 1
+        const held = editArena<exportRemote, bool>(&ex.remotes, remote, fn(&item exportRemote) bool capture(group) { remoteCountAdd(&item, group, -1) })
+        if held {
+            exportGroupUnsubscribe(&ex, group, 1)
+        }
+    }
+    const empty = visitArena<exportRemote, bool>(&ex.remotes, remote, fn(item exportRemote) bool { item.groups.len() == 0 })
+    if empty {
+        exportRemoteFree(&state, &ex, remote)
+    }
+}
+
+/// Changes a remote's count for a group by delta; false when a decrement found no count.
+fn remoteCountAdd(&item exportRemote, group u32, delta i32) bool {
+    var groups = newArena<u32>()
+    var counts = newArena<u32>()
+    var changed = false
+    var index u64 = 0
+    while index < item.groups.len() {
+        const current = visitArena<u32, u32>(&item.groups, index, fn(value u32) u32 { value })
+        var count = visitArena<u32, u32>(&item.counts, index, fn(value u32) u32 { value })
+        index += 1
+        if current == group {
+            changed = true
+            if delta > 0 {
+                count += 1
+            } else {
+                count -= 1
+            }
+        }
+        if count > 0 {
+            discard groups.add(current)
+            discard counts.add(count)
+        }
+    }
+    if !changed && delta > 0 {
+        discard groups.add(group)
+        discard counts.add(1)
+        changed = true
+    }
+    item.groups = groups
+    item.counts = counts
+    changed
+}
+
+/// GMenuModel::items-changed reaching every exporter that holds the menu.
+fn exportMenuChanged(menu WidgetId, position i32, removed i32, added i32) void {
+    ui.Edit(fn(&state UiState) void capture(menu, position, removed, added) {
+        const model = liveMenu(&state, menu) else { return }
+        menuExports.Edit(fn(&table menuExportTable) void capture(&state, model, position, removed, added) {
+            var index u64 = 0
+            while index < table.exporters.len() {
+                editArena<menuExporter, void>(&table.exporters, index, fn(&ex menuExporter) void capture(&state, model, position, removed, added) {
+                    if !ex.live return
+                    var key u64 = 0
+                    while key < ex.menus.len() {
+                        const watching = visitArena<exportMenu, bool>(&ex.menus, key, fn(item exportMenu) bool capture(model) { item.live && item.prepared && item.model == model })
+                        const current = u32.From(key) else { 0 }
+                        key += 1
+                        if watching {
+                            exportMenuItemsChanged(&state, &ex, current, position, removed, added)
+                        }
+                    }
+                })
+                index += 1
+            }
+        })
+    })
+}
+
+/// org.gtk.Menus on an exported path: Start, End and the standard interfaces; false when no menu is exported there.
+fn decodeMenusCall(&state UiState, event busEvent, arguments gvariant.Variant) bool {
+    const path = text.Copy(event.path)
+    const sender = text.Copy(event.sender)
+    const member = text.Copy(event.member)
+    const interface = text.Copy(event.interface)
+    var reply Option<gvariant.Variant> = .None
+    var handled = false
+    menuExports.Edit(fn(&table menuExportTable) void capture(&state, path, sender, member, interface, arguments, &reply, &handled) {
+        var index u64 = 0
+        while index < table.exporters.len() {
+            editArena<menuExporter, void>(&table.exporters, index, fn(&ex menuExporter) void capture(&state, path, sender, member, interface, arguments, &reply, &handled) {
+                if !ex.live || !text.Equal(ex.path, path) || handled return
+                handled = true
+                if interface == "org.freedesktop.DBus.Introspectable" && member == "Introspect" {
+                    reply = .Some(gvariant.String(menusIntrospection()))
+                    return
+                }
+                if interface != menusInterface() || !arguments.Is("(au)") return
+                if member == "Start" {
+                    reply = .Some(exportStart(&state, &ex, sender, arguments.Child(0)))
+                    return
+                }
+                if member == "End" {
+                    exportEnd(&state, &ex, sender, arguments.Child(0))
+                    reply = .Some(gvariant.Unit())
+                }
+            })
+            index += 1
+        }
+    })
+    if !handled return false
+    match replace reply with .None {
+        None: replyError(&state, event, "org.freedesktop.DBus.Error.UnknownMethod", "No such method '" + member + "'")
+        Some(value): {
+            if value.Is("()") {
+                replyEmpty(&state, event)
+            } else {
+                replyValue(&state, event, value)
+            }
+        }
+    }
+    true
+}
+
+/// NameOwnerChanged with no new owner: g_menu_exporter_name_vanished.
+fn exportNameVanished(&state UiState, name String) void {
+    menuExports.Edit(fn(&table menuExportTable) void capture(&state, name) {
+        var index u64 = 0
+        while index < table.exporters.len() {
+            editArena<menuExporter, void>(&table.exporters, index, fn(&ex menuExporter) void capture(&state, name) {
+                if !ex.live return
+                const remote = exportRemoteIndex(&ex, name) else { return }
+                exportRemoteFree(&state, &ex, remote)
+            })
+            index += 1
+        }
+    })
+}
+
+fn menusIntrospection() String {
+    "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n<node>\n" +
+    "  <interface name=\"org.freedesktop.DBus.Properties\"><method name=\"Get\"><arg type=\"s\" name=\"interface_name\" direction=\"in\"/><arg type=\"s\" name=\"property_name\" direction=\"in\"/><arg type=\"v\" name=\"value\" direction=\"out\"/></method><method name=\"GetAll\"><arg type=\"s\" name=\"interface_name\" direction=\"in\"/><arg type=\"a{sv}\" name=\"properties\" direction=\"out\"/></method><method name=\"Set\"><arg type=\"s\" name=\"interface_name\" direction=\"in\"/><arg type=\"s\" name=\"property_name\" direction=\"in\"/><arg type=\"v\" name=\"value\" direction=\"in\"/></method><signal name=\"PropertiesChanged\"><arg type=\"s\" name=\"interface_name\"/><arg type=\"a{sv}\" name=\"changed_properties\"/><arg type=\"as\" name=\"invalidated_properties\"/></signal></interface>\n" +
+    "  <interface name=\"org.freedesktop.DBus.Introspectable\"><method name=\"Introspect\"><arg type=\"s\" name=\"xml_data\" direction=\"out\"/></method></interface>\n" +
+    "  <interface name=\"org.freedesktop.DBus.Peer\"><method name=\"Ping\"/><method name=\"GetMachineId\"><arg type=\"s\" name=\"machine_uuid\" direction=\"out\"/></method></interface>\n" +
+    "  <interface name=\"org.gtk.Menus\"><method name=\"Start\"><arg type=\"au\" name=\"groups\" direction=\"in\"/><arg type=\"a(uuaa{sv})\" name=\"content\" direction=\"out\"/></method><method name=\"End\"><arg type=\"au\" name=\"groups\" direction=\"in\"/></method><signal name=\"Changed\"><arg type=\"a(uuuuaa{sv})\" name=\"changes\"/></signal></interface>\n" +
+    "</node>\n"
+}
+
+/// Every exported menu goes away with the bus connection.
+fn forgetMenuExports() void {
+    menuExports.Edit(fn(&table menuExportTable) void { table.exporters = newArena<menuExporter>() })
+    actionExports.Edit(fn(&table actionExportTable) void { table.queues = newArena<actionExportQueue>() })
+}
+
+/// The introspection of an exported window action group.
+fn windowActionsIntrospection() String {
+    "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n" +
+    "  <interface name=\"org.freedesktop.DBus.Properties\"><method name=\"Get\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method><method name=\"GetAll\"><arg type=\"s\" direction=\"in\"/><arg type=\"a{sv}\" direction=\"out\"/></method></interface>\n" +
+    "  <interface name=\"org.freedesktop.DBus.Introspectable\"><method name=\"Introspect\"><arg type=\"s\" direction=\"out\"/></method></interface>\n" +
+    "  <interface name=\"org.freedesktop.DBus.Peer\"><method name=\"Ping\"/><method name=\"GetMachineId\"><arg type=\"s\" direction=\"out\"/></method></interface>\n" +
+    "  <interface name=\"org.gtk.Actions\"><method name=\"List\"><arg type=\"as\" name=\"list\" direction=\"out\"/></method><method name=\"Describe\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"(bgav)\" name=\"description\" direction=\"out\"/></method><method name=\"DescribeAll\"><arg type=\"a{s(bgav)}\" name=\"descriptions\" direction=\"out\"/></method><method name=\"Activate\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"av\" name=\"parameter\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform_data\" direction=\"in\"/></method><method name=\"SetState\"><arg type=\"s\" name=\"action_name\" direction=\"in\"/><arg type=\"v\" name=\"value\" direction=\"in\"/><arg type=\"a{sv}\" name=\"platform_data\" direction=\"in\"/></method><signal name=\"Changed\"><arg type=\"as\" name=\"removals\"/><arg type=\"a{sb}\" name=\"enable_changes\"/><arg type=\"a{sv}\" name=\"state_changes\"/><arg type=\"a{s(bgav)}\" name=\"additions\"/></signal></interface>\n" +
+    "</node>\n"
+}

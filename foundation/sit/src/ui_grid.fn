@@ -1112,3 +1112,14 @@ fn NewGrid() Grid {
     })
     Grid { id = id thread = currentUiThread() }
 }
+
+/// The grid behind a widget handle, when it is one.
+fn GridOf(widget Widget) Option<Grid> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Grid
+    })
+    if !matches return .None
+    .Some(Grid { id = id thread = currentUiThread() })
+}

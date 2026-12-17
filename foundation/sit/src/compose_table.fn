@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import std.bytes
 import std.fs
 import std.io
@@ -1337,7 +1338,7 @@ fn composeDeadKeyMarks() [47][2]u32 {
 /// Greek, any other key its own character.
 fn composeDeadKeyMark(keyval u32, base u32) u32 {
     if keyval == 65107 {
-        if unicharScript(base) == unicodeScriptGreek() return 834
+        if gio.UnicharScript(base) == gio.UnicodeScriptGreek() return 834
         return 771
     }
     const marks = composeDeadKeyMarks()
@@ -1365,11 +1366,11 @@ fn composeCheckAlgorithmically(keys [32]u32, count i32) composeAlgorithmic {
     if index == total return composeAlgorithmic { handled = true output = "" }
     if index == 0 || index != total - 1 return composeAlgorithmic { handled = false output = "" }
     const base = keyvalToUnicode(keys[usize.From(index)])
-    if !unicharIsAlpha(base) return composeAlgorithmic { handled = false output = "" }
+    if !gio.UnicharIsAlpha(base) return composeAlgorithmic { handled = false output = "" }
     var input = utf8Encode(base)
     while index > 0 {
         index -= 1
         input = input + utf8Encode(composeDeadKeyMark(keys[usize.From(index)], base))
     }
-    composeAlgorithmic { handled = true output = utf8NormalizeNfc(input) }
+    composeAlgorithmic { handled = true output = gio.Utf8NormalizeNfc(input) }
 }

@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import std.text
 
 /// The byte at index of value, or zero past its end.
@@ -123,7 +124,7 @@ fn utf8Prefix(value String, count i32) String {
 /// separators.
 fn unicharIsSpace(codepoint u32) bool {
     if codepoint == 9 || codepoint == 10 || codepoint == 13 || codepoint == 12 return true
-    const category = unicharCategory(codepoint)
+    const category = gio.UnicharCategory(codepoint)
     category >= 27 && category <= 29
 }
 
@@ -245,4 +246,9 @@ struct textLogAttr {
 /// pango_get_log_attrs over value: one entry per position, the length plus one.
 fn computeLogAttrs(value String) own arena<textLogAttr> {
     pangoComputeLogAttrs(value)
+}
+
+fn setCodepointAt(&values arena<u32>, index u64, codepoint u32) void {
+    discard values.take(index)
+    values.restore(index, $codepoint)
 }

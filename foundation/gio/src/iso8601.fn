@@ -1,0 +1,291 @@
+package sit.gio
+
+import std.text
+
+fn isoByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte
+}
+
+/// get_iso8601_int: one to four decimal digits.
+fn isoInt(value String, start u64, length u64) Option<i64> {
+    if length < 1 || length > 4 return .None
+    var result i64 = 0
+    var index u64 = 0
+    while index < length {
+        const byte = isoByte(value, start + index)
+        if byte < 48 || byte > 57 return .None
+        const digit = i64.From(byte - 48) else { return .None }
+        result = result * 10 + digit
+        index += 1
+    }
+    .Some(result)
+}
+
+/// get_iso8601_seconds: two digits with an optional fraction after a dot or a comma, leap seconds as 59.
+fn isoSeconds(value String, start u64, length u64) Option<f64> {
+    if length < 2 return .None
+    var whole u64 = 0
+    var index u64 = 0
+    while index < 2 {
+        const byte = isoByte(value, start + index)
+        if byte < 48 || byte > 57 return .None
+        whole = whole * 10 + (byte - 48)
+        index += 1
+    }
+    if length > 2 {
+        const separator = isoByte(value, start + 2)
+        if separator != 46 && separator != 44 return .None
+    }
+    if whole == 60 || whole == 61 {
+        whole = 59
+    }
+    index = 3
+    if index == length return .None
+    var digits = whole
+    var divisor u64 = 1
+    const limit u64 = 18446744073709551615
+    while index < length {
+        const byte = isoByte(value, start + index)
+        if byte < 48 || byte > 57 return .None
+        const digit = byte - 48
+        if digits > (limit - digit) / 10 || divisor > limit / 10 return .None
+        digits = digits * 10 + digit
+        divisor = divisor * 10
+        index += 1
+    }
+    const numerator = f64.From(digits) else { return .None }
+    const denominator = f64.From(divisor) else { return .None }
+    .Some(numerator / denominator)
+}
+
+/// The UTC offset in seconds and the length of the time without it.
+struct isoZone {
+    offset i64
+    timeLength u64
+}
+
+/// parse_iso8601_timezone: a trailing Z, or a sign with hh, hhmm or hh:mm that GTimeZone accepts.
+fn isoTimezone(value String, start u64, length u64) Option<isoZone> {
+    if length > 0 && isoByte(value, start + length - 1) == 90 {
+        return .Some(isoZone { offset = 0 timeLength = length - 1 })
+    }
+    var zoneLength u64 = 1
+    var sign i64 = 1
+    var found = false
+    while zoneLength <= length {
+        const byte = isoByte(value, start + length - zoneLength)
+        if byte == 43 || byte == 45 {
+            if byte == 45 {
+                sign = -1
+            }
+            found = true
+            break
+        }
+        zoneLength += 1
+    }
+    if !found return .None
+    const zoneStart = start + length - zoneLength
+    const fields = isoZoneFields(value, zoneStart, zoneLength) else { return .None }
+    const hours = fields[0]
+    const minutes = fields[1]
+    if hours > 24 || minutes > 59 return .None
+    .Some(isoZone { offset = sign * (hours * 3600 + minutes * 60) timeLength = length - zoneLength })
+}
+
+/// The hours and minutes of a zone suffix in one of its three forms.
+fn isoZoneFields(value String, zoneStart u64, zoneLength u64) Option<[2]i64> {
+    if zoneLength == 6 && isoByte(value, zoneStart + 3) == 58 {
+        const hours = isoInt(value, zoneStart + 1, 2) else { return .None }
+        const minutes = isoInt(value, zoneStart + 4, 2) else { return .None }
+        return .Some([hours, minutes])
+    }
+    if zoneLength == 5 {
+        const hours = isoInt(value, zoneStart + 1, 2) else { return .None }
+        const minutes = isoInt(value, zoneStart + 3, 2) else { return .None }
+        return .Some([hours, minutes])
+    }
+    if zoneLength == 3 {
+        const hours = isoInt(value, zoneStart + 1, 2) else { return .None }
+        return .Some([hours, 0])
+    }
+    .None
+}
+
+fn isoLeap(year i64) bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn isoDaysInYear(year i64) i64 {
+    if isoLeap(year) return 366
+    365
+}
+
+fn isoDaysInMonth(year i64, month i64) i64 {
+    if month == 2 {
+        if isoLeap(year) return 29
+        return 28
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 return 30
+    31
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date.
+fn isoDaysFromCivil(year i64, month i64, day i64) i64 {
+    var y = year
+    if month <= 2 {
+        y = y - 1
+    }
+    var era = y / 400
+    if y < 0 {
+        era = (y - 399) / 400
+    }
+    const yearOfEra i64 = y - era * 400
+    var shifted i64 = month - 3
+    if month <= 2 {
+        shifted = month + 9
+    }
+    const dayOfYear i64 = (153 * shifted + 2) / 5 + day - 1
+    const dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+    era * 146097 + dayOfEra - 719468
+}
+
+/// The local seconds since the epoch of a date and time g_date_time_new accepts.
+fn isoLocalSeconds(year i64, month i64, day i64, hour i64, minute i64, seconds f64) Option<i64> {
+    if year < 1 || year > 9999 || month < 1 || month > 12 return .None
+    if day < 1 || day > isoDaysInMonth(year, month) return .None
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 return .None
+    if seconds < 0.0 || seconds >= 60.0 return .None
+    const whole = i64.From(seconds) else { return .None }
+    .Some(isoDaysFromCivil(year, month, day) * 86400 + hour * 3600 + minute * 60 + whole)
+}
+
+fn isoOrdinalSeconds(year i64, ordinal i64, hour i64, minute i64, seconds f64) Option<i64> {
+    if ordinal < 1 || ordinal > isoDaysInYear(year) return .None
+    const start = isoLocalSeconds(year, 1, 1, hour, minute, seconds) else { return .None }
+    .Some(start + (ordinal - 1) * 86400)
+}
+
+/// The ISO weekday, Monday 1 to Sunday 7, of a date.
+fn isoWeekday(year i64, month i64, day i64) i64 {
+    const days = isoDaysFromCivil(year, month, day)
+    var weekday = (days + 3) % 7
+    if weekday < 0 {
+        weekday += 7
+    }
+    weekday + 1
+}
+
+/// g_date_time_new_week.
+fn isoWeekSeconds(year i64, week i64, weekDay i64, hour i64, minute i64, seconds f64) Option<i64> {
+    const p = (year * 365 + year / 4 - year / 100 + year / 400) % 7
+    var maxWeek i64 = 52
+    if p == 4 {
+        maxWeek = 53
+    }
+    if week < 1 || week > maxWeek || weekDay < 1 || weekDay > 7 return .None
+    const valid = isoLocalSeconds(year, 1, 4, 0, 0, 0.0) else { return .None }
+    discard valid
+    const jan4 = isoWeekday(year, 1, 4)
+    const ordinal = week * 7 + weekDay - (jan4 + 3)
+    if ordinal < 0 {
+        const previous = year - 1
+        return isoOrdinalSeconds(previous, ordinal + isoDaysInYear(previous), hour, minute, seconds)
+    }
+    if ordinal > isoDaysInYear(year) {
+        return isoOrdinalSeconds(year + 1, ordinal - isoDaysInYear(year), hour, minute, seconds)
+    }
+    isoOrdinalSeconds(year, ordinal, hour, minute, seconds)
+}
+
+/// parse_iso8601_date for the date part of length bytes.
+fn isoDateSeconds(value String, length u64, hour i64, minute i64, seconds f64) Option<i64> {
+    if length == 10 && isoByte(value, 4) == 45 && isoByte(value, 7) == 45 {
+        const year = isoInt(value, 0, 4) else { return .None }
+        const month = isoInt(value, 5, 2) else { return .None }
+        const day = isoInt(value, 8, 2) else { return .None }
+        return isoLocalSeconds(year, month, day, hour, minute, seconds)
+    }
+    if length == 8 && isoByte(value, 4) == 45 {
+        const year = isoInt(value, 0, 4) else { return .None }
+        const ordinal = isoInt(value, 5, 3) else { return .None }
+        return isoOrdinalSeconds(year, ordinal, hour, minute, seconds)
+    }
+    if length == 10 && isoByte(value, 4) == 45 && isoByte(value, 5) == 87 && isoByte(value, 8) == 45 {
+        const year = isoInt(value, 0, 4) else { return .None }
+        const week = isoInt(value, 6, 2) else { return .None }
+        const weekDay = isoInt(value, 9, 1) else { return .None }
+        return isoWeekSeconds(year, week, weekDay, hour, minute, seconds)
+    }
+    if length == 8 && isoByte(value, 4) == 87 {
+        const year = isoInt(value, 0, 4) else { return .None }
+        const week = isoInt(value, 5, 2) else { return .None }
+        const weekDay = isoInt(value, 7, 1) else { return .None }
+        return isoWeekSeconds(year, week, weekDay, hour, minute, seconds)
+    }
+    if length == 8 {
+        const year = isoInt(value, 0, 4) else { return .None }
+        const month = isoInt(value, 4, 2) else { return .None }
+        const day = isoInt(value, 6, 2) else { return .None }
+        return isoLocalSeconds(year, month, day, hour, minute, seconds)
+    }
+    if length == 7 {
+        const year = isoInt(value, 0, 4) else { return .None }
+        const ordinal = isoInt(value, 4, 3) else { return .None }
+        return isoOrdinalSeconds(year, ordinal, hour, minute, seconds)
+    }
+    .None
+}
+
+/// g_date_time_new_from_iso8601 with a UTC default zone, then g_date_time_to_unix.
+fn UnixFromIso8601(value String) Option<i64> {
+    const length = text.ByteLen(value)
+    var dateLength u64 = 0
+    var dateFound = false
+    var index u64 = 0
+    while index < length {
+        const byte = isoByte(value, index)
+        if byte == 84 || byte == 116 || byte == 32 {
+            dateLength = index
+            dateFound = true
+            break
+        }
+        index += 1
+    }
+    if !dateFound return .None
+    const timeStart = dateLength + 1
+    var timeLength = length - timeStart
+    var offset i64 = 0
+    match isoTimezone(value, timeStart, timeLength) {
+        Some(zone): {
+            offset = zone.offset
+            timeLength = zone.timeLength
+        }
+        None: {}
+    }
+    const clock = isoTime(value, timeStart, timeLength) else { return .None }
+    const local = isoDateSeconds(value, dateLength, clock.hour, clock.minute, clock.seconds) else { return .None }
+    .Some(local - offset)
+}
+
+/// The hour, minute and seconds parse_iso8601_time reads.
+struct isoClock {
+    hour i64
+    minute i64
+    seconds f64
+}
+
+/// parse_iso8601_time without the zone: hh:mm:ss or hhmmss, each with an optional fraction.
+fn isoTime(value String, timeStart u64, timeLength u64) Option<isoClock> {
+    if timeLength >= 8 && isoByte(value, timeStart + 2) == 58 && isoByte(value, timeStart + 5) == 58 {
+        const hour = isoInt(value, timeStart, 2) else { return .None }
+        const minute = isoInt(value, timeStart + 3, 2) else { return .None }
+        const seconds = isoSeconds(value, timeStart + 6, timeLength - 6) else { return .None }
+        return .Some(isoClock { hour = hour minute = minute seconds = seconds })
+    }
+    if timeLength < 6 return .None
+    const hour = isoInt(value, timeStart, 2) else { return .None }
+    const minute = isoInt(value, timeStart + 2, 2) else { return .None }
+    const seconds = isoSeconds(value, timeStart + 4, timeLength - 4) else { return .None }
+    .Some(isoClock { hour = hour minute = minute seconds = seconds })
+}

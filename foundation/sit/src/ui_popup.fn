@@ -387,6 +387,7 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
         return .None
     }
     const surface = globals.compositor.CreateSurface()
+    surfaceExtrasAttach(wish.id, surface.raw)
     const shell = globals.wmBase.GetXdgSurface(surface)
     const positioner = createDynamicPositioner(&globals, wish.width, wish.height, wish.layout, parentGeometry, 0, false)
     const popup = shell.GetPopup(.Some(parentShell), positioner)

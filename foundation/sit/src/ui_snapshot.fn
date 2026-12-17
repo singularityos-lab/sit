@@ -93,12 +93,13 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
 }
 
 fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64) void {
+    const visualClip = visualClipOf(&state, slot, clip)
     if opacity >= 1.0 {
-        snapshotFiltered(&state, slot, &nodes, &scene, clip)
+        snapshotFiltered(&state, slot, &nodes, &scene, visualClip)
         return
     }
     var inner = newArena<GpuNode>()
-    snapshotFiltered(&state, slot, &inner, &scene, clip)
+    snapshotFiltered(&state, slot, &inner, &scene, visualClip)
     appendOpacityGroup(&nodes, &scene, $inner, opacity)
 }
 
@@ -556,6 +557,7 @@ fn pickWidgetFlags(&state UiState, slot u32, x f64, y f64, insensitive bool) u32
 }
 
 fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
+    if !visualClipContains(&state, slot, x, y) return noWidget()
     const node = takeWidget(&state, slot)
     const visible = node.visible && node.childVisible && node.canTarget && (insensitive || node.sensitive)
     const firstChild = node.firstChild
@@ -576,6 +578,7 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
 }
 
 fn widgetContains(&state UiState, slot u32, x f64, y f64) bool {
+    if !visualClipContains(&state, slot, x, y) return false
     if widgetKindOf(&state, slot) == .Gizmo && gizmoRoleOf(&state, slot) == gizmoRolePanedHandle() return panedHandleContains(&state, slot, x, y)
     const geometry = widgetGeometry(&state, slot)
     var style = takeStyle(&state, slot)

@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import reals
 import std.text
 
@@ -335,7 +336,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &lev
         var selected = primary
         const direction = bidiAt(&levels, pos) % 2 != 0
         var probe = code
-        if unicharIsMark(code) || code == 8205 { selected = current }
+        if gio.UnicharIsMark(code) || code == 8205 { selected = current }
         if unicharIsSpace(code) && !emoji {
             if direction == rtl { selected = current }
             if direction && pos + step < end {
@@ -602,7 +603,7 @@ fn layoutBreaks(&state UiState, &display tvDisplay, &iter AttrIterator, start u6
         const boundary = end + start == wordEnd || cluster.breakAfter
         cluster.breakAfter = separator || (!inside && end + start >= wordEnd && boundary)
         if separator { cluster.noBreak = false }
-        if current == 173 || (insertHyphens && !inside && !boundary && unicharIsAlpha(current) && unicharIsAlpha(next)) {
+        if current == 173 || (insertHyphens && !inside && !boundary && gio.UnicharIsAlpha(current) && gio.UnicharIsAlpha(next)) {
             const style = tvStyleAt(&display.styles, u64.From(cluster.style))
             if hyphenFace != style.face {
                 hyphenFace = style.face

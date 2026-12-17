@@ -288,7 +288,7 @@ fn atspiRootName() String {
 
 /// g_get_application_name, which falls back to the program name, or "No description".
 fn atspiRootDescription() String {
-    const name = programName()
+    const name = GetApplicationName()
     if text.ByteLen(name) == 0 return "No description"
     name
 }

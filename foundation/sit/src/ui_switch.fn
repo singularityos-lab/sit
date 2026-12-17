@@ -493,3 +493,14 @@ fn createGizmo(name String) WidgetId {
         created
     })
 }
+
+/// GTK_SWITCH: the switch behind a widget handle, when it is one.
+fn SwitchOf(widget Widget) Option<Switch> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .Switch
+    })
+    if !matches return .None
+    .Some(Switch { id = id thread = currentUiThread() })
+}

@@ -1,5 +1,6 @@
 package sit
 
+import sit.gio as gio
 import std.text
 
 /// Runs work on the live text widget id inside the UI borrow, else returns fallback.
@@ -627,7 +628,7 @@ fn textBackspaceDeletesCharacter(cluster String) bool {
 
 /// g_utf8_normalize (G_NORMALIZE_NFD) of a cluster made of a base and its combining marks.
 fn textDecomposeCluster(cluster String) String {
-    utf8NormalizeNfd(cluster)
+    gio.Utf8NormalizeNfd(cluster)
 }
 
 /// gtk_text_copy_clipboard.

@@ -1,0 +1,245 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+extern c fn collateLocaleNewNative(mask i32, name *const u8, base *void) *void as newlocale
+extern c fn collateWideNative(left *const u32, right *const u32, locale *void) i32 as wcscoll_l
+
+/// The case tables of the calling thread, loaded on first use.
+@threadlocal
+var unicodeShared unicodeTables = newUnicodeTables()
+
+/// The collation locale of the process environment, opened once per thread.
+struct collateLocale {
+    opened bool
+    handle u64
+}
+
+@threadlocal
+var collateState collateLocale = collateLocale { opened = false handle = 0 }
+
+/// The case rules that differ by language, as GLib's get_locale_type tells them apart.
+enum caseLocale {
+    Normal
+    Turkic
+    Lithuanian
+}
+
+/// setlocale (LC_CTYPE, NULL) after the setlocale (LC_ALL, "") every application runs.
+fn ctypeLocaleName() String {
+    const all = environmentText("LC_ALL")
+    if text.ByteLen(all) > 0 return all
+    const ctype = environmentText("LC_CTYPE")
+    if text.ByteLen(ctype) > 0 return ctype
+    environmentText("LANG")
+}
+
+fn currentCaseLocale() caseLocale {
+    const name = ctypeLocaleName()
+    if text.ByteLen(name) < 2 return .Normal
+    const first = uniByte(name, 0)
+    const second = uniByte(name, 1)
+    if first == 97 && second == 122 return .Turkic
+    if first == 116 && second == 114 return .Turkic
+    if first == 108 && second == 116 return .Lithuanian
+    .Normal
+}
+
+/// has_more_above: a mark of combining class 230 follows before the next base character.
+fn hasMoreAbove(value String, start u64) bool {
+    var index = start
+    const size = text.ByteLen(value)
+    while index < size {
+        const combining = UnicharCombiningClass(uniDecodeAt(value, index))
+        if combining == 230 return true
+        if combining == 0 return false
+        const indexStep = uniSequenceLength(uniByte(value, index))
+        index += indexStep
+    }
+    false
+}
+
+/// g_unichar_tolower over the generated mapping: the first lowered code point, or the code point itself.
+fn unicharLowerSimple(&tables unicodeTables, codepoint u32) u32 {
+    const found = unicodeFind(&tables, .Lowercase, codepoint) else { return codepoint }
+    const length = uniPointAt(&tables.words, found)
+    if length == 0 return codepoint
+    uniPointAt(&tables.words, found + 1)
+}
+
+/// g_utf8_strdown: uppercase and titlecase letters to their full lowercase, with the final sigma and the Turkic and
+/// Lithuanian rules of the current locale.
+fn Utf8Strdown(value String) String {
+    const locale = currentCaseLocale()
+    unicodeShared.Edit(fn(&tables unicodeTables) String capture(value, locale) {
+        unicodeEnsureTables(&tables)
+        var lowered = collections.NewVec<u32>()
+        const size = text.ByteLen(value)
+        var index u64 = 0
+        while index < size {
+            const codepoint = uniDecodeAt(value, index)
+            const indexStep = uniSequenceLength(uniByte(value, index))
+            index += indexStep
+            const turkicI = codepoint == 73 || codepoint == 304 || codepoint == 65321
+            if locale == .Turkic && turkicI {
+                var dotFollows = false
+                if codepoint != 304 && index < size {
+                    dotFollows = uniDecodeAt(value, index) == 775
+                }
+                if dotFollows {
+                    const indexStep = uniSequenceLength(uniByte(value, index))
+                    index += indexStep
+                    lowered.Push(105)
+                    continue
+                }
+                if codepoint == 304 {
+                    lowered.Push(105)
+                    continue
+                }
+                lowered.Push(305)
+                continue
+            }
+            const accentedI = codepoint == 204 || codepoint == 205 || codepoint == 296
+            if locale == .Lithuanian && accentedI {
+                lowered.Push(105)
+                lowered.Push(775)
+                if codepoint == 204 {
+                    lowered.Push(768)
+                }
+                if codepoint == 205 {
+                    lowered.Push(769)
+                }
+                if codepoint == 296 {
+                    lowered.Push(771)
+                }
+                continue
+            }
+            const softDotted = codepoint == 73 || codepoint == 65321 || codepoint == 74 || codepoint == 65322 || codepoint == 302
+            if locale == .Lithuanian && softDotted && hasMoreAbove(value, index) {
+                lowered.Push(unicharLowerSimple(&tables, codepoint))
+                lowered.Push(775)
+                continue
+            }
+            if codepoint == 931 {
+                var sigma u32 = 962
+                if index < size && UnicharIsAlpha(uniDecodeAt(value, index)) {
+                    sigma = 963
+                }
+                lowered.Push(sigma)
+                continue
+            }
+            const found = unicodeFind(&tables, .Lowercase, codepoint)
+            match found {
+                None: { lowered.Push(codepoint) }
+                Some(offset): {
+                    const length = u64.From(uniPointAt(&tables.words, offset))
+                    var part u64 = 0
+                    while part < length {
+                        lowered.Push(uniPointAt(&tables.words, offset + 1 + part))
+                        part += 1
+                    }
+                }
+            }
+        }
+        encodeCodepoints(&lowered)
+    })
+}
+
+/// g_utf8_casefold.
+fn Utf8Casefold(value String) String {
+    unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) { utf8Casefold(&tables, value) })
+}
+
+/// g_utf8_normalize with G_NORMALIZE_ALL_COMPOSE.
+fn Utf8NormalizeNfkc(value String) String {
+    unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) {
+        unicodeEnsureTables(&tables)
+        utf8NormalizeNfkc(&tables, value)
+    })
+}
+
+/// LC_COLLATE_MASK.
+fn collateMask() i32 { 8 }
+
+fn collateLocaleHandle() u64 {
+    collateState.Edit(fn(&state collateLocale) u64 {
+        if state.opened return state.handle + 0
+        state.opened = true
+        const empty = uniZeroed(1)
+        var handle u64 = 0
+        // SAFETY: empty is a NUL terminated empty name, which asks newlocale for the environment's collation.
+        unsafe {
+            handle = u64.From(pointerAddress(collateLocaleNewNative(collateMask(), pointerCast<*const u8>(empty), pointerFromAddress<*void>(0))))
+        }
+        uniRelease(empty)
+        state.handle = handle
+        handle
+    })
+}
+
+/// The code points of value with a terminating zero, as a wchar_t string.
+fn wideString(value String) *void {
+    const size = text.ByteLen(value)
+    var points = collections.NewVec<u32>()
+    var index u64 = 0
+    while index < size {
+        points.Push(uniDecodeAt(value, index))
+        const indexStep = uniSequenceLength(uniByte(value, index))
+        index += indexStep
+    }
+    const count = uniCount(points)
+    const memory = uniZeroed(usize.From((count + 1) * 4))
+    const base = u64.From(pointerAddress(memory))
+    var position u64 = 0
+    while position < count {
+        const value = uniPointAt(&points, position)
+        // SAFETY: memory holds count + 1 zeroed 32-bit slots and position is below count.
+        unsafe {
+            const slot = pointerFromAddress<*u32>(usize.From(base + position * 4))
+            *slot = value
+        }
+        position += 1
+    }
+    memory
+}
+
+/// g_utf8_collate: both strings normalized with G_NORMALIZE_ALL_COMPOSE, then compared by wcscoll in the collation
+/// locale of the environment; by code point when that locale cannot be opened.
+fn Utf8Collate(left String, right String) i32 {
+    const leftNormal = Utf8NormalizeNfkc(left)
+    const rightNormal = Utf8NormalizeNfkc(right)
+    const locale = collateLocaleHandle()
+    if locale == 0 return compareCodepoints(leftNormal, rightNormal)
+    const leftWide = wideString(leftNormal)
+    const rightWide = wideString(rightNormal)
+    var result i32 = 0
+    // SAFETY: both strings are zero terminated wchar_t arrays and locale came from newlocale.
+    unsafe {
+        result = collateWideNative(pointerCast<*const u32>(leftWide), pointerCast<*const u32>(rightWide), pointerFromAddress<*void>(usize.From(locale)))
+    }
+    uniRelease(leftWide)
+    uniRelease(rightWide)
+    result
+}
+
+/// wcscmp: code point order, a prefix first.
+fn compareCodepoints(left String, right String) i32 {
+    const leftSize = text.ByteLen(left)
+    const rightSize = text.ByteLen(right)
+    var leftIndex u64 = 0
+    var rightIndex u64 = 0
+    while leftIndex < leftSize && rightIndex < rightSize {
+        const a = uniDecodeAt(left, leftIndex)
+        const b = uniDecodeAt(right, rightIndex)
+        if a < b return -1
+        if a > b return 1
+        const leftIndexStep = uniSequenceLength(uniByte(left, leftIndex))
+        leftIndex += leftIndexStep
+        const rightIndexStep = uniSequenceLength(uniByte(right, rightIndex))
+        rightIndex += rightIndexStep
+    }
+    if leftIndex < leftSize return 1
+    if rightIndex < rightSize return -1
+    0
+}

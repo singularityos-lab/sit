@@ -1,6 +1,7 @@
 package sit
 
 import std.io
+import std.text
 
 /// g_warning in the Sit log domain.
 fn sitWarning(message String) void {
@@ -10,4 +11,13 @@ fn sitWarning(message String) void {
 /// g_critical in the Sit log domain.
 fn sitCritical(message String) void {
     discard io.WriteStderrText("Sit-CRITICAL **: " + message + "\n")
+}
+
+/// g_warning in a caller's log domain.
+fn Warning(domain String, message String) void {
+    if text.ByteLen(domain) == 0 {
+        discard io.WriteStderrText("WARNING **: " + message + "\n")
+        return
+    }
+    discard io.WriteStderrText(domain + "-WARNING **: " + message + "\n")
 }

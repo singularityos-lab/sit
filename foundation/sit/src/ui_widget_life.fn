@@ -118,6 +118,11 @@ struct Native implements Widget {
         self.id
     }
 
+    /// gdk_display_get_monitor_at_surface for the native's surface.
+    fn GetMonitor(self) Option<Monitor> {
+        monitorOfWindow(self.id)
+    }
+
     /// The native as a window, when it is one.
     fn AsWindow(self) Option<Window> {
         windowHandleOf(self.id)

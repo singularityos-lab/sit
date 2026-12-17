@@ -1471,3 +1471,14 @@ fn NewSpinButtonWithRange(min f64, max f64, step f64) SpinButton {
     spinSetNumeric(spin.id, true)
     spin
 }
+
+/// The spinbutton behind a widget handle, when it is one.
+fn SpinButtonOf(widget Widget) Option<SpinButton> {
+    const id = widget.Id()
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetKindOf(&state, slot) == .SpinButton
+    })
+    if !matches return .None
+    .Some(SpinButton { id = id thread = currentUiThread() })
+}
