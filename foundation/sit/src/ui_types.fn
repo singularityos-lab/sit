@@ -301,6 +301,55 @@ struct Label implements Widget {
         widgetSet(self.id, fn(&node widgetNode) void capture(lines) { node.lines = lines })
     }
 
+    fn SetWrapMode(self, mode WrapMode) void {
+        const code = match mode {
+            Char: wrapChar()
+            WordChar: wrapWordChar()
+            _: wrapWord()
+        }
+        widgetSet(self.id, fn(&node widgetNode) void capture(code) { node.wrapMode = code })
+    }
+
+    fn SetNaturalWrapMode(self, mode NaturalWrapMode) void {
+        const code u8 = match mode {
+            Inherit: 0
+            None: 1
+            Word: 2
+        }
+        widgetSet(self.id, fn(&node widgetNode) void capture(code) { node.naturalWrapMode = code })
+    }
+
+    fn GetSelectable(self) bool {
+        widgetBool(self.id, fn(node widgetNode) bool { node.selectable })
+    }
+
+    fn SelectRegion(self, startOffset i32, endOffset i32) void {
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(startOffset, endOffset) {
+            discard labelSelectRegion(&state, slot, startOffset, endOffset)
+        })
+    }
+
+    fn GetSelectionBounds(self) Option<LabelGetSelectionBoundsResult> {
+        const id = self.id
+        const bounds = ui.Edit(fn(&state UiState) [2]i32 capture(id) {
+            const slot = liveSlot(&state, id) else { return [0, 0] }
+            labelSelectionBounds(&state, slot)
+        })
+        if bounds[0] == bounds[1] return .None
+        .Some(LabelGetSelectionBoundsResult { Start = bounds[0] End = bounds[1] })
+    }
+
+    fn GetExtraMenu(self) Option<MenuModel> {
+        contextMenuExtra(self.id)
+    }
+
+    fn SetExtraMenu(self, model IsMenuModel) void {
+        const extra = MenuModel { handle = model.MenuModelHandle() }
+        if contextMenuSetExtra(self.id, .Some(extra)) {
+            notifyProperty(self.id, "extra-menu")
+        }
+    }
+
     fn SetSelectable(self, setting bool) void {
         widgetDo(self.id, fn(&state UiState, slot u32) void capture(setting) {
             if !setting { discard labelSelectRegion(&state, slot, 0, 0) }
@@ -316,6 +365,17 @@ struct Label implements Widget {
     fn SetSingleLineMode(self, setting bool) void {
         widgetSet(self.id, fn(&node widgetNode) void capture(setting) { node.singleLineMode = setting })
     }
+}
+
+struct LabelGetSelectionBoundsResult {
+    Start i32
+    End i32
+}
+
+enum NaturalWrapMode {
+    Inherit
+    None
+    Word
 }
 
 enum EllipsizeMode {

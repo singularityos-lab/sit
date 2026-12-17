@@ -37,11 +37,9 @@ fn labelWrapScene() Box {
     while index < 3 {
         const item = NewLabel("One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty")
         item.SetWrap(true)
-        const mode = u8.From(index) else { 0 }
-        widgetSet(item.Id(), fn(&node widgetNode) void capture(mode) {
-            node.wrapMode = wrapWordChar()
-            node.naturalWrapMode = mode
-        })
+        item.SetWrapMode(.WordChar)
+        if index == 1 { item.SetNaturalWrapMode(.None) }
+        if index == 2 { item.SetNaturalWrapMode(.Word) }
         item.SetWidthChars(15 + index * 6)
         item.SetMaxWidthChars(15 + index * 6)
         item.SetMarginEnd(140 - index * 70)
@@ -75,7 +73,7 @@ fn labelsScene() Box {
     selected.SetXalign(0.0)
     selected.SetSelectable(true)
     column.Append(selected)
-    widgetDo(selected.Id(), fn(&state UiState, slot u32) void { discard labelSelectRegion(&state, slot, 7, 16) })
+    selected.SelectRegion(7, 16)
     const links = NewLabel("")
     links.SetXalign(0.0)
     links.SetMarkup("See <a href=\"https://example.org/one\" title=\"First page\">first page</a> and <a href=\"https://example.org/two\" title=\"Second page\">second page</a>.")
