@@ -204,6 +204,54 @@ fn acceptAppChooser(selection SingleSelection, kind String) Option<gio.AppInfo> 
     .Some(selected)
 }
 
+fn chooserHeader(window Window, dialog dialogRecord, cancel Button, accept Button, search SearchBar, entry SearchEntry, description String) void {
+    window.SetTitle("Select App")
+    const header = NewHeaderBar()
+    header.SetShowTitleButtons(false)
+    const titleBox = NewBox(.Vertical, 0)
+    titleBox.SetValign(.Center)
+    const title = NewLabel("Select Application")
+    title.SetHalign(.Center)
+    title.SetSingleLineMode(true)
+    title.SetEllipsize(.End)
+    title.SetWidthChars(5)
+    title.AddCssClass("title")
+    titleBox.Append(title)
+    if description != "" {
+        const subtitle = NewLabel("Opening " + utf8Encode(8220) + description + utf8Encode(8221) + " files.")
+        subtitle.SetHalign(.Center)
+        subtitle.SetSingleLineMode(true)
+        subtitle.SetEllipsize(.End)
+        subtitle.AddCssClass("subtitle")
+        titleBox.Append(subtitle)
+    }
+    header.SetTitleWidget(.Some(titleBox.AsWidget()))
+
+    const actionArea = Box { id = dialog.actionArea thread = currentUiThread() }
+    actionArea.Remove(cancel)
+    actionArea.Remove(accept)
+    Box { id = dialog.actionBox thread = currentUiThread() }.SetVisible(false)
+    cancel.SetValign(.Center)
+    accept.SetValign(.Center)
+    accept.AddCssClass("suggested-action")
+    header.PackStart(cancel)
+    header.PackEnd(accept)
+
+    const find = NewToggleButton()
+    find.SetTooltipText("Search")
+    find.SetValign(.Center)
+    find.SetIconName("edit-find-symbolic")
+    find.AddCssClass("image-button")
+    find.RemoveCssClass("text-button")
+    find.SetSensitive(entry.GetSensitive())
+    discard find.OnToggled(fn() void capture(find, search) { search.SetSearchMode(find.GetActive()) })
+    discard search.OnSearchModeChanged(fn() void capture(find, search) { find.SetActive(search.GetSearchMode()) })
+    discard entry.OnNotify("sensitive", fn() void capture(find, entry) { find.SetSensitive(entry.GetSensitive()) })
+    discard find.OnNotify("sensitive", fn() void capture(find, entry) { entry.SetSensitive(find.GetSensitive()) })
+    header.PackEnd(find)
+    window.SetTitlebar(header)
+}
+
 /// Opens the modal GtkAppChooserDialog and delivers the selected application on acceptance.
 fn ChooseApplication(parent IsWindow, kind String, $chosen fn(Option<gio.AppInfo>) void) void {
     const window = newDialogWindow()
@@ -219,6 +267,7 @@ fn ChooseApplication(parent IsWindow, kind String, $chosen fn(Option<gio.AppInfo
     content.SetSpacing(2)
     const entry = NewSearchEntry()
     entry.SetHexpand(true)
+    entry.SetMaxWidthChars(40)
     const search = NewSearchBar()
     search.SetChild(entry)
     search.ConnectEntry(entry)
@@ -293,9 +342,25 @@ fn ChooseApplication(parent IsWindow, kind String, $chosen fn(Option<gio.AppInfo
     dialogAddActionWidget(id, cancel, ResponseCancel())
     dialogAddActionWidget(id, accept, ResponseOk())
     accept.AddCssClass("default")
+    if window.GetSettings().GetBool("sit-dialogs-use-header") {
+        chooserHeader(window, dialog, cancel, accept, search, entry, description)
+    }
     window.SetDefaultWidget(accept)
+    const acceptId = accept.Id()
+    ui.Edit(fn(&state UiState) void capture(id, acceptId) {
+        const index = dialogIndex(&state, id) else { return }
+        editArena<dialogRecord, void>(&state.objects.dialogs, index, fn(&record dialogRecord) void capture(acceptId) {
+            record.defaultWidget = acceptId
+        })
+    })
     discard selection.OnSelectedNotify(fn() void capture(selection, accept) { accept.SetSensitive(selection.GetSelected() != InvalidListPosition()) })
     discard entry.OnSearchChanged(fn() void capture(filter, entry) { filter.SetSearch(entry.GetText()) })
+    discard store.OnItemsChanged(fn(first u32, removed u32, added u32) void capture(store, entry) {
+        discard first
+        discard removed
+        discard added
+        entry.SetSensitive(store.GetNItems() != 0)
+    })
     const moreType = text.Copy(kind)
     discard more.OnClicked(fn() void capture(store, selection, $moreType, more, empty) {
         more.SetVisible(false)
@@ -315,6 +380,7 @@ fn ChooseApplication(parent IsWindow, kind String, $chosen fn(Option<gio.AppInfo
         window.Destroy()
     })
     refreshChooser(store, selection, kind, false, empty)
+    entry.SetSensitive(store.GetNItems() != 0)
     accept.SetSensitive(selection.GetSelected() != InvalidListPosition())
     chooserMonitor(gio.XdgUserDataDir() + "/applications", window, store, selection, kind, more, empty)
     const directories = gio.XdgSystemDataDirs()
