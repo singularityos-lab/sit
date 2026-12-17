@@ -180,6 +180,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         WindowHandle: true
         HeaderBar: true
         WindowControls: true
+        StackSwitcher: true
         DragIcon: false
         TooltipWindow: true
         Switch: true
@@ -280,6 +281,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         WindowHandle: childrenRequestMode(&state, slot)
         HeaderBar: childrenRequestMode(&state, slot)
         WindowControls: childrenRequestMode(&state, slot)
+        StackSwitcher: childrenRequestMode(&state, slot)
         DragIcon: .ConstantSize
         TooltipWindow: childrenRequestMode(&state, slot)
         Switch: .ConstantSize
@@ -538,6 +540,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
         HeaderBar: binMeasure(&state, slot, orientation, forSize)
         WindowControls: boxMeasure(&state, slot, orientation, forSize)
+        StackSwitcher: boxMeasure(&state, slot, orientation, forSize)
         DragIcon: binMeasure(&state, slot, orientation, forSize)
         TooltipWindow: binMeasure(&state, slot, orientation, forSize)
         Switch: switchMeasure(&state, slot, orientation, forSize)
@@ -1706,6 +1709,7 @@ fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, con
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         HeaderBar: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         WindowControls: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        StackSwitcher: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         DragIcon: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         TooltipWindow: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Switch: switchAllocate(&state, slot, contentX, contentY, aw, ah)
@@ -1779,6 +1783,7 @@ fn kindIsWindow(kind widgetKind) bool {
         WindowHandle: false
         HeaderBar: false
         WindowControls: false
+        StackSwitcher: false
         DragIcon: false
         Switch: false
         Gizmo: false

@@ -1,0 +1,583 @@
+package sit
+
+import std.text
+
+/// TIMEOUT_EXPAND of GtkStackSwitcher.
+fn stackSwitcherTimeoutExpand() u32 {
+    500
+}
+
+/// One button of a switcher: the page it shows, its position in the pages model and the
+/// handlers the switcher connected.
+struct switcherButton {
+    switcher WidgetId
+    page WidgetId
+    index u32
+    button WidgetId
+    pageChanged Subscription
+    toggled Subscription
+    timer u32
+}
+
+/// The stack a switcher follows and its items-changed and selection-changed handlers.
+struct switcherLink {
+    switcher WidgetId
+    stack WidgetId
+    pagesChanged Subscription
+    visibleChanged Subscription
+    selected u32
+}
+
+struct switcherStore {
+    buttons own arena<switcherButton>
+    links own arena<switcherLink>
+    cancels own arena<Subscription>
+    timers own arena<u32>
+}
+
+fn newSwitcherStore() own switcherStore {
+    own switcherStore {
+        buttons = newArena<switcherButton>()
+        links = newArena<switcherLink>()
+        cancels = newArena<Subscription>()
+        timers = newArena<u32>()
+    }
+}
+
+fn copySwitcherButton(item switcherButton) switcherButton {
+    switcherButton {
+        switcher = item.switcher
+        page = item.page
+        index = item.index
+        button = item.button
+        pageChanged = item.pageChanged
+        toggled = item.toggled
+        timer = item.timer
+    }
+}
+
+fn copySwitcherLink(item switcherLink) switcherLink {
+    switcherLink {
+        switcher = item.switcher
+        stack = item.stack
+        pagesChanged = item.pagesChanged
+        visibleChanged = item.visibleChanged
+        selected = item.selected
+    }
+}
+
+fn switcherLinkOf(&state UiState, switcher WidgetId) Option<switcherLink> {
+    var index u64 = 0
+    while index < state.switchers.links.len() {
+        const link = visitArena<switcherLink, switcherLink>(&state.switchers.links, index, fn(item switcherLink) switcherLink { copySwitcherLink(item) })
+        index += 1
+        if sameWidget(link.switcher, switcher) return .Some(link)
+    }
+    .None
+}
+
+fn storeSwitcherLink(&state UiState, link switcherLink) void {
+    var index u64 = 0
+    while index < state.switchers.links.len() {
+        const current = visitArena<switcherLink, switcherLink>(&state.switchers.links, index, fn(item switcherLink) switcherLink { copySwitcherLink(item) })
+        if sameWidget(current.switcher, link.switcher) {
+            discard state.switchers.links.take(index)
+            state.switchers.links.restore(index, copySwitcherLink(link))
+            return
+        }
+        index += 1
+    }
+    discard state.switchers.links.add(copySwitcherLink(link))
+}
+
+/// Takes the link of switcher out of the store.
+fn takeSwitcherLink(&state UiState, switcher WidgetId) Option<switcherLink> {
+    var kept = newArena<switcherLink>()
+    var found Option<switcherLink> = .None
+    var index u64 = 0
+    while index < state.switchers.links.len() {
+        const link = visitArena<switcherLink, switcherLink>(&state.switchers.links, index, fn(item switcherLink) switcherLink { copySwitcherLink(item) })
+        index += 1
+        if sameWidget(link.switcher, switcher) {
+            found = .Some(copySwitcherLink(link))
+            continue
+        }
+        discard kept.add(link)
+    }
+    state.switchers.links = kept
+    found
+}
+
+/// Takes every button of switcher out of the store, in page order.
+fn takeSwitcherButtons(&state UiState, switcher WidgetId) own arena<switcherButton> {
+    var kept = newArena<switcherButton>()
+    var taken = newArena<switcherButton>()
+    var index u64 = 0
+    while index < state.switchers.buttons.len() {
+        const entry = visitArena<switcherButton, switcherButton>(&state.switchers.buttons, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+        index += 1
+        if sameWidget(entry.switcher, switcher) {
+            discard taken.add(entry)
+            continue
+        }
+        discard kept.add(entry)
+    }
+    state.switchers.buttons = kept
+    taken
+}
+
+/// g_hash_table_lookup of the button of page.
+fn switcherButtonOfPage(&state UiState, switcher WidgetId, page WidgetId) Option<switcherButton> {
+    var index u64 = 0
+    while index < state.switchers.buttons.len() {
+        const entry = visitArena<switcherButton, switcherButton>(&state.switchers.buttons, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+        index += 1
+        if sameWidget(entry.switcher, switcher) && sameWidget(entry.page, page) return .Some(entry)
+    }
+    .None
+}
+
+fn switcherButtonOf(&state UiState, button WidgetId) Option<switcherButton> {
+    var index u64 = 0
+    while index < state.switchers.buttons.len() {
+        const entry = visitArena<switcherButton, switcherButton>(&state.switchers.buttons, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+        index += 1
+        if sameWidget(entry.button, button) return .Some(entry)
+    }
+    .None
+}
+
+/// The "-gtk-switch-timer" data of a button: replaced by timer and the previous one returned.
+fn switcherSwapTimer(&state UiState, button WidgetId, timer u32) u32 {
+    var index u64 = 0
+    while index < state.switchers.buttons.len() {
+        const entry = visitArena<switcherButton, switcherButton>(&state.switchers.buttons, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+        if sameWidget(entry.button, button) {
+            const previous = entry.timer
+            var updated = entry
+            updated.timer = timer
+            discard state.switchers.buttons.take(index)
+            state.switchers.buttons.restore(index, updated)
+            return previous
+        }
+        index += 1
+    }
+    0
+}
+
+/// gtk_selection_model_is_selected on the pages of a stack: the page is the visible child.
+fn stackPageSelectedIn(&state UiState, stack WidgetId, page WidgetId) bool {
+    const stackSlot = liveSlot(&state, stack) else { return false }
+    const pageSlot = liveSlot(&state, page) else { return false }
+    stackVisible(&state, stackSlot) == pageSlot
+}
+
+/// The position of the visible child among the pages, or the invalid position.
+fn stackVisiblePosition(&state UiState, stack WidgetId) u32 {
+    const slot = liveSlot(&state, stack) else { return InvalidListPosition() }
+    const visible = stackVisible(&state, slot)
+    if visible == noWidget() return InvalidListPosition()
+    var position u32 = 0
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if child == visible return position
+        position += 1
+        child = widgetLink(&state, child, 2)
+    }
+    InvalidListPosition()
+}
+
+/// rebuild_child and update_button: an icon wins over the title, which becomes the tooltip; the
+/// button is shown for a visible page with either.
+fn switcherUpdateButton(page StackPage, button ToggleButton) void {
+    const title = page.GetTitle()
+    const iconName = page.GetIconName()
+    const needsAttention = page.GetNeedsAttention()
+    const visible = page.GetVisible()
+    const useUnderline = page.GetUseUnderline()
+    if iconName != "" {
+        const image = NewImageFromIconName(iconName)
+        if title != "" {
+            button.SetTooltipText(title)
+        }
+        button.RemoveCssClass("text-button")
+        button.AddCssClass("image-button")
+        image.SetHalign(.Center)
+        button.asButton().SetChild(image)
+    }
+    if iconName == "" && title != "" {
+        const label = NewLabel(title)
+        label.SetUseUnderline(useUnderline)
+        button.SetTooltipText("")
+        button.RemoveCssClass("image-button")
+        button.AddCssClass("text-button")
+        label.SetHalign(.Center)
+        button.asButton().SetChild(label)
+    }
+    const buttonId = button.Id()
+    ui.Edit(fn(&state UiState) void capture(buttonId, title) {
+        a11yUpdateProperty(&state, buttonId, .Label, AccessibleString(title))
+    })
+    button.SetVisible(visible && (title != "" || iconName != ""))
+    if needsAttention {
+        button.AddCssClass("needs-attention")
+    }
+    if !needsAttention {
+        button.RemoveCssClass("needs-attention")
+    }
+}
+
+/// on_button_toggled: an active button selects its page; an inactive one follows the selection.
+fn switcherButtonToggled(button WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<switcherButton> capture(button) { switcherButtonOf(&state, button) })
+    const entry = found else { return }
+    const toggle = ToggleButton { id = button thread = currentUiThread() }
+    if toggle.GetActive() {
+        const link = ui.Edit(fn(&state UiState) Option<switcherLink> capture(entry) { switcherLinkOf(&state, entry.switcher) })
+        const linked = link else { return }
+        Stack { id = linked.stack thread = currentUiThread() }.SetVisibleChild(WidgetRef { id = entry.page thread = currentUiThread() })
+        return
+    }
+    const selected = ui.Edit(fn(&state UiState) bool capture(entry) {
+        const link = switcherLinkOf(&state, entry.switcher) else { return false }
+        stackPageSelectedIn(&state, link.stack, entry.page)
+    })
+    toggle.SetActive(selected)
+}
+
+/// on_page_updated.
+fn switcherPageUpdated(switcher WidgetId, page WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<switcherButton> capture(switcher, page) { switcherButtonOfPage(&state, switcher, page) })
+    const entry = found else { return }
+    switcherUpdateButton(StackPage { id = page thread = currentUiThread() }, ToggleButton { id = entry.button thread = currentUiThread() })
+}
+
+/// gtk_stack_switcher_drag_enter: hovering a drag over an inactive button activates it after
+/// TIMEOUT_EXPAND.
+fn switcherDragEnter(button WidgetId) void {
+    const toggle = ToggleButton { id = button thread = currentUiThread() }
+    if toggle.GetActive() return
+    const timer = addTimeout(stackSwitcherTimeoutExpand(), fn() bool capture(button) {
+        ui.Edit(fn(&state UiState) void capture(button) { discard switcherSwapTimer(&state, button, 0) })
+        ToggleButton { id = button thread = currentUiThread() }.SetActive(true)
+        false
+    })
+    const previous = ui.Edit(fn(&state UiState) u32 capture(button, timer) { switcherSwapTimer(&state, button, timer) })
+    if previous != 0 {
+        removeTimeout(previous)
+    }
+}
+
+/// gtk_stack_switcher_drag_leave.
+fn switcherDragLeave(button WidgetId) void {
+    const timer = ui.Edit(fn(&state UiState) u32 capture(button) { switcherSwapTimer(&state, button, 0) })
+    if timer != 0 {
+        removeTimeout(timer)
+    }
+}
+
+/// add_child: a tab toggle button for the page at position, expanding, not grabbing focus on
+/// click, activating on a hovering drag, mirroring the selection and controlling the page.
+fn switcherAddChild(switcher WidgetId, stack WidgetId, position u32) void {
+    const found = Stack { id = stack thread = currentUiThread() }.GetPageAt(position)
+    const page = found else { return }
+    const button = NewToggleButton()
+    const buttonId = button.Id()
+    ui.Edit(fn(&state UiState) void capture(buttonId) { a11ySetRole(&state, buttonId, .Tab) })
+    button.SetHexpand(true)
+    button.SetVexpand(true)
+    button.SetFocusOnClick(false)
+    const motion = NewDropControllerMotion()
+    discard motion.OnEnter(fn(x f64, y f64) void capture(buttonId) {
+        discard x
+        discard y
+        switcherDragEnter(buttonId)
+    })
+    discard motion.OnLeave(fn() void capture(buttonId) { switcherDragLeave(buttonId) })
+    button.AddController(motion)
+    switcherUpdateButton(page, button)
+    const pageId = page.id
+    const selected = ui.Edit(fn(&state UiState) bool capture(switcher, stack, buttonId, pageId) {
+        const slot = liveSlot(&state, switcher) else { return false }
+        const buttonSlot = liveSlot(&state, buttonId) else { return false }
+        appendWidget(&state, slot, buttonSlot)
+        stackPageSelectedIn(&state, stack, pageId)
+    })
+    button.SetActive(selected)
+    ui.Edit(fn(&state UiState) void capture(buttonId, pageId, selected) {
+        a11yUpdateState(&state, buttonId, .Selected, AccessibleBoolean(selected))
+        var targets = newArena<WidgetId>()
+        discard targets.add(a11yPageOf(pageId))
+        a11yUpdateRelationTargets(&state, buttonId, .Controls, &targets)
+    })
+    const toggled = button.OnToggled(fn() void capture(buttonId) { switcherButtonToggled(buttonId) })
+    const pageChanged = page.OnChanged(fn() void capture(switcher, pageId) { switcherPageUpdated(switcher, pageId) })
+    ui.Edit(fn(&state UiState) void capture(switcher, pageId, position, buttonId, pageChanged, toggled) {
+        discard state.switchers.buttons.add(switcherButton {
+            switcher = switcher
+            page = pageId
+            index = position
+            button = buttonId
+            pageChanged = pageChanged
+            toggled = toggled
+            timer = 0
+        })
+    })
+}
+
+/// populate_switcher.
+fn switcherPopulate(switcher WidgetId, stack WidgetId) void {
+    const count = Stack { id = stack thread = currentUiThread() }.GetPageCount()
+    var position u32 = 0
+    while position < count {
+        switcherAddChild(switcher, stack, position)
+        position += 1
+    }
+}
+
+/// clear_switcher: every button is unparented and its page handler disconnected.
+fn switcherClear(switcher WidgetId) void {
+    var taken = ui.Edit(fn(&state UiState) own arena<switcherButton> capture(switcher) {
+        var removed = takeSwitcherButtons(&state, switcher)
+        var index u64 = 0
+        while index < removed.len() {
+            const entry = visitArena<switcherButton, switcherButton>(&removed, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+            index += 1
+            const slot = liveSlot(&state, entry.button) else { continue }
+            unparentIn(&state, slot)
+            destroyWidget(&state, slot)
+        }
+        removed
+    })
+    var index u64 = 0
+    while index < taken.len() {
+        const entry = visitArena<switcherButton, switcherButton>(&taken, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+        index += 1
+        entry.pageChanged.Cancel()
+        entry.toggled.Cancel()
+        if entry.timer != 0 {
+            removeTimeout(entry.timer)
+        }
+    }
+    flushStateChanges()
+}
+
+/// items_changed_cb.
+fn switcherItemsChanged(switcher WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<switcherLink> capture(switcher) { switcherLinkOf(&state, switcher) })
+    const link = found else { return }
+    switcherClear(switcher)
+    switcherPopulate(switcher, link.stack)
+    ui.Edit(fn(&state UiState) void capture(link) {
+        var updated = link
+        updated.selected = stackVisiblePosition(&state, link.stack)
+        storeSwitcherLink(&state, updated)
+    })
+}
+
+/// selection_changed_cb for the positions gtk_stack_set_visible_child reports: the old and the
+/// new visible page and every page between them.
+fn switcherSelectionChanged(switcher WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<switcherLink> capture(switcher) { switcherLinkOf(&state, switcher) })
+    const link = found else { return }
+    const current = ui.Edit(fn(&state UiState) u32 capture(link) { stackVisiblePosition(&state, link.stack) })
+    ui.Edit(fn(&state UiState) void capture(link, current) {
+        var updated = link
+        updated.selected = current
+        storeSwitcherLink(&state, updated)
+    })
+    if current == link.selected return
+    var first = current
+    var last = link.selected
+    if link.selected == InvalidListPosition() {
+        last = current
+    }
+    if current == InvalidListPosition() {
+        first = link.selected
+        last = link.selected
+    }
+    if first > last {
+        const swapped = first
+        first = last
+        last = swapped
+    }
+    const stack = Stack { id = link.stack thread = currentUiThread() }
+    var position = first
+    while position <= last {
+        const pageFound = stack.GetPageAt(position)
+        position += 1
+        const page = pageFound else { continue }
+        const pageId = page.id
+        const entryFound = ui.Edit(fn(&state UiState) Option<switcherButton> capture(switcher, pageId) { switcherButtonOfPage(&state, switcher, pageId) })
+        const entry = entryFound else { continue }
+        const selected = ui.Edit(fn(&state UiState) bool capture(link, pageId) { stackPageSelectedIn(&state, link.stack, pageId) })
+        ToggleButton { id = entry.button thread = currentUiThread() }.SetActive(selected)
+        const buttonId = entry.button
+        ui.Edit(fn(&state UiState) void capture(buttonId, selected) {
+            a11yUpdateState(&state, buttonId, .Selected, AccessibleBoolean(selected))
+        })
+    }
+}
+
+/// unset_stack.
+fn switcherUnsetStack(switcher WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) Option<switcherLink> capture(switcher) { takeSwitcherLink(&state, switcher) })
+    const link = found else { return }
+    link.pagesChanged.Cancel()
+    link.visibleChanged.Cancel()
+    switcherClear(switcher)
+}
+
+/// set_stack.
+fn switcherSetStack(switcher WidgetId, stack WidgetId) void {
+    switcherPopulate(switcher, stack)
+    const target = Stack { id = stack thread = currentUiThread() }
+    const pagesChanged = target.OnPagesChanged(fn() void capture(switcher) { switcherItemsChanged(switcher) })
+    const visibleChanged = target.OnVisibleChild(fn() void capture(switcher) { switcherSelectionChanged(switcher) })
+    ui.Edit(fn(&state UiState) void capture(switcher, stack, pagesChanged, visibleChanged) {
+        const selected = stackVisiblePosition(&state, stack)
+        storeSwitcherLink(&state, switcherLink {
+            switcher = switcher
+            stack = stack
+            pagesChanged = pagesChanged
+            visibleChanged = visibleChanged
+            selected = selected
+        })
+    })
+}
+
+/// gtk_stack_switcher_dispose inside a UI borrow: the stack and page handlers and the drag
+/// timers are released once the borrow ends.
+fn stackSwitcherDisposeIn(&state UiState, slot u32) void {
+    match widgetKindOf(&state, slot) {
+        StackSwitcher: {}
+        _: {
+            return
+        }
+    }
+    const switcher = widgetIdOf(&state, slot)
+    match takeSwitcherLink(&state, switcher) {
+        None: {}
+        Some(link): {
+            discard state.switchers.cancels.add(link.pagesChanged)
+            discard state.switchers.cancels.add(link.visibleChanged)
+        }
+    }
+    var removed = takeSwitcherButtons(&state, switcher)
+    var index u64 = 0
+    while index < removed.len() {
+        const entry = visitArena<switcherButton, switcherButton>(&removed, index, fn(item switcherButton) switcherButton { copySwitcherButton(item) })
+        index += 1
+        discard state.switchers.cancels.add(entry.pageChanged)
+        discard state.switchers.cancels.add(entry.toggled)
+        if entry.timer != 0 {
+            discard state.switchers.timers.add(entry.timer)
+        }
+    }
+}
+
+/// Disconnects the handlers and removes the timers of the switchers disposed in a UI borrow.
+fn flushSwitcherDisposals() void {
+    var cancels = ui.Edit(fn(&state UiState) own arena<Subscription> {
+        var taken = newArena<Subscription>()
+        var index u64 = 0
+        while index < state.switchers.cancels.len() {
+            discard taken.add(visitArena<Subscription, Subscription>(&state.switchers.cancels, index, fn(item Subscription) Subscription { item }))
+            index += 1
+        }
+        state.switchers.cancels.truncate(0)
+        taken
+    })
+    var timers = ui.Edit(fn(&state UiState) own arena<u32> {
+        var taken = newArena<u32>()
+        var index u64 = 0
+        while index < state.switchers.timers.len() {
+            discard taken.add(visitArena<u32, u32>(&state.switchers.timers, index, fn(item u32) u32 { item }))
+            index += 1
+        }
+        state.switchers.timers.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < cancels.len() {
+        visitArena<Subscription, Subscription>(&cancels, index, fn(item Subscription) Subscription { item }).Cancel()
+        index += 1
+    }
+    index = 0
+    while index < timers.len() {
+        removeTimeout(visitArena<u32, u32>(&timers, index, fn(item u32) u32 { item }))
+        index += 1
+    }
+}
+
+/// gtk_stack_switcher_new: a linked horizontal box of tab buttons.
+fn NewStackSwitcher() StackSwitcher {
+    const switcher = StackSwitcher { id = createHandleId(.StackSwitcher) thread = currentUiThread() }
+    const id = switcher.id
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        addWidgetClass(&state, slot, "linked")
+        var node = takeWidget(&state, slot)
+        node.orientation = .Horizontal
+        node.spacing = 0
+        restoreWidget(&state, slot, $node)
+    })
+    switcher
+}
+
+/// GtkStackSwitcher: one toggle button per page of a stack, selecting the visible child.
+struct StackSwitcher implements Widget, Orientable, IsStackSwitcher {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+}
+
+contract IsStackSwitcher {
+    fn Id(self) WidgetId
+
+    /// gtk_stack_switcher_set_stack.
+    fn SetStack(self, stack Option<Stack>) void {
+        const id = self.Id()
+        var wanted = noWidgetId()
+        match stack {
+            None: {}
+            Some(found): {
+                wanted = found.id
+            }
+        }
+        const current = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const link = switcherLinkOf(&state, id) else { return noWidgetId() }
+            link.stack
+        })
+        if sameWidget(current, wanted) return
+        switcherUnsetStack(id)
+        if wanted.Slot != noWidgetId().Slot {
+            switcherSetStack(id, wanted)
+        }
+        widgetDo(id, fn(&state UiState, slot u32) void { queueResize(&state, slot) })
+        emitEvent(id, eventStackSwitcherStack())
+    }
+
+    /// gtk_stack_switcher_get_stack.
+    fn GetStack(self) Option<Stack> {
+        const id = self.Id()
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const link = switcherLinkOf(&state, id) else { return noWidgetId() }
+            link.stack
+        })
+        if found.Slot == noWidgetId().Slot return .None
+        .Some(Stack { id = found thread = currentUiThread() })
+    }
+
+    /// notify::stack.
+    fn OnNotifyStack(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventStackSwitcherStack(), $handler)
+    }
+}
+
+fn eventStackSwitcherStack() u8 {
+    233
+}

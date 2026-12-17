@@ -362,6 +362,7 @@ fn flushStateChanges() void {
     flushListViews()
     flushMediaSignals()
     flushDestroyedWidgets()
+    flushSwitcherDisposals()
     var changes = ui.Edit(fn(&state UiState) own arena<stateChange> {
         var taken = newArena<stateChange>()
         var index u64 = 0

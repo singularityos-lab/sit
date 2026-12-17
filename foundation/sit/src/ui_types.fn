@@ -572,6 +572,21 @@ struct Button implements Widget, IsActionable {
     fn SetChild(self, child Widget) void {
         setSingleChild(self.id, child.Id())
         setButtonChildType(self.id, 3)
+        const childId = child.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(childId) {
+            const childSlot = liveSlot(&state, childId) else { return }
+            match widgetKindOf(&state, childSlot) {
+                Image: {
+                    removeWidgetClass(&state, slot, "text-button")
+                    addWidgetClass(&state, slot, "image-button")
+                }
+                Label: {
+                    addWidgetClass(&state, slot, "text-button")
+                    removeWidgetClass(&state, slot, "image-button")
+                }
+                _: {}
+            }
+        })
     }
 
     fn GetChild(self) Option<WidgetRef> {

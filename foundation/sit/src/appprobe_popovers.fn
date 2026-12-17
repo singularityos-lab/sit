@@ -147,6 +147,20 @@ fn headerBarScene(window Window) Box {
     toggled.SetShowTitleButtons(true)
     toggled.SetDecorationLayout(.Some("minimize,close:maximize"))
     column.Append(toggled)
+    const stack = NewStack()
+    discard stack.AddTitled(NewLabel("First page"), "one", "One")
+    const two = stack.AddTitled(NewLabel("Second page"), "two", "Two")
+    two.SetNeedsAttention(true)
+    const three = stack.AddTitled(NewLabel("Third page"), "three", "Three")
+    three.SetIconName("folder-symbolic")
+    const four = stack.AddTitled(NewLabel("Fourth page"), "four", "Four")
+    four.SetVisible(false)
+    const switcher = NewStackSwitcher()
+    switcher.SetStack(.Some(stack))
+    stack.SetVisibleChildName("two")
+    discard stack.AddTitled(NewLabel("Fifth page"), "five", "Five")
+    column.Append(switcher)
+    column.Append(stack)
     var shown = "no"
     if plain.GetShowTitleButtons() {
         shown = "yes"

@@ -69,6 +69,7 @@ struct UiState {
     a11y own a11yStore
     tooltip own tooltipState
     decorations own decorationsState
+    switchers own switcherStore
     pointer seatPointer
 }
 
@@ -154,6 +155,7 @@ fn newUiState() UiState {
         a11y = newA11yStore()
         tooltip = newTooltipState()
         decorations = newDecorationsState()
+        switchers = newSwitcherStore()
         pointer = newSeatPointer()
     }
 }
@@ -503,6 +505,7 @@ fn destroyWidget(&state UiState, slot u32) void {
     }
     mediaWidgetDispose(&state, slot)
     imageWidgetDispose(&state, slot)
+    stackSwitcherDisposeIn(&state, slot)
     releaseActionData(&state, slot)
     releaseMenuData(&state, slot)
     colorWidgetDispose(&state, slot)
