@@ -306,6 +306,7 @@ struct widgetNode {
     gravity WindowGravity
     startupId Option<String>
     applicationStartupId Option<String>
+    defaultSizeRequested bool
     defaultWidth i32
     defaultHeight i32
     childType u8
@@ -507,6 +508,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         gravity = .TopStart
         startupId = .None
         applicationStartupId = .None
+        defaultSizeRequested = false
         defaultWidth = 0
         defaultHeight = 0
         childType = 0

@@ -238,13 +238,39 @@ fn windowShouldRememberSize(&state UiState, window u32) bool {
     resizable && (toplevel & windowFixedSizeStates()) == 0
 }
 
-/// surface_size_changed: a resizable window in a free state keeps its new size as its default size.
-fn windowSizeChanged(&state UiState, window u32, width i32, height i32) void {
-    if !windowShouldRememberSize(&state, window) return
+fn setWindowDefaultSizeIn(&state UiState, window u32, width i32, height i32) void {
     var node = takeWidget(&state, window)
+    const widthChanged = node.defaultWidth != width
+    const heightChanged = node.defaultHeight != height
     node.defaultWidth = width
     node.defaultHeight = height
     restoreWidget(&state, window, $node)
+    if widthChanged { queueNotifyIn(&state, window, "default-width") }
+    if heightChanged { queueNotifyIn(&state, window, "default-height") }
+}
+
+/// surface_size_changed: a resizable window in a free state keeps its new size as its default size.
+fn windowSizeChanged(&state UiState, window u32, width i32, height i32) void {
+    if !windowShouldRememberSize(&state, window) return
+    const node = takeWidget(&state, window)
+    const pending = node.defaultSizeRequested
+    restoreWidget(&state, window, $node)
+    if pending return
+    setWindowDefaultSizeIn(&state, window, width, height)
+}
+
+/// An explicit default size set while mapped reaches the next toplevel layout.
+fn takeWindowDefaultSizeRequest(&state UiState, window u32, bounds [2]i32) Option<[2]i32> {
+    var node = takeWidget(&state, window)
+    const apply = node.defaultSizeRequested && (node.toplevelState & windowFixedSizeStates()) == 0
+    if apply {
+        node.defaultSizeRequested = false
+    }
+    restoreWidget(&state, window, $node)
+    if !apply return .None
+    const size = windowBoundedDefaultSize(&state, window, bounds)
+    windowSizeChanged(&state, window, size[0], size[1])
+    .Some(size)
 }
 
 fn windowBound(bound i32) i32 {

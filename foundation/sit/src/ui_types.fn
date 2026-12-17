@@ -30,6 +30,7 @@ fn appendChild(parent WidgetId, child WidgetId) void {
         const childSlot = liveSlot(&state, child) else { return }
         appendWidget(&state, parentSlot, childSlot)
     })
+    flushWidgetObservedModels()
 }
 
 fn prependChild(parent WidgetId, child WidgetId) void {
@@ -38,6 +39,7 @@ fn prependChild(parent WidgetId, child WidgetId) void {
         const childSlot = liveSlot(&state, child) else { return }
         insertWidgetAfter(&state, childSlot, parentSlot, noWidget())
     })
+    flushWidgetObservedModels()
 }
 
 fn removeChild(parent WidgetId, child WidgetId) void {
@@ -47,6 +49,7 @@ fn removeChild(parent WidgetId, child WidgetId) void {
         if widgetLink(&state, childSlot, 0) != parentSlot return
         detachWidget(&state, childSlot)
     })
+    flushWidgetObservedModels()
 }
 
 /// Moves child after sibling under parent, or first when sibling names no live widget.
@@ -65,6 +68,7 @@ fn insertChildAfter(parent WidgetId, child WidgetId, sibling WidgetId) void {
         if previous == childSlot return
         insertWidgetAfter(&state, childSlot, parentSlot, previous)
     })
+    flushWidgetObservedModels()
 }
 
 /// Replaces the single child of parent with child, or clears it when child names no live widget.
@@ -87,6 +91,7 @@ fn setSingleChild(parent WidgetId, child WidgetId) void {
             appendWidget(&state, parentSlot, replacement)
         }
     })
+    flushWidgetObservedModels()
 }
 
 fn singleChild(parent WidgetId) Option<WidgetRef> {
@@ -790,10 +795,17 @@ contract IsWindow extends Widget {
     }
 
     fn SetDefaultSize(self, width i32, height i32) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(width, height) {
-            node.defaultWidth = width
-            node.defaultHeight = height
+        if width < -1 || height < -1 return
+        const window = self.Id()
+        ui.Edit(fn(&state UiState) void capture(window, width, height) {
+            const slot = liveSlot(&state, window) else { return }
+            setWindowDefaultSizeIn(&state, slot, width, height)
+            var node = takeWidget(&state, slot)
+            node.defaultSizeRequested = true
+            restoreWidget(&state, slot, $node)
+            queueResize(&state, slot)
         })
+        flushWidgetNotifies()
     }
 
     fn GetDefaultWidth(self) i32 {
@@ -825,6 +837,7 @@ contract IsWindow extends Widget {
             const contentSlot = liveSlot(&state, content) else { return }
             setWindowChild(&state, slot, contentSlot)
         })
+        flushWidgetObservedModels()
     }
 
     fn UnsetChild(self) void {
@@ -833,6 +846,7 @@ contract IsWindow extends Widget {
             const slot = liveSlot(&state, window) else { return }
             setWindowChild(&state, slot, noWidget())
         })
+        flushWidgetObservedModels()
     }
 
     fn GetChild(self) Option<WidgetRef> {

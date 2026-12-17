@@ -1628,6 +1628,20 @@ task loopIterate($taken loopSession, block bool) loopStep {
                 continue
             }
             beginWindowFrame(clockWindow)
+            if record.toplevel.raw != 0 {
+                const slot = record.slot
+                const bounds = record.bounds
+                const requested = ui.Edit(fn(&state UiState) Option<[2]i32> capture(slot, bounds) {
+                    takeWindowDefaultSizeRequest(&state, slot, bounds)
+                })
+                match requested {
+                    Some(size): {
+                        record.width = size[0]
+                        record.height = size[1]
+                    }
+                    None: {}
+                }
+            }
             const laidShadow = surfaceShadowOf(record.slot)
             settleListViews(record.slot, laidShadow, record.width, record.height)
             const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
