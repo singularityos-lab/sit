@@ -127,47 +127,32 @@ fn unicharIsSpace(codepoint u32) bool {
     category >= 27 && category <= 29
 }
 
-/// g_unichar_ispunct over the ASCII and general punctuation blocks.
-fn unicharIsPunct(codepoint u32) bool {
-    if codepoint >= 33 && codepoint <= 47 return true
-    if codepoint >= 58 && codepoint <= 64 return true
-    if codepoint >= 91 && codepoint <= 96 && codepoint != 95 return true
-    if codepoint >= 123 && codepoint <= 126 return true
-    if codepoint >= 161 && codepoint <= 191 && codepoint != 170 && codepoint != 181 && codepoint != 186 return true
-    if codepoint == 215 || codepoint == 247 return true
-    if codepoint >= 8208 && codepoint <= 8303 return true
-    if codepoint >= 12289 && codepoint <= 12291 return true
-    codepoint >= 12296 && codepoint <= 12305
-}
-
-/// Whether codepoint belongs to a word for the UAX #29 boundaries pango_default_break marks:
-/// letters, marks, digits and connectors.
-fn unicharIsWordChar(codepoint u32) bool {
-    if codepoint == 0 return false
-    if unicharIsSpace(codepoint) return false
-    if codepoint < 128 {
-        if codepoint >= 48 && codepoint <= 57 return true
-        if codepoint >= 65 && codepoint <= 90 return true
-        if codepoint >= 97 && codepoint <= 122 return true
-        return codepoint == 95
+fn emptyLogAttr() textLogAttr {
+    textLogAttr {
+        cursor = false
+        wordStart = false
+        wordEnd = false
+        sentenceStart = false
+        sentenceEnd = false
+        lineBreak = false
+        mandatoryBreak = false
+        charBreak = false
+        white = false
+        sentenceBoundary = false
+        backspaceDeletesCharacter = false
+        expandableSpace = false
+        wordBoundary = false
+        breakInsertsHyphen = false
+        breakRemovesPreceding = false
     }
-    if unicharIsPunct(codepoint) return false
-    if codepoint >= 9472 && codepoint <= 11263 return false
-    if codepoint >= 126976 && codepoint <= 129791 return false
-    true
 }
 
-/// Whether a word continues across codepoint between two word characters, as UAX #29 WB6/WB7
-/// keeps "don't" and "3.14" together.
-fn unicharIsMidWord(codepoint u32) bool {
-    codepoint == 39 || codepoint == 46 || codepoint == 58 || codepoint == 8217 || codepoint == 183
-}
-
-/// The word-boundary attributes of every position of value (one more than its characters), as
-/// pango_get_log_attrs reports is_word_start and is_word_end.
-struct wordAttrs {
-    starts own arena<bool>
-    ends own arena<bool>
+/// The log attributes at position, or an empty set outside the text.
+fn logAttrAt(&attrs arena<textLogAttr>, position i32) textLogAttr {
+    if position < 0 return emptyLogAttr()
+    const index = u64.From(position) else { return emptyLogAttr() }
+    if index >= attrs.len() return emptyLogAttr()
+    visitArena<textLogAttr, textLogAttr>(&attrs, index, fn(item textLogAttr) textLogAttr { item })
 }
 
 fn utf8Codepoints(value String) own arena<u32> {
@@ -187,42 +172,12 @@ fn codepointAt(&points arena<u32>, index u64) u32 {
     visitArena<u32, u32>(&points, index, fn(value u32) u32 { value })
 }
 
-/// Whether the character at index is inside a word, counting mid-word punctuation between word characters.
-fn wordCharAt(&points arena<u32>, index u64) bool {
-    const current = codepointAt(&points, index)
-    if unicharIsWordChar(current) return true
-    if !unicharIsMidWord(current) || index == 0 return false
-    unicharIsWordChar(codepointAt(&points, index - 1)) && unicharIsWordChar(codepointAt(&points, index + 1))
-}
-
-fn computeWordAttrs(value String) wordAttrs {
-    var points = utf8Codepoints(value)
-    var starts = newArena<bool>()
-    var ends = newArena<bool>()
-    const count = points.len()
-    var index u64 = 0
-    while index <= count {
-        const inside = index < count && wordCharAt(&points, index)
-        const before = index > 0 && wordCharAt(&points, index - 1)
-        discard starts.add(inside && !before)
-        discard ends.add(before && !inside)
-        index += 1
-    }
-    wordAttrs { starts = starts ends = ends }
-}
-
-fn attrAt(&values arena<bool>, index i32) bool {
-    const at = u64.From(index) else { return false }
-    if at >= values.len() return false
-    visitArena<bool, bool>(&values, at, fn(value bool) bool { value })
-}
-
 /// gtk_text_move_forward_word over log attrs: the next word end after start.
 fn nextWordEnd(value String, start i32, allowWhitespace bool) i32 {
-    var attrs = computeWordAttrs(value)
+    var attrs = computeLogAttrs(value)
     const length = utf8Length(value)
     var position = start + 1
-    while position < length && !attrAt(&attrs.ends, position) {
+    while position < length && !logAttrAt(&attrs, position).wordEnd {
         position += 1
     }
     if allowWhitespace {
@@ -236,9 +191,9 @@ fn nextWordEnd(value String, start i32, allowWhitespace bool) i32 {
 
 /// gtk_text_move_backward_word over log attrs: the previous word start before start.
 fn previousWordStart(value String, start i32) i32 {
-    var attrs = computeWordAttrs(value)
+    var attrs = computeLogAttrs(value)
     var position = start - 1
-    while position > 0 && !attrAt(&attrs.starts, position) {
+    while position > 0 && !logAttrAt(&attrs, position).wordStart {
         position -= 1
     }
     if position < 0 return 0
@@ -246,23 +201,25 @@ fn previousWordStart(value String, start i32) i32 {
 }
 
 fn isWordStartAt(value String, position i32) bool {
-    var attrs = computeWordAttrs(value)
-    attrAt(&attrs.starts, position)
+    var attrs = computeLogAttrs(value)
+    logAttrAt(&attrs, position).wordStart
 }
 
 fn isWordEndAt(value String, position i32) bool {
-    var attrs = computeWordAttrs(value)
-    attrAt(&attrs.ends, position)
+    var attrs = computeLogAttrs(value)
+    logAttrAt(&attrs, position).wordEnd
 }
 
 /// Whether position lies inside a word, as gtk_text_iter_inside_word reads is_word_start and is_word_end.
 fn isInsideWordAt(value String, position i32) bool {
-    var attrs = computeWordAttrs(value)
+    var attrs = computeLogAttrs(value)
     var start = position
-    while start > 0 && !attrAt(&attrs.starts, start) && !attrAt(&attrs.ends, start) {
+    while start > 0 {
+        const startAttr = logAttrAt(&attrs, start)
+        if startAttr.wordStart || startAttr.wordEnd break
         start -= 1
     }
-    attrAt(&attrs.starts, start)
+    logAttrAt(&attrs, start).wordStart
 }
 
 
@@ -273,96 +230,19 @@ struct textLogAttr {
     wordEnd bool
     sentenceStart bool
     sentenceEnd bool
-}
-
-fn sentenceTerminator(codepoint u32) bool {
-    codepoint == 46 || codepoint == 33 || codepoint == 63 || codepoint == 8230 || codepoint == 12290
-}
-
-fn sentenceClosing(codepoint u32) bool {
-    codepoint == 41 || codepoint == 93 || codepoint == 125 || codepoint == 34 || codepoint == 39 || codepoint == 8217 || codepoint == 8221 || codepoint == 187
-}
-
-fn sentenceSeparator(codepoint u32) bool {
-    paragraphSeparator(codepoint) || codepoint == 8232 || codepoint == 133
+    lineBreak bool
+    mandatoryBreak bool
+    charBreak bool
+    white bool
+    sentenceBoundary bool
+    backspaceDeletesCharacter bool
+    expandableSpace bool
+    wordBoundary bool
+    breakInsertsHyphen bool
+    breakRemovesPreceding bool
 }
 
 /// pango_get_log_attrs over value: one entry per position, the length plus one.
 fn computeLogAttrs(value String) own arena<textLogAttr> {
-    var attrs = newArena<textLogAttr>()
-    var words = computeWordAttrs(value)
-    var points = utf8Codepoints(value)
-    const count = points.len()
-    var sentenceStarts = newArena<bool>()
-    var sentenceEnds = newArena<bool>()
-    var index u64 = 0
-    while index <= count {
-        discard sentenceStarts.add(false)
-        discard sentenceEnds.add(false)
-        index += 1
-    }
-    var open = false
-    index = 0
-    while index < count {
-        const point = visitArena<u32, u32>(&points, index, fn(value u32) u32 { value })
-        if !open {
-            if unicharIsSpace(point) || sentenceSeparator(point) {
-                index += 1
-                continue
-            }
-            storeBoolAt(&sentenceStarts, index, true)
-            open = true
-        }
-        if sentenceSeparator(point) {
-            storeBoolAt(&sentenceEnds, index, true)
-            open = false
-            index += 1
-            continue
-        }
-        if !sentenceTerminator(point) {
-            index += 1
-            continue
-        }
-        var after = index + 1
-        while after < count && (sentenceTerminator(visitArena<u32, u32>(&points, after, fn(value u32) u32 { value })) || sentenceClosing(visitArena<u32, u32>(&points, after, fn(value u32) u32 { value }))) {
-            after += 1
-        }
-        const atEnd = after >= count
-        var followedBySpace = false
-        if !atEnd {
-            const next = visitArena<u32, u32>(&points, after, fn(value u32) u32 { value })
-            followedBySpace = unicharIsSpace(next) || sentenceSeparator(next)
-        }
-        if atEnd || followedBySpace {
-            storeBoolAt(&sentenceEnds, after, true)
-            open = false
-        }
-        index = after
-    }
-    if open {
-        var end = count
-        while end > 0 && unicharIsSpace(visitArena<u32, u32>(&points, end - 1, fn(value u32) u32 { value })) {
-            end -= 1
-        }
-        storeBoolAt(&sentenceEnds, end, true)
-    }
-    const length = i32.From(count) else { 0 }
-    index = 0
-    while index <= count {
-        const at = i32.From(index) else { 0 }
-        discard attrs.add(textLogAttr {
-            cursor = at == 0 || at == length || textIsCursorPosition(value, at)
-            wordStart = attrAt(&words.starts, at)
-            wordEnd = attrAt(&words.ends, at)
-            sentenceStart = visitArena<bool, bool>(&sentenceStarts, index, fn(flag bool) bool { flag })
-            sentenceEnd = visitArena<bool, bool>(&sentenceEnds, index, fn(flag bool) bool { flag })
-        })
-        index += 1
-    }
-    attrs
-}
-
-fn storeBoolAt(&values arena<bool>, index u64, value bool) void {
-    discard values.take(index)
-    values.restore(index, $value)
+    pangoComputeLogAttrs(value)
 }

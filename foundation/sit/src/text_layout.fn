@@ -35,6 +35,8 @@ struct textCluster {
     advance i64
     space bool
     breakAfter bool
+    mandatoryBreak bool
+    charBreak bool
 }
 
 /// A laid out line: bytes [start, end), with [gapStart, gapEnd) replaced by an ellipsis when ellipsized.
@@ -76,8 +78,15 @@ fn wrapWordChar() u8 {
     2
 }
 
-/// Splits value into clusters with their pango advances, using the glyph clusters HarfBuzz reports.
+/// Splits value into clusters with their pango advances and log attributes.
 fn textClusters(&face textFace, value String) own arena<textCluster> {
+    var clusters = textClustersUnmarked(&face, value)
+    markClusterBreaks(&clusters, value)
+    clusters
+}
+
+/// Splits value into clusters with their pango advances, using the glyph clusters HarfBuzz reports.
+fn textClustersUnmarked(&face textFace, value String) own arena<textCluster> {
     var clusters = newArena<textCluster>()
     const total = text.ByteLen(value)
     if total == 0 return clusters
@@ -108,38 +117,56 @@ fn textClusters(&face textFace, value String) own arena<textCluster> {
             currentAdvance = currentAdvance + glyph.advance
             continue
         }
-        discard clusters.add(textCluster { start = currentStart end = glyph.cluster advance = pangoUnits(currentAdvance) space = false breakAfter = false })
+        discard clusters.add(textCluster { start = currentStart end = glyph.cluster advance = pangoUnits(currentAdvance) space = false breakAfter = false mandatoryBreak = false charBreak = false })
         currentStart = glyph.cluster
         currentAdvance = glyph.advance
     }
     if started {
         const end = u32.From(total) else { return clusters }
-        discard clusters.add(textCluster { start = currentStart end = end advance = pangoUnits(currentAdvance) space = false breakAfter = false })
+        discard clusters.add(textCluster { start = currentStart end = end advance = pangoUnits(currentAdvance) space = false breakAfter = false mandatoryBreak = false charBreak = false })
     }
-    markClusterBreaks(&clusters, value)
     clusters
 }
 
-/// Marks whitespace clusters and the word-break opportunity after each run of them or a hyphen.
+fn advanceUtf8Cursor(value String, &byteIndex u64, &charIndex u64, target u64) void {
+    const total = text.ByteLen(value)
+    while byteIndex < target && byteIndex < total {
+        const advance = utf8SequenceLength(utf8Byte(value, byteIndex))
+        byteIndex += advance
+        charIndex += 1
+    }
+}
+
+/// Marks the pango log attributes before and after every cluster: white, line, mandatory and char breaks.
 fn markClusterBreaks(&clusters arena<textCluster>, value String) void {
+    var attrs = computeLogAttrs(value)
+    const total = text.ByteLen(value)
+    var byteCursor u64 = 0
+    var charCursor u64 = 0
     var index u64 = 0
     while index < clusters.len() {
         const taken = clusters.take(index) else { break }
         var cluster = taken
-        const first = text.ByteAt(value, u64.From(cluster.start)) else { 0 }
-        cluster.space = first == 32 || first == 9
-        cluster.breakAfter = first == 45
-        clusters.restore(index, cluster)
-        index += 1
-    }
-    index = 0
-    while index + 1 < clusters.len() {
-        const taken = clusters.take(index) else { break }
-        var cluster = taken
-        const next = visitArena<textCluster, bool>(&clusters, index + 1, fn(item textCluster) bool { item.space })
-        if cluster.space && !next {
-            cluster.breakAfter = true
+        const startByte = u64.From(cluster.start)
+        const endByte = u64.From(cluster.end)
+        advanceUtf8Cursor(value, &byteCursor, &charCursor, startByte)
+        const startChar = i32.From(charCursor) else { 0 }
+        const startAttr = logAttrAt(&attrs, startChar)
+        advanceUtf8Cursor(value, &byteCursor, &charCursor, endByte)
+        var lineBreak = false
+        var mandated = false
+        var charBreak = false
+        if endByte < total {
+            const endChar = i32.From(charCursor) else { 0 }
+            const endAttr = logAttrAt(&attrs, endChar)
+            lineBreak = endAttr.lineBreak
+            mandated = endAttr.mandatoryBreak
+            charBreak = endAttr.charBreak
         }
+        cluster.space = startAttr.white
+        cluster.breakAfter = lineBreak
+        cluster.mandatoryBreak = mandated
+        cluster.charBreak = charBreak
         clusters.restore(index, cluster)
         index += 1
     }

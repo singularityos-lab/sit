@@ -100,6 +100,8 @@ struct tvCluster {
     style u32
     space bool
     breakAfter bool
+    mandatoryBreak bool
+    charBreak bool
     tab bool
     shape u8
     shapeHeight i64
@@ -854,7 +856,7 @@ fn tvShapeText(&state UiState, &display tvDisplay, style tvStyle, styleIndex u32
 
 fn shapeTextPiece(&state UiState, &display tvDisplay, style tvStyle, styleIndex u32, first u64, value String) void {
     var face = takeFace(&state, style.face)
-    var shaped = textClusters(&face, value)
+    var shaped = textClustersUnmarked(&face, value)
     state.faces.restore(style.face, $face)
     const base = u32.From(first) else { 0 }
     var index u64 = 0
@@ -872,6 +874,8 @@ fn shapeTextPiece(&state UiState, &display tvDisplay, style tvStyle, styleIndex 
             style = styleIndex
             space = cluster.space
             breakAfter = cluster.breakAfter
+            mandatoryBreak = cluster.mandatoryBreak
+            charBreak = cluster.charBreak
             tab = tab
             shape = tvShapeNone()
             shapeHeight = 0
@@ -899,6 +903,8 @@ fn tvShapeAnchor(&state UiState, &record textBufferRecord, slot u32, &display tv
         style = styleIndex
         space = false
         breakAfter = true
+        mandatoryBreak = false
+        charBreak = true
         tab = false
         shape = if size[2] == 2 { tvShapePaintable() } else { tvShapeChild() }
         shapeHeight = tvUnits(size[1])
@@ -930,8 +936,58 @@ fn tvClusterExtents(&display tvDisplay, cluster tvCluster) [2]i64 {
     [style.ascent + style.rise, style.descent - style.rise]
 }
 
+/// Marks every tv cluster with the pango log attributes of the boundaries around it.
+fn tvMarkClusterBreaks(&display tvDisplay) void {
+    var attrs = computeLogAttrs(display.layoutText)
+    const total = text.ByteLen(display.layoutText)
+    var byteCursor u64 = 0
+    var charCursor u64 = 0
+    var index u64 = 0
+    while index < display.clusters.len() {
+        const taken = display.clusters.take(index) else { break }
+        var cluster = taken
+        if cluster.shape != tvShapeNone() {
+            cluster.space = false
+            cluster.breakAfter = true
+            cluster.mandatoryBreak = false
+            cluster.charBreak = true
+            display.clusters.restore(index, cluster)
+            index += 1
+            continue
+        }
+        const startByte = u64.From(cluster.start)
+        const endByte = u64.From(cluster.end)
+        advanceUtf8Cursor(display.layoutText, &byteCursor, &charCursor, startByte)
+        const startChar = i32.From(charCursor) else { 0 }
+        const startAttr = logAttrAt(&attrs, startChar)
+        advanceUtf8Cursor(display.layoutText, &byteCursor, &charCursor, endByte)
+        var lineBreak = false
+        var mandated = false
+        var charBreak = false
+        if endByte < total {
+            const endChar = i32.From(charCursor) else { 0 }
+            const endAttr = logAttrAt(&attrs, endChar)
+            lineBreak = endAttr.lineBreak
+            mandated = endAttr.mandatoryBreak
+            charBreak = endAttr.charBreak
+        }
+        const tailoredBreak = cluster.breakAfter
+        cluster.space = startAttr.white
+        if cluster.noBreak {
+            lineBreak = false
+            charBreak = false
+        }
+        cluster.breakAfter = lineBreak || tailoredBreak
+        cluster.mandatoryBreak = mandated
+        cluster.charBreak = charBreak
+        display.clusters.restore(index, cluster)
+        index += 1
+    }
+}
+
 /// pango_layout_check_lines: clusters broken into lines at the wrap width, indent, tabs, justification and spacing.
 fn tvBreakLines(&display tvDisplay, para tvAttrs) void {
+    tvMarkClusterBreaks(&display)
     var width i64 = -1
     if display.wrapped {
         width = tvUnits(display.totalWidth + display.leftMargin + display.rightMargin - para.leftMargin - para.rightMargin)
@@ -1068,8 +1124,12 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
         }
         used += cluster.advance
         index += 1
-        if !cluster.noBreak && (cluster.hyphen == 0 || lastChar == start || used + cluster.hyphen <= limit) { lastChar = index }
-        if cluster.breakAfter {
+        const after = tvClusterAt(&display.clusters, index - 1)
+        if after.mandatoryBreak return index
+        if !after.noBreak && after.charBreak && (after.hyphen == 0 || lastChar == start || used + after.hyphen <= limit) {
+            lastChar = index
+        }
+        if after.breakAfter {
             lastBreak = index
         }
     }

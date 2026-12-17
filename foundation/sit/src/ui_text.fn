@@ -399,12 +399,12 @@ fn textBoldFaceIndex(&state UiState, slot u32) u64 {
 fn textAppendClusters(&clusters arena<textCluster>, &face textFace, value String, start u64) void {
     if text.ByteLen(value) == 0 return
     const offset = u32.From(start) else { 0 }
-    var shaped = textClusters(&face, value)
+    var shaped = textClustersUnmarked(&face, value)
     var index u64 = 0
     while index < shaped.len() {
         const taken = shaped.take(index) else { break }
         index += 1
-        discard clusters.add(textCluster { start = taken.start + offset end = taken.end + offset advance = taken.advance space = false breakAfter = false })
+        discard clusters.add(textCluster { start = taken.start + offset end = taken.end + offset advance = taken.advance space = false breakAfter = false mandatoryBreak = false charBreak = false })
     }
 }
 
@@ -1207,10 +1207,10 @@ fn textSelectedText(id WidgetId) String {
     })
 }
 
-/// The is_cursor_position log attribute: no position falls before a combining mark.
+/// The is_cursor_position log attribute of position, as pango_get_log_attrs reports it.
 fn textIsCursorPosition(content String, position i32) bool {
-    if position <= 0 || position >= utf8Length(content) return true
-    !unicharIsMark(utf8CharAt(content, position))
+    var attrs = computeLogAttrs(content)
+    logAttrAt(&attrs, position).cursor
 }
 
 /// gtk_text_move_logically.
@@ -1228,18 +1228,19 @@ fn textMoveLogically(&state UiState, slot u32, start i32, count i32) i32 {
         return moved
     }
     const content = textBufferText(&state, slot)
+    var attrs = computeLogAttrs(content)
     var position = start
     var remaining = count
     while remaining > 0 && position < length {
         position += 1
-        while position < length && !textIsCursorPosition(content, position) {
+        while position < length && !logAttrAt(&attrs, position).cursor {
             position += 1
         }
         remaining -= 1
     }
     while remaining < 0 && position > 0 {
         position -= 1
-        while position > 0 && !textIsCursorPosition(content, position) {
+        while position > 0 && !logAttrAt(&attrs, position).cursor {
             position -= 1
         }
         remaining += 1
@@ -1261,10 +1262,17 @@ fn textMoveForwardWord(&state UiState, slot u32, start i32, allowWhitespace bool
     if textDisplayMode(value) != 0 return length
     if start >= length return start
     const content = textBufferText(&state, slot)
-    var attrs = computeWordAttrs(content)
+    var attrs = computeLogAttrs(content)
     const count = utf8Length(content) + 1
     var position = start + 1
-    while position < count - 1 && !(attrAt(&attrs.ends, position) || (attrAt(&attrs.starts, position) && allowWhitespace)) {
+    while position < count - 1 {
+        const at = logAttrAt(&attrs, position)
+        if at.wordEnd {
+            break
+        }
+        if at.wordStart && allowWhitespace {
+            break
+        }
         position += 1
     }
     position
@@ -1276,9 +1284,16 @@ fn textMoveBackwardWord(&state UiState, slot u32, start i32, allowWhitespace boo
     if textDisplayMode(value) != 0 return 0
     if start <= 0 return start
     const content = textBufferText(&state, slot)
-    var attrs = computeWordAttrs(content)
+    var attrs = computeLogAttrs(content)
     var position = start - 1
-    while position > 0 && !(attrAt(&attrs.starts, position) || (attrAt(&attrs.ends, position) && allowWhitespace)) {
+    while position > 0 {
+        const at = logAttrAt(&attrs, position)
+        if at.wordStart {
+            break
+        }
+        if at.wordEnd && allowWhitespace {
+            break
+        }
         position -= 1
     }
     position

@@ -1,0 +1,245 @@
+package sit
+
+import std.bytes
+
+/// The range tables of unicode_break_data.fn, decoded once per lookup batch.
+struct unicodeBreakTables {
+    pairedChars own arena<u32>
+    lineBreak own arena<u32>
+    category own arena<u32>
+    script own arena<u32>
+    bidi own arena<u32>
+    sterm own arena<u32>
+    virama own arena<u32>
+    vowelDependent own arena<u32>
+    consonantPrefixed own arena<u32>
+    consonantPrecedingRepha own arena<u32>
+    incbLinker own arena<u32>
+    incbConsonant own arena<u32>
+    incbExtend own arena<u32>
+    eastAsianWide own arena<u32>
+    emoji own arena<u32>
+    extendedPictographic own arena<u32>
+}
+
+fn unicodeBreakDecode(encoded String) own arena<u32> {
+    var words = newArena<u32>()
+    match bytes.DecodeBase64(encoded) {
+        Ok(data): {
+            const total = data.Len() else { 0 }
+            var index u64 = 0
+            while index + 3 < total {
+                const b0 = data.At(index) else { 0 }
+                const b1 = data.At(index + 1) else { 0 }
+                const b2 = data.At(index + 2) else { 0 }
+                const b3 = data.At(index + 3) else { 0 }
+                discard words.add(composeU32(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)))
+                index += 4
+            }
+        }
+        Err(failure): { discard failure }
+    }
+    words
+}
+
+fn newUnicodeBreakTables() own unicodeBreakTables {
+    own unicodeBreakTables {
+        pairedChars = newArena<u32>()
+        lineBreak = newArena<u32>()
+        category = newArena<u32>()
+        script = newArena<u32>()
+        bidi = newArena<u32>()
+        sterm = newArena<u32>()
+        virama = newArena<u32>()
+        vowelDependent = newArena<u32>()
+        consonantPrefixed = newArena<u32>()
+        consonantPrecedingRepha = newArena<u32>()
+        incbLinker = newArena<u32>()
+        incbConsonant = newArena<u32>()
+        incbExtend = newArena<u32>()
+        eastAsianWide = newArena<u32>()
+        emoji = newArena<u32>()
+        extendedPictographic = newArena<u32>()
+    }
+}
+
+fn loadUnicodeBreakTables() own unicodeBreakTables {
+    own unicodeBreakTables {
+        pairedChars = unicodeBreakDecode(unicodeBreakPairedCharsBase64())
+        lineBreak = unicodeBreakDecode(unicodeBreakLineBreakBase64())
+        category = unicodeBreakDecode(unicodeBreakCategoryBase64())
+        script = unicodeBreakDecode(unicodeBreakScriptBase64())
+        bidi = unicodeBreakDecode(unicodeBreakBidiBase64())
+        sterm = unicodeBreakDecode(unicodeBreakSTermBase64())
+        virama = unicodeBreakDecode(unicodeBreakViramaBase64())
+        vowelDependent = unicodeBreakDecode(unicodeBreakVowelDependentBase64())
+        consonantPrefixed = unicodeBreakDecode(unicodeBreakConsonantPrefixedBase64())
+        consonantPrecedingRepha = unicodeBreakDecode(unicodeBreakConsonantPrecedingRephaBase64())
+        incbLinker = unicodeBreakDecode(unicodeBreakInCbLinkerBase64())
+        incbConsonant = unicodeBreakDecode(unicodeBreakInCbConsonantBase64())
+        incbExtend = unicodeBreakDecode(unicodeBreakInCbExtendBase64())
+        eastAsianWide = unicodeBreakDecode(unicodeBreakEastAsianWideBase64())
+        emoji = unicodeBreakDecode(unicodeBreakEmojiBase64())
+        extendedPictographic = unicodeBreakDecode(unicodeBreakExtendedPictographicBase64())
+    }
+}
+
+fn unicodeBreakWord(&words arena<u32>, index u64) u32 {
+    visitArena<u32, u32>(&words, index, fn(value u32) u32 { value })
+}
+
+/// The value of the range holding codepoint in a table of start, end, value triples.
+fn unicodeBreakValue(&words arena<u32>, codepoint u32, fallback u32) u32 {
+    const count = words.len() / 3
+    var low u64 = 0
+    var high = count
+    while low < high {
+        const middle = (low + high) / 2
+        const start = unicodeBreakWord(&words, middle * 3)
+        if start <= codepoint {
+            low = middle + 1
+            continue
+        }
+        high = middle
+    }
+    if low == 0 return fallback
+    const base = (low - 1) * 3
+    const end = unicodeBreakWord(&words, base + 1)
+    if codepoint > end return fallback
+    unicodeBreakWord(&words, base + 2)
+}
+
+/// Whether codepoint lies in a table of start, end pairs.
+fn unicodeBreakPair(&words arena<u32>, codepoint u32) bool {
+    const count = words.len() / 2
+    var low u64 = 0
+    var high = count
+    while low < high {
+        const middle = (low + high) / 2
+        const start = unicodeBreakWord(&words, middle * 2)
+        if start <= codepoint {
+            low = middle + 1
+            continue
+        }
+        high = middle
+    }
+    if low == 0 return false
+    const end = unicodeBreakWord(&words, (low - 1) * 2 + 1)
+    codepoint <= end
+}
+
+fn unicharTypeOf(&tables unicodeBreakTables, codepoint u32) u32 {
+    unicodeBreakValue(&tables.category, codepoint, 2)
+}
+
+fn unicharBreakTypeOf(&tables unicodeBreakTables, codepoint u32) u32 {
+    unicodeBreakValue(&tables.lineBreak, codepoint, 28)
+}
+
+fn unicharScriptTypeOf(&tables unicodeBreakTables, codepoint u32) u32 {
+    unicodeBreakValue(&tables.script, codepoint, unicodeScriptUnknown())
+}
+
+fn pangoPairedCharIndex(&tables unicodeBreakTables, codepoint u32) i32 {
+    const value = unicodeBreakValue(&tables.pairedChars, codepoint, 0)
+    if value == 0 return -1
+    const index = i32.From(value - 1) else { -1 }
+    index
+}
+
+fn unicharBidiClassOf(&tables unicodeBreakTables, codepoint u32) u8 {
+    const value = unicodeBreakValue(&tables.bidi, codepoint, 18)
+    const result = u8.From(value) else { 18 }
+    result
+}
+
+struct unicodeBreakCache {
+    loaded bool
+    tables own unicodeBreakTables
+}
+
+fn newUnicodeBreakCache() unicodeBreakCache {
+    unicodeBreakCache { loaded = false tables = newUnicodeBreakTables() }
+}
+
+fn ensureUnicodeBreakStore(&cache unicodeBreakCache) void {
+    if cache.loaded return
+    cache.tables = loadUnicodeBreakTables()
+    cache.loaded = true
+}
+
+/// g_unichar_type.
+fn unicharType(codepoint u32) u32 {
+    unicodeBreakStore.Edit(fn(&cache unicodeBreakCache) u32 capture(codepoint) {
+        ensureUnicodeBreakStore(&cache)
+        unicharTypeOf(&cache.tables, codepoint)
+    })
+}
+
+/// g_unichar_break_type.
+fn unicharBreakType(codepoint u32) u32 {
+    unicodeBreakStore.Edit(fn(&cache unicodeBreakCache) u32 capture(codepoint) {
+        ensureUnicodeBreakStore(&cache)
+        unicharBreakTypeOf(&cache.tables, codepoint)
+    })
+}
+
+/// g_unichar_get_script.
+fn unicharScriptType(codepoint u32) u32 {
+    unicodeBreakStore.Edit(fn(&cache unicodeBreakCache) u32 capture(codepoint) {
+        ensureUnicodeBreakStore(&cache)
+        unicharScriptTypeOf(&cache.tables, codepoint)
+    })
+}
+
+/// pango_bidi_type_for_unichar over DerivedBidiClass.
+fn unicharBidiClass(codepoint u32) u8 {
+    unicodeBreakStore.Edit(fn(&cache unicodeBreakCache) u8 capture(codepoint) {
+        ensureUnicodeBreakStore(&cache)
+        unicharBidiClassOf(&cache.tables, codepoint)
+    })
+}
+
+fn pangoIsSTerm(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.sterm, codepoint)
+}
+
+fn pangoIsVirama(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.virama, codepoint)
+}
+
+fn pangoIsVowelDependent(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.vowelDependent, codepoint)
+}
+
+fn pangoIsConsonantPrefixed(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.consonantPrefixed, codepoint)
+}
+
+fn pangoIsConsonantPrecedingRepha(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.consonantPrecedingRepha, codepoint)
+}
+
+fn pangoIsIncbLinker(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.incbLinker, codepoint)
+}
+
+fn pangoIsIncbConsonant(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.incbConsonant, codepoint)
+}
+
+fn pangoIsIncbExtend(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.incbExtend, codepoint)
+}
+
+fn pangoIsEastAsianWide(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.eastAsianWide, codepoint)
+}
+
+fn pangoIsEmoji(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.emoji, codepoint)
+}
+
+fn pangoIsExtendedPictographic(&tables unicodeBreakTables, codepoint u32) bool {
+    unicodeBreakPair(&tables.extendedPictographic, codepoint)
+}

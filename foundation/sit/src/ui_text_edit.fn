@@ -618,16 +618,11 @@ fn textBackspace(id WidgetId) void {
     textPendBlink(id)
 }
 
-/// The backspace_deletes_character log attribute: set for scripts whose clusters decompose on
-/// backspace, which this cluster has when it carries combining marks.
+/// The backspace_deletes_character log attribute at the end of the cluster.
 fn textBackspaceDeletesCharacter(cluster String) bool {
     const count = utf8Length(cluster)
-    var index i32 = 1
-    while index < count {
-        if unicharIsMark(utf8CharAt(cluster, index)) return true
-        index += 1
-    }
-    false
+    var attrs = computeLogAttrs(cluster)
+    logAttrAt(&attrs, count).backspaceDeletesCharacter
 }
 
 /// g_utf8_normalize (G_NORMALIZE_NFD) of a cluster made of a base and its combining marks.

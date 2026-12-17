@@ -1595,28 +1595,25 @@ fn tvScrollMarkOnscreen(id WidgetId, mark u32) void {
     tvScrollToMark(id, mark, 0.0, false, 0.0, 0.0)
 }
 
-/// pango_find_base_dir: the direction of the first strong character, right-to-left for the Hebrew, Arabic and related blocks.
+/// Whether the bidi class of codepoint is a strong right-to-left one: R or AL.
+fn unicharIsStrongRtl(codepoint u32) bool {
+    const bidi = unicharBidiClass(codepoint)
+    bidi == 3 || bidi == 4
+}
+
+/// pango_find_base_dir: the direction of the first strong character.
 fn textBaseDirectionRtl(content String) bool {
+    var tables = loadUnicodeBreakTables()
     const total = text.ByteLen(content)
     var index u64 = 0
     while index < total {
         const codepoint = utf8DecodeAt(content, index)
         const step = utf8SequenceLength(utf8Byte(content, index))
         index += step
-        if unicharIsStrongRtl(codepoint) return true
-        if unicharIsMark(codepoint) || (codepoint >= 48 && codepoint <= 57) continue
-        if unicharIsWordChar(codepoint) && codepoint != 95 return false
+        const bidi = unicharBidiClassOf(&tables, codepoint)
+        if bidi == 3 || bidi == 4 return true
+        if bidi == 0 return false
     }
-    false
-}
-
-/// The strong right-to-left blocks of the Unicode bidi classes R and AL.
-fn unicharIsStrongRtl(codepoint u32) bool {
-    if codepoint >= 1424 && codepoint <= 2303 return !unicharIsMark(codepoint) && !(codepoint >= 1632 && codepoint <= 1641) && !(codepoint >= 1776 && codepoint <= 1785)
-    if codepoint >= 64285 && codepoint <= 65023 return true
-    if codepoint >= 65136 && codepoint <= 65278 return true
-    if codepoint >= 67584 && codepoint <= 69631 return true
-    if codepoint >= 124928 && codepoint <= 126719 return true
     false
 }
 

@@ -1672,12 +1672,12 @@ fn bufferBackspace(buffer TextBuffer, offset i32, interactive bool, defaultEdita
     result
 }
 
-/// Whether offset of a line is a cursor position: no combining mark starts there and it is not inside a CRLF.
+/// Whether offset of a line is a cursor position, as pango_get_log_attrs reports is_cursor_position.
 fn lineIsCursorPosition(content String, position i32) bool {
     const length = utf8Length(content)
-    if position <= 0 || position >= length return true
-    if utf8CharAt(content, position - 1) == 13 && utf8CharAt(content, position) == 10 return false
-    !unicharIsMark(utf8CharAt(content, position))
+    if position < 0 || position > length return true
+    var attrs = computeLogAttrs(content)
+    logAttrAt(&attrs, position).cursor
 }
 
 /// gtk_text_iter_backward_cursor_position over offsets.
@@ -3471,14 +3471,14 @@ fn findWordStartCode() u8 { 0 }
 fn findWordEndCode() u8 { 1 }
 
 /// find_word_start_func and find_word_end_func over the log attributes of one line; -1 when the line has none.
-fn findLineLogAttr(kind u8, &attrs wordAttrs, start i32, length i32, alreadyMovedInitially bool) i32 {
+fn findLineLogAttr(kind u8, &attrs arena<textLogAttr>, start i32, length i32, alreadyMovedInitially bool) i32 {
     var offset = start
     if kind == findWordEndCode() {
         if !alreadyMovedInitially {
             offset += 1
         }
         while offset <= length {
-            if attrAt(&attrs.ends, offset) return offset
+            if logAttrAt(&attrs, offset).wordEnd return offset
             offset += 1
         }
         return -1
@@ -3487,7 +3487,7 @@ fn findLineLogAttr(kind u8, &attrs wordAttrs, start i32, length i32, alreadyMove
         offset -= 1
     }
     while offset >= 0 {
-        if attrAt(&attrs.starts, offset) return offset
+        if logAttrAt(&attrs, offset).wordStart return offset
         offset -= 1
     }
     -1
@@ -3512,7 +3512,7 @@ fn recordFindLogAttr(&record textBufferRecord, start i32, kind u8, forward bool)
         const located = recordLocate(&record, current)
         const lineIndex = u64.From(located[0]) else { 0 }
         const content = recordLine(&record, lineIndex)
-        var attrs = computeWordAttrs(content)
+        var attrs = computeLogAttrs(content)
         const found = findLineLogAttr(kind, &attrs, current - located[1], utf8Length(content), alreadyMovedInitially)
         if found >= 0 {
             const at = located[1] + found

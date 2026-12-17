@@ -1,0 +1,849 @@
+package sit
+
+/// PangoLogAttr is_line_break.
+fn logLineBreakBit() u32 { 1 }
+
+/// PangoLogAttr is_mandatory_break.
+fn logMandatoryBreakBit() u32 { 2 }
+
+/// PangoLogAttr is_char_break.
+fn logCharBreakBit() u32 { 4 }
+
+/// PangoLogAttr is_white.
+fn logWhiteBit() u32 { 8 }
+
+/// PangoLogAttr is_cursor_position.
+fn logCursorBit() u32 { 16 }
+
+/// PangoLogAttr is_word_start.
+fn logWordStartBit() u32 { 32 }
+
+/// PangoLogAttr is_word_end.
+fn logWordEndBit() u32 { 64 }
+
+/// PangoLogAttr is_sentence_boundary.
+fn logSentenceBoundaryBit() u32 { 128 }
+
+/// PangoLogAttr is_sentence_start.
+fn logSentenceStartBit() u32 { 256 }
+
+/// PangoLogAttr is_sentence_end.
+fn logSentenceEndBit() u32 { 512 }
+
+/// PangoLogAttr backspace_deletes_character.
+fn logBackspaceBit() u32 { 1024 }
+
+/// PangoLogAttr is_expandable_space.
+fn logExpandableSpaceBit() u32 { 2048 }
+
+/// PangoLogAttr is_word_boundary.
+fn logWordBoundaryBit() u32 { 4096 }
+
+/// PangoLogAttr break_inserts_hyphen.
+fn logInsertsHyphenBit() u32 { 8192 }
+
+/// PangoLogAttr break_removes_preceding.
+fn logRemovesPrecedingBit() u32 { 16384 }
+
+fn logMaskAt(&masks arena<u32>, index u64) u32 {
+    visitArena<u32, u32>(&masks, index, fn(value u32) u32 { value })
+}
+
+fn logSet(&masks arena<u32>, index u64, bit u32, value bool) void {
+    var word = logMaskAt(&masks, index)
+    if value {
+        word = word | bit
+    }
+    if !value {
+        word = word & (4294967295 - bit)
+    }
+    discard masks.take(index)
+    masks.restore(index, $word)
+}
+
+fn logFlag(&masks arena<u32>, index u64, bit u32) bool {
+    const word = logMaskAt(&masks, index)
+    (word & bit) != 0
+}
+
+fn logIndexOf(position i32) u64 {
+    const index = u64.From(position) else { 0 }
+    index
+}
+
+/// The GUnicodeType of a control character.
+fn gcControl() u32 { 0 }
+
+/// The GUnicodeType of a format character.
+fn gcFormat() u32 { 1 }
+
+/// The GUnicodeType of an unassigned code point.
+fn gcUnassigned() u32 { 2 }
+
+/// The GUnicodeType of a private use code point.
+fn gcPrivateUse() u32 { 3 }
+
+/// The GUnicodeType of a surrogate.
+fn gcSurrogate() u32 { 4 }
+
+/// The GUnicodeType of a lowercase letter.
+fn gcLowercaseLetter() u32 { 5 }
+
+/// The GUnicodeType of a modifier letter.
+fn gcModifierLetter() u32 { 6 }
+
+/// The GUnicodeType of another letter.
+fn gcOtherLetter() u32 { 7 }
+
+/// The GUnicodeType of a titlecase letter.
+fn gcTitlecaseLetter() u32 { 8 }
+
+/// The GUnicodeType of an uppercase letter.
+fn gcUppercaseLetter() u32 { 9 }
+
+/// The GUnicodeType of a spacing mark.
+fn gcSpacingMark() u32 { 10 }
+
+/// The GUnicodeType of an enclosing mark.
+fn gcEnclosingMark() u32 { 11 }
+
+/// The GUnicodeType of a non-spacing mark.
+fn gcNonSpacingMark() u32 { 12 }
+
+/// The GUnicodeType of a decimal number.
+fn gcDecimalNumber() u32 { 13 }
+
+/// The GUnicodeType of a letter number.
+fn gcLetterNumber() u32 { 14 }
+
+/// The GUnicodeType of another number.
+fn gcOtherNumber() u32 { 15 }
+
+/// The GUnicodeType of a connector punctuation.
+fn gcConnectPunctuation() u32 { 16 }
+
+/// The GUnicodeType of a dash punctuation.
+fn gcDashPunctuation() u32 { 17 }
+
+/// The GUnicodeType of a close punctuation.
+fn gcClosePunctuation() u32 { 18 }
+
+/// The GUnicodeType of a final punctuation.
+fn gcFinalPunctuation() u32 { 19 }
+
+/// The GUnicodeType of an initial punctuation.
+fn gcInitialPunctuation() u32 { 20 }
+
+/// The GUnicodeType of another punctuation.
+fn gcOtherPunctuation() u32 { 21 }
+
+/// The GUnicodeType of an open punctuation.
+fn gcOpenPunctuation() u32 { 22 }
+
+/// The GUnicodeType of a currency symbol.
+fn gcCurrencySymbol() u32 { 23 }
+
+/// The GUnicodeType of a modifier symbol.
+fn gcModifierSymbol() u32 { 24 }
+
+/// The GUnicodeType of a math symbol.
+fn gcMathSymbol() u32 { 25 }
+
+/// The GUnicodeType of another symbol.
+fn gcOtherSymbol() u32 { 26 }
+
+/// The GUnicodeType of a line separator.
+fn gcLineSeparator() u32 { 27 }
+
+/// The GUnicodeType of a paragraph separator.
+fn gcParagraphSeparator() u32 { 28 }
+
+/// The GUnicodeType of a space separator.
+fn gcSpaceSeparator() u32 { 29 }
+
+/// The GUnicodeBreakType of a mandatory break.
+fn btMandatory() u32 { 0 }
+
+/// The GUnicodeBreakType of a carriage return.
+fn btCarriageReturn() u32 { 1 }
+
+/// The GUnicodeBreakType of a line feed.
+fn btLineFeed() u32 { 2 }
+
+/// The GUnicodeBreakType of a combining mark.
+fn btCombiningMark() u32 { 3 }
+
+/// The GUnicodeBreakType of a surrogate.
+fn btSurrogate() u32 { 4 }
+
+/// The GUnicodeBreakType of a zero width space.
+fn btZeroWidthSpace() u32 { 5 }
+
+/// The GUnicodeBreakType of an inseparable character.
+fn btInseparable() u32 { 6 }
+
+/// The GUnicodeBreakType of a non-breaking glue character.
+fn btNonBreakingGlue() u32 { 7 }
+
+/// The GUnicodeBreakType of a contingent break opportunity.
+fn btContingent() u32 { 8 }
+
+/// The GUnicodeBreakType of a space.
+fn btSpace() u32 { 9 }
+
+/// The GUnicodeBreakType of a break opportunity after.
+fn btAfter() u32 { 10 }
+
+/// The GUnicodeBreakType of a break opportunity before.
+fn btBefore() u32 { 11 }
+
+/// The GUnicodeBreakType of a break opportunity before and after.
+fn btBeforeAndAfter() u32 { 12 }
+
+/// The GUnicodeBreakType of a hyphen.
+fn btHyphen() u32 { 13 }
+
+/// The GUnicodeBreakType of a non-starter.
+fn btNonStarter() u32 { 14 }
+
+/// The GUnicodeBreakType of an open punctuation.
+fn btOpenPunctuation() u32 { 15 }
+
+/// The GUnicodeBreakType of a close punctuation.
+fn btClosePunctuation() u32 { 16 }
+
+/// The GUnicodeBreakType of an ambiguous quotation.
+fn btQuotation() u32 { 17 }
+
+/// The GUnicodeBreakType of an exclamation.
+fn btExclamation() u32 { 18 }
+
+/// The GUnicodeBreakType of an ideographic character.
+fn btIdeographic() u32 { 19 }
+
+/// The GUnicodeBreakType of a numeric character.
+fn btNumeric() u32 { 20 }
+
+/// The GUnicodeBreakType of an infix separator.
+fn btInfixSeparator() u32 { 21 }
+
+/// The GUnicodeBreakType of a symbol.
+fn btSymbol() u32 { 22 }
+
+/// The GUnicodeBreakType of an alphabetic character.
+fn btAlphabetic() u32 { 23 }
+
+/// The GUnicodeBreakType of a prefix.
+fn btPrefix() u32 { 24 }
+
+/// The GUnicodeBreakType of a postfix.
+fn btPostfix() u32 { 25 }
+
+/// The GUnicodeBreakType of a complex context character.
+fn btComplexContext() u32 { 26 }
+
+/// The GUnicodeBreakType of an ambiguous character.
+fn btAmbiguous() u32 { 27 }
+
+/// The GUnicodeBreakType of an unknown character.
+fn btUnknown() u32 { 28 }
+
+/// The GUnicodeBreakType of a next line character.
+fn btNextLine() u32 { 29 }
+
+/// The GUnicodeBreakType of a word joiner.
+fn btWordJoiner() u32 { 30 }
+
+/// The GUnicodeBreakType of a Hangul L jamo.
+fn btHangulL() u32 { 31 }
+
+/// The GUnicodeBreakType of a Hangul V jamo.
+fn btHangulV() u32 { 32 }
+
+/// The GUnicodeBreakType of a Hangul T jamo.
+fn btHangulT() u32 { 33 }
+
+/// The GUnicodeBreakType of a Hangul LV syllable.
+fn btHangulLV() u32 { 34 }
+
+/// The GUnicodeBreakType of a Hangul LVT syllable.
+fn btHangulLVT() u32 { 35 }
+
+/// The GUnicodeBreakType of a closing parenthesis.
+fn btCloseParanthesis() u32 { 36 }
+
+/// The GUnicodeBreakType of a conditional Japanese starter.
+fn btConditionalJapaneseStarter() u32 { 37 }
+
+/// The GUnicodeBreakType of a Hebrew letter.
+fn btHebrewLetter() u32 { 38 }
+
+/// The GUnicodeBreakType of a regional indicator.
+fn btRegionalIndicator() u32 { 39 }
+
+/// The GUnicodeBreakType of an emoji base.
+fn btEmojiBase() u32 { 40 }
+
+/// The GUnicodeBreakType of an emoji modifier.
+fn btEmojiModifier() u32 { 41 }
+
+/// The GUnicodeBreakType of a zero width joiner.
+fn btZeroWidthJoiner() u32 { 42 }
+
+/// The GUnicodeBreakType of an aksara.
+fn btAksara() u32 { 43 }
+
+/// The GUnicodeBreakType of an aksara pre-base.
+fn btAksaraPreBase() u32 { 44 }
+
+/// The GUnicodeBreakType of an aksara start.
+fn btAksaraStart() u32 { 45 }
+
+/// The GUnicodeBreakType of a virama final.
+fn btViramaFinal() u32 { 46 }
+
+/// The GUnicodeBreakType of a virama.
+fn btVirama() u32 { 47 }
+
+fn safeBreakType(value u32) u32 {
+    if value <= btVirama() return value
+    btUnknown()
+}
+
+fn isJamo(breakType u32) bool {
+    breakType >= btHangulL() && breakType <= btHangulLVT()
+}
+
+/// The JamoType of a line break type.
+fn jamoType(breakType u32) u32 {
+    if !isJamo(breakType) return jamoNone()
+    breakType - btHangulL()
+}
+
+/// The JamoType of a Hangul L jamo.
+fn jamoL() u32 { 0 }
+
+/// The JamoType of a Hangul V jamo.
+fn jamoV() u32 { 1 }
+
+/// The JamoType of a Hangul T jamo.
+fn jamoT() u32 { 2 }
+
+/// The JamoType of a Hangul LV syllable.
+fn jamoLV() u32 { 3 }
+
+/// The JamoType of a Hangul LVT syllable.
+fn jamoLVT() u32 { 4 }
+
+/// The JamoType of a non-Hangul character.
+fn jamoNone() u32 { 5 }
+
+fn jamoStart(jamo u32) u32 {
+    if jamo == jamoLV() return jamoL()
+    if jamo == jamoLVT() return jamoL()
+    jamo
+}
+
+fn jamoEnd(jamo u32) u32 {
+    if jamo == jamoLV() return jamoV()
+    if jamo == jamoLVT() return jamoT()
+    jamo
+}
+
+fn makesHangulSyllable(prevJamo u32, jamo u32) bool {
+    if jamo == jamoNone() return false
+    const previousEnd = jamoEnd(prevJamo)
+    const currentStart = jamoStart(jamo)
+    previousEnd == currentStart || previousEnd + 1 == currentStart
+}
+
+/// GraphemeBreakType GB_Other.
+fn gbOther() u32 { 0 }
+
+/// GraphemeBreakType GB_ControlCRLF.
+fn gbControlCrlf() u32 { 1 }
+
+/// GraphemeBreakType GB_Extend.
+fn gbExtend() u32 { 2 }
+
+/// GraphemeBreakType GB_ZWJ.
+fn gbZwj() u32 { 3 }
+
+/// GraphemeBreakType GB_Prepend.
+fn gbPrepend() u32 { 4 }
+
+/// GraphemeBreakType GB_SpacingMark.
+fn gbSpacingMark() u32 { 5 }
+
+/// GraphemeBreakType GB_InHangulSyllable.
+fn gbInHangulSyllable() u32 { 6 }
+
+/// GraphemeBreakType GB_RI_Odd.
+fn gbRiOdd() u32 { 7 }
+
+/// GraphemeBreakType GB_RI_Even.
+fn gbRiEven() u32 { 8 }
+
+/// WordBreakType WB_Other.
+fn wbOther() u32 { 0 }
+
+/// WordBreakType WB_NewlineCRLF.
+fn wbNewlineCrlf() u32 { 1 }
+
+/// WordBreakType WB_ExtendFormat.
+fn wbExtendFormat() u32 { 2 }
+
+/// WordBreakType WB_Katakana.
+fn wbKatakana() u32 { 3 }
+
+/// WordBreakType WB_Hebrew_Letter.
+fn wbHebrewLetter() u32 { 4 }
+
+/// WordBreakType WB_ALetter.
+fn wbALetter() u32 { 5 }
+
+/// WordBreakType WB_MidNumLet.
+fn wbMidNumLet() u32 { 6 }
+
+/// WordBreakType WB_MidLetter.
+fn wbMidLetter() u32 { 7 }
+
+/// WordBreakType WB_MidNum.
+fn wbMidNum() u32 { 8 }
+
+/// WordBreakType WB_Numeric.
+fn wbNumeric() u32 { 9 }
+
+/// WordBreakType WB_ExtendNumLet.
+fn wbExtendNumLet() u32 { 10 }
+
+/// WordBreakType WB_RI_Odd.
+fn wbRiOdd() u32 { 11 }
+
+/// WordBreakType WB_RI_Even.
+fn wbRiEven() u32 { 12 }
+
+/// WordBreakType WB_WSegSpace.
+fn wbWSegSpace() u32 { 13 }
+
+/// SentenceBreakType SB_Other.
+fn sbOther() u32 { 0 }
+
+/// SentenceBreakType SB_ExtendFormat.
+fn sbExtendFormat() u32 { 1 }
+
+/// SentenceBreakType SB_ParaSep.
+fn sbParaSep() u32 { 2 }
+
+/// SentenceBreakType SB_Sp.
+fn sbSp() u32 { 3 }
+
+/// SentenceBreakType SB_Lower.
+fn sbLower() u32 { 4 }
+
+/// SentenceBreakType SB_Upper.
+fn sbUpper() u32 { 5 }
+
+/// SentenceBreakType SB_OLetter.
+fn sbOLetter() u32 { 6 }
+
+/// SentenceBreakType SB_Numeric.
+fn sbNumeric() u32 { 7 }
+
+/// SentenceBreakType SB_ATerm.
+fn sbATerm() u32 { 8 }
+
+/// SentenceBreakType SB_SContinue.
+fn sbSContinue() u32 { 9 }
+
+/// SentenceBreakType SB_STerm.
+fn sbSTerm() u32 { 10 }
+
+/// SentenceBreakType SB_Close.
+fn sbClose() u32 { 11 }
+
+/// SentenceBreakType SB_ATerm_Close_Sp.
+fn sbATermCloseSp() u32 { 12 }
+
+/// SentenceBreakType SB_STerm_Close_Sp.
+fn sbSTermCloseSp() u32 { 13 }
+
+/// LineBreakType LB_Other.
+fn lbOther() u32 { 0 }
+
+/// LineBreakType LB_Numeric.
+fn lbNumeric() u32 { 1 }
+
+/// LineBreakType LB_Numeric_Close.
+fn lbNumericClose() u32 { 2 }
+
+/// LineBreakType LB_RI_Odd.
+fn lbRiOdd() u32 { 3 }
+
+/// LineBreakType LB_RI_Even.
+fn lbRiEven() u32 { 4 }
+
+/// LineBreakType LB_Dotted_Circle.
+fn lbDottedCircle() u32 { 5 }
+
+/// LineBreakType LB_Hyphen.
+fn lbHyphen() u32 { 6 }
+
+/// BreakOpportunity BREAK_ALREADY_HANDLED.
+fn breakAlreadyHandled() u32 { 0 }
+
+/// BreakOpportunity BREAK_PROHIBITED.
+fn breakProhibited() u32 { 1 }
+
+/// BreakOpportunity BREAK_IF_SPACES.
+fn breakIfSpaces() u32 { 2 }
+
+/// BreakOpportunity BREAK_ALLOWED.
+fn breakAllowed() u32 { 3 }
+
+/// WordType WordNone.
+fn wordNone() u32 { 0 }
+
+/// WordType WordLetters.
+fn wordLetters() u32 { 1 }
+
+/// WordType WordNumbers.
+fn wordTypeNumbers() u32 { 2 }
+
+fn isJapanese(wc u32) bool {
+    wc >= 12032 && wc <= 12543
+}
+
+fn isKanji(wc u32) bool {
+    wc >= 12032 && wc <= 12255
+}
+
+fn isHiragana(wc u32) bool {
+    wc >= 12352 && wc <= 12447
+}
+
+fn isKatakana(wc u32) bool {
+    wc >= 12448 && wc <= 12543
+}
+
+fn isLatin(wc u32) bool {
+    if wc >= 32 && wc <= 687 return true
+    wc >= 7680 && wc <= 7935
+}
+
+fn isCyrillic(wc u32) bool {
+    wc >= 1024 && wc <= 1327
+}
+
+fn isGreek(wc u32) bool {
+    if wc >= 880 && wc <= 1023 return true
+    wc >= 7936 && wc <= 8191
+}
+
+fn isKana(wc u32) bool {
+    wc >= 12352 && wc <= 12543
+}
+
+fn isHangulSyllable(wc u32) bool {
+    wc >= 44032 && wc <= 55203
+}
+
+fn isMathSymbol(wc u32) bool {
+    wc >= 8704 && wc <= 8959
+}
+
+fn backspaceDeletesCharacterOf(&tables unicodeBreakTables, wc u32) bool {
+    if isLatin(wc) return false
+    if isCyrillic(wc) return false
+    if isGreek(wc) return false
+    if isKana(wc) return false
+    if isHangulSyllable(wc) return false
+    if pangoIsEmoji(&tables, wc) return false
+    if isMathSymbol(wc) return false
+    true
+}
+
+/// The GraphemeBreakType of wc, as default_break derives it.
+fn graphemeBreakTypeOf(&tables unicodeBreakTables, wc u32, type u32, makesHangul bool, prevGb u32) u32 {
+    if type == gcFormat() return formatGraphemeType(&tables, wc)
+    if type == gcControl() return gbControlCrlf()
+    if type == gcLineSeparator() return gbControlCrlf()
+    if type == gcParagraphSeparator() return gbControlCrlf()
+    if type == gcSurrogate() return gbControlCrlf()
+    if type == gcUnassigned() {
+        if (wc >= 65520 && wc <= 65528) || (wc >= 917504 && wc <= 921599) return gbControlCrlf()
+        return otherLetterGraphemeType(&tables, wc, makesHangul)
+    }
+    if type == gcOtherLetter() return otherLetterGraphemeType(&tables, wc, makesHangul)
+    if type == gcModifierLetter() {
+        if wc >= 65438 && wc <= 65439 return gbExtend()
+        return gbOther()
+    }
+    if type == gcSpacingMark() {
+        if wc >= 2304 && spacingMarkIsExtend(wc) return gbExtend()
+        return gbSpacingMark()
+    }
+    if type == gcEnclosingMark() return gbExtend()
+    if type == gcNonSpacingMark() return gbExtend()
+    if type == gcOtherSymbol() {
+        if wc >= 127462 && wc <= 127487 {
+            if prevGb == gbRiOdd() return gbRiEven()
+            return gbRiOdd()
+        }
+        return gbOther()
+    }
+    if type == gcModifierSymbol() {
+        if wc >= 127995 && wc <= 127999 return gbExtend()
+        return gbOther()
+    }
+    gbOther()
+}
+
+fn formatGraphemeType(&tables unicodeBreakTables, wc u32) u32 {
+    discard tables
+    if wc == 8204 return gbExtend()
+    if wc == 8205 return gbZwj()
+    if prependFormat(wc) return gbPrepend()
+    if wc >= 917536 && wc <= 917759 return gbExtend()
+    gbControlCrlf()
+}
+
+fn prependFormat(wc u32) bool {
+    if wc >= 1536 && wc <= 1541 return true
+    if wc == 1757 return true
+    if wc == 1807 return true
+    if wc == 2274 return true
+    if wc == 69821 return true
+    if wc == 69837 return true
+    false
+}
+
+fn otherLetterGraphemeType(&tables unicodeBreakTables, wc u32, makesHangul bool) u32 {
+    var result = gbOther()
+    if makesHangul {
+        result = gbInHangulSyllable()
+    }
+    if pangoIsConsonantPrecedingRepha(&tables, wc) {
+        result = gbPrepend()
+    }
+    if pangoIsConsonantPrefixed(&tables, wc) {
+        result = gbPrepend()
+    }
+    result
+}
+
+fn spacingMarkIsExtend(wc u32) bool {
+    if wc == 2494 || wc == 2519 || wc == 2878 || wc == 2903 || wc == 3006 || wc == 3031 return true
+    if wc == 3266 || wc == 3285 || wc == 3286 || wc == 3390 || wc == 3415 || wc == 3535 return true
+    if wc == 3551 return true
+    if wc == 119141 || (wc >= 119150 && wc <= 119154) return true
+    false
+}
+
+/// The WordBreakType of wc, as default_break derives it.
+fn wordBreakTypeOf(&tables unicodeBreakTables, wc u32, type u32, breakType u32, script u32, prevWb u32) u32 {
+    discard tables
+    var result = wbOther()
+    if script == unicodeScriptKatakana() {
+        result = wbKatakana()
+    }
+    if script == unicodeScriptHebrew() && type == gcOtherLetter() {
+        result = wbHebrewLetter()
+    }
+    if result == wbOther() {
+        result = wordBreakTypeOfCode(wc)
+    }
+    if result == wbOther() {
+        result = wordBreakTypeOfBreak(wc, breakType)
+    }
+    if result == wbOther() {
+        result = wordBreakTypeOfCategory(wc, type, breakType, script, prevWb)
+    }
+    if result == wbOther() {
+        if type == gcSpaceSeparator() && breakType != btNonBreakingGlue() return wbWSegSpace()
+    }
+    result
+}
+
+fn wordBreakTypeOfCode(wc u32) u32 {
+    const block = wc >> 8
+    if block == 48 {
+        if wc == 12337 || wc == 12338 || wc == 12339 || wc == 12340 || wc == 12341 return wbKatakana()
+        if wc == 12443 || wc == 12444 || wc == 12448 || wc == 12540 return wbKatakana()
+    }
+    if block == 255 {
+        if wc == 65392 return wbKatakana()
+        if wc >= 65438 && wc <= 65439 return wbExtendFormat()
+    }
+    if block == 5 {
+        if wc == 1418 return wbALetter()
+    }
+    if block == 7 {
+        if wc == 1807 return wbALetter()
+    }
+    wbOther()
+}
+
+fn wordBreakTypeOfBreak(wc u32, breakType u32) u32 {
+    if breakType == btNumeric() {
+        if wc != 1644 return wbNumeric()
+    }
+    if breakType == btInfixSeparator() {
+        if wc != 58 && wc != 65043 && wc != 46 return wbMidNum()
+    }
+    wbOther()
+}
+
+fn wordBreakTypeOfCategory(wc u32, type u32, breakType u32, script u32, prevWb u32) u32 {
+    if type == gcControl() {
+        if wc != 13 && wc != 10 && wc != 11 && wc != 12 && wc != 133 return wbOther()
+        return wbNewlineCrlf()
+    }
+    if type == gcLineSeparator() || type == gcParagraphSeparator() return wbNewlineCrlf()
+    if type == gcFormat() || type == gcSpacingMark() return wbExtendFormat()
+    if type == gcEnclosingMark() || type == gcNonSpacingMark() return wbExtendFormat()
+    if type == gcConnectPunctuation() return wbExtendNumLet()
+    if type == gcInitialPunctuation() || type == gcFinalPunctuation() {
+        if wc == 8216 || wc == 8217 return wbMidNumLet()
+        return wbOther()
+    }
+    if type == gcOtherPunctuation() return otherPunctuationWordType(wc)
+    if type == gcOtherSymbol() {
+        if wc >= 9398 && wc <= 9449 return alphabeticWordType(script, breakType)
+        if wc >= 127462 && wc <= 127487 {
+            if prevWb == wbRiOdd() return wbRiEven()
+            return wbRiOdd()
+        }
+        return wbOther()
+    }
+    if type == gcOtherLetter() || type == gcLetterNumber() {
+        if ideographicWordException(wc) return wbOther()
+        return alphabeticWordType(script, breakType)
+    }
+    if type == gcLowercaseLetter() return alphabeticWordType(script, breakType)
+    if type == gcModifierLetter() return alphabeticWordType(script, breakType)
+    if type == gcTitlecaseLetter() return alphabeticWordType(script, breakType)
+    if type == gcUppercaseLetter() return alphabeticWordType(script, breakType)
+    wbOther()
+}
+
+fn alphabeticWordType(script u32, breakType u32) u32 {
+    if breakType != btComplexContext() && script != unicodeScriptHiragana() return wbALetter()
+    wbOther()
+}
+
+fn ideographicWordException(wc u32) bool {
+    if wc == 12294 || wc == 12295 return true
+    if wc >= 12321 && wc <= 12329 return true
+    if wc >= 12344 && wc <= 12346 return true
+    if wc >= 13312 && wc <= 19957 return true
+    if wc >= 19968 && wc <= 40899 return true
+    if wc >= 63744 && wc <= 64045 return true
+    if wc >= 64048 && wc <= 64106 return true
+    if wc >= 64112 && wc <= 64217 return true
+    if wc >= 131072 && wc <= 173782 return true
+    if wc >= 194560 && wc <= 195101 return true
+    false
+}
+
+fn otherPunctuationWordType(wc u32) u32 {
+    if wc >= 1370 && wc <= 1372 return wbALetter()
+    if wc == 1374 || wc == 1523 return wbALetter()
+    if wc == 39 || wc == 46 || wc == 8228 || wc == 65106 || wc == 65287 || wc == 65294 return wbMidNumLet()
+    if wc == 183 || wc == 1524 || wc == 8231 || wc == 58 || wc == 903 || wc == 1375 return wbMidLetter()
+    if wc == 65043 || wc == 65109 || wc == 65306 return wbMidLetter()
+    if wc == 1644 || wc == 65104 || wc == 65108 || wc == 65292 || wc == 65307 return wbMidNum()
+    wbOther()
+}
+
+/// The SentenceBreakType of wc, as default_break derives it.
+fn sentenceBreakTypeOf(&tables unicodeBreakTables, wc u32, type u32, breakType u32) u32 {
+    var result = sbOther()
+    if breakType == btNumeric() {
+        result = sbNumeric()
+    }
+    if result == sbOther() {
+        result = sentenceBreakTypeOfCategory(&tables, wc, type, breakType)
+    }
+    if result == sbOther() {
+        if type == gcLowercaseLetter() return sbLower()
+        if type == gcUppercaseLetter() return sbUpper()
+        if type == gcTitlecaseLetter() return sbOLetter()
+        if type == gcModifierLetter() return sbOLetter()
+        if type == gcOtherLetter() return sbOLetter()
+        if type == gcOpenPunctuation() return sbClose()
+        if type == gcClosePunctuation() return sbClose()
+        if breakType == btQuotation() return sbClose()
+    }
+    result
+}
+
+fn sentenceBreakTypeOfCategory(&tables unicodeBreakTables, wc u32, type u32, breakType u32) u32 {
+    if type == gcControl() return controlSentenceType(wc)
+    if type == gcSpaceSeparator() {
+        if wc == 32 || wc == 160 || wc == 5760 return sbSp()
+        if wc >= 8192 && wc <= 8202 return sbSp()
+        if wc == 8239 || wc == 8287 || wc == 12288 return sbSp()
+        return sbOther()
+    }
+    if type == gcLineSeparator() || type == gcParagraphSeparator() return sbParaSep()
+    if type == gcFormat() || type == gcSpacingMark() return sbExtendFormat()
+    if type == gcEnclosingMark() || type == gcNonSpacingMark() return sbExtendFormat()
+    if type == gcModifierLetter() {
+        if wc >= 65438 && wc <= 65439 return sbExtendFormat()
+        return sbOther()
+    }
+    if type == gcTitlecaseLetter() return sbUpper()
+    if type == gcDashPunctuation() return dashSentenceType(wc)
+    if type == gcOtherPunctuation() return otherPunctuationSentenceType(&tables, wc)
+    if type == gcOpenPunctuation() return sbClose()
+    if type == gcClosePunctuation() return sbClose()
+    if breakType == btQuotation() return sbClose()
+    sbOther()
+}
+
+fn controlSentenceType(wc u32) u32 {
+    if wc == 13 || wc == 10 return sbParaSep()
+    if wc == 9 || wc == 11 || wc == 12 return sbSp()
+    if wc == 133 return sbParaSep()
+    sbOther()
+}
+
+fn dashSentenceType(wc u32) u32 {
+    if wc == 45 || wc == 59 || wc == 894 return sbSContinue()
+    if wc >= 8211 && wc <= 8212 return sbSContinue()
+    if wc == 65044 || wc == 65073 || wc == 65074 return sbSContinue()
+    if wc == 65108 || wc == 65112 || wc == 65123 return sbSContinue()
+    if wc == 65293 || wc == 65306 || wc == 65307 || wc == 65380 return sbSContinue()
+    sbOther()
+}
+
+fn otherPunctuationSentenceType(&tables unicodeBreakTables, wc u32) u32 {
+    var result = sbOther()
+    if wc == 1523 return sbOLetter()
+    if wc == 46 || wc == 8228 || wc == 65106 || wc == 65294 {
+        result = sbATerm()
+    }
+    if wc == 44 || wc == 58 || wc == 1373 return sbSContinue()
+    if wc >= 1548 && wc <= 1549 return sbSContinue()
+    if wc == 2040 || wc == 6146 || wc == 6152 return sbSContinue()
+    if wc == 12289 || wc == 65040 || wc == 65041 || wc == 65043 return sbSContinue()
+    if wc >= 65104 && wc <= 65105 return sbSContinue()
+    if wc == 65109 || wc == 65292 || wc == 65306 || wc == 65380 return sbSContinue()
+    if pangoIsSTerm(&tables, wc) {
+        result = sbSTerm()
+    }
+    result
+}
+
+fn isOtherTerm(sb u32) bool {
+    if sb == sbOLetter() return false
+    if sb == sbUpper() return false
+    if sb == sbLower() return false
+    if sb == sbParaSep() return false
+    if sb == sbATerm() return false
+    if sb == sbSTerm() return false
+    if sb == sbATermCloseSp() return false
+    if sb == sbSTermCloseSp() return false
+    true
+}

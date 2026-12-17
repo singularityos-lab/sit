@@ -1,0 +1,1193 @@
+package sit
+
+/// Indic_Conjunct_Break InCB_None.
+fn incbNone() u32 { 0 }
+
+/// Indic_Conjunct_Break InCB_Consonant.
+fn incbConsonant() u32 { 1 }
+
+/// Indic_Conjunct_Break InCB_Consonant_Linker.
+fn incbConsonantLinker() u32 { 2 }
+
+fn maskHas(word u32, bit u32) bool {
+    (word & bit) != 0
+}
+
+fn clearWordBoundaryAt(&masks arena<u32>, position i32) void {
+    if position < 0 return
+    logSet(&masks, logIndexOf(position), logWordBoundaryBit(), false)
+}
+
+fn wordLetterish(wb u32) bool {
+    if wb == wbALetter() return true
+    if wb == wbHebrewLetter() return true
+    wb == wbNumeric()
+}
+
+fn wordExtendNumLetBase(wb u32) bool {
+    if wb == wbALetter() return true
+    if wb == wbHebrewLetter() return true
+    if wb == wbNumeric() return true
+    if wb == wbKatakana() return true
+    wb == wbExtendNumLet()
+}
+
+fn wordNumericLike(wb u32) bool {
+    if wb == wbALetter() return true
+    if wb == wbHebrewLetter() return true
+    if wb == wbNumeric() return true
+    wb == wbKatakana()
+}
+
+/// The UAX #29 word boundary rules of default_break at position i.
+fn wordBoundaryRules(&masks arena<u32>, i i32, wc u32, prevWc u32, wbType u32, prevWbType u32, prevPrevWbType u32, prevWbI i32, extendedPictographic bool) bool {
+    if prevWbType == wbNewlineCrlf() && prevWbI + 1 == i return true
+    if wbType == wbNewlineCrlf() return true
+    if prevWc == 8205 && extendedPictographic return false
+    if prevWbType == wbWSegSpace() && wbType == wbWSegSpace() && prevWbI + 1 == i return false
+    if wbType == wbExtendFormat() return false
+    if wordLetterish(prevWbType) && wordLetterish(wbType) return false
+    if prevWbType == wbKatakana() && wbType == wbKatakana() return false
+    if wordExtendNumLetBase(prevWbType) && wbType == wbExtendNumLet() return false
+    if prevWbType == wbExtendNumLet() && wordNumericLike(wbType) return false
+    if (prevPrevWbType == wbALetter() || prevPrevWbType == wbHebrewLetter()) &&
+        (wbType == wbALetter() || wbType == wbHebrewLetter()) &&
+        (prevWbType == wbMidLetter() || prevWbType == wbMidNumLet() || prevWc == 39) {
+        clearWordBoundaryAt(&masks, prevWbI)
+        return false
+    }
+    if prevWbType == wbHebrewLetter() && wc == 39 return false
+    if prevPrevWbType == wbHebrewLetter() && prevWc == 34 && wbType == wbHebrewLetter() {
+        clearWordBoundaryAt(&masks, prevWbI)
+        return false
+    }
+    if prevPrevWbType == wbNumeric() && wbType == wbNumeric() &&
+        (prevWbType == wbMidNum() || prevWbType == wbMidNumLet() || prevWc == 39) {
+        clearWordBoundaryAt(&masks, prevWbI)
+        return false
+    }
+    if prevWbType == wbRiOdd() && wbType == wbRiEven() return false
+    true
+}
+
+fn isMarkOrFormat(type u32) bool {
+    if type == gcSpacingMark() return true
+    if type == gcEnclosingMark() return true
+    if type == gcNonSpacingMark() return true
+    type == gcFormat()
+}
+
+fn isLetterType(type u32) bool {
+    if type == gcLowercaseLetter() return true
+    if type == gcModifierLetter() return true
+    if type == gcOtherLetter() return true
+    if type == gcTitlecaseLetter() return true
+    type == gcUppercaseLetter()
+}
+
+fn isNumberType(type u32) bool {
+    if type == gcDecimalNumber() return true
+    if type == gcLetterNumber() return true
+    type == gcOtherNumber()
+}
+
+fn isWhitespaceType(wc u32, type u32) bool {
+    if type == gcSpaceSeparator() return true
+    if type == gcLineSeparator() return true
+    if type == gcParagraphSeparator() return true
+    if type == gcControl() {
+        return wc == 9 || wc == 10 || wc == 13 || wc == 12
+    }
+    false
+}
+
+fn isSpaceOrHyphenCharacter(wc u32, type u32) bool {
+    if isWhitespaceType(wc, type) return true
+    if wc == 45 return true
+    if wc == 1418 || wc == 5120 || wc == 6150 return true
+    if wc == 8208 || wc == 11799 || wc == 11840 || wc == 12448 return true
+    if wc == 65123 || wc == 65293 return true
+    false
+}
+
+/// default_break of pango break.c: fills one bit mask of PangoLogAttr fields per position.
+fn pangoDefaultBreak(&tables unicodeBreakTables, &points arena<u32>, &masks arena<u32>) void {
+    const count = points.len()
+    var i i32 = 0
+    var prevWc u32 = 0
+    var prevPrevWc u32 = 0
+    var nextWc u32 = 0
+    var nextNextWc u32 = 8233
+    var prevJamo u32 = jamoNone()
+    var nextBreakType u32 = 0
+    var nextNextBreakType u32 = btUnknown()
+    var prevBreakType u32 = btUnknown()
+    var prevPrevBreakType u32 = btUnknown()
+    var prevScript u32 = unicodeScriptCommon()
+    var prevGbType u32 = gbOther()
+    var metExtendedPictographic = false
+    var incbState u32 = incbNone()
+    var prevPrevWbType u32 = wbOther()
+    var prevWbType u32 = wbOther()
+    var prevWbI i32 = -1
+    var prevPrevSbType u32 = sbOther()
+    var prevSbType u32 = sbOther()
+    var prevSbI i32 = -1
+    var prevPrevLbType u32 = lbOther()
+    var prevLbType u32 = lbOther()
+    var metLb15a = false
+    var prevLbI i32 = -1
+    var currentWordType u32 = wordNone()
+    var lastWordLetter u32 = 0
+    var baseCharacter u32 = 0
+    var lastSentenceStart i32 = -1
+    var lastNonSpace i32 = -1
+    var prevSpaceOrHyphen = false
+    var almostDone = count == 0
+    var done = false
+
+    if almostDone {
+        nextWc = 8233
+    }
+    if !almostDone {
+        nextWc = codepointAt(&points, 0)
+    }
+    nextBreakType = safeBreakType(unicharBreakTypeOf(&tables, nextWc))
+
+    while !done {
+        const at = logIndexOf(i)
+        var wc = nextWc
+        var breakType = nextBreakType
+        if almostDone {
+            nextWc = 0
+            nextBreakType = btUnknown()
+            done = true
+        } else {
+            const following = at + 1
+            if following >= count {
+                nextWc = 8233
+                nextNextWc = 8233
+                almostDone = true
+            } else {
+                nextWc = codepointAt(&points, following)
+                const after = following + 1
+                if after >= count {
+                    nextNextWc = 8233
+                } else {
+                    nextNextWc = codepointAt(&points, after)
+                }
+            }
+            nextBreakType = safeBreakType(unicharBreakTypeOf(&tables, nextWc))
+            nextNextBreakType = safeBreakType(unicharBreakTypeOf(&tables, nextNextWc))
+        }
+
+        const type = unicharTypeOf(&tables, wc)
+        const jamo = jamoType(breakType)
+        var makesHangul = false
+        if jamo != jamoNone() {
+            makesHangul = makesHangulSyllable(prevJamo, jamo)
+        }
+
+        const isWhite = isWhitespaceType(wc, type)
+        logSet(&masks, at, logWhiteBit(), isWhite)
+        logSet(&masks, at, logExpandableSpaceBit(), wc == 32 || wc == 160)
+        const isExtendedPictographic = pangoIsExtendedPictographic(&tables, wc)
+
+        var gbType = graphemeBreakTypeOf(&tables, wc, type, makesHangul, prevGbType)
+
+        if metExtendedPictographic {
+            var nextMet = false
+            if gbType == gbExtend() {
+                nextMet = true
+            }
+            if !nextMet && pangoIsExtendedPictographic(&tables, prevWc) && gbType == gbZwj() {
+                nextMet = true
+            }
+            if !nextMet && prevGbType == gbExtend() && gbType == gbZwj() {
+                nextMet = true
+            }
+            if !nextMet && prevGbType == gbZwj() && isExtendedPictographic {
+                nextMet = true
+            }
+            metExtendedPictographic = nextMet
+        }
+
+        var isGraphemeBoundary = true
+        if prevGbType == gbRiOdd() && gbType == gbRiEven() {
+            isGraphemeBoundary = false
+        }
+        if isExtendedPictographic && prevGbType == gbZwj() && metExtendedPictographic {
+            isGraphemeBoundary = false
+        }
+        if incbState == incbConsonant() || incbState == incbConsonantLinker() {
+            if incbState == incbConsonantLinker() && pangoIsIncbConsonant(&tables, wc) {
+                incbState = incbConsonant()
+                isGraphemeBoundary = false
+            }
+            const nextIsLinker = pangoIsIncbLinker(&tables, nextWc)
+            if pangoIsIncbExtend(&tables, wc) && !nextIsLinker {
+                incbState = incbNone()
+            }
+        }
+        if prevGbType == gbPrepend() {
+            isGraphemeBoundary = false
+        }
+        if gbType == gbSpacingMark() {
+            isGraphemeBoundary = false
+        }
+        if gbType == gbExtend() || gbType == gbZwj() {
+            isGraphemeBoundary = false
+        }
+        if gbType == gbInHangulSyllable() {
+            isGraphemeBoundary = false
+        }
+        if prevGbType == gbControlCrlf() || gbType == gbControlCrlf() {
+            isGraphemeBoundary = true
+        }
+        if wc == 10 && prevWc == 13 {
+            isGraphemeBoundary = false
+        }
+
+        logSet(&masks, at, logCursorBit(), isGraphemeBoundary)
+        if isGraphemeBoundary {
+            var backspace = backspaceDeletesCharacterOf(&tables, baseCharacter)
+            if pangoIsVirama(&tables, prevWc) {
+                backspace = true
+            }
+            if pangoIsVowelDependent(&tables, prevWc) {
+                backspace = true
+            }
+            logSet(&masks, at, logBackspaceBit(), backspace)
+        } else {
+            logSet(&masks, at, logBackspaceBit(), false)
+        }
+
+        if isExtendedPictographic {
+            metExtendedPictographic = true
+        }
+        const previousIsExtend = pangoIsIncbExtend(&tables, prevWc)
+        const currentIsLinker = pangoIsIncbLinker(&tables, wc)
+        if incbState == incbConsonant() && !previousIsExtend && currentIsLinker {
+            incbState = incbConsonantLinker()
+        }
+        if incbState == incbNone() && pangoIsIncbConsonant(&tables, wc) {
+            incbState = incbConsonant()
+        }
+        prevGbType = gbType
+
+        const script = unicharScriptTypeOf(&tables, wc)
+
+        var isWordBoundary = false
+        if isGraphemeBoundary || (wc >= 127462 && wc <= 127487) {
+            const wbType = wordBreakTypeOf(&tables, wc, type, breakType, script, prevWbType)
+            isWordBoundary = wordBoundaryRules(&masks, i, wc, prevWc, wbType, prevWbType, prevPrevWbType, prevWbI, isExtendedPictographic)
+            if wbType != wbExtendFormat() {
+                prevPrevWbType = prevWbType
+                prevWbType = wbType
+                prevWbI = i
+            }
+        }
+        logSet(&masks, at, logWordBoundaryBit(), isWordBoundary)
+
+        var isSentenceBoundary = false
+        if isWordBoundary || wc == 13 || wc == 10 {
+            var sbType = sentenceBreakTypeOf(&tables, wc, type, breakType)
+            var decided = false
+            if wc == 10 && prevWc == 13 {
+                decided = true
+            }
+            if !decided && prevSbType == sbParaSep() && prevSbI + 1 == i {
+                isSentenceBoundary = true
+                decided = true
+            }
+            if !decided && sbType == sbExtendFormat() {
+                decided = true
+            }
+            if !decided && prevSbType == sbATerm() && sbType == sbNumeric() {
+                decided = true
+            }
+            if !decided && (prevPrevSbType == sbUpper() || prevPrevSbType == sbLower()) && prevSbType == sbATerm() && sbType == sbUpper() {
+                decided = true
+            }
+            if !decided && prevSbType == sbATerm() && sbType == sbClose() {
+                sbType = sbATerm()
+                decided = true
+            }
+            if !decided && prevSbType == sbSTerm() && sbType == sbClose() {
+                sbType = sbSTerm()
+                decided = true
+            }
+            if !decided && prevSbType == sbATerm() && sbType == sbSp() {
+                sbType = sbATermCloseSp()
+                decided = true
+            }
+            if !decided && prevSbType == sbSTerm() && sbType == sbSp() {
+                sbType = sbSTermCloseSp()
+                decided = true
+            }
+            if !decided && (prevSbType == sbATerm() || prevSbType == sbATermCloseSp()) && sbType == sbLower() {
+                decided = true
+            }
+            if !decided && (prevPrevSbType == sbATerm() || prevPrevSbType == sbATermCloseSp()) && isOtherTerm(prevSbType) && sbType == sbLower() {
+                if prevSbI >= 0 {
+                    logSet(&masks, logIndexOf(prevSbI), logSentenceBoundaryBit(), false)
+                    logSet(&masks, logIndexOf(prevSbI), logSentenceEndBit(), false)
+                }
+                lastSentenceStart = -1
+                var previous = prevSbI - 1
+                while previous >= 0 {
+                    logSet(&masks, logIndexOf(previous), logSentenceEndBit(), false)
+                    if logFlag(&masks, logIndexOf(previous), logSentenceBoundaryBit()) {
+                        lastSentenceStart = previous
+                        break
+                    }
+                    previous -= 1
+                }
+                decided = true
+            }
+            if !decided && sentenceTermFollows(prevSbType) && (sbType == sbSContinue() || sbType == sbATerm() || sbType == sbSTerm()) {
+                decided = true
+            }
+            if !decided && (prevSbType == sbATerm() || prevSbType == sbSTerm()) && (sbType == sbClose() || sbType == sbSp() || sbType == sbParaSep()) {
+                decided = true
+            }
+            if !decided && sentenceTermFollows(prevSbType) && (sbType == sbSp() || sbType == sbParaSep()) {
+                decided = true
+            }
+            if !decided && sentenceTermFollows(prevSbType) && sbType != sbParaSep() {
+                isSentenceBoundary = true
+                decided = true
+            }
+            if sbType != sbExtendFormat() && !((prevPrevSbType == sbATerm() || prevPrevSbType == sbATermCloseSp()) && isOtherTerm(prevSbType) && isOtherTerm(sbType)) {
+                prevPrevSbType = prevSbType
+                prevSbType = sbType
+                prevSbI = i
+            }
+        }
+        if i == 0 || done {
+            isSentenceBoundary = true
+        }
+        logSet(&masks, at, logSentenceBoundaryBit(), isSentenceBoundary)
+
+        var breakOp = breakAlreadyHandled()
+
+        if breakType == btAmbiguous() || breakType == btSurrogate() || breakType == btUnknown() {
+            breakType = btAlphabetic()
+        }
+        if breakType == btComplexContext() {
+            if type == gcNonSpacingMark() || type == gcSpacingMark() {
+                breakType = btCombiningMark()
+            } else {
+                breakType = btAlphabetic()
+            }
+        }
+        if breakType == btConditionalJapaneseStarter() {
+            breakType = btNonStarter()
+        }
+
+        const cursorHere = logFlag(&masks, at, logCursorBit())
+        if cursorHere || breakType == btCombiningMark() || breakType == btZeroWidthJoiner() ||
+            breakType == btNonBreakingGlue() || breakType == btHangulL() || breakType == btHangulV() ||
+            breakType == btHangulT() || breakType == btHangulLV() || breakType == btHangulLVT() ||
+            breakType == btEmojiModifier() || breakType == btRegionalIndicator() ||
+            breakType == btVirama() || breakType == btViramaFinal() {
+            var lbType = lbOther()
+            if wc == 8208 {
+                lbType = lbHyphen()
+            }
+            if wc == 9676 {
+                lbType = lbDottedCircle()
+            }
+            if breakType == btNumeric() {
+                lbType = lbNumeric()
+            }
+            if breakType == btSymbol() || breakType == btInfixSeparator() {
+                if prevLbType != lbNumeric() {
+                    lbType = lbOther()
+                }
+            }
+            if breakType == btClosePunctuation() || breakType == btCloseParanthesis() {
+                if prevLbType == lbNumeric() {
+                    lbType = lbNumericClose()
+                } else {
+                    lbType = lbOther()
+                }
+            }
+            if breakType == btRegionalIndicator() {
+                if prevLbType == lbRiOdd() {
+                    lbType = lbRiEven()
+                } else {
+                    lbType = lbRiOdd()
+                }
+            }
+
+            logSet(&masks, at, logLineBreakBit(), true)
+            if cursorHere {
+                logSet(&masks, at, logCharBreakBit(), true)
+            }
+
+            var rowBreakType = prevBreakType
+            if prevBreakType == btSpace() {
+                rowBreakType = prevPrevBreakType
+            }
+            if rowBreakType == btUnknown() {
+                rowBreakType = btAlphabetic()
+            }
+
+            if prevBreakType == btEmojiBase() && breakType == btEmojiModifier() {
+                breakOp = breakProhibited()
+            }
+            const prevPictographicUnassigned = pangoIsExtendedPictographic(&tables, prevWc) && unicharTypeOf(&tables, prevWc) == gcUnassigned()
+            if prevPictographicUnassigned && breakType == btEmojiModifier() {
+                breakOp = breakProhibited()
+            }
+            if prevLbType == lbRiOdd() && lbType == lbRiEven() {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btAlphabetic() || prevBreakType == btHebrewLetter() || prevBreakType == btNumeric()) &&
+                breakType == btOpenPunctuation() && !pangoIsEastAsianWide(&tables, wc) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btCloseParanthesis() && !pangoIsEastAsianWide(&tables, prevWc) &&
+                (breakType == btAlphabetic() || breakType == btHebrewLetter() || breakType == btNumeric()) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btInfixSeparator() && (breakType == btAlphabetic() || breakType == btHebrewLetter()) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btAksaraPreBase() && (breakType == btAksara() || lbType == lbDottedCircle() || breakType == btAksaraStart()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btAksara() || prevLbType == lbDottedCircle() || prevBreakType == btAksaraStart()) &&
+                (breakType == btViramaFinal() || breakType == btVirama()) {
+                breakOp = breakProhibited()
+            }
+            if (prevPrevBreakType == btAksara() || prevPrevLbType == lbDottedCircle() || prevPrevBreakType == btAksaraStart()) &&
+                prevBreakType == btVirama() && (breakType == btAksara() || lbType == lbDottedCircle()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btAksara() || prevLbType == lbDottedCircle() || prevBreakType == btAksaraStart()) &&
+                (breakType == btAksara() || lbType == lbDottedCircle() || breakType == btAksaraStart()) &&
+                nextBreakType == btViramaFinal() {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btAlphabetic() || prevBreakType == btHebrewLetter()) &&
+                (breakType == btAlphabetic() || breakType == btHebrewLetter()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btHangulL() || prevBreakType == btHangulV() || prevBreakType == btHangulT() ||
+                prevBreakType == btHangulLV() || prevBreakType == btHangulLVT()) && breakType == btPostfix() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPrefix() && (breakType == btHangulL() || breakType == btHangulV() || breakType == btHangulT() ||
+                breakType == btHangulLV() || breakType == btHangulLVT()) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btHangulL() && (breakType == btHangulL() || breakType == btHangulV() ||
+                breakType == btHangulLV() || breakType == btHangulLVT()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btHangulV() || prevBreakType == btHangulLV()) && (breakType == btHangulV() || breakType == btHangulT()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btHangulT() || prevBreakType == btHangulLVT()) && breakType == btHangulT() {
+                breakOp = breakProhibited()
+            }
+            if prevPrevLbType == lbNumeric() && prevBreakType == btClosePunctuation() && breakType == btPostfix() {
+                breakOp = breakProhibited()
+            }
+            if prevPrevLbType == lbNumeric() && prevBreakType == btCloseParanthesis() && breakType == btPostfix() {
+                breakOp = breakProhibited()
+            }
+            if prevPrevLbType == lbNumeric() && prevBreakType == btClosePunctuation() && breakType == btPrefix() {
+                breakOp = breakProhibited()
+            }
+            if prevPrevLbType == lbNumeric() && prevBreakType == btCloseParanthesis() && breakType == btPrefix() {
+                breakOp = breakProhibited()
+            }
+            if prevLbType == lbNumeric() && breakType == btPostfix() {
+                breakOp = breakProhibited()
+            }
+            if prevLbType == lbNumeric() && breakType == btPrefix() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPostfix() && breakType == btOpenPunctuation() && nextBreakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPostfix() && breakType == btOpenPunctuation() && nextBreakType == btInfixSeparator() && nextNextBreakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPostfix() && breakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPrefix() && breakType == btOpenPunctuation() && nextBreakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPrefix() && breakType == btOpenPunctuation() && nextBreakType == btInfixSeparator() && nextNextBreakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPrefix() && breakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btHyphen() && breakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btInfixSeparator() && breakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevLbType == lbNumeric() && breakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btPrefix() || prevBreakType == btPostfix()) &&
+                (breakType == btAlphabetic() || breakType == btHebrewLetter()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btAlphabetic() || prevBreakType == btHebrewLetter()) &&
+                (breakType == btPrefix() || breakType == btPostfix()) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btPrefix() && (breakType == btIdeographic() || breakType == btEmojiBase() || breakType == btEmojiModifier()) {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btIdeographic() || prevBreakType == btEmojiBase() || prevBreakType == btEmojiModifier()) &&
+                breakType == btPostfix() {
+                breakOp = breakProhibited()
+            }
+            if (prevBreakType == btAlphabetic() || prevBreakType == btHebrewLetter()) && breakType == btNumeric() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btNumeric() && (breakType == btAlphabetic() || breakType == btHebrewLetter()) {
+                breakOp = breakProhibited()
+            }
+            if breakType == btInseparable() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btSymbol() && breakType == btHebrewLetter() {
+                breakOp = breakProhibited()
+            }
+            if prevPrevBreakType == btHebrewLetter() &&
+                (prevBreakType == btHyphen() || (prevBreakType == btAfter() && !pangoIsEastAsianWide(&tables, prevWc))) &&
+                breakType != btHebrewLetter() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btAfter() || breakType == btHyphen() || breakType == btNonStarter() || prevBreakType == btBefore() {
+                breakOp = breakProhibited()
+            }
+            if (prevLbI == 0 || prevPrevBreakType == btMandatory() || prevPrevBreakType == btCarriageReturn() ||
+                prevPrevBreakType == btLineFeed() || prevPrevBreakType == btNextLine() || prevPrevBreakType == btSpace() ||
+                prevPrevBreakType == btZeroWidthSpace() || prevPrevBreakType == btContingent() || prevPrevBreakType == btNonBreakingGlue()) &&
+                (prevBreakType == btHyphen() || prevLbType == lbHyphen()) && breakType == btAlphabetic() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btContingent() || breakType == btContingent() {
+                breakOp = breakAllowed()
+            }
+            if !pangoIsEastAsianWide(&tables, prevWc) && breakType == btQuotation() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btQuotation() && (!pangoIsEastAsianWide(&tables, nextWc) || done) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btQuotation() && !pangoIsEastAsianWide(&tables, wc) {
+                breakOp = breakProhibited()
+            }
+            if (prevLbI == 0 || !pangoIsEastAsianWide(&tables, prevPrevWc)) && prevBreakType == btQuotation() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btQuotation() && type != gcInitialPunctuation() {
+                breakOp = breakProhibited()
+            }
+            const prevType = unicharTypeOf(&tables, prevWc)
+            if prevBreakType == btQuotation() && prevType != gcFinalPunctuation() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btSpace() {
+                breakOp = breakAllowed()
+            }
+            if rowBreakType == btBeforeAndAfter() && breakType == btBeforeAndAfter() {
+                breakOp = breakProhibited()
+            }
+            if (rowBreakType == btClosePunctuation() || rowBreakType == btCloseParanthesis()) && breakType == btNonStarter() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btInfixSeparator() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btSpace() && breakType == btInfixSeparator() && nextBreakType == btNumeric() {
+                breakOp = breakAllowed()
+            }
+            if type == gcFinalPunctuation() && breakType == btQuotation() {
+                if nextWc == 0 || nextBreakType == btSpace() || nextBreakType == btNonBreakingGlue() ||
+                    nextBreakType == btWordJoiner() || nextBreakType == btClosePunctuation() || nextBreakType == btQuotation() ||
+                    nextBreakType == btCloseParanthesis() || nextBreakType == btExclamation() || nextBreakType == btInfixSeparator() ||
+                    nextBreakType == btSymbol() || nextBreakType == btMandatory() || nextBreakType == btCarriageReturn() ||
+                    nextBreakType == btLineFeed() || nextBreakType == btNextLine() || nextBreakType == btZeroWidthSpace() {
+                    breakOp = breakProhibited()
+                }
+            }
+            const lb15aMatched = metLb15a && breakType != btSpace() && breakType != btCombiningMark() && breakType != btZeroWidthJoiner()
+            if lb15aMatched {
+                metLb15a = false
+                breakOp = breakProhibited()
+            }
+            if !lb15aMatched && type == gcInitialPunctuation() && breakType == btQuotation() {
+                if i == 0 || prevBreakType == btMandatory() || prevBreakType == btCarriageReturn() || prevBreakType == btLineFeed() ||
+                    prevBreakType == btNextLine() || prevBreakType == btOpenPunctuation() || prevBreakType == btQuotation() ||
+                    prevBreakType == btNonBreakingGlue() || prevBreakType == btSpace() || prevBreakType == btZeroWidthSpace() {
+                    metLb15a = true
+                }
+            }
+            if rowBreakType == btOpenPunctuation() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btClosePunctuation() || breakType == btCloseParanthesis() || breakType == btExclamation() || breakType == btSymbol() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btNonBreakingGlue() && (prevBreakType != btSpace() && prevBreakType != btAfter() && prevBreakType != btHyphen()) {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btNonBreakingGlue() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btWordJoiner() || breakType == btWordJoiner() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btCombiningMark() || breakType == btZeroWidthJoiner() {
+                if !(prevBreakType == btMandatory() || prevBreakType == btCarriageReturn() || prevBreakType == btLineFeed() ||
+                    prevBreakType == btNextLine() || prevBreakType == btSpace() || prevBreakType == btZeroWidthSpace()) {
+                    breakOp = breakProhibited()
+                }
+                if metLb15a {
+                    breakOp = breakProhibited()
+                }
+            }
+            if prevWc == 8205 {
+                breakOp = breakProhibited()
+            }
+            if rowBreakType == btZeroWidthSpace() {
+                breakOp = breakAllowed()
+            }
+            if breakType == btSpace() || breakType == btZeroWidthSpace() {
+                breakOp = breakProhibited()
+            }
+            if breakType == btMandatory() || breakType == btCarriageReturn() || breakType == btLineFeed() || breakType == btNextLine() {
+                breakOp = breakProhibited()
+            }
+            if prevBreakType == btMandatory() || (prevBreakType == btCarriageReturn() && wc != 10) ||
+                prevBreakType == btLineFeed() || prevBreakType == btNextLine() {
+                logSet(&masks, at, logMandatoryBreakBit(), true)
+                breakOp = breakAllowed()
+            }
+
+            if breakOp == breakProhibited() {
+                logSet(&masks, at, logLineBreakBit(), false)
+            }
+            if breakOp == breakIfSpaces() && prevBreakType != btSpace() {
+                logSet(&masks, at, logLineBreakBit(), false)
+            }
+
+            if breakType != btCombiningMark() && breakType != btZeroWidthJoiner() {
+                if breakType == btSymbol() || breakType == btInfixSeparator() {
+                    if prevLbType != lbNumeric() {
+                        prevPrevLbType = prevLbType
+                        prevLbType = lbType
+                    }
+                } else {
+                    prevPrevLbType = prevLbType
+                    prevLbType = lbType
+                }
+            }
+        }
+
+        if breakType != btSpace() {
+            if breakType == btCombiningMark() || breakType == btZeroWidthJoiner() {
+                if i == 0 || prevBreakType == btMandatory() || prevBreakType == btCarriageReturn() ||
+                    prevBreakType == btLineFeed() || prevBreakType == btNextLine() || prevBreakType == btSpace() ||
+                    prevBreakType == btZeroWidthSpace() {
+                    prevBreakType = btAlphabetic()
+                }
+            } else {
+                prevPrevBreakType = prevBreakType
+                prevBreakType = breakType
+                prevLbI = i
+            }
+            prevJamo = jamo
+        } else {
+            if prevBreakType != btSpace() {
+                prevPrevBreakType = prevBreakType
+                prevBreakType = breakType
+                prevLbI = i
+            }
+        }
+
+        var wordStart = false
+        var wordEnd = false
+        if currentWordType != wordNone() {
+            if !isMarkOrFormat(type) && isLetterType(type) {
+                if currentWordType == wordLetters() {
+                    if isJapanese(lastWordLetter) || isJapanese(wc) {
+                        if japaneseWordBreaks(lastWordLetter, wc) {
+                            wordStart = true
+                            wordEnd = true
+                        }
+                    }
+                }
+                lastWordLetter = wc
+            }
+            if !isMarkOrFormat(type) && isNumberType(type) {
+                lastWordLetter = wc
+            }
+            if !isMarkOrFormat(type) && !isLetterType(type) && !isNumberType(type) {
+                wordEnd = true
+                currentWordType = wordNone()
+            }
+        } else {
+            if isLetterType(type) {
+                currentWordType = wordLetters()
+                lastWordLetter = wc
+                wordStart = true
+            }
+            if isNumberType(type) {
+                currentWordType = wordTypeNumbers()
+                lastWordLetter = wc
+                wordStart = true
+            }
+        }
+        logSet(&masks, at, logWordStartBit(), wordStart)
+        logSet(&masks, at, logWordEndBit(), wordEnd)
+
+        logSet(&masks, at, logSentenceStartBit(), false)
+        logSet(&masks, at, logSentenceEndBit(), false)
+        if lastSentenceStart == -1 && !isSentenceBoundary {
+            lastSentenceStart = i - 1
+        }
+        if i > 0 {
+            const previousWhite = logFlag(&masks, logIndexOf(i - 1), logWhiteBit())
+            if !previousWhite {
+                lastNonSpace = i
+            }
+        }
+        if lastSentenceStart != -1 && isSentenceBoundary {
+            if lastNonSpace >= lastSentenceStart {
+                logSet(&masks, logIndexOf(lastSentenceStart), logSentenceStartBit(), true)
+                logSet(&masks, logIndexOf(lastNonSpace), logSentenceEndBit(), true)
+            }
+            lastSentenceStart = -1
+            lastNonSpace = -1
+        }
+        if lastSentenceStart != -1 && lastSentenceStart == i - 1 && logFlag(&masks, logIndexOf(i - 1), logWhiteBit()) {
+            lastSentenceStart += 1
+        }
+
+        var insertHyphens = true
+        if prevScript == unicodeScriptCommon() {
+            insertHyphens = prevWc == 173
+        }
+        if prevScript == unicodeScriptHan() || prevScript == unicodeScriptHangul() ||
+            prevScript == unicodeScriptHiragana() || prevScript == unicodeScriptKatakana() {
+            insertHyphens = false
+        }
+        const spaceOrHyphen = isSpaceOrHyphenCharacter(wc, type)
+        var insertsHyphen = false
+        if !logFlag(&masks, at, logWordBoundaryBit()) && !prevSpaceOrHyphen && !spaceOrHyphen {
+            insertsHyphen = insertHyphens
+        }
+        logSet(&masks, at, logInsertsHyphenBit(), insertsHyphen)
+        var removesPreceding = false
+        if prevWc == 8231 {
+            insertsHyphen = true
+            logSet(&masks, at, logInsertsHyphenBit(), true)
+            removesPreceding = true
+        }
+        logSet(&masks, at, logRemovesPrecedingBit(), removesPreceding)
+        prevSpaceOrHyphen = spaceOrHyphen
+
+        prevPrevWc = prevWc
+        prevWc = wc
+        prevScript = script
+        if type != gcSpacingMark() && type != gcEnclosingMark() && type != gcNonSpacingMark() {
+            baseCharacter = wc
+        }
+        i += 1
+    }
+
+    i -= 1
+    const last = logIndexOf(i)
+    logSet(&masks, 0, logCursorBit(), true)
+    logSet(&masks, last, logCursorBit(), true)
+    logSet(&masks, 0, logWordBoundaryBit(), true)
+    logSet(&masks, last, logWordBoundaryBit(), true)
+    logSet(&masks, 0, logLineBreakBit(), false)
+    logSet(&masks, last, logLineBreakBit(), true)
+    logSet(&masks, last, logMandatoryBreakBit(), true)
+}
+
+fn japaneseWordBreaks(last u32, wc u32) bool {
+    if isHiragana(last) && !isHiragana(wc) return true
+    if isKatakana(last) && !(isKatakana(wc) || isHiragana(wc)) return true
+    if isKanji(last) && !(isHiragana(wc) || isKanji(wc)) return true
+    if isJapanese(last) && !isJapanese(wc) return true
+    if !isJapanese(last) && isJapanese(wc) return true
+    false
+}
+
+fn sentenceTermFollows(sb u32) bool {
+    if sb == sbATerm() return true
+    if sb == sbATermCloseSp() return true
+    if sb == sbSTerm() return true
+    sb == sbSTermCloseSp()
+}
+
+fn notCursorPosition(&masks arena<u32>, position u64) void {
+    if logFlag(&masks, position, logMandatoryBreakBit()) return
+    logSet(&masks, position, logCursorBit(), false)
+    logSet(&masks, position, logCharBreakBit(), false)
+    logSet(&masks, position, logLineBreakBit(), false)
+    logSet(&masks, position, logMandatoryBreakBit(), false)
+}
+
+fn arabicComposite(wc u32) bool {
+    wc >= 1570 && wc <= 1574
+}
+
+fn arabicCompositeWithAlef(wc u32) bool {
+    wc >= 1619 && wc <= 1621
+}
+
+/// break_arabic of pango break.c.
+fn breakArabic(&tables unicodeBreakTables, &points arena<u32>, runStart u64, runEnd u64, &masks arena<u32>) void {
+    discard tables
+    var index = runStart
+    var prevWc u32 = 0
+    while index < runEnd {
+        const wc = codepointAt(&points, index)
+        if arabicComposite(wc) || (prevWc == 1575 && arabicCompositeWithAlef(wc)) ||
+            (wc == 1620 && (prevWc == 1608 || prevWc == 1610)) {
+            logSet(&masks, index + 1, logBackspaceBit(), false)
+        }
+        prevWc = wc
+        index += 1
+    }
+}
+
+fn indicCompositeWithBrahmiNukta(wc u32) bool {
+    if wc >= 2524 && wc <= 2527 return true
+    if wc >= 2392 && wc <= 2399 return true
+    if wc == 2353 return true
+    if wc >= 3271 && wc <= 3272 return true
+    if wc >= 3274 && wc <= 3275 return true
+    if wc == 3018 || wc == 3019 || wc == 3020 return true
+    if wc == 3143 || wc == 3144 return true
+    if wc == 2888 || wc == 2891 || wc == 2892 return true
+    if wc >= 2649 && wc <= 2652 return true
+    if wc == 2654 || wc == 2611 || wc == 2614 return true
+    false
+}
+
+fn indicSplitMatraBrahmi(wc u32) bool {
+    if wc == 2507 || wc == 2508 return true
+    wc >= 3402 && wc <= 3404
+}
+
+fn indicVirama(wc u32) bool {
+    if wc == 2509 || wc == 2765 || wc == 2381 return true
+    if wc == 3277 || wc == 3405 || wc == 2893 return true
+    if wc == 2637 || wc == 3021 || wc == 3149 return true
+    false
+}
+
+/// break_indic of pango break.c.
+fn breakIndic(&tables unicodeBreakTables, &points arena<u32>, runStart u64, runEnd u64, script u32, &masks arena<u32>) void {
+    discard tables
+    var index = runStart
+    var prevWc u32 = 0
+    var isConjunct = false
+    while index < runEnd {
+        const wc = codepointAt(&points, index)
+        const nextIndex = index + 1
+        var nextWc u32 = 0
+        var nextNextWc u32 = 0
+        if indicCompositeWithBrahmiNukta(wc) || indicSplitMatraBrahmi(wc) {
+            logSet(&masks, index + 1, logBackspaceBit(), false)
+        }
+        if nextIndex < runEnd {
+            nextWc = codepointAt(&points, nextIndex)
+        }
+        const nextNextIndex = nextIndex + 1
+        if nextNextIndex < runEnd {
+            nextNextWc = codepointAt(&points, nextNextIndex)
+        }
+        if script == unicodeScriptSinhala() {
+            var handled = false
+            if (wc == 3530 && nextWc == 8205) || (wc == 8205 && nextWc == 3530) {
+                notCursorPosition(&masks, index)
+                notCursorPosition(&masks, index + 1)
+                isConjunct = true
+                handled = true
+            }
+            if !handled && isConjunct && (prevWc == 8205 || prevWc == 3530) && wc >= 3482 && wc <= 3526 {
+                notCursorPosition(&masks, index)
+                isConjunct = false
+                handled = true
+            }
+            if !handled && !isConjunct && prevWc == 3530 && wc != 8205 {
+                logSet(&masks, index, logCursorBit(), true)
+            }
+        } else {
+            if prevWc != 0 && (wc == 8205 || wc == 8204) {
+                notCursorPosition(&masks, index)
+                if nextWc != 0 {
+                    notCursorPosition(&masks, index + 1)
+                    if nextNextWc != 0 && indicVirama(nextWc) {
+                        notCursorPosition(&masks, index + 2)
+                    }
+                }
+            }
+        }
+        prevWc = wc
+        index += 1
+    }
+}
+
+fn isIndicScript(script u32) bool {
+    if script == unicodeScriptDevanagari() return true
+    if script == unicodeScriptBengali() return true
+    if script == unicodeScriptGurmukhi() return true
+    if script == unicodeScriptGujarati() return true
+    if script == unicodeScriptOriya() return true
+    if script == unicodeScriptTamil() return true
+    if script == unicodeScriptTelugu() return true
+    if script == unicodeScriptKannada() return true
+    if script == unicodeScriptMalayalam() return true
+    script == unicodeScriptSinhala()
+}
+
+/// break_script and pango_tailor_break over one script run.
+fn tailorBreakRun(&tables unicodeBreakTables, &points arena<u32>, runStart u64, runEnd u64, script u32, &masks arena<u32>) bool {
+    var changed = false
+    if script == unicodeScriptArabic() {
+        breakArabic(&tables, &points, runStart, runEnd, &masks)
+        changed = true
+    }
+    if isIndicScript(script) {
+        breakIndic(&tables, &points, runStart, runEnd, script, &masks)
+        changed = true
+    }
+    if script == unicodeScriptThai() {
+        changed = true
+    }
+    if script == unicodeScriptLatin() {
+        changed = true
+    }
+    if !changed return false
+    const before = logMaskAt(&masks, runStart)
+    logSet(&masks, runStart, logBackspaceBit(), maskHas(before, logBackspaceBit()))
+    if maskHas(before, logLineBreakBit()) {
+        logSet(&masks, runStart, logLineBreakBit(), true)
+    }
+    if maskHas(before, logMandatoryBreakBit()) {
+        logSet(&masks, runStart, logMandatoryBreakBit(), true)
+    }
+    if maskHas(before, logCursorBit()) {
+        logSet(&masks, runStart, logCursorBit(), true)
+    }
+    true
+}
+
+struct pangoScriptIter {
+    start u64
+    end u64
+    code u32
+    parenSp i32
+    pairStack own arena<u32>
+    codeStack own arena<u32>
+}
+
+fn newPangoScriptIter(&tables unicodeBreakTables, &points arena<u32>) own pangoScriptIter {
+    var iter = own pangoScriptIter {
+        start = 0
+        end = 0
+        code = unicodeScriptCommon()
+        parenSp = -1
+        pairStack = newArena<u32>()
+        codeStack = newArena<u32>()
+    }
+    var index u64 = 0
+    while index < 128 {
+        discard iter.pairStack.add(0)
+        discard iter.codeStack.add(0)
+        index += 1
+    }
+    discard pangoScriptIterNext(&tables, &points, &iter)
+    iter
+}
+
+fn iterPairAt(&iter pangoScriptIter, index u64) u32 {
+    visitArena<u32, u32>(&iter.pairStack, index, fn(value u32) u32 { value })
+}
+
+fn iterCodeAt(&iter pangoScriptIter, index u64) u32 {
+    visitArena<u32, u32>(&iter.codeStack, index, fn(value u32) u32 { value })
+}
+
+fn iterSetPair(&iter pangoScriptIter, index u64, value u32) void {
+    discard iter.pairStack.take(index)
+    iter.pairStack.restore(index, $value)
+}
+
+fn iterSetCode(&iter pangoScriptIter, index u64, value u32) void {
+    discard iter.codeStack.take(index)
+    iter.codeStack.restore(index, $value)
+}
+
+fn realScript(script u32) bool {
+    script > unicodeScriptInherited() && script != unicodeScriptUnknown()
+}
+
+fn pairIsOpen(index i32) bool {
+    index % 2 == 0
+}
+
+fn isClusterExtender(&tables unicodeBreakTables, wc u32) bool {
+    const type = unicharTypeOf(&tables, wc)
+    if type >= gcSpacingMark() && type <= gcNonSpacingMark() return true
+    if wc >= 8204 && wc <= 8205 return true
+    if wc >= 65438 && wc <= 65439 return true
+    if wc >= 127995 && wc <= 127999 return true
+    wc >= 917536 && wc <= 917631
+}
+
+fn sameScript(&tables unicodeBreakTables, first u32, second u32, wc u32) bool {
+    if !realScript(first) return true
+    if !realScript(second) return true
+    if first == second return true
+    isClusterExtender(&tables, wc)
+}
+
+/// pango_script_iter_next of pango-script.c.
+fn pangoScriptIterNext(&tables unicodeBreakTables, &points arena<u32>, &iter pangoScriptIter) bool {
+    const count = points.len()
+    if iter.end == count return false
+    var startSp = iter.parenSp
+    iter.code = unicodeScriptCommon()
+    iter.start = iter.end
+    while iter.end < count {
+        const ch = codepointAt(&points, iter.end)
+        var script = unicharScriptTypeOf(&tables, ch)
+        var pairIndex = -1
+        if script == unicodeScriptCommon() {
+            pairIndex = pangoPairedCharIndex(&tables, ch)
+        }
+        if pairIndex >= 0 {
+            if pairIsOpen(pairIndex) {
+                iter.parenSp += 1
+                if iter.parenSp >= 128 {
+                    iter.parenSp = 0
+                }
+                const stackIndex = logIndexOf(iter.parenSp)
+                const storedPair = u32.From(pairIndex) else { 0 }
+                const storedCode = iter.code
+                iterSetPair(&iter, stackIndex, storedPair)
+                iterSetCode(&iter, stackIndex, storedCode)
+            } else {
+                if iter.parenSp >= 0 {
+                    const wanted = pairIndex - pairIndex % 2
+                    var searching = true
+                    while searching && iter.parenSp >= 0 {
+                        const stackIndex = logIndexOf(iter.parenSp)
+                        const pair = i32.From(iterPairAt(&iter, stackIndex)) else { -1 }
+                        if pair == wanted {
+                            searching = false
+                        } else {
+                            iter.parenSp -= 1
+                        }
+                    }
+                    if iter.parenSp < startSp {
+                        startSp = iter.parenSp
+                    }
+                    if iter.parenSp >= 0 {
+                        const stackIndex = logIndexOf(iter.parenSp)
+                        script = iterCodeAt(&iter, stackIndex)
+                    }
+                }
+            }
+        }
+        const same = sameScript(&tables, iter.code, script, ch)
+        if same {
+            if !realScript(iter.code) && realScript(script) {
+                iter.code = script
+                while startSp < iter.parenSp {
+                    startSp += 1
+                    const stackIndex = logIndexOf(startSp)
+                    const storedCode = iter.code
+                    iterSetCode(&iter, stackIndex, storedCode)
+                }
+            }
+            if pairIndex >= 0 && !pairIsOpen(pairIndex) && iter.parenSp >= 0 {
+                iter.parenSp -= 1
+                if iter.parenSp < startSp {
+                    startSp = iter.parenSp
+                }
+            }
+        } else {
+            break
+        }
+        iter.end += 1
+    }
+    true
+}
+
+/// pango_get_log_attrs over value for a text without attributes.
+fn pangoComputeLogAttrs(value String) own arena<textLogAttr> {
+    unicodeBreakStore.Edit(fn(&cache unicodeBreakCache) own arena<textLogAttr> capture(value) {
+        ensureUnicodeBreakStore(&cache)
+        pangoComputeLogAttrsWith(&cache.tables, value)
+    })
+}
+
+fn pangoComputeLogAttrsWith(&tables unicodeBreakTables, value String) own arena<textLogAttr> {
+    var points = utf8Codepoints(value)
+    var masks = newArena<u32>()
+    var index u64 = 0
+    while index <= points.len() {
+        discard masks.add(0)
+        index += 1
+    }
+    pangoDefaultBreak(&tables, &points, &masks)
+    var iter = newPangoScriptIter(&tables, &points)
+    while true {
+        const runStart = iter.start
+        const runEnd = iter.end
+        const script = iter.code
+        discard tailorBreakRun(&tables, &points, runStart, runEnd, script, &masks)
+        if !pangoScriptIterNext(&tables, &points, &iter) break
+    }
+    assembleLogAttrs(&masks)
+}
+
+fn assembleLogAttrs(&masks arena<u32>) own arena<textLogAttr> {
+    var attrs = newArena<textLogAttr>()
+    var index u64 = 0
+    while index < masks.len() {
+        const word = logMaskAt(&masks, index)
+        discard attrs.add(textLogAttr {
+            cursor = maskHas(word, logCursorBit())
+            wordStart = maskHas(word, logWordStartBit())
+            wordEnd = maskHas(word, logWordEndBit())
+            sentenceStart = maskHas(word, logSentenceStartBit())
+            sentenceEnd = maskHas(word, logSentenceEndBit())
+            lineBreak = maskHas(word, logLineBreakBit())
+            mandatoryBreak = maskHas(word, logMandatoryBreakBit())
+            charBreak = maskHas(word, logCharBreakBit())
+            white = maskHas(word, logWhiteBit())
+            sentenceBoundary = maskHas(word, logSentenceBoundaryBit())
+            backspaceDeletesCharacter = maskHas(word, logBackspaceBit())
+            expandableSpace = maskHas(word, logExpandableSpaceBit())
+            wordBoundary = maskHas(word, logWordBoundaryBit())
+            breakInsertsHyphen = maskHas(word, logInsertsHyphenBit())
+            breakRemovesPreceding = maskHas(word, logRemovesPrecedingBit())
+        })
+        index += 1
+    }
+    attrs
+}
