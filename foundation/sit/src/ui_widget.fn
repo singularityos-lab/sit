@@ -963,9 +963,19 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_get_settings.
+    fn GetSettings(self) Settings {
+        SettingsGetForDisplay(self.GetDisplay())
+    }
+
     /// gtk_widget_get_clipboard.
     fn GetClipboard(self) Clipboard {
         widgetGetClipboard(self.Id())
+    }
+
+    /// gtk_widget_get_primary_clipboard.
+    fn GetPrimaryClipboard(self) Clipboard {
+        self.GetDisplay().GetPrimaryClipboard()
     }
 
     fn GetScaleFactor(self) i32 {

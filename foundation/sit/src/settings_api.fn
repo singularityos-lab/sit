@@ -409,9 +409,16 @@ fn notifySettingsChange(changed Option<u64>) void {
     emitEvent(settingsHandle(), settingsNotifyKind(index))
 }
 
+/// gtk_settings_get_for_display.
+fn SettingsGetForDisplay(display Display) Settings {
+    discard display
+    Settings { handle = settingsHandle() }
+}
+
 /// The settings of the default display.
 fn SettingsGetDefault() Option<Settings> {
-    .Some(Settings { handle = settingsHandle() })
+    const display = DisplayGetDefault() else { return .None }
+    .Some(SettingsGetForDisplay(display))
 }
 
 fn SettingsHasProperty(name String) bool {
