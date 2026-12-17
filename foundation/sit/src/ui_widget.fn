@@ -1065,8 +1065,19 @@ contract Widget {
         self.GetDisplay().GetPrimaryClipboard()
     }
 
+    /// gtk_widget_get_scale_factor.
     fn GetScaleFactor(self) i32 {
-        ui.With(fn(state UiState) i32 { state.scale })
+        const id = self.Id()
+        const native = ui.Edit(fn(&state UiState) Option<WidgetId> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const parent = widgetNativeSlot(&state, slot)
+            if parent == noWidget() || !widgetIsRealizedIn(&state, parent) return .None
+            .Some(widgetIdOf(&state, parent))
+        }) else {
+            const monitor = displayMonitorAt(0) else { return 1 }
+            return monitor.GetScaleFactor()
+        }
+        ceilInt(nativeSurfaceScale(native))
     }
 
     fn GetMapped(self) bool {

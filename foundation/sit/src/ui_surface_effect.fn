@@ -141,19 +141,48 @@ fn surfaceFractionalAttach(window WidgetId, surfaceRaw u64, manager Option<wpFra
 }
 
 fn surfaceFractionalPreferred(proxy u64, scale u32) void {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(proxy, scale) {
+    if scale == 0 return
+    const fallback = ui.With(fn(state UiState) i32 { state.scale })
+    const next = f64.From(scale) / 120.0
+    const factor = ceilInt(next)
+    const changed = surfaceExtras.Edit(fn(&table surfaceExtraTable) Option<WidgetId> capture(proxy, next, factor, fallback) {
         var index u64 = 0
         while index < table.surfaces.len() {
-            editArena<surfaceEffect, bool>(&table.surfaces, index, fn(&item surfaceEffect) bool capture(proxy, scale) {
-                if item.fractionalProxy != proxy return false
-                item.fractionalScale = f64.From(scale) / 120.0
+            const root = editArena<surfaceEffect, Option<WidgetId>>(&table.surfaces, index, fn(&item surfaceEffect) Option<WidgetId> capture(proxy, next, factor, fallback) {
+                if item.fractionalProxy != proxy return .None
+                var previous = fallback
+                if item.fractionalHas { previous = ceilInt(item.fractionalScale) }
+                item.fractionalScale = next
                 item.fractionalHas = true
-                true
+                if factor == previous return .None
+                .Some(item.window)
             })
+            if root.IsSome() return root
             index += 1
         }
+        .None
     })
+    match changed {
+        Some(widget): {
+            ui.Edit(fn(&state UiState) void capture(widget) {
+                const slot = liveSlot(&state, widget) else { return }
+                widgetScaleChangedIn(&state, slot)
+            })
+            flushWidgetNotifies()
+        }
+        None: {}
+    }
     requestSurfaceUpdate()
+}
+
+/// _gtk_widget_scale_changed: the native's widget and every child get the notification.
+fn widgetScaleChangedIn(&state UiState, slot u32) void {
+    queueNotifyIn(&state, slot, "scale-factor")
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        widgetScaleChangedIn(&state, child)
+        child = widgetLink(&state, child, 2)
+    }
 }
 
 fn windowFractionalScale(window WidgetId) Option<f64> {
