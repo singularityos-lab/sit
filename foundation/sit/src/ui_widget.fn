@@ -1,6 +1,7 @@
 package sit
 
 import gvariant
+import std.collections
 import std.text
 
 /// Ties a handle to the thread that created it; the raw marker keeps handles off other threads.
@@ -1092,6 +1093,123 @@ contract Widget {
             node.buildableId = text.Copy(id)
             restoreWidget(&state, slot, $node)
         })
+    }
+
+    /// gtk_widget_get_css_classes.
+    fn GetCssClasses(self) own collections.List<String> {
+        widgetCssClasses(self.Id())
+    }
+
+    /// gtk_widget_is_a.
+    fn IsA(self, tipo usize) bool {
+        widgetIsType(self.Id(), tipo)
+    }
+
+    fn AsBox(self) Option<Box> {
+        widgetAsBox(self.Id())
+    }
+
+    fn AsButton(self) Option<Button> {
+        widgetAsButton(self.Id())
+    }
+
+    fn AsImage(self) Option<Image> {
+        widgetAsImage(self.Id())
+    }
+
+    fn AsLabel(self) Option<Label> {
+        widgetAsLabel(self.Id())
+    }
+
+    fn AsMenuButton(self) Option<MenuButton> {
+        widgetAsMenuButton(self.Id())
+    }
+
+    fn AsPopover(self) Option<Popover> {
+        widgetAsPopover(self.Id())
+    }
+
+    fn AsListBox(self) Option<ListBox> {
+        widgetAsListBox(self.Id())
+    }
+
+    fn AsText(self) Option<Text> {
+        widgetAsText(self.Id())
+    }
+
+    fn AsTextView(self) Option<TextView> {
+        widgetAsTextView(self.Id())
+    }
+
+    fn AsScrolledWindow(self) Option<ScrolledWindow> {
+        widgetAsScrolledWindow(self.Id())
+    }
+
+    fn AsSearchEntry(self) Option<SearchEntry> {
+        widgetAsSearchEntry(self.Id())
+    }
+
+    fn AsOverlay(self) Option<Overlay> {
+        widgetAsOverlay(self.Id())
+    }
+
+    fn AsFixed(self) Option<Fixed> {
+        widgetAsFixed(self.Id())
+    }
+
+    fn AsEntry(self) Option<Entry> {
+        widgetAsEntry(self.Id())
+    }
+
+    fn AsEditable(self) Option<EditableRef> {
+        widgetAsEditable(self.Id())
+    }
+
+    fn AsCustomWidget(self) Option<CustomWidget> {
+        widgetAsCustomWidget(self.Id())
+    }
+
+    fn AsWindow(self) Option<Window> {
+        widgetAsWindow(self.Id())
+    }
+
+    /// gtk_widget_compute_point.
+    fn ComputePoint(self, target Widget, x f64, y f64) Option<[2]f64> {
+        const targetId = target.Id()
+        widgetComputePoint(self.Id(), targetId, x, y)
+    }
+
+    /// gtk_widget_compute_bounds.
+    fn ComputeBounds(self, target Widget) Option<WidgetBounds> {
+        const targetId = target.Id()
+        widgetComputeBounds(self.Id(), targetId)
+    }
+
+    /// gtk_widget_get_ancestor.
+    fn GetAncestor(self, tipo usize) Option<WidgetRef> {
+        const found = widgetGetAncestor(self.Id(), tipo) else { return .None }
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    /// gtk_widget_pick.
+    fn Pick(self, x f64, y f64, flags u32) Option<WidgetRef> {
+        const found = widgetPick(self.Id(), x, y, flags) else { return .None }
+        .Some(WidgetRef { id = found thread = currentUiThread() })
+    }
+
+    /// gtk_widget_queue_allocate.
+    fn QueueAllocate(self) void {
+        widgetQueueAllocate(self.Id())
+    }
+
+    /// gtk_widget_get_color.
+    fn GetColor(self) Rgba {
+        widgetGetColor(self.Id())
+    }
+
+    /// gtk_widget_get_frame_clock.
+    fn GetFrameClock(self) Option<FrameClock> {
+        self.FrameClock()
     }
 }
 

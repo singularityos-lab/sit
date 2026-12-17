@@ -1,0 +1,92 @@
+package sit
+
+import std.bytes
+
+fn textureDownloadF32(value f64) f64 {
+    f64.From(nearestF32(value))
+}
+
+fn textureUnpremultiply(value u8, alpha u8) u8 {
+    const source = textureDownloadF32(f64.From(value) / 255.0)
+    const alphaFloat = textureDownloadF32(f64.From(alpha) / 255.0)
+    var channel = source
+    if alphaFloat > 1.0 / 255.0 {
+        channel = textureDownloadF32(source / alphaFloat)
+    }
+    const product = textureDownloadF32(channel * textureDownloadF32(255.0))
+    var result = product + 0.5
+    if result < 0.0 {
+        result = 0.0
+    }
+    if result > 255.0 {
+        result = 255.0
+    }
+    const narrowed = u8.From(wholeInt(result)) else { return 255 }
+    narrowed
+}
+
+/// The texture converted to a memory format as gdk_memory_convert does: channel order and
+/// straight alpha destinations unpremultiplied in float precision.
+fn textureDownloadPixels(&pixels texturePixels, format MemoryFormat) Result<DownloadedPixels, TextureError> {
+    const layout = memoryFormatLayout(format)
+    const width = pixels.width
+    const height = pixels.height
+    if width <= 0 || height <= 0 {
+        return .Ok(DownloadedPixels { Data = bytes.FromText("") Stride = 0 })
+    }
+    if pixels.memory == 0 return .Err(textureError("Texture has no pixels."))
+    const pixelSize = u64.From(layout[4]) else { return .Err(textureError("Unsupported memory format.")) }
+    const pixelBytes = usize.From(layout[4]) else { return .Err(textureError("Unsupported memory format.")) }
+    const wideWidth = u64.From(width) else { return .Err(textureError("Unsupported memory format.")) }
+    const wideHeight = u64.From(height) else { return .Err(textureError("Unsupported memory format.")) }
+    const redOffset = usize.From(layout[0]) else { return .Err(textureError("Unsupported memory format.")) }
+    const greenOffset = usize.From(layout[1]) else { return .Err(textureError("Unsupported memory format.")) }
+    const blueOffset = usize.From(layout[2]) else { return .Err(textureError("Unsupported memory format.")) }
+    const alphaOffset = usize.From(layout[3]) else { return .Err(textureError("Unsupported memory format.")) }
+    const stride = wideWidth * pixelSize
+    const total = stride * wideHeight
+    const created = bytes.NewBuilder(total) else error {
+        discard error
+        return .Err(textureError("Cannot allocate texture pixels."))
+    }
+    var out = created
+    const straight = layout[5] == 0
+    var y i32 = 0
+    while y < height {
+        var x i32 = 0
+        while x < width {
+            const source = texturePixelAt(&pixels, x, y)
+            var red = source[0]
+            var green = source[1]
+            var blue = source[2]
+            if straight {
+                red = textureUnpremultiply(red, source[3])
+                green = textureUnpremultiply(green, source[3])
+                blue = textureUnpremultiply(blue, source[3])
+            }
+            var packed [4]u8 = [0, 0, 0, 0]
+            packed[redOffset] = red
+            packed[greenOffset] = green
+            packed[blueOffset] = blue
+            if layout[5] != 2 {
+                packed[alphaOffset] = source[3]
+            }
+            var byteIndex usize = 0
+            while byteIndex < pixelBytes {
+                const value = u64.From(packed[byteIndex])
+                out.WriteByte(value) else error {
+                    discard error
+                    return .Err(textureError("Cannot write texture pixels."))
+                }
+                byteIndex += 1
+            }
+            x += 1
+        }
+        y += 1
+    }
+    const built = out.Finish() else error {
+        discard error
+        return .Err(textureError("Cannot write texture pixels."))
+    }
+    .Ok(DownloadedPixels { Data = built Stride = stride })
+}

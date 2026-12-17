@@ -1,0 +1,127 @@
+package sit
+
+import sit.gio as gio
+import std.text
+
+fn giconPixelsLayer(&pixels texturePixels) own rgbaLayer {
+    var layer = newRgbaLayer(pixels.width, pixels.height)
+    var y i32 = 0
+    while y < pixels.height {
+        var x i32 = 0
+        while x < pixels.width {
+            const source = texturePixelAt(&pixels, x, y)
+            const index = usize.From(y * pixels.width + x) else { break }
+            setLayerPixel(&layer, index, [f64.From(source[0]) / 255.0, f64.From(source[1]) / 255.0, f64.From(source[2]) / 255.0, f64.From(source[3]) / 255.0])
+            x += 1
+        }
+        y += 1
+    }
+    layer
+}
+
+fn giconFileLayer(path String, pixels i32, dark bool, accent u32) Option<own rgbaLayer> {
+    match loadIconTexture(path, pixels, dark, accent) {
+        Some(found): { return .Some(found) }
+        None: {}
+    }
+    const data = loadFileBytes(path) else { return .None }
+    const decoded = decodeTextureOrSvg(data) else { return .None }
+    var loaded = decoded
+    .Some(giconPixelsLayer(&loaded))
+}
+
+fn giconThemedNames(themed gio.ThemedIcon) own arena<String> {
+    var names = newArena<String>()
+    var listed = themed.Names()
+    listed.Each(fn(index i32, name String) void capture(&names) {
+        discard index
+        discard names.add(text.Copy(name))
+    })
+    names
+}
+
+fn resolveGiconIcon(&state UiState, gicon String, size i32, scale i32) Option<u64> {
+    ensureDisplayIconThemesIn(&state)
+    const key = "gicon|" + gicon + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
+    match cachedIconIndex(&state, key) {
+        Some(found): {
+            return .Some(found)
+        }
+        None: {}
+    }
+    const clock = state.iconClock
+    var entry = resolvedIcon {
+        key = key
+        path = ""
+        symbolic = false
+        source = ""
+        width = 0.0
+        height = 0.0
+        texture = .None
+        nodeParsed = false
+        node = .None
+        used = clock
+    }
+    const parsed = gio.IconNewForString(gicon)
+    match parsed {
+        None: {}
+        Some(icon): {
+            match icon {
+                Themed(themed): {
+                    var names = giconThemedNames(themed)
+                    match chooseIcon(&state.icons, &names, size, scale, 1, 0) {
+                        None: {}
+                        Some(found): {
+                            const pixels = size * scale
+                            const symbolic = iconPathIsSymbolic(found.path) && text.EndsWith(found.path, ".svg")
+                            if symbolic {
+                                match readText(found.path) {
+                                    None: {}
+                                    Some(source): {
+                                        const intrinsic = svgIntrinsicSize(source)
+                                        entry.path = text.Copy(found.path)
+                                        entry.symbolic = true
+                                        entry.width = intrinsic[0]
+                                        entry.height = intrinsic[1]
+                                        entry.source = source
+                                    }
+                                }
+                            }
+                            if !symbolic {
+                                match loadIconTexture(found.path, pixels, state.iconDark, state.iconAccent) {
+                                    None: {}
+                                    Some(loaded): {
+                                        entry.path = text.Copy(found.path)
+                                        entry.width = realOf(loaded.width)
+                                        entry.height = realOf(loaded.height)
+                                        entry.texture = .Some(loaded)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                File(path): {
+                    var location = text.Copy(path)
+                    if text.StartsWith(location, "file://") {
+                        location = fileOfUri(location)
+                    }
+                    const pixels = size * scale
+                    match giconFileLayer(location, pixels, state.iconDark, state.iconAccent) {
+                        None: {}
+                        Some(loaded): {
+                            entry.path = text.Copy(location)
+                            entry.width = realOf(loaded.width)
+                            entry.height = realOf(loaded.height)
+                            entry.texture = .Some(loaded)
+                        }
+                    }
+                }
+                Bytes(data): {
+                    discard data
+                }
+            }
+        }
+    }
+    .Some(storeResolvedIcon(&state, $entry))
+}

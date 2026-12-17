@@ -235,11 +235,13 @@ fn themeNamedColor(&state UiState, name String, fallback Rgba) Rgba {
 fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, geometry [5]i32) void {
     const node = takeWidget(&state, slot)
     const iconName = text.Copy(node.iconName)
+    const gicon = text.Copy(node.image.gicon)
+    const storage = node.image.storage
     const pixelSize = node.pixelSize
     const paintable = imageDrawsPaintableId(node)
     restoreWidget(&state, slot, $node)
     if geometry[2] <= 0 || geometry[3] <= 0 return
-    if iconName == "" && paintableIsNone(paintable) return
+    if iconName == "" && gicon == "" && paintableIsNone(paintable) return
     var size = pixelSize
     if size < 0 {
         size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
@@ -265,7 +267,14 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     const helperX = reals.Floor(side - reals.Ceil(iconSide)) / 2.0
     const helperY = reals.Floor(side - reals.Ceil(iconSide)) / 2.0
     const scale = state.scale
-    const cached = resolveIcon(&state, iconName, size, scale) else { return }
+    var resolved Option<u64> = .None
+    if storage == 2 {
+        resolved = resolveGiconIcon(&state, gicon, size, scale)
+    }
+    if storage != 2 {
+        resolved = resolveIcon(&state, iconName, size, scale)
+    }
+    const cached = resolved else { return }
     const facts = iconFacts(&state, cached)
     if facts.path == "" return
     const symbolic = facts.symbolic

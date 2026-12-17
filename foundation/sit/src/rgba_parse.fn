@@ -1,0 +1,370 @@
+package sit
+
+import std.parse
+import std.text
+
+extern c fn rgbaFmodfNative(x f32, y f32) f32 as fmodf
+
+struct rgbaParsedNumber {
+    value f64
+    end u64
+}
+
+fn rgbaByteAt(spec String, position u64) u64 {
+    const found = text.ByteAt(spec, position) else { return 0 }
+    u64.From(found)
+}
+
+fn rgbaSkipSpaces(spec String, start u64) u64 {
+    var position = start
+    while rgbaByteAt(spec, position) == 32 {
+        position += 1
+    }
+    position
+}
+
+fn rgbaAsciiDigit(code u64) bool {
+    code >= 48 && code <= 57
+}
+
+fn rgbaHexDigit(code u64) i32 {
+    if code >= 48 && code <= 57 {
+        const digit = i32.From(code - 48) else { return -1 }
+        return digit
+    }
+    if code >= 97 && code <= 102 {
+        const digit = i32.From(code - 87) else { return -1 }
+        return digit
+    }
+    if code >= 65 && code <= 70 {
+        const digit = i32.From(code - 55) else { return -1 }
+        return digit
+    }
+    -1
+}
+
+fn rgbaHexValue(spec String, start u64, length u64) Option<u32> {
+    var value u32 = 0
+    var index u64 = 0
+    while index < length {
+        const digit = rgbaHexDigit(rgbaByteAt(spec, start + index))
+        if digit < 0 return .None
+        const wide = u32.From(digit) else { return .None }
+        value = (value << 4) | wide
+        index += 1
+    }
+    .Some(value)
+}
+
+fn rgbaExpandBits(value u32, shift u32, bitsStart u32) u32 {
+    var expanded = value << shift
+    var bits = bitsStart
+    while bits < 16 {
+        expanded = expanded | (expanded >> bits)
+        bits = bits * 2
+    }
+    expanded
+}
+
+fn pangoHexComponent(spec String, start u64, length u64, bitsStart u32) Option<u32> {
+    const value = rgbaHexValue(spec, start, length) else { return .None }
+    .Some(rgbaExpandBits(value, 16 - bitsStart, bitsStart))
+}
+
+fn pangoHexParse(spec String) Option<[4]u32> {
+    const total = text.ByteLen(spec)
+    if total == 0 return .None
+    const digits = total - 1
+    var length u64 = 0
+    var hasAlpha = false
+    if digits == 3 || digits == 6 || digits == 9 || digits == 12 {
+        length = digits / 3
+    }
+    if digits == 4 || digits == 8 || digits == 16 {
+        length = digits / 4
+        hasAlpha = true
+    }
+    if length == 0 return .None
+    const bits = u32.From(length * 4) else { return .None }
+    const red = pangoHexComponent(spec, 1, length, bits) else { return .None }
+    const green = pangoHexComponent(spec, 1 + length, length, bits) else { return .None }
+    const blue = pangoHexComponent(spec, 1 + length * 2, length, bits) else { return .None }
+    var alpha u32 = 65535
+    if hasAlpha {
+        const parsedAlpha = pangoHexComponent(spec, 1 + length * 3, length, bits) else { return .None }
+        alpha = parsedAlpha
+    }
+    .Some([red, green, blue, alpha])
+}
+
+fn rgbaLowerAscii(code u64) u64 {
+    if code >= 65 && code <= 90 return code + 32
+    code
+}
+
+fn pangoColorKey(spec String) Option<String> {
+    const size = text.ByteLen(spec)
+    if size == 0 return .None
+    if rgbaByteAt(spec, size - 1) == 32 return .None
+    var out = text.NewBuilder()
+    var index u64 = 0
+    var any = false
+    while index < size {
+        const code = rgbaByteAt(spec, index)
+        index += 1
+        if code == 32 continue
+        discard out.WriteCodePoint(rgbaLowerAscii(code))
+        any = true
+    }
+    if !any return .None
+    const built = out.Finish() else error {
+        discard error
+        return .None
+    }
+    .Some(built)
+}
+
+fn pangoNamedParse(spec String) Option<[4]u32> {
+    const key = pangoColorKey(spec) else { return .None }
+    const packed = pangoColorName(key) else { return .None }
+    const red = (packed >> 16) & 255
+    const green = (packed >> 8) & 255
+    const blue = packed & 255
+    const red16 = (red * 65535) / 255
+    const green16 = (green * 65535) / 255
+    const blue16 = (blue * 65535) / 255
+    .Some([red16, green16, blue16, 65535])
+}
+
+fn pangoColorParseWithAlpha(spec String) Option<[4]u32> {
+    if rgbaByteAt(spec, 0) == 35 return pangoHexParse(spec)
+    pangoNamedParse(spec)
+}
+
+fn rgbaF32(value f64) f64 {
+    f64.From(nearestF32(value))
+}
+
+fn rgbaClamp(value f64, low f64, high f64) f64 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+fn rgbaFloatAdd(first f64, second f64) f64 {
+    rgbaF32(first + second)
+}
+
+fn rgbaFloatSub(first f64, second f64) f64 {
+    rgbaF32(first - second)
+}
+
+fn rgbaFloatMul(first f64, second f64) f64 {
+    rgbaF32(first * second)
+}
+
+fn rgbaFloatDiv(first f64, second f64) f64 {
+    rgbaF32(first / second)
+}
+
+fn rgbaHueChannel(m1 f64, m2 f64, hueValue f64) f64 {
+    var hue = hueValue
+    if hue < 60.0 return rgbaFloatAdd(m1, rgbaFloatDiv(rgbaFloatMul(rgbaFloatSub(m2, m1), hue), 60.0))
+    if hue < 180.0 return m2
+    if hue < 240.0 return rgbaFloatAdd(m1, rgbaFloatDiv(rgbaFloatMul(rgbaFloatSub(m2, m1), rgbaFloatSub(240.0, hue)), 60.0))
+    m1
+}
+
+fn rgbaFromHslaFloat(hue f64, saturation f64, lightness f64, alpha f64) Rgba {
+    var m2 = rgbaF32(lightness * rgbaFloatAdd(1.0, saturation))
+    if lightness > 0.5 {
+        m2 = rgbaFloatSub(rgbaFloatAdd(lightness, saturation), rgbaFloatMul(lightness, saturation))
+    }
+    const m1 = rgbaFloatSub(rgbaFloatMul(2.0, lightness), m2)
+    if saturation == 0.0 {
+        return Rgba { Red = lightness Green = lightness Blue = lightness Alpha = alpha }
+    }
+    var redHue = rgbaF32(rgbaFloatAdd(hue, 120.0))
+    // SAFETY: fmodf is pure and defined for a non-zero divisor.
+    unsafe {
+        redHue = f64.From(rgbaFmodfNative(nearestF32(redHue), 360.0))
+    }
+    if redHue < 0.0 {
+        redHue = rgbaFloatAdd(redHue, 360.0)
+    }
+    const red = rgbaHueChannel(m1, m2, redHue)
+    var greenHue = hue
+    // SAFETY: fmodf is pure and defined for a non-zero divisor.
+    unsafe {
+        greenHue = f64.From(rgbaFmodfNative(nearestF32(greenHue), 360.0))
+    }
+    if greenHue < 0.0 {
+        greenHue = rgbaFloatAdd(greenHue, 360.0)
+    }
+    const green = rgbaHueChannel(m1, m2, greenHue)
+    var blueHue = rgbaFloatSub(hue, 120.0)
+    // SAFETY: fmodf is pure and defined for a non-zero divisor.
+    unsafe {
+        blueHue = f64.From(rgbaFmodfNative(nearestF32(blueHue), 360.0))
+    }
+    if blueHue < 0.0 {
+        blueHue = rgbaFloatAdd(blueHue, 360.0)
+    }
+    const blue = rgbaHueChannel(m1, m2, blueHue)
+    Rgba { Red = red Green = green Blue = blue Alpha = alpha }
+}
+
+fn rgbaStrtodAt(spec String, start u64) Option<rgbaParsedNumber> {
+    var position = start
+    var sign = ""
+    const first = rgbaByteAt(spec, position)
+    if first == 43 {
+        position += 1
+    }
+    if first == 45 {
+        sign = "-"
+        position += 1
+    }
+    const digitsStart = position
+    while rgbaAsciiDigit(rgbaByteAt(spec, position)) {
+        position += 1
+    }
+    var digits = position - digitsStart
+    if rgbaByteAt(spec, position) == 46 {
+        position += 1
+        const fractionStart = position
+        while rgbaAsciiDigit(rgbaByteAt(spec, position)) {
+            position += 1
+        }
+        digits += position - fractionStart
+    }
+    if digits == 0 return .None
+    const mantissaEnd = position
+    var exponent = ""
+    if rgbaByteAt(spec, position) == 101 || rgbaByteAt(spec, position) == 69 {
+        var probe = position + 1
+        var exponentSign = ""
+        if rgbaByteAt(spec, probe) == 43 {
+            probe += 1
+        }
+        if rgbaByteAt(spec, probe) == 45 {
+            exponentSign = "-"
+            probe += 1
+        }
+        const exponentStart = probe
+        while rgbaAsciiDigit(rgbaByteAt(spec, probe)) {
+            probe += 1
+        }
+        if probe > exponentStart {
+            const exponentDigits = text.Slice(spec, exponentStart, probe) else { return .None }
+            exponent = "e" + exponentSign + exponentDigits
+            position = probe
+        }
+    }
+    const literal = text.Slice(spec, digitsStart, mantissaEnd) else { return .None }
+    const parsed = parse.F64(sign + literal + exponent) else { return .None }
+    .Some(rgbaParsedNumber { value = parsed end = position })
+}
+
+fn rgbaParseRgbValue(spec String, start u64, coord u64) Option<rgbaParsedNumber> {
+    const parsed = rgbaStrtodAt(spec, start) else { return .None }
+    if rgbaIsInfOrNan(parsed.value) return .None
+    const position = rgbaSkipSpaces(spec, parsed.end)
+    if rgbaByteAt(spec, position) == 37 {
+        return .Some(rgbaParsedNumber { value = rgbaClamp(parsed.value / 100.0, 0.0, 1.0) end = position + 1 })
+    }
+    if coord == 104 {
+        // SAFETY: fmod is pure and defined for a non-zero divisor.
+        var hue = floatRemainder(parsed.value, 360.0)
+        if hue < 0.0 {
+            hue += 360.0
+        }
+        return .Some(rgbaParsedNumber { value = rgbaClamp(hue / 360.0, 0.0, 1.0) end = position })
+    }
+    if coord == 115 || coord == 108 {
+        return .Some(rgbaParsedNumber { value = rgbaClamp(parsed.value / 100.0, 0.0, 1.0) end = position })
+    }
+    .Some(rgbaParsedNumber { value = rgbaClamp(parsed.value / 255.0, 0.0, 1.0) end = position })
+}
+
+fn rgbaIsInfOrNan(value f64) bool {
+    value != value || value > 1.0e308 || value < -1.0e308
+}
+
+/// gdk_rgba_parse.
+fn ParseRgba(spec String) Option<Rgba> {
+    var kind u32 = 0
+    if text.StartsWith(spec, "rgba") {
+        kind = 1
+    }
+    if kind == 0 && text.StartsWith(spec, "rgb") {
+        kind = 2
+    }
+    if kind == 0 && text.StartsWith(spec, "hsla") {
+        kind = 3
+    }
+    if kind == 0 && text.StartsWith(spec, "hsl") {
+        kind = 4
+    }
+    if kind == 0 {
+        const color = pangoColorParseWithAlpha(spec) else { return .None }
+        return .Some(Rgba {
+            Red = rgbaF32(f64.From(color[0]) / 65535.0)
+            Green = rgbaF32(f64.From(color[1]) / 65535.0)
+            Blue = rgbaF32(f64.From(color[2]) / 65535.0)
+            Alpha = rgbaF32(f64.From(color[3]) / 65535.0)
+        })
+    }
+    var hasAlpha = false
+    var isHsl = false
+    var position u64 = 3
+    if kind == 1 || kind == 3 {
+        hasAlpha = true
+        position = 4
+    }
+    if kind == 3 || kind == 4 {
+        isHsl = true
+    }
+    position = rgbaSkipSpaces(spec, position)
+    if rgbaByteAt(spec, position) != 40 return .None
+    position += 1
+    position = rgbaSkipSpaces(spec, position)
+    const redCoord u64 = if isHsl { 104 } else { 114 }
+    const red = rgbaParseRgbValue(spec, position, redCoord) else { return .None }
+    position = rgbaSkipSpaces(spec, red.end)
+    if rgbaByteAt(spec, position) != 44 return .None
+    position = rgbaSkipSpaces(spec, position + 1)
+    const greenCoord u64 = if isHsl { 115 } else { 103 }
+    const green = rgbaParseRgbValue(spec, position, greenCoord) else { return .None }
+    position = rgbaSkipSpaces(spec, green.end)
+    if rgbaByteAt(spec, position) != 44 return .None
+    position = rgbaSkipSpaces(spec, position + 1)
+    const blueCoord u64 = if isHsl { 108 } else { 98 }
+    const blue = rgbaParseRgbValue(spec, position, blueCoord) else { return .None }
+    position = rgbaSkipSpaces(spec, blue.end)
+    var alphaValue f64 = 1.0
+    if hasAlpha {
+        if rgbaByteAt(spec, position) != 44 return .None
+        position = rgbaSkipSpaces(spec, position + 1)
+        const parsed = rgbaStrtodAt(spec, position) else { return .None }
+        if rgbaIsInfOrNan(parsed.value) return .None
+        alphaValue = parsed.value
+        position = rgbaSkipSpaces(spec, parsed.end)
+    }
+    if rgbaByteAt(spec, position) != 41 return .None
+    position = rgbaSkipSpaces(spec, position + 1)
+    if rgbaByteAt(spec, position) != 0 return .None
+    if isHsl {
+        const hue = rgbaF32(red.value * 360.0)
+        const saturation = rgbaF32(rgbaClamp(green.value, 0.0, 1.0))
+        const lightness = rgbaF32(rgbaClamp(blue.value, 0.0, 1.0))
+        const alpha = rgbaF32(rgbaClamp(alphaValue, 0.0, 1.0))
+        return .Some(rgbaFromHslaFloat(hue, saturation, lightness, alpha))
+    }
+    .Some(Rgba {
+        Red = rgbaF32(rgbaClamp(red.value, 0.0, 1.0))
+        Green = rgbaF32(rgbaClamp(green.value, 0.0, 1.0))
+        Blue = rgbaF32(rgbaClamp(blue.value, 0.0, 1.0))
+        Alpha = rgbaF32(rgbaClamp(alphaValue, 0.0, 1.0))
+    })
+}

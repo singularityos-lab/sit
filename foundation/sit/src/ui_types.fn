@@ -700,6 +700,11 @@ struct Window implements Widget, IsWindow {
 contract IsWindow {
     fn Id(self) WidgetId
 
+    /// gtk_window_get_application.
+    fn GetApplication(self) Option<Application> {
+        windowGetApplication(self.Id())
+    }
+
     fn SetTitle(self, title String) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
         const id = self.Id()

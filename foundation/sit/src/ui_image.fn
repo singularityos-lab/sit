@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import sit.gio as gio
 import std.text
 import std.bytes
 
@@ -34,10 +35,11 @@ struct imageState {
     paintable PaintableId
     file String
     resource String
+    gicon String
 }
 
 fn newImageState() imageState {
-    imageState { storage = 0 paintable = noPaintableId() file = "" resource = "" }
+    imageState { storage = 0 paintable = noPaintableId() file = "" resource = "" gicon = "" }
 }
 
 fn imageStorageCode(storage ImageType) u8 {
@@ -51,7 +53,7 @@ fn imageStorageCode(storage ImageType) u8 {
 
 fn imageStateOf(&state UiState, slot u32) imageState {
     const node = takeWidget(&state, slot)
-    const value = imageState { storage = node.image.storage paintable = node.image.paintable file = text.Copy(node.image.file) resource = text.Copy(node.image.resource) }
+    const value = imageState { storage = node.image.storage paintable = node.image.paintable file = text.Copy(node.image.file) resource = text.Copy(node.image.resource) gicon = text.Copy(node.image.gicon) }
     restoreWidget(&state, slot, $node)
     value
 }
@@ -89,6 +91,7 @@ fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
     const paintable = node.image.paintable
     node.image.file = ""
     node.image.resource = ""
+    node.image.gicon = ""
     node.image.storage = 0
     node.image.paintable = noPaintableId()
     node.iconName = ""
@@ -126,6 +129,18 @@ fn imageSetIconNameIn(&state UiState, slot u32, iconName String, &notes arena<u8
         imageHelperInvalidate(&state)
     }
     discard notes.add(eventImageNotifyIconName())
+    discard notes.add(eventImageNotifyStorageType())
+}
+
+/// gtk_image_set_from_gicon with a serialized icon.
+fn imageSetGiconIn(&state UiState, slot u32, icon String, &notes arena<u8>) void {
+    imageClearIn(&state, slot, true, &notes)
+    var node = takeWidget(&state, slot)
+    node.image.storage = 2
+    node.image.gicon = text.Copy(icon)
+    restoreWidget(&state, slot, $node)
+    imageHelperInvalidate(&state)
+    discard notes.add(eventImageNotifyGicon())
     discard notes.add(eventImageNotifyStorageType())
 }
 
@@ -333,5 +348,37 @@ fn imageDrawsPaintableId(node widgetNode) PaintableId {
 fn NewImageFromPaintable(paintable IsPaintable) Image {
     const image = NewImage()
     image.SetFromPaintable(paintable)
+    image
+}
+
+/// gtk_image_new_from_gicon.
+fn NewImageFromGicon($icon gio.Icon) Image {
+    const image = NewImage()
+    const id = image.id
+    var taken = icon
+    const serialized = gio.IconToString(&taken)
+    match serialized {
+        Some(written): {
+            var stored = written
+            imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(&stored) {
+                const moved = replace stored with ""
+                imageSetGiconIn(&state, slot, moved, &notes)
+            })
+        }
+        None: {
+            match taken {
+                Bytes(data): {
+                    match NewTextureFromBytes(data) {
+                        Ok(texture): { image.SetFromPaintable(texture) }
+                        Err(error): {
+                            discard error
+                            image.SetFromIconName("image-missing")
+                        }
+                    }
+                }
+                _: { image.SetFromIconName("image-missing") }
+            }
+        }
+    }
     image
 }

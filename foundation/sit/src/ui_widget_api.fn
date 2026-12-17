@@ -1,0 +1,628 @@
+package sit
+
+import std.collections
+import std.text
+
+/// The border box of a widget in another widget's coordinate space.
+struct WidgetBounds {
+    X f64
+    Y f64
+    Width f64
+    Height f64
+}
+
+/// The type id of every widget, G_TYPE_WIDGET.
+fn WidgetTypeId() usize {
+    200
+}
+
+fn BoxType() usize {
+    201
+}
+
+fn ButtonType() usize {
+    202
+}
+
+fn CheckButtonType() usize {
+    203
+}
+
+fn ToggleButtonType() usize {
+    204
+}
+
+fn ImageType() usize {
+    205
+}
+
+fn LabelType() usize {
+    206
+}
+
+fn OverlayType() usize {
+    207
+}
+
+fn OverlayTypeId() usize {
+    207
+}
+
+fn HeaderBarType() usize {
+    208
+}
+
+fn RevealerType() usize {
+    209
+}
+
+fn StackType() usize {
+    210
+}
+
+fn StackSwitcherType() usize {
+    211
+}
+
+fn SwitchType() usize {
+    212
+}
+
+fn WindowType() usize {
+    213
+}
+
+fn WindowTypeId() usize {
+    213
+}
+
+fn WindowControlsType() usize {
+    214
+}
+
+fn widgetSlotIsType(&state UiState, slot u32, tipo usize) bool {
+    if tipo == 0 return false
+    if tipo == WidgetTypeId() return true
+    const kind = widgetKindOf(&state, slot)
+    if tipo == WindowType() return kind == .Window
+    if tipo == ApplicationWindowType() {
+        if kind != .Window return false
+        const window = widgetIdOf(&state, slot)
+        match appWindowIndex(&state, window) {
+            None: { return false }
+            Some(found): {
+                discard found
+                return true
+            }
+        }
+    }
+    if tipo == EditableType() {
+        if kind == .Text return true
+        if kind == .Entry return true
+        if kind == .PasswordEntry return true
+        if kind == .SearchEntry return true
+        return kind == .SpinButton
+    }
+    if tipo == BoxType() return kind == .Box
+    if tipo == ButtonType() {
+        if kind == .Button return true
+        return kind == .ToggleButton
+    }
+    if tipo == ToggleButtonType() return kind == .ToggleButton
+    if tipo == CheckButtonType() return kind == .CheckButton
+    if tipo == LabelType() return kind == .Label
+    if tipo == ImageType() return kind == .Image
+    if tipo == OverlayType() return kind == .Overlay
+    if tipo == FixedType() return kind == .Fixed
+    if tipo == MenuButtonType() return kind == .MenuButton
+    if tipo == PopoverType() {
+        if kind == .Popover return true
+        return kind == .PopoverMenu
+    }
+    if tipo == PopoverMenuType() return kind == .PopoverMenu
+    if tipo == PopoverMenuBarType() return kind == .PopoverMenuBar
+    if tipo == ListBoxType() return kind == .ListBox
+    if tipo == ListBoxRowType() return kind == .ListBoxRow
+    if tipo == TextType() return kind == .Text
+    if tipo == EntryType() return kind == .Entry
+    if tipo == PasswordEntryType() return kind == .PasswordEntry
+    if tipo == SearchEntryType() return kind == .SearchEntry
+    if tipo == SpinButtonType() return kind == .SpinButton
+    if tipo == TextViewType() return kind == .TextView
+    if tipo == ScrolledWindowType() return kind == .ScrolledWindow
+    if tipo == ViewportType() return kind == .Viewport
+    if tipo == ScrollbarType() return kind == .Scrollbar
+    if tipo == HeaderBarType() return kind == .HeaderBar
+    if tipo == WindowControlsType() return kind == .WindowControls
+    if tipo == StackSwitcherType() return kind == .StackSwitcher
+    if tipo == StackType() return kind == .Stack
+    if tipo == RevealerType() return kind == .Revealer
+    if tipo == SwitchType() return kind == .Switch
+    if tipo == DropDownType() return kind == .DropDown
+    if tipo == GridViewType() return kind == .GridView
+    if tipo == ListViewType() return kind == .ListView
+    if tipo == ListItemType() return kind == .ListItemWidget
+    if tipo == ColumnViewType() return kind == .ColumnView
+    if tipo == FlowBoxType() return kind == .FlowBox
+    if tipo == FlowBoxChildType() return kind == .FlowBoxChild
+    if tipo == CenterBoxType() return kind == .CenterBox
+    if tipo == FrameType() return kind == .Frame
+    if tipo == ExpanderType() return kind == .Expander
+    if tipo == PanedType() return kind == .Paned
+    if tipo == NotebookType() return kind == .Notebook
+    if tipo == CalendarType() return kind == .Calendar
+    if tipo == ColorDialogButtonType() return kind == .ColorDialogButton
+    if tipo == ColorDialogType() return kind == .ColorDialogButton
+    if tipo == FontDialogButtonType() return kind == .FontDialogButton
+    if tipo == ColorChooserWidgetType() return kind == .ColorChooserWidget
+    if tipo == ColorChooserDialogType() return kind == .ColorChooserWidget
+    if tipo == FileDialogType() return false
+    if tipo == FileFilterType() return false
+    if tipo == RangeType() {
+        if kind == .Range return true
+        return kind == .Scale
+    }
+    if tipo == ScaleType() return kind == .Scale
+    if tipo == ScaleButtonType() return kind == .ScaleButton
+    if tipo == ProgressBarType() return kind == .ProgressBar
+    if tipo == LevelBarType() return kind == .LevelBar
+    if tipo == SpinnerType() return kind == .Spinner
+    if tipo == PictureType() return kind == .Picture
+    if tipo == VideoType() return kind == .Video
+    false
+}
+
+fn widgetIsType(id WidgetId, tipo usize) bool {
+    ui.Edit(fn(&state UiState) bool capture(id, tipo) {
+        const slot = liveSlot(&state, id) else { return false }
+        widgetSlotIsType(&state, slot, tipo)
+    })
+}
+
+fn widgetKindCast(kind widgetKind, want u8) bool {
+    if want == 1 return kind == .Box
+    if want == 2 {
+        if kind == .Button return true
+        return kind == .ToggleButton
+    }
+    if want == 3 return kind == .Image
+    if want == 4 return kind == .Label
+    if want == 5 return kind == .MenuButton
+    if want == 6 {
+        if kind == .Popover return true
+        return kind == .PopoverMenu
+    }
+    if want == 7 return kind == .ListBox
+    if want == 8 return kind == .Text
+    if want == 9 return kind == .TextView
+    if want == 10 return kind == .ScrolledWindow
+    if want == 11 return kind == .SearchEntry
+    if want == 12 return kind == .Overlay
+    if want == 13 return kind == .Fixed
+    if want == 14 return kind == .Entry
+    if want == 15 {
+        if kind == .Text return true
+        if kind == .Entry return true
+        if kind == .PasswordEntry return true
+        if kind == .SearchEntry return true
+        return kind == .SpinButton
+    }
+    if want == 17 return kind == .Window
+    false
+}
+
+fn widgetCastId(id WidgetId, want u8) Option<WidgetId> {
+    const found = ui.Edit(fn(&state UiState) bool capture(id, want) {
+        const slot = liveSlot(&state, id) else { return false }
+        if want == 16 return isCustomSlot(&state, slot)
+        widgetKindCast(widgetKindOf(&state, slot), want)
+    })
+    if !found return .None
+    .Some(id)
+}
+
+fn widgetAsBox(id WidgetId) Option<Box> {
+    const found = widgetCastId(id, 1) else { return .None }
+    .Some(Box { id = found thread = currentUiThread() })
+}
+
+fn widgetAsButton(id WidgetId) Option<Button> {
+    const found = widgetCastId(id, 2) else { return .None }
+    .Some(Button { id = found thread = currentUiThread() })
+}
+
+fn widgetAsImage(id WidgetId) Option<Image> {
+    const found = widgetCastId(id, 3) else { return .None }
+    .Some(Image { id = found thread = currentUiThread() })
+}
+
+fn widgetAsLabel(id WidgetId) Option<Label> {
+    const found = widgetCastId(id, 4) else { return .None }
+    .Some(Label { id = found thread = currentUiThread() })
+}
+
+fn widgetAsMenuButton(id WidgetId) Option<MenuButton> {
+    const found = widgetCastId(id, 5) else { return .None }
+    .Some(MenuButton { id = found thread = currentUiThread() })
+}
+
+fn widgetAsPopover(id WidgetId) Option<Popover> {
+    const found = widgetCastId(id, 6) else { return .None }
+    .Some(Popover { id = found thread = currentUiThread() })
+}
+
+fn widgetAsListBox(id WidgetId) Option<ListBox> {
+    const found = widgetCastId(id, 7) else { return .None }
+    .Some(ListBox { id = found thread = currentUiThread() })
+}
+
+fn widgetAsText(id WidgetId) Option<Text> {
+    const found = widgetCastId(id, 8) else { return .None }
+    .Some(Text { id = found thread = currentUiThread() })
+}
+
+fn widgetAsTextView(id WidgetId) Option<TextView> {
+    const found = widgetCastId(id, 9) else { return .None }
+    .Some(TextView { id = found thread = currentUiThread() })
+}
+
+fn widgetAsScrolledWindow(id WidgetId) Option<ScrolledWindow> {
+    const found = widgetCastId(id, 10) else { return .None }
+    .Some(ScrolledWindow { id = found thread = currentUiThread() })
+}
+
+fn widgetAsSearchEntry(id WidgetId) Option<SearchEntry> {
+    const found = widgetCastId(id, 11) else { return .None }
+    .Some(SearchEntry { id = found thread = currentUiThread() })
+}
+
+fn widgetAsOverlay(id WidgetId) Option<Overlay> {
+    const found = widgetCastId(id, 12) else { return .None }
+    .Some(Overlay { id = found thread = currentUiThread() })
+}
+
+fn widgetAsFixed(id WidgetId) Option<Fixed> {
+    const found = widgetCastId(id, 13) else { return .None }
+    .Some(Fixed { id = found thread = currentUiThread() })
+}
+
+fn widgetAsEntry(id WidgetId) Option<Entry> {
+    const found = widgetCastId(id, 14) else { return .None }
+    .Some(Entry { id = found thread = currentUiThread() })
+}
+
+fn widgetAsEditable(id WidgetId) Option<EditableRef> {
+    const found = widgetCastId(id, 15) else { return .None }
+    .Some(EditableRef { id = found thread = currentUiThread() })
+}
+
+fn widgetAsCustomWidget(id WidgetId) Option<CustomWidget> {
+    const found = widgetCastId(id, 16) else { return .None }
+    .Some(CustomWidget { id = found thread = currentUiThread() })
+}
+
+fn widgetAsWindow(id WidgetId) Option<Window> {
+    const found = widgetCastId(id, 17) else { return .None }
+    .Some(Window { id = found thread = currentUiThread() })
+}
+
+fn widgetCssClasses(id WidgetId) own collections.List<String> {
+    var names = collections.NewList<String>()
+    ui.Edit(fn(&state UiState) void capture(id, &names) {
+        const slot = liveSlot(&state, id) else { return }
+        const css = widgetCss(&state, slot)
+        var node = takeCssNode(&state.css, css)
+        var ids = newArena<u32>()
+        var index u64 = 0
+        while index < node.classes.len() {
+            discard ids.add(visitArena<u32, u32>(&node.classes, index, fn(item u32) u32 { item }))
+            index += 1
+        }
+        restoreCssNode(&state.css, css, $node)
+        var kept = newArena<String>()
+        index = 0
+        while index < ids.len() {
+            const classId = visitArena<u32, u32>(&ids, index, fn(item u32) u32 { item })
+            discard kept.add(nameOf(&state.names, classId))
+            index += 1
+        }
+        index = kept.len()
+        while index > 0 {
+            index -= 1
+            names.PushFront(text.Copy(arenaString(&kept, index)))
+        }
+    })
+    names
+}
+
+fn widgetGetColor(id WidgetId) Rgba {
+    ui.Edit(fn(&state UiState) Rgba capture(id) {
+        const slot = liveSlot(&state, id) else { return Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } }
+        withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
+    })
+}
+
+fn widgetQueueAllocate(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void { queueAllocate(&state, slot) })
+}
+
+fn widgetGetAncestor(id WidgetId, tipo usize) Option<WidgetId> {
+    const found = ui.Edit(fn(&state UiState) WidgetId capture(id, tipo) {
+        const start = liveSlot(&state, id) else { return noWidgetId() }
+        var current = start
+        while current != noWidget() {
+            if widgetSlotIsType(&state, current, tipo) return widgetIdOf(&state, current)
+            current = widgetLink(&state, current, 0)
+        }
+        noWidgetId()
+    })
+    if found.Slot == noWidget() return .None
+    .Some(found)
+}
+
+fn widgetTopSlot(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        const parent = widgetLink(&state, current, 0)
+        if parent == noWidget() return current
+        current = parent
+    }
+    slot
+}
+
+fn widgetTransformAbs(matrix [16]f64, origin [2]i32) [16]f64 {
+    const ox = realOf(origin[0])
+    const oy = realOf(origin[1])
+    transformMultiply(transformMultiply(translationMatrix(0.0 - ox, 0.0 - oy), matrix), translationMatrix(ox, oy))
+}
+
+fn widgetSurfaceMatrixIn(&state UiState, slot u32) [16]f64 {
+    const node = takeWidget(&state, slot)
+    var matrix = translationMatrix(realOf(node.x), realOf(node.y))
+    restoreWidget(&state, slot, $node)
+    var current = slot
+    while current != noWidget() {
+        const item = takeWidget(&state, current)
+        const projected = item.projected
+        const projection = item.projection
+        const origin = item.projectionOrigin
+        const parent = item.parent
+        restoreWidget(&state, current, $item)
+        if projected {
+            matrix = transformMultiply(matrix, widgetTransformAbs(projection, origin))
+        }
+        current = parent
+    }
+    matrix
+}
+
+fn widgetMatrixInvert(matrix [16]f64) Option<[16]f64> {
+    var work [32]f64 = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    var row usize = 0
+    while row < 4 {
+        var column usize = 0
+        while column < 4 {
+            work[row * 8 + column] = matrix[row * 4 + column]
+            column += 1
+        }
+        work[row * 8 + 4 + row] = 1.0
+        row += 1
+    }
+    row = 0
+    while row < 4 {
+        var pivot = row
+        var best = absReal(work[row * 8 + row])
+        var probe = row + 1
+        while probe < 4 {
+            const magnitude = absReal(work[probe * 8 + row])
+            if magnitude > best {
+                best = magnitude
+                pivot = probe
+            }
+            probe += 1
+        }
+        if best < 1.0e-12 return .None
+        if pivot != row {
+            var column usize = 0
+            while column < 8 {
+                const swap = work[row * 8 + column]
+                work[row * 8 + column] = work[pivot * 8 + column]
+                work[pivot * 8 + column] = swap
+                column += 1
+            }
+        }
+        const divisor = work[row * 8 + row]
+        var column usize = 0
+        while column < 8 {
+            work[row * 8 + column] = work[row * 8 + column] / divisor
+            column += 1
+        }
+        var other usize = 0
+        while other < 4 {
+            if other != row {
+                const factor = work[other * 8 + row]
+                if factor != 0.0 {
+                    var at usize = 0
+                    while at < 8 {
+                        work[other * 8 + at] = work[other * 8 + at] - factor * work[row * 8 + at]
+                        at += 1
+                    }
+                }
+            }
+            other += 1
+        }
+        row += 1
+    }
+    var inverse [16]f64 = transformIdentity()
+    row = 0
+    while row < 4 {
+        var column usize = 0
+        while column < 4 {
+            inverse[row * 4 + column] = work[row * 8 + 4 + column]
+            column += 1
+        }
+        row += 1
+    }
+    .Some(inverse)
+}
+
+fn widgetComputeTransformIn(&state UiState, from u32, to u32) Option<[16]f64> {
+    if from == noWidget() || to == noWidget() return .None
+    if widgetTopSlot(&state, from) != widgetTopSlot(&state, to) return .None
+    if from == to return .Some(transformIdentity())
+    const source = widgetSurfaceMatrixIn(&state, from)
+    const target = widgetSurfaceMatrixIn(&state, to)
+    const targetInverse = widgetMatrixInvert(target) else { return .None }
+    .Some(transformMultiply(source, targetInverse))
+}
+
+fn widgetComputePointIn(&state UiState, from u32, to u32, x f64, y f64) Option<[2]f64> {
+    const transform = widgetComputeTransformIn(&state, from, to) else { return .None }
+    const point = projectPoint(transform, x, y)
+    .Some([point[0], point[1]])
+}
+
+fn widgetComputeBoundsIn(&state UiState, from u32, to u32) Option<WidgetBounds> {
+    const transform = widgetComputeTransformIn(&state, from, to) else { return .None }
+    const geometry = widgetGeometry(&state, from)
+    var style = takeStyle(&state, from)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, from, $style)
+    const left = f64.From(boxes.border.X) - realOf(geometry[0])
+    const top = f64.From(boxes.border.Y) - realOf(geometry[1])
+    const width = f64.From(boxes.border.Width)
+    const height = f64.From(boxes.border.Height)
+    const xs = [left, left + width, left + width, left]
+    const ys = [top, top, top + height, top + height]
+    var minimumX = 0.0
+    var minimumY = 0.0
+    var maximumX = 0.0
+    var maximumY = 0.0
+    var corner usize = 0
+    while corner < 4 {
+        const point = projectPoint(transform, xs[corner], ys[corner])
+        if corner == 0 || point[0] < minimumX {
+            minimumX = point[0]
+        }
+        if corner == 0 || point[1] < minimumY {
+            minimumY = point[1]
+        }
+        if corner == 0 || point[0] > maximumX {
+            maximumX = point[0]
+        }
+        if corner == 0 || point[1] > maximumY {
+            maximumY = point[1]
+        }
+        corner += 1
+    }
+    .Some(WidgetBounds { X = minimumX Y = minimumY Width = maximumX - minimumX Height = maximumY - minimumY })
+}
+
+fn widgetPickCanBePicked(&state UiState, slot u32, flags u32) bool {
+    const node = takeWidget(&state, slot)
+    const mapped = node.mapped
+    const canTarget = node.canTarget
+    const insensitive = (node.flags & StateFlagsInsensitive()) != 0
+    restoreWidget(&state, slot, $node)
+    if !mapped return false
+    if (flags & 2) == 0 && !canTarget return false
+    if (flags & 1) == 0 && insensitive return false
+    true
+}
+
+fn widgetPickContainsIn(&state UiState, slot u32, x f64, y f64) bool {
+    if widgetKindOf(&state, slot) == .Gizmo && gizmoRoleOf(&state, slot) == gizmoRolePanedHandle() {
+        return widgetContains(&state, slot, x, y)
+    }
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
+    const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+    restoreStyle(&state, slot, $style)
+    roundedContains(boxes.border, x, y)
+}
+
+fn widgetPickDoIn(&state UiState, slot u32, x f64, y f64, flags u32) u32 {
+    if !widgetPickCanBePicked(&state, slot, flags) return noWidget()
+    if !widgetPickContainsIn(&state, slot, x, y) return noWidget()
+    const node = takeWidget(&state, slot)
+    const hidden = node.overflow == .Hidden
+    const lastChild = node.lastChild
+    restoreWidget(&state, slot, $node)
+    if hidden {
+        const geometry = widgetGeometry(&state, slot)
+        var style = takeStyle(&state, slot)
+        const boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
+        restoreStyle(&state, slot, $style)
+        if !roundedContains(boxes.padding, x, y) return noWidget()
+    }
+    var child = lastChild
+    while child != noWidget() {
+        var current = child
+        const next = widgetLink(&state, child, 1)
+        if kindIsNative(widgetKindOf(&state, current)) {
+            child = next
+            continue
+        }
+        if widgetPickCanBePicked(&state, current, flags) {
+            var targetX = x
+            var targetY = y
+            const childNode = takeWidget(&state, current)
+            const projected = childNode.projected
+            const projection = childNode.projection
+            const origin = childNode.projectionOrigin
+            restoreWidget(&state, current, $childNode)
+            if projected {
+                const ox = realOf(origin[0])
+                const oy = realOf(origin[1])
+                const local = unprojectPoint(projection, x - ox, y - oy) else {
+                    current = noWidget()
+                    child = next
+                    continue
+                }
+                targetX = local[0] + ox
+                targetY = local[1] + oy
+            }
+            const found = widgetPickDoIn(&state, current, targetX, targetY, flags)
+            if found != noWidget() return found
+        }
+        child = next
+    }
+    slot
+}
+
+fn widgetPickIn(&state UiState, id WidgetId, x f64, y f64, flags u32) Option<WidgetId> {
+    const slot = liveSlot(&state, id) else { return .None }
+    const geometry = widgetGeometry(&state, slot)
+    const absoluteX = x + realOf(geometry[0])
+    const absoluteY = y + realOf(geometry[1])
+    const found = widgetPickDoIn(&state, slot, absoluteX, absoluteY, flags)
+    if found == noWidget() return .None
+    .Some(widgetIdOf(&state, found))
+}
+
+fn widgetComputePoint(id WidgetId, target WidgetId, x f64, y f64) Option<[2]f64> {
+    ui.Edit(fn(&state UiState) Option<[2]f64> capture(id, target, x, y) {
+        const from = liveSlot(&state, id) else { return .None }
+        const to = liveSlot(&state, target) else { return .None }
+        widgetComputePointIn(&state, from, to, x, y)
+    })
+}
+
+fn widgetComputeBounds(id WidgetId, target WidgetId) Option<WidgetBounds> {
+    ui.Edit(fn(&state UiState) Option<WidgetBounds> capture(id, target) {
+        const from = liveSlot(&state, id) else { return .None }
+        const to = liveSlot(&state, target) else { return .None }
+        widgetComputeBoundsIn(&state, from, to)
+    })
+}
+
+fn widgetPick(id WidgetId, x f64, y f64, flags u32) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(id, x, y, flags) { widgetPickIn(&state, id, x, y, flags) })
+}
+
+methods Button {
+    /// Synchronous ::clicked emission with the class handlers of GtkButton.
+    fn Click(self) void {
+        emitButtonClicked(self.id)
+    }
+}

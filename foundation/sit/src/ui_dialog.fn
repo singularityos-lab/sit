@@ -281,11 +281,6 @@ struct ColorChooserDialog implements Widget {
         record.chooser
     }
 
-    /// The dialog window.
-    fn AsWindow(self) Window {
-        Window { id = self.id thread = self.thread }
-    }
-
     /// gtk_color_chooser_get_rgba.
     fn GetRgba(self) Rgba {
         colorChooserGetRgba(self.chooserId())
@@ -371,7 +366,10 @@ fn colorDialogCreateChooser(index u32, initialColor Option<Rgba>) ColorChooserDi
         Some(color): dialog.SetRgba(color)
     }
     dialog.SetUseAlpha(settings.withAlpha)
-    dialog.AsWindow().SetModal(settings.modal)
+    match dialog.AsWindow() {
+        Some(window): { window.SetModal(settings.modal) }
+        None: {}
+    }
     dialog
 }
 
@@ -452,7 +450,10 @@ fn colorDialogChooseRgba(index u32, parent Option<Window>, initialColor Option<R
         const color = ColorChooserDialog { id = window thread = currentUiThread() }.GetRgba()
         deferTask(spawn deliverColorChoice(sender.clone(), colorChoice { response = narrowed color = color }))
     })
-    dialog.AsWindow().Present()
+    match dialog.AsWindow() {
+        Some(window): { window.Present() }
+        None: {}
+    }
     spawn colorDialogAwait(window, $receiver, $cancellation)
 }
 
@@ -498,5 +499,8 @@ fn colorButtonClicked(button WidgetId) void {
         if !widgetAlive(window) return
         dialogResponse(window, ResponseClose())
     })
-    dialog.AsWindow().Present()
+    match dialog.AsWindow() {
+        Some(window): { window.Present() }
+        None: {}
+    }
 }

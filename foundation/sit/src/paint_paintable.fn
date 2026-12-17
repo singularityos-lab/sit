@@ -802,6 +802,12 @@ struct TextureError {
     Message String
 }
 
+/// The bytes of a texture downloaded in a memory format, with the row stride.
+struct DownloadedPixels {
+    Data own bytes.Bytes
+    Stride u64
+}
+
 /// GdkTexture: immutable pixels of a fixed size.
 struct Texture implements IsPaintable {
     id PaintableId
@@ -834,6 +840,18 @@ struct Texture implements IsPaintable {
     fn SaveToTiff(self, filename String) bool {
         discard filename
         false
+    }
+
+    /// gdk_texture_downloader downloaded in a memory format.
+    fn Download(self, format MemoryFormat) Result<DownloadedPixels, TextureError> {
+        const id = self.id
+        ui.Edit(fn(&state UiState) Result<DownloadedPixels, TextureError> capture(id, format) {
+            const record = paintableRecordOf(&state, id) else { return .Err(textureError("Texture has no pixels.")) }
+            if record.kind != paintableKindTexture() return .Err(textureError("Texture has no pixels."))
+            withTexturePixels<Result<DownloadedPixels, TextureError>>(&state, record.pixels, .Err(textureError("Texture has no pixels.")), fn(&pixels texturePixels) Result<DownloadedPixels, TextureError> capture(format) {
+                textureDownloadPixels(&pixels, format)
+            })
+        })
     }
 }
 

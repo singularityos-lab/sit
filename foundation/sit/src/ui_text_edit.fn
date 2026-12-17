@@ -1151,16 +1151,6 @@ fn unicharIsControl(codepoint u32) bool {
     codepoint < 32 || (codepoint >= 127 && codepoint < 160)
 }
 
-/// gdk_keyval_to_unicode.
-fn keyvalToUnicode(keyval u32) u32 {
-    var codepoint u32 = 0
-    // SAFETY: xkb_keysym_to_utf32 is a pure lookup on the keysym value.
-    unsafe {
-        codepoint = xkbKeysymToUtf32Native(keyval)
-    }
-    codepoint
-}
-
 /// gtk_text_key_controller_key_pressed: the keys the input method context let through.
 fn textKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
     discard modifiers
