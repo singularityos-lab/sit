@@ -65,7 +65,7 @@ fn textUtilCreateDragIcon(&state UiState, slot u32, value String) PaintableId {
         const piece = lineText(shown, line)
         const x = reals.Of(offset) / 1024.0
         const baseline = reals.Of(lineIndex * layout.lineHeight + layout.baseline) / 1024.0
-        labelRunNodes(&nodes, &state, &face, faceIndex, faceIndex, piece, x, baseline, color, .Unclipped, identityRaster())
+        labelRunNodes(&nodes, &state, &face, faceIndex, faceIndex, piece, rtl, x, baseline, color, .Unclipped, identityRaster())
         match TextRunInk(&face, piece, x, baseline) {
             None: {}
             Some(box): {

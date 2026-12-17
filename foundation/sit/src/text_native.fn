@@ -191,6 +191,7 @@ extern c fn hbBufferResetNative(buffer *void) void as hb_buffer_reset
 extern c fn hbBufferAddUtf8Native(buffer *void, value *const u8, length i32, offset u32, count i32) void as hb_buffer_add_utf8
 extern c fn hbLanguageNative(name *const u8, length i32) *const void as hb_language_from_string
 extern c fn hbBufferLanguageNative(buffer *void, language *const void) void as hb_buffer_set_language
+extern c fn hbBufferDirectionNative(buffer *void, direction u32) void as hb_buffer_set_direction
 extern c fn hbBufferGuessNative(buffer *void) void as hb_buffer_guess_segment_properties
 extern c fn hbShapeNative(font *void, buffer *void, features *const HarfBuzzFeature, count u32) void as hb_shape
 extern c fn hbFeatureFromStringNative(source *const u8, length i32, feature *HarfBuzzFeature) i32 as hb_feature_from_string
@@ -256,6 +257,10 @@ struct textFace {
     }
 
     fn Shape(self, value String) own arena<shapedGlyph> {
+        self.ShapeDirected(value, false)
+    }
+
+    fn ShapeDirected(self, value String, rtl bool) own arena<shapedGlyph> {
         var glyphs = newArena<shapedGlyph>()
         const content = wlCString(value)
         const length = i32.From(text.ByteLen(value)) else { return glyphs }
@@ -271,6 +276,7 @@ struct textFace {
             if self.language != 0 {
                 hbBufferLanguageNative(buffer, pointerFromAddress<*const void>(usize.From(self.language)))
             }
+            if rtl { hbBufferDirectionNative(buffer, 5) }
             hbBufferGuessNative(buffer)
             hbShapeNative(pointerFromAddress<*void>(usize.From(self.font)), buffer, pointerFromAddress<*const HarfBuzzFeature>(usize.From(self.features)), self.featureCount)
             infos = pointerAddress(hbBufferInfosNative(buffer, addressOf(count)))

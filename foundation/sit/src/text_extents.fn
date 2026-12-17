@@ -87,7 +87,7 @@ fn fragmentExtents(&state UiState, value String, part layoutRun, font layoutFont
     var ink = textBounds { x = x y = baseline width = 0 height = 0 }
     if !part.tab && part.missing != 9251 {
         const piece = layoutFragmentText(value, part, font)
-        var glyphs = face.Shape(piece)
+        var glyphs = face.ShapeDirected(piece, part.rtl)
         var pen = x + part.offset
         var index u64 = 0
         while index < glyphs.len() {
@@ -129,6 +129,7 @@ fn measureTextExtents(&state UiState, &layout textLayout, value String) layoutEx
         const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
         var ink = empty
         ink.y = line.baseline
+        if index == 0 || line.x < result.bounds.logical.x { result.bounds.logical.x = line.x }
         const logical = textBounds { x = line.x y = line.y width = line.width height = line.height }
         while run < layout.runs.len() {
             const part = layoutRunAt(&layout.runs, run)

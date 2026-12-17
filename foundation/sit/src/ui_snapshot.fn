@@ -368,12 +368,14 @@ fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
     if layoutWidth >= 0 {
         alignWidth = layoutWidth
     }
+    var effective = justify
     var logicalStart i64 = 0
     var index u64 = 0
     var first = true
     while index < layout.lines.len() {
         const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
-        const offset = lineOffset(justify, alignWidth, line.width)
+        if first { effective = paragraphAlignment(justify, line.rtl) }
+        const offset = line.x
         if first || offset < logicalStart {
             logicalStart = offset
             first = false
@@ -387,7 +389,7 @@ fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
     if geometry[4] != -1 {
         y = realOf(geometry[4]) - reals.Of(layout.baseline / pangoScale())
     }
-    labelPlaced { layout = layout x = x y = y alignWidth = alignWidth justify = justify }
+    labelPlaced { layout = layout x = x y = y alignWidth = alignWidth justify = effective }
 }
 
 /// sit_label_snapshot: places the layout with sit_label_get_layout_location and draws each line.
@@ -423,7 +425,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         const offset = reals.Of(part.offset) / 1024.0
         discard runs.add(labelRun {
             value = piece x = penX offset = offset baseline = baseline width = width style = style scaled = scaled
-            missing = part.missing font = part.font
+            rtl = part.rtl missing = part.missing font = part.font
         })
     }
     var style = takeStyle(&state, slot)
@@ -443,7 +445,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
             const runBaseline = placed.baseline + shadow.y
             const faceIndex = placed.style.face
             var face = takeFace(&state, faceIndex)
-            labelRunNodes(&copy, &state, &face, faceIndex, placed.scaled, placed.value, runX, runBaseline, shadow.color, .Unclipped, raster)
+            labelRunNodes(&copy, &state, &face, faceIndex, placed.scaled, placed.value, placed.rtl, runX, runBaseline, shadow.color, .Unclipped, raster)
             match TextRunInk(&face, placed.value, runX, runBaseline) {
                 None: {}
                 Some(box): {
@@ -474,7 +476,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
         if item.value != "" {
             const faceIndex = item.style.face
             var face = takeFace(&state, faceIndex)
-            labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.x + item.offset, item.baseline, item.style.fg, clip, raster)
+            labelRunNodes(&nodes, &state, &face, faceIndex, item.scaled, item.value, item.rtl, item.x + item.offset, item.baseline, item.style.fg, clip, raster)
             state.faces.restore(faceIndex, $face)
         }
         runs.restore(run, $item)
@@ -484,6 +486,7 @@ fn snapshotLabel(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
 }
 
 struct labelRun {
+    rtl bool
     missing u32
     font u64
     offset f64
@@ -496,9 +499,9 @@ struct labelRun {
 }
 
 /// One run of a label's text: in place, or under the scene's raster map with glyphs from the face at scaledIndex.
-fn labelRunNodes(&nodes arena<GpuNode>, &state UiState, &face textFace, faceIndex u64, scaledIndex u64, value String, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
+fn labelRunNodes(&nodes arena<GpuNode>, &state UiState, &face textFace, faceIndex u64, scaledIndex u64, value String, rtl bool, x f64, baseline f64, color Rgba, clip NodeClip, raster [4]f64) void {
     const faceId = u32.From(faceIndex) else { 0 }
-    var shaped = face.Shape(value)
+    var shaped = face.ShapeDirected(value, rtl)
     if scaledIndex == faceIndex {
         discard TextRunNodesMapped(&nodes, &state.atlas, $shaped, &face, faceId, x, baseline, color, clip, raster)
         return
@@ -665,7 +668,7 @@ fn drawMissingGlyph(&state UiState, &nodes arena<GpuNode>, clip NodeClip, run la
         var y = run.baseline + box.descent - pad * 2.0
         if index < columns { y -= box.digitHeight + pad }
         const digit = byteSlice(digits, index, index + 1)
-        labelRunNodes(&nodes, &state, &face, box.face, box.face, digit, x, y, color, clip, raster)
+        labelRunNodes(&nodes, &state, &face, box.face, box.face, digit, false, x, y, color, clip, raster)
         index += 1
     }
     state.faces.restore(box.face, $face)

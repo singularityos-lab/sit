@@ -9,6 +9,7 @@ struct layoutAppearance {
 }
 
 struct layoutFont {
+    primary u32 = 4294967295
     separate bool
     transform u8
     show u32
@@ -22,6 +23,9 @@ struct layoutFont {
 }
 
 struct layoutRun {
+    level u8
+    script u32
+    trim bool
     hyphen bool
     offset i64
     rtl bool
@@ -40,7 +44,7 @@ struct layoutRun {
 fn layoutFontAt(&fonts arena<layoutFont>, index u64) layoutFont {
     visitArena<layoutFont, layoutFont>(&fonts, index, fn(font layoutFont) layoutFont {
         layoutFont {
-            separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
+            primary = font.primary separate = font.separate transform = font.transform show = font.show family = text.Copy(font.family) features = text.Copy(font.features)
             stretch = font.stretch language = text.Copy(font.language)
             weight = font.weight fontStyle = font.fontStyle size = font.size
         }
@@ -276,12 +280,12 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     if !layoutCoverage(&state, style.face, code) return primary
     discard layout.fonts.add(layoutFont {
         stretch = font.stretch language = text.Copy(font.language)
-        separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
+        primary = primary separate = font.separate transform = font.transform show = font.show family = family weight = font.weight fontStyle = font.fontStyle size = font.size features = text.Copy(font.features)
     })
     tvU32OfWide(display.styles.add(style))
 }
 
-fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &iter AttrIterator, firstFont u64, primary u32, attrs tvAttrs, start u64, end u64) void {
+fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &levels arena<u8>, &iter AttrIterator, firstFont u64, primary u32, attrs tvAttrs, start u64, end u64) void {
     var fallback = true
     match iter.Get("fallback") {
         Some(prop): {
@@ -304,15 +308,21 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
         const code = utf8DecodeAt(display.layoutText, pos)
         const step = utf8SequenceLength(utf8Byte(display.layoutText, pos))
         var selected = primary
-        var direction = unicharIsStrongRtl(code)
-        if (unicharIsSpace(code) && !emoji) || unicharIsMark(code) || code == 8205 {
-            selected = current
-            direction = rtl
+        const direction = bidiAt(&levels, pos) % 2 != 0
+        var probe = code
+        if unicharIsMark(code) || code == 8205 { selected = current }
+        if unicharIsSpace(code) && !emoji {
+            if direction == rtl { selected = current }
+            if direction && pos + step < end {
+                const next = utf8DecodeAt(display.layoutText, pos + step)
+                if !rtl && unicharIsStrongRtl(next) { probe = next }
+                if next == 40 || next == 91 || next == 123 { selected = primary }
+            }
         }
-        if fallback && code >= 128 && !layoutCoverage(&state, original.face, code) && code != 8205 && code != 65039 {
+        if fallback && probe >= 128 && !layoutCoverage(&state, original.face, probe) && code != 8205 && code != 65039 {
             selected = current
-            if current == primary || !layoutCoverage(&state, style.face, code) {
-                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, code, &iter)
+            if current == primary || !layoutCoverage(&state, style.face, probe) {
+                selected = layoutFallback(&state, &layout, &display, firstFont, primary, attrs, probe, &iter)
             }
         }
         const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
@@ -470,18 +480,25 @@ fn reverseFragments(&fragments arena<layoutRun>, first u64, limit u64) void {
     }
 }
 
-fn orderLineFragments(&layout textLayout, first u64, rtl bool) void {
+fn orderLineFragments(&layout textLayout, first u64) void {
     const limit = layout.fragments.len()
     var index = first
+    var level u8 = 0
     while index < limit {
         const part = layoutRunAt(&layout.fragments, index)
-        const start = index
+        if part.level > level { level = part.level }
         index += 1
-        if part.rtl == rtl continue
-        while index < limit && layoutRunAt(&layout.fragments, index).rtl != rtl { index += 1 }
-        reverseFragments(&layout.fragments, start, index)
     }
-    if rtl { reverseFragments(&layout.fragments, first, limit) }
+    while level > 0 {
+        index = first
+        while index < limit {
+            const start = index
+            while index < limit && layoutRunAt(&layout.fragments, index).level >= level { index += 1 }
+            reverseFragments(&layout.fragments, start, index)
+            index += 1
+        }
+        level -= 1
+    }
     index = first
     var x i64 = 0
     while index < limit {
@@ -492,7 +509,7 @@ fn orderLineFragments(&layout textLayout, first u64, rtl bool) void {
         if index > first {
             const tail = layout.runs.len() - 1
             var previous = layoutRunAt(&layout.runs, tail)
-            if !previous.dots && !part.dots && !part.tab && !previous.tab && previous.rtl == part.rtl && previous.end == part.start {
+            if !previous.dots && !part.dots && !part.tab && !previous.tab && previous.level == part.level && previous.script == part.script && previous.end == part.start {
                 const font = layoutFontAt(&layout.fonts, part.font)
                 const before = layoutFontAt(&layout.fonts, previous.font)
                 const same = before.family == font.family && before.size == font.size && before.weight == font.weight && before.fontStyle == font.fontStyle
@@ -518,7 +535,11 @@ fn orderLineFragments(&layout textLayout, first u64, rtl bool) void {
 
 fn layoutFragmentText(value String, part layoutRun, font layoutFont) String {
     if part.dots return utf8Encode(8230)
-    const piece = layoutPiece(value, u64.From(part.start), u64.From(part.end), font)
+    var end = u64.From(part.end)
+    if part.trim {
+        while end > u64.From(part.start) && xmlByte(value, end - 1) == 32 { end -= 1 }
+    }
+    const piece = layoutPiece(value, u64.From(part.start), end, font)
     if part.hyphen return piece + utf8Encode(8208)
     text.Copy(piece)
 }

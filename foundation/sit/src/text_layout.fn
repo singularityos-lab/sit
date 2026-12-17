@@ -41,6 +41,7 @@ struct textCluster {
 
 /// A laid out line: bytes [start, end), with [gapStart, gapEnd) replaced by an ellipsis when ellipsized.
 struct textLine {
+    rtl bool = false
     start u32
     end u32
     gapStart u32
@@ -291,6 +292,7 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
         var display = newParagraphDisplay(0, count, count)
         display.layoutText = text.Copy(value)
         display.rtl = textBaseDirectionRtl(value)
+        var levels = paragraphLevels(value, display.rtl)
         display.wrapped = wrap && width >= 0
         const firstFont = result.fonts.len()
         var pos = start
@@ -305,7 +307,7 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
             if limit > end { limit = end }
             while limit < end && (utf8Byte(content.Text, limit) & 192) == 128 { limit += 1 }
             if limit <= pos break
-            shapeLayoutRange(&state, &result, &display, &iter, firstFont, id, appearance.attrs, pos - start, limit - start)
+            shapeLayoutRange(&state, &result, &display, &levels, &iter, firstFont, id, appearance.attrs, pos - start, limit - start)
             pos = limit
         }
         if display.wrapped {
@@ -319,11 +321,11 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
         }
         var gap = display.clusters.len()
         if !wrap && ellipsize != 0 && width >= 0 {
-            gap = ellipsizeDisplay(&state, &display, width, ellipsize)
+            gap = ellipsizeDisplay(&state, &display, &result.fonts, firstFont, width, ellipsize)
         }
         const limit = if display.wrapped { width } else { -1 }
         breakTextLines(&display, base, limit)
-        appendParagraph(&result, &display, firstFont, tvU32OfWide(start), gap)
+        appendParagraph(&result, &display, &levels, firstFont, tvU32OfWide(start), gap)
         if end >= text.ByteLen(content.Text) break
         start = end + paragraphDelimiterLength(content.Text, end)
     }
@@ -332,21 +334,22 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
     while index < result.lines.len() {
         const stored = result.lines.take(index) else { break }
         var line = stored
-        line.x = lineOffset(justify, extent, line.width)
+        line.x = lineOffset(paragraphAlignment(justify, line.rtl), extent, line.width)
         result.lines.restore(index, line)
         index += 1
     }
     result
 }
 
-fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift u32, gap u64) void {
+fn appendParagraph(&layout textLayout, &display tvDisplay, &levels arena<u8>, firstFont u64, shift u32, gap u64) void {
     var index u64 = 0
+    var script u32 = 0
     while index < display.lines.len() {
         const facts = tvLineAt(&display.lines, index)
         index += 1
         const end = shift + facts.start + facts.length
         var line = textLine {
-            start = shift + facts.start end = end gapStart = end gapEnd = end ellipsized = false
+            rtl = display.rtl start = shift + facts.start end = end gapStart = end gapEnd = end ellipsized = false
             x = facts.x y = layout.height height = facts.ascent + facts.descent
             width = facts.width baseline = layout.height + facts.ascent
         }
@@ -356,15 +359,16 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
         }
         layout.height += line.height
         const fragmentStart = layout.fragments.len()
-        var rtl = display.rtl
         var pos = facts.first
         while pos < facts.last {
             const cluster = tvClusterAt(&display.clusters, pos)
             const style = tvStyleAt(&display.styles, u64.From(cluster.style))
             const dots = pos == gap
-            const code = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
-            if !unicharIsSpace(code) && !unicharIsMark(code) {
-                rtl = unicharIsStrongRtl(code)
+            const level = bidiAt(&levels, u64.From(cluster.start))
+            const rtl = level % 2 != 0
+            if levels.len() != 0 {
+                const code = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
+                if unicharIsAlpha(code) { script = unicharScript(code) }
             }
             var last = cluster.end
             var advance = cluster.advance
@@ -378,8 +382,15 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
             while cluster.missing == 0 && !dots && !cluster.tab && style.letterSpacing == 0 && pos < facts.last && pos != gap {
                 const next = tvClusterAt(&display.clusters, pos)
                 if next.missing != 0 || next.tab || next.style != cluster.style break
-                const nextCode = utf8DecodeAt(display.layoutText, u64.From(next.start))
-                if !unicharIsSpace(nextCode) && !unicharIsMark(nextCode) && unicharIsStrongRtl(nextCode) != rtl break
+                if bidiAt(&levels, u64.From(next.start)) != level break
+                if levels.len() != 0 {
+                    const nextCode = utf8DecodeAt(display.layoutText, u64.From(next.start))
+                    if unicharIsAlpha(nextCode) {
+                        const nextScript = unicharScript(nextCode)
+                        if script != 0 && script != nextScript break
+                        script = nextScript
+                    }
+                }
                 last = next.end
                 advance += next.advance
                 pos += 1
@@ -399,19 +410,20 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
             }
             discard layout.fragments.add(layoutRun {
                 hyphen = hyphen offset = offset
-                rtl = rtl
+                rtl = rtl level = level script = script
+                trim = rtl && pos == facts.last && tail.space && tail.advance == 0
                 start = shift + cluster.start end = shift + last line = layout.lines.len()
                 x = cluster.x width = advance style = style font = firstFont + u64.From(cluster.style)
                 dots = dots tab = cluster.tab missing = cluster.missing
             })
         }
         if line.width > layout.width { layout.width = line.width }
-        orderLineFragments(&layout, fragmentStart, display.rtl)
+        orderLineFragments(&layout, fragmentStart)
         discard layout.lines.add(line)
     }
 }
 
-fn ellipsizeDisplay(&state UiState, &display tvDisplay, width i64, mode u8) u64 {
+fn ellipsizeDisplay(&state UiState, &display tvDisplay, &fonts arena<layoutFont>, firstFont u64, width i64, mode u8) u64 {
     const count = display.clusters.len()
     var total i64 = 0
     var index u64 = 0
@@ -435,9 +447,12 @@ fn ellipsizeDisplay(&state UiState, &display tvDisplay, width i64, mode u8) u64 
     var right = left + tvClusterAt(&display.clusters, first).advance
     var faceId = state.faces.len()
     var dotsWidth i64 = 0
+    var dotsStyle u32 = 0
     while true {
         const cluster = tvClusterAt(&display.clusters, first)
-        const style = tvStyleAt(&display.styles, u64.From(cluster.style))
+        const font = layoutFontAt(&fonts, firstFont + u64.From(cluster.style))
+        dotsStyle = if font.primary == 4294967295 { cluster.style } else { font.primary }
+        const style = tvStyleAt(&display.styles, u64.From(dotsStyle))
         if faceId != style.face {
             faceId = style.face
             var face = takeFace(&state, faceId)
@@ -462,6 +477,9 @@ fn ellipsizeDisplay(&state UiState, &display tvDisplay, width i64, mode u8) u64 
     }
     var dots = tvClusterAt(&display.clusters, first)
     dots.end = tvClusterAt(&display.clusters, last - 1).end
+    dots.style = dotsStyle
+    dots.missingAscent = 0
+    dots.missingHeight = 0
     dots.missing = 0
     dots.space = false
     dots.tab = false

@@ -1,0 +1,101 @@
+package sit
+
+import std.text
+
+fn bidiAt(&levels arena<u8>, offset u64) u8 {
+    if offset >= levels.len() return 0
+    visitArena<u8, u8>(&levels, offset, fn(level u8) u8 { level })
+}
+
+fn bidiNumber(kind u8) bool {
+    kind == 8 || kind == 11
+}
+
+/// Resolve weak types, neutrals and implicit embedding levels at UTF-8 byte offsets.
+fn paragraphLevels(value String, rtl bool) own arena<u8> {
+    var levels = newArena<u8>()
+    const base u8 = if rtl { 3 } else { 0 }
+    const total = text.ByteLen(value)
+    var pos u64 = 0
+    if !rtl {
+        while pos < total {
+            const code = utf8DecodeAt(value, pos)
+            if code >= 1424 && unicharIsStrongRtl(code) break
+            const step = utf8SequenceLength(utf8Byte(value, pos))
+            pos += step
+        }
+        if pos == total return levels
+        pos = 0
+    }
+    var previous = base
+    var strong = base
+    while pos < total {
+        const code = utf8DecodeAt(value, pos)
+        var kind = unicharBidiClass(code)
+        if kind == 13 { kind = previous }
+        if kind == 8 && strong == 4 { kind = 11 }
+        if kind == 0 || kind == 3 || kind == 4 { strong = kind }
+        if kind == 4 { kind = 3 }
+        const end = pos + utf8SequenceLength(utf8Byte(value, pos))
+        while pos < end {
+            discard levels.add(kind)
+            pos += 1
+        }
+        previous = kind
+    }
+    pos = 0
+    strong = base
+    previous = base
+    while pos < total {
+        var kind = bidiAt(&levels, pos)
+        var end = pos + utf8SequenceLength(utf8Byte(value, pos))
+        if kind == 9 || kind == 12 {
+            const next = bidiAt(&levels, end)
+            if previous == next && (next == 8 || (kind == 12 && next == 11)) { kind = next }
+        }
+        if kind == 10 {
+            while end < total && bidiAt(&levels, end) == 10 { end += 1 }
+            if previous == 8 || bidiAt(&levels, end) == 8 { kind = 8 }
+        }
+        previous = kind
+        if kind == 0 || kind == 3 { strong = kind }
+        if kind == 8 && strong == 0 { kind = 0 }
+        while pos < end {
+            setArenaValue<u8>(&levels, pos, kind)
+            pos += 1
+        }
+    }
+    pos = 0
+    previous = base
+    while pos < total {
+        var kind = bidiAt(&levels, pos)
+        var end = pos + 1
+        if kind != 0 && kind != 3 && !bidiNumber(kind) {
+            var following = base
+            while end < total {
+                const next = bidiAt(&levels, end)
+                if next == 0 || next == 3 || bidiNumber(next) {
+                    following = if next == 0 { 0 } else { 3 }
+                    break
+                }
+                end += 1
+            }
+            kind = if previous == following { following } else { base }
+        }
+        previous = if kind == 0 { 0 } else { 3 }
+        var level u8 = 0
+        if kind == 3 { level = 1 }
+        if bidiNumber(kind) || (kind == 0 && rtl) { level = 2 }
+        while pos < end {
+            setArenaValue<u8>(&levels, pos, level)
+            pos += 1
+        }
+    }
+    levels
+}
+
+fn paragraphAlignment(justify u8, rtl bool) u8 {
+    if rtl && justify == 0 return 1
+    if rtl && justify == 1 return 0
+    justify
+}
