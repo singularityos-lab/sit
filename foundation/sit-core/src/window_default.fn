@@ -2,6 +2,12 @@ package main
 
 import sit
 
+@threadlocal
+var focusNotifies u32 = 0
+
+@threadlocal
+var focusVisibleNotifies u32 = 0
+
 fn windowDefaultProbe() i32 {
     sit.Init()
     const window = sit.NewWindow()
@@ -20,7 +26,20 @@ fn windowDefaultProbe() i32 {
     window.SetDefaultWidget(submit)
     const target = window.GetDefaultWidget() else { return 1 }
     if target.Id().Slot != submit.Id().Slot || !submit.HasCssClass("default") return 1
+    discard window.OnNotify("focus-widget", fn() void {
+        focusNotifies.Edit(fn(&count u32) void { count += 1 })
+    })
+    discard window.OnNotify("focus-visible", fn() void {
+        focusVisibleNotifies.Edit(fn(&count u32) void { count += 1 })
+    })
     window.SetFocus(entry)
+    window.SetFocus(entry)
+    const visibility = !window.GetFocusVisible()
+    window.SetFocusVisible(visibility)
+    window.SetFocusVisible(visibility)
+    if !focusNotifies.Edit(fn(&count u32) bool { count == 1 }) return 1
+    if !focusVisibleNotifies.Edit(fn(&count u32) bool { count == 1 }) return 1
+    window.SetFocusVisible(!visibility)
     window.Present()
     discard sit.AddTimeout(sit.PriorityDefault(), 250, fn() bool capture(window) {
         discard window.ActivateActionVariant("default.activate", .None)

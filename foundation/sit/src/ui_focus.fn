@@ -770,6 +770,7 @@ fn setRootFocus(&state UiState, window u32, focus u32) void {
     }
     restoreWidget(&state, window, $updated)
     viewportsFocusChanged(&state, window, focus)
+    queueNotifyIn(&state, window, "focus-widget")
 }
 
 /// gtk_widget_set_has_focus.
@@ -989,6 +990,7 @@ fn setWindowFocusVisible(&state UiState, window u32, setting bool) void {
         setWidgetFlags(&state, current, flags)
         current = focusParent(&state, current)
     }
+    queueNotifyIn(&state, window, "focus-visible")
 }
 
 /// Hides the focus rings whose time ran out; returns whether any did.
