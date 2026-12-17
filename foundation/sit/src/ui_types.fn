@@ -361,7 +361,7 @@ fn markupPlainText(markup String) String {
 fn labelMarkup(node widgetNode) ParsedMarkup {
     if node.useMarkup return ParseMarkup(node.text, node.useUnderline)
     if node.useUnderline return ParseMarkup(markupEscape(node.text), true)
-    ParsedMarkup { Text = text.Copy(node.text) Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+    ParsedMarkup { Text = text.Copy(node.text) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
 }
 
 fn labelDisplayText(node widgetNode) String {

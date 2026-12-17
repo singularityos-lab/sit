@@ -1,0 +1,95 @@
+package sit
+
+import std.text
+
+fn markupPosition(source String, end u64) [2]u64 {
+    var line u64 = 1
+    var column u64 = 9
+    var index u64 = 0
+    while index < end {
+        const byte = xmlByte(source, index)
+        index += 1
+        if byte == 10 {
+            line += 1
+            column = 1
+            continue
+        }
+        if (byte & 192) != 128 { column += 1 }
+    }
+    [line, column]
+}
+
+fn markupLocation(source String, end u64, closing bool) String {
+    const position = markupPosition(source, end)
+    var column = position[1]
+    if closing { column -= 1 }
+    "line " + decimalUnsigned(position[0]) + " char " + decimalUnsigned(column)
+}
+
+fn markupQuoted(value String) String {
+    utf8Encode(8220) + value + utf8Encode(8221)
+}
+
+fn entityError(source String, start u64, end u64) String {
+    var index = start
+    while index < end {
+        if xmlByte(source, index) != 38 {
+            index += 1
+            continue
+        }
+        const prefix = "Error on line " + decimalUnsigned(markupPosition(source, index)[0]) + ": "
+        index += 1
+        const first = index
+        while index < end && xmlByte(source, index) != 59 { index += 1 }
+        if index == end {
+            return prefix + "Entity did not end with a semicolon; most likely you used an ampersand character without intending to start an entity " + utf8Encode(8212) + " escape ampersand as &amp;"
+        }
+        const entity = byteSlice(source, first, index)
+        if text.StartsWith(entity, "#") {
+            const code = xmlCharacterReference(entity)
+            if code == 0 || code > 1114111 || (code >= 55296 && code <= 57343) {
+                const offset = if text.StartsWith(entity, "#x") { first + 2 } else { first + 1 }
+                return prefix + "Character reference " + markupQuoted(byteSlice(source, offset, index)) + " does not encode a permitted character"
+            }
+        } else {
+            if xmlNamedEntity(entity) == "" return prefix + "Entity name " + markupQuoted(entity) + " is not known"
+        }
+        index += 1
+    }
+    ""
+}
+
+fn spanError(kind String, value String, line String) String {
+    var field = text.Copy(kind)
+    if kind == "foreground-alpha" { field = "alpha" }
+    if kind == "background-alpha" { field = "background_alpha" }
+    if text.Contains(field, "-") {
+        const pos = text.Find(field, "-") else { 0 }
+        field = byteSlice(field, 0, pos) + "_" + byteSlice(field, pos + 1, text.ByteLen(field))
+    }
+    const header = "Value of '" + field + "' attribute on <span> tag "
+    if kind == "strikethrough" || kind == "allow-breaks" || kind == "insert-hyphens" || kind == "fallback" {
+        return header + "line " + line + " should have one of 'true/yes/t/y' or 'false/no/f/n': '" + value + "' is not valid"
+    }
+    var options = ""
+    if kind == "weight" { options = "for example 'light', 'ultrabold' or a number" }
+    if kind == "style" { options = "'normal', 'oblique', 'italic'" }
+    if kind == "gravity" { options = "for example 'south', 'east', 'north', 'west'" }
+    if kind == "gravity-hint" { options = "natural/strong/line" }
+    if kind == "variant" { options = "'normal', 'smallcaps'" }
+    if kind == "stretch" { options = "for example 'condensed', 'ultraexpanded', 'normal'" }
+    if kind == "underline" { options = "none/single/double/low/error/single-line/double-line/error-line" }
+    if kind == "overline" { options = "none/single" }
+    if kind == "font-scale" { options = "none/superscript/subscript/small-caps" }
+    if kind == "show" { options = "none/spaces/line-breaks/ignorables or combinations with |" }
+    if kind == "text-transform" { options = "none/lowercase/uppercase/capitalize" }
+    if options != "" return "'" + value + "' is not a valid value for the '" + field + "' attribute on <span> tag, line " + line + "; valid values are " + options
+    var expected = "an integer"
+    if kind == "foreground" || kind == "background" || text.Contains(kind, "-color") { expected = "a color specification" }
+    if kind == "size" { expected = "an integer, or a string such as 'small'" }
+    if kind == "rise" { expected = "an integer, or a string such as '5.5pt'" }
+    if kind == "baseline-shift" { expected = "'superscript' or 'subscript' or an integer, or a string such as '5.5pt'" }
+    if kind == "segment" { expected = "one of 'word' or 'sentence'" }
+    if text.Contains(kind, "alpha") { expected = "between 0 and 65536 or a percentage" }
+    header + "on line " + line + " could not be parsed; should be " + expected + ", not '" + value + "'"
+}

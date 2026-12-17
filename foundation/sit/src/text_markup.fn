@@ -7,6 +7,7 @@ struct ParsedMarkup {
     Attributes AttrList
     Accelerator u32
     Error u32
+    Message String
 }
 
 struct markupSize {
@@ -104,8 +105,30 @@ struct markupParser {
         true
     }
 
+    fn tagLocation(&self) String {
+        var end = self.pos
+        while end < text.ByteLen(self.source) && xmlByte(self.source, end) != 62 { end += 1 }
+        const empty = end > 0 && xmlByte(self.source, end - 1) == 47
+        markupLocation(self.source, end + 1, empty)
+    }
+
+    fn mismatch(&self, name String, end u64) u32 {
+        var current = "markup"
+        if self.tags.len() != 0 {
+            const index = self.tags.len() - 1
+            current = visitArena<markupTag, String>(&self.tags, index, fn(item markupTag) String { text.Copy(item.name) })
+        }
+        const location = markupLocation(self.source, end, true)
+        self.result.Message = "Error on " + location + ": Element " + markupQuoted(name) + " was closed, but the currently open element is " + markupQuoted(current)
+        2
+    }
+
     fn open(&self, name String) u32 {
-        if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" return 3
+        if name != "span" && name != "markup" && name != "b" && name != "big" && name != "i" && name != "s" && name != "sub" && name != "sup" && name != "small" && name != "tt" && name != "u" {
+            const location = self.tagLocation()
+            self.result.Message = "Unknown tag '" + name + "' on " + location
+            return 3
+        }
         var fields = newArena<spanPair>()
         while self.pos < text.ByteLen(self.source) {
             self.space()
@@ -113,9 +136,17 @@ struct markupParser {
             if next == 47 || next == 62 break
             const field = self.name()
             if field == "" return 2
-            if name != "span" return 4
+            if name != "span" {
+                const location = self.tagLocation()
+                self.result.Message = "Tag '" + name + "' does not support attribute '" + field + "' on " + location
+                return 4
+            }
             const kind = spanField(field)
-            if kind == "" return 4
+            if kind == "" {
+                const location = self.tagLocation()
+                self.result.Message = "Attribute '" + field + "' is not allowed on the <span> tag on " + location
+                return 4
+            }
             self.space()
             if xmlByte(self.source, self.pos) != 61 return 2
             self.pos += 1
@@ -131,7 +162,11 @@ struct markupParser {
             if self.pos >= text.ByteLen(self.source) return 2
             const value = markupDecode(byteSlice(self.source, first, self.pos)) else { return 2 }
             self.pos += 1
-            if !spanInsert(&fields, kind, value) return 5
+            if !spanInsert(&fields, kind, value) {
+                const location = self.tagLocation()
+                self.result.Message = "Attribute '" + field + "' occurs twice on <span> tag on " + location + ", may only occur once"
+                return 5
+            }
         }
         const empty = xmlByte(self.source, self.pos) == 47
         if empty { self.pos += 1 }
@@ -144,7 +179,15 @@ struct markupParser {
         }
         const first = self.pending.Count()
         const offset = tvU32OfWide(self.length)
-        if !markupAttributes(&self.pending, &size, offset, name, &fields) return 5
+        var failed u64 = 0
+        if !markupAttributes(&self.pending, &size, offset, name, &fields, &failed) {
+            if failed < fields.len() {
+                const invalid = spanPairAt(&fields, failed)
+                const line = decimalUnsigned(markupPosition(self.source, self.pos)[0])
+                self.result.Message = spanError(invalid.kind, invalid.value, line)
+            }
+            return 5
+        }
         discard self.tags.add(markupTag { name = text.Copy(name) first = first limit = self.pending.Count() size = size })
         if empty && !self.close(name) return 2
         0
@@ -158,7 +201,11 @@ struct markupParser {
                 while self.pos < total && xmlByte(self.source, self.pos) != 60 {
                     self.pos += 1
                 }
-                const value = markupDecode(byteSlice(self.source, start, self.pos)) else { return 2 }
+                const value = markupDecode(byteSlice(self.source, start, self.pos)) else {
+                    const message = entityError(self.source, start, self.pos)
+                    self.result.Message = message
+                    return 2
+                }
                 self.append(value)
                 continue
             }
@@ -179,14 +226,16 @@ struct markupParser {
             if name == "" return 2
             if closing {
                 self.space()
-                if xmlByte(self.source, self.pos) != 62 || !self.close(name) return 2
+                if xmlByte(self.source, self.pos) != 62 return 2
+                const end = self.pos + 1
+                if !self.close(name) return self.mismatch(name, end)
                 self.pos += 1
                 continue
             }
             const error = self.open(name)
             if error != 0 return error
         }
-        if self.tags.len() != 0 return 2
+        if self.tags.len() != 0 return self.mismatch("markup", total + 9)
         var index = self.closed.len()
         while index > 0 {
             index -= 1
@@ -233,13 +282,13 @@ fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
     var parser = markupParser {
         source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<u64>()
         buffer = text.NewBuilder() length = 0
-        result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+        result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
         mnemonic = mnemonic
     }
     const error = parser.parse()
-    if error != 0 return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error }
+    if error != 0 return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error Message = text.Copy(parser.result.Message) }
     var buffer = replace parser.buffer with text.NewBuilder()
-    const value = buffer.Finish() else { return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = 2 } }
+    const value = buffer.Finish() else { return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = 2 Message = "" } }
     parser.result.Text = value
-    replace parser.result with ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+    replace parser.result with ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
 }

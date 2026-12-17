@@ -233,7 +233,7 @@ fn newParagraphDisplay(start i32, chars i32, contentChars i32) tvDisplay {
 }
 
 fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode u8, ellipsize u8) textLayout {
-    var content = ParsedMarkup { Text = text.Copy(value) Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+    var content = ParsedMarkup { Text = text.Copy(value) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
     layoutAttributedText(&state, slot, &content, width, wrap, mode, ellipsize, 0)
 }
 
