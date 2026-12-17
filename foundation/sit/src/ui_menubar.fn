@@ -535,6 +535,66 @@ fn menuBarViewableBars(&state UiState, window u32) own arena<u32> {
     bars
 }
 
+/// The capture-phase GtkWindow shortcut for plain F10.
+fn attachWindowMenubarController(window WidgetId) void {
+    const controller = NewShortcutController()
+    controller.SetName("sit-window-menubar-accel")
+    controller.SetPropagationPhase(.Capture)
+    controller.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalF10(), 0), NewCallbackAction(fn() bool capture(window) {
+        windowActivateMenubar(window)
+    })))
+    const id = controller.ControllerId()
+    ui.Edit(fn(&state UiState) void capture(window, id) {
+        const slot = liveSlot(&state, window) else { return }
+        var node = takeWidget(&state, slot)
+        node.menubarController = .Some(id)
+        restoreWidget(&state, slot, $node)
+        attachController(&state, slot, id.Slot)
+    })
+}
+
+fn windowMenubarController(window WidgetId) Option<ShortcutController> {
+    const controller = ui.Edit(fn(&state UiState) Option<ControllerId> capture(window) {
+        const slot = liveSlot(&state, window) else { return .None }
+        const node = takeWidget(&state, slot)
+        const id = node.menubarController
+        restoreWidget(&state, slot, $node)
+        id
+    }) else { return .None }
+    .Some(ShortcutController { id = controller thread = currentUiThread() })
+}
+
+/// gtk_window_activate_menubar.
+fn windowActivateMenubar(window WidgetId) bool {
+    var handled = false
+    const button = ui.Edit(fn(&state UiState) Option<WidgetId> capture(window, &handled) {
+        const slot = liveSlot(&state, window) else { return .None }
+        var bars = menuBarViewableBars(&state, slot)
+        if bars.len() == 0 {
+            const title = windowTitlebar(&state, slot)
+            const focus = windowFocusWidget(&state, slot)
+            if title != noWidget() && !isAncestorIn(&state, focus, title) {
+                handled = childFocus(&state, title, .TabForward)
+            }
+            return .None
+        }
+        focusSortList(&state, slot, .TabForward, &bars)
+        const first = focusAt(&bars, 0)
+        handled = true
+        if widgetKindOf(&state, first) == .PopoverMenuBar {
+            menuBarSelectFirstIn(&state, first)
+            return .None
+        }
+        .Some(widgetIdOf(&state, first))
+    })
+    match button {
+        Some(id): MenuButton { id = id thread = currentUiThread() }.Popup()
+        None: {}
+    }
+    flushStateChanges()
+    handled
+}
+
 /// GtkPopoverMenuBar.
 contract IsPopoverMenuBar {
     fn Id(self) WidgetId

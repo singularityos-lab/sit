@@ -295,6 +295,7 @@ struct widgetNode {
     mnemonicController Option<ControllerId>
     mnemonicDelay u32
     mnemonicsVisible bool
+    menubarController Option<ControllerId>
     xalign f32
     yalign f32
     iconName String
@@ -486,6 +487,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         mnemonicController = .None
         mnemonicDelay = 0
         mnemonicsVisible = false
+        menubarController = .None
         xalign = 0.5
         yalign = 0.5
         iconName = ""

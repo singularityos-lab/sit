@@ -1053,6 +1053,22 @@ contract IsWindow extends Widget {
         requestWindowSurface(self.Id())
     }
 
+    /// gtk_window_get_handle_menubar_accel.
+    fn GetHandleMenubarAccel(self) bool {
+        const controller = windowMenubarController(self.Id()) else { return true }
+        controller.GetPropagationPhase() == .Capture
+    }
+
+    /// gtk_window_set_handle_menubar_accel.
+    fn SetHandleMenubarAccel(self, enabled bool) void {
+        const controller = windowMenubarController(self.Id()) else { return }
+        var phase PropagationPhase = .None
+        if enabled { phase = .Capture }
+        if controller.GetPropagationPhase() == phase return
+        controller.SetPropagationPhase(phase)
+        notifyProperty(self.Id(), "handle-menubar-accel")
+    }
+
     /// gtk_window_get_mnemonics_visible.
     fn GetMnemonicsVisible(self) bool {
         focusQuery(self.Id(), fn(&state UiState, slot u32) bool {
@@ -1176,6 +1192,7 @@ fn NewWindow() Window {
     attachClassShortcuts(id)
     attachWindowKeyController(id)
     attachWindowGestures(id)
+    attachWindowMenubarController(id)
     Window { id = id thread = currentUiThread() }
 }
 
