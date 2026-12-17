@@ -240,6 +240,18 @@ fn usesLayoutManager(kind widgetKind) bool {
     }
 }
 
+/// GtkRequisition.
+struct Requisition {
+    Width i32
+    Height i32
+}
+
+/// gtk_widget_get_preferred_size results.
+struct WidgetGetPreferredSizeResult {
+    MinimumSize Requisition
+    NaturalSize Requisition
+}
+
 /// sit_widget_get_preferred_size: minimum width, minimum height, natural width, natural height,
 /// the dependent dimension measured for the other's minimum and natural.
 fn widgetPreferredSize(&state UiState, slot u32) [4]i32 {

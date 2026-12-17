@@ -307,25 +307,28 @@ struct customWork {
     allocation [3]i32
 }
 
-fn takeCustomWork() own arena<customWork> {
-    ui.Edit(fn(&state UiState) own arena<customWork> {
+fn takeCustomWork(allocatePending bool) own arena<customWork> {
+    ui.Edit(fn(&state UiState) own arena<customWork> capture(allocatePending) {
         var work = newArena<customWork>()
+        var queue = replace state.customQueue with newArena<WidgetId>()
         var index u64 = 0
-        while index < state.customQueue.len() {
-            const id = visitArena<WidgetId, WidgetId>(&state.customQueue, index, fn(entry WidgetId) WidgetId { entry })
+        while index < queue.len() {
+            const id = visitArena<WidgetId, WidgetId>(&queue, index, fn(entry WidgetId) WidgetId { entry })
             index += 1
             const slot = liveSlot(&state, id) else { continue }
             const found = takeCustom(&state, slot) else { continue }
             var record = found
-            record.queued = false
-            var misses = replace record.misses with newArena<customMeasureEntry>()
-            const allocate = record.allocatePending
-            record.allocatePending = false
+            const misses = replace record.misses with newArena<customMeasureEntry>()
+            const allocate = allocatePending && record.allocatePending
+            if allocate { record.allocatePending = false }
+            record.queued = record.allocatePending
+            if record.queued { discard state.customQueue.add(id) }
             const allocation = record.allocation
             storeCustom(&state, slot, $record)
-            discard work.add(customWork { id = id misses = misses allocate = allocate allocation = allocation })
+            if misses.len() != 0 || allocate {
+                discard work.add(customWork { id = id misses = $misses allocate = allocate allocation = allocation })
+            }
         }
-        state.customQueue.truncate(0)
         work
     })
 }
@@ -411,8 +414,8 @@ fn runCustomAllocate(id WidgetId, allocation [3]i32) void {
 }
 
 /// Runs the measure and allocate callbacks the last layout pass queued; true when any ran.
-fn flushCustomWork() bool {
-    var work = takeCustomWork()
+fn flushCustomWork(allocatePending bool) bool {
+    var work = takeCustomWork(allocatePending)
     if work.len() == 0 return false
     var index u64 = 0
     while index < work.len() {

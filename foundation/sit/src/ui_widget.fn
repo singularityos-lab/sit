@@ -926,6 +926,23 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_get_preferred_size.
+    fn GetPreferredSize(self) WidgetGetPreferredSizeResult {
+        const id = self.Id()
+        var size [4]i32 = [0, 0, 0, 0]
+        while true {
+            size = ui.Edit(fn(&state UiState) [4]i32 capture(id) {
+                const slot = liveSlot(&state, id) else { return [0, 0, 0, 0] }
+                widgetPreferredSize(&state, slot)
+            })
+            if !flushCustomWork(false) break
+        }
+        WidgetGetPreferredSizeResult {
+            MinimumSize = Requisition { Width = size[0] Height = size[1] }
+            NaturalSize = Requisition { Width = size[2] Height = size[3] }
+        }
+    }
+
     /// gtk_widget_allocate: transform places the widget in its parent's content box.
     fn Allocate(self, width i32, height i32, baseline i32, transform Transform) void {
         allocateUnder(self.Id(), width, height, baseline, transform.matrix)

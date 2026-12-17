@@ -1,0 +1,29 @@
+package main
+
+import sit
+
+fn preferredSizeProbe() i32 {
+    const widget = sit.NewCustomWidget("preferred-size-probe")
+    widget.OnMeasure(fn(orientation sit.Orientation, forSize i32) sit.CustomMeasure {
+        var minimum i32 = 12
+        if orientation == .Vertical { minimum = 20 }
+        if forSize >= 0 { minimum += forSize }
+        sit.CustomMeasure { Minimum = minimum Natural = minimum + 8 MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    widget.SetRequestMode(.HeightForWidth)
+    const byWidth = widget.GetPreferredSize()
+    if byWidth.MinimumSize.Width != 12 || byWidth.MinimumSize.Height != 32 return 1
+    if byWidth.NaturalSize.Width != 20 || byWidth.NaturalSize.Height != 48 return 1
+    widget.SetRequestMode(.WidthForHeight)
+    widget.QueueResize()
+    const byHeight = widget.GetPreferredSize()
+    if byHeight.MinimumSize.Width != 32 || byHeight.MinimumSize.Height != 20 return 1
+    if byHeight.NaturalSize.Width != 48 || byHeight.NaturalSize.Height != 28 return 1
+    widget.SetRequestMode(.ConstantSize)
+    widget.QueueResize()
+    const constant = widget.GetPreferredSize()
+    if constant.MinimumSize.Width != 12 || constant.MinimumSize.Height != 20 return 1
+    if constant.NaturalSize.Width != 20 || constant.NaturalSize.Height != 28 return 1
+    print("preferred-size matches all three request modes")
+    0
+}
