@@ -19,7 +19,13 @@ struct markupTag {
     name String
     first u64
     limit u64
+    group u64
     size markupSize
+}
+
+struct closedAttribute {
+    id u64
+    next u64
 }
 
 struct markupParser {
@@ -27,7 +33,9 @@ struct markupParser {
     pos u64
     tags own arena<markupTag>
     pending AttrList
-    closed own arena<u64>
+    closed own arena<closedAttribute>
+    heads own arena<u64>
+    lastStart u32
     buffer own text.Builder
     length u64
     result ParsedMarkup
@@ -73,11 +81,17 @@ struct markupParser {
             pos += length
             if code != 95 {
                 if self.result.Accelerator == 0 { self.result.Accelerator = code }
-                const offset = self.length
-                self.result.Attributes.Change(TextAttribute {
-                    Start = tvU32OfWide(offset) End = tvU32OfWide(offset + pos - start)
-                    Value = .Underline("low")
-                })
+                var first = tvU32OfWide(self.length)
+                const end = tvU32OfWide(self.length + pos - start)
+                const count = self.result.Attributes.Count()
+                if count > 0 {
+                    const previous = self.result.Attributes.bounds(count - 1)
+                    if previous[1] == first {
+                        first = previous[0]
+                        self.result.Attributes.entries.truncate(count - 1)
+                    }
+                }
+                discard self.result.Attributes.entries.add(TextAttribute { Start = first End = end Value = .Underline("low") })
             }
         }
         self.write(byteSlice(value, start, total))
@@ -87,7 +101,7 @@ struct markupParser {
         if self.tags.len() == 0 return false
         const top = self.tags.len() - 1
         const tag = self.tags.take(top) else { return false }
-        const bounds = [tag.first, tag.limit]
+        const bounds = [tag.first, tag.limit, tag.group]
         const valid = tag.name == name
         self.tags.restore(top, $tag)
         if !valid return false
@@ -96,7 +110,9 @@ struct markupParser {
         const end = tvU32OfWide(self.length)
         while index > bounds[0] {
             index -= 1
-            discard self.closed.add(index)
+            const head = self.heads.take(bounds[2]) else { return false }
+            const link = self.closed.add(closedAttribute { id = index next = head })
+            self.heads.restore(bounds[2], link + 1)
             const stored = self.pending.entries.take(index) else { return false }
             var item = stored
             item.End = end
@@ -188,7 +204,16 @@ struct markupParser {
             }
             return 5
         }
-        discard self.tags.add(markupTag { name = text.Copy(name) first = first limit = self.pending.Count() size = size })
+        const limit = self.pending.Count()
+        var group u64 = 0
+        if limit > first {
+            if self.heads.len() == 0 || self.lastStart != offset {
+                self.lastStart = offset
+                discard self.heads.add(0)
+            }
+            group = self.heads.len() - 1
+        }
+        discard self.tags.add(markupTag { name = text.Copy(name) first = first limit = limit group = group size = size })
         if empty && !self.close(name) return 2
         0
     }
@@ -236,13 +261,34 @@ struct markupParser {
             if error != 0 return error
         }
         if self.tags.len() != 0 return self.mismatch("markup", total + 9)
-        var index = self.closed.len()
-        while index > 0 {
-            index -= 1
-            const id = visitArena<u64, u64>(&self.closed, index, fn(value u64) u64 { value })
-            self.result.Attributes.Insert(self.pending.At(id))
-        }
+        if self.heads.len() != 0 { self.mergeAttributes() }
         0
+    }
+
+    /// Tags open in byte order. At the same byte, the last tag closed comes first.
+    fn mergeAttributes(&self) void {
+        var markers = replace self.result.Attributes with NewAttrList()
+        var marker u64 = 0
+        var group u64 = 0
+        while group < self.heads.len() {
+            const head = self.heads.take(group) else { break }
+            var link = head
+            while link != 0 {
+                const entry = self.closed.take(link - 1) else { break }
+                const item = self.pending.entries.take(entry.id) else { break }
+                while marker < markers.Count() && markers.bounds(marker)[0] <= item.Start {
+                    discard self.result.Attributes.entries.add(markers.At(marker))
+                    marker += 1
+                }
+                discard self.result.Attributes.entries.add($item)
+                link = entry.next
+            }
+            group += 1
+        }
+        while marker < markers.Count() {
+            discard self.result.Attributes.entries.add(markers.At(marker))
+            marker += 1
+        }
     }
 }
 
@@ -280,7 +326,8 @@ fn markupDecode(value String) Option<String> {
 
 fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
     var parser = markupParser {
-        source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<u64>()
+        source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<closedAttribute>()
+        heads = newArena<u64>() lastStart = 0
         buffer = text.NewBuilder() length = 0
         result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
         mnemonic = mnemonic

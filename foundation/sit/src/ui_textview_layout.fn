@@ -516,10 +516,10 @@ fn tvFeaturesOf(&state UiState, slot u32, attrs tvAttrs) String {
 fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     const chosen = tvFamilyOf(&state, attrs, family)
     const features = tvFeaturesOf(&state, slot, attrs)
-    textRunStyle(&state, attrs, chosen, features)
+    textRunStyle(&state, attrs, chosen, features, true)
 }
 
-fn textRunStyle(&state UiState, attrs tvAttrs, chosen String, features String) tvStyle {
+fn textRunStyle(&state UiState, attrs tvAttrs, chosen String, features String, measureChars bool) tvStyle {
     const faceIndex = faceIndexForFont(&state, chosen, attrs.weight, attrs.fontStyle, attrs.size * attrs.scale, features)
     var face = takeFace(&state, faceIndex)
     const metrics = face.Metrics()
@@ -532,10 +532,14 @@ fn textRunStyle(&state UiState, attrs tvAttrs, chosen String, features String) t
     const underline = fontLineGeometry(&state, underlineThickness, underlinePosition)
     const strike = fontLineGeometry(&state, strikeThickness, strikePosition)
     var spaces = textClusters(&face, " ")
-    var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
-    var digits = textClusters(&face, "0123456789")
-    const charWidth = fullWidth(&sample) / 52
-    const digitWidth = fullWidth(&digits) / 10
+    var charWidth i64 = 0
+    if measureChars {
+        var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        var digits = textClusters(&face, "0123456789")
+        charWidth = fullWidth(&sample) / 52
+        const digitWidth = fullWidth(&digits) / 10
+        if digitWidth > charWidth { charWidth = digitWidth }
+    }
     state.faces.restore(faceIndex, $face)
     tvStyle {
         face = faceIndex
@@ -560,7 +564,7 @@ fn textRunStyle(&state UiState, attrs tvAttrs, chosen String, features String) t
         strikethroughPosition = strike[1]
         strikethroughThickness = strike[0]
         spaceWidth = fullWidth(&spaces)
-        charWidth = if charWidth > digitWidth { charWidth } else { digitWidth }
+        charWidth = charWidth
     }
 }
 

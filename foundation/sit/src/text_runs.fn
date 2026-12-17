@@ -203,7 +203,7 @@ fn layoutStyle(&state UiState, &layout textLayout, &iter AttrIterator, base tvAt
         const points = reals.Truncated(reals.Rounded(attrs.size * 1024.0) / units)
         attrs.size = reals.Truncated(points * factor) * units / 1024.0
     }
-    var style = textRunStyle(&state, attrs, chosen, settings)
+    var style = textRunStyle(&state, attrs, chosen, settings, false)
     discard layout.fonts.add(layoutFont {
         separate = separate transform = transform show = show family = chosen features = settings weight = attrs.weight fontStyle = attrs.fontStyle size = attrs.size * attrs.scale
     })
@@ -242,7 +242,7 @@ fn layoutFallback(&state UiState, &layout textLayout, &display tvDisplay, firstF
     }
     const family = fallbackFamily(font.family, font.weight, font.fontStyle != 0, code, lang)
     if family == "" || family == font.family return primary
-    var style = textRunStyle(&state, attrs, family, font.features)
+    var style = textRunStyle(&state, attrs, family, font.features, false)
     var relative = 0.0
     var absolute i64 = 0
     var index u64 = 0
