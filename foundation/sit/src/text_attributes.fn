@@ -1,0 +1,145 @@
+package sit
+
+import std.text
+
+/// The byte range is half open. Kind and Value use Pango's attribute names and values.
+struct TextAttribute {
+    Start u32
+    End u32
+    Kind String
+    Value String
+
+    fn range(self, first u32, last u32) TextAttribute {
+        TextAttribute { Start = first End = last Kind = text.Copy(self.Kind) Value = text.Copy(self.Value) }
+    }
+}
+
+struct AttrList {
+    entries own arena<TextAttribute>
+
+    fn Count(self) u64 {
+        self.entries.len()
+    }
+
+    fn At(&self, index u64) TextAttribute {
+        visitArena<TextAttribute, TextAttribute>(&self.entries, index, fn(item TextAttribute) TextAttribute {
+            item.range(item.Start, item.End)
+        })
+    }
+
+    fn Insert(&self, $item TextAttribute) void {
+        var index = self.entries.len()
+        const start = item.Start
+        discard self.entries.add($item)
+        while index > 0 {
+            const previous = self.entries.take(index - 1) else { break }
+            if previous.Start <= start {
+                self.entries.restore(index - 1, $previous)
+                break
+            }
+            const current = self.entries.take(index) else { panic("missing attribute") }
+            self.entries.restore(index, $previous)
+            self.entries.restore(index - 1, $current)
+            index -= 1
+        }
+    }
+
+    fn Change(&self, item TextAttribute) void {
+        if item.Start >= item.End return
+        var start = item.Start
+        var end = item.End
+        var index u64 = 0
+        while index < self.Count() {
+            const old = self.At(index)
+            if old.Start > end break
+            if old.Kind == item.Kind && old.Value == item.Value && old.End >= start {
+                if old.Start <= start && old.End >= end return
+                if old.Start < start { start = old.Start }
+                if old.End > end { end = old.End }
+            }
+            index += 1
+        }
+        var result = NewAttrList()
+        index = 0
+        while index < self.Count() {
+            const old = self.At(index)
+            index += 1
+            if old.Kind != item.Kind || old.End <= start || old.Start >= end {
+                result.Insert($old)
+                continue
+            }
+            if old.Start < start { result.Insert(old.range(old.Start, start)) }
+            if old.End > end { result.Insert(old.range(end, old.End)) }
+        }
+        result.Insert(item.range(start, end))
+        const AttrList { entries } = result
+        self.entries = entries
+    }
+
+    fn Copy(&self) AttrList {
+        var result = NewAttrList()
+        var index u64 = 0
+        while index < self.Count() {
+            discard result.entries.add(self.At(index))
+            index += 1
+        }
+        result
+    }
+
+    fn Iterator(&self) AttrIterator {
+        var iter = AttrIterator { Start = 0 End = 0 nextIndex = 0 active = NewAttrList() }
+        discard iter.Next(&self)
+        iter
+    }
+}
+
+fn NewAttrList() AttrList {
+    AttrList { entries = newArena<TextAttribute>() }
+}
+
+struct AttrIterator {
+    Start u32
+    End u32
+    nextIndex u64
+    active AttrList
+
+    fn Next(&self, &list AttrList) bool {
+        if self.End == 4294967295 return false
+        self.Start = self.End
+        self.End = 4294967295
+        var remaining = NewAttrList()
+        var index u64 = 0
+        while index < self.active.Count() {
+            const item = self.active.At(index)
+            if item.End > self.Start {
+                if item.End < self.End { self.End = item.End }
+                discard remaining.entries.add($item)
+            }
+            index += 1
+        }
+        while self.nextIndex < list.Count() {
+            const item = list.At(self.nextIndex)
+            if item.Start > self.Start {
+                if item.Start < self.End { self.End = item.Start }
+                break
+            }
+            self.nextIndex += 1
+            if item.End > self.Start {
+                if item.End < self.End { self.End = item.End }
+                discard remaining.entries.add($item)
+            }
+        }
+        self.active = remaining
+        true
+    }
+
+    fn Get(&self, kind String) Option<String> {
+        var index = self.active.Count()
+        while index > 0 {
+            index -= 1
+            const item = self.active.At(index)
+            if item.Kind == kind return .Some(text.Copy(item.Value))
+        }
+        .None
+    }
+}
