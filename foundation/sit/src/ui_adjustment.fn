@@ -437,6 +437,11 @@ struct Adjustment {
     generation u32
     thread UiThread
 
+    /// A value that stays the same for this adjustment and differs from every other live one.
+    fn Identity(self) u64 {
+        (u64.From(self.index) << 32) | u64.From(self.generation)
+    }
+
     /// The Adjustment handle itself, as a value the helpers take.
     fn handle(self) Adjustment {
         Adjustment { index = self.index generation = self.generation thread = currentUiThread() }
