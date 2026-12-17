@@ -63,6 +63,7 @@ struct UiState {
     extraFree own arena<u32>
     paint own paintState
     texts own textStore
+    dnd own dndStore
 }
 
 fn newUiState() UiState {
@@ -141,6 +142,7 @@ fn newUiState() UiState {
         extraFree = newArena<u32>()
         texts = newTextStore()
         paint = newPaintState()
+        dnd = newDndStore()
     }
 }
 

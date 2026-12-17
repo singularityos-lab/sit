@@ -1,0 +1,608 @@
+package sit
+
+import std.bytes
+import std.collections
+import std.text
+
+/// The g_type_name of G_TYPE_STRING.
+fn ContentTypeString() String {
+    "gchararray"
+}
+
+/// The g_type_name of G_TYPE_FILE.
+fn ContentTypeFile() String {
+    "GFile"
+}
+
+/// The g_type_name of GDK_TYPE_FILE_LIST.
+fn ContentTypeFileList() String {
+    "GdkFileList"
+}
+
+/// The g_type_name of GDK_TYPE_RGBA.
+fn ContentTypeRgba() String {
+    "GdkRGBA"
+}
+
+/// A GValue of content: the name of its type and the field that type keeps. Files are kept as the
+/// lines of a text/uri-list; any other type name carries an application handle and stays local.
+struct ContentValue {
+    Type String
+    Text String
+    Uris String
+    Color Rgba
+    Handle u64
+
+    /// G_VALUE_HOLDS.
+    fn Holds(self, typeName String) bool {
+        self.Type == typeName
+    }
+
+    /// g_value_get_string.
+    fn GetString(self) String {
+        text.Copy(self.Text)
+    }
+
+    /// g_value_get_object of a GFile, as its path, or its URI when it has none.
+    fn GetFile(self) String {
+        var uris = contentEntries(self.Uris)
+        if uris.len() == 0 return ""
+        fileOfUri(visitArena<String, String>(&uris, 0, fn(item String) String { text.Copy(item) }))
+    }
+
+    /// gdk_file_list_get_files, as paths or URIs.
+    fn GetFiles(self) own collections.List<String> {
+        var uris = contentEntries(self.Uris)
+        var files = newArena<String>()
+        var index u64 = 0
+        while index < uris.len() {
+            discard files.add(fileOfUri(visitArena<String, String>(&uris, index, fn(item String) String { text.Copy(item) })))
+            index += 1
+        }
+        stringListOf(&files)
+    }
+
+    /// g_value_get_boxed of a GdkRGBA.
+    fn GetRgba(self) Rgba {
+        self.Color
+    }
+
+    /// The handle of an application type.
+    fn GetHandle(self) u64 {
+        self.Handle
+    }
+}
+
+fn emptyContentValue(typeName String) ContentValue {
+    ContentValue { Type = text.Copy(typeName) Text = "" Uris = "" Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } Handle = 0 }
+}
+
+/// g_value_set_string on a G_TYPE_STRING value.
+fn ContentValueOfString(value String) ContentValue {
+    var made = emptyContentValue(ContentTypeString())
+    made.Text = text.Copy(value)
+    made
+}
+
+/// A G_TYPE_FILE value of a path or URI.
+fn ContentValueOfFile(file String) ContentValue {
+    var made = emptyContentValue(ContentTypeFile())
+    made.Uris = fileUriOf(file)
+    made
+}
+
+/// gdk_file_list_new_from_array of paths or URIs.
+fn ContentValueOfFiles(files [String]) ContentValue {
+    var made = emptyContentValue(ContentTypeFileList())
+    var joined = ""
+    var index usize = 0
+    while index < len(files) {
+        if index > 0 {
+            joined = joined + "\n"
+        }
+        joined = joined + fileUriOf(files[index])
+        index += 1
+    }
+    made.Uris = joined
+    made
+}
+
+/// A GDK_TYPE_RGBA value.
+fn ContentValueOfRgba(color Rgba) ContentValue {
+    var made = emptyContentValue(ContentTypeRgba())
+    made.Color = color
+    made
+}
+
+/// A value of an application type, known by its name and carried by handle; it has no serializer,
+/// so it only travels inside the application, as a GObject of an application GType does.
+fn ContentValueOfObject(typeName String, handle u64) ContentValue {
+    var made = emptyContentValue(typeName)
+    made.Handle = handle
+    made
+}
+
+/// The newline separated entries of a list kept in one string.
+fn contentEntries(list String) own arena<String> {
+    var entries = newArena<String>()
+    const length = text.ByteLen(list)
+    if length == 0 return entries
+    var start u64 = 0
+    var index u64 = 0
+    while index <= length {
+        var split = index == length
+        if !split {
+            split = utf8Byte(list, index) == 10
+        }
+        if split {
+            discard entries.add(byteSlice(list, start, index))
+            start = index + 1
+        }
+        index += 1
+    }
+    entries
+}
+
+fn contentListHas(list String, entry String) bool {
+    var entries = contentEntries(list)
+    var index u64 = 0
+    while index < entries.len() {
+        const item = visitArena<String, String>(&entries, index, fn(value String) String { text.Copy(value) })
+        if item == entry return true
+        index += 1
+    }
+    false
+}
+
+fn contentListAdd(list String, entry String) String {
+    if contentListHas(list, entry) return text.Copy(list)
+    if text.IsEmpty(list) return text.Copy(entry)
+    list + "\n" + entry
+}
+
+/// The characters g_escape_uri_string leaves alone in UNSAFE_PATH mode.
+fn uriPathSafe(code u64) bool {
+    if (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) return true
+    code == 33 || code == 36 || code == 38 || code == 39 || code == 40 || code == 41 || code == 42 || code == 43 || code == 44 || code == 45 || code == 46 || code == 47 || code == 58 || code == 61 || code == 64 || code == 95 || code == 126
+}
+
+/// g_filename_to_uri of an absolute path; a URI stays as it is.
+fn fileUriOf(file String) String {
+    match text.Find(file, "://") {
+        Some(found): {
+            discard found
+            return text.Copy(file)
+        }
+        None: {}
+    }
+    var out = text.NewBuilder()
+    discard out.Write("file://")
+    const length = text.ByteLen(file)
+    var index u64 = 0
+    while index < length {
+        const code = utf8Byte(file, index)
+        index += 1
+        if uriPathSafe(code) {
+            discard out.WriteCodePoint(code)
+            continue
+        }
+        discard out.Write("%" + uriHexDigit(code / 16) + uriHexDigit(code % 16))
+    }
+    const built = out.Finish() else error {
+        discard error
+        return "file://"
+    }
+    built
+}
+
+/// GdkContentFormats: the GTypes and the mime types, each in order and without repeats.
+struct ContentFormats {
+    gtypes String
+    mimeTypes String
+
+    /// gdk_content_formats_contain_gtype.
+    fn ContainGtype(self, typeName String) bool {
+        contentListHas(self.gtypes, typeName)
+    }
+
+    /// gdk_content_formats_contain_mime_type.
+    fn ContainMimeType(self, mime String) bool {
+        contentListHas(self.mimeTypes, mime)
+    }
+
+    /// gdk_content_formats_get_gtypes.
+    fn GetGtypes(self) own collections.List<String> {
+        var entries = contentEntries(self.gtypes)
+        stringListOf(&entries)
+    }
+
+    /// gdk_content_formats_get_mime_types.
+    fn GetMimeTypes(self) own collections.List<String> {
+        var entries = contentEntries(self.mimeTypes)
+        stringListOf(&entries)
+    }
+
+    /// gdk_content_formats_is_empty.
+    fn IsEmpty(self) bool {
+        text.IsEmpty(self.gtypes) && text.IsEmpty(self.mimeTypes)
+    }
+
+    /// gdk_content_formats_to_string.
+    fn ToString(self) String {
+        var out = ""
+        var gtypes = contentEntries(self.gtypes)
+        var mimes = contentEntries(self.mimeTypes)
+        var index u64 = 0
+        while index < gtypes.len() {
+            if index > 0 {
+                out = out + " "
+            }
+            out = out + visitArena<String, String>(&gtypes, index, fn(value String) String { text.Copy(value) })
+            index += 1
+        }
+        index = 0
+        while index < mimes.len() {
+            if gtypes.len() > 0 || index > 0 {
+                out = out + " "
+            }
+            out = out + visitArena<String, String>(&mimes, index, fn(value String) String { text.Copy(value) })
+            index += 1
+        }
+        out
+    }
+}
+
+/// gdk_content_formats_new_for_gtype.
+fn ContentFormatsForGtype(typeName String) ContentFormats {
+    ContentFormats { gtypes = text.Copy(typeName) mimeTypes = "" }
+}
+
+/// gdk_content_formats_new of mime types.
+fn ContentFormatsForMimeTypes(mimes [String]) ContentFormats {
+    var list = ""
+    var index usize = 0
+    while index < len(mimes) {
+        list = contentListAdd(list, mimes[index])
+        index += 1
+    }
+    ContentFormats { gtypes = "" mimeTypes = list }
+}
+
+fn copyFormats(formats ContentFormats) ContentFormats {
+    ContentFormats { gtypes = text.Copy(formats.gtypes) mimeTypes = text.Copy(formats.mimeTypes) }
+}
+
+fn emptyContentFormats() ContentFormats {
+    ContentFormats { gtypes = "" mimeTypes = "" }
+}
+
+fn formatsAddGtype(formats ContentFormats, typeName String) ContentFormats {
+    ContentFormats { gtypes = contentListAdd(formats.gtypes, typeName) mimeTypes = text.Copy(formats.mimeTypes) }
+}
+
+fn formatsAddMimeType(formats ContentFormats, mime String) ContentFormats {
+    ContentFormats { gtypes = text.Copy(formats.gtypes) mimeTypes = contentListAdd(formats.mimeTypes, mime) }
+}
+
+/// gdk_content_formats_union.
+fn formatsUnion(first ContentFormats, second ContentFormats) ContentFormats {
+    var result = copyFormats(first)
+    var gtypes = contentEntries(second.gtypes)
+    var index u64 = 0
+    while index < gtypes.len() {
+        result = formatsAddGtype(result, visitArena<String, String>(&gtypes, index, fn(value String) String { text.Copy(value) }))
+        index += 1
+    }
+    var mimes = contentEntries(second.mimeTypes)
+    index = 0
+    while index < mimes.len() {
+        result = formatsAddMimeType(result, visitArena<String, String>(&mimes, index, fn(value String) String { text.Copy(value) }))
+        index += 1
+    }
+    result
+}
+
+/// gdk_content_formats_match_mime_type: the first mime type of first that second has too.
+fn formatsMatchMimeType(first ContentFormats, second ContentFormats) Option<String> {
+    var mimes = contentEntries(first.mimeTypes)
+    var index u64 = 0
+    while index < mimes.len() {
+        const mime = visitArena<String, String>(&mimes, index, fn(value String) String { text.Copy(value) })
+        if second.ContainMimeType(mime) return .Some(mime)
+        index += 1
+    }
+    .None
+}
+
+/// gdk_content_formats_match_gtype.
+fn formatsMatchGtype(first ContentFormats, second ContentFormats) Option<String> {
+    var gtypes = contentEntries(first.gtypes)
+    var index u64 = 0
+    while index < gtypes.len() {
+        const gtype = visitArena<String, String>(&gtypes, index, fn(value String) String { text.Copy(value) })
+        if second.ContainGtype(gtype) return .Some(gtype)
+        index += 1
+    }
+    .None
+}
+
+/// gdk_content_formats_match.
+fn formatsMatch(first ContentFormats, second ContentFormats) bool {
+    match formatsMatchGtype(first, second) {
+        Some(found): {
+            discard found
+            return true
+        }
+        None: {}
+    }
+    match formatsMatchMimeType(first, second) {
+        Some(found): {
+            discard found
+            true
+        }
+        None: false
+    }
+}
+
+/// One entry of the serializer table of gdk_content_init_serializers, in registration order.
+struct contentConverter {
+    gtype String
+    mime String
+}
+
+/// The serializers GTK registers for the types sit carries, in the order it registers them;
+/// the locale charset is UTF-8, so g_get_charset adds none.
+fn contentSerializers() own arena<contentConverter> {
+    var table = newArena<contentConverter>()
+    discard table.add(contentConverter { gtype = ContentTypeFile() mime = "text/plain;charset=utf-8" })
+    discard table.add(contentConverter { gtype = ContentTypeFile() mime = "text/uri-list" })
+    discard table.add(contentConverter { gtype = ContentTypeFileList() mime = "text/plain;charset=utf-8" })
+    discard table.add(contentConverter { gtype = ContentTypeFileList() mime = "text/uri-list" })
+    discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain;charset=utf-8" })
+    discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain" })
+    discard table.add(contentConverter { gtype = ContentTypeRgba() mime = "application/x-color" })
+    table
+}
+
+/// The deserializers of gdk_content_init_deserializers for those types, in registration order.
+fn contentDeserializers() own arena<contentConverter> {
+    var table = newArena<contentConverter>()
+    discard table.add(contentConverter { gtype = ContentTypeFileList() mime = "text/uri-list" })
+    discard table.add(contentConverter { gtype = ContentTypeFile() mime = "text/uri-list" })
+    discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain;charset=utf-8" })
+    discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain" })
+    discard table.add(contentConverter { gtype = ContentTypeRgba() mime = "application/x-color" })
+    table
+}
+
+fn converterAt(&table arena<contentConverter>, index u64) contentConverter {
+    visitArena<contentConverter, contentConverter>(&table, index, fn(item contentConverter) contentConverter { contentConverter { gtype = text.Copy(item.gtype) mime = text.Copy(item.mime) } })
+}
+
+/// gdk_content_formats_union_serialize_mime_types.
+fn formatsUnionSerializeMimeTypes(formats ContentFormats) ContentFormats {
+    var result = copyFormats(formats)
+    var table = contentSerializers()
+    var index u64 = 0
+    while index < table.len() {
+        const entry = converterAt(&table, index)
+        index += 1
+        if formats.ContainGtype(entry.gtype) {
+            result = formatsAddMimeType(result, entry.mime)
+        }
+    }
+    result
+}
+
+/// gdk_content_formats_union_serialize_gtypes.
+fn formatsUnionSerializeGtypes(formats ContentFormats) ContentFormats {
+    var result = copyFormats(formats)
+    var table = contentSerializers()
+    var index u64 = 0
+    while index < table.len() {
+        const entry = converterAt(&table, index)
+        index += 1
+        if formats.ContainMimeType(entry.mime) {
+            result = formatsAddGtype(result, entry.gtype)
+        }
+    }
+    result
+}
+
+/// gdk_content_formats_union_deserialize_gtypes.
+fn formatsUnionDeserializeGtypes(formats ContentFormats) ContentFormats {
+    var result = copyFormats(formats)
+    var table = contentDeserializers()
+    var index u64 = 0
+    while index < table.len() {
+        const entry = converterAt(&table, index)
+        index += 1
+        if formats.ContainMimeType(entry.mime) {
+            result = formatsAddGtype(result, entry.gtype)
+        }
+    }
+    result
+}
+
+/// gdk_content_formats_union_deserialize_mime_types.
+fn formatsUnionDeserializeMimeTypes(formats ContentFormats) ContentFormats {
+    var result = copyFormats(formats)
+    var table = contentDeserializers()
+    var index u64 = 0
+    while index < table.len() {
+        const entry = converterAt(&table, index)
+        index += 1
+        if formats.ContainGtype(entry.gtype) {
+            result = formatsAddMimeType(result, entry.mime)
+        }
+    }
+    result
+}
+
+/// Whether lookup_serializer finds one for the pair.
+fn hasSerializer(gtype String, mime String) bool {
+    var table = contentSerializers()
+    var index u64 = 0
+    while index < table.len() {
+        const entry = converterAt(&table, index)
+        index += 1
+        if entry.gtype == gtype && entry.mime == mime return true
+    }
+    false
+}
+
+fn hasDeserializer(mime String, gtype String) bool {
+    var table = contentDeserializers()
+    var index u64 = 0
+    while index < table.len() {
+        const entry = converterAt(&table, index)
+        index += 1
+        if entry.gtype == gtype && entry.mime == mime return true
+    }
+    false
+}
+
+/// gdk_content_serialize_async for the registered serializers, run to its end: None when no
+/// serializer converts the value to mime.
+fn contentSerialize(value ContentValue, mime String) Option<own bytes.Bytes> {
+    if !hasSerializer(value.Type, mime) return .None
+    if value.Type == ContentTypeString() {
+        return .Some(selectionEncode(value.Text, mime != "text/plain"))
+    }
+    if value.Type == ContentTypeRgba() return .Some(colorSerialized(value.Color))
+    var uris = contentEntries(value.Uris)
+    var out = ""
+    var index u64 = 0
+    while index < uris.len() {
+        const uri = visitArena<String, String>(&uris, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        if mime == "text/uri-list" {
+            out = out + uri + "\r\n"
+            continue
+        }
+        if index > 1 {
+            out = out + "\n"
+        }
+        out = out + fileTextOf(uri)
+    }
+    .Some(bytes.FromText(out))
+}
+
+/// file_text_serializer: the path of a file, or its URI when it has none.
+fn fileTextOf(uri String) String {
+    if text.StartsWith(uri, "file://") return fileOfUri(uri)
+    text.Copy(uri)
+}
+
+/// color_serializer: the four channels as native endian 16 bit integers, truncated.
+fn colorSerialized(color Rgba) own bytes.Bytes {
+    const created = bytes.NewBuilder(8) else error {
+        discard error
+        return bytes.FromText("")
+    }
+    var out = created
+    const channels = [color.Red, color.Green, color.Blue, color.Alpha]
+    var index usize = 0
+    while index < 4 {
+        const scaled = wholeOf(channels[index] * 65535.0)
+        const value = u64.From(scaled & 65535) else { 0 }
+        out.WriteByte(value & 255) else error {
+            discard error
+            return bytes.FromText("")
+        }
+        out.WriteByte((value >> 8) & 255) else error {
+            discard error
+            return bytes.FromText("")
+        }
+        index += 1
+    }
+    const built = out.Finish() else error {
+        discard error
+        return bytes.FromText("")
+    }
+    built
+}
+
+/// gdk_content_deserialize_async for the registered deserializers: None when none converts mime
+/// to typeName or the data is not valid for it.
+fn contentDeserialize(data bytes.Bytes, mime String, typeName String) Option<ContentValue> {
+    if !hasDeserializer(mime, typeName) return .None
+    if typeName == ContentTypeString() {
+        return .Some(ContentValueOfString(selectionDecode(data, mime != "text/plain")))
+    }
+    if typeName == ContentTypeRgba() {
+        const size = data.Len() else { 0 }
+        if size < 8 return .None
+        var channels = [0.0, 0.0, 0.0, 0.0]
+        var index usize = 0
+        while index < 4 {
+            const position = u64.From(index) * 2
+            const low = data.At(position) else { 0 }
+            const high = data.At(position + 1) else { 0 }
+            const channel = i32.From(low | (high << 8)) else { 0 }
+            channels[index] = realOf(channel) / 65535.0
+            index += 1
+        }
+        return .Some(ContentValueOfRgba(Rgba { Red = channels[0] Green = channels[1] Blue = channels[2] Alpha = channels[3] }))
+    }
+    const listed = data.Text() else error {
+        discard error
+        return .None
+    }
+    const uris = uriListExtract(listed)
+    if typeName == ContentTypeFile() {
+        var entries = contentEntries(uris)
+        if entries.len() == 0 return .None
+        var single = emptyContentValue(ContentTypeFile())
+        single.Uris = visitArena<String, String>(&entries, 0, fn(item String) String { text.Copy(item) })
+        return .Some(single)
+    }
+    var list = emptyContentValue(ContentTypeFileList())
+    list.Uris = uris
+    .Some(list)
+}
+
+/// g_uri_list_extract_uris: the lines that are not comments, without the whitespace around them,
+/// joined with newlines.
+fn uriListExtract(listed String) String {
+    var out = ""
+    const length = text.ByteLen(listed)
+    var start u64 = 0
+    var index u64 = 0
+    while index <= length {
+        var split = index == length
+        if !split {
+            const code = utf8Byte(listed, index)
+            split = code == 10 || code == 13
+        }
+        if split {
+            const line = trimUriLine(byteSlice(listed, start, index))
+            if !text.IsEmpty(line) && !text.StartsWith(line, "#") {
+                if !text.IsEmpty(out) {
+                    out = out + "\n"
+                }
+                out = out + line
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    out
+}
+
+fn trimUriLine(line String) String {
+    const length = text.ByteLen(line)
+    var start u64 = 0
+    while start < length && uriSpace(utf8Byte(line, start)) {
+        start += 1
+    }
+    var end = length
+    while end > start && uriSpace(utf8Byte(line, end - 1)) {
+        end -= 1
+    }
+    byteSlice(line, start, end)
+}
+
+fn uriSpace(code u64) bool {
+    code == 32 || code == 9 || code == 10 || code == 11 || code == 12 || code == 13
+}

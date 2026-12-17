@@ -49,6 +49,7 @@ struct signalTable {
     crossings own arena<signalSlot<fn(CrossingData) void>>
     keyReleases own arena<signalSlot<fn(u32, u32, u32) void>>
     modifiers own arena<signalSlot<fn(u32) bool>>
+    dnd own dndSignalTable
     disconnected own arena<u64>
     generation u32
 }
@@ -67,6 +68,7 @@ fn newSignalTable() signalTable {
         crossings = newArena<signalSlot<fn(CrossingData) void>>()
         keyReleases = newArena<signalSlot<fn(u32, u32, u32) void>>()
         modifiers = newArena<signalSlot<fn(u32) bool>>()
+        dnd = newDndSignalTable()
         disconnected = newArena<u64>()
         generation = 0
     }
@@ -113,7 +115,7 @@ fn killFamilySlot(&signals signalTable, family u8, slot u64, generation u32) boo
     if family == signalArenaKeyRelease() return killSlot<fn(u32, u32, u32) void>(&signals.keyReleases, slot, generation)
     if family == signalArenaModifiers() return killSlot<fn(u32) bool>(&signals.modifiers, slot, generation)
     if family == signalArenaCrossing() return killSlot<fn(CrossingData) void>(&signals.crossings, slot, generation)
-    true
+    killDndFamilySlot(&signals, family, slot, generation)
 }
 
 /// Marks a handler dead; false when it is out running, so the caller defers the request.
@@ -206,6 +208,7 @@ fn dropSignalsOf(controller u32) void {
         dropSlotsOf<fn(u32, u32, u32) void>(&table.signals.keyReleases, controller)
         dropSlotsOf<fn(u32) bool>(&table.signals.modifiers, controller)
         dropSlotsOf<fn(CrossingData) void>(&table.signals.crossings, controller)
+        dropDndSignalsOf(&table, controller)
     })
 }
 

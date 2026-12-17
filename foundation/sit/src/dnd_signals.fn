@@ -1,0 +1,500 @@
+package sit
+
+fn signalArenaDropAccept() u8 { 13 }
+fn signalArenaDropAction() u8 { 14 }
+fn signalArenaPointAction() u8 { 15 }
+fn signalArenaDropVoid() u8 { 16 }
+fn signalArenaDropDrop() u8 { 17 }
+fn signalArenaValueDrop() u8 { 18 }
+fn signalArenaPrepare() u8 { 19 }
+fn signalArenaDragVoid() u8 { 20 }
+fn signalArenaDragEnd() u8 { 21 }
+fn signalArenaDragCancel() u8 { 22 }
+
+/// The handlers of the drag and drop controller signals, grouped by signature.
+struct dndSignalTable {
+    dropAccepts own arena<signalSlot<fn(Drop) bool>>
+    dropActions own arena<signalSlot<fn(Drop, f64, f64) u32>>
+    pointActions own arena<signalSlot<fn(f64, f64) u32>>
+    dropVoids own arena<signalSlot<fn(Drop) void>>
+    dropDrops own arena<signalSlot<fn(Drop, f64, f64) bool>>
+    valueDrops own arena<signalSlot<fn(ContentValue, f64, f64) bool>>
+    prepares own arena<signalSlot<fn(f64, f64) Option<ContentProvider>>>
+    dragVoids own arena<signalSlot<fn(Drag) void>>
+    dragEnds own arena<signalSlot<fn(Drag, bool) void>>
+    dragCancels own arena<signalSlot<fn(Drag, u32) bool>>
+}
+
+fn newDndSignalTable() own dndSignalTable {
+    own dndSignalTable {
+        dropAccepts = newArena<signalSlot<fn(Drop) bool>>()
+        dropActions = newArena<signalSlot<fn(Drop, f64, f64) u32>>()
+        pointActions = newArena<signalSlot<fn(f64, f64) u32>>()
+        dropVoids = newArena<signalSlot<fn(Drop) void>>()
+        dropDrops = newArena<signalSlot<fn(Drop, f64, f64) bool>>()
+        valueDrops = newArena<signalSlot<fn(ContentValue, f64, f64) bool>>()
+        prepares = newArena<signalSlot<fn(f64, f64) Option<ContentProvider>>>()
+        dragVoids = newArena<signalSlot<fn(Drag) void>>()
+        dragEnds = newArena<signalSlot<fn(Drag, bool) void>>()
+        dragCancels = newArena<signalSlot<fn(Drag, u32) bool>>()
+    }
+}
+
+fn killDndFamilySlot(&signals signalTable, family u8, slot u64, generation u32) bool {
+    if family == signalArenaDropAccept() return killSlot<fn(Drop) bool>(&signals.dnd.dropAccepts, slot, generation)
+    if family == signalArenaDropAction() return killSlot<fn(Drop, f64, f64) u32>(&signals.dnd.dropActions, slot, generation)
+    if family == signalArenaPointAction() return killSlot<fn(f64, f64) u32>(&signals.dnd.pointActions, slot, generation)
+    if family == signalArenaDropVoid() return killSlot<fn(Drop) void>(&signals.dnd.dropVoids, slot, generation)
+    if family == signalArenaDropDrop() return killSlot<fn(Drop, f64, f64) bool>(&signals.dnd.dropDrops, slot, generation)
+    if family == signalArenaValueDrop() return killSlot<fn(ContentValue, f64, f64) bool>(&signals.dnd.valueDrops, slot, generation)
+    if family == signalArenaPrepare() return killSlot<fn(f64, f64) Option<ContentProvider>>(&signals.dnd.prepares, slot, generation)
+    if family == signalArenaDragVoid() return killSlot<fn(Drag) void>(&signals.dnd.dragVoids, slot, generation)
+    if family == signalArenaDragEnd() return killSlot<fn(Drag, bool) void>(&signals.dnd.dragEnds, slot, generation)
+    if family == signalArenaDragCancel() return killSlot<fn(Drag, u32) bool>(&signals.dnd.dragCancels, slot, generation)
+    true
+}
+
+fn dropDndSignalsOf(&table eventTable, controller u32) void {
+    dropSlotsOf<fn(Drop) bool>(&table.signals.dnd.dropAccepts, controller)
+    dropSlotsOf<fn(Drop, f64, f64) u32>(&table.signals.dnd.dropActions, controller)
+    dropSlotsOf<fn(f64, f64) u32>(&table.signals.dnd.pointActions, controller)
+    dropSlotsOf<fn(Drop) void>(&table.signals.dnd.dropVoids, controller)
+    dropSlotsOf<fn(Drop, f64, f64) bool>(&table.signals.dnd.dropDrops, controller)
+    dropSlotsOf<fn(ContentValue, f64, f64) bool>(&table.signals.dnd.valueDrops, controller)
+    dropSlotsOf<fn(f64, f64) Option<ContentProvider>>(&table.signals.dnd.prepares, controller)
+    dropSlotsOf<fn(Drag) void>(&table.signals.dnd.dragVoids, controller)
+    dropSlotsOf<fn(Drag, bool) void>(&table.signals.dnd.dragEnds, controller)
+    dropSlotsOf<fn(Drag, u32) bool>(&table.signals.dnd.dragCancels, controller)
+}
+
+fn connectDropAccept(controller u32, signal u8, $callback fn(Drop) bool) SignalHandler {
+    var pending Option<fn(Drop) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drop) bool>(&table.signals.dnd.dropAccepts, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDropAccept() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDropAccept(callback fn(Drop) bool, drop Drop) bool { callback(drop) }
+
+/// Emits a signal with g_signal_accumulator_first_wins: the first live handler answers; None when
+/// no handler is connected and the class handler runs.
+fn emitDropAccept(controller u32, signal u8, drop Drop) Option<bool> {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drop) bool>(&table.signals.dnd.dropAccepts, controller, signal)
+    })
+    var answer Option<bool> = .None
+    var index u64 = 0
+    var answered = false
+    while index < slots.len() && !answered {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drop) bool>> capture(slot) { table.signals.dnd.dropAccepts.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = .Some(callDropAccept(handler.callback, drop))
+            answered = true
+        }
+        var back Option<signalSlot<fn(Drop) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDropAccept(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dropAccepts.restore(slot, $item)
+        })
+    }
+    answer
+}
+
+fn connectDropAction(controller u32, signal u8, $callback fn(Drop, f64, f64) u32) SignalHandler {
+    var pending Option<fn(Drop, f64, f64) u32> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drop, f64, f64) u32>(&table.signals.dnd.dropActions, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDropAction() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDropAction(callback fn(Drop, f64, f64) u32, drop Drop, x f64, y f64) u32 { callback(drop, x, y) }
+
+/// Emits a signal with g_signal_accumulator_first_wins: the first live handler answers; None when
+/// no handler is connected and the class handler runs.
+fn emitDropAction(controller u32, signal u8, drop Drop, x f64, y f64) Option<u32> {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drop, f64, f64) u32>(&table.signals.dnd.dropActions, controller, signal)
+    })
+    var answer Option<u32> = .None
+    var index u64 = 0
+    var answered = false
+    while index < slots.len() && !answered {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drop, f64, f64) u32>> capture(slot) { table.signals.dnd.dropActions.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = .Some(callDropAction(handler.callback, drop, x, y))
+            answered = true
+        }
+        var back Option<signalSlot<fn(Drop, f64, f64) u32>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDropAction(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dropActions.restore(slot, $item)
+        })
+    }
+    answer
+}
+
+fn connectPointAction(controller u32, signal u8, $callback fn(f64, f64) u32) SignalHandler {
+    var pending Option<fn(f64, f64) u32> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(f64, f64) u32>(&table.signals.dnd.pointActions, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaPointAction() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callPointAction(callback fn(f64, f64) u32, x f64, y f64) u32 { callback(x, y) }
+
+/// Emits a signal with g_signal_accumulator_first_wins: the first live handler answers; None when
+/// no handler is connected and the class handler runs.
+fn emitPointAction(controller u32, signal u8, x f64, y f64) Option<u32> {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(f64, f64) u32>(&table.signals.dnd.pointActions, controller, signal)
+    })
+    var answer Option<u32> = .None
+    var index u64 = 0
+    var answered = false
+    while index < slots.len() && !answered {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(f64, f64) u32>> capture(slot) { table.signals.dnd.pointActions.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = .Some(callPointAction(handler.callback, x, y))
+            answered = true
+        }
+        var back Option<signalSlot<fn(f64, f64) u32>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaPointAction(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.pointActions.restore(slot, $item)
+        })
+    }
+    answer
+}
+
+fn connectDropVoid(controller u32, signal u8, $callback fn(Drop) void) SignalHandler {
+    var pending Option<fn(Drop) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drop) void>(&table.signals.dnd.dropVoids, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDropVoid() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDropVoid(callback fn(Drop) void, drop Drop) void { callback(drop) }
+
+/// Emits a signal to every live handler.
+fn emitDropVoid(controller u32, signal u8, drop Drop) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drop) void>(&table.signals.dnd.dropVoids, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drop) void>> capture(slot) { table.signals.dnd.dropVoids.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callDropVoid(handler.callback, drop)
+        }
+        var back Option<signalSlot<fn(Drop) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDropVoid(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dropVoids.restore(slot, $item)
+        })
+    }
+}
+
+fn connectDropDrop(controller u32, signal u8, $callback fn(Drop, f64, f64) bool) SignalHandler {
+    var pending Option<fn(Drop, f64, f64) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drop, f64, f64) bool>(&table.signals.dnd.dropDrops, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDropDrop() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDropDrop(callback fn(Drop, f64, f64) bool, drop Drop, x f64, y f64) bool { callback(drop, x, y) }
+
+/// Emits a signal with g_signal_accumulator_first_wins: the first live handler answers; None when
+/// no handler is connected and the class handler runs.
+fn emitDropDrop(controller u32, signal u8, drop Drop, x f64, y f64) Option<bool> {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drop, f64, f64) bool>(&table.signals.dnd.dropDrops, controller, signal)
+    })
+    var answer Option<bool> = .None
+    var index u64 = 0
+    var answered = false
+    while index < slots.len() && !answered {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drop, f64, f64) bool>> capture(slot) { table.signals.dnd.dropDrops.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = .Some(callDropDrop(handler.callback, drop, x, y))
+            answered = true
+        }
+        var back Option<signalSlot<fn(Drop, f64, f64) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDropDrop(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dropDrops.restore(slot, $item)
+        })
+    }
+    answer
+}
+
+fn connectValueDrop(controller u32, signal u8, $callback fn(ContentValue, f64, f64) bool) SignalHandler {
+    var pending Option<fn(ContentValue, f64, f64) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(ContentValue, f64, f64) bool>(&table.signals.dnd.valueDrops, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaValueDrop() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callValueDrop(callback fn(ContentValue, f64, f64) bool, value ContentValue, x f64, y f64) bool { callback(value, x, y) }
+
+/// Emits a signal with g_signal_accumulator_first_wins: the first live handler answers; None when
+/// no handler is connected and the class handler runs.
+fn emitValueDrop(controller u32, signal u8, value ContentValue, x f64, y f64) Option<bool> {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(ContentValue, f64, f64) bool>(&table.signals.dnd.valueDrops, controller, signal)
+    })
+    var answer Option<bool> = .None
+    var index u64 = 0
+    var answered = false
+    while index < slots.len() && !answered {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(ContentValue, f64, f64) bool>> capture(slot) { table.signals.dnd.valueDrops.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = .Some(callValueDrop(handler.callback, value, x, y))
+            answered = true
+        }
+        var back Option<signalSlot<fn(ContentValue, f64, f64) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaValueDrop(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.valueDrops.restore(slot, $item)
+        })
+    }
+    answer
+}
+
+fn connectPrepare(controller u32, signal u8, $callback fn(f64, f64) Option<ContentProvider>) SignalHandler {
+    var pending Option<fn(f64, f64) Option<ContentProvider>> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(f64, f64) Option<ContentProvider>>(&table.signals.dnd.prepares, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaPrepare() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callPrepare(callback fn(f64, f64) Option<ContentProvider>, x f64, y f64) Option<ContentProvider> { callback(x, y) }
+
+/// Emits a signal with g_signal_accumulator_first_wins: the first live handler answers; None when
+/// no handler is connected and the class handler runs.
+fn emitPrepare(controller u32, signal u8, x f64, y f64) Option<Option<ContentProvider>> {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(f64, f64) Option<ContentProvider>>(&table.signals.dnd.prepares, controller, signal)
+    })
+    var answer Option<Option<ContentProvider>> = .None
+    var index u64 = 0
+    var answered = false
+    while index < slots.len() && !answered {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(f64, f64) Option<ContentProvider>>> capture(slot) { table.signals.dnd.prepares.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = .Some(callPrepare(handler.callback, x, y))
+            answered = true
+        }
+        var back Option<signalSlot<fn(f64, f64) Option<ContentProvider>>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaPrepare(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.prepares.restore(slot, $item)
+        })
+    }
+    answer
+}
+
+fn connectDragVoid(controller u32, signal u8, $callback fn(Drag) void) SignalHandler {
+    var pending Option<fn(Drag) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drag) void>(&table.signals.dnd.dragVoids, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDragVoid() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDragVoid(callback fn(Drag) void, drag Drag) void { callback(drag) }
+
+/// Emits a signal to every live handler.
+fn emitDragVoid(controller u32, signal u8, drag Drag) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drag) void>(&table.signals.dnd.dragVoids, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drag) void>> capture(slot) { table.signals.dnd.dragVoids.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callDragVoid(handler.callback, drag)
+        }
+        var back Option<signalSlot<fn(Drag) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDragVoid(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dragVoids.restore(slot, $item)
+        })
+    }
+}
+
+fn connectDragEnd(controller u32, signal u8, $callback fn(Drag, bool) void) SignalHandler {
+    var pending Option<fn(Drag, bool) void> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drag, bool) void>(&table.signals.dnd.dragEnds, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDragEnd() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDragEnd(callback fn(Drag, bool) void, drag Drag, deleteData bool) void { callback(drag, deleteData) }
+
+/// Emits a signal to every live handler.
+fn emitDragEnd(controller u32, signal u8, drag Drag, deleteData bool) void {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drag, bool) void>(&table.signals.dnd.dragEnds, controller, signal)
+    })
+    var index u64 = 0
+    while index < slots.len() {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drag, bool) void>> capture(slot) { table.signals.dnd.dragEnds.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            callDragEnd(handler.callback, drag, deleteData)
+        }
+        var back Option<signalSlot<fn(Drag, bool) void>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDragEnd(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dragEnds.restore(slot, $item)
+        })
+    }
+}
+
+fn connectDragCancel(controller u32, signal u8, $callback fn(Drag, u32) bool) SignalHandler {
+    var pending Option<fn(Drag, u32) bool> = .Some(callback)
+    events.Edit(fn(&table eventTable) SignalHandler capture(controller, signal, &pending) {
+        const moved = replace pending with .None
+        const handler = moved else { panic("handler was already stored") }
+        const generation = nextSignalGeneration(&table.signals)
+        const slot = addSlot<fn(Drag, u32) bool>(&table.signals.dnd.dragCancels, generation, controller, signal, $handler)
+        SignalHandler { family = signalArenaDragCancel() slot = slot generation = generation thread = currentUiThread() }
+    })
+}
+
+fn callDragCancel(callback fn(Drag, u32) bool, drag Drag, reason u32) bool { callback(drag, reason) }
+
+/// Emits a boolean signal; handlers run until one returns true.
+fn emitDragCancel(controller u32, signal u8, drag Drag, reason u32) bool {
+    var slots = events.Edit(fn(&table eventTable) own arena<u64> capture(controller, signal) {
+        slotsFor<fn(Drag, u32) bool>(&table.signals.dnd.dragCancels, controller, signal)
+    })
+    var answer = false
+    var index u64 = 0
+    while index < slots.len() && !answer {
+        const slot = visitArena<u64, u64>(&slots, index, fn(value u64) u64 { value })
+        index += 1
+        var taken = events.Edit(fn(&table eventTable) Option<signalSlot<fn(Drag, u32) bool>> capture(slot) { table.signals.dnd.dragCancels.take(slot) })
+        const handler = replace taken with .None else { continue }
+        if handler.live {
+            answer = callDragCancel(handler.callback, drag, reason)
+        }
+        var back Option<signalSlot<fn(Drag, u32) bool>> = .Some(handler)
+        events.Edit(fn(&table eventTable) void capture(slot, &back) {
+            const restored = replace back with .None
+            const parked = restored else { return }
+            var item = parked
+            if takeDisconnected(&table.signals, signalArenaDragCancel(), slot) {
+                item.live = false
+            }
+            table.signals.dnd.dragCancels.restore(slot, $item)
+        })
+    }
+    answer
+}

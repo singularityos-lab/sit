@@ -284,9 +284,38 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     placeCachedIcon(&state, slot, &nodes, &scene, clip, cached, key, palette, place, iconBox)
 }
 
+/// gtk_icon_paintable_ensure_node and the node branch of snapshot_with_weight: a symbolic SVG GTK
+/// converts to paths draws them under the device transform; false when the icon takes the texture path.
+fn placeIconNode(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
+    const taken = state.iconCache.take(cached) else { return false }
+    var entry = taken
+    if !entry.symbolic {
+        state.iconCache.restore(cached, $entry)
+        return false
+    }
+    if !entry.nodeParsed {
+        entry.nodeParsed = true
+        entry.node = parseSymbolicIcon(entry.source)
+    }
+    const parsed = replace entry.node with .None
+    const found = parsed else {
+        state.iconCache.restore(cached, $entry)
+        return false
+    }
+    var icon = found
+    state.iconCache.restore(cached, $entry)
+    const drawn = placeSymbolicPaths(&state, slot, &nodes, &scene, clip, &icon, cacheKey, palette, place, iconBox)
+    const back = state.iconCache.take(cached) else { return drawn }
+    var restored = back
+    restored.node = .Some(icon)
+    state.iconCache.restore(cached, $restored)
+    drawn
+}
+
 /// The cached icon at index rasterized at place, in window coordinates, through the glyph atlas,
 /// then the style's icon transform, filter and shadows around iconBox.
 fn placeCachedIcon(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, cached u64, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) void {
+    if placeIconNode(&state, slot, &nodes, &scene, clip, cached, cacheKey, palette, place, iconBox) return
     const device = realOf(state.scale)
     const originX = place[0] * device
     const originY = place[1] * device
@@ -339,6 +368,8 @@ struct resolvedIcon {
     width f64
     height f64
     texture Option<own rgbaLayer>
+    nodeParsed bool
+    node Option<own symbolicIcon>
     used u64
 }
 
@@ -373,6 +404,8 @@ fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64>
         width = 0.0
         height = 0.0
         texture = .None
+        nodeParsed = false
+        node = .None
         used = clock
     }
     match chooseIcon(&state.icons, &names, size, scale, 1, 0) {
@@ -465,6 +498,8 @@ fn resolveSymbolicLocation(&state UiState, location String) Option<u64> {
         width = 0.0
         height = 0.0
         texture = .None
+        nodeParsed = false
+        node = .None
         used = state.iconClock
     }
     match loadLocationBytes(location) {

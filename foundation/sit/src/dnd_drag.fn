@@ -1,0 +1,451 @@
+package sit
+
+import std.bytes
+import std.text
+
+/// GdkDragCancelReason.
+fn DragCancelNoTarget() u32 {
+    0
+}
+
+fn DragCancelUserCancelled() u32 {
+    1
+}
+
+fn DragCancelError() u32 {
+    2
+}
+
+/// A GdkWaylandDrag. Its holders are the drag source that started it, the seat until drop_done,
+/// and each drop that comes from it; the data source and the drag surface go with the last one.
+struct dragRecord {
+    id u64
+    content u64
+    actions u32
+    selectedAction u32
+    formats ContentFormats
+    origin u32
+    source u64
+    surface u64
+    started bool
+    icon WidgetId
+    hotX i32
+    hotY i32
+    sentHotX i32
+    sentHotY i32
+    dropDone bool
+    surfaceHidden bool
+    cursor String
+    sourceController u32
+    sourceGeneration u32
+    holders u32
+}
+
+/// GdkDrag.
+struct Drag {
+    Id u64
+    thread UiThread
+
+    /// gdk_drag_get_actions.
+    fn GetActions(self) u32 {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) u32 capture(id) {
+            const found = dragOf(&state, id) else { return 0 }
+            found.actions
+        })
+    }
+
+    /// gdk_drag_get_selected_action.
+    fn GetSelectedAction(self) u32 {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) u32 capture(id) {
+            const found = dragOf(&state, id) else { return 0 }
+            found.selectedAction
+        })
+    }
+
+    /// gdk_drag_get_formats.
+    fn GetFormats(self) ContentFormats {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) ContentFormats capture(id) {
+            const found = dragOf(&state, id) else { return emptyContentFormats() }
+            copyFormats(found.formats)
+        })
+    }
+
+    /// gdk_drag_get_content.
+    fn GetContent(self) ContentProvider {
+        const id = self.Id
+        const content = ui.Edit(fn(&state UiState) u64 capture(id) {
+            const found = dragOf(&state, id) else { return 0 }
+            found.content
+        })
+        ContentProvider { Id = content thread = currentUiThread() }
+    }
+
+    /// gdk_drag_drop_done.
+    fn DropDone(self, success bool) void {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) void capture(id, success) { dragDropDone(&state, id, success) })
+    }
+
+    /// gdk_drag_set_hotspot.
+    fn SetHotspot(self, x i32, y i32) void {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) void capture(id, x, y) { dragSetHotspot(&state, id, x, y) })
+    }
+}
+
+fn dragIndex(&state UiState, id u64) Option<u64> {
+    var index u64 = 0
+    while index < state.dnd.drags.len() {
+        const found = visitArena<dragRecord, u64>(&state.dnd.drags, index, fn(item dragRecord) u64 { item.id })
+        if found == id return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn copyDrag(record dragRecord) dragRecord {
+    dragRecord {
+        id = record.id
+        content = record.content
+        actions = record.actions
+        selectedAction = record.selectedAction
+        formats = copyFormats(record.formats)
+        origin = record.origin
+        source = record.source
+        surface = record.surface
+        started = record.started
+        icon = record.icon
+        hotX = record.hotX
+        hotY = record.hotY
+        sentHotX = record.sentHotX
+        sentHotY = record.sentHotY
+        dropDone = record.dropDone
+        surfaceHidden = record.surfaceHidden
+        cursor = text.Copy(record.cursor)
+        sourceController = record.sourceController
+        sourceGeneration = record.sourceGeneration
+        holders = record.holders
+    }
+}
+
+fn dragOf(&state UiState, id u64) Option<dragRecord> {
+    const index = dragIndex(&state, id) else { return .None }
+    .Some(visitArena<dragRecord, dragRecord>(&state.dnd.drags, index, fn(item dragRecord) dragRecord { copyDrag(item) }))
+}
+
+fn storeDrag(&state UiState, record dragRecord) void {
+    const index = dragIndex(&state, record.id) else { return }
+    const old = state.dnd.drags.take(index) else { return }
+    discard old
+    const owned = copyDrag(record)
+    state.dnd.drags.restore(index, $owned)
+}
+
+/// gdk_drag_get_content of a drag that still exists.
+fn dragContentOf(&state UiState, id u64) Option<u64> {
+    const record = dragOf(&state, id) else { return .None }
+    if record.content == 0 return .None
+    .Some(record.content)
+}
+
+/// gdk_drag_begin with _gdk_wayland_surface_drag_begin: the drag holds the content, its formats are
+/// the formats of the content, and the seat holds the drag. The data source, the drag surface and
+/// wl_data_device.start_drag are made by the loop that owns the display, before it reads again.
+fn gdkDragBegin(&state UiState, origin u32, content u64, actions u32) u64 {
+    state.dnd.sequence += 1
+    const id = state.dnd.sequence
+    providerRef(&state, content)
+    const formats = providerFormats(&state, content)
+    discard state.dnd.drags.add(dragRecord {
+        id = id
+        content = content
+        actions = actions
+        selectedAction = 0
+        formats = formats
+        origin = origin
+        source = 0
+        surface = 0
+        started = false
+        icon = noWidgetId()
+        hotX = 0
+        hotY = 0
+        sentHotX = 0
+        sentHotY = 0
+        dropDone = false
+        surfaceHidden = false
+        cursor = ""
+        sourceController = noController()
+        sourceGeneration = 0
+        holders = 2
+    })
+    state.dnd.seatDrag = id
+    dragUpdateCursor(&state, id)
+    markDrawPending(&state)
+    id
+}
+
+/// g_object_ref of a drag.
+fn holdDrag(&state UiState, id u64) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    found.holders += 1
+    storeDrag(&state, found)
+}
+
+/// g_object_unref of a drag: gdk_wayland_drag_finalize with the last holder. The cursor goes back,
+/// the data source is destroyed and the drag surface with its icon goes away.
+fn unholdDrag(&state UiState, id u64) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    if found.holders > 0 {
+        found.holders -= 1
+    }
+    storeDrag(&state, found)
+    if found.holders > 0 return
+    if found.source != 0 {
+        wlDataSource { raw = found.source }.Destroy()
+    }
+    if found.surface != 0 {
+        discard state.dnd.deadSurfaces.add(found.surface)
+    }
+    const icon = found.icon
+    const content = found.content
+    const index = dragIndex(&state, id) else { return }
+    const last = state.dnd.drags.len() - 1
+    const taken = state.dnd.drags.take(index) else { return }
+    discard taken
+    if index != last {
+        const moved = state.dnd.drags.take(last) else { return }
+        state.dnd.drags.restore(index, $moved)
+    }
+    state.dnd.drags.truncate(last)
+    if state.dnd.seatDrag == id {
+        state.dnd.seatDrag = 0
+    }
+    providerUnref(&state, content)
+    const slot = liveSlot(&state, icon) else {
+        markDrawPending(&state)
+        return
+    }
+    destroyWidget(&state, slot)
+    markDrawPending(&state)
+}
+
+/// gdk_drag_get_cursor: the cursor names of the drag actions; an action not in the table falls to
+/// the last entry, as the loop of GTK stops before it.
+fn dragCursorName(chosen u32) String {
+    if chosen == 0 return "default"
+    if chosen == DragActionAsk() return "dnd-ask"
+    if chosen == DragActionCopy() return "copy"
+    if chosen == DragActionMove() return "dnd-move"
+    "alias"
+}
+
+/// gdk_wayland_drag_update_cursor: with a data device manager older than version 4 the client sets
+/// the global cursor of the seat; the loop shows it.
+fn dragUpdateCursor(&state UiState, id u64) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    found.cursor = dragCursorName(found.selectedAction)
+    storeDrag(&state, found)
+    markDrawPending(&state)
+}
+
+/// gdk_wayland_drag_set_cursor (drag, NULL).
+fn dragClearCursor(&state UiState, id u64) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    found.cursor = ""
+    storeDrag(&state, found)
+    markDrawPending(&state)
+}
+
+/// gdk_drag_set_selected_action.
+fn dragSetSelectedAction(&state UiState, id u64, chosen u32) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    if found.selectedAction == chosen return
+    found.selectedAction = chosen
+    storeDrag(&state, found)
+    dragUpdateCursor(&state, id)
+}
+
+/// gdk_wayland_drag_set_hotspot: the next buffer of the drag surface moves by the change.
+fn dragSetHotspot(&state UiState, id u64, x i32, y i32) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    if found.hotX == x && found.hotY == y return
+    found.hotX = x
+    found.hotY = y
+    storeDrag(&state, found)
+    markDrawPending(&state)
+}
+
+/// gdk_drag_drop_done with gdk_wayland_drag_drop_done: the seat lets go of the drag, and a drag that
+/// succeeded hides its surface.
+fn dragDropDone(&state UiState, id u64, success bool) void {
+    const existing = dragOf(&state, id) else { return }
+    var found = existing
+    if found.dropDone return
+    found.dropDone = true
+    if success {
+        found.surfaceHidden = true
+    }
+    storeDrag(&state, found)
+    if state.dnd.seatDrag == id {
+        state.dnd.seatDrag = 0
+        unholdDrag(&state, id)
+    }
+    markDrawPending(&state)
+}
+
+/// The data source a wl_data_source event belongs to.
+fn dragOfSource(&state UiState, source u64) u64 {
+    var index u64 = 0
+    while index < state.dnd.drags.len() {
+        const found = visitArena<dragRecord, [2]u64>(&state.dnd.drags, index, fn(item dragRecord) [2]u64 { [item.source, item.id] })
+        if found[0] == source && source != 0 return found[1]
+        index += 1
+    }
+    0
+}
+
+/// The drag source controller still listening on a drag, as its handlers are connected.
+fn dragListener(&state UiState, id u64) u32 {
+    const found = dragOf(&state, id) else { return noController() }
+    if found.sourceController == noController() return noController()
+    if !controllerAlive(&state, found.sourceController, found.sourceGeneration) return noController()
+    found.sourceController
+}
+
+/// data_source_send: gdk_drag_write_async to the pipe off the UI task.
+fn dragSourceSend(&selections waylandSelections, &transfers arena<selectionTransfer>, source u64, mime String, fd i32, stopFd i32, done Sender<u64>) void {
+    const written = ui.Edit(fn(&state UiState) Option<own bytes.Bytes> capture(source, mime) {
+        const drag = dragOfSource(&state, source)
+        if drag == 0 return .None
+        const content = dragContentOf(&state, drag) else { return .None }
+        providerSerialize(&state, content, mime)
+    })
+    const data = written else {
+        discard selectionCloseNative(fd)
+        return
+    }
+    selections.nextTransfer += 1
+    const id = selections.nextTransfer
+    const writing = spawn writeSelection(fd, stopFd, $data, id, done.clone())
+    discard transfers.add(selectionTransfer { id = id work = writing })
+}
+
+/// data_source_cancelled: gdk_drag_cancel with GDK_DRAG_CANCEL_ERROR. The drag source handles
+/// ::cancel first; the class handler then clears the cursor and finishes the drag as failed.
+fn dragSourceCancelled(source u64) void {
+    const drag = ui.Edit(fn(&state UiState) u64 capture(source) { dragOfSource(&state, source) })
+    if drag == 0 return
+    dragCancelWithError(drag)
+}
+
+/// gdk_drag_cancel with GDK_DRAG_CANCEL_ERROR on a drag of this client.
+fn dragCancelWithError(id u64) void {
+    const found = ui.Edit(fn(&state UiState) [2]u64 capture(id) {
+        const existing = dragOf(&state, id) else { return [0, 0] }
+        const drag = existing.id
+        holdDrag(&state, drag)
+        [drag, u64.From(dragListener(&state, drag))]
+    })
+    const drag = found[0]
+    if drag == 0 return
+    const listener = u32.From(found[1]) else { noController() }
+    if listener != noController() {
+        dragSourceCancelCallback(listener, drag, DragCancelError())
+    }
+    ui.Edit(fn(&state UiState) void capture(drag) {
+        dragClearCursor(&state, drag)
+        dragDropDone(&state, drag, false)
+        unholdDrag(&state, drag)
+    })
+}
+
+/// data_source_dnd_drop_performed: the class handler clears the cursor.
+fn dragSourceDropPerformed(source u64) void {
+    ui.Edit(fn(&state UiState) void capture(source) {
+        const drag = dragOfSource(&state, source)
+        if drag == 0 return
+        dragClearCursor(&state, drag)
+    })
+}
+
+/// data_source_dnd_finished: ::dnd-finished reaches the drag source, then the drag is done.
+fn dragSourceDndFinished(source u64) void {
+    const found = ui.Edit(fn(&state UiState) [2]u64 capture(source) {
+        const drag = dragOfSource(&state, source)
+        if drag == 0 return [0, 0]
+        holdDrag(&state, drag)
+        [drag, u64.From(dragListener(&state, drag))]
+    })
+    const drag = found[0]
+    if drag == 0 return
+    const listener = u32.From(found[1]) else { noController() }
+    if listener != noController() {
+        dragSourceDragEnd(listener, drag, true)
+    }
+    ui.Edit(fn(&state UiState) void capture(drag) {
+        dragDropDone(&state, drag, true)
+        unholdDrag(&state, drag)
+    })
+}
+
+/// data_source_action.
+fn dragSourceAction(source u64, chosen u32) void {
+    ui.Edit(fn(&state UiState) void capture(source, chosen) {
+        const drag = dragOfSource(&state, source)
+        if drag == 0 return
+        dragSetSelectedAction(&state, drag, wlToGdkActions(chosen))
+    })
+}
+
+/// A drag the loop has to start on the display: its origin native, data source formats, actions
+/// and the icon its surface shows.
+struct dragStart {
+    id u64
+    origin u32
+    mimes String
+    actions u32
+}
+
+/// The drags begun since the loop last ran: they are marked started as the loop takes them.
+fn takeDragStarts() own arena<dragStart> {
+    ui.Edit(fn(&state UiState) own arena<dragStart> {
+        var found = newArena<dragStart>()
+        var index u64 = 0
+        while index < state.dnd.drags.len() {
+            const taken = state.dnd.drags.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            if !record.started {
+                record.started = true
+                const serializable = formatsUnionSerializeMimeTypes(copyFormats(record.formats))
+                const mimes = text.Copy(serializable.mimeTypes)
+                discard found.add(dragStart { id = record.id origin = record.origin mimes = mimes actions = record.actions })
+            }
+            state.dnd.drags.restore(index, $record)
+            index += 1
+        }
+        found
+    })
+}
+
+/// Records the data source and the drag surface made for a drag.
+fn dragStarted(id u64, source u64, surface u64) void {
+    ui.Edit(fn(&state UiState) void capture(id, source, surface) {
+        const existing = dragOf(&state, id) else { return }
+        var found = existing
+        found.source = source
+        found.surface = surface
+        storeDrag(&state, found)
+    })
+}

@@ -43,6 +43,11 @@ struct waylandSelections {
     offer u64
     pendingOffer u64
     pendingFormats u8
+    pendingMimes String
+    pendingSourceActions u32
+    pendingAction u32
+    dndX f64
+    dndY f64
     primaryOffer u64
     pendingPrimary u64
     pendingPrimaryFormats u8
@@ -64,6 +69,11 @@ fn newWaylandSelections(manager Option<wlDataDeviceManager>, primaryManager Opti
         offer = 0
         pendingOffer = 0
         pendingFormats = 0
+        pendingMimes = ""
+        pendingSourceActions = 0
+        pendingAction = 0
+        dndX = 0.0
+        dndY = 0.0
         primaryOffer = 0
         pendingPrimary = 0
         pendingPrimaryFormats = 0
@@ -153,12 +163,17 @@ fn selectionDataOffer(&selections waylandSelections, id u64) void {
     destroyOfferRaw(selections.pendingOffer)
     selections.pendingOffer = id
     selections.pendingFormats = 0
+    selections.pendingMimes = ""
+    selections.pendingSourceActions = 0
+    selections.pendingAction = 0
 }
 
 /// data_offer_offer: one mime type of the pending offer.
 fn selectionOfferMime(&selections waylandSelections, proxy u64, mime String) void {
     if proxy == selections.pendingOffer {
+        if mime == localDndMime() return
         selections.pendingFormats = selections.pendingFormats | selectionMimeBit(mime)
+        selections.pendingMimes = contentListAdd(selections.pendingMimes, mime)
         return
     }
     if proxy == selections.pendingPrimary {

@@ -665,6 +665,7 @@ fn gestureEmitBegin(id u32, sequence u64) void {
         Click: { clickBegin(id, sequence) }
         Drag: { dragBegin(id, sequence) }
         Pan: { dragBegin(id, sequence) }
+        DragSource: { dragSourceGestureBegin(id, sequence) }
         LongPress: { longPressBegin(id) }
         _: {}
     }
@@ -677,6 +678,7 @@ fn gestureEmitUpdate(id u32, sequence u64) void {
         Click: { clickUpdate(id, sequence) }
         Drag: { dragUpdate(id, sequence) }
         Pan: { dragUpdate(id, sequence) }
+        DragSource: { dragSourceGestureUpdate(id, sequence) }
         LongPress: { longPressUpdate(id, sequence) }
         Swipe: { swipeAppend(id, sequence) }
         _: {}

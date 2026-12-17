@@ -1,0 +1,774 @@
+package sit
+
+import std.bytes
+import std.text
+
+/// GdkDragAction.
+fn DragActionNone() u32 {
+    0
+}
+
+fn DragActionCopy() u32 {
+    1
+}
+
+fn DragActionMove() u32 {
+    2
+}
+
+fn DragActionLink() u32 {
+    4
+}
+
+fn DragActionAsk() u32 {
+    8
+}
+
+/// gdk_drag_action_is_unique.
+fn dragActionIsUnique(chosen u32) bool {
+    (chosen & (chosen - 1)) == 0
+}
+
+/// WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, _MOVE and _ASK.
+fn wlActionCopy() u32 {
+    1
+}
+
+fn wlActionMove() u32 {
+    2
+}
+
+fn wlActionAsk() u32 {
+    4
+}
+
+/// gdk_to_wl_actions.
+fn gdkToWlActions(chosen u32) u32 {
+    var actions u32 = 0
+    if (chosen & (DragActionCopy() | DragActionLink())) != 0 {
+        actions = actions | wlActionCopy()
+    }
+    if (chosen & DragActionMove()) != 0 {
+        actions = actions | wlActionMove()
+    }
+    if (chosen & DragActionAsk()) != 0 {
+        actions = actions | wlActionAsk()
+    }
+    actions
+}
+
+/// gdk_wayland_actions_to_gdk_actions and _wl_to_gdk_actions.
+fn wlToGdkActions(actions u32) u32 {
+    var result u32 = 0
+    if (actions & wlActionCopy()) != 0 {
+        result = result | DragActionCopy()
+    }
+    if (actions & wlActionMove()) != 0 {
+        result = result | DragActionMove()
+    }
+    if (actions & wlActionAsk()) != 0 {
+        result = result | DragActionAsk()
+    }
+    result
+}
+
+/// GDK_WAYLAND_LOCAL_DND_MIME_TYPE.
+fn localDndMime() String {
+    "application/x-gtk-local-dnd"
+}
+
+/// The GdkDropPrivate states.
+fn dropStateNone() u8 {
+    0
+}
+
+fn dropStateDropping() u8 {
+    1
+}
+
+fn dropStateFinished() u8 {
+    2
+}
+
+/// A GdkDrop with the fields of GdkWaylandDrop and of the GtkDrop gtkdrop.c keeps on it. The seat
+/// holds it from enter to leave; each drop target holds it while it works with it.
+struct dropRecord {
+    id u64
+    offer u64
+    serial u32
+    window u32
+    drag u64
+    formats ContentFormats
+    actions u32
+    sourceActions u32
+    chosen u32
+    entered bool
+    stage u8
+    waiting bool
+    active bool
+    seatHeld bool
+    holders u32
+}
+
+/// GdkDrop.
+struct Drop {
+    Id u64
+    thread UiThread
+
+    /// gdk_drop_get_actions.
+    fn GetActions(self) u32 {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) u32 capture(id) {
+            const found = dropOf(&state, id) else { return 0 }
+            found.actions
+        })
+    }
+
+    /// gdk_drop_get_formats.
+    fn GetFormats(self) ContentFormats {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) ContentFormats capture(id) {
+            const found = dropOf(&state, id) else { return emptyContentFormats() }
+            copyFormats(found.formats)
+        })
+    }
+
+    /// gdk_drop_get_drag: the local drag this drop comes from.
+    fn GetDrag(self) Option<Drag> {
+        const id = self.Id
+        const drag = ui.Edit(fn(&state UiState) u64 capture(id) {
+            const found = dropOf(&state, id) else { return 0 }
+            found.drag
+        })
+        if drag == 0 return .None
+        .Some(Drag { Id = drag thread = currentUiThread() })
+    }
+
+    /// gdk_drop_status.
+    fn Status(self, actions u32, preferred u32) void {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) void capture(id, actions, preferred) { dropStatus(&state, id, actions, preferred) })
+    }
+
+    /// gdk_drop_finish.
+    fn Finish(self, chosen u32) void {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) void capture(id, chosen) { dropFinish(&state, id, chosen) })
+    }
+
+    /// gdk_drop_read_value_async for a value of typeName, delivered on the UI thread: None when the
+    /// drop cannot give one.
+    fn ReadValue(self, typeName String, $handler fn($Option<ContentValue>) void) void {
+        dropReadValue(self.Id, typeName, $handler)
+    }
+
+    /// gdk_drop_read_async: the bytes of the first of mimes the drop offers, with that mime type.
+    fn Read(self, mimes [String], $handler fn($Option<own bytes.Bytes>, String) void) void {
+        var list = ""
+        var index usize = 0
+        while index < len(mimes) {
+            list = contentListAdd(list, mimes[index])
+            index += 1
+        }
+        dropRead(self.Id, ContentFormats { gtypes = "" mimeTypes = list }, $handler)
+    }
+}
+
+fn dropIndex(&state UiState, id u64) Option<u64> {
+    var index u64 = 0
+    while index < state.dnd.drops.len() {
+        const found = visitArena<dropRecord, u64>(&state.dnd.drops, index, fn(item dropRecord) u64 { item.id })
+        if found == id return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn copyDrop(record dropRecord) dropRecord {
+    dropRecord {
+        id = record.id
+        offer = record.offer
+        serial = record.serial
+        window = record.window
+        drag = record.drag
+        formats = copyFormats(record.formats)
+        actions = record.actions
+        sourceActions = record.sourceActions
+        chosen = record.chosen
+        entered = record.entered
+        stage = record.stage
+        waiting = record.waiting
+        active = record.active
+        seatHeld = record.seatHeld
+        holders = record.holders
+    }
+}
+
+fn dropOf(&state UiState, id u64) Option<dropRecord> {
+    const index = dropIndex(&state, id) else { return .None }
+    .Some(visitArena<dropRecord, dropRecord>(&state.dnd.drops, index, fn(item dropRecord) dropRecord { copyDrop(item) }))
+}
+
+fn storeDrop(&state UiState, record dropRecord) void {
+    const index = dropIndex(&state, record.id) else { return }
+    const old = state.dnd.drops.take(index) else { return }
+    discard old
+    const owned = copyDrop(record)
+    state.dnd.drops.restore(index, $owned)
+}
+
+/// gdk_wayland_drop_new.
+fn newDrop(&state UiState, offer u64, serial u32, window u32, drag u64, formats ContentFormats) u64 {
+    state.dnd.sequence += 1
+    const id = state.dnd.sequence
+    discard state.dnd.drops.add(dropRecord {
+        id = id
+        offer = offer
+        serial = serial
+        window = window
+        drag = drag
+        formats = copyFormats(formats)
+        actions = 0
+        sourceActions = 0
+        chosen = 0
+        entered = false
+        stage = dropStateNone()
+        waiting = false
+        active = false
+        seatHeld = true
+        holders = 0
+    })
+    id
+}
+
+/// gdk_wayland_drop_finalize once nothing holds the drop: the offer goes with it.
+fn releaseDropIfUnheld(&state UiState, id u64) void {
+    const record = dropOf(&state, id) else { return }
+    if record.seatHeld || record.holders > 0 return
+    if record.offer != 0 {
+        wlDataOffer { raw = record.offer }.Destroy()
+    }
+    const index = dropIndex(&state, id) else { return }
+    const last = state.dnd.drops.len() - 1
+    const taken = state.dnd.drops.take(index) else { return }
+    discard taken
+    if index != last {
+        const moved = state.dnd.drops.take(last) else { return }
+        state.dnd.drops.restore(index, $moved)
+    }
+    state.dnd.drops.truncate(last)
+    if record.drag != 0 {
+        unholdDrag(&state, record.drag)
+    }
+}
+
+/// g_object_ref of a drop by a drop target.
+fn holdDrop(&state UiState, id u64) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    record.holders += 1
+    storeDrop(&state, record)
+}
+
+/// g_object_unref of a drop by a drop target.
+fn unholdDrop(&state UiState, id u64) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    if record.holders > 0 {
+        record.holders -= 1
+    }
+    storeDrop(&state, record)
+    releaseDropIfUnheld(&state, id)
+}
+
+/// The seat lets go of its drop on leave, as g_clear_object (&seat->drop).
+fn seatReleaseDrop(&state UiState, id u64) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    record.seatHeld = false
+    storeDrop(&state, record)
+    releaseDropIfUnheld(&state, id)
+}
+
+/// gdk_wayland_drop_update_actions with gdk_drop_set_actions.
+fn dropUpdateActions(&state UiState, id u64) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    var wlActions = record.chosen
+    if record.chosen == 0 || (record.chosen & wlActionAsk()) != 0 {
+        wlActions = record.sourceActions
+    }
+    var actions u32 = 0
+    if (wlActions & wlActionCopy()) != 0 {
+        actions = actions | DragActionCopy()
+    }
+    if (wlActions & wlActionMove()) != 0 {
+        actions = actions | DragActionMove()
+    }
+    if record.stage != dropStateNone() return
+    record.actions = actions
+    storeDrop(&state, record)
+}
+
+/// gdk_wayland_drop_set_source_actions.
+fn dropSetSourceActions(&state UiState, id u64, actions u32) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    record.sourceActions = actions
+    storeDrop(&state, record)
+    dropUpdateActions(&state, id)
+}
+
+/// gdk_wayland_drop_set_action.
+fn dropSetAction(&state UiState, id u64, chosen u32) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    record.chosen = chosen
+    storeDrop(&state, record)
+    dropUpdateActions(&state, id)
+}
+
+/// gdk_wayland_drop_drop_set_status: a local drag is accepted with the local mime type, any other
+/// with the first mime type that is not DELETE.
+fn dropSetStatus(&state UiState, record dropRecord, accepted bool) void {
+    const offer = wlDataOffer { raw = record.offer }
+    if accepted {
+        if record.drag != 0 {
+            offer.Accept(record.serial, .Some(localDndMime()))
+            return
+        }
+        var mimes = contentEntries(record.formats.mimeTypes)
+        var index u64 = 0
+        while index < mimes.len() {
+            const mime = visitArena<String, String>(&mimes, index, fn(item String) String { text.Copy(item) })
+            index += 1
+            if mime != "DELETE" {
+                offer.Accept(record.serial, .Some(mime))
+                return
+            }
+        }
+    }
+    offer.Accept(record.serial, .None)
+}
+
+/// gdk_wayland_drop_commit_status: the data device manager is bound at version 3, which has
+/// wl_data_offer.set_actions.
+fn dropCommitStatus(&state UiState, record dropRecord, actions u32, preferred u32) void {
+    wlDataOffer { raw = record.offer }.SetActions(gdkToWlActions(actions), gdkToWlActions(preferred))
+    dropSetStatus(&state, record, actions != 0)
+}
+
+/// gdk_drop_status.
+fn dropStatus(&state UiState, id u64, actions u32, preferred u32) void {
+    const record = dropOf(&state, id) else { return }
+    if record.stage == dropStateFinished() return
+    if !dragActionIsUnique(preferred) || (preferred & actions) != preferred return
+    if record.offer == 0 return
+    dropCommitStatus(&state, record, actions, preferred)
+}
+
+/// gdk_drop_finish with gdk_wayland_drop_finish.
+fn dropFinish(&state UiState, id u64, chosen u32) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    if record.stage != dropStateDropping() || !dragActionIsUnique(chosen) return
+    if record.offer != 0 {
+        if chosen != 0 {
+            dropCommitStatus(&state, record, chosen, chosen)
+            wlDataOffer { raw = record.offer }.Finish()
+        }
+        wlDataOffer { raw = record.offer }.Destroy()
+        record.offer = 0
+    }
+    record.stage = dropStateFinished()
+    storeDrop(&state, record)
+}
+
+/// gtk_drop_begin_event.
+fn gtkDropBeginEvent(&state UiState, id u64, kind EventType) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    record.active = true
+    if eventTypeIs(kind, .DragEnter) || eventTypeIs(kind, .DragMotion) {
+        record.waiting = true
+    }
+    storeDrop(&state, record)
+}
+
+/// gtk_drop_end_event: a drop nobody answered gets an empty status.
+fn gtkDropEndEvent(&state UiState, id u64) void {
+    const found = dropOf(&state, id) else { return }
+    var record = found
+    const waited = record.waiting
+    record.waiting = false
+    record.active = false
+    storeDrop(&state, record)
+    if waited {
+        dropStatus(&state, id, 0, 0)
+    }
+}
+
+/// gtk_drop_status: only the first answer of an event reaches the drop.
+fn gtkDropStatus(&state UiState, id u64, actions u32, preferred u32) bool {
+    const found = dropOf(&state, id) else { return false }
+    var record = found
+    if !record.waiting return false
+    record.waiting = false
+    storeDrop(&state, record)
+    dropStatus(&state, id, actions, preferred)
+    true
+}
+
+fn eventTypeIs(kind EventType, wanted EventType) bool {
+    eventTypeCode(kind) == eventTypeCode(wanted)
+}
+
+/// A gdk_drop_read_async or gdk_drop_read_value_async in flight. Reads of a value carry the type
+/// they deserialize to; reads of bytes hand the bytes and the mime type over as they are.
+struct dropRead {
+    id u64
+    drop u64
+    formats ContentFormats
+    typeName String
+    started bool
+    finished bool
+    mime String
+    data Option<own bytes.Bytes>
+    bytesHandler Option<fn($Option<own bytes.Bytes>, String) void>
+    valueHandler Option<fn($Option<ContentValue>) void>
+}
+
+fn queueDropRead(&state UiState, drop u64, formats ContentFormats, typeName String, $bytesHandler Option<fn($Option<own bytes.Bytes>, String) void>, $valueHandler Option<fn($Option<ContentValue>) void>) void {
+    state.dnd.sequence += 1
+    discard state.dnd.reads.add(dropRead {
+        id = state.dnd.sequence
+        drop = drop
+        formats = copyFormats(formats)
+        typeName = text.Copy(typeName)
+        started = false
+        finished = false
+        mime = ""
+        data = .None
+        bytesHandler = bytesHandler
+        valueHandler = valueHandler
+    })
+    holdDrop(&state, drop)
+    markDrawPending(&state)
+}
+
+/// gdk_drop_read_async.
+fn dropRead(id u64, formats ContentFormats, $handler fn($Option<own bytes.Bytes>, String) void) void {
+    var pending Option<fn($Option<own bytes.Bytes>, String) void> = .Some(handler)
+    ui.Edit(fn(&state UiState) void capture(id, formats, &pending) {
+        const moved = replace pending with .None
+        queueDropRead(&state, id, copyFormats(formats), "", $moved, .None)
+    })
+}
+
+/// gdk_drop_read_value_async: a local drag hands its value over directly, anything else reads the
+/// first mime type a deserializer of typeName takes.
+fn dropReadValue(id u64, typeName String, $handler fn($Option<ContentValue>) void) void {
+    const local = ui.Edit(fn(&state UiState) Option<ContentValue> capture(id, typeName) {
+        const record = dropOf(&state, id) else { return .None }
+        if record.drag == 0 return .None
+        const provider = dragContentOf(&state, record.drag) else { return .None }
+        providerValue(&state, provider, typeName)
+    })
+    match local {
+        Some(value): {
+            var given Option<ContentValue> = .Some(value)
+            handler($given)
+            return
+        }
+        None: {}
+    }
+    var pending Option<fn($Option<ContentValue>) void> = .Some(handler)
+    ui.Edit(fn(&state UiState) void capture(id, typeName, &pending) {
+        const moved = replace pending with .None
+        const formats = formatsUnionDeserializeMimeTypes(ContentFormatsForGtype(typeName))
+        queueDropRead(&state, id, formats, typeName, .None, $moved)
+    })
+}
+
+fn setDropReadMime(&state UiState, read u64, mime String) void {
+    var index u64 = 0
+    while index < state.dnd.reads.len() {
+        const taken = state.dnd.reads.take(index) else {
+            index += 1
+            continue
+        }
+        var record = taken
+        if record.id == read {
+            record.mime = text.Copy(mime)
+        }
+        state.dnd.reads.restore(index, $record)
+        index += 1
+    }
+}
+
+fn finishDropRead(&state UiState, read u64, $data Option<own bytes.Bytes>) void {
+    var pending Option<own bytes.Bytes> = data
+    var index u64 = 0
+    while index < state.dnd.reads.len() {
+        const taken = state.dnd.reads.take(index) else {
+            index += 1
+            continue
+        }
+        var record = taken
+        if record.id == read {
+            record.finished = true
+            record.data = replace pending with .None
+        }
+        state.dnd.reads.restore(index, $record)
+        index += 1
+    }
+    markDrawPending(&state)
+}
+
+/// gdk_drop_read_internal for the reads queued since the last sync: a local drag is written by its
+/// content provider at once, a remote offer is received on a pipe read off the UI task.
+fn startDropReads(&selections waylandSelections, &transfers arena<selectionTransfer>, stopFd i32, done Sender<u64>) void {
+    while true {
+        var offer u64 = 0
+        var mime = ""
+        var read u64 = 0
+        const found = ui.Edit(fn(&state UiState) bool capture(&offer, &mime, &read) {
+            var index u64 = 0
+            while index < state.dnd.reads.len() {
+                const taken = state.dnd.reads.take(index) else {
+                    index += 1
+                    continue
+                }
+                var record = taken
+                if record.started {
+                    state.dnd.reads.restore(index, $record)
+                    index += 1
+                    continue
+                }
+                record.started = true
+                read = record.id
+                const wanted = copyFormats(record.formats)
+                const dropId = record.drop
+                state.dnd.reads.restore(index, $record)
+                const drop = dropOf(&state, dropId) else {
+                    finishDropRead(&state, read, .None)
+                    return true
+                }
+                if drop.drag != 0 {
+                    const provider = dragContentOf(&state, drop.drag) else {
+                        finishDropRead(&state, read, .None)
+                        return true
+                    }
+                    const offered = formatsUnionSerializeMimeTypes(providerFormats(&state, provider))
+                    const chosen = formatsMatchMimeType(offered, wanted) else {
+                        finishDropRead(&state, read, .None)
+                        return true
+                    }
+                    const written = providerSerialize(&state, provider, chosen)
+                    setDropReadMime(&state, read, chosen)
+                    finishDropRead(&state, read, $written)
+                    return true
+                }
+                const chosen = formatsMatchMimeType(wanted, drop.formats) else {
+                    finishDropRead(&state, read, .None)
+                    return true
+                }
+                if drop.offer == 0 {
+                    finishDropRead(&state, read, .None)
+                    return true
+                }
+                offer = drop.offer
+                mime = text.Copy(chosen)
+                setDropReadMime(&state, read, chosen)
+                return true
+            }
+            false
+        })
+        if !found break
+        if offer == 0 continue
+        const fds = nativeZeroed(8)
+        var readFd i32 = -1
+        var writeFd i32 = -1
+        // SAFETY: fds holds the two descriptors pipe2 fills.
+        unsafe {
+            const pair = pointerCast<*i32>(fds)
+            if selectionPipeNative(pair, 524288) == 0 {
+                readFd = *pair
+                writeFd = *pointerCast<*i32>(pointerFromAddress<*void>(pointerAddress(fds) + 4))
+            }
+        }
+        nativeRelease(fds)
+        if readFd < 0 {
+            ui.Edit(fn(&state UiState) void capture(read) { finishDropRead(&state, read, .None) })
+            continue
+        }
+        wlDataOffer { raw = offer }.Receive(mime, writeFd)
+        discard selectionCloseNative(writeFd)
+        selections.nextTransfer += 1
+        const id = selections.nextTransfer
+        const reading = spawn readDropBytes(readFd, stopFd, read, id, done.clone())
+        discard transfers.add(selectionTransfer { id = id work = reading })
+    }
+}
+
+/// The input stream of a drop read to its end.
+task readDropBytes(fd i32, stopFd i32, read u64, id u64, $done Sender<u64>) void {
+    const created = bytes.NewBuilder(268435456) else error {
+        discard error
+        discard selectionCloseNative(fd)
+        ui.Edit(fn(&state UiState) void capture(read) { finishDropRead(&state, read, .None) })
+        discard done.send(id)
+        return
+    }
+    var collected = created
+    const buffer = nativeZeroed(65536)
+    const entry = nativeZeroed(16)
+    var complete = false
+    while true {
+        var ready = false
+        // SAFETY: entry holds one LoopPollPair for the whole wait.
+        unsafe {
+            const polls = pointerCast<*LoopPollPair>(entry)
+            (*polls).WatchedFd = fd
+            (*polls).WatchedEvents = 1
+            (*polls).WatchedRevents = 0
+            (*polls).StopFd = stopFd
+            (*polls).StopEvents = 1
+            (*polls).StopRevents = 0
+            const waited = wlPollNative(pointerCast<*u8>(entry), 2, -1)
+            ready = waited > 0 && (*polls).StopRevents == 0
+        }
+        if !ready break
+        var count i64 = -1
+        // SAFETY: buffer holds 65536 writable bytes.
+        unsafe {
+            count = selectionReadNative(fd, pointerCast<*u8>(buffer), 65536)
+        }
+        if count == 0 {
+            complete = true
+            break
+        }
+        if count < 0 break
+        const length = u64.From(count) else { break }
+        var chunk Option<own bytes.Bytes> = .None
+        // SAFETY: the first length bytes of buffer were just read.
+        unsafe {
+            match bytes.CopyFromRaw(pointerCast<*const u8>(buffer), length) {
+                Err(error): { discard error }
+                Ok(value): { chunk = .Some(value) }
+            }
+        }
+        const piece = chunk else { break }
+        collected.Write(piece) else error {
+            discard error
+            break
+        }
+    }
+    nativeRelease(entry)
+    nativeRelease(buffer)
+    discard selectionCloseNative(fd)
+    var result Option<own bytes.Bytes> = .None
+    if complete {
+        match collected.Finish() {
+            Err(error): { discard error }
+            Ok(finished): { result = .Some(finished) }
+        }
+    }
+    var pending Option<own bytes.Bytes> = result
+    ui.Edit(fn(&state UiState) void capture(read, &pending) {
+        const moved = replace pending with .None
+        finishDropRead(&state, read, $moved)
+    })
+    discard done.send(id)
+}
+
+/// The finished part of one read, taken out of the store for its callback.
+struct dropReadResult {
+    drop u64
+    typeName String
+    mime String
+    data Option<own bytes.Bytes>
+    bytesHandler Option<fn($Option<own bytes.Bytes>, String) void>
+    valueHandler Option<fn($Option<ContentValue>) void>
+}
+
+fn takeFinishedDropRead(&state UiState) Option<own dropReadResult> {
+    var index u64 = 0
+    while index < state.dnd.reads.len() {
+        const taken = state.dnd.reads.take(index) else {
+            index += 1
+            continue
+        }
+        if taken.finished {
+            const dropRead { id drop formats typeName started finished mime data bytesHandler valueHandler } = taken
+            discard id
+            discard formats
+            discard started
+            discard finished
+            const last = state.dnd.reads.len() - 1
+            if index != last {
+                const moved = state.dnd.reads.take(last) else { return .None }
+                state.dnd.reads.restore(index, $moved)
+            }
+            state.dnd.reads.truncate(last)
+            return .Some(own dropReadResult { drop = drop typeName = typeName mime = mime data = data bytesHandler = bytesHandler valueHandler = valueHandler })
+        }
+        state.dnd.reads.restore(index, $taken)
+        index += 1
+    }
+    .None
+}
+
+/// Calls the callbacks of finished drop reads outside the UI borrow, as the GTask callbacks run;
+/// a value read deserializes its bytes with the mime type they were read as.
+fn deliverDropReads() void {
+    while true {
+        const found = ui.Edit(fn(&state UiState) Option<own dropReadResult> { takeFinishedDropRead(&state) })
+        const result = found else { break }
+        const dropReadResult { drop typeName mime data bytesHandler valueHandler } = result
+        match valueHandler {
+            Some(handler): {
+                var value Option<ContentValue> = .None
+                match data {
+                    Some(payload): { value = contentDeserialize(payload, mime, typeName) }
+                    None: {}
+                }
+                handler($value)
+            }
+            None: {
+                match bytesHandler {
+                    Some(handler): { handler($data, mime) }
+                    None: {}
+                }
+            }
+        }
+        ui.Edit(fn(&state UiState) void capture(drop) { unholdDrop(&state, drop) })
+    }
+}
+
+/// GDK_DRAG_ENTER, GDK_DRAG_LEAVE, GDK_DRAG_MOTION and GDK_DROP_START.
+fn isDndEvent(event InputEvent) bool {
+    eventIs(event, .DragEnter) || eventIs(event, .DragLeave) || eventIs(event, .DragMotion) || eventIs(event, .DropStart)
+}
+
+fn crossingIsDrop(crossing CrossingData) bool {
+    match crossing.Type {
+        Drop: true
+        _: false
+    }
+}
+
+fn crossingDirectionIn(crossing CrossingData) bool {
+    match crossing.Direction {
+        In: true
+        Out: false
+    }
+}
+
+fn dropBeginEventOf(drop u64, kind EventType) void {
+    ui.Edit(fn(&state UiState) void capture(drop, kind) { gtkDropBeginEvent(&state, drop, kind) })
+}
+
+fn dropEndEventOf(drop u64) void {
+    ui.Edit(fn(&state UiState) void capture(drop) { gtkDropEndEvent(&state, drop) })
+}

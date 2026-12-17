@@ -535,7 +535,8 @@ struct imDoneWork {
     commit String
     preeditApplies bool
     preeditStarts bool
-    notifyAfter bool
+    updateIm bool
+    serial u32
 }
 
 /// The client of the current context and its index, when there is one.
@@ -630,7 +631,8 @@ fn imTakeDone(&state UiState, serial u32) Option<imDoneWork> {
         commit = committed
         preeditApplies = applies
         preeditStarts = starts
-        notifyAfter = updateIm && state.texts.im.serial == serial
+        updateIm = updateIm
+        serial = serial
     }
     imRestoreContext(&state, index, $record)
     .Some(work)
@@ -671,9 +673,11 @@ fn imDispatchDone(serial u32) void {
         }
         imClientPreeditChanged(work.widget, work.client)
     }
-    if work.notifyAfter {
-        ui.Edit(fn(&state UiState) void capture(work) { imNotifyChange(&state, work.index, textChangeCauseInputMethod()) })
-    }
+    if !work.updateIm return
+    ui.Edit(fn(&state UiState) void capture(work) {
+        if state.texts.im.serial != work.serial return
+        imNotifyChange(&state, work.index, textChangeCauseInputMethod())
+    })
 }
 
 /// text_input_leave on a context with a preedit: the client sees the preedit go.

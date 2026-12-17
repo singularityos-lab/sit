@@ -50,6 +50,7 @@ enum DirectionType {
 
 enum widgetKind {
     Window
+    DragIcon
     Box
     Label
     Button
@@ -485,6 +486,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
 fn widgetCssName(kind widgetKind) String {
     match kind {
         Window: "window"
+        DragIcon: "dnd"
         Box: "box"
         Grid: "grid"
         Overlay: "overlay"

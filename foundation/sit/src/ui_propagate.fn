@@ -232,6 +232,11 @@ fn widgetHandleCrossing(slot u32, crossing CrossingData, x f64, y f64) void {
 
 /// gtk_synthesize_crossing_events.
 fn synthesizeCrossing(window u32, kind CrossingType, oldTarget u32, newTarget u32, x f64, y f64, mode CrossingMode) void {
+    synthesizeCrossingWith(window, kind, oldTarget, newTarget, x, y, mode, 0)
+}
+
+/// gtk_synthesize_crossing_events, with the drop a drop crossing carries.
+fn synthesizeCrossingWith(window u32, kind CrossingType, oldTarget u32, newTarget u32, x f64, y f64, mode CrossingMode, drop u64) void {
     if oldTarget == newTarget return
     const ancestor = ui.Edit(fn(&state UiState) u32 capture(oldTarget, newTarget) {
         if oldTarget == noWidget() || newTarget == noWidget() return noWidget()
@@ -246,6 +251,7 @@ fn synthesizeCrossing(window u32, kind CrossingType, oldTarget u32, newTarget u3
         OldDescendent = noWidget()
         NewTarget = newTarget
         NewDescendent = noWidget()
+        Drop = drop
     }
     const pointer = crossingTypeCode(kind) == crossingTypeCode(.Pointer)
     var previous = noWidget()
@@ -392,6 +398,12 @@ fn handlePointingEvent(event InputEvent) u32 {
             oldTarget = updatePointerFocusState(window, located, noWidget())
             setGrab(window, device, sequence, noWidget())
         }
+        DragLeave: {
+            oldTarget = updatePointerFocusState(window, located, noWidget())
+            dropBeginEventOf(event.drop, event.kind)
+            synthesizeCrossingWith(window, .Drop, oldTarget, noWidget(), x, y, .Normal, event.drop)
+            dropEndEventOf(event.drop)
+        }
         TouchCancel: {
             oldTarget = updatePointerFocusState(window, located, noWidget())
             setGrab(window, device, sequence, noWidget())
@@ -421,8 +433,14 @@ fn handlePointingEvent(event InputEvent) u32 {
                     synthesizeCrossing(window, .Pointer, oldTarget, target, x, y, .Normal)
                 }
             } else {
-                if eventIs(event, .TouchBegin) {
-                    setGrab(window, device, sequence, target)
+                if oldTarget != target && (eventIs(event, .DragEnter) || eventIs(event, .DragMotion) || eventIs(event, .DropStart)) {
+                    dropBeginEventOf(event.drop, event.kind)
+                    synthesizeCrossingWith(window, .Drop, oldTarget, target, x, y, .Normal, event.drop)
+                    dropEndEventOf(event.drop)
+                } else {
+                    if eventIs(event, .TouchBegin) {
+                        setGrab(window, device, sequence, target)
+                    }
                 }
             }
             target = noWidget()
@@ -583,6 +601,18 @@ fn dispatchPointingEvent(event InputEvent) bool {
         LeaveNotify: { return true }
         DragEnter: { return true }
         DragLeave: { return true }
+        DragMotion: {
+            dropBeginEventOf(event.drop, event.kind)
+            const handled = propagateEventInternal(target, event, noWidget())
+            dropEndEventOf(event.drop)
+            return handled
+        }
+        DropStart: {
+            dropBeginEventOf(event.drop, event.kind)
+            const handled = propagateEventInternal(target, event, noWidget())
+            dropEndEventOf(event.drop)
+            return handled
+        }
         _: {}
     }
     propagateEventInternal(target, event, noWidget())

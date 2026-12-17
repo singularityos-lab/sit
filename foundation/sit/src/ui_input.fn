@@ -171,6 +171,7 @@ struct InputEvent {
     implicitGrab bool
     serial u32
     scrollInverted bool
+    drop u64
     key KeyEvent
 }
 
@@ -205,6 +206,7 @@ fn newInputEvent(kind EventType, window u32, source InputSource, time u32, modif
         focusIn = false
         implicitGrab = false
         serial = 0
+        drop = 0
         scrollInverted = false
         key = emptyKeyEvent()
     }

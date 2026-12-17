@@ -868,6 +868,7 @@ task uiLoop($identifier String) i32 {
     var grabSerial u32 = 0
     var axes = newAxisFrame()
     var cursorShown u32 = 0
+    var dragShape u32 = 0
     var keyboard = newKeyboardSeat()
     const frameReceiver = openFrameWake()
     var selections = newWaylandSelections(globals.dataDeviceManager, globals.primarySelectionManager)
@@ -878,6 +879,7 @@ task uiLoop($identifier String) i32 {
         setLoopParked(false)
         discard connection.DispatchPending()
         deliverClipboardReads()
+        deliverDropReads()
         while true {
             const event = wlNextEvent() else { break }
             match event {
@@ -888,11 +890,36 @@ task uiLoop($identifier String) i32 {
                 WlDataSourceSend(send): {
                     if sourceIsClipboard(&selections, send.proxy) {
                         selectionSend(&selections, &transfers, false, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+                        continue
+                    }
+                    if isDragSource(send.proxy) {
+                        dragSourceSend(&selections, &transfers, send.proxy, send.mimeType, send.fd, loopStop.fd, transferDoneSender)
+                        continue
+                    }
+                    discard selectionCloseNative(send.fd)
+                }
+                WlDataSourceCancelled(cancelled): {
+                    if isDragSource(cancelled.proxy) {
+                        dragSourceCancelled(cancelled.proxy)
                     } else {
-                        discard selectionCloseNative(send.fd)
+                        selectionSourceCancelled(&selections, cancelled.proxy)
                     }
                 }
-                WlDataSourceCancelled(cancelled): selectionSourceCancelled(&selections, cancelled.proxy)
+                WlDataSourceDndDropPerformed(performed): dragSourceDropPerformed(performed.proxy)
+                WlDataSourceDndFinished(finished): dragSourceDndFinished(finished.proxy)
+                WlDataSourceAction(chosen): dragSourceAction(chosen.proxy, chosen.dndAction)
+                WlDataDeviceEnter(entered): dndDeviceEnter(&records, &globals, &selections, entered)
+                WlDataDeviceLeave(left): {
+                    discard left
+                    dndDeviceLeave(&records, &globals)
+                }
+                WlDataDeviceMotion(moved): dndDeviceMotion(&records, &globals, &selections, moved)
+                WlDataDeviceDrop(dropped): {
+                    discard dropped
+                    dndDeviceDrop(&records, &globals, &selections)
+                }
+                WlDataOfferSourceActions(offered): dndOfferSourceActions(&records, &globals, &selections, offered.proxy, offered.sourceActions)
+                WlDataOfferAction(offered): dndOfferAction(&records, &globals, &selections, offered.proxy, offered.dndAction)
                 ZwpPrimarySelectionDeviceV1DataOffer(offer): selectionPrimaryDataOffer(&selections, offer.offer)
                 ZwpPrimarySelectionOfferV1Offer(offered): selectionOfferMime(&selections, offered.proxy, offered.mimeType)
                 ZwpPrimarySelectionDeviceV1Selection(selection): selectionPrimaryChanged(&selections, selection.id)
@@ -1198,6 +1225,9 @@ task uiLoop($identifier String) i32 {
             }
         }
         syncPopupRecords(&connection, &globals, &records, &wanted, &nextKey, grabSerial, readySender)
+        startPendingDrags(&records, &globals, &selections, grabSerial)
+        syncDragSurfaces(&connection, &records, &nextKey, readySender)
+        cursorShown = showDragCursor(&globals, pointerSerial, &dragShape, cursorShown)
         index = 0
         while index < records.len() {
             const record = records.take(index) else {
@@ -1205,7 +1235,7 @@ task uiLoop($identifier String) i32 {
                 continue
             }
             const id = WidgetId { Slot = record.slot Generation = record.generation }
-            var keep = record.popup.active
+            var keep = record.popup.active || (record.shell.raw == 0 && record.toplevel.raw == 0)
             var probe u64 = 0
             while probe < wanted.len() {
                 const other = visitArena<WidgetId, WidgetId>(&wanted, probe, fn(value WidgetId) WidgetId { value })
@@ -1252,7 +1282,9 @@ task uiLoop($identifier String) i32 {
             settleListViews(record.slot, laidShadow, record.width, record.height)
             const geometry = [laidShadow.left, laidShadow.top, record.width, record.height]
             if geometry[0] != record.geometry[0] || geometry[1] != record.geometry[1] || geometry[2] != record.geometry[2] || geometry[3] != record.geometry[3] {
-                record.shell.SetWindowGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
+                if record.shell.raw != 0 {
+                    record.shell.SetWindowGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
+                }
                 record.geometry = geometry
             }
             discard framed.add(record.slot)
@@ -1278,7 +1310,7 @@ task uiLoop($identifier String) i32 {
             const shadow = surfaceShadowOf(record.slot)
             const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence)
             const wantedHints = windowHintsOf(record.slot, record.bounds)
-            if !record.popup.active && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
+            if !record.popup.active && record.toplevel.raw != 0 && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
                 record.toplevel.SetMinSize(wantedHints[0], wantedHints[1])
                 record.toplevel.SetMaxSize(wantedHints[2], wantedHints[3])
                 record.hints = wantedHints
@@ -1317,6 +1349,13 @@ task uiLoop($identifier String) i32 {
             discard renderReady
             discard dirty
             discard sentAtlas
+            if shell.raw == 0 && toplevel.raw == 0 && !popup.active {
+                const moved = dragSurfaceOffset(slot)
+                match moved {
+                    Some(delta): { surface.Offset(delta[0], delta[1]) }
+                    None: {}
+                }
+            }
             discard frames.send(frame)
             records.restore(index, windowRecord {
                 slot = slot
@@ -1349,6 +1388,7 @@ task uiLoop($identifier String) i32 {
         syncIdleInhibitors(&records, &globals, &idleInhibitors)
         syncSelectionClaims(&selections)
         startClipboardReads(&selections, &transfers, loopStop.fd, transferDoneSender)
+        startDropReads(&selections, &transfers, loopStop.fd, transferDoneSender)
         var outbox = takeApplicationOutbox()
         if outbox.len() > 0 {
             const forwarding = spawn sendApplicationOutbox(busSender.clone(), $outbox)
@@ -1570,6 +1610,8 @@ fn closeWindowRecord($record windowRecord) void {
     if toplevel.raw != 0 {
         toplevel.Destroy()
     }
-    shell.Destroy()
+    if shell.raw != 0 {
+        shell.Destroy()
+    }
     surface.Destroy()
 }

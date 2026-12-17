@@ -1,0 +1,391 @@
+package sit
+
+import foundation.worker
+import std.text
+
+/// gdk_wayland_seat_discard_pending_offer after the drop took the offer.
+fn discardPendingDndOffer(&selections waylandSelections) void {
+    selections.pendingOffer = 0
+    selections.pendingFormats = 0
+    selections.pendingMimes = ""
+    selections.pendingSourceActions = 0
+    selections.pendingAction = 0
+}
+
+/// A GdkDNDEvent of the seat drop on the surface it is over.
+fn dndEvent(kind EventType, window u32, drop u64, x f64, y f64, time u32) InputEvent {
+    var event = pointerEvent(kind, window, time, 0, x, y)
+    event.drop = drop
+    event
+}
+
+fn seatDropWindow(drop u64) u32 {
+    ui.Edit(fn(&state UiState) u32 capture(drop) {
+        const found = dropOf(&state, drop) else { return noWidget() }
+        found.window
+    })
+}
+
+fn currentSeatDrop() u64 {
+    ui.Edit(fn(&state UiState) u64 { state.dnd.seatDrop })
+}
+
+/// data_device_enter: the pending offer becomes the drop of the seat, with the local drag when this
+/// client is dragging, and the drop sees an enter event at the origin of the surface.
+fn dndDeviceEnter(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, entered wlDataDeviceEnterEvent) void {
+    if entered.surface == 0 return
+    const window = recordSlotOfSurface(&records, entered.surface) else { return }
+    if entered.id != selections.pendingOffer return
+    selections.dndX = entered.x
+    selections.dndY = entered.y
+    const offer = selections.pendingOffer
+    const mimes = text.Copy(selections.pendingMimes)
+    const sourceActions = selections.pendingSourceActions
+    const pendingAction = selections.pendingAction
+    discardPendingDndOffer(&selections)
+    const drop = ui.Edit(fn(&state UiState) u64 capture(offer, mimes, sourceActions, pendingAction, entered, window) {
+        const old = state.dnd.seatDrop
+        if old != 0 {
+            state.dnd.seatDrop = 0
+            seatReleaseDrop(&state, old)
+        }
+        const formats = ContentFormats { gtypes = "" mimeTypes = text.Copy(mimes) }
+        const seatDrag = state.dnd.seatDrag
+        const created = newDrop(&state, offer, entered.serial, window, seatDrag, formats)
+        if seatDrag != 0 {
+            holdDrag(&state, seatDrag)
+        }
+        state.dnd.seatDrop = created
+        dropSetSourceActions(&state, created, sourceActions)
+        dropSetAction(&state, created, pendingAction)
+        created
+    })
+    deliverPointing(&records, &globals, dndEvent(.DragEnter, window, drop, 0.0, 0.0, 0))
+}
+
+/// data_device_leave: a leave event, then the seat lets go of its drop.
+fn dndDeviceLeave(&records arena<windowRecord>, &globals platformGlobals) void {
+    const drop = currentSeatDrop()
+    if drop == 0 return
+    const window = seatDropWindow(drop)
+    if window != noWidget() {
+        deliverPointing(&records, &globals, dndEvent(.DragLeave, window, drop, 0.0, 0.0, 0))
+    }
+    ui.Edit(fn(&state UiState) void capture(drop) {
+        if state.dnd.seatDrop == drop {
+            state.dnd.seatDrop = 0
+        }
+        seatReleaseDrop(&state, drop)
+    })
+}
+
+/// data_device_motion.
+fn dndDeviceMotion(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, moved wlDataDeviceMotionEvent) void {
+    const drop = currentSeatDrop()
+    if drop == 0 return
+    selections.dndX = moved.x
+    selections.dndY = moved.y
+    const window = seatDropWindow(drop)
+    if window == noWidget() return
+    deliverPointing(&records, &globals, dndEvent(.DragMotion, window, drop, moved.x, moved.y, moved.time))
+}
+
+/// data_device_drop: the drop starts at the last position, and is dropping until finished.
+fn dndDeviceDrop(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections) void {
+    const drop = currentSeatDrop()
+    if drop == 0 return
+    const window = seatDropWindow(drop)
+    if window == noWidget() return
+    ui.Edit(fn(&state UiState) void capture(drop) {
+        const existing = dropOf(&state, drop) else { return }
+        var found = existing
+        found.stage = dropStateDropping()
+        storeDrop(&state, found)
+    })
+    deliverPointing(&records, &globals, dndEvent(.DropStart, window, drop, selections.dndX, selections.dndY, 0))
+}
+
+/// data_offer_source_actions: kept for the pending offer, or given to the drop with a motion event.
+fn dndOfferSourceActions(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, proxy u64, actions u32) void {
+    if proxy == selections.pendingOffer {
+        selections.pendingSourceActions = wlToGdkActions(actions)
+        return
+    }
+    const drop = currentSeatDrop()
+    if drop == 0 return
+    ui.Edit(fn(&state UiState) void capture(drop, actions) { dropSetSourceActions(&state, drop, actions) })
+    const window = seatDropWindow(drop)
+    if window == noWidget() return
+    deliverPointing(&records, &globals, dndEvent(.DragMotion, window, drop, selections.dndX, selections.dndY, 0))
+}
+
+/// data_offer_action.
+fn dndOfferAction(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, proxy u64, chosen u32) void {
+    if proxy == selections.pendingOffer {
+        selections.pendingAction = wlToGdkActions(chosen)
+        return
+    }
+    const drop = currentSeatDrop()
+    if drop == 0 return
+    ui.Edit(fn(&state UiState) void capture(drop, chosen) { dropSetAction(&state, drop, chosen) })
+    const window = seatDropWindow(drop)
+    if window == noWidget() return
+    deliverPointing(&records, &globals, dndEvent(.DragMotion, window, drop, selections.dndX, selections.dndY, 0))
+}
+
+/// _gdk_wayland_surface_drag_begin on the display: the data source offers the local mime type
+/// first, then every mime type the content serializes to; the drag surface has no role until
+/// wl_data_device.start_drag makes it the icon.
+fn startPendingDrags(&records arena<windowRecord>, &globals platformGlobals, &selections waylandSelections, serial u32) void {
+    var starts = takeDragStarts()
+    var index u64 = 0
+    while index < starts.len() {
+        const start = visitArena<dragStart, dragStart>(&starts, index, fn(item dragStart) dragStart { dragStart { id = item.id origin = item.origin mimes = text.Copy(item.mimes) actions = item.actions } })
+        index += 1
+        const manager = globals.dataDeviceManager else {
+            dragCancelWithError(start.id)
+            continue
+        }
+        const device = selections.device else {
+            dragCancelWithError(start.id)
+            continue
+        }
+        const originIndex = recordIndexOfSlot(&records, start.origin) else {
+            dragCancelWithError(start.id)
+            continue
+        }
+        const originRecord = records.take(originIndex) else {
+            dragCancelWithError(start.id)
+            continue
+        }
+        const origin = originRecord.surface
+        records.restore(originIndex, $originRecord)
+        const source = manager.CreateDataSource()
+        source.Offer(localDndMime())
+        var mimes = contentEntries(start.mimes)
+        var position u64 = 0
+        while position < mimes.len() {
+            const mime = visitArena<String, String>(&mimes, position, fn(item String) String { text.Copy(item) })
+            position += 1
+            source.Offer(mime)
+        }
+        source.SetActions(gdkToWlActions(start.actions))
+        const icon = globals.compositor.CreateSurface()
+        dragStarted(start.id, source.raw, icon.raw)
+        device.StartDrag(.Some(source), origin, .Some(icon), serial)
+    }
+}
+
+/// A drag surface that shows its icon: the icon root, the surface and its size.
+struct dragSurfaceWish {
+    slot u32
+    generation u32
+    surface u64
+    width i32
+    height i32
+}
+
+/// The drag surfaces whose icon is visible and not hidden by a finished drop.
+fn dragSurfaceWishes() own arena<dragSurfaceWish> {
+    ui.Edit(fn(&state UiState) own arena<dragSurfaceWish> {
+        var found = newArena<dragSurfaceWish>()
+        var index u64 = 0
+        while index < state.dnd.drags.len() {
+            const record = visitArena<dragRecord, dragRecord>(&state.dnd.drags, index, fn(item dragRecord) dragRecord { copyDrag(item) })
+            index += 1
+            if record.surface == 0 || record.surfaceHidden continue
+            const slot = liveSlot(&state, record.icon) else { continue }
+            if !widgetVisibleIn(&state, slot) continue
+            const size = dragIconSurfaceSize(&state, slot)
+            discard found.add(dragSurfaceWish { slot = slot generation = record.icon.Generation surface = record.surface width = size[0] height = size[1] })
+        }
+        found
+    })
+}
+
+fn isDragSurfaceRecord(&records arena<windowRecord>, index u64) bool {
+    const record = records.take(index) else { return false }
+    const drag = record.shell.raw == 0 && record.toplevel.raw == 0 && !record.popup.active
+    records.restore(index, $record)
+    drag
+}
+
+/// The drag surfaces as the icons want them: a surface whose icon went away is destroyed, a new
+/// icon gets a renderer on its drag surface, and a resized icon draws again at its new size.
+fn syncDragSurfaces(&connection wlConnection, &records arena<windowRecord>, &nextKey i32, readySender Sender<i32>) void {
+    var wishes = dragSurfaceWishes()
+    var index u64 = 0
+    while index < records.len() {
+        if !isDragSurfaceRecord(&records, index) {
+            index += 1
+            continue
+        }
+        const record = records.take(index) else {
+            index += 1
+            continue
+        }
+        var wanted = false
+        var position u64 = 0
+        while position < wishes.len() {
+            const wish = visitArena<dragSurfaceWish, dragSurfaceWish>(&wishes, position, fn(item dragSurfaceWish) dragSurfaceWish { item })
+            position += 1
+            if wish.slot == record.slot && wish.generation == record.generation {
+                wanted = true
+            }
+        }
+        if wanted {
+            records.restore(index, $record)
+            index += 1
+            continue
+        }
+        const last = records.len() - 1
+        if index != last {
+            const moved = records.take(last) else {
+                closeWindowRecord($record)
+                return
+            }
+            records.restore(index, $moved)
+        }
+        records.truncate(last)
+        closeWindowRecord($record)
+    }
+    var dead = takeDeadDragSurfaces()
+    var deadIndex u64 = 0
+    while deadIndex < dead.len() {
+        const surface = visitArena<u64, u64>(&dead, deadIndex, fn(item u64) u64 { item })
+        deadIndex += 1
+        const recorded = recordIndexOfSurface(&records, surface)
+        match recorded {
+            Some(found): { discard found }
+            None: { wlSurface { raw = surface }.Destroy() }
+        }
+    }
+    var position u64 = 0
+    while position < wishes.len() {
+        const wish = visitArena<dragSurfaceWish, dragSurfaceWish>(&wishes, position, fn(item dragSurfaceWish) dragSurfaceWish { item })
+        position += 1
+        const existing = recordIndexOfSlot(&records, wish.slot) else {
+            const key = nextKey + 0
+            nextKey += 1
+            discard records.add(openDragSurfaceRecord(&connection, wish, key, readySender.clone()))
+            continue
+        }
+        const taken = records.take(existing) else { continue }
+        var record = taken
+        if record.width != wish.width || record.height != wish.height {
+            record.width = wish.width
+            record.height = wish.height
+            record.dirty = true
+        }
+        records.restore(existing, $record)
+    }
+}
+
+/// The renderer of a drag surface: it has no shell role and is configured at the icon size.
+fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32, $ready Sender<i32>) windowRecord {
+    const surface = wlSurface { raw = wish.surface }
+    const Channel { sender receiver } = channel<RenderFrame>(1)
+    const pool = worker.NewPool(1)
+    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
+    windowRecord {
+        slot = wish.slot
+        generation = wish.generation
+        key = key
+        surface = surface
+        shell = xdgSurface { raw = 0 }
+        toplevel = xdgToplevel { raw = 0 }
+        configured = true
+        width = wish.width
+        height = wish.height
+        renderReady = false
+        dirty = true
+        sentAtlas = 0
+        sequence = 0
+        frames = sender
+        pool = pool
+        decoration = .None
+        geometry = [0, 0, 0, 0]
+        inputRegion = newArena<regionRect>()
+        opaque = [0, 0, 0, 0]
+        bounds = [0, 0]
+        hints = [0, 0, 0, 0]
+        popup = noPopupSurface()
+    }
+}
+
+/// _gdk_wayland_surface_offset_next_wl_buffer for a moved hotspot: the next buffer of the drag
+/// surface moves by the difference.
+fn dragSurfaceOffset(slot u32) Option<[2]i32> {
+    ui.Edit(fn(&state UiState) Option<[2]i32> capture(slot) {
+        var index u64 = 0
+        while index < state.dnd.drags.len() {
+            const taken = state.dnd.drags.take(index) else {
+                index += 1
+                continue
+            }
+            var record = taken
+            const iconSlot = liveSlot(&state, record.icon)
+            var matches = false
+            match iconSlot {
+                Some(found): { matches = found == slot }
+                None: {}
+            }
+            if matches && (record.sentHotX != record.hotX || record.sentHotY != record.hotY) {
+                const delta = [record.sentHotX - record.hotX, record.sentHotY - record.hotY]
+                record.sentHotX = record.hotX
+                record.sentHotY = record.hotY
+                state.dnd.drags.restore(index, $record)
+                return .Some(delta)
+            }
+            state.dnd.drags.restore(index, $record)
+            index += 1
+        }
+        .None
+    })
+}
+
+/// The cursor name the drag of the seat shows, or empty when none.
+fn seatDragCursor() String {
+    ui.Edit(fn(&state UiState) String {
+        const seatDrag = state.dnd.seatDrag
+        const drag = dragOf(&state, seatDrag) else { return "" }
+        text.Copy(drag.cursor)
+    })
+}
+
+/// The data source events that belong to a drag rather than to the clipboard.
+fn isDragSource(proxy u64) bool {
+    ui.Edit(fn(&state UiState) bool capture(proxy) { dragOfSource(&state, proxy) != 0 })
+}
+
+/// The drag surfaces of finished drags; the ones still drawn close with their renderer.
+fn takeDeadDragSurfaces() own arena<u64> {
+    ui.Edit(fn(&state UiState) own arena<u64> {
+        const dead = replace state.dnd.deadSurfaces with newArena<u64>()
+        dead
+    })
+}
+
+/// gdk_wayland_drag_update_cursor through the seat: with a data device manager older than
+/// set_drag_cursor the drag cursor is the cursor of the pointer. Returns the shape now shown and
+/// forgets it once the drag ends, so the pointer shows its own cursor again.
+fn showDragCursor(&globals platformGlobals, serial u32, &dragShape u32, shown u32) u32 {
+    const name = seatDragCursor()
+    if text.IsEmpty(name) {
+        if dragShape == 0 return shown
+        dragShape = 0
+        return 0
+    }
+    const device = globals.cursorDevice else { return shown }
+    var wanted = cursorShapeFor(name, globals.cursorShapesVersion)
+    if wanted == 0 {
+        wanted = cursorShapeFor("alias", globals.cursorShapesVersion)
+    }
+    if wanted == 0 {
+        wanted = 1
+    }
+    dragShape = wanted
+    if wanted == shown return shown
+    device.SetShape(serial, wanted)
+    wanted
+}

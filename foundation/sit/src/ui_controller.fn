@@ -12,6 +12,10 @@ enum controllerKind {
     Key
     Focus
     Shortcut
+    DragSource
+    DropTarget
+    DropTargetAsync
+    DropMotion
 }
 
 fn controllerKindCode(kind controllerKind) u32 {
@@ -26,6 +30,10 @@ fn controllerKindCode(kind controllerKind) u32 {
         Key: 8
         Focus: 9
         Shortcut: 10
+        DragSource: 11
+        DropTarget: 12
+        DropTargetAsync: 13
+        DropMotion: 14
     }
 }
 
@@ -36,6 +44,7 @@ fn kindIsGesture(kind controllerKind) bool {
         Pan: true
         LongPress: true
         Swipe: true
+        DragSource: true
         _: false
     }
 }
@@ -78,6 +87,7 @@ struct CrossingData {
     OldDescendent u32
     NewTarget u32
     NewDescendent u32
+    Drop u64
 }
 
 /// One event controller attached to a widget: the GtkEventController fields and those of every
@@ -419,7 +429,13 @@ fn controllerFilterEvent(&state UiState, id u32, event InputEvent, target u32) b
         }
         None: {}
     }
+    if controllerKindCode(kind) == controllerKindCode(.DropTarget) || controllerKindCode(kind) == controllerKindCode(.DropTargetAsync) {
+        return !isDndEvent(event)
+    }
     if kindIsGesture(kind) {
+        if controllerKindCode(kind) == controllerKindCode(.DragSource) && eventIs(event, .TouchpadSwipe) {
+            return event.fingers != nPoints
+        }
         if kindIsSwipe(kind) && (eventIs(event, .TouchpadSwipe) || eventIs(event, .TouchpadHold)) {
             return event.fingers != nPoints
         }
@@ -496,6 +512,10 @@ fn controllerHandleEvent(id u32, event InputEvent, target u32, x f64, y f64) boo
         Key: { handled = keyHandleEvent(id, event) }
         Focus: {}
         Shortcut: { handled = shortcutHandleEvent(id, event) }
+        DragSource: { handled = singleHandleEvent(id, event, x, y) }
+        DropTarget: { handled = dropTargetHandleEvent(id, event, x, y) }
+        DropTargetAsync: { handled = dropTargetAsyncHandleEvent(id, event, x, y) }
+        DropMotion: { handled = dropMotionHandleEvent(id, event, x, y) }
     }
     clearCurrentEvent(id)
     handled
@@ -512,6 +532,9 @@ fn controllerHandleCrossing(id u32, crossing CrossingData, x f64, y f64) void {
         Motion: { motionHandleCrossing(id, crossing, x, y) }
         Focus: { focusHandleCrossing(id, crossing) }
         Key: { keyHandleCrossing(id, crossing) }
+        DropTarget: { dropTargetHandleCrossing(id, crossing, x, y) }
+        DropTargetAsync: { dropTargetAsyncHandleCrossing(id, crossing, x, y) }
+        DropMotion: { dropMotionHandleCrossing(id, crossing, x, y) }
         _: {}
     }
 }
@@ -529,6 +552,9 @@ fn controllerReset(id u32) void {
         Key: {}
         Focus: {}
         Shortcut: {}
+        DropTarget: { dropTargetReset(id) }
+        DropTargetAsync: { dropTargetAsyncReset(id) }
+        DropMotion: {}
         _: { gestureCancelAll(id) }
     }
 }

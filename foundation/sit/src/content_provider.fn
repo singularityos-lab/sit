@@ -1,0 +1,266 @@
+package sit
+
+import std.bytes
+import std.text
+
+/// One provider of a union, in order: a value, or bytes of one mime type.
+struct contentPart {
+    isBytes bool
+    mime String
+    data own bytes.Bytes
+    value ContentValue
+}
+
+/// The parts of one GdkContentProvider.
+struct contentRecord {
+    id u64
+    refs u32
+    parts own arena<contentPart>
+}
+
+/// GdkContentProvider. A provider is taken by what it is given to: a drag source, a union or a
+/// drag, as the transfer full arguments of GTK take their reference.
+struct ContentProvider {
+    Id u64
+    thread UiThread
+
+    /// gdk_content_provider_ref_formats.
+    fn RefFormats(self) ContentFormats {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) ContentFormats capture(id) { providerFormats(&state, id) })
+    }
+
+    /// gdk_content_provider_get_value for a value of typeName.
+    fn GetValue(self, typeName String) Option<ContentValue> {
+        const id = self.Id
+        ui.Edit(fn(&state UiState) Option<ContentValue> capture(id, typeName) { providerValue(&state, id, typeName) })
+    }
+}
+
+fn copyContentValue(value ContentValue) ContentValue {
+    ContentValue { Type = text.Copy(value.Type) Text = text.Copy(value.Text) Uris = text.Copy(value.Uris) Color = value.Color Handle = value.Handle }
+}
+
+fn addProvider(&state UiState, $parts own arena<contentPart>) u64 {
+    state.dnd.providerSequence += 1
+    const id = state.dnd.providerSequence
+    discard state.dnd.providers.add(contentRecord { id = id refs = 0 parts = parts })
+    id
+}
+
+fn providerIndex(&state UiState, id u64) Option<u64> {
+    var index u64 = 0
+    while index < state.dnd.providers.len() {
+        const found = visitArena<contentRecord, u64>(&state.dnd.providers, index, fn(item contentRecord) u64 { item.id })
+        if found == id return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// g_object_unref of the last reference of a provider.
+fn releaseProvider(&state UiState, id u64) void {
+    const index = providerIndex(&state, id) else { return }
+    const last = state.dnd.providers.len() - 1
+    const taken = state.dnd.providers.take(index) else { return }
+    if index != last {
+        const moved = state.dnd.providers.take(last) else { return }
+        state.dnd.providers.restore(index, $moved)
+    }
+    state.dnd.providers.truncate(last)
+    discard taken
+}
+
+/// g_object_ref of a provider by a drag or a drag source.
+fn providerRef(&state UiState, id u64) void {
+    const index = providerIndex(&state, id) else { return }
+    const taken = state.dnd.providers.take(index) else { return }
+    var record = taken
+    record.refs += 1
+    state.dnd.providers.restore(index, $record)
+}
+
+/// g_object_unref: the provider goes with the last holder.
+fn providerUnref(&state UiState, id u64) void {
+    const index = providerIndex(&state, id) else { return }
+    const taken = state.dnd.providers.take(index) else { return }
+    var record = taken
+    if record.refs > 0 {
+        record.refs -= 1
+    }
+    const last = record.refs == 0
+    state.dnd.providers.restore(index, $record)
+    if last {
+        releaseProvider(&state, id)
+    }
+}
+
+/// gdk_content_provider_new_for_value.
+fn NewContentProviderForValue(value ContentValue) ContentProvider {
+    const id = ui.Edit(fn(&state UiState) u64 capture(value) {
+        var parts = newArena<contentPart>()
+        discard parts.add(contentPart { isBytes = false mime = "" data = bytes.FromText("") value = copyContentValue(value) })
+        addProvider(&state, $parts)
+    })
+    ContentProvider { Id = id thread = currentUiThread() }
+}
+
+/// gdk_content_provider_new_for_bytes.
+fn NewContentProviderForBytes(mime String, $data own bytes.Bytes) ContentProvider {
+    var pending Option<own bytes.Bytes> = .Some(data)
+    const id = ui.Edit(fn(&state UiState) u64 capture(mime, &pending) {
+        const moved = replace pending with .None
+        const kept = moved else { return 0 }
+        var parts = newArena<contentPart>()
+        discard parts.add(contentPart { isBytes = true mime = text.Copy(mime) data = kept value = emptyContentValue("") })
+        addProvider(&state, $parts)
+    })
+    ContentProvider { Id = id thread = currentUiThread() }
+}
+
+/// gdk_content_provider_new_union: the providers become parts of the union, in order.
+fn NewContentProviderUnion(providers [ContentProvider]) ContentProvider {
+    var ids = newArena<u64>()
+    var index usize = 0
+    while index < len(providers) {
+        discard ids.add(providers[index].Id)
+        index += 1
+    }
+    const id = ui.Edit(fn(&state UiState) u64 capture(&ids) {
+        var parts = newArena<contentPart>()
+        var position u64 = 0
+        while position < ids.len() {
+            const member = visitArena<u64, u64>(&ids, position, fn(item u64) u64 { item })
+            position += 1
+            const found = providerIndex(&state, member) else { continue }
+            const taken = state.dnd.providers.take(found) else { continue }
+            var record = taken
+            var part u64 = 0
+            while part < record.parts.len() {
+                const moved = record.parts.take(part) else {
+                    part += 1
+                    continue
+                }
+                discard parts.add($moved)
+                part += 1
+            }
+            record.parts = newArena<contentPart>()
+            state.dnd.providers.restore(found, $record)
+            releaseProvider(&state, member)
+        }
+        addProvider(&state, $parts)
+    })
+    ContentProvider { Id = id thread = currentUiThread() }
+}
+
+fn partFormats(&part contentPart) ContentFormats {
+    if part.isBytes return ContentFormatsForMimeTypes([text.Copy(part.mime)])
+    ContentFormatsForGtype(part.value.Type)
+}
+
+/// gdk_content_provider_ref_formats: the union of the formats of every part, in order.
+fn providerFormats(&state UiState, id u64) ContentFormats {
+    var formats = emptyContentFormats()
+    const index = providerIndex(&state, id) else { return formats }
+    const taken = state.dnd.providers.take(index) else { return formats }
+    var record = taken
+    var part u64 = 0
+    while part < record.parts.len() {
+        const found = record.parts.take(part) else {
+            part += 1
+            continue
+        }
+        var item = found
+        formats = formatsUnion(formats, partFormats(&item))
+        record.parts.restore(part, $item)
+        part += 1
+    }
+    state.dnd.providers.restore(index, $record)
+    formats
+}
+
+/// gdk_content_provider_get_value: the first value part that holds typeName.
+fn providerValue(&state UiState, id u64, typeName String) Option<ContentValue> {
+    const index = providerIndex(&state, id) else { return .None }
+    const taken = state.dnd.providers.take(index) else { return .None }
+    var record = taken
+    var result Option<ContentValue> = .None
+    var part u64 = 0
+    while part < record.parts.len() {
+        const found = record.parts.take(part) else {
+            part += 1
+            continue
+        }
+        var item = found
+        var hit = false
+        if !item.isBytes && item.value.Type == typeName {
+            result = .Some(copyContentValue(item.value))
+            hit = true
+        }
+        record.parts.restore(part, $item)
+        part += 1
+        if hit break
+    }
+    state.dnd.providers.restore(index, $record)
+    result
+}
+
+/// gdk_content_provider_write_mime_type_async run to its end: the first part whose formats contain
+/// mime writes; only bytes parts write directly.
+fn providerWriteMime(&state UiState, id u64, mime String) Option<own bytes.Bytes> {
+    const index = providerIndex(&state, id) else { return .None }
+    const taken = state.dnd.providers.take(index) else { return .None }
+    var record = taken
+    var result Option<own bytes.Bytes> = .None
+    var decided = false
+    var part u64 = 0
+    while part < record.parts.len() && !decided {
+        const found = record.parts.take(part) else {
+            part += 1
+            continue
+        }
+        var item = found
+        if partFormats(&item).ContainMimeType(mime) {
+            decided = true
+            if item.isBytes {
+                match item.data.Copy() {
+                    Ok(copied): { result = .Some(copied) }
+                    Err(error): { discard error }
+                }
+            }
+        }
+        record.parts.restore(part, $item)
+        part += 1
+    }
+    state.dnd.providers.restore(index, $record)
+    result
+}
+
+/// gdk_drag_write_async and gdk_clipboard_write_async: the provider writes mime itself, or a value
+/// of a type whose serializer makes mime is serialized.
+fn providerSerialize(&state UiState, id u64, mime String) Option<own bytes.Bytes> {
+    const formats = providerFormats(&state, id)
+    if formats.ContainMimeType(mime) return providerWriteMime(&state, id, mime)
+    const mimeFormats = formatsUnionSerializeGtypes(ContentFormatsForMimeTypes([text.Copy(mime)]))
+    const gtype = formatsMatchGtype(formats, mimeFormats) else { return .None }
+    const value = providerValue(&state, id, gtype) else { return .None }
+    contentSerialize(value, mime)
+}
+
+/// The drag and drop objects of the display: content providers, drops and drags.
+struct dndStore {
+    providers own arena<contentRecord>
+    providerSequence u64
+    drops own arena<dropRecord>
+    reads own arena<dropRead>
+    drags own arena<dragRecord>
+    controllers own arena<dndControllerState>
+    seatDrag u64
+    seatDrop u64
+    deadSurfaces own arena<u64>
+    sequence u64
+}
+
+fn newDndStore() own dndStore {
+    own dndStore { providers = newArena<contentRecord>() providerSequence = 0 drops = newArena<dropRecord>() reads = newArena<dropRead>() drags = newArena<dragRecord>() controllers = newArena<dndControllerState>() seatDrag = 0 seatDrop = 0 deadSurfaces = newArena<u64>() sequence = 0 }
+}

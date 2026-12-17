@@ -690,6 +690,10 @@ fn surfaceShadowOf(slot u32) windowBorder {
 /// gtk_native_layout of a surface: a popover is allocated over its whole surface, a window inside
 /// its shadow.
 fn layoutSurfaceAt(&state UiState, slot u32, shadow windowBorder, width i32, height i32) void {
+    if nodeOf(&state, slot).kind == .DragIcon {
+        dragIconNativeLayout(&state, slot, width, height)
+        return
+    }
     if isPopoverSlot(&state, slot) {
         popoverNativeLayout(&state, slot, width + shadow.left + shadow.right, height + shadow.top + shadow.bottom)
         return

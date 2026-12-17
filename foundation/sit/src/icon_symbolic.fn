@@ -1,0 +1,660 @@
+package sit
+
+import reals
+import std.text
+
+/// GTK_SYMBOLIC_COLOR_FOREGROUND, _ERROR, _WARNING and _SUCCESS as indices of a symbolic palette.
+fn symbolicForeground() u8 {
+    0
+}
+
+fn symbolicError() u8 {
+    1
+}
+
+fn symbolicWarning() u8 {
+    2
+}
+
+fn symbolicSuccess() u8 {
+    3
+}
+
+/// One path of a symbolic icon as gsk_render_node_new_from_bytes_symbolic records it: the fill and
+/// stroke with their palette index and opacity, inside an optional opacity group.
+struct symbolicShape {
+    path svgPath
+    fill bool
+    evenOdd bool
+    fillColor u8
+    fillAlpha f64
+    stroke bool
+    strokeColor u8
+    strokeAlpha f64
+    lineWidth f64
+    cap u8
+    join u8
+    miterLimit f64
+    opacity f64
+    bounds [4]f64
+}
+
+/// A symbolic SVG converted to paths, clipped to 0, 0, width, height.
+struct symbolicIcon {
+    width f64
+    height f64
+    onlyFg bool
+    singlePath bool
+    hasStrokes bool
+    shapes own arena<symbolicShape>
+}
+
+/// g_ascii_strtod with the whole literal consumed.
+fn symbolicNumber(value String) Option<f64> {
+    if text.ByteLen(value) == 0 return .None
+    parseSvgFloat(value)
+}
+
+/// The width or height of the svg element: a number with an optional px unit.
+fn symbolicLength(value String) Option<f64> {
+    if text.EndsWith(value, "px") return symbolicNumber(byteSlice(value, 0, text.ByteLen(value) - 2))
+    symbolicNumber(value)
+}
+
+/// The space separated words of a class attribute.
+fn symbolicClasses(value String) own arena<String> {
+    var words = newArena<String>()
+    var start u64 = 0
+    var index u64 = 0
+    const length = text.ByteLen(value)
+    while index <= length {
+        const atEnd = index == length
+        var split = atEnd
+        if !atEnd {
+            split = xmlByte(value, index) == 32
+        }
+        if split {
+            discard words.add(text.Copy(byteSlice(value, start, index)))
+            start = index + 1
+        }
+        index += 1
+    }
+    words
+}
+
+fn symbolicHasClass(&classes arena<String>, name String) bool {
+    var index u64 = 0
+    while index < classes.len() {
+        const word = visitArena<String, String>(&classes, index, fn(item String) String { text.Copy(item) })
+        if word == name return true
+        index += 1
+    }
+    false
+}
+
+/// The attribute names markup_filter_attributes accepts on circle, rect and path.
+fn symbolicShapeAttribute(name String) bool {
+    const known = ["class", "opacity", "visibility", "fill-rule", "fill-opacity", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "fill", "stroke", "style", "id", "color", "overflow", "d", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"]
+    var index usize = 0
+    while index < 28 {
+        if known[index] == name return true
+        index += 1
+    }
+    text.StartsWith(name, "gpa:")
+}
+
+/// The element names start_element_cb skips.
+fn symbolicIgnoredElement(name String) bool {
+    if name == "g" || name == "defs" || name == "style" || name == "metadata" return true
+    text.StartsWith(name, "sodipodi:") || text.StartsWith(name, "inkscape:") || text.StartsWith(name, "rdf:") || text.StartsWith(name, "cc:") || text.StartsWith(name, "dc:")
+}
+
+fn symbolicAttributeNames(&document xmlDocument, element u32) own arena<String> {
+    var names = newArena<String>()
+    const taken = document.elements.take(u64.From(element)) else { return names }
+    var found = taken
+    var index u64 = 0
+    while index < found.attributes.len() {
+        discard names.add(visitArena<xmlAttribute, String>(&found.attributes, index, fn(item xmlAttribute) String { text.Copy(item.name) }))
+        index += 1
+    }
+    document.elements.restore(u64.From(element), $found)
+    names
+}
+
+/// An optional numeric attribute: fallback when absent, None when present but not a number.
+fn symbolicOptionalNumber(&document xmlDocument, element u32, name String, fallback f64) Option<f64> {
+    const value = document.Attribute(element, name) else { return .Some(fallback) }
+    symbolicNumber(value)
+}
+
+/// The control point bounds of a path, as left, top, right, bottom.
+fn symbolicPathBounds(&path svgPath) [4]f64 {
+    var bounds = [0.0, 0.0, 0.0, 0.0]
+    var first = true
+    var index u64 = 0
+    while index < path.segments.len() {
+        const segment = segmentAt(&path, index)
+        index += 1
+        var points = newArena<[2]f64>()
+        match segment {
+            Move(point): {
+                discard points.add(point)
+            }
+            Line(point): {
+                discard points.add(point)
+            }
+            Cubic(values): {
+                discard points.add([values[0], values[1]])
+                discard points.add([values[2], values[3]])
+                discard points.add([values[4], values[5]])
+            }
+            Close: {}
+        }
+        var at u64 = 0
+        while at < points.len() {
+            const point = visitArena<[2]f64, [2]f64>(&points, at, fn(item [2]f64) [2]f64 { item })
+            at += 1
+            if first {
+                bounds = [point[0], point[1], point[0], point[1]]
+                first = false
+                continue
+            }
+            bounds = [reals.Smaller(bounds[0], point[0]), reals.Smaller(bounds[1], point[1]), reals.Larger(bounds[2], point[0]), reals.Larger(bounds[3], point[1])]
+        }
+    }
+    bounds
+}
+
+/// The path of a circle, rect or path element, or None when the element is invalid; an empty path
+/// when the element draws nothing.
+fn symbolicElementPath(&document xmlDocument, element u32, name String) Option<svgPath> {
+    if name == "circle" {
+        const cx = symbolicOptionalNumber(&document, element, "cx", 0.0) else { return .None }
+        const cy = symbolicOptionalNumber(&document, element, "cy", 0.0) else { return .None }
+        const r = symbolicOptionalNumber(&document, element, "r", 0.0) else { return .None }
+        if r < 0.0 return .None
+        if r == 0.0 return .Some(newSvgPath())
+        return .Some(ellipsePath(cx, cy, r, r))
+    }
+    if name == "rect" {
+        const x = symbolicOptionalNumber(&document, element, "x", 0.0) else { return .None }
+        const y = symbolicOptionalNumber(&document, element, "y", 0.0) else { return .None }
+        const widthText = document.Attribute(element, "width") else { return .None }
+        const heightText = document.Attribute(element, "height") else { return .None }
+        const width = symbolicNumber(widthText) else { return .None }
+        const height = symbolicNumber(heightText) else { return .None }
+        if width < 0.0 || height < 0.0 return .None
+        if width == 0.0 || height == 0.0 return .Some(newSvgPath())
+        const rxGiven = document.Attribute(element, "rx")
+        const ryGiven = document.Attribute(element, "ry")
+        var rx = 0.0
+        var ry = 0.0
+        var hasRx = false
+        var hasRy = false
+        match rxGiven {
+            None: {}
+            Some(value): {
+                const parsed = symbolicNumber(value) else { return .None }
+                if parsed < 0.0 return .None
+                rx = parsed
+                hasRx = true
+            }
+        }
+        match ryGiven {
+            None: {}
+            Some(value): {
+                const parsed = symbolicNumber(value) else { return .None }
+                if parsed < 0.0 return .None
+                ry = parsed
+                hasRy = true
+            }
+        }
+        if !hasRx && hasRy {
+            rx = ry
+        }
+        if hasRx && !hasRy {
+            ry = rx
+        }
+        return .Some(rectPath(x, y, width, height, rx, ry))
+    }
+    const data = document.Attribute(element, "d") else { return .None }
+    .Some(parseSvgPathData(data))
+}
+
+/// start_element_cb for one drawing element: its shape, None when the element makes the icon fall back
+/// to a texture, Some(None) when it draws nothing.
+fn symbolicShapeOf(&document xmlDocument, element u32, name String, &icon symbolicIcon) Option<Option<symbolicShape>> {
+    const found = symbolicElementPath(&document, element, name) else { return .None }
+    var path = found
+    if path.segments.len() == 0 return .Some(.None)
+    var names = symbolicAttributeNames(&document, element)
+    var index u64 = 0
+    while index < names.len() {
+        const attributeName = visitArena<String, String>(&names, index, fn(item String) String { text.Copy(item) })
+        index += 1
+        if !symbolicShapeAttribute(attributeName) return .None
+    }
+    const fillOpacity = symbolicOptionalNumber(&document, element, "fill-opacity", 1.0) else { return .None }
+    const strokeOpacity = symbolicOptionalNumber(&document, element, "stroke-opacity", 1.0) else { return .None }
+    const fillAlpha = reals.Clamped(fillOpacity, 0.0, 1.0)
+    const strokeAlpha = reals.Clamped(strokeOpacity, 0.0, 1.0)
+    var fill = true
+    var fillColor = symbolicForeground()
+    var shownFill = fillAlpha
+    var stroke = false
+    var strokeColor = symbolicForeground()
+    match document.Attribute(element, "class") {
+        None: {}
+        Some(value): {
+            var classes = symbolicClasses(value)
+            const pick = symbolicFillClass(&classes)
+            fill = pick[0] == 1
+            const fillIndex = u8.From(pick[1]) else { return .None }
+            fillColor = fillIndex
+            if pick[2] == 1 {
+                icon.onlyFg = false
+            }
+            if fillColor == symbolicWarning() {
+                shownFill = 1.0
+            }
+            const strokePick = symbolicStrokeClass(&classes)
+            stroke = strokePick[0] == 1
+            const strokeIndex = u8.From(strokePick[1]) else { return .None }
+            strokeColor = strokeIndex
+            if strokePick[2] == 1 {
+                icon.onlyFg = false
+            }
+        }
+    }
+    const opacity = symbolicOptionalNumber(&document, element, "opacity", 1.0) else { return .None }
+    var visible = true
+    match document.Attribute(element, "visibility") {
+        None: {}
+        Some(value): {
+            if value == "hidden" {
+                visible = false
+            }
+        }
+    }
+    var evenOdd = false
+    match document.Attribute(element, "fill-rule") {
+        None: {}
+        Some(value): {
+            evenOdd = value == "evenodd"
+        }
+    }
+    const lineWidth = symbolicOptionalNumber(&document, element, "stroke-width", 2.0) else { return .None }
+    var cap = capRound()
+    match document.Attribute(element, "stroke-linecap") {
+        None: {}
+        Some(value): {
+            const known = value == "butt" || value == "round" || value == "square"
+            if !known return .None
+            if value == "butt" {
+                cap = capButt()
+            }
+            if value == "square" {
+                cap = capSquare()
+            }
+        }
+    }
+    var join = joinRound()
+    match document.Attribute(element, "stroke-linejoin") {
+        None: {}
+        Some(value): {
+            const known = value == "miter" || value == "round" || value == "bevel"
+            if !known return .None
+            if value == "miter" {
+                join = joinMiter()
+            }
+            if value == "bevel" {
+                join = joinBevel()
+            }
+        }
+    }
+    const miterLimit = symbolicOptionalNumber(&document, element, "stroke-miterlimit", 4.0) else { return .None }
+    if miterLimit < 1.0 return .None
+    match document.Attribute(element, "stroke-dasharray") {
+        None: {}
+        Some(value): {
+            if value != "none" return .None
+        }
+    }
+    if !visible return .Some(.None)
+    const bounds = symbolicPathBounds(&path)
+    .Some(.Some(symbolicShape {
+        path = path
+        fill = fill
+        evenOdd = evenOdd
+        fillColor = fillColor
+        fillAlpha = shownFill
+        stroke = stroke
+        strokeColor = strokeColor
+        strokeAlpha = strokeAlpha
+        lineWidth = lineWidth
+        cap = cap
+        join = join
+        miterLimit = miterLimit
+        opacity = opacity
+        bounds = bounds
+    }))
+}
+
+/// The fill classes of start_element_cb: whether to fill, the palette index, whether it is not the foreground.
+fn symbolicFillClass(&classes arena<String>) [3]u32 {
+    if symbolicHasClass(&classes, "transparent-fill") return [0, 0, 1]
+    if symbolicHasClass(&classes, "foreground-fill") return [1, 0, 0]
+    if symbolicHasClass(&classes, "success") || symbolicHasClass(&classes, "success-fill") return [1, u32.From(symbolicSuccess()), 1]
+    if symbolicHasClass(&classes, "warning") || symbolicHasClass(&classes, "warning-fill") return [1, u32.From(symbolicWarning()), 1]
+    if symbolicHasClass(&classes, "error") || symbolicHasClass(&classes, "error-fill") return [1, u32.From(symbolicError()), 1]
+    [1, 0, 0]
+}
+
+/// The stroke classes of start_element_cb: whether to stroke, the palette index, whether it is not the foreground.
+fn symbolicStrokeClass(&classes arena<String>) [3]u32 {
+    if symbolicHasClass(&classes, "success-stroke") return [1, u32.From(symbolicSuccess()), 1]
+    if symbolicHasClass(&classes, "warning-stroke") return [1, u32.From(symbolicWarning()), 1]
+    if symbolicHasClass(&classes, "error-stroke") return [1, u32.From(symbolicError()), 1]
+    if symbolicHasClass(&classes, "foreground-stroke") return [1, 0, 0]
+    [0, 0, 0]
+}
+
+/// gsk_render_node_new_from_bytes_symbolic: the paths of a symbolic SVG, or None when GTK would fall
+/// back to rendering it as a texture.
+fn parseSymbolicIcon(source String) Option<own symbolicIcon> {
+    const parsed = parseXml(source) else { return .None }
+    var document = parsed
+    if document.Name(0) != "svg" return .None
+    const widthText = document.Attribute(0, "width") else { return .None }
+    const heightText = document.Attribute(0, "height") else { return .None }
+    const width = symbolicLength(widthText) else { return .None }
+    const height = symbolicLength(heightText) else { return .None }
+    match document.Attribute(0, "viewBox") {
+        None: {}
+        Some(value): {
+            var parts = symbolicClasses(value)
+            if parts.len() == 4 {
+                var box = [0.0, 0.0, 0.0, 0.0]
+                var at usize = 0
+                while at < 4 {
+                    const part = visitArena<String, String>(&parts, u64.From(at), fn(item String) String { text.Copy(item) })
+                    const number = symbolicNumber(part) else { return .None }
+                    box[at] = number
+                    at += 1
+                }
+                if box[0] != 0.0 || box[1] != 0.0 || box[2] != width || box[3] != height return .None
+            }
+        }
+    }
+    var icon = own symbolicIcon { width = width height = height onlyFg = true singlePath = false hasStrokes = false shapes = newArena<symbolicShape>() }
+    var paths u32 = 0
+    var element u32 = 1
+    const count = document.Count()
+    while u64.From(element) < count {
+        const name = document.Name(element)
+        const current = element
+        element += 1
+        if name == "svg" return .None
+        if symbolicIgnoredElement(name) continue
+        const drawing = name == "circle" || name == "rect" || name == "path"
+        if !drawing return .None
+        if symbolicInsideIgnored(&document, current) return .None
+        const result = symbolicShapeOf(&document, current, name, &icon) else { return .None }
+        const shape = result else { continue }
+        if shape.fill {
+            paths += 1
+        }
+        if shape.stroke {
+            paths += 1
+            icon.hasStrokes = true
+        }
+        discard icon.shapes.add($shape)
+    }
+    icon.singlePath = paths == 1
+    .Some(icon)
+}
+
+/// Whether an element sits inside a defs or other skipped element, which GMarkup still visits: GTK
+/// draws it like any other, so only nesting under the svg root and g is expected.
+fn symbolicInsideIgnored(&document xmlDocument, element u32) bool {
+    var parent = document.Parent(element)
+    while parent != 0 {
+        const name = document.Name(parent)
+        if name != "g" && name != "defs" && name != "style" && name != "metadata" return false
+        parent = document.Parent(parent)
+    }
+    false
+}
+
+/// The 2D affine part of a 4x4 transform, None when it has perspective or a 3D component.
+fn affineOf(matrix [16]f64) Option<svgMatrix> {
+    if matrix[3] != 0.0 || matrix[7] != 0.0 || matrix[15] != 1.0 return .None
+    if matrix[2] != 0.0 || matrix[6] != 0.0 || matrix[8] != 0.0 || matrix[9] != 0.0 || matrix[11] != 0.0 || matrix[14] != 0.0 return .None
+    .Some(svgMatrix { a = matrix[0] b = matrix[1] c = matrix[4] d = matrix[5] e = matrix[12] f = matrix[13] })
+}
+
+/// Whether a matrix only rotates and scales uniformly, so a stroke keeps its width in every direction.
+fn conformalMatrix(matrix svgMatrix) bool {
+    const first = matrix.a * matrix.a + matrix.b * matrix.b
+    const second = matrix.c * matrix.c + matrix.d * matrix.d
+    const cross = matrix.a * matrix.c + matrix.b * matrix.d
+    reals.Abs(first - second) <= 1e-9 * first && reals.Abs(cross) <= 1e-9 * first
+}
+
+fn axisAlignedMatrix(matrix svgMatrix) bool {
+    matrix.b == 0.0 && matrix.c == 0.0 && matrix.a > 0.0 && matrix.d > 0.0
+}
+
+fn isWholeReal(value f64) bool {
+    reals.Floor(value) == value
+}
+
+/// The device bounds of the user rectangle x0, y0, x1, y1 under matrix.
+fn mappedBounds(matrix svgMatrix, box [4]f64) [4]f64 {
+    const corners = [applyMatrix(matrix, box[0], box[1]), applyMatrix(matrix, box[2], box[1]), applyMatrix(matrix, box[2], box[3]), applyMatrix(matrix, box[0], box[3])]
+    var bounds = [corners[0][0], corners[0][1], corners[0][0], corners[0][1]]
+    var index usize = 1
+    while index < 4 {
+        bounds = [reals.Smaller(bounds[0], corners[index][0]), reals.Smaller(bounds[1], corners[index][1]), reals.Larger(bounds[2], corners[index][0]), reals.Larger(bounds[3], corners[index][1])]
+        index += 1
+    }
+    bounds
+}
+
+/// One coverage layer of an icon: the mask in canvas pixels, its palette index and alpha.
+struct symbolicLayer {
+    levels own nativeGrid
+    color u8
+    alpha f64
+}
+
+/// The coverage levels of a mask as the integer levels the atlas stores.
+fn symbolicLevels(&coverage nativeGrid, width i32, height i32) own nativeGrid {
+    var cells = newNativeGrid(width, height)
+    var row = 0
+    while row < height {
+        var column = 0
+        while column < width {
+            const cell = gridIndex(&coverage, column, row)
+            setGridI32(&cells, cellIndex(width, column, row), wholeOf(f64.From(gridF32(&coverage, cell))))
+            column += 1
+        }
+        row += 1
+    }
+    cells
+}
+
+/// The fill and stroke masks of every shape, in drawing order, on a canvas whose origin is the device
+/// pixel origin; None when the clip to the icon box cannot be reproduced exactly.
+fn symbolicLayers(&icon symbolicIcon, matrix svgMatrix, origin [2]f64, width i32, height i32) Option<own arena<symbolicLayer>> {
+    const local = svgMatrix { a = matrix.a b = matrix.b c = matrix.c d = matrix.d e = matrix.e - origin[0] f = matrix.f - origin[1] }
+    const scale = reals.Sqrt(reals.Abs(matrix.a * matrix.d - matrix.b * matrix.c))
+    var layers = newArena<symbolicLayer>()
+    var index u64 = 0
+    while index < icon.shapes.len() {
+        const taken = icon.shapes.take(index) else {
+            index += 1
+            continue
+        }
+        var shape = taken
+        var spread = 0.0
+        if shape.stroke {
+            spread = shape.lineWidth / 2.0
+            if shape.join == joinMiter() {
+                spread = spread * shape.miterLimit
+            }
+        }
+        const inside = shape.bounds[0] - spread >= 0.0 && shape.bounds[1] - spread >= 0.0 && shape.bounds[2] + spread <= icon.width && shape.bounds[3] + spread <= icon.height
+        if !inside {
+            icon.shapes.restore(index, $shape)
+            return .None
+        }
+        var contours = flattenSvgPath(&shape.path, local)
+        if shape.fill {
+            var coverage = rasterizeContours(&contours, width, height, shape.evenOdd)
+            discard layers.add(symbolicLayer { levels = symbolicLevels(&coverage, width, height) color = shape.fillColor alpha = shape.fillAlpha * shape.opacity })
+        }
+        if shape.stroke {
+            var outline = strokeContours(&contours, strokeStyle { width = shape.lineWidth * scale cap = shape.cap join = shape.join miterLimit = shape.miterLimit })
+            var coverage = rasterizeContours(&outline, width, height, false)
+            discard layers.add(symbolicLayer { levels = symbolicLevels(&coverage, width, height) color = shape.strokeColor alpha = shape.strokeAlpha * shape.opacity })
+        }
+        icon.shapes.restore(index, $shape)
+        index += 1
+    }
+    .Some(layers)
+}
+
+/// The alpha of the mask GTK pushes for an only-foreground icon: every layer composited over the
+/// previous ones at its alpha.
+fn symbolicMaskLevels(&layers arena<symbolicLayer>, width i32, height i32) own nativeGrid {
+    var cells = newNativeGrid(width, height)
+    var index u64 = 0
+    while index < layers.len() {
+        const taken = layers.take(index) else {
+            index += 1
+            continue
+        }
+        var layer = taken
+        var row = 0
+        while row < height {
+            var column = 0
+            while column < width {
+                const cell = cellIndex(width, column, row)
+                const source = wholeOf(reals.Rounded(f64.From(gridI32(&layer.levels, cell)) * layer.alpha))
+                const below = gridI32(&cells, cell)
+                setGridI32(&cells, cell, source + divideBy255(below * (255 - source)))
+                column += 1
+            }
+            row += 1
+        }
+        layers.restore(index, $layer)
+        index += 1
+    }
+    cells
+}
+
+/// pixman's DIV_255 rounding.
+fn divideBy255(value i32) i32 {
+    const biased = value + 128
+    (biased + (biased >> 8)) >> 8
+}
+
+/// gtk_icon_paintable_snapshot_with_weight for an icon converted to paths: the recolored paths, or the
+/// foreground through their mask, rasterized under the whole device transform. False when GTK's result
+/// needs the texture path instead (color-matrix icons, a clip that cuts a path, perspective).
+fn placeSymbolicPaths(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, &icon symbolicIcon, cacheKey String, palette [4]Rgba, place [4]f64, iconBox [4]f64) bool {
+    var style = takeStyle(&state, slot)
+    var userTransform = transformIdentity()
+    if style.iconTransforms.len() > 0 {
+        const fontSize = style.fontSize
+        const matrix = cssTransformMatrix(&style.iconTransforms, fontSize)
+        if !isIdentityTransform(matrix) {
+            userTransform = transformAround(matrix, iconBox[0] + iconBox[2] / 2.0, iconBox[1] + iconBox[3] / 2.0)
+        }
+    }
+    const affine = affineOf(userTransform) else {
+        restoreStyle(&state, slot, $style)
+        return false
+    }
+    const device = realOf(state.scale)
+    const placement = svgMatrix { a = place[2] / icon.width b = 0.0 c = 0.0 d = place[3] / icon.height e = place[0] f = place[1] }
+    const matrix = multiplyMatrix(scaleMatrix(device, device), multiplyMatrix(affine, placement))
+    if icon.hasStrokes && !conformalMatrix(matrix) {
+        restoreStyle(&state, slot, $style)
+        return false
+    }
+    const colorsOpaque = symbolicColorsOpaque(&icon, palette)
+    const recolor = icon.singlePath || colorsOpaque
+    const masked = !recolor && icon.onlyFg
+    if !recolor && !masked {
+        restoreStyle(&state, slot, $style)
+        return false
+    }
+    const bounds = mappedBounds(matrix, [0.0, 0.0, icon.width, icon.height])
+    const left = reals.Floor(bounds[0])
+    const top = reals.Floor(bounds[1])
+    const canvasWidth = ceilInt(bounds[2] - left)
+    const canvasHeight = ceilInt(bounds[3] - top)
+    if canvasWidth <= 0 || canvasHeight <= 0 {
+        restoreStyle(&state, slot, $style)
+        return true
+    }
+    const found = symbolicLayers(&icon, matrix, [left, top], canvasWidth, canvasHeight) else {
+        restoreStyle(&state, slot, $style)
+        return false
+    }
+    var layers = found
+    const key = cacheKey + "|node|" + formatReal(matrix.a) + "," + formatReal(matrix.b) + "," + formatReal(matrix.c) + "," + formatReal(matrix.d) + "," + formatReal(matrix.e - left) + "," + formatReal(matrix.f - top)
+    const x = gpuReal(left / device)
+    const y = gpuReal(top / device)
+    const width = gpuReal(realOf(canvasWidth) / device)
+    const height = gpuReal(realOf(canvasHeight) / device)
+    var icons = newArena<GpuNode>()
+    if masked {
+        var levels = symbolicMaskLevels(&layers, canvasWidth, canvasHeight)
+        const atlasKey = imageAtlasKey(key + "|mask")
+        match storeArrowMask(&state, atlasKey, &levels, canvasWidth, canvasHeight) {
+            None: {}
+            Some(stored): {
+                discard icons.add(GlyphNode(x, y, width, height, atlasUv(&state.atlas, stored), palette[0], .Unclipped))
+            }
+        }
+    }
+    if !masked {
+        var index u64 = 0
+        while index < layers.len() {
+            const taken = layers.take(index) else {
+                index += 1
+                continue
+            }
+            var layer = taken
+            const atlasKey = imageAtlasKey(key + "|" + formatReal(reals.OfUnsigned(index)))
+            const color = symbolicPaletteColor(palette, layer.color, layer.alpha)
+            match storeArrowMask(&state, atlasKey, &layer.levels, canvasWidth, canvasHeight) {
+                None: {}
+                Some(stored): {
+                    discard icons.add(GlyphNode(x, y, width, height, atlasUv(&state.atlas, stored), color, .Unclipped))
+                }
+            }
+            layers.restore(index, $layer)
+            index += 1
+        }
+    }
+    appendIconFinish(&nodes, &scene, $icons, &style, clip)
+    restoreStyle(&state, slot, $style)
+    true
+}
+
+/// The palette color for a recolored path, keeping the alpha the path set.
+fn symbolicPaletteColor(palette [4]Rgba, index u8, alpha f64) Rgba {
+    const chosen = palette[usize.From(index)]
+    Rgba { Red = chosen.Red Green = chosen.Green Blue = chosen.Blue Alpha = chosen.Alpha * alpha }
+}
+
+/// colors_opaque of gtk_icon_paintable_snapshot_with_weight.
+fn symbolicColorsOpaque(&icon symbolicIcon, palette [4]Rgba) bool {
+    if icon.onlyFg return palette[0].Alpha >= 1.0
+    palette[0].Alpha >= 1.0 && palette[3].Alpha >= 1.0 && palette[2].Alpha >= 1.0 && palette[1].Alpha >= 1.0
+}

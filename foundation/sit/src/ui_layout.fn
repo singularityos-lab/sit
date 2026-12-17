@@ -169,6 +169,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         ToggleButton: true
         CheckButton: true
         WindowHandle: true
+        DragIcon: false
         Switch: true
         Gizmo: false
         Notebook: true
@@ -265,6 +266,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         ToggleButton: childrenRequestMode(&state, slot)
         CheckButton: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
+        DragIcon: .ConstantSize
         Switch: .ConstantSize
         Gizmo: gizmoRequestMode(&state, slot)
         Notebook: childrenRequestMode(&state, slot)
@@ -519,6 +521,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         ToggleButton: binMeasure(&state, slot, orientation, forSize)
         CheckButton: boxMeasureAs(&state, slot, .Horizontal, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
+        DragIcon: binMeasure(&state, slot, orientation, forSize)
         Switch: switchMeasure(&state, slot, orientation, forSize)
         Gizmo: gizmoMeasure(&state, slot, orientation, forSize)
         Notebook: boxMeasure(&state, slot, orientation, forSize)
@@ -1606,6 +1609,7 @@ fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, con
         ToggleButton: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         CheckButton: boxAllocateAs(&state, slot, .Horizontal, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        DragIcon: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Switch: switchAllocate(&state, slot, contentX, contentY, aw, ah)
         Gizmo: gizmoAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Notebook: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)
@@ -1675,6 +1679,7 @@ fn kindIsWindow(kind widgetKind) bool {
         CheckButton: false
         Image: false
         WindowHandle: false
+        DragIcon: false
         Switch: false
         Gizmo: false
         Separator: false

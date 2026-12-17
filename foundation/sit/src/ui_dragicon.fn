@@ -1,0 +1,107 @@
+package sit
+
+/// GtkDragIcon: the root shown on the drag surface of a drag.
+struct DragIcon implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// gtk_drag_icon_set_child: a child shows the icon; taking the child away does not hide it.
+    fn SetChild(self, child Widget) void {
+        const icon = self.id
+        const childId = child.Id()
+        ui.Edit(fn(&state UiState) void capture(icon, childId) {
+            const slot = liveSlot(&state, icon) else { return }
+            const current = widgetLink(&state, slot, 3)
+            const replacement = liveSlot(&state, childId) else { return }
+            if current == replacement return
+            if current != noWidget() {
+                detachWidget(&state, current)
+            }
+            appendWidget(&state, slot, replacement)
+            widgetSetVisibleIn(&state, slot, true)
+            markDrawPending(&state)
+        })
+    }
+
+    /// gtk_drag_icon_set_child (icon, NULL).
+    fn UnsetChild(self) void {
+        setSingleChild(self.id, WidgetId { Slot = noWidget() Generation = 0 })
+    }
+
+    /// gtk_drag_icon_get_child.
+    fn GetChild(self) Option<WidgetRef> {
+        singleChild(self.id)
+    }
+}
+
+/// gtk_drag_icon_init: a drag icon never takes pointer input, and stays hidden until it has a child.
+fn createDragIcon(&state UiState) u32 {
+    const id = createWidget(&state, .DragIcon)
+    const slot = liveSlot(&state, id) else { return noWidget() }
+    var node = takeWidget(&state, slot)
+    node.canTarget = false
+    restoreWidget(&state, slot, $node)
+    widgetSetVisibleIn(&state, slot, false)
+    slot
+}
+
+/// gtk_drag_icon_get_for_drag: the icon of a drag, made the first time it is asked for.
+fn DragIconForDrag(drag Drag) DragIcon {
+    const dragId = drag.Id
+    const icon = ui.Edit(fn(&state UiState) WidgetId capture(dragId) {
+        const existing = dragOf(&state, dragId) else { return noWidgetId() }
+        var found = existing
+        match liveSlot(&state, found.icon) {
+            Some(slot): { return widgetIdOf(&state, slot) }
+            None: {}
+        }
+        const slot = createDragIcon(&state)
+        if slot == noWidget() return noWidgetId()
+        found.icon = widgetIdOf(&state, slot)
+        storeDrag(&state, found)
+        markDrawPending(&state)
+        found.icon
+    })
+    DragIcon { id = icon thread = currentUiThread() }
+}
+
+/// gtk_drag_icon_set_from_paintable.
+fn DragIconSetFromPaintable(drag Drag, paintable Paintable, hotX i32, hotY i32) void {
+    drag.SetHotspot(hotX, hotY)
+    const icon = DragIconForDrag(drag)
+    const picture = NewPictureForPaintable(paintable)
+    picture.SetCanShrink(false)
+    icon.SetChild(picture)
+}
+
+/// gtk_drag_icon_create_widget_for_value: a label for a string and a swatch for a color. Files,
+/// paintables, text buffers and render nodes give no widget until the image takes those sources.
+fn DragIconCreateWidgetForValue(value ContentValue) Option<WidgetRef> {
+    if value.Holds(ContentTypeString()) {
+        const label = NewLabel(value.GetString())
+        return .Some(WidgetRef { id = label.id thread = currentUiThread() })
+    }
+    if value.Holds(ContentTypeRgba()) {
+        const swatch = newColorSwatch()
+        colorSwatchSetCanDrag(swatch, false)
+        colorSwatchSetCanDrop(swatch, false)
+        colorSwatchSetRgba(swatch, value.GetRgba())
+        return .Some(WidgetRef { id = swatch thread = currentUiThread() })
+    }
+    .None
+}
+
+/// gtk_drag_icon_measure and gtk_drag_icon_size_allocate: the child fills the icon.
+fn dragIconNativeLayout(&state UiState, slot u32, width i32, height i32) void {
+    allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
+}
+
+/// surface_compute_size: the preferred size of the icon, at least one pixel each way.
+fn dragIconSurfaceSize(&state UiState, slot u32) [2]i32 {
+    const size = widgetPreferredSize(&state, slot)
+    [largerInt(size[2], 1), largerInt(size[3], 1)]
+}

@@ -539,6 +539,12 @@ fn appendIconEffects(&nodes arena<GpuNode>, &scene snapshotScene, $icon own aren
             }
         }
     }
+    appendIconFinish(&nodes, &scene, $current, &style, clip)
+}
+
+/// The icon shadows, then the icon filters, around nodes already placed and transformed, cut by clip.
+fn appendIconFinish(&nodes arena<GpuNode>, &scene snapshotScene, $icon own arena<GpuNode>, &style cssStyle, clip NodeClip) void {
+    var current = icon
     if style.iconShadows.len() > 0 {
         var shadowed = newArena<GpuNode>()
         appendShadowNode(&shadowed, &scene, $current, &style.iconShadows, .Unclipped)
