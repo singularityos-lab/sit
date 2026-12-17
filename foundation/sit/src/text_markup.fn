@@ -254,9 +254,17 @@ struct markupParser {
         0
     }
 
-    fn parse(&self) u32 {
+    fn parse(&self, document bool) u32 {
         const total = text.ByteLen(self.source)
         while self.pos < total {
+            if document && self.tags.len() == 0 {
+                self.space()
+                if self.pos == total break
+                const pos = self.pos
+                if xmlByte(self.source, pos) != 60 {
+                    return self.syntax(pos, "Document must begin with an element (e.g. <book>)")
+                }
+            }
             if xmlByte(self.source, self.pos) != 60 {
                 const start = self.pos
                 while self.pos < total && xmlByte(self.source, self.pos) != 60 {
@@ -375,6 +383,18 @@ fn markupDecode(value String) Option<String> {
 }
 
 fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
+    parseMarkupText(source, mnemonic, false)
+}
+
+/// GtkLabel only supplies a markup root when the input has none.
+fn parseLabelMarkup(source String, mnemonic bool) ParsedMarkup {
+    var start u64 = 0
+    while xmlIsSpace(xmlByte(source, start)) { start += 1 }
+    const document = byteSlice(source, start, start + 8) == "<markup>"
+    parseMarkupText(source, mnemonic, document)
+}
+
+fn parseMarkupText(source String, mnemonic bool, document bool) ParsedMarkup {
     var parser = markupParser {
         source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<closedAttribute>()
         heads = newArena<u64>() lastStart = 0
@@ -382,7 +402,7 @@ fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
         result = ParsedMarkup { Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
         mnemonic = mnemonic
     }
-    const error = parser.parse()
+    const error = parser.parse(document)
     if error != 0 return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error Message = text.Copy(parser.result.Message) }
     var buffer = replace parser.buffer with text.NewBuilder()
     const value = buffer.Finish() else { return ParsedMarkup { Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = 2 Message = "" } }
