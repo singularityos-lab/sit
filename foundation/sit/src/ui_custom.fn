@@ -1,5 +1,8 @@
 package sit
 
+import reals
+import sinty.collections as collections
+
 fn gizmoRoleCustom() u8 {
     204
 }
@@ -74,6 +77,7 @@ struct scaledTextureOp {
 
 struct gradientOp {
     kind u8
+    repeating bool
     rect [4]f64
     geometry [4]f64
     aspect f64
@@ -677,24 +681,41 @@ struct Snapshot {
     }
 
     /// gtk_snapshot_append_linear_gradient.
-    fn AppendLinearGradient(self, x f64, y f64, width f64, height f64, fromX f64, fromY f64, toX f64, toY f64, stops [GradientStop]) void {
-        const op = snapshotGradientOp(1, [x, y, width, height], [fromX - x, fromY - y, toX - x, toY - y], 0.0, stops)
+    fn AppendLinearGradient(self, x f64, y f64, width f64, height f64, fromX f64, fromY f64, toX f64, toY f64, stops collections.Vec<GradientStop>) void {
+        const op = snapshotGradientOp(1, false, [x, y, width, height], [fromX - x, fromY - y, toX - x, toY - y], 0.0, stops)
+        recordSnapOp(.Gradient(op))
+    }
+
+    /// gtk_snapshot_append_repeating_linear_gradient.
+    fn AppendRepeatingLinearGradient(self, x f64, y f64, width f64, height f64, fromX f64, fromY f64, toX f64, toY f64, stops collections.Vec<GradientStop>) void {
+        const op = snapshotGradientOp(1, true, [x, y, width, height], [fromX - x, fromY - y, toX - x, toY - y], 0.0, stops)
         recordSnapOp(.Gradient(op))
     }
 
     /// gtk_snapshot_append_radial_gradient.
-    fn AppendRadialGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, radiusX f64, radiusY f64, start f64, end f64, stops [GradientStop]) void {
+    fn AppendRadialGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, radiusX f64, radiusY f64, start f64, end f64, stops collections.Vec<GradientStop>) void {
         var aspect = 1.0
         if radiusY != 0.0 {
             aspect = radiusX / radiusY
         }
-        const op = snapshotGradientOp(2, [x, y, width, height], [centerX - x, centerY - y, radiusX * start, radiusX * end], aspect, stops)
+        const op = snapshotGradientOp(2, false, [x, y, width, height], [centerX - x, centerY - y, radiusX * start, radiusX * end], aspect, stops)
         recordSnapOp(.Gradient(op))
     }
 
-    /// gtk_snapshot_append_conic_gradient.
-    fn AppendConicGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, angle f64, stops [GradientStop]) void {
-        const op = snapshotGradientOp(3, [x, y, width, height], [centerX - x, centerY - y, angle, 0.0], 1.0, stops)
+    /// gtk_snapshot_append_repeating_radial_gradient.
+    fn AppendRepeatingRadialGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, radiusX f64, radiusY f64, start f64, end f64, stops collections.Vec<GradientStop>) void {
+        var aspect = 1.0
+        if radiusY != 0.0 {
+            aspect = radiusX / radiusY
+        }
+        const op = snapshotGradientOp(2, true, [x, y, width, height], [centerX - x, centerY - y, radiusX * start, radiusX * end], aspect, stops)
+        recordSnapOp(.Gradient(op))
+    }
+
+    /// gtk_snapshot_append_conic_gradient: rotation in degrees clockwise from the top.
+    fn AppendConicGradient(self, x f64, y f64, width f64, height f64, centerX f64, centerY f64, angle f64, stops collections.Vec<GradientStop>) void {
+        const radians = angle * 0.017453292519943295
+        const op = snapshotGradientOp(3, false, [x, y, width, height], [centerX - x, centerY - y, radians, 0.0], 1.0, stops)
         recordSnapOp(.Gradient(op))
     }
 
@@ -715,9 +736,10 @@ struct Snapshot {
 }
 
 /// Builds a gradient op with its stops ordered by offset and clamped to the unit interval.
-fn snapshotGradientOp(kind u8, rect [4]f64, geometry [4]f64, aspect f64, stops [GradientStop]) gradientOp {
+fn snapshotGradientOp(kind u8, repeating bool, rect [4]f64, geometry [4]f64, aspect f64, stops collections.Vec<GradientStop>) gradientOp {
     var op = gradientOp {
         kind = kind
+        repeating = repeating
         rect = rect
         geometry = geometry
         aspect = aspect
@@ -757,7 +779,8 @@ fn snapshotGradientOp(kind u8, rect [4]f64, geometry [4]f64, aspect f64, stops [
         GradientStop { Offset = 0.0 Color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 } }
         ]
     }
-    for stop in stops {
+    stops.Each(fn(index i32, stop GradientStop) void capture(&op) {
+        discard index
         var offset = stop.Offset
         if offset < 0.0 {
             offset = 0.0
@@ -765,14 +788,10 @@ fn snapshotGradientOp(kind u8, rect [4]f64, geometry [4]f64, aspect f64, stops [
         if offset > 1.0 {
             offset = 1.0
         }
-        if op.count >= 32 {
-            continue
-        }
+        if op.count >= 32 return
         var position u8 = 0
         while position < op.count {
-            if offset < op.stops[usize.From(position)].Offset {
-                break
-            }
+            if offset < op.stops[usize.From(position)].Offset break
             position += 1
         }
         var shift u8 = op.count
@@ -782,7 +801,7 @@ fn snapshotGradientOp(kind u8, rect [4]f64, geometry [4]f64, aspect f64, stops [
         }
         op.stops[usize.From(position)] = GradientStop { Offset = offset Color = stop.Color }
         op.count += 1
-    }
+    })
     op
 }
 
@@ -881,8 +900,8 @@ fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, origin [2]i3
     var content = replace frame.nodes with newArena<GpuNode>()
     var wrapped = newArena<GpuNode>()
     if frame.kind == replayMask() {
-        discard frame.maskMode
-        appendNodes(&wrapped, $content)
+        var maskNodes = replace frame.maskNodes with newArena<GpuNode>()
+        appendMaskGroupPair(&wrapped, &scene, $maskNodes, $content, frame.maskMode)
     } else {
     if frame.kind == replayOpacity() {
         appendOpacityGroup(&wrapped, &scene, $content, frame.amount)
@@ -938,6 +957,48 @@ fn replayChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
     }
 }
 
+/// Wraps a mask and a source node list into two offscreen groups with the same device rectangle and emits the
+/// source group with the mask group effect.
+fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes own arena<GpuNode>, $sourceNodes own arena<GpuNode>, mode u8) void {
+    var mask = maskNodes
+    var source = sourceNodes
+    if source.len() == 0 return
+    const sourceExtent = nodeExtent(&source)
+    var extent = sourceExtent
+    if mask.len() > 0 {
+        const maskExtent = nodeExtent(&mask)
+        if maskExtent[2] > maskExtent[0] && maskExtent[3] > maskExtent[1] {
+            extent[0] = smallerWide(extent[0], maskExtent[0])
+            extent[1] = smallerWide(extent[1], maskExtent[1])
+            extent[2] = largerWide(extent[2], maskExtent[2])
+            extent[3] = largerWide(extent[3], maskExtent[3])
+        }
+    }
+    var emptyMask = false
+    if mask.len() == 0 {
+        emptyMask = true
+    }
+    if sourceExtent[2] <= sourceExtent[0] || sourceExtent[3] <= sourceExtent[1] {
+        if emptyMask return
+    }
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    if width <= 0 || height <= 0 return
+    const maskIndex = scene.groups.add(nodeGroup { nodes = mask x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 })
+    const maskSlot = i32.From(maskIndex) else { 0 }
+    const modeSlot i32 = i32.From(mode)
+    const sourceIndex = scene.groups.add(nodeGroup { nodes = source x = x y = y width = width height = height effect = groupEffectMask() size = maskSlot alpha = modeSlot shiftX = 0.0 shiftY = 0.0 })
+    discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(realOf(width) / scale), gpuReal(realOf(height) / scale), gpuReal(realOf(width)), gpuReal(realOf(height)), 1.0, sourceIndex, false))
+}
+
 /// Turns the recorded draw calls of a custom widget into render nodes under clip.
 fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
     const box = customBoxOf(&state, slot)
@@ -983,8 +1044,11 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
                         top.maskNodes = replace top.nodes with newArena<GpuNode>()
                         maskPhase = true
                     }
+                    const topMatrix = top.matrix
                     frames.restore(last, $top)
-                    if !maskPhase {
+                    if maskPhase {
+                        current = topMatrix
+                    } else {
                         current = popReplayFrame(&frames, &scene, origin)
                     }
                 }
@@ -1013,9 +1077,8 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             ScaledTexture(scale): {
                 var piece = newArena<GpuNode>()
                 if !paintableIsNone(scale.paintable) && paintableLive(&state, scale.paintable) {
-                    snapshotPaintable(&state, scale.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]) + scale.rect[0], realOf(origin[1]) + scale.rect[1]), scale.rect[2], scale.rect[3], color)
+                    snapshotScaledTexture(&state, scale.paintable, &piece, &scene, .Unclipped, [realOf(origin[0]) + scale.rect[0], realOf(origin[1]) + scale.rect[1], scale.rect[2], scale.rect[3]], scale.filter, color)
                 }
-                discard scale.filter
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             MaskPush(code): {
@@ -1047,7 +1110,7 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
                         kind = gpuNodeKindConicGradient()
                     }
                     const geometry = [gpuReal(shape.geometry[0]), gpuReal(shape.geometry[1]), gpuReal(shape.geometry[2]), gpuReal(shape.geometry[3])]
-                    discard piece.add(GradientNode(kind, bounds, areaBox, place, geometry, false, gpuReal(shape.aspect), first, u64.From(shape.count), .Unclipped))
+                    discard piece.add(GradientNode(kind, bounds, areaBox, place, geometry, shape.repeating, gpuReal(shape.aspect), first, u64.From(shape.count), .Unclipped))
                 }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }

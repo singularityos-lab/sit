@@ -717,6 +717,22 @@ fn LayoutPath(canvas Canvas, &layout Layout) void {
 /// text uses hinted glyph images at cairo's quarter-pixel phases; any other transformation fills the outlines.
 fn ShowLayout(canvas Canvas, &layout Layout) void {
     const spot = canvasTextSpotOf(canvas)
+    if canvasIsPdf(canvas) {
+        var pdfPoints = layoutOutline(canvas, &layout)
+        var pdfPending Option<own arena<outlinePoint>> = .Some(pdfPoints)
+        editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pdfPending) {
+            const pdfMoved = replace pdfPending with .None
+            const pdfOutline = pdfMoved else { return }
+            var pdfPointsList = pdfOutline
+            var pdfSaved = replace context.path with newFixedPath()
+            appendOutlinePoints(&context.path, &state, &pdfPointsList)
+            const pdfEvenOdd = state.evenOdd
+            state.evenOdd = false
+            pdfPaintContext(&store, &context, &state, 0, 1.0)
+            state.evenOdd = pdfEvenOdd
+            context.path = pdfSaved
+        })
+    }
     const upright = uprightScale(spot.matrix)
     match upright {
         None: {

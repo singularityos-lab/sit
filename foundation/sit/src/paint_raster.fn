@@ -205,12 +205,67 @@ fn clampIndex(value i64, size i32) i64 {
     value
 }
 
-/// gsk_texture_node_draw on the cairo renderer: the texture as a CAIRO_EXTEND_PAD pattern with
-/// the GOOD filter, scaled onto bounds and filled through the antialiased rectangle of bounds,
-/// rendered into the device pixels from origin over size.
+/// The scaling filter a GskTextureScaleNode asks for from a CanvasFilter: nearest for nearest/fast, linear for
+/// bilinear, trilinear (cairo GOOD box) for the remaining cairo filters.
+fn textureScaleMode(filter u8) u8 {
+    if filter == 0 || filter == 3 return 1
+    if filter == 4 return 2
+    0
+}
+
+/// bilinear_sample of the image node shader: 7-bit subpixel phases against padded neighbours.
+fn bilinearSample(&source texturePixels, xFixed i64, yFixed i64) [4]u8 {
+    const sx = xFixed - 32768
+    const sy = yFixed - 32768
+    const x1 = fixedToInt(sx)
+    const y1 = fixedToInt(sy)
+    const fx = sx - x1 * 65536
+    const fy = sy - y1 * 65536
+    const dx = (fx / 512) * 2
+    const dy = (fy / 512) * 2
+    const rx0 = narrowInt(clampIndex(x1, source.width))
+    const rx1 = narrowInt(clampIndex(x1 + 1, source.width))
+    const ry0 = narrowInt(clampIndex(y1, source.height))
+    const ry1 = narrowInt(clampIndex(y1 + 1, source.height))
+    const p00 = texturePixelAt(&source, rx0, ry0)
+    const p10 = texturePixelAt(&source, rx1, ry0)
+    const p01 = texturePixelAt(&source, rx0, ry1)
+    const p11 = texturePixelAt(&source, rx1, ry1)
+    const full i64 = 256
+    var w00 i64 = full - dx
+    w00 = w00 * (full - dy)
+    var w10 i64 = dx * (full - dy)
+    var w01 i64 = (full - dx) * dy
+    var w11 i64 = dx * dy
+    var value [4]u8 = [0, 0, 0, 0]
+    var channel usize = 0
+    while channel < 4 {
+        var total i64 = i64.From(p00[channel]) * w00
+        total = total + i64.From(p10[channel]) * w10
+        total = total + i64.From(p01[channel]) * w01
+        total = total + i64.From(p11[channel]) * w11
+        var shifted = total >> 16
+        if shifted > 255 {
+            shifted = 255
+        }
+        const narrowed = u8.From(shifted) else { 255 }
+        value[channel] = narrowed
+        channel += 1
+    }
+    value
+}
+
+/// gsk_texture_node_draw on the cairo renderer: the texture as a CAIRO_EXTEND_PAD pattern scaled onto bounds
+/// and filled through the antialiased rectangle of bounds, rendered into the device pixels from origin over size.
 fn rasterTextureNode(&source texturePixels, bounds [4]f64, origin [2]i32, size [2]i32) own texturePixels {
+    rasterTextureNodeFilter(&source, bounds, origin, size, 1)
+}
+
+/// The same with a GskScalingFilter: 0 trilinear (GOOD box), 1 nearest, 2 linear (bilinear).
+fn rasterTextureNodeFilter(&source texturePixels, bounds [4]f64, origin [2]i32, size [2]i32, filterCode u8) own texturePixels {
     var canvas = newTexturePixels(size[0], size[1])
     if bounds[2] <= 0.0 || bounds[3] <= 0.0 || source.width <= 0 || source.height <= 0 return canvas
+    const mode = textureScaleMode(filterCode)
     const scaleX = realOf(source.width) / bounds[2]
     const scaleY = realOf(source.height) / bounds[3]
     const exact = scaleX == 1.0 && scaleY == 1.0 && bounds[0] == reals.Floor(bounds[0]) && bounds[1] == reals.Floor(bounds[1])
@@ -252,8 +307,18 @@ fn rasterTextureNode(&source texturePixels, bounds [4]f64, origin [2]i32, size [
             if !exact {
                 const centerX = i64.From(deviceX) * 65536 + 32768
                 const sourceX = (matrixX * centerX + offsetX * 65536 + 32768) / 65536
-                const sampleX = axisSample(&filterX, sourceX)
-                value = convolvePixel(&source, &filterX, &filterY, sampleX, sampleY)
+                if mode == 1 {
+                    const sx = clampIndex(fixedToInt(sourceX), source.width)
+                    const sy = clampIndex(fixedToInt(sourceY), source.height)
+                    value = texturePixelAt(&source, narrowInt(sx), narrowInt(sy))
+                }
+                if mode == 2 {
+                    value = bilinearSample(&source, sourceX, sourceY)
+                }
+                if mode == 0 {
+                    const sampleX = axisSample(&filterX, sourceX)
+                    value = convolvePixel(&source, &filterX, &filterY, sampleX, sampleY)
+                }
             }
             const mask = coverageByte(coverX * coverY)
             setTexturePixel(&canvas, column, row, [maskedByte(value[0], mask), maskedByte(value[1], mask), maskedByte(value[2], mask), maskedByte(value[3], mask)])
@@ -393,6 +458,44 @@ fn snapshotTexture(&state UiState, record paintableRecord, id PaintableId, &node
         None: {
             const canvas = withTexturePixels<own texturePixels>(&state, record.pixels, $emptyTexturePixels(), fn(&source texturePixels) own texturePixels capture(bounds, x, y, width, height) {
                 rasterTextureNode(&source, bounds, [x, y], [width, height])
+            })
+            discard state.paint.canvases.add(own textureCanvas { key = key pixels = canvas })
+        }
+    }
+    appendCanvasNode(&nodes, &scene, key, x, y, width, height, clip)
+}
+
+/// gtk_snapshot_append_scaled_texture: the texture scaled into rect with the chosen GskScalingFilter, at the
+/// cairo renderer's bounds: a canvas rendered with the filter and drawn as a group.
+fn snapshotScaledTexture(&state UiState, id PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, rect [4]f64, filter u8, color Rgba) void {
+    if rect[2] <= 0.0 || rect[3] <= 0.0 return
+    const record = paintableRecordOf(&state, id) else { return }
+    if record.kind != paintableKindTexture() {
+        snapshotPaintable(&state, id, &nodes, &scene, clip, placementAt(rect[0], rect[1]), rect[2], rect[3], color)
+        return
+    }
+    if record.pixels == noIndex() return
+    const scale = scene.scale
+    const bounds = [rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale]
+    const left = largerWide(reals.Floor(bounds[0]), 0.0)
+    const top = largerWide(reals.Floor(bounds[1]), 0.0)
+    const right = smallerWide(reals.Ceil(bounds[0] + bounds[2]), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil(bounds[1] + bounds[3]), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    const mode = textureScaleMode(filter)
+    const key = imageAtlasKey("scaled|" + formatReal(reals.OfUnsigned(u64.From(id.Slot))) + "|" + formatReal(reals.OfUnsigned(u64.From(id.Generation))) + "|" + formatReal(reals.OfUnsigned(u64.From(filter))) + "|" + formatReal(bounds[0]) + "," + formatReal(bounds[1]) + "," + formatReal(bounds[2]) + "," + formatReal(bounds[3]) + "|" + formatReal(left) + "," + formatReal(top) + "," + formatReal(right) + "," + formatReal(bottom))
+    match canvasIndexOf(&state, key) {
+        Some(found): {
+            discard found
+        }
+        None: {
+            const canvas = withTexturePixels<own texturePixels>(&state, record.pixels, $emptyTexturePixels(), fn(&source texturePixels) own texturePixels capture(bounds, x, y, width, height, filter, mode) {
+                discard mode
+                rasterTextureNodeFilter(&source, bounds, [x, y], [width, height], filter)
             })
             discard state.paint.canvases.add(own textureCanvas { key = key pixels = canvas })
         }

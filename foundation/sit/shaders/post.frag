@@ -1,5 +1,6 @@
 #version 450
 
+layout(set = 0, binding = 0) uniform sampler2D atlas;
 layout(set = 0, binding = 1) uniform sampler2D group;
 
 layout(push_constant) uniform Pass {
@@ -38,6 +39,21 @@ void blurNode(ivec2 here, bool vertical) {
 
 void main() {
     ivec2 here = ivec2(gl_FragCoord.xy);
+    if ((pass.mode & 8) != 0) {
+        vec4 source = textureLod(group, vec2(here) + 0.5, 0.0);
+        vec4 mask = textureLod(atlas, vec2(here) + 0.5, 0.0);
+        float luminance = dot(mask.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float factor = mask.a;
+        if (pass.size == 1) factor = 1.0 - mask.a;
+        if (pass.size == 2) factor = luminance;
+        if (pass.size == 3) factor = mask.a - luminance;
+        result = source * factor;
+        return;
+    }
+    if ((pass.mode & 16) != 0) {
+        result = textureLod(group, vec2(here) + 0.5, 0.0);
+        return;
+    }
     bool vertical = (pass.mode & 2) != 0;
     if ((pass.mode & 4) != 0) {
         blurNode(here, vertical);

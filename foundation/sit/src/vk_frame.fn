@@ -36,6 +36,9 @@ fn groupEffectShadowBlur() i32 { 1 }
 /// A group blurred as gsk_blur_node_draw blurs its ARGB surface: three box passes each way, edges clamped.
 fn groupEffectBlurNode() i32 { 2 }
 
+/// A group whose pixels are multiplied by the alpha mask of group Size with mode Alpha.
+fn groupEffectMask() i32 { 3 }
+
 /// A run of instances drawn into Pass (a group index, or -1 for the window) sampling Group (-1 for none).
 @layout(c)
 struct GpuDraw {

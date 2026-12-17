@@ -84,6 +84,7 @@ struct groupTarget {
     scratchMemory u64
     scratchView u64
     scratchSet u64
+    maskSet u64
     width u32
     height u32
 }
@@ -1210,7 +1211,9 @@ fn ensureTarget(&renderer VulkanRenderer, index u64, width i32, height i32) u64 
         if set == 0 return 0
         const scratchSet = allocateSet(&renderer)
         if scratchSet == 0 return 0
-        discard renderer.targets.add(groupTarget { image = 0 memory = 0 imageView = 0 set = set scratch = 0 scratchMemory = 0 scratchView = 0 scratchSet = scratchSet width = 0 height = 0 })
+        const maskSet = allocateSet(&renderer)
+        if maskSet == 0 return 0
+        discard renderer.targets.add(groupTarget { image = 0 memory = 0 imageView = 0 set = set scratch = 0 scratchMemory = 0 scratchView = 0 scratchSet = scratchSet maskSet = maskSet width = 0 height = 0 })
     }
     var target = match renderer.targets.take(index) {
         None: {
@@ -1377,6 +1380,107 @@ fn targetSet(&renderer VulkanRenderer, index i32) u64 {
     set
 }
 
+/// Fullscreen post pass writing image through view with set, clear/don't-care target, leaving it shader readable.
+fn recordPostQuad(&renderer VulkanRenderer, passView u64, image u64, width u32, height u32, passSet u64, constants [5]i32) void {
+    imageBarrier(renderer.command, image, 0, 2, 0, 256, 128, 1024)
+    // SAFETY: the attachment, extent and push constants are locals and the images belong to renderer targets.
+    unsafe {
+        const attachment = VkRenderingAttachmentInfo {
+            SType = 1000044001
+            PNext = null<*const void>()
+            ImageView = passView
+            ImageLayout = 2
+            ResolveMode = 0
+            ResolveImageView = 0
+            ResolveImageLayout = 0
+            LoadOp = 2
+            StoreOp = 0
+            ClearValue = PanelClear()
+        }
+        const extent = VkExtent2D { Width = width Height = height }
+        const rendering = VkRenderingInfo {
+            SType = 1000044000
+            PNext = null<*const void>()
+            Flags = 0
+            RenderArea = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
+            LayerCount = 1
+            ViewMask = 0
+            ColorAttachmentCount = 1
+            PColorAttachments = addressOf(attachment)
+            PDepthAttachment = null<*const VkRenderingAttachmentInfo>()
+            PStencilAttachment = null<*const VkRenderingAttachmentInfo>()
+        }
+        vkCmdBeginRendering(renderer.command, addressOf(rendering))
+        const viewport = VkViewport { X = 0.0 Y = 0.0 Width = realFrom(width) Height = realFrom(height) MinDepth = 0.0 MaxDepth = 1.0 }
+        vkCmdSetViewport(renderer.command, 0, 1, addressOf(viewport))
+        const scissor = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
+        vkCmdSetScissor(renderer.command, 0, 1, addressOf(scissor))
+        vkCmdBindPipeline(renderer.command, 0, renderer.post)
+        vkCmdBindDescriptorSets(renderer.command, 0, renderer.postLayout, 0, 1, addressOf(passSet), 0, null<*const u32>())
+        vkCmdPushConstants(renderer.command, renderer.postLayout, 16, 0, 20, pointerCast<*const void>(addressOf(constants[0])))
+        vkCmdDraw(renderer.command, 3, 1, 0, 0)
+        vkCmdEndRendering(renderer.command)
+    }
+    imageBarrier(renderer.command, image, 2, 5, 256, 32, 1024, 128)
+}
+
+/// groupEffectMask: multiplies the source group's pixels by the mask group's alpha, luminance or inverse and
+/// leaves the result in target. Two passes: source + mask into scratch, then scratch back into source.
+fn recordMaskEffect(&renderer VulkanRenderer, target u64, maskSlot u64, maskMode i32) void {
+    const source = match renderer.targets.take(target) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    const mainSet = source.set
+    const mainImage = source.image
+    const mainView = source.imageView
+    const scratchSet = source.scratchSet
+    const scratchImage = source.scratch
+    const scratchView = source.scratchView
+    const maskSet = source.maskSet
+    renderer.targets.restore(target, source)
+    if maskSlot >= renderer.targets.len() {
+        return
+    }
+    const maskTarget = match renderer.targets.take(maskSlot) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    const maskView = maskTarget.imageView
+    renderer.targets.restore(maskSlot, maskTarget)
+    if maskView == 0 || scratchView == 0 || maskSet == 0 {
+        return
+    }
+    discard mainSet
+    writeSet(renderer.device, maskSet, renderer.groupSampler, maskView, renderer.groupSampler, mainView, renderer.stops)
+    var maskWidth u32 = 1
+    var maskHeight u32 = 1
+    // The target width and height live in source; read them back from the renderer target list.
+    const sized = match renderer.targets.take(target) {
+        None: {
+            return
+        }
+        Some(found): found
+    }
+    const passWidth = sized.width
+    const passHeight = sized.height
+    renderer.targets.restore(target, sized)
+    if passWidth > 0 {
+        maskWidth = passWidth
+    }
+    if passHeight > 0 {
+        maskHeight = passHeight
+    }
+    const combine [5]i32 = [8, maskMode, 0, 0, 255]
+    recordPostQuad(&renderer, scratchView, scratchImage, maskWidth, maskHeight, maskSet, combine)
+    const copy [5]i32 = [16, 0, 0, 0, 255]
+    recordPostQuad(&renderer, mainView, mainImage, maskWidth, maskHeight, scratchSet, copy)
+}
+
 /// One rendering instance: clears target, then records every draw of pass from cursor on.
 fn recordPass(&renderer VulkanRenderer, attachmentView u64, width u32, height u32, originX f32, originY f32, scale f32, draws *GpuDraw, drawCount usize, cursor usize, pass i32) usize {
     // SAFETY: draws holds drawCount records and every Vulkan argument is a live local.
@@ -1527,6 +1631,10 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
             if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
                 recordShadowBlur(&renderer, target, area)
+            }
+            if area.Effect == groupEffectMask() && area.Size >= 0 {
+                const maskSlot = u64.From(area.Size) else { target }
+                recordMaskEffect(&renderer, target, maskSlot, area.Alpha)
             }
             group += 1
         }
