@@ -8,6 +8,18 @@ fn windowDefaultWidget(&state UiState, window u32) u32 {
     slot
 }
 
+/// _gtk_widget_set_has_default.
+fn setWidgetHasDefault(&state UiState, slot u32, setting bool) void {
+    var node = takeWidget(&state, slot)
+    node.hasDefault = setting
+    restoreWidget(&state, slot, $node)
+    if setting {
+        addWidgetClass(&state, slot, "default")
+        return
+    }
+    removeWidgetClass(&state, slot, "default")
+}
+
 /// gtk_window_set_default_widget updates the default class and emits the property notifications.
 fn setWindowDefaultWidget(&state UiState, window u32, target WidgetId) void {
     var node = takeWidget(&state, window)
@@ -23,7 +35,7 @@ fn setWindowDefaultWidget(&state UiState, window u32, target WidgetId) void {
     match liveSlot(&state, previous) {
         Some(old): {
             if old != focus || !widgetReceivesDefault(&state, old) {
-                removeWidgetClass(&state, old, "default")
+                setWidgetHasDefault(&state, old, false)
             }
             queueNotifyIn(&state, old, "has-default")
         }
@@ -32,7 +44,7 @@ fn setWindowDefaultWidget(&state UiState, window u32, target WidgetId) void {
     match liveSlot(&state, target) {
         Some(slot): {
             if focus == noWidget() || !widgetReceivesDefault(&state, focus) {
-                addWidgetClass(&state, slot, "default")
+                setWidgetHasDefault(&state, slot, true)
             }
             queueNotifyIn(&state, slot, "has-default")
         }

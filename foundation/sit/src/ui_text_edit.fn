@@ -771,12 +771,7 @@ fn textRealActivate(id WidgetId) void {
 
 /// gtk_widget_activate_default.
 fn widgetActivateDefault(id WidgetId) void {
-    ui.Edit(fn(&state UiState) void capture(id) {
-        const slot = liveSlot(&state, id) else { return }
-        const window = rootWindowOf(&state, slot)
-        if window == noWidget() return
-        windowActivateDefault(&state, window)
-    })
+    discard widgetActivateActionVariant(id, "default.activate", .None)
 }
 
 /// GtkText::activate: the handler the owning editable connected at init, the text's own handlers,

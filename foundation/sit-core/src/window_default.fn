@@ -23,9 +23,10 @@ fn windowDefaultProbe() i32 {
     window.SetChild(box)
     discard submit.OnClicked(fn() void { print("clicked Apply") })
     discard cancel.OnClicked(fn() void { print("clicked Cancel") })
+    if !cancel.GetReceivesDefault() || entry.GetReceivesDefault() return 1
     window.SetDefaultWidget(submit)
     const target = window.GetDefaultWidget() else { return 1 }
-    if target.Id().Slot != submit.Id().Slot || !submit.HasCssClass("default") return 1
+    if target.Id().Slot != submit.Id().Slot || !submit.HasCssClass("default") || !submit.HasDefault() return 1
     discard window.OnNotify("focus-widget", fn() void {
         focusNotifies.Edit(fn(&count u32) void { count += 1 })
     })
@@ -41,13 +42,13 @@ fn windowDefaultProbe() i32 {
     if !focusVisibleNotifies.Edit(fn(&count u32) bool { count == 1 }) return 1
     window.SetFocusVisible(!visibility)
     window.Present()
-    discard sit.AddTimeout(sit.PriorityDefault(), 250, fn() bool capture(window) {
-        discard window.ActivateActionVariant("default.activate", .None)
+    discard sit.AddTimeout(sit.PriorityDefault(), 250, fn() bool capture(entry) {
+        entry.ActivateDefault()
         false
     })
     discard sit.AddTimeout(sit.PriorityDefault(), 800, fn() bool capture(window, cancel) {
         window.SetFocus(cancel)
-        discard window.ActivateActionVariant("default.activate", .None)
+        cancel.ActivateDefault()
         false
     })
     while window.GetVisible() { discard sit.Iterate(true) }

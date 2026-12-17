@@ -256,6 +256,32 @@ contract Widget {
         widgetActivateActionVariant(self.Id(), name, parameter)
     }
 
+    /// gtk_widget_activate_default.
+    fn ActivateDefault(self) void {
+        widgetActivateDefault(self.Id())
+    }
+
+    /// gtk_widget_has_default.
+    fn HasDefault(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.hasDefault })
+    }
+
+    /// gtk_widget_get_receives_default.
+    fn GetReceivesDefault(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.receivesDefault })
+    }
+
+    /// gtk_widget_set_receives_default.
+    fn SetReceivesDefault(self, setting bool) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(setting) {
+            var node = takeWidget(&state, slot)
+            const changed = node.receivesDefault != setting
+            node.receivesDefault = setting
+            restoreWidget(&state, slot, $node)
+            if changed { queueNotifyIn(&state, slot, "receives-default") }
+        })
+    }
+
     fn AddCssClass(self, cssClass String) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cssClass) {
             addWidgetClass(&state, slot, cssClass)

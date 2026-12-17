@@ -379,6 +379,8 @@ struct widgetNode {
     activeCount u32
     buttonDown bool
     hasFocus bool
+    hasDefault bool
+    receivesDefault bool
     isActive bool
     activateTimeout u32
     textEdit textState
@@ -535,6 +537,8 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         activeCount = 0
         buttonDown = false
         hasFocus = false
+        hasDefault = false
+        receivesDefault = kindIsButton(kind)
         isActive = false
         activateTimeout = 0
         toggleActive = false
