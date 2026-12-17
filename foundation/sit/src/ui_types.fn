@@ -206,8 +206,32 @@ struct Label implements Widget {
 
     fn GetText(self) String {
         widgetText(self.id, fn(node widgetNode) String {
-            if node.useMarkup return markupPlainText(node.text)
-            text.Copy(node.text)
+            labelDisplayText(node)
+        })
+    }
+
+    fn SetAttributes(self, &attributes AttrList) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(&attributes) {
+            node.labelAttrs = attributes.Copy()
+        })
+    }
+
+    fn GetAttributes(self) AttrList {
+        const id = self.id
+        ui.Edit(fn(&state UiState) AttrList capture(id) {
+            const slot = liveSlot(&state, id) else { return NewAttrList() }
+            var node = takeWidget(&state, slot)
+            const result = node.labelAttrs.Copy()
+            restoreWidget(&state, slot, $node)
+            result
+        })
+    }
+
+    fn SetMarkupWithMnemonic(self, markup String) void {
+        widgetSet(self.id, fn(&node widgetNode) void capture(markup) {
+            node.text = text.Copy(markup)
+            node.useMarkup = true
+            node.useUnderline = true
         })
     }
 
@@ -329,68 +353,26 @@ fn NewLabel(value String) Label {
     Label { id = id thread = currentUiThread() }
 }
 
-/// Strips Pango markup tags and decodes the five XML entities.
 fn markupPlainText(markup String) String {
-    var result = ""
-    const total = text.ByteLen(markup)
-    var index u64 = 0
-    var segment u64 = 0
-    while index < total {
-        const byte = text.ByteAt(markup, index) else { 0 }
-        if byte == 60 {
-            result = result + byteSlice(markup, segment, index)
-            const close = closingAngle(markup, index)
-            index = close + 1
-            segment = index
-            continue
-        }
-        if byte == 38 {
-            const entity = decodeEntity(markup, index)
-            if entity.length > 0 {
-                result = result + byteSlice(markup, segment, index) + entity.value
-                index += entity.length
-                segment = index
-                continue
-            }
-        }
-        index += 1
-    }
-    result + byteSlice(markup, segment, total)
+    const parsed = ParseMarkup(markup, false)
+    text.Copy(parsed.Text)
+}
+
+fn labelMarkup(node widgetNode) ParsedMarkup {
+    if node.useMarkup return ParseMarkup(node.text, node.useUnderline)
+    if node.useUnderline return ParseMarkup(markupEscape(node.text), true)
+    ParsedMarkup { Text = text.Copy(node.text) Attributes = NewAttrList() Accelerator = 0 Error = 0 }
+}
+
+fn labelDisplayText(node widgetNode) String {
+    if !node.useMarkup && !node.useUnderline return text.Copy(node.text)
+    const parsed = labelMarkup(node)
+    text.Copy(parsed.Text)
 }
 
 fn byteSlice(value String, start u64, end u64) String {
     const part = text.Slice(value, start, end) else { return "" }
     part
-}
-
-fn closingAngle(value String, from u64) u64 {
-    const total = text.ByteLen(value)
-    var index = from
-    while index < total {
-        const byte = text.ByteAt(value, index) else { 0 }
-        if byte == 62 return index
-        index += 1
-    }
-    total
-}
-
-struct markupEntity {
-    value String
-    length u64
-}
-
-fn decodeEntity(value String, at u64) markupEntity {
-    const names = ["&lt;", "&gt;", "&amp;", "&quot;", "&apos;"]
-    const decoded = ["<", ">", "&", "\"", "'"]
-    var index usize = 0
-    while index < len(names) {
-        const length = text.ByteLen(names[index])
-        if byteSlice(value, at, at + length) == names[index] {
-            return markupEntity { value = text.Copy(decoded[index]) length = length }
-        }
-        index += 1
-    }
-    markupEntity { value = "" length = 0 }
 }
 
 struct Image implements Widget {

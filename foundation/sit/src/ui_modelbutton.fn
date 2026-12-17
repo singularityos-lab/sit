@@ -301,13 +301,7 @@ fn imageHasContent(&state UiState, slot u32) bool {
 
 /// gtk_label_get_text: the text without markup.
 fn labelPlainText(&state UiState, slot u32) String {
-    const node = takeWidget(&state, slot)
-    var value = text.Copy(node.text)
-    if node.useMarkup {
-        value = markupPlainText(node.text)
-    }
-    restoreWidget(&state, slot, $node)
-    value
+    labelTextOf(&state, slot)
 }
 
 fn labelUsesMarkup(&state UiState, slot u32) bool {

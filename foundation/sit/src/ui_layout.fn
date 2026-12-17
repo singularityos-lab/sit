@@ -1097,12 +1097,22 @@ fn nearestF64(value f64) f64 {
 
 fn labelTextOf(&state UiState, slot u32) String {
     const node = takeWidget(&state, slot)
-    var value = text.Copy(node.text)
-    if node.useMarkup {
-        value = markupPlainText(node.text)
-    }
+    const value = labelDisplayText(node)
     restoreWidget(&state, slot, $node)
     value
+}
+
+fn labelContent(&state UiState, slot u32) ParsedMarkup {
+    var node = takeWidget(&state, slot)
+    var content = labelMarkup(node)
+    var index u64 = 0
+    while index < node.labelAttrs.Count() {
+        const item = node.labelAttrs.At(index)
+        content.Attributes.Change(item)
+        index += 1
+    }
+    restoreWidget(&state, slot, $node)
+    content
 }
 
 fn labelLayout(&state UiState, slot u32, width i64) textLayout {

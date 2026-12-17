@@ -269,6 +269,7 @@ struct widgetNode {
     homogeneous bool
     text String
     useMarkup bool
+    labelAttrs AttrList
     xalign f32
     yalign f32
     iconName String
@@ -407,6 +408,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         homogeneous = false
         text = ""
         useMarkup = false
+        labelAttrs = NewAttrList()
         xalign = 0.5
         yalign = 0.5
         iconName = ""

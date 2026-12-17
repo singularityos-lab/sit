@@ -51,11 +51,7 @@ fn labelTextIn(&state UiState, slot u32) Option<String> {
     const node = takeWidget(&state, slot)
     var found Option<String> = .None
     if node.kind == .Label {
-        if node.useMarkup {
-            found = .Some(markupPlainText(node.text))
-        } else {
-            found = .Some(text.Copy(node.text))
-        }
+        found = .Some(labelDisplayText(node))
     }
     restoreWidget(&state, slot, $node)
     found
