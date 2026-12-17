@@ -393,6 +393,10 @@ fn setProbeScene(window Window, app Application, column Box) void {
         window.SetChild(dropDownScene())
         return
     }
+    if scene == "tooltips" {
+        window.SetChild(tooltipsScene())
+        return
+    }
     window.SetChild(column)
 }
 
@@ -481,6 +485,7 @@ fn widgetKindName(kind widgetKind) String {
     match kind {
         Window: "SitWindow"
         DragIcon: "SitDragIcon"
+        TooltipWindow: "SitTooltipWindow"
         Box: "SitBox"
         Grid: "SitGrid"
         Overlay: "SitOverlay"

@@ -1,0 +1,1093 @@
+package sit
+
+import std.text
+import reals
+
+fn tooltipHoverTimeout() u32 { 500 }
+
+fn tooltipBrowseTimeout() u32 { 60 }
+
+fn tooltipBrowseDisableTimeout() u32 { 500 }
+
+fn eventQueryTooltip() u8 { 226 }
+
+fn tooltipCss() String {
+    "tooltip.background, tooltip.background.csd { padding: 5px 12px; border-radius: 14px; }@keyframes sit-tooltip-fade { from { opacity: 0; } to { opacity: 1; } }@keyframes sit-tooltip-rise { from { transform: translateY(4px) scale(0.96); } to { transform: none; } }tooltip.appearing { animation: sit-tooltip-fade 140ms ease-out; }tooltip.appearing > box { animation: sit-tooltip-rise 180ms ease-out; }"
+}
+
+/// GtkTooltipWindow: the widget it is relative to, whether its popup surface exists, where the
+/// popup is anchored, the surface transform callback on the relative widget, the box, image, label
+/// and custom widget it shows, and its popup surface.
+struct tooltipWindowState {
+    relativeTo u32
+    realized bool
+    shown bool
+    rect [4]i32
+    rectAnchor u8
+    surfaceAnchor u8
+    anchorHints u32
+    dx i32
+    dy i32
+    surfaceTransformChanged u32
+    box u32
+    image u32
+    label u32
+    customWidget u32
+    surface popoverSurfaceState
+}
+
+/// GtkTooltip, the one tooltip of the display: its window, the widget it shows for, the native it
+/// follows, its timeouts, the tip area and browse mode; and the stylesheet the display keeps for
+/// tooltip windows.
+struct tooltipState {
+    exists bool
+    window WidgetId
+    tooltipWidget WidgetId
+    native WidgetId
+    timeoutId u32
+    browseModeTimeoutId u32
+    tipArea [4]i32
+    browseModeEnabled bool
+    tipAreaSet bool
+    customWasReset bool
+    styleProvider u32
+    queryPending own arena<WidgetId>
+}
+
+fn newTooltipState() own tooltipState {
+    own tooltipState {
+        exists = false
+        window = noWidgetId()
+        tooltipWidget = noWidgetId()
+        native = noWidgetId()
+        timeoutId = 0
+        browseModeTimeoutId = 0
+        tipArea = [0, 0, 0, 0]
+        browseModeEnabled = false
+        tipAreaSet = false
+        customWasReset = false
+        styleProvider = noWidget()
+        queryPending = newArena<WidgetId>()
+    }
+}
+
+/// What gtk_tooltip_run_requery leaves behind: the widget it stopped at, the point in it and
+/// whether a query-tooltip handler asked for a tooltip.
+struct tooltipQuery {
+    widget WidgetId
+    x i32
+    y i32
+    shown bool
+}
+
+/// GtkTooltip as query-tooltip handlers see it.
+struct Tooltip {
+    thread UiThread
+
+    /// gtk_tooltip_set_markup; no markup hides the label.
+    fn SetMarkup(self, markup Option<String>) void {
+        ui.Edit(fn(&state UiState) void capture(markup) {
+            const window = tooltipWindowSlot(&state) else { return }
+            tooltipWindowSetLabelMarkupIn(&state, window, markup)
+        })
+    }
+
+    /// gtk_tooltip_set_text; no text hides the label.
+    fn SetText(self, value Option<String>) void {
+        ui.Edit(fn(&state UiState) void capture(value) {
+            const window = tooltipWindowSlot(&state) else { return }
+            tooltipWindowSetLabelTextIn(&state, window, value)
+        })
+    }
+
+    /// gtk_tooltip_set_icon_from_icon_name; no name hides the image.
+    fn SetIconFromIconName(self, iconName Option<String>) void {
+        ui.Edit(fn(&state UiState) void capture(iconName) {
+            const window = tooltipWindowSlot(&state) else { return }
+            tooltipWindowSetImageIconFromNameIn(&state, window, iconName)
+        })
+    }
+
+    /// gtk_tooltip_set_custom: the widget replaces the image and the label; none removes it.
+    fn SetCustom(self, custom Option<WidgetRef>) void {
+        ui.Edit(fn(&state UiState) void capture(custom) {
+            var slot = noWidget()
+            match custom {
+                None: {}
+                Some(found): {
+                    const live = liveSlot(&state, found.id) else { return }
+                    slot = live
+                }
+            }
+            tooltipSetCustomIn(&state, slot)
+        })
+    }
+
+    /// gtk_tooltip_set_tip_area: the area of the widget the tooltip belongs to; none clears it.
+    fn SetTipArea(self, rect Option<Rectangle>) void {
+        ui.Edit(fn(&state UiState) void capture(rect) {
+            match rect {
+                None: { state.tooltip.tipAreaSet = false }
+                Some(area): {
+                    state.tooltip.tipAreaSet = true
+                    state.tooltip.tipArea = [area.X, area.Y, area.Width, area.Height]
+                }
+            }
+        })
+    }
+}
+
+fn tooltipWindowOf(&state UiState, slot u32) tooltipWindowState {
+    const data = takeExtra(&state, slot)
+    match data {
+        TooltipWindow(value): {
+            const copy = value
+            var back extraData = .TooltipWindow(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("not a tooltip window")
+    }
+}
+
+fn storeTooltipWindow(&state UiState, slot u32, value tooltipWindowState) void {
+    discard takeExtra(&state, slot)
+    var back extraData = .TooltipWindow(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn isTooltipWindowSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .TooltipWindow
+}
+
+/// The window of the display's tooltip, when there is one.
+fn tooltipWindowSlot(&state UiState) Option<u32> {
+    if !state.tooltip.exists return .None
+    const tooltipWindow = state.tooltip.window
+    liveSlot(&state, tooltipWindow)
+}
+
+/// GTK_TOOLTIP_VISIBLE.
+fn tooltipVisibleIn(&state UiState) bool {
+    const window = tooltipWindowSlot(&state) else { return false }
+    widgetVisibleIn(&state, window)
+}
+
+/// gtk_tooltip_window_new: hidden, with the background class and the box holding the image and
+/// the wrapping label of its template.
+fn createTooltipWindowIn(&state UiState) u32 {
+    const slot = createWidget(&state, .TooltipWindow).Slot
+    var node = takeWidget(&state, slot)
+    node.visible = false
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    setCssVisible(&state.css, css, false)
+    addWidgetClass(&state, slot, "background")
+    const box = createWidget(&state, .Box).Slot
+    var boxNode = takeWidget(&state, box)
+    boxNode.orientation = .Horizontal
+    boxNode.spacing = 0
+    restoreWidget(&state, box, $boxNode)
+    setOrientationClass(&state, box, .Horizontal)
+    const image = createWidget(&state, .Image).Slot
+    var imageNode = takeWidget(&state, image)
+    imageNode.iconName = "image-missing"
+    restoreWidget(&state, image, $imageNode)
+    const label = createWidget(&state, .Label).Slot
+    widgetSetHexpandIn(&state, label, true)
+    var labelNode = takeWidget(&state, label)
+    labelNode.wrap = true
+    labelNode.maxWidthChars = 50
+    restoreWidget(&state, label, $labelNode)
+    setParentIn(&state, image, box)
+    setParentIn(&state, label, box)
+    setParentIn(&state, box, slot)
+    var data extraData = .TooltipWindow(tooltipWindowState {
+        relativeTo = noWidget()
+        realized = false
+        shown = false
+        rect = [0, 0, 0, 0]
+        rectAnchor = gravityNorthWest()
+        surfaceAnchor = gravityNorthWest()
+        anchorHints = 0
+        dx = 0
+        dy = 0
+        surfaceTransformChanged = 0
+        box = box
+        image = image
+        label = label
+        customWidget = noWidget()
+        surface = newPopoverSurfaceState()
+    })
+    attachExtra(&state, slot, $data)
+    slot
+}
+
+/// gtk_tooltip_window_set_label_markup.
+fn tooltipWindowSetLabelMarkupIn(&state UiState, slot u32, markup Option<String>) void {
+    const label = tooltipWindowOf(&state, slot).label
+    match markup {
+        None: {}
+        Some(value): {
+            var node = takeWidget(&state, label)
+            node.text = text.Copy(value)
+            node.useMarkup = true
+            node.useUnderline = false
+            restoreWidget(&state, label, $node)
+            queueResize(&state, label)
+        }
+    }
+    widgetSetVisibleIn(&state, label, markup.IsSome())
+}
+
+/// gtk_tooltip_window_set_label_text.
+fn tooltipWindowSetLabelTextIn(&state UiState, slot u32, value Option<String>) void {
+    const label = tooltipWindowOf(&state, slot).label
+    match value {
+        None: {}
+        Some(found): {
+            var node = takeWidget(&state, label)
+            node.text = text.Copy(found)
+            node.useMarkup = false
+            node.useUnderline = false
+            restoreWidget(&state, label, $node)
+            queueResize(&state, label)
+        }
+    }
+    widgetSetVisibleIn(&state, label, value.IsSome())
+}
+
+/// gtk_tooltip_window_set_image_icon_from_name.
+fn tooltipWindowSetImageIconFromNameIn(&state UiState, slot u32, iconName Option<String>) void {
+    const image = tooltipWindowOf(&state, slot).image
+    widgetSetVisibleIn(&state, image, iconName.IsSome())
+    match iconName {
+        None: {}
+        Some(name): {
+            var node = takeWidget(&state, image)
+            node.iconName = text.Copy(name)
+            restoreWidget(&state, image, $node)
+            queueResize(&state, image)
+        }
+    }
+}
+
+/// gtk_tooltip_window_set_image_icon with no paintable: the image hides.
+fn tooltipWindowClearImageIn(&state UiState, slot u32) void {
+    const image = tooltipWindowOf(&state, slot).image
+    widgetSetVisibleIn(&state, image, false)
+}
+
+/// gtk_tooltip_window_set_custom_widget.
+fn tooltipWindowSetCustomWidgetIn(&state UiState, slot u32, custom u32) void {
+    var window = tooltipWindowOf(&state, slot)
+    if window.customWidget == custom return
+    if window.customWidget != noWidget() {
+        const previous = window.customWidget
+        window.customWidget = noWidget()
+        storeTooltipWindow(&state, slot, window)
+        unparentIn(&state, previous)
+    }
+    if custom == noWidget() return
+    window = tooltipWindowOf(&state, slot)
+    window.customWidget = custom
+    storeTooltipWindow(&state, slot, window)
+    setParentIn(&state, custom, window.box)
+    widgetSetVisibleIn(&state, custom, true)
+    widgetSetVisibleIn(&state, window.image, false)
+    widgetSetVisibleIn(&state, window.label, false)
+}
+
+/// gtk_tooltip_window_set_relative_to: the window moves under the new native; leaving the old one
+/// unrealizes it.
+fn tooltipWindowSetRelativeToIn(&state UiState, slot u32, relativeTo u32) void {
+    var window = tooltipWindowOf(&state, slot)
+    if window.relativeTo == relativeTo return
+    if window.relativeTo != noWidget() {
+        tooltipWindowUnmapIn(&state, slot)
+        window = tooltipWindowOf(&state, slot)
+        window.realized = false
+        window.relativeTo = noWidget()
+        storeTooltipWindow(&state, slot, window)
+        unparentIn(&state, slot)
+    }
+    window = tooltipWindowOf(&state, slot)
+    window.relativeTo = relativeTo
+    storeTooltipWindow(&state, slot, window)
+    if relativeTo == noWidget() return
+    setParentIn(&state, slot, relativeTo)
+    if widgetVisibleIn(&state, slot) {
+        tooltipWindowShowIn(&state, slot)
+    }
+}
+
+/// create_popup_layout.
+fn tooltipWindowPopupLayout(window tooltipWindowState) popupLayout {
+    popupLayout {
+        anchorRect = window.rect
+        rectAnchor = window.rectAnchor
+        surfaceAnchor = window.surfaceAnchor
+        anchorHints = window.anchorHints
+        dx = window.dx
+        dy = window.dy
+        shadow = [0, 0, 0, 0]
+    }
+}
+
+/// gtk_tooltip_window_relayout: a visible, realized window asks for its natural size again.
+fn tooltipWindowRelayoutIn(&state UiState, slot u32) void {
+    if !widgetVisibleIn(&state, slot) return
+    if !tooltipWindowOf(&state, slot).realized return
+    const size = widgetPreferredSize(&state, slot)
+    var window = tooltipWindowOf(&state, slot)
+    window.surface.wanted = true
+    window.surface.requestWidth = largerInt(size[2], 1)
+    window.surface.requestHeight = largerInt(size[3], 1)
+    window.surface.requestLayout = tooltipWindowPopupLayout(window)
+    storeTooltipWindow(&state, slot, window)
+    markDrawPending(&state)
+}
+
+/// gtk_tooltip_window_present: a window that keeps its allocation only finishes it, one that needs
+/// one is laid out again.
+fn tooltipWindowPresentIn(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const allocNeeded = node.allocNeeded
+    restoreWidget(&state, slot, $node)
+    if !allocNeeded {
+        ensureAllocate(&state, slot)
+        return
+    }
+    if widgetVisibleIn(&state, slot) {
+        tooltipWindowRelayoutIn(&state, slot)
+    }
+}
+
+/// gtk_tooltip_window_native_layout.
+fn tooltipWindowNativeLayout(&state UiState, slot u32, width i32, height i32) void {
+    validateStyles(&state, slot)
+    const node = takeWidget(&state, slot)
+    const needs = node.visible && node.childVisible && (node.resizeQueued || node.allocNeeded || node.allocNeededOnChild)
+    restoreWidget(&state, slot, $node)
+    if needs {
+        allocateWidget(&state, slot, 0, 0, 0, 0, width, height, -1)
+    } else {
+        ensureAllocate(&state, slot)
+    }
+    state.layoutValid = true
+}
+
+/// gtk_tooltip_window_position.
+fn tooltipWindowPositionIn(&state UiState, slot u32, rect [4]i32, rectAnchor u8, surfaceAnchor u8, hints u32, dx i32, dy i32) void {
+    var window = tooltipWindowOf(&state, slot)
+    window.rect = rect
+    window.rectAnchor = rectAnchor
+    window.surfaceAnchor = surfaceAnchor
+    window.anchorHints = hints
+    window.dx = dx
+    window.dy = dy
+    storeTooltipWindow(&state, slot, window)
+    tooltipWindowRelayoutIn(&state, slot)
+}
+
+/// ensure_tooltip_style: the display's tooltip stylesheet, added once at theme priority plus one.
+fn tooltipEnsureStyleIn(&state UiState) void {
+    if state.tooltip.styleProvider != noWidget() return
+    const added = state.providers.add(newStyleProvider(false))
+    const slot = u32.From(added) else { panic("too many style providers") }
+    state.tooltip.styleProvider = slot
+    state.providerSequence += 1
+    const sequence = state.providerSequence
+    const source = tooltipCss()
+    editProvider(&state, slot, fn(&entry styleProvider) void capture(source, sequence) {
+        entry.source = text.Copy(source)
+        entry.attached = true
+        entry.priority = StyleProviderPriorityTheme() + 1
+        entry.sequence = sequence
+    })
+    rebuildCascade(&state)
+}
+
+/// gtk_tooltip_window_show: the visible flag, the surface, the popup presented and the map vfunc's
+/// stylesheet, appearing class and surface transform callback on the relative widget.
+fn tooltipWindowShowIn(&state UiState, slot u32) void {
+    var window = tooltipWindowOf(&state, slot)
+    if window.shown return
+    window.shown = true
+    window.realized = true
+    window.surface.failed = false
+    window.surface.autohide = false
+    storeTooltipWindow(&state, slot, window)
+    tooltipWindowPresentIn(&state, slot)
+    tooltipEnsureStyleIn(&state)
+    addWidgetClass(&state, slot, "appearing")
+    window = tooltipWindowOf(&state, slot)
+    if window.relativeTo != noWidget() && window.surfaceTransformChanged == 0 {
+        const self = widgetIdOf(&state, slot)
+        const id = addSurfaceTransformChangedCallback(&state, window.relativeTo, .TooltipWindow, self)
+        window = tooltipWindowOf(&state, slot)
+        window.surfaceTransformChanged = id
+        storeTooltipWindow(&state, slot, window)
+    }
+}
+
+/// gtk_tooltip_window_unmap: the surface transform callback goes, the surface hides and the
+/// appearing class is removed.
+fn tooltipWindowUnmapIn(&state UiState, slot u32) void {
+    var window = tooltipWindowOf(&state, slot)
+    if window.surfaceTransformChanged != 0 && window.relativeTo != noWidget() {
+        removeSurfaceTransformChangedCallback(&state, window.relativeTo, window.surfaceTransformChanged)
+    }
+    window.surfaceTransformChanged = 0
+    window.surface.wanted = false
+    window.surface.mapped = false
+    window.shown = false
+    storeTooltipWindow(&state, slot, window)
+    var node = takeWidget(&state, slot)
+    node.presented = false
+    restoreWidget(&state, slot, $node)
+    removeWidgetClass(&state, slot, "appearing")
+    markDrawPending(&state)
+}
+
+/// gtk_widget_set_visible on a tooltip window: its show and hide vfuncs, and the tooltip's hide
+/// handler that drops the custom widget.
+fn tooltipWindowSetVisibleIn(&state UiState, slot u32, visible bool) void {
+    var node = takeWidget(&state, slot)
+    const changed = node.visible != visible
+    node.visible = visible
+    const css = node.css
+    restoreWidget(&state, slot, $node)
+    if !changed return
+    setCssVisible(&state.css, css, visible)
+    if visible {
+        tooltipWindowShowIn(&state, slot)
+        return
+    }
+    tooltipWindowUnmapIn(&state, slot)
+    const owner = tooltipWindowSlot(&state) else { return }
+    if owner == slot {
+        tooltipSetCustomIn(&state, noWidget())
+    }
+}
+
+/// The visible flag of a tooltip window changed through its widget handle.
+fn tooltipWindowVisibilityChanged(&state UiState, slot u32) void {
+    const visible = widgetVisibleIn(&state, slot)
+    const shown = tooltipWindowOf(&state, slot).shown
+    if visible == shown return
+    if visible {
+        tooltipWindowShowIn(&state, slot)
+        return
+    }
+    tooltipWindowUnmapIn(&state, slot)
+    const owner = tooltipWindowSlot(&state) else { return }
+    if owner == slot {
+        tooltipSetCustomIn(&state, noWidget())
+    }
+}
+
+/// surface_transform_changed_cb.
+fn tooltipWindowSurfaceTransformChanged(&state UiState, slot u32) void {
+    tooltipWindowRelayoutIn(&state, slot)
+}
+
+/// The popup surface was configured: its position and size, and a new allocation.
+fn tooltipWindowSurfaceConfigured(id WidgetId, x i32, y i32, width i32, height i32, rectAnchor u8, surfaceAnchor u8) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(x, y, width, height, rectAnchor, surfaceAnchor) {
+        var window = tooltipWindowOf(&state, slot)
+        window.surface.x = x
+        window.surface.y = y
+        window.surface.width = width
+        window.surface.height = height
+        window.surface.rectAnchor = rectAnchor
+        window.surface.surfaceAnchor = surfaceAnchor
+        storeTooltipWindow(&state, slot, window)
+        queueAllocate(&state, slot)
+    })
+}
+
+/// The first configure of the popup surface: the window maps.
+fn tooltipWindowSurfaceMapped(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        var window = tooltipWindowOf(&state, slot)
+        if window.surface.mapped return
+        window.surface.mapped = true
+        storeTooltipWindow(&state, slot, window)
+        var node = takeWidget(&state, slot)
+        node.presented = true
+        restoreWidget(&state, slot, $node)
+    })
+    flushMapChanges()
+}
+
+/// mapped_changed: the surface went away underneath the window, which hides.
+fn tooltipWindowSurfaceUnmapped(id WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(id) {
+        const slot = liveSlot(&state, id) else { return }
+        if !isTooltipWindowSlot(&state, slot) return
+        var window = tooltipWindowOf(&state, slot)
+        window.surface.mapped = false
+        window.surface.wanted = false
+        storeTooltipWindow(&state, slot, window)
+        if widgetVisibleIn(&state, slot) {
+            tooltipWindowSetVisibleIn(&state, slot, false)
+        }
+    })
+}
+
+/// The compositor refused the popup.
+fn tooltipWindowSurfaceFailed(id WidgetId) void {
+    widgetDo(id, fn(&state UiState, slot u32) void {
+        var window = tooltipWindowOf(&state, slot)
+        window.surface.failed = true
+        storeTooltipWindow(&state, slot, window)
+    })
+}
+
+/// gtk_tooltip_init: a new tooltip with a new window.
+fn tooltipCreateIn(&state UiState) void {
+    const window = createTooltipWindowIn(&state)
+    state.tooltip.exists = true
+    state.tooltip.window = widgetIdOf(&state, window)
+    state.tooltip.tooltipWidget = noWidgetId()
+    state.tooltip.native = noWidgetId()
+    state.tooltip.timeoutId = 0
+    state.tooltip.browseModeTimeoutId = 0
+    state.tooltip.browseModeEnabled = false
+    state.tooltip.tipAreaSet = false
+    state.tooltip.customWasReset = false
+}
+
+/// gtk_tooltip_dispose, when the display drops its tooltip: the timeouts, the custom widget, the
+/// native and the window go.
+fn tooltipDisposeIn(&state UiState) void {
+    if !state.tooltip.exists return
+    if state.tooltip.timeoutId != 0 {
+        removeTimeout(state.tooltip.timeoutId)
+        state.tooltip.timeoutId = 0
+    }
+    if state.tooltip.browseModeTimeoutId != 0 {
+        removeTimeout(state.tooltip.browseModeTimeoutId)
+        state.tooltip.browseModeTimeoutId = 0
+    }
+    tooltipSetCustomIn(&state, noWidget())
+    tooltipSetSurfaceIn(&state, noWidget())
+    const tooltipWindow = state.tooltip.window
+    match liveSlot(&state, tooltipWindow) {
+        None: {}
+        Some(window): {
+            tooltipWindowSetRelativeToIn(&state, window, noWidget())
+            destroyWidget(&state, window)
+        }
+    }
+    state.tooltip.exists = false
+    state.tooltip.window = noWidgetId()
+    state.tooltip.tooltipWidget = noWidgetId()
+    state.tooltip.native = noWidgetId()
+}
+
+/// gtk_tooltip_set_custom: marks the custom widget as set by the query.
+fn tooltipSetCustomIn(&state UiState, custom u32) void {
+    state.tooltip.customWasReset = true
+    const window = tooltipWindowSlot(&state) else { return }
+    tooltipWindowSetCustomWidgetIn(&state, window, custom)
+}
+
+/// gtk_tooltip_set_surface: the tooltip follows the native of the surface, never a tooltip window.
+fn tooltipSetSurfaceIn(&state UiState, surface u32) void {
+    var current = noWidget()
+    const tooltipNative = state.tooltip.native
+    match liveSlot(&state, tooltipNative) {
+        None: {}
+        Some(found): { current = found }
+    }
+    if current == surface return
+    if isTooltipWindowSlot(&state, surface) return
+    state.tooltip.native = slotIdOrNone(&state, surface)
+    const window = tooltipWindowSlot(&state) else { return }
+    tooltipWindowSetRelativeToIn(&state, window, surface)
+}
+
+/// The tooltip widgets that a widget's destruction leaves dangling: native_weak_notify when the
+/// native goes, and the window's own record when the window goes.
+fn tooltipWidgetDestroyed(&state UiState, slot u32) void {
+    if !state.tooltip.exists return
+    const tooltipNative = state.tooltip.native
+    const native = liveSlot(&state, tooltipNative) else { return }
+    if native != slot return
+    match tooltipWindowSlot(&state) {
+        None: {}
+        Some(window): tooltipWindowSetRelativeToIn(&state, window, noWidget())
+    }
+    state.tooltip.native = noWidgetId()
+}
+
+/// gtk_tooltip_hide_tooltip: the pending popup timeout goes; a visible tooltip hides and browse
+/// mode ends after the browse disable timeout.
+fn tooltipHideTooltipIn(&state UiState) void {
+    if !state.tooltip.exists return
+    if state.tooltip.timeoutId != 0 {
+        removeTimeout(state.tooltip.timeoutId)
+        state.tooltip.timeoutId = 0
+    }
+    if !tooltipVisibleIn(&state) return
+    state.tooltip.tooltipWidget = noWidgetId()
+    if state.tooltip.browseModeTimeoutId == 0 {
+        state.tooltip.browseModeTimeoutId = addTimeout(tooltipBrowseDisableTimeout(), fn() bool { tooltipBrowseModeExpired() })
+    }
+    const window = tooltipWindowSlot(&state) else { return }
+    tooltipWindowSetVisibleIn(&state, window, false)
+}
+
+/// tooltip_browse_mode_expired: browse mode ends and the display drops its tooltip.
+fn tooltipBrowseModeExpired() bool {
+    ui.Edit(fn(&state UiState) void {
+        if !state.tooltip.exists return
+        state.tooltip.browseModeEnabled = false
+        state.tooltip.browseModeTimeoutId = 0
+        if state.tooltip.timeoutId != 0 {
+            removeTimeout(state.tooltip.timeoutId)
+            state.tooltip.timeoutId = 0
+        }
+        tooltipDisposeIn(&state)
+    })
+    false
+}
+
+/// tooltip_popup_timeout.
+fn tooltipPopupTimeout() bool {
+    const exists = ui.Edit(fn(&state UiState) bool { state.tooltip.exists })
+    if !exists return false
+    tooltipShowTooltip()
+    ui.Edit(fn(&state UiState) void { state.tooltip.timeoutId = 0 })
+    false
+}
+
+/// gtk_tooltip_start_delay: the popup timeout, shorter in browse mode.
+fn tooltipStartDelayIn(&state UiState) void {
+    if !state.tooltip.exists || tooltipVisibleIn(&state) return
+    if state.tooltip.timeoutId != 0 {
+        removeTimeout(state.tooltip.timeoutId)
+    }
+    var delay = tooltipHoverTimeout()
+    if state.tooltip.browseModeEnabled {
+        delay = tooltipBrowseTimeout()
+    }
+    state.tooltip.timeoutId = addTimeout(delay, fn() bool { tooltipPopupTimeout() })
+}
+
+/// _gtk_tooltip_hide: the tooltip hides when it shows for widget.
+fn tooltipHideForWidgetIn(&state UiState, widget WidgetId) void {
+    if !state.tooltip.exists return
+    if tooltipWindowSlot(&state).IsNone() return
+    const current = state.tooltip.tooltipWidget
+    if current.Slot == noWidget() return
+    if current.Slot != widget.Slot || current.Generation != widget.Generation return
+    tooltipHideTooltipIn(&state)
+}
+
+/// gtk_tooltip_maybe_allocate: the tooltip window of native finishes its allocation.
+fn tooltipMaybeAllocateIn(&state UiState, native u32) void {
+    if !state.tooltip.exists return
+    const tooltipNative = state.tooltip.native
+    const current = liveSlot(&state, tooltipNative) else { return }
+    if current != native return
+    const window = tooltipWindowSlot(&state) else { return }
+    tooltipWindowPresentIn(&state, window)
+}
+
+/// gtk_tooltip_unset_surface: native stops being the tooltip's native.
+fn tooltipUnsetSurfaceIn(&state UiState, native u32) void {
+    if !state.tooltip.exists return
+    const tooltipNative = state.tooltip.native
+    const current = liveSlot(&state, tooltipNative) else { return }
+    if current != native return
+    tooltipSetSurfaceIn(&state, noWidget())
+}
+
+/// C round: halves away from zero.
+fn tooltipRound(value f64) i32 {
+    if value >= 0.0 return clampedInt(reals.Floor(value + 0.5))
+    clampedInt(reals.Ceil(value - 0.5))
+}
+
+/// gdk_rectangle_contains_point.
+fn tooltipRectContains(rect [4]i32, x i32, y i32) bool {
+    x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3]
+}
+
+/// _gtk_widget_find_at_coords: the widget under a point of a native's surface, insensitive ones
+/// included, with the point in its coordinates.
+fn tooltipFindAtCoords(&state UiState, native u32, x i32, y i32) tooltipQuery {
+    const surfaceX = realOf(x)
+    const surfaceY = realOf(y)
+    const picked = pickWidgetFlags(&state, native, surfaceX, surfaceY, true)
+    if picked == noWidget() return tooltipQuery { widget = noWidgetId() x = x y = y shown = false }
+    const point = windowToWidget(&state, picked, surfaceX, surfaceY)
+    tooltipQuery { widget = widgetIdOf(&state, picked) x = clampedInt(point[0]) y = clampedInt(point[1]) shown = false }
+}
+
+/// gtk_widget_query_tooltip: the query-tooltip handlers until one returns true, then the class
+/// handler.
+fn widgetQueryTooltip(widget WidgetId, x i32, y i32, keyboardMode bool) bool {
+    const handled = emitEach(widget, eventQueryTooltip(), fn(&callback eventCallback) bool capture(x, y, keyboardMode) {
+        match callback {
+            QueryTooltip(call): callQueryTooltip(call, x, y, keyboardMode)
+            _: false
+        }
+    })
+    if handled return true
+    ui.Edit(fn(&state UiState) bool capture(widget, x, y, keyboardMode) {
+        const slot = liveSlot(&state, widget) else { return false }
+        widgetClassQueryTooltip(&state, slot, x, y, keyboardMode)
+    })
+}
+
+fn callQueryTooltip(call fn(i32, i32, bool, Tooltip) bool, x i32, y i32, keyboardMode bool) bool {
+    call(x, y, keyboardMode, Tooltip { thread = currentUiThread() })
+}
+
+/// The query_tooltip vfunc: GtkEntry answers for its icons, every widget for its own tooltip.
+fn widgetClassQueryTooltip(&state UiState, slot u32, x i32, y i32, keyboardMode bool) bool {
+    if widgetKindOf(&state, slot) == .Entry && !keyboardMode {
+        const icon = entryIconAtPosIn(&state, slot, x, y)
+        if icon >= 0 {
+            const strings = entryStringsOf(&state, slot)
+            const position = usize.From(icon) else { return false }
+            const markup = text.Copy(strings.tooltips[position])
+            if text.ByteLen(markup) == 0 return false
+            const window = tooltipWindowSlot(&state) else { return true }
+            tooltipWindowSetLabelMarkupIn(&state, window, .Some(markup))
+            return true
+        }
+    }
+    widgetRealQueryTooltip(&state, slot)
+}
+
+/// gtk_widget_real_query_tooltip.
+fn widgetRealQueryTooltip(&state UiState, slot u32) bool {
+    const node = takeWidget(&state, slot)
+    const hasTooltip = node.hasTooltip
+    var markup = text.Copy(node.tooltipMarkup)
+    if text.ByteLen(markup) == 0 {
+        markup = text.Copy(node.tooltip)
+    }
+    restoreWidget(&state, slot, $node)
+    if !hasTooltip || text.ByteLen(markup) == 0 return false
+    const window = tooltipWindowSlot(&state) else { return true }
+    tooltipWindowSetLabelMarkupIn(&state, window, .Some(markup))
+    true
+}
+
+/// gtk_tooltip_run_requery: the tooltip is cleared, then each widget from start up to its native
+/// is asked in turn until one answers.
+fn tooltipRunRequery(start WidgetId, x i32, y i32) tooltipQuery {
+    ui.Edit(fn(&state UiState) void {
+        const window = tooltipWindowSlot(&state) else { return }
+        tooltipWindowSetLabelMarkupIn(&state, window, .None)
+        tooltipWindowClearImageIn(&state, window)
+        state.tooltip.tipAreaSet = false
+        state.tooltip.customWasReset = false
+    })
+    var widget = start
+    var px = x
+    var py = y
+    var result = false
+    while widget.Slot != noWidget() {
+        const current = widget
+        const hasTooltip = ui.Edit(fn(&state UiState) bool capture(current) {
+            const slot = liveSlot(&state, current) else { return false }
+            const node = takeWidget(&state, slot)
+            const found = node.hasTooltip
+            restoreWidget(&state, slot, $node)
+            found
+        })
+        if hasTooltip {
+            result = widgetQueryTooltip(widget, px, py, false)
+        }
+        if result break
+        const step = ui.Edit(fn(&state UiState) tooltipQuery capture(current, px, py) {
+            const slot = liveSlot(&state, current) else { return tooltipQuery { widget = current x = px y = py shown = true } }
+            if kindIsNative(widgetKindOf(&state, slot)) return tooltipQuery { widget = current x = px y = py shown = true }
+            const parent = widgetLink(&state, slot, 0)
+            if parent == noWidget() return tooltipQuery { widget = noWidgetId() x = px y = py shown = false }
+            const point = computePoint(&state, slot, parent, realOf(px), realOf(py))
+            tooltipQuery { widget = widgetIdOf(&state, parent) x = clampedInt(point[0]) y = clampedInt(point[1]) shown = false }
+        })
+        if step.shown break
+        widget = step.widget
+        px = step.x
+        py = step.y
+    }
+    ui.Edit(fn(&state UiState) void {
+        if !state.tooltip.customWasReset {
+            tooltipSetCustomIn(&state, noWidget())
+        }
+    })
+    tooltipQuery { widget = widget x = px y = py shown = result }
+}
+
+/// gtk_tooltip_position: the anchor is the widget's bounds grown by a padding around the cursor;
+/// a tall anchor follows the pointer alone and a wide one keeps the tooltip near it.
+fn tooltipPositionIn(&state UiState, widget u32) void {
+    const window = tooltipWindowSlot(&state) else { return }
+    state.tooltip.tooltipWidget = widgetIdOf(&state, widget)
+    const toplevel = nativeOf(&state, widget)
+    const bounds = surfaceBorderBox(&state, widget)
+    var anchor = [clampedInt(reals.Floor(bounds[0])), clampedInt(reals.Floor(bounds[1])), clampedInt(reals.Ceil(bounds[2])), clampedInt(reals.Ceil(bounds[3]))]
+    const themeSize = i32.From(propertyNumber(&state, "sit-cursor-theme-size")) else { 0 }
+    var cursorSize = themeSize
+    if cursorSize == 0 {
+        cursorSize = 16
+    }
+    const padding = largerInt(4, cursorSize - 32)
+    anchor[0] = anchor[0] - padding
+    anchor[1] = anchor[1] - padding
+    anchor[2] = anchor[2] + padding * 2
+    anchor[3] = anchor[3] + padding * 2
+    var rectAnchorDx = 0
+    const maxXDistance = 32
+    const maxCenteredWidth = 160
+    const maxAnchorRectHeight = 96 + 8
+    const position = devicePositionOn(&state, toplevel)
+    const pointerX = tooltipRound(position[0])
+    const pointerY = tooltipRound(position[1])
+    if anchor[3] > maxAnchorRectHeight {
+        anchor = [pointerX - 4, pointerY - 4, cursorSize, cursorSize]
+    } else {
+        if anchor[2] > maxCenteredWidth {
+            const anchorPointX = anchor[0] + anchor[2] / 2
+            const xDistance = pointerX - anchorPointX
+            if xDistance > maxXDistance {
+                rectAnchorDx = xDistance - maxXDistance
+            }
+            if xDistance < -maxXDistance {
+                rectAnchorDx = xDistance + maxXDistance
+            }
+        }
+    }
+    tooltipWindowPositionIn(&state, window, anchor, gravitySouth(), gravityNorth(), anchorFlipY() | anchorSlideX(), rectAnchorDx, 0)
+}
+
+/// gtk_tooltip_show_tooltip: the widget under the pointer is asked again; when it answers, the
+/// tooltip is placed and shown and browse mode starts.
+fn tooltipShowTooltip() void {
+    const found = ui.Edit(fn(&state UiState) tooltipQuery {
+        const none = tooltipQuery { widget = noWidgetId() x = 0 y = 0 shown = false }
+        if !state.tooltip.exists return none
+        const tooltipNative = state.tooltip.native
+        const native = liveSlot(&state, tooltipNative) else { return none }
+        const position = devicePositionOn(&state, native)
+        tooltipFindAtCoords(&state, native, tooltipRound(position[0]), tooltipRound(position[1]))
+    })
+    if found.widget.Slot == noWidget() return
+    const query = tooltipRunRequery(found.widget, found.x, found.y)
+    if !query.shown return
+    ui.Edit(fn(&state UiState) void capture(query) {
+        if !state.tooltip.exists return
+        const widget = liveSlot(&state, query.widget) else { return }
+        tooltipPositionIn(&state, widget)
+        const window = tooltipWindowSlot(&state) else { return }
+        tooltipWindowSetVisibleIn(&state, window, true)
+        state.tooltip.browseModeEnabled = true
+        if state.tooltip.browseModeTimeoutId != 0 {
+            removeTimeout(state.tooltip.browseModeTimeoutId)
+            state.tooltip.browseModeTimeoutId = 0
+        }
+    })
+}
+
+/// tooltips_enabled: crossings, presses, keys, drags, grabs, motion and scrolls with no button
+/// held, from any device but a touchscreen.
+fn tooltipsEnabled(event InputEvent) bool {
+    match event.kind {
+        EnterNotify: {}
+        LeaveNotify: {}
+        ButtonPress: {}
+        KeyPress: {}
+        DragEnter: {}
+        GrabBroken: {}
+        MotionNotify: {}
+        TouchUpdate: {}
+        Scroll: {}
+        _: { return false }
+    }
+    if (event.modifiers & modifierButtons()) != 0 return false
+    match event.source {
+        Touchscreen: false
+        _: true
+    }
+}
+
+/// _gtk_tooltip_handle_event, after gtk_main_do_event handled an event for target.
+fn tooltipHandleEvent(target u32, event InputEvent) void {
+    if !tooltipsEnabled(event) return
+    const surface = event.window
+    const located = ui.Edit(fn(&state UiState) tooltipQuery capture(target, event) {
+        const none = tooltipQuery { widget = noWidgetId() x = 0 y = 0 shown = false }
+        if target == noWidget() return none
+        if nativeOf(&state, target) == noWidget() return none
+        const id = widgetIdOf(&state, target)
+        if !event.hasPosition return tooltipQuery { widget = id x = 0 y = 0 shown = true }
+        const point = windowToWidget(&state, target, event.x, event.y)
+        tooltipQuery { widget = id x = clampedInt(point[0]) y = clampedInt(point[1]) shown = true }
+    })
+    if !located.shown return
+    if eventIs(event, .MotionNotify) && event.time == 0 return
+    tooltipHandleEventInternal(event.kind, surface, located.widget, located.x, located.y)
+}
+
+/// gtk_tooltip_handle_event_internal; x and y are in target's coordinates.
+fn tooltipHandleEventInternal(kind EventType, surface u32, target WidgetId, x i32, y i32) void {
+    const hidden = ui.Edit(fn(&state UiState) bool capture(surface, target, kind) {
+        if state.tooltip.exists {
+            tooltipSetSurfaceIn(&state, surface)
+        }
+        if target.Slot == noWidget() {
+            tooltipHideTooltipIn(&state)
+            return true
+        }
+        match kind {
+            ButtonPress: {}
+            KeyPress: {}
+            DragEnter: {}
+            GrabBroken: {}
+            Scroll: {}
+            MotionNotify: { return false }
+            EnterNotify: { return false }
+            LeaveNotify: { return false }
+            _: { return true }
+        }
+        tooltipHideTooltipIn(&state)
+        true
+    })
+    if hidden return
+    const exists = ui.Edit(fn(&state UiState) bool capture(surface) {
+        if state.tooltip.exists return true
+        tooltipCreateIn(&state)
+        tooltipSetSurfaceIn(&state, surface)
+        tooltipStartDelayIn(&state)
+        false
+    })
+    if !exists return
+    const previous = ui.Edit(fn(&state UiState) tooltipQuery {
+        tooltipQuery { widget = noWidgetId() x = 0 y = 0 shown = state.tooltip.tipAreaSet }
+    })
+    const tipArea = ui.Edit(fn(&state UiState) [4]i32 { state.tooltip.tipArea })
+    const query = tooltipRunRequery(target, x, y)
+    ui.Edit(fn(&state UiState) void capture(kind, previous, tipArea, query) {
+        if !state.tooltip.exists return
+        var hide = eventTypeCode(kind) == eventTypeCode(.LeaveNotify)
+        if tooltipVisibleIn(&state) {
+            const shownFor = state.tooltip.tooltipWidget
+            hide = hide || shownFor.Slot != query.widget.Slot || shownFor.Generation != query.widget.Generation
+        }
+        if previous.shown {
+            hide = hide || !tooltipRectContains(tipArea, query.x, query.y)
+        }
+        if hide {
+            tooltipHideTooltipIn(&state)
+            return
+        }
+        tooltipStartDelayIn(&state)
+    })
+}
+
+/// gtk_tooltip_trigger_tooltip_query: acts as if the pointer moved, when it is over the surface of
+/// widget's root.
+fn tooltipTriggerQuery(widget WidgetId) void {
+    const found = ui.Edit(fn(&state UiState) tooltipQuery capture(widget) {
+        const none = tooltipQuery { widget = noWidgetId() x = 0 y = 0 shown = false }
+        const slot = liveSlot(&state, widget) else { return none }
+        const pointer = state.pointer
+        if pointer.focus == noWidget() return none
+        const toplevel = rootWindowOf(&state, slot)
+        if toplevel == noWidget() || toplevel != pointer.focus return none
+        var located = tooltipFindAtCoords(&state, toplevel, tooltipRound(pointer.x), tooltipRound(pointer.y))
+        located.shown = true
+        located
+    })
+    if !found.shown return
+    const surface = ui.Edit(fn(&state UiState) u32 { state.pointer.focus })
+    tooltipHandleEventInternal(.MotionNotify, surface, found.widget, found.x, found.y)
+}
+
+/// Queues gtk_widget_trigger_tooltip_query from inside a UI borrow; flushTooltipQueries runs it.
+fn tooltipQueueQueryIn(&state UiState, slot u32) void {
+    discard state.tooltip.queryPending.add(widgetIdOf(&state, slot))
+}
+
+/// Runs the tooltip queries widgets asked for inside a UI borrow.
+fn flushTooltipQueries() void {
+    var pending = ui.Edit(fn(&state UiState) own arena<WidgetId> {
+        var taken = newArena<WidgetId>()
+        var index u64 = 0
+        while index < state.tooltip.queryPending.len() {
+            const id = visitArena<WidgetId, WidgetId>(&state.tooltip.queryPending, index, fn(item WidgetId) WidgetId { item })
+            discard taken.add(id)
+            index += 1
+        }
+        state.tooltip.queryPending.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const id = visitArena<WidgetId, WidgetId>(&pending, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        tooltipTriggerQuery(id)
+    }
+}
+
+/// gtk_widget_set_tooltip_text inside a UI borrow: an empty text is none, the markup is the text
+/// escaped, has-tooltip follows and a visible widget queries the tooltip again.
+fn widgetSetTooltipTextIn(&state UiState, slot u32, value String) void {
+    var node = takeWidget(&state, slot)
+    if node.tooltip == value {
+        restoreWidget(&state, slot, $node)
+        return
+    }
+    node.tooltip = text.Copy(value)
+    node.tooltipMarkup = ""
+    if text.ByteLen(value) > 0 {
+        node.tooltipMarkup = markupEscape(value)
+    }
+    node.hasTooltip = text.ByteLen(value) > 0
+    const visible = node.visible
+    restoreWidget(&state, slot, $node)
+    if visible {
+        tooltipQueueQueryIn(&state, slot)
+    }
+}
+
+/// gtk_widget_set_tooltip_markup inside a UI borrow: the text is the markup without its tags, the
+/// accessible description follows it.
+fn widgetSetTooltipMarkupIn(&state UiState, slot u32, markup String) void {
+    var node = takeWidget(&state, slot)
+    if node.tooltipMarkup == markup {
+        restoreWidget(&state, slot, $node)
+        return
+    }
+    node.tooltipMarkup = text.Copy(markup)
+    node.tooltip = ""
+    if text.ByteLen(markup) > 0 {
+        node.tooltip = markupPlainText(markup)
+    }
+    const description = text.Copy(node.tooltip)
+    node.hasTooltip = text.ByteLen(markup) > 0
+    const visible = node.visible
+    restoreWidget(&state, slot, $node)
+    const id = widgetIdOf(&state, slot)
+    a11yUpdateProperty(&state, id, .Description, AccessibleString(description))
+    if visible {
+        tooltipQueueQueryIn(&state, slot)
+    }
+}
+
+/// gtk_widget_set_has_tooltip inside a UI borrow.
+fn widgetSetHasTooltipIn(&state UiState, slot u32, hasTooltip bool) void {
+    var node = takeWidget(&state, slot)
+    node.hasTooltip = hasTooltip
+    restoreWidget(&state, slot, $node)
+}

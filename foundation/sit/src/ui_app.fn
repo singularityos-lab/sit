@@ -1058,6 +1058,7 @@ task uiLoop($identifier String) i32 {
                             pointerSerial = enter.serial
                             pointerX = enter.surfaceX
                             pointerY = enter.surfaceY
+                            seatPointerMoved(slot, pointerX, pointerY)
                             buttonMask = 0
                             cursorShown = 0
                             var entered = pointerEvent(.EnterNotify, slot, 0, keyboard.modifiers, pointerX, pointerY)
@@ -1071,6 +1072,7 @@ task uiLoop($identifier String) i32 {
                     if pointerSlot == noWidget() continue
                     pointerX = motion.surfaceX
                     pointerY = motion.surfaceY
+                    seatPointerMoved(pointerSlot, pointerX, pointerY)
                     var moved = pointerEvent(.MotionNotify, pointerSlot, motion.time, keyboard.modifiers | buttonMask, pointerX, pointerY)
                     moved.serial = pressSerial
                     deliverPointing(&records, &globals, moved)
@@ -1078,6 +1080,7 @@ task uiLoop($identifier String) i32 {
                 }
                 WlPointerLeave(leave): {
                     discard leave
+                    seatPointerMoved(noWidget(), 0.0, 0.0)
                     if pointerSlot != noWidget() {
                         if buttonMask != 0 && implicitGrab {
                             implicitGrab = false

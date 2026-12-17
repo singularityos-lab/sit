@@ -44,6 +44,7 @@ enum eventCallback {
     ItemText(fn($ModelItem) String)
     ItemCell(fn(ListItem) void)
     ItemWidget(fn($ModelItem) WidgetId)
+    QueryTooltip(fn(i32, i32, bool, Tooltip) bool)
 }
 
 struct eventHandler {
@@ -239,6 +240,7 @@ fn emitEvent(widget WidgetId, kind u8) void {
                         ItemText(callback): { running.callback = .ItemText(callback) }
                         ItemCell(callback): { running.callback = .ItemCell(callback) }
                         ItemWidget(callback): { running.callback = .ItemWidget(callback) }
+                        QueryTooltip(callback): { running.callback = .QueryTooltip(callback) }
                     }
                 }
                 var back Option<eventHandler> = .Some(running)
@@ -301,6 +303,7 @@ fn emitToggle(widget WidgetId, kind u8, value bool) bool {
                         ItemText(callback): { running.callback = .ItemText(callback) }
                         ItemCell(callback): { running.callback = .ItemCell(callback) }
                         ItemWidget(callback): { running.callback = .ItemWidget(callback) }
+                        QueryTooltip(callback): { running.callback = .QueryTooltip(callback) }
                     }
                 }
                 var back Option<eventHandler> = .Some(running)

@@ -58,6 +58,9 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
     restoreWidget(&state, slot, $node)
     if was == mapped return
     const changed = widgetIdOf(&state, slot)
+    if !mapped {
+        tooltipHideForWidgetIn(&state, changed)
+    }
     a11yUpdateState(&state, changed, .Hidden, AccessibleBoolean(!mapped))
     if !mapped && isRoot {
         a11yUnrealize(&state, changed)

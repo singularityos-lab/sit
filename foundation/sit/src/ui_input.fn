@@ -34,6 +34,31 @@ enum EventType {
     PadDial
 }
 
+/// GdkWaylandPointerData as the toolkit reads it: the surface the pointer is over and where on it.
+struct seatPointer {
+    focus u32
+    x f64
+    y f64
+}
+
+fn newSeatPointer() seatPointer {
+    seatPointer { focus = noWidget() x = 0.0 y = 0.0 }
+}
+
+/// The wl_pointer entered or moved over surface, or left every surface when surface is noWidget.
+fn seatPointerMoved(surface u32, x f64, y f64) void {
+    ui.Edit(fn(&state UiState) void capture(surface, x, y) {
+        state.pointer = seatPointer { focus = surface x = x y = y }
+    })
+}
+
+/// gdk_surface_get_device_position for the pointer: where it is on surface, or -1, -1 when it is
+/// over another surface.
+fn devicePositionOn(&state UiState, surface u32) [2]f64 {
+    if surface == noWidget() || state.pointer.focus != surface return [-1.0, -1.0]
+    [state.pointer.x, state.pointer.y]
+}
+
 /// GdkInputSource.
 enum InputSource {
     Mouse

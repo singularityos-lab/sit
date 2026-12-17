@@ -536,20 +536,25 @@ fn labelRunNodes(&nodes arena<GpuNode>, &state UiState, &face textFace, faceInde
 
 /// The deepest visible, targetable widget under x, y in window coordinates, or noWidget.
 fn pickWidget(&state UiState, slot u32, x f64, y f64) u32 {
+    pickWidgetFlags(&state, slot, x, y, false)
+}
+
+/// gtk_widget_pick; insensitive is GTK_PICK_INSENSITIVE.
+fn pickWidgetFlags(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
     match projectionOf(&state, slot) {
         None: {}
         Some(projection): {
             const origin = [realOf(projection.origin[0]), realOf(projection.origin[1])]
             const local = unprojectPoint(projection.matrix, x - origin[0], y - origin[1]) else { return noWidget() }
-            return pickPlaced(&state, slot, local[0] + origin[0], local[1] + origin[1])
+            return pickPlaced(&state, slot, local[0] + origin[0], local[1] + origin[1], insensitive)
         }
     }
-    pickPlaced(&state, slot, x, y)
+    pickPlaced(&state, slot, x, y, insensitive)
 }
 
-fn pickPlaced(&state UiState, slot u32, x f64, y f64) u32 {
+fn pickPlaced(&state UiState, slot u32, x f64, y f64, insensitive bool) u32 {
     const node = takeWidget(&state, slot)
-    const visible = node.visible && node.childVisible && node.canTarget && node.sensitive
+    const visible = node.visible && node.childVisible && node.canTarget && (insensitive || node.sensitive)
     const firstChild = node.firstChild
     const lastChild = node.lastChild
     restoreWidget(&state, slot, $node)
@@ -558,7 +563,7 @@ fn pickPlaced(&state UiState, slot u32, x f64, y f64) u32 {
     var child = lastChild
     while child != noWidget() {
         if !kindIsNative(widgetKindOf(&state, child)) {
-            const found = pickWidget(&state, child, x, y)
+            const found = pickWidgetFlags(&state, child, x, y, insensitive)
             if found != noWidget() return found
         }
         child = widgetLink(&state, child, 1)

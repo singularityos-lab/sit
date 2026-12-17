@@ -73,24 +73,81 @@ fn popupWishes() own arena<popupWish> {
             const live = node.live
             const kind = node.kind
             restoreWidget(&state, slot, $node)
-            if !live || !kindIsPopover(kind) continue
-            const popover = popoverOf(&state, slot)
-            if !popover.surface.wanted || popover.surface.failed || !widgetVisibleIn(&state, slot) continue
-            const parent = widgetLink(&state, slot, 0)
-            if parent == noWidget() continue
-            const native = nativeOf(&state, parent)
-            if native == noWidget() continue
-            discard found.add(popupWish {
-                id = widgetIdOf(&state, slot)
-                parent = native
-                width = popover.surface.requestWidth
-                height = popover.surface.requestHeight
-                layout = popover.surface.requestLayout
-                autohide = popover.surface.autohide
-            })
+            if !live continue
+            const wish = popupWishIn(&state, slot, kind) else { continue }
+            discard found.add(wish)
         }
         found
     })
+}
+
+/// The popup surface a popover or a tooltip window asks for, with the native its parent draws into.
+fn popupWishIn(&state UiState, slot u32, kind widgetKind) Option<popupWish> {
+    var surface = newPopoverSurfaceState()
+    var parent = noWidget()
+    if kindIsPopover(kind) {
+        surface = popoverOf(&state, slot).surface
+        parent = widgetLink(&state, slot, 0)
+    }
+    if kind == .TooltipWindow {
+        const window = tooltipWindowOf(&state, slot)
+        surface = window.surface
+        parent = window.relativeTo
+    }
+    if !surface.wanted || surface.failed || !widgetVisibleIn(&state, slot) || parent == noWidget() return .None
+    const native = nativeOf(&state, parent)
+    if native == noWidget() return .None
+    .Some(popupWish {
+        id = widgetIdOf(&state, slot)
+        parent = native
+        width = surface.requestWidth
+        height = surface.requestHeight
+        layout = surface.requestLayout
+        autohide = surface.autohide
+    })
+}
+
+fn popupIsTooltipWindow(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isTooltipWindowSlot(&state, slot)
+    })
+}
+
+/// The compositor refused the popup of a popover or a tooltip window.
+fn nativePopupFailed(id WidgetId) void {
+    if popupIsTooltipWindow(id) {
+        tooltipWindowSurfaceFailed(id)
+        return
+    }
+    popoverSurfaceFailed(id)
+}
+
+/// The popup surface of a popover or a tooltip window went away.
+fn nativePopupUnmapped(id WidgetId) void {
+    if popupIsTooltipWindow(id) {
+        tooltipWindowSurfaceUnmapped(id)
+        return
+    }
+    popoverSurfaceUnmapped(id)
+}
+
+/// The popup surface of a popover or a tooltip window was configured.
+fn nativePopupConfigured(id WidgetId, x i32, y i32, width i32, height i32, rectAnchor u8, surfaceAnchor u8) void {
+    if popupIsTooltipWindow(id) {
+        tooltipWindowSurfaceConfigured(id, x, y, width, height, rectAnchor, surfaceAnchor)
+        return
+    }
+    popoverSurfaceConfigured(id, x, y, width, height, rectAnchor, surfaceAnchor)
+}
+
+/// The first configure of the popup surface of a popover or a tooltip window.
+fn nativePopupMapped(id WidgetId) void {
+    if popupIsTooltipWindow(id) {
+        tooltipWindowSurfaceMapped(id)
+        return
+    }
+    popoverSurfaceMapped(id)
 }
 
 /// Whether a popover asked for a surface, a new size or a new layout the platform has not seen.
@@ -326,7 +383,7 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
     }
     if grabbing && !canMapGrabbingPopup(&records, wish.parent) {
         print("sit: Tried to map a grabbing popup with a non-top most parent")
-        popoverSurfaceFailed(wish.id)
+        nativePopupFailed(wish.id)
         return .None
     }
     const surface = globals.compositor.CreateSurface()
@@ -479,7 +536,7 @@ fn syncPopupRecords(&connection wlConnection, &globals platformGlobals, &records
         const wasMapped = record.popup.mapped
         closeWindowRecord($record)
         if wasMapped {
-            popoverSurfaceUnmapped(id)
+            nativePopupUnmapped(id)
         }
         discard closed.add(id.Slot)
     }
@@ -608,7 +665,7 @@ fn popupDoneEvent(&records arena<windowRecord>, proxy u64) void {
     const record = records.take(index) else { return }
     const id = WidgetId { Slot = record.slot Generation = record.generation }
     records.restore(index, $record)
-    popoverSurfaceUnmapped(id)
+    nativePopupUnmapped(id)
 }
 
 fn recordIndexOfPopup(&records arena<windowRecord>, proxy u64) Option<u64> {
@@ -660,9 +717,9 @@ fn popupSurfaceConfigured(&records arena<windowRecord>, index u64) void {
     const y = pending[1] + parentGeometry[1]
     const anchors = flippedAnchors(x, y, unconstrained[0], unconstrained[1], layout)
     const shadow = layout.shadow
-    popoverSurfaceConfigured(id, x - shadow[0], y - shadow[2], pending[2] + shadow[0] + shadow[1], pending[3] + shadow[2] + shadow[3], anchors[0], anchors[1])
+    nativePopupConfigured(id, x - shadow[0], y - shadow[2], pending[2] + shadow[0] + shadow[1], pending[3] + shadow[2] + shadow[3], anchors[0], anchors[1])
     if firstMap {
-        popoverSurfaceMapped(id)
+        nativePopupMapped(id)
     }
 }
 
@@ -683,6 +740,7 @@ fn surfaceShadowOf(slot u32) windowBorder {
             const shadow = popoverOf(&state, slot).surface.requestLayout.shadow
             return windowBorder { left = shadow[0] right = shadow[1] top = shadow[2] bottom = shadow[3] }
         }
+        if isTooltipWindowSlot(&state, slot) return windowBorder { left = 0 right = 0 top = 0 bottom = 0 }
         windowShadowWidth(&state, slot)
     })
 }
@@ -696,6 +754,10 @@ fn layoutSurfaceAt(&state UiState, slot u32, shadow windowBorder, width i32, hei
     }
     if isPopoverSlot(&state, slot) {
         popoverNativeLayout(&state, slot, width + shadow.left + shadow.right, height + shadow.top + shadow.bottom)
+        return
+    }
+    if isTooltipWindowSlot(&state, slot) {
+        tooltipWindowNativeLayout(&state, slot, width + shadow.left + shadow.right, height + shadow.top + shadow.bottom)
         return
     }
     layoutWindowAt(&state, slot, shadow.left, shadow.top, width, height)

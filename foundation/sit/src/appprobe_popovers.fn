@@ -103,3 +103,43 @@ fn dropDownScene() Box {
     discard size.OnMap(fn() void capture(size) { discard size.Activate() })
     column
 }
+
+fn tooltipsScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    column.Append(NewLabel("Tooltips"))
+    const plain = NewButtonWithLabel("Plain")
+    plain.SetHalign(.Start)
+    plain.SetTooltipText("A plain tooltip")
+    column.Append(plain)
+    const markup = NewButtonWithLabel("Markup")
+    markup.SetHalign(.Start)
+    markup.SetTooltipMarkup("<b>Bold</b> and <i>italic</i> text")
+    column.Append(markup)
+    const wide = NewButtonWithLabel("Wide")
+    wide.SetSizeRequest(320, -1)
+    wide.SetHalign(.Start)
+    wide.SetTooltipText("A tooltip on a wide button that wraps once it grows longer than fifty characters")
+    column.Append(wide)
+    const custom = NewButtonWithLabel("Query")
+    custom.SetHalign(.Start)
+    custom.SetHasTooltip(true)
+    discard custom.OnQueryTooltip(fn(x i32, y i32, keyboard bool, tooltip Tooltip) bool {
+        discard x
+        discard y
+        discard keyboard
+        tooltip.SetText(.Some("Queried at the pointer"))
+        tooltip.SetIconFromIconName(.Some("dialog-information-symbolic"))
+        true
+    })
+    column.Append(custom)
+    const entry = NewEntry()
+    entry.SetHalign(.Start)
+    entry.SetIconFromIconName(.Secondary, "edit-clear-symbolic")
+    entry.SetIconTooltipText(.Secondary, "Clear the field")
+    column.Append(entry)
+    column
+}

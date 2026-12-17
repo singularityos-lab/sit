@@ -46,6 +46,7 @@ fn dispatchKeyInput(event InputEvent) bool {
         focus
     })
     const handled = propagateEventInternal(target, event, noWidget())
+    tooltipHandleEvent(target, event)
     flushStateChanges()
     handled
 }

@@ -508,12 +508,54 @@ contract Widget {
         })
     }
 
+    /// gtk_widget_set_tooltip_text.
     fn SetTooltipText(self, textValue String) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(textValue) { node.tooltip = text.Copy(textValue) })
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, textValue) {
+            const slot = liveSlot(&state, id) else { return }
+            widgetSetTooltipTextIn(&state, slot, textValue)
+        })
+        flushTooltipQueries()
     }
 
     fn GetTooltipText(self) String {
         widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.tooltip) })
+    }
+
+    /// gtk_widget_set_tooltip_markup.
+    fn SetTooltipMarkup(self, markup String) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, markup) {
+            const slot = liveSlot(&state, id) else { return }
+            widgetSetTooltipMarkupIn(&state, slot, markup)
+        })
+        flushTooltipQueries()
+    }
+
+    fn GetTooltipMarkup(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String { text.Copy(node.tooltipMarkup) })
+    }
+
+    fn SetHasTooltip(self, hasTooltip bool) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, hasTooltip) {
+            const slot = liveSlot(&state, id) else { return }
+            widgetSetHasTooltipIn(&state, slot, hasTooltip)
+        })
+    }
+
+    fn GetHasTooltip(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.hasTooltip })
+    }
+
+    /// gtk_widget_trigger_tooltip_query.
+    fn TriggerTooltipQuery(self) void {
+        tooltipTriggerQuery(self.Id())
+    }
+
+    /// ::query-tooltip: a handler that fills in the tooltip and returns true shows it.
+    fn OnQueryTooltip(self, $handler fn(i32, i32, bool, Tooltip) bool) Subscription {
+        subscribeCallback(self.Id(), eventQueryTooltip(), .QueryTooltip(handler))
     }
 
     fn SetCanFocus(self, canFocus bool) void {
@@ -905,6 +947,7 @@ fn widgetTypeName(kind widgetKind) String {
     match kind {
         Window: "SitWindow"
         DragIcon: "SitDragIcon"
+        TooltipWindow: "SitTooltipWindow"
         Box: "SitBox"
         Grid: "SitGrid"
         Overlay: "SitOverlay"

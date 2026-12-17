@@ -649,6 +649,7 @@ fn popoverAllocate(&state UiState, slot u32, originX i32, originY i32, width i32
         }
     }
     allocateWidget(&state, popover.contents, originX, originY, child[0], child[1], child[2], child[3], baseline)
+    tooltipMaybeAllocateIn(&state, slot)
 }
 
 /// gtk_popover_get_request_mode.
@@ -1355,6 +1356,7 @@ fn popoverHide(id WidgetId) void {
 /// gtk_popover_unmap: the surface goes away.
 fn popoverUnmapIn(&state UiState, slot u32) void {
     popoverUntrackParent(&state, slot)
+    tooltipUnsetSurfaceIn(&state, slot)
     var popover = popoverOf(&state, slot)
     popover.surface.wanted = false
     popover.surface.mapped = false
@@ -1376,6 +1378,13 @@ fn nativeChildPresented(&state UiState, slot u32) bool {
 
 /// Called after the visible flag of a widget changed: runs the show and hide vfuncs of a popover.
 fn nativeVisibilityChanged(id WidgetId) void {
+    const tooltipWindow = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        if !isTooltipWindowSlot(&state, slot) return false
+        tooltipWindowVisibilityChanged(&state, slot)
+        true
+    })
+    if tooltipWindow return
     const change = ui.Edit(fn(&state UiState) u8 capture(id) {
         const slot = liveSlot(&state, id) else { return 0 }
         if !isPopoverSlot(&state, slot) return 0

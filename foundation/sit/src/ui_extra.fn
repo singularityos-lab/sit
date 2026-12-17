@@ -36,6 +36,7 @@ enum extraData {
     ColorScale(colorScaleState)
     ColorPlane(colorPlaneState)
     DropDown(dropDownState)
+    TooltipWindow(tooltipWindowState)
 }
 
 /// The index of the private data of slot in the extras table, or noWidget when it has none.
@@ -334,6 +335,7 @@ fn kindIsNative(kind widgetKind) bool {
         Popover: true
         PopoverMenu: true
         DragIcon: true
+        TooltipWindow: true
         _: false
     }
 }

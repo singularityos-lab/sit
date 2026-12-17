@@ -195,12 +195,10 @@ fn widgetSetMarginTopIn(&state UiState, slot u32, margin i32) void {
 
 /// gtk_widget_set_tooltip_text inside a UI borrow; no text clears it.
 fn widgetSetTooltipIn(&state UiState, slot u32, value Option<String>) void {
-    var node = takeWidget(&state, slot)
     match value {
-        None: { node.tooltip = "" }
-        Some(found): { node.tooltip = text.Copy(found) }
+        None: widgetSetTooltipTextIn(&state, slot, "")
+        Some(found): widgetSetTooltipTextIn(&state, slot, found)
     }
-    restoreWidget(&state, slot, $node)
 }
 
 /// gtk_widget_set_state_flags inside a UI borrow.

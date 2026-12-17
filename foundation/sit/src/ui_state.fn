@@ -67,6 +67,8 @@ struct UiState {
     surfaceTransforms own arena<surfaceTransformData>
     surfaceTransformSequence u32
     a11y own a11yStore
+    tooltip own tooltipState
+    pointer seatPointer
 }
 
 fn newUiState() UiState {
@@ -149,6 +151,8 @@ fn newUiState() UiState {
         surfaceTransforms = newArena<surfaceTransformData>()
         surfaceTransformSequence = 0
         a11y = newA11yStore()
+        tooltip = newTooltipState()
+        pointer = newSeatPointer()
     }
 }
 
@@ -482,6 +486,7 @@ fn appendWidget(&state UiState, parent u32, slot u32) void {
 fn destroyWidget(&state UiState, slot u32) void {
     const destroyedId = widgetIdOf(&state, slot)
     discard state.destroyed.add(destroyedId)
+    tooltipWidgetDestroyed(&state, slot)
     a11yForget(&state, destroyedId)
     releaseShortcutData(&state, slot)
     applicationForgetWindow(&state, slot)
@@ -510,6 +515,7 @@ fn destroyWidget(&state UiState, slot u32) void {
     node.text = ""
     node.name = ""
     node.tooltip = ""
+    node.tooltipMarkup = ""
     node.iconName = ""
     node.title = ""
     restoreWidget(&state, slot, $node)

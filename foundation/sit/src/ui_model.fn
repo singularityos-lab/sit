@@ -51,6 +51,7 @@ enum DirectionType {
 enum widgetKind {
     Window
     DragIcon
+    TooltipWindow
     Box
     Label
     Button
@@ -249,6 +250,8 @@ struct widgetNode {
     direction TextDirection
     name String
     tooltip String
+    tooltipMarkup String
+    hasTooltip bool
     cursor String
     x i32
     y i32
@@ -404,6 +407,8 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         direction = .None
         name = ""
         tooltip = ""
+        tooltipMarkup = ""
+        hasTooltip = false
         cursor = ""
         x = 0
         y = 0
@@ -525,6 +530,7 @@ fn widgetCssName(kind widgetKind) String {
     match kind {
         Window: "window"
         DragIcon: "dnd"
+        TooltipWindow: "tooltip"
         Box: "box"
         Grid: "grid"
         Overlay: "overlay"

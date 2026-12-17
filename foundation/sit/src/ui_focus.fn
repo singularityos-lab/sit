@@ -176,7 +176,7 @@ fn windowContent(&state UiState, window u32) u32 {
     const titlebar = windowTitlebar(&state, window)
     var child = widgetLink(&state, window, 3)
     while child != noWidget() {
-        if child != titlebar return child
+        if child != titlebar && !kindIsNative(widgetKindOf(&state, child)) return child
         child = widgetLink(&state, child, 2)
     }
     noWidget()

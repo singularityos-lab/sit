@@ -596,6 +596,13 @@ fn propagateEventInternal(slot u32, event InputEvent, topmost u32) bool {
 fn dispatchPointingEvent(event InputEvent) bool {
     const target = handlePointingEvent(event)
     if target == noWidget() return false
+    const handled = pointingEventHandled(target, event)
+    tooltipHandleEvent(target, event)
+    handled
+}
+
+/// The event-type switch of gtk_main_do_event for a pointing event with its target.
+fn pointingEventHandled(target u32, event InputEvent) bool {
     match event.kind {
         EnterNotify: { return true }
         LeaveNotify: { return true }

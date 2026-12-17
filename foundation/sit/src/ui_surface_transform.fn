@@ -5,6 +5,7 @@ package sit
 enum surfaceTransformTarget {
     Parent
     Popover
+    TooltipWindow
 }
 
 /// GtkSurfaceTransformChangedCallbackInfo.
@@ -133,6 +134,7 @@ fn notifySurfaceTransformChanged(&state UiState, slot u32) void {
         match callback.target {
             Parent: syncWidgetSurfaceTransform(&state, target)
             Popover: popoverSurfaceTransformChanged(&state, target)
+            TooltipWindow: tooltipWindowSurfaceTransformChanged(&state, target)
         }
     }
 }

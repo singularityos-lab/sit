@@ -47,6 +47,7 @@ fn windowDestroy(id WidgetId) void {
         }
     })
     if !live return
+    widgetDo(id, fn(&state UiState, slot u32) void { tooltipUnsetSurfaceIn(&state, slot) })
     WidgetRef { id = id thread = currentUiThread() }.SetVisible(false)
     releaseWindowSurface(id)
     widgetDo(id, fn(&state UiState, slot u32) void {

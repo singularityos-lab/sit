@@ -160,6 +160,9 @@ fn presentNativeChildren(&state UiState, slot u32) void {
         if isPopoverSlot(&state, child) {
             popoverPresentIn(&state, child)
         }
+        if isTooltipWindowSlot(&state, child) {
+            tooltipWindowPresentIn(&state, child)
+        }
         child = following
     }
 }
@@ -176,6 +179,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         CheckButton: true
         WindowHandle: true
         DragIcon: false
+        TooltipWindow: true
         Switch: true
         Gizmo: false
         Notebook: true
@@ -273,6 +277,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         CheckButton: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
         DragIcon: .ConstantSize
+        TooltipWindow: childrenRequestMode(&state, slot)
         Switch: .ConstantSize
         Gizmo: gizmoRequestMode(&state, slot)
         Notebook: childrenRequestMode(&state, slot)
@@ -528,6 +533,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         CheckButton: boxMeasureAs(&state, slot, .Horizontal, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
         DragIcon: binMeasure(&state, slot, orientation, forSize)
+        TooltipWindow: binMeasure(&state, slot, orientation, forSize)
         Switch: switchMeasure(&state, slot, orientation, forSize)
         Gizmo: gizmoMeasure(&state, slot, orientation, forSize)
         Notebook: boxMeasure(&state, slot, orientation, forSize)
@@ -671,8 +677,10 @@ fn windowAllocate(&state UiState, slot u32, originX i32, originY i32, width i32,
         childHeight = height - titleHeight
     }
     const child = windowContent(&state, slot)
-    if child == noWidget() || !shouldLayout(&state, child) return
-    allocateWidget(&state, child, originX, childY, 0, 0, width, childHeight, -1)
+    if child != noWidget() && shouldLayout(&state, child) {
+        allocateWidget(&state, child, originX, childY, 0, 0, width, childHeight, -1)
+    }
+    tooltipMaybeAllocateIn(&state, slot)
 }
 
 fn boxSpacing(&state UiState, slot u32, orientation Orientation) i32 {
@@ -1691,6 +1699,7 @@ fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, con
         CheckButton: boxAllocateAs(&state, slot, .Horizontal, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         DragIcon: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        TooltipWindow: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Switch: switchAllocate(&state, slot, contentX, contentY, aw, ah)
         Gizmo: gizmoAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Notebook: boxAllocate(&state, slot, contentX, contentY, aw, ah, ab)

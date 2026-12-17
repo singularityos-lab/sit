@@ -78,6 +78,43 @@ fn newEntryState() entryState {
     }
 }
 
+/// gtk_entry_get_icon_at_pos inside a UI borrow: the icon under a point in the entry's coordinates.
+fn entryIconAtPosIn(&state UiState, slot u32, x i32, y i32) i32 {
+    const value = entryOf(&state, slot)
+    const origin = widgetGeometry(&state, slot)
+    var index usize = 0
+    while index < 2 {
+        const icon = value.icons[index]
+        const current = index
+        index += 1
+        if icon == noWidget() continue
+        if widgetContains(&state, icon, realOf(origin[0] + x), realOf(origin[1] + y)) {
+            const found = i32.From(current) else { -1 }
+            return found
+        }
+    }
+    -1
+}
+
+/// ensure_has_tooltip: an entry has a tooltip for its own text or for one of its icons.
+fn entryEnsureHasTooltipIn(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    var hasTooltip = text.ByteLen(node.tooltip) > 0
+    restoreWidget(&state, slot, $node)
+    if !hasTooltip {
+        const value = entryOf(&state, slot)
+        const strings = entryStringsOf(&state, slot)
+        var index usize = 0
+        while index < 2 {
+            if value.icons[index] != noWidget() && text.ByteLen(strings.tooltips[index]) > 0 {
+                hasTooltip = true
+            }
+            index += 1
+        }
+    }
+    widgetSetHasTooltipIn(&state, slot, hasTooltip)
+}
+
 /// The strings of an entry: the icon tooltips and the menu entry texts of its icons.
 struct entryStrings {
     tooltips [2]String
@@ -725,22 +762,7 @@ struct Entry implements Widget, Editable {
 
     /// gtk_entry_get_icon_at_pos.
     fn GetIconAtPos(self, x i32, y i32) i32 {
-        entryWith<i32>(self.id, -1, fn(&state UiState, slot u32) i32 capture(x, y) {
-            const value = entryOf(&state, slot)
-            const origin = widgetGeometry(&state, slot)
-            var index usize = 0
-            while index < 2 {
-                const icon = value.icons[index]
-                const current = index
-                index += 1
-                if icon == noWidget() continue
-                if widgetContains(&state, icon, realOf(origin[0] + x), realOf(origin[1] + y)) {
-                    const found = i32.From(current) else { -1 }
-                    return found
-                }
-            }
-            -1
-        })
+        entryWith<i32>(self.id, -1, fn(&state UiState, slot u32) i32 capture(x, y) { entryIconAtPosIn(&state, slot, x, y) })
     }
 
     fn GetIconName(self, iconPos EntryIconPosition) String {
@@ -859,6 +881,7 @@ struct Entry implements Widget, Editable {
             var strings = entryStringsOf(&state, slot)
             strings.tooltips[index] = text.Copy(tooltip)
             storeEntryStrings(&state, slot, strings)
+            entryEnsureHasTooltipIn(&state, slot)
         })
     }
 
