@@ -4,7 +4,8 @@ import std.format
 import std.fs
 import std.text
 
-fn main(args [String]) i32 {
+/// Runs the toolkit probes behind sit-core: CSS, Wayland, text, Vulkan, loop, IME, app scenes and SVG.
+fn ProbeMain(args [String]) i32 {
     if len(args) > 0 && args[0] == "--wayland" return wlProbe()
     if len(args) > 0 && args[0] == "--text" return textProbe()
     if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
