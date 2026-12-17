@@ -2028,9 +2028,10 @@ fn settleListViews(root u32, shadow windowBorder, width i32, height i32) void {
         rounds += 1
         const pending = ui.Edit(fn(&state UiState) bool capture(root, shadow, width, height) {
             layoutSurfaceAt(&state, root, shadow, width, height)
-            state.listModels.pendingViews.len() > 0
+            state.listModels.pendingViews.len() > 0 || customPendingIn(&state)
         })
         if !pending return
         flushListViews()
+        discard flushCustomWork()
     }
 }

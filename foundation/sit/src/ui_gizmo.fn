@@ -73,6 +73,7 @@ fn gizmoRequestMode(&state UiState, slot u32) SizeRequestMode {
     const role = gizmoRoleOf(&state, slot)
     if gizmoRoleIsBin(role) || role == gizmoRoleBox() return childrenRequestMode(&state, slot)
     if gizmoRoleIsRange(role) return rangeGizmoRequestMode(&state, slot, role)
+    if role == gizmoRoleCustom() return customRequestMode(&state, slot)
     .ConstantSize
 }
 
@@ -86,6 +87,7 @@ fn gizmoMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) 
     if role == gizmoRoleNotebookTab() return notebookMeasureTab(&state, slot, orientation, forSize)
     if role == gizmoRoleColorSwatch() return colorSwatchMeasure(&state, slot, orientation)
     if gizmoRoleIsRange(role) return rangeGizmoMeasure(&state, slot, role, orientation, forSize)
+    if role == gizmoRoleCustom() return customMeasure(&state, slot, orientation, forSize)
     sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
 }
 
@@ -119,6 +121,10 @@ fn gizmoAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, 
     }
     if gizmoRoleIsRange(role) {
         rangeGizmoAllocate(&state, slot, role, x, y, width, height, baseline)
+        return
+    }
+    if role == gizmoRoleCustom() {
+        customAllocate(&state, slot, x, y, width, height, baseline)
         return
     }
 }

@@ -768,6 +768,26 @@ contract Widget {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void { queueResize(&state, slot) })
     }
 
+    /// gtk_widget_measure.
+    fn Measure(self, orientation Orientation, forSize i32) CustomMeasure {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) CustomMeasure capture(id, orientation, forSize) {
+            const slot = liveSlot(&state, id) else { return CustomMeasure { Minimum = 0 Natural = 0 MinimumBaseline = -1 NaturalBaseline = -1 } }
+            const size = measureWidget(&state, slot, orientation, forSize)
+            CustomMeasure { Minimum = size.minimum Natural = size.natural MinimumBaseline = size.minimumBaseline NaturalBaseline = size.naturalBaseline }
+        })
+    }
+
+    /// gtk_widget_allocate: transform places the widget in its parent's content box.
+    fn Allocate(self, width i32, height i32, baseline i32, transform Transform) void {
+        allocateUnder(self.Id(), width, height, baseline, transform.matrix)
+    }
+
+    /// gtk_widget_size_allocate: the box x, y, width, height in the parent's content box.
+    fn SizeAllocate(self, x i32, y i32, width i32, height i32, baseline i32) void {
+        allocateUnder(self.Id(), width, height, baseline, translationMatrix(realOf(x), realOf(y)))
+    }
+
     fn GetRequestMode(self) SizeRequestMode {
         const id = self.Id()
         ui.Edit(fn(&state UiState) SizeRequestMode capture(id) {

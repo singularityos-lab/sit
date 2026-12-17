@@ -1034,6 +1034,7 @@ fn popoverActivateDefault(&state UiState, slot u32) void {
 fn gizmoFocus(&state UiState, slot u32, direction DirectionType) bool {
     const role = gizmoRoleOf(&state, slot)
     if role == gizmoRoleFocusBin() || role == gizmoRoleMenuSlot() return focusMove(&state, slot, direction)
+    if role == gizmoRoleCustom() return realFocusHandler(&state, slot, direction)
     const lookup492294 = widgetLink(&state, slot, 0)
     if !isPopoverSlot(&state, lookup492294) return false
     focusMove(&state, slot, direction)

@@ -1321,6 +1321,7 @@ task uiLoop($identifier String) i32 {
             }
             const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
             const shadow = surfaceShadowOf(record.slot)
+            recordCustomDraws(record.slot)
             const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence)
             const wantedHints = windowHintsOf(record.slot, record.bounds)
             if !record.popup.active && record.toplevel.raw != 0 && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {

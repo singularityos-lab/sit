@@ -1,0 +1,1011 @@
+package sit
+
+fn gizmoRoleCustom() u8 {
+    204
+}
+
+/// The result of a measure callback: gtk_widget_measure's four outputs.
+struct CustomMeasure {
+    Minimum i32
+    Natural i32
+    MinimumBaseline i32
+    NaturalBaseline i32
+}
+
+struct customMeasureEntry {
+    horizontal bool
+    forSize i32
+    result sizeRequest
+}
+
+struct roundedClipOp {
+    rect [4]f64
+    widths [4]f64
+    heights [4]f64
+}
+
+struct colorOp {
+    color Rgba
+    rect [4]f64
+}
+
+struct borderOp {
+    rect [4]f64
+    radius f64
+    widths [4]f64
+    colors [4]Rgba
+}
+
+struct shadowOp {
+    rect [4]f64
+    radius f64
+    color Rgba
+    dx f64
+    dy f64
+    spread f64
+    blur f64
+}
+
+struct paintableOp {
+    paintable PaintableId
+    width f64
+    height f64
+}
+
+/// One recorded GtkSnapshot call of a custom widget's draw callback.
+enum snapOp {
+    Save
+    Restore
+    Translate([2]f64)
+    Scale([2]f64)
+    Rotate(f64)
+    PushOpacity(f64)
+    PushClip([4]f64)
+    PushRoundedClip(roundedClipOp)
+    PushBlur(f64)
+    PushColorMatrix(colorMatrix)
+    Pop
+    Color(colorOp)
+    Border(borderOp)
+    InsetShadow(shadowOp)
+    OutsetShadow(shadowOp)
+    Paintable(paintableOp)
+    Child(WidgetId)
+    Children
+}
+
+/// The engine side of a custom widget: which callbacks exist, the measure results they gave, the work queued for
+/// them outside the layout borrow and the draw calls the last draw recorded.
+struct customState {
+    hasDraw bool
+    hasMeasure bool
+    hasAllocate bool
+    hasContains bool
+    mode u8
+    queued bool
+    measures own arena<customMeasureEntry>
+    misses own arena<customMeasureEntry>
+    allocatePending bool
+    allocation [3]i32
+    ops own arena<snapOp>
+}
+
+fn newCustomState() customState {
+    customState {
+        hasDraw = false
+        hasMeasure = false
+        hasAllocate = false
+        hasContains = false
+        mode = 0
+        queued = false
+        measures = newArena<customMeasureEntry>()
+        misses = newArena<customMeasureEntry>()
+        allocatePending = false
+        allocation = [0, 0, -1]
+        ops = newArena<snapOp>()
+    }
+}
+
+/// The callbacks of one custom widget; they run outside every borrow of the toolkit state.
+struct customHandlers {
+    id WidgetId
+    draw Option<fn(Snapshot, i32, i32) void>
+    measure Option<fn(Orientation, i32) CustomMeasure>
+    allocate Option<fn(i32, i32, i32) void>
+    contains Option<fn(f64, f64) bool>
+}
+
+struct customTable {
+    entries own arena<customHandlers>
+}
+
+struct snapRecorder {
+    ops own arena<snapOp>
+}
+
+@threadlocal
+var customs customTable = customTable { entries = newArena<customHandlers>() }
+
+@threadlocal
+var snapRecording snapRecorder = snapRecorder { ops = newArena<snapOp>() }
+
+fn isCustomSlot(&state UiState, slot u32) bool {
+    if slot == noWidget() return false
+    widgetKindOf(&state, slot) == .Gizmo && gizmoRoleOf(&state, slot) == gizmoRoleCustom()
+}
+
+fn takeCustom(&state UiState, slot u32) Option<customState> {
+    if !isCustomSlot(&state, slot) return .None
+    const data = takeExtra(&state, slot)
+    match data {
+        Custom(value): .Some(value)
+        _: panic("custom widget without custom data")
+    }
+}
+
+fn storeCustom(&state UiState, slot u32, $value customState) void {
+    var back extraData = .Custom(value)
+    restoreExtra(&state, slot, $back)
+}
+
+fn queueCustomWork(&state UiState, slot u32, &record customState) void {
+    if record.queued return
+    record.queued = true
+    discard state.customQueue.add(widgetIdOf(&state, slot))
+}
+
+/// The request mode of a custom widget: the one it set, or its children's when it follows them.
+fn customRequestMode(&state UiState, slot u32) SizeRequestMode {
+    const found = takeCustom(&state, slot) else { return .ConstantSize }
+    const mode = found.mode
+    storeCustom(&state, slot, $found)
+    if mode == 1 return .HeightForWidth
+    if mode == 2 return .WidthForHeight
+    if mode == 3 return childrenRequestMode(&state, slot)
+    .ConstantSize
+}
+
+fn customMeasureFound(&entries arena<customMeasureEntry>, horizontal bool, forSize i32) Option<sizeRequest> {
+    var index u64 = 0
+    while index < entries.len() {
+        const entry = visitArena<customMeasureEntry, customMeasureEntry>(&entries, index, fn(value customMeasureEntry) customMeasureEntry { value })
+        index += 1
+        if entry.horizontal == horizontal && entry.forSize == forSize return .Some(entry.result)
+    }
+    .None
+}
+
+/// The measure vfunc of a custom widget. Without a measure callback the children are measured as a bin does; with
+/// one, a result the callback has not given yet is recorded as missing and reads as zero until the callback runs.
+fn customMeasure(&state UiState, slot u32, orientation Orientation, forSize i32) sizeRequest {
+    const empty = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const found = takeCustom(&state, slot) else { return empty }
+    var record = found
+    if !record.hasMeasure {
+        storeCustom(&state, slot, $record)
+        return binMeasure(&state, slot, orientation, forSize)
+    }
+    const horizontal = match orientation {
+        Horizontal: true
+        Vertical: false
+    }
+    match customMeasureFound(&record.measures, horizontal, forSize) {
+        None: {}
+        Some(result): {
+            storeCustom(&state, slot, $record)
+            return result
+        }
+    }
+    match customMeasureFound(&record.misses, horizontal, forSize) {
+        None: {
+            discard record.misses.add(customMeasureEntry { horizontal = horizontal forSize = forSize result = empty })
+        }
+        Some(pending): { discard pending }
+    }
+    queueCustomWork(&state, slot, &record)
+    storeCustom(&state, slot, $record)
+    empty
+}
+
+/// The size_allocate vfunc of a custom widget: a bin's allocation without a callback, else the callback is queued to
+/// run once the layout borrow ends; it allocates the children itself.
+fn customAllocate(&state UiState, slot u32, x i32, y i32, width i32, height i32, baseline i32) void {
+    const found = takeCustom(&state, slot) else { return }
+    var record = found
+    if !record.hasAllocate {
+        storeCustom(&state, slot, $record)
+        binAllocate(&state, slot, x, y, width, height, baseline)
+        return
+    }
+    record.allocatePending = true
+    record.allocation = [width, height, baseline]
+    queueCustomWork(&state, slot, &record)
+    storeCustom(&state, slot, $record)
+}
+
+/// Drops the measure results of a custom widget whose size was queued again, unless the results are the ones just
+/// stored by the callback.
+fn customResizeQueued(&state UiState, slot u32) void {
+    if state.customKeep == slot return
+    const found = takeCustom(&state, slot) else { return }
+    var record = found
+    record.measures.truncate(0)
+    storeCustom(&state, slot, $record)
+}
+
+struct customWork {
+    id WidgetId
+    misses own arena<customMeasureEntry>
+    allocate bool
+    allocation [3]i32
+}
+
+fn takeCustomWork() own arena<customWork> {
+    ui.Edit(fn(&state UiState) own arena<customWork> {
+        var work = newArena<customWork>()
+        var index u64 = 0
+        while index < state.customQueue.len() {
+            const id = visitArena<WidgetId, WidgetId>(&state.customQueue, index, fn(entry WidgetId) WidgetId { entry })
+            index += 1
+            const slot = liveSlot(&state, id) else { continue }
+            const found = takeCustom(&state, slot) else { continue }
+            var record = found
+            record.queued = false
+            var misses = replace record.misses with newArena<customMeasureEntry>()
+            const allocate = record.allocatePending
+            record.allocatePending = false
+            const allocation = record.allocation
+            storeCustom(&state, slot, $record)
+            discard work.add(customWork { id = id misses = misses allocate = allocate allocation = allocation })
+        }
+        state.customQueue.truncate(0)
+        work
+    })
+}
+
+fn customPendingIn(&state UiState) bool {
+    state.customQueue.len() > 0
+}
+
+fn takeCustomHandlers(id WidgetId) Option<customHandlers> {
+    customs.Edit(fn(&table customTable) Option<customHandlers> capture(id) {
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                index += 1
+                continue
+            }
+            const matches = taken.id.Slot == id.Slot && taken.id.Generation == id.Generation
+            table.entries.restore(index, $taken)
+            if matches return table.entries.take(index)
+            index += 1
+        }
+        .None
+    })
+}
+
+fn restoreCustomHandlers($handlers customHandlers) void {
+    var pending Option<customHandlers> = .Some(handlers)
+    customs.Edit(fn(&table customTable) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                table.entries.restore(index, $value)
+                return
+            }
+            table.entries.restore(index, $taken)
+            index += 1
+        }
+        discard table.entries.add($value)
+    })
+}
+
+fn editCustomHandlers(id WidgetId, change fn(&customHandlers) void) void {
+    const found = takeCustomHandlers(id) else { return }
+    var handlers = found
+    change(&handlers)
+    restoreCustomHandlers($handlers)
+}
+
+fn runCustomMeasure(id WidgetId, horizontal bool, forSize i32) sizeRequest {
+    const empty = sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
+    const found = takeCustomHandlers(id) else { return empty }
+    var handlers = found
+    var result = empty
+    match replace handlers.measure with .None {
+        None: {}
+        Some(callback): {
+            var orientation Orientation = .Vertical
+            if horizontal {
+                orientation = .Horizontal
+            }
+            const measured = callback(orientation, forSize)
+            result = sizeRequest { minimum = measured.Minimum natural = measured.Natural minimumBaseline = measured.MinimumBaseline naturalBaseline = measured.NaturalBaseline }
+            handlers.measure = .Some(callback)
+        }
+    }
+    restoreCustomHandlers($handlers)
+    result
+}
+
+fn runCustomAllocate(id WidgetId, allocation [3]i32) void {
+    const found = takeCustomHandlers(id) else { return }
+    var handlers = found
+    match replace handlers.allocate with .None {
+        None: {}
+        Some(callback): {
+            callback(allocation[0], allocation[1], allocation[2])
+            handlers.allocate = .Some(callback)
+        }
+    }
+    restoreCustomHandlers($handlers)
+}
+
+/// Runs the measure and allocate callbacks the last layout pass queued; true when any ran.
+fn flushCustomWork() bool {
+    var work = takeCustomWork()
+    if work.len() == 0 return false
+    var index u64 = 0
+    while index < work.len() {
+        const taken = work.take(index) else {
+            index += 1
+            continue
+        }
+        var item = taken
+        if item.misses.len() > 0 {
+            var results = newArena<customMeasureEntry>()
+            var miss u64 = 0
+            while miss < item.misses.len() {
+                const entry = visitArena<customMeasureEntry, customMeasureEntry>(&item.misses, miss, fn(value customMeasureEntry) customMeasureEntry { value })
+                miss += 1
+                const result = runCustomMeasure(item.id, entry.horizontal, entry.forSize)
+                discard results.add(customMeasureEntry { horizontal = entry.horizontal forSize = entry.forSize result = result })
+            }
+            const id = item.id
+            var pendingResults Option<own arena<customMeasureEntry>> = .Some(results)
+            ui.Edit(fn(&state UiState) void capture(id, &pendingResults) {
+                const movedResults = replace pendingResults with .None
+                const resultsTaken = movedResults else { return }
+                var results = resultsTaken
+                const slot = liveSlot(&state, id) else { return }
+                const found = takeCustom(&state, slot) else { return }
+                var record = found
+                var stored u64 = 0
+                while stored < results.len() {
+                    const entry = visitArena<customMeasureEntry, customMeasureEntry>(&results, stored, fn(value customMeasureEntry) customMeasureEntry { value })
+                    stored += 1
+                    discard record.measures.add(entry)
+                }
+                storeCustom(&state, slot, $record)
+                state.customKeep = slot
+                queueResize(&state, slot)
+                state.customKeep = noWidget()
+            })
+        }
+        if item.allocate {
+            runCustomAllocate(item.id, item.allocation)
+            ui.Edit(fn(&state UiState) void { markDrawPending(&state) })
+        }
+        work.restore(index, $item)
+        index += 1
+    }
+    true
+}
+
+/// The custom widgets with a draw callback inside the window root that are mapped, with their content size.
+struct drawTarget {
+    id WidgetId
+    width i32
+    height i32
+}
+
+fn customDrawTargets(root u32) own arena<drawTarget> {
+    var ids = customs.Edit(fn(&table customTable) own arena<WidgetId> {
+        var found = newArena<WidgetId>()
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                index += 1
+                continue
+            }
+            var entry = taken
+            const drawn = match replace entry.draw with .None {
+                None: false
+                Some(callback): {
+                    entry.draw = .Some(callback)
+                    true
+                }
+            }
+            if drawn {
+                discard found.add(entry.id)
+            }
+            table.entries.restore(index, $entry)
+            index += 1
+        }
+        found
+    })
+    ui.Edit(fn(&state UiState) own arena<drawTarget> capture(root, &ids) {
+        var targets = newArena<drawTarget>()
+        var index u64 = 0
+        while index < ids.len() {
+            const id = visitArena<WidgetId, WidgetId>(&ids, index, fn(entry WidgetId) WidgetId { entry })
+            index += 1
+            const slot = liveSlot(&state, id) else { continue }
+            const box = customBoxOf(&state, slot)
+            if !box.mapped continue
+            if topAncestorOf(&state, slot) != root continue
+            discard targets.add(drawTarget { id = id width = box.width height = box.height })
+        }
+        targets
+    })
+}
+
+struct customBox {
+    mapped bool
+    x i32
+    y i32
+    width i32
+    height i32
+}
+
+/// The content box of slot in surface coordinates and whether it is mapped.
+fn customBoxOf(&state UiState, slot u32) customBox {
+    const node = takeWidget(&state, slot)
+    const box = customBox { mapped = node.mapped x = node.x y = node.y width = node.width height = node.height }
+    restoreWidget(&state, slot, $node)
+    box
+}
+
+fn topAncestorOf(&state UiState, slot u32) u32 {
+    var current = slot
+    var parent = widgetLink(&state, current, 0)
+    while parent != noWidget() {
+        current = parent
+        parent = widgetLink(&state, current, 0)
+    }
+    current
+}
+
+/// Runs the draw callback of every mapped custom widget of the window root and keeps the snapshot calls it made
+/// for the frame's snapshot.
+fn recordCustomDraws(root u32) void {
+    var targets = customDrawTargets(root)
+    var index u64 = 0
+    while index < targets.len() {
+        const target = visitArena<drawTarget, drawTarget>(&targets, index, fn(entry drawTarget) drawTarget { entry })
+        index += 1
+        const id = target.id
+        const width = target.width
+        const height = target.height
+        const found = takeCustomHandlers(id) else { continue }
+        var handlers = found
+        discard takeSnapOps()
+        match replace handlers.draw with .None {
+            None: {}
+            Some(callback): {
+                callback(Snapshot { widget = id }, width, height)
+                handlers.draw = .Some(callback)
+            }
+        }
+        restoreCustomHandlers($handlers)
+        var pendingOps Option<own arena<snapOp>> = .Some(takeSnapOps())
+        ui.Edit(fn(&state UiState) void capture(id, &pendingOps) {
+            const movedOps = replace pendingOps with .None
+            const ops = movedOps else { return }
+            const slot = liveSlot(&state, id) else { return }
+            const found = takeCustom(&state, slot) else { return }
+            var record = found
+            record.ops = ops
+            storeCustom(&state, slot, $record)
+        })
+    }
+}
+
+fn recordSnapOp(op snapOp) void {
+    var pending Option<snapOp> = .Some(op)
+    snapRecording.Edit(fn(&recorder snapRecorder) void capture(&pending) {
+        const moved = replace pending with .None
+        const value = moved else { return }
+        discard recorder.ops.add(value)
+    })
+}
+
+fn takeSnapOps() own arena<snapOp> {
+    snapRecording.Edit(fn(&recorder snapRecorder) own arena<snapOp> {
+        replace recorder.ops with newArena<snapOp>()
+    })
+}
+
+/// A GtkSnapshot handed to a custom widget's draw callback. Coordinates are in the widget's content box; the calls
+/// are recorded and become render nodes when the window's frame is built.
+struct Snapshot {
+    widget WidgetId
+
+    /// gtk_snapshot_save.
+    fn Save(self) void {
+        recordSnapOp(.Save)
+    }
+
+    /// gtk_snapshot_restore.
+    fn Restore(self) void {
+        recordSnapOp(.Restore)
+    }
+
+    /// gtk_snapshot_translate.
+    fn Translate(self, x f64, y f64) void {
+        recordSnapOp(.Translate([x, y]))
+    }
+
+    /// gtk_snapshot_scale.
+    fn Scale(self, x f64, y f64) void {
+        recordSnapOp(.Scale([x, y]))
+    }
+
+    /// gtk_snapshot_rotate: degrees clockwise.
+    fn Rotate(self, degrees f64) void {
+        recordSnapOp(.Rotate(degrees))
+    }
+
+    /// gtk_snapshot_push_opacity.
+    fn PushOpacity(self, opacity f64) void {
+        recordSnapOp(.PushOpacity(opacity))
+    }
+
+    /// gtk_snapshot_push_clip.
+    fn PushClip(self, x f64, y f64, width f64, height f64) void {
+        recordSnapOp(.PushClip([x, y, width, height]))
+    }
+
+    /// gtk_snapshot_push_rounded_clip with one radius on every corner.
+    fn PushRoundedClip(self, x f64, y f64, width f64, height f64, radius f64) void {
+        recordSnapOp(.PushRoundedClip(roundedClipOp { rect = [x, y, width, height] widths = [radius, radius, radius, radius] heights = [radius, radius, radius, radius] }))
+    }
+
+    /// gtk_snapshot_push_rounded_clip: corner radii top-left, top-right, bottom-right, bottom-left.
+    fn PushRoundedClipCorners(self, x f64, y f64, width f64, height f64, widths [4]f64, heights [4]f64) void {
+        recordSnapOp(.PushRoundedClip(roundedClipOp { rect = [x, y, width, height] widths = widths heights = heights }))
+    }
+
+    /// gtk_snapshot_push_blur.
+    fn PushBlur(self, radius f64) void {
+        recordSnapOp(.PushBlur(radius))
+    }
+
+    /// gtk_snapshot_push_color_matrix: matrix in graphene's row order, offset added after it.
+    fn PushColorMatrix(self, matrix [16]f64, offset [4]f64) void {
+        recordSnapOp(.PushColorMatrix(colorMatrix { rows = matrix offset = offset }))
+    }
+
+    /// gtk_snapshot_pop.
+    fn Pop(self) void {
+        recordSnapOp(.Pop)
+    }
+
+    /// gtk_snapshot_append_color.
+    fn AppendColor(self, color Rgba, x f64, y f64, width f64, height f64) void {
+        recordSnapOp(.Color(colorOp { color = color rect = [x, y, width, height] }))
+    }
+
+    /// gtk_snapshot_append_border with one radius: widths and colors top, right, bottom, left.
+    fn AppendBorder(self, x f64, y f64, width f64, height f64, radius f64, widths [4]f64, colors [4]Rgba) void {
+        recordSnapOp(.Border(borderOp { rect = [x, y, width, height] radius = radius widths = widths colors = colors }))
+    }
+
+    /// gtk_snapshot_append_inset_shadow.
+    fn AppendInsetShadow(self, x f64, y f64, width f64, height f64, radius f64, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
+        recordSnapOp(.InsetShadow(shadowOp { rect = [x, y, width, height] radius = radius color = color dx = dx dy = dy spread = spread blur = blur }))
+    }
+
+    /// gtk_snapshot_append_outset_shadow.
+    fn AppendOutsetShadow(self, x f64, y f64, width f64, height f64, radius f64, color Rgba, dx f64, dy f64, spread f64, blur f64) void {
+        recordSnapOp(.OutsetShadow(shadowOp { rect = [x, y, width, height] radius = radius color = color dx = dx dy = dy spread = spread blur = blur }))
+    }
+
+    /// gdk_paintable_snapshot at the origin.
+    fn AppendPaintable(self, paintable IsPaintable, width f64, height f64) void {
+        recordSnapOp(.Paintable(paintableOp { paintable = paintable.PaintableId() width = width height = height }))
+    }
+
+    /// gtk_widget_snapshot_child.
+    fn AppendChild(self, child Widget) void {
+        recordSnapOp(.Child(child.Id()))
+    }
+
+    /// gtk_widget_snapshot_child for every child, in order.
+    fn AppendChildren(self) void {
+        recordSnapOp(.Children)
+    }
+}
+
+struct replayFrame {
+    kind u8
+    nodes own arena<GpuNode>
+    matrix [16]f64
+    amount f64
+    clip NodeClip
+    filter colorMatrix
+}
+
+fn replayRoot() u8 { 0 }
+
+fn replayOpacity() u8 { 1 }
+
+fn replayClip() u8 { 2 }
+
+fn replayBlur() u8 { 3 }
+
+fn replayMatrix() u8 { 4 }
+
+fn affineInverse(matrix [16]f64) Option<[16]f64> {
+    const det = matrix[0] * matrix[5] - matrix[1] * matrix[4]
+    if det == 0.0 return .None
+    var inverse = transformIdentity()
+    inverse[0] = matrix[5] / det
+    inverse[1] = (0.0 - matrix[1]) / det
+    inverse[4] = (0.0 - matrix[4]) / det
+    inverse[5] = matrix[0] / det
+    inverse[12] = 0.0 - (matrix[12] * inverse[0] + matrix[13] * inverse[4])
+    inverse[13] = 0.0 - (matrix[12] * inverse[1] + matrix[13] * inverse[5])
+    .Some(inverse)
+}
+
+/// The transform from the space of inner into the space of outer, both relative to the content origin.
+fn relativeTransform(inner [16]f64, outer [16]f64) [16]f64 {
+    const inverse = affineInverse(outer) else { return transformIdentity() }
+    transformMultiply(inner, inverse)
+}
+
+/// nodes drawn relative to origin under transform: mapped in place when it keeps the axes, else drawn into an
+/// offscreen projected through it.
+fn transformedNodes(&scene snapshotScene, $nodes own arena<GpuNode>, transform [16]f64, origin [2]i32) own arena<GpuNode> {
+    var held = nodes
+    if isIdentityTransform(transform) return held
+    const projection = projectionInfo { matrix = transform origin = origin }
+    match axisAlignedRaster(projection) {
+        None: {}
+        Some(map): {
+            mapNodes(&scene, &held, map)
+            return held
+        }
+    }
+    var projected = newArena<GpuNode>()
+    appendProjectedGroup(&projected, &scene, $held, projection, .Unclipped)
+    projected
+}
+
+fn topFrameMatrix(&frames arena<replayFrame>) [16]f64 {
+    if frames.len() == 0 return transformIdentity()
+    const last = frames.len() - 1
+    const taken = frames.take(last) else { return transformIdentity() }
+    const matrix = taken.matrix
+    frames.restore(last, $taken)
+    matrix
+}
+
+fn appendToTop(&frames arena<replayFrame>, $nodes own arena<GpuNode>) void {
+    var held = nodes
+    const last = frames.len() - 1
+    const taken = frames.take(last) else { return }
+    var frame = taken
+    appendNodes(&frame.nodes, $held)
+    frames.restore(last, $frame)
+}
+
+/// Adds nodes drawn in the content space under current to the innermost open frame.
+fn emitReplayed(&frames arena<replayFrame>, &scene snapshotScene, $nodes own arena<GpuNode>, current [16]f64, origin [2]i32) void {
+    const relative = relativeTransform(current, topFrameMatrix(&frames))
+    var placed = transformedNodes(&scene, $nodes, relative, origin)
+    appendToTop(&frames, $placed)
+}
+
+/// Closes the innermost frame: its effect applied in its own space, then the result placed into its parent.
+fn popReplayFrame(&frames arena<replayFrame>, &scene snapshotScene, origin [2]i32) [16]f64 {
+    const last = frames.len() - 1
+    const taken = frames.take(last) else { return transformIdentity() }
+    frames.truncate(last)
+    var frame = taken
+    var content = replace frame.nodes with newArena<GpuNode>()
+    var wrapped = newArena<GpuNode>()
+    if frame.kind == replayOpacity() {
+        appendOpacityGroup(&wrapped, &scene, $content, frame.amount)
+    } else {
+        if frame.kind == replayClip() {
+            clipNodes(&content, frame.clip)
+            appendNodes(&wrapped, $content)
+        } else {
+            if frame.kind == replayBlur() {
+                const extent = nodeExtent(&content)
+                appendBlurNode(&wrapped, &scene, $content, frame.amount, extent, .Unclipped)
+            } else {
+                const step = filterStep { kind = filterStepMatrix() matrix = frame.filter opacityOnly = false amount = 0.0 shadow = noCssShadow() }
+                appendMatrixStep(&wrapped, &scene, $content, step, .Unclipped)
+            }
+        }
+    }
+    const relative = relativeTransform(frame.matrix, topFrameMatrix(&frames))
+    var placed = transformedNodes(&scene, $wrapped, relative, origin)
+    appendToTop(&frames, $placed)
+    frame.matrix
+}
+
+fn pushReplayFrame(&frames arena<replayFrame>, kind u8, current [16]f64, amount f64, clip NodeClip, filter colorMatrix) void {
+    discard frames.add(replayFrame { kind = kind nodes = newArena<GpuNode>() matrix = current amount = amount clip = clip filter = filter })
+}
+
+fn identityColorMatrix() colorMatrix {
+    colorMatrix { rows = transformIdentity() offset = [0.0, 0.0, 0.0, 0.0] }
+}
+
+fn localBox(origin [2]i32, rect [4]f64) RoundedBox {
+    rectBox(gpuReal(realOf(origin[0]) + rect[0]), gpuReal(realOf(origin[1]) + rect[1]), gpuReal(rect[2]), gpuReal(rect[3]))
+}
+
+fn localRounded(origin [2]i32, rect [4]f64, radius f64) RoundedBox {
+    const corner = gpuReal(radius)
+    var box = localBox(origin, rect)
+    box.Widths = [corner, corner, corner, corner]
+    box.Heights = [corner, corner, corner, corner]
+    box
+}
+
+/// The children of slot that the draw callback did not place itself, snapshotted as the widget's real snapshot does.
+fn replayChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        if !kindIsNative(widgetKindOf(&state, child)) {
+            snapshotWidget(&state, child, &nodes, &scene, .Unclipped)
+        }
+        child = widgetLink(&state, child, 2)
+    }
+}
+
+/// Turns the recorded draw calls of a custom widget into render nodes under clip.
+fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) void {
+    const box = customBoxOf(&state, slot)
+    const origin = [box.x, box.y]
+    var frames = newArena<replayFrame>()
+    pushReplayFrame(&frames, replayRoot(), transformIdentity(), 1.0, .Unclipped, identityColorMatrix())
+    var saved = newArena<[16]f64>()
+    var current = transformIdentity()
+    var index u64 = 0
+    while index < ops.len() {
+        const op = visitArena<snapOp, snapOp>(&ops, index, fn(value snapOp) snapOp { value })
+        index += 1
+        match op {
+            Save: { discard saved.add(current) }
+            Restore: {
+                const count = saved.len()
+                if count > 0 {
+                    current = visitArena<[16]f64, [16]f64>(&saved, count - 1, fn(value [16]f64) [16]f64 { value })
+                    saved.truncate(count - 1)
+                }
+            }
+            Translate(offset): { current = Transform { matrix = current }.Translate(offset[0], offset[1]).matrix }
+            Scale(factors): { current = Transform { matrix = current }.Scale(factors[0], factors[1]).matrix }
+            Rotate(degrees): { current = Transform { matrix = current }.Rotate(degrees).matrix }
+            PushOpacity(amount): { pushReplayFrame(&frames, replayOpacity(), current, amount, .Unclipped, identityColorMatrix()) }
+            PushClip(rect): { pushReplayFrame(&frames, replayClip(), current, 1.0, .Rect(localBox(origin, rect)), identityColorMatrix()) }
+            PushRoundedClip(rounded): {
+                var box = localBox(origin, rounded.rect)
+                box.Widths = [gpuReal(rounded.widths[0]), gpuReal(rounded.widths[1]), gpuReal(rounded.widths[2]), gpuReal(rounded.widths[3])]
+                box.Heights = [gpuReal(rounded.heights[0]), gpuReal(rounded.heights[1]), gpuReal(rounded.heights[2]), gpuReal(rounded.heights[3])]
+                pushReplayFrame(&frames, replayClip(), current, 1.0, .Rounded(box), identityColorMatrix())
+            }
+            PushBlur(radius): { pushReplayFrame(&frames, replayBlur(), current, radius, .Unclipped, identityColorMatrix()) }
+            PushColorMatrix(matrix): { pushReplayFrame(&frames, replayMatrix(), current, 1.0, .Unclipped, matrix) }
+            Pop: {
+                if frames.len() > 1 {
+                    current = popReplayFrame(&frames, &scene, origin)
+                }
+            }
+            Color(fill): {
+                var piece = newArena<GpuNode>()
+                discard piece.add(ColorNode(localBox(origin, fill.rect), fill.color, .Unclipped))
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            Border(border): {
+                var piece = newArena<GpuNode>()
+                const widths = [gpuReal(border.widths[0]), gpuReal(border.widths[1]), gpuReal(border.widths[2]), gpuReal(border.widths[3])]
+                AppendBorder(&piece, localRounded(origin, border.rect, border.radius), widths, border.colors, .Unclipped)
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            InsetShadow(shadow): {
+                var piece = newArena<GpuNode>()
+                appendInsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.rect, shadow.radius), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            OutsetShadow(shadow): {
+                var piece = newArena<GpuNode>()
+                appendOutsetShadowParts(&piece, &state.atlas, localRounded(origin, shadow.rect, shadow.radius), shadow.dx, shadow.dy, shadow.spread, shadow.blur, shadow.color, .Unclipped)
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            Paintable(paint): {
+                var piece = newArena<GpuNode>()
+                if !paintableIsNone(paint.paintable) && paintableLive(&state, paint.paintable) {
+                    snapshotPaintable(&state, paint.paintable, &piece, &scene, .Unclipped, placementAt(realOf(origin[0]), realOf(origin[1])), paint.width, paint.height, color)
+                }
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            Child(id): {
+                var piece = newArena<GpuNode>()
+                match liveSlot(&state, id) {
+                    None: {}
+                    Some(child): {
+                        if widgetLink(&state, child, 0) == slot && !kindIsNative(widgetKindOf(&state, child)) {
+                            snapshotWidget(&state, child, &piece, &scene, .Unclipped)
+                        }
+                    }
+                }
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+            Children: {
+                var piece = newArena<GpuNode>()
+                replayChildren(&state, slot, &piece, &scene)
+                emitReplayed(&frames, &scene, $piece, current, origin)
+            }
+        }
+    }
+    while frames.len() > 1 {
+        discard popReplayFrame(&frames, &scene, origin)
+    }
+    const rootFrame = frames.take(0) else { return }
+    var root = rootFrame
+    var content = replace root.nodes with newArena<GpuNode>()
+    clipNodes(&content, clip)
+    appendNodes(&nodes, $content)
+}
+
+/// The snapshot vfunc of a custom widget with a draw callback: replaces the children's snapshot; false when the
+/// widget draws its children the default way.
+fn customSnapshotsChildren(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba) bool {
+    const found = takeCustom(&state, slot) else { return false }
+    var record = found
+    if !record.hasDraw {
+        storeCustom(&state, slot, $record)
+        return false
+    }
+    var ops = replace record.ops with newArena<snapOp>()
+    storeCustom(&state, slot, $record)
+    replayCustomOps(&state, slot, &ops, &nodes, &scene, clip, color)
+    const again = takeCustom(&state, slot) else { return true }
+    var back = again
+    back.ops = ops
+    storeCustom(&state, slot, $back)
+    true
+}
+
+fn editCustomState(id WidgetId, $change fn(&customState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, $change) {
+        const slot = liveSlot(&state, id) else { return }
+        const found = takeCustom(&state, slot) else { return }
+        var record = found
+        change(&record)
+        storeCustom(&state, slot, $record)
+        queueResize(&state, slot)
+        markDrawPending(&state)
+    })
+}
+
+/// A widget whose measure, allocation, drawing and picking are callbacks, as a GtkWidget subclass overrides them.
+struct CustomWidget implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// The snapshot vfunc. Without it the children are drawn.
+    fn OnDraw(self, $callback fn(Snapshot, i32, i32) void) void {
+        var pending Option<fn(Snapshot, i32, i32) void> = .Some(callback)
+        editCustomHandlers(self.id, fn(&handlers customHandlers) void capture(&pending) {
+            handlers.draw = replace pending with .None
+        })
+        editCustomState(self.id, fn(&record customState) void { record.hasDraw = true })
+    }
+
+    /// The measure vfunc. Without it the widget measures as the largest of its visible children.
+    fn OnMeasure(self, $callback fn(Orientation, i32) CustomMeasure) void {
+        var pending Option<fn(Orientation, i32) CustomMeasure> = .Some(callback)
+        editCustomHandlers(self.id, fn(&handlers customHandlers) void capture(&pending) {
+            handlers.measure = replace pending with .None
+        })
+        editCustomState(self.id, fn(&record customState) void {
+            record.hasMeasure = true
+            record.measures.truncate(0)
+        })
+    }
+
+    /// The size_allocate vfunc: width, height and baseline of the content box. Without it every child is given the
+    /// whole content box.
+    fn OnAllocate(self, $callback fn(i32, i32, i32) void) void {
+        var pending Option<fn(i32, i32, i32) void> = .Some(callback)
+        editCustomHandlers(self.id, fn(&handlers customHandlers) void capture(&pending) {
+            handlers.allocate = replace pending with .None
+        })
+        editCustomState(self.id, fn(&record customState) void { record.hasAllocate = true })
+    }
+
+    /// The contains vfunc, in content coordinates.
+    fn OnContains(self, $callback fn(f64, f64) bool) void {
+        var pending Option<fn(f64, f64) bool> = .Some(callback)
+        editCustomHandlers(self.id, fn(&handlers customHandlers) void capture(&pending) {
+            handlers.contains = replace pending with .None
+        })
+        editCustomState(self.id, fn(&record customState) void { record.hasContains = true })
+    }
+
+    /// The get_request_mode vfunc as a fixed mode.
+    fn SetRequestMode(self, mode SizeRequestMode) void {
+        const code u8 = match mode {
+            HeightForWidth: 1
+            WidthForHeight: 2
+            ConstantSize: 0
+        }
+        editCustomState(self.id, fn(&record customState) void capture(code) { record.mode = code })
+    }
+
+    /// The get_request_mode vfunc of a container: height-for-width when a child is, else width-for-height when a
+    /// child is, else constant.
+    fn FollowChildRequestMode(self) void {
+        editCustomState(self.id, fn(&record customState) void { record.mode = 3 })
+    }
+}
+
+/// A new custom widget whose CSS node is named cssName.
+fn NewCustomWidget(cssName String) CustomWidget {
+    const id = ui.Edit(fn(&state UiState) WidgetId capture(cssName) {
+        const created = createWidget(&state, .Gizmo)
+        const css = widgetCss(&state, created.Slot)
+        const element = internName(&state.names, cssName)
+        setCssName(&state.css, css, element)
+        var node = takeWidget(&state, created.Slot)
+        node.gizmoRole = gizmoRoleCustom()
+        restoreWidget(&state, created.Slot, $node)
+        var record extraData = .Custom(newCustomState())
+        attachExtra(&state, created.Slot, $record)
+        created
+    })
+    restoreCustomHandlers($customHandlers { id = id draw = .None measure = .None allocate = .None contains = .None })
+    discard subscribe(id, eventDestroy(), fn() void capture(id) { dropCustomHandlers(id) })
+    CustomWidget { id = id thread = currentUiThread() }
+}
+
+fn dropCustomHandlers(id WidgetId) void {
+    discard takeCustomHandlers(id)
+}
+
+/// The allocation of a widget at width by height under transform, relative to its parent's content box.
+fn allocateUnder(id WidgetId, width i32, height i32, baseline i32, transform [16]f64) void {
+    ui.Edit(fn(&state UiState) void capture(id, width, height, baseline, transform) {
+        const slot = liveSlot(&state, id) else { return }
+        const parent = widgetLink(&state, slot, 0)
+        var originX = 0
+        var originY = 0
+        if parent != noWidget() {
+            const owner = customBoxOf(&state, parent)
+            originX = owner.x
+            originY = owner.y
+        }
+        if matrixIsTranslation(transform) {
+            allocateWidget(&state, slot, originX, originY, wholeInt(transform[12]), wholeInt(transform[13]), width, height, baseline)
+            markDrawPending(&state)
+            return
+        }
+        allocateWidget(&state, slot, originX, originY, 0, 0, width, height, baseline)
+        var node = takeWidget(&state, slot)
+        var matrix = transform
+        if node.projected {
+            const around = transformAround(node.projection, realOf(node.projectionOrigin[0] - originX), realOf(node.projectionOrigin[1] - originY))
+            matrix = transformMultiply(around, transform)
+        }
+        node.projected = true
+        node.projection = matrix
+        node.projectionOrigin = [originX, originY]
+        restoreWidget(&state, slot, $node)
+        syncWidgetSurfaceTransform(&state, slot)
+        markDrawPending(&state)
+    })
+}

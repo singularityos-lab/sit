@@ -54,6 +54,8 @@ struct UiState {
     destroyed own arena<WidgetId>
     notifies own arena<pendingNotify>
     transients own arena<transientLink>
+    customQueue own arena<WidgetId>
+    customKeep u32
     activations own arena<WidgetId>
     notebookSignals own arena<notebookSignal>
     dropDownBindings own arena<dropDownBinding>
@@ -143,6 +145,8 @@ fn newUiState() UiState {
         destroyed = newArena<WidgetId>()
         notifies = newArena<pendingNotify>()
         transients = newArena<transientLink>()
+        customQueue = newArena<WidgetId>()
+        customKeep = noWidget()
         activations = newArena<WidgetId>()
         notebookSignals = newArena<notebookSignal>()
         dropDownBindings = newArena<dropDownBinding>()
@@ -788,6 +792,7 @@ fn queueResize(&state UiState, slot u32) void {
     markDrawPending(&state)
     discard state.measures.take(u64.From(slot))
     state.measures.restore(u64.From(slot), $newArena<measureEntry>())
+    customResizeQueued(&state, slot)
     widgetSetAllocNeeded(&state, slot)
     sizeGroupQueueResizeOf(&state, slot)
     if !visible return

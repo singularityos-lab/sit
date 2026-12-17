@@ -199,6 +199,9 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
     if textKindsSnapshotChildren(&state, slot, node.kind, &nodes, &scene, childClip) {
         child = noWidget()
     }
+    if customSnapshotsChildren(&state, slot, &nodes, &scene, childClip, color) {
+        child = noWidget()
+    }
     const fade = revealerChildOpacity(&state, slot)
     if fade < 1.0 {
         var faded = newArena<GpuNode>()
