@@ -1,0 +1,36 @@
+package main
+
+import sit
+
+fn windowDefaultProbe() i32 {
+    sit.Init()
+    const window = sit.NewWindow()
+    const box = sit.NewBox(.Vertical, 8)
+    const entry = sit.NewEntry()
+    const submit = sit.NewButtonWithLabel("Apply")
+    const cancel = sit.NewButtonWithLabel("Cancel")
+    window.SetTitle("Default action")
+    window.SetDefaultSize(320, 160)
+    box.Append(entry)
+    box.Append(submit)
+    box.Append(cancel)
+    window.SetChild(box)
+    discard submit.OnClicked(fn() void { print("clicked Apply") })
+    discard cancel.OnClicked(fn() void { print("clicked Cancel") })
+    window.SetDefaultWidget(submit)
+    const target = window.GetDefaultWidget() else { return 1 }
+    if target.Id().Slot != submit.Id().Slot || !submit.HasCssClass("default") return 1
+    window.SetFocus(entry)
+    window.Present()
+    discard sit.AddTimeout(sit.PriorityDefault(), 250, fn() bool capture(window) {
+        discard window.ActivateActionVariant("default.activate", .None)
+        false
+    })
+    discard sit.AddTimeout(sit.PriorityDefault(), 800, fn() bool capture(window, cancel) {
+        window.SetFocus(cancel)
+        discard window.ActivateActionVariant("default.activate", .None)
+        false
+    })
+    while window.GetVisible() { discard sit.Iterate(true) }
+    0
+}

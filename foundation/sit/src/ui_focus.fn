@@ -1043,6 +1043,12 @@ fn windowShownFocus(&state UiState, window u32) void {
 fn unsetFocusFor(&state UiState, widget u32) void {
     const root = focusRoot(&state, widget)
     if root == noWidget() || root == widget return
+    const defaultWidget = windowDefaultWidget(&state, root)
+    if defaultWidget != noWidget() && (defaultWidget == widget || focusIsAncestor(&state, defaultWidget, widget)) {
+        var window = takeWidget(&state, root)
+        window.unsetDefault = true
+        restoreWidget(&state, root, $window)
+    }
     const focus = windowFocusWidget(&state, root)
     if focus == noWidget() return
     if focus != widget && !focusIsAncestor(&state, focus, widget) return
@@ -1059,6 +1065,14 @@ fn unsetFocusFor(&state UiState, widget u32) void {
 /// maybe_unset_focus_and_default: after a frame, focus goes to the nearest visible ancestor that
 /// takes it, else back into the window.
 fn settleMovedFocus(&state UiState, window u32) void {
+    settleWindowFocus(&state, window)
+    const node = takeWidget(&state, window)
+    const unsetDefault = node.unsetDefault
+    restoreWidget(&state, window, $node)
+    if unsetDefault { setWindowDefaultWidget(&state, window, noWidgetId()) }
+}
+
+fn settleWindowFocus(&state UiState, window u32) void {
     var node = takeWidget(&state, window)
     const pending = node.moveFocus
     const moved = node.moveFocusWidget

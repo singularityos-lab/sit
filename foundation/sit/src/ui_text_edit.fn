@@ -769,16 +769,13 @@ fn textRealActivate(id WidgetId) void {
     })
 }
 
-/// gtk_widget_activate_default: the window activates its focus widget when no default widget takes it.
+/// gtk_widget_activate_default.
 fn widgetActivateDefault(id WidgetId) void {
     ui.Edit(fn(&state UiState) void capture(id) {
         const slot = liveSlot(&state, id) else { return }
         const window = rootWindowOf(&state, slot)
         if window == noWidget() return
-        const focus = windowFocusWidget(&state, window)
-        if focus != noWidget() && focusSensitive(&state, focus) {
-            activateWidget(&state, focus)
-        }
+        windowActivateDefault(&state, window)
     })
 }
 

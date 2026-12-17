@@ -153,14 +153,11 @@ fn runClassAction(widget WidgetId, name String, parameter Option<gvariant.Varian
     }
 }
 
-/// gtk_window_activate_default_activate through gtk_window_real_activate_default: the focus widget when sensitive.
+/// gtk_window_activate_default_activate through gtk_window_real_activate_default.
 fn windowActivateDefaultAction(window WidgetId) void {
     ui.Edit(fn(&state UiState) void capture(window) {
         const slot = liveSlot(&state, window) else { return }
-        const focus = windowFocusWidget(&state, slot)
-        if focus != noWidget() && focusSensitive(&state, focus) {
-            activateWidget(&state, focus)
-        }
+        windowActivateDefault(&state, slot)
     })
     flushStateChanges()
 }

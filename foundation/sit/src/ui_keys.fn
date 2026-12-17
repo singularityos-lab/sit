@@ -390,10 +390,7 @@ fn runClassShortcut(&state UiState, widget u32, entry classShortcut) bool {
         return true
     }
     if entry.effect == shortcutActivateDefault() {
-        const focus = windowFocusWidget(&state, widget)
-        if focus != noWidget() && focusSensitive(&state, focus) {
-            activateWidget(&state, focus)
-        }
+        windowActivateDefault(&state, widget)
         return true
     }
     activateWidget(&state, widget)

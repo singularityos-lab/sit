@@ -1,0 +1,56 @@
+package sit
+
+fn windowDefaultWidget(&state UiState, window u32) u32 {
+    const node = takeWidget(&state, window)
+    const target = node.defaultWidget
+    restoreWidget(&state, window, $node)
+    const slot = liveSlot(&state, target) else { return noWidget() }
+    slot
+}
+
+/// gtk_window_set_default_widget updates the default class and emits the property notifications.
+fn setWindowDefaultWidget(&state UiState, window u32, target WidgetId) void {
+    var node = takeWidget(&state, window)
+    const previous = node.defaultWidget
+    const focus = node.focusWidget
+    if sameWidget(previous, target) {
+        restoreWidget(&state, window, $node)
+        return
+    }
+    node.defaultWidget = target
+    node.unsetDefault = false
+    restoreWidget(&state, window, $node)
+    match liveSlot(&state, previous) {
+        Some(old): {
+            if old != focus || !widgetReceivesDefault(&state, old) {
+                removeWidgetClass(&state, old, "default")
+            }
+            queueNotifyIn(&state, old, "has-default")
+        }
+        None: {}
+    }
+    match liveSlot(&state, target) {
+        Some(slot): {
+            if focus == noWidget() || !widgetReceivesDefault(&state, focus) {
+                addWidgetClass(&state, slot, "default")
+            }
+            queueNotifyIn(&state, slot, "has-default")
+        }
+        None: {}
+    }
+    markDrawPending(&state)
+    queueNotifyIn(&state, window, "default-widget")
+}
+
+/// gtk_window_real_activate_default.
+fn windowActivateDefault(&state UiState, window u32) void {
+    const focus = windowFocusWidget(&state, window)
+    const target = windowDefaultWidget(&state, window)
+    if target != noWidget() && focusSensitive(&state, target) && (focus == noWidget() || !widgetReceivesDefault(&state, focus)) {
+        activateWidget(&state, target)
+        return
+    }
+    if focus != noWidget() && focusSensitive(&state, focus) {
+        activateWidget(&state, focus)
+    }
+}

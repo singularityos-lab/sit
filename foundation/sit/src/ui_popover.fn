@@ -1040,11 +1040,9 @@ fn gizmoFocus(&state UiState, slot u32, direction DirectionType) bool {
     focusMove(&state, slot, direction)
 }
 
-/// gtk_widget_get_receives_default; no widget of this toolkit sets it.
+/// gtk_widget_get_receives_default: GtkButton and its derived classes opt in at initialization.
 fn widgetReceivesDefault(&state UiState, slot u32) bool {
-    discard state
-    discard slot
-    false
+    kindIsButton(widgetKindOf(&state, slot))
 }
 
 fn popoverEffectMoveFocus() u8 {

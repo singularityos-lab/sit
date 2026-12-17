@@ -325,6 +325,8 @@ struct widgetNode {
     presented bool
     focusChild u32
     focusWidget u32
+    defaultWidget WidgetId
+    unsetDefault bool
     focusVisible bool
     titlebar u32
     moveFocus bool
@@ -508,6 +510,8 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         presented = false
         focusChild = noWidget()
         focusWidget = noWidget()
+        defaultWidget = noWidgetId()
+        unsetDefault = false
         focusVisible = true
         titlebar = noWidget()
         moveFocus = false

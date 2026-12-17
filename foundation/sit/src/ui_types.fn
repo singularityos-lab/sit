@@ -1079,6 +1079,28 @@ contract IsWindow extends Widget {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void { setRootFocus(&state, slot, noWidget()) })
     }
 
+    /// gtk_window_get_default_widget.
+    fn GetDefaultWidget(self) Option<WidgetRef> {
+        focusRelative(self.Id(), fn(&state UiState, slot u32) u32 { windowDefaultWidget(&state, slot) })
+    }
+
+    /// gtk_window_set_default_widget.
+    fn SetDefaultWidget(self, widget Widget) void {
+        const target = widget.Id()
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(target) {
+            const found = liveSlot(&state, target) else { return }
+            discard found
+            setWindowDefaultWidget(&state, slot, target)
+        })
+    }
+
+    /// gtk_window_set_default_widget with no widget.
+    fn UnsetDefaultWidget(self) void {
+        widgetDo(self.Id(), fn(&state UiState, slot u32) void {
+            setWindowDefaultWidget(&state, slot, noWidgetId())
+        })
+    }
+
     fn RootGetFocus(self) Option<WidgetRef> {
         self.GetFocus()
     }
