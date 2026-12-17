@@ -669,10 +669,7 @@ fn realFocusHandler(&state UiState, slot u32, direction DirectionType) bool {
 fn labelFocusHandler(&state UiState, slot u32, direction DirectionType) bool {
     const focusChild = focusChildOf(&state, slot)
     if focusChild != noWidget() && childFocus(&state, focusChild, direction) return true
-    if focusIsFocus(&state, slot) return false
-    if !labelSelectable(&state, slot) return false
-    discard grabFocus(&state, slot)
-    true
+    labelMoveFocus(&state, slot, direction)
 }
 
 fn labelSelectable(&state UiState, slot u32) bool {

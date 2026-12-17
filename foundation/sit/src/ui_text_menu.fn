@@ -395,11 +395,13 @@ fn runTextKindClassAction(widget WidgetId, name String) bool {
     const kind = ui.Edit(fn(&state UiState) u8 capture(widget) {
         const slot = liveSlot(&state, widget) else { return 0 }
         match widgetKindOf(&state, slot) {
+            Label: 3
             Text: 1
             TextView: 2
             _: 0
         }
     })
+    if kind == 3 return runLabelAction(widget, name)
     if kind == 1 return runTextClassAction(widget, name)
     if kind == 2 return runTextViewClassAction(widget, name)
     false

@@ -278,6 +278,9 @@ struct widgetNode {
     labelHover i32
     labelFocus i32
     labelPressed i32
+    labelContext i32
+    labelClicks i32
+    labelControllers bool
     xalign f32
     yalign f32
     iconName String
@@ -426,6 +429,9 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         labelHover = -1
         labelFocus = -1
         labelPressed = -1
+        labelContext = -1
+        labelClicks = 0
+        labelControllers = false
         xalign = 0.5
         yalign = 0.5
         iconName = ""

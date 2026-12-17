@@ -109,6 +109,7 @@ fn labelSetContent(id WidgetId, change fn(&widgetNode) void) void {
         if index != 0 || old.len() != 0 { setFocusableIn(&state, slot, selectable || index != 0) }
         queueResize(&state, slot)
     })
+    labelInstallControllers(id)
 }
 
 fn labelChannel(value f64) u32 {

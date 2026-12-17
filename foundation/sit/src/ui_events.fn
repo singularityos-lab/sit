@@ -20,6 +20,7 @@ fn eventUnmap() u8 {
 
 /// The handler shapes widget signals use: plain notifications and boolean-accumulated signals.
 enum eventCallback {
+    ActivateLink(fn(String) bool)
     Plain(fn() void)
     Toggle(fn(bool) bool)
     Values(fn(i64, i64, i64) void)
@@ -226,6 +227,7 @@ fn emitEvent(widget WidgetId, kind u8) void {
                         CommandLine(callback): { running.callback = .CommandLine(callback) }
                         Opened(callback): { running.callback = .Opened(callback) }
                         Name(callback): { running.callback = .Name(callback) }
+                        ActivateLink(callback): { running.callback = .ActivateLink(callback) }
                         NamedFlag(callback): { running.callback = .NamedFlag(callback) }
                         NamedVariant(callback): { running.callback = .NamedVariant(callback) }
                         Predicate(callback): { running.callback = .Predicate(callback) }
@@ -287,6 +289,7 @@ fn emitToggle(widget WidgetId, kind u8, value bool) bool {
                         CommandLine(callback): { running.callback = .CommandLine(callback) }
                         Opened(callback): { running.callback = .Opened(callback) }
                         Name(callback): { running.callback = .Name(callback) }
+                        ActivateLink(callback): { running.callback = .ActivateLink(callback) }
                         NamedFlag(callback): { running.callback = .NamedFlag(callback) }
                         NamedVariant(callback): { running.callback = .NamedVariant(callback) }
                         Predicate(callback): { running.callback = .Predicate(callback) }

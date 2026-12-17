@@ -1,0 +1,304 @@
+package sit
+
+import dbus
+import gvariant
+import std.text
+
+fn eventLabelActivateLink() u8 { 240 }
+
+fn labelLinkIndex(&links arena<labelLink>, byte u32) i32 {
+    var index u64 = 0
+    while index < links.len() {
+        const link = labelLinkAt(&links, index)
+        if link.start <= byte && byte < link.end {
+            const found = i32.From(index) else { -1 }
+            return found
+        }
+        index += 1
+    }
+    -1
+}
+
+fn labelUpdateHover(&state UiState, slot u32, hit labelHit) i32 {
+    var node = takeWidget(&state, slot)
+    var hover i32 = -1
+    if hit.inside && node.labelCaret == node.labelAnchor {
+        hover = labelLinkIndex(&node.labelLinks, hit.byte)
+    }
+    const changed = hover != node.labelHover
+    node.labelHover = hover
+    node.cursor = ""
+    if node.selectable { node.cursor = "text" }
+    if hover >= 0 { node.cursor = "pointer" }
+    restoreWidget(&state, slot, $node)
+    if changed { markDrawPending(&state) }
+    hover
+}
+
+fn labelCurrentUri(id WidgetId, number i32) Option<String> {
+    ui.Edit(fn(&state UiState) Option<String> capture(id, number) {
+        const slot = liveSlot(&state, id) else { return .None }
+        var node = takeWidget(&state, slot)
+        var target = number
+        if target < 0 { target = node.labelFocus }
+        const index = u64.From(target) else { node.labelLinks.len() }
+        var result Option<String> = .None
+        if index < node.labelLinks.len() {
+            const link = labelLinkAt(&node.labelLinks, index)
+            result = .Some(text.Copy(link.uri))
+        }
+        restoreWidget(&state, slot, $node)
+        result
+    })
+}
+
+task labelShowUri(id WidgetId, $uri String) void {
+    var options = gvariant.NewArray()
+    var arguments = gvariant.NewTuple()
+    arguments.Add(gvariant.String(""))
+    arguments.Add(gvariant.String(uri))
+    arguments.Add(options.Array("{sv}"))
+    const call = withArguments($dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "OpenURI"), arguments.Tuple())
+    const asking = spawn sessionCall($call)
+    const answer = $asking.wait()
+    discard answer
+    finishColorTask(id)
+}
+
+fn labelActivateLink(id WidgetId, number i32) bool {
+    const uri = labelCurrentUri(id, number) else { return false }
+    const handled = emitEach(id, eventLabelActivateLink(), fn(&callback eventCallback) bool capture(uri) {
+        match callback {
+            ActivateLink(handler): handler(uri)
+            _: false
+        }
+    })
+    if !handled {
+        const started = spawn labelShowUri(id, $text.Copy(uri))
+        holdColorTask(id, $started)
+    }
+    widgetDo(id, fn(&state UiState, slot u32) void capture(number, uri) {
+        var node = takeWidget(&state, slot)
+        const target = if number < 0 { node.labelFocus } else { number }
+        const index = u64.From(target) else { node.labelLinks.len() }
+        if index < node.labelLinks.len() {
+            editArena<labelLink, void>(&node.labelLinks, index, fn(&link labelLink) void capture(uri) {
+                if link.uri == uri { link.visited = true }
+            })
+        }
+        restoreWidget(&state, slot, $node)
+        markDrawPending(&state)
+    })
+    true
+}
+
+fn labelWordBounds(value String, position i32) [2]i32 {
+    var start = position
+    var end = position
+    if !isWordStartAt(value, start) { start = previousWordStart(value, start) }
+    if !isWordEndAt(value, end) { end = nextWordEnd(value, end, false) }
+    [start, end]
+}
+
+fn labelClick(id WidgetId, click u32, count i32, x f64, y f64) void {
+    const button = singleCurrentButton(click)
+    if button != 1 && button != 3 return
+    var extend = false
+    match currentGestureEvent(click) {
+        Some(event): { extend = (event.modifiers & ModifierTypeShiftMask()) != 0 }
+        None: {}
+    }
+    const handled = ui.Edit(fn(&state UiState) bool capture(id, count, x, y, extend, button) {
+        const slot = liveSlot(&state, id) else { return false }
+        const hit = labelHitTest(&state, slot, x, y)
+        const hover = labelUpdateHover(&state, slot, hit)
+        var node = takeWidget(&state, slot)
+        const selectable = node.selectable
+        node.labelPressed = hover
+        node.labelContext = hover
+        node.labelClicks = count
+        restoreWidget(&state, slot, $node)
+        if !selectable && hover < 0 return false
+        markDrawPending(&state)
+        if button == 3 || !selectable return true
+        discard grabFocusSelf(&state, slot)
+        if count >= 3 return labelSelectRegion(&state, slot, hit.first, hit.last)
+        if count == 2 {
+            const value = labelTextOf(&state, slot)
+            const word = labelWordBounds(value, hit.position)
+            return labelSelectRegion(&state, slot, word[0], word[1])
+        }
+        const bounds = labelSelectionBounds(&state, slot)
+        var anchor = hit.position
+        if extend && bounds[0] != bounds[1] {
+            anchor = if hit.position - bounds[0] > bounds[1] - hit.position { bounds[0] } else { bounds[1] }
+        }
+        labelSelectRegion(&state, slot, anchor, hit.position)
+    })
+    if !handled return
+    discard gestureSetState(click, .Claimed)
+    if button == 3 { labelPopup(id, x, y) }
+    flushStateChanges()
+}
+
+fn labelRelease(id WidgetId, x f64, y f64) void {
+    const activate = ui.Edit(fn(&state UiState) i32 capture(id, x, y) {
+        const slot = liveSlot(&state, id) else { return -1 }
+        const hit = labelHitTest(&state, slot, x, y)
+        const hover = labelUpdateHover(&state, slot, hit)
+        var node = takeWidget(&state, slot)
+        const pressed = node.labelPressed
+        node.labelPressed = -1
+        restoreWidget(&state, slot, $node)
+        markDrawPending(&state)
+        if hover == pressed return hover
+        -1
+    })
+    if activate >= 0 { discard labelActivateLink(id, activate) }
+}
+
+fn labelDrag(id WidgetId, drag u32, dx f64, dy f64) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(drag, dx, dy) {
+        const start = dragStartPoint(&state, drag) else { return }
+        const node = takeWidget(&state, slot)
+        const selectable = node.selectable
+        const clicks = node.labelClicks
+        var anchor = node.labelAnchor
+        restoreWidget(&state, slot, $node)
+        if !selectable || clicks >= 3 return
+        const hit = labelHitTest(&state, slot, start[0] + dx, start[1] + dy)
+        var caret = hit.position
+        if clicks == 2 {
+            const value = labelTextOf(&state, slot)
+            const origin = labelHitTest(&state, slot, start[0], start[1])
+            const initial = labelWordBounds(value, origin.position)
+            const word = labelWordBounds(value, caret)
+            const backwards = caret < initial[0]
+            anchor = if backwards { initial[1] } else { initial[0] }
+            caret = if backwards { word[0] } else { word[1] }
+        }
+        discard labelSelectRegion(&state, slot, anchor, caret)
+    })
+}
+
+fn labelInstallControllers(id WidgetId) void {
+    const install = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        var node = takeWidget(&state, slot)
+        const needed = !node.labelControllers && (node.selectable || node.labelLinks.len() > 0)
+        if needed { node.labelControllers = true }
+        if node.selectable { node.cursor = "text" }
+        restoreWidget(&state, slot, $node)
+        needed
+    })
+    if !install return
+    const drag = NewGestureDrag()
+    const dragSlot = drag.id.Slot
+    textConfigureGesture(dragSlot, .Bubble)
+    drag.SetButton(1)
+    discard drag.OnDragUpdate(fn(x f64, y f64) void capture(id, dragSlot) { labelDrag(id, dragSlot, x, y) })
+    addWidgetController(id, drag.id)
+    const click = NewGestureClick()
+    const clickSlot = click.id.Slot
+    textConfigureGesture(clickSlot, .Bubble)
+    discard click.OnPressed(fn(count i32, x f64, y f64) void capture(id, clickSlot) { labelClick(id, clickSlot, count, x, y) })
+    discard click.OnReleased(fn(count i32, x f64, y f64) void capture(id, clickSlot) {
+        if count == 1 && singleCurrentButton(clickSlot) == 1 { labelRelease(id, x, y) }
+    })
+    addWidgetController(id, click.id)
+    click.Group(drag.id)
+    const motion = NewEventControllerMotion()
+    discard motion.OnMotion(fn(x f64, y f64) void capture(id) {
+        widgetDo(id, fn(&state UiState, slot u32) void capture(x, y) {
+            const hit = labelHitTest(&state, slot, x, y)
+            discard labelUpdateHover(&state, slot, hit)
+        })
+    })
+    discard motion.OnLeave(fn() void capture(id) {
+        widgetDo(id, fn(&state UiState, slot u32) void {
+            discard labelUpdateHover(&state, slot, labelHit { position = 0 first = 0 last = 0 byte = 0 inside = false })
+        })
+    })
+    addWidgetController(id, motion.id)
+    const key = createController(.Key)
+    discard connectKey(key.Slot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
+        discard keycode
+        labelKey(id, keyval, modifiers)
+    })
+    addWidgetController(id, key)
+}
+
+fn labelMoveFocus(&state UiState, slot u32, direction DirectionType) bool {
+    const focused = focusIsFocus(&state, slot)
+    const reverse = direction == .TabBackward
+    const node = takeWidget(&state, slot)
+    const count = i32.From(node.labelLinks.len()) else { 0 }
+    const selectable = node.selectable
+    const selected = node.labelAnchor != node.labelCaret
+    const current = node.labelFocus
+    restoreWidget(&state, slot, $node)
+    if count == 0 && !selectable return false
+    if focused && (!isTabDirection(direction) || selected) return false
+    if !focused {
+        if !grabFocusSelf(&state, slot) return false
+        if selectable {
+            discard labelSelectRegion(&state, slot, 0, -1)
+            return true
+        }
+    }
+    const step = if reverse { -1 } else { 1 }
+    var next = if reverse { count - 1 } else { 0 }
+    if focused && current >= 0 { next = current + step }
+    if next < 0 || next >= count return false
+    var updated = takeWidget(&state, slot)
+    updated.labelFocus = next
+    const index = u64.From(next) else { 0 }
+    const link = labelLinkAt(&updated.labelLinks, index)
+    const value = labelDisplayText(updated)
+    const position = utf8OffsetOfByte(value, u64.From(link.start))
+    updated.labelAnchor = position
+    updated.labelCaret = position
+    restoreWidget(&state, slot, $updated)
+    markDrawPending(&state)
+    true
+}
+
+fn labelKey(id WidgetId, key u32, modifiers u32) bool {
+    const control = (modifiers & ModifierTypeControlMask()) != 0
+    const extend = (modifiers & ModifierTypeShiftMask()) != 0
+    if key == keyvalReturn() || key == keyvalKpEnter() || key == keyvalIsoEnter() {
+        return labelActivateLink(id, -1)
+    }
+    if key == 65383 || (extend && key == 65479) {
+        labelPopup(id, -1.0, -1.0)
+        return true
+    }
+    if control && (key == 99 || key == 67 || key == 65379) return runLabelAction(id, "clipboard.copy")
+    if control && (key == 97 || key == 65) && !extend return runLabelAction(id, "selection.select-all")
+    ui.Edit(fn(&state UiState) bool capture(id, key, control, extend) {
+        const slot = liveSlot(&state, id) else { return false }
+        const node = takeWidget(&state, slot)
+        const selectable = node.selectable
+        const anchor = node.labelAnchor
+        const caret = node.labelCaret
+        restoreWidget(&state, slot, $node)
+        if !selectable return false
+        const value = labelTextOf(&state, slot)
+        var next = caret
+        if key == keyvalLeft() || key == keyvalKpLeft() {
+            next = if control { previousWordStart(value, caret) } else { largerInt(0, caret - 1) }
+            while next > 0 && !textIsCursorPosition(value, next) { next -= 1 }
+        }
+        if key == keyvalRight() || key == keyvalKpRight() {
+            const length = utf8Length(value)
+            next = if control { nextWordEnd(value, caret, false) } else { smallerInt(length, caret + 1) }
+            while next < length && !textIsCursorPosition(value, next) { next += 1 }
+        }
+        if key == 65360 || key == keyvalKpHome() { next = 0 }
+        if key == 65367 || key == keyvalKpEnd() { next = utf8Length(value) }
+        if control && extend && (key == 65 || key == 97) return labelSelectRegion(&state, slot, caret, caret)
+        if next == caret return false
+        const bound = if extend { anchor } else { next }
+        labelSelectRegion(&state, slot, bound, next)
+    })
+}

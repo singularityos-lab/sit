@@ -1,0 +1,107 @@
+package sit
+
+fn labelClassActions(&list arena<classAction>) void {
+    addClassAction(&list, "clipboard.copy")
+    addClassAction(&list, "selection.select-all")
+    addClassAction(&list, "link.open")
+    addClassAction(&list, "link.copy")
+    addClassAction(&list, "menu.popup")
+}
+
+fn runLabelAction(id WidgetId, name String) bool {
+    if name == "selection.select-all" {
+        widgetDo(id, fn(&state UiState, slot u32) void { discard labelSelectRegion(&state, slot, 0, -1) })
+        return true
+    }
+    if name == "clipboard.copy" {
+        const selected = textSelectedText(id)
+        if selected != "" {
+            clipboardStore(false, selected)
+            return true
+        }
+        const uri = labelCurrentUri(id, -1) else { return false }
+        clipboardStore(false, uri)
+        return true
+    }
+    if name == "menu.popup" {
+        labelPopup(id, -1.0, -1.0)
+        return true
+    }
+    const index = widgetI32(id, fn(node widgetNode) i32 { node.labelContext })
+    if name == "link.open" return labelActivateLink(id, index)
+    if name == "link.copy" {
+        const uri = labelCurrentUri(id, index) else { return false }
+        clipboardStore(false, uri)
+        return true
+    }
+    false
+}
+
+fn labelMenuModel(id WidgetId) Menu {
+    const joined = NewMenu()
+    const editing = NewMenu()
+    editing.AppendItem(contextMenuItem("Cu_t", "clipboard.cut"))
+    editing.AppendItem(contextMenuItem("_Copy", "clipboard.copy"))
+    editing.AppendItem(contextMenuItem("_Paste", "clipboard.paste"))
+    editing.AppendItem(contextMenuItem("_Delete", "selection.delete"))
+    joined.AppendSection(.None, editing)
+    const selection = NewMenu()
+    selection.AppendItem(contextMenuItem("Select _All", "selection.select-all"))
+    joined.AppendSection(.None, selection)
+    const links = NewMenu()
+    const open = contextMenuItem("_Open Link", "link.open")
+    open.SetAttribute("hidden-when", .Some("action-disabled"))
+    links.AppendItem(open)
+    const copy = contextMenuItem("Copy _Link Address", "link.copy")
+    copy.SetAttribute("hidden-when", .Some("action-disabled"))
+    links.AppendItem(copy)
+    joined.AppendSection(.None, links)
+    match contextMenuExtra(id) {
+        None: {}
+        Some(model): {
+            var index = 0
+            while index < model.GetNItems() {
+                joined.AppendItem(NewMenuItemFromModel(model, index))
+                index += 1
+            }
+        }
+    }
+    joined
+}
+
+fn labelPopover(id WidgetId) PopoverMenu {
+    const entry = contextMenuOf(id)
+    if entry.hasPopover return PopoverMenu { id = entry.popover thread = currentUiThread() }
+    const model = labelMenuModel(id)
+    const popup = NewPopoverMenuFromModel(model)
+    popup.SetParent(WidgetRef { id = id thread = currentUiThread() })
+    popup.SetPosition(.Bottom)
+    popup.SetHasArrow(false)
+    popup.SetHalign(.Start)
+    var updated = contextMenuOf(id)
+    updated.popover = popup.id
+    updated.hasPopover = true
+    storeContextMenu(updated)
+    popup
+}
+
+fn labelPopup(id WidgetId, x f64, y f64) void {
+    widgetSet(id, fn(&node widgetNode) void capture(x) {
+        if x == -1.0 { node.labelContext = node.labelFocus }
+        node.labelPressed = -1
+    })
+    const selected = widgetBool(id, fn(node widgetNode) bool { node.labelAnchor != node.labelCaret })
+    const selectable = widgetBool(id, fn(node widgetNode) bool { node.selectable })
+    const link = widgetBool(id, fn(node widgetNode) bool { node.labelContext >= 0 })
+    widgetActionSetEnabled(id, "clipboard.copy", selected)
+    widgetActionSetEnabled(id, "selection.select-all", selectable)
+    widgetActionSetEnabled(id, "link.open", !selected && link)
+    widgetActionSetEnabled(id, "link.copy", !selected && link)
+    const popup = labelPopover(id)
+    if x == -1.0 {
+        popup.SetPointingTo(.None)
+    } else {
+        popup.SetPointingTo(.Some(Rectangle { X = clampedInt(x) Y = clampedInt(y) Width = 1 Height = 1 }))
+    }
+    popup.Popup()
+}

@@ -82,6 +82,7 @@ fn addClassAction(&list arena<classAction>, name String) void {
 fn classActionsOf(kind widgetKind) own arena<classAction> {
     var list = newArena<classAction>()
     match kind {
+        Label: { labelClassActions(&list) }
         Text: { textClassActions(&list) }
         TextView: { textViewClassActions(&list) }
         Window: {
