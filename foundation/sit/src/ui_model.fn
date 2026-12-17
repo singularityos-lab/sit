@@ -350,6 +350,7 @@ struct widgetNode {
     meter meterState
     mapped bool
     realized bool
+    realizeSignaled bool
     muxer u32
     actionHelper u32
     media mediaWidgetState
@@ -525,6 +526,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         meter = newMeterState()
         mapped = false
         realized = false
+        realizeSignaled = false
         muxer = 0
         actionHelper = 0
         media = newMediaWidgetState()

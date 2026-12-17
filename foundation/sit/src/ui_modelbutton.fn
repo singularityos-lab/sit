@@ -146,6 +146,7 @@ fn widgetSetVisibleIn(&state UiState, slot u32, visible bool) void {
     const css = shown.css
     restoreWidget(&state, slot, $shown)
     if !changed return
+    queueNotifyIn(&state, slot, "visible")
     const parent = widgetLink(&state, slot, 0)
     if visible {
         queueResize(&state, parent)

@@ -156,6 +156,12 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
     node.maximized = (toplevel & toplevelStateMaximized()) != 0
     node.fullscreen = (toplevel & toplevelStateFullscreen()) != 0
     restoreWidget(&state, window, $node)
+    if (changed & toplevelStateFullscreen()) != 0 {
+        queueNotifyIn(&state, window, "fullscreened")
+    }
+    if (changed & toplevelStateMaximized()) != 0 {
+        queueNotifyIn(&state, window, "maximized")
+    }
     if (changed & toplevelStateFocused()) != 0 {
         if (toplevel & toplevelStateFocused()) == 0 {
             updateStateFlags(&state, window, StateFlagsBackdrop(), 0)
@@ -350,6 +356,7 @@ fn kindIsButton(kind widgetKind) bool {
 /// Runs the queued sensitivity changes: _gtk_widget_synthesize_crossing for every pointer on the
 /// widget, then gtk_widget_reset_controllers when it became insensitive.
 fn flushStateChanges() void {
+    flushWidgetNotifies()
     drainActionNotes()
     flushTooltipQueries()
     flushWindowControls()

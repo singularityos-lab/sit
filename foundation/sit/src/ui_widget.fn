@@ -162,12 +162,14 @@ contract Widget {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cssClass) {
             addWidgetClass(&state, slot, cssClass)
         })
+        flushWidgetNotifies()
     }
 
     fn RemoveCssClass(self, cssClass String) void {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(cssClass) {
             removeWidgetClass(&state, slot, cssClass)
         })
+        flushWidgetNotifies()
     }
 
     fn HasCssClass(self, cssClass String) bool {
@@ -188,11 +190,13 @@ contract Widget {
             restoreCssNode(&state.css, css, $node)
             var index usize = 0
             while index < len(classes) {
-                addWidgetClass(&state, slot, classes[index])
+                addWidgetClassQuiet(&state, slot, classes[index])
                 index += 1
             }
             invalidateStyle(&state, slot)
+            queueNotifyIn(&state, slot, "css-classes")
         })
+        flushWidgetNotifies()
     }
 
     fn GetCssName(self) String {
@@ -228,6 +232,7 @@ contract Widget {
             stackChildVisibilityChanged(stack, id)
             notebookChildVisibilityChanged(stack, id)
         }
+        flushWidgetNotifies()
     }
 
     fn GetVisible(self) bool {
@@ -778,15 +783,132 @@ contract Widget {
     }
 
     fn GetMapped(self) bool {
-        self.IsVisible()
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.mapped })
     }
 
     fn GetRealized(self) bool {
-        self.IsVisible()
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.realized })
     }
 
+    /// gtk_widget_is_drawable: visible and mapped.
     fn IsDrawable(self) bool {
-        self.IsVisible()
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.visible && node.mapped })
+    }
+
+    /// ::notify: the handler runs after the named property changed; an empty name follows every
+    /// property.
+    fn OnNotify(self, property String, $handler fn() void) Subscription {
+        subscribeNotify(self.Id(), property, $handler)
+    }
+
+    /// ::realize.
+    fn OnRealize(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventRealize(), $handler)
+    }
+
+    /// ::unrealize.
+    fn OnUnrealize(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventUnrealize(), $handler)
+    }
+
+    /// ::destroy.
+    fn OnDestroy(self, $handler fn() void) Subscription {
+        subscribe(self.Id(), eventDestroy(), $handler)
+    }
+
+    /// gtk_widget_get_root: the window or drag icon at the top of the widget's tree.
+    fn GetRoot(self) Option<Root> {
+        const id = self.Id()
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
+            widgetRootIn(&state, slot)
+        })
+        if found.Slot == noWidget() return .None
+        .Some(Root { id = found thread = currentUiThread() })
+    }
+
+    /// gtk_widget_get_native: the nearest window, popover, drag icon or tooltip window, the widget
+    /// itself included.
+    fn GetNative(self) Option<Native> {
+        const id = self.Id()
+        const found = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const start = liveSlot(&state, id) else { return noWidgetId() }
+            var current = start
+            while current != noWidget() {
+                if kindIsNative(widgetKindOf(&state, current)) return widgetIdOf(&state, current)
+                current = widgetLink(&state, current, 0)
+            }
+            noWidgetId()
+        })
+        if found.Slot == noWidget() return .None
+        .Some(Native { id = found thread = currentUiThread() })
+    }
+
+    /// gtk_widget_set_child_visible: the widget maps or unmaps with its parent's mapped state.
+    fn SetChildVisible(self, childVisible bool) void {
+        const id = self.Id()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, childVisible) {
+            const slot = liveSlot(&state, id) else { return false }
+            if widgetLink(&state, slot, 0) == noWidget() && kindIsWindow(widgetKindOf(&state, slot)) return false
+            const node = takeWidget(&state, slot)
+            const same = node.childVisible == childVisible
+            restoreWidget(&state, slot, $node)
+            if same return false
+            setChildVisibleIn(&state, slot, childVisible)
+            true
+        })
+        if changed {
+            flushMapChanges()
+        }
+    }
+
+    /// gtk_widget_get_child_visible.
+    fn GetChildVisible(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.childVisible })
+    }
+
+    /// gtk_widget_should_layout: visible and not a native.
+    fn ShouldLayout(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            const slot = liveSlot(&state, id) else { return false }
+            if !widgetVisibleIn(&state, slot) return false
+            !kindIsNative(widgetKindOf(&state, slot))
+        })
+    }
+
+    /// gtk_widget_insert_before: before nextSibling, or last when nextSibling is no widget.
+    fn InsertBefore(self, parent Widget, nextSibling Widget) void {
+        const child = self.Id()
+        const owner = parent.Id()
+        const next = nextSibling.Id()
+        ui.Edit(fn(&state UiState) void capture(child, owner, next) {
+            const childSlot = liveSlot(&state, child) else { return }
+            const ownerSlot = liveSlot(&state, owner) else { return }
+            var nextSlot = noWidget()
+            match liveSlot(&state, next) {
+                None: {}
+                Some(found): {
+                    nextSlot = found
+                }
+            }
+            widgetInsertBeforeExact(&state, childSlot, ownerSlot, nextSlot)
+        })
+    }
+
+    /// Whether the handle still names a live widget: false once the widget was destroyed and its
+    /// slot reused.
+    fn IsAlive(self) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id) {
+            match liveSlot(&state, id) {
+                None: false
+                Some(slot): {
+                    discard slot
+                    true
+                }
+            }
+        })
     }
 
     fn InDestruction(self) bool {

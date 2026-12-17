@@ -421,6 +421,7 @@ fn windowSetApplicationIn(window WidgetId, set bool) void {
             const slot = liveSlot(&state, window) else { return }
             updateParentMuxer(&state, slot)
         })
+        notifyProperty(window, "application")
         return
     }
     const controller = createController(.Shortcut)
@@ -437,6 +438,7 @@ fn windowSetApplicationIn(window WidgetId, set bool) void {
         updateParentMuxer(&state, slot)
     })
     flushActionNotes()
+    notifyProperty(window, "application")
 }
 
 /// gtk_window_release_application.

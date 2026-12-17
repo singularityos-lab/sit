@@ -52,6 +52,7 @@ struct UiState {
     stateChanges own arena<stateChange>
     focusCrossings own arena<queuedCrossing>
     destroyed own arena<WidgetId>
+    notifies own arena<pendingNotify>
     activations own arena<WidgetId>
     notebookSignals own arena<notebookSignal>
     dropDownBindings own arena<dropDownBinding>
@@ -139,6 +140,7 @@ fn newUiState() UiState {
         stateChanges = newArena<stateChange>()
         focusCrossings = newArena<queuedCrossing>()
         destroyed = newArena<WidgetId>()
+        notifies = newArena<pendingNotify>()
         activations = newArena<WidgetId>()
         notebookSignals = newArena<notebookSignal>()
         dropDownBindings = newArena<dropDownBinding>()
@@ -610,18 +612,32 @@ fn setWidgetFlags(&state UiState, slot u32, flags u32) void {
     invalidateStyle(&state, slot)
 }
 
+/// gtk_widget_add_css_class: notify::css-classes when the class was not there.
 fn addWidgetClass(&state UiState, slot u32, name String) void {
+    const present = widgetHasClass(&state, slot, name)
+    addWidgetClassQuiet(&state, slot, name)
+    if !present {
+        queueNotifyIn(&state, slot, "css-classes")
+    }
+}
+
+fn addWidgetClassQuiet(&state UiState, slot u32, name String) void {
     const css = widgetCss(&state, slot)
     const interned = internName(&state.names, name)
     addCssClass(&state.css, css, interned)
     invalidateStyle(&state, slot)
 }
 
+/// gtk_widget_remove_css_class: notify::css-classes when the class was there.
 fn removeWidgetClass(&state UiState, slot u32, name String) void {
+    const present = widgetHasClass(&state, slot, name)
     const css = widgetCss(&state, slot)
     const interned = internName(&state.names, name)
     removeCssClass(&state.css, css, interned)
     invalidateStyle(&state, slot)
+    if present {
+        queueNotifyIn(&state, slot, "css-classes")
+    }
 }
 
 fn widgetHasClass(&state UiState, slot u32, name String) bool {

@@ -6,6 +6,28 @@ struct mapChange {
     mapped bool
 }
 
+/// The ::realize and ::unrealize a sweep found: realizes come before the maps of the same sweep,
+/// unrealizes after its unmaps, each parent before its children.
+struct realizeChanges {
+    realized own arena<WidgetId>
+    unrealized own arena<WidgetId>
+}
+
+fn noteRealizeChange(&state UiState, slot u32, &found realizeChanges) void {
+    var node = takeWidget(&state, slot)
+    const realized = node.realized
+    const signaled = node.realizeSignaled
+    node.realizeSignaled = realized
+    restoreWidget(&state, slot, $node)
+    if realized == signaled return
+    const id = widgetIdOf(&state, slot)
+    if realized {
+        discard found.realized.add(id)
+        return
+    }
+    discard found.unrealized.add(id)
+}
+
 /// Whether a toplevel is mapped: shown with a surface requested.
 fn rootMapped(&state UiState, slot u32) bool {
     if !kindIsWindow(widgetKindOf(&state, slot)) return false
@@ -24,7 +46,7 @@ fn nodeShownIn(&state UiState, slot u32) bool {
 
 /// gtk_widget_map and gtk_widget_unmap over a subtree: a widget is mapped when it is shown and its
 /// parent is; the class handler maps the children first, so the changes are recorded children first.
-fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapChange>) void {
+fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapChange>, &realizing realizeChanges) void {
     var mapped = parentMapped && nodeShownIn(&state, slot)
     if widgetLink(&state, slot, 0) == noWidget() {
         mapped = rootMapped(&state, slot)
@@ -47,9 +69,10 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
             a11yRealize(&state, realized)
         }
     }
+    noteRealizeChange(&state, slot, &realizing)
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
-        sweepMapped(&state, child, mapped, &changes)
+        sweepMapped(&state, child, mapped, &changes, &realizing)
         child = widgetLink(&state, child, 2)
     }
     var node = takeWidget(&state, slot)
@@ -70,7 +93,8 @@ fn sweepMapped(&state UiState, slot u32, parentMapped bool, &changes arena<mapCh
 
 /// Brings every widget's mapped state up to date and emits ::map and ::unmap for those that changed.
 fn flushMapChanges() void {
-    var changes = ui.Edit(fn(&state UiState) own arena<mapChange> {
+    var realizing = realizeChanges { realized = newArena<WidgetId>() unrealized = newArena<WidgetId>() }
+    var changes = ui.Edit(fn(&state UiState) own arena<mapChange> capture(&realizing) {
         var found = newArena<mapChange>()
         var slot u64 = 0
         while slot < state.nodes.len() {
@@ -85,11 +109,17 @@ fn flushMapChanges() void {
             restoreWidget(&state, index, $node)
             if !live continue
             if widgetLink(&state, index, 0) != noWidget() continue
-            sweepMapped(&state, index, false, &found)
+            sweepMapped(&state, index, false, &found, &realizing)
         }
         found
     })
     var index u64 = 0
+    while index < realizing.realized.len() {
+        const realized = visitArena<WidgetId, WidgetId>(&realizing.realized, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        emitEvent(realized, eventRealize())
+    }
+    index = 0
     while index < changes.len() {
         const change = visitArena<mapChange, mapChange>(&changes, index, fn(item mapChange) mapChange { item })
         index += 1
@@ -98,6 +128,12 @@ fn flushMapChanges() void {
         } else {
             emitEvent(change.widget, eventUnmap())
         }
+    }
+    index = 0
+    while index < realizing.unrealized.len() {
+        const unrealized = visitArena<WidgetId, WidgetId>(&realizing.unrealized, index, fn(item WidgetId) WidgetId { item })
+        index += 1
+        emitEvent(unrealized, eventUnrealize())
     }
 }
 

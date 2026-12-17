@@ -1,0 +1,137 @@
+package sit
+
+import std.text
+
+fn eventRealize() u8 { 242 }
+
+fn eventUnrealize() u8 { 243 }
+
+/// A g_object_notify raised while the UI state was borrowed.
+struct pendingNotify {
+    widget WidgetId
+    property String
+}
+
+/// g_object_notify inside a UI borrow: emitted by the next flush, in order.
+fn queueNotifyIn(&state UiState, slot u32, property String) void {
+    const id = widgetIdOf(&state, slot)
+    discard state.notifies.add(pendingNotify { widget = id property = text.Copy(property) })
+}
+
+/// Emits the notifies queued while the UI state was borrowed.
+fn flushWidgetNotifies() void {
+    var pending = ui.Edit(fn(&state UiState) own arena<pendingNotify> {
+        var taken = newArena<pendingNotify>()
+        var index u64 = 0
+        while index < state.notifies.len() {
+            const item = visitArena<pendingNotify, pendingNotify>(&state.notifies, index, fn(value pendingNotify) pendingNotify {
+                pendingNotify { widget = value.widget property = text.Copy(value.property) }
+            })
+            discard taken.add($item)
+            index += 1
+        }
+        state.notifies.truncate(0)
+        taken
+    })
+    var index u64 = 0
+    while index < pending.len() {
+        const item = visitArena<pendingNotify, pendingNotify>(&pending, index, fn(value pendingNotify) pendingNotify {
+            pendingNotify { widget = value.widget property = text.Copy(value.property) }
+        })
+        index += 1
+        notifyProperty(item.widget, item.property)
+    }
+}
+
+/// _gtk_widget_get_root: the parentless window or drag icon above slot, slot itself included.
+fn widgetRootIn(&state UiState, slot u32) WidgetId {
+    var current = slot
+    var top = slot
+    while current != noWidget() {
+        top = current
+        current = widgetLink(&state, current, 0)
+    }
+    match widgetKindOf(&state, top) {
+        Window: widgetIdOf(&state, top)
+        DragIcon: widgetIdOf(&state, top)
+        _: noWidgetId()
+    }
+}
+
+/// gtk_widget_insert_before inside a UI borrow.
+fn widgetInsertBeforeExact(&state UiState, child u32, parent u32, next u32) void {
+    if child == next return
+    if next != noWidget() && widgetLink(&state, child, 2) == next && widgetLink(&state, child, 0) == parent return
+    if next == noWidget() && widgetLink(&state, parent, 4) == child return
+    var previous = widgetLink(&state, parent, 4)
+    if next != noWidget() {
+        previous = widgetLink(&state, next, 1)
+    }
+    insertWidgetAfter(&state, child, parent, previous)
+}
+
+/// The window a root or native handle names, when it is one.
+fn windowHandleOf(id WidgetId) Option<Window> {
+    const window = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        kindIsWindow(widgetKindOf(&state, slot))
+    })
+    if !window return .None
+    .Some(Window { id = id thread = currentUiThread() })
+}
+
+/// GtkRoot: the widget at the top of a widget tree.
+struct Root implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// The root as a window, when it is one.
+    fn AsWindow(self) Option<Window> {
+        windowHandleOf(self.id)
+    }
+
+    /// gtk_root_get_focus.
+    fn GetFocus(self) Option<WidgetRef> {
+        focusRelative(self.id, fn(&state UiState, slot u32) u32 { windowFocusWidget(&state, slot) })
+    }
+
+    /// gtk_root_set_focus.
+    fn SetFocus(self, focus Widget) void {
+        const target = focus.Id()
+        widgetDo(self.id, fn(&state UiState, slot u32) void capture(target) {
+            const found = liveSlot(&state, target) else { return }
+            discard grabFocus(&state, found)
+        })
+    }
+}
+
+/// GtkNative: a widget with its own surface.
+struct Native implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    /// The native as a window, when it is one.
+    fn AsWindow(self) Option<Window> {
+        windowHandleOf(self.id)
+    }
+
+    /// gtk_native_get_surface_transform: where the native's own coordinates start on its surface.
+    fn GetSurfaceTransform(self) [2]f64 {
+        const id = self.id
+        ui.Edit(fn(&state UiState) [2]f64 capture(id) {
+            const slot = liveSlot(&state, id) else { return [0.0, 0.0] }
+            const node = takeWidget(&state, slot)
+            const origin = [realOf(node.x), realOf(node.y)]
+            restoreWidget(&state, slot, $node)
+            origin
+        })
+    }
+}

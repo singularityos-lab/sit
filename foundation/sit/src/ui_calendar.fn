@@ -35,7 +35,7 @@ fn notifyProperty(id WidgetId, property String) void {
 fn subscribeNotify(id WidgetId, property String, $handler fn() void) Subscription {
     const wanted = text.Copy(property)
     subscribeCallback(id, eventPropertyNotify(), .Name(fn(name String) void capture($wanted, $handler) {
-        if text.Equal(name, wanted) {
+        if text.IsEmpty(wanted) || text.Equal(name, wanted) {
             invokeHandler(handler)
         }
     }))
