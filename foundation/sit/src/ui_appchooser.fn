@@ -1,0 +1,264 @@
+package sit
+
+import sit.gio as gio
+import sinty.collections as collections
+import std.text
+
+fn chooserText(item ModelItem) String {
+    match item {
+        Text(value): text.Copy(value)
+        _: ""
+    }
+}
+
+fn chooserIdentity(item ModelItem) String {
+    const encoded = chooserText(item)
+    const separator = text.Find(encoded, "\0") else { return "" }
+    byteSlice(encoded, 1, separator)
+}
+
+fn chooserName(item ModelItem) String {
+    const encoded = chooserText(item)
+    const separator = text.Find(encoded, "\0") else { return "" }
+    byteSlice(encoded, separator + 1, text.ByteLen(encoded))
+}
+
+fn chooserSection(item ModelItem) String {
+    byteSlice(chooserText(item), 0, 1)
+}
+
+fn chooserHeading(section String) String {
+    if section == "1" return "Recommended Apps"
+    if section == "2" return "Other Apps"
+    "Related Apps"
+}
+
+fn populateChooserSection(store ListStore, apps collections.Vec<gio.AppInfo>, kind String, section String, &seen arena<String>) void {
+    var position = 0
+    while position < apps.Len() {
+        apps.Visit(position, fn(app gio.AppInfo) void capture(store, kind, section, &seen) {
+            if text.ByteLen(kind) != 0 && !app.SupportsFiles() && !app.SupportsUris() return
+            const id = app.GetId() else { return }
+            var index u64 = 0
+            while index < seen.len() {
+                const earlier = visitArena<String, String>(&seen, index, fn(value String) String { text.Copy(value) })
+                if earlier == id return
+                index += 1
+            }
+            discard seen.add(text.Copy(id))
+            store.Append(.Text(text.Copy(section) + id + "\0" + app.GetDisplayName()))
+        })
+        position += 1
+    }
+}
+
+fn refreshChooser(store ListStore, selection SingleSelection, kind String, showAll bool, empty Box) void {
+    store.RemoveAll()
+    var seen = newArena<String>()
+    if kind != "" {
+        const recommended = gio.AppInfoGetRecommendedForType(kind)
+        populateChooserSection(store, recommended, kind, "1", &seen)
+        if showAll {
+            const fallback = gio.AppInfoGetFallbackForType(kind)
+            populateChooserSection(store, fallback, kind, "3", &seen)
+        }
+    }
+    if showAll {
+        const others = gio.AppInfoGetAll()
+        populateChooserSection(store, others, kind, "2", &seen)
+    }
+    empty.SetVisible(store.GetNItems() == 0)
+    selection.SetSelected(0)
+}
+
+fn chooserListFactory(selection SingleSelection) SignalListItemFactory {
+    const factory = NewSignalListItemFactory()
+    discard factory.OnSetup(fn(item ListItem) void {
+        const content = NewBox(.Vertical, 0)
+        const heading = NewLabel("")
+        heading.SetXalign(0.0)
+        heading.AddCssClass("heading")
+        heading.SetAccessibleRole(.Heading)
+        heading.SetMarginStart(20)
+        heading.SetMarginEnd(20)
+        heading.SetMarginTop(10)
+        heading.SetMarginBottom(10)
+        content.Append(heading)
+        const row = NewBox(.Horizontal, 12)
+        const icon = NewImage()
+        icon.UpdateProperty(.Label, AccessibleString("App icon"))
+        icon.SetIconSize(.Large)
+        row.Append(icon)
+        row.Append(NewLabel(""))
+        content.Append(row)
+        item.SetChild(content)
+    })
+    discard factory.OnBind(fn(item ListItem) void capture(selection) {
+        const value = item.GetItem() else { return }
+        const content = item.GetChild() else { return }
+        const first = content.GetFirstChild() else { return }
+        const heading = first.AsLabel() else { return }
+        const row = first.GetNextSibling() else { return }
+        const image = row.GetFirstChild() else { return }
+        const icon = image.AsImage() else { return }
+        const name = image.GetNextSibling() else { return }
+        const title = name.AsLabel() else { return }
+        const appName = chooserName(value)
+        title.SetLabel(appName)
+        item.SetAccessibleLabel(appName)
+        icon.Clear()
+        const app = gio.NewDesktopAppInfo(chooserIdentity(value))
+        match app {
+            Some(info): {
+                match info.GetIcon() {
+                    Some(found): { icon.SetFromGicon($found) }
+                    None: {}
+                }
+            }
+            None: {}
+        }
+        const position = item.GetPosition()
+        const section = chooserSection(value)
+        var showHeading = position == 0
+        if position != 0 {
+            match selection.GetItem(position - 1) {
+                Some(previous): { showHeading = chooserSection(previous) != section }
+                None: { showHeading = true }
+            }
+        }
+        heading.SetVisible(showHeading)
+        if showHeading { heading.SetText(chooserHeading(section)) }
+    })
+    factory
+}
+
+fn chooserMonitor(path String, window Window, store ListStore, selection SingleSelection, kind String, more Button, empty Box) void {
+    const monitoredType = text.Copy(kind)
+    const monitor = gio.MonitorPath(path, true, fn(file String, peer String, event gio.FileEvent) void capture(window, store, selection, $monitoredType, more, empty) {
+        discard file
+        discard peer
+        discard event
+        if !window.IsAlive() return
+        refreshChooser(store, selection, monitoredType, !more.GetVisible(), empty)
+    }) else { return }
+    discard window.OnDestroy(fn() void capture(monitor) { monitor.Cancel() })
+}
+
+fn acceptAppChooser(selection SingleSelection, kind String) Option<gio.AppInfo> {
+    const item = selection.GetSelectedItem() else { return .None }
+    const selected = gio.NewDesktopAppInfo(chooserIdentity(item)) else { return .None }
+    if kind != "" { discard selected.SetAsLastUsedForType(kind) }
+    .Some(selected)
+}
+
+/// Opens the modal GtkAppChooserDialog and delivers the selected application on acceptance.
+fn ChooseApplication(parent IsWindow, kind String, $chosen fn(Option<gio.AppInfo>) void) void {
+    const window = newDialogWindow()
+    const id = window.Id()
+    const dialog = dialogValue(id) else { return }
+    window.SetTitle("Select Application")
+    window.AddCssClass("appchooser")
+    window.SetDefaultSize(-1, 500)
+    window.SetTransientFor(parent)
+    window.SetModal(true)
+
+    const content = Box { id = dialog.contentArea thread = currentUiThread() }
+    content.SetSpacing(2)
+    const entry = NewSearchEntry()
+    entry.SetHexpand(true)
+    const search = NewSearchBar()
+    search.SetChild(entry)
+    search.ConnectEntry(entry)
+    search.SetKeyCaptureWidget(window)
+    content.Append(search)
+    const inner = NewBox(.Vertical, 6)
+    inner.SetVexpand(true)
+    content.Append(inner)
+
+    const store = NewListStore()
+    const filter = NewStringFilter()
+    filter.SetExpression(chooserName)
+    const filtered = NewFilterListModel(store, filter)
+    const sorter = NewCustomSorter(fn(left ModelItem, right ModelItem) Ordering {
+        const a = chooserSection(left)
+        const b = chooserSection(right)
+        if a != b return orderingFromCompare(gio.Utf8Collate(a, b))
+        orderingFromCompare(gio.Utf8Collate(gio.Utf8Casefold(chooserName(left)), gio.Utf8Casefold(chooserName(right))))
+    })
+    const sorted = NewSortListModel(filtered, sorter)
+    const selection = NewSingleSelection(sorted)
+    const factory = chooserListFactory(selection)
+    const programs = NewListView(.Some(selection.AsSelectionModel()), .Some(factory.AsListItemFactory()))
+    programs.SetTabBehavior(.Item)
+    const scroll = NewScrolledWindow()
+    scroll.SetMaxContentWidth(400)
+    scroll.SetMaxContentHeight(300)
+    scroll.SetPolicy(.Never, .Automatic)
+    scroll.SetHasFrame(true)
+    scroll.SetChild(programs)
+    const overlay = NewOverlay()
+    overlay.SetVexpand(true)
+    overlay.SetChild(scroll)
+
+    const empty = NewBox(.Vertical, 0)
+    empty.SetHalign(.Center)
+    empty.SetValign(.Center)
+    const emptyIcon = NewImageFromIconName("application-x-executable-symbolic")
+    emptyIcon.SetPixelSize(48)
+    emptyIcon.SetMarginTop(12)
+    emptyIcon.SetMarginBottom(12)
+    emptyIcon.SetMarginStart(12)
+    emptyIcon.SetMarginEnd(12)
+    emptyIcon.AddCssClass("dim-label")
+    empty.Append(emptyIcon)
+    var description = gio.ContentTypeGetDescription(kind)
+    if gio.ContentTypeIsUnknown(kind) { description = text.Copy(kind) }
+    const emptyLabel = NewLabel("No applications found for " + utf8Encode(8220) + description + utf8Encode(8221) + " files")
+    emptyLabel.SetWrap(true)
+    emptyLabel.AddCssClass("dim-label")
+    empty.Append(emptyLabel)
+    overlay.AddOverlay(empty)
+    inner.Append(overlay)
+
+    const more = NewButtonWithMnemonic("_View All Apps")
+    more.SetReceivesDefault(true)
+    inner.Append(more)
+    const cancel = NewButtonWithMnemonic("_Cancel")
+    const accept = NewButtonWithMnemonic("_Select")
+    dialogAddActionWidget(id, cancel, ResponseCancel())
+    dialogAddActionWidget(id, accept, ResponseOk())
+    accept.AddCssClass("default")
+    window.SetDefaultWidget(accept)
+    discard selection.OnSelectedNotify(fn() void capture(selection, accept) { accept.SetSensitive(selection.GetSelected() != InvalidListPosition()) })
+    discard entry.OnSearchChanged(fn() void capture(filter, entry) { filter.SetSearch(entry.GetText()) })
+    const moreType = text.Copy(kind)
+    discard more.OnClicked(fn() void capture(store, selection, $moreType, more, empty) {
+        more.SetVisible(false)
+        refreshChooser(store, selection, moreType, true, empty)
+    })
+    discard programs.OnActivate(fn(position u32) void capture(id, selection) {
+        selection.SetSelected(position)
+        dialogResponse(id, ResponseOk())
+    })
+    const chosenType = text.Copy(kind)
+    discard subscribeValues(id, eventDialogResponse(), fn(value i64, unneeded i64, extra i64) void capture(window, selection, $chosenType, $chosen) {
+        discard unneeded
+        discard extra
+        if value == i64.From(ResponseOk()) {
+            chosen(acceptAppChooser(selection, chosenType))
+        }
+        window.Destroy()
+    })
+    refreshChooser(store, selection, kind, false, empty)
+    accept.SetSensitive(selection.GetSelected() != InvalidListPosition())
+    chooserMonitor(gio.XdgUserDataDir() + "/applications", window, store, selection, kind, more, empty)
+    const directories = gio.XdgSystemDataDirs()
+    var position = 0
+    while position < directories.Len() {
+        directories.Visit(position, fn(path String) void capture(window, store, selection, kind, more, empty) {
+            chooserMonitor(path + "/applications", window, store, selection, kind, more, empty)
+        })
+        position += 1
+    }
+    window.Present()
+}
