@@ -33,10 +33,11 @@ struct windowRequest {
     x f64
     y f64
     edge i32
+    parent u32
 }
 
 fn queueWindowRequest(&state UiState, window u32, kind u8, serial u32, x f64, y f64) void {
-    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y edge = 0 })
+    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y edge = 0 parent = noWidget() })
 }
 
 /// The nearest WindowHandle at or above slot.
@@ -241,7 +242,7 @@ fn windowClickPressed(window WidgetId, click u32, x f64, y f64) void {
     discard gestureSetState(click, .Claimed)
     ui.Edit(fn(&state UiState) void capture(window, event, edge) {
         const slot = liveSlot(&state, window) else { return }
-        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestResize() serial = event.serial x = event.x y = event.y edge = edge })
+        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestResize() serial = event.serial x = event.x y = event.y edge = edge parent = noWidget() })
     })
     controllerReset(click)
 }

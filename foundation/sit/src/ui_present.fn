@@ -2,6 +2,7 @@ package sit
 
 /// Marks a window as wanting a surface; the main loop creates it on its next turn.
 fn requestWindowSurface(id WidgetId) void {
+    windowTransientRealized(id)
     ui.Edit(fn(&state UiState) void capture(id) {
         const slot = liveSlot(&state, id) else { return }
         var node = takeWidget(&state, slot)

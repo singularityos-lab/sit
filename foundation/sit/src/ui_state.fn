@@ -53,6 +53,7 @@ struct UiState {
     focusCrossings own arena<queuedCrossing>
     destroyed own arena<WidgetId>
     notifies own arena<pendingNotify>
+    transients own arena<transientLink>
     activations own arena<WidgetId>
     notebookSignals own arena<notebookSignal>
     dropDownBindings own arena<dropDownBinding>
@@ -141,6 +142,7 @@ fn newUiState() UiState {
         focusCrossings = newArena<queuedCrossing>()
         destroyed = newArena<WidgetId>()
         notifies = newArena<pendingNotify>()
+        transients = newArena<transientLink>()
         activations = newArena<WidgetId>()
         notebookSignals = newArena<notebookSignal>()
         dropDownBindings = newArena<dropDownBinding>()

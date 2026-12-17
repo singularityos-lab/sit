@@ -620,6 +620,10 @@ fn drainWindowRequests(&records arena<windowRecord>, &globals platformGlobals) v
             ui.Edit(fn(&state UiState) void capture(request) { discard state.windowRequests.add(request) })
             continue
         }
+        if request.kind == windowRequestSetParent() {
+            sendParentRequest(&records, position, request.parent)
+            continue
+        }
         const record = records.take(position) else { continue }
         if request.kind == windowRequestBell() {
             ringSystemBell(&globals, record.surface)
@@ -638,7 +642,7 @@ fn sendPendingRequests(toplevel xdgToplevel, seat Option<wlSeat>, slot u32) void
     while index < requests.len() {
         const request = visitArena<windowRequest, windowRequest>(&requests, index, fn(item windowRequest) windowRequest { item })
         index += 1
-        if request.window == slot {
+        if request.window == slot && request.kind != windowRequestSetParent() {
             sendWindowRequest(toplevel, seat, request)
             continue
         }

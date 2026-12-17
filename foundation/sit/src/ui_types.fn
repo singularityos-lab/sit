@@ -914,6 +914,48 @@ contract IsWindow {
         widgetBool(self.Id(), fn(node widgetNode) bool { node.modal })
     }
 
+    /// gtk_window_set_transient_for.
+    fn SetTransientFor(self, parent IsWindow) void {
+        windowSetTransientFor(self.Id(), parent.Id())
+    }
+
+    /// gtk_window_set_transient_for with no parent.
+    fn UnsetTransientFor(self) void {
+        windowSetTransientFor(self.Id(), noWidgetId())
+    }
+
+    /// gtk_window_get_transient_for.
+    fn GetTransientFor(self) Option<Window> {
+        const id = self.Id()
+        const parent = ui.Edit(fn(&state UiState) WidgetId capture(id) {
+            const slot = liveSlot(&state, id) else { return noWidgetId() }
+            transientParentIn(&state, slot)
+        })
+        if parent.Slot == noWidget() return .None
+        .Some(Window { id = parent thread = currentUiThread() })
+    }
+
+    /// gtk_window_set_destroy_with_parent.
+    fn SetDestroyWithParent(self, setting bool) void {
+        const id = self.Id()
+        const changed = ui.Edit(fn(&state UiState) bool capture(id, setting) {
+            const slot = liveSlot(&state, id) else { return false }
+            var node = takeWidget(&state, slot)
+            const same = node.destroyWithParent == setting
+            node.destroyWithParent = setting
+            restoreWidget(&state, slot, $node)
+            !same
+        })
+        if changed {
+            notifyProperty(id, "destroy-with-parent")
+        }
+    }
+
+    /// gtk_window_get_destroy_with_parent.
+    fn GetDestroyWithParent(self) bool {
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.destroyWithParent })
+    }
+
     fn Present(self) void {
         const shown = WidgetRef { id = self.Id() thread = currentUiThread() }.GetVisible()
         WidgetRef { id = self.Id() thread = currentUiThread() }.SetVisible(true)

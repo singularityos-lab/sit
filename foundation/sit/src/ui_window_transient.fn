@@ -1,0 +1,185 @@
+package sit
+
+fn windowRequestSetParent() u8 { 11 }
+
+/// The handlers a window keeps on its transient parent.
+struct transientLink {
+    window WidgetId
+    parent WidgetId
+    realized Subscription
+    unrealized Subscription
+    destroyed Subscription
+}
+
+/// The transient parent of a window inside a UI borrow; no widget when it has none.
+fn transientParentIn(&state UiState, slot u32) WidgetId {
+    const node = takeWidget(&state, slot)
+    const parent = node.transientFor
+    restoreWidget(&state, slot, $node)
+    if parent == noWidget() return noWidgetId()
+    widgetIdOf(&state, parent)
+}
+
+fn windowRealizedOf(id WidgetId) bool {
+    ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        const node = takeWidget(&state, slot)
+        const realized = node.presented
+        restoreWidget(&state, slot, $node)
+        realized
+    })
+}
+
+/// gdk_toplevel_set_transient_for: the request goes out with the window's next requests.
+fn queueTransientParent(window WidgetId, parent WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(window, parent) {
+        const slot = liveSlot(&state, window) else { return }
+        var parentSlot = noWidget()
+        match liveSlot(&state, parent) {
+            None: {}
+            Some(found): { parentSlot = found }
+        }
+        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestSetParent() serial = 0 x = 0.0 y = 0.0 edge = 0 parent = parentSlot })
+    })
+}
+
+/// The set_parent request of a window record: the parent's toplevel when it has one, else none.
+fn sendParentRequest(&records arena<windowRecord>, position u64, parent u32) void {
+    var parentToplevel Option<xdgToplevel> = .None
+    if parent != noWidget() {
+        match recordIndexOfSlot(&records, parent) {
+            None: {}
+            Some(found): {
+                const parentRecord = records.take(found) else { return }
+                parentToplevel = .Some(parentRecord.toplevel)
+                records.restore(found, $parentRecord)
+            }
+        }
+        if parentToplevel.IsNone() return
+    }
+    const record = records.take(position) else { return }
+    record.toplevel.SetParent(parentToplevel)
+    records.restore(position, $record)
+}
+
+/// gtk_window_transient_parent_realized.
+fn transientParentRealized(window WidgetId, parent WidgetId) void {
+    if windowRealizedOf(window) {
+        queueTransientParent(window, parent)
+    }
+}
+
+/// gtk_window_transient_parent_unrealized.
+fn transientParentUnrealized(window WidgetId) void {
+    if windowRealizedOf(window) {
+        queueTransientParent(window, noWidgetId())
+    }
+}
+
+/// gtk_window_transient_parent_destroyed.
+fn transientParentDestroyed(window WidgetId) void {
+    windowUnsetTransientFor(window)
+    const destroy = widgetBool(window, fn(node widgetNode) bool { node.destroyWithParent })
+    if destroy {
+        windowDestroy(window)
+    }
+}
+
+/// gtk_window_unset_transient_for: the parent's handlers go and the window has no parent.
+fn windowUnsetTransientFor(window WidgetId) void {
+    var found Option<transientLink> = ui.Edit(fn(&state UiState) Option<transientLink> capture(window) {
+        var index u64 = 0
+        while index < state.transients.len() {
+            const link = state.transients.take(index) else {
+                index += 1
+                continue
+            }
+            if link.window.Slot == window.Slot && link.window.Generation == window.Generation {
+                var kept = newArena<transientLink>()
+                var position u64 = 0
+                while position < state.transients.len() {
+                    if position != index {
+                        match state.transients.take(position) {
+                            None: {}
+                            Some(other): { discard kept.add($other) }
+                        }
+                    }
+                    position += 1
+                }
+                state.transients = kept
+                return .Some(link)
+            }
+            state.transients.restore(index, $link)
+            index += 1
+        }
+        .None
+    })
+    match replace found with .None {
+        None: {}
+        Some(link): {
+            link.realized.Cancel()
+            link.unrealized.Cancel()
+            link.destroyed.Cancel()
+        }
+    }
+    ui.Edit(fn(&state UiState) void capture(window) {
+        const slot = liveSlot(&state, window) else { return }
+        var node = takeWidget(&state, slot)
+        node.transientFor = noWidget()
+        restoreWidget(&state, slot, $node)
+    })
+}
+
+/// gtk_window_set_transient_for: no widget for parent unsets it.
+fn windowSetTransientFor(window WidgetId, parent WidgetId) void {
+    if parent.Slot == window.Slot && parent.Generation == window.Generation return
+    const previous = ui.Edit(fn(&state UiState) WidgetId capture(window) {
+        const slot = liveSlot(&state, window) else { return noWidgetId() }
+        transientParentIn(&state, slot)
+    })
+    const parentLive = ui.Edit(fn(&state UiState) bool capture(parent) {
+        match liveSlot(&state, parent) {
+            None: false
+            Some(found): kindIsWindow(widgetKindOf(&state, found))
+        }
+    })
+    if previous.Slot != noWidget() {
+        if windowRealizedOf(window) && windowRealizedOf(previous) && (!parentLive || !windowRealizedOf(parent)) {
+            transientParentUnrealized(window)
+        }
+        windowUnsetTransientFor(window)
+    }
+    if parentLive {
+        ui.Edit(fn(&state UiState) void capture(window, parent) {
+            const slot = liveSlot(&state, window) else { return }
+            const parentSlot = liveSlot(&state, parent) else { return }
+            var node = takeWidget(&state, slot)
+            node.transientFor = parentSlot
+            restoreWidget(&state, slot, $node)
+        })
+        const realized = subscribe(parent, eventRealize(), fn() void capture(window, parent) { transientParentRealized(window, parent) })
+        const unrealized = subscribe(parent, eventUnrealize(), fn() void capture(window) { transientParentUnrealized(window) })
+        const destroyed = subscribe(parent, eventDestroy(), fn() void capture(window) { transientParentDestroyed(window) })
+        ui.Edit(fn(&state UiState) void capture(window, parent, realized, unrealized, destroyed) {
+            discard state.transients.add(transientLink { window = window parent = parent realized = realized unrealized = unrealized destroyed = destroyed })
+        })
+        if windowRealizedOf(window) && windowRealizedOf(parent) {
+            transientParentRealized(window, parent)
+        }
+    }
+    widgetDo(window, fn(&state UiState, slot u32) void { windowUpdateActions(&state, slot) })
+    notifyProperty(window, "transient-for")
+}
+
+/// The transient part of gtk_window_realize: the parent goes to the new toplevel when it is
+/// realized.
+fn windowTransientRealized(window WidgetId) void {
+    const parent = ui.Edit(fn(&state UiState) WidgetId capture(window) {
+        const slot = liveSlot(&state, window) else { return noWidgetId() }
+        transientParentIn(&state, slot)
+    })
+    if parent.Slot == noWidget() return
+    if windowRealizedOf(parent) {
+        queueTransientParent(window, parent)
+    }
+}
