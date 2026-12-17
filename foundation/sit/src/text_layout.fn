@@ -268,16 +268,26 @@ fn layoutText(&state UiState, slot u32, value String, width i64, wrap bool, mode
     layoutAttributedText(&state, slot, &content, width, wrap, mode, ellipsize, 0, -1, false, false)
 }
 
+/// What a layout takes from its owner: the default style, primary family, font features, tab stops and whether
+/// cells are kept for selection.
+struct layoutBase {
+    attrs tvAttrs
+    family String
+    features String
+    interactive bool
+    tabs own arena<labelTab>
+}
+
 fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i64, wrap bool, mode u8, ellipsize u8, justify u8, lines i32, single bool, cells bool) textLayout {
-    const owner = takeWidget(&state, slot)
+    var owner = takeWidget(&state, slot)
     const interactive = cells || owner.selectable || owner.labelLinks.len() != 0
-    restoreWidget(&state, slot, $owner)
-    var result = textLayout {
-        cells = newArena<labelCell>() interactive = interactive
-        unknownGlyphs = 0
-        lines = newArena<textLine>() runs = newArena<layoutRun>() fragments = newArena<layoutRun>() fonts = newArena<layoutFont>()
-        width = 0 height = 0 baseline = 0 lineHeight = 0
+    var tabs = newArena<labelTab>()
+    var tabIndex u64 = 0
+    while tabIndex < owner.labelTabs.len() {
+        discard tabs.add(labelTabAt(&owner.labelTabs, tabIndex))
+        tabIndex += 1
     }
+    restoreWidget(&state, slot, $owner)
     var params = tvLayoutParams {
         screenWidth = 0 previousWidth = 0 wrapMode = .Word justification = .Left
         pixelsAbove = 0 pixelsBelow = 0 pixelsInside = 0 leftMargin = 0 rightMargin = 0
@@ -286,9 +296,25 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
     if mode == wrapChar() { params.wrapMode = .Char }
     if mode == wrapWordChar() { params.wrapMode = .WordChar }
     if justify == 3 { params.justification = .Fill }
-    const base = tvDefaultAttrs(&state, slot, params)
+    const attrs = tvDefaultAttrs(&state, slot, params)
     const family = withStyle<String>(&state, slot, fn(&css cssStyle) String { primaryFamily(css.fontFamily) })
-    const features = tvFeaturesOf(&state, slot, base)
+    const features = tvFeaturesOf(&state, slot, attrs)
+    var base = layoutBase { attrs = attrs family = family features = features interactive = interactive tabs = tabs }
+    layoutWithBase(&state, &base, &content, width, wrap, ellipsize, justify, lines, single)
+}
+
+/// pango_layout_check_lines over content with base as the layout's context and font.
+fn layoutWithBase(&state UiState, &source layoutBase, &content ParsedMarkup, width i64, wrap bool, ellipsize u8, justify u8, lines i32, single bool) textLayout {
+    const interactive = source.interactive
+    var result = textLayout {
+        cells = newArena<labelCell>() interactive = interactive
+        unknownGlyphs = 0
+        lines = newArena<textLine>() runs = newArena<layoutRun>() fragments = newArena<layoutRun>() fonts = newArena<layoutFont>()
+        width = 0 height = 0 baseline = 0 lineHeight = 0
+    }
+    const base = source.attrs
+    const family = text.Copy(source.family)
+    const features = text.Copy(source.features)
     var iter = content.Attributes.Iterator()
     var breaks = content.Attributes.Iterator()
     var start u64 = 0
@@ -297,14 +323,11 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
         const value = byteSlice(content.Text, start, end)
         const count = utf8Length(value)
         var display = newParagraphDisplay(0, count, count)
-        var widget = takeWidget(&state, slot)
         var tabIndex u64 = 0
-        while tabIndex < widget.labelTabs.len() {
-            const tab = labelTabAt(&widget.labelTabs, tabIndex)
-            discard display.tabs.add(tab)
+        while tabIndex < source.tabs.len() {
+            discard display.tabs.add(labelTabAt(&source.tabs, tabIndex))
             tabIndex += 1
         }
-        restoreWidget(&state, slot, $widget)
         display.layoutText = text.Copy(value)
         display.rtl = textBaseDirectionRtl(value)
         var levels = paragraphLevels(value, display.rtl)

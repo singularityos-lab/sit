@@ -1,0 +1,798 @@
+package sit
+
+import reals
+import std.text
+
+/// PANGO_SCALE: pango units per device unit.
+fn PangoScale() i32 {
+    1024
+}
+
+/// PangoWeight.
+enum FontWeight {
+    Thin
+    Ultralight
+    Light
+    Semilight
+    Book
+    Normal
+    Medium
+    Semibold
+    Bold
+    Ultrabold
+    Heavy
+    Ultraheavy
+}
+
+/// PangoStyle.
+enum FontStyle {
+    Normal
+    Oblique
+    Italic
+}
+
+/// PangoAlignment.
+enum LayoutAlignment {
+    Left
+    Center
+    Right
+}
+
+/// The pixel size of a layout's logical rectangle.
+struct LayoutSize {
+    Width i32
+    Height i32
+}
+
+/// The ink and logical rectangles of a layout, in pixels.
+struct LayoutExtents {
+    Ink RectangleInt
+    Logical RectangleInt
+}
+
+fn fontWeightValue(weight FontWeight) u32 {
+    match weight {
+        Thin: 100
+        Ultralight: 200
+        Light: 300
+        Semilight: 350
+        Book: 380
+        Normal: 400
+        Medium: 500
+        Semibold: 600
+        Bold: 700
+        Ultrabold: 800
+        Heavy: 900
+        Ultraheavy: 1000
+    }
+}
+
+/// PangoFontDescription: family list, weight, style, stretch and size in points or, when absolute, in device units,
+/// both times PANGO_SCALE.
+struct FontDescription {
+    family String
+    weight u32
+    style u8
+    stretch i32
+    size i32
+    absolute bool
+
+    fn Copy(self) FontDescription {
+        FontDescription { family = text.Copy(self.family) weight = self.weight style = self.style stretch = self.stretch size = self.size absolute = self.absolute }
+    }
+
+    fn SetFamily(&self, family String) void {
+        self.family = text.Copy(family)
+    }
+
+    fn GetFamily(self) String {
+        text.Copy(self.family)
+    }
+
+    fn SetWeight(&self, weight FontWeight) void {
+        self.weight = fontWeightValue(weight)
+    }
+
+    /// The weight as a number from 100 to 1000.
+    fn GetWeight(self) u32 {
+        self.weight
+    }
+
+    fn SetStyle(&self, style FontStyle) void {
+        self.style = match style {
+            Normal: 0
+            Italic: 1
+            Oblique: 2
+        }
+    }
+
+    fn GetStyle(self) FontStyle {
+        if self.style == 1 return .Italic
+        if self.style == 2 return .Oblique
+        .Normal
+    }
+
+    /// pango_font_description_set_size: points times PANGO_SCALE.
+    fn SetSize(&self, size i32) void {
+        self.size = size
+        self.absolute = false
+    }
+
+    /// pango_font_description_set_absolute_size: device units times PANGO_SCALE.
+    fn SetAbsoluteSize(&self, size f64) void {
+        self.size = wholeInt(reals.Rounded(size))
+        self.absolute = true
+    }
+
+    fn GetSize(self) i32 {
+        self.size
+    }
+
+    fn GetSizeIsAbsolute(self) bool {
+        self.absolute
+    }
+
+    /// pango_font_description_to_string.
+    fn ToString(self) String {
+        var builder = text.NewBuilder()
+        discard builder.Write(self.family)
+        const style = if self.style == 1 { " Italic" } else { if self.style == 2 { " Oblique" } else { "" } }
+        discard builder.Write(fontWeightWord(self.weight))
+        discard builder.Write(style)
+        if self.size > 0 {
+            discard builder.Write(" ")
+            discard builder.Write(reals.General(reals.Of(i64.From(self.size)) / 1024.0, 6))
+            if self.absolute {
+                discard builder.Write("px")
+            }
+        }
+        const written = builder.Finish() else { return text.Copy(self.family) }
+        written
+    }
+
+    /// The pixel size at pango-cairo's resolution of 96 dpi.
+    fn pixelSize(self) f64 {
+        const units = reals.Of(i64.From(self.size)) / 1024.0
+        if self.absolute return units
+        units * 96.0 / 72.0
+    }
+}
+
+fn fontWeightWord(weight u32) String {
+    if weight == 100 return " Thin"
+    if weight == 200 return " Ultra-Light"
+    if weight == 300 return " Light"
+    if weight == 350 return " Semi-Light"
+    if weight == 380 return " Book"
+    if weight == 500 return " Medium"
+    if weight == 600 return " Semi-Bold"
+    if weight == 700 return " Bold"
+    if weight == 800 return " Ultra-Bold"
+    if weight == 900 return " Heavy"
+    if weight == 1000 return " Ultra-Heavy"
+    ""
+}
+
+/// pango_font_description_new: every field unset.
+fn NewFontDescription() FontDescription {
+    FontDescription { family = "" weight = 400 style = 0 stretch = 100 size = 0 absolute = false }
+}
+
+/// pango_font_description_from_string: a family list, style words and a size in points or with px in pixels.
+fn ParseFontDescription(value String) FontDescription {
+    const parsed = parseFontDescription(value)
+    var result = NewFontDescription()
+    result.family = text.Copy(parsed.family)
+    if parsed.size > 0.0 {
+        result.size = wholeInt(reals.Rounded(parsed.size * 1024.0))
+        result.absolute = parsed.absolute
+    }
+    var start = text.ByteLen(parsed.family)
+    var cursor = start
+    while cursor <= text.ByteLen(value) {
+        if cursor == text.ByteLen(value) || xmlIsSpace(xmlByte(value, cursor)) || xmlByte(value, cursor) == 44 {
+            const word = asciiLower(byteSlice(value, start, cursor))
+            if isFontStyleWord(word) {
+                result.stretch = fontStretch(word, result.stretch)
+                result.weight = layoutWeight(word, result.weight)
+                const code = cssFontStyleCode(word) else { result.style }
+                result.style = code
+            }
+            start = cursor + 1
+        }
+        cursor += 1
+    }
+    result
+}
+
+/// What a layout lays out, detached from the layout so it can enter the toolkit state.
+struct layoutSpec {
+    value String
+    markup bool
+    font FontDescription
+    width i32
+    wrap WrapMode
+    ellipsize EllipsizeMode
+    alignment LayoutAlignment
+    attributes AttrList
+}
+
+/// PangoLayout on a canvas: text or markup laid out with a font description, as pango_cairo_create_layout makes it.
+struct Layout {
+    value String
+    markup bool
+    font FontDescription
+    width i32
+    wrap WrapMode
+    ellipsize EllipsizeMode
+    alignment LayoutAlignment
+    attributes AttrList
+
+    fn SetText(&self, value String) void {
+        self.value = text.Copy(value)
+        self.markup = false
+    }
+
+    fn GetText(&self) String {
+        if !self.markup return text.Copy(self.value)
+        const parsed = ParseMarkup(self.value, false)
+        text.Copy(parsed.Text)
+    }
+
+    /// pango_layout_set_markup.
+    fn SetMarkup(&self, markup String) void {
+        self.value = text.Copy(markup)
+        self.markup = true
+    }
+
+    fn SetFontDescription(&self, font FontDescription) void {
+        self.font = font.Copy()
+    }
+
+    fn GetFontDescription(&self) FontDescription {
+        self.font.Copy()
+    }
+
+    /// pango_layout_set_width: the wrapping width in pango units, -1 for none.
+    fn SetWidth(&self, width i32) void {
+        self.width = width
+    }
+
+    fn GetWidth(&self) i32 {
+        self.width
+    }
+
+    fn SetWrap(&self, wrap WrapMode) void {
+        self.wrap = wrap
+    }
+
+    fn SetEllipsize(&self, mode EllipsizeMode) void {
+        self.ellipsize = mode
+    }
+
+    fn SetAlignment(&self, alignment LayoutAlignment) void {
+        self.alignment = alignment
+    }
+
+    fn SetAttributes(&self, &attributes AttrList) void {
+        self.attributes = attributes.Copy()
+    }
+
+    fn spec(&self) layoutSpec {
+        layoutSpec {
+            value = text.Copy(self.value) markup = self.markup font = self.font.Copy() width = self.width wrap = self.wrap
+            ellipsize = self.ellipsize alignment = self.alignment attributes = self.attributes.Copy()
+        }
+    }
+
+    /// pango_layout_get_pixel_size.
+    fn PixelSize(&self) LayoutSize {
+        const extents = self.PixelExtents()
+        LayoutSize { Width = extents.Logical.Width Height = extents.Logical.Height }
+    }
+
+    /// pango_layout_get_pixel_extents.
+    fn PixelExtents(&self) LayoutExtents {
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) LayoutExtents capture(&pending) {
+            const moved = replace pending with .None
+            const empty = RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            const taken = moved else { return LayoutExtents { Ink = empty Logical = empty } }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            const value = text.Copy(built.value)
+            const measured = measureTextExtents(&state, &built.layout, value)
+            const logical = measured.bounds.logical
+            const ink = measured.bounds.ink
+            const logicalX = inclusivePixels(logical.x, logical.width)
+            const logicalY = inclusivePixels(logical.y, logical.height)
+            const inkX = inclusivePixels(ink.x, ink.width)
+            const inkY = inclusivePixels(ink.y, ink.height)
+            LayoutExtents {
+                Ink = RectangleInt { X = narrowInt(inkX[0]) Y = narrowInt(inkY[0]) Width = narrowInt(inkX[1]) Height = narrowInt(inkY[1]) }
+                Logical = RectangleInt { X = narrowInt(logicalX[0]) Y = narrowInt(logicalY[0]) Width = narrowInt(logicalX[1]) Height = narrowInt(logicalY[1]) }
+            }
+        })
+    }
+
+    /// pango_layout_get_baseline: of the first line, in pango units.
+    fn GetBaseline(&self) i32 {
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) i32 capture(&pending) {
+            const moved = replace pending with .None
+            const taken = moved else { return 0 }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            narrowInt(built.layout.baseline)
+        })
+    }
+
+    fn GetLineCount(&self) i32 {
+        var pending Option<layoutSpec> = .Some(self.spec())
+        ui.Edit(fn(&state UiState) i32 capture(&pending) {
+            const moved = replace pending with .None
+            const taken = moved else { return 0 }
+            var spec = taken
+            var built = buildCanvasLayout(&state, &spec)
+            const count = i32.From(built.layout.lines.len()) else { 0 }
+            count
+        })
+    }
+}
+
+/// pango_cairo_create_layout: a layout in the context's default font, serif at 12 points.
+fn CreateLayout(canvas Canvas) Layout {
+    discard canvas
+    var font = NewFontDescription()
+    font.family = "serif"
+    font.size = 12 * 1024
+    Layout {
+        value = "" markup = false font = font width = -1 wrap = .Word ellipsize = .None alignment = .Left
+        attributes = NewAttrList()
+    }
+}
+
+/// pango_cairo_update_layout: the layout follows the canvas when it is next measured or drawn.
+fn UpdateLayout(canvas Canvas, &layout Layout) void {
+    discard canvas
+    discard layout.width
+}
+
+struct builtLayout {
+    layout textLayout
+    value String
+}
+
+fn canvasBaseAttrs(spec layoutSpec) tvAttrs {
+    const black = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }
+    tvAttrs {
+        familyTag = noWidget()
+        featuresTag = noWidget()
+        weight = spec.font.weight
+        fontStyle = spec.font.style
+        size = spec.font.pixelSize()
+        scale = 1.0
+        fg = black
+        bg = transparentRgba()
+        drawBg = false
+        underline = tvUnderlineNone()
+        underlineColor = black
+        underlineColorSet = false
+        overline = 0
+        overlineColor = black
+        overlineColorSet = false
+        strikethrough = false
+        strikethroughColor = black
+        strikethroughColorSet = false
+        rise = 0
+        letterSpacing = 0
+        invisible = false
+        editable = true
+        justification = .Left
+        direction = .Ltr
+        leftMargin = 0
+        rightMargin = 0
+        indent = 0
+        pixelsAbove = 0
+        pixelsBelow = 0
+        pixelsInside = 0
+        wrapMode = spec.wrap
+        pgBg = transparentRgba()
+        pgBgSet = false
+        tabWidth = 0
+    }
+}
+
+/// pango_layout_check_lines for a canvas layout: the markup or text with the layout's attributes over the font
+/// description, wrapped to the width, a single ellipsized line per paragraph when ellipsizing.
+fn buildCanvasLayout(&state UiState, &spec layoutSpec) builtLayout {
+    var content = if spec.markup { ParseMarkup(spec.value, false) } else {
+        ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(spec.value) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
+    }
+    var index u64 = 0
+    while index < spec.attributes.Count() {
+        content.Attributes.Insert(spec.attributes.At(index))
+        index += 1
+    }
+    const justify u8 = match spec.alignment {
+        Left: 0
+        Right: 1
+        Center: 2
+    }
+    var base = layoutBase { attrs = canvasBaseAttrs(spec) family = primaryFamily(spec.font.family) features = "" interactive = false tabs = newArena<labelTab>() }
+    const ellipsize = ellipsizeCode(spec.ellipsize)
+    const width = i64.From(spec.width)
+    const lines = if ellipsize != 0 { 1 } else { -1 }
+    const layout = layoutWithBase(&state, &base, &content, width, width >= 0, ellipsize, justify, lines, false)
+    builtLayout { layout = layout value = text.Copy(content.Text) }
+}
+
+/// One glyph of a laid out canvas layout in user space, relative to the layout's origin.
+struct canvasGlyph {
+    face u64
+    font u64
+    glyph u32
+    x f64
+    y f64
+}
+
+struct canvasLayoutGlyphs {
+    glyphs own arena<canvasGlyph>
+    fonts own arena<layoutFont>
+}
+
+fn layoutGlyphsOf(&state UiState, &built builtLayout) canvasLayoutGlyphs {
+    var glyphs = newArena<canvasGlyph>()
+    var fonts = newArena<layoutFont>()
+    var index u64 = 0
+    while index < built.layout.fonts.len() {
+        discard fonts.add(layoutFontAt(&built.layout.fonts, index))
+        index += 1
+    }
+    index = 0
+    while index < built.layout.fragments.len() {
+        const part = visitArena<layoutRun, layoutRun>(&built.layout.fragments, index, fn(item layoutRun) layoutRun { item })
+        index += 1
+        if part.tab || part.missing != 0 continue
+        const line = visitArena<textLine, textLine>(&built.layout.lines, part.line, fn(item textLine) textLine { item })
+        const font = layoutFontAt(&built.layout.fonts, part.font)
+        const piece = layoutFragmentText(built.value, part, font)
+        if piece == "" continue
+        var pen = reals.Of(line.x + part.x + part.offset) / 1024.0
+        const baseline = reals.Of(line.baseline - part.style.rise) / 1024.0
+        const faceIndex = part.style.face
+        var face = takeFace(&state, faceIndex)
+        var shaped = face.ShapeDirected(piece, part.rtl)
+        state.faces.restore(faceIndex, $face)
+        var glyph u64 = 0
+        while glyph < shaped.len() {
+            const item = visitArena<shapedGlyph, shapedGlyph>(&shaped, glyph, fn(entry shapedGlyph) shapedGlyph { entry })
+            glyph += 1
+            discard glyphs.add(canvasGlyph { face = faceIndex font = part.font glyph = item.glyph x = pen + item.offsetX y = baseline - item.offsetY })
+            pen += item.advance
+        }
+    }
+    canvasLayoutGlyphs { glyphs = glyphs fonts = fonts }
+}
+
+/// The current point in user space and the transformation of the canvas.
+struct canvasTextSpot {
+    matrix svgMatrix
+    x f64
+    y f64
+}
+
+fn canvasTextSpotOf(canvas Canvas) canvasTextSpot {
+    var spot = canvasTextSpot { matrix = identityMatrix() x = 0.0 y = 0.0 }
+    var result Option<canvasTextSpot> = .None
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&result) {
+        var found = canvasTextSpot { matrix = state.matrix x = 0.0 y = 0.0 }
+        if context.path.hasCurrentPoint {
+            const inverse = inverseOrIdentity(state.matrix)
+            const user = applyMatrix(inverse, fixedToDouble(context.path.currentX), fixedToDouble(context.path.currentY))
+            found.x = user[0]
+            found.y = user[1]
+        }
+        result = .Some(found)
+    })
+    const chosen = result else { return spot }
+    spot = chosen
+    spot
+}
+
+/// A glyph image placed at device pixels.
+struct placedBitmap {
+    x i32
+    y i32
+    bitmap own glyphBitmap
+}
+
+/// cairo's glyph cache position and quarter-pixel phase of a device coordinate.
+fn glyphPosition(value f64) i32 {
+    wholeInt(reals.Floor(value + 0.125))
+}
+
+fn glyphPhase(value f64) u32 {
+    const shifted = value + 0.125
+    const phase = wholeInt(reals.Floor(4.0 * shifted) - 4.0 * reals.Floor(shifted))
+    const narrowed = u32.From(phase) else { return 0 }
+    narrowed
+}
+
+/// Whether the canvas maps user space to device space by a translation and one positive scale, as cairo draws
+/// glyphs from its scaled glyph cache; otherwise glyphs are filled as paths.
+fn uprightScale(matrix svgMatrix) Option<f64> {
+    if matrix.b != 0.0 || matrix.c != 0.0 return .None
+    if matrix.a <= 0.0 || matrix.a != matrix.d return .None
+    .Some(matrix.a)
+}
+
+fn rasterizeLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvasTextSpot, scale f64) own arena<placedBitmap> {
+    var placed = newArena<placedBitmap>()
+    var index u64 = 0
+    while index < glyphs.glyphs.len() {
+        const item = visitArena<canvasGlyph, canvasGlyph>(&glyphs.glyphs, index, fn(entry canvasGlyph) canvasGlyph { entry })
+        index += 1
+        var faceIndex = item.face
+        if scale != 1.0 {
+            const font = layoutFontAt(&glyphs.fonts, item.font)
+            faceIndex = cachedTextFace(&state, font.family, font.weight, font.fontStyle, font.size, font.features, scale, scale, true, font.stretch, font.language, font.gravity)
+        }
+        const device = applyMatrix(spot.matrix, spot.x + item.x, spot.y + item.y)
+        var face = takeFace(&state, faceIndex)
+        const rendered = face.Rasterize(item.glyph, glyphPhase(device[0]), glyphPhase(device[1]))
+        state.faces.restore(faceIndex, $face)
+        match rendered {
+            None: {}
+            Some(bitmap): {
+                discard placed.add($placedBitmap { x = glyphPosition(device[0]) + bitmap.left y = glyphPosition(device[1]) - bitmap.top bitmap = bitmap })
+            }
+        }
+    }
+    placed
+}
+
+fn outlineLayoutGlyphs(&state UiState, &glyphs canvasLayoutGlyphs, spot canvasTextSpot) own arena<outlinePoint> {
+    var points = newArena<outlinePoint>()
+    var index u64 = 0
+    while index < glyphs.glyphs.len() {
+        const item = visitArena<canvasGlyph, canvasGlyph>(&glyphs.glyphs, index, fn(entry canvasGlyph) canvasGlyph { entry })
+        index += 1
+        var face = takeFace(&state, item.face)
+        const outline = face.GlyphOutline(item.glyph)
+        state.faces.restore(item.face, $face)
+        match outline {
+            None: {}
+            Some(found): {
+                var contour = found
+                var point u64 = 0
+                while point < contour.len() {
+                    const entry = visitArena<outlinePoint, outlinePoint>(&contour, point, fn(value outlinePoint) outlinePoint { value })
+                    discard points.add(outlinePoint { x = spot.x + item.x + entry.x y = spot.y + item.y - entry.y kind = entry.kind last = entry.last })
+                    point += 1
+                }
+            }
+        }
+    }
+    points
+}
+
+fn outlineAt(&points arena<outlinePoint>, index u64) outlinePoint {
+    visitArena<outlinePoint, outlinePoint>(&points, index, fn(value outlinePoint) outlinePoint { value })
+}
+
+fn outlineMiddle(a outlinePoint, b outlinePoint) [2]f64 {
+    [(a.x + b.x) / 2.0, (a.y + b.y) / 2.0]
+}
+
+/// A conic arc from the current point through control to end, as the cubic cairo's FreeType backend emits.
+fn canvasConicTo(&path fixedPath, &state canvasGstate, from [2]f64, control [2]f64, end [2]f64) void {
+    const first = [from[0] + 2.0 / 3.0 * (control[0] - from[0]), from[1] + 2.0 / 3.0 * (control[1] - from[1])]
+    const second = [end[0] + 2.0 / 3.0 * (control[0] - end[0]), end[1] + 2.0 / 3.0 * (control[1] - end[1])]
+    canvasCurveTo(&path, &state, first[0], first[1], second[0], second[1], end[0], end[1])
+}
+
+/// FT_Outline_Decompose of the contour [first, last] into the path, closed as cairo closes glyph contours.
+fn appendOutlineContour(&path fixedPath, &state canvasGstate, &points arena<outlinePoint>, first u64, last u64) void {
+    const head = outlineAt(&points, first)
+    if head.kind == 2 return
+    var limit = last
+    var start = [head.x, head.y]
+    var position = first
+    var skipHead = false
+    if head.kind == 1 {
+        const tail = outlineAt(&points, last)
+        if tail.kind == 0 {
+            start = [tail.x, tail.y]
+            if limit > first { limit -= 1 }
+        } else {
+            start = outlineMiddle(head, tail)
+        }
+        skipHead = true
+    }
+    const begin = userToFixed(&state, start[0], start[1])
+    fixedMoveTo(&path, begin[0], begin[1])
+    var current = start
+    if !skipHead {
+        position = first + 1
+    }
+    var closed = false
+    while position <= limit && !closed {
+        const point = outlineAt(&points, position)
+        if point.kind == 0 {
+            canvasLineTo(&path, &state, point.x, point.y)
+            current = [point.x, point.y]
+            position += 1
+            continue
+        }
+        if point.kind == 1 {
+            var control = [point.x, point.y]
+            position += 1
+            var done = false
+            while !done {
+                if position > limit {
+                    canvasConicTo(&path, &state, current, control, start)
+                    current = start
+                    closed = true
+                    done = true
+                    continue
+                }
+                const next = outlineAt(&points, position)
+                position += 1
+                if next.kind == 0 {
+                    canvasConicTo(&path, &state, current, control, [next.x, next.y])
+                    current = [next.x, next.y]
+                    done = true
+                    continue
+                }
+                if next.kind != 1 return
+                const middle = [(control[0] + next.x) / 2.0, (control[1] + next.y) / 2.0]
+                canvasConicTo(&path, &state, current, control, middle)
+                current = middle
+                control = [next.x, next.y]
+            }
+            continue
+        }
+        if position + 1 > limit return
+        const second = outlineAt(&points, position + 1)
+        if second.kind != 2 return
+        position += 2
+        if position <= limit {
+            const end = outlineAt(&points, position)
+            canvasCurveTo(&path, &state, point.x, point.y, second.x, second.y, end.x, end.y)
+            current = [end.x, end.y]
+            position += 1
+            continue
+        }
+        canvasCurveTo(&path, &state, point.x, point.y, second.x, second.y, start[0], start[1])
+        current = start
+        closed = true
+    }
+    if !closed {
+        canvasLineTo(&path, &state, start[0], start[1])
+    }
+    fixedClosePath(&path)
+}
+
+fn appendOutlinePoints(&path fixedPath, &state canvasGstate, &points arena<outlinePoint>) void {
+    var first u64 = 0
+    var index u64 = 0
+    while index < points.len() {
+        const point = outlineAt(&points, index)
+        if point.last {
+            appendOutlineContour(&path, &state, &points, first, index)
+            first = index + 1
+        }
+        index += 1
+    }
+}
+
+fn layoutOutline(canvas Canvas, &layout Layout) own arena<outlinePoint> {
+    const spot = canvasTextSpotOf(canvas)
+    var pending Option<layoutSpec> = .Some(layout.spec())
+    ui.Edit(fn(&state UiState) own arena<outlinePoint> capture(&pending, spot) {
+        const moved = replace pending with .None
+        const taken = moved else { return newArena<outlinePoint>() }
+        var spec = taken
+        var built = buildCanvasLayout(&state, &spec)
+        var glyphs = layoutGlyphsOf(&state, &built)
+        outlineLayoutGlyphs(&state, &glyphs, spot)
+    })
+}
+
+/// pango_cairo_layout_path: the outlines of the layout's glyphs join the current path, the layout's top left at the
+/// current point.
+fn LayoutPath(canvas Canvas, &layout Layout) void {
+    var points = layoutOutline(canvas, &layout)
+    var pending Option<own arena<outlinePoint>> = .Some(points)
+    editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pending) {
+        const moved = replace pending with .None
+        const taken = moved else { return }
+        var outline = taken
+        appendOutlinePoints(&context.path, &state, &outline)
+    })
+}
+
+/// pango_cairo_show_layout: the layout drawn with the current source, its top left at the current point. Upright
+/// text uses hinted glyph images at cairo's quarter-pixel phases; any other transformation fills the outlines.
+fn ShowLayout(canvas Canvas, &layout Layout) void {
+    const spot = canvasTextSpotOf(canvas)
+    const upright = uprightScale(spot.matrix)
+    match upright {
+        None: {
+            var points = layoutOutline(canvas, &layout)
+            var pending Option<own arena<outlinePoint>> = .Some(points)
+            editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&pending) {
+                const moved = replace pending with .None
+                const taken = moved else { return }
+                var outline = taken
+                var saved = replace context.path with newFixedPath()
+                appendOutlinePoints(&context.path, &state, &outline)
+                const evenOdd = state.evenOdd
+                state.evenOdd = false
+                var coverage = fillCoverageOf(&context, &state, &store)
+                state.evenOdd = evenOdd
+                compositeCoverage(&store, &context, &state, &coverage, 1.0)
+                context.path = saved
+            })
+        }
+        Some(scale): {
+            var pending Option<layoutSpec> = .Some(layout.spec())
+            var bitmaps = ui.Edit(fn(&state UiState) own arena<placedBitmap> capture(&pending, spot, scale) {
+                const moved = replace pending with .None
+                const taken = moved else { return newArena<placedBitmap>() }
+                var spec = taken
+                var built = buildCanvasLayout(&state, &spec)
+                var glyphs = layoutGlyphsOf(&state, &built)
+                rasterizeLayoutGlyphs(&state, &glyphs, spot, scale)
+            })
+            var placed Option<own arena<placedBitmap>> = .Some(bitmaps)
+            editCanvas(canvas, fn(&store canvasStore, &context canvasContext, &state canvasGstate) void capture(&placed) {
+                const moved = replace placed with .None
+                const taken = moved else { return }
+                var images = taken
+                const size = surfaceSize(&store, context.surface, context.surfaceGeneration)
+                if size[0] <= 0 || size[1] <= 0 return
+                var mask = newNativeGrid(size[0], size[1])
+                addGlyphCoverage(&mask, &images, size[0], size[1])
+                compositeCoverage(&store, &context, &state, &mask, 1.0)
+            })
+        }
+    }
+}
+
+/// cairo's glyph mask: every glyph's coverage added into one mask, saturating.
+fn addGlyphCoverage(&mask nativeGrid, &images arena<placedBitmap>, width i32, height i32) void {
+    var index u64 = 0
+    while index < images.len() {
+        const taken = images.take(index) else {
+            index += 1
+            continue
+        }
+        var image = taken
+        const rows = i32.From(image.bitmap.rows) else { 0 }
+        const columns = i32.From(image.bitmap.width) else { 0 }
+        var row i32 = 0
+        while row < rows {
+            const y = image.y + row
+            if y >= 0 && y < height {
+                var column i32 = 0
+                while column < columns {
+                    const x = image.x + column
+                    if x >= 0 && x < width {
+                        const byte = memoryByte(image.bitmap.pixels, wideOfInt(row) * wideOfInt(columns) + wideOfInt(column))
+                        if byte != 0 {
+                            const cell = gridIndex(&mask, x, y)
+                            const sum = maskCoverage(&mask, x, y) + byteUnit(byte)
+                            setGridF32(&mask, cell, nearestF32(reals.Smaller(sum, 1.0)))
+                        }
+                    }
+                    column += 1
+                }
+            }
+            row += 1
+        }
+        images.restore(index, $image)
+        index += 1
+    }
+}

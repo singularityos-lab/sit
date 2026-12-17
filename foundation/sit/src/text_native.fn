@@ -214,6 +214,14 @@ struct faceMetrics {
     lineGap f64
 }
 
+/// One point of a glyph outline: kind 0 on the curve, 1 a conic control, 2 a cubic control; last ends its contour.
+struct outlinePoint {
+    x f64
+    y f64
+    kind u8
+    last bool
+}
+
 /// A coverage bitmap of one glyph rendered at a quarter-pixel phase.
 struct glyphBitmap {
     width u32
@@ -416,6 +424,52 @@ struct textFace {
         }
         const pixels = builder.Finish() else { return .None }
         .Some(own glyphBitmap { width = width rows = rows left = left top = top pixels = pixels })
+    }
+
+    /// The unhinted outline of glyph in pixels, y growing up, as FT_Outline_Decompose walks it: on-curve points,
+    /// conic controls and cubic control pairs per contour.
+    fn GlyphOutline(self, glyph u32) Option<own arena<outlinePoint>> {
+        var points = newArena<outlinePoint>()
+        // SAFETY: face is the live FT_Face owned by this value; the outline arrays are read right after loading and
+        // before any other call on the face, within the counts FreeType reports.
+        unsafe {
+            const face = pointerFromAddress<*FreeTypeFace>(usize.From(self.face))
+            if ftLoadGlyphNative(face, glyph, 10) != 0 return .None
+            const slot = (*face).Glyph
+            if (*slot).Format != 1869968492 return .None
+            if self.embolden { ftEmboldenNative(slot) }
+            if self.oblique {
+                const skew = FreeTypeMatrix { Xx = 65536 Xy = 13107 Yx = 0 Yy = 65536 }
+                ftOutlineTransformNative(addressOf((*slot).Outline), addressOf(skew))
+            }
+            if self.gravity != 0 {
+                var rotation = FreeTypeMatrix { Xx = -65536 Xy = 0 Yx = 0 Yy = -65536 }
+                if self.gravity == 1 { rotation = FreeTypeMatrix { Xx = 0 Xy = -65536 Yx = 65536 Yy = 0 } }
+                if self.gravity == 3 { rotation = FreeTypeMatrix { Xx = 0 Xy = 65536 Yx = -65536 Yy = 0 } }
+                ftOutlineTransformNative(addressOf((*slot).Outline), addressOf(rotation))
+            }
+            const outline = (*slot).Outline
+            var first u64 = 0
+            var contour u64 = 0
+            while contour < u64.From(outline.Contours) {
+                const last = u64.From(*(outline.ContourEnds + usize.From(contour)))
+                var index = first
+                while index <= last {
+                    const vector = *(outline.PointArray + usize.From(index))
+                    const tag = *(outline.Tags + usize.From(index))
+                    var kind u8 = 0
+                    if (tag & 1) == 0 {
+                        kind = 1
+                        if (tag & 2) != 0 { kind = 2 }
+                    }
+                    discard points.add(outlinePoint { x = realOf64(vector.X) / 64.0 y = realOf64(vector.Y) / 64.0 kind = kind last = index == last })
+                    index += 1
+                }
+                first = last + 1
+                contour += 1
+            }
+        }
+        .Some(points)
     }
 
     fn drop(&self) void {
