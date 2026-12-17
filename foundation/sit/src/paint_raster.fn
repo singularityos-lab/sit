@@ -923,7 +923,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
             originX = taken.x + wholeInt(dx * scale)
             originY = taken.y + wholeInt(dy * scale)
         }
-        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height effect = taken.effect size = taken.size alpha = taken.alpha shiftX = taken.shiftX shiftY = taken.shiftY source = taken.source aux = taken.aux params = taken.params })
+        discard scene.groups.add(nodeGroup { nodes = copied x = originX y = originY width = taken.width height = taken.height effect = taken.effect size = taken.size alpha = taken.alpha shiftX = taken.shiftX shiftY = taken.shiftY source = taken.source aux = taken.aux late = taken.late params = taken.params })
         image.groups.restore(group, $taken)
         group += 1
     }
@@ -953,7 +953,7 @@ fn capturedSnapshot(&state UiState, record paintableRecord, &nodes arena<GpuNode
     const right = reals.Ceil((record.bounds[0] + record.bounds[2]) * scale)
     const bottom = reals.Ceil((record.bounds[1] + record.bounds[3]) * scale)
     if right <= left || bottom <= top return
-    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+    const target = scene.groups.add(nodeGroup { nodes = replay x = wholeInt(left) y = wholeInt(top) width = wholeInt(right - left) height = wholeInt(bottom - top) effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
     const drawX = placement.x + (left / scale - record.bounds[0]) * scaleX
     const drawY = placement.y + (top / scale - record.bounds[1]) * scaleY
     var node = GroupNode(gpuReal(drawX), gpuReal(drawY), gpuReal((right - left) / scale * scaleX), gpuReal((bottom - top) / scale * scaleY), gpuReal(right - left), gpuReal(bottom - top), 1.0, target, false)

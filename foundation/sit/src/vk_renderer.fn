@@ -1,5 +1,6 @@
 package sit
 
+import reals
 import std.bytes
 import std.format as fmt
 
@@ -1599,10 +1600,13 @@ fn recordDisplacementEffect(&renderer VulkanRenderer, target u64, area GpuGroup)
     recordPostQuad(&renderer, mainView, mainImage, width, height, effectSet, constants)
 }
 
-/// One rendering instance: clears target, then records every draw of pass from cursor on.
-fn recordPass(&renderer VulkanRenderer, attachmentView u64, width u32, height u32, originX f32, originY f32, scale f32, draws *GpuDraw, drawCount usize, cursor usize, pass i32) usize {
-    // SAFETY: draws holds drawCount records and every Vulkan argument is a live local.
+fn startPassRender(&renderer VulkanRenderer, attachmentView u64, width u32, height u32, originX f32, originY f32, scale f32, load bool) void {
+    // SAFETY: every Vulkan argument names a live local and the renderer command buffer is recording.
     unsafe {
+        var loadOp u32 = 1
+        if load {
+            loadOp = 0
+        }
         const attachment = VkRenderingAttachmentInfo {
             SType = 1000044001
             PNext = null<*const void>()
@@ -1611,7 +1615,7 @@ fn recordPass(&renderer VulkanRenderer, attachmentView u64, width u32, height u3
             ResolveMode = 0
             ResolveImageView = 0
             ResolveImageLayout = 0
-            LoadOp = 1
+            LoadOp = loadOp
             StoreOp = 0
             ClearValue = PanelClear()
         }
@@ -1634,16 +1638,174 @@ fn recordPass(&renderer VulkanRenderer, attachmentView u64, width u32, height u3
         const scissor = VkRect2D { Offset = VkOffset2D { X = 0 Y = 0 } Extent = extent }
         vkCmdSetScissor(renderer.command, 0, 1, addressOf(scissor))
         vkCmdBindPipeline(renderer.command, 0, renderer.graphics)
-        var offset u64 = 0
-        vkCmdBindVertexBuffers(renderer.command, 0, 1, addressOf(renderer.instances), addressOf(offset))
+        var vertexOffset u64 = 0
+        vkCmdBindVertexBuffers(renderer.command, 0, 1, addressOf(renderer.instances), addressOf(vertexOffset))
         var constants [6]f32 = [viewport.Width, viewport.Height, scale, 0.0, 0.0 - originX, 0.0 - originY]
         vkCmdPushConstants(renderer.command, renderer.pipelineLayout, 1, 0, 24, pointerCast<*const void>(addressOf(constants[0])))
-        var index = cursor
-        var bound u64 = 0
-        var blend i32 = 0
+    }
+}
+
+fn groupAt(groups *GpuGroup, index usize) GpuGroup {
+    // SAFETY: index is below groupCount and groups holds groupCount records.
+    unsafe {
+        return *(groups + index)
+    }
+}
+
+/// Closes the render pass, copies the backdrop region of capture target into it, and leaves the attachment ready
+/// to be resumed with LOAD. No sampling happens while the attachment is still bound.
+fn recordCapture(&renderer VulkanRenderer, attachmentImage u64, originX f32, originY f32, width u32, height u32, slot u64, groups *GpuGroup, groupCount usize) void {
+    if slot >= u64.From(groupCount) || attachmentImage == 0 return
+    const slotIndex = usize.From(slot)
+    const area = groupAt(groups, slotIndex)
+    var targetWidth = area.Width
+    var targetHeight = area.Height
+    if targetWidth <= 0 || targetHeight <= 0 return
+    if ensureTarget(&renderer, slot, targetWidth, targetHeight) == 0 return
+    const capImage = targetImage(&renderer, slot)
+    if capImage == 0 return
+    var srcX = wholeInt(f64.From(area.X - originX))
+    var srcY = wholeInt(f64.From(area.Y - originY))
+    var dstX i32 = 0
+    var dstY i32 = 0
+    var w = targetWidth
+    var h = targetHeight
+    if srcX < 0 {
+        dstX = 0 - srcX
+        w += srcX
+        srcX = 0
+    }
+    if srcY < 0 {
+        dstY = 0 - srcY
+        h += srcY
+        srcY = 0
+    }
+    const availableW = i32.From(width) else { return }
+    const availableH = i32.From(height) else { return }
+    if srcX >= availableW || srcY >= availableH || w <= 0 || h <= 0 return
+    if srcX + w > availableW {
+        w = availableW - srcX
+    }
+    if srcY + h > availableH {
+        h = availableH - srcY
+    }
+    if w <= 0 || h <= 0 return
+    const wide = u32.From(w) else { return }
+    const high = u32.From(h) else { return }
+    imageBarrier(renderer.command, attachmentImage, 2, 6, 256, 4096, 1024, 4096)
+    imageBarrier(renderer.command, capImage, 0, 7, 0, 4096, 1, 4096)
+    // SAFETY: the copy region is a local and both images belong to this frame.
+    unsafe {
+        const layers = VkImageSubresourceLayers { AspectMask = 1 MipLevel = 0 BaseArrayLayer = 0 LayerCount = 1 }
+        const region = VkImageCopy {
+            SrcSubresource = layers
+            SrcOffset = VkOffset3D { X = srcX Y = srcY Z = 0 }
+            DstSubresource = layers
+            DstOffset = VkOffset3D { X = dstX Y = dstY Z = 0 }
+            Extent = VkExtent3D { Width = wide Height = high Depth = 1 }
+        }
+        vkCmdCopyImage(renderer.command, attachmentImage, 6, capImage, 7, 1, addressOf(region))
+    }
+    imageBarrier(renderer.command, capImage, 7, 5, 4096, 32, 4096, 128)
+    imageBarrier(renderer.command, attachmentImage, 6, 2, 4096, 256, 4096, 1024)
+}
+
+fn recordRepeatEffect(&renderer VulkanRenderer, target u64, area GpuGroup, groups *GpuGroup, groupCount usize) void {
+    if area.Source < 0 return
+    const sourceSlot = u64.From(area.Source) else { return }
+    if sourceSlot >= u64.From(groupCount) return
+    const sourceIndex = usize.From(sourceSlot)
+    const sourceArea = groupAt(groups, sourceIndex)
+    const sourceSet = targetSet(&renderer, area.Source)
+    if sourceSet == 0 return
+    const found = match renderer.targets.take(target) {
+        None: {
+            return
+        }
+        Some(value): value
+    }
+    const mainView = found.imageView
+    const mainImage = found.image
+    renderer.targets.restore(target, found)
+    if mainView == 0 return
+    const width = u32.From(area.Width) else { return }
+    const height = u32.From(area.Height) else { return }
+    var constants = postPushBase(256, 0, 0, 0, 255)
+    constants.P0 = [area.X - sourceArea.X, area.Y - sourceArea.Y, gpuReal(realOf(sourceArea.Width)), gpuReal(realOf(sourceArea.Height))]
+    recordPostQuad(&renderer, mainView, mainImage, width, height, sourceSet, constants)
+}
+
+fn recordBlurSourceEffect(&renderer VulkanRenderer, target u64, area GpuGroup, groups *GpuGroup, groupCount usize) void {
+    if area.Source < 0 return
+    const sourceSlot = u64.From(area.Source) else { return }
+    if sourceSlot >= u64.From(groupCount) return
+    const sourceIndex = usize.From(sourceSlot)
+    const sourceArea = groupAt(groups, sourceIndex)
+    const sourceSet = targetSet(&renderer, area.Source)
+    if sourceSet == 0 return
+    const found = match renderer.targets.take(target) {
+        None: {
+            return
+        }
+        Some(value): value
+    }
+    const mainView = found.imageView
+    const mainImage = found.image
+    renderer.targets.restore(target, found)
+    if mainView == 0 return
+    const width = u32.From(area.Width) else { return }
+    const height = u32.From(area.Height) else { return }
+    var constants = postPushBase(128, 0, 0, 0, 255)
+    constants.P0 = [area.X - sourceArea.X, area.Y - sourceArea.Y, gpuReal(realOf(sourceArea.Width)), gpuReal(realOf(sourceArea.Height))]
+    recordPostQuad(&renderer, mainView, mainImage, width, height, sourceSet, constants)
+    recordShadowBlur(&renderer, target, area)
+}
+
+fn recordTrigger(&renderer VulkanRenderer, slot u64, groups *GpuGroup, groupCount usize) void {
+    if slot >= u64.From(groupCount) return
+    const slotIndex = usize.From(slot)
+    const area = groupAt(groups, slotIndex)
+    if ensureTarget(&renderer, slot, area.Width, area.Height) == 0 return
+    if area.Effect == groupEffectColorMatrix() {
+        recordColorMatrixEffect(&renderer, slot, area)
+    }
+    if area.Effect == groupEffectDisplacement() {
+        recordDisplacementEffect(&renderer, slot, area)
+    }
+    if area.Effect == groupEffectBlurNode() && area.Source >= 0 {
+        recordBlurSourceEffect(&renderer, slot, area, groups, groupCount)
+    }
+    if area.Effect == groupEffectRepeatReflect() && area.Source >= 0 {
+        recordRepeatEffect(&renderer, slot, area, groups, groupCount)
+    }
+}
+
+/// One rendering instance: clears target, then records every draw of pass from cursor on.
+fn recordPass(&renderer VulkanRenderer, attachmentView u64, attachmentImage u64, width u32, height u32, originX f32, originY f32, scale f32, draws *GpuDraw, drawCount usize, cursor usize, pass i32, groups *GpuGroup, groupCount usize) usize {
+    startPassRender(&renderer, attachmentView, width, height, originX, originY, scale, false)
+    var index = cursor
+    var bound u64 = 0
+    var blend i32 = 0
+    // SAFETY: draws holds drawCount records and every Vulkan argument is a live local.
+    unsafe {
         while index < drawCount {
             const draw = *(draws + index)
             if draw.Pass != pass break
+            if draw.Blend >= 2 {
+                vkCmdEndRendering(renderer.command)
+                if draw.Blend == 2 {
+                    const slot = u64.From(draw.Group) else { noIndex() }
+                    recordCapture(&renderer, attachmentImage, originX, originY, width, height, slot, groups, groupCount)
+                } else {
+                    const slot = u64.From(draw.Group) else { noIndex() }
+                    recordTrigger(&renderer, slot, groups, groupCount)
+                }
+                startPassRender(&renderer, attachmentView, width, height, originX, originY, scale, true)
+                bound = 0
+                blend = 0
+                index += 1
+                continue
+            }
             if draw.Blend != blend {
                 blend = draw.Blend
                 vkCmdBindPipeline(renderer.command, 0, if blend == 1 { renderer.additive } else { renderer.graphics })
@@ -1731,6 +1893,10 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             const area = *(groups + group)
             const target = u64.From(group)
             const pass = i32.From(group) else { break }
+            if area.Late != 0 {
+                group += 1
+                continue
+            }
             const deferred = area.Effect == groupEffectColorMatrix() || area.Effect == groupEffectDisplacement()
             if deferred {
                 if ensureTarget(&renderer, target, area.Width, area.Height) != 0 {
@@ -1758,7 +1924,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
             const originX = area.X
             const originY = area.Y
             const offscreenView = targetView(&renderer, target)
-            cursor = recordPass(&renderer, offscreenView, areaWidth, areaHeight, originX, originY, frame.Scale, draws, drawCount, cursor, pass)
+            cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, frame.Scale, draws, drawCount, cursor, pass, groups, groupCount)
             imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
             if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
                 recordShadowBlur(&renderer, target, area)
@@ -1771,7 +1937,7 @@ fn DrawVulkan(&renderer VulkanRenderer, frame RenderFrame) u64 {
         }
         imageBarrier(renderer.command, image, 0, 2, 0, 256, 1024, 1024)
         const windowView = renderer.views[slot]
-        discard recordPass(&renderer, windowView, width, height, 0.0, 0.0, frame.Scale, draws, drawCount, cursor, -1)
+        discard recordPass(&renderer, windowView, image, width, height, 0.0, 0.0, frame.Scale, draws, drawCount, cursor, -1, groups, groupCount)
         nativeRelease(groupTable)
         nativeRelease(drawTable)
         imageBarrier(renderer.command, image, 2, 1000001002, 256, 0, 1024, 8192)

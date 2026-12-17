@@ -1004,10 +1004,10 @@ fn appendMaskGroupPair(&nodes arena<GpuNode>, &scene snapshotScene, $maskNodes o
     const width = wholeInt(right - left)
     const height = wholeInt(bottom - top)
     if width <= 0 || height <= 0 return
-    const maskIndex = scene.groups.add(nodeGroup { nodes = mask x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+    const maskIndex = scene.groups.add(nodeGroup { nodes = mask x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
     const maskSlot = i32.From(maskIndex) else { 0 }
     const modeSlot i32 = i32.From(mode)
-    const sourceIndex = scene.groups.add(nodeGroup { nodes = source x = x y = y width = width height = height effect = groupEffectMask() size = maskSlot alpha = modeSlot shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+    const sourceIndex = scene.groups.add(nodeGroup { nodes = source x = x y = y width = width height = height effect = groupEffectMask() size = maskSlot alpha = modeSlot shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
     discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(realOf(width) / scale), gpuReal(realOf(height) / scale), gpuReal(realOf(width)), gpuReal(realOf(height)), 1.0, sourceIndex, false))
 }
 
@@ -1088,8 +1088,14 @@ fn replayCustomOps(&state UiState, slot u32, &ops arena<snapOp>, &nodes arena<Gp
             }
             Glass(shape): {
                 var piece = newArena<GpuNode>()
-                var glassBaseline = copyNodes(&nodes)
-                appendGlassBox(&state, &piece, &scene, &glassBaseline, localRounded(origin, shape.rect, shape.radius), shape.glass, .Unclipped)
+                var usedCapture = false
+                if translationOnlyTransform(current) {
+                    usedCapture = appendGlassBoxCapture(&state, &piece, &scene, localRounded(origin, shape.rect, shape.radius), shape.glass, .Unclipped)
+                }
+                if !usedCapture {
+                    var glassBaseline = copyNodes(&nodes)
+                    appendGlassBox(&state, &piece, &scene, &glassBaseline, localRounded(origin, shape.rect, shape.radius), shape.glass, .Unclipped)
+                }
                 emitReplayed(&frames, &scene, $piece, current, origin)
             }
             ScaledTexture(scale): {

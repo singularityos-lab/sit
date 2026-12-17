@@ -193,9 +193,26 @@ fn snapshotRastered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snap
     const outer = scene.raster
     scene.raster = composeRaster(outer, local)
     var inner = newArena<GpuNode>()
-    var emptyBackdrop = newArena<GpuNode>()
-    discard hasBackdrop
-    snapshotOpaque(&state, slot, &inner, &scene, .Unclipped, opacity, false, &emptyBackdrop)
+    var localBackdrop = newArena<GpuNode>()
+    if hasBackdrop {
+        var bindex u64 = 0
+        while bindex < backdrop.len() {
+            const btaken = backdrop.take(bindex) else {
+                bindex += 1
+                continue
+            }
+            var bnode = btaken
+            if bnode.Params[0] != gpuNodeKindGroup() {
+                bnode = mapNode(&scene, bnode, local)
+                discard localBackdrop.add(bnode)
+            } else {
+                backdrop.restore(bindex, $bnode)
+            }
+            bindex += 1
+        }
+    }
+    const localHasBackdrop = localBackdrop.len() > 0
+    snapshotOpaque(&state, slot, &inner, &scene, .Unclipped, opacity, localHasBackdrop, &localBackdrop, false)
     scene.raster = outer
     mapNodes(&scene, &inner, local)
     clipNodes(&inner, clip)

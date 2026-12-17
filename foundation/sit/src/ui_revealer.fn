@@ -735,7 +735,7 @@ fn appendProjectedGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own 
     const y = i32.From(reals.Whole(top)) else { return }
     const width = i32.From(reals.Whole(right - left)) else { return }
     const height = i32.From(reals.Whole(bottom - top)) else { return }
-    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
     const originX = realOf(projection.origin[0])
     const originY = realOf(projection.origin[1])
     const xs = [left / scale, right / scale, right / scale, left / scale]

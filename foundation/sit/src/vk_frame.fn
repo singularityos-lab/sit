@@ -27,6 +27,7 @@ struct GpuGroup {
     Spare i32
     Source i32
     Aux i32
+    Late i32
     Params [12]f32
 }
 
@@ -47,6 +48,12 @@ fn groupEffectColorMatrix() i32 { 4 }
 
 /// A group whose pixels are group Source displaced through the map texture Aux with Params.
 fn groupEffectDisplacement() i32 { 5 }
+
+/// A target filled by copying the backdrop of the pass at a capture node.
+fn groupEffectCapture() i32 { 6 }
+
+/// A target filled by repeating the source group with reflect over a larger area.
+fn groupEffectRepeatReflect() i32 { 7 }
 
 /// A run of instances drawn into Pass (a group index, or -1 for the window) sampling Group (-1 for none).
 @layout(c)

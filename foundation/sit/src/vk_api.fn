@@ -1016,6 +1016,16 @@ extern c fn vkResetFences(p0 *void, p1 u32, p2 *const u64) i32 as vkResetFences
 extern c fn vkQueueSubmit(p0 *void, p1 u32, p2 *const VkSubmitInfo, p3 u64) i32 as vkQueueSubmit
 extern c fn vkDeviceWaitIdle(p0 *void) i32 as vkDeviceWaitIdle
 extern c fn vkCmdPipelineBarrier(p0 *void, p1 u32, p2 u32, p3 u32, p4 u32, p5 *const VkMemoryBarrier, p6 u32, p7 *const VkBufferMemoryBarrier, p8 u32, p9 *const VkImageMemoryBarrier) void as vkCmdPipelineBarrier
+@layout(c)
+struct VkImageCopy {
+    SrcSubresource VkImageSubresourceLayers
+    SrcOffset VkOffset3D
+    DstSubresource VkImageSubresourceLayers
+    DstOffset VkOffset3D
+    Extent VkExtent3D
+}
+
+extern c fn vkCmdCopyImage(p0 *void, p1 u64, p2 u32, p3 u64, p4 u32, p5 u32, p6 *const VkImageCopy) void as vkCmdCopyImage
 extern c fn vkCmdCopyBufferToImage(p0 *void, p1 u64, p2 u64, p3 u32, p4 u32, p5 *const VkBufferImageCopy) void as vkCmdCopyBufferToImage
 extern c fn vkCmdBeginRendering(p0 *void, p1 *const VkRenderingInfo) void as vkCmdBeginRendering
 extern c fn vkCmdEndRendering(p0 *void) void as vkCmdEndRendering

@@ -311,7 +311,7 @@ fn addEffectGroup(&scene snapshotScene, $inner own arena<GpuNode>, left f64, top
     if width <= 0 || height <= 0 return .None
     const shiftX = gpuReal(left - reals.Floor(left))
     const shiftY = gpuReal(top - reals.Floor(top))
-    .Some(scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = effect size = size alpha = alpha shiftX = shiftX shiftY = shiftY source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }))
+    .Some(scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = effect size = size alpha = alpha shiftX = shiftX shiftY = shiftY source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 }))
 }
 
 /// The alpha byte pixman uses for a cairo source color: the 16 bit channel cairo stores, shifted down.

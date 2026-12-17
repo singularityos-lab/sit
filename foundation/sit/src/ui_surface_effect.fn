@@ -32,6 +32,7 @@ struct surfaceEffect {
     fractionalProxy u64
     fractionalScale f64
     fractionalHas bool
+    viewportProxy u64
 }
 
 /// A widget whose snap button entered the compositor's snap layouts, with the surface it entered on.
@@ -84,19 +85,46 @@ fn surfaceEffectEntry(&table surfaceExtraTable, window WidgetId) u64 {
     }
     table.surfaces.add(surfaceEffect {
         window = window surface = 0 configured = false mode = 0 strength = 0 hasRegion = false rects = newArena<RectangleInt>()
-        cornerRadius = 0 dirty = false proxy = 0 fractionalProxy = 0 fractionalScale = 0.0 fractionalHas = false
+        cornerRadius = 0 dirty = false proxy = 0 fractionalProxy = 0 fractionalScale = 0.0 fractionalHas = false viewportProxy = 0
     })
 }
 
 /// The wl_surface of a native was created.
-fn surfaceExtrasAttach(window WidgetId, surface u64) void {
-    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, surface) {
+fn surfaceExtrasAttach(window WidgetId, surface u64, viewporter Option<wpViewporter>) void {
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, surface, viewporter) {
         const index = surfaceEffectEntry(&table, window)
-        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(surface) {
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(surface, viewporter) {
             item.surface = surface
             item.dirty = item.configured
+            match viewporter {
+                None: {}
+                Some(manager): {
+                    if item.viewportProxy != 0 {
+                        wpViewport { raw = item.viewportProxy }.Destroy()
+                    }
+                    item.viewportProxy = manager.GetViewport(wlSurface { raw = surface }).raw
+                }
+            }
         })
     })
+}
+
+fn surfaceViewportDestination(window WidgetId, width i32, height i32) void {
+    if width <= 0 || height <= 0 return
+    surfaceExtras.Edit(fn(&table surfaceExtraTable) void capture(window, width, height) {
+        const index = surfaceEffectIndex(&table, window) else { return }
+        editArena<surfaceEffect, void>(&table.surfaces, index, fn(&item surfaceEffect) void capture(width, height) {
+            if item.viewportProxy == 0 return
+            wpViewport { raw = item.viewportProxy }.SetDestination(width, height)
+        })
+    })
+}
+
+fn windowRenderScale(window WidgetId) f64 {
+    match windowFractionalScale(window) {
+        None: 1.0
+        Some(scale): scale
+    }
 }
 
 /// gdk_wayland_surface_destroy_wl_surface and sit_wayland_surface_destroy_background_effect: the protocol object goes
@@ -125,6 +153,7 @@ fn surfaceFractionalPreferred(proxy u64, scale u32) void {
             index += 1
         }
     })
+    requestSurfaceUpdate()
 }
 
 fn windowFractionalScale(window WidgetId) Option<f64> {
@@ -150,6 +179,10 @@ fn surfaceExtrasDetach(window WidgetId) void {
             if item.fractionalProxy != 0 {
                 wpFractionalScaleV1 { raw = item.fractionalProxy }.Destroy()
                 item.fractionalProxy = 0
+            }
+            if item.viewportProxy != 0 {
+                wpViewport { raw = item.viewportProxy }.Destroy()
+                item.viewportProxy = 0
             }
             item.surface = 0
             item.dirty = true

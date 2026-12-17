@@ -348,7 +348,7 @@ fn glassAddGroup(&scene snapshotScene, $inner own arena<GpuNode>, x i32, y i32, 
     const index = scene.groups.add(nodeGroup {
         nodes = inner x = x y = y width = width height = height
         effect = effect size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0
-        source = source aux = aux params = params
+        source = source aux = aux late = 0 params = params
     })
     .Some(glassGroupRef { index = index x = x y = y width = width height = height })
 }
@@ -693,4 +693,222 @@ fn widgetGlassOf(&state UiState, slot u32) Option<Glass> {
     restoreWidget(&state, slot, $node)
     if !present return .None
     .Some(glass)
+}
+
+fn glassAddLateGroup(&scene snapshotScene, x i32, y i32, width i32, height i32, effect i32, size i32, source i32, aux i32, params [12]f32) Option<glassGroupRef> {
+    if width <= 0 || height <= 0 return .None
+    var empty = newArena<GpuNode>()
+    const index = scene.groups.add(nodeGroup {
+        nodes = empty x = x y = y width = width height = height
+        effect = effect size = size alpha = 255 shiftX = 0.0 shiftY = 0.0
+        source = source aux = aux late = 1 params = params
+    })
+    .Some(glassGroupRef { index = index x = x y = y width = width height = height })
+}
+
+fn glassSpecialNode(&scene snapshotScene, ref glassGroupRef, code f32) GpuNode {
+    var node = glassGroupNode(&scene, ref, 1.0, false)
+    node.Params[2] = code
+    node
+}
+
+fn glassSnapshotRect(&scene snapshotScene, bounds [4]f64) Option<glassGroupRef> {
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(bounds[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(bounds[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil((bounds[0] + bounds[2]) * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil((bounds[1] + bounds[3]) * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return .None
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    glassAddLateGroup(&scene, x, y, width, height, groupEffectCapture(), 0, -1, -1, glassZeroParams())
+}
+
+fn glassBlurAreaFor(&scene snapshotScene, source glassGroupRef, radius f64) Option<glassGroupRef> {
+    const scale = scene.scale
+    const extent = [realOf(source.x) / scale, realOf(source.y) / scale, realOf(source.width) / scale, realOf(source.height) / scale]
+    const padding = blurComputePixels(0.5 * radius)
+    const area = intersectExtents(grownExtents(clipExtents(.Unclipped, &scene), padding), grownExtents(extent, padding))
+    if area[2] <= area[0] || area[3] <= area[1] return .None
+    const left = reals.Floor(area[0] * scale)
+    const top = reals.Floor(area[1] * scale)
+    const right = reals.Ceil(area[2] * scale)
+    const bottom = reals.Ceil(area[3] * scale)
+    const reach = wholeOf(reals.Ceil(0.5 * radius))
+    const sourceSlot = i32.From(source.index) else { return .None }
+    glassAddLateGroup(&scene, wholeInt(left), wholeInt(top), wholeInt(right - left), wholeInt(bottom - top), groupEffectBlurNode(), reach, sourceSlot, -1, glassZeroParams())
+}
+
+fn glassRepeatAreaFor(&scene snapshotScene, source glassGroupRef, enlarged [4]f64) Option<glassGroupRef> {
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(enlarged[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(enlarged[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil((enlarged[0] + enlarged[2]) * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil((enlarged[1] + enlarged[3]) * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return .None
+    const sourceSlot = i32.From(source.index) else { return .None }
+    glassAddLateGroup(&scene, wholeInt(left), wholeInt(top), wholeInt(right - left), wholeInt(bottom - top), groupEffectRepeatReflect(), 0, sourceSlot, -1, glassZeroParams())
+}
+
+fn glassColorMatrixLate(&scene snapshotScene, source glassGroupRef, matrix [16]f64, offset [4]f64) Option<glassGroupRef> {
+    const first = scene.stops.len()
+    var row usize = 0
+    while row < 4 {
+        const base = row * 4
+        discard scene.stops.add(GpuStop {
+            Color = [gpuReal(matrix[base]), gpuReal(matrix[base + 1]), gpuReal(matrix[base + 2]), gpuReal(matrix[base + 3])]
+            Data = [0.0, 0.0, 0.0, 0.0]
+        })
+        row += 1
+    }
+    discard scene.stops.add(GpuStop {
+        Color = [gpuReal(offset[0]), gpuReal(offset[1]), gpuReal(offset[2]), gpuReal(offset[3])]
+        Data = [0.0, 0.0, 0.0, 0.0]
+    })
+    const sourceSlot = i32.From(source.index) else { return .None }
+    const stopSlot = i32.From(first) else { return .None }
+    glassAddLateGroup(&scene, source.x, source.y, source.width, source.height, groupEffectColorMatrix(), 0, sourceSlot, stopSlot, glassZeroParams())
+}
+
+fn glassDisplacementLate(&scene snapshotScene, child glassGroupRef, shape RoundedBox, maxValue f32, mapIndex i32) Option<glassGroupRef> {
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(f64.From(shape.X) * scale), 0.0)
+    const top = largerWide(reals.Floor(f64.From(shape.Y) * scale), 0.0)
+    const right = smallerWide(reals.Ceil((f64.From(shape.X) + f64.From(shape.Width)) * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil((f64.From(shape.Y) + f64.From(shape.Height)) * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return .None
+    const x = wholeInt(left)
+    const y = wholeInt(top)
+    const width = wholeInt(right - left)
+    const height = wholeInt(bottom - top)
+    const twoMax = maxValue + maxValue
+    const params = [
+        maxValue, maxValue, twoMax, twoMax,
+        glassHalf(), glassHalf(),
+        gpuReal(realOf(x - child.x)), gpuReal(realOf(y - child.y)),
+        gpuReal(realOf(child.width)), gpuReal(realOf(child.height)),
+        gpuReal(realOf(width)), gpuReal(realOf(height))
+    ]
+    const sourceSlot = i32.From(child.index) else { return .None }
+    glassAddLateGroup(&scene, x, y, width, height, groupEffectDisplacement(), 0, sourceSlot, mapIndex, params)
+}
+
+/// sit_snapshot_append_glass using a framebuffer capture of the pass backdrop and late renderer effects.
+fn appendGlassBoxCapture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, shapeIn RoundedBox, glass Glass, clip NodeClip) bool {
+    if !glassValid(glass) return false
+    var opacity = f64.From(glass.Opacity)
+    if opacity > 1.0 {
+        opacity = 1.0
+    }
+    if opacity < 0.0 {
+        opacity = 0.0
+    }
+    const width = shapeIn.Width
+    const height = shapeIn.Height
+    if opacity <= 0.0 || width < 1.0 || height < 1.0 return false
+    const shape = normalizedRoundedBox(shapeIn)
+    const radius = glassRoundedRadius(shape)
+    const bezel = glassMin(glass.Bezel, glassMin(width, height) / glassTwo())
+    const mapValue = glassMapLookup(&state, width, height, radius, bezel, glass.Refraction, glass.Zoom)
+    if mapValue.key == 0 return false
+    const maxValue = mapValue.max
+    const blur = glass.Blur
+    const blurExtra = f64.From(maxValue) + 2.0 * f64.From(blur)
+    const pasteBounds = [
+        f64.From(shape.X) - blurExtra,
+        f64.From(shape.Y) - blurExtra,
+        f64.From(width) + 2.0 * blurExtra,
+        f64.From(height) + 2.0 * blurExtra
+    ]
+    const capRef = glassSnapshotRect(&scene, pasteBounds) else { return false }
+    discard nodes.add(glassSpecialNode(&scene, capRef, 16.0))
+    var current = capRef
+    if blur > 0.0 {
+        const blurred = glassBlurAreaFor(&scene, current, f64.From(blur)) else { return false }
+        discard nodes.add(glassSpecialNode(&scene, blurred, 32.0))
+        current = blurred
+    }
+    if glass.Saturation != 1.0 {
+        const saturation = glassSaturationMatrix(f64.From(glass.Saturation))
+        const saturated = glassColorMatrixLate(&scene, current, saturation.rows, saturation.offset) else { return false }
+        discard nodes.add(glassSpecialNode(&scene, saturated, 32.0))
+        current = saturated
+    }
+    const mapIndex = sceneTextureIndex(&scene, mapValue.key)
+    const mapSlot = i32.From(mapIndex) else { return false }
+    const displaced = glassDisplacementLate(&scene, current, shape, maxValue, mapSlot) else { return false }
+    discard nodes.add(glassSpecialNode(&scene, displaced, 32.0))
+    var piece = newArena<GpuNode>()
+    discard piece.add(glassGroupNode(&scene, displaced, 1.0, false))
+    clipNodes(&piece, .Rounded(shape))
+    var result = newArena<GpuNode>()
+    if opacity < 1.0 {
+        appendOpacityGroup(&result, &scene, $piece, opacity)
+    } else {
+        appendNodes(&result, $piece)
+    }
+    clipNodes(&result, clip)
+    appendNodes(&nodes, $result)
+    true
+}
+
+/// CSS backdrop-filter through the capture and late effect path; false when a step needs the replay path.
+fn appendBackdropFilterCapture(&state UiState, &nodes arena<GpuNode>, &scene snapshotScene, &filters arena<cssFilterOp>, shapeIn RoundedBox, clip NodeClip) bool {
+    discard state
+    if filters.len() == 0 return false
+    var shape = normalizedRoundedBox(shapeIn)
+    if shape.Width <= 0.0 || shape.Height <= 0.0 return false
+    var steps = cssFilterSteps(&filters)
+    var stepIndex u64 = 0
+    while stepIndex < steps.len() {
+        const step = visitArena<filterStep, filterStep>(&steps, stepIndex, fn(value filterStep) filterStep { value })
+        if step.kind == filterStepShadow() return false
+        stepIndex += 1
+    }
+    const bounds = [f64.From(shape.X), f64.From(shape.Y), f64.From(shape.Width), f64.From(shape.Height)]
+    const capRef = glassSnapshotRect(&scene, bounds) else { return false }
+    discard nodes.add(glassSpecialNode(&scene, capRef, 16.0))
+    var current = capRef
+    const extra = backdropFilterExtra(&filters)
+    if extra > 0.0 {
+        const enlarged = [bounds[0] - extra, bounds[1] - extra, bounds[2] + 2.0 * extra, bounds[3] + 2.0 * extra]
+        const repeated = glassRepeatAreaFor(&scene, current, enlarged) else { return false }
+        discard nodes.add(glassSpecialNode(&scene, repeated, 32.0))
+        current = repeated
+    }
+    var index = steps.len()
+    while index > 0 {
+        index -= 1
+        const step = visitArena<filterStep, filterStep>(&steps, index, fn(value filterStep) filterStep { value })
+        if step.kind == filterStepBlur() {
+            const blurred = glassBlurAreaFor(&scene, current, step.amount) else { return false }
+            discard nodes.add(glassSpecialNode(&scene, blurred, 32.0))
+            current = blurred
+            continue
+        }
+        if step.kind == filterStepMatrix() {
+            const matrix = glassColorMatrixLate(&scene, current, step.matrix.rows, step.matrix.offset) else { return false }
+            discard nodes.add(glassSpecialNode(&scene, matrix, 32.0))
+            current = matrix
+            continue
+        }
+        return false
+    }
+    var filtered = newArena<GpuNode>()
+    discard filtered.add(glassGroupNode(&scene, current, 1.0, false))
+    clipNodes(&filtered, .Rounded(shape))
+    clipNodes(&filtered, clip)
+    appendNodes(&nodes, $filtered)
+    true
+}
+
+fn translationOnlyTransform(matrix [16]f64) bool {
+    if matrix[0] != 1.0 || matrix[5] != 1.0 || matrix[10] != 1.0 || matrix[15] != 1.0 return false
+    if matrix[1] != 0.0 || matrix[2] != 0.0 || matrix[3] != 0.0 return false
+    if matrix[4] != 0.0 || matrix[6] != 0.0 || matrix[7] != 0.0 return false
+    if matrix[8] != 0.0 || matrix[9] != 0.0 || matrix[11] != 0.0 return false
+    if matrix[14] != 0.0 return false
+    true
 }

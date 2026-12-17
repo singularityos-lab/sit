@@ -47,6 +47,7 @@ struct platformGlobals {
     gestureFingers u32
     touchpadSequence u64
     fractionalScale Option<wpFractionalScaleManagerV1>
+    viewporter Option<wpViewporter>
 }
 
 fn serverDecorationModeServer() u32 {
@@ -140,6 +141,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     var blurVersion u32 = 0
     var snapName u32 = 0
     var fractionalName u32 = 0
+    var viewporterName u32 = 0
     while true {
         const event = wlNextEvent() else { break }
         match event {
@@ -204,6 +206,9 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
                 if global.interface == "wp_fractional_scale_manager_v1" {
                     fractionalName = global.name
                 }
+                if global.interface == "wp_viewporter" {
+                    viewporterName = global.name
+                }
             }
             _: {}
         }
@@ -216,6 +221,11 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
     if fractionalName != 0 {
         const bound = connection.Bind(fractionalName, wpFractionalScaleManagerV1Id(), 1)
         fractionalScale = .Some(wpFractionalScaleManagerV1 { raw = bound.raw })
+    }
+    var viewporter Option<wpViewporter> = .None
+    if viewporterName != 0 {
+        const bound = connection.Bind(viewporterName, wpViewporterId(), 1)
+        viewporter = .Some(wpViewporter { raw = bound.raw })
     }
     var decorationManager Option<orgKdeKwinServerDecorationManager> = .None
     var decorationMode = serverDecorationModeClient()
@@ -334,6 +344,7 @@ fn bindGlobals(&connection wlConnection) Option<platformGlobals> {
         gestureFingers = 0
         touchpadSequence = 0
         fractionalScale = fractionalScale
+        viewporter = viewporter
     })
 }
 
@@ -449,7 +460,7 @@ fn windowDecoratedOf(id WidgetId) bool {
 /// Creates the toplevel, xdg or layer, and the render thread of a newly presented window.
 fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id WidgetId, key i32, identifier String, $ready Sender<i32>) windowRecord {
     const surface = globals.compositor.CreateSurface()
-    surfaceExtrasAttach(id, surface.raw)
+    surfaceExtrasAttach(id, surface.raw, globals.viewporter)
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
     const layerConfig = layerConfigForWindow(id)
     const Channel { sender receiver } = channel<RenderFrame>(1)
@@ -566,13 +577,13 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
 }
 
 /// Lays out and snapshots one window into a frame for its render thread.
-fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64) RenderFrame {
+fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u32, sequence u64, renderScale f64) RenderFrame {
     const surfaceWidth = width + shadow.left + shadow.right
     const surfaceHeight = height + shadow.top + shadow.bottom
-    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence) {
+    const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, shadow, surfaceWidth, surfaceHeight, sent, sequence, renderScale) {
         layoutSurfaceAt(&state, slot, shadow, width, height)
         var nodes = newArena<GpuNode>()
-        var scene = newSnapshotScene(surfaceWidth, surfaceHeight, 1.0)
+        var scene = newSnapshotScene(surfaceWidth, surfaceHeight, renderScale)
         snapshotWindow(&state, slot, &nodes, &scene)
         captureWidgetPaintables(&state, slot)
         settleMovedFocus(&state, slot)
@@ -599,11 +610,13 @@ fn buildWindowFrame(slot u32, width i32, height i32, shadow windowBorder, sent u
     })
     const builtFrame { quads stops groups draws atlas version count opaque textures } = built
     const frameTextures { table pixels } = textures
+    const pixelWidth = i32.From(reals.Whole(reals.Ceil(realOf(surfaceWidth) * renderScale))) else { surfaceWidth }
+    const pixelHeight = i32.From(reals.Whole(reals.Ceil(realOf(surfaceHeight) * renderScale))) else { surfaceHeight }
     RenderFrame {
-        Width = surfaceWidth
-        Height = surfaceHeight
+        Width = pixelWidth
+        Height = pixelHeight
         Count = count
-        Scale = 1.0
+        Scale = gpuReal(renderScale)
         Quads = quads
         Stops = stops
         Groups = groups
@@ -647,7 +660,7 @@ fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
                 var group = taken
                 const pass = i32.From(index) else { -1 }
                 appendPass(&passes, &group.nodes, pass)
-                discard passes.groups.add(GpuGroup { X = gpuReal(realOf(group.x)) + group.shiftX Y = gpuReal(realOf(group.y)) + group.shiftY Width = group.width Height = group.height Effect = group.effect Size = group.size Alpha = group.alpha Spare = 0 Source = group.source Aux = group.aux Params = group.params })
+                discard passes.groups.add(GpuGroup { X = gpuReal(realOf(group.x)) + group.shiftX Y = gpuReal(realOf(group.y)) + group.shiftY Width = group.width Height = group.height Effect = group.effect Size = group.size Alpha = group.alpha Spare = 0 Source = group.source Aux = group.aux Late = group.late Params = group.params })
             }
         }
         index += 1
@@ -672,8 +685,15 @@ fn appendPass(&passes framePassList, &source arena<GpuNode>, pass i32) void {
                 const flags = i32.From(reals.Whole(f64.From(quad.Params[2]))) else { 0 }
                 discard passes.nodes.add($quad)
                 if isGroup {
+                    var special = (flags / 2) % 2
+                    if (flags / 16) % 2 == 1 {
+                        special = 2
+                    }
+                    if (flags / 32) % 2 == 1 {
+                        special = 3
+                    }
                     appendDraw(&passes.draws, run, position, -1, pass, 0)
-                    appendDraw(&passes.draws, position, position + 1, group, pass, (flags / 2) % 2)
+                    appendDraw(&passes.draws, position, position + 1, group, pass, special)
                     run = position + 1
                 }
             }
@@ -1603,7 +1623,9 @@ task loopIterate($taken loopSession, block bool) loopStep {
             const clockWindow = WidgetId { Slot = record.slot Generation = record.generation }
             const shadow = surfaceShadowOf(record.slot)
             recordCustomDraws(record.slot)
-            const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence)
+            const renderScale = windowRenderScale(clockWindow)
+            const frame = buildWindowFrame(record.slot, record.width, record.height, shadow, record.sentAtlas, record.sequence, renderScale)
+            surfaceViewportDestination(clockWindow, record.width + shadow.left + shadow.right, record.height + shadow.top + shadow.bottom)
             const wantedHints = windowHintsOf(record.slot, record.bounds)
             if !record.popup.active && record.toplevel.raw != 0 && (wantedHints[0] != record.hints[0] || wantedHints[1] != record.hints[1] || wantedHints[2] != record.hints[2] || wantedHints[3] != record.hints[3]) {
                 record.toplevel.SetMinSize(wantedHints[0], wantedHints[1])

@@ -102,6 +102,29 @@ void main() {
         result = child;
         return;
     }
+    if ((pass.mode & 128) != 0) {
+        vec2 here = gl_FragCoord.xy;
+        vec2 sourceCoord = here + pass.p0.xy;
+        vec4 value = vec4(0.0);
+        if (sourceCoord.x >= 0.0 && sourceCoord.y >= 0.0 && sourceCoord.x < pass.p0.z && sourceCoord.y < pass.p0.w) {
+            value = textureLod(group, sourceCoord, 0.0);
+        }
+        result = value;
+        return;
+    }
+    if ((pass.mode & 256) != 0) {
+        vec2 here = gl_FragCoord.xy;
+        vec2 q = here + pass.p0.xy;
+        vec2 size = max(pass.p0.zw, vec2(1.0));
+        float u = q.x / size.x;
+        float tu = mod(u, 2.0);
+        if (tu > 1.0) tu = 2.0 - tu;
+        float v = q.y / size.y;
+        float tv = mod(v, 2.0);
+        if (tv > 1.0) tv = 2.0 - tv;
+        result = textureLod(group, vec2(tu * size.x, tv * size.y), 0.0);
+        return;
+    }
     bool vertical = (pass.mode & 2) != 0;
     if ((pass.mode & 4) != 0) {
         blurNode(here, vertical);

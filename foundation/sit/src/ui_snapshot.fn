@@ -42,6 +42,7 @@ struct nodeGroup {
     shiftY f32
     source i32
     aux i32
+    late i32
     params [12]f32
 }
 
@@ -91,38 +92,38 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsh
                 }
             }
             var projected = newArena<GpuNode>()
-            snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity, hasBackdrop, &backdrop)
+            snapshotOpaque(&state, slot, &projected, &scene, .Unclipped, opacity, hasBackdrop, &backdrop, false)
             appendProjectedGroup(&nodes, &scene, $projected, projection, clip)
             popWidgetPaintables(&state, slot)
             return
         }
     }
-    snapshotOpaque(&state, slot, &nodes, &scene, clip, opacity, hasBackdrop, &backdrop)
+    snapshotOpaque(&state, slot, &nodes, &scene, clip, opacity, hasBackdrop, &backdrop, hasBackdrop)
     popWidgetPaintables(&state, slot)
 }
 
-fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, hasBackdrop bool, &backdrop arena<GpuNode>) void {
+fn snapshotOpaque(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, opacity f64, hasBackdrop bool, &backdrop arena<GpuNode>, captureBackdrop bool) void {
     const visualClip = visualClipOf(&state, slot, clip)
     if opacity >= 1.0 {
-        snapshotFiltered(&state, slot, &nodes, &scene, visualClip, hasBackdrop, &backdrop)
+        snapshotFiltered(&state, slot, &nodes, &scene, visualClip, hasBackdrop, &backdrop, captureBackdrop)
         return
     }
     var inner = newArena<GpuNode>()
-    snapshotFiltered(&state, slot, &inner, &scene, visualClip, hasBackdrop, &backdrop)
+    snapshotFiltered(&state, slot, &inner, &scene, visualClip, hasBackdrop, &backdrop, false)
     appendOpacityGroup(&nodes, &scene, $inner, opacity)
 }
 
 /// The CSS filter of slot pushed around its contents, inside the opacity, as gtk_widget_create_render_node does.
-fn snapshotFiltered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, hasBackdrop bool, &backdrop arena<GpuNode>) void {
+fn snapshotFiltered(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, hasBackdrop bool, &backdrop arena<GpuNode>, captureBackdrop bool) void {
     var style = takeStyle(&state, slot)
     var filters = copyCssFilters(&style.filters)
     restoreStyle(&state, slot, $style)
     if filters.len() == 0 {
-        snapshotWidgetContents(&state, slot, &nodes, &scene, clip, hasBackdrop, &backdrop)
+        snapshotWidgetContents(&state, slot, &nodes, &scene, clip, hasBackdrop, &backdrop, captureBackdrop)
         return
     }
     var inner = newArena<GpuNode>()
-    snapshotWidgetContents(&state, slot, &inner, &scene, .Unclipped, hasBackdrop, &backdrop)
+    snapshotWidgetContents(&state, slot, &inner, &scene, .Unclipped, hasBackdrop, &backdrop, false)
     appendCssFiltered(&nodes, &scene, $inner, &filters, clip)
 }
 
@@ -158,7 +159,7 @@ fn windowFrameBox(&state UiState, slot u32, kind widgetKind) Option<RoundedBox> 
     }
 }
 
-fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, hasBackdrop bool, &backdrop arena<GpuNode>) void {
+fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, hasBackdrop bool, &backdrop arena<GpuNode>, captureBackdrop bool) void {
     const node = nodeOf(&state, slot)
     const geometry = widgetGeometry(&state, slot)
     const frame = windowFrameBox(&state, slot, node.kind)
@@ -169,17 +170,29 @@ fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scen
         Some(border): { boxes = cssBoxesFromBorder(&style, border) }
     }
     if style.backdropFilters.len() > 0 {
-        appendBackdropFilter(&state, &nodes, &scene, &backdrop, hasBackdrop, &style.backdropFilters, boxes.border, clip)
+        var usedCapture = false
+        if captureBackdrop {
+            usedCapture = appendBackdropFilterCapture(&state, &nodes, &scene, &style.backdropFilters, boxes.border, clip)
+        }
+        if !usedCapture {
+            appendBackdropFilter(&state, &nodes, &scene, &backdrop, hasBackdrop, &style.backdropFilters, boxes.border, clip)
+        }
     }
     match widgetGlassOf(&state, slot) {
         None: {}
         Some(glass): {
             if glassValid(glass) && widgetGlassAcceleratedIn(&state, slot) {
-                var emptyBackdrop = newArena<GpuNode>()
-                if hasBackdrop {
-                    appendGlassBox(&state, &nodes, &scene, &backdrop, boxes.border, glass, clip)
-                } else {
-                    appendGlassBox(&state, &nodes, &scene, &emptyBackdrop, boxes.border, glass, clip)
+                var usedCapture = false
+                if captureBackdrop {
+                    usedCapture = appendGlassBoxCapture(&state, &nodes, &scene, boxes.border, glass, clip)
+                }
+                if !usedCapture {
+                    var emptyBackdrop = newArena<GpuNode>()
+                    if hasBackdrop {
+                        appendGlassBox(&state, &nodes, &scene, &backdrop, boxes.border, glass, clip)
+                    } else {
+                        appendGlassBox(&state, &nodes, &scene, &emptyBackdrop, boxes.border, glass, clip)
+                    }
                 }
             }
         }
@@ -274,7 +287,7 @@ fn appendGroupNode(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena
     const y = i32.From(reals.Whole(top)) else { return }
     const width = i32.From(reals.Whole(right - left)) else { return }
     const height = i32.From(reals.Whole(bottom - top)) else { return }
-    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height effect = groupEffectNone() size = 0 alpha = 255 shiftX = 0.0 shiftY = 0.0 source = -1 aux = -1 params = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] late = 0 })
     const pixelWidth = right - left
     const pixelHeight = bottom - top
     discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index, additive))
