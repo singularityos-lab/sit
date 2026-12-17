@@ -154,12 +154,14 @@ fn applyToplevelState(&state UiState, window u32, toplevel u32) void {
     const changed = node.toplevelState ^ toplevel
     node.toplevelState = toplevel
     node.maximized = (toplevel & toplevelStateMaximized()) != 0
-    node.fullscreen = (toplevel & toplevelStateFullscreen()) != 0
+    const fullscreen = (toplevel & toplevelStateFullscreen()) != 0
+    const fullscreenChanged = node.fullscreen != fullscreen
+    node.fullscreen = fullscreen
     restoreWidget(&state, window, $node)
     if changed != 0 {
         queueNotifyIn(&state, window, toplevelStateNotify())
     }
-    if (changed & toplevelStateFullscreen()) != 0 {
+    if fullscreenChanged {
         queueNotifyIn(&state, window, "fullscreened")
     }
     if (changed & toplevelStateMaximized()) != 0 {

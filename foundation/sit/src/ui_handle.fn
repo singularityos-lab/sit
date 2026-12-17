@@ -34,10 +34,11 @@ struct windowRequest {
     y f64
     edge i32
     parent u32
+    monitor Option<Monitor>
 }
 
 fn queueWindowRequest(&state UiState, window u32, kind u8, serial u32, x f64, y f64) void {
-    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y edge = 0 parent = noWidget() })
+    discard state.windowRequests.add(windowRequest { window = window kind = kind serial = serial x = x y = y edge = 0 parent = noWidget() monitor = .None })
 }
 
 /// The nearest WindowHandle at or above slot.
@@ -243,7 +244,7 @@ fn windowClickPressed(window WidgetId, click u32, x f64, y f64) void {
     discard gestureSetState(click, .Claimed)
     ui.Edit(fn(&state UiState) void capture(window, event, edge) {
         const slot = liveSlot(&state, window) else { return }
-        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestResize() serial = event.serial x = event.x y = event.y edge = edge parent = noWidget() })
+        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestResize() serial = event.serial x = event.x y = event.y edge = edge parent = noWidget() monitor = .None })
     })
     controllerReset(click)
 }
@@ -310,13 +311,11 @@ fn sendWindowRequest(toplevel xdgToplevel, seat Option<wlSeat>, request windowRe
         return
     }
     if kind == windowRequestFullscreen() {
-        toplevel.SetFullscreen(.None)
+        toplevel.SetFullscreen(fullscreenOutput(request.monitor))
         return
     }
     if kind == windowRequestUnfullscreen() {
-        if flags[1] {
-            toplevel.UnsetFullscreen()
-        }
+        toplevel.UnsetFullscreen()
         return
     }
     const bound = seat else { return }

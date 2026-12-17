@@ -324,6 +324,8 @@ struct widgetNode {
     useClientShadow bool
     maximized bool
     fullscreen bool
+    fullscreenSet bool
+    fullscreenMonitor Option<Monitor>
     resizable bool
     modal bool
     presented bool
@@ -532,6 +534,8 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         useClientShadow = false
         maximized = false
         fullscreen = false
+        fullscreenSet = false
+        fullscreenMonitor = .None
         gridAttach = [0, 1, 0, 1]
         gridSpacing = [0, 0]
         gridHomogeneous = [false, false]

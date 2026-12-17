@@ -539,6 +539,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
             }
         }
     }
+    sendInitialFullscreen(toplevel, id)
     sendPendingRequests(toplevel, globals.seat, id.Slot)
     surface.Commit()
     windowRecord {

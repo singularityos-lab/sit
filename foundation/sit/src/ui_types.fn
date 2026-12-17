@@ -920,11 +920,16 @@ contract IsWindow extends Widget {
     }
 
     fn Fullscreen(self) void {
-        requestWindowState(self.Id(), windowRequestFullscreen())
+        windowSetFullscreen(self.Id(), true, .None)
+    }
+
+    /// gtk_window_fullscreen_on_monitor.
+    fn FullscreenOnMonitor(self, monitor Monitor) void {
+        if monitor.IsValid() { windowSetFullscreen(self.Id(), true, .Some(monitor)) }
     }
 
     fn Unfullscreen(self) void {
-        requestWindowState(self.Id(), windowRequestUnfullscreen())
+        windowSetFullscreen(self.Id(), false, .None)
     }
 
     fn IsMaximized(self) bool {
@@ -932,7 +937,7 @@ contract IsWindow extends Widget {
     }
 
     fn IsFullscreen(self) bool {
-        windowStateHas(self.Id(), toplevelStateFullscreen())
+        widgetBool(self.Id(), fn(node widgetNode) bool { node.fullscreen })
     }
 
     fn IsActive(self) bool {

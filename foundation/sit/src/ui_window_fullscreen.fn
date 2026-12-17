@@ -1,0 +1,53 @@
+package sit
+
+fn fullscreenOutput(monitor Option<Monitor>) Option<wlOutput> {
+    const target = monitor else { return .None }
+    if !target.IsValid() return .None
+    const output = target.GetWlOutput()
+    if output.raw == 0 return .None
+    .Some(output)
+}
+
+/// gtk_window_fullscreen, gtk_window_fullscreen_on_monitor and gtk_window_unfullscreen.
+fn windowSetFullscreen(id WidgetId, fullscreen bool, monitor Option<Monitor>) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(fullscreen, monitor) {
+        var node = takeWidget(&state, slot)
+        node.fullscreenSet = true
+        node.fullscreenMonitor = monitor
+        if node.mapped {
+            restoreWidget(&state, slot, $node)
+            var kind = windowRequestUnfullscreen()
+            if fullscreen { kind = windowRequestFullscreen() }
+            discard state.windowRequests.add(windowRequest {
+                window = slot kind = kind serial = 0 x = 0.0 y = 0.0 edge = 0 parent = noWidget() monitor = monitor
+            })
+            markDrawPending(&state)
+            return
+        }
+        const changed = node.fullscreen != fullscreen
+        node.fullscreen = fullscreen
+        restoreWidget(&state, slot, $node)
+        if changed { queueNotifyIn(&state, slot, "fullscreened") }
+    })
+}
+
+/// The fullscreen part of gtk_window_compute_base_layout for a newly mapped toplevel.
+fn sendInitialFullscreen(toplevel xdgToplevel, id WidgetId) void {
+    var monitor Option<Monitor> = .None
+    var fullscreen = false
+    const specified = ui.Edit(fn(&state UiState) bool capture(id, &monitor, &fullscreen) {
+        const slot = liveSlot(&state, id) else { return false }
+        const node = takeWidget(&state, slot)
+        const requested = node.fullscreenSet
+        fullscreen = node.fullscreen
+        monitor = node.fullscreenMonitor
+        restoreWidget(&state, slot, $node)
+        requested
+    })
+    if !specified return
+    if fullscreen {
+        toplevel.SetFullscreen(fullscreenOutput(monitor))
+        return
+    }
+    toplevel.UnsetFullscreen()
+}

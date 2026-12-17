@@ -39,7 +39,7 @@ fn queueTransientParent(window WidgetId, parent WidgetId) void {
             None: {}
             Some(found): { parentSlot = found }
         }
-        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestSetParent() serial = 0 x = 0.0 y = 0.0 edge = 0 parent = parentSlot })
+        discard state.windowRequests.add(windowRequest { window = slot kind = windowRequestSetParent() serial = 0 x = 0.0 y = 0.0 edge = 0 parent = parentSlot monitor = .None })
     })
 }
 

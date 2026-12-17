@@ -160,7 +160,7 @@ fn layerQueuePush(&state UiState, slot u32) void {
     const presented = node.presented
     restoreWidget(&state, slot, $node)
     if !presented return
-    discard state.windowRequests.add(windowRequest { window = slot kind = layerRequestPush() serial = 0 x = 0.0 y = 0.0 edge = 0 parent = noWidget() })
+    discard state.windowRequests.add(windowRequest { window = slot kind = layerRequestPush() serial = 0 x = 0.0 y = 0.0 edge = 0 parent = noWidget() monitor = .None })
 }
 
 fn layerValidEdge(edge i32) bool {
