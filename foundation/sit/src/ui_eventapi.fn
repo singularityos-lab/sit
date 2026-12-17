@@ -267,6 +267,14 @@ contract Gesture {
     }
 }
 
+/// Connects the sequence cancellation handler without retaining the sequence.
+fn ConnectGestureCancel(gesture Gesture, $handler fn() void) SignalHandler {
+    gesture.OnCancel(fn(sequence EventSequence) void capture($handler) {
+        discard sequence
+        handler()
+    })
+}
+
 /// GtkGestureSingle.
 contract GestureSingle {
     fn ControllerId(self) ControllerId

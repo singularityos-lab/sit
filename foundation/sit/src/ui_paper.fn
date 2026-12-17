@@ -1,0 +1,38 @@
+package sit
+
+import std.text
+
+extern c fn paperNewLocale(mask i32, name *const u8, base *void) *void as newlocale
+extern c fn paperLocaleInfo(item i32, locale *void) *const u8 as nl_langinfo_l
+extern c fn paperFreeLocale(locale *void) void as freelocale
+
+/// GTK's default paper size for the process environment's LC_PAPER locale.
+fn PaperSizeGetDefault() String {
+    var localeName = ""
+    var width usize = 0
+    var height usize = 0
+    // SAFETY: the name is copied before freeing the locale. The GNU LC_PAPER size items return
+    // integral millimetres in the pointer value and are not dereferenced.
+    unsafe {
+        const locale = paperNewLocale(128, cString(""), null<*void>())
+        if isNull(locale) return "iso_a4"
+        height = pointerAddress(paperLocaleInfo(458752, locale))
+        width = pointerAddress(paperLocaleInfo(458753, locale))
+        localeName = wlTextAt(u64.From(pointerAddress(paperLocaleInfo(524287, locale))))
+        paperFreeLocale(locale)
+    }
+    if width == 210 && height == 297 return "iso_a4"
+    if width == 216 && height == 279 return "na_letter"
+    const separator = text.Find(localeName, "_") else { return "iso_a4" }
+    if separator != 2 && separator != 3 return "iso_a4"
+    const language = byteSlice(localeName, 0, separator)
+    const dot = text.Find(language, ".") else { separator }
+    const variant = text.Find(language, "@") else { separator }
+    if dot != separator || variant != separator return "iso_a4"
+    const country = byteSlice(localeName, separator + 1, separator + 3)
+    const letterTerritories = " BZ CA CL CO CR GT MX NI PA PH PR SV US VE "
+    const needle = " " + country + " "
+    const found = text.Find(letterTerritories, needle) else { return "iso_a4" }
+    discard found
+    "na_letter"
+}

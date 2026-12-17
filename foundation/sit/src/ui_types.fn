@@ -787,12 +787,18 @@ contract IsWindow extends Widget {
     }
 
     fn SetTitle(self, title String) void {
-        widgetSet(self.Id(), fn(&node widgetNode) void capture(title) { node.title = text.Copy(title) })
         const id = self.Id()
         ui.Edit(fn(&state UiState) void capture(id, title) {
-            a11yUpdateProperty(&state, id, .Label, AccessibleString(title))
             const slot = liveSlot(&state, id) else { return }
+            var node = takeWidget(&state, slot)
+            const changed = !text.Equal(node.title, title)
+            if changed { node.title = text.Copy(title) }
+            restoreWidget(&state, slot, $node)
+            if !changed return
+            queueResize(&state, slot)
+            a11yUpdateProperty(&state, id, .Label, AccessibleString(title))
             decorationsWindowTitleChanged(&state, slot)
+            queueNotifyIn(&state, slot, "title")
         })
         flushStateChanges()
     }

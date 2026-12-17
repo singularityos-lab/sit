@@ -71,6 +71,11 @@ fn DragIconForDrag(drag Drag) DragIcon {
     DragIcon { id = icon thread = currentUiThread() }
 }
 
+/// gtk_drag_icon_get_for_drag.
+fn NewDragIconGetForDrag(drag Drag) DragIcon {
+    DragIconForDrag(drag)
+}
+
 /// gtk_drag_icon_set_from_paintable.
 fn DragIconSetFromPaintable(drag Drag, paintable Paintable, hotX i32, hotY i32) void {
     drag.SetHotspot(hotX, hotY)
