@@ -946,6 +946,11 @@ contract IsWindow extends Widget {
         requestWindowState(self.Id(), windowRequestMinimize())
     }
 
+    /// gtk_window_unminimize.
+    fn Unminimize(self) void {
+        windowUnminimize(self.Id())
+    }
+
     fn Fullscreen(self) void {
         windowSetFullscreen(self.Id(), true, .None)
     }

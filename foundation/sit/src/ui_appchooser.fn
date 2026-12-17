@@ -4,6 +4,59 @@ import sit.gio as gio
 import sinty.collections as collections
 import std.text
 
+extern c var appChooserEnvironmentNative **u8 as __environ
+extern c fn appChooserSpawnNative(pid *i32, program *const u8, fileActions *void, attributes *void, arguments **u8, environment **u8) i32 as posix_spawn
+extern c fn appChooserWaitNative(pid i32, status *i32, options i32) i32 as waitpid
+
+fn chooserSoftwareError(parent Window, details String) void {
+    const window = newDialogWindow()
+    const id = window.Id()
+    const dialog = dialogValue(id) else { return }
+    window.SetTitle("Failed to start GNOME Software")
+    window.SetTransientFor(parent)
+    window.SetModal(true)
+    window.SetDestroyWithParent(true)
+    window.SetAccessibleRole(.AlertDialog)
+    const content = Box { id = dialog.contentArea thread = currentUiThread() }
+    const label = NewLabel(details)
+    label.SetWrap(true)
+    content.Append(label)
+    const close = NewButtonWithMnemonic("_Close")
+    dialogAddActionWidget(id, close, ResponseClose())
+    window.SetDefaultWidget(close)
+    discard subscribeValues(id, eventDialogResponse(), fn(value i64, unneeded i64, extra i64) void capture(window) {
+        discard value
+        discard unneeded
+        discard extra
+        window.Destroy()
+    })
+    window.Present()
+}
+
+fn chooserOpenSoftware(parent Window, path String, kind String) void {
+    const argumentText = if kind == "" { "--mode=overview" } else { "--search=" + kind }
+    const program = wlCString(path)
+    const argument = wlCString(argumentText)
+    var pid i32 = 0
+    var status i32 = 0
+    // SAFETY: program, argument and argv live through posix_spawn, which reads the inherited environment.
+    unsafe {
+        const name = pointerFromAddress<*u8>(usize.From(program.address))
+        const option = pointerFromAddress<*u8>(usize.From(argument.address))
+        var argv [3]*u8 = [name, option, null<*u8>()]
+        status = appChooserSpawnNative(addressOf(pid), pointerCast<*const u8>(name), null<*void>(), null<*void>(), addressOf(argv[0]), appChooserEnvironmentNative)
+    }
+    if status != 0 {
+        chooserSoftwareError(parent, gio.ErrorStringForErrno(status))
+        return
+    }
+    const child = pid
+    discard AddTimeout(PriorityDefault(), 250, fn() bool capture(child) {
+        // SAFETY: WNOHANG reaps child only once it exits. No status is needed.
+        unsafe { return appChooserWaitNative(child, null<*i32>(), 1) == 0 }
+    })
+}
+
 fn chooserText(item ModelItem) String {
     match item {
         Text(value): text.Copy(value)
@@ -223,6 +276,18 @@ fn ChooseApplication(parent IsWindow, kind String, $chosen fn(Option<gio.AppInfo
     const more = NewButtonWithMnemonic("_View All Apps")
     more.SetReceivesDefault(true)
     inner.Append(more)
+    match gio.FindProgramForPath("gnome-software", .None, .None) {
+        Some(path): {
+            const software = NewButtonWithMnemonic("_Find New Apps")
+            software.SetReceivesDefault(true)
+            const softwareType = text.Copy(kind)
+            discard software.OnClicked(fn() void capture(window, $path, $softwareType) {
+                chooserOpenSoftware(window, path, softwareType)
+            })
+            inner.Append(software)
+        }
+        None: {}
+    }
     const cancel = NewButtonWithMnemonic("_Cancel")
     const accept = NewButtonWithMnemonic("_Select")
     dialogAddActionWidget(id, cancel, ResponseCancel())

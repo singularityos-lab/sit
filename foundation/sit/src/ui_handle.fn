@@ -342,3 +342,20 @@ fn requestWindowState(window WidgetId, kind u8) void {
         queueWindowRequest(&state, slot, kind, 0, 0.0, 0.0)
     })
 }
+
+
+/// Clears a pending initial minimize. Wayland presents a mapped toplevel's base layout.
+fn windowUnminimize(window WidgetId) void {
+    ui.Edit(fn(&state UiState) void capture(window) {
+        const slot = liveSlot(&state, window) else { return }
+        var pending = replace state.windowRequests with newArena<windowRequest>()
+        var index u64 = 0
+        while index < pending.len() {
+            const request = pending.take(index) else { break }
+            index += 1
+            if request.window == slot && request.kind == windowRequestMinimize() continue
+            discard state.windowRequests.add(request)
+        }
+        if widgetIsMapped(&state, slot) { queueAllocate(&state, slot) }
+    })
+}
