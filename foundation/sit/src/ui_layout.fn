@@ -175,6 +175,7 @@ fn usesLayoutManager(kind widgetKind) bool {
         Revealer: false
         Stack: false
         Button: true
+        LinkButton: true
         ToggleButton: true
         CheckButton: true
         WindowHandle: true
@@ -277,6 +278,7 @@ fn requestMode(&state UiState, slot u32) SizeRequestMode {
         Revealer: revealerRequestMode(&state, slot)
         Stack: stackRequestMode(&state, slot)
         Button: childrenRequestMode(&state, slot)
+        LinkButton: childrenRequestMode(&state, slot)
         ToggleButton: childrenRequestMode(&state, slot)
         CheckButton: childrenRequestMode(&state, slot)
         WindowHandle: childrenRequestMode(&state, slot)
@@ -537,6 +539,7 @@ fn measureContents(&state UiState, slot u32, orientation Orientation, forSize i3
         Revealer: revealerMeasure(&state, slot, orientation, forSize)
         Stack: stackMeasure(&state, slot, orientation, forSize)
         Button: binMeasure(&state, slot, orientation, forSize)
+        LinkButton: binMeasure(&state, slot, orientation, forSize)
         ToggleButton: binMeasure(&state, slot, orientation, forSize)
         CheckButton: boxMeasureAs(&state, slot, .Horizontal, orientation, forSize)
         WindowHandle: binMeasure(&state, slot, orientation, forSize)
@@ -1708,6 +1711,7 @@ fn allocateContents(&state UiState, slot u32, kind widgetKind, contentX i32, con
         Revealer: revealerAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         Stack: stackAllocate(&state, slot, contentX, contentY, aw, ah)
         Button: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
+        LinkButton: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         ToggleButton: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
         CheckButton: boxAllocateAs(&state, slot, .Horizontal, contentX, contentY, aw, ah, ab)
         WindowHandle: binAllocate(&state, slot, contentX, contentY, aw, ah, ab)
@@ -1782,6 +1786,7 @@ fn kindIsWindow(kind widgetKind) bool {
         Stack: false
         Label: false
         Button: false
+        LinkButton: false
         ToggleButton: false
         CheckButton: false
         Image: false

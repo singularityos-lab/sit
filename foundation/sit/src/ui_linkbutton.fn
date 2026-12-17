@@ -1,0 +1,391 @@
+package sit
+
+import sit.gio as gio
+import std.text
+
+/// ::activate-link of GtkLinkButton.
+fn eventLinkButtonActivateLink() u8 { 239 }
+
+/// The fields of GtkLinkButton.
+struct linkButtonState {
+    uri String
+    visited bool
+    popupMenu WidgetId
+    source DragSource
+}
+
+fn linkButtonOf(&state UiState, slot u32) linkButtonState {
+    const data = takeExtra(&state, slot)
+    match data {
+        LinkButton(value): {
+            const copy = linkButtonState { uri = text.Copy(value.uri) visited = value.visited popupMenu = value.popupMenu source = value.source }
+            var back extraData = .LinkButton(value)
+            restoreExtra(&state, slot, $back)
+            copy
+        }
+        _: panic("widget is not a link button")
+    }
+}
+
+fn editLinkButtonIn(&state UiState, slot u32, change fn(&linkButtonState) void) void {
+    const data = takeExtra(&state, slot)
+    match data {
+        LinkButton(value): {
+            var item = value
+            change(&item)
+            var back extraData = .LinkButton(item)
+            restoreExtra(&state, slot, $back)
+        }
+        _: panic("widget is not a link button")
+    }
+}
+
+fn linkButtonValue(id WidgetId) Option<linkButtonState> {
+    ui.Edit(fn(&state UiState) Option<linkButtonState> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if !isLinkButtonSlot(&state, slot) return .None
+        .Some(linkButtonOf(&state, slot))
+    })
+}
+
+fn linkButtonEdit(id WidgetId, change fn(&linkButtonState) void) void {
+    ui.Edit(fn(&state UiState) void capture(id, change) {
+        const slot = liveSlot(&state, id) else { return }
+        editLinkButtonIn(&state, slot, change)
+    })
+}
+
+fn linkButtonNotify(id WidgetId, property String) void {
+    ui.Edit(fn(&state UiState) void capture(id, property) {
+        const slot = liveSlot(&state, id) else { return }
+        queueNotifyIn(&state, slot, property)
+    })
+    flushStateChanges()
+}
+
+fn isLinkButtonSlot(&state UiState, slot u32) bool {
+    match widgetKindOf(&state, slot) {
+        LinkButton: true
+        _: false
+    }
+}
+
+/// gtk_link_button_finalize: the context menu goes with the button.
+fn linkButtonDispose(&state UiState, value linkButtonState) void {
+    const popup = liveSlot(&state, value.popupMenu) else { return }
+    unparentIn(&state, popup)
+}
+
+fn linkButtonChildRemoved(&state UiState, slot u32, child u32) void {
+    const value = linkButtonOf(&state, slot)
+    if slotOrNone(&state, value.popupMenu) != child return
+    editLinkButtonIn(&state, slot, fn(&item linkButtonState) void { item.popupMenu = noWidgetId() })
+}
+
+fn linkButtonClassActions(&list arena<classAction>) void {
+    addClassAction(&list, "clipboard.copy")
+    addClassAction(&list, "menu.popup")
+}
+
+/// gtk_link_button_activate_clipboard_copy and gtk_link_button_popup_menu.
+fn runLinkButtonAction(id WidgetId, name String) bool {
+    if name == "clipboard.copy" {
+        const value = linkButtonValue(id) else { return false }
+        clipboardStore(false, text.Copy(value.uri))
+        return true
+    }
+    if name == "menu.popup" {
+        linkButtonDoPopup(id, -1.0, -1.0)
+        return true
+    }
+    false
+}
+
+/// gtk_link_button_get_menu_model.
+fn linkButtonMenuModel() Menu {
+    const menu = NewMenu()
+    const section = NewMenu()
+    section.AppendItem(contextMenuItem("_Copy URL", "clipboard.copy"))
+    menu.AppendSection(.None, section)
+    menu
+}
+
+/// gtk_link_button_do_popup.
+fn linkButtonDoPopup(id WidgetId, x f64, y f64) void {
+    const value = linkButtonValue(id) else { return }
+    var menu = value.popupMenu
+    const live = ui.Edit(fn(&state UiState) bool capture(menu) {
+        const slot = liveSlot(&state, menu) else { return false }
+        discard slot
+        true
+    })
+    if !live {
+        const popup = NewPopoverMenuFromModel(linkButtonMenuModel())
+        popup.SetParent(WidgetRef { id = id thread = currentUiThread() })
+        popup.SetPosition(.Bottom)
+        popup.SetHasArrow(false)
+        popup.SetHalign(.Start)
+        menu = popup.id
+        const created = popup.id
+        linkButtonEdit(id, fn(&item linkButtonState) void capture(created) { item.popupMenu = created })
+    }
+    const popover = PopoverMenu { id = menu thread = currentUiThread() }
+    if x != -1.0 && y != -1.0 {
+        popover.SetPointingTo(.Some(Rectangle { X = clampedInt(x) Y = clampedInt(y) Width = 1 Height = 1 }))
+    } else {
+        popover.SetPointingTo(.None)
+    }
+    popover.Popup()
+}
+
+/// gtk_link_button_pressed_cb.
+fn linkButtonPressed(id WidgetId, gesture GestureClick, x f64, y f64) void {
+    const widget = WidgetRef { id = id thread = currentUiThread() }
+    if !widget.HasFocus() {
+        discard widget.GrabFocus()
+    }
+    const value = linkButtonValue(id) else { return }
+    const contextMenu = gesture.GetCurrentButton() == 3 && (gesture.GetCurrentEventState() & (ModifierTypeButton1Mask() | ModifierTypeButton2Mask() | ModifierTypeButton3Mask() | ModifierTypeButton4Mask() | ModifierTypeButton5Mask())) == 0
+    if contextMenu && !text.IsEmpty(value.uri) {
+        linkButtonDoPopup(id, x, y)
+        discard gesture.SetState(.Claimed)
+        return
+    }
+    discard gesture.SetState(.Denied)
+}
+
+/// gtk_link_button_activate_link: a file uri goes to a file launcher, any other to a uri launcher.
+fn linkButtonActivateLink(id WidgetId) bool {
+    const value = linkButtonValue(id) else { return true }
+    const parent = WidgetRef { id = id thread = currentUiThread() }.AsWindow()
+    const uri = text.Copy(value.uri)
+    const scheme = gio.UriPeekScheme(uri) else { "" }
+    if scheme == "file" {
+        const launcher = NewFileLauncherFor(uri)
+        const started = spawn linkButtonLaunchFile(launcher, parent)
+        holdColorTask(id, $started)
+    } else {
+        const launcher = NewUriLauncher(uri)
+        const started = spawn linkButtonLaunchUri(launcher, parent)
+        holdColorTask(id, $started)
+    }
+    LinkButton { id = id thread = currentUiThread() }.SetVisited(true)
+    true
+}
+
+/// launch_done for a file launcher.
+task linkButtonLaunchFile(launcher FileLauncher, parent Option<Window>) void {
+    const started = launcher.Launch(parent, .None)
+    const result = $started.wait()
+    match result {
+        Ok(success): { discard success }
+        Err(error): { Warning("Gtk", "Failed to launch handler: " + LaunchErrorMessage(error)) }
+    }
+}
+
+/// launch_done for a uri launcher.
+task linkButtonLaunchUri(launcher UriLauncher, parent Option<Window>) void {
+    const started = launcher.Launch(parent, .None)
+    const result = $started.wait()
+    match result {
+        Ok(success): { discard success }
+        Err(error): { Warning("Gtk", "Failed to launch handler: " + LaunchErrorMessage(error)) }
+    }
+}
+
+/// gtk_link_button_clicked: ::activate-link, its class handler last, stopping at the first
+/// handler that returns TRUE.
+fn linkButtonClicked(id WidgetId) bool {
+    const isLink = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        isLinkButtonSlot(&state, slot)
+    })
+    if !isLink return false
+    const handled = emitEach(id, eventLinkButtonActivateLink(), fn(&callback eventCallback) bool {
+        match callback {
+            Predicate(handler): handler()
+            _: false
+        }
+    })
+    if !handled {
+        discard linkButtonActivateLink(id)
+    }
+    true
+}
+
+/// gtk_link_button_query_tooltip_cb: the uri, unless the label already shows it or a tooltip is set.
+fn linkButtonQueryTooltip(id WidgetId, tooltip Tooltip) bool {
+    const value = linkButtonValue(id) else { return false }
+    const button = LinkButton { id = id thread = currentUiThread() }
+    const label = button.GetLabel()
+    const tip = WidgetRef { id = id thread = currentUiThread() }.GetTooltipText()
+    const uri = text.Copy(value.uri)
+    if tip == "" && uri != "" && label != uri {
+        tooltip.SetText(.Some(uri))
+        return true
+    }
+    false
+}
+
+/// gtk_link_button_init.
+fn linkButtonInit(id WidgetId) void {
+    const button = Button { id = id thread = currentUiThread() }
+    button.SetHasFrame(false)
+    const widget = WidgetRef { id = id thread = currentUiThread() }
+    widget.SetStateFlags(StateFlagsLink(), false)
+    widget.SetHasTooltip(true)
+    discard widget.OnQueryTooltip(fn(x i32, y i32, keyboardTip bool, tooltip Tooltip) bool capture(id) {
+        discard x
+        discard y
+        discard keyboardTip
+        linkButtonQueryTooltip(id, tooltip)
+    })
+    const source = NewDragSource()
+    widget.AddController(source)
+    const gesture = NewGestureClick()
+    gesture.SetTouchOnly(false)
+    gesture.SetButton(0)
+    gesture.SetPropagationPhase(.Bubble)
+    const handle = gesture
+    discard gesture.OnPressed(fn(presses i32, x f64, y f64) void capture(id, handle) {
+        discard presses
+        linkButtonPressed(id, handle, x, y)
+    })
+    widget.AddController(gesture)
+    widget.AddCssClass("link")
+    widget.SetCursorFromName("pointer")
+    const bindings = NewShortcutController()
+    bindings.SetScope(.Managed)
+    bindings.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalF10(), ModifierTypeShiftMask()), NewNamedAction("menu.popup")))
+    bindings.AddShortcut(NewShortcut(NewKeyvalTrigger(keyvalMenu(), 0), NewNamedAction("menu.popup")))
+    widget.AddController(bindings)
+    ui.Edit(fn(&state UiState) void capture(id, source) {
+        const slot = liveSlot(&state, id) else { return }
+        var data extraData = .LinkButton(linkButtonState { uri = "" visited = false popupMenu = noWidgetId() source = source })
+        attachExtra(&state, slot, $data)
+    })
+}
+
+/// GtkLinkButton.
+struct LinkButton implements Widget {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId {
+        self.id
+    }
+
+    fn asButton(self) Button {
+        Button { id = self.id thread = self.thread }
+    }
+
+    /// gtk_link_button_set_uri: a new uri is not visited and drags as the link.
+    fn SetUri(self, uri String) void {
+        const found = linkButtonValue(self.id) else { return }
+        if found.uri == uri return
+        linkButtonEdit(self.id, fn(&item linkButtonState) void capture(uri) { item.uri = text.Copy(uri) })
+        found.source.SetContent(.Some(newLinkContentProvider(uri)))
+        linkButtonNotify(self.id, "uri")
+        self.SetVisited(false)
+    }
+
+    /// gtk_link_button_get_uri.
+    fn GetUri(self) String {
+        const value = linkButtonValue(self.id) else { return "" }
+        text.Copy(value.uri)
+    }
+
+    /// gtk_link_button_set_visited: the link or visited state flag follows.
+    fn SetVisited(self, visited bool) void {
+        const found = linkButtonValue(self.id) else { return }
+        if found.visited == visited return
+        linkButtonEdit(self.id, fn(&item linkButtonState) void capture(visited) { item.visited = visited })
+        const widget = WidgetRef { id = self.id thread = self.thread }
+        if visited {
+            widget.UnsetStateFlags(StateFlagsLink())
+            widget.SetStateFlags(StateFlagsVisited(), false)
+        } else {
+            widget.SetStateFlags(StateFlagsLink(), false)
+            widget.UnsetStateFlags(StateFlagsVisited())
+        }
+        linkButtonNotify(self.id, "visited")
+    }
+
+    /// gtk_link_button_get_visited.
+    fn GetVisited(self) bool {
+        const value = linkButtonValue(self.id) else { return false }
+        value.visited
+    }
+
+    fn SetLabel(self, value String) void {
+        self.asButton().SetLabel(value)
+    }
+
+    fn GetLabel(self) String {
+        self.asButton().GetLabel()
+    }
+
+    fn SetUseUnderline(self, useUnderline bool) void {
+        self.asButton().SetUseUnderline(useUnderline)
+    }
+
+    fn GetUseUnderline(self) bool {
+        self.asButton().GetUseUnderline()
+    }
+
+    fn SetChild(self, child Widget) void {
+        self.asButton().SetChild(child)
+    }
+
+    fn GetChild(self) Option<WidgetRef> {
+        self.asButton().GetChild()
+    }
+
+    fn SetHasFrame(self, hasFrame bool) void {
+        self.asButton().SetHasFrame(hasFrame)
+    }
+
+    fn GetHasFrame(self) bool {
+        self.asButton().GetHasFrame()
+    }
+
+    fn OnClicked(self, $handler fn() void) Subscription {
+        self.asButton().OnClicked($handler)
+    }
+
+    /// ::activate-link: a handler that returns true stops the default launch.
+    fn OnActivateLink(self, $handler fn() bool) Subscription {
+        subscribeCallback(self.id, eventLinkButtonActivateLink(), .Predicate(handler))
+    }
+}
+
+/// gtk_link_button_new: the uri is also the label.
+fn NewLinkButton(uri String) LinkButton {
+    NewLinkButtonWithLabel(uri, .None)
+}
+
+/// gtk_link_button_new_with_label.
+fn NewLinkButtonWithLabel(uri String, label Option<String>) LinkButton {
+    const button = LinkButton { id = createHandleId(.LinkButton) thread = currentUiThread() }
+    widgetSet(button.id, fn(&node widgetNode) void { node.focusable = true })
+    attachClassShortcuts(button.id)
+    attachButtonGesture(button.id)
+    linkButtonInit(button.id)
+    match label {
+        Some(shown): button.SetLabel(shown)
+        None: button.SetLabel(uri)
+    }
+    button.SetUri(uri)
+    button
+}
+
+/// The link button behind a widget handle, when it is one.
+fn LinkButtonOf(widget Widget) Option<LinkButton> {
+    const id = widget.Id()
+    if !widgetKindIs(id, .LinkButton) return .None
+    .Some(LinkButton { id = id thread = currentUiThread() })
+}
+
+fn LinkButtonType() usize {
+    216
+}

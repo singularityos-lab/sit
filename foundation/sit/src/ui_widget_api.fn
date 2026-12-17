@@ -116,9 +116,10 @@ fn widgetSlotIsType(&state UiState, slot u32, tipo usize) bool {
     }
     if tipo == BoxType() return kind == .Box
     if tipo == ButtonType() {
-        if kind == .Button return true
+        if kind == .Button || kind == .LinkButton return true
         return kind == .ToggleButton
     }
+    if tipo == LinkButtonType() return kind == .LinkButton
     if tipo == ToggleButtonType() return kind == .ToggleButton
     if tipo == CheckButtonType() return kind == .CheckButton
     if tipo == LabelType() return kind == .Label
@@ -194,7 +195,7 @@ fn widgetIsType(id WidgetId, tipo usize) bool {
 fn widgetKindCast(kind widgetKind, want u8) bool {
     if want == 1 return kind == .Box
     if want == 2 {
-        if kind == .Button return true
+        if kind == .Button || kind == .LinkButton return true
         return kind == .ToggleButton
     }
     if want == 3 return kind == .Image

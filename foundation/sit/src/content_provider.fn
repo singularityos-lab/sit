@@ -180,7 +180,21 @@ fn NewContentProviderUnion(providers [ContentProvider]) ContentProvider {
 
 fn partFormats(&part contentPart) ContentFormats {
     if part.isBytes return ContentFormatsForMimeTypes([text.Copy(part.mime)])
+    if part.mime == "linkdrop" {
+        return formatsUnion(ContentFormatsForGtype(part.value.Type), ContentFormatsForMimeTypes(["text/uri-list", "_NETSCAPE_URL"]))
+    }
     ContentFormatsForGtype(part.value.Type)
+}
+
+/// GtkLinkContent of a link button with uri: the string uri and CRLF, advertised with the link
+/// drop types it cannot write.
+fn newLinkContentProvider(uri String) ContentProvider {
+    const id = ui.Edit(fn(&state UiState) u64 capture(uri) {
+        var parts = newArena<contentPart>()
+        discard parts.add(contentPart { isBytes = false mime = "linkdrop" data = bytes.FromText("") value = ContentValueOfString(text.Copy(uri) + "\r\n") })
+        addProvider(&state, $parts)
+    })
+    ContentProvider { Id = id thread = currentUiThread() }
 }
 
 /// gdk_content_provider_ref_formats: the union of the formats of every part, in order.

@@ -12,6 +12,7 @@ enum extraData {
     CenterBox(centerState)
     Expander(expanderState)
     SearchBar(searchBarState)
+    LinkButton(linkButtonState)
     Paned(panedState)
     Popover(popoverState)
     Calendar(calendarState)
@@ -310,6 +311,7 @@ fn disposeExtra(&state UiState, data extraData) void {
         Viewport(value): viewportDispose(&state, value)
         Expander(value): expanderDispose(&state, value)
         SearchBar(value): searchBarDispose(&state, value)
+        LinkButton(value): linkButtonDispose(&state, value)
         Popover(value): {
             popoverMenuDispose(&state, value.menu)
             popoverDispose(value)
@@ -363,6 +365,7 @@ fn extraChildRemoved(&state UiState, parent u32, child u32) void {
         Paned: panedChildRemoved(&state, parent, child)
         Expander: expanderChildRemoved(&state, parent, child)
         SearchBar: searchBarChildRemoved(&state, parent, child)
+        LinkButton: linkButtonChildRemoved(&state, parent, child)
         CenterBox: centerChildRemoved(&state, parent, child)
         Frame: frameChildRemoved(&state, parent, child)
         TextView: textViewChildRemoved(&state, parent, child)

@@ -1315,6 +1315,15 @@ contract Widget {
         .Some(WidgetRef { id = found thread = currentUiThread() })
     }
 
+    /// gtk_widget_contains: whether the point, in widget coordinates, is inside the widget's shape.
+    fn Contains(self, x f64, y f64) bool {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) bool capture(id, x, y) {
+            const slot = liveSlot(&state, id) else { return false }
+            widgetPickContainsIn(&state, slot, x, y)
+        })
+    }
+
     /// gtk_widget_queue_allocate.
     fn QueueAllocate(self) void {
         widgetQueueAllocate(self.Id())
@@ -1353,6 +1362,7 @@ fn widgetTypeName(kind widgetKind) String {
         Stack: "SitStack"
         Label: "SitLabel"
         Button: "SitButton"
+        LinkButton: "SitLinkButton"
         ToggleButton: "SitToggleButton"
         CheckButton: "SitCheckButton"
         Image: "SitImage"
@@ -1526,6 +1536,7 @@ fn kindComputesExpand(kind widgetKind) bool {
         Box: true
         Grid: true
         Button: true
+        LinkButton: true
         ToggleButton: true
         Revealer: true
         Stack: true

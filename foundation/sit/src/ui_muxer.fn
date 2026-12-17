@@ -83,6 +83,7 @@ fn classActionsOf(kind widgetKind) own arena<classAction> {
     var list = newArena<classAction>()
     match kind {
         Label: { labelClassActions(&list) }
+        LinkButton: { linkButtonClassActions(&list) }
         Text: { textClassActions(&list) }
         TextView: { textViewClassActions(&list) }
         Window: {
@@ -122,6 +123,7 @@ fn classActionFind(kind widgetKind, name String) Option<classAction> {
 /// Runs a class action's activate function outside the state borrow.
 fn runClassAction(widget WidgetId, name String, parameter Option<gvariant.Variant>) void {
     if runTextKindClassAction(widget, name) return
+    if runLinkButtonAction(widget, name) return
     if text.Equal(name, "color.select") {
         colorChooserActivateSelect(widget, parameter)
         return
@@ -1340,6 +1342,10 @@ fn activateActionHelper(id WidgetId) void {
 /// GtkButton::clicked: the toggle class handler runs first, then the handlers, then
 /// gtk_real_button_clicked, connected after, activates the action helper.
 fn emitButtonClicked(button WidgetId) void {
+    if linkButtonClicked(button) {
+        emitEvent(button, eventClicked())
+        return
+    }
     toggleButtonClicked(button)
     emitEvent(button, eventClicked())
     activateActionHelper(button)

@@ -59,6 +59,7 @@ fn focusRoot(&state UiState, slot u32) u32 {
         Stack: noWidget()
         Label: noWidget()
         Button: noWidget()
+        LinkButton: noWidget()
         ToggleButton: noWidget()
         CheckButton: noWidget()
         Image: noWidget()
@@ -541,6 +542,7 @@ fn focusUsesBoxLayout(&state UiState, slot u32) bool {
         Window: false
         Label: false
         Button: false
+        LinkButton: false
         ToggleButton: false
         CheckButton: true
         Image: false
@@ -602,6 +604,7 @@ fn childFocus(&state UiState, slot u32, direction DirectionType) bool {
         Stack: focusMove(&state, slot, direction)
         Label: labelFocusHandler(&state, slot, direction)
         Button: realFocusHandler(&state, slot, direction)
+        LinkButton: realFocusHandler(&state, slot, direction)
         ToggleButton: realFocusHandler(&state, slot, direction)
         CheckButton: checkButtonFocusHandler(&state, slot, direction)
         Image: realFocusHandler(&state, slot, direction)
