@@ -878,8 +878,34 @@ fn readPortalResponse(arguments gvariant.Variant, &request portalRequest) portal
     outcome
 }
 
-/// gtk_file_chooser_native_portal_show and its response: one FileChooser request on the session bus.
-task fileChooserPortal($request portalRequest, $cancellation Option<concurrent.Cancellation>) portalOutcome {
+/// gtk_file_chooser_native_portal_show and its response: keep the exported parent alive
+/// until the portal has dismissed, accepted or cancelled the dialog.
+task fileChooserPortal($request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>) portalOutcome {
+    if cancellationRequested(cancellation) {
+        var cancelled = failedOutcome("Cancelled by application")
+        cancelled.failed = false
+        cancelled.response = portalResponseClosed()
+        return cancelled
+    }
+    var asked = request
+    var exported Option<exportedWindow> = .None
+    if parent.Slot != noWidget() {
+        const surface = launchSurfaceOfWindow(parent)
+        match launchExportToplevel(surface) {
+            Some(window): {
+                asked.parentWindow = text.Copy(window.handle)
+                exported = .Some(window)
+            }
+            None: {}
+        }
+    }
+    const choosing = spawn fileChooserPortalRequest($asked, $cancellation)
+    const result = $choosing.wait()
+    launchReleaseExported(exported)
+    result
+}
+
+task fileChooserPortalRequest($request portalRequest, $cancellation Option<concurrent.Cancellation>) portalOutcome {
     var asked = request
     const path = dbus.SessionBusPath() else { return failedOutcome("The session bus is not available") }
     const connecting = spawn dbus.Connect($path)
@@ -1024,20 +1050,20 @@ fn choiceEncoding(&outcome portalOutcome) Option<String> {
     textEncodingFromName(chosen)
 }
 
-task fileDialogSingle($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<String, DialogError> {
-    const asking = spawn fileChooserPortal($request, $cancellation)
+task fileDialogSingle($request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>) Result<String, DialogError> {
+    const asking = spawn fileChooserPortal($request, parent, $cancellation)
     const outcome = $asking.wait()
     portalFirstFile($outcome)
 }
 
-task fileDialogMultiple($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<own collections.List<String>, DialogError> {
-    const asking = spawn fileChooserPortal($request, $cancellation)
+task fileDialogMultiple($request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>) Result<own collections.List<String>, DialogError> {
+    const asking = spawn fileChooserPortal($request, parent, $cancellation)
     const outcome = $asking.wait()
     portalFiles($outcome)
 }
 
-task fileDialogOpenText($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<TextFileChoice, DialogError> {
-    const asking = spawn fileChooserPortal($request, $cancellation)
+task fileDialogOpenText($request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>) Result<TextFileChoice, DialogError> {
+    const asking = spawn fileChooserPortal($request, parent, $cancellation)
     var outcome = $asking.wait()
     const encoding = choiceEncoding(&outcome)
     const path = match portalFirstFile($outcome) {
@@ -1047,8 +1073,8 @@ task fileDialogOpenText($request portalRequest, $cancellation Option<concurrent.
     .Ok(TextFileChoice { Path = path Encoding = encoding })
 }
 
-task fileDialogOpenTexts($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<TextFilesChoice, DialogError> {
-    const asking = spawn fileChooserPortal($request, $cancellation)
+task fileDialogOpenTexts($request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>) Result<TextFilesChoice, DialogError> {
+    const asking = spawn fileChooserPortal($request, parent, $cancellation)
     var outcome = $asking.wait()
     const encoding = choiceEncoding(&outcome)
     const paths = match portalFiles($outcome) {
@@ -1058,8 +1084,8 @@ task fileDialogOpenTexts($request portalRequest, $cancellation Option<concurrent
     .Ok(TextFilesChoice { Paths = paths Encoding = encoding })
 }
 
-task fileDialogSaveText($request portalRequest, $cancellation Option<concurrent.Cancellation>) Result<SavedTextFileChoice, DialogError> {
-    const asking = spawn fileChooserPortal($request, $cancellation)
+task fileDialogSaveText($request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>) Result<SavedTextFileChoice, DialogError> {
+    const asking = spawn fileChooserPortal($request, parent, $cancellation)
     var outcome = $asking.wait()
     const encoding = choiceEncoding(&outcome)
     var lineEnding Option<String> = .Some("\n")
@@ -1072,6 +1098,11 @@ task fileDialogSaveText($request portalRequest, $cancellation Option<concurrent.
         Err(problem): { return .Err(problem) }
     }
     .Ok(SavedTextFileChoice { Path = path Encoding = encoding LineEnding = lineEnding })
+}
+
+fn fileDialogParentId(parent Option<Window>) WidgetId {
+    const window = parent else { return noWidgetId() }
+    window.Id()
 }
 
 /// GtkFileDialog: asks for files and folders through the xdg-desktop-portal FileChooser.
@@ -1277,64 +1308,106 @@ struct FileDialog {
         })
     }
 
+    fn OpenAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(FileDialog, $FileDialogResult) void) void {
+        const asked = self.request(.Open, false)
+        startFileDialogAsync(self.index, .Open, false, $asked, fileDialogParentId(parent), $cancellation, $ready)
+    }
+
+    fn OpenFinish(self, $result FileDialogResult) Result<String, DialogError> {
+        const outcome = fileDialogFinish(self.index, .Open, false, $result)
+        portalFirstFile($outcome)
+    }
+
+    fn OpenMultipleAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(FileDialog, $FileDialogResult) void) void {
+        const asked = self.request(.Open, true)
+        startFileDialogAsync(self.index, .Open, true, $asked, fileDialogParentId(parent), $cancellation, $ready)
+    }
+
+    fn OpenMultipleFinish(self, $result FileDialogResult) Result<own collections.List<String>, DialogError> {
+        const outcome = fileDialogFinish(self.index, .Open, true, $result)
+        portalFiles($outcome)
+    }
+
+    fn SelectFolderAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(FileDialog, $FileDialogResult) void) void {
+        const asked = self.request(.SelectFolder, false)
+        startFileDialogAsync(self.index, .SelectFolder, false, $asked, fileDialogParentId(parent), $cancellation, $ready)
+    }
+
+    fn SelectFolderFinish(self, $result FileDialogResult) Result<String, DialogError> {
+        const outcome = fileDialogFinish(self.index, .SelectFolder, false, $result)
+        portalFirstFile($outcome)
+    }
+
+    fn SelectMultipleFoldersAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(FileDialog, $FileDialogResult) void) void {
+        const asked = self.request(.SelectFolder, true)
+        startFileDialogAsync(self.index, .SelectFolder, true, $asked, fileDialogParentId(parent), $cancellation, $ready)
+    }
+
+    fn SelectMultipleFoldersFinish(self, $result FileDialogResult) Result<own collections.List<String>, DialogError> {
+        const outcome = fileDialogFinish(self.index, .SelectFolder, true, $result)
+        portalFiles($outcome)
+    }
+
+    fn SaveAsync(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>, $ready fn(FileDialog, $FileDialogResult) void) void {
+        const asked = self.request(.Save, false)
+        startFileDialogAsync(self.index, .Save, false, $asked, fileDialogParentId(parent), $cancellation, $ready)
+    }
+
+    fn SaveFinish(self, $result FileDialogResult) Result<String, DialogError> {
+        const outcome = fileDialogFinish(self.index, .Save, false, $result)
+        portalFirstFile($outcome)
+    }
+
     /// gtk_file_dialog_open with its finish: one existing file.
     fn Open(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<String, DialogError>> {
-        discard parent
         const asked = self.request(.Open, false)
-        spawn fileDialogSingle($asked, $cancellation)
+        spawn fileDialogSingle($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_open_multiple with its finish.
     fn OpenMultiple(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<own collections.List<String>, DialogError>> {
-        discard parent
         const asked = self.request(.Open, true)
-        spawn fileDialogMultiple($asked, $cancellation)
+        spawn fileDialogMultiple($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_select_folder with its finish.
     fn SelectFolder(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<String, DialogError>> {
-        discard parent
         const asked = self.request(.SelectFolder, false)
-        spawn fileDialogSingle($asked, $cancellation)
+        spawn fileDialogSingle($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_select_multiple_folders with its finish.
     fn SelectMultipleFolders(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<own collections.List<String>, DialogError>> {
-        discard parent
         const asked = self.request(.SelectFolder, true)
-        spawn fileDialogMultiple($asked, $cancellation)
+        spawn fileDialogMultiple($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_save with its finish.
     fn Save(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<String, DialogError>> {
-        discard parent
         const asked = self.request(.Save, false)
-        spawn fileDialogSingle($asked, $cancellation)
+        spawn fileDialogSingle($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_open_text_file with its finish: the file and the chosen encoding.
     fn OpenTextFile(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<TextFileChoice, DialogError>> {
-        discard parent
         var asked = self.request(.Open, false)
         portalAddEncodingChoice(&asked)
-        spawn fileDialogOpenText($asked, $cancellation)
+        spawn fileDialogOpenText($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_open_multiple_text_files with its finish.
     fn OpenMultipleTextFiles(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<TextFilesChoice, DialogError>> {
-        discard parent
         var asked = self.request(.Open, true)
         portalAddEncodingChoice(&asked)
-        spawn fileDialogOpenTexts($asked, $cancellation)
+        spawn fileDialogOpenTexts($asked, fileDialogParentId(parent), $cancellation)
     }
 
     /// gtk_file_dialog_save_text_file with its finish: the file, encoding and line ending.
     fn SaveTextFile(self, parent Option<Window>, $cancellation Option<concurrent.Cancellation>) Task<Result<SavedTextFileChoice, DialogError>> {
-        discard parent
         var asked = self.request(.Save, false)
         portalAddEncodingChoice(&asked)
         portalAddLineEndingChoice(&asked)
-        spawn fileDialogSaveText($asked, $cancellation)
+        spawn fileDialogSaveText($asked, fileDialogParentId(parent), $cancellation)
     }
 }
 

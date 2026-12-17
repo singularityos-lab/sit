@@ -1,0 +1,74 @@
+package sit
+
+import std.concurrent
+
+/// A one-shot GtkFileDialog result, associated with its originating dialog and operation.
+struct FileDialogResult {
+    dialog u32
+    operation fileChooserAction
+    multiple bool
+    outcome portalOutcome
+}
+
+struct fileDialogAsync {
+    dialog u32
+    operation fileChooserAction
+    multiple bool
+    ready fn(FileDialog, $FileDialogResult) void
+    work Option<Task<portalOutcome>>
+}
+
+struct fileDialogAsyncTable {
+    pending own arena<fileDialogAsync>
+}
+
+@threadlocal
+var fileDialogCallbacks fileDialogAsyncTable = fileDialogAsyncTable { pending = newArena<fileDialogAsync>() }
+
+fn startFileDialogAsync(dialog u32, operation fileChooserAction, multiple bool, $request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>, $ready fn(FileDialog, $FileDialogResult) void) void {
+    var held Option<fn(FileDialog, $FileDialogResult) void> = .Some(ready)
+    const token = fileDialogCallbacks.Edit(fn(&table fileDialogAsyncTable) u64 capture(dialog, operation, multiple, &held) {
+        const callback = replace held with .None else { panic("Missing file dialog callback") }
+        table.pending.add(fileDialogAsync { dialog = dialog operation = operation multiple = multiple ready = callback work = .None })
+    })
+    const dispatcher = GetUiDispatcher()
+    const worker = spawn fileDialogAwaitCallback(token, $request, parent, $cancellation, $dispatcher)
+    var pending Option<Task<portalOutcome>> = .Some(worker)
+    fileDialogCallbacks.Edit(fn(&table fileDialogAsyncTable) void capture(token, &pending) {
+        const pair = table.pending.take(token) else { return }
+        var entry = pair
+        entry.work = replace pending with .None
+        table.pending.restore(token, $entry)
+    })
+}
+
+task fileDialogAwaitCallback(token u64, $request portalRequest, parent WidgetId, $cancellation Option<concurrent.Cancellation>, $dispatcher UiDispatcher) portalOutcome {
+    const choosing = spawn fileChooserPortal($request, parent, $cancellation)
+    const outcome = $choosing.wait()
+    dispatcher.Post(fn() void capture(token) {
+        completeFileDialogCallback(token)
+    })
+    outcome
+}
+
+fn completeFileDialogCallback(token u64) void {
+    const found = fileDialogCallbacks.Edit(fn(&table fileDialogAsyncTable) Option<fileDialogAsync> capture(token) {
+        table.pending.take(token)
+    }) else { return }
+    const fileDialogAsync { dialog operation multiple ready work } = found
+    const worker = work else { return }
+    const outcome = $worker.wait()
+    const source = FileDialog { index = dialog thread = currentUiThread() }
+    const result = FileDialogResult { dialog = dialog operation = operation multiple = multiple outcome = outcome }
+    ready(source, $result)
+}
+
+fn fileDialogFinish(dialog u32, operation fileChooserAction, multiple bool, $result FileDialogResult) portalOutcome {
+    const FileDialogResult { dialog as source operation as started multiple as startedMultiple outcome } = result
+    if dialog != source || operation != started || multiple != startedMultiple {
+        const message = "File dialog result does not match its originating operation"
+        Critical("sit", message)
+        return failedOutcome(message)
+    }
+    outcome
+}
