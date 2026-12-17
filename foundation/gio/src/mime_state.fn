@@ -1,0 +1,280 @@
+package sit.gio
+
+import linux
+import std.text
+import sinty.collections
+
+struct mimeDirTime {
+    path String
+    mtime i64
+    checked i32
+}
+
+struct mimeFileCheck {
+    invalid bool
+    exists bool
+}
+
+fn mimeStatMtime(path String) Option<i64> {
+    match linux.ModifiedTime(path) {
+        Ok(nanoseconds): {
+            const seconds = nanoseconds / 1000000000
+            return .Some(seconds)
+        }
+        Err(error): {
+            discard error
+            return .None
+        }
+    }
+}
+
+fn mimeDirTimeAdd(&state MimeDbState, path String, mtime i64) void {
+    var index = 0
+    while index < state.dirTimes.Len() {
+        var existing = ""
+        state.dirTimes.Visit(index, fn(item mimeDirTime) void capture(&existing) { existing = text.Copy(item.path) })
+        if text.Equal(existing, path) return
+        index += 1
+    }
+    state.dirTimes.Push(mimeDirTime { path = text.Copy(path) mtime = mtime checked = 0 })
+}
+
+fn mimeCheckFile(&state MimeDbState, path String) mimeFileCheck {
+    match mimeStatMtime(path) {
+        Some(mtime): {
+            var index = 0
+            while index < state.dirTimes.Len() {
+                var existing = ""
+                var stored i64 = 0
+                state.dirTimes.Visit(index, fn(item mimeDirTime) void capture(&existing, &stored) {
+                    existing = text.Copy(item.path)
+                    stored = item.mtime
+                })
+                if text.Equal(existing, path) {
+                    var checked i32 = 2
+                    if mtime != stored {
+                        checked = 1
+                    }
+                    state.dirTimes.Edit(index, fn(&item mimeDirTime) void capture(checked) { item.checked = checked })
+                    return mimeFileCheck { invalid = checked != 2 exists = true }
+                }
+                index += 1
+            }
+            return mimeFileCheck { invalid = true exists = true }
+        }
+        None: {
+            return mimeFileCheck { invalid = false exists = false }
+        }
+    }
+}
+
+fn mimeCheckDir(&state MimeDbState, directory String) bool {
+    const cacheCheck = mimeCheckFile(&state, directory + "/mime.cache")
+    if cacheCheck.invalid return true
+    if cacheCheck.exists return false
+    const globsCheck = mimeCheckFile(&state, directory + "/globs")
+    if globsCheck.invalid return true
+    const magicCheck = mimeCheckFile(&state, directory + "/magic")
+    if magicCheck.invalid return true
+    return false
+}
+
+fn mimeCheckDirs(&state MimeDbState) bool {
+    var index = 0
+    while index < state.dirTimes.Len() {
+        state.dirTimes.Edit(index, fn(&item mimeDirTime) void { item.checked = 0 })
+        index += 1
+    }
+    var invalid = false
+    const dirs = mimeXdgDirsCopy(&state)
+    var di = 0
+    while di < dirs.Len() && !invalid {
+        var directory = ""
+        dirs.Visit(di, fn(item String) void capture(&directory) { directory = text.Copy(item) })
+        if mimeCheckDir(&state, directory) {
+            invalid = true
+        }
+        di += 1
+    }
+    if invalid return true
+    var ti = 0
+    while ti < state.dirTimes.Len() {
+        var checked i32 = 0
+        state.dirTimes.Visit(ti, fn(item mimeDirTime) void capture(&checked) { checked = item.checked })
+        if checked != 2 return true
+        ti += 1
+    }
+    return false
+}
+
+fn mimeStateCheckTimeAndDirs(&state MimeDbState) bool {
+    const microseconds = linux.ClockMicroseconds()
+    const nowWide = microseconds / 1000000
+    const now = i64.From(nowWide) else { 0 }
+    if now >= state.lastStatTime + 5 {
+        const retval = mimeCheckDirs(&state)
+        state.lastStatTime = now
+        return retval
+    }
+    return false
+}
+
+fn mimeXdgDirsCopy(&state MimeDbState) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    var index = 0
+    while index < state.xdgDirs.Len() {
+        state.xdgDirs.Visit(index, fn(item String) void capture(&out) { out.Push(text.Copy(item)) })
+        index += 1
+    }
+    return out
+}
+
+fn mimeEnsureXdgDirs(&state MimeDbState) void {
+    if state.xdgDirsReady return
+    const dirs = mimeBuildDataDirs()
+    var copied = collections.NewVec<String>()
+    var index = 0
+    while index < dirs.Len() {
+        dirs.Visit(index, fn(item String) void capture(&copied) { copied.Push(text.Copy(item)) })
+        index += 1
+    }
+    state.xdgDirs = copied
+    state.xdgDirsReady = true
+}
+
+fn mimeSetXdgDirsOverride(&state MimeDbState, dirs collections.Vec<String>) void {
+    var copied = collections.NewVec<String>()
+    var index = 0
+    while index < dirs.Len() {
+        dirs.Visit(index, fn(item String) void capture(&copied) { copied.Push(text.Copy(item)) })
+        index += 1
+    }
+    state.xdgDirs = copied
+    state.xdgDirsReady = true
+    state.needReread = true
+    state.treeMagicNeedReload = true
+}
+
+fn mimeBuildUserDataDir() String {
+    match mimeEnv("XDG_DATA_HOME") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return value
+        }
+        None: {}
+    }
+    const home = mimeGetHomeDir()
+    const local = mimeBuildFilename(home, ".local")
+    return mimeBuildFilename(local, "share")
+}
+
+fn mimeBuildSystemDataDirs() collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    var raw = "/usr/local/share/:/usr/share/"
+    match mimeEnv("XDG_DATA_DIRS") {
+        Some(value): {
+            if text.ByteLen(value) > 0 {
+                raw = value
+            }
+        }
+        None: {}
+    }
+    const size = text.ByteLen(raw)
+    var start u64 = 0
+    var index u64 = 0
+    while index <= size {
+        var atEnd = index == size
+        if !atEnd {
+            const byte = text.ByteAt(raw, index) else { 0 }
+            atEnd = byte == 58
+        }
+        if atEnd {
+            const slice = text.Slice(raw, start, index) else { break }
+            out.Push(text.Copy(slice))
+            start = index + 1
+        }
+        index += 1
+    }
+    return out
+}
+
+fn mimeBuildDefaultMimeDirs() collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    out.Push(mimeBuildFilename(mimeBuildUserDataDir(), "mime"))
+    const system = mimeBuildSystemDataDirs()
+    var index = 0
+    while index < system.Len() {
+        system.Visit(index, fn(item String) void capture(&out) {
+            out.Push(mimeBuildFilename(item, "mime"))
+        })
+        index += 1
+    }
+    return out
+}
+
+fn mimeCopyStrings(values collections.Vec<String>) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    var index = 0
+    while index < values.Len() {
+        values.Visit(index, fn(item String) void capture(&out) { out.Push(text.Copy(item)) })
+        index += 1
+    }
+    return out
+}
+
+fn mimeGetMimeDirsIn(&state MimeDbState) collections.Vec<String> {
+    if !state.globalDirsSet {
+        const defaults = mimeBuildDefaultMimeDirs()
+        state.globalMimeDirs = mimeCopyStrings(defaults)
+        state.globalDirsSet = true
+        mimeSetXdgDirsOverride(&state, defaults)
+    }
+    return mimeCopyStrings(state.globalMimeDirs)
+}
+
+fn mimeSetMimeDirsIn(&state MimeDbState, dirs Option<collections.Vec<String>>) void {
+    var chosen = collections.NewVec<String>()
+    match dirs {
+        Some(value): { chosen = mimeCopyStrings(value) }
+        None: { chosen = mimeBuildDefaultMimeDirs() }
+    }
+    state.globalMimeDirs = mimeCopyStrings(chosen)
+    state.globalDirsSet = true
+    mimeSetXdgDirsOverride(&state, chosen)
+}
+
+fn mimeStateShutdown(&state MimeDbState) void {
+    state.globs = NewMimeGlobHash()
+    state.magic = NewMimeMagic()
+    state.aliases = collections.NewVec<mimeAliasEntry>()
+    state.parentGroups = collections.NewVec<mimeParentGroup>()
+    state.parentNodes = collections.NewVec<mimeParentNode>()
+    state.icons = collections.NewVec<mimeIconEntry>()
+    state.genericIcons = collections.NewVec<mimeIconEntry>()
+    state.caches = collections.NewVec<mimeCacheInfo>()
+    state.cacheData = collections.NewVec<u8>()
+    state.dirTimes = collections.NewVec<mimeDirTime>()
+    state.useCache = false
+    state.needReread = true
+    state.treeMagicNeedReload = true
+}
+
+fn mimeStateLoad(&state MimeDbState) void {
+    state.needReread = false
+    state.globs = NewMimeGlobHash()
+    state.magic = NewMimeMagic()
+    state.aliases = collections.NewVec<mimeAliasEntry>()
+    state.parentGroups = collections.NewVec<mimeParentGroup>()
+    state.parentNodes = collections.NewVec<mimeParentNode>()
+    state.icons = collections.NewVec<mimeIconEntry>()
+    state.genericIcons = collections.NewVec<mimeIconEntry>()
+    mimeEnsureXdgDirs(&state)
+    const dirs = mimeXdgDirsCopy(&state)
+    var index = 0
+    while index < dirs.Len() {
+        var directory = ""
+        dirs.Visit(index, fn(item String) void capture(&directory) { directory = text.Copy(item) })
+        mimeInitFromDirectory(&state, directory)
+        index += 1
+    }
+    state.useCache = state.caches.Len() > 0
+}

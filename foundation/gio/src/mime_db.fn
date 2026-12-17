@@ -34,7 +34,7 @@ struct mimeIconEntry {
 
 /// The process's MIME database: text databases and loaded caches.
 struct MimeDbState {
-    initialized bool
+    needReread bool
     useCache bool
     cacheData collections.Vec<u8>
     caches collections.Vec<mimeCacheInfo>
@@ -47,11 +47,24 @@ struct MimeDbState {
     genericIcons collections.Vec<mimeIconEntry>
     userDirsLoaded bool
     userDirs collections.Vec<String>
+    xdgDirsReady bool
+    xdgDirs collections.Vec<String>
+    globalDirsSet bool
+    globalMimeDirs collections.Vec<String>
+    lastStatTime i64
+    dirTimes collections.Vec<mimeDirTime>
+    descCache collections.Vec<mimeDescEntry>
+    languageCacheSet bool
+    languageCacheKey String
+    languageNames collections.Vec<String>
+    languageAliasesLoaded bool
+    languageAliases collections.Vec<mimeLocaleAlias>
+    treeMagicNeedReload bool
 }
 
 @threadlocal
 var mimeDb MimeDbState = MimeDbState {
-    initialized = false
+    needReread = true
     useCache = false
     cacheData = collections.NewVec<u8>()
     caches = collections.NewVec<mimeCacheInfo>()
@@ -64,6 +77,19 @@ var mimeDb MimeDbState = MimeDbState {
     genericIcons = collections.NewVec<mimeIconEntry>()
     userDirsLoaded = false
     userDirs = collections.NewVec<String>()
+    xdgDirsReady = false
+    xdgDirs = collections.NewVec<String>()
+    globalDirsSet = false
+    globalMimeDirs = collections.NewVec<String>()
+    lastStatTime = 0
+    dirTimes = collections.NewVec<mimeDirTime>()
+    descCache = collections.NewVec<mimeDescEntry>()
+    languageCacheSet = false
+    languageCacheKey = ""
+    languageNames = collections.NewVec<String>()
+    languageAliasesLoaded = false
+    languageAliases = collections.NewVec<mimeLocaleAlias>()
+    treeMagicNeedReload = false
 }
 
 /// A sniffed type and its magic priority.
@@ -128,45 +154,61 @@ fn mimeFileExists(path String) bool {
 
 fn mimeInitFromDirectory(&state MimeDbState, directory String) void {
     const cachePath = directory + "/mime.cache"
-    if mimeFileExists(cachePath) {
-        const loaded = mimeReadBytes(cachePath, 268435456)
-        match loaded {
-            Some(data): {
-                const size = mimeBytesLen(data)
-                if size >= 40 {
-                    const major = (mimeBytesAt(data, 0) << 8) | mimeBytesAt(data, 1)
-                    const minor = (mimeBytesAt(data, 2) << 8) | mimeBytesAt(data, 3)
-                    if major == 1 && minor >= 1 && minor <= 2 {
-                        const start = state.cacheData.Len()
-                        var index u64 = 0
-                        while index < size {
-                            const byte = mimeBytesAt(data, index)
-                            const converted = u8.From(byte) else { 0 }
-                            state.cacheData.Push(converted)
-                            index += 1
+    match mimeStatMtime(cachePath) {
+        Some(cacheMtime): {
+            const loaded = mimeReadBytes(cachePath, 268435456)
+            match loaded {
+                Some(data): {
+                    const size = mimeBytesLen(data)
+                    if size >= 40 {
+                        const major = (mimeBytesAt(data, 0) << 8) | mimeBytesAt(data, 1)
+                        const minor = (mimeBytesAt(data, 2) << 8) | mimeBytesAt(data, 3)
+                        if major == 1 && minor >= 1 && minor <= 2 {
+                            const start = state.cacheData.Len()
+                            var index u64 = 0
+                            while index < size {
+                                const byte = mimeBytesAt(data, index)
+                                const converted = u8.From(byte) else { 0 }
+                                state.cacheData.Push(converted)
+                                index += 1
+                            }
+                            const sizeI32 = i32.From(size) else { 0 }
+                            const minorI32 = i32.From(minor) else { 0 }
+                            state.caches.Push(mimeCacheInfo { start = start size = sizeI32 minor = minorI32 })
+                            mimeDirTimeAdd(&state, cachePath, cacheMtime)
+                            return
                         }
-                        const sizeI32 = i32.From(size) else { 0 }
-                        const minorI32 = i32.From(minor) else { 0 }
-                        state.caches.Push(mimeCacheInfo { start = start size = sizeI32 minor = minorI32 })
-                        return
                     }
                 }
+                None: {}
             }
-            None: {}
         }
+        None: {}
     }
     const globs2Path = directory + "/globs2"
-    if mimeFileExists(globs2Path) {
-        MimeGlobReadFromFile(&state.globs, globs2Path, true)
-    } else {
-        const globsPath = directory + "/globs"
-        if mimeFileExists(globsPath) {
-            MimeGlobReadFromFile(&state.globs, globsPath, false)
+    match mimeStatMtime(globs2Path) {
+        Some(globs2Mtime): {
+            MimeGlobReadFromFile(&state.globs, globs2Path, true)
+            mimeDirTimeAdd(&state, globs2Path, globs2Mtime)
+        }
+        None: {
+            const globsPath = directory + "/globs"
+            match mimeStatMtime(globsPath) {
+                Some(globsMtime): {
+                    MimeGlobReadFromFile(&state.globs, globsPath, false)
+                    mimeDirTimeAdd(&state, globsPath, globsMtime)
+                }
+                None: {}
+            }
         }
     }
     const magicPath = directory + "/magic"
-    if mimeFileExists(magicPath) {
-        MimeMagicReadFromFile(&state.magic, magicPath)
+    match mimeStatMtime(magicPath) {
+        Some(magicMtime): {
+            MimeMagicReadFromFile(&state.magic, magicPath)
+            mimeDirTimeAdd(&state, magicPath, magicMtime)
+        }
+        None: {}
     }
     mimeAliasReadFromFile(&state, directory + "/aliases")
     mimeParentReadFromFile(&state, directory + "/subclasses")
@@ -175,18 +217,12 @@ fn mimeInitFromDirectory(&state MimeDbState, directory String) void {
 }
 
 fn mimeEnsureInit(&state MimeDbState) void {
-    if state.initialized return
-    state.initialized = true
-    const dirs = mimeBuildDataDirs()
-    var index = 0
-    const count = dirs.Len()
-    while index < count {
-        var directory = ""
-        dirs.Visit(index, fn(item String) void capture(&directory) { directory = text.Copy(item) })
-        mimeInitFromDirectory(&state, directory)
-        index += 1
+    if mimeStateCheckTimeAndDirs(&state) {
+        mimeStateShutdown(&state)
     }
-    state.useCache = state.caches.Len() > 0
+    if state.needReread {
+        mimeStateLoad(&state)
+    }
 }
 
 fn mimeReadLines(path String) collections.Vec<String> {

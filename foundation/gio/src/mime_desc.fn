@@ -1,0 +1,1020 @@
+package sit.gio
+
+import linux
+import std.bytes
+import std.fs
+import std.text
+import sinty.collections
+
+struct mimeLocaleAlias {
+    alias String
+    value String
+}
+
+struct mimeDescEntry {
+    mime String
+    desc String
+}
+
+fn mimeFindByteFrom(value String, wanted u64, start u64) i64 {
+    const size = text.ByteLen(value)
+    var index = start
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == wanted {
+            const converted = i64.From(index) else { return -1 }
+            return converted
+        }
+        index += 1
+    }
+    return -1
+}
+
+fn mimeLocaleAliasResolve(&state MimeDbState, language String) String {
+    if !state.languageAliasesLoaded {
+        state.languageAliasesLoaded = true
+        const loaded = mimeReadBytes("/usr/share/locale/locale.alias", 16777216)
+        match loaded {
+            Some(data): {
+                const size = mimeBytesLen(data)
+                var offset u64 = 0
+                while offset < size {
+                    var take u64 = 255
+                    if offset + take > size {
+                        take = size - offset
+                    }
+                    var index u64 = 0
+                    var stop = take
+                    while index < take {
+                        const byte = mimeBytesAt(data, offset + index)
+                        if byte == 10 {
+                            stop = index + 1
+                            break
+                        }
+                        index += 1
+                    }
+                    var raw = mimeBytesSliceText(data, offset, stop)
+                    offset += stop
+                    raw = mimeStripAsciiSpace(raw)
+                    const length = text.ByteLen(raw)
+                    if length == 0 return text.Copy(language)
+                    const first = text.ByteAt(raw, 0) else { 0 }
+                    if first == 35 continue
+                    var delim i64 = -1
+                    var di u64 = 0
+                    while di < length {
+                        const byte = text.ByteAt(raw, di) else { break }
+                        if byte == 9 || byte == 32 || byte == 58 {
+                            const mapped = i64.From(di) else { -1 }
+                            delim = mapped
+                            break
+                        }
+                        di += 1
+                    }
+                    if delim < 0 continue
+                    const cut = u64.From(delim) else { continue }
+                    const aliasSlice = text.Slice(raw, 0, cut) else { continue }
+                    const aliasText = text.Copy(aliasSlice)
+                    var q = cut + 1
+                    while q < length {
+                        const byte = text.ByteAt(raw, q) else { break }
+                        if byte != 9 && byte != 32 break
+                        q += 1
+                    }
+                    if q >= length continue
+                    var valueEnd = q
+                    while valueEnd < length {
+                        const byte = text.ByteAt(raw, valueEnd) else { break }
+                        if byte == 9 || byte == 32 break
+                        valueEnd += 1
+                    }
+                    const valueSlice = text.Slice(raw, q, valueEnd) else { continue }
+                    const valueText = text.Copy(valueSlice)
+                    var exists = false
+                    var ai = 0
+                    while ai < state.languageAliases.Len() {
+                        var known = ""
+                        state.languageAliases.Visit(ai, fn(item mimeLocaleAlias) void capture(&known) { known = text.Copy(item.alias) })
+                        if text.Equal(known, aliasText) {
+                            exists = true
+                        }
+                        ai += 1
+                    }
+                    if !exists {
+                        state.languageAliases.Push(mimeLocaleAlias { alias = aliasText value = valueText })
+                    }
+                }
+            }
+            None: {}
+        }
+    }
+    var current = text.Copy(language)
+    var changes = 0
+    while true {
+        var found = false
+        var value = ""
+        var ai = 0
+        while ai < state.languageAliases.Len() && !found {
+            var aliasText = ""
+            state.languageAliases.Visit(ai, fn(item mimeLocaleAlias) void capture(&aliasText, &value, &found, current) {
+                aliasText = text.Copy(item.alias)
+                if text.Equal(aliasText, current) {
+                    value = text.Copy(item.value)
+                    found = true
+                }
+            })
+            ai += 1
+        }
+        if !found return current
+        if text.Equal(value, current) return current
+        current = text.Copy(value)
+        if changes == 30 return current
+        changes += 1
+    }
+    return current
+}
+
+fn mimeStripAsciiSpace(value String) String {
+    const size = text.ByteLen(value)
+    var start u64 = 0
+    while start < size {
+        const byte = text.ByteAt(value, start) else { break }
+        if !(byte == 32 || byte == 9 || byte == 10 || byte == 12 || byte == 13) break
+        start += 1
+    }
+    var end = size
+    while end > start {
+        const byte = text.ByteAt(value, end - 1) else { break }
+        if !(byte == 32 || byte == 9 || byte == 10 || byte == 12 || byte == 13) break
+        end -= 1
+    }
+    const slice = text.Slice(value, start, end) else { return "" }
+    return text.Copy(slice)
+}
+
+fn mimeSplitColon(value String) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    const size = text.ByteLen(value)
+    if size == 0 return out
+    var start u64 = 0
+    var index u64 = 0
+    while index <= size {
+        var atEnd = index == size
+        if !atEnd {
+            const byte = text.ByteAt(value, index) else { 0 }
+            atEnd = byte == 58
+        }
+        if atEnd {
+            const slice = text.Slice(value, start, index) else { break }
+            out.Push(text.Copy(slice))
+            start = index + 1
+        }
+        index += 1
+    }
+    return out
+}
+
+fn mimeAppendLocaleVariants(&out collections.Vec<String>, locale String) void {
+    const size = text.ByteLen(locale)
+    const uscore = mimeFindByteFrom(locale, 95, 0)
+    var dotStart u64 = 0
+    if uscore >= 0 {
+        const mappedUscore = u64.From(uscore) else { 0 }
+        dotStart = mappedUscore
+    }
+    const dot = mimeFindByteFrom(locale, 46, dotStart)
+    var atStart u64 = 0
+    if dot >= 0 {
+        const mappedDot = u64.From(dot) else { 0 }
+        atStart = mappedDot
+    }
+    if dot < 0 && uscore >= 0 {
+        const mappedUscore2 = u64.From(uscore) else { 0 }
+        atStart = mappedUscore2
+    }
+    const at = mimeFindByteFrom(locale, 64, atStart)
+    var mask u64 = 0
+    var modifier = ""
+    var atPos = size
+    if at >= 0 {
+        mask = mask | 4
+        const mappedAt = u64.From(at) else { size }
+        atPos = mappedAt
+        const modSlice = text.Slice(locale, atPos, size) else { "" }
+        modifier = text.Copy(modSlice)
+    }
+    var codeset = ""
+    var dotPos = atPos
+    if dot >= 0 {
+        const dotWide = u64.From(dot) else { 0 }
+        if dotWide < atPos {
+            mask = mask | 1
+            dotPos = dotWide
+            const codeSlice = text.Slice(locale, dotPos, atPos) else { "" }
+            codeset = text.Copy(codeSlice)
+        }
+    }
+    var territory = ""
+    var uscorePos = dotPos
+    if uscore >= 0 {
+        const uscoreWide = u64.From(uscore) else { 0 }
+        if uscoreWide < dotPos {
+            mask = mask | 2
+            uscorePos = uscoreWide
+            const terrSlice = text.Slice(locale, uscorePos, dotPos) else { "" }
+            territory = text.Copy(terrSlice)
+        }
+    }
+    const langSlice = text.Slice(locale, 0, uscorePos) else { "" }
+    const language = text.Copy(langSlice)
+    var j u64 = 0
+    while j <= mask {
+        const i = mask - j
+        const outside = i & (7 ^ mask)
+        if outside == 0 {
+            var value = text.Copy(language)
+            if (i & 2) != 0 {
+                value = value + territory
+            }
+            if (i & 1) != 0 {
+                value = value + codeset
+            }
+            if (i & 4) != 0 {
+                value = value + modifier
+            }
+            out.Push(text.Copy(value))
+        }
+        j += 1
+    }
+}
+
+fn mimeRawLanguages() String {
+    match mimeEnv("LANGUAGE") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return value
+        }
+        None: {}
+    }
+    match mimeEnv("LC_ALL") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return value
+        }
+        None: {}
+    }
+    match mimeEnv("LC_MESSAGES") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return value
+        }
+        None: {}
+    }
+    match mimeEnv("LANG") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return value
+        }
+        None: {}
+    }
+    return "C"
+}
+
+fn mimeLanguageNamesIn(&state MimeDbState) collections.Vec<String> {
+    const raw = mimeRawLanguages()
+    if state.languageCacheSet && text.Equal(state.languageCacheKey, raw) {
+        return mimeCopyStrings(state.languageNames)
+    }
+    state.languageCacheKey = text.Copy(raw)
+    state.languageCacheSet = true
+    var names = collections.NewVec<String>()
+    const tokens = mimeSplitColon(raw)
+    var index = 0
+    while index < tokens.Len() {
+        var token = ""
+        tokens.Visit(index, fn(item String) void capture(&token) { token = text.Copy(item) })
+        const resolved = mimeLocaleAliasResolve(&state, token)
+        mimeAppendLocaleVariants(&names, resolved)
+        index += 1
+    }
+    names.Push("C")
+    state.languageNames = mimeCopyStrings(names)
+    return names
+}
+
+fn mimeLanguageLevel(&state MimeDbState, language String) i32 {
+    const names = mimeLanguageNamesIn(&state)
+    var index = 0
+    while index < names.Len() {
+        var value = ""
+        names.Visit(index, fn(item String) void capture(&value) { value = text.Copy(item) })
+        if text.Equal(value, language) {
+            return 1000 - index
+        }
+        index += 1
+    }
+    return 0
+}
+
+fn mimePosEquals(position i64, target u64) bool {
+    if position < 0 return false
+    const wide = u64.From(position) else { return false }
+    return wide == target
+}
+
+fn mimeFindSequence(data bytes.Bytes, size u64, start u64, pattern String) i64 {
+    const patternSize = text.ByteLen(pattern)
+    if patternSize == 0 {
+        const mappedStart = i64.From(start) else { -1 }
+        return mappedStart
+    }
+    if size < patternSize || start > size - patternSize {
+        return -1
+    }
+    var index = start
+    while index + patternSize <= size {
+        var matches = true
+        var k u64 = 0
+        while k < patternSize {
+            const wanted = text.ByteAt(pattern, k) else { 0 }
+            if mimeBytesAt(data, index + k) != wanted {
+                matches = false
+                break
+            }
+            k += 1
+        }
+        if matches {
+            const converted = i64.From(index) else { return -1 }
+            return converted
+        }
+        index += 1
+    }
+    return -1
+}
+
+fn mimeXmlIsSpace(byte u64) bool {
+    return byte == 32 || byte == 9 || byte == 10 || byte == 13
+}
+
+fn mimeXmlAppendCodepoint(&out collections.Vec<u8>, codepoint u64) bool {
+    if codepoint == 0 || codepoint > 1114111 return false
+    if codepoint >= 55296 && codepoint <= 57343 return false
+    const c63 u64 = 63
+    const c128 u64 = 128
+    const c192 u64 = 192
+    const c224 u64 = 224
+    const c240 u64 = 240
+    if codepoint < 128 {
+        const converted = u8.From(codepoint) else { return false }
+        out.Push(converted)
+        return true
+    }
+    if codepoint < 2048 {
+        const firstValue = c192 | (codepoint >> 6)
+        const secondValue = c128 | (codepoint & c63)
+        const first = u8.From(firstValue) else { return false }
+        const second = u8.From(secondValue) else { return false }
+        out.Push(first)
+        out.Push(second)
+        return true
+    }
+    if codepoint < 65536 {
+        const firstValue = c224 | (codepoint >> 12)
+        const secondValue = c128 | ((codepoint >> 6) & c63)
+        const thirdValue = c128 | (codepoint & c63)
+        const first = u8.From(firstValue) else { return false }
+        const second = u8.From(secondValue) else { return false }
+        const third = u8.From(thirdValue) else { return false }
+        out.Push(first)
+        out.Push(second)
+        out.Push(third)
+        return true
+    }
+    const firstValue = c240 | (codepoint >> 18)
+    const secondValue = c128 | ((codepoint >> 12) & c63)
+    const thirdValue = c128 | ((codepoint >> 6) & c63)
+    const fourthValue = c128 | (codepoint & c63)
+    const first = u8.From(firstValue) else { return false }
+    const second = u8.From(secondValue) else { return false }
+    const third = u8.From(thirdValue) else { return false }
+    const fourth = u8.From(fourthValue) else { return false }
+    out.Push(first)
+    out.Push(second)
+    out.Push(third)
+    out.Push(fourth)
+    return true
+}
+
+fn mimeXmlVecValid(&values collections.Vec<u8>) bool {
+    const length = values.Len()
+    var index = 0
+    while index < length {
+        var lead u64 = 0
+        values.Visit(index, fn(item u8) void capture(&lead) { lead = u64.From(item) })
+        if lead < 128 {
+            index += 1
+            continue
+        }
+        var needed = 0
+        var minValue u64 = 0
+        if lead >= 194 && lead <= 223 {
+            needed = 1
+            minValue = 128
+        }
+        if lead >= 224 && lead <= 239 {
+            needed = 2
+            minValue = 2048
+        }
+        if lead >= 240 && lead <= 244 {
+            needed = 3
+            minValue = 65536
+        }
+        if needed == 0 return false
+        if index + needed >= length return false
+        var maskBits u64 = 7
+        if needed == 1 {
+            maskBits = 31
+        }
+        if needed == 2 {
+            maskBits = 15
+        }
+        var value = lead & maskBits
+        var k = 1
+        while k <= needed {
+            if index + k >= length {
+                return false
+            }
+            var continuation u64 = 0
+            values.Visit(index + k, fn(item u8) void capture(&continuation) { continuation = u64.From(item) })
+            if continuation < 128 || continuation > 191 {
+                return false
+            }
+            value = (value << 6) | (continuation & 63)
+            k += 1
+        }
+        if value < minValue || value > 1114111 return false
+        if value >= 55296 && value <= 57343 return false
+        index = index + needed + 1
+    }
+    return true
+}
+
+fn mimeXmlUnescape(data bytes.Bytes, start u64, end u64) Option<String> {
+    var out = collections.NewVec<u8>()
+    var index = start
+    while index < end {
+        const byte = mimeBytesAt(data, index)
+        if byte != 38 {
+            const converted = u8.From(byte) else { return .None }
+            out.Push(converted)
+            index += 1
+            continue
+        }
+        var semicolon = index + 1
+        var foundSemicolon = false
+        while semicolon < end {
+            if mimeBytesAt(data, semicolon) == 59 {
+                foundSemicolon = true
+                break
+            }
+            semicolon += 1
+        }
+        if !foundSemicolon return .None
+        const nameLength = semicolon - (index + 1)
+        var name = ""
+        if nameLength > 0 {
+            name = mimeBytesSliceText(data, index + 1, nameLength)
+        }
+        if text.Equal(name, "amp") {
+            out.Push(38)
+        }
+        if text.Equal(name, "lt") {
+            out.Push(60)
+        }
+        if text.Equal(name, "gt") {
+            out.Push(62)
+        }
+        if text.Equal(name, "quot") {
+            out.Push(34)
+        }
+        if text.Equal(name, "apos") {
+            out.Push(39)
+        }
+        if text.Equal(name, "amp") || text.Equal(name, "lt") || text.Equal(name, "gt") || text.Equal(name, "quot") || text.Equal(name, "apos") {
+            index = semicolon + 1
+            continue
+        }
+        if nameLength < 2 return .None
+        const marker = text.ByteAt(name, 0) else { return .None }
+        if marker != 35 return .None
+        var value u64 = 0
+        var digits = 0
+        const markerTwo = text.ByteAt(name, 1) else { 0 }
+        if markerTwo == 120 {
+            var p u64 = 2
+            while p < text.ByteLen(name) {
+                const ch = text.ByteAt(name, p) else { return .None }
+                var digit i64 = -1
+                if ch >= 48 && ch <= 57 {
+                    const mappedDigit = i64.From(ch - 48) else { -1 }
+                    digit = mappedDigit
+                }
+                if ch >= 97 && ch <= 102 {
+                    const mappedDigit = i64.From(ch - 87) else { -1 }
+                    digit = mappedDigit
+                }
+                if ch >= 65 && ch <= 70 {
+                    const mappedDigit = i64.From(ch - 55) else { -1 }
+                    digit = mappedDigit
+                }
+                if digit < 0 return .None
+                const digitWide = u64.From(digit) else { return .None }
+                value = value * 16 + digitWide
+                digits += 1
+                p += 1
+            }
+        } else {
+            var p u64 = 1
+            while p < text.ByteLen(name) {
+                const ch = text.ByteAt(name, p) else { return .None }
+                if ch < 48 || ch > 57 return .None
+                value = value * 10 + (ch - 48)
+                digits += 1
+                p += 1
+            }
+        }
+        if digits == 0 return .None
+        if !mimeXmlAppendCodepoint(&out, value) return .None
+        index = semicolon + 1
+    }
+    if !mimeXmlVecValid(&out) return .None
+    return .Some(mimeVecText(&out))
+}
+
+fn mimeXmlNameText(data bytes.Bytes, start u64, end u64) String {
+    if end <= start return ""
+    return mimeBytesSliceText(data, start, end - start)
+}
+
+fn mimeXmlParseComment(&state MimeDbState, data bytes.Bytes, size u64) Option<String> {
+    var pos u64 = 0
+    var currentType i32 = 0
+    var currentLangLevel i32 = 0
+    var commentLangLevel i32 = 0
+    var comment = ""
+    var hasComment = false
+    var stack = collections.NewVec<String>()
+    var failed = false
+    var partial = false
+    while pos < size && !failed && !partial {
+        const byte = mimeBytesAt(data, pos)
+        if byte != 60 {
+            var end = pos
+            while end < size {
+                if mimeBytesAt(data, end) == 60 break
+                end += 1
+            }
+            if end == size {
+                partial = true
+                continue
+            }
+            if stack.Len() == 0 {
+                var index = pos
+                while index < end {
+                    if !mimeXmlIsSpace(mimeBytesAt(data, index)) {
+                        failed = true
+                        break
+                    }
+                    index += 1
+                }
+            } else {
+                match mimeXmlUnescape(data, pos, end) {
+                    Some(value): {
+                        if text.ByteLen(value) > 0 {
+                            if currentType == 1 && currentLangLevel > commentLangLevel {
+                                comment = text.Copy(value)
+                                hasComment = true
+                                commentLangLevel = currentLangLevel
+                            }
+                        }
+                    }
+                    None: { failed = true }
+                }
+            }
+            pos = end
+            continue
+        }
+        if stack.Len() > 0 {
+            if currentType == 1 && currentLangLevel > commentLangLevel {
+                comment = ""
+                hasComment = true
+                commentLangLevel = currentLangLevel
+            }
+        }
+        if pos + 1 >= size {
+            partial = true
+            continue
+        }
+        const next = mimeBytesAt(data, pos + 1)
+        if next == 33 {
+            const commentStart = mimeFindSequence(data, size, pos, "<!--")
+            if mimePosEquals(commentStart, pos) {
+                const close = mimeFindSequence(data, size, pos + 4, "-->")
+                if close < 0 {
+                    partial = true
+                    continue
+                }
+                const closeWide = u64.From(close) else { size }
+                pos = closeWide + 3
+                continue
+            }
+            const cdataStart = mimeFindSequence(data, size, pos, "<![CDATA[")
+            if mimePosEquals(cdataStart, pos) {
+                const close = mimeFindSequence(data, size, pos + 9, "]]>")
+                if close < 0 {
+                    partial = true
+                    continue
+                }
+                const closeWide = u64.From(close) else { size }
+                pos = closeWide + 3
+                continue
+            }
+            const doctypeStart = mimeFindSequence(data, size, pos, "<!DOCTYPE")
+            if mimePosEquals(doctypeStart, pos) {
+                var depth i32 = 0
+                var index = pos
+                var done = false
+                while index < size {
+                    const ch = mimeBytesAt(data, index)
+                    if ch == 60 {
+                        depth += 1
+                    }
+                    if ch == 62 {
+                        depth -= 1
+                        if depth == 0 {
+                            done = true
+                            index += 1
+                            break
+                        }
+                    }
+                    index += 1
+                }
+                if !done {
+                    partial = true
+                    continue
+                }
+                pos = index
+                continue
+            }
+            failed = true
+            continue
+        }
+        if next == 63 {
+            const close = mimeFindSequence(data, size, pos + 2, "?>")
+            if close < 0 {
+                partial = true
+                continue
+            }
+            const closeWide = u64.From(close) else { size }
+            pos = closeWide + 2
+            continue
+        }
+        if next == 47 {
+            const close = mimeFindSequence(data, size, pos + 2, ">")
+            if close < 0 {
+                partial = true
+                continue
+            }
+            const closeWide = u64.From(close) else { size }
+            var nameEnd = closeWide
+            while nameEnd > pos + 2 {
+                if !mimeXmlIsSpace(mimeBytesAt(data, nameEnd - 1)) break
+                nameEnd -= 1
+            }
+            const name = mimeXmlNameText(data, pos + 2, nameEnd)
+            if stack.Len() == 0 {
+                failed = true
+                continue
+            }
+            var top = ""
+            const topIndex = stack.Len() - 1
+            stack.Visit(topIndex, fn(item String) void capture(&top) { top = text.Copy(item) })
+            if !text.Equal(top, name) {
+                failed = true
+                continue
+            }
+            discard stack.Pop()
+            currentType = 0
+            pos = closeWide + 1
+            continue
+        }
+        var index = pos + 1
+        const nameStart = index
+        while index < size {
+            const ch = mimeBytesAt(data, index)
+            if mimeXmlIsSpace(ch) || ch == 47 || ch == 62 {
+                break
+            }
+            index += 1
+        }
+        if index == nameStart {
+            failed = true
+            continue
+        }
+        const tagName = mimeXmlNameText(data, nameStart, index)
+        var attrNames = collections.NewVec<String>()
+        var attrValues = collections.NewVec<String>()
+        var selfClose = false
+        var tagDone = false
+        var tagPartial = false
+        while !tagDone && !tagPartial && !failed {
+            while index < size {
+                if !mimeXmlIsSpace(mimeBytesAt(data, index)) break
+                index += 1
+            }
+            if index >= size {
+                tagPartial = true
+                continue
+            }
+            const ch = mimeBytesAt(data, index)
+            if ch == 47 {
+                if index + 1 < size && mimeBytesAt(data, index + 1) == 62 {
+                    selfClose = true
+                    index += 2
+                    tagDone = true
+                    continue
+                }
+                failed = true
+                continue
+            }
+            if ch == 62 {
+                index += 1
+                tagDone = true
+                continue
+            }
+            const attrStart = index
+            while index < size {
+                const ac = mimeBytesAt(data, index)
+                if mimeXmlIsSpace(ac) || ac == 61 || ac == 47 || ac == 62 break
+                index += 1
+            }
+            if index == attrStart {
+                failed = true
+                continue
+            }
+            const attrName = mimeXmlNameText(data, attrStart, index)
+            while index < size {
+                if !mimeXmlIsSpace(mimeBytesAt(data, index)) break
+                index += 1
+            }
+            if index >= size {
+                tagPartial = true
+                continue
+            }
+            if mimeBytesAt(data, index) != 61 {
+                failed = true
+                continue
+            }
+            index += 1
+            while index < size {
+                if !mimeXmlIsSpace(mimeBytesAt(data, index)) break
+                index += 1
+            }
+            if index >= size {
+                tagPartial = true
+                continue
+            }
+            const quote = mimeBytesAt(data, index)
+            if quote != 34 && quote != 39 {
+                failed = true
+                continue
+            }
+            index += 1
+            const valueStart = index
+            var foundQuote = false
+            while index < size {
+                if mimeBytesAt(data, index) == quote {
+                    foundQuote = true
+                    break
+                }
+                index += 1
+            }
+            if !foundQuote {
+                tagPartial = true
+                continue
+            }
+            const valueEnd = index
+            index += 1
+            match mimeXmlUnescape(data, valueStart, valueEnd) {
+                Some(value): {
+                    attrNames.Push(text.Copy(attrName))
+                    attrValues.Push(text.Copy(value))
+                }
+                None: { failed = true }
+            }
+        }
+        if failed {
+            continue
+        }
+        if tagPartial {
+            partial = true
+            continue
+        }
+        if text.Equal(tagName, "comment") {
+            var language = "C"
+            var ai = 0
+            while ai < attrNames.Len() {
+                var attrName = ""
+                attrNames.Visit(ai, fn(item String) void capture(&attrName) { attrName = text.Copy(item) })
+                if text.Equal(attrName, "xml:lang") {
+                    attrValues.Visit(ai, fn(item String) void capture(&language) { language = text.Copy(item) })
+                    break
+                }
+                ai += 1
+            }
+            currentLangLevel = mimeLanguageLevel(&state, language)
+            currentType = 1
+        } else {
+            currentType = 0
+        }
+        stack.Push(text.Copy(tagName))
+        if selfClose {
+            discard stack.Pop()
+            currentType = 0
+        }
+        pos = index
+    }
+    if failed return .None
+    if hasComment return .Some(comment)
+    return .None
+}
+
+fn mimeEnumerateTypesSubdir(directory String, prefix String, &table mimeStringSet) void {
+    var reader = match fs.OpenDir(directory) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            return
+        }
+    }
+    var running = true
+    while running {
+        match reader.Next() {
+            Ok(entry): {
+                match entry {
+                    None: { running = false }
+                    Some(nameValue): {
+                        const name = text.Copy(nameValue)
+                        if text.EndsWith(name, ".xml") {
+                            const length = text.ByteLen(name)
+                            if length >= 4 {
+                                const stemSlice = text.Slice(name, 0, length - 4) else { continue }
+                                const mime = prefix + "/" + text.Copy(stemSlice)
+                                mimeSetInsertReplace(&table, mime)
+                            }
+                        }
+                    }
+                }
+            }
+            Err(error): {
+                discard error
+                running = false
+            }
+        }
+    }
+    discard reader.Close()
+}
+
+fn mimeMaybeEnumerateSubdir(directory String, name String, &table mimeStringSet) void {
+    const candidate = mimeBuildFilename(directory, name)
+    var isDir = false
+    match linux.Status(candidate) {
+        Ok(info): { isDir = info.IsDirectory() }
+        Err(error): { discard error }
+    }
+    if isDir {
+        mimeEnumerateTypesSubdir(candidate, name, &table)
+    }
+}
+
+fn mimeEnumerateTypesDir(directory String, &table mimeStringSet) void {
+    mimeMaybeEnumerateSubdir(directory, ".", &table)
+    mimeMaybeEnumerateSubdir(directory, "..", &table)
+    var reader = match fs.OpenDir(directory) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            return
+        }
+    }
+    var running = true
+    while running {
+        match reader.Next() {
+            Ok(entry): {
+                match entry {
+                    None: { running = false }
+                    Some(nameValue): {
+                        const name = text.Copy(nameValue)
+                        if !text.Equal(name, "packages") && !text.Equal(name, ".") && !text.Equal(name, "..") {
+                            mimeMaybeEnumerateSubdir(directory, name, &table)
+                        }
+                    }
+                }
+            }
+            Err(error): {
+                discard error
+                running = false
+            }
+        }
+    }
+    discard reader.Close()
+}
+
+/// g_content_type_get_description.
+fn ContentTypeGetDescription(mime String) String {
+    return mimeDb.Edit(fn(&state MimeDbState) String capture(mime) {
+        mimeEnsureInit(&state)
+        const unaliased = mimeUnaliasIn(&state, mime)
+        var index = 0
+        while index < state.descCache.Len() {
+            var key = ""
+            var desc = ""
+            state.descCache.Visit(index, fn(item mimeDescEntry) void capture(&key, &desc) {
+                key = text.Copy(item.mime)
+                desc = text.Copy(item.desc)
+            })
+            if text.Equal(key, unaliased) return desc
+            index += 1
+        }
+        const dirs = mimeGetMimeDirsIn(&state)
+        const basename = unaliased + ".xml"
+        var found = ""
+        var hasFound = false
+        var di = 0
+        while di < dirs.Len() && !hasFound {
+            var directory = ""
+            dirs.Visit(di, fn(item String) void capture(&directory) { directory = text.Copy(item) })
+            const filename = mimeBuildFilename(directory, basename)
+            const loaded = mimeReadBytes(filename, 67108864)
+            match loaded {
+                Some(data): {
+                    const size = mimeBytesLen(data)
+                    match mimeXmlParseComment(&state, data, size) {
+                        Some(comment): {
+                            found = comment
+                            hasFound = true
+                        }
+                        None: {}
+                    }
+                }
+                None: {}
+            }
+            di += 1
+        }
+        var result = ""
+        if hasFound {
+            result = found
+        } else {
+            result = unaliased + " type"
+        }
+        state.descCache.Push(mimeDescEntry { mime = text.Copy(unaliased) desc = text.Copy(result) })
+        return result
+    })
+}
+
+/// g_content_types_get_registered.
+fn ContentTypesGetRegistered() collections.Vec<String> {
+    return mimeDb.Edit(fn(&state MimeDbState) collections.Vec<String> {
+        const dirs = mimeGetMimeDirsIn(&state)
+        var table = newMimeStringSet()
+        var index = 0
+        while index < dirs.Len() {
+            var directory = ""
+            dirs.Visit(index, fn(item String) void capture(&directory) { directory = text.Copy(item) })
+            mimeEnumerateTypesDir(directory, &table)
+            index += 1
+        }
+        return mimeSetOrder(&table)
+    })
+}
+
+/// g_content_type_get_mime_dirs.
+fn ContentTypeGetMimeDirs() collections.Vec<String> {
+    return mimeDb.Edit(fn(&state MimeDbState) collections.Vec<String> {
+        return mimeGetMimeDirsIn(&state)
+    })
+}
+
+/// g_content_type_set_mime_dirs.
+fn ContentTypeSetMimeDirs(dirs Option<collections.Vec<String>>) void {
+    match dirs {
+        Some(value): {
+            var copy = mimeCopyStrings(value)
+            mimeDb.Edit(fn(&state MimeDbState) void capture(&copy) {
+                const localCopy = mimeCopyStrings(copy)
+                mimeSetMimeDirsIn(&state, .Some(localCopy))
+            })
+        }
+        None: {
+            mimeDb.Edit(fn(&state MimeDbState) void {
+                mimeSetMimeDirsIn(&state, .None)
+            })
+        }
+    }
+}

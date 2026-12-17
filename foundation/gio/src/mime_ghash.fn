@@ -1,0 +1,248 @@
+package sit.gio
+
+import std.text
+import sinty.collections
+
+fn mimePrimeMod(shift i32) u32 {
+    if shift <= 0 return 1
+    if shift == 1 return 2
+    if shift == 2 return 3
+    if shift == 3 return 7
+    if shift == 4 return 13
+    if shift == 5 return 31
+    if shift == 6 return 61
+    if shift == 7 return 127
+    if shift == 8 return 251
+    if shift == 9 return 509
+    if shift == 10 return 1021
+    if shift == 11 return 2039
+    if shift == 12 return 4093
+    if shift == 13 return 8191
+    if shift == 14 return 16381
+    if shift == 15 return 32749
+    if shift == 16 return 65521
+    if shift == 17 return 131071
+    if shift == 18 return 262139
+    if shift == 19 return 524287
+    if shift == 20 return 1048573
+    if shift == 21 return 2097143
+    if shift == 22 return 4194301
+    if shift == 23 return 8388593
+    if shift == 24 return 16777213
+    if shift == 25 return 33554393
+    if shift == 26 return 67108859
+    if shift == 27 return 134217689
+    if shift == 28 return 268435399
+    if shift == 29 return 536870909
+    if shift == 30 return 1073741789
+    return 2147483647
+}
+
+struct mimeStringSet {
+    size i32
+    mod u32
+    mask u32
+    nnodes i32
+    noccupied i32
+    hashes collections.Vec<u32>
+    keys collections.Vec<String>
+}
+
+fn newMimeStringSet() mimeStringSet {
+    var hashes = collections.NewVec<u32>()
+    var keys = collections.NewVec<String>()
+    var index = 0
+    while index < 8 {
+        hashes.Push(0)
+        keys.Push("")
+        index += 1
+    }
+    return mimeStringSet {
+        size = 8
+        mod = 7
+        mask = 7
+        nnodes = 0
+        noccupied = 0
+        hashes = hashes
+        keys = keys
+    }
+}
+
+fn mimeSetHashToIndex(hash u32, mod u32) u32 {
+    const product = (u64.From(hash) * 11) & 4294967295
+    const remainder = product % u64.From(mod)
+    const converted = u32.From(remainder) else { 0 }
+    return converted
+}
+
+fn mimeSetFindIndex(&table mimeStringSet, key String, hashValue u32) u32 {
+    var nodeIndex = mimeSetHashToIndex(hashValue, table.mod)
+    var step u32 = 0
+    while true {
+        var nodeHash u32 = 0
+        const idxI32 = i32.From(nodeIndex) else { return 0 }
+        table.hashes.Visit(idxI32, fn(item u32) void capture(&nodeHash) { nodeHash = item })
+        if nodeHash < 2 {
+            return nodeIndex
+        }
+        if nodeHash == hashValue {
+            var nodeKey = ""
+            table.keys.Visit(idxI32, fn(item String) void capture(&nodeKey) { nodeKey = text.Copy(item) })
+            if text.Equal(nodeKey, key) {
+                return nodeIndex
+            }
+        }
+        step += 1
+        nodeIndex = (nodeIndex + step) & table.mask
+    }
+    return 0
+}
+
+fn mimeSetStatusBit(&status collections.Vec<u8>, index u32) bool {
+    var value u8 = 0
+    const indexI32 = i32.From(index) else { 0 }
+    status.Visit(indexI32, fn(item u8) void capture(&value) { value = item })
+    return value != 0
+}
+
+fn mimeSetReadHash(&values collections.Vec<u32>, index i32) u32 {
+    var value u32 = 0
+    values.Visit(index, fn(item u32) void capture(&value) { value = item })
+    return value
+}
+
+fn mimeSetReadKey(&values collections.Vec<String>, index i32) String {
+    var value = ""
+    values.Visit(index, fn(item String) void capture(&value) { value = text.Copy(item) })
+    return value
+}
+
+fn mimeSetResize(&table mimeStringSet) void {
+    const target = (table.nnodes * 1333) / 1000
+    var shift = 0
+    var scan = target
+    while scan != 0 {
+        shift += 1
+        scan = scan >> 1
+    }
+    if shift < 3 {
+        shift = 3
+    }
+    const newSize = 1 << shift
+    const newMod = mimePrimeMod(shift)
+    const newMask = u32.From(newSize - 1) else { 0 }
+    const oldSize = table.size
+    var workSize = oldSize
+    if newSize > workSize {
+        workSize = newSize
+    }
+    var workHashes = collections.NewVec<u32>()
+    var workKeys = collections.NewVec<String>()
+    var status = collections.NewVec<u8>()
+    var index = 0
+    while index < workSize {
+        var hashValue u32 = 0
+        var keyValue = ""
+        if index < oldSize {
+            hashValue = mimeSetReadHash(&table.hashes, index)
+            keyValue = mimeSetReadKey(&table.keys, index)
+        }
+        workHashes.Push(hashValue)
+        workKeys.Push(text.Copy(keyValue))
+        status.Push(0)
+        index += 1
+    }
+    var i = 0
+    while i < oldSize {
+        var nodeHash = mimeSetReadHash(&workHashes, i)
+        if nodeHash < 2 {
+            workHashes.Edit(i, fn(&slot u32) void { slot = 0 })
+            i += 1
+            continue
+        }
+        const iWide = u32.From(i) else { 0 }
+        const bitSet = mimeSetStatusBit(&status, iWide)
+        if bitSet {
+            i += 1
+            continue
+        }
+        workHashes.Edit(i, fn(&slot u32) void { slot = 0 })
+        var key = mimeSetReadKey(&workKeys, i)
+        workKeys.Edit(i, fn(&slot String) void { slot = "" })
+        var running = true
+        while running {
+            var hashVal = mimeSetHashToIndex(nodeHash, newMod)
+            var step u32 = 0
+            while mimeSetStatusBit(&status, hashVal) {
+                step += 1
+                hashVal = (hashVal + step) & newMask
+            }
+            const hashI32 = i32.From(hashVal) else { 0 }
+            status.Edit(hashI32, fn(&slot u8) void { slot = 1 })
+            const replaced = mimeSetReadHash(&workHashes, hashI32)
+            workHashes.Edit(hashI32, fn(&slot u32) void capture(nodeHash) { slot = nodeHash })
+            if replaced < 2 {
+                workKeys.Edit(hashI32, fn(&slot String) void capture(key) { slot = text.Copy(key) })
+                running = false
+                continue
+            }
+            nodeHash = replaced
+            const previous = mimeSetReadKey(&workKeys, hashI32)
+            workKeys.Edit(hashI32, fn(&slot String) void capture(key) { slot = text.Copy(key) })
+            key = previous
+        }
+        i += 1
+    }
+    if newSize < workSize {
+        while workHashes.Len() > newSize {
+            discard workHashes.Pop()
+            discard workKeys.Pop()
+        }
+    }
+    table.size = newSize
+    table.mod = newMod
+    table.mask = newMask
+    table.hashes = workHashes
+    table.keys = workKeys
+    table.noccupied = table.nnodes
+}
+
+fn mimeSetInsertReplace(&table mimeStringSet, key String) void {
+    var hashValue = mimeStrHash(key)
+    if hashValue < 2 {
+        hashValue = 2
+    }
+    const nodeIndex = mimeSetFindIndex(&table, key, hashValue)
+    const idxI32 = i32.From(nodeIndex) else { return }
+    var oldHash u32 = 0
+    table.hashes.Visit(idxI32, fn(item u32) void capture(&oldHash) { oldHash = item })
+    if oldHash >= 2 {
+        table.keys.Edit(idxI32, fn(&slot String) void capture(key) { slot = text.Copy(key) })
+        return
+    }
+    table.hashes.Edit(idxI32, fn(&slot u32) void capture(hashValue) { slot = hashValue })
+    table.keys.Edit(idxI32, fn(&slot String) void capture(key) { slot = text.Copy(key) })
+    table.nnodes += 1
+    if oldHash == 0 {
+        table.noccupied += 1
+        const tooBig = table.size > table.nnodes * 4 && table.size > 8
+        const dense = table.size <= table.noccupied + table.noccupied / 16
+        if tooBig || dense {
+            mimeSetResize(&table)
+        }
+    }
+}
+
+fn mimeSetOrder(&table mimeStringSet) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    var position = table.size - 1
+    while position >= 0 {
+        var hashValue u32 = 0
+        table.hashes.Visit(position, fn(item u32) void capture(&hashValue) { hashValue = item })
+        if hashValue >= 2 {
+            table.keys.Visit(position, fn(item String) void capture(&out) { out.Push(text.Copy(item)) })
+        }
+        position -= 1
+    }
+    return out
+}
