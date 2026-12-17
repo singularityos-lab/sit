@@ -1,0 +1,38 @@
+package sit
+
+fn waylandBorrowedPointer(raw u64) *void {
+    // SAFETY: the stored address names a Wayland object borrowed from the UI loop.
+    unsafe { return pointerFromAddress<*void>(usize.From(raw)) }
+}
+
+/// gdk_wayland_display_get_wl_display: borrowed for the lifetime of the display connection.
+fn WaylandDisplayGetWlDisplay(display Display) *void {
+    discard display
+    const raw = ui.Edit(fn(&state UiState) u64 { state.launch.display })
+    waylandBorrowedPointer(raw)
+}
+
+/// gdk_wayland_display_get_wl_compositor: borrowed for the lifetime of the display connection.
+fn WaylandDisplayGetWlCompositor(display Display) *void {
+    discard display
+    const raw = ui.Edit(fn(&state UiState) u64 { state.launch.compositor })
+    waylandBorrowedPointer(raw)
+}
+
+/// gdk_wayland_seat_get_wl_seat: borrowed while the seat remains attached to the display.
+fn WaylandSeatGetWlSeat(seat Seat) *void {
+    discard seat
+    const raw = ui.Edit(fn(&state UiState) u64 { state.launch.seat })
+    waylandBorrowedPointer(raw)
+}
+
+/// gdk_wayland_monitor_get_wl_output: null once the monitor has been invalidated.
+fn WaylandMonitorGetWlOutput(monitor Monitor) *void {
+    if !monitor.IsValid() return waylandBorrowedPointer(0)
+    waylandBorrowedPointer(monitor.GetWlOutput().raw)
+}
+
+/// gdk_wayland_surface_get_wl_surface: null once the surface has been destroyed.
+fn WaylandSurfaceGetWlSurface(surface Surface) *void {
+    waylandBorrowedPointer(launchSurfaceOfWindow(surface.native))
+}

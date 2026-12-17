@@ -405,6 +405,7 @@ fn openPopupRecord(&connection wlConnection, &globals platformGlobals, &records 
     const pool = worker.NewPool(1)
     pool.Start(spawn RenderLoopWithReadback(connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
     registerReadbackChannel(wish.id, $readbackSender)
+    launchStateWindowAdd(wish.id, surface.raw)
     var created = noPopupSurface()
     created.active = true
     created.proxy = popup

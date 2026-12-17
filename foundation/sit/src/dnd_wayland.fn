@@ -288,7 +288,9 @@ fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
     const pool = worker.NewPool(1)
     pool.Start(spawn RenderLoopWithReadback(connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
-    registerReadbackChannel(WidgetId { Slot = wish.slot Generation = wish.generation }, $readbackSender)
+    const id = WidgetId { Slot = wish.slot Generation = wish.generation }
+    registerReadbackChannel(id, $readbackSender)
+    launchStateWindowAdd(id, surface.raw)
     windowRecord {
         slot = wish.slot
         generation = wish.generation

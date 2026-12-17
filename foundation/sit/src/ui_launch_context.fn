@@ -19,6 +19,7 @@ struct windowLaunchSurface {
 /// The Wayland state launch contexts and portals read: the display, activation, seat focus and serials.
 struct launchRecord {
     display u64
+    compositor u64
     activation u64
     exporter u64
     seat u64
@@ -39,6 +40,7 @@ struct launchRecord {
 fn newLaunchRecord() launchRecord {
     launchRecord {
         display = 0
+        compositor = 0
         activation = 0
         exporter = 0
         seat = 0
@@ -60,6 +62,7 @@ fn newLaunchRecord() launchRecord {
 /// Records the Wayland objects the UI loop bound for the launch code.
 fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
     const display = connection.display
+    const compositor = globals.compositor.raw
     var activationRaw u64 = 0
     match globals.activation {
         None: {}
@@ -75,12 +78,18 @@ fn launchStateBind(&connection wlConnection, &globals platformGlobals) void {
         None: {}
         Some(found): { seatRaw = found.raw }
     }
-    ui.Edit(fn(&state UiState) void capture(display, activationRaw, exporterRaw, seatRaw) {
+    ui.Edit(fn(&state UiState) void capture(display, compositor, activationRaw, exporterRaw, seatRaw) {
         state.launch.display = display
+        state.launch.compositor = compositor
         state.launch.activation = activationRaw
         state.launch.exporter = exporterRaw
         state.launch.seat = seatRaw
     })
+}
+
+/// Clears borrowed handles before closing the Wayland connection.
+fn launchStateUnbind() void {
+    ui.Edit(fn(&state UiState) void { state.launch = newLaunchRecord() })
 }
 
 /// Records the surface the keyboard focuses, 0 when focus leaves.

@@ -256,6 +256,11 @@ contract Widget {
         widgetActivateActionVariant(self.Id(), name, parameter)
     }
 
+    /// gtk_widget_get_display.
+    fn GetDisplay(self) Display {
+        Display { handle = 1 }
+    }
+
     /// gtk_widget_activate_default.
     fn ActivateDefault(self) void {
         widgetActivateDefault(self.Id())

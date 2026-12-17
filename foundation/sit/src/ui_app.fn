@@ -462,6 +462,7 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     const surface = globals.compositor.CreateSurface()
     surfaceExtrasAttach(id, surface.raw, globals.viewporter)
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
+    launchStateWindowAdd(id, surface.raw)
     const layerConfig = layerConfigForWindow(id)
     const Channel { sender receiver } = channel<RenderFrame>(1)
     const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
@@ -525,7 +526,6 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     const toplevel = shell.GetToplevel()
     toplevel.SetTitle(windowTitleOf(id))
     toplevel.SetAppId(identifier)
-    launchStateWindowAdd(id, surface.raw)
     var decoration Option<orgKdeKwinServerDecoration> = .None
     if windowDecoratedOf(id) && !windowClientDecoratedOf(id) {
         match globals.decorationManager {
@@ -2452,6 +2452,7 @@ task closeLoopSession($session loopSession) i32 {
     discard settingsReceiver
     discard busTask
     loopStop.Close()
+    launchStateUnbind()
     exitStatus
 }
 
