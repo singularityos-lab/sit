@@ -376,6 +376,11 @@ fn setProbeScene(window Window, app Application, column Box) void {
         window.SetChild(listsScene())
         return
     }
+    if scene == "labels" {
+        window.SetChild(labelsScene())
+        widgetDo(window.Id(), fn(&state UiState, slot u32) void { windowSetMnemonicVisibility(&state, slot, true) })
+        return
+    }
     if scene == "labelwrap" {
         window.SetChild(labelWrapScene())
         return

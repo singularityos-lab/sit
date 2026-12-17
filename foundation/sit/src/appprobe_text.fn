@@ -35,7 +35,7 @@ fn labelWrapScene() Box {
     column.SetMarginEnd(24)
     var index i32 = 0
     while index < 3 {
-        const item = NewLabel("One two three four five six seven eight nine ten eleven twelve")
+        const item = NewLabel("One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty")
         item.SetWrap(true)
         const mode = u8.From(index) else { 0 }
         widgetSet(item.Id(), fn(&node widgetNode) void capture(mode) {
@@ -44,6 +44,7 @@ fn labelWrapScene() Box {
         })
         item.SetWidthChars(15 + index * 6)
         item.SetMaxWidthChars(15 + index * 6)
+        item.SetMarginEnd(140 - index * 70)
         item.SetHalign(.Start)
         item.SetXalign(0.0)
         item.SetLines(2)
@@ -62,5 +63,32 @@ fn labelWrapScene() Box {
     single.SetSingleLineMode(true)
     single.SetXalign(0.0)
     column.Append(single)
+    column
+}
+
+fn labelsScene() Box {
+    const column = NewBox(.Vertical, 16)
+    column.SetMarginTop(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    const selected = NewLabel("Select this word or the whole line")
+    selected.SetXalign(0.0)
+    selected.SetSelectable(true)
+    column.Append(selected)
+    widgetDo(selected.Id(), fn(&state UiState, slot u32) void { discard labelSelectRegion(&state, slot, 7, 16) })
+    const links = NewLabel("")
+    links.SetXalign(0.0)
+    links.SetMarkup("See <a href=\"https://example.org/one\" title=\"First page\">first page</a> and <a href=\"https://example.org/two\" title=\"Second page\">second page</a>.")
+    discard subscribeCallback(links.Id(), eventLabelActivateLink(), .ActivateLink(fn(uri String) bool { uri != "" }))
+    column.Append(links)
+    const mnemonic = NewLabel("_Open file")
+    mnemonic.SetXalign(0.0)
+    mnemonic.SetUseUnderline(true)
+    column.Append(mnemonic)
+    const target = NewButtonWithLabel("Open")
+    const id = target.Id()
+    widgetSet(mnemonic.Id(), fn(&node widgetNode) void capture(id) { node.mnemonicWidget = id })
+    column.Append(target)
+    discard target.OnClicked(fn() void capture(target) { target.SetLabel("Opened") })
     column
 }

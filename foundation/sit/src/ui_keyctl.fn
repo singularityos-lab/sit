@@ -189,6 +189,7 @@ fn windowKeyChanged(window WidgetId, keyval u32, modifiers u32, press bool) void
     ui.Edit(fn(&state UiState) void capture(window, keyval, modifiers, press) {
         const slot = liveSlot(&state, window) else { return }
         windowVisibleFocusKey(&state, slot, keyval, modifiers, press)
+        windowUpdateMnemonics(&state, slot, keyval, modifiers, press)
     })
 }
 

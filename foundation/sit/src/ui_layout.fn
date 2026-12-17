@@ -1109,8 +1109,10 @@ fn labelTextOf(&state UiState, slot u32) String {
 }
 
 fn labelContent(&state UiState, slot u32) ParsedMarkup {
+    const underline = visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(item widgetNode) bool { item.useUnderline })
+    const visible = underline && labelMnemonicsVisible(&state, slot)
     var node = takeWidget(&state, slot)
-    var content = labelMarkup(node)
+    var content = labelVisibleMarkup(node, visible)
     const hasLinks = node.labelLinks.len() != 0
     restoreWidget(&state, slot, $node)
     if hasLinks { labelLinkAttrs(&state, slot, &content) }

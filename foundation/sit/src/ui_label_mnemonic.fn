@@ -1,0 +1,117 @@
+package sit
+
+fn labelMnemonicKey(node widgetNode) u32 {
+    if !node.useUnderline return 0
+    const parsed = labelMarkup(node)
+    if parsed.Accelerator == 0 return 0
+    keyvalToLower(unicodeToKeyval(parsed.Accelerator))
+}
+
+fn labelUpdateMnemonic(id WidgetId) void {
+    var previous Option<ControllerId> = .None
+    const keyval = ui.Edit(fn(&state UiState) u32 capture(id, &previous) {
+        const slot = liveSlot(&state, id) else { return 0 }
+        var node = takeWidget(&state, slot)
+        const key = labelMnemonicKey(node)
+        previous = node.mnemonicController
+        node.mnemonicController = .None
+        restoreWidget(&state, slot, $node)
+        key
+    })
+    const widget = WidgetRef { id = id thread = currentUiThread() }
+    match previous {
+        Some(old): { widget.RemoveController(ShortcutController { id = old thread = currentUiThread() }) }
+        None: {}
+    }
+    if keyval == 0 return
+    const shortcuts = NewShortcutController()
+    shortcuts.SetScope(.Managed)
+    shortcuts.AddShortcut(NewShortcut(NewMnemonicTrigger(keyval), MnemonicActionGet()))
+    widget.AddController(shortcuts)
+    const controller = shortcuts.id
+    widgetSet(id, fn(&node widgetNode) void capture(controller) { node.mnemonicController = .Some(controller) })
+}
+
+fn labelMnemonicActivate(id WidgetId, cycling bool) bool {
+    const target = ui.Edit(fn(&state UiState) WidgetId capture(id, cycling) {
+        const slot = liveSlot(&state, id) else { return noWidgetId() }
+        const node = takeWidget(&state, slot)
+        const given = node.mnemonicWidget
+        const selectable = node.selectable && node.focusable
+        restoreWidget(&state, slot, $node)
+        if slotOrNone(&state, given) != noWidget() return given
+        if selectable return id
+        var parent = focusParent(&state, slot)
+        if parent != noWidget() && widgetKindOf(&state, parent) == .Notebook return noWidgetId()
+        while parent != noWidget() {
+            const kind = widgetKindOf(&state, parent)
+            const above = focusParent(&state, parent)
+            if focusFocusable(&state, parent) || (!cycling && kindHasActivateSignal(kind)) || (above != noWidget() && widgetKindOf(&state, above) == .Notebook) {
+                return widgetIdOf(&state, parent)
+            }
+            parent = above
+        }
+        noWidgetId()
+    })
+    if target.Slot == noWidget() return false
+    if sameWidget(target, id) {
+        const widget = WidgetRef { id = id thread = currentUiThread() }
+        return widget.GrabFocus()
+    }
+    widgetMnemonicActivate(target, cycling)
+}
+
+fn labelMnemonicsVisible(&state UiState, slot u32) bool {
+    if !focusSensitive(&state, slot) return false
+    const node = takeWidget(&state, slot)
+    const id = node.mnemonicWidget
+    restoreWidget(&state, slot, $node)
+    const target = slotOrNone(&state, id)
+    if target != noWidget() && !focusSensitive(&state, target) return false
+    var parent = focusParent(&state, slot)
+    while parent != noWidget() {
+        const kind = widgetKindOf(&state, parent)
+        if kindIsPopover(kind) return popoverOf(&state, parent).mnemonicsVisible
+        if kind == .Window {
+            const window = takeWidget(&state, parent)
+            const visible = window.mnemonicsVisible
+            restoreWidget(&state, parent, $window)
+            return visible
+        }
+        parent = focusParent(&state, parent)
+    }
+    false
+}
+
+fn windowSetMnemonicVisibility(&state UiState, slot u32, visible bool) void {
+    var node = takeWidget(&state, slot)
+    const pending = node.mnemonicDelay
+    node.mnemonicDelay = 0
+    node.mnemonicsVisible = visible
+    restoreWidget(&state, slot, $node)
+    if pending != 0 { removeTimeout(pending) }
+    markDrawPending(&state)
+}
+
+fn windowUpdateMnemonics(&state UiState, slot u32, keyval u32, modifiers u32, press bool) void {
+    if keyval != keyvalAltL() && keyval != keyvalAltR() return
+    if !press {
+        windowSetMnemonicVisibility(&state, slot, false)
+        return
+    }
+    if (modifiers & acceleratorMatchMask() & ~ModifierTypeAltMask()) != 0 return
+    const id = widgetIdOf(&state, slot)
+    var node = takeWidget(&state, slot)
+    if node.mnemonicDelay == 0 && !node.mnemonicsVisible {
+        node.mnemonicDelay = addTimeout(popoverMnemonicsDelay(), fn() bool capture(id) {
+            widgetDo(id, fn(&state UiState, slot u32) void {
+                var window = takeWidget(&state, slot)
+                window.mnemonicDelay = 0
+                restoreWidget(&state, slot, $window)
+                windowSetMnemonicVisibility(&state, slot, true)
+            })
+            false
+        })
+    }
+    restoreWidget(&state, slot, $node)
+}

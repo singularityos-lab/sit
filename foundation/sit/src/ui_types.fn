@@ -367,8 +367,12 @@ fn markupPlainText(markup String) String {
 }
 
 fn labelMarkup(node widgetNode) ParsedMarkup {
-    if node.useMarkup return parseLabelMarkup(node.text, node.useUnderline)
-    if node.useUnderline return ParseMarkup(markupEscape(node.text), true)
+    labelVisibleMarkup(node, true)
+}
+
+fn labelVisibleMarkup(node widgetNode, visible bool) ParsedMarkup {
+    if node.useMarkup return labelMarkupWithVisibility(node.text, node.useUnderline, visible)
+    if node.useUnderline return parseMarkupText(markupEscape(node.text), true, false, false, visible)
     ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(node.text) Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
 }
 

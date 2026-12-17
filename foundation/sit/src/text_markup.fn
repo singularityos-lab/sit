@@ -41,6 +41,7 @@ struct markupParser {
     length u64
     result ParsedMarkup
     mnemonic bool
+    showMnemonic bool
     label bool
 
     fn space(&self) void {
@@ -101,6 +102,7 @@ struct markupParser {
             pos += length
             if code != 95 {
                 if self.result.Accelerator == 0 { self.result.Accelerator = code }
+                if !self.showMnemonic continue
                 var first = tvU32OfWide(self.length)
                 const end = tvU32OfWide(self.length + pos - start)
                 const count = self.result.Attributes.Count()
@@ -422,24 +424,28 @@ fn markupDecode(value String) Option<String> {
 }
 
 fn ParseMarkup(source String, mnemonic bool) ParsedMarkup {
-    parseMarkupText(source, mnemonic, false, false)
+    parseMarkupText(source, mnemonic, false, false, true)
 }
 
 /// GtkLabel only supplies a markup root when the input has none.
 fn parseLabelMarkup(source String, mnemonic bool) ParsedMarkup {
+    labelMarkupWithVisibility(source, mnemonic, true)
+}
+
+fn labelMarkupWithVisibility(source String, mnemonic bool, visible bool) ParsedMarkup {
     var start u64 = 0
     while xmlIsSpace(xmlByte(source, start)) { start += 1 }
     const document = byteSlice(source, start, start + 8) == "<markup>"
-    parseMarkupText(source, mnemonic, document, true)
+    parseMarkupText(source, mnemonic, document, true, visible)
 }
 
-fn parseMarkupText(source String, mnemonic bool, document bool, label bool) ParsedMarkup {
+fn parseMarkupText(source String, mnemonic bool, document bool, label bool, visible bool) ParsedMarkup {
     var parser = markupParser {
         source = text.Copy(source) pos = 0 tags = newArena<markupTag>() pending = NewAttrList() closed = newArena<closedAttribute>()
         heads = newArena<u64>() lastStart = 0
         buffer = text.NewBuilder() length = 0
         result = ParsedMarkup { links = newArena<labelLink>() Text = "" Attributes = NewAttrList() Accelerator = 0 Error = 0 Message = "" }
-        mnemonic = mnemonic label = label
+        mnemonic = mnemonic label = label showMnemonic = visible
     }
     const error = parser.parse(document)
     if error != 0 return ParsedMarkup { links = newArena<labelLink>() Text = text.Copy(source) Attributes = NewAttrList() Accelerator = 0 Error = error Message = text.Copy(parser.result.Message) }

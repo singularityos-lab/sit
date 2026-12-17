@@ -1107,9 +1107,8 @@ fn widgetActivate(widget WidgetId) bool {
 
 /// The class mnemonic_activate of the widget kinds that override gtk_widget_real_mnemonic_activate.
 fn mnemonicActivateOverride(widget WidgetId, kind widgetKind, groupCycling bool) Option<bool> {
-    discard widget
-    discard groupCycling
     match kind {
+        Label: .Some(labelMnemonicActivate(widget, groupCycling))
         _: .None
     }
 }

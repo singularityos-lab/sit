@@ -281,6 +281,10 @@ struct widgetNode {
     labelContext i32
     labelClicks i32
     labelControllers bool
+    mnemonicWidget WidgetId
+    mnemonicController Option<ControllerId>
+    mnemonicDelay u32
+    mnemonicsVisible bool
     xalign f32
     yalign f32
     iconName String
@@ -432,6 +436,10 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         labelContext = -1
         labelClicks = 0
         labelControllers = false
+        mnemonicWidget = noWidgetId()
+        mnemonicController = .None
+        mnemonicDelay = 0
+        mnemonicsVisible = false
         xalign = 0.5
         yalign = 0.5
         iconName = ""

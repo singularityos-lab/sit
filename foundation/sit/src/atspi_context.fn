@@ -676,25 +676,11 @@ fn atspiCacheParentRef(&state UiState, widget WidgetId) gvariant.Variant {
 fn atspiLabelMnemonicKeyval(&state UiState, widget WidgetId) u32 {
     const slot = liveSlot(&state, widget) else { return 16777215 }
     if !atspiKindIs(widgetKindOf(&state, slot), .Label) return 16777215
-    const underline = visitArena<widgetNode, bool>(&state.nodes, u64.From(slot), fn(node widgetNode) bool { node.useUnderline })
-    if !underline return 16777215
-    const value = labelTextOf(&state, slot)
-    const total = text.ByteLen(value)
-    var index u64 = 0
-    while index < total {
-        const byte = utf8Byte(value, index)
-        if byte != 95 {
-            index += 1
-            continue
-        }
-        if index + 1 >= total return 16777215
-        if utf8Byte(value, index + 1) == 95 {
-            index += 2
-            continue
-        }
-        return unicodeToKeyval(utf8DecodeAt(value, index + 1))
-    }
-    16777215
+    const node = takeWidget(&state, slot)
+    const keyval = labelMnemonicKey(node)
+    restoreWidget(&state, slot, $node)
+    if keyval == 0 return 16777215
+    keyval
 }
 
 /// The Accessible GetAttributes dictionary.
