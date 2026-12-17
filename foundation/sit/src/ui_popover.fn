@@ -1527,6 +1527,36 @@ fn popoverSurfaceConfigured(id WidgetId, x i32, y i32, width i32, height i32, re
 }
 
 /// gtk_popover_set_pointing_to inside a UI borrow; width and height are at least one.
+struct PopoverPointingToResult {
+    Area Option<Rectangle>
+    Explicit bool
+}
+
+/// gtk_popover_get_pointing_to: report whether the area was set or came from the parent.
+fn PopoverGetPointingTo(popover IsPopover) PopoverPointingToResult {
+    popoverPointingTo(popover.Id())
+}
+
+fn popoverPointingTo(id WidgetId) PopoverPointingToResult {
+    ui.Edit(fn(&state UiState) PopoverPointingToResult capture(id) {
+        const empty = PopoverPointingToResult { Area = .None Explicit = false }
+        const slot = liveSlot(&state, id) else { return empty }
+        const popover = popoverOf(&state, slot)
+        if popover.hasPointingTo {
+            const rect = Rectangle { X = popover.pointingTo[0] Y = popover.pointingTo[1] Width = popover.pointingTo[2] Height = popover.pointingTo[3] }
+            return PopoverPointingToResult { Area = .Some(rect) Explicit = true }
+        }
+        const parent = widgetLink(&state, slot, 0)
+        if parent == noWidget() return empty
+        const bounds = widgetComputeBoundsIn(&state, parent, parent) else { return empty }
+        const rect = Rectangle {
+            X = narrowInt(reals.Whole(reals.Floor(bounds.X))) Y = narrowInt(reals.Whole(reals.Floor(bounds.Y)))
+            Width = narrowInt(reals.Whole(reals.Ceil(bounds.Width))) Height = narrowInt(reals.Whole(reals.Ceil(bounds.Height)))
+        }
+        PopoverPointingToResult { Area = .Some(rect) Explicit = false }
+    })
+}
+
 fn popoverSetPointingToIn(&state UiState, slot u32, rect Option<Rectangle>) void {
     var popover = popoverOf(&state, slot)
     match rect {
@@ -1675,22 +1705,9 @@ contract IsPopover {
         widgetDo(self.Id(), fn(&state UiState, slot u32) void capture(position) { popoverSetPositionIn(&state, slot, position) })
     }
 
-    /// gtk_popover_get_pointing_to: the rectangle, or nothing when the popover points at its whole parent.
+    /// The pointing rectangle, falling back to the parent's bounds when none was set.
     fn GetPointingTo(self) Option<Rectangle> {
-        const id = self.Id()
-        ui.Edit(fn(&state UiState) Option<Rectangle> capture(id) {
-            const slot = liveSlot(&state, id) else { return .None }
-            const popover = popoverOf(&state, slot)
-            if popover.hasPointingTo {
-                return .Some(Rectangle { X = popover.pointingTo[0] Y = popover.pointingTo[1] Width = popover.pointingTo[2] Height = popover.pointingTo[3] })
-            }
-            const parent = widgetLink(&state, slot, 0)
-            if parent == noWidget() return .None
-            const node = takeWidget(&state, parent)
-            const rect = Rectangle { X = 0 Y = 0 Width = node.width Height = node.height }
-            restoreWidget(&state, parent, $node)
-            .Some(rect)
-        })
+        popoverPointingTo(self.Id()).Area
     }
 
     fn SetPointingTo(self, rect Option<Rectangle>) void {
