@@ -265,3 +265,104 @@ fn isInsideWordAt(value String, position i32) bool {
     attrAt(&attrs.starts, start)
 }
 
+
+/// One PangoLogAttr: the boundaries before the character at its position.
+struct textLogAttr {
+    cursor bool
+    wordStart bool
+    wordEnd bool
+    sentenceStart bool
+    sentenceEnd bool
+}
+
+fn sentenceTerminator(codepoint u32) bool {
+    codepoint == 46 || codepoint == 33 || codepoint == 63 || codepoint == 8230 || codepoint == 12290
+}
+
+fn sentenceClosing(codepoint u32) bool {
+    codepoint == 41 || codepoint == 93 || codepoint == 125 || codepoint == 34 || codepoint == 39 || codepoint == 8217 || codepoint == 8221 || codepoint == 187
+}
+
+fn sentenceSeparator(codepoint u32) bool {
+    paragraphSeparator(codepoint) || codepoint == 8232 || codepoint == 133
+}
+
+/// pango_get_log_attrs over value: one entry per position, the length plus one.
+fn computeLogAttrs(value String) own arena<textLogAttr> {
+    var attrs = newArena<textLogAttr>()
+    var words = computeWordAttrs(value)
+    var points = utf8Codepoints(value)
+    const count = points.len()
+    var sentenceStarts = newArena<bool>()
+    var sentenceEnds = newArena<bool>()
+    var index u64 = 0
+    while index <= count {
+        discard sentenceStarts.add(false)
+        discard sentenceEnds.add(false)
+        index += 1
+    }
+    var open = false
+    index = 0
+    while index < count {
+        const point = visitArena<u32, u32>(&points, index, fn(value u32) u32 { value })
+        if !open {
+            if unicharIsSpace(point) || sentenceSeparator(point) {
+                index += 1
+                continue
+            }
+            storeBoolAt(&sentenceStarts, index, true)
+            open = true
+        }
+        if sentenceSeparator(point) {
+            storeBoolAt(&sentenceEnds, index, true)
+            open = false
+            index += 1
+            continue
+        }
+        if !sentenceTerminator(point) {
+            index += 1
+            continue
+        }
+        var after = index + 1
+        while after < count && (sentenceTerminator(visitArena<u32, u32>(&points, after, fn(value u32) u32 { value })) || sentenceClosing(visitArena<u32, u32>(&points, after, fn(value u32) u32 { value }))) {
+            after += 1
+        }
+        const atEnd = after >= count
+        var followedBySpace = false
+        if !atEnd {
+            const next = visitArena<u32, u32>(&points, after, fn(value u32) u32 { value })
+            followedBySpace = unicharIsSpace(next) || sentenceSeparator(next)
+        }
+        if atEnd || followedBySpace {
+            storeBoolAt(&sentenceEnds, after, true)
+            open = false
+        }
+        index = after
+    }
+    if open {
+        var end = count
+        while end > 0 && unicharIsSpace(visitArena<u32, u32>(&points, end - 1, fn(value u32) u32 { value })) {
+            end -= 1
+        }
+        storeBoolAt(&sentenceEnds, end, true)
+    }
+    const length = i32.From(count) else { 0 }
+    index = 0
+    while index <= count {
+        const at = i32.From(index) else { 0 }
+        discard attrs.add(textLogAttr {
+            cursor = at == 0 || at == length || textIsCursorPosition(value, at)
+            wordStart = attrAt(&words.starts, at)
+            wordEnd = attrAt(&words.ends, at)
+            sentenceStart = visitArena<bool, bool>(&sentenceStarts, index, fn(flag bool) bool { flag })
+            sentenceEnd = visitArena<bool, bool>(&sentenceEnds, index, fn(flag bool) bool { flag })
+        })
+        index += 1
+    }
+    attrs
+}
+
+fn storeBoolAt(&values arena<bool>, index u64, value bool) void {
+    discard values.take(index)
+    values.restore(index, $value)
+}
