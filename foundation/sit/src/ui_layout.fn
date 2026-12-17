@@ -1133,10 +1133,14 @@ fn labelLayout(&state UiState, slot u32, width i64) textLayout {
 }
 
 fn labelMeasuringLayout(&state UiState, slot u32, width i64, node nodeInfo) textLayout {
+    labelLayoutForNode(&state, slot, width, node, false)
+}
+
+fn labelLayoutForNode(&state UiState, slot u32, width i64, node nodeInfo, cells bool) textLayout {
     var content = labelContent(&state, slot)
     const justify = widgetAlignment(&state, slot)
     const code = u8.From(reals.Whole(justify[2])) else { 0 }
-    layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code, node.lines, node.singleLineMode)
+    layoutAttributedText(&state, slot, &content, width, node.wrap, node.wrapMode, node.ellipsize, code, node.lines, node.singleLineMode, cells)
 }
 
 /// get_char_pixels: the larger of the approximate char and digit widths.

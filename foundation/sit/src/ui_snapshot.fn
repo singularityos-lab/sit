@@ -364,6 +364,10 @@ fn labelLayoutOffsets(&state UiState, slot u32) [2]i32 {
 }
 
 fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
+    labelPlaceLayout(&state, slot, geometry, false)
+}
+
+fn labelPlaceLayout(&state UiState, slot u32, geometry [5]i32, cells bool) labelPlaced {
     const node = nodeOf(&state, slot)
     const alignment = widgetAlignment(&state, slot)
     const justify = u8.From(reals.Whole(alignment[2])) else { 0 }
@@ -371,7 +375,7 @@ fn labelPlacement(&state UiState, slot u32, geometry [5]i32) labelPlaced {
     if node.wrap || node.ellipsize != 0 {
         layoutWidth = i64.From(geometry[2]) * pangoScale()
     }
-    var layout = labelLayout(&state, slot, layoutWidth)
+    var layout = labelLayoutForNode(&state, slot, layoutWidth, node, cells)
     var alignWidth = layout.width
     if layoutWidth >= 0 {
         alignWidth = layoutWidth

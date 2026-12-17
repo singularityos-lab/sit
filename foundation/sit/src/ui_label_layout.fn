@@ -51,7 +51,7 @@ struct labelHit {
 
 fn labelHitTest(&state UiState, slot u32, x f64, y f64) labelHit {
     const geometry = widgetGeometry(&state, slot)
-    var placed = labelPlacement(&state, slot, geometry)
+    var placed = labelPlaceLayout(&state, slot, geometry, true)
     const value = labelTextOf(&state, slot)
     const px = reals.Whole((x - placed.x) * 1024.0)
     const py = reals.Whole((y - placed.y) * 1024.0)
