@@ -58,16 +58,31 @@ fn recordFrame(&stats FrameStats, name String, builtAt u64, drawStart u64, waite
     stats = newStats()
 }
 
-task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
+task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
     const readyLater = ready.clone()
     ready.send(key) else error {
         discard error
         return
     }
-    const first = frames.receive() else error {
-        discard error
-        return
+    var firstOption Option<RenderFrame> = .None
+    while true {
+        var received = false
+        select {
+            const request = readback.receive(): {
+                rejectReadback(request)
+            }
+            const frame = frames.receive(): {
+                firstOption = .Some(frame)
+                received = true
+            }
+            else error: {
+                discard error
+                return
+            }
+        }
+        if received break
     }
+    const first = firstOption else { return }
     const width = u32.From(first.Width) else { return }
     const height = u32.From(first.Height) else { return }
     var renderer = match OpenVulkan(display, surface, width, height) {
@@ -93,10 +108,28 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>
             discard error
             return
         }
-        const frame = frames.receive() else error {
-            discard error
-            return
+        var frameOption Option<RenderFrame> = .None
+        var stop = false
+        while true {
+            var received = false
+            select {
+                const request = readback.receive(): {
+                    handleReadback(&renderer, request)
+                }
+                const frame = frames.receive(): {
+                    frameOption = .Some(frame)
+                    received = true
+                }
+                else error: {
+                    discard error
+                    stop = true
+                }
+            }
+            if received break
+            if stop break
         }
+        if stop return
+        const frame = frameOption else { return }
         if frame.Width == 0 && frame.Height == 0 {
             return
         }
@@ -108,6 +141,8 @@ task vulkanLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>
 
 /// The render thread: asks the UI thread for a frame whenever the GPU can take one.
 task RenderLoop(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>) void {
-    const running = spawn vulkanLoop(display, surface, key, $frames, $ready)
+    const Channel { sender as unusedReadback receiver as readback } = channel<ReadbackRequest>(0)
+    const running = spawn vulkanLoop(display, surface, key, $frames, $ready, $readback)
     $running.wait()
+    discard unusedReadback
 }

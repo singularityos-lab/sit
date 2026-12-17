@@ -700,6 +700,14 @@ struct Window implements Widget, IsWindow {
 contract IsWindow {
     fn Id(self) WidgetId
 
+    fn SnapshotTexture(self) Option<Texture> {
+        windowSnapshotTexture(self.Id())
+    }
+
+    fn RenderTexture(self) Option<Texture> {
+        windowRenderTexture(self.Id())
+    }
+
     /// GTK_APPLICATION_WINDOW: the window as an application window, when it is one.
     fn AsApplicationWindow(self) Option<ApplicationWindow> {
         const id = self.Id()

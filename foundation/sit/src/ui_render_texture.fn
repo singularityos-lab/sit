@@ -1,0 +1,245 @@
+package sit
+
+import reals
+
+struct readbackTarget {
+    width i32
+    height i32
+    native WidgetId
+}
+
+task readbackRoundTrip($sender Sender<ReadbackRequest>, $request ReadbackRequest, $reply Receiver<ReadbackResult>) ReadbackResult {
+    sender.send(request) else error {
+        discard error
+        return readbackFailure()
+    }
+    const result = reply.receive() else error {
+        discard error
+        return readbackFailure()
+    }
+    result
+}
+
+fn nativeSurfaceScale(native WidgetId) f64 {
+    const handle = Native { id = native thread = currentUiThread() }
+    const scale = handle.GetSurfaceScale()
+    if scale <= 0.0 return 1.0
+    scale
+}
+
+fn widgetNativeSlot(&state UiState, slot u32) u32 {
+    var current = slot
+    while current != noWidget() {
+        if kindIsNative(widgetKindOf(&state, current)) return current
+        current = widgetLink(&state, current, 0)
+    }
+    noWidget()
+}
+
+fn readbackWidgetNative(id WidgetId) Option<WidgetId> {
+    ui.Edit(fn(&state UiState) Option<WidgetId> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const native = widgetNativeSlot(&state, slot)
+        if native == noWidget() return .None
+        .Some(widgetIdOf(&state, native))
+    })
+}
+
+fn readbackWidgetTarget(id WidgetId) Option<readbackTarget> {
+    ui.Edit(fn(&state UiState) Option<readbackTarget> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const node = takeWidget(&state, slot)
+        const width = node.width
+        const height = node.height
+        const mapped = node.mapped
+        restoreWidget(&state, slot, $node)
+        if width <= 0 || height <= 0 || !mapped return .None
+        const native = widgetNativeSlot(&state, slot)
+        if native == noWidget() return .None
+        .Some(readbackTarget { width = width height = height native = widgetIdOf(&state, native) })
+    })
+}
+
+fn readbackMemoryFormat(format u32) MemoryFormat {
+    if format == 37 return .R8G8B8A8_PREMULTIPLIED
+    if format == 43 return .R8G8B8A8_PREMULTIPLIED
+    .B8G8R8A8_PREMULTIPLIED
+}
+
+fn submitReadback(native WidgetId, $given BuiltReadback) Option<Texture> {
+    const sender = readbackSenderFor(native) else { return .None }
+    const Channel { sender as replySender receiver as replyReceiver } = channel<ReadbackResult>(1)
+    const BuiltReadback { Width as width Height as height Scale as scale RootScale as rootScale OriginX as originX OriginY as originY Quads as quads Stops as stops Groups as groups Draws as draws Atlas as atlas Textures as textures TexturePixels as texturePixels } = given
+    const request = ReadbackRequest {
+        Width = width
+        Height = height
+        Scale = scale
+        RootScale = rootScale
+        OriginX = originX
+        OriginY = originY
+        Quads = quads
+        Stops = stops
+        Groups = groups
+        Draws = draws
+        Atlas = atlas
+        Textures = textures
+        TexturePixels = texturePixels
+        Reply = replySender
+    }
+    const job = spawn readbackRoundTrip($sender, $request, $replyReceiver)
+    const result = $job.wait()
+    if !result.Ok return .None
+    if result.Width <= 0 || result.Height <= 0 return .None
+    const strideWidth = u64.From(result.Width) else { return .None }
+    const stride = strideWidth * 4
+    const format = readbackMemoryFormat(result.Format)
+    .Some(NewMemoryTexture(result.Width, result.Height, format, result.Pixels, stride))
+}
+
+fn readbackFrame(width i32, height i32, scale f64, rootScale f64, originX f64, originY f64, &state UiState, $sourceNodes own arena<GpuNode>, $sourceScene snapshotScene) BuiltReadback {
+    var nodes = sourceNodes
+    var scene = sourceScene
+    filterSceneTextures(&scene, &nodes, realOf(state.atlas.Size()))
+    maskSceneShapes(&scene, &nodes, &state.atlas)
+    const atlasBytes = state.atlas.Snapshot()
+    const textures = frameTextureTables(&state, noWidget(), true, &scene)
+    const frameTextures { table as textureTable pixels as texturePixels } = textures
+    var passes = framePasses(&scene, $nodes)
+    const pixelWidth = ceilInt(realOf(width) * scale)
+    const pixelHeight = ceilInt(realOf(height) * scale)
+    BuiltReadback {
+        Width = pixelWidth
+        Height = pixelHeight
+        Scale = gpuReal(scale)
+        RootScale = gpuReal(rootScale)
+        OriginX = gpuReal(originX * rootScale)
+        OriginY = gpuReal(originY * rootScale)
+        Quads = gpuNodeBytes(&passes.nodes)
+        Stops = gpuStopBytes(&scene.stops)
+        Groups = gpuGroupBytes(&passes.groups)
+        Draws = gpuDrawBytes(&passes.draws)
+        Atlas = atlasBytes
+        Textures = textureTable
+        TexturePixels = texturePixels
+    }
+}
+
+fn snapshotWidgetSubtree(&state UiState, slot u32, includeRoot bool, &nodes arena<GpuNode>, &scene snapshotScene) void {
+    const parent = widgetLink(&state, slot, 0)
+    if includeRoot && parent != noWidget() {
+        if kindIsNative(widgetKindOf(&state, slot)) return
+        if !widgetIsMapped(&state, slot) return
+        snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+        return
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        if !kindIsNative(widgetKindOf(&state, child)) && widgetIsMapped(&state, child) {
+            snapshotWidget(&state, child, &nodes, &scene, .Unclipped)
+        }
+        child = next
+    }
+}
+
+fn widgetSnapshotTexture(id WidgetId, includeRoot bool) Option<Texture> {
+    const target = readbackWidgetTarget(id) else { return .None }
+    const scale = nativeSurfaceScale(target.native)
+    var built = ui.Edit(fn(&state UiState) Option<BuiltReadback> capture(id, includeRoot, target, scale) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const node = takeWidget(&state, slot)
+        const width = node.width
+        const height = node.height
+        const mapped = node.mapped
+        restoreWidget(&state, slot, $node)
+        if width <= 0 || height <= 0 || !mapped return .None
+        const geometry = widgetGeometry(&state, slot)
+        const bounds = widgetBorderBounds(&state, slot)
+        var sceneWidth = ceilInt(bounds[0] + bounds[2])
+        var sceneHeight = ceilInt(bounds[1] + bounds[3])
+        const root = rootWindowSlot(&state, slot)
+        if root != noWidget() {
+            const rootGeometry = widgetGeometry(&state, root)
+            sceneWidth = largerInt(sceneWidth, rootGeometry[0] + rootGeometry[2])
+            sceneHeight = largerInt(sceneHeight, rootGeometry[1] + rootGeometry[3])
+        }
+        if sceneWidth <= 0 {
+            sceneWidth = 1
+        }
+        if sceneHeight <= 0 {
+            sceneHeight = 1
+        }
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(sceneWidth, sceneHeight, scale)
+        snapshotWidgetSubtree(&state, slot, includeRoot, &nodes, &scene)
+        const originX = realOf(geometry[0])
+        const originY = realOf(geometry[1])
+        .Some(readbackFrame(target.width, target.height, scale, scale, originX, originY, &state, $nodes, $scene))
+    })
+    const frame = built else { return .None }
+    submitReadback(target.native, $frame)
+}
+
+fn windowSnapshot(id WidgetId) Option<Texture> {
+    const target = readbackWidgetTarget(id) else { return .None }
+    const scale = nativeSurfaceScale(target.native)
+    var built = ui.Edit(fn(&state UiState) Option<BuiltReadback> capture(id, target, scale) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const node = takeWidget(&state, slot)
+        const width = node.width
+        const height = node.height
+        const mapped = node.mapped
+        restoreWidget(&state, slot, $node)
+        if width <= 0 || height <= 0 || !mapped return .None
+        const bounds = widgetBorderBounds(&state, slot)
+        if bounds[2] <= 0.0 || bounds[3] <= 0.0 return .None
+        var sceneWidth = ceilInt(bounds[0] + bounds[2])
+        var sceneHeight = ceilInt(bounds[1] + bounds[3])
+        const rootGeometry = widgetGeometry(&state, slot)
+        sceneWidth = largerInt(sceneWidth, rootGeometry[0] + rootGeometry[2])
+        sceneHeight = largerInt(sceneHeight, rootGeometry[1] + rootGeometry[3])
+        if sceneWidth <= 0 {
+            sceneWidth = 1
+        }
+        if sceneHeight <= 0 {
+            sceneHeight = 1
+        }
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(sceneWidth, sceneHeight, scale)
+        snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+        const ceilWidth = reals.Ceil(bounds[2])
+        var mapScale = 1.0
+        if ceilWidth > 0.0 {
+            mapScale = realOf(target.width) / ceilWidth
+        }
+        const rootScale = scale * mapScale
+        .Some(readbackFrame(target.width, target.height, scale, rootScale, bounds[0], bounds[1], &state, $nodes, $scene))
+    })
+    const frame = built else { return .None }
+    submitReadback(target.native, $frame)
+}
+
+fn windowSnapshotTexture(id WidgetId) Option<Texture> {
+    windowSnapshot(id)
+}
+
+fn windowRenderTexture(id WidgetId) Option<Texture> {
+    windowSnapshot(id)
+}
+
+fn widgetRenderPaintableTexture(id WidgetId, paintable PaintableId, width i32, height i32) Option<Texture> {
+    if width <= 0 || height <= 0 return .None
+    const native = readbackWidgetNative(id) else { return .None }
+    const scale = nativeSurfaceScale(native)
+    var built = ui.Edit(fn(&state UiState) Option<BuiltReadback> capture(id, paintable, width, height, scale) {
+        const slot = liveSlot(&state, id) else { return .None }
+        discard slot
+        var nodes = newArena<GpuNode>()
+        var scene = newSnapshotScene(width, height, scale)
+        const white = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
+        snapshotScaledTexture(&state, paintable, &nodes, &scene, .Unclipped, [0.0, 0.0, realOf(width), realOf(height)], filterCode(.Bilinear), white)
+        .Some(readbackFrame(width, height, scale, scale, 0.0, 0.0, &state, $nodes, $scene))
+    })
+    const frame = built else { return .None }
+    submitReadback(native, $frame)
+}

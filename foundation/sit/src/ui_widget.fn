@@ -139,6 +139,14 @@ struct WidgetRef implements Widget {
 contract Widget {
     fn Id(self) WidgetId
 
+    fn SnapshotTexture(self, includeRoot bool) Option<Texture> {
+        widgetSnapshotTexture(self.Id(), includeRoot)
+    }
+
+    fn RenderPaintableTexture(self, paintable IsPaintable, width i32, height i32) Option<Texture> {
+        widgetRenderPaintableTexture(self.Id(), paintable.PaintableId(), width, height)
+    }
+
     /// gtk_widget_insert_action_group.
     fn InsertActionGroup(self, name String, group IsActionGroup) void {
         widgetInsertActionGroup(self.Id(), name, .Some(group.GroupHandle()))

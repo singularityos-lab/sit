@@ -464,8 +464,10 @@ fn openWindowRecord(&connection wlConnection, &globals platformGlobals, id Widge
     surfaceFractionalAttach(id, surface.raw, globals.fractionalScale)
     const layerConfig = layerConfigForWindow(id)
     const Channel { sender receiver } = channel<RenderFrame>(1)
+    const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
     const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
+    pool.Start(spawn RenderLoopWithReadback(connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
+    registerReadbackChannel(id, $readbackSender)
     if layerConfig.enabled {
         const createdLayer = layerCreateSurface(surface, &globals, layerConfig)
         match createdLayer {
@@ -2607,6 +2609,7 @@ fn closeWindowRecord($record windowRecord) void {
     discard inputRegion
     discard opaque
     launchStateWindowRemove(slot, generation)
+    dropReadbackChannel(WidgetId { Slot = slot Generation = generation })
     monitorSurfaceGone(WidgetId { Slot = slot Generation = generation })
     discard key
     discard configured

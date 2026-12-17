@@ -285,8 +285,10 @@ fn syncDragSurfaces(&connection wlConnection, &records arena<windowRecord>, &nex
 fn openDragSurfaceRecord(&connection wlConnection, wish dragSurfaceWish, key i32, $ready Sender<i32>) windowRecord {
     const surface = wlSurface { raw = wish.surface }
     const Channel { sender receiver } = channel<RenderFrame>(1)
+    const Channel { sender as readbackSender receiver as readbackReceiver } = channel<ReadbackRequest>(0)
     const pool = worker.NewPool(1)
-    pool.Start(spawn RenderLoop(connection.display, surface.raw, key, $receiver, $ready))
+    pool.Start(spawn RenderLoopWithReadback(connection.display, surface.raw, key, $receiver, $ready, $readbackReceiver))
+    registerReadbackChannel(WidgetId { Slot = wish.slot Generation = wish.generation }, $readbackSender)
     windowRecord {
         slot = wish.slot
         generation = wish.generation

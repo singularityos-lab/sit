@@ -1,0 +1,558 @@
+package sit
+
+import std.bytes
+
+extern c fn vkReadbackCopyImageToBuffer(p0 *void, p1 u64, p2 u32, p3 u64, p4 u32, p5 *const VkBufferImageCopy) void as vkCmdCopyImageToBuffer
+extern c fn vkReadbackDestroyFence(p0 *void, p1 u64, p2 *const VkAllocationCallbacks) void as vkDestroyFence
+extern c fn vkReadbackDestroyDescriptorPool(p0 *void, p1 u64, p2 *const VkAllocationCallbacks) void as vkDestroyDescriptorPool
+extern c fn vkReadbackFreeCommandBuffers(p0 *void, p1 u64, p2 u32, p3 *const *void) void as vkFreeCommandBuffers
+
+/// A frame rendered offscreen at the device scale of a window renderer.
+struct ReadbackRequest {
+    Width i32
+    Height i32
+    Scale f32
+    RootScale f32
+    OriginX f32
+    OriginY f32
+    Quads own bytes.Bytes
+    Stops own bytes.Bytes
+    Groups own bytes.Bytes
+    Draws own bytes.Bytes
+    Atlas own bytes.Bytes
+    Textures own bytes.Bytes
+    TexturePixels own bytes.Bytes
+    Reply Sender<ReadbackResult>
+}
+
+/// The premultiplied pixels of an offscreen frame in the renderer's image format.
+struct ReadbackResult {
+    Pixels own bytes.Bytes
+    Width i32
+    Height i32
+    Format u32
+    Ok bool
+}
+
+/// The frame tables of a snapshot, ready for the render thread.
+struct BuiltReadback {
+    Width i32
+    Height i32
+    Scale f32
+    RootScale f32
+    OriginX f32
+    OriginY f32
+    Quads own bytes.Bytes
+    Stops own bytes.Bytes
+    Groups own bytes.Bytes
+    Draws own bytes.Bytes
+    Atlas own bytes.Bytes
+    Textures own bytes.Bytes
+    TexturePixels own bytes.Bytes
+}
+
+struct readbackChannelEntry {
+    window WidgetId
+    sender Sender<ReadbackRequest>
+}
+
+struct readbackChannelTable {
+    entries own arena<readbackChannelEntry>
+}
+
+@threadlocal
+var readbackChannels readbackChannelTable = readbackChannelTable { entries = newArena<readbackChannelEntry>() }
+
+fn registerReadbackChannel(window WidgetId, $sender Sender<ReadbackRequest>) void {
+    var held Option<Sender<ReadbackRequest>> = .Some(sender)
+    readbackChannels.Edit(fn(&table readbackChannelTable) void capture(window, &held) {
+        const moved = replace held with .None
+        const channel = moved else { return }
+        const length = table.entries.len()
+        var freeSlot = length
+        var index u64 = 0
+        while index < length {
+            const existing = table.entries.take(index)
+            match existing {
+                None: {
+                    if freeSlot == length {
+                        freeSlot = index
+                    }
+                }
+                Some(entry): {
+                    var kept = entry
+                    table.entries.restore(index, $kept)
+                }
+            }
+            index += 1
+        }
+        if freeSlot < length {
+            table.entries.restore(freeSlot, readbackChannelEntry { window = window sender = channel })
+            return
+        }
+        table.entries.add(readbackChannelEntry { window = window sender = channel })
+    })
+}
+
+fn dropReadbackChannel(window WidgetId) void {
+    readbackChannels.Edit(fn(&table readbackChannelTable) void capture(window) {
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                index += 1
+                continue
+            }
+            var entry = taken
+            const matches = entry.window.Slot == window.Slot && entry.window.Generation == window.Generation
+            if matches {
+                discard entry
+                return
+            }
+            table.entries.restore(index, $entry)
+            index += 1
+        }
+    })
+}
+
+fn readbackSenderFor(window WidgetId) Option<Sender<ReadbackRequest>> {
+    readbackChannels.Edit(fn(&table readbackChannelTable) Option<Sender<ReadbackRequest>> capture(window) {
+        var index u64 = 0
+        while index < table.entries.len() {
+            const taken = table.entries.take(index) else {
+                index += 1
+                continue
+            }
+            var entry = taken
+            const matches = entry.window.Slot == window.Slot && entry.window.Generation == window.Generation
+            if matches {
+                const copy = entry.sender.clone()
+                table.entries.restore(index, $entry)
+                return .Some(copy)
+            }
+            table.entries.restore(index, $entry)
+            index += 1
+        }
+        .None
+    })
+}
+
+task RenderLoopWithReadback(display u64, surface u64, key i32, $frames Receiver<RenderFrame>, $ready Sender<i32>, $readback Receiver<ReadbackRequest>) void {
+    const running = spawn vulkanLoop(display, surface, key, $frames, $ready, $readback)
+    $running.wait()
+}
+
+fn readbackFailure() ReadbackResult {
+    ReadbackResult { Pixels = bytes.FromText("") Width = 0 Height = 0 Format = 0 Ok = false }
+}
+
+task sendReadbackReply($reply Sender<ReadbackResult>, $result ReadbackResult) void {
+    reply.send(result) else error {
+        discard error
+        return
+    }
+}
+
+fn rejectReadback(request ReadbackRequest) void {
+    const reply = request.Reply.clone()
+    const sending = spawn sendReadbackReply($reply, readbackFailure())
+    $sending.wait()
+}
+
+fn handleReadback(&renderer VulkanRenderer, request ReadbackRequest) void {
+    const reply = request.Reply.clone()
+    const result = ReadbackVulkan(&renderer, request)
+    const sending = spawn sendReadbackReply($reply, $result)
+    $sending.wait()
+}
+
+struct readbackAtlas {
+    image u64
+    memory u64
+    imageView u64
+}
+
+fn createReadbackAtlas(device *void, physical *void) Option<readbackAtlas> {
+    // SAFETY: every pointer handed to Vulkan names a local that outlives the call.
+    unsafe {
+        const side = u32.From(AtlasSize()) else { return .None }
+        const info = VkImageCreateInfo {
+            SType = 14
+            PNext = null<*const void>()
+            Flags = 0
+            ImageType = 1
+            Format = 37
+            Extent = VkExtent3D { Width = side Height = side Depth = 1 }
+            MipLevels = 1
+            ArrayLayers = 1
+            Samples = 1
+            Tiling = 0
+            Usage = 6
+            SharingMode = 0
+            QueueFamilyIndexCount = 0
+            PQueueFamilyIndices = null<*const u32>()
+            InitialLayout = 0
+        }
+        var image u64 = 0
+        if !vkOk(vkCreateImage(device, addressOf(info), null<*const VkAllocationCallbacks>(), addressOf(image)), "readback atlas image") {
+            return .None
+        }
+        var needs = VkMemoryRequirements { Size = 0 Alignment = 0 MemoryTypeBits = 0 }
+        vkGetImageMemoryRequirements(device, image, addressOf(needs))
+        const allocate = VkMemoryAllocateInfo {
+            SType = 5
+            PNext = null<*const void>()
+            AllocationSize = needs.Size
+            MemoryTypeIndex = memoryType(physical, needs.MemoryTypeBits, 1)
+        }
+        var memory u64 = 0
+        if !vkOk(vkAllocateMemory(device, addressOf(allocate), null<*const VkAllocationCallbacks>(), addressOf(memory)), "readback atlas memory") {
+            vkDestroyImage(device, image, null<*const VkAllocationCallbacks>())
+            return .None
+        }
+        discard vkBindImageMemory(device, image, memory, 0)
+        return .Some(readbackAtlas { image = image memory = memory imageView = createView(device, image, 37) })
+    }
+}
+
+fn destroyReadbackBuffer(device *void, buffer Allocation) void {
+    // SAFETY: the buffer belongs to this readback and no queued work still uses it.
+    unsafe {
+        if !isNull(buffer.Map) && buffer.Memory != 0 {
+            vkTextureUnmapMemory(device, buffer.Memory)
+        }
+        if buffer.Handle != 0 {
+            vkTextureDestroyBuffer(device, buffer.Handle, null<*const VkAllocationCallbacks>())
+        }
+        if buffer.Memory != 0 {
+            vkFreeMemory(device, buffer.Memory, null<*const VkAllocationCallbacks>())
+        }
+    }
+}
+
+fn destroyReadbackAtlas(device *void, atlas readbackAtlas) void {
+    // SAFETY: the image belongs to this readback and no queued work still uses it.
+    unsafe {
+        vkDestroyImageView(device, atlas.imageView, null<*const VkAllocationCallbacks>())
+        vkDestroyImage(device, atlas.image, null<*const VkAllocationCallbacks>())
+        vkFreeMemory(device, atlas.memory, null<*const VkAllocationCallbacks>())
+    }
+}
+
+fn ReadbackVulkan(&renderer VulkanRenderer, request ReadbackRequest) ReadbackResult {
+    const width = u32.From(request.Width) else { return readbackFailure() }
+    const height = u32.From(request.Height) else { return readbackFailure() }
+    if width == 0 || height == 0 return readbackFailure()
+    const device = renderer.device
+    const physical = renderer.physical
+    const quadBytes = u64.From(MaxNodes() * NodeStride()) else { return readbackFailure() }
+    const stopBytes = u64.From(MaxStops() * StopStride()) else { return readbackFailure() }
+    const atlasBytes = u64.From(AtlasBytes()) else { return readbackFailure() }
+    const pixelWidth = u64.From(request.Width) else { return readbackFailure() }
+    const pixelHeight = u64.From(request.Height) else { return readbackFailure() }
+    const outputSize = pixelWidth * pixelHeight * 4
+    const quadLength = request.Quads.Len() else { 0 }
+    const stopLength = request.Stops.Len() else { 0 }
+    const groupLength = request.Groups.Len() else { 0 }
+    const drawLength = request.Draws.Len() else { 0 }
+    const atlasLength = request.Atlas.Len() else { 0 }
+    if quadLength > quadBytes || stopLength > stopBytes || atlasLength > atlasBytes {
+        return readbackFailure()
+    }
+    const out = createOffscreen(&renderer, width, height) else { return readbackFailure() }
+    const output = createBuffer(device, physical, outputSize, 2)
+    if output.Handle == 0 || output.Memory == 0 || isNull(output.Map) {
+        destroyReadbackBuffer(device, output)
+        releaseOffscreen(device, out)
+        return readbackFailure()
+    }
+    const instances = createBuffer(device, physical, quadBytes, 128)
+    const stops = createBuffer(device, physical, stopBytes, 32)
+    const staging = createBuffer(device, physical, atlasBytes, 1)
+    if instances.Handle == 0 || stops.Handle == 0 || staging.Handle == 0 || instances.Memory == 0 || stops.Memory == 0 || staging.Memory == 0 || isNull(instances.Map) || isNull(stops.Map) || isNull(staging.Map) {
+        destroyReadbackBuffer(device, instances)
+        destroyReadbackBuffer(device, stops)
+        destroyReadbackBuffer(device, staging)
+        destroyReadbackBuffer(device, output)
+        releaseOffscreen(device, out)
+        return readbackFailure()
+    }
+    const atlas = createReadbackAtlas(device, physical) else {
+        destroyReadbackBuffer(device, instances)
+        destroyReadbackBuffer(device, stops)
+        destroyReadbackBuffer(device, staging)
+        destroyReadbackBuffer(device, output)
+        releaseOffscreen(device, out)
+        return readbackFailure()
+    }
+    var command = renderer.command
+    // SAFETY: the allocate info is a local and the command pool belongs to this renderer's render thread.
+    unsafe {
+        const allocate = VkCommandBufferAllocateInfo { SType = 40 PNext = null<*const void>() CommandPool = renderer.commandPool Level = 0 CommandBufferCount = 1 }
+        if !vkOk(vkAllocateCommandBuffers(device, addressOf(allocate), addressOf(command)), "readback command") {
+            destroyReadbackAtlas(device, atlas)
+            destroyReadbackBuffer(device, instances)
+            destroyReadbackBuffer(device, stops)
+            destroyReadbackBuffer(device, staging)
+            destroyReadbackBuffer(device, output)
+            releaseOffscreen(device, out)
+            return readbackFailure()
+        }
+    }
+    var fence u64 = 0
+    // SAFETY: the fence info is a local and the fence belongs to this readback.
+    unsafe {
+        const fenceInfo = VkFenceCreateInfo { SType = 8 PNext = null<*const void>() Flags = 0 }
+        if !vkOk(vkCreateFence(device, addressOf(fenceInfo), null<*const VkAllocationCallbacks>(), addressOf(fence)), "readback fence") {
+            vkReadbackFreeCommandBuffers(device, renderer.commandPool, 1, addressOf(command))
+            destroyReadbackAtlas(device, atlas)
+            destroyReadbackBuffer(device, instances)
+            destroyReadbackBuffer(device, stops)
+            destroyReadbackBuffer(device, staging)
+            destroyReadbackBuffer(device, output)
+            releaseOffscreen(device, out)
+            return readbackFailure()
+        }
+    }
+    // SAFETY: the mapped buffers hold at least the lengths copied from the request.
+    unsafe {
+        if quadLength > 0 {
+            discard request.Quads.CopyToRaw(pointerCast<*u8>(instances.Map), quadBytes)
+        }
+        if stopLength > 0 {
+            discard request.Stops.CopyToRaw(pointerCast<*u8>(stops.Map), stopBytes)
+        }
+        setMemory(pointerCast<*u8>(staging.Map), 0, usize.From(atlasBytes))
+        if atlasLength > 0 {
+            discard request.Atlas.CopyToRaw(pointerCast<*u8>(staging.Map), atlasBytes)
+        }
+    }
+    const savedCommand = replace renderer.command with command
+    const savedDescriptorPool = replace renderer.descriptorPool with 0
+    const savedDescriptorSet = replace renderer.descriptorSet with 0
+    const savedAtlasImage = replace renderer.atlasImage with atlas.image
+    const savedAtlasMemory = replace renderer.atlasMemory with atlas.memory
+    const savedAtlasView = replace renderer.atlasView with atlas.imageView
+    const savedAtlasFresh = replace renderer.atlasFresh with true
+    const savedStaging = replace renderer.staging with staging.Handle
+    const savedStagingMemory = replace renderer.stagingMemory with staging.Memory
+    const savedStagingMap = replace renderer.stagingMap with staging.Map
+    const savedInstances = replace renderer.instances with instances.Handle
+    const savedInstanceMemory = replace renderer.instanceMemory with instances.Memory
+    const savedInstanceMap = replace renderer.instanceMap with instances.Map
+    const savedStops = replace renderer.stops with stops.Handle
+    const savedStopMemory = replace renderer.stopMemory with stops.Memory
+    const savedStopMap = replace renderer.stopMap with stops.Map
+    var savedTargets = replace renderer.targets with newArena<groupTarget>()
+    var savedSetPools = replace renderer.setPools with newArena<u64>()
+    var savedTextures = replace renderer.textures with newRendererTextures()
+    var ok = true
+    const mainSet = allocateSet(&renderer)
+    if mainSet == 0 {
+        ok = false
+    }
+    if ok {
+        writeSet(device, mainSet, renderer.sampler, renderer.atlasView, renderer.groupSampler, renderer.atlasView, renderer.stops)
+        renderer.descriptorSet = mainSet
+        // SAFETY: the command buffer is ours and not recording yet.
+        unsafe {
+            const begin = VkCommandBufferBeginInfo { SType = 42 PNext = null<*const void>() Flags = 1 PInheritanceInfo = null<*const VkCommandBufferInheritanceInfo>() }
+            if !vkOk(vkBeginCommandBuffer(renderer.command, addressOf(begin)), "readback begin") {
+                ok = false
+            }
+        }
+    }
+    if ok {
+        // SAFETY: every Vulkan object belongs to this renderer or this readback and the tables hold the counted records.
+        unsafe {
+        recordAtlasUpload(&renderer)
+        prepareFrameTextures(&renderer, request.Textures, request.TexturePixels)
+        const groupCount = usize.From(groupLength / u64.From(sizeOf<GpuGroup>()))
+        const drawCount = usize.From(drawLength / u64.From(sizeOf<GpuDraw>()))
+        const groupTable = tableMemory(request.Groups)
+        const drawTable = tableMemory(request.Draws)
+        const groups = pointerCast<*GpuGroup>(groupTable)
+        const draws = pointerCast<*GpuDraw>(drawTable)
+        var cursor usize = 0
+        var group usize = 0
+        while group < groupCount {
+            const area = *(groups + group)
+            const target = u64.From(group)
+            const pass = i32.From(group) else { break }
+            if area.Late != 0 {
+                group += 1
+                continue
+            }
+            const deferred = area.Effect == groupEffectColorMatrix() || area.Effect == groupEffectDisplacement()
+            if deferred {
+                if ensureTarget(&renderer, target, area.Width, area.Height) != 0 {
+                    if area.Effect == groupEffectColorMatrix() {
+                        recordColorMatrixEffect(&renderer, target, area)
+                    }
+                    if area.Effect == groupEffectDisplacement() {
+                        recordDisplacementEffect(&renderer, target, area)
+                    }
+                }
+                group += 1
+                continue
+            }
+            if ensureTarget(&renderer, target, area.Width, area.Height) == 0 {
+                while cursor < drawCount && (*(draws + cursor)).Pass == pass {
+                    cursor += 1
+                }
+                group += 1
+                continue
+            }
+            const offscreen = targetImage(&renderer, target)
+            imageBarrier(renderer.command, offscreen, 0, 2, 0, 256, 1, 1024)
+            const areaWidth = u32.From(area.Width) else { 1 }
+            const areaHeight = u32.From(area.Height) else { 1 }
+            const originX = area.X
+            const originY = area.Y
+            const offscreenView = targetView(&renderer, target)
+            cursor = recordPass(&renderer, offscreenView, offscreen, areaWidth, areaHeight, originX, originY, request.Scale, draws, drawCount, cursor, pass, groups, groupCount)
+            imageBarrier(renderer.command, offscreen, 2, 5, 256, 32, 1024, 128)
+            if area.Effect == groupEffectShadowBlur() || area.Effect == groupEffectBlurNode() {
+                recordShadowBlur(&renderer, target, area)
+            }
+            if area.Effect == groupEffectMask() && area.Size >= 0 {
+                const maskSlot = u64.From(area.Size) else { target }
+                recordMaskEffect(&renderer, target, maskSlot, area.Alpha)
+            }
+            group += 1
+        }
+        imageBarrier(renderer.command, out.image, 0, 2, 0, 256, 1024, 1024)
+        discard recordPass(&renderer, out.imageView, out.image, width, height, request.OriginX, request.OriginY, request.RootScale, draws, drawCount, cursor, -1, groups, groupCount)
+        nativeRelease(groupTable)
+        nativeRelease(drawTable)
+        imageBarrier(renderer.command, out.image, 2, 6, 256, 2048, 1024, 4096)
+        const region = VkBufferImageCopy {
+                BufferOffset = 0
+                BufferRowLength = 0
+                BufferImageHeight = 0
+                ImageSubresource = VkImageSubresourceLayers { AspectMask = 1 MipLevel = 0 BaseArrayLayer = 0 LayerCount = 1 }
+                ImageOffset = VkOffset3D { X = 0 Y = 0 Z = 0 }
+            ImageExtent = VkExtent3D { Width = width Height = height Depth = 1 }
+        }
+        vkReadbackCopyImageToBuffer(renderer.command, out.image, 6, output.Handle, 1, addressOf(region))
+        const host = VkMemoryBarrier { SType = 46 PNext = null<*const void>() SrcAccessMask = 4096 DstAccessMask = 8192 }
+        vkCmdPipelineBarrier(renderer.command, 4096, 16384, 0, 1, addressOf(host), 0, null<*const VkBufferMemoryBarrier>(), 0, null<*const VkImageMemoryBarrier>())
+        if !vkOk(vkEndCommandBuffer(renderer.command), "readback end") {
+            ok = false
+        }
+        }
+    }
+    var submitted = false
+    if ok {
+        // SAFETY: the submit info is a local and the command buffer finished recording.
+        unsafe {
+            const submit = VkSubmitInfo {
+                SType = 4
+                PNext = null<*const void>()
+                WaitSemaphoreCount = 0
+                PWaitSemaphores = null<*const u64>()
+                PWaitDstStageMask = null<*const u32>()
+                CommandBufferCount = 1
+                PCommandBuffers = addressOf(renderer.command)
+                SignalSemaphoreCount = 0
+                PSignalSemaphores = null<*const u64>()
+            }
+            if !vkOk(vkQueueSubmit(renderer.queue, 1, addressOf(submit), fence), "readback submit") {
+                ok = false
+            }
+            if ok {
+                submitted = true
+            }
+        }
+    }
+    var pixels = bytes.FromText("")
+    var copied = false
+    if submitted {
+        // SAFETY: the fence belongs to this readback submission and the mapped buffer holds outputSize bytes.
+        unsafe {
+            if vkOk(vkWaitForFences(device, 1, addressOf(fence), 1, 18446744073709551615), "readback wait") {
+                match bytes.CopyFromRaw(pointerCast<*const u8>(output.Map), outputSize) {
+                    Ok(found): {
+                        pixels = found
+                        copied = true
+                    }
+                    Err(failure): {
+                        discard failure
+                    }
+                }
+            }
+        }
+    }
+    var targetIndex u64 = 0
+    while targetIndex < renderer.targets.len() {
+        const taken = renderer.targets.take(targetIndex) else {
+            targetIndex += 1
+            continue
+        }
+        var target = taken
+        releaseTarget(device, &target)
+        targetIndex += 1
+    }
+    var textureIndex u64 = 0
+    while textureIndex < renderer.textures.images.len() {
+        const found = renderer.textures.images.take(textureIndex) else {
+            textureIndex += 1
+            continue
+        }
+        releaseRendererTexture(device, found)
+        textureIndex += 1
+    }
+    if renderer.textures.staging != 0 {
+        // SAFETY: the staging buffer belongs to this readback's fresh texture state.
+        unsafe {
+            vkTextureUnmapMemory(device, renderer.textures.stagingMemory)
+            vkTextureDestroyBuffer(device, renderer.textures.staging, null<*const VkAllocationCallbacks>())
+            vkFreeMemory(device, renderer.textures.stagingMemory, null<*const VkAllocationCallbacks>())
+        }
+    }
+    var poolIndex u64 = 0
+    while poolIndex < renderer.setPools.len() {
+        const found = renderer.setPools.take(poolIndex) else {
+            poolIndex += 1
+            continue
+        }
+        var pool = found
+        // SAFETY: the readback fence was waited on before these pools are released.
+        unsafe {
+            vkReadbackDestroyDescriptorPool(device, pool, null<*const VkAllocationCallbacks>())
+        }
+        poolIndex += 1
+    }
+    const ownCommand = renderer.command
+    // SAFETY: the command buffer finished and its fence was waited on.
+    unsafe {
+        vkReadbackFreeCommandBuffers(device, renderer.commandPool, 1, addressOf(ownCommand))
+        vkReadbackDestroyFence(device, fence, null<*const VkAllocationCallbacks>())
+    }
+    destroyReadbackAtlas(device, atlas)
+    destroyReadbackBuffer(device, instances)
+    destroyReadbackBuffer(device, stops)
+    destroyReadbackBuffer(device, staging)
+    destroyReadbackBuffer(device, output)
+    releaseOffscreen(device, out)
+    renderer.command = savedCommand
+    renderer.descriptorPool = savedDescriptorPool
+    renderer.descriptorSet = savedDescriptorSet
+    renderer.atlasImage = savedAtlasImage
+    renderer.atlasMemory = savedAtlasMemory
+    renderer.atlasView = savedAtlasView
+    renderer.atlasFresh = savedAtlasFresh
+    renderer.staging = savedStaging
+    renderer.stagingMemory = savedStagingMemory
+    renderer.stagingMap = savedStagingMap
+    renderer.instances = savedInstances
+    renderer.instanceMemory = savedInstanceMemory
+    renderer.instanceMap = savedInstanceMap
+    renderer.stops = savedStops
+    renderer.stopMemory = savedStopMemory
+    renderer.stopMap = savedStopMap
+    renderer.targets = savedTargets
+    renderer.setPools = savedSetPools
+    renderer.textures = savedTextures
+    if !copied return readbackFailure()
+    ReadbackResult { Pixels = pixels Width = request.Width Height = request.Height Format = renderer.format Ok = true }
+}
