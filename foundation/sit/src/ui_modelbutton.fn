@@ -707,18 +707,13 @@ fn modelButtonSetIconIn(&state UiState, slot u32, icon Option<String>) void {
         Some(name): {
             if button.image == noWidget() {
                 const image = createWidget(&state, .Image).Slot
-                var node = takeWidget(&state, image)
-                node.iconName = text.Copy(name)
-                restoreWidget(&state, image, $node)
+                imageSetIconNameInternal(&state, image, name)
                 button.image = image
                 storeModelButton(&state, slot, button)
                 widgetInsertBeforeIn(&state, image, slot, button.label)
             } else {
                 storeModelButton(&state, slot, button)
-                var node = takeWidget(&state, button.image)
-                node.iconName = text.Copy(name)
-                restoreWidget(&state, button.image, $node)
-                queueResize(&state, button.image)
+                imageSetIconNameInternal(&state, button.image, name)
             }
         }
     }

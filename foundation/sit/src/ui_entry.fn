@@ -37,8 +37,6 @@ struct entryState {
     inDrag [2]bool
     dragContent [2]u64
     dragActions [2]u32
-    storage [2]u8
-    paintables [2]PaintableId
     progress u32
     strings u32
     capsIcon u32
@@ -61,8 +59,6 @@ fn newEntryState() entryState {
         inDrag = [false, false]
         dragContent = [0, 0]
         dragActions = [0, 0]
-        storage = [0, 0]
-        paintables = [noPaintableId(), noPaintableId()]
         progress = noWidget()
         strings = 0
         capsIcon = noWidget()
@@ -400,19 +396,10 @@ fn entryIconStorage(code u8) ImageType {
 
 /// gtk_entry_clear_icon.
 fn entryClearIcon(&state UiState, slot u32, index usize) void {
-    var value = entryOf(&state, slot)
-    const icon = value.icons[index]
+    const icon = entryOf(&state, slot).icons[index]
     if icon == noWidget() return
-    if value.storage[index] == 0 return
-    var node = takeWidget(&state, icon)
-    node.iconName = ""
-    restoreWidget(&state, icon, $node)
-    if !paintableIsNone(value.paintables[index]) {
-        releasePaintable(&state, value.paintables[index])
-    }
-    value.paintables[index] = noPaintableId()
-    value.storage[index] = 0
-    storeEntryState(&state, slot, value)
+    if imageStateOf(&state, icon).storage == 0 return
+    imageClearInternal(&state, icon)
     queueResize(&state, icon)
 }
 
@@ -779,17 +766,8 @@ struct Entry implements Widget, Editable {
                 entryClearIcon(&state, slot, index)
                 return
             }
-            var value = entryOf(&state, slot)
-            const icon = value.icons[index]
-            if !paintableIsNone(value.paintables[index]) {
-                releasePaintable(&state, value.paintables[index])
-            }
-            value.paintables[index] = noPaintableId()
-            value.storage[index] = 1
-            storeEntryState(&state, slot, value)
-            var node = takeWidget(&state, icon)
-            node.iconName = text.Copy(iconName)
-            restoreWidget(&state, icon, $node)
+            const icon = entryOf(&state, slot).icons[index]
+            imageSetIconNameInternal(&state, icon, iconName)
             queueResize(&state, icon)
             markDrawPending(&state)
         })
@@ -797,7 +775,11 @@ struct Entry implements Widget, Editable {
 
     fn GetIconPaintable(self, iconPos EntryIconPosition) Option<Paintable> {
         const index = iconIndex(iconPos)
-        const found = entryWith<PaintableId>(self.id, noPaintableId(), fn(&state UiState, slot u32) PaintableId capture(index) { entryOf(&state, slot).paintables[index] })
+        const found = entryWith<PaintableId>(self.id, noPaintableId(), fn(&state UiState, slot u32) PaintableId capture(index) {
+            const icon = entryOf(&state, slot).icons[index]
+            if icon == noWidget() return noPaintableId()
+            imagePaintableIn(&state, icon)
+        })
         if paintableIsNone(found) return .None
         .Some(Paintable { id = found thread = paintableHandleThread() })
     }
@@ -813,18 +795,9 @@ struct Entry implements Widget, Editable {
                 entryEnsureIcon(self.id, index)
                 const paintableId = given.PaintableId()
                 entryDo(self.id, fn(&state UiState, slot u32) void capture(index, paintableId) {
-                    var value = entryOf(&state, slot)
-                    retainPaintable(&state, paintableId)
-                    if !paintableIsNone(value.paintables[index]) {
-                        releasePaintable(&state, value.paintables[index])
-                    }
-                    value.paintables[index] = paintableId
-                    value.storage[index] = 3
-                    storeEntryState(&state, slot, value)
-                    var node = takeWidget(&state, value.icons[index])
-                    node.iconName = ""
-                    restoreWidget(&state, value.icons[index], $node)
-                    queueResize(&state, value.icons[index])
+                    const icon = entryOf(&state, slot).icons[index]
+                    imageSetPaintableInternal(&state, icon, paintableId)
+                    queueResize(&state, icon)
                 })
             }
         }
@@ -859,7 +832,7 @@ struct Entry implements Widget, Editable {
         const code = entryWith<u8>(self.id, 0, fn(&state UiState, slot u32) u8 capture(index) {
             const value = entryOf(&state, slot)
             if value.icons[index] == noWidget() return 0
-            value.storage[index]
+            imageStateOf(&state, value.icons[index]).storage
         })
         entryIconStorage(code)
     }
@@ -1045,7 +1018,7 @@ struct Entry implements Widget, Editable {
         const index = iconIndex(iconPos)
         const activates = entryWith<bool>(self.id, false, fn(&state UiState, slot u32) bool capture(index) {
             const value = entryOf(&state, slot)
-            value.icons[index] != noWidget() && value.storage[index] != 0 && !value.nonactivatable[index]
+            value.icons[index] != noWidget() && imageStateOf(&state, value.icons[index]).storage != 0 && !value.nonactivatable[index]
         })
         if !activates return false
         const signedIndex = i64.From(index) else { 0 }

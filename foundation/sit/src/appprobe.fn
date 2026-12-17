@@ -397,6 +397,10 @@ fn setProbeScene(window Window, app Application, column Box) void {
         window.SetChild(tooltipsScene())
         return
     }
+    if scene == "images" {
+        window.SetChild(imagesScene())
+        return
+    }
     window.SetChild(column)
 }
 

@@ -583,7 +583,11 @@ fn paintableHoldersChanged(&state UiState, id PaintableId, size bool) void {
         const widgetSlot = slotOfIndex(index)
         const node = takeWidget(&state, widgetSlot)
         const holds = node.live && widgetDrawsPaintable(node, id)
+        const imageHolds = node.live && imageDrawsPaintable(node, id)
         restoreWidget(&state, widgetSlot, $node)
+        if imageHolds {
+            imageHelperInvalidate(&state)
+        }
         if holds {
             if size {
                 queueResize(&state, widgetSlot)

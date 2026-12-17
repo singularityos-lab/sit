@@ -104,6 +104,67 @@ fn dropDownScene() Box {
     column
 }
 
+fn storageName(storage ImageType) String {
+    match storage {
+        Empty: "empty"
+        IconName: "icon-name"
+        Gicon: "gicon"
+        Paintable: "paintable"
+    }
+}
+
+fn imagesScene() Box {
+    const column = NewBox(.Vertical, 12)
+    column.SetMarginTop(24)
+    column.SetMarginBottom(24)
+    column.SetMarginStart(24)
+    column.SetMarginEnd(24)
+    column.Append(NewLabel("Images"))
+    const row = NewBox(.Horizontal, 12)
+    const png = NewImage()
+    png.SetFromFile("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/wide.png")
+    png.SetPixelSize(64)
+    row.Append(png)
+    const svg = NewImage()
+    svg.SetFromFile("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/shape.svg")
+    svg.SetPixelSize(48)
+    row.Append(svg)
+    const missing = NewImage()
+    missing.SetFromFile("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/nothing.png")
+    missing.SetPixelSize(32)
+    row.Append(missing)
+    const painted = NewImage()
+    const named = NewImageFromIconName("folder-symbolic")
+    named.SetPixelSize(32)
+    const cleared = NewImage()
+    var entryPaintable Option<Paintable> = .None
+    match NewTextureFromFilename("/var/home/mirko/artifacts/singularity-desktop-claude-main/nested/probe/assets/wide.png") {
+        Ok(texture): {
+            painted.SetFromPaintable(texture)
+            cleared.SetFromPaintable(texture)
+            entryPaintable = .Some(Paintable { id = texture.PaintableId() thread = currentUiThread() })
+        }
+        Err(error): {
+            discard error
+        }
+    }
+    painted.SetPixelSize(40)
+    row.Append(painted)
+    row.Append(named)
+    cleared.Clear()
+    row.Append(cleared)
+    column.Append(row)
+    const entry = NewEntry()
+    entry.SetHalign(.Start)
+    entry.SetIconFromPaintable(.Secondary, entryPaintable)
+    entry.SetIconFromIconName(.Primary, "system-search-symbolic")
+    column.Append(entry)
+    const types = storageName(png.GetStorageType()) + " " + storageName(svg.GetStorageType()) + " " + storageName(missing.GetStorageType()) + " " + storageName(painted.GetStorageType()) + " " + storageName(named.GetStorageType()) + " " + storageName(cleared.GetStorageType()) + " " + storageName(entry.GetIconStorageType(.Secondary))
+    column.Append(NewLabel(types))
+    column.Append(NewLabel("missing=" + missing.GetIconName() + " named=" + named.GetIconName() + " png=" + png.GetIconName()))
+    column
+}
+
 fn tooltipsScene() Box {
     const column = NewBox(.Vertical, 12)
     column.SetMarginTop(24)

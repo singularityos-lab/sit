@@ -1,5 +1,7 @@
 package sit
 
+import std.text
+
 fn eventImageNotifyIconSize() u8 {
     222
 }
@@ -76,6 +78,83 @@ contract IsImage {
     /// gtk_image_get_icon_size.
     fn GetIconSize(self) IconSize {
         imageGetIconSize(self.Id())
+    }
+
+    /// gtk_image_set_from_icon_name.
+    fn SetFromIconName(self, iconName String) void {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(iconName) {
+            imageSetIconNameIn(&state, slot, iconName, &notes)
+        })
+    }
+
+    /// gtk_image_get_icon_name: the name of an ICON_NAME image, empty otherwise.
+    fn GetIconName(self) String {
+        widgetText(self.Id(), fn(node widgetNode) String {
+            if node.image.storage != 1 return ""
+            text.Copy(node.iconName)
+        })
+    }
+
+    /// gtk_image_set_from_paintable.
+    fn SetFromPaintable(self, paintable IsPaintable) void {
+        const id = paintable.PaintableId()
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void capture(id) {
+            imageSetPaintableIn(&state, slot, id, &notes)
+        })
+    }
+
+    /// gtk_image_set_from_paintable (image, NULL).
+    fn UnsetFromPaintable(self) void {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void {
+            imageSetPaintableIn(&state, slot, noPaintableId(), &notes)
+        })
+    }
+
+    /// gtk_image_get_paintable.
+    fn GetPaintable(self) Option<Paintable> {
+        const id = self.Id()
+        const found = ui.Edit(fn(&state UiState) PaintableId capture(id) {
+            const slot = liveSlot(&state, id) else { return noPaintableId() }
+            imagePaintableIn(&state, slot)
+        })
+        if paintableIsNone(found) return .None
+        .Some(paintableOf(found))
+    }
+
+    /// gtk_image_get_storage_type.
+    fn GetStorageType(self) ImageType {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) ImageType capture(id) {
+            const slot = liveSlot(&state, id) else { return .Empty }
+            imageStorageIn(&state, slot)
+        })
+    }
+
+    /// gtk_image_set_from_file.
+    fn SetFromFile(self, filename String) void {
+        imageSetLocation(self.Id(), filename, false)
+    }
+
+    /// gtk_image_set_from_resource.
+    fn SetFromResource(self, resourcePath String) void {
+        imageSetLocation(self.Id(), resourcePath, true)
+    }
+
+    /// gtk_image_set_pixel_size.
+    fn SetPixelSize(self, pixelSize i32) void {
+        widgetSet(self.Id(), fn(&node widgetNode) void capture(pixelSize) { node.pixelSize = pixelSize })
+    }
+
+    /// gtk_image_get_pixel_size.
+    fn GetPixelSize(self) i32 {
+        widgetI32(self.Id(), fn(node widgetNode) i32 { node.pixelSize })
+    }
+
+    /// gtk_image_clear.
+    fn Clear(self) void {
+        imageChange(self.Id(), fn(&state UiState, slot u32, &notes arena<u8>) void {
+            imageClearIn(&state, slot, true, &notes)
+        })
     }
 
     /// notify::icon-size.

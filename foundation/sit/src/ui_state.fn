@@ -499,6 +499,7 @@ fn destroyWidget(&state UiState, slot u32) void {
         child = following
     }
     mediaWidgetDispose(&state, slot)
+    imageWidgetDispose(&state, slot)
     releaseActionData(&state, slot)
     releaseMenuData(&state, slot)
     colorWidgetDispose(&state, slot)

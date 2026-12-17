@@ -236,8 +236,10 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     const node = takeWidget(&state, slot)
     const iconName = text.Copy(node.iconName)
     const pixelSize = node.pixelSize
+    const paintable = imageDrawsPaintableId(node)
     restoreWidget(&state, slot, $node)
-    if iconName == "" || geometry[2] <= 0 || geometry[3] <= 0 return
+    if geometry[2] <= 0 || geometry[3] <= 0 return
+    if iconName == "" && paintableIsNone(paintable) return
     var size = pixelSize
     if size < 0 {
         size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
@@ -248,12 +250,16 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     if 1.0 > width / height {
         side = width
     }
-    const imageX = (width - reals.Ceil(side)) / 2.0
-    var imageY = reals.Floor(height - reals.Ceil(side)) / 2.0
+    const imageX = reals.Truncated((width - reals.Ceil(side)) / 2.0)
+    var imageY = reals.Truncated(reals.Floor(height - reals.Ceil(side)) / 2.0)
     if geometry[4] != -1 {
         const align = imageBaselineAlign(&state, slot)
         const raw = realOf(geometry[4]) - reals.Floor(reals.Ceil(side) * align)
-        imageY = reals.Larger(0.0, reals.Smaller(raw, height - reals.Ceil(side)))
+        imageY = reals.Truncated(reals.Larger(0.0, reals.Smaller(raw, height - reals.Ceil(side))))
+    }
+    if !paintableIsNone(paintable) {
+        snapshotImagePaintable(&state, slot, paintable, &nodes, &scene, clip, color, [realOf(geometry[0]) + imageX, realOf(geometry[1]) + imageY, side, side], size)
+        return
     }
     const iconSide = reals.Smaller(side, realOf(size))
     const helperX = reals.Floor(side - reals.Ceil(iconSide)) / 2.0

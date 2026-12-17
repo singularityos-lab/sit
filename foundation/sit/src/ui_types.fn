@@ -447,32 +447,12 @@ fn byteSlice(value String, start u64, end u64) String {
     part
 }
 
-struct Image implements Widget {
+struct Image implements Widget, IsImage {
     id WidgetId
     thread UiThread
 
     fn Id(self) WidgetId {
         self.id
-    }
-
-    fn SetFromIconName(self, iconName String) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(iconName) { node.iconName = text.Copy(iconName) })
-    }
-
-    fn GetIconName(self) String {
-        widgetText(self.id, fn(node widgetNode) String { text.Copy(node.iconName) })
-    }
-
-    fn SetPixelSize(self, pixelSize i32) void {
-        widgetSet(self.id, fn(&node widgetNode) void capture(pixelSize) { node.pixelSize = pixelSize })
-    }
-
-    fn GetPixelSize(self) i32 {
-        widgetI32(self.id, fn(node widgetNode) i32 { node.pixelSize })
-    }
-
-    fn Clear(self) void {
-        widgetSet(self.id, fn(&node widgetNode) void { node.iconName = "" })
     }
 }
 

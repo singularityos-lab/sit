@@ -351,6 +351,7 @@ struct widgetNode {
     actionHelper u32
     media mediaWidgetState
     imageIconSize IconSize
+    image imageState
     activeCount u32
     buttonDown bool
     hasFocus bool
@@ -520,6 +521,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         actionHelper = 0
         media = newMediaWidgetState()
         imageIconSize = .Inherit
+        image = newImageState()
         textEdit = newTextState()
         entry = newEntryState()
         spin = newSpinState()

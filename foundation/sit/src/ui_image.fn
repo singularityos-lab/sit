@@ -1,0 +1,337 @@
+package sit
+
+import reals
+import std.text
+import std.bytes
+
+fn eventImageNotifyIconName() u8 {
+    227
+}
+
+fn eventImageNotifyPaintable() u8 {
+    228
+}
+
+fn eventImageNotifyStorageType() u8 {
+    229
+}
+
+fn eventImageNotifyFile() u8 {
+    230
+}
+
+fn eventImageNotifyResource() u8 {
+    231
+}
+
+fn eventImageNotifyGicon() u8 {
+    232
+}
+
+/// The GtkImageDefinition an image's icon helper draws, with the file or resource it came from.
+struct imageState {
+    storage u8
+    paintable PaintableId
+    file String
+    resource String
+}
+
+fn newImageState() imageState {
+    imageState { storage = 0 paintable = noPaintableId() file = "" resource = "" }
+}
+
+fn imageStorageCode(storage ImageType) u8 {
+    match storage {
+        Empty: 0
+        IconName: 1
+        Gicon: 2
+        Paintable: 3
+    }
+}
+
+fn imageStateOf(&state UiState, slot u32) imageState {
+    const node = takeWidget(&state, slot)
+    const value = imageState { storage = node.image.storage paintable = node.image.paintable file = text.Copy(node.image.file) resource = text.Copy(node.image.resource) }
+    restoreWidget(&state, slot, $node)
+    value
+}
+
+/// gtk_image_get_storage_type.
+fn imageStorageIn(&state UiState, slot u32) ImageType {
+    entryIconStorage(imageStateOf(&state, slot).storage)
+}
+
+/// gtk_image_notify_for_storage_type.
+fn imageNoteForStorage(code u8, &notes arena<u8>) void {
+    if code == 1 {
+        discard notes.add(eventImageNotifyIconName())
+    }
+    if code == 2 {
+        discard notes.add(eventImageNotifyGicon())
+    }
+    if code == 3 {
+        discard notes.add(eventImageNotifyPaintable())
+    }
+}
+
+/// gtk_icon_helper_invalidate: the paintable is looked up again and the widget redrawn.
+fn imageHelperInvalidate(&state UiState) void {
+    markDrawPending(&state)
+}
+
+/// gtk_image_clear_internal: the notifications of the definition being dropped, the file and
+/// resource forgotten, the paintable released and the icon helper emptied.
+fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
+    var node = takeWidget(&state, slot)
+    const code = node.image.storage
+    const hadFile = node.image.file != ""
+    const hadResource = node.image.resource != ""
+    const paintable = node.image.paintable
+    node.image.file = ""
+    node.image.resource = ""
+    node.image.storage = 0
+    node.image.paintable = noPaintableId()
+    node.iconName = ""
+    restoreWidget(&state, slot, $node)
+    if notify {
+        if code != 0 {
+            discard notes.add(eventImageNotifyStorageType())
+        }
+        discard notes.add(eventImageNotifyIconSize())
+        imageNoteForStorage(code, &notes)
+        if hadFile {
+            discard notes.add(eventImageNotifyFile())
+        }
+        if hadResource {
+            discard notes.add(eventImageNotifyResource())
+        }
+    }
+    if code == 3 {
+        releasePaintable(&state, paintable)
+    }
+    if code != 0 {
+        imageHelperInvalidate(&state)
+    }
+}
+
+/// gtk_image_set_from_icon_name: an empty name leaves the image empty, as
+/// gtk_image_definition_new_icon_name gives no definition for it.
+fn imageSetIconNameIn(&state UiState, slot u32, iconName String, &notes arena<u8>) void {
+    imageClearIn(&state, slot, true, &notes)
+    if iconName != "" {
+        var node = takeWidget(&state, slot)
+        node.iconName = text.Copy(iconName)
+        node.image.storage = 1
+        restoreWidget(&state, slot, $node)
+        imageHelperInvalidate(&state)
+    }
+    discard notes.add(eventImageNotifyIconName())
+    discard notes.add(eventImageNotifyStorageType())
+}
+
+/// gtk_image_set_from_paintable: the image keeps a reference on paintable and follows its
+/// invalidations through paintableHoldersChanged.
+fn imageSetPaintableIn(&state UiState, slot u32, paintable PaintableId, &notes arena<u8>) void {
+    const live = paintableLive(&state, paintable)
+    if live {
+        retainPaintable(&state, paintable)
+    }
+    imageClearIn(&state, slot, true, &notes)
+    if live {
+        var node = takeWidget(&state, slot)
+        node.image.storage = 3
+        node.image.paintable = paintable
+        restoreWidget(&state, slot, $node)
+        imageHelperInvalidate(&state)
+    }
+    discard notes.add(eventImageNotifyPaintable())
+    discard notes.add(eventImageNotifyStorageType())
+}
+
+/// gtk_image_set_from_icon_name on an image the toolkit owns, whose notifications nobody hears.
+fn imageSetIconNameInternal(&state UiState, slot u32, iconName String) void {
+    var notes = newArena<u8>()
+    imageSetIconNameIn(&state, slot, iconName, &notes)
+}
+
+/// gtk_image_set_from_paintable on an image the toolkit owns.
+fn imageSetPaintableInternal(&state UiState, slot u32, paintable PaintableId) void {
+    var notes = newArena<u8>()
+    imageSetPaintableIn(&state, slot, paintable, &notes)
+}
+
+/// gtk_image_clear on an image the toolkit owns.
+fn imageClearInternal(&state UiState, slot u32) void {
+    var notes = newArena<u8>()
+    imageClearIn(&state, slot, true, &notes)
+}
+
+/// gtk_image_get_paintable: the paintable of a PAINTABLE image, none otherwise.
+fn imagePaintableIn(&state UiState, slot u32) PaintableId {
+    const value = imageStateOf(&state, slot)
+    if value.storage != 3 return noPaintableId()
+    value.paintable
+}
+
+/// The pixels gdk_paintable_new_from_bytes_scaled decodes data to: a raster format gdk loads
+/// itself as it is, anything else as an SVG rasterized at scale times its intrinsic size, falling
+/// back to the raster loaders when it is no SVG.
+fn decodeBytesScaled(data bytes.Bytes, scale i32) Option<own texturePixels> {
+    if textureCanLoad(data) return decodeTextureData(data)
+    const source = bytesText(data) else { return decodeTextureData(data) }
+    const size = svgDeclaredSize(source) else { return decodeTextureData(data) }
+    if size[0] <= 0.0 || size[1] <= 0.0 return .None
+    const factor = realOf(scale)
+    svgTexturePixels(source, ceilInt(factor * size[0]), ceilInt(factor * size[1]))
+}
+
+/// Whether gdk_paintable_new_from_bytes_scaled wraps the texture of data in a GtkScaler.
+fn bytesNeedScaler(data bytes.Bytes, scale i32) bool {
+    !textureCanLoad(data) && scale != 1
+}
+
+/// What the paintable of a file or resource decoded to, read outside the UI borrow.
+enum imageLoad {
+    Missing
+    Raster(own texturePixels)
+    Scaled(own texturePixels)
+}
+
+/// gdk_paintable_new_from_filename_scaled and gdk_paintable_new_from_resource_scaled.
+fn imageLoadLocation(location String, scale i32) imageLoad {
+    const data = loadLocationBytes(location) else { return .Missing }
+    const scaled = bytesNeedScaler(data, scale)
+    const pixels = decodeBytesScaled(data, scale) else { return .Missing }
+    if scaled return .Scaled(pixels)
+    .Raster(pixels)
+}
+
+/// The paintable a decoded file becomes: its texture, inside a GtkScaler at scale when the
+/// bytes were rasterized at scale.
+fn imagePaintableFromLoad(&state UiState, $load imageLoad, scale i32) PaintableId {
+    match load {
+        Missing: noPaintableId()
+        Raster(pixels): createTexture(&state, $pixels, false)
+        Scaled(pixels): {
+            const texture = createTexture(&state, $pixels, false)
+            createScaler(&state, texture, realOf(scale))
+        }
+    }
+}
+
+/// gtk_image_set_from_file and gtk_image_set_from_resource once the location is decoded: the
+/// image-missing icon when it gave nothing, else its paintable, with the location remembered.
+fn imageSetLoadedIn(&state UiState, slot u32, location String, resource bool, $load imageLoad, scale i32, &notes arena<u8>) void {
+    imageClearIn(&state, slot, true, &notes)
+    if location == "" return
+    const paintable = imagePaintableFromLoad(&state, $load, scale)
+    if paintableIsNone(paintable) {
+        imageSetIconNameIn(&state, slot, "image-missing", &notes)
+        return
+    }
+    imageSetPaintableIn(&state, slot, paintable, &notes)
+    var node = takeWidget(&state, slot)
+    if resource {
+        node.image.resource = text.Copy(location)
+    }
+    if !resource {
+        node.image.file = text.Copy(location)
+    }
+    restoreWidget(&state, slot, $node)
+    if resource {
+        discard notes.add(eventImageNotifyResource())
+    }
+}
+
+/// The dispose of GtkImage: gtk_image_clear_internal without notifications.
+fn imageWidgetDispose(&state UiState, slot u32) void {
+    var notes = newArena<u8>()
+    imageClearIn(&state, slot, false, &notes)
+}
+
+/// Whether the image of node draws paintable, which then redraws it on every invalidation.
+fn imageDrawsPaintable(node widgetNode, id PaintableId) bool {
+    node.image.storage == 3 && samePaintable(node.image.paintable, id)
+}
+
+/// Runs change on the image of id and emits the notifications it collected.
+fn imageChange(id WidgetId, change fn(&UiState, u32, &arena<u8>) void) void {
+    var notes = ui.Edit(fn(&state UiState) own arena<u8> capture(id, change) {
+        var collected = newArena<u8>()
+        const slot = liveSlot(&state, id) else { return collected }
+        change(&state, slot, &collected)
+        collected
+    })
+    flushStateChanges()
+    var index u64 = 0
+    while index < notes.len() {
+        emitEvent(id, visitArena<u8, u8>(&notes, index, fn(item u8) u8 { item }))
+        index += 1
+    }
+}
+
+/// gtk_image_set_from_file and gtk_image_set_from_resource: the location is decoded at the
+/// widget's scale outside the UI borrow, then set.
+fn imageSetLocation(id WidgetId, location String, resource bool) void {
+    const scale = ui.With(fn(state UiState) i32 { state.scale })
+    var path = text.Copy(location)
+    if resource && location != "" {
+        path = "resource://" + text.Copy(location)
+    }
+    var load = imageLoad.Missing
+    if location != "" {
+        load = imageLoadLocation(path, scale)
+    }
+    imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(location, resource, &load, scale) {
+        const moved = replace load with .Missing
+        imageSetLoadedIn(&state, slot, location, resource, $moved, scale, &notes)
+    })
+}
+
+/// gtk_icon_helper_paintable_snapshot and gtk_css_style_snapshot_icon_paintable for a PAINTABLE
+/// image: the paintable fitted by its aspect ratio into the icon size, centred in the box at
+/// x, y of width and height, under the icon transform, shadows and filters of the style.
+fn snapshotImagePaintable(&state UiState, slot u32, paintable PaintableId, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, color Rgba, box [4]f64, size i32) void {
+    const found = paintableRecordOf(&state, paintable) else { return }
+    const isIcon = found.kind == paintableKindIcon()
+    if isIcon && found.iconScale != state.scale {
+        var scaled = found
+        scaled.iconScale = state.scale
+        storePaintable(&state, paintable.Slot, scaled)
+    }
+    if isIcon && color.Alpha <= 0.0 return
+    const width = box[2]
+    const height = box[3]
+    const limit = realOf(size)
+    const ratio = paintableIntrinsicAspectRatio(&state, paintable)
+    var w = reals.Smaller(width, limit)
+    var h = reals.Smaller(height, limit)
+    if ratio != 0.0 && ratio > width / height {
+        h = w / ratio
+    }
+    if ratio != 0.0 && !(ratio > width / height) {
+        w = h * ratio
+    }
+    if w <= 0.0 || h <= 0.0 return
+    const x = reals.Floor(width - reals.Ceil(w)) / 2.0
+    const y = reals.Floor(height - reals.Ceil(h)) / 2.0
+    const iconBox = [box[0] + x, box[1] + y, w, h]
+    var icon = newArena<GpuNode>()
+    snapshotPaintable(&state, paintable, &icon, &scene, .Unclipped, placementAt(iconBox[0], iconBox[1]), w, h, color)
+    var style = takeStyle(&state, slot)
+    appendIconEffects(&nodes, &scene, $icon, &style, iconBox, clip)
+    restoreStyle(&state, slot, $style)
+}
+
+/// The paintable the image of node draws, none unless it holds one.
+fn imageDrawsPaintableId(node widgetNode) PaintableId {
+    if node.image.storage != 3 return noPaintableId()
+    node.image.paintable
+}
+
+/// gtk_image_new_from_paintable.
+fn NewImageFromPaintable(paintable IsPaintable) Image {
+    const image = NewImage()
+    image.SetFromPaintable(paintable)
+    image
+}

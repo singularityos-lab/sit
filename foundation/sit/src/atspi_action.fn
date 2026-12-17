@@ -36,8 +36,8 @@ fn atspiActionTable(&state UiState, widget WidgetId) Option<own arena<atspiActio
     }
     if atspiKindIs(kind, .Entry) {
         const entry = entryOf(&state, slot)
-        const primary = entry.icons[0] != noWidget() && entry.storage[0] != 0
-        const secondary = entry.icons[1] != noWidget() && entry.storage[1] != 0
+        const primary = entry.icons[0] != noWidget() && imageStateOf(&state, entry.icons[0]).storage != 0
+        const secondary = entry.icons[1] != noWidget() && imageStateOf(&state, entry.icons[1]).storage != 0
         discard actions.add(atspiActionOf("activate", "Activate", "Activates the entry", ";;Return", true, atspiPerformActivate()))
         discard actions.add(atspiActionOf("activate-primary-icon", "Activate primary icon", "Activates the primary icon of the entry", "", primary, atspiPerformPrimaryIcon()))
         discard actions.add(atspiActionOf("activate-secondary-icon", "Activate secondary icon", "Activates the secondary icon of the entry", "", secondary, atspiPerformSecondaryIcon()))

@@ -108,6 +108,21 @@ struct Tooltip {
         })
     }
 
+    /// gtk_tooltip_set_icon; no paintable hides the image.
+    fn SetIcon(self, paintable Option<Paintable>) void {
+        var id = noPaintableId()
+        match paintable {
+            None: {}
+            Some(found): {
+                id = found.PaintableId()
+            }
+        }
+        ui.Edit(fn(&state UiState) void capture(id) {
+            const window = tooltipWindowSlot(&state) else { return }
+            tooltipWindowSetImageIconIn(&state, window, id)
+        })
+    }
+
     /// gtk_tooltip_set_custom: the widget replaces the image and the label; none removes it.
     fn SetCustom(self, custom Option<WidgetRef>) void {
         ui.Edit(fn(&state UiState) void capture(custom) {
@@ -191,9 +206,7 @@ fn createTooltipWindowIn(&state UiState) u32 {
     restoreWidget(&state, box, $boxNode)
     setOrientationClass(&state, box, .Horizontal)
     const image = createWidget(&state, .Image).Slot
-    var imageNode = takeWidget(&state, image)
-    imageNode.iconName = "image-missing"
-    restoreWidget(&state, image, $imageNode)
+    imageSetIconNameInternal(&state, image, "image-missing")
     const label = createWidget(&state, .Label).Slot
     widgetSetHexpandIn(&state, label, true)
     var labelNode = takeWidget(&state, label)
@@ -264,13 +277,18 @@ fn tooltipWindowSetImageIconFromNameIn(&state UiState, slot u32, iconName Option
     widgetSetVisibleIn(&state, image, iconName.IsSome())
     match iconName {
         None: {}
-        Some(name): {
-            var node = takeWidget(&state, image)
-            node.iconName = text.Copy(name)
-            restoreWidget(&state, image, $node)
-            queueResize(&state, image)
-        }
+        Some(name): imageSetIconNameInternal(&state, image, name)
     }
+}
+
+/// gtk_tooltip_window_set_image_icon: the paintable shown in the image, which hides without one.
+fn tooltipWindowSetImageIconIn(&state UiState, slot u32, paintable PaintableId) void {
+    const image = tooltipWindowOf(&state, slot).image
+    const live = paintableLive(&state, paintable)
+    if live {
+        imageSetPaintableInternal(&state, image, paintable)
+    }
+    widgetSetVisibleIn(&state, image, live)
 }
 
 /// gtk_tooltip_window_set_image_icon with no paintable: the image hides.
