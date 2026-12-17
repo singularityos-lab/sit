@@ -1,0 +1,258 @@
+package sit.gio
+
+import std.text
+
+/// The GError domains the application lookup and launch code reports.
+enum ErrorDomain {
+    /// G_IO_ERROR.
+    Io
+    /// G_SPAWN_ERROR.
+    Spawn
+    /// G_SHELL_ERROR.
+    Shell
+    /// G_URI_ERROR.
+    Uri
+    /// G_KEY_FILE_ERROR.
+    KeyFile
+    /// G_CONVERT_ERROR.
+    Convert
+}
+
+/// A GError: its domain, code and message.
+struct GioError {
+    /// Names the GError domain.
+    Domain ErrorDomain
+    /// Holds the numeric error code inside the domain.
+    Code i32
+    /// Holds the message GLib sets on the error.
+    Message String
+}
+
+/// The quark name of an error domain.
+fn ErrorDomainName(domain ErrorDomain) String {
+    match domain {
+        Io: "g-io-error-quark"
+        Spawn: "g-exec-error-quark"
+        Shell: "g-shell-error-quark"
+        Uri: "g-uri-error-quark"
+        KeyFile: "g-key-file-error-quark"
+        Convert: "g-convert-error-quark"
+    }
+}
+
+/// G_IO_ERROR_FAILED.
+fn IoErrorFailed() i32 {
+    0
+}
+
+/// G_IO_ERROR_NOT_FOUND.
+fn IoErrorNotFound() i32 {
+    1
+}
+
+/// G_IO_ERROR_EXISTS.
+fn IoErrorExists() i32 {
+    2
+}
+
+/// G_IO_ERROR_IS_DIRECTORY.
+fn IoErrorIsDirectory() i32 {
+    3
+}
+
+/// G_IO_ERROR_PERMISSION_DENIED.
+fn IoErrorPermissionDenied() i32 {
+    14
+}
+
+/// G_IO_ERROR_NOT_SUPPORTED.
+fn IoErrorNotSupported() i32 {
+    15
+}
+
+/// G_IO_ERROR_CANCELLED.
+fn IoErrorCancelled() i32 {
+    19
+}
+
+/// G_IO_ERROR_INVALID_ARGUMENT.
+fn IoErrorInvalidArgument() i32 {
+    13
+}
+
+/// G_SPAWN_ERROR_FORK.
+fn SpawnErrorFork() i32 {
+    0
+}
+
+/// G_SPAWN_ERROR_READ.
+fn SpawnErrorRead() i32 {
+    1
+}
+
+/// G_SPAWN_ERROR_CHDIR.
+fn SpawnErrorChdir() i32 {
+    2
+}
+
+/// G_SPAWN_ERROR_ACCES.
+fn SpawnErrorAcces() i32 {
+    3
+}
+
+/// G_SPAWN_ERROR_PERM.
+fn SpawnErrorPerm() i32 {
+    4
+}
+
+/// G_SPAWN_ERROR_TOO_BIG.
+fn SpawnErrorTooBig() i32 {
+    5
+}
+
+/// G_SPAWN_ERROR_NOEXEC.
+fn SpawnErrorNoexec() i32 {
+    6
+}
+
+/// G_SPAWN_ERROR_NAMETOOLONG.
+fn SpawnErrorNameTooLong() i32 {
+    7
+}
+
+/// G_SPAWN_ERROR_NOENT.
+fn SpawnErrorNoent() i32 {
+    8
+}
+
+/// G_SPAWN_ERROR_NOMEM.
+fn SpawnErrorNomem() i32 {
+    9
+}
+
+/// G_SPAWN_ERROR_NOTDIR.
+fn SpawnErrorNotdir() i32 {
+    10
+}
+
+/// G_SPAWN_ERROR_LOOP.
+fn SpawnErrorLoop() i32 {
+    11
+}
+
+/// G_SPAWN_ERROR_TXTBUSY.
+fn SpawnErrorTxtbusy() i32 {
+    12
+}
+
+/// G_SPAWN_ERROR_IO.
+fn SpawnErrorIo() i32 {
+    13
+}
+
+/// G_SPAWN_ERROR_NFILE.
+fn SpawnErrorNfile() i32 {
+    14
+}
+
+/// G_SPAWN_ERROR_MFILE.
+fn SpawnErrorMfile() i32 {
+    15
+}
+
+/// G_SPAWN_ERROR_INVAL.
+fn SpawnErrorInval() i32 {
+    16
+}
+
+/// G_SPAWN_ERROR_ISDIR.
+fn SpawnErrorIsdir() i32 {
+    17
+}
+
+/// G_SPAWN_ERROR_LIBBAD.
+fn SpawnErrorLibbad() i32 {
+    18
+}
+
+/// G_SPAWN_ERROR_FAILED.
+fn SpawnErrorFailed() i32 {
+    19
+}
+
+/// G_URI_ERROR_FAILED.
+fn UriErrorFailed() i32 {
+    0
+}
+
+/// G_URI_ERROR_BAD_SCHEME.
+fn UriErrorBadScheme() i32 {
+    1
+}
+
+/// G_URI_ERROR_BAD_USER.
+fn UriErrorBadUser() i32 {
+    2
+}
+
+/// G_URI_ERROR_BAD_PASSWORD.
+fn UriErrorBadPassword() i32 {
+    3
+}
+
+/// G_URI_ERROR_BAD_AUTH_PARAMS.
+fn UriErrorBadAuthParams() i32 {
+    4
+}
+
+/// G_URI_ERROR_BAD_HOST.
+fn UriErrorBadHost() i32 {
+    5
+}
+
+/// G_URI_ERROR_BAD_PORT.
+fn UriErrorBadPort() i32 {
+    6
+}
+
+/// G_URI_ERROR_BAD_PATH.
+fn UriErrorBadPath() i32 {
+    7
+}
+
+/// G_URI_ERROR_BAD_QUERY.
+fn UriErrorBadQuery() i32 {
+    8
+}
+
+/// G_URI_ERROR_BAD_FRAGMENT.
+fn UriErrorBadFragment() i32 {
+    9
+}
+
+/// G_CONVERT_ERROR_BAD_URI.
+fn ConvertErrorBadUri() i32 {
+    4
+}
+
+/// G_CONVERT_ERROR_NOT_ABSOLUTE_PATH.
+fn ConvertErrorNotAbsolutePath() i32 {
+    5
+}
+
+fn ioError(code i32, message String) GioError {
+    GioError { Domain = .Io Code = code Message = text.Copy(message) }
+}
+
+fn spawnError(code i32, message String) GioError {
+    GioError { Domain = .Spawn Code = code Message = text.Copy(message) }
+}
+
+fn uriError(code i32, message String) GioError {
+    GioError { Domain = .Uri Code = code Message = text.Copy(message) }
+}
+
+/// g_io_error_from_errno.
+fn IoErrorCodeFromErrno(errno i32) i32 {
+    ioErrorCodeFromErrno(errno)
+}

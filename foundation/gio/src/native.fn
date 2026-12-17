@@ -1,0 +1,264 @@
+package sit.gio
+
+import sinty.collections
+import std.bytes
+import std.text
+
+extern c fn gioCallocNative(count usize, size usize) *void as calloc
+extern c fn gioFreeNative(memory *void) void as free
+extern c fn gioAccessNative(path *const u8, mode i32) i32 as access
+extern c fn gioStrerrorNative(number i32) *const u8 as strerror
+extern c fn gioGetpidNative() i32 as getpid
+extern c fn gioGetuidNative() u32 as getuid
+
+/// A heap buffer holding a NUL-terminated copy of a Foundation String.
+struct cBuffer {
+    /// Points at the first byte of the allocation.
+    data *u8
+    /// Counts the bytes of the text, without the terminator.
+    length u64
+
+    fn drop(&self) void {
+        // SAFETY: data came from calloc and is released by this drop alone.
+        unsafe {
+            gioFreeNative(pointerCast<*void>(self.data))
+        }
+    }
+}
+
+/// Allocates a NUL-terminated copy of value for a C call.
+fn newCBuffer(value String) own cBuffer {
+    const textBytes = bytes.FromText(value)
+    const length = textBytes.Len() else { panic("text too large") }
+    const total = length + 1
+    // SAFETY: calloc returns zeroed bytes or null, checked before use.
+    unsafe {
+        const memory = gioCallocNative(1, usize.From(total))
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        const data = pointerCast<*u8>(memory)
+        match textBytes.CopyToRaw(data, length) {
+            Err(error): {
+                discard error
+                gioFreeNative(memory)
+                panic("c buffer copy failed")
+            }
+            Ok: {}
+        }
+        return own cBuffer { data = data length = length }
+    }
+}
+
+/// A mutable NUL-terminated C buffer of at least capacity bytes, for values filled by C.
+fn newEmptyCBuffer(capacity u64) own cBuffer {
+    const total = capacity + 1
+    // SAFETY: calloc returns zeroed bytes or null, checked before use.
+    unsafe {
+        const memory = gioCallocNative(1, usize.From(total))
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        return own cBuffer { data = pointerCast<*u8>(memory) length = 0 }
+    }
+}
+
+/// The bytes of a C string up to its NUL terminator.
+fn cTextOf(pointer *const u8, limit u64) String {
+    var length u64 = 0
+    // SAFETY: the caller guarantees at most limit readable bytes before the terminator.
+    unsafe {
+        while length < limit {
+            const byte = *(pointer + usize.From(length))
+            if byte == 0 break
+            length += 1
+        }
+        if length == 0 return ""
+        match bytes.CopyFromRaw(pointer, length) {
+            Err(error): {
+                discard error
+                return ""
+            }
+            Ok(copied): {
+                const result = copied.Text() else { return "" }
+                return result
+            }
+        }
+    }
+}
+
+fn gioAccessCheck(path String, mode i32) bool {
+    const buffer = newCBuffer(path)
+    // SAFETY: the buffer is NUL-terminated for the duration of the call.
+    unsafe {
+        const data = buffer.data
+        const result = gioAccessNative(data, mode)
+        return result == 0
+    }
+}
+
+/// g_strerror for an errno value.
+fn ErrorStringForErrno(number i32) String {
+    // SAFETY: strerror returns a NUL-terminated static string.
+    unsafe {
+        const message = gioStrerrorNative(number)
+        if isNull(message) return "Unknown error"
+        return cTextOf(message, 256)
+    }
+}
+
+/// getpid.
+fn CurrentProcessId() i32 {
+    // SAFETY: getpid takes no arguments and always succeeds.
+    unsafe {
+        return gioGetpidNative()
+    }
+}
+
+/// getuid.
+fn CurrentUserId() u32 {
+    // SAFETY: getuid takes no arguments and always succeeds.
+    unsafe {
+        return gioGetuidNative()
+    }
+}
+
+extern c fn gioForkNative() i32 as fork
+extern c fn gioExitNative(status i32) void as _exit
+extern c fn gioCloseNative(descriptor i32) i32 as close
+extern c fn gioReadNative(descriptor i32, buffer *u8, size u64) i64 as read
+extern c fn gioWriteNative(descriptor i32, data *u8, size u64) i64 as write
+extern c fn gioPipe2Native(descriptors *i32, flags i32) i32 as pipe2
+extern c fn gioWaitpidNative(process i32, status *i32, options i32) i32 as waitpid
+extern c fn gioChdirNative(path *const u8) i32 as chdir
+extern c fn gioExecveNative(path *const u8, arguments **u8, environment **u8) i32 as execve
+extern c fn gioErrnoLocationNative() *i32 as __errno_location
+extern c var environNative **u8 as environ
+
+/// The current errno.
+fn CurrentErrno() i32 {
+    // SAFETY: __errno_location returns a valid pointer to this thread's errno.
+    unsafe {
+        const location = gioErrnoLocationNative()
+        return *location
+    }
+}
+
+/// g_get_environ: a copy of the process environment as NAME=value entries.
+fn ProcessEnvironment() collections.Vec<String> {
+    var entries = collections.NewVec<String>()
+    // SAFETY: environ is a NUL-terminated array of NUL-terminated strings.
+    unsafe {
+        const base = environNative
+        if isNull(base) return entries
+        var index u64 = 0
+        while true {
+            const slot = pointerCast<**u8>(base)
+            const entry = *(slot + usize.From(index))
+            if isNull(entry) break
+            entries.Push(cTextOf(entry, 1048576))
+            index += 1
+        }
+    }
+    return entries
+}
+
+/// Allocates a NUL-terminated copy of value at offset in memory, returning the offset after the NUL.
+fn bufferWriteText(memory *u8, offset u64, value String) u64 {
+    const textBytes = bytes.FromText(value)
+    const length = textBytes.Len() else { panic("text too large") }
+    // SAFETY: the buffer was sized to hold the entry plus its NUL terminator.
+    unsafe {
+        const target = pointerCast<*u8>(memory + usize.From(offset))
+        match textBytes.CopyToRaw(target, length) {
+            Err(error): {
+                discard error
+                panic("buffer copy failed")
+            }
+            Ok: {}
+        }
+        *(target + usize.From(length)) = 0
+    }
+    offset + length + 1
+}
+
+/// Writes one byte into a native buffer.
+fn bufferWriteByte(memory *u8, offset u64, value u8) void {
+    // SAFETY: the buffer was sized for this offset.
+    unsafe {
+        *(memory + usize.From(offset)) = value
+    }
+}
+
+/// Copies a raw pointer into the pointer slot at index of a native array.
+fn pointerArraySet(base *u8, index u64, value *u8) void {
+    // SAFETY: the array was allocated with room for index + 1 pointers.
+    unsafe {
+        *pointerCast<**u8>(base + usize.From(index * 8)) = value
+    }
+}
+
+fn pointerArrayGet(base *u8, index u64) *u8 {
+    // SAFETY: the array was allocated with room for index + 1 pointers.
+    unsafe {
+        return *pointerCast<**u8>(base + usize.From(index * 8))
+    }
+}
+
+/// Allocates count zeroed bytes, refusing null.
+fn nativeBytes(count u64) *u8 {
+    // SAFETY: calloc returns count zeroed bytes or null, checked before use.
+    unsafe {
+        const memory = gioCallocNative(1, usize.From(count))
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        return pointerCast<*u8>(memory)
+    }
+}
+
+fn nativeFreeBytes(memory *u8) void {
+    // SAFETY: memory came from nativeBytes and is freed once.
+    unsafe {
+        gioFreeNative(pointerCast<*void>(memory))
+    }
+}
+
+/// Calls access(path, F_OK) and returns errno when it fails, or 0 when the path is visible.
+fn PathErrno(path String) i32 {
+    const buffer = newCBuffer(path)
+    // SAFETY: the buffer is NUL-terminated for the call.
+    unsafe {
+        const data = buffer.data
+        if gioAccessNative(data, 0) == 0 return 0
+        return CurrentErrno()
+    }
+}
+
+/// A C layout pair of two ints for pipe and pid transfer.
+@layout(c)
+struct NativeIntPair {
+    First i32
+    Second i32
+}
+
+fn pointerOffset(base *u8, offset u64) *u8 {
+    // SAFETY: the caller keeps offset inside the allocation of base.
+    unsafe {
+        return base + usize.From(offset)
+    }
+}
+
+fn pointerOffsetConst(base *const u8, offset u64) *const u8 {
+    // SAFETY: the caller keeps offset inside the allocation of base.
+    unsafe {
+        return base + usize.From(offset)
+    }
+}
+
+fn indexSize(value i32) usize {
+    match usize.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}

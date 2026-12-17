@@ -1,0 +1,614 @@
+package sit.gio
+
+import keyfile
+import sinty.collections
+import std.text
+import texts
+
+/// GDesktopAppInfo: a desktop entry loaded from a .desktop file, with the fields GIO reads.
+struct AppInfo {
+    filename Option<String>
+    desktopId Option<String>
+    appId Option<String>
+    keyfile keyfile.KeyFile
+    name Option<String>
+    genericName Option<String>
+    fullname Option<String>
+    comment Option<String>
+    iconName Option<String>
+    keywords Option<collections.Vec<String>>
+    onlyShowIn Option<collections.Vec<String>>
+    notShowIn Option<collections.Vec<String>>
+    tryExec Option<String>
+    exec Option<String>
+    binary Option<String>
+    path Option<String>
+    categories Option<String>
+    startupWmClass Option<String>
+    mimeTypes Option<collections.Vec<String>>
+    actions collections.Vec<String>
+    nodisplay bool
+    hidden bool
+    terminal bool
+    startupNotify bool
+    noFuse bool
+}
+
+fn copyOptionText(value Option<String>) Option<String> {
+    match value {
+        Some(item): .Some(text.Copy(item))
+        None: .None
+    }
+}
+
+fn asI64(value u64) i64 {
+    match i64.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn vecOptionContains(value Option<collections.Vec<String>>, wanted String) bool {
+    match value {
+        Some(list): vecContains(list, wanted)
+        None: false
+    }
+}
+
+fn copyVecOption(value Option<collections.Vec<String>>) Option<collections.Vec<String>> {
+    match value {
+        Some(list): .Some(copyTextVec(list))
+        None: .None
+    }
+}
+
+fn optionText(value Option<String>, fallback String) String {
+    match value {
+        Some(item): text.Copy(item)
+        None: text.Copy(fallback)
+    }
+}
+
+fn optionHasText(value Option<String>) bool {
+    match value {
+        Some(item): {
+            discard item
+            true
+        }
+        None: false
+    }
+}
+
+fn copyTextVec(list collections.Vec<String>) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    var index = 0
+    while index < list.Len() {
+        list.Visit(index, fn(item String) void capture(&out) { out.Push(text.Copy(item)) })
+        index += 1
+    }
+    out
+}
+
+fn keyText(kf keyfile.KeyFile, group String, key String) Option<String> {
+    match kf.String(group, key) {
+        Ok(value): .Some(value)
+        Err(_): .None
+    }
+}
+
+fn keyLocaleText(kf keyfile.KeyFile, group String, key String) Option<String> {
+    match kf.LocaleString(group, key) {
+        Ok(value): .Some(value)
+        Err(_): .None
+    }
+}
+
+fn keyBoolean(kf keyfile.KeyFile, group String, key String) bool {
+    match kf.Boolean(group, key) {
+        Ok(value): value
+        Err(_): false
+    }
+}
+
+fn textListToVec(items texts.List) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    var index = 0
+    while index < items.Len() {
+        const item = items.At(index)
+        out.Push(text.Copy(item))
+        index += 1
+    }
+    out
+}
+
+fn keyStringList(kf keyfile.KeyFile, group String, key String) Option<collections.Vec<String>> {
+    match kf.StringList(group, key) {
+        Ok(items): .Some(textListToVec(items))
+        Err(_): .None
+    }
+}
+
+fn keyLocaleStringList(kf keyfile.KeyFile, group String, key String) Option<collections.Vec<String>> {
+    match kf.LocaleStringList(group, key) {
+        Ok(items): .Some(textListToVec(items))
+        Err(_): .None
+    }
+}
+
+fn execByteAt(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    return byte
+}
+
+/// binary_from_exec: the first word of an Exec line after leading spaces.
+fn binaryFromExec(execLine String) String {
+    const length = text.ByteLen(execLine)
+    var start u64 = 0
+    while start < length && execByteAt(execLine, start) == 32 {
+        start += 1
+    }
+    var end = start
+    while end < length && execByteAt(execLine, end) != 32 {
+        end += 1
+    }
+    const slice = text.Slice(execLine, start, end) else { return "" }
+    return text.Copy(slice)
+}
+
+/// Strips a trailing .png, .xpm or .svg from a themed icon name as the desktop parser does.
+fn desktopIconName(icon String) String {
+    if PathIsAbsolute(icon) return text.Copy(icon)
+    const length = text.ByteLen(icon)
+    var dot i64 = -1
+    const total = i64.From(length) else { return text.Copy(icon) }
+    var scan = total - 1
+    while scan >= 0 {
+        const at = u64.From(scan) else { break }
+        if execByteAt(icon, at) == 46 {
+            dot = scan
+            break
+        }
+        scan -= 1
+    }
+    if dot < 0 return text.Copy(icon)
+    const at = u64.From(dot) else { return text.Copy(icon) }
+    const suffix = text.Slice(icon, at, length) else { return text.Copy(icon) }
+    if suffix == ".png" || suffix == ".xpm" || suffix == ".svg" {
+        const head = text.Slice(icon, 0, at) else { return text.Copy(icon) }
+        return text.Copy(head)
+    }
+    text.Copy(icon)
+}
+
+fn dbusIsMemberByte(byte u64) bool {
+    if byte >= 65 && byte <= 90 return true
+    if byte >= 97 && byte <= 122 return true
+    if byte >= 48 && byte <= 57 return true
+    if byte == 95 return true
+    if byte == 45 return true
+    false
+}
+
+fn dbusIsInitialByte(byte u64) bool {
+    if byte >= 65 && byte <= 90 return true
+    if byte >= 97 && byte <= 122 return true
+    if byte == 95 return true
+    if byte == 45 return true
+    false
+}
+
+/// g_dbus_is_name for well-known names.
+fn DbIsWellKnownName(name String) bool {
+    const length = text.ByteLen(name)
+    if length == 0 || length > 255 return false
+    if !dbusIsInitialByte(execByteAt(name, 0)) return false
+    var hasDot = false
+    var index u64 = 1
+    while index < length {
+        const byte = execByteAt(name, index)
+        if byte == 46 {
+            index += 1
+            if index >= length return false
+            if !dbusIsInitialByte(execByteAt(name, index)) return false
+            hasDot = true
+        } else {
+            if !dbusIsMemberByte(byte) return false
+        }
+        index += 1
+    }
+    hasDot
+}
+
+/// The GIcon of a desktop file's Icon key: a file icon for an absolute path, else a themed icon.
+fn desktopIconOf(iconName String) Icon {
+    if PathIsAbsolute(iconName) return iconFromPath(iconName)
+    return Icon.Themed(NewThemedIcon(iconName))
+}
+
+/// The desktop id for a filename: the id of the directory entry naming it, else its basename.
+fn desktopIdForFile(filename String, knownId Option<String>) Option<String> {
+    match knownId {
+        Some(id): { return .Some(text.Copy(id)) }
+        None: {}
+    }
+    .Some(desktopIdForFilename(filename))
+}
+
+/// g_desktop_app_info_load_from_keyfile: reads every field from an opened key file.
+fn desktopInfoFromKeyfile($kf keyfile.KeyFile, filename Option<String>, knownId Option<String>) Option<AppInfo> {
+    const start = kf.Start() else { return .None }
+    if start != "Desktop Entry" return .None
+    const typeKey = keyText(kf, "Desktop Entry", "Type") else { return .None }
+    if typeKey != "Application" return .None
+    const pathRaw = keyText(kf, "Desktop Entry", "Path")
+    const tryExec = keyText(kf, "Desktop Entry", "TryExec")
+    if optionHasText(tryExec) {
+        const tryValue = optionText(tryExec, "")
+        if text.ByteLen(tryValue) > 0 {
+            const found = FindProgramForPath(tryValue, .None, pathRaw)
+            match found {
+                Some(foundPath): { discard foundPath }
+                None: { return .None }
+            }
+        }
+    }
+    const execLine = keyText(kf, "Desktop Entry", "Exec")
+    if optionHasText(execLine) {
+        const execValue = optionText(execLine, "")
+        if text.ByteLen(execValue) > 0 {
+            const argv = ShellParseArgv(execValue) else {
+                return .None
+            }
+            var first = ""
+            if argv.Len() > 0 {
+                argv.Visit(0, fn(item String) void capture(&first) { first = text.Copy(item) })
+            }
+            const found = FindProgramForPath(first, .None, pathRaw)
+            match found {
+                Some(foundPath): { discard foundPath }
+                None: { return .None }
+            }
+        }
+    }
+    const name = keyLocaleText(kf, "Desktop Entry", "Name")
+    const genericName = keyLocaleText(kf, "Desktop Entry", "GenericName")
+    const fullname = keyLocaleText(kf, "Desktop Entry", "X-GNOME-FullName")
+    const keywords = keyLocaleStringList(kf, "Desktop Entry", "Keywords")
+    const comment = keyLocaleText(kf, "Desktop Entry", "Comment")
+    const nodisplay = keyBoolean(kf, "Desktop Entry", "NoDisplay")
+    const iconRaw = keyLocaleText(kf, "Desktop Entry", "Icon")
+    const onlyShowIn = keyStringList(kf, "Desktop Entry", "OnlyShowIn")
+    const notShowIn = keyStringList(kf, "Desktop Entry", "NotShowIn")
+    const terminal = keyBoolean(kf, "Desktop Entry", "Terminal")
+    const startupNotify = keyBoolean(kf, "Desktop Entry", "StartupNotify")
+    const noFuse = keyBoolean(kf, "Desktop Entry", "X-GIO-NoFuse")
+    const hidden = keyBoolean(kf, "Desktop Entry", "Hidden")
+    const categories = keyText(kf, "Desktop Entry", "Categories")
+    const startupWmClass = keyText(kf, "Desktop Entry", "StartupWMClass")
+    const mimeTypes = keyStringList(kf, "Desktop Entry", "MimeType")
+    const busActivatable = keyBoolean(kf, "Desktop Entry", "DBusActivatable")
+    var actions = collections.NewVec<String>()
+    const actionsRaw = keyStringList(kf, "Desktop Entry", "Actions")
+    if optionHasVec(actionsRaw) {
+        match actionsRaw {
+            Some(list): { actions = list }
+            None: {}
+        }
+    }
+    var iconName = copyOptionText(iconRaw)
+    if optionHasText(iconRaw) {
+        const iconValue = optionText(iconRaw, "")
+        if PathIsAbsolute(iconValue) {
+            iconName = .Some(text.Copy(iconValue))
+        } else {
+            iconName = .Some(desktopIconName(iconValue))
+        }
+    }
+    var binary Option<String> = .None
+    if optionHasText(execLine) {
+        const execValue = optionText(execLine, "")
+        binary = .Some(binaryFromExec(execValue))
+    }
+    var pathOut Option<String> = copyOptionText(pathRaw)
+    if optionHasText(pathRaw) {
+        if text.ByteLen(optionText(pathRaw, "")) == 0 {
+            pathOut = .None
+        }
+    }
+    var appId Option<String> = .None
+    if busActivatable {
+        if optionHasText(filename) {
+            const file = optionText(filename, "")
+            const base = PathBasename(file)
+            const length = text.ByteLen(base)
+            var dot i64 = -1
+            const total = asI64(length)
+            var scan = total - 1
+            while scan >= 0 {
+                const at = u64.From(scan) else { break }
+                if execByteAt(base, at) == 46 {
+                    dot = scan
+                    break
+                }
+                scan -= 1
+            }
+            if dot >= 0 {
+                const at = u64.From(dot) else { return .None }
+                const suffix = text.Slice(base, at, length) else { return .None }
+                if suffix == ".desktop" {
+                    const head = text.Slice(base, 0, at) else { return .None }
+                    const candidate = text.Copy(head)
+                    if DbIsWellKnownName(candidate) {
+                        appId = .Some(candidate)
+                    }
+                }
+            }
+        }
+    }
+    var desktopId Option<String> = .None
+    if optionHasText(filename) {
+        desktopId = desktopIdForFile(optionText(filename, ""), knownId)
+    }
+    const filenameOut = copyOptionText(filename)
+    .Some(AppInfo {
+        filename = filenameOut
+        desktopId = desktopId
+        appId = appId
+        keyfile = kf
+        name = name
+        genericName = genericName
+        fullname = fullname
+        comment = comment
+        iconName = iconName
+        keywords = keywords
+        onlyShowIn = onlyShowIn
+        notShowIn = notShowIn
+        tryExec = tryExec
+        exec = execLine
+        binary = binary
+        path = pathOut
+        categories = categories
+        startupWmClass = startupWmClass
+        mimeTypes = mimeTypes
+        actions = actions
+        nodisplay = nodisplay
+        hidden = hidden
+        terminal = terminal
+        startupNotify = startupNotify
+        noFuse = noFuse
+    })
+}
+
+fn optionHasVec(value Option<collections.Vec<String>>) bool {
+    match value {
+        Some(list): {
+            discard list
+            true
+        }
+        None: false
+    }
+}
+
+/// g_desktop_app_info_new_from_filename, with knownId given when the caller already knows the id.
+fn desktopInfoLoadFile(filename String, knownId Option<String>) Option<AppInfo> {
+    const loaded = keyfile.Open(filename, keyfile.NoFlags()) else { return .None }
+    return desktopInfoFromKeyfile($loaded, .Some(text.Copy(filename)), knownId)
+}
+
+/// g_desktop_app_info_new_from_filename.
+fn NewDesktopAppInfoFromFilename(path String) Option<AppInfo> {
+    return desktopInfoLoadFile(path, .None)
+}
+
+
+
+fn cloneKeyFile(kf keyfile.KeyFile) keyfile.KeyFile {
+    const source = kf.Text()
+    match keyfile.Parse(source, keyfile.NoFlags()) {
+        Ok(copied): copied
+        Err(_): keyfile.New()
+    }
+}
+
+/// A deep copy of an AppInfo, as g_desktop_app_info_dup does.
+fn CloneAppInfo(info AppInfo) AppInfo {
+    AppInfo {
+        filename = copyOptionText(info.filename)
+        desktopId = copyOptionText(info.desktopId)
+        appId = copyOptionText(info.appId)
+        keyfile = cloneKeyFile(info.keyfile)
+        name = copyOptionText(info.name)
+        genericName = copyOptionText(info.genericName)
+        fullname = copyOptionText(info.fullname)
+        comment = copyOptionText(info.comment)
+        iconName = copyOptionText(info.iconName)
+        keywords = copyVecOption(info.keywords)
+        onlyShowIn = copyVecOption(info.onlyShowIn)
+        notShowIn = copyVecOption(info.notShowIn)
+        tryExec = copyOptionText(info.tryExec)
+        exec = copyOptionText(info.exec)
+        binary = copyOptionText(info.binary)
+        path = copyOptionText(info.path)
+        categories = copyOptionText(info.categories)
+        startupWmClass = copyOptionText(info.startupWmClass)
+        mimeTypes = copyVecOption(info.mimeTypes)
+        actions = copyTextVec(info.actions)
+        nodisplay = info.nodisplay
+        hidden = info.hidden
+        terminal = info.terminal
+        startupNotify = info.startupNotify
+        noFuse = info.noFuse
+    }
+}
+
+fn vecContains(list collections.Vec<String>, wanted String) bool {
+    var found = false
+    var index = 0
+    while index < list.Len() {
+        list.Visit(index, fn(item String) void capture(&found, wanted) {
+            if text.Equal(item, wanted) {
+                found = true
+            }
+        })
+        index += 1
+    }
+    found
+}
+
+methods AppInfo {
+/// g_app_info_get_id.
+fn GetId(self) Option<String> {
+    copyOptionText(self.desktopId)
+}
+
+/// g_app_info_get_name: "Unnamed" when the entry has no Name.
+fn GetName(self) String {
+    optionText(self.name, "Unnamed")
+}
+
+/// g_app_info_get_display_name.
+fn GetDisplayName(self) String {
+    if !optionHasText(self.fullname) return self.GetName()
+    optionText(self.fullname, "")
+}
+
+/// g_app_info_get_description: the Comment key.
+fn GetDescription(self) Option<String> {
+    copyOptionText(self.comment)
+}
+
+/// g_app_info_get_executable.
+fn GetExecutable(self) Option<String> {
+    copyOptionText(self.binary)
+}
+
+/// g_app_info_get_commandline.
+fn GetCommandline(self) Option<String> {
+    copyOptionText(self.exec)
+}
+
+/// g_app_info_get_icon.
+fn GetIcon(self) Option<Icon> {
+    if !optionHasText(self.iconName) return .None
+    const iconName = optionText(self.iconName, "")
+    .Some(desktopIconOf(iconName))
+}
+
+/// g_desktop_app_info_get_generic_name.
+fn GetGenericName(self) Option<String> {
+    copyOptionText(self.genericName)
+}
+
+/// g_desktop_app_info_get_categories.
+fn GetCategories(self) Option<String> {
+    copyOptionText(self.categories)
+}
+
+/// g_desktop_app_info_get_keywords.
+fn GetKeywords(self) Option<collections.Vec<String>> {
+    copyVecOption(self.keywords)
+}
+
+/// g_desktop_app_info_get_nodisplay.
+fn GetNodisplay(self) bool {
+    self.nodisplay
+}
+
+/// g_desktop_app_info_get_is_hidden.
+fn GetIsHidden(self) bool {
+    self.hidden
+}
+
+/// g_desktop_app_info_get_filename.
+fn GetFilename(self) Option<String> {
+    copyOptionText(self.filename)
+}
+
+/// g_desktop_app_info_get_startup_wm_class.
+fn GetStartupWMClass(self) Option<String> {
+    copyOptionText(self.startupWmClass)
+}
+
+
+/// g_desktop_app_info_get_show_in, with desktop_env none standing for XDG_CURRENT_DESKTOP.
+fn GetShowIn(self, desktopEnv Option<String>) bool {
+    var envs = collections.NewVec<String>()
+    if optionHasText(desktopEnv) {
+        envs.Push(optionText(desktopEnv, ""))
+    } else {
+        envs = currentDesktops()
+    }
+    var index = 0
+    while index < envs.Len() {
+        var env = ""
+        envs.Visit(index, fn(item String) void capture(&env) { env = text.Copy(item) })
+        if vecOptionContains(self.onlyShowIn, env) return true
+        if vecOptionContains(self.notShowIn, env) return false
+        index += 1
+    }
+    !optionHasVec(self.onlyShowIn)
+}
+
+/// g_app_info_should_show.
+fn ShouldShow(self) bool {
+    if self.nodisplay return false
+    self.GetShowIn(.None)
+}
+
+/// g_app_info_supports_uris.
+fn SupportsUris(self) bool {
+    if !optionHasText(self.exec) return false
+    const execLine = optionText(self.exec, "")
+    if text.Contains(execLine, "%u") return true
+    text.Contains(execLine, "%U")
+}
+
+/// g_app_info_supports_files.
+fn SupportsFiles(self) bool {
+    if !optionHasText(self.exec) return false
+    const execLine = optionText(self.exec, "")
+    if text.Contains(execLine, "%f") return true
+    text.Contains(execLine, "%F")
+}
+
+/// g_desktop_app_info_get_string.
+fn GetString(self, key String) Option<String> {
+    keyText(self.keyfile, "Desktop Entry", key)
+}
+
+/// g_desktop_app_info_get_locale_string.
+fn GetLocaleString(self, key String) Option<String> {
+    if text.ByteLen(key) == 0 return .None
+    keyLocaleText(self.keyfile, "Desktop Entry", key)
+}
+
+/// g_desktop_app_info_get_boolean.
+fn GetBoolean(self, key String) bool {
+    keyBoolean(self.keyfile, "Desktop Entry", key)
+}
+
+/// g_desktop_app_info_has_key.
+fn HasKey(self, key String) bool {
+    self.keyfile.HasKey("Desktop Entry", key)
+}
+
+/// g_desktop_app_info_list_actions.
+fn ListActions(self) collections.Vec<String> {
+    return copyTextVec(self.actions)
+}
+
+/// Whether actionName appears in the Actions key.
+fn HasAction(self, actionName String) bool {
+    return vecContains(self.actions, actionName)
+}
+
+/// g_desktop_app_info_get_action_name.
+fn GetActionName(self, actionName String) String {
+    if !self.HasAction(actionName) return ""
+    const group = "Desktop Action " + actionName
+    match keyLocaleText(self.keyfile, group, "Name") {
+        Some(value): text.Copy(value)
+        None: "Unnamed"
+    }
+}
+}

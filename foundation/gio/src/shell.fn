@@ -1,0 +1,377 @@
+package sit.gio
+
+import sinty.collections
+import std.text
+
+/// GShellError_BAD_QUOTING.
+fn ShellErrorBadQuoting() i32 {
+    0
+}
+
+/// GShellError_EMPTY_STRING.
+fn ShellErrorEmptyString() i32 {
+    1
+}
+
+/// GShellError_FAILED.
+fn ShellErrorFailed() i32 {
+    2
+}
+
+fn shellQuoteError(message String) GioError {
+    GioError { Domain = .Shell Code = ShellErrorBadQuoting() Message = text.Copy(message) }
+}
+
+fn shellQuotingError() GioError {
+    shellQuoteError("Unmatched quotation mark in command line or other shell-quoted text")
+}
+
+fn shellByteAt(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    return byte
+}
+
+/// The UTF-8 sequence length starting at index, clamped to the string.
+fn shellByteStep(value String, index u64) u64 {
+    const length = text.ByteLen(value)
+    const byte = shellByteAt(value, index)
+    var size u64 = 1
+    if byte >= 0xF0 {
+        size = 4
+    }
+    if byte >= 0xE0 && byte < 0xF0 {
+        size = 3
+    }
+    if byte >= 0xC0 && byte < 0xE0 {
+        size = 2
+    }
+    if index + size > length {
+        size = length - index
+    }
+    size
+}
+
+/// Appends the character at index: ASCII bytes as code points, UTF-8 sequences whole.
+fn shellAppendRun(&builder text.Builder, value String, index u64) void {
+    const size = shellByteStep(value, index)
+    const piece = text.Slice(value, index, index + size) else { return }
+    discard builder.Write(piece)
+}
+
+/// g_shell_quote: wraps the string in single quotes, closing and reopening around each literal quote.
+fn ShellQuote(value String) String {
+    var builder = text.NewBuilder()
+    discard builder.Write("'")
+    const length = text.ByteLen(value)
+    var start u64 = 0
+    var index u64 = 0
+    while index < length {
+        if shellByteAt(value, index) == 39 {
+            if index > start {
+                const piece = text.Slice(value, start, index) else { return "" }
+                discard builder.Write(piece)
+            }
+            discard builder.Write("'\\''")
+            start = index + 1
+        }
+        index += 1
+    }
+    if length > start {
+        const piece = text.Slice(value, start, length) else { return "" }
+        discard builder.Write(piece)
+    }
+    discard builder.Write("'")
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn shellDoubleEscape(byte u64) bool {
+    if byte == 34 return true
+    if byte == 92 return true
+    if byte == 96 return true
+    if byte == 36 return true
+    if byte == 10 return true
+    false
+}
+
+/// unquote_string_inplace: removes the quotes of one quoted token starting at start.
+fn shellUnquoteQuoted(value String, start u64, &builder text.Builder) Result<u64, GioError> {
+    const length = text.ByteLen(value)
+    if start >= length {
+        return .Err(shellQuoteError("Quoted text doesn’t begin with a quotation mark"))
+    }
+    const quote = shellByteAt(value, start)
+    if quote != 34 && quote != 39 {
+        return .Err(shellQuoteError("Quoted text doesn’t begin with a quotation mark"))
+    }
+    var index = start + 1
+    if quote == 34 {
+        while index < length {
+            const byte = shellByteAt(value, index)
+            if byte == 34 {
+                return .Ok(index + 1)
+            }
+            if byte == 92 {
+                index += 1
+                if index >= length {
+                    return .Err(shellQuotingError())
+                }
+                const next = shellByteAt(value, index)
+                if next >= 0x80 {
+                    discard builder.WriteCodePoint(92)
+                    shellAppendRun(&builder, value, index)
+                    const wide = shellByteStep(value, index)
+                    index += wide
+                    continue
+                }
+                if shellDoubleEscape(next) {
+                    discard builder.WriteCodePoint(next)
+                } else {
+                    discard builder.WriteCodePoint(92)
+                    discard builder.WriteCodePoint(next)
+                }
+                index += 1
+                continue
+            }
+            shellAppendRun(&builder, value, index)
+            const step = shellByteStep(value, index)
+            index += step
+        }
+        return .Err(shellQuotingError())
+    }
+    while index < length {
+        if shellByteAt(value, index) == 39 {
+            return .Ok(index + 1)
+        }
+        shellAppendRun(&builder, value, index)
+        const step = shellByteStep(value, index)
+        index += step
+    }
+    .Err(shellQuotingError())
+}
+
+/// g_shell_unquote: removes shell quoting and backslash escapes from a string.
+fn ShellUnquote(value String) Result<String, GioError> {
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        const byte = shellByteAt(value, index)
+        if byte == 34 || byte == 39 {
+            const next = shellUnquoteQuoted(value, index, &builder) else error {
+                return .Err(error)
+            }
+            index = next
+            continue
+        }
+        if byte == 92 {
+            index += 1
+            if index < length {
+                const next = shellByteAt(value, index)
+                if next != 10 {
+                    shellAppendRun(&builder, value, index)
+                    const step = shellByteStep(value, index)
+                    index += step
+                } else {
+                    index += 1
+                }
+            }
+            continue
+        }
+        shellAppendRun(&builder, value, index)
+        const step = shellByteStep(value, index)
+        index += step
+    }
+    const result = builder.Finish() else { panic("shell builder closed") }
+    .Ok(result)
+}
+
+/// A token being collected by tokenize_command_line.
+struct shellTokenState {
+    builder own text.Builder
+    hasToken bool
+    tokenLen u64
+}
+
+fn shellDelimitToken(&state shellTokenState, &tokens collections.Vec<String>) void {
+    if !state.hasToken return
+    const finished = state.builder.Finish() else { return }
+    tokens.Push($finished)
+    state.builder = text.NewBuilder()
+    state.hasToken = false
+    state.tokenLen = 0
+}
+
+fn shellAppendCode(&state shellTokenState, code u64) void {
+    discard state.builder.WriteCodePoint(code)
+    state.hasToken = true
+    state.tokenLen += 1
+}
+
+fn shellAppendRunState(&state shellTokenState, value String, index u64) void {
+    shellAppendRun(&state.builder, value, index)
+    const step = shellByteStep(value, index)
+    state.hasToken = true
+    state.tokenLen += step
+}
+
+fn shellStartsComment(commandLine String, index u64) bool {
+    if index == 0 return true
+    const previous = shellByteAt(commandLine, index - 1)
+    if previous == 32 return true
+    if previous == 10 return true
+    false
+}
+
+/// One iteration of tokenize_command_line for a byte outside quotes.
+fn shellTokenizeUnquoted(&state shellTokenState, &tokens collections.Vec<String>, commandLine String, &index u64, &currentQuote u64) void {
+    const byte = shellByteAt(commandLine, index)
+    var handled = false
+    if byte == 10 {
+        shellDelimitToken(&state, &tokens)
+        handled = true
+    }
+    if !handled && (byte == 32 || byte == 9) {
+        if state.hasToken && state.tokenLen > 0 {
+            shellDelimitToken(&state, &tokens)
+        }
+        handled = true
+    }
+    if !handled && (byte == 39 || byte == 34) {
+        shellAppendCode(&state, byte)
+        currentQuote = byte
+        handled = true
+    }
+    if !handled && byte == 92 {
+        currentQuote = 92
+        handled = true
+    }
+    if !handled && byte == 35 {
+        if shellStartsComment(commandLine, index) {
+            currentQuote = 35
+        } else {
+            shellAppendCode(&state, byte)
+        }
+        handled = true
+    }
+    if !handled && byte >= 0x80 {
+        shellAppendRunState(&state, commandLine, index)
+        const step = shellByteStep(commandLine, index)
+        index += step
+        return
+    }
+    if !handled {
+        shellAppendCode(&state, byte)
+    }
+    index += 1
+}
+
+/// tokenize_command_line: splits a command line into quoted tokens as GLib does, before unquoting.
+fn shellTokenize(commandLine String) Result<collections.Vec<String>, GioError> {
+    var tokens = collections.NewVec<String>()
+    var state = shellTokenState { builder = text.NewBuilder() hasToken = false tokenLen = 0 }
+    const length = text.ByteLen(commandLine)
+    var index u64 = 0
+    var currentQuote u64 = 0
+    var quoted = false
+    while index < length {
+        const byte = shellByteAt(commandLine, index)
+        if currentQuote == 92 {
+            if byte != 10 {
+                shellAppendCode(&state, 92)
+                if byte >= 0x80 {
+                    shellAppendRunState(&state, commandLine, index)
+                    currentQuote = 0
+                    const step = shellByteStep(commandLine, index)
+                    index += step
+                    quoted = false
+                    continue
+                }
+                shellAppendCode(&state, byte)
+            }
+            currentQuote = 0
+            if byte == 92 {
+                quoted = !quoted
+            } else {
+                quoted = false
+            }
+            index += 1
+            continue
+        }
+        if currentQuote == 35 {
+            while index < length && shellByteAt(commandLine, index) != 10 {
+                index += 1
+            }
+            currentQuote = 0
+            if index >= length break
+            quoted = false
+            index += 1
+            continue
+        }
+        if currentQuote != 0 {
+            if byte == currentQuote && !(currentQuote == 34 && quoted) {
+                currentQuote = 0
+            }
+            if byte >= 0x80 {
+                shellAppendRunState(&state, commandLine, index)
+                const step = shellByteStep(commandLine, index)
+                index += step
+                quoted = false
+                continue
+            }
+            shellAppendCode(&state, byte)
+            if byte == 92 {
+                quoted = !quoted
+            } else {
+                quoted = false
+            }
+            index += 1
+            continue
+        }
+        shellTokenizeUnquoted(&state, &tokens, commandLine, &index, &currentQuote)
+        if byte == 92 {
+            quoted = !quoted
+        } else {
+            quoted = false
+        }
+    }
+    shellDelimitToken(&state, &tokens)
+    if currentQuote != 0 {
+        if currentQuote == 92 {
+            return .Err(shellQuoteError("Text ended just after a “\\” character. (The text was “" + commandLine + "”)"))
+        }
+        if currentQuote != 35 {
+            const message = "Text ended before matching quote was found for " + shellQuoteChar(currentQuote) +
+                ". (The text was “" + commandLine + "”)"
+            return .Err(shellQuoteError(message))
+        }
+    }
+    if tokens.Len() == 0 {
+        return .Err(GioError { Domain = .Shell Code = ShellErrorEmptyString() Message = "Text was empty (or contained only whitespace)" })
+    }
+    .Ok(tokens)
+}
+
+fn shellQuoteChar(code u64) String {
+    if code == 39 return "'"
+    "\""
+}
+
+/// g_shell_parse_argv: parses a command line into an argument vector.
+fn ShellParseArgv(commandLine String) Result<collections.Vec<String>, GioError> {
+    const tokens = shellTokenize(commandLine) else error {
+        return .Err(error)
+    }
+    var argv = collections.NewVec<String>()
+    var index = 0
+    while index < tokens.Len() {
+        var raw = ""
+        tokens.Visit(index, fn(item String) void capture(&raw) { raw = text.Copy(item) })
+        const unquoted = ShellUnquote(raw) else error {
+            return .Err(error)
+        }
+        argv.Push($unquoted)
+        index += 1
+    }
+    .Ok(argv)
+}

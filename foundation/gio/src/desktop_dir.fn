@@ -1,0 +1,605 @@
+package sit.gio
+
+import keyfile
+import sinty.collections
+import std.fs
+import std.text
+import texts
+
+/// One desktop file directory: its applications, or the only mimeapps lists for config dirs.
+struct desktopDir {
+    path String
+    isConfig bool
+    appNames collections.Vec<String>
+    appFiles collections.Vec<String>
+    tweaks collections.Vec<mimeTweaks>
+}
+
+/// The associations one directory's mimeapps lists collect for one MIME type.
+struct mimeTweaks {
+    mime String
+    additions collections.Vec<String>
+    removals collections.Vec<String>
+    defaults collections.Vec<String>
+}
+
+fn emptyDesktopDir() desktopDir {
+    desktopDir {
+        path = ""
+        isConfig = false
+        appNames = collections.NewVec<String>()
+        appFiles = collections.NewVec<String>()
+        tweaks = collections.NewVec<mimeTweaks>()
+    }
+}
+
+fn copyDesktopDir(item desktopDir) desktopDir {
+    desktopDir {
+        path = text.Copy(item.path)
+        isConfig = item.isConfig
+        appNames = copyTextVec(item.appNames)
+        appFiles = copyTextVec(item.appFiles)
+        tweaks = copyTweaks(item.tweaks)
+    }
+}
+
+fn desktopDirAt(dirs collections.Vec<desktopDir>, index i32) desktopDir {
+    var found = emptyDesktopDir()
+    dirs.Visit(index, fn(item desktopDir) void capture(&found) {
+        found = copyDesktopDir(item)
+    })
+    found
+}
+
+fn vecTextAt(list collections.Vec<String>, index i32) String {
+    var found = ""
+    list.Visit(index, fn(item String) void capture(&found) {
+        found = text.Copy(item)
+    })
+    found
+}
+
+fn copyTweaks(list collections.Vec<mimeTweaks>) collections.Vec<mimeTweaks> {
+    var out = collections.NewVec<mimeTweaks>()
+    var index = 0
+    while index < list.Len() {
+        list.Visit(index, fn(entry mimeTweaks) void capture(&out) {
+            out.Push(mimeTweaks {
+                mime = text.Copy(entry.mime)
+                additions = copyTextVec(entry.additions)
+                removals = copyTextVec(entry.removals)
+                defaults = copyTextVec(entry.defaults)
+            })
+        })
+        index += 1
+    }
+    out
+}
+
+/// Lowercases ASCII letters as g_ascii_strdown does.
+fn asciiDown(value String) String {
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        const original = text.ByteAt(value, index) else { 0 }
+        var byte = original
+        if byte >= 65 && byte <= 90 {
+            byte = byte + 32
+        }
+        discard builder.WriteCodePoint(byte)
+        index += 1
+    }
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+fn isAsciiAlnum(byte u64) bool {
+    if byte >= 48 && byte <= 57 return true
+    if byte >= 65 && byte <= 90 return true
+    if byte >= 97 && byte <= 122 return true
+    false
+}
+
+/// validate_xdg_desktop: non-empty ASCII alphanumerics, '-' and '_'.
+fn validateXdgDesktop(desktop String) bool {
+    const length = text.ByteLen(desktop)
+    if length == 0 return false
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(desktop, index) else { return false }
+        if byte != 45 && byte != 95 && !isAsciiAlnum(byte) return false
+        index += 1
+    }
+    true
+}
+
+/// get_valid_current_desktops: XDG_CURRENT_DESKTOP entries that pass validation, original case.
+fn currentDesktops() collections.Vec<String> {
+    var value = ""
+    match mimeEnv("XDG_CURRENT_DESKTOP") {
+        Some(found): { value = text.Copy(found) }
+        None: {}
+    }
+    var result = collections.NewVec<String>()
+    const parts = SplitSearchPath(value)
+    var index = 0
+    while index < parts.Len() {
+        const entry = vecTextAt(parts, index)
+        index += 1
+        if validateXdgDesktop(entry) {
+            result.Push($entry)
+        }
+    }
+    result
+}
+
+/// get_lowercase_current_desktops: the valid entries, lowercased.
+fn lowercaseCurrentDesktops() collections.Vec<String> {
+    const entries = currentDesktops()
+    var result = collections.NewVec<String>()
+    var index = 0
+    while index < entries.Len() {
+        const entry = vecTextAt(entries, index)
+        index += 1
+        result.Push(asciiDown(entry))
+    }
+    result
+}
+
+fn appIdIndex(dir desktopDir, id String) i32 {
+    var index = 0
+    while index < dir.appNames.Len() {
+        const item = vecTextAt(dir.appNames, index)
+        if text.Equal(item, id) return index
+        index += 1
+    }
+    -1
+}
+
+fn appFileIndex(dir desktopDir, filename String) i32 {
+    var index = 0
+    while index < dir.appFiles.Len() {
+        const item = vecTextAt(dir.appFiles, index)
+        if text.Equal(item, filename) return index
+        index += 1
+    }
+    -1
+}
+
+/// get_apps_from_dir: collects desktop file ids and paths, subdirectories becoming dash prefixes.
+fn scanAppsFromDir(&dir desktopDir, dirname String, prefix String) void {
+    const opened = fs.OpenDir(dirname) else { return }
+    var reader = opened
+    while true {
+        const next = reader.Next() else {
+            break
+        }
+        const entry = next else { break }
+        if text.Equal(entry, ".") || text.Equal(entry, "..") continue
+        const filename = BuildFilename(dirname, entry)
+        if text.EndsWith(entry, ".desktop") {
+            dir.appNames.Push(prefix + entry)
+            dir.appFiles.Push($filename)
+            continue
+        }
+        if pathIsDirectory(filename) {
+            scanAppsFromDir(&dir, filename, prefix + entry + "-")
+        }
+    }
+    discard reader.Close()
+}
+
+fn tweaksIndex(dir desktopDir, mime String) i32 {
+    var index = 0
+    while index < dir.tweaks.Len() {
+        var matches = false
+        dir.tweaks.Visit(index, fn(item mimeTweaks) void capture(&matches, mime) {
+            if text.Equal(item.mime, mime) {
+                matches = true
+            }
+        })
+        if matches return index
+        index += 1
+    }
+    -1
+}
+
+fn ensureTweaks(&dir desktopDir, mime String) i32 {
+    const key = ContentTypeFromMimeType(mime)
+    const existing = tweaksIndex(dir, key)
+    if existing >= 0 return existing
+    const added = dir.tweaks.Len()
+    dir.tweaks.Push(mimeTweaks {
+        mime = key
+        additions = collections.NewVec<String>()
+        removals = collections.NewVec<String>()
+        defaults = collections.NewVec<String>()
+    })
+    added
+}
+
+/// expand_strv: appends the new entries that are not in the blocklist or already present.
+fn expandStrv(&target collections.Vec<String>, ids collections.Vec<String>, blocklist collections.Vec<String>, hasBlocklist bool) void {
+    var index = 0
+    while index < ids.Len() {
+        const item = vecTextAt(ids, index)
+        index += 1
+        if hasBlocklist && vecContains(blocklist, item) continue
+        if vecContains(target, item) continue
+        target.Push($item)
+    }
+}
+
+fn editTweaksAt(&dir desktopDir, at i32, kind i32, ids collections.Vec<String>) void {
+    dir.tweaks.Edit(at, fn(&entry mimeTweaks) void capture(kind, ids) {
+        if kind == 0 {
+            const blocked = copyTextVec(entry.removals)
+            expandStrv(&entry.additions, ids, blocked, true)
+            return
+        }
+        if kind == 1 {
+            const blocked = copyTextVec(entry.additions)
+            expandStrv(&entry.removals, ids, blocked, true)
+            return
+        }
+        const blocked = copyTextVec(entry.additions)
+        expandStrv(&entry.defaults, ids, blocked, false)
+    })
+}
+
+fn readMimeappsGroup(&dir desktopDir, kf keyfile.KeyFile, group String, kind i32, permitted bool) void {
+    if kind != 2 && !permitted return
+    const keys = kf.Keys(group) else { return }
+    var index = 0
+    while index < keys.Len() {
+        const key = keys.At(index)
+        index += 1
+        const parsed = kf.StringList(group, key) else { continue }
+        const ids = textListToVec(parsed)
+        const at = ensureTweaks(&dir, key)
+        editTweaksAt(&dir, at, kind, ids)
+    }
+}
+
+fn readMimeappsList(&dir desktopDir, filename String, addedGroup String, tweaksPermitted bool) void {
+    const kf = keyfile.Open(filename, keyfile.NoFlags()) else { return }
+    readMimeappsGroup(&dir, kf, addedGroup, 0, tweaksPermitted)
+    readMimeappsGroup(&dir, kf, "Removed Associations", 1, tweaksPermitted)
+    readMimeappsGroup(&dir, kf, "Default Applications", 2, true)
+}
+
+fn readMimeappsLists(&dir desktopDir) void {
+    const desktops = lowercaseCurrentDesktops()
+    var index = 0
+    while index < desktops.Len() {
+        const desktop = vecTextAt(desktops, index)
+        index += 1
+        const filename = BuildFilename(dir.path, desktop + "-mimeapps.list")
+        readMimeappsList(&dir, filename, "Added Associations", false)
+    }
+    const mainList = BuildFilename(dir.path, "mimeapps.list")
+    readMimeappsList(&dir, mainList, "Added Associations", true)
+    if dir.isConfig return
+    const defaults = BuildFilename(dir.path, "defaults.list")
+    readMimeappsList(&dir, defaults, "Added Associations", false)
+    const cache = BuildFilename(dir.path, "mimeinfo.cache")
+    readMimeappsList(&dir, cache, "MIME Cache", true)
+}
+
+/// desktop_file_dirs_lock: the desktop file directories in GLib precedence order.
+fn desktopDirsSnapshot() collections.Vec<desktopDir> {
+    var dirs = collections.NewVec<desktopDir>()
+    var configPaths = collections.NewVec<String>()
+    configPaths.Push(XdgUserConfigDir())
+    const systemConfigs = XdgSystemConfigDirs()
+    var index = 0
+    while index < systemConfigs.Len() {
+        configPaths.Push(vecTextAt(systemConfigs, index))
+        index += 1
+    }
+    index = 0
+    while index < configPaths.Len() {
+        const path = vecTextAt(configPaths, index)
+        index += 1
+        var dir = emptyDesktopDir()
+        dir.path = path
+        dir.isConfig = true
+        readMimeappsLists(&dir)
+        dirs.Push($dir)
+    }
+    var dataPaths = collections.NewVec<String>()
+    dataPaths.Push(BuildFilename(XdgUserDataDir(), "applications"))
+    const systemData = XdgSystemDataDirs()
+    index = 0
+    while index < systemData.Len() {
+        const base = vecTextAt(systemData, index)
+        index += 1
+        dataPaths.Push(BuildFilename(base, "applications"))
+    }
+    index = 0
+    while index < dataPaths.Len() {
+        const path = vecTextAt(dataPaths, index)
+        index += 1
+        var dir = emptyDesktopDir()
+        dir.path = text.Copy(path)
+        dir.isConfig = false
+        scanAppsFromDir(&dir, path, "")
+        readMimeappsLists(&dir)
+        dirs.Push($dir)
+    }
+    dirs
+}
+
+fn appNameMasked(dirs collections.Vec<desktopDir>, dirIndex i32, appName String) bool {
+    var index = 0
+    while index < dirIndex {
+        const dir = desktopDirAt(dirs, index)
+        if appIdIndex(dir, appName) >= 0 return true
+        index += 1
+    }
+    false
+}
+
+fn dirMimeLookup(dirs collections.Vec<desktopDir>, dirIndex i32, mimeType String, &hits collections.Vec<String>, &blocklist collections.Vec<String>) void {
+    const dir = desktopDirAt(dirs, dirIndex)
+    const at = tweaksIndex(dir, mimeType)
+    if at < 0 return
+    var additions = collections.NewVec<String>()
+    var removals = collections.NewVec<String>()
+    dir.tweaks.Visit(at, fn(entry mimeTweaks) void capture(&additions, &removals) {
+        additions = copyTextVec(entry.additions)
+        removals = copyTextVec(entry.removals)
+    })
+    var index = 0
+    while index < additions.Len() {
+        const appName = vecTextAt(additions, index)
+        index += 1
+        if appNameMasked(dirs, dirIndex, appName) continue
+        if vecContains(blocklist, appName) continue
+        if vecContains(hits, appName) continue
+        hits.Push($appName)
+    }
+    index = 0
+    while index < removals.Len() {
+        const appName = vecTextAt(removals, index)
+        index += 1
+        if appNameMasked(dirs, dirIndex, appName) continue
+        if vecContains(blocklist, appName) continue
+        if vecContains(hits, appName) continue
+        blocklist.Push($appName)
+    }
+}
+
+fn dirDefaultLookup(dirs collections.Vec<desktopDir>, dirIndex i32, mimeType String, &results collections.Vec<String>) void {
+    const dir = desktopDirAt(dirs, dirIndex)
+    const at = tweaksIndex(dir, mimeType)
+    if at < 0 return
+    var defaults = collections.NewVec<String>()
+    dir.tweaks.Visit(at, fn(entry mimeTweaks) void capture(&defaults) {
+        defaults = copyTextVec(entry.defaults)
+    })
+    var index = 0
+    while index < defaults.Len() {
+        const appName = vecTextAt(defaults, index)
+        index += 1
+        if vecContains(results, appName) continue
+        results.Push($appName)
+    }
+}
+
+/// get_list_of_mimetypes: the unaliased type and, with fallback, every parent type.
+fn getListOfMimetypes(contentType String, includeFallback bool) collections.Vec<String> {
+    var array = collections.NewVec<String>()
+    array.Push(ContentTypeFromMimeType(contentType))
+    if !includeFallback return array
+    var index = 0
+    while index < array.Len() {
+        const current = vecTextAt(array, index)
+        index += 1
+        const umime = ContentTypeFromMimeType(current)
+        if !vecContains(array, umime) {
+            array.Push(text.Copy(umime))
+        }
+        const parents = ContentTypeListParents(umime)
+        var position = 0
+        while position < parents.Len() {
+            const parent = vecTextAt(parents, position)
+            position += 1
+            if !vecContains(array, parent) {
+                array.Push($parent)
+            }
+        }
+    }
+    array
+}
+
+fn dirApp(dir desktopDir, id String) Option<AppInfo> {
+    if dir.isConfig return .None
+    const at = appIdIndex(dir, id)
+    if at < 0 return .None
+    const filename = vecTextAt(dir.appFiles, at)
+    return desktopInfoLoadFile(filename, .Some(text.Copy(id)))
+}
+
+/// g_desktop_app_info_new.
+fn NewDesktopAppInfo(id String) Option<AppInfo> {
+    const dirs = desktopDirsSnapshot()
+    return newAppInfoInDirs(dirs, id)
+}
+
+fn newAppInfoInDirs(dirs collections.Vec<desktopDir>, id String) Option<AppInfo> {
+    var index = 0
+    while index < dirs.Len() {
+        const dir = desktopDirAt(dirs, index)
+        index += 1
+        const loaded = dirApp(dir, id)
+        match loaded {
+            Some(app): {
+                if app.hidden return .None
+                return .Some(app)
+            }
+            None: {}
+        }
+    }
+    .None
+}
+
+fn desktopIdForFilename(filename String) String {
+    const dirs = desktopDirsSnapshot()
+    var index = 0
+    while index < dirs.Len() {
+        const dir = desktopDirAt(dirs, index)
+        index += 1
+        const at = appFileIndex(dir, filename)
+        if at < 0 continue
+        return vecTextAt(dir.appNames, at)
+    }
+    PathBasename(filename)
+}
+
+fn desktopIdsForContentTypeWithDirs(dirs collections.Vec<desktopDir>, contentType String, includeFallback bool) collections.Vec<String> {
+    var hits = collections.NewVec<String>()
+    var blocklist = collections.NewVec<String>()
+    const types = getListOfMimetypes(contentType, includeFallback)
+    var typeIndex = 0
+    while typeIndex < types.Len() {
+        const mimeType = vecTextAt(types, typeIndex)
+        typeIndex += 1
+        var dirIndex = 0
+        while dirIndex < dirs.Len() {
+            dirMimeLookup(dirs, dirIndex, mimeType, &hits, &blocklist)
+            dirIndex += 1
+        }
+    }
+    hits
+}
+
+fn appInfosForIds(dirs collections.Vec<desktopDir>, ids collections.Vec<String>) collections.Vec<AppInfo> {
+    var infos = collections.NewVec<AppInfo>()
+    var index = 0
+    while index < ids.Len() {
+        const id = vecTextAt(ids, index)
+        index += 1
+        const found = newAppInfoInDirs(dirs, id)
+        match found {
+            Some(info): { infos.Push($info) }
+            None: {}
+        }
+    }
+    infos
+}
+
+/// g_app_info_get_recommended_for_type.
+fn AppInfoGetRecommendedForType(contentType String) collections.Vec<AppInfo> {
+    const dirs = desktopDirsSnapshot()
+    return appInfosForIds(dirs, desktopIdsForContentTypeWithDirs(dirs, contentType, false))
+}
+
+/// g_app_info_get_fallback_for_type.
+fn AppInfoGetFallbackForType(contentType String) collections.Vec<AppInfo> {
+    const dirs = desktopDirsSnapshot()
+    const recommended = desktopIdsForContentTypeWithDirs(dirs, contentType, false)
+    const all = desktopIdsForContentTypeWithDirs(dirs, contentType, true)
+    var rest = collections.NewVec<String>()
+    var index = 0
+    while index < all.Len() {
+        const id = vecTextAt(all, index)
+        index += 1
+        if vecContains(recommended, id) continue
+        rest.Push($id)
+    }
+    appInfosForIds(dirs, rest)
+}
+
+/// g_app_info_get_all_for_type.
+fn AppInfoGetAllForType(contentType String) collections.Vec<AppInfo> {
+    const dirs = desktopDirsSnapshot()
+    return appInfosForIds(dirs, desktopIdsForContentTypeWithDirs(dirs, contentType, true))
+}
+
+/// g_app_info_get_default_for_type.
+fn AppInfoGetDefaultForType(contentType String, mustSupportUris bool) Option<AppInfo> {
+    const dirs = desktopDirsSnapshot()
+    return defaultForTypeInDirs(dirs, contentType, mustSupportUris)
+}
+
+fn defaultForTypeInDirs(dirs collections.Vec<desktopDir>, contentType String, mustSupportUris bool) Option<AppInfo> {
+    const types = getListOfMimetypes(contentType, true)
+    var blocklist = collections.NewVec<String>()
+    var results = collections.NewVec<String>()
+    var typeIndex = 0
+    while typeIndex < types.Len() {
+        const mimeType = vecTextAt(types, typeIndex)
+        typeIndex += 1
+        var dirIndex = 0
+        while dirIndex < dirs.Len() {
+            dirDefaultLookup(dirs, dirIndex, mimeType, &results)
+            dirIndex += 1
+        }
+        dirIndex = 0
+        while dirIndex < dirs.Len() {
+            dirMimeLookup(dirs, dirIndex, mimeType, &results, &blocklist)
+            dirIndex += 1
+        }
+        var resultIndex = 0
+        while resultIndex < results.Len() {
+            const desktopId = vecTextAt(results, resultIndex)
+            resultIndex += 1
+            var lookup = 0
+            while lookup < dirs.Len() {
+                const dir = desktopDirAt(dirs, lookup)
+                lookup += 1
+                const found = dirApp(dir, desktopId)
+                match found {
+                    Some(info): {
+                        if !mustSupportUris || info.SupportsUris() {
+                            return .Some(info)
+                        }
+                    }
+                    None: {}
+                }
+            }
+        }
+        results.Clear()
+    }
+    .None
+}
+
+/// g_app_info_get_default_for_uri_scheme.
+fn AppInfoGetDefaultForUriScheme(uriScheme String) Option<AppInfo> {
+    if text.ByteLen(uriScheme) == 0 return .None
+    const lowered = asciiDown(uriScheme)
+    const contentType = "x-scheme-handler/" + lowered
+    return AppInfoGetDefaultForType(contentType, false)
+}
+
+/// g_app_info_get_all: every visible application in the data directories.
+fn AppInfoGetAll() collections.Vec<AppInfo> {
+    const dirs = desktopDirsSnapshot()
+    var infos = collections.NewVec<AppInfo>()
+    var dirIndex = 0
+    while dirIndex < dirs.Len() {
+        const dir = desktopDirAt(dirs, dirIndex)
+        const currentDir = dirIndex
+        dirIndex += 1
+        if dir.isConfig continue
+        var appIndex = 0
+        while appIndex < dir.appNames.Len() {
+            const id = vecTextAt(dir.appNames, appIndex)
+            const filename = vecTextAt(dir.appFiles, appIndex)
+            appIndex += 1
+            if appNameMasked(dirs, currentDir, id) continue
+            const loaded = desktopInfoLoadFile(filename, .Some(id))
+            match loaded {
+                Some(info): {
+                    if !info.hidden {
+                        infos.Push($info)
+                    }
+                }
+                None: {}
+            }
+        }
+    }
+    infos
+}

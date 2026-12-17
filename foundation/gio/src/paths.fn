@@ -1,0 +1,481 @@
+package sit.gio
+
+import linux
+import sinty.collections
+import std.bytes
+import std.process
+import std.text
+
+fn pathByteAt(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    return byte
+}
+
+/// g_build_filename of two elements: joins them with one slash, dropping the leading slashes of second.
+fn BuildFilename(first String, second String) String {
+    if text.ByteLen(first) == 0 {
+        return text.Copy(second)
+    }
+    if text.ByteLen(second) == 0 {
+        return text.Copy(first)
+    }
+    var firstEnd = text.ByteLen(first)
+    while firstEnd > 0 {
+        if pathByteAt(first, firstEnd - 1) != 47 break
+        firstEnd -= 1
+    }
+    if firstEnd == 0 {
+        firstEnd = 1
+    }
+    var secondStart u64 = 0
+    while secondStart < text.ByteLen(second) {
+        if pathByteAt(second, secondStart) != 47 break
+        secondStart += 1
+    }
+    const head = text.Slice(first, 0, firstEnd) else { return "" }
+    if secondStart >= text.ByteLen(second) {
+        return text.Copy(head)
+    }
+    const tail = text.Slice(second, secondStart, text.ByteLen(second)) else { return text.Copy(head) }
+    return text.Copy(head) + "/" + text.Copy(tail)
+}
+
+/// g_build_filename of three elements.
+fn BuildFilename3(first String, second String, third String) String {
+    const joined = BuildFilename(first, second)
+    return BuildFilename(joined, third)
+}
+
+/// g_path_get_basename.
+fn PathBasename(path String) String {
+    return mimePathBasename(path)
+}
+
+/// g_path_get_dirname.
+fn PathDirname(fileName String) String {
+    const length = text.ByteLen(fileName)
+    var last i64 = -1
+    const total = i64.From(length) else { return "." }
+    var scan = total - 1
+    while scan >= 0 {
+        const at = u64.From(scan) else { break }
+        if pathByteAt(fileName, at) == 47 {
+            last = scan
+            break
+        }
+        scan -= 1
+    }
+    if last < 0 return "."
+    var base = last
+    while base > 0 {
+        const at = u64.From(base) else { break }
+        if pathByteAt(fileName, at) != 47 break
+        base -= 1
+    }
+    const endWide = base + 1
+    const end = u64.From(endWide) else { return "." }
+    const slice = text.Slice(fileName, 0, end) else { return "." }
+    return text.Copy(slice)
+}
+
+/// g_path_is_absolute.
+fn PathIsAbsolute(path String) bool {
+    return mimePathIsAbsolute(path)
+}
+
+/// g_get_home_dir: HOME, or the root when it is unset.
+fn HomeDirectory() String {
+    match mimeEnv("HOME") {
+        Some(value): { return text.Copy(value) }
+        None: {}
+    }
+    return "/"
+}
+
+/// g_get_user_data_dir: XDG_DATA_HOME when set and non-empty, else $HOME/.local/share.
+fn XdgUserDataDir() String {
+    match mimeEnv("XDG_DATA_HOME") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return text.Copy(value)
+        }
+        None: {}
+    }
+    const home = HomeDirectory()
+    const local = BuildFilename(home, ".local")
+    return BuildFilename(local, "share")
+}
+
+/// g_get_user_config_dir: XDG_CONFIG_HOME when set and non-empty, else $HOME/.config.
+fn XdgUserConfigDir() String {
+    match mimeEnv("XDG_CONFIG_HOME") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return text.Copy(value)
+        }
+        None: {}
+    }
+    const home = HomeDirectory()
+    return BuildFilename(home, ".config")
+}
+
+/// Splits a search path list at colons, keeping empty entries as g_strsplit does.
+fn SplitSearchPath(value String) collections.Vec<String> {
+    var parts = collections.NewVec<String>()
+    const length = text.ByteLen(value)
+    if length == 0 return parts
+    var start u64 = 0
+    var index u64 = 0
+    while index <= length {
+        var atEnd = index == length
+        if !atEnd {
+            if pathByteAt(value, index) == 58 {
+                atEnd = true
+            }
+        }
+        if atEnd {
+            const piece = text.Slice(value, start, index) else { "" }
+            parts.Push(text.Copy(piece))
+            start = index + 1
+        }
+        index += 1
+    }
+    return parts
+}
+
+/// g_get_system_data_dirs: XDG_DATA_DIRS split at colons, else /usr/local/share/:/usr/share/.
+fn XdgSystemDataDirs() collections.Vec<String> {
+    match mimeEnv("XDG_DATA_DIRS") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return SplitSearchPath(value)
+        }
+        None: {}
+    }
+    return SplitSearchPath("/usr/local/share/:/usr/share/")
+}
+
+/// g_get_system_config_dirs: XDG_CONFIG_DIRS split at colons, else /etc/xdg.
+fn XdgSystemConfigDirs() collections.Vec<String> {
+    match mimeEnv("XDG_CONFIG_DIRS") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return SplitSearchPath(value)
+        }
+        None: {}
+    }
+    return SplitSearchPath("/etc/xdg")
+}
+
+/// g_file_test (path, G_FILE_TEST_IS_EXECUTABLE).
+fn pathIsExecutable(path String) bool {
+    if gioAccessCheck(path, 1) && CurrentUserId() != 0 return true
+    if !gioAccessCheck(path, 1) return false
+    const status = linux.Status(path) else { return false }
+    return status.IsExecutable()
+}
+
+fn pathIsDirectory(path String) bool {
+    const status = linux.Status(path) else { return false }
+    return status.IsDirectory()
+}
+
+/// g_file_test (path, G_FILE_TEST_EXISTS): access (path, F_OK) succeeds.
+fn pathExists(path String) bool {
+    const status = linux.Status(path) else { return false }
+    discard status
+    return true
+}
+
+/// strchr of '/' in value, as a byte offset.
+fn pathSlashIndex(value String) i64 {
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        if pathByteAt(value, index) == 47 {
+            const found = i64.From(index) else { return 0 }
+            return found
+        }
+        index += 1
+    }
+    -1
+}
+
+fn currentDirectory() String {
+    const found = process.WorkingDirectory() else { return "/" }
+    return found
+}
+
+/// g_find_program_for_path: the absolute path of program looked up in path or, when none is given, in PATH.
+fn FindProgramForPath(originalProgram String, path Option<String>, workingDir Option<String>) Option<String> {
+    var program = text.Copy(originalProgram)
+    var programPath = ""
+    var hasProgramPath = false
+    var absoluteProgram = PathIsAbsolute(program)
+    if hasProgramPath {
+        discard absoluteProgram
+    }
+    match workingDir {
+        Some(wd): {
+            if !absoluteProgram {
+                programPath = BuildFilename(wd, program)
+                hasProgramPath = true
+                program = programPath
+            }
+        }
+        None: {}
+    }
+    const hasSlash = pathSlashIndex(originalProgram) >= 0
+    if PathIsAbsolute(program) || hasSlash {
+        if pathIsExecutable(program) && !pathIsDirectory(program) {
+            if hasProgramPath {
+                return .Some(program)
+            }
+            if PathIsAbsolute(program) {
+                return .Some(text.Copy(program))
+            }
+            const cwd = currentDirectory()
+            return .Some(BuildFilename(cwd, program))
+        }
+        if PathIsAbsolute(originalProgram) return .None
+        hasProgramPath = false
+        programPath = ""
+    }
+    program = text.Copy(originalProgram)
+    absoluteProgram = PathIsAbsolute(program)
+    if absoluteProgram return .None
+    const search = match path {
+        Some(value): text.Copy(value)
+        None: match mimeEnv("PATH") {
+            Some(value): text.Copy(value)
+            None: "/bin:/usr/bin:."
+        }
+    }
+    const total = text.ByteLen(search)
+    var start u64 = 0
+    var position u64 = 0
+    while true {
+        var element = ""
+        var emptyElement = false
+        var segmentEnd = position
+        while segmentEnd < total && pathByteAt(search, segmentEnd) != 58 {
+            segmentEnd += 1
+        }
+        if segmentEnd == position {
+            emptyElement = true
+        } else {
+            const dirSlice = text.Slice(search, position, segmentEnd) else { "" }
+            element = text.Copy(dirSlice)
+        }
+        var candidate = ""
+        if emptyElement {
+            candidate = text.Copy(program)
+        } else {
+            candidate = BuildFilename(element, program)
+        }
+        var workCandidate = text.Copy(candidate)
+        var hasWork = false
+        match workingDir {
+            Some(wd): {
+                if !PathIsAbsolute(candidate) {
+                    workCandidate = BuildFilename(wd, candidate)
+                    hasWork = true
+                }
+            }
+            None: {}
+        }
+        if pathIsExecutable(workCandidate) && !pathIsDirectory(workCandidate) {
+            const resolved = if hasWork { text.Copy(workCandidate) } else { text.Copy(candidate) }
+            if PathIsAbsolute(resolved) return .Some(resolved)
+            const cwd = currentDirectory()
+            return .Some(BuildFilename(cwd, resolved))
+        }
+        if segmentEnd >= total break
+        position = segmentEnd + 1
+        start = position
+        discard start
+    }
+    .None
+}
+
+fn pathAsciiHexValue(byte u64) i64 {
+    if byte >= 48 && byte <= 57 {
+        const value = i64.From(byte - 48) else { return -1 }
+        return value
+    }
+    if byte >= 97 && byte <= 102 {
+        const value = i64.From(byte - 87) else { return -1 }
+        return value
+    }
+    if byte >= 65 && byte <= 70 {
+        const value = i64.From(byte - 55) else { return -1 }
+        return value
+    }
+    -1
+}
+
+/// g_unescape_uri_string: decodes %-escapes, refusing bad sequences and illegal decoded bytes.
+fn UriUnescape(value String, illegal String, asciiMustNotBeEscaped bool) Option<String> {
+    const length = text.ByteLen(value)
+    const made = bytes.NewBuilder(length + 1) else { return .None }
+    var builder = made
+    var index u64 = 0
+    while index < length {
+        const byte = pathByteAt(value, index)
+        if byte == 37 {
+            if index + 3 > length return .None
+            const high = pathAsciiHexValue(pathByteAt(value, index + 1))
+            const low = pathAsciiHexValue(pathByteAt(value, index + 2))
+            if high < 0 || low < 0 return .None
+            const codeWide = high * 16 + low
+            if codeWide <= 0 return .None
+            const code = u64.From(codeWide) else { return .None }
+            if asciiMustNotBeEscaped && code <= 127 return .None
+            if illegalHas(illegal, code) return .None
+            builder.WriteByte(code) else error {
+                discard error
+                return .None
+            }
+            index += 3
+            continue
+        }
+        builder.WriteByte(byte) else error {
+            discard error
+            return .None
+        }
+        index += 1
+    }
+    const finished = builder.Finish() else { return .None }
+    const decoded = finished.Text() else { return .None }
+    .Some(decoded)
+}
+
+fn illegalHas(illegal String, code u64) bool {
+    var index u64 = 0
+    while index < text.ByteLen(illegal) {
+        if pathByteAt(illegal, index) == code return true
+        index += 1
+    }
+    false
+}
+
+fn hostnameValidate(host String) bool {
+    const length = text.ByteLen(host)
+    if length == 0 return true
+    var index u64 = 0
+    while true {
+        if index >= length return false
+        const first = pathByteAt(host, index)
+        if !isAsciiAlnum(first) return false
+        var last = first
+        index += 1
+        while index < length {
+            const byte = pathByteAt(host, index)
+            if isAsciiAlnum(byte) || byte == 45 {
+                last = byte
+                index += 1
+                continue
+            }
+            break
+        }
+        if last == 45 return false
+        if index >= length {
+            return (first >= 65 && first <= 90) || (first >= 97 && first <= 122)
+        }
+        const separator = pathByteAt(host, index)
+        if separator != 46 return false
+        index += 1
+        if index >= length {
+            return (first >= 65 && first <= 90) || (first >= 97 && first <= 122)
+        }
+    }
+    false
+}
+
+fn asciiPrefixEqual(value String, start u64, expected String) bool {
+    if text.ByteLen(value) < start + text.ByteLen(expected) return false
+    var index u64 = 0
+    while index < text.ByteLen(expected) {
+        const byte = pathByteAt(value, start + index)
+        const want = pathByteAt(expected, index)
+        var lower = byte
+        if byte >= 65 && byte <= 90 {
+            lower = byte + 32
+        }
+        var wantLower = want
+        if want >= 65 && want <= 90 {
+            wantLower = want + 32
+        }
+        if lower != wantLower return false
+        index += 1
+    }
+    true
+}
+
+/// g_file_get_path of g_file_new_for_uri: the canonical local path of a file URI, else none.
+fn fileUriPath(uri String) Option<String> {
+    const length = text.ByteLen(uri)
+    if length < 6 return .None
+    if !asciiPrefixEqual(uri, 0, "file:") return .None
+    if pathByteAt(uri, 5) != 47 return .None
+    var end = length
+    var scan u64 = 5
+    while scan < length {
+        const byte = pathByteAt(uri, scan)
+        if byte == 63 || byte == 35 {
+            end = scan
+            break
+        }
+        scan += 1
+    }
+    const subSlice = text.Slice(uri, 5, end) else { return .None }
+    const sub = text.Copy(subSlice)
+    const subLen = text.ByteLen(sub)
+    var pathPart = text.Copy(sub)
+    if subLen >= 3 && pathByteAt(sub, 0) == 47 && pathByteAt(sub, 1) == 47 && pathByteAt(sub, 2) == 47 {
+        const tail = text.Slice(sub, 2, subLen) else { return .None }
+        pathPart = text.Copy(tail)
+    } else {
+        if subLen >= 2 && pathByteAt(sub, 0) == 47 && pathByteAt(sub, 1) == 47 {
+            var slash u64 = 2
+            while slash < subLen {
+                if pathByteAt(sub, slash) == 47 break
+                slash += 1
+            }
+            if slash >= subLen return .None
+            const hostSlice = text.Slice(sub, 2, slash) else { return .None }
+            const hostRaw = text.Copy(hostSlice)
+            const host = UriUnescape(hostRaw, "", true) else { return .None }
+            if !hostnameValidate(host) return .None
+            const rest = text.Slice(sub, slash, subLen) else { return .None }
+            pathPart = text.Copy(rest)
+        }
+    }
+    const unescaped = UriUnescape(pathPart, "/", false) else { return .None }
+    const canonical = mimeCanonicalize(unescaped)
+    .Some(canonical)
+}
+
+/// The scheme g_file_get_uri_scheme reports for a URI: file for local files, else the parsed scheme.
+fn UriFileScheme(uri String) String {
+    match fileUriPath(uri) {
+        Some(path): {
+            discard path
+            return "file"
+        }
+        None: {}
+    }
+    const length = text.ByteLen(uri)
+    var index u64 = 0
+    while index < length {
+        const byte = pathByteAt(uri, index)
+        if byte == 58 break
+        const valid = isAsciiAlnum(byte) || byte == 43 || byte == 45 || byte == 46
+        if !valid return ""
+        index += 1
+    }
+    if index >= length return ""
+    const head = text.Slice(uri, 0, index) else { return "" }
+    return asciiDown(text.Copy(head))
+}
+
+/// g_file_get_path of g_file_new_for_uri.
+fn FileUriPath(uri String) Option<String> {
+    fileUriPath(uri)
+}

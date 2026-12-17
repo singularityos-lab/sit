@@ -1,0 +1,376 @@
+package sit.gio
+
+import std.bytes
+import std.text
+
+extern c fn uriInetPtonNative(family i32, source *const u8, destination *u8) i32 as inet_pton
+
+fn uriAddressFamilyInet() i32 {
+    2
+}
+
+fn uriAddressFamilyInet6() i32 {
+    10
+}
+
+fn uriNoPosition() u64 {
+    18446744073709551615
+}
+
+fn uriHostnameIsIp(host String) bool {
+    if text.ByteLen(host) == 0 return false
+    const textBuffer = newCBuffer(host)
+    var family = uriAddressFamilyInet()
+    var index u64 = 0
+    while index < text.ByteLen(host) {
+        if pathByteAt(host, index) == 58 {
+            family = uriAddressFamilyInet6()
+            break
+        }
+        index += 1
+    }
+    const storage = newEmptyCBuffer(16)
+    var matched = false
+    // SAFETY: the text buffer holds host plus its terminator and storage has 16 writable bytes.
+    unsafe {
+        matched = uriInetPtonNative(family, textBuffer.data, storage.data) == 1
+    }
+    matched
+}
+
+enum uriComponentProblem {
+    Percent
+    Utf8
+}
+
+fn uriCheckComponent(value String, start u64, end u64) Option<uriComponentProblem> {
+    if end < start return .None
+    const made = bytes.NewBuilder(end - start + 1) else { return .Some(.Utf8) }
+    var builder = made
+    var index = start
+    while index < end {
+        const byte = pathByteAt(value, index)
+        if byte == 37 {
+            if index + 2 >= end return .Some(.Percent)
+            const high = pathAsciiHexValue(pathByteAt(value, index + 1))
+            const low = pathAsciiHexValue(pathByteAt(value, index + 2))
+            if high < 0 || low < 0 return .Some(.Percent)
+            const decoded = u64.From(high * 16 + low) else { return .Some(.Utf8) }
+            builder.WriteByte(decoded) else error {
+                discard error
+                return .Some(.Utf8)
+            }
+            index += 3
+            continue
+        }
+        builder.WriteByte(byte) else error {
+            discard error
+            return .Some(.Utf8)
+        }
+        index += 1
+    }
+    const finished = builder.Finish() else { return .Some(.Utf8) }
+    match finished.Text() {
+        Ok(valid): {
+            discard valid
+            .None
+        }
+        Err(problem): {
+            discard problem
+            .Some(.Utf8)
+        }
+    }
+}
+
+fn uriComponentMessage(problem uriComponentProblem) String {
+    match problem {
+        Percent: "Invalid %-encoding in URI"
+        Utf8: "Non-UTF-8 characters in URI"
+    }
+}
+
+fn uriComponentError(problem uriComponentProblem, code i32) GioError {
+    uriError(code, uriComponentMessage(problem))
+}
+
+fn uriDecodeHost(value String, start u64, end u64) Result<String, GioError> {
+    const checked = uriCheckComponent(value, start, end)
+    match checked {
+        Some(problem): { return .Err(uriComponentError(problem, UriErrorBadHost())) }
+        None: {}
+    }
+    const length = end - start
+    const made = bytes.NewBuilder(length + 1) else { return .Err(uriError(UriErrorBadHost(), "Non-UTF-8 characters in URI")) }
+    var builder = made
+    var index = start
+    while index < end {
+        const byte = pathByteAt(value, index)
+        if byte == 37 {
+            const high = pathAsciiHexValue(pathByteAt(value, index + 1))
+            const low = pathAsciiHexValue(pathByteAt(value, index + 2))
+            const decoded = u64.From(high * 16 + low) else { return .Err(uriError(UriErrorBadHost(), "Non-UTF-8 characters in URI")) }
+            builder.WriteByte(decoded) else error {
+                discard error
+                return .Err(uriError(UriErrorBadHost(), "Non-UTF-8 characters in URI"))
+            }
+            index += 3
+            continue
+        }
+        builder.WriteByte(byte) else error {
+            discard error
+            return .Err(uriError(UriErrorBadHost(), "Non-UTF-8 characters in URI"))
+        }
+        index += 1
+    }
+    const finished = builder.Finish() else { return .Err(uriError(UriErrorBadHost(), "Non-UTF-8 characters in URI")) }
+    const decoded = finished.Text() else { return .Err(uriError(UriErrorBadHost(), "Non-UTF-8 characters in URI")) }
+    .Ok(decoded)
+}
+
+fn uriSubstring(value String, start u64, end u64) String {
+    const slice = text.Slice(value, start, end) else { return "" }
+    text.Copy(slice)
+}
+
+fn uriParseHost(value String, start u64, end u64) Result<void, GioError> {
+    const length = end - start
+    if length > 0 && pathByteAt(value, start) == 91 {
+        const shown = uriSubstring(value, start, end)
+        if pathByteAt(value, end - 1) != 93 {
+            return .Err(uriError(UriErrorBadHost(), "Invalid IPv6 address ‘" + shown + "’ in URI"))
+        }
+        const closeBracket = end - 1
+        var addressEnd = closeBracket
+        const inner = uriSubstring(value, start + 1, closeBracket)
+        var pct = text.ByteLen(inner)
+        var cursor u64 = 0
+        while cursor < text.ByteLen(inner) {
+            if pathByteAt(inner, cursor) == 37 {
+                pct = cursor
+                break
+            }
+            cursor += 1
+        }
+        if pct < text.ByteLen(inner) {
+            if text.ByteLen(inner) - pct < 4 || pathByteAt(inner, pct + 1) != 50 || pathByteAt(inner, pct + 2) != 53 {
+                return .Err(uriError(UriErrorBadHost(), "Invalid IPv6 address ‘" + shown + "’ in URI"))
+            }
+            const zone = uriSubstring(inner, pct + 3, text.ByteLen(inner))
+            if text.ByteLen(zone) == 0 {
+                return .Err(uriError(UriErrorBadHost(), "Invalid IPv6 address ‘" + shown + "’ in URI"))
+            }
+            const zoneProblem = uriCheckComponent(inner, pct + 3, text.ByteLen(inner))
+            match zoneProblem {
+                Some(_): { return .Err(uriError(UriErrorBadHost(), "Invalid IPv6 address ‘" + shown + "’ in URI")) }
+                None: {}
+            }
+            addressEnd = start + 1 + pct
+        }
+        const address = uriSubstring(value, start + 1, addressEnd)
+        const valid = uriHostnameIsIp(address) && text.ByteLen(address) > 0
+        var hasColon = false
+        var probe u64 = 0
+        while probe < text.ByteLen(address) {
+            if pathByteAt(address, probe) == 58 {
+                hasColon = true
+                break
+            }
+            probe += 1
+        }
+        if !valid || !hasColon {
+            return .Err(uriError(UriErrorBadHost(), "Invalid IPv6 address ‘" + shown + "’ in URI"))
+        }
+        return .Ok()
+    }
+    if length > 0 {
+        const first = pathByteAt(value, start)
+        if first >= 48 && first <= 57 {
+            const candidate = uriSubstring(value, start, end)
+            if uriHostnameIsIp(candidate) return .Ok()
+        }
+    }
+    const decoded = uriDecodeHost(value, start, end) else error {
+        return .Err(error)
+    }
+    if uriHostnameIsIp(decoded) {
+        const shown = uriSubstring(value, start, end)
+        return .Err(uriError(UriErrorBadHost(), "Illegal encoded IP address ‘" + shown + "’ in URI"))
+    }
+    .Ok()
+}
+
+/// g_uri_is_valid with G_URI_FLAGS_NONE.
+fn UriIsValid(uri String) Option<GioError> {
+    const length = text.ByteLen(uri)
+    var p u64 = 0
+    var hasScheme = false
+    if length > 0 {
+        const first = pathByteAt(uri, 0)
+        const firstAlpha = (first >= 65 && first <= 90) || (first >= 97 && first <= 122)
+        if firstAlpha {
+            var scan u64 = 1
+            while scan < length {
+                const byte = pathByteAt(uri, scan)
+                const ok = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 46 || byte == 43 || byte == 45
+                if !ok break
+                scan += 1
+            }
+            if scan < length && pathByteAt(uri, scan) == 58 {
+                hasScheme = true
+                p = scan + 1
+            }
+        }
+    }
+    if p + 1 < length && pathByteAt(uri, p) == 47 && pathByteAt(uri, p + 1) == 47 {
+        p += 2
+        var pathStart = p
+        while pathStart < length {
+            const byte = pathByteAt(uri, pathStart)
+            if byte == 47 || byte == 63 || byte == 35 {
+                break
+            }
+            pathStart += 1
+        }
+        var at u64 = p
+        var atFound = false
+        while at < pathStart {
+            if pathByteAt(uri, at) == 64 {
+                atFound = true
+                break
+            }
+            at += 1
+        }
+        if atFound {
+            const userProblem = uriCheckComponent(uri, p, at)
+            match userProblem {
+                Some(problem): { return .Some(uriComponentError(problem, UriErrorBadUser())) }
+                None: {}
+            }
+            p = at + 1
+        }
+        var colon = uriNoPosition()
+        if p < pathStart && pathByteAt(uri, p) == 91 {
+            var bracket = p
+            var bracketEnd = uriNoPosition()
+            while bracket < pathStart {
+                if pathByteAt(uri, bracket) == 93 {
+                    bracketEnd = bracket
+                    break
+                }
+                bracket += 1
+            }
+            if bracketEnd != uriNoPosition() && bracketEnd + 1 < pathStart && pathByteAt(uri, bracketEnd + 1) == 58 {
+                colon = bracketEnd + 1
+            }
+        } else {
+            var scan = p
+            while scan < pathStart {
+                if pathByteAt(uri, scan) == 58 {
+                    colon = scan
+                    break
+                }
+                scan += 1
+            }
+        }
+        var hostEnd = pathStart
+        if colon != uriNoPosition() {
+            hostEnd = colon
+        }
+        const hostResult = uriParseHost(uri, p, hostEnd)
+        match hostResult {
+            Err(problem): { return .Some(problem) }
+            Ok: {}
+        }
+        if colon != uriNoPosition() && colon + 1 != pathStart - 1 {
+            const portStart = colon + 1
+            const portLength = pathStart - portStart
+            const shown = uriSubstring(uri, portStart, pathStart)
+            if portLength == 0 || pathByteAt(uri, portStart) < 48 || pathByteAt(uri, portStart) > 57 {
+                return .Some(uriError(UriErrorBadPort(), "Could not parse port ‘" + shown + "’ in URI"))
+            }
+            var digits u64 = 0
+            var value u64 = 0
+            var invalid = false
+            while digits < portLength {
+                const byte = pathByteAt(uri, portStart + digits)
+                if byte < 48 || byte > 57 {
+                    invalid = true
+                    break
+                }
+                const digit = byte - 48
+                if value <= 4294967295 {
+                    value = value * 10 + digit
+                }
+                digits += 1
+            }
+            if invalid {
+                return .Some(uriError(UriErrorBadPort(), "Could not parse port ‘" + shown + "’ in URI"))
+            }
+            if value > 65535 {
+                return .Some(uriError(UriErrorBadPort(), "Port ‘" + shown + "’ in URI is out of range"))
+            }
+        }
+        p = pathStart
+    }
+    var end = p
+    var fragmentAt = uriNoPosition()
+    while end < length {
+        if pathByteAt(uri, end) == 35 {
+            fragmentAt = end
+            break
+        }
+        end += 1
+    }
+    if fragmentAt != uriNoPosition() {
+        const fragmentProblem = uriCheckComponent(uri, fragmentAt + 1, length)
+        match fragmentProblem {
+            Some(problem): { return .Some(uriComponentError(problem, UriErrorBadFragment())) }
+            None: {}
+        }
+    }
+    var queryEnd = end
+    var questionAt = uriNoPosition()
+    var scan = p
+    while scan < end {
+        if pathByteAt(uri, scan) == 63 {
+            questionAt = scan
+            break
+        }
+        scan += 1
+    }
+    if questionAt != uriNoPosition() {
+        const queryProblem = uriCheckComponent(uri, questionAt + 1, end)
+        match queryProblem {
+            Some(problem): { return .Some(uriComponentError(problem, UriErrorBadQuery())) }
+            None: {}
+        }
+        queryEnd = questionAt
+    }
+    const pathProblem = uriCheckComponent(uri, p, queryEnd)
+    match pathProblem {
+        Some(problem): { return .Some(uriComponentError(problem, UriErrorBadPath())) }
+        None: {}
+    }
+    if !hasScheme {
+        return .Some(uriError(UriErrorBadScheme(), "URI ‘" + uri + "’ is not an absolute URI"))
+    }
+    .None
+}
+
+/// g_uri_peek_scheme: the lowercase scheme of a URI, or none when it has none.
+fn UriPeekScheme(uri String) Option<String> {
+    const length = text.ByteLen(uri)
+    if length == 0 return .None
+    const first = pathByteAt(uri, 0)
+    if !((first >= 65 && first <= 90) || (first >= 97 && first <= 122)) return .None
+    var index u64 = 1
+    while index < length {
+        const byte = pathByteAt(uri, index)
+        const ok = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 46 || byte == 43 || byte == 45
+        if !ok break
+        index += 1
+    }
+    if index >= length || pathByteAt(uri, index) != 58 return .None
+    const raw = uriSubstring(uri, 0, index)
+    .Some(asciiDown(raw))
+}

@@ -1,0 +1,1130 @@
+package sit.gio
+
+import dbus
+import gvariant
+import sinty.collections
+import std.text
+import texts
+
+/// The URI list position while expand_macro consumes URIs of one process.
+struct uriCursor {
+    uris collections.Vec<String>
+    pos i32
+}
+
+/// The result of an execution attempt that keeps the session bus connection alive.
+struct spawnOutcome {
+    connection Option<own dbus.Connection>
+    error Option<GioError>
+}
+
+fn optionIsSomeApp(value Option<AppInfo>) bool {
+    match value {
+        Some(info): {
+            discard info
+            true
+        }
+        None: false
+    }
+}
+
+
+fn intToU64(value i32) u64 {
+    match u64.From(value) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn intIndexToI64(value i32) i64 {
+    i64.From(value)
+}
+
+
+/// g_io_error_from_errno for the errors file lookups meet.
+fn ioErrorCodeFromErrno(errno i32) i32 {
+    if errno == 2 return 1
+    if errno == 1 || errno == 13 return 14
+    if errno == 17 return 2
+    if errno == 21 return 3
+    if errno == 20 return 4
+    if errno == 36 return 9
+    if errno == 40 return 11
+    if errno == 28 return 12
+    if errno == 22 return 13
+    if errno == 30 return 21
+    0
+}
+
+/// expand_macro_single: expands one field code for one URI.
+fn expandMacroSingle(macroCode u64, uri String) Option<String> {
+    var path Option<String> = .None
+    if macroCode == 102 || macroCode == 70 || macroCode == 100 || macroCode == 68 || macroCode == 110 || macroCode == 78 {
+        path = fileUriPath(uri)
+    }
+    if macroCode == 117 || macroCode == 85 {
+        return .Some(ShellQuote(uri))
+    }
+    if macroCode == 102 || macroCode == 70 {
+        match path {
+            Some(found): { return .Some(ShellQuote(found)) }
+            None: {}
+        }
+        return .None
+    }
+    if macroCode == 100 || macroCode == 68 {
+        match path {
+            Some(found): {
+                const dir = PathDirname(found)
+                return .Some(ShellQuote(dir))
+            }
+            None: {}
+        }
+        return .None
+    }
+    if macroCode == 110 || macroCode == 78 {
+        match path {
+            Some(found): {
+                const base = PathBasename(found)
+                return .Some(ShellQuote(base))
+            }
+            None: {}
+        }
+        return .None
+    }
+    .None
+}
+
+/// expand_macro_uri: picks the file URI macro when no anchor is present.
+fn expandMacroUri(macroCode u64, uri String, forceFileUri bool, forceMacro u64) Option<String> {
+    if !forceFileUri || text.Contains(uri, "#") {
+        return expandMacroSingle(macroCode, uri)
+    }
+    const expanded = expandMacroSingle(forceMacro, uri)
+    match expanded {
+        Some(value): { return .Some(value) }
+        None: {}
+    }
+    expandMacroSingle(macroCode, uri)
+}
+
+fn builderAppendText(&builder text.Builder, value String) void {
+    discard builder.Write(value)
+}
+
+/// expand_macro: expands one field code into the Exec line and advances the URI cursor.
+fn expandMacro(macroCode u64, &builder text.Builder, info AppInfo, &cursor uriCursor) void {
+    var forceFileUri = false
+    var forceMacro = macroCode
+    if !info.noFuse {
+        if macroCode == 117 {
+            forceMacro = 102
+            forceFileUri = true
+        }
+        if macroCode == 85 {
+            forceMacro = 70
+            forceFileUri = true
+        }
+    }
+    if macroCode == 117 || macroCode == 102 || macroCode == 100 || macroCode == 110 {
+        if cursor.pos < cursor.uris.Len() {
+            const uri = vecTextAt(cursor.uris, cursor.pos)
+            const expanded = expandMacroUri(macroCode, uri, forceFileUri, forceMacro)
+            cursor.pos += 1
+            match expanded {
+                Some(value): { builderAppendText(&builder, value) }
+                None: {}
+            }
+        }
+        return
+    }
+    if macroCode == 85 || macroCode == 70 || macroCode == 68 || macroCode == 78 {
+        while cursor.pos < cursor.uris.Len() {
+            const uri = vecTextAt(cursor.uris, cursor.pos)
+            cursor.pos += 1
+            const expanded = expandMacroUri(macroCode, uri, forceFileUri, forceMacro)
+            var didExpand = false
+            match expanded {
+                Some(value): {
+                    builderAppendText(&builder, value)
+                    didExpand = true
+                }
+                None: {}
+            }
+            if cursor.pos < cursor.uris.Len() && didExpand {
+                builderAppendText(&builder, " ")
+            }
+        }
+        return
+    }
+    if macroCode == 105 {
+        if optionHasText(info.iconName) {
+            builderAppendText(&builder, "--icon ")
+            builderAppendText(&builder, ShellQuote(optionText(info.iconName, "")))
+        }
+        return
+    }
+    if macroCode == 99 {
+        if optionHasText(info.name) {
+            builderAppendText(&builder, ShellQuote(optionText(info.name, "")))
+        }
+        return
+    }
+    if macroCode == 107 {
+        if optionHasText(info.filename) {
+            builderAppendText(&builder, ShellQuote(optionText(info.filename, "")))
+        }
+        return
+    }
+    if macroCode == 37 {
+        builderAppendText(&builder, "%")
+        return
+    }
+    if macroCode == 109 {
+        return
+    }
+}
+
+/// expand_application_parameters: builds the argv of one process from the Exec line.
+fn expandApplicationParameters(info AppInfo, execLine Option<String>, &cursor uriCursor) Result<collections.Vec<String>, GioError> {
+    if !optionHasText(execLine) {
+        return .Err(ioError(IoErrorFailed(), "Desktop file didn’t specify Exec field"))
+    }
+    const line = optionText(execLine, "")
+    const startPos = cursor.pos
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(line)
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(line, index) else { break }
+        if byte == 37 && index + 1 < length {
+            const next = text.ByteAt(line, index + 1) else { break }
+            expandMacro(next, &builder, info, &cursor)
+            index += 2
+            continue
+        }
+        if byte == 37 {
+            builderAppendText(&builder, "%")
+            index += 1
+            continue
+        }
+        var end = index
+        while end < length {
+            const candidate = text.ByteAt(line, end) else { break }
+            if candidate == 37 break
+            end += 1
+        }
+        const piece = text.Slice(line, index, end) else { return .Err(ioError(IoErrorFailed(), "Invalid Exec field")) }
+        builderAppendText(&builder, text.Copy(piece))
+        index = end
+    }
+    if cursor.pos == startPos && startPos < cursor.uris.Len() {
+        builderAppendText(&builder, " ")
+        expandMacro(102, &builder, info, &cursor)
+    }
+    const expanded = builder.Finish() else { return .Err(ioError(IoErrorFailed(), "Exec expansion failed")) }
+    const parsed = ShellParseArgv(expanded) else error {
+        return .Err(error)
+    }
+    .Ok(parsed)
+}
+
+/// The terminal selected by prepend_terminal_to_vector.
+struct terminalChoice {
+    program String
+    hasArg bool
+    arg String
+}
+
+fn terminalCandidate(program String, hasArg bool, arg String) terminalChoice {
+    terminalChoice { program = text.Copy(program) hasArg = hasArg arg = text.Copy(arg) }
+}
+
+/// prepend_terminal_to_vector: looks up the first known terminal and wraps argv.
+fn findKnownTerminal(path Option<String>, workingDir Option<String>) Option<terminalChoice> {
+    const names = 11
+    var index = 0
+    while index <= names {
+        var name = "xdg-terminal-exec"
+        var hasArg = false
+        var arg = ""
+        if index == 1 {
+            name = "kgx"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 2 {
+            name = "gnome-terminal"
+            hasArg = true
+            arg = "--"
+        }
+        if index == 3 {
+            name = "mate-terminal"
+            hasArg = true
+            arg = "-x"
+        }
+        if index == 4 {
+            name = "xfce4-terminal"
+            hasArg = true
+            arg = "-x"
+        }
+        if index == 5 {
+            name = "tilix"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 6 {
+            name = "konsole"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 7 {
+            name = "nxterm"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 8 {
+            name = "color-xterm"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 9 {
+            name = "rxvt"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 10 {
+            name = "dtterm"
+            hasArg = true
+            arg = "-e"
+        }
+        if index == 11 {
+            name = "xterm"
+            hasArg = true
+            arg = "-e"
+        }
+        const found = FindProgramForPath(name, path, workingDir)
+        match found {
+            Some(programPath): { return .Some(terminalCandidate(programPath, hasArg, arg)) }
+            None: {}
+        }
+        index += 1
+    }
+    .None
+}
+
+fn prependTerminalToVector(argv collections.Vec<String>, path Option<String>, workingDir Option<String>) Result<collections.Vec<String>, GioError> {
+    const found = findKnownTerminal(path, workingDir)
+    const choice = found else {
+        return .Err(ioError(IoErrorFailed(), "Unable to find terminal required for application"))
+    }
+    var out = collections.NewVec<String>()
+    out.Push(text.Copy(choice.program))
+    if choice.hasArg {
+        out.Push(text.Copy(choice.arg))
+    }
+    var index = 0
+    while index < argv.Len() {
+        out.Push(vecTextAt(argv, index))
+        index += 1
+    }
+    .Ok(out)
+}
+
+/// Builds the C argv and environment buffers, returning the pid placeholder slot in the environment.
+struct spawnBuffers {
+    argumentsBuffer *u8
+    argumentsPointers *u8
+    environmentBuffer *u8
+    environmentPointers *u8
+    programBuffer own cBuffer
+    directoryBuffer own cBuffer
+    hasDirectory bool
+    pidSlot *u8
+    pidValueEnd u64
+}
+
+fn pidEnvText() String {
+    "GIO_LAUNCHED_DESKTOP_FILE_PID=0000000000"
+}
+
+fn freeSpawnBuffers(&buffers spawnBuffers) void {
+    nativeFreeBytes(buffers.argumentsBuffer)
+    nativeFreeBytes(buffers.argumentsPointers)
+    nativeFreeBytes(buffers.environmentBuffer)
+    nativeFreeBytes(buffers.environmentPointers)
+}
+
+fn countCStrings(values collections.Vec<String>, extra String) u64 {
+    var total = intToU64(values.Len())
+    if text.ByteLen(extra) > 0 {
+        total += 1
+    }
+    total
+}
+
+fn buildSpawnBuffers(program String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>) spawnBuffers {
+    const extraText = pidEnvText()
+    var argCount u64 = 0
+    var argBytes u64 = 0
+    var index = 0
+    while index < argv.Len() {
+        const item = vecTextAt(argv, index)
+        argCount += 1
+        argBytes += text.ByteLen(item) + 1
+        index += 1
+    }
+    if argBytes == 0 {
+        argBytes = 1
+    }
+    const argsBuf = nativeBytes(argBytes)
+    const argsPtrs = nativeBytes((argCount + 1) * 8)
+    var offset u64 = 0
+    index = 0
+    while index < argv.Len() {
+        const item = vecTextAt(argv, index)
+        const argIndex = intToU64(index)
+        pointerArraySet(argsPtrs, argIndex, pointerOffset(argsBuf, offset))
+        offset = bufferWriteText(argsBuf, offset, item)
+        index += 1
+    }
+    var envCount u64 = 0
+    var envBytes u64 = 0
+    var hasPidEntry = false
+    var pidEntryIndex i64 = -1
+    index = 0
+    while index < envp.Len() {
+        const item = vecTextAt(envp, index)
+        if environMatches(item, "GIO_LAUNCHED_DESKTOP_FILE_PID") {
+            hasPidEntry = true
+            pidEntryIndex = intIndexToI64(index)
+            envBytes += text.ByteLen(extraText) + 1
+        } else {
+            envBytes += text.ByteLen(item) + 1
+        }
+        envCount += 1
+        index += 1
+    }
+    if !hasPidEntry {
+        envCount += 1
+        envBytes += text.ByteLen(extraText) + 1
+    }
+    if envBytes == 0 {
+        envBytes = 1
+    }
+    const envBuf = nativeBytes(envBytes)
+    const envPtrs = nativeBytes((envCount + 1) * 8)
+    offset = 0
+    var pidSlot *u8 = envBuf
+    var pidEnd u64 = 0
+    index = 0
+    while index < envp.Len() {
+        const position = u64.From(index) else { 0 }
+        var item = vecTextAt(envp, index)
+        const isPid = text.Equal(item, "") || environMatches(item, "GIO_LAUNCHED_DESKTOP_FILE_PID")
+        if (hasPidEntry && pidEntryIndex >= 0) && i64.From(index) == pidEntryIndex {
+            pointerArraySet(envPtrs, position, pointerOffset(envBuf, offset))
+            const entryStart = offset
+            offset = bufferWriteText(envBuf, offset, extraText)
+            pidSlot = pointerOffset(envBuf, entryStart + text.ByteLen("GIO_LAUNCHED_DESKTOP_FILE_PID="))
+            pidEnd = text.ByteLen(extraText)
+        } else {
+            pointerArraySet(envPtrs, position, pointerOffset(envBuf, offset))
+            offset = bufferWriteText(envBuf, offset, item)
+        }
+        index += 1
+    }
+    if !hasPidEntry {
+        const position = envCount - 1
+        pointerArraySet(envPtrs, position, pointerOffset(envBuf, offset))
+        const entryStart = offset
+        offset = bufferWriteText(envBuf, offset, extraText)
+        pidSlot = pointerOffset(envBuf, entryStart + text.ByteLen("GIO_LAUNCHED_DESKTOP_FILE_PID="))
+        pidEnd = text.ByteLen(extraText)
+    }
+    pidEnd = 0
+    var programBuf = newCBuffer(program)
+    var dirBuf = newCBuffer("")
+    var hasDir = false
+    match workingDir {
+        Some(dir): {
+            dirBuf = newCBuffer(dir)
+            hasDir = true
+        }
+        None: {}
+    }
+    spawnBuffers {
+        argumentsBuffer = argsBuf
+        argumentsPointers = argsPtrs
+        environmentBuffer = envBuf
+        environmentPointers = envPtrs
+        programBuffer = $programBuf
+        directoryBuffer = $dirBuf
+        hasDirectory = hasDir
+        pidSlot = pidSlot
+        pidValueEnd = pidEnd
+    }
+}
+
+/// Writes value as decimal digits starting at slot, NUL terminated.
+fn patchPidDigits(slotSlot *u8, value i32) void {
+    // SAFETY: slot points inside the allocated environment buffer with 20 writable bytes.
+    unsafe {
+        var digits u64 = 1
+        var rest = intToU64(value)
+        while rest >= 10 {
+            rest = rest / 10
+            digits += 1
+        }
+        var number = intToU64(value)
+        var index = digits
+        while index > 0 {
+            index -= 1
+            const digit = number % 10
+            const asciiBase u64 = 48
+            const writtenByte = u8.From(asciiBase + digit) else { 48 }
+            *(pointerOffset(slotSlot, index)) = writtenByte
+            number = number / 10
+        }
+        *(pointerOffset(slotSlot, digits)) = 0
+    }
+}
+
+fn writeChildError(fd i32, kind i32, code i32) void {
+    var pair = NativeIntPair { First = kind Second = code }
+    var written i64 = 0
+    // SAFETY: pair holds two readable integers.
+    unsafe {
+        const pointer = pointerCast<*u8>(addressOf(pair))
+        written = gioWriteNative(fd, pointer, 8)
+    }
+    discard written
+}
+
+fn readAllFd(fd i32, buffer *u8, capacity u64) u64 {
+    var total u64 = 0
+    while total < capacity {
+        var count i64 = 0
+        // SAFETY: the buffer has capacity bytes free after total.
+        unsafe {
+            count = gioReadNative(fd, pointerOffset(buffer, total), capacity - total)
+        }
+        if count < 0 {
+            const errno = CurrentErrno()
+            if errno == 4 continue
+            break
+        }
+        if count == 0 break
+        const added = u64.From(count) else { break }
+        total += added
+    }
+    total
+}
+
+/// Spawns path with argv and envp in workingDir, returning the child pid as g_spawn_async_with_fds does.
+fn spawnChildProcess(path String, argv collections.Vec<String>, envp collections.Vec<String>, workingDir Option<String>) Result<i32, GioError> {
+    var buffers = buildSpawnBuffers(path, argv, envp, workingDir)
+    var errPipe = NativeIntPair { First = 0 Second = 0 }
+    var pidPipe = NativeIntPair { First = 0 Second = 0 }
+    const pipeFlags = 524288
+    // SAFETY: each pair holds two descriptor slots.
+    unsafe {
+        const errResult = gioPipe2Native(pointerCast<*i32>(addressOf(errPipe)), pipeFlags)
+        if errResult != 0 {
+            const errno = CurrentErrno()
+            freeSpawnBuffers(&buffers)
+            return .Err(spawnError(SpawnErrorFailed(), "Failed to create pipe (" + ErrorStringForErrno(errno) + ")"))
+        }
+        const pidResult = gioPipe2Native(pointerCast<*i32>(addressOf(pidPipe)), pipeFlags)
+        if pidResult != 0 {
+            const errno = CurrentErrno()
+            gioCloseNative(errPipe.First)
+            gioCloseNative(errPipe.Second)
+            freeSpawnBuffers(&buffers)
+            return .Err(spawnError(SpawnErrorFailed(), "Failed to create pipe (" + ErrorStringForErrno(errno) + ")"))
+        }
+    }
+    var intermediate i32 = 0
+    // SAFETY: fork takes no arguments.
+    unsafe {
+        intermediate = gioForkNative()
+    }
+    if intermediate < 0 {
+        const errno = CurrentErrno()
+        // SAFETY: descriptors are open and owned here.
+        unsafe {
+            gioCloseNative(errPipe.First)
+            gioCloseNative(errPipe.Second)
+            gioCloseNative(pidPipe.First)
+            gioCloseNative(pidPipe.Second)
+        }
+        freeSpawnBuffers(&buffers)
+        return .Err(spawnError(SpawnErrorFork(), "Failed to fork (" + ErrorStringForErrno(errno) + ")"))
+    }
+    if intermediate == 0 {
+        // SAFETY: the child only makes system calls until it execs or exits.
+        unsafe {
+            gioCloseNative(errPipe.First)
+            gioCloseNative(pidPipe.First)
+            var grandchild i32 = 0
+            grandchild = gioForkNative()
+            if grandchild < 0 {
+                writeChildError(errPipe.Second, 4, CurrentErrno())
+                gioCloseNative(errPipe.Second)
+                gioExitNative(1)
+            }
+            if grandchild > 0 {
+                var saved = NativeIntPair { First = grandchild Second = 0 }
+                discard gioWriteNative(pidPipe.Second, pointerCast<*u8>(addressOf(saved)), 4)
+                gioCloseNative(pidPipe.Second)
+                gioCloseNative(errPipe.Second)
+                gioExitNative(0)
+            }
+            gioCloseNative(pidPipe.Second)
+            if buffers.hasDirectory {
+                const changed = gioChdirNative(buffers.directoryBuffer.data)
+                if changed != 0 {
+                    writeChildError(errPipe.Second, 1, CurrentErrno())
+                    gioCloseNative(errPipe.Second)
+                    gioExitNative(1)
+                }
+            }
+            const pid = gioGetpidNative()
+            patchPidDigits(buffers.pidSlot, pid)
+            const programPointer = buffers.programBuffer.data
+            const argsPointer = pointerCast<**u8>(buffers.argumentsPointers)
+            const envPointer = pointerCast<**u8>(buffers.environmentPointers)
+            discard gioExecveNative(programPointer, argsPointer, envPointer)
+            gioExitNative(1)
+        }
+    }
+    // SAFETY: parent closes the write ends and reaps the intermediate child.
+    unsafe {
+        gioCloseNative(errPipe.Second)
+        gioCloseNative(pidPipe.Second)
+        var status i32 = 0
+        var waited i32 = 0
+        while true {
+            waited = gioWaitpidNative(intermediate, addressOf(status), 0)
+            if waited >= 0 break
+            if CurrentErrno() != 4 break
+        }
+        var pidBytes = NativeIntPair { First = 0 Second = 0 }
+        const pidCount = readAllFd(pidPipe.First, pointerCast<*u8>(addressOf(pidBytes)), 4)
+        gioCloseNative(pidPipe.First)
+        var errBytes = NativeIntPair { First = 0 Second = 0 }
+        const errCount = readAllFd(errPipe.First, pointerCast<*u8>(addressOf(errBytes)), 8)
+        gioCloseNative(errPipe.First)
+        const grandchildPid = pidBytes.First
+        if errCount >= 8 {
+            const kind = errBytes.First
+            const code = errBytes.Second
+            if grandchildPid > 0 {
+                var cleanStatus i32 = 0
+                discard gioWaitpidNative(grandchildPid, addressOf(cleanStatus), 0)
+            }
+            freeSpawnBuffers(&buffers)
+            if kind == 1 {
+                const dirText = optionText(workingDir, "")
+                return .Err(spawnError(SpawnErrorChdir(), "Failed to change to directory “" + dirText + "” (" + ErrorStringForErrno(code) + ")"))
+            }
+            return .Err(spawnError(SpawnErrorFork(), "Failed to fork child process (" + ErrorStringForErrno(code) + ")"))
+        }
+        if pidCount < 4 || grandchildPid <= 0 {
+            freeSpawnBuffers(&buffers)
+            return .Err(spawnError(SpawnErrorFailed(), "Failed to spawn child process"))
+        }
+        freeSpawnBuffers(&buffers)
+        return .Ok(grandchildPid)
+    }
+}
+
+fn envOption(envp collections.Vec<String>, name String) Option<String> {
+    return EnvironGetenv(envp, name)
+}
+
+/// One {sv} entry for a platform data dictionary.
+fn platformEntry(key String, value gvariant.Variant) gvariant.Variant {
+    return gvariant.Entry(gvariant.String(key), gvariant.Wrap(value))
+}
+
+fn bytestringVariant(value String) gvariant.Variant {
+    var bytesOf = gvariant.NewArray()
+    var index u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        const byte = text.ByteAt(value, index) else { break }
+        bytesOf.Add(gvariant.Byte(byte))
+        index += 1
+    }
+    bytesOf.Add(gvariant.Byte(0))
+    return bytesOf.Array("y")
+}
+
+/// withArguments: the message with the members of the tuple arguments as its body.
+fn messageWithArguments($message own dbus.Message, arguments gvariant.Variant) own dbus.Message {
+    var built = message
+    if arguments.Type() == "()" return built
+    const created = dbus.NewEncoder() else { return built }
+    var encoder = created
+    const signature = dbus.EncodeArguments(&encoder, arguments)
+    discard built.SetArguments(signature, $encoder)
+    built
+}
+
+/// Connects to the session bus when one is reachable.
+fn connectSessionBus() Option<own dbus.Connection> {
+    const path = dbus.SessionBusPath() else { return .None }
+    const connecting = spawn dbus.Connect($path)
+    const connected = $connecting.wait()
+    const connection = connected else error {
+        discard error
+        return .None
+    }
+    .Some($connection)
+}
+
+/// Sends one message and returns the connection beside whether it was written.
+struct sendResult {
+    connection Option<own dbus.Connection>
+    sent bool
+}
+
+fn sendMessageSync($connection own dbus.Connection, $message own dbus.Message) sendResult {
+    const sending = spawn dbus.Send($connection, $message)
+    const outcome = $sending.wait()
+    const dbus.Outcome { Connection Value } = outcome
+    match Value {
+        Ok(serial): {
+            discard serial
+            return sendResult { connection = Connection sent = true }
+        }
+        Err(error): {
+            discard error
+            return sendResult { connection = Connection sent = false }
+        }
+    }
+}
+
+/// The outcome of a D-Bus method call: whether it arrived and its failure name.
+struct callResult {
+    connection Option<own dbus.Connection>
+    replied bool
+    failed bool
+    errorName String
+}
+
+fn callMessageSync($connection own dbus.Connection, $message own dbus.Message) callResult {
+    const calling = spawn dbus.Call($connection, $message)
+    const outcome = $calling.wait()
+    const dbus.Outcome { Connection Value } = outcome
+    match Value {
+        Ok(reply): {
+            var message = reply
+            const failure = message.IsFailure()
+            const name = text.Copy(message.ErrorName)
+            return callResult { connection = Connection replied = true failed = failure errorName = name }
+        }
+        Err(error): {
+            discard error
+            return callResult { connection = Connection replied = false failed = true errorName = "" }
+        }
+    }
+}
+
+/// notify_desktop_launch: emits the Launched signal on the session bus.
+fn notifyDesktopLaunch($bus Option<own dbus.Connection>, info AppInfo, pid i32, display Option<String>, snId Option<String>, uris collections.Vec<String>) Option<own dbus.Connection> {
+    const connection = bus else { return .None }
+    var uriArray = gvariant.NewArray()
+    var index = 0
+    while index < uris.Len() {
+        uriArray.Add(gvariant.String(vecTextAt(uris, index)))
+        index += 1
+    }
+    var extras = gvariant.NewArray()
+    if optionHasText(snId) {
+        extras.Add(platformEntry("startup-id", gvariant.String(optionText(snId, ""))))
+    }
+    const processEnv = ProcessEnvironment()
+    match EnvironGetenv(processEnv, "GIO_LAUNCHED_DESKTOP_FILE") {
+        Some(desktopFile): {
+            extras.Add(platformEntry("origin-desktop-file", bytestringVariant(desktopFile)))
+        }
+        None: {}
+    }
+    const pid64 = i64.From(pid)
+    extras.Add(platformEntry("origin-pid", gvariant.Int64(pid64)))
+    var desktopFileId = ""
+    if optionHasText(info.filename) {
+        desktopFileId = optionText(info.filename, "")
+    } else {
+        if optionHasText(info.desktopId) {
+            desktopFileId = optionText(info.desktopId, "")
+        }
+    }
+    const displayText = optionText(display, "")
+    var body = gvariant.NewTuple()
+    body.Add(bytestringVariant(desktopFileId))
+    body.Add(gvariant.String(displayText))
+    body.Add(gvariant.Int64(pid64))
+    body.Add(uriArray.Array("s"))
+    body.Add(extras.Array("{sv}"))
+    const signalMessage = dbus.NewSignal("/org/gtk/gio/DesktopAppInfo", "org.gtk.gio.DesktopAppInfo", "Launched")
+    const message = messageWithArguments($signalMessage, body.Tuple())
+    const result = sendMessageSync($connection, $message)
+    const sendResult { connection as afterSend, sent } = result
+    discard sent
+    return afterSend
+}
+
+/// g_desktop_app_info_launch_uris_with_spawn: runs one process per URI group.
+fn launchUrisWithSpawn(info AppInfo, execLine Option<String>, uris collections.Vec<String>, context AppLaunchContext, $bus Option<own dbus.Connection>) spawnOutcome {
+    var link = bus
+    var envp = context.GetEnvironment()
+    var cursor = uriCursor { uris = copyTextVec(uris) pos = 0 }
+    var first = true
+    while first || cursor.pos < cursor.uris.Len() {
+        first = false
+        const oldPos = cursor.pos
+        const expanded = expandApplicationParameters(info, execLine, &cursor) else error {
+            return spawnOutcome { connection = link error = .Some(error) }
+        }
+        var argv = expanded
+        var launchedUris = collections.NewVec<String>()
+        var uriIndex = oldPos
+        while uriIndex < cursor.pos {
+            launchedUris.Push(vecTextAt(cursor.uris, uriIndex))
+            uriIndex += 1
+        }
+        if info.terminal {
+            const envPath = envOption(envp, "PATH")
+            const wrapped = prependTerminalToVector(argv, envPath, info.path) else error {
+                return spawnOutcome { connection = link error = .Some(error) }
+            }
+            argv = wrapped
+        }
+        if optionHasText(info.filename) {
+            envp = EnvironSetenv(envp, "GIO_LAUNCHED_DESKTOP_FILE", optionText(info.filename, ""), true)
+        }
+        var snId Option<String> = .None
+        if context.present {
+            if info.startupNotify {
+                snId = context.StartupNotifyId(.Some(CloneAppInfo(info)), launchedUris)
+                if optionHasText(snId) {
+                    const token = optionText(snId, "")
+                    envp = EnvironSetenv(envp, "DESKTOP_STARTUP_ID", token, true)
+                    envp = EnvironSetenv(envp, "XDG_ACTIVATION_TOKEN", token, true)
+                }
+            }
+            emitLaunchStarted(context, info, snId)
+        }
+        var program = vecTextAt(argv, 0)
+        var programPath Option<String> = .None
+        const directExecutable = PathIsAbsolute(program) && pathIsExecutable(program) && !pathIsDirectory(program)
+        if !directExecutable {
+            var lookup Option<String> = .None
+            if !PathIsAbsolute(program) {
+                const envPath = envOption(envp, "PATH")
+                lookup = FindProgramForPath(program, envPath, info.path)
+            }
+            match lookup {
+                Some(found): {
+                    programPath = .Some(text.Copy(found))
+                    argv.Put(0, $found)
+                }
+                None: {
+                    if optionHasText(snId) {
+                        emitLaunchFailed(context, optionText(snId, ""))
+                    }
+                    return spawnOutcome {
+                        connection = link
+                        error = .Some(spawnError(SpawnErrorNoent(), "Program ‘" + program + "’ not found in $PATH"))
+                    }
+                }
+            }
+        }
+        const launchPath = if directExecutable { program } else { optionText(programPath, "") }
+        const spawned = spawnChildProcess(launchPath, argv, envp, info.path) else error {
+            if optionHasText(snId) {
+                emitLaunchFailed(context, optionText(snId, ""))
+            }
+            return spawnOutcome { connection = link error = .Some(error) }
+        }
+        const pid = spawned
+        if context.present {
+            emitLaunched(context, info, pid, snId)
+        }
+        link = notifyDesktopLaunch($link, info, pid, .None, snId, launchedUris)
+    }
+    spawnOutcome { connection = link error = .None }
+}
+
+/// object_path_from_appid: the D-Bus object path of an application id.
+fn objectPathFromAppid(appid String) String {
+    var out = "/"
+    const length = text.ByteLen(appid)
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(appid, index) else { break }
+        var mapped = byte
+        if byte == 46 {
+            mapped = 47
+        }
+        if byte == 45 {
+            mapped = 95
+        }
+        const piece = text.Slice(appid, index, index + 1) else { break }
+        discard piece
+        if mapped == byte {
+            const original = text.Slice(appid, index, index + 1) else { break }
+            out = out + text.Copy(original)
+        } else {
+            if mapped == 47 {
+                out = out + "/"
+            } else {
+                out = out + "_"
+            }
+        }
+        index += 1
+    }
+    out
+}
+
+/// g_desktop_app_info_make_platform_data: the a{sv} passed with D-Bus activation.
+fn makePlatformData(info AppInfo, uris collections.Vec<String>, context AppLaunchContext, &startupId Option<String>) gvariant.Variant {
+    var dict = gvariant.NewArray()
+    if context.present {
+        if info.startupNotify {
+            const sn = context.StartupNotifyId(.Some(CloneAppInfo(info)), uris)
+            match sn {
+                Some(token): {
+                    startupId = .Some(text.Copy(token))
+                    dict.Add(platformEntry("desktop-startup-id", gvariant.String(token)))
+                    dict.Add(platformEntry("activation-token", gvariant.String(token)))
+                }
+                None: {}
+            }
+        }
+    }
+    dict.Array("{sv}")
+}
+
+/// launch_uris_with_dbus: calls Open or Activate and reports the outcome on the context.
+fn launchUrisWithDbus(info AppInfo, uris collections.Vec<String>, context AppLaunchContext, $bus own dbus.Connection) Option<own dbus.Connection> {
+    var startupId Option<String> = .None
+    const platform = makePlatformData(info, uris, context, &startupId)
+    var arguments = gvariant.NewTuple()
+    if uris.Len() > 0 {
+        var list = gvariant.NewArray()
+        var index = 0
+        while index < uris.Len() {
+            list.Add(gvariant.String(vecTextAt(uris, index)))
+            index += 1
+        }
+        arguments.Add(list.Array("s"))
+    }
+    arguments.Add(platform)
+    const appId = optionText(info.appId, "")
+    const path = objectPathFromAppid(appId)
+    const member = if uris.Len() > 0 { "Open" } else { "Activate" }
+    emitLaunchStarted(context, info, startupId)
+    const call = dbus.NewMethodCall(appId, path, "org.freedesktop.Application", member)
+    const message = messageWithArguments($call, arguments.Tuple())
+    const result = callMessageSync($bus, $message)
+    const callResult { connection, replied, failed, errorName } = result
+    discard errorName
+    if replied && !failed {
+        emitLaunched(context, info, 0, startupId)
+        return connection
+    }
+    if optionHasText(startupId) {
+        emitLaunchFailed(context, optionText(startupId, ""))
+    }
+    connection
+}
+
+fn optionIsSomeConnection(value Option<own dbus.Connection>) bool {
+    match value {
+        Some(connection): {
+            discard connection
+            true
+        }
+        None: false
+    }
+}
+
+/// g_desktop_app_info_launch_uris_internal for one AppInfo.
+fn launchUrisInternal(info AppInfo, execLine Option<String>, uris collections.Vec<String>, context AppLaunchContext) Result<void, GioError> {
+    var bus = connectSessionBus()
+    if optionHasText(info.appId) {
+        if optionIsSomeConnection(bus) {
+            const connection = match bus {
+                Some(opened): opened
+                None: panic("connection checked")
+            }
+            const remaining = launchUrisWithDbus(info, uris, context, $connection)
+            match remaining {
+                Some(live): { discard live }
+                None: {}
+            }
+            return .Ok
+        }
+    }
+    const outcome = launchUrisWithSpawn(info, execLine, uris, context, $bus)
+    const spawnOutcome { connection, error } = outcome
+    match connection {
+        Some(live): { discard live }
+        None: {}
+    }
+    match error {
+        Some(problem): { return .Err(problem) }
+        None: {}
+    }
+    .Ok
+}
+
+methods AppInfo {
+    /// g_app_info_launch_uris.
+    fn LaunchUris(self, uris collections.Vec<String>, context AppLaunchContext) Result<void, GioError> {
+        return launchUrisInternal(self, self.exec, uris, context)
+    }
+
+    /// g_app_info_launch: launches the given URIs with a null context.
+    fn Launch(self, uris collections.Vec<String>) Result<void, GioError> {
+        return launchUrisInternal(self, self.exec, uris, NoLaunchContext())
+    }
+
+    /// g_desktop_app_info_launch_action.
+    fn LaunchAction(self, actionName String, context AppLaunchContext) void {
+        const actionId = text.Copy(actionName)
+        var bus = connectSessionBus()
+        if optionHasText(self.appId) {
+            if optionIsSomeConnection(bus) {
+                const connection = match bus {
+                    Some(opened): opened
+                    None: panic("connection checked")
+                }
+                var uris = collections.NewVec<String>()
+                var startupId Option<String> = .None
+                const platform = makePlatformData(self, uris, context, &startupId)
+                var actionArgs = gvariant.NewTuple()
+                actionArgs.Add(gvariant.String(actionId))
+                const emptyVariants = gvariant.NewArray()
+                actionArgs.Add(emptyVariants.Array("v"))
+                actionArgs.Add(platform)
+                const appId = optionText(self.appId, "")
+                const path = objectPathFromAppid(appId)
+                const call = dbus.NewMethodCall(appId, path, "org.freedesktop.Application", "ActivateAction")
+                const message = messageWithArguments($call, actionArgs.Tuple())
+                const result = callMessageSync($connection, $message)
+                const callResult { connection as left, replied, failed, errorName } = result
+                discard replied
+                discard failed
+                discard errorName
+                match left {
+                    Some(live): { discard live }
+                    None: {}
+                }
+                return
+            }
+        }
+        const group = "Desktop Action " + actionId
+        const execLine = keyText(self.keyfile, group, "Exec")
+        if optionHasText(execLine) {
+            var uris = collections.NewVec<String>()
+            const outcome = launchUrisWithSpawn(self, execLine, uris, context, $bus)
+            const spawnOutcome { connection, error } = outcome
+            match connection {
+                Some(live): { discard live }
+                None: {}
+            }
+            match error {
+                Some(problem): { discard problem }
+                None: {}
+            }
+            return
+        }
+        match bus {
+            Some(live): { discard live }
+            None: {}
+        }
+    }
+}
+
+/// g_file_query_default_handler: the default application for a URI.
+fn queryDefaultHandler(uri String) Result<AppInfo, GioError> {
+    const scheme = UriFileScheme(uri)
+    if text.ByteLen(scheme) > 0 {
+        const handler = AppInfoGetDefaultForUriScheme(scheme)
+        if optionIsSomeApp(handler) {
+            match handler {
+                Some(info): { return .Ok(info) }
+                None: {}
+            }
+        }
+    }
+    const local = fileUriPath(uri)
+    match local {
+        None: {
+            return .Err(ioError(IoErrorNotSupported(), "Operation not supported"))
+        }
+        Some(path): {
+            const queried = FileQueryContentInfo(path)
+            const info = queried else {
+                const errno = PathErrno(path)
+                const code = ioErrorCodeFromErrno(errno)
+                const message = "Error when getting information for file “" + path + "”: " + ErrorStringForErrno(errno)
+                return .Err(ioError(code, message))
+            }
+            var contentType = text.Copy(info.Content)
+            if text.ByteLen(contentType) == 0 {
+                contentType = text.Copy(info.FastContent)
+            }
+            const handler = AppInfoGetDefaultForType(contentType, false)
+            if optionIsSomeApp(handler) {
+                match handler {
+                    Some(found): { return .Ok(found) }
+                    None: {}
+                }
+            }
+            return .Err(ioError(IoErrorNotSupported(), "No application is registered as handling this file"))
+        }
+    }
+}
+
+/// g_app_info_launch_default_for_uri.
+fn AppInfoLaunchDefaultForUri(uri String, context AppLaunchContext) Result<void, GioError> {
+    const scheme = mimeUriScheme(uri)
+    var handler Option<AppInfo> = .None
+    if text.ByteLen(scheme) > 0 {
+        handler = AppInfoGetDefaultForUriScheme(scheme)
+    }
+    if !optionIsSomeApp(handler) {
+        const queried = queryDefaultHandler(uri) else error {
+            return .Err(error)
+        }
+        handler = .Some(queried)
+    }
+    const info = match handler {
+        Some(found): found
+        None: { return .Err(ioError(IoErrorNotSupported(), "No application is registered as handling this file")) }
+    }
+    var uris = collections.NewVec<String>()
+    uris.Push(text.Copy(uri))
+    return launchUrisInternal(info, info.exec, uris, context)
+}
+
+/// g_app_info_launch_default_for_uri_async.
+task AppInfoLaunchDefaultForUriAsync($uri String, $context AppLaunchContext) Result<void, GioError> {
+    return AppInfoLaunchDefaultForUri(uri, context)
+}
+
+/// g_app_info_launch_uris_async.
+task AppInfoLaunchUrisAsync($info AppInfo, $uris collections.Vec<String>, $context AppLaunchContext) Result<void, GioError> {
+    return launchUrisInternal(info, info.exec, uris, context)
+}
+
+/// g_file_query_default_handler: the default application for a URI.
+fn QueryDefaultHandler(uri String) Result<AppInfo, GioError> {
+    queryDefaultHandler(uri)
+}
