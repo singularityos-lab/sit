@@ -1,0 +1,246 @@
+package sit.gio
+
+import std.bytes
+import std.text
+
+extern c fn packetSocketNative(domain i32, kind i32, protocol i32) i32 as socket
+extern c fn packetConnectNative(fd i32, address *const u8, length u32) i32 as connect
+extern c fn packetSendNative(fd i32, data *const u8, size usize, flags i32) isize as send
+extern c fn packetRecvNative(fd i32, data *u8, size usize, flags i32) isize as recv
+extern c fn packetPollNative(entries *u8, count u64, milliseconds i32) i32 as poll
+extern c fn packetSockoptNative(fd i32, level i32, name i32, value *u8, length *u32) i32 as getsockopt
+
+/// How a packet send ended.
+enum PacketSend {
+    Sent
+    WouldBlock
+    Failed
+}
+
+fn packetSeqpacketNonblockCloexec() i32 { 526341 }
+fn packetMsgNoSignal() i32 { 16384 }
+fn packetPollIn() i16 { 1 }
+fn packetPollOut() i16 { 4 }
+fn packetInterrupted() i32 { 4 }
+fn packetAgain() i32 { 11 }
+fn packetInProgress() i32 { 115 }
+fn packetAddressSize() u64 { 110 }
+
+/// A connected Unix socket that preserves packet boundaries: a GSocket of G_SOCKET_FAMILY_UNIX and
+/// G_SOCKET_TYPE_SEQPACKET, non-blocking underneath, waiting in poll while blocking is on.
+struct UnixPacketSocket {
+    descriptor i32
+    blocking bool
+    waitSeconds u32
+    closed bool
+
+    /// g_socket_set_blocking.
+    fn SetBlocking(&self, enabled bool) void {
+        self.blocking = enabled
+    }
+
+    /// g_socket_set_timeout: how many seconds blocking calls wait; 0 waits without limit.
+    fn SetTimeout(&self, seconds u32) void {
+        self.waitSeconds = seconds
+    }
+
+    /// g_socket_is_closed.
+    fn IsClosed(self) bool {
+        self.closed
+    }
+
+    /// g_socket_close.
+    fn Close(&self) void {
+        if self.closed return
+        self.closed = true
+        // SAFETY: the descriptor belongs to this socket and is closed once.
+        unsafe { discard gioCloseNative(self.descriptor) }
+        self.descriptor = -1
+    }
+
+    /// Sends a single packet and tells whether all of it went out.
+    fn Send(&self, data bytes.Bytes) bool {
+        const size = data.Len() else { return false }
+        if size == 0 return false
+        match self.SendPacket(data) {
+            Sent: true
+            _: false
+        }
+    }
+
+    /// g_socket_send: sends a single packet and tells whether it went out, the buffer was full on a socket that does
+    /// not wait, or the connection failed.
+    fn SendPacket(&self, data bytes.Bytes) PacketSend {
+        if self.closed return .Failed
+        const size = data.Len() else { return .Failed }
+        const length = usize.From(size)
+        const buffer = uniZeroed(if length == 0 { 1 } else { length })
+        if isNull(buffer) return .Failed
+        // SAFETY: buffer holds size writable bytes until it is released below.
+        unsafe {
+            if size > 0 {
+                data.CopyToRaw(pointerCast<*u8>(buffer), size) else {
+                    uniRelease(buffer)
+                    return .Failed
+                }
+            }
+        }
+        var outcome PacketSend = .Failed
+        while true {
+            var sent isize = -1
+            // SAFETY: buffer holds size readable bytes; MSG_NOSIGNAL keeps a broken peer from raising SIGPIPE.
+            unsafe { sent = packetSendNative(self.descriptor, pointerCast<*const u8>(buffer), length, packetMsgNoSignal()) }
+            if sent >= 0 {
+                const count = usize.From(sent) else { break }
+                if count == length {
+                    outcome = .Sent
+                }
+                break
+            }
+            const problem = fileErrno()
+            if problem == packetInterrupted() continue
+            if problem == packetAgain() {
+                if !self.blocking {
+                    outcome = .WouldBlock
+                    break
+                }
+                if self.wait(packetPollOut()) continue
+            }
+            break
+        }
+        uniRelease(buffer)
+        outcome
+    }
+
+    /// g_socket_receive: reads one packet, truncated to the supplied limit; nothing on end of stream, failure, timeout
+    /// or, on a socket that does not wait, when no packet is queued.
+    fn Receive(&self, limit u32) Option<own bytes.Bytes> {
+        if limit == 0 || self.closed return .None
+        const size = usize.From(u64.From(limit))
+        const buffer = uniZeroed(size)
+        if isNull(buffer) return .None
+        var received isize = -1
+        while true {
+            // SAFETY: buffer holds size writable bytes until it is released below.
+            unsafe { received = packetRecvNative(self.descriptor, pointerCast<*u8>(buffer), size, 0) }
+            if received >= 0 break
+            const problem = fileErrno()
+            if problem == packetInterrupted() continue
+            if problem == packetAgain() && self.blocking {
+                if self.wait(packetPollIn()) continue
+            }
+            break
+        }
+        if received <= 0 {
+            uniRelease(buffer)
+            return .None
+        }
+        const count = u64.From(received) else {
+            uniRelease(buffer)
+            return .None
+        }
+        var packet Option<own bytes.Bytes> = .None
+        // SAFETY: recv filled the first count bytes of buffer.
+        unsafe {
+            const copied = bytes.CopyFromRaw(pointerCast<*u8>(buffer), count)
+            match copied {
+                Ok(found): {
+                    packet = .Some(found)
+                }
+                Err(error): {
+                    discard error
+                }
+            }
+        }
+        uniRelease(buffer)
+        packet
+    }
+
+    fn wait(self, events i16) bool {
+        var milliseconds i32 = -1
+        if self.waitSeconds > 0 {
+            const wide = u64.From(self.waitSeconds) * 1000
+            const narrow = i32.From(wide) else { 2147483647 }
+            milliseconds = narrow
+        }
+        const entry = uniZeroed(8)
+        if isNull(entry) return false
+        // SAFETY: entry is a zeroed struct pollfd of 8 bytes: the int descriptor, then the short events.
+        unsafe {
+            *pointerCast<*i32>(entry) = self.descriptor
+            *pointerCast<*i16>(pointerCast<*u8>(entry) + 4) = events
+        }
+        var outcome = false
+        while true {
+            var ready i32 = -1
+            // SAFETY: entry is one pollfd that outlives the call.
+            unsafe { ready = packetPollNative(pointerCast<*u8>(entry), 1, milliseconds) }
+            if ready > 0 {
+                outcome = true
+                break
+            }
+            if ready == 0 break
+            if fileErrno() != packetInterrupted() break
+        }
+        uniRelease(entry)
+        outcome
+    }
+
+    fn connectResult(self) bool {
+        var problem i32 = 0
+        var length u32 = 4
+        var status i32 = -1
+        // SAFETY: problem and length are the int and socklen_t SO_ERROR fills.
+        unsafe { status = packetSockoptNative(self.descriptor, 1, 4, pointerCast<*u8>(addressOf(problem)), addressOf(length)) }
+        status == 0 && problem == 0
+    }
+
+    fn drop(&self) void {
+        self.Close()
+    }
+}
+
+/// g_socket_new for G_SOCKET_FAMILY_UNIX and G_SOCKET_TYPE_SEQPACKET, then g_socket_set_timeout and g_socket_connect
+/// to a path address: a blocking connection whose calls wait at most seconds, 0 without limit.
+fn ConnectUnixPacket(path String, seconds u32) Option<own UnixPacketSocket> {
+    const nameLength = text.ByteLen(path)
+    if nameLength == 0 || nameLength >= packetAddressSize() - 2 return .None
+    var descriptor i32 = -1
+    // SAFETY: socket only creates a descriptor.
+    unsafe { descriptor = packetSocketNative(1, packetSeqpacketNonblockCloexec(), 0) }
+    if descriptor < 0 return .None
+    var socket = own UnixPacketSocket { descriptor = descriptor blocking = true waitSeconds = seconds closed = false }
+    const name = newCBuffer(path)
+    const address = uniZeroed(usize.From(packetAddressSize()))
+    if isNull(address) return .None
+    var connected = false
+    // SAFETY: address is a zeroed sockaddr_un of 110 bytes; the path, shorter than sun_path, is copied after the
+    // two byte family and keeps its terminator from the zeroed tail.
+    unsafe {
+        const base = pointerCast<*u8>(address)
+        *base = 1
+        var index u64 = 0
+        while index < nameLength {
+            *(base + usize.From(index + 2)) = *(name.data + usize.From(index))
+            index += 1
+        }
+        while true {
+            const status = packetConnectNative(descriptor, pointerCast<*const u8>(address), 110)
+            if status == 0 {
+                connected = true
+                break
+            }
+            const problem = fileErrno()
+            if problem == packetInterrupted() continue
+            if problem == packetInProgress() {
+                if socket.wait(packetPollOut()) {
+                    connected = socket.connectResult()
+                }
+            }
+            break
+        }
+    }
+    uniRelease(address)
+    if !connected return .None
+    .Some(socket)
+}
