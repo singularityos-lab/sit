@@ -268,10 +268,9 @@ fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapsho
     const helperY = reals.Floor(side - reals.Ceil(iconSide)) / 2.0
     const scale = state.scale
     var resolved Option<u64> = .None
-    if storage == 2 {
+    if storage == 2 && gicon != "" {
         resolved = resolveGiconIcon(&state, gicon, size, scale)
-    }
-    if storage != 2 {
+    } else {
         resolved = resolveIcon(&state, iconName, size, scale)
     }
     const cached = resolved else { return }

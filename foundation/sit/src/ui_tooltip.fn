@@ -1,6 +1,7 @@
 package sit
 
 import std.text
+import sit.gio as gio
 import reals
 
 fn tooltipHoverTimeout() u32 { 500 }
@@ -106,6 +107,31 @@ struct Tooltip {
             const window = tooltipWindowSlot(&state) else { return }
             tooltipWindowSetImageIconFromNameIn(&state, window, iconName)
         })
+    }
+
+    /// gtk_tooltip_set_icon_from_gicon.
+    fn SetIconFromGicon(self, $icon gio.Icon) void {
+        const id = ui.Edit(fn(&state UiState) WidgetId {
+            const window = tooltipWindowSlot(&state) else { return noWidgetId() }
+            const image = tooltipWindowOf(&state, window).image
+            widgetSetVisibleIn(&state, image, true)
+            widgetIdOf(&state, image)
+        })
+        if id.Slot == noWidget() return
+        imageSetGicon(id, $icon)
+    }
+
+    /// gtk_tooltip_set_icon_from_gicon with no icon.
+    fn UnsetIconFromGicon(self) void {
+        self.UnsetIcon()
+    }
+
+    fn UnsetIcon(self) void {
+        self.SetIcon(.None)
+    }
+
+    fn UnsetCustom(self) void {
+        self.SetCustom(.None)
     }
 
     /// gtk_tooltip_set_icon; no paintable hides the image.

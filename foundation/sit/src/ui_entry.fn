@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import sit.gio as gio
 import std.text
 
 /// GtkEntryIconPosition.
@@ -398,9 +399,31 @@ fn entryIconStorage(code u8) ImageType {
 fn entryClearIcon(&state UiState, slot u32, index usize) void {
     const icon = entryOf(&state, slot).icons[index]
     if icon == noWidget() return
-    if imageStateOf(&state, icon).storage == 0 return
+    const storage = imageStorageIn(&state, icon)
+    if storage == .Empty return
     imageClearInternal(&state, icon)
+    entryNotifyIconIn(&state, slot, index, storage)
     queueResize(&state, icon)
+}
+
+fn entryNotifyIconIn(&state UiState, slot u32, index usize, storage ImageType) void {
+    if index == 0 {
+        queueNotifyIn(&state, slot, "primary-icon-storage-type")
+        match storage {
+            Gicon: queueNotifyIn(&state, slot, "primary-icon-gicon")
+            IconName: queueNotifyIn(&state, slot, "primary-icon-name")
+            Paintable: queueNotifyIn(&state, slot, "primary-icon-paintable")
+            Empty: {}
+        }
+        return
+    }
+    queueNotifyIn(&state, slot, "secondary-icon-storage-type")
+    match storage {
+        Gicon: queueNotifyIn(&state, slot, "secondary-icon-gicon")
+        IconName: queueNotifyIn(&state, slot, "secondary-icon-name")
+        Paintable: queueNotifyIn(&state, slot, "secondary-icon-paintable")
+        Empty: {}
+    }
 }
 
 /// gtk_entry_measure.
@@ -770,6 +793,34 @@ struct Entry implements Widget, Editable {
             imageSetIconNameInternal(&state, icon, iconName)
             queueResize(&state, icon)
             markDrawPending(&state)
+        })
+    }
+
+    /// gtk_entry_get_icon_gicon.
+    fn GetIconGicon(self, iconPos EntryIconPosition) Option<gio.Icon> {
+        const image = entryIconImage(self.id, iconIndex(iconPos)) else { return .None }
+        image.GetGicon()
+    }
+
+    /// gtk_entry_set_icon_from_gicon.
+    fn SetIconFromGicon(self, iconPos EntryIconPosition, $icon gio.Icon) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        const image = entryIconImage(self.id, index) else { return }
+        image.SetFromGicon($icon)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index) {
+            entryNotifyIconIn(&state, slot, index, .Gicon)
+            if widgetVisibleIn(&state, slot) { queueResize(&state, slot) }
+        })
+    }
+
+    /// gtk_entry_set_icon_from_gicon with no icon.
+    fn UnsetIconFromGicon(self, iconPos EntryIconPosition) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index) {
+            entryClearIcon(&state, slot, index)
+            if widgetVisibleIn(&state, slot) { queueResize(&state, slot) }
         })
     }
 

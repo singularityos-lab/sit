@@ -92,6 +92,7 @@ fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
     node.image.file = ""
     node.image.resource = ""
     node.image.gicon = ""
+    node.imageIconBytes = .None
     node.image.storage = 0
     node.image.paintable = noPaintableId()
     node.iconName = ""
@@ -109,7 +110,7 @@ fn imageClearIn(&state UiState, slot u32, notify bool, &notes arena<u8>) void {
             discard notes.add(eventImageNotifyResource())
         }
     }
-    if code == 3 {
+    if !paintableIsNone(paintable) {
         releasePaintable(&state, paintable)
     }
     if code != 0 {
@@ -266,7 +267,7 @@ fn imageWidgetDispose(&state UiState, slot u32) void {
 
 /// Whether the image of node draws paintable, which then redraws it on every invalidation.
 fn imageDrawsPaintable(node widgetNode, id PaintableId) bool {
-    node.image.storage == 3 && samePaintable(node.image.paintable, id)
+    samePaintable(node.image.paintable, id)
 }
 
 /// Runs change on the image of id and emits the notifications it collected.
@@ -340,7 +341,6 @@ fn snapshotImagePaintable(&state UiState, slot u32, paintable PaintableId, &node
 
 /// The paintable the image of node draws, none unless it holds one.
 fn imageDrawsPaintableId(node widgetNode) PaintableId {
-    if node.image.storage != 3 return noPaintableId()
     node.image.paintable
 }
 
@@ -358,32 +358,52 @@ fn NewImageFromGicon($icon gio.Icon) Image {
     image
 }
 
-/// gtk_image_set_from_gicon: a themed or file icon by its serialized name, a bytes icon as a texture.
+/// gtk_image_set_from_gicon.
 fn imageSetGicon(id WidgetId, $icon gio.Icon) void {
-    const image = Image { id = id thread = currentUiThread() }
     var taken = icon
     const serialized = gio.IconToString(&taken)
     match serialized {
         Some(written): {
-            var stored = written
-            imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(&stored) {
-                const moved = replace stored with ""
-                imageSetGiconIn(&state, slot, moved, &notes)
+            imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(written) {
+                imageSetGiconIn(&state, slot, written, &notes)
             })
         }
         None: {
             match taken {
-                Bytes(data): {
-                    match NewTextureFromBytes(data) {
-                        Ok(texture): { image.SetFromPaintable(texture) }
-                        Err(error): {
-                            discard error
-                            image.SetFromIconName("image-missing")
-                        }
-                    }
-                }
-                _: { image.SetFromIconName("image-missing") }
+                Bytes(data): imageSetBytesIcon(id, $data)
+                _: {}
             }
         }
     }
+}
+
+fn imageSetBytesIcon(id WidgetId, $data own bytes.Bytes) void {
+    const scale = ui.With(fn(state UiState) i32 { state.scale })
+    var load = imageLoad.Missing
+    match decodeBytesScaled(data, scale) {
+        Some(pixels): {
+            if bytesNeedScaler(data, scale) {
+                load = .Scaled($pixels)
+            } else {
+                load = .Raster($pixels)
+            }
+        }
+        None: {}
+    }
+    var pending Option<own bytes.Bytes> = .Some($data)
+    imageChange(id, fn(&state UiState, slot u32, &notes arena<u8>) void capture(&pending, &load, scale) {
+        imageClearIn(&state, slot, true, &notes)
+        const decoded = replace load with .Missing
+        const paintable = imagePaintableFromLoad(&state, $decoded, scale)
+        if !paintableIsNone(paintable) { retainPaintable(&state, paintable) }
+        var node = takeWidget(&state, slot)
+        node.image.storage = 2
+        node.image.paintable = paintable
+        node.imageIconBytes = replace pending with .None
+        if paintableIsNone(paintable) { node.iconName = "image-missing" }
+        restoreWidget(&state, slot, $node)
+        imageHelperInvalidate(&state)
+        discard notes.add(eventImageNotifyGicon())
+        discard notes.add(eventImageNotifyStorageType())
+    })
 }

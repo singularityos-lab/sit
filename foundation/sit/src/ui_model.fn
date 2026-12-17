@@ -1,5 +1,7 @@
 package sit
 
+import std.bytes
+
 /// Identifies one widget slot in the UI thread's tree; a stale generation names a destroyed widget.
 struct WidgetId {
     Slot u32
@@ -371,6 +373,7 @@ struct widgetNode {
     media mediaWidgetState
     imageIconSize IconSize
     image imageState
+    imageIconBytes Option<own bytes.Bytes>
     headerBar headerBarState
     windowControls windowControlsState
     windowIconName String
@@ -589,6 +592,7 @@ fn newWidgetNode(kind widgetKind, generation u32, css u32) widgetNode {
         media = newMediaWidgetState()
         imageIconSize = .Inherit
         image = newImageState()
+        imageIconBytes = .None
         headerBar = newHeaderBarState()
         windowControls = newWindowControlsState()
         windowIconName = ""
