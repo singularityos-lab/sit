@@ -93,6 +93,8 @@ struct tvCluster {
     noBreak bool
     hyphen i64
     missing u32
+    missingAscent i64 = 0
+    missingHeight i64 = 0
     start u32
     end u32
     advance i64
@@ -933,6 +935,10 @@ fn tvTabAdvance(&display tvDisplay, para tvAttrs, x i64) i64 {
 fn tvClusterExtents(&display tvDisplay, cluster tvCluster) [2]i64 {
     if cluster.shape != tvShapeNone() return [cluster.shapeHeight, 0]
     const style = tvStyleAt(&display.styles, u64.From(cluster.style))
+    if cluster.missingHeight > 0 {
+        const ascent = cluster.missingAscent + style.rise
+        return [ascent, cluster.missingHeight - ascent]
+    }
     [style.ascent + style.rise, style.descent - style.rise]
 }
 

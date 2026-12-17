@@ -317,7 +317,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
         }
         const selectedStyle = tvStyleAt(&display.styles, u64.From(selected))
         var missing u32 = 0
-        if code >= 128 && code != 8205 && code != 65039 && !unicharIsSpace(code) && !layoutCoverage(&state, selectedStyle.face, code) {
+        if (code >= 128 || code < 32 || code == 127) && code != 8205 && code != 65039 && !unicharIsSpace(code) && !layoutCoverage(&state, selectedStyle.face, code) {
             missing = code
         }
         if code == 32 && (font.show & 1) != 0 && !layoutCoverage(&state, selectedStyle.face, 9251) {
@@ -328,6 +328,8 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
             const box = missingGlyphBox(&state, selectedStyle, font, missing)
             discard display.clusters.add(tvCluster {
                 noBreak = false hyphen = 0 missing = missing start = tvU32OfWide(pos) end = tvU32OfWide(pos + step)
+                missingAscent = reals.Whole((box.height + box.pad - box.descent) * 1024.0)
+                missingHeight = reals.Whole((box.height + 2.0 * box.pad) * 1024.0)
                 advance = box.width x = 0 style = selected space = code == 32 breakAfter = false
                 tab = false shape = tvShapeNone() shapeHeight = 0 anchor = 0
             })
