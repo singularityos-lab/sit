@@ -113,28 +113,16 @@ fn listBaseScrollTo(id WidgetId, position u32, flags u32, axes [2]bool) void {
 }
 
 fn listBaseSetAdjustment(id WidgetId, orientation Orientation, adjustment Adjustment) void {
-    ui.Edit(fn(&state UiState) void capture(id, orientation, adjustment) {
-        const slot = liveSlot(&state, id) else { return }
-        listBaseSetAdjustmentIn(&state, slot, orientation, adjustment)
-    })
-    flushAdjustmentSignals()
+    setScrollableAdjustment(id, orientation, adjustment)
 }
 
 /// gtk_list_base_set_scroll_policy.
 fn listBaseSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePolicy) void {
-    ui.Edit(fn(&state UiState) void capture(id, orientation, policy) {
-        const slot = liveSlot(&state, id) else { return }
-        var value = listBaseOf(&state, slot)
-        const axis = listAxisOf(orientation)
-        if value.policies[axis] == policy return
-        value.policies[axis] = policy
-        storeListBase(&state, slot, value)
-        queueResize(&state, slot)
-    })
+    setScrollablePolicy(id, orientation, policy)
 }
 
 /// GtkListView: a list of widgets made by a factory for the items of a selection model.
-struct ListView implements Widget {
+struct ListView implements Widget, IsScrollable {
     id WidgetId
     thread UiThread
 
@@ -344,7 +332,7 @@ fn gridViewSetColumns(id WidgetId, minimum Option<u32>, maximum Option<u32>) voi
 }
 
 /// GtkGridView: the items of a selection model in a grid of widgets made by a factory.
-struct GridView implements Widget {
+struct GridView implements Widget, IsScrollable {
     id WidgetId
     thread UiThread
 

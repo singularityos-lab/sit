@@ -1,0 +1,35 @@
+package main
+
+import sit
+
+fn checkScrollable(widget sit.Widget) bool {
+    const scrollable = widget.AsScrollable() else { return false }
+    if scrollable.GetHscrollPolicy() != .Minimum || scrollable.GetVscrollPolicy() != .Minimum return false
+    const vertical = sit.NewAdjustment(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    scrollable.SetVadjustment(vertical)
+    const actual = scrollable.GetVadjustment() else { return false }
+    if actual.Identity() != vertical.Identity() return false
+    scrollable.UnsetVadjustment()
+    const replacement = scrollable.GetVadjustment() else { return false }
+    if replacement.Identity() == vertical.Identity() return false
+    scrollable.SetHscrollPolicy(.Natural)
+    scrollable.SetVscrollPolicy(.Natural)
+    scrollable.GetHscrollPolicy() == .Natural && scrollable.GetVscrollPolicy() == .Natural
+}
+
+fn scrollableProbe() i32 {
+    sit.Init()
+    const viewport = sit.NewViewport(.None, .None)
+    const text = sit.NewTextView()
+    const list = sit.NewListView(.None, .None)
+    const grid = sit.NewGridView(.None, .None)
+    const columns = sit.NewColumnView(.None)
+    if !checkScrollable(viewport) || !checkScrollable(text) || !checkScrollable(list) || !checkScrollable(grid) || !checkScrollable(columns) return 1
+    const scrollableViewport = viewport.AsScrollable() else { return 1 }
+    if !scrollableViewport.GetBorder().IsNone() || !text.GetBorder().IsNone() return 1
+    if !sit.NewLabel("").AsScrollable().IsNone() return 1
+    const border = columns.GetBorder() else { return 1 }
+    if border.Left != 0 || border.Right != 0 || border.Bottom != 0 return 1
+    print("Scrollable adjustments, policies and borders match")
+    0
+}

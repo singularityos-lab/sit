@@ -1107,6 +1107,8 @@ fn listBaseSetAdjustmentIn(&state UiState, slot u32, orientation Orientation, gi
     var adjustment = given
     if given.generation == 0 {
         adjustment = createAdjustment(&state)
+    } else {
+        adjustmentConfigureIn(&state, adjustment.index, adjustment.generation, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     }
     if current.generation != 0 {
         value.subscriptions[axis].Cancel()

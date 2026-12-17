@@ -1,0 +1,179 @@
+package sit
+
+/// The non-scrolling border of a GtkScrollable.
+struct Border {
+    Left i16
+    Right i16
+    Top i16
+    Bottom i16
+}
+
+fn scrollableBorderSide(value i32) i16 {
+    const narrowed = i16.From(((value & 65535) ^ 32768) - 32768) else { return 0 }
+    narrowed
+}
+
+fn scrollableAdjustmentIn(&state UiState, slot u32, orientation Orientation) Adjustment {
+    const axis = usize.From(viewportAxis(orientation))
+    match widgetKindOf(&state, slot) {
+        Viewport: viewportOf(&state, slot).adjustments[axis]
+        TextView: tvOf(&state, slot).adjustments[axis]
+        ListView: listBaseOf(&state, slot).adjustments[axis]
+        GridView: listBaseOf(&state, slot).adjustments[axis]
+        ColumnView: {
+            const column = columnViewOf(&state, slot)
+            if orientation == .Horizontal return column.hadjustment
+            listBaseOf(&state, column.list).adjustments[1]
+        }
+        _: noAdjustment()
+    }
+}
+
+fn getScrollableAdjustment(id WidgetId, orientation Orientation) Option<Adjustment> {
+    ui.Edit(fn(&state UiState) Option<Adjustment> capture(id, orientation) {
+        const slot = liveSlot(&state, id) else { return .None }
+        const adjustment = scrollableAdjustmentIn(&state, slot, orientation)
+        if adjustment.generation == 0 return .None
+        .Some(adjustment)
+    })
+}
+
+fn setScrollableAdjustment(id WidgetId, orientation Orientation, adjustment Adjustment) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(orientation, adjustment) {
+        scrollableSetAdjustmentIn(&state, slot, orientation, adjustment)
+        if orientation == .Horizontal {
+            queueNotifyIn(&state, slot, "hadjustment")
+            return
+        }
+        queueNotifyIn(&state, slot, "vadjustment")
+    })
+}
+
+fn getScrollablePolicy(id WidgetId, orientation Orientation) ScrollablePolicy {
+    ui.Edit(fn(&state UiState) ScrollablePolicy capture(id, orientation) {
+        const slot = liveSlot(&state, id) else { return .Minimum }
+        scrollablePolicyIn(&state, slot, orientation)
+    })
+}
+
+fn setScrollablePolicyIn(&state UiState, slot u32, orientation Orientation, policy ScrollablePolicy) void {
+    if scrollablePolicyIn(&state, slot, orientation) == policy return
+    const axis = usize.From(viewportAxis(orientation))
+    match widgetKindOf(&state, slot) {
+        Viewport: {
+            var value = viewportOf(&state, slot)
+            value.policies[axis] = policy
+            storeViewport(&state, slot, value)
+        }
+        TextView: {
+            var value = tvOf(&state, slot)
+            value.policies[axis] = policy
+            storeTextView(&state, slot, value)
+        }
+        ListView: setScrollableListPolicyIn(&state, slot, axis, policy)
+        GridView: setScrollableListPolicyIn(&state, slot, axis, policy)
+        ColumnView: {
+            const list = columnViewListOf(&state, slot)
+            setScrollablePolicyIn(&state, list, orientation, policy)
+        }
+        _: { return }
+    }
+    queueResize(&state, slot)
+    if orientation == .Horizontal {
+        queueNotifyIn(&state, slot, "hscroll-policy")
+        return
+    }
+    queueNotifyIn(&state, slot, "vscroll-policy")
+}
+
+fn setScrollableListPolicyIn(&state UiState, slot u32, axis usize, policy ScrollablePolicy) void {
+    var value = listBaseOf(&state, slot)
+    value.policies[axis] = policy
+    storeListBase(&state, slot, value)
+}
+
+fn setScrollablePolicy(id WidgetId, orientation Orientation, policy ScrollablePolicy) void {
+    widgetDo(id, fn(&state UiState, slot u32) void capture(orientation, policy) {
+        setScrollablePolicyIn(&state, slot, orientation, policy)
+    })
+}
+
+/// GtkScrollable.
+contract IsScrollable {
+    fn Id(self) WidgetId
+
+    fn GetBorder(self) Option<Border> {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) Option<Border> capture(id) {
+            const slot = liveSlot(&state, id) else { return .None }
+            const values = scrollableBorderIn(&state, slot) else { return .None }
+            .Some(Border {
+                Left = scrollableBorderSide(values[3])
+                Right = scrollableBorderSide(values[1])
+                Top = scrollableBorderSide(values[0])
+                Bottom = scrollableBorderSide(values[2])
+            })
+        })
+    }
+
+    fn GetHadjustment(self) Option<Adjustment> {
+        getScrollableAdjustment(self.Id(), .Horizontal)
+    }
+
+    fn GetVadjustment(self) Option<Adjustment> {
+        getScrollableAdjustment(self.Id(), .Vertical)
+    }
+
+    fn SetHadjustment(self, adjustment Adjustment) void {
+        setScrollableAdjustment(self.Id(), .Horizontal, adjustment)
+    }
+
+    fn SetVadjustment(self, adjustment Adjustment) void {
+        setScrollableAdjustment(self.Id(), .Vertical, adjustment)
+    }
+
+    fn UnsetHadjustment(self) void {
+        setScrollableAdjustment(self.Id(), .Horizontal, noAdjustment())
+    }
+
+    fn UnsetVadjustment(self) void {
+        setScrollableAdjustment(self.Id(), .Vertical, noAdjustment())
+    }
+
+    fn GetHscrollPolicy(self) ScrollablePolicy {
+        getScrollablePolicy(self.Id(), .Horizontal)
+    }
+
+    fn GetVscrollPolicy(self) ScrollablePolicy {
+        getScrollablePolicy(self.Id(), .Vertical)
+    }
+
+    fn SetHscrollPolicy(self, policy ScrollablePolicy) void {
+        setScrollablePolicy(self.Id(), .Horizontal, policy)
+    }
+
+    fn SetVscrollPolicy(self, policy ScrollablePolicy) void {
+        setScrollablePolicy(self.Id(), .Vertical, policy)
+    }
+}
+
+/// A handle to a widget implementing GtkScrollable.
+struct Scrollable implements Widget, IsScrollable {
+    id WidgetId
+    thread UiThread
+
+    fn Id(self) WidgetId { self.id }
+}
+
+fn ScrollableOf(widget Widget) Option<Scrollable> {
+    widgetAsScrollable(widget.Id())
+}
+
+fn widgetAsScrollable(id WidgetId) Option<Scrollable> {
+    const matches = ui.Edit(fn(&state UiState) bool capture(id) {
+        const slot = liveSlot(&state, id) else { return false }
+        kindIsScrollable(widgetKindOf(&state, slot))
+    })
+    if !matches return .None
+    .Some(Scrollable { id = id thread = currentUiThread() })
+}

@@ -976,7 +976,7 @@ fn columnViewChildRemoved(&state UiState, slot u32, child u32) void {
 }
 
 /// GtkColumnView: a list view whose rows show one cell per column under a header of titles.
-struct ColumnView implements Widget {
+struct ColumnView implements Widget, IsScrollable {
     id WidgetId
     thread UiThread
 
@@ -1134,27 +1134,6 @@ struct ColumnView implements Widget {
         listBaseScrollTo(columnViewListId(self.id), pos, flags, scroll.ScrollInfoAxes())
     }
 
-    fn GetHadjustment(self) Option<Adjustment> {
-        const value = columnViewValue(self.id) else { return .None }
-        .Some(value.hadjustment)
-    }
-
-    fn SetHadjustment(self, adjustment Adjustment) void {
-        ui.Edit(fn(&state UiState) void capture(self, adjustment) {
-            const slot = liveSlot(&state, self.id) else { return }
-            columnViewSetHadjustmentIn(&state, slot, adjustment)
-        })
-        flushAdjustmentSignals()
-    }
-
-    fn GetVadjustment(self) Option<Adjustment> {
-        const value = listBaseValue(columnViewListId(self.id)) else { return .None }
-        .Some(value.adjustments[1])
-    }
-
-    fn SetVadjustment(self, adjustment Adjustment) void {
-        listBaseSetAdjustment(columnViewListId(self.id), .Vertical, adjustment)
-    }
 }
 
 /// gtk_column_view_init and gtk_column_view_new: the header, the inner list view, the sorter.

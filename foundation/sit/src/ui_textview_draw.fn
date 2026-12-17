@@ -312,12 +312,6 @@ fn tvMeasureBorders(&state UiState, tv textViewState) [4]i32 {
     borders
 }
 
-/// gtk_text_view_get_border for GtkScrollable: top, right, bottom, left.
-fn textViewBorder(&state UiState, slot u32) [4]i32 {
-    const tv = tvOf(&state, slot)
-    [tv.borders[2], tv.borders[1], tv.borders[3], tv.borders[0]]
-}
-
 /// The widgets anchored in the view's buffer, as live slots.
 fn tvAnchoredSlots(&state UiState, slot u32) own arena<[3]i32> {
     var found = newArena<[3]i32>()

@@ -89,7 +89,14 @@ fn scrollablePolicyIn(&state UiState, slot u32, orientation Orientation) Scrolla
 /// gtk_scrollable_get_border: top, right, bottom, left when the scrollable has one.
 fn scrollableBorderIn(&state UiState, slot u32) Option<[4]i32> {
     match widgetKindOf(&state, slot) {
-        TextView: .Some(textViewBorder(&state, slot))
+        ColumnView: {
+            const header = columnViewOf(&state, slot).header
+            const measured = measureWidget(&state, header, .Vertical, -1)
+            if scrollablePolicyIn(&state, slot, .Vertical) == .Minimum {
+                return .Some([measured.minimum, 0, 0, 0])
+            }
+            .Some([measured.natural, 0, 0, 0])
+        }
         _: .None
     }
 }
@@ -407,23 +414,11 @@ struct Viewport implements Widget {
 }
 
 fn viewportSetAdjustment(id WidgetId, orientation Orientation, adjustment Adjustment) void {
-    ui.Edit(fn(&state UiState) void capture(id, orientation, adjustment) {
-        const slot = liveSlot(&state, id) else { return }
-        viewportSetAdjustmentIn(&state, slot, orientation, adjustment)
-    })
-    flushAdjustmentSignals()
+    setScrollableAdjustment(id, orientation, adjustment)
 }
 
 fn viewportSetPolicy(id WidgetId, orientation Orientation, policy ScrollablePolicy) void {
-    ui.Edit(fn(&state UiState) void capture(id, orientation, policy) {
-        const slot = liveSlot(&state, id) else { return }
-        var viewport = viewportOf(&state, slot)
-        const index = viewportAxis(orientation)
-        if viewport.policies[usize.From(index)] == policy return
-        viewport.policies[usize.From(index)] = policy
-        storeViewport(&state, slot, viewport)
-        queueResize(&state, slot)
-    })
+    setScrollablePolicy(id, orientation, policy)
 }
 
 /// gtk_viewport_new: gtk_viewport_init then the construct adjustments.
