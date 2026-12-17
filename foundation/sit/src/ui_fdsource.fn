@@ -1,6 +1,6 @@
 package sit
 
-extern c fn fdSourceReadNative(fd i32, buffer *u8, size u64) i64 as read
+extern c fn fdSourceReadNative(fd i32, buffer *u8, size usize) isize as read
 
 /// The due time of a source that runs only when its descriptor is ready.
 fn sourceNeverDue() u64 { 18446744073709551615 }

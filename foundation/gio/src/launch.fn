@@ -492,7 +492,7 @@ fn patchPidDigits(slotSlot *u8, value i32) void {
 
 fn writeChildError(fd i32, kind i32, code i32) void {
     var pair = NativeIntPair { First = kind Second = code }
-    var written i64 = 0
+    var written isize = 0
     // SAFETY: pair holds two readable integers.
     unsafe {
         const pointer = pointerCast<*u8>(addressOf(pair))
@@ -504,10 +504,11 @@ fn writeChildError(fd i32, kind i32, code i32) void {
 fn readAllFd(fd i32, buffer *u8, capacity u64) u64 {
     var total u64 = 0
     while total < capacity {
-        var count i64 = 0
+        const span = usize.From(capacity - total)
+        var count isize = 0
         // SAFETY: the buffer has capacity bytes free after total.
         unsafe {
-            count = gioReadNative(fd, pointerOffset(buffer, total), capacity - total)
+            count = gioReadNative(fd, pointerOffset(buffer, total), span)
         }
         if count < 0 {
             const errno = CurrentErrno()

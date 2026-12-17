@@ -126,8 +126,8 @@ fn CurrentUserId() u32 {
 extern c fn gioForkNative() i32 as fork
 extern c fn gioExitNative(status i32) void as _exit
 extern c fn gioCloseNative(descriptor i32) i32 as close
-extern c fn gioReadNative(descriptor i32, buffer *u8, size u64) i64 as read
-extern c fn gioWriteNative(descriptor i32, data *u8, size u64) i64 as write
+extern c fn gioReadNative(descriptor i32, buffer *u8, size usize) isize as read
+extern c fn gioWriteNative(descriptor i32, data *u8, size usize) isize as write
 extern c fn gioPipe2Native(descriptors *i32, flags i32) i32 as pipe2
 extern c fn gioWaitpidNative(process i32, status *i32, options i32) i32 as waitpid
 extern c fn gioChdirNative(path *const u8) i32 as chdir

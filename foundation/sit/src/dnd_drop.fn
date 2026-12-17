@@ -639,7 +639,7 @@ task readDropBytes(fd i32, stopFd i32, read u64, id u64, $done Sender<u64>) void
             ready = waited > 0 && (*polls).StopRevents == 0
         }
         if !ready break
-        var count i64 = -1
+        var count isize = -1
         // SAFETY: buffer holds 65536 writable bytes.
         unsafe {
             count = selectionReadNative(fd, pointerCast<*u8>(buffer), 65536)

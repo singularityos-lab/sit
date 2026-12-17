@@ -53,7 +53,7 @@ extern c fn portalSendNative(fd i32, buffer *const u8, length usize, flags i32) 
 extern c fn portalRecvNative(fd i32, buffer *u8, length usize, flags i32) isize as recv
 extern c fn portalSendmsgNative(fd i32, message *const PortalMsgHdr, flags i32) isize as sendmsg
 extern c fn portalCloseNative(fd i32) i32 as close
-extern c fn portalOpenNative(path *const u8, flags i32, mode u32) i32 as open
+extern c fn portalOpenNative(path *const u8, flags i32, ...) i32 as open
 extern c fn portalErrnoNative() *i32 as __errno_location
 
 fn portalNativeBytes(memory *void) *u8 {

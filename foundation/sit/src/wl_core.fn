@@ -564,7 +564,7 @@ struct WaylandPollFd {
 extern c fn wlPollBlocking(entries *u8, count u64, waitMilliseconds i32) i32 as poll
 
 extern c fn loopStopOpenNative(initial u32, flags i32) i32 as eventfd
-extern c fn fdWriteNative(fd i32, data *u8, size u64) i64 as write
+extern c fn fdWriteNative(fd i32, data *u8, size usize) isize as write
 extern c fn loopStopCloseNative(fd i32) i32 as close
 
 /// The pollfd of a task's own descriptor beside the loop stop.

@@ -868,10 +868,11 @@ fn readKernel(&hub monitorHub, now i64) kernelRead {
     var count u64 = 0
     var moves = false
     while true {
-        var got i64 = 0
+        const span = usize.From(size)
+        var got isize = 0
         // SAFETY: buffer holds size writable bytes for the whole read.
         unsafe {
-            got = gioReadNative(hub.fd, pointerCast<*u8>(buffer), size)
+            got = gioReadNative(hub.fd, pointerCast<*u8>(buffer), span)
         }
         if got <= 0 break
         const length = u64.From(got) else { break }

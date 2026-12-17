@@ -3,7 +3,7 @@ package sit
 import std.bytes
 import std.text
 
-extern c fn selectionReadNative(fd i32, buffer *u8, size u64) i64 as read
+extern c fn selectionReadNative(fd i32, buffer *u8, size usize) isize as read
 extern c fn selectionCloseNative(fd i32) i32 as close
 extern c fn selectionPipeNative(fds *i32, flags i32) i32 as pipe2
 
@@ -808,12 +808,13 @@ task writeSelection(fd i32, stopFd i32, $data own bytes.Bytes, id u64, $done Sen
             if chunk > 4096 {
                 chunk = 4096
             }
-            var count i64 = -1
+            const span = usize.From(chunk)
+            var count isize = -1
             // SAFETY: buffer holds size bytes; the chunk from written stays inside it, and a pipe
             // that polled writable takes 4096 bytes without blocking.
             unsafe {
                 const start = pointerFromAddress<*u8>(pointerAddress(buffer) + usize.From(written))
-                count = fdWriteNative(fd, start, chunk)
+                count = fdWriteNative(fd, start, span)
             }
             if count <= 0 break
             const advanced = u64.From(count) else { break }
@@ -855,7 +856,7 @@ task readSelection(fd i32, stopFd i32, read u64, texture bool, utf8 bool, id u64
             ready = waited > 0 && (*polls).StopRevents == 0
         }
         if !ready break
-        var count i64 = -1
+        var count isize = -1
         // SAFETY: buffer holds 65536 writable bytes.
         unsafe {
             count = selectionReadNative(fd, pointerCast<*u8>(buffer), 65536)
