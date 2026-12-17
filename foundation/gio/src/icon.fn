@@ -1,0 +1,565 @@
+package sit.gio
+
+import std.bytes
+import std.text
+import sinty.collections
+
+/// GThemedIcon: the requested names, the expanded names and the default fallbacks flag.
+struct ThemedIcon {
+    requested collections.Vec<String>
+    names collections.Vec<String>
+    fallbacks bool
+
+    /// g_themed_icon_prepend_name.
+    fn PrependName(&self, name String) void {
+        self.requested.Insert(0, text.Copy(name))
+        themedUpdate(&self)
+    }
+
+    /// g_themed_icon_append_name.
+    fn AppendName(&self, name String) void {
+        self.requested.Push(text.Copy(name))
+        themedUpdate(&self)
+    }
+
+    /// g_themed_icon_get_names.
+    fn Names(&self) collections.Vec<String> {
+        return nameListCopy(&self.names)
+    }
+
+    /// The count of requested names.
+    fn RequestedCount(&self) i32 {
+        return self.requested.Len()
+    }
+
+    /// A requested name by index.
+    fn RequestedAt(&self, index i32) String {
+        return nameListAt(&self.requested, index)
+    }
+
+    /// The count of expanded names.
+    fn ExpandedCount(&self) i32 {
+        return self.names.Len()
+    }
+
+    /// An expanded name by index.
+    fn ExpandedAt(&self, index i32) String {
+        return nameListAt(&self.names, index)
+    }
+
+    /// Whether g_themed_icon_new_with_default_fallbacks set the flag.
+    fn DefaultFallbacks(&self) bool {
+        return self.fallbacks
+    }
+}
+
+/// GIcon: GThemedIcon, GFileIcon (a canonical path or a URI) or GBytesIcon.
+enum Icon {
+    Themed(ThemedIcon)
+    File(String)
+    Bytes(own bytes.Bytes)
+}
+
+fn nameListHas(&names collections.Vec<String>, value String) bool {
+    var found = false
+    names.Each(fn(index i32, item String) void capture(&found, value) {
+        discard index
+        if found return
+        if text.Equal(item, value) {
+            found = true
+        }
+    })
+    return found
+}
+
+fn nameListAt(&names collections.Vec<String>, index i32) String {
+    if index < 0 || index >= names.Len() return ""
+    var value = ""
+    names.Visit(index, fn(item String) void capture(&value) { value = text.Copy(item) })
+    return value
+}
+
+fn nameListCopy(&names collections.Vec<String>) collections.Vec<String> {
+    var out = collections.NewVec<String>()
+    names.Each(fn(index i32, item String) void capture(&out) {
+        discard index
+        out.Push(text.Copy(item))
+    })
+    return out
+}
+
+fn themedLastDash(value String) i64 {
+    const size = text.ByteLen(value)
+    if size == 0 return -1
+    const start = i64.From(size) else { return -1 }
+    var index = start - 1
+    while index >= 0 {
+        const at = u64.From(index) else { break }
+        const byte = text.ByteAt(value, at) else { break }
+        if byte == 45 return index
+        index -= 1
+    }
+    return -1
+}
+
+fn themedStripSymbolic(value String) String {
+    const size = text.ByteLen(value)
+    if size < 9 return text.Copy(value)
+    const slice = text.Slice(value, 0, size - 9) else { return text.Copy(value) }
+    return text.Copy(slice)
+}
+
+/// g_themed_icon_update_names.
+fn themedUpdate(&icon ThemedIcon) void {
+    var names = collections.NewVec<String>()
+    var variants = collections.NewVec<String>()
+    var index = 0
+    const count = icon.requested.Len()
+    while index < count {
+        const initName = nameListAt(&icon.requested, index)
+        const symbolic = text.EndsWith(initName, "-symbolic")
+        var base = text.Copy(initName)
+        if symbolic {
+            base = themedStripSymbolic(initName)
+        }
+        if !nameListHas(&names, base) {
+            if symbolic {
+                names.Insert(0, text.Copy(initName))
+            } else {
+                names.Insert(0, text.Copy(base))
+            }
+            if icon.fallbacks {
+                var last = text.Copy(base)
+                var searching = true
+                while searching {
+                    const dash = themedLastDash(last)
+                    if dash < 0 {
+                        searching = false
+                        continue
+                    }
+                    const cut = u64.From(dash) else { break }
+                    const shortenedSlice = text.Slice(last, 0, cut) else { break }
+                    const shortened = text.Copy(shortenedSlice)
+                    var fallback = text.Copy(shortened)
+                    if symbolic {
+                        fallback = shortened + "-symbolic"
+                    }
+                    if nameListHas(&names, fallback) {
+                        searching = false
+                        continue
+                    }
+                    names.Insert(0, text.Copy(fallback))
+                    last = shortened
+                }
+            }
+        }
+        index += 1
+    }
+    var variantIndex = 0
+    const nameCount = names.Len()
+    while variantIndex < nameCount {
+        const current = nameListAt(&names, variantIndex)
+        const symbolic = text.EndsWith(current, "-symbolic")
+        var variant = current + "-symbolic"
+        if symbolic {
+            variant = themedStripSymbolic(current)
+        }
+        if !nameListHas(&names, variant) && !nameListHas(&variants, variant) {
+            variants.Insert(0, text.Copy(variant))
+        }
+        variantIndex += 1
+    }
+    names.Reverse()
+    var expanded = collections.NewVec<String>()
+    names.Each(fn(index i32, item String) void capture(&expanded) {
+        discard index
+        expanded.Push(text.Copy(item))
+    })
+    variants.Each(fn(index i32, item String) void capture(&expanded) {
+        discard index
+        expanded.Push(text.Copy(item))
+    })
+    icon.names = expanded
+}
+
+/// g_themed_icon_new.
+fn NewThemedIcon(name String) ThemedIcon {
+    var requested = collections.NewVec<String>()
+    requested.Push(text.Copy(name))
+    var icon = ThemedIcon { requested = requested names = collections.NewVec<String>() fallbacks = false }
+    themedUpdate(&icon)
+    return icon
+}
+
+/// g_themed_icon_new_with_default_fallbacks.
+fn NewThemedIconWithDefaultFallbacks(name String) ThemedIcon {
+    var requested = collections.NewVec<String>()
+    requested.Push(text.Copy(name))
+    var icon = ThemedIcon { requested = requested names = collections.NewVec<String>() fallbacks = true }
+    themedUpdate(&icon)
+    return icon
+}
+
+/// g_themed_icon_new_from_names.
+fn NewThemedIconFromNames(names collections.Vec<String>) ThemedIcon {
+    var requested = collections.NewVec<String>()
+    names.Each(fn(index i32, item String) void capture(&requested) {
+        discard index
+        requested.Push(text.Copy(item))
+    })
+    var icon = ThemedIcon { requested = requested names = collections.NewVec<String>() fallbacks = false }
+    themedUpdate(&icon)
+    return icon
+}
+
+fn iconEscapeToken(value String) String {
+    return mimeUriEscape(value, "!$&'()*+,;=:@/", true)
+}
+
+fn iconToTokensString(&icon Icon) Option<String> {
+    var result = ""
+    match icon {
+        Themed(value): {
+            result = ". GThemedIcon"
+            value.names.Each(fn(index i32, item String) void capture(&result) {
+                discard index
+                result = result + " " + iconEscapeToken(item)
+            })
+            return .Some(result)
+        }
+        File(path): {
+            const size = text.ByteLen(path)
+            var local = false
+            if size > 0 {
+                const first = text.ByteAt(path, 0) else { 0 }
+                local = first == 47
+            }
+            if !local return .Some(text.Copy(path))
+            if mimeUtf8Valid(path) return .Some(text.Copy(path))
+            const uri = mimeFilenameToUri(path)
+            return .Some(". GFileIcon " + iconEscapeToken(uri))
+        }
+        Bytes(data): {
+            discard data
+            return .None
+        }
+    }
+}
+
+/// g_icon_to_string.
+fn IconToString(&icon Icon) Option<String> {
+    match icon {
+        Themed(value): {
+            if value.requested.Len() == 1 && !value.fallbacks {
+                var only = ""
+                value.requested.Visit(0, fn(item String) void capture(&only) { only = text.Copy(item) })
+                const size = text.ByteLen(only)
+                var firstByte u64 = 0
+                if size > 0 {
+                    const firstValue = text.ByteAt(only, 0) else { 0 }
+                    firstByte = firstValue
+                }
+                if firstByte != 46 && mimeUtf8Valid(only) {
+                    return .Some(text.Copy(only))
+                }
+            }
+            return iconToTokensString(&icon)
+        }
+        File(path): {
+            const size = text.ByteLen(path)
+            var local = false
+            if size > 0 {
+                const first = text.ByteAt(path, 0) else { 0 }
+                local = first == 47
+            }
+            if !local return .Some(text.Copy(path))
+            if mimeUtf8Valid(path) return .Some(text.Copy(path))
+            return iconToTokensString(&icon)
+        }
+        Bytes(data): {
+            discard data
+            return .None
+        }
+    }
+}
+
+fn iconFromPath(path String) Icon {
+    const canon = mimeCanonicalize(path)
+    return Icon.File(canon)
+}
+
+fn iconFromUri(uri String) Icon {
+    match mimeFilenameFromUri(uri) {
+        Some(path): { return iconFromPath(path) }
+        None: { return Icon.File(text.Copy(uri)) }
+    }
+}
+
+fn iconParseLong(value String) Option<i64> {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if !mimeAsciiIsSpace(byte) break
+        index += 1
+    }
+    if index >= size {
+        if size == 0 return .Some(0)
+        return .None
+    }
+    var negative = false
+    const sign = text.ByteAt(value, index) else { 0 }
+    if sign == 45 {
+        negative = true
+        index += 1
+    }
+    if sign == 43 {
+        index += 1
+    }
+    var digits u64 = 0
+    var result i64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if !mimeAsciiIsDigit(byte) return .None
+        const digit = i64.From(byte - 48) else { return .None }
+        result = result * 10 + digit
+        digits += 1
+        index += 1
+    }
+    if digits == 0 return .None
+    if negative {
+        result = -result
+    }
+    return .Some(result)
+}
+
+fn iconSplitSpaces(value String) collections.Vec<String> {
+    var parts = collections.NewVec<String>()
+    const size = text.ByteLen(value)
+    if size == 0 return parts
+    var start u64 = 0
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == 32 {
+            const slice = text.Slice(value, start, index) else { break }
+            parts.Push(text.Copy(slice))
+            start = index + 1
+        }
+        index += 1
+    }
+    const tail = text.Slice(value, start, size) else { return parts }
+    parts.Push(text.Copy(tail))
+    return parts
+}
+
+/// g_icon_new_for_string.
+fn IconNewForString(value String) Option<Icon> {
+    const size = text.ByteLen(value)
+    if size == 0 return .Some(Icon.Themed(NewThemedIcon("")))
+    if size > 0 {
+        const first = text.ByteAt(value, 0) else { 0 }
+        if first != 46 {
+            const scheme = mimeUriScheme(value)
+            if scheme != "" || first == 47 {
+                if first == 47 return .Some(iconFromPath(value))
+                return .Some(iconFromUri(value))
+            }
+            return .Some(Icon.Themed(NewThemedIcon(value)))
+        }
+    }
+    if size < 2 return .None
+    const p0 = text.ByteAt(value, 0) else { return .None }
+    const p1 = text.ByteAt(value, 1) else { return .None }
+    if p0 != 46 || p1 != 32 return .None
+    const restSlice = text.Slice(value, 2, size) else { return .None }
+    const rest = text.Copy(restSlice)
+    var tokens = iconSplitSpaces(rest)
+    const count = tokens.Len()
+    if count < 1 return .None
+    const typeToken = nameListAt(&tokens, 0)
+    var typeName = text.Copy(typeToken)
+    var hasVersion = false
+    var versionText = ""
+    const dot = text.ByteLen(typeToken)
+    var di u64 = 0
+    var dotIndex i64 = -1
+    while di < dot {
+        const byte = text.ByteAt(typeToken, di) else { break }
+        if byte == 46 {
+            const mapped = i64.From(di) else { -1 }
+            dotIndex = mapped
+            break
+        }
+        di += 1
+    }
+    if dotIndex >= 0 {
+        const at = u64.From(dotIndex) else { 0 }
+        const nameSlice = text.Slice(typeToken, 0, at) else { return .None }
+        typeName = text.Copy(nameSlice)
+        const verSlice = text.Slice(typeToken, at + 1, dot) else { return .None }
+        versionText = text.Copy(verSlice)
+        hasVersion = true
+    }
+    var version i64 = 0
+    if hasVersion {
+        match iconParseLong(versionText) {
+            Some(parsed): { version = parsed }
+            None: { return .None }
+        }
+    }
+    const isThemed = typeName == "GThemedIcon"
+    const isFile = typeName == "GFileIcon"
+    if !isThemed && !isFile return .None
+    if version != 0 return .None
+    if isFile {
+        if count != 2 return .None
+        const raw = nameListAt(&tokens, 1)
+        match mimeUriUnescape(raw) {
+            Some(token): { return .Some(iconFromUri(token)) }
+            None: { return .None }
+        }
+    }
+    var names = collections.NewVec<String>()
+    var ti = 1
+    while ti < count {
+        const raw = nameListAt(&tokens, ti)
+        match mimeUriUnescape(raw) {
+            Some(token): { names.Push(text.Copy(token)) }
+            None: {
+                ti = count
+                continue
+            }
+        }
+        ti += 1
+    }
+    if names.Len() < 1 return .None
+    return .Some(Icon.Themed(NewThemedIconFromNames(names)))
+}
+
+fn iconBytesEqual(first bytes.Bytes, second bytes.Bytes) bool {
+    const firstSize = mimeBytesLen(first)
+    const secondSize = mimeBytesLen(second)
+    if firstSize != secondSize return false
+    var index u64 = 0
+    while index < firstSize {
+        if mimeBytesAt(first, index) != mimeBytesAt(second, index) return false
+        index += 1
+    }
+    return true
+}
+
+/// g_icon_equal.
+fn IconEqual(&first Icon, &second Icon) bool {
+    match first {
+        Themed(a): {
+            match second {
+                Themed(b): {
+                    var left = collections.NewVec<String>()
+                    a.names.Each(fn(index i32, item String) void capture(&left) {
+                        discard index
+                        left.Push(text.Copy(item))
+                    })
+                    var right = collections.NewVec<String>()
+                    b.names.Each(fn(index i32, item String) void capture(&right) {
+                        discard index
+                        right.Push(text.Copy(item))
+                    })
+                    const count = left.Len()
+                    if count != right.Len() return false
+                    var index = 0
+                    while index < count {
+                        if nameListAt(&left, index) != nameListAt(&right, index) return false
+                        index += 1
+                    }
+                    return true
+                }
+                File(path): {
+                    discard path
+                    return false
+                }
+                Bytes(data): {
+                    discard data
+                    return false
+                }
+            }
+        }
+        File(a): {
+            match second {
+                Themed(b): {
+                    discard b
+                    return false
+                }
+                File(b): {
+                    return a == b
+                }
+                Bytes(data): {
+                    discard data
+                    return false
+                }
+            }
+        }
+        Bytes(a): {
+            match second {
+                Themed(b): {
+                    discard b
+                    return false
+                }
+                File(path): {
+                    discard path
+                    return false
+                }
+                Bytes(b): {
+                    return iconBytesEqual(a, b)
+                }
+            }
+        }
+    }
+}
+
+/// g_icon_hash.
+fn IconHash(&icon Icon) u32 {
+    match icon {
+        Themed(value): {
+            var hash u32 = 0
+            value.names.Each(fn(index i32, item String) void capture(&hash) {
+                discard index
+                hash = hash ^ mimeStrHash(item)
+            })
+            return hash
+        }
+        File(path): {
+            return mimeStrHash(path)
+        }
+        Bytes(data): {
+            return mimeBytesHash(data)
+        }
+    }
+}
+
+/// The expanded names of a themed icon, empty for other kinds.
+fn IconNames(&icon Icon) collections.Vec<String> {
+    match icon {
+        Themed(value): {
+            var out = collections.NewVec<String>()
+            value.names.Each(fn(index i32, item String) void capture(&out) {
+        discard index
+        out.Push(text.Copy(item))
+    })
+            return out
+        }
+        File(path): {
+            discard path
+            return collections.NewVec<String>()
+        }
+        Bytes(data): {
+            discard data
+            return collections.NewVec<String>()
+        }
+    }
+}
+
+/// g_file_get_uri of a local file path.
+fn LocalFileUri(path String) String {
+    return mimeFilenameToUri(path)
+}

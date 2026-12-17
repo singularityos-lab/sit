@@ -1,0 +1,557 @@
+package sit.gio
+
+import std.bytes
+import std.text
+import sinty.collections
+
+struct mimeGlobEntry {
+    data String
+    mime String
+    weight i32
+    caseSensitive bool
+}
+
+struct mimeGlobNode {
+    character u32
+    mime String
+    hasMime bool
+    weight i32
+    caseSensitive bool
+    child i32
+    next i32
+}
+
+struct mimeGlobWeight {
+    mime String
+    weight i32
+}
+
+/// Glob hash over the text globs2/globs database.
+struct MimeGlobHash {
+    literals collections.Vec<mimeGlobEntry>
+    nodes collections.Vec<mimeGlobNode>
+    head i32
+    full collections.Vec<mimeGlobEntry>
+}
+
+/// An empty glob hash.
+fn NewMimeGlobHash() MimeGlobHash {
+    return MimeGlobHash {
+        literals = collections.NewVec<mimeGlobEntry>()
+        nodes = collections.NewVec<mimeGlobNode>()
+        head = -1
+        full = collections.NewVec<mimeGlobEntry>()
+    }
+}
+
+fn globNodeNew(&hash MimeGlobHash, character u32) i32 {
+    const index = hash.nodes.Len()
+    hash.nodes.Push(mimeGlobNode {
+        character = character
+        mime = ""
+        hasMime = false
+        weight = 0
+        caseSensitive = false
+        child = -1
+        next = -1
+    })
+    return index
+}
+
+fn globNodeChar(&hash MimeGlobHash, index i32) u32 {
+    var value u32 = 0
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = node.character })
+    return value
+}
+
+fn globNodeNext(&hash MimeGlobHash, index i32) i32 {
+    var value i32 = -1
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = node.next })
+    return value
+}
+
+fn globNodeChild(&hash MimeGlobHash, index i32) i32 {
+    var value i32 = -1
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = node.child })
+    return value
+}
+
+fn globNodeSetNext(&hash MimeGlobHash, index i32, next i32) void {
+    hash.nodes.Edit(index, fn(&node mimeGlobNode) void capture(next) { node.next = next })
+}
+
+fn globNodeSetChild(&hash MimeGlobHash, index i32, child i32) void {
+    hash.nodes.Edit(index, fn(&node mimeGlobNode) void capture(child) { node.child = child })
+}
+
+fn globNodeHasMime(&hash MimeGlobHash, index i32) bool {
+    var value = false
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = node.hasMime })
+    return value
+}
+
+fn globNodeMime(&hash MimeGlobHash, index i32) String {
+    var value = ""
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = text.Copy(node.mime) })
+    return value
+}
+
+fn globNodeWeight(&hash MimeGlobHash, index i32) i32 {
+    var value i32 = 0
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = node.weight })
+    return value
+}
+
+fn globNodeCaseSensitive(&hash MimeGlobHash, index i32) bool {
+    var value = false
+    hash.nodes.Visit(index, fn(node mimeGlobNode) void capture(&value) { value = node.caseSensitive })
+    return value
+}
+
+fn globNodeSetTerminal(&hash MimeGlobHash, index i32, mime String, weight i32, cs bool) void {
+    hash.nodes.Edit(index, fn(&node mimeGlobNode) void capture(mime, weight, cs) {
+        node.mime = text.Copy(mime)
+        node.hasMime = true
+        node.weight = weight
+        node.caseSensitive = cs
+    })
+}
+
+fn globInsertUcs4(&hash MimeGlobHash, head i32, &chars collections.Vec<u32>, pos i32, mime String, weight i32, cs bool) i32 {
+    var start = head
+    var node i32 = -1
+    const character = globUcs4At(&chars, pos)
+    if start < 0 || character < globNodeChar(&hash, start) {
+        node = globNodeNew(&hash, character)
+        globNodeSetNext(&hash, node, start)
+        start = node
+    } else {
+        const startChar = globNodeChar(&hash, start)
+        if character == startChar {
+            node = start
+        } else {
+            var found = false
+            var prev = start
+            var scan = globNodeNext(&hash, prev)
+            while scan >= 0 {
+                const scanChar = globNodeChar(&hash, scan)
+                if character < scanChar {
+                    const created = globNodeNew(&hash, character)
+                    const after = globNodeNext(&hash, prev)
+                    globNodeSetNext(&hash, created, after)
+                    globNodeSetNext(&hash, prev, created)
+                    node = created
+                    found = true
+                    break
+                }
+                const same = character == scanChar
+                if same {
+                    node = scan
+                    found = true
+                    break
+                }
+                prev = scan
+                scan = globNodeNext(&hash, scan)
+            }
+            if !found {
+                const created = globNodeNew(&hash, character)
+                globNodeSetNext(&hash, created, -1)
+                globNodeSetNext(&hash, prev, created)
+                node = created
+            }
+        }
+    }
+    const nextPos = pos + 1
+    if nextPos >= chars.Len() {
+        if globNodeHasMime(&hash, node) {
+            if !text.Equal(globNodeMime(&hash, node), mime) {
+                var foundChild = false
+                var child = globNodeChild(&hash, node)
+                while child >= 0 && globNodeChar(&hash, child) == 0 {
+                    if text.Equal(globNodeMime(&hash, child), mime) {
+                        foundChild = true
+                        break
+                    }
+                    child = globNodeNext(&hash, child)
+                }
+                if !foundChild {
+                    const created = globNodeNew(&hash, 0)
+                    globNodeSetTerminal(&hash, created, mime, weight, cs)
+                    globNodeSetChild(&hash, created, -1)
+                    const oldChild = globNodeChild(&hash, node)
+                    globNodeSetNext(&hash, created, oldChild)
+                    globNodeSetChild(&hash, node, created)
+                }
+            }
+        } else {
+            globNodeSetTerminal(&hash, node, mime, weight, cs)
+        }
+    } else {
+        const oldChild = globNodeChild(&hash, node)
+        const newChild = globInsertUcs4(&hash, oldChild, &chars, nextPos, mime, weight, cs)
+        globNodeSetChild(&hash, node, newChild)
+    }
+    return start
+}
+
+fn globUcs4At(&chars collections.Vec<u32>, index i32) u32 {
+    var value u32 = 0
+    chars.Visit(index, fn(item u32) void capture(&value) { value = item })
+    return value
+}
+
+fn globInsertText(&hash MimeGlobHash, value String, mime String, weight i32, cs bool) i32 {
+    var chars = collections.NewVec<u32>()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const codepoint = mimeUtf8Decode(value, index)
+        chars.Push(codepoint)
+        index = mimeUtf8Next(value, index)
+    }
+    chars.Reverse()
+    const headValue = hash.head
+    return globInsertUcs4(&hash, headValue, &chars, 0, mime, weight, cs)
+}
+
+fn globDetermineType(value String) i32 {
+    var maybeSimple = false
+    var first = true
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == 42 && first {
+            maybeSimple = true
+        } else {
+            if byte == 92 || byte == 91 || byte == 63 || byte == 42 {
+                return 2
+            }
+        }
+        first = false
+        index = mimeUtf8Next(value, index)
+    }
+    if maybeSimple return 1
+    return 0
+}
+
+fn globListAppend(&list collections.Vec<mimeGlobEntry>, data String, mime String, weight i32, cs bool) void {
+    var found = false
+    list.Each(fn(index i32, item mimeGlobEntry) void capture(&found, data, mime) {
+        discard index
+        if found return
+        if text.Equal(item.data, data) && text.Equal(item.mime, mime) {
+            found = true
+        }
+    })
+    if found return
+    list.Push(mimeGlobEntry {
+        data = text.Copy(data)
+        mime = text.Copy(mime)
+        weight = weight
+        caseSensitive = cs
+    })
+}
+
+/// _xdg_glob_hash_append_glob.
+fn MimeGlobAppend(&hash MimeGlobHash, glob String, mime String, weight i32, cs bool) void {
+    const kind = globDetermineType(glob)
+    if kind == 0 {
+        globListAppend(&hash.literals, glob, mime, weight, cs)
+        return
+    }
+    if kind == 1 {
+        const slice = text.Slice(glob, 1, text.ByteLen(glob)) else { return }
+        hash.head = globInsertText(&hash, text.Copy(slice), mime, weight, cs)
+        return
+    }
+    globListAppend(&hash.full, glob, mime, weight, cs)
+}
+
+fn globFindCs(flags String) bool {
+    const size = text.ByteLen(flags)
+    var index u64 = 0
+    while index + 1 < size {
+        const first = text.ByteAt(flags, index) else { break }
+        const second = text.ByteAt(flags, index + 1) else { break }
+        if first == 99 && second == 115 {
+            var beforeOk = false
+            if index == 0 {
+                beforeOk = true
+            }
+            if index > 0 {
+                const before = text.ByteAt(flags, index - 1) else { 0 }
+                beforeOk = before == 44
+            }
+            var afterOk = false
+            if index + 2 == size {
+                afterOk = true
+            }
+            if index + 2 < size {
+                const after = text.ByteAt(flags, index + 2) else { 0 }
+                afterOk = after == 44
+            }
+            if beforeOk && afterOk return true
+        }
+        index += 1
+    }
+    return false
+}
+
+fn globFindByte(value String, wanted u64) i64 {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == wanted {
+            const converted = i64.From(index) else { return -1 }
+            return converted
+        }
+        index += 1
+    }
+    return -1
+}
+
+fn globProcessLine(&hash MimeGlobHash, raw String, versionTwo bool) void {
+    const size = text.ByteLen(raw)
+    if size == 0 return
+    const firstByte = text.ByteAt(raw, 0) else { 0 }
+    if firstByte == 35 || firstByte == 0 return
+    var line = text.Copy(raw)
+    var end = text.ByteLen(line)
+    if end > 0 {
+        const lastByte = text.ByteAt(line, end - 1) else { 0 }
+        if lastByte == 10 {
+            end -= 1
+            const slice = text.Slice(line, 0, end) else { return }
+            line = text.Copy(slice)
+        }
+    }
+    var weight i32 = 50
+    var rest = text.Copy(line)
+    if versionTwo {
+        const colon = globFindByte(rest, 58)
+        if colon < 0 return
+        const at = u64.From(colon) else { return }
+        const weightSlice = text.Slice(rest, 0, at) else { return }
+        weight = mimeAtoi(text.Copy(weightSlice))
+        const afterSlice = text.Slice(rest, at + 1, text.ByteLen(rest)) else { return }
+        rest = text.Copy(afterSlice)
+    }
+    const colon2 = globFindByte(rest, 58)
+    if colon2 < 0 return
+    const cut = u64.From(colon2) else { return }
+    const mimeSlice = text.Slice(rest, 0, cut) else { return }
+    const mimetype = text.Copy(mimeSlice)
+    const globPartSlice = text.Slice(rest, cut + 1, text.ByteLen(rest)) else { return }
+    var globPart = text.Copy(globPartSlice)
+    var cs = false
+    const colon3 = globFindByte(globPart, 58)
+    if versionTwo && colon3 >= 0 {
+        const cut3 = u64.From(colon3) else { return }
+        const globSlice = text.Slice(globPart, 0, cut3) else { return }
+        const flagStart = cut3 + 1
+        var flagEnd = text.ByteLen(globPart)
+        const tailSlice = text.Slice(globPart, flagStart, text.ByteLen(globPart)) else { return }
+        const tail = text.Copy(tailSlice)
+        const colon4 = globFindByte(tail, 58)
+        if colon4 >= 0 {
+            const cut4 = u64.From(colon4) else { return }
+            flagEnd = flagStart + cut4
+        }
+        const flagsSlice = text.Slice(globPart, flagStart, flagEnd) else { return }
+        cs = globFindCs(text.Copy(flagsSlice))
+        globPart = text.Copy(globSlice)
+    }
+    MimeGlobAppend(&hash, globPart, mimetype, weight, cs)
+}
+
+/// _xdg_mime_glob_read_from_file over a 254-byte fgets chunking.
+fn MimeGlobReadFromFile(&hash MimeGlobHash, path String, versionTwo bool) void {
+    const loaded = mimeReadBytes(path, 67108864) else { return }
+    const data = loaded
+    const size = mimeBytesLen(data)
+    var offset u64 = 0
+    while offset < size {
+        var take u64 = 254
+        if offset + take > size {
+            take = size - offset
+        }
+        var index u64 = 0
+        var stop = take
+        while index < take {
+            const byte = mimeBytesAt(data, offset + index)
+            if byte == 10 {
+                stop = index + 1
+                break
+            }
+            index += 1
+        }
+        const chunk = mimeBytesSliceText(data, offset, stop)
+        globProcessLine(&hash, chunk, versionTwo)
+        offset += stop
+    }
+}
+
+fn mimeBytesSliceText(data bytes.Bytes, start u64, length u64) String {
+    var values = collections.NewVec<u8>()
+    var index u64 = 0
+    while index < length {
+        const byte = mimeBytesAt(data, start + index)
+        const converted = u8.From(byte) else { 0 }
+        values.Push(converted)
+        index += 1
+    }
+    return mimeVecText(&values)
+}
+
+fn globNodeLookup(&hash MimeGlobHash, node i32, fileName String, len i32, csCheck bool, limit i32) collections.Vec<mimeGlobWeight> {
+    var result = collections.NewVec<mimeGlobWeight>()
+    if node < 0 return result
+    if len <= 0 return result
+    const lastIndex = u64.From(len - 1) else { return result }
+    const byte = text.ByteAt(fileName, lastIndex) else { return result }
+    const character = mimeSignedByte(byte)
+    var current = node
+    while current >= 0 {
+        const currentChar = globNodeChar(&hash, current)
+        if !(character >= currentChar) break
+        if character == currentChar {
+            const nextLen = len - 1
+            if nextLen > 0 {
+                const childValue = globNodeChild(&hash, current)
+                result = globNodeLookup(&hash, childValue, fileName, nextLen, csCheck, limit)
+            }
+            if result.Len() == 0 {
+                if globNodeHasMime(&hash, current) && (csCheck || !globNodeCaseSensitive(&hash, current)) {
+                    if result.Len() < limit {
+                        result.Push(mimeGlobWeight { mime = text.Copy(globNodeMime(&hash, current)) weight = globNodeWeight(&hash, current) })
+                    }
+                }
+                var child = globNodeChild(&hash, current)
+                while result.Len() < limit && child >= 0 && globNodeChar(&hash, child) == 0 {
+                    if globNodeHasMime(&hash, child) && (csCheck || !globNodeCaseSensitive(&hash, child)) {
+                        result.Push(mimeGlobWeight { mime = text.Copy(globNodeMime(&hash, child)) weight = globNodeWeight(&hash, child) })
+                    }
+                    child = globNodeNext(&hash, child)
+                }
+            }
+            return result
+        }
+        current = globNodeNext(&hash, current)
+    }
+    return result
+}
+
+fn globFilterOutDupes(&mimes collections.Vec<mimeGlobWeight>) void {
+    var last = mimes.Len()
+    var i = 0
+    while i < last {
+        var j = i + 1
+        while j < last {
+            var leftMime = ""
+            var rightMime = ""
+            mimes.Visit(i, fn(item mimeGlobWeight) void capture(&leftMime) { leftMime = text.Copy(item.mime) })
+            mimes.Visit(j, fn(item mimeGlobWeight) void capture(&rightMime) { rightMime = text.Copy(item.mime) })
+            if text.Equal(leftMime, rightMime) {
+                var leftWeight i32 = 0
+                var rightWeight i32 = 0
+                mimes.Visit(i, fn(item mimeGlobWeight) void capture(&leftWeight) { leftWeight = item.weight })
+                mimes.Visit(j, fn(item mimeGlobWeight) void capture(&rightWeight) { rightWeight = item.weight })
+                var merged = leftWeight
+                if rightWeight > merged {
+                    merged = rightWeight
+                }
+                const lastIndex = last - 1
+                var lastMime = ""
+                var lastWeight i32 = 0
+                mimes.Visit(lastIndex, fn(item mimeGlobWeight) void capture(&lastMime, &lastWeight) {
+                    lastMime = text.Copy(item.mime)
+                    lastWeight = item.weight
+                })
+                mimes.Edit(i, fn(&item mimeGlobWeight) void capture(merged) { item.weight = merged })
+                mimes.Edit(j, fn(&item mimeGlobWeight) void capture(lastMime, lastWeight) {
+                    item.mime = text.Copy(lastMime)
+                    item.weight = lastWeight
+                })
+                last -= 1
+            } else {
+                j += 1
+            }
+        }
+        i += 1
+    }
+    while mimes.Len() > last {
+        discard mimes.Pop()
+    }
+}
+
+fn globWeightCompare(first mimeGlobWeight, second mimeGlobWeight) i32 {
+    return second.weight - first.weight
+}
+
+/// _xdg_glob_hash_lookup_file_name.
+fn MimeGlobLookupNames(&hash MimeGlobHash, fileName String, limit i32) collections.Vec<String> {
+    var result = collections.NewVec<String>()
+    if limit <= 0 return result
+    const lower = mimeAsciiLowerString(fileName)
+    var literalMatch = false
+    hash.literals.Each(fn(index i32, item mimeGlobEntry) void capture(&literalMatch, &result, fileName) {
+        discard index
+        if literalMatch return
+        if text.Equal(item.data, fileName) {
+            result.Push(text.Copy(item.mime))
+            literalMatch = true
+        }
+    })
+    if literalMatch return result
+    hash.literals.Each(fn(index i32, item mimeGlobEntry) void capture(&literalMatch, &result, lower) {
+        discard index
+        if literalMatch return
+        if !item.caseSensitive && text.Equal(item.data, lower) {
+            result.Push(text.Copy(item.mime))
+            literalMatch = true
+        }
+    })
+    if literalMatch return result
+    var mimes = collections.NewVec<mimeGlobWeight>()
+    const len = text.ByteLen(fileName)
+    const lenI32 = i32.From(len) else { 0 }
+    const headValue = hash.head
+    var first = globNodeLookup(&hash, headValue, lower, lenI32, false, limit)
+    mimes = first
+    if mimes.Len() < 2 {
+        const remaining = limit - mimes.Len()
+        const second = globNodeLookup(&hash, headValue, fileName, lenI32, true, remaining)
+        second.Each(fn(index i32, item mimeGlobWeight) void capture(&mimes) {
+            discard index
+            mimes.Push(mimeGlobWeight { mime = text.Copy(item.mime) weight = item.weight })
+        })
+    }
+    if mimes.Len() < 2 {
+        var fi = 0
+        const fullCount = hash.full.Len()
+        while fi < fullCount && mimes.Len() < limit {
+            var entry = mimeGlobEntry { data = "" mime = "" weight = 0 caseSensitive = false }
+            hash.full.Visit(fi, fn(item mimeGlobEntry) void capture(&entry) {
+                entry = mimeGlobEntry { data = text.Copy(item.data) mime = text.Copy(item.mime) weight = item.weight caseSensitive = item.caseSensitive }
+            })
+            if mimeFnmatch(entry.data, fileName) {
+                mimes.Push(mimeGlobWeight { mime = text.Copy(entry.mime) weight = entry.weight })
+            }
+            fi += 1
+        }
+    }
+    globFilterOutDupes(&mimes)
+    mimes.Sort(fn(left mimeGlobWeight, right mimeGlobWeight) i32 { return globWeightCompare(left, right) })
+    var count = mimes.Len()
+    if count > limit {
+        count = limit
+    }
+    var index = 0
+    while index < count {
+        mimes.Visit(index, fn(item mimeGlobWeight) void capture(&result) { result.Push(text.Copy(item.mime)) })
+        index += 1
+    }
+    return result
+}

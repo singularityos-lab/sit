@@ -1,0 +1,1028 @@
+package sit.gio
+
+import linux
+import std.bytes
+import std.env
+import std.text
+import sinty.collections
+
+/// Reads the whole file, following symlinks, up to limit bytes.
+fn mimeReadBytes(path String, limit u64) Option<own bytes.Bytes> {
+    const descriptor = linux.OpenToRead(path) else { return .None }
+    var builder = match bytes.NewBuilder(limit) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            linux.CloseDescriptor(descriptor)
+            return .None
+        }
+    }
+    var total u64 = 0
+    var failed = false
+    while !failed && total < limit {
+        var want u64 = 65536
+        const left = limit - total
+        if left < want {
+            want = left
+        }
+        const chunk = linux.ReadSome(descriptor, want) else { break }
+        const size = match chunk.Len() {
+            Ok(value): value
+            Err(error): {
+                discard error
+                failed = true
+                0
+            }
+        }
+        if size == 0 {
+            break
+        }
+        match builder.Write(chunk) {
+            Ok: {}
+            Err(error): {
+                discard error
+                failed = true
+            }
+        }
+        total += size
+    }
+    linux.CloseDescriptor(descriptor)
+    if failed return .None
+    match builder.Finish() {
+        Ok(value): { return .Some(value) }
+        Err(error): {
+            discard error
+            return .None
+        }
+    }
+}
+
+/// Reads up to limit bytes of the file in one read, following symlinks.
+fn mimeReadPrefix(path String, limit u64) Option<own bytes.Bytes> {
+    const descriptor = linux.OpenToRead(path) else { return .None }
+    const chunk = linux.ReadSome(descriptor, limit) else {
+        linux.CloseDescriptor(descriptor)
+        return .None
+    }
+    linux.CloseDescriptor(descriptor)
+    return .Some(chunk)
+}
+
+fn mimeBytesAt(data bytes.Bytes, index u64) u64 {
+    const value = data.At(index) else { return 0 }
+    return value
+}
+
+fn mimeBytesLen(data bytes.Bytes) u64 {
+    const size = data.Len() else { return 0 }
+    return size
+}
+
+fn mimeBytesVec(data bytes.Bytes) collections.Vec<u8> {
+    var values = collections.NewVec<u8>()
+    const size = mimeBytesLen(data)
+    var index u64 = 0
+    while index < size {
+        const value = mimeBytesAt(data, index)
+        const byte = u8.From(value) else { 0 }
+        values.Push(byte)
+        index += 1
+    }
+    return values
+}
+
+fn mimeVecLen(&values collections.Vec<u8>) u64 {
+    const length = values.Len()
+    const size = u64.From(length) else { return 0 }
+    return size
+}
+
+fn mimeVecByte(&values collections.Vec<u8>, index u64) u64 {
+    const length = values.Len()
+    const at = i32.From(index) else { return 0 }
+    if at < 0 || at >= length return 0
+    var result u64 = 0
+    values.Visit(at, fn(item u8) void capture(&result) {
+        const widened = u64.From(item)
+        result = widened
+    })
+    return result
+}
+
+fn mimeVecText(&values collections.Vec<u8>) String {
+    const size = mimeVecLen(&values)
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < size {
+        const leaf = mimeVecByte(&values, index)
+        const length = mimeUtf8Skip(leaf)
+        var code u64 = 0
+        if length == 1 {
+            code = leaf
+        }
+        if length == 2 {
+            const b1 = mimeVecByte(&values, index + 1)
+            code = ((leaf & 31) << 6) | (b1 & 63)
+        }
+        if length == 3 {
+            const b1 = mimeVecByte(&values, index + 1)
+            const b2 = mimeVecByte(&values, index + 2)
+            code = ((leaf & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)
+        }
+        if length == 4 {
+            const b1 = mimeVecByte(&values, index + 1)
+            const b2 = mimeVecByte(&values, index + 2)
+            const b3 = mimeVecByte(&values, index + 3)
+            code = ((leaf & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63)
+        }
+        discard builder.WriteCodePoint(code)
+        index += length
+    }
+    const finished = builder.Finish() else { return "" }
+    return finished
+}
+
+fn mimeEnv(name String) Option<String> {
+    match env.Get(name) {
+        Ok(value): { return value }
+        Err(error): {
+            discard error
+            return .None
+        }
+    }
+}
+
+fn mimeAsciiIsUpper(byte u64) bool {
+    return byte >= 65 && byte <= 90
+}
+
+fn mimeAsciiIsLower(byte u64) bool {
+    return byte >= 97 && byte <= 122
+}
+
+fn mimeAsciiIsDigit(byte u64) bool {
+    return byte >= 48 && byte <= 57
+}
+
+fn mimeAsciiIsAlpha(byte u64) bool {
+    return mimeAsciiIsUpper(byte) || mimeAsciiIsLower(byte)
+}
+
+fn mimeAsciiIsAlnum(byte u64) bool {
+    return mimeAsciiIsAlpha(byte) || mimeAsciiIsDigit(byte)
+}
+
+fn mimeAsciiIsXdigit(byte u64) bool {
+    if mimeAsciiIsDigit(byte) return true
+    if byte >= 65 && byte <= 70 return true
+    return byte >= 97 && byte <= 102
+}
+
+fn mimeAsciiLower(byte u64) u64 {
+    if mimeAsciiIsUpper(byte) return byte + 32
+    return byte
+}
+
+fn mimeAsciiLowerString(value String) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var start u64 = 0
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if mimeAsciiIsUpper(byte) {
+            if index > start {
+                const segmentSlice = text.Slice(value, start, index) else { break }
+                discard builder.Write(text.Copy(segmentSlice))
+            }
+            discard builder.WriteCodePoint(mimeAsciiLower(byte))
+            start = index + 1
+        }
+        index += 1
+    }
+    if start < size {
+        const tailSlice = text.Slice(value, start, size) else { return "" }
+        discard builder.Write(text.Copy(tailSlice))
+    }
+    const finished = builder.Finish() else { return "" }
+    return finished
+}
+
+fn mimeAsciiIsSpace(byte u64) bool {
+    return byte == 32 || byte == 9 || byte == 10 || byte == 11 || byte == 12 || byte == 13
+}
+
+/// The xdg_utf8_skip table entry for a lead byte.
+fn mimeUtf8Skip(byte u64) u64 {
+    if byte < 128 return 1
+    if byte < 192 return 1
+    if byte < 224 return 2
+    if byte < 240 return 3
+    if byte < 248 return 4
+    if byte < 252 return 5
+    if byte < 254 return 6
+    return 1
+}
+
+/// xdg_utf8_to_ucs4 on a Foundation String at a byte index.
+fn mimeUtf8Decode(value String, index u64) u32 {
+    const size = text.ByteLen(value)
+    if index >= size return 0
+    const lead = text.ByteAt(value, index) else { return 0 }
+    if lead < 128 {
+        const converted = u32.From(lead) else { return 0 }
+        return converted
+    }
+    if (lead & 64) == 0 {
+        const converted = u32.From(lead) else { return 0 }
+        return converted
+    }
+    var result u64 = lead
+    var length u64 = 1
+    if (lead & 32) == 0 {
+        result = lead & 31
+        length = 2
+    }
+    if (lead & 32) != 0 && (lead & 16) == 0 {
+        result = lead & 15
+        length = 3
+    }
+    if (lead & 16) != 0 && (lead & 8) == 0 {
+        result = lead & 7
+        length = 4
+    }
+    if (lead & 8) != 0 && (lead & 4) == 0 {
+        result = lead & 3
+        length = 5
+    }
+    if (lead & 4) != 0 && (lead & 2) == 0 {
+        result = lead & 1
+        length = 6
+    }
+    if (lead & 2) != 0 {
+        result = lead
+        length = 1
+    }
+    var step u64 = 1
+    while step < length {
+        const at = index + step
+        if at >= size break
+        const next = text.ByteAt(value, at) else { break }
+        result = (result << 6) | (next & 63)
+        step += 1
+    }
+    const converted = u32.From(result) else { return 0 }
+    return converted
+}
+
+fn mimeUtf8Next(value String, index u64) u64 {
+    const lead = text.ByteAt(value, index) else { return index + 1 }
+    return index + mimeUtf8Skip(lead)
+}
+
+/// g_ascii_strcasecmp for two byte strings.
+fn mimeAsciiCaseEqual(left String, right String) bool {
+    const leftSize = text.ByteLen(left)
+    const rightSize = text.ByteLen(right)
+    if leftSize != rightSize return false
+    var index u64 = 0
+    while index < leftSize {
+        const a = text.ByteAt(left, index) else { break }
+        const b = text.ByteAt(right, index) else { break }
+        if mimeAsciiLower(a) != mimeAsciiLower(b) return false
+        index += 1
+    }
+    return true
+}
+
+/// g_path_is_absolute.
+fn mimePathIsAbsolute(path String) bool {
+    const size = text.ByteLen(path)
+    if size == 0 return false
+    const byte = text.ByteAt(path, 0) else { return false }
+    return byte == 47
+}
+
+/// g_path_get_basename.
+fn mimePathBasename(fileName String) String {
+    const size = text.ByteLen(fileName)
+    if size == 0 return "."
+    const lastStart = i64.From(size) else { return "." }
+    var last i64 = lastStart
+    last -= 1
+    while last >= 0 {
+        const at = u64.From(last) else { break }
+        const byte = text.ByteAt(fileName, at) else { break }
+        if byte != 47 break
+        last -= 1
+    }
+    if last < 0 return "/"
+    var base i64 = last
+    while base >= 0 {
+        const at = u64.From(base) else { break }
+        const byte = text.ByteAt(fileName, at) else { break }
+        if byte == 47 break
+        base -= 1
+    }
+    const start = u64.From(base + 1) else { return "." }
+    const end = u64.From(last + 1) else { return "." }
+    const slice = text.Slice(fileName, start, end) else { return "." }
+    return text.Copy(slice)
+}
+
+/// The component after the last slash, as _xdg_get_base_name.
+fn mimeBaseNameOfPath(fileName String) String {
+    const size = text.ByteLen(fileName)
+    var index u64 = 0
+    var last u64 = 0
+    var found = false
+    while index < size {
+        const byte = text.ByteAt(fileName, index) else { break }
+        if byte == 47 {
+            last = index + 1
+            found = true
+        }
+        index += 1
+    }
+    if !found return text.Copy(fileName)
+    const slice = text.Slice(fileName, last, size) else { return "" }
+    return text.Copy(slice)
+}
+
+/// The byte value as assigned to xdg_unichar_t through a signed char.
+fn mimeSignedByte(byte u64) u32 {
+    if byte < 128 {
+        const converted = u32.From(byte) else { return 0 }
+        return converted
+    }
+    const extended u64 = 4294967296 - 256 + byte
+    const converted = u32.From(extended) else { return 0 }
+    return converted
+}
+
+/// C atoi over a decimal prefix.
+fn mimeAtoi(value String) i32 {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if !mimeAsciiIsSpace(byte) break
+        index += 1
+    }
+    var negative = false
+    if index < size {
+        const byte = text.ByteAt(value, index) else { 0 }
+        if byte == 45 {
+            negative = true
+            index += 1
+        }
+        if byte == 43 {
+            index += 1
+        }
+    }
+    var result i64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if !mimeAsciiIsDigit(byte) break
+        const digit i64 = i64.From(byte - 48) else { break }
+        result = result * 10 + digit
+        if result > 2147483647 {
+            result = 2147483647
+        }
+        index += 1
+    }
+    var signed i64 = result
+    if negative {
+        signed = -signed
+    }
+    const converted = i32.From(signed) else { return 0 }
+    return converted
+}
+
+/// g_str_hash over a Foundation String (bytes, signed char addition).
+fn mimeStrHash(value String) u32 {
+    var hash u32 = 5381
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        const signed = mimeSignedByte(byte)
+        const sum = (((u64.From(hash) << 5) & 4294967295) + u64.From(hash) + u64.From(signed)) & 4294967295
+        const converted = u32.From(sum) else { 0 }
+        hash = converted
+        index += 1
+    }
+    return hash
+}
+
+/// g_bytes_hash over raw bytes.
+fn mimeBytesHash(data bytes.Bytes) u32 {
+    var hash u32 = 5381
+    const size = mimeBytesLen(data)
+    var index u64 = 0
+    while index < size {
+        const byte = mimeBytesAt(data, index)
+        const signed = mimeSignedByte(byte)
+        const sum = (((u64.From(hash) << 5) & 4294967295) + u64.From(hash) + u64.From(signed)) & 4294967295
+        const converted = u32.From(sum) else { 0 }
+        hash = converted
+        index += 1
+    }
+    return hash
+}
+
+/// g_utf8_validate over a Foundation String.
+fn mimeUtf8Valid(value String) bool {
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const lead = text.ByteAt(value, index) else { return false }
+        const length = mimeUtf8Skip(lead)
+        if lead >= 128 && length == 1 return false
+        if index + length > size return false
+        if length == 2 {
+            const b1 = text.ByteAt(value, index + 1) else { return false }
+            if (b1 & 192) != 128 return false
+        }
+        if length == 3 {
+            const b1 = text.ByteAt(value, index + 1) else { return false }
+            const b2 = text.ByteAt(value, index + 2) else { return false }
+            if (b1 & 192) != 128 || (b2 & 192) != 128 return false
+        }
+        if length == 4 {
+            const b1 = text.ByteAt(value, index + 1) else { return false }
+            const b2 = text.ByteAt(value, index + 2) else { return false }
+            const b3 = text.ByteAt(value, index + 3) else { return false }
+            if (b1 & 192) != 128 || (b2 & 192) != 128 || (b3 & 192) != 128 return false
+        }
+        index += length
+    }
+    return true
+}
+
+/// GNU fnmatch with flags 0 in the C locale.
+fn mimeFnmatch(pattern String, value String) bool {
+    return mimeFnmatchAt(pattern, 0, value, 0)
+}
+
+fn mimeFnmatchAt(pattern String, patIndex u64, value String, valIndex u64) bool {
+    const patSize = text.ByteLen(pattern)
+    const valSize = text.ByteLen(value)
+    if patIndex >= patSize return valIndex >= valSize
+    const patByte = text.ByteAt(pattern, patIndex) else { return valIndex >= valSize }
+    if patByte == 42 {
+        var next u64 = patIndex
+        while next < patSize {
+            const byte = text.ByteAt(pattern, next) else { break }
+            if byte != 42 break
+            next += 1
+        }
+        if next >= patSize return true
+        var candidate u64 = valIndex
+        while candidate <= valSize {
+            if mimeFnmatchAt(pattern, next, value, candidate) return true
+            candidate += 1
+        }
+        return false
+    }
+    if patByte == 63 {
+        if valIndex >= valSize return false
+        return mimeFnmatchAt(pattern, patIndex + 1, value, valIndex + 1)
+    }
+    if patByte == 92 {
+        if patIndex + 1 < patSize {
+            if valIndex >= valSize return false
+            const literal = text.ByteAt(pattern, patIndex + 1) else { return false }
+            const candidate = text.ByteAt(value, valIndex) else { return false }
+            if literal != candidate return false
+            return mimeFnmatchAt(pattern, patIndex + 2, value, valIndex + 1)
+        }
+        if valIndex >= valSize return false
+        const candidate = text.ByteAt(value, valIndex) else { return false }
+        if candidate != 92 return false
+        return mimeFnmatchAt(pattern, patIndex + 1, value, valIndex + 1)
+    }
+    if patByte == 91 {
+        const close = mimeFnmatchBracketEnd(pattern, patIndex)
+        if close < 0 {
+            if valIndex >= valSize return false
+            const candidate = text.ByteAt(value, valIndex) else { return false }
+            if candidate != 91 return false
+            return mimeFnmatchAt(pattern, patIndex + 1, value, valIndex + 1)
+        }
+        if valIndex >= valSize return false
+        const candidate = text.ByteAt(value, valIndex) else { return false }
+        const end = u64.From(close) else { return false }
+        if !mimeFnmatchBracketMatches(pattern, patIndex + 1, end, candidate) return false
+        return mimeFnmatchAt(pattern, end + 1, value, valIndex + 1)
+    }
+    if valIndex >= valSize return false
+    const candidate = text.ByteAt(value, valIndex) else { return false }
+    if candidate != patByte return false
+    return mimeFnmatchAt(pattern, patIndex + 1, value, valIndex + 1)
+}
+
+/// Index of the closing bracket of the class starting at open, or -1.
+fn mimeFnmatchBracketEnd(pattern String, open u64) i64 {
+    const size = text.ByteLen(pattern)
+    var index u64 = open + 1
+    if index >= size return -1
+    const initial = text.ByteAt(pattern, index) else { return -1 }
+    var first = initial
+    if first == 33 || first == 94 {
+        index += 1
+    }
+    if index < size {
+        const secondValue = text.ByteAt(pattern, index) else { return -1 }
+        first = secondValue
+        if first == 93 {
+            index += 1
+        }
+    }
+    var found = false
+    var close u64 = 0
+    while index < size {
+        const byte = text.ByteAt(pattern, index) else { break }
+        if byte == 92 {
+            index += 2
+            continue
+        }
+        if byte == 91 && index + 1 < size {
+            const next = text.ByteAt(pattern, index + 1) else { return -1 }
+            if next == 58 {
+                var end u64 = index + 2
+                var closed = false
+                while end + 1 < size {
+                    const a = text.ByteAt(pattern, end) else { break }
+                    const b = text.ByteAt(pattern, end + 1) else { break }
+                    if a == 58 && b == 93 {
+                        closed = true
+                        break
+                    }
+                    end += 1
+                }
+                if closed {
+                    index = end + 2
+                    continue
+                }
+            }
+        }
+        if byte == 93 {
+            close = index
+            found = true
+            break
+        }
+        index += 1
+    }
+    if !found return -1
+    const mapped = i64.From(close) else { return -1 }
+    return mapped
+}
+
+fn mimeFnmatchBracketMatches(pattern String, start u64, end u64, candidate u64) bool {
+    var index u64 = start
+    var negate = false
+    if index < end {
+        const first = text.ByteAt(pattern, index) else { return false }
+        if first == 33 || first == 94 {
+            negate = true
+            index += 1
+        }
+    }
+    var matched = false
+    while index < end {
+        const initialByte = text.ByteAt(pattern, index) else { break }
+        var byte = initialByte
+        if byte == 91 && index + 2 < end {
+            const marker = text.ByteAt(pattern, index + 1) else { break }
+            if marker == 58 {
+                const classEnd = mimeClassEnd(pattern, index + 2, end)
+                if classEnd >= 0 {
+                    const nameEnd = u64.From(classEnd) else { return false }
+                    const nameSlice = text.Slice(pattern, index + 2, nameEnd) else { return false }
+                    const name = text.Copy(nameSlice)
+                    if mimeClassMatches(name, candidate) {
+                        matched = true
+                    }
+                    index = nameEnd + 2
+                    continue
+                }
+            }
+        }
+        if byte == 92 && index + 1 < end {
+            const escaped = text.ByteAt(pattern, index + 1) else { break }
+            byte = escaped
+            index += 1
+        }
+        if index + 2 < end {
+            const dash = text.ByteAt(pattern, index + 1) else { break }
+            if dash == 45 {
+                const high = text.ByteAt(pattern, index + 2) else { break }
+                if candidate >= byte && candidate <= high {
+                    matched = true
+                }
+                index += 3
+                continue
+            }
+        }
+        if candidate == byte {
+            matched = true
+        }
+        index += 1
+    }
+    if negate return !matched
+    return matched
+}
+
+fn mimeClassEnd(pattern String, start u64, end u64) i64 {
+    var index u64 = start
+    while index + 1 < end {
+        const a = text.ByteAt(pattern, index) else { break }
+        const b = text.ByteAt(pattern, index + 1) else { break }
+        if a == 58 && b == 93 {
+            const mapped = i64.From(index) else { return -1 }
+            return mapped
+        }
+        index += 1
+    }
+    return -1
+}
+
+fn mimeClassMatches(name String, candidate u64) bool {
+    if name == "alnum" return mimeAsciiIsAlnum(candidate)
+    if name == "alpha" return mimeAsciiIsAlpha(candidate)
+    if name == "blank" return candidate == 32 || candidate == 9
+    if name == "cntrl" return candidate < 32 || candidate == 127
+    if name == "digit" return mimeAsciiIsDigit(candidate)
+    if name == "graph" return candidate > 32 && candidate < 127
+    if name == "lower" return mimeAsciiIsLower(candidate)
+    if name == "print" return candidate >= 32 && candidate < 127
+    if name == "punct" {
+        if candidate < 33 || candidate > 126 return false
+        return !mimeAsciiIsAlnum(candidate)
+    }
+    if name == "space" return mimeAsciiIsSpace(candidate)
+    if name == "upper" return mimeAsciiIsUpper(candidate)
+    if name == "xdigit" return mimeAsciiIsXdigit(candidate)
+    return false
+}
+
+fn mimeUriHex(value String, index u64) i32 {
+    const size = text.ByteLen(value)
+    if index + 1 >= size return -1
+    const a = text.ByteAt(value, index) else { return -1 }
+    const b = text.ByteAt(value, index + 1) else { return -1 }
+    if !mimeAsciiIsXdigit(a) || !mimeAsciiIsXdigit(b) return -1
+    const high = mimeHexDigit(a)
+    const low = mimeHexDigit(b)
+    const mapped = i32.From((high << 4) | low) else { return -1 }
+    return mapped
+}
+
+fn mimeHexDigit(byte u64) u64 {
+    if mimeAsciiIsDigit(byte) return byte - 48
+    if byte >= 65 && byte <= 70 return byte - 55
+    return byte - 87
+}
+
+/// g_uri_parse_scheme, returning the scheme or "" when absent.
+fn mimeUriScheme(value String) String {
+    const size = text.ByteLen(value)
+    if size == 0 return ""
+    const first = text.ByteAt(value, 0) else { return "" }
+    if !mimeAsciiIsAlpha(first) return ""
+    var index u64 = 1
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if mimeAsciiIsAlnum(byte) || byte == 46 || byte == 43 || byte == 45 {
+            index += 1
+            continue
+        }
+        break
+    }
+    if index >= size return ""
+    const colon = text.ByteAt(value, index) else { return "" }
+    if colon != 58 return ""
+    const slice = text.Slice(value, 0, index) else { return "" }
+    return text.Copy(slice)
+}
+
+fn mimeUriUnreserved(byte u64) bool {
+    if mimeAsciiIsAlnum(byte) return true
+    return byte == 45 || byte == 46 || byte == 95 || byte == 126
+}
+
+fn mimeReservedHas(reserved String, byte u64) bool {
+    const size = text.ByteLen(reserved)
+    var index u64 = 0
+    while index < size {
+        const item = text.ByteAt(reserved, index) else { break }
+        if item == byte return true
+        index += 1
+    }
+    return false
+}
+
+fn mimeHexUpper(value u64) u64 {
+    if value < 10 return 48 + value
+    return 65 + value - 10
+}
+
+/// g_uri_escape_string with the given reserved characters and UTF-8 allowed.
+fn mimeUriEscape(value String, reserved String, allowUtf8 bool) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if allowUtf8 && byte >= 128 {
+            const length = mimeUtf8Skip(byte)
+            var copy u64 = index
+            const end = index + length
+            while copy < end && copy < size {
+                const part = text.ByteAt(value, copy) else { break }
+                discard builder.WriteCodePoint(part)
+                copy += 1
+            }
+            index = end
+            continue
+        }
+        if mimeUriUnreserved(byte) || mimeReservedHas(reserved, byte) {
+            discard builder.WriteCodePoint(byte)
+            index += 1
+            continue
+        }
+        discard builder.WriteCodePoint(37)
+        discard builder.WriteCodePoint(mimeHexUpper(byte >> 4))
+        discard builder.WriteCodePoint(mimeHexUpper(byte & 15))
+        index += 1
+    }
+    const finished = builder.Finish() else { return "" }
+    return finished
+}
+
+/// g_uri_unescape_string with no illegal characters, or None on error.
+fn mimeUriUnescape(value String) Option<String> {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == 37 {
+            const decoded = mimeUriHex(value, index + 1)
+            if decoded < 0 return .None
+            const code = u64.From(decoded) else { return .None }
+            if code == 0 return .None
+            discard builder.WriteCodePoint(code)
+            index += 3
+            continue
+        }
+        discard builder.WriteCodePoint(byte)
+        index += 1
+    }
+    const result = builder.Finish() else { return .None }
+    return .Some(result)
+}
+
+fn mimeFilePathAcceptable(byte u64) bool {
+    if byte < 32 || byte >= 128 return false
+    if mimeAsciiIsAlnum(byte) return true
+    if byte == 36 || byte == 38 || byte == 43 || byte == 44 return true
+    if byte == 45 || byte == 46 || byte == 47 || byte == 58 return true
+    if byte == 61 || byte == 64 || byte == 95 || byte == 126 return true
+    return false
+}
+
+/// g_escape_uri_string with UNSAFE_PATH.
+fn mimeEscapeFilePath(path String) String {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(path)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(path, index) else { break }
+        if mimeFilePathAcceptable(byte) {
+            discard builder.WriteCodePoint(byte)
+        } else {
+            discard builder.WriteCodePoint(37)
+            discard builder.WriteCodePoint(mimeHexUpper(byte >> 4))
+            discard builder.WriteCodePoint(mimeHexUpper(byte & 15))
+        }
+        index += 1
+    }
+    const finished = builder.Finish() else { return "" }
+    return finished
+}
+
+/// g_filename_to_uri for an absolute path without hostname.
+fn mimeFilenameToUri(path String) String {
+    const escaped = mimeEscapeFilePath(path)
+    return "file://" + escaped
+}
+
+fn mimeUnescapePath(value String) Option<String> {
+    var builder = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == 37 {
+            const decoded = mimeUriHex(value, index + 1)
+            if decoded < 0 return .None
+            const code = u64.From(decoded) else { return .None }
+            if code == 0 return .None
+            if code == 47 return .None
+            discard builder.WriteCodePoint(code)
+            index += 3
+            continue
+        }
+        discard builder.WriteCodePoint(byte)
+        index += 1
+    }
+    const result = builder.Finish() else { return .None }
+    return .Some(result)
+}
+
+/// g_filename_from_uri or None.
+fn mimeFilenameFromUri(uri String) Option<String> {
+    if text.ByteLen(uri) < 6 return .None
+    const headSlice = text.Slice(uri, 0, 5) else { return .None }
+    const head = text.Copy(headSlice)
+    if !mimeAsciiCaseEqual(head, "file:") return .None
+    const slashSlice = text.Slice(uri, 5, 6) else { return .None }
+    const slash = text.Copy(slashSlice)
+    if slash != "/" return .None
+    const size = text.ByteLen(uri)
+    var end = size
+    var query u64 = 6
+    while query < size {
+        const byte = text.ByteAt(uri, query) else { break }
+        if byte == 63 || byte == 35 {
+            end = query
+            break
+        }
+        query += 1
+    }
+    const restSlice = text.Slice(uri, 5, end) else { return .None }
+    const rest = text.Copy(restSlice)
+    const restSize = text.ByteLen(rest)
+    if restSize >= 3 {
+        const tripleSlice = text.Slice(rest, 0, 3) else { return .None }
+        const triple = text.Copy(tripleSlice)
+        if triple == "///" {
+            const sliced = text.Slice(uri, 7, end) else { return .None }
+            return mimeUnescapePath(text.Copy(sliced))
+        }
+    }
+    if restSize >= 2 {
+        const pairSlice = text.Slice(rest, 0, 2) else { return .None }
+        const pair = text.Copy(pairSlice)
+        if pair == "//" {
+            var hostEnd u64 = 2
+            while hostEnd < restSize {
+                const byte = text.ByteAt(rest, hostEnd) else { break }
+                if byte == 47 break
+                hostEnd += 1
+            }
+            if hostEnd >= restSize return .None
+            const hostSlice = text.Slice(rest, 2, hostEnd) else { return .None }
+            const host = text.Copy(hostSlice)
+            if host != "" && host != "localhost" return .None
+            const sliced = text.Slice(rest, hostEnd, restSize) else { return .None }
+            return mimeUnescapePath(text.Copy(sliced))
+        }
+    }
+    return mimeUnescapePath(rest)
+}
+
+/// g_build_filename of two elements on Unix.
+fn mimeBuildFilename(first String, second String) String {
+    const firstSize = text.ByteLen(first)
+    const secondSize = text.ByteLen(second)
+    if firstSize == 0 return text.Copy(second)
+    if secondSize == 0 return text.Copy(first)
+    var leadIndex u64 = 0
+    while leadIndex < firstSize {
+        const byte = text.ByteAt(first, leadIndex) else { break }
+        if byte != 47 break
+        leadIndex += 1
+    }
+    var firstEnd u64 = firstSize
+    while firstEnd > leadIndex && firstEnd > 0 {
+        const byte = text.ByteAt(first, firstEnd - 1) else { break }
+        if byte != 47 break
+        firstEnd -= 1
+    }
+    var secondStart u64 = 0
+    while secondStart < secondSize {
+        const byte = text.ByteAt(second, secondStart) else { break }
+        if byte != 47 break
+        secondStart += 1
+    }
+    var secondEnd u64 = secondSize
+    while secondEnd > secondStart && secondEnd > 0 {
+        const byte = text.ByteAt(second, secondEnd - 1) else { break }
+        if byte != 47 break
+        secondEnd -= 1
+    }
+    if firstEnd == leadIndex && secondEnd == secondStart {
+        if leadIndex == 0 return "/"
+        return text.Copy(first)
+    }
+    const leadSlice = text.Slice(first, 0, firstEnd) else { return "" }
+    const leadPart = text.Copy(leadSlice)
+    if secondEnd == secondStart {
+        if firstEnd == leadIndex {
+            if leadIndex == 0 return "/"
+            return text.Copy(first)
+        }
+        return leadPart
+    }
+    const secondSlice = text.Slice(second, secondStart, secondEnd) else { return leadPart }
+    const secondPart = text.Copy(secondSlice)
+    if firstEnd == leadIndex {
+        if leadIndex == 0 {
+            return "/" + secondPart
+        }
+        return leadPart + "/" + secondPart
+    }
+    return leadPart + "/" + secondPart
+}
+
+/// g_canonicalize_filename for an absolute path or a relative path against PWD.
+fn mimeCanonicalize(value String) String {
+    var canon = text.Copy(value)
+    if !mimePathIsAbsolute(value) {
+        var cwd = ""
+        match mimeEnv("PWD") {
+            Some(current): { cwd = text.Copy(current) }
+            None: {}
+        }
+        canon = mimeBuildFilename(cwd, value)
+    }
+    const size = text.ByteLen(canon)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(canon, index) else { break }
+        if byte != 47 break
+        index += 1
+    }
+    var prefix = "/"
+    if index == 2 {
+        prefix = "//"
+    }
+    var output = text.Copy(prefix)
+    var outputStarted = false
+    var input u64 = index
+    while input < size {
+        while input < size {
+            const byte = text.ByteAt(canon, input) else { break }
+            if byte != 47 break
+            input += 1
+        }
+        if input >= size break
+        var componentEnd u64 = input
+        while componentEnd < size {
+            const byte = text.ByteAt(canon, componentEnd) else { break }
+            if byte == 47 break
+            componentEnd += 1
+        }
+        const componentSlice = text.Slice(canon, input, componentEnd) else { break }
+        const component = text.Copy(componentSlice)
+        input = componentEnd
+        if component == "." {
+            continue
+        }
+        if component == ".." {
+            if outputStarted {
+                var cut = text.ByteLen(output)
+                if cut > 0 {
+                    cut -= 1
+                }
+                while cut > 0 {
+                    const byte = text.ByteAt(output, cut) else { break }
+                    if byte == 47 break
+                    cut -= 1
+                }
+                if cut == 0 {
+                    output = text.Copy(prefix)
+                    outputStarted = false
+                } else {
+                    const keptSlice = text.Slice(output, 0, cut) else { break }
+                    output = text.Copy(keptSlice)
+                    if text.ByteLen(output) <= text.ByteLen(prefix) {
+                        outputStarted = false
+                    }
+                }
+            }
+            continue
+        }
+        if outputStarted {
+            output = output + "/" + component
+        } else {
+            output = output + component
+            outputStarted = true
+        }
+    }
+    if !outputStarted return text.Copy(prefix)
+    return output
+}

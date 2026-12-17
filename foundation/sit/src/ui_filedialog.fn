@@ -6,6 +6,7 @@ import std.bytes
 import std.collections
 import std.concurrent
 import std.text
+import sit.gio as gio
 
 /// GtkDialogError: the ways an asynchronous dialog operation ends without a result.
 enum DialogError {
@@ -135,31 +136,9 @@ fn mimeDataFile(directory String, name String) String {
     directory + "/mime/" + name
 }
 
-/// g_content_type_from_mime_type: the mime type with its alias resolved through mime/aliases.
+/// g_content_type_from_mime_type: the mime type with its alias resolved.
 fn contentTypeFromMimeType(mimeType String) String {
-    var directories = mimeDataDirectories()
-    var index u64 = 0
-    while index < directories.len() {
-        const directory = visitArena<String, String>(&directories, index, fn(entry String) String { text.Copy(entry) })
-        index += 1
-        const data = loadFileBytes(mimeDataFile(directory, "aliases")) else { continue }
-        const content = bytesText(data) else { continue }
-        const prefix = mimeType + " "
-        var start u64 = 0
-        var cursor u64 = 0
-        const total = text.ByteLen(content)
-        while cursor <= total {
-            if cursor == total || utf8Byte(content, cursor) == 10 {
-                const line = sliceOrEmpty(content, start, cursor)
-                if text.StartsWith(line, prefix) {
-                    return sliceOrEmpty(line, text.ByteLen(prefix), text.ByteLen(line))
-                }
-                start = cursor + 1
-            }
-            cursor += 1
-        }
-    }
-    text.Copy(mimeType)
+    gio.ContentTypeFromMimeType(mimeType)
 }
 
 /// g_content_type_get_description: the untranslated comment of the shared-mime-info entry.

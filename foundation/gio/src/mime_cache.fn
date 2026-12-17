@@ -1,0 +1,680 @@
+package sit.gio
+
+import std.bytes
+import std.text
+import sinty.collections
+
+struct cacheMagicMatch {
+    mime String
+    has bool
+    prio i32
+}
+
+fn cacheInfoAt(&db MimeDbState, ci i32) mimeCacheInfo {
+    var info = mimeCacheInfo { start = 0 size = 0 minor = 0 }
+    db.caches.Visit(ci, fn(item mimeCacheInfo) void capture(&info) { info = item })
+    return info
+}
+
+fn cacheByte(&db MimeDbState, ci i32, offset u64) u64 {
+    const info = cacheInfoAt(&db, ci)
+    const sizeWide = u64.From(info.size) else { return 0 }
+    if offset >= sizeWide return 0
+    const startWide = u64.From(info.start) else { return 0 }
+    return mimeVecByte(&db.cacheData, startWide + offset)
+}
+
+fn cacheU16(&db MimeDbState, ci i32, offset u64) u64 {
+    return (cacheByte(&db, ci, offset) << 8) | cacheByte(&db, ci, offset + 1)
+}
+
+fn cacheU32(&db MimeDbState, ci i32, offset u64) u64 {
+    return (cacheByte(&db, ci, offset) << 24) | (cacheByte(&db, ci, offset + 1) << 16) | (cacheByte(&db, ci, offset + 2) << 8) | cacheByte(&db, ci, offset + 3)
+}
+
+fn cacheOutOfBounds(&db MimeDbState, ci i32, offset u64, n u64, recordSize u64) bool {
+    const info = cacheInfoAt(&db, ci)
+    const sizeWide = u64.From(info.size) else { return true }
+    if (offset & 3) != 0 return true
+    if offset > sizeWide return true
+    const remaining = sizeWide - offset
+    if n > remaining / recordSize return true
+    return false
+}
+
+fn cacheCmp(&db MimeDbState, ci i32, offset u64, value String) i32 {
+    const info = cacheInfoAt(&db, ci)
+    const sizeWide = u64.From(info.size) else { return 1 }
+    const valueLength = text.ByteLen(value)
+    var index u64 = 0
+    while true {
+        var cacheByteValue u64 = 0
+        if offset + index < sizeWide {
+            cacheByteValue = cacheByte(&db, ci, offset + index)
+        }
+        var valueByte u64 = 0
+        if index < valueLength {
+            const readByte = text.ByteAt(value, index) else { 0 }
+            valueByte = readByte
+        }
+        if cacheByteValue < valueByte return -1
+        if cacheByteValue > valueByte return 1
+        if cacheByteValue == 0 return 0
+        index += 1
+    }
+    return 0
+}
+
+fn cacheGetCString(&db MimeDbState, ci i32, offset u64) String {
+    const info = cacheInfoAt(&db, ci)
+    const sizeWide = u64.From(info.size) else { return "" }
+    var values = collections.NewVec<u8>()
+    var index u64 = 0
+    while offset + index < sizeWide {
+        const byte = cacheByte(&db, ci, offset + index)
+        if byte == 0 break
+        const converted = u8.From(byte) else { 0 }
+        values.Push(converted)
+        index += 1
+    }
+    return mimeVecText(&values)
+}
+
+fn cacheAliasLookup(&db MimeDbState, alias String) Option<String> {
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        const info = cacheInfoAt(&db, ci)
+        const sizeWide = u64.From(info.size) else { 0 }
+        const listOffset = cacheU32(&db, ci, 4)
+        if !cacheOutOfBounds(&db, ci, listOffset, 1, 4) {
+            const nEntries = cacheU32(&db, ci, listOffset)
+            const entriesBase = listOffset + 4
+            if !cacheOutOfBounds(&db, ci, entriesBase, nEntries, 8) {
+                var min i64 = 0
+                const maxWide = i64.From(nEntries) else { 0 }
+                var max i64 = maxWide - 1
+                while max >= min {
+                    const mid = (min + max) / 2
+                    const midWide = u64.From(mid) else { 0 }
+                    const keyOffset = cacheU32(&db, ci, entriesBase + 8 * midWide)
+                    const cmp = cacheCmp(&db, ci, keyOffset, alias)
+                    if cmp < 0 {
+                        min = mid + 1
+                    }
+                    if cmp > 0 {
+                        max = mid - 1
+                    }
+                    if cmp == 0 {
+                        const valueOffset = cacheU32(&db, ci, entriesBase + 8 * midWide + 4)
+                        return .Some(cacheGetCString(&db, ci, valueOffset))
+                    }
+                }
+            }
+        }
+        ci += 1
+    }
+    return .None
+}
+
+fn cacheLookupLiteral(&db MimeDbState, fileName String, caseSensitiveCheck bool) Option<String> {
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        const info = cacheInfoAt(&db, ci)
+        const listOffset = cacheU32(&db, ci, 12)
+        if !cacheOutOfBounds(&db, ci, listOffset, 1, 4) {
+            const nEntries = cacheU32(&db, ci, listOffset)
+            const entriesBase = listOffset + 4
+            if !cacheOutOfBounds(&db, ci, entriesBase, nEntries, 12) {
+                var min i64 = 0
+                const maxWide = i64.From(nEntries) else { 0 }
+                var max i64 = maxWide - 1
+                while max >= min {
+                    const mid = (min + max) / 2
+                    const midWide = u64.From(mid) else { 0 }
+                    const entryBase = entriesBase + 12 * midWide
+                    const keyOffset = cacheU32(&db, ci, entryBase)
+                    const cmp = cacheCmp(&db, ci, keyOffset, fileName)
+                    if cmp < 0 {
+                        min = mid + 1
+                    }
+                    if cmp > 0 {
+                        max = mid - 1
+                    }
+                    if cmp == 0 {
+                        const weightWord = cacheU32(&db, ci, entryBase + 8)
+                        const caseSensitive = (weightWord & 256) != 0
+                        if caseSensitiveCheck || !caseSensitive {
+                            const valueOffset = cacheU32(&db, ci, entryBase + 4)
+                            return .Some(cacheGetCString(&db, ci, valueOffset))
+                        }
+                        return .None
+                    }
+                }
+            }
+        }
+        ci += 1
+    }
+    return .None
+}
+
+fn cacheLookupFnmatch(&db MimeDbState, fileName String, limit i32, caseSensitiveCheck bool) collections.Vec<mimeGlobWeight> {
+    var out = collections.NewVec<mimeGlobWeight>()
+    if limit <= 0 return out
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches && out.Len() < limit {
+        const info = cacheInfoAt(&db, ci)
+        const listOffset = cacheU32(&db, ci, 20)
+        if !cacheOutOfBounds(&db, ci, listOffset, 1, 4) {
+            const nEntries = cacheU32(&db, ci, listOffset)
+            const entriesBase = listOffset + 4
+            if !cacheOutOfBounds(&db, ci, entriesBase, nEntries, 12) {
+                var j u64 = 0
+                while j < nEntries && out.Len() < limit {
+                    const entryBase = entriesBase + 12 * j
+                    const patternOffset = cacheU32(&db, ci, entryBase)
+                    const mimeOffset = cacheU32(&db, ci, entryBase + 4)
+                    const weightWord = cacheU32(&db, ci, entryBase + 8)
+                    const caseSensitive = (weightWord & 256) != 0
+                    const weight = i32.From(weightWord & 255) else { 0 }
+                    if caseSensitiveCheck || !caseSensitive {
+                        const pattern = cacheGetCString(&db, ci, patternOffset)
+                        if mimeFnmatch(pattern, fileName) {
+                            out.Push(mimeGlobWeight { mime = cacheGetCString(&db, ci, mimeOffset) weight = weight })
+                        }
+                    }
+                    j += 1
+                }
+            }
+        }
+        ci += 1
+    }
+    return out
+}
+
+fn cacheNodeLookupSuffix(&db MimeDbState, ci i32, nEntries u64, offset u64, fileName String, len i32, caseSensitiveCheck bool, limit i32) collections.Vec<mimeGlobWeight> {
+    var result = collections.NewVec<mimeGlobWeight>()
+    if limit <= 0 || len <= 0 || nEntries == 0 return result
+    const lastIndex = u64.From(len - 1) else { return result }
+    const byte = text.ByteAt(fileName, lastIndex) else { return result }
+    const character = mimeSignedByte(byte)
+    var min i64 = 0
+    const maxWide = i64.From(nEntries) else { 0 }
+    var max i64 = maxWide - 1
+    while max >= min {
+        const mid = (min + max) / 2
+        const midWide = u64.From(mid) else { 0 }
+        const nodeBase = offset + 12 * midWide
+        const matchChar = cacheU32(&db, ci, nodeBase)
+        const characterWide = u64.From(character)
+        if matchChar < characterWide {
+            min = mid + 1
+        }
+        if matchChar > characterWide {
+            max = mid - 1
+        }
+        if matchChar == characterWide {
+            const newLen = len - 1
+            const nChildren = cacheU32(&db, ci, nodeBase + 4)
+            const childOffset = cacheU32(&db, ci, nodeBase + 8)
+            if cacheOutOfBounds(&db, ci, childOffset, nChildren, 12) {
+                min = mid + 1
+                continue
+            }
+            if newLen > 0 {
+                result = cacheNodeLookupSuffix(&db, ci, nChildren, childOffset, fileName, newLen, caseSensitiveCheck, limit)
+            }
+            if result.Len() == 0 {
+                var i u64 = 0
+                while result.Len() < limit && i < nChildren {
+                    const childBase = childOffset + 12 * i
+                    const childChar = cacheU32(&db, ci, childBase)
+                    if childChar != 0 break
+                    const mimeOffset = cacheU32(&db, ci, childBase + 4)
+                    const weightWord = cacheU32(&db, ci, childBase + 8)
+                    const caseSensitive = (weightWord & 256) != 0
+                    const weight = i32.From(weightWord & 255) else { 0 }
+                    if caseSensitiveCheck || !caseSensitive {
+                        result.Push(mimeGlobWeight { mime = cacheGetCString(&db, ci, mimeOffset) weight = weight })
+                    }
+                    i += 1
+                }
+            }
+            return result
+        }
+    }
+    return result
+}
+
+fn cacheLookupSuffix(&db MimeDbState, fileName String, len i32, caseSensitiveCheck bool, limit i32) collections.Vec<mimeGlobWeight> {
+    var out = collections.NewVec<mimeGlobWeight>()
+    if limit <= 0 return out
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches && out.Len() < limit {
+        const info = cacheInfoAt(&db, ci)
+        const listOffset = cacheU32(&db, ci, 16)
+        if !cacheOutOfBounds(&db, ci, listOffset, 1, 8) {
+            const nEntries = cacheU32(&db, ci, listOffset)
+            const offset = cacheU32(&db, ci, listOffset + 4)
+            if !cacheOutOfBounds(&db, ci, offset, nEntries, 12) {
+                const remaining = limit - out.Len()
+                const part = cacheNodeLookupSuffix(&db, ci, nEntries, offset, fileName, len, caseSensitiveCheck, remaining)
+                part.Each(fn(index i32, item mimeGlobWeight) void capture(&out) {
+                    discard index
+                    out.Push(mimeGlobWeight { mime = text.Copy(item.mime) weight = item.weight })
+                })
+            }
+        }
+        ci += 1
+    }
+    return out
+}
+
+/// cache_glob_lookup_file_name.
+fn CacheGlobLookupFileNames(&db MimeDbState, fileName String, limit i32) collections.Vec<String> {
+    var result = collections.NewVec<String>()
+    if limit <= 0 return result
+    const lower = mimeAsciiLowerString(fileName)
+    match cacheLookupLiteral(&db, lower, false) {
+        Some(value): {
+            result.Push(text.Copy(value))
+            return result
+        }
+        None: {}
+    }
+    match cacheLookupLiteral(&db, fileName, true) {
+        Some(value): {
+            result.Push(text.Copy(value))
+            return result
+        }
+        None: {}
+    }
+    const len = text.ByteLen(fileName)
+    const lenI32 = i32.From(len) else { 0 }
+    var mimes = cacheLookupSuffix(&db, lower, lenI32, false, 10)
+    if mimes.Len() < 2 {
+        const remaining = 10 - mimes.Len()
+        const second = cacheLookupSuffix(&db, fileName, lenI32, true, remaining)
+        second.Each(fn(index i32, item mimeGlobWeight) void capture(&mimes) {
+            discard index
+            mimes.Push(mimeGlobWeight { mime = text.Copy(item.mime) weight = item.weight })
+        })
+    }
+    if mimes.Len() == 0 {
+        const first = cacheLookupFnmatch(&db, lower, 10, false)
+        first.Each(fn(index i32, item mimeGlobWeight) void capture(&mimes) {
+            discard index
+            mimes.Push(mimeGlobWeight { mime = text.Copy(item.mime) weight = item.weight })
+        })
+    }
+    if mimes.Len() < 2 {
+        const remaining = 10 - mimes.Len()
+        const second = cacheLookupFnmatch(&db, fileName, remaining, true)
+        second.Each(fn(index i32, item mimeGlobWeight) void capture(&mimes) {
+            discard index
+            mimes.Push(mimeGlobWeight { mime = text.Copy(item.mime) weight = item.weight })
+        })
+    }
+    globFilterOutDupes(&mimes)
+    mimes.Sort(fn(left mimeGlobWeight, right mimeGlobWeight) i32 { return globWeightCompare(left, right) })
+    var count = mimes.Len()
+    if count > limit {
+        count = limit
+    }
+    var index = 0
+    while index < count {
+        mimes.Visit(index, fn(item mimeGlobWeight) void capture(&result) { result.Push(text.Copy(item.mime)) })
+        index += 1
+    }
+    return result
+}
+
+fn cacheMaxBufferExtents(&db MimeDbState) i32 {
+    var maxExtent u64 = 0
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        const offset = cacheU32(&db, ci, 24)
+        if !cacheOutOfBounds(&db, ci, offset, 1, 8) {
+            const extent = cacheU32(&db, ci, offset + 4)
+            if extent > maxExtent {
+                maxExtent = extent
+            }
+        }
+        ci += 1
+    }
+    const converted = i32.From(maxExtent) else { 0 }
+    return converted
+}
+
+fn cacheMagicMatchletCompareToData(&db MimeDbState, ci i32, offset u64, data bytes.Bytes, len u64) bool {
+    const rangeStart = cacheU32(&db, ci, offset)
+    const rangeLength = cacheU32(&db, ci, offset + 4)
+    const dataLength = cacheU32(&db, ci, offset + 12)
+    const dataOffset = cacheU32(&db, ci, offset + 16)
+    const maskOffset = cacheU32(&db, ci, offset + 20)
+    var i = rangeStart
+    const limit = rangeStart + rangeLength
+    while i < limit {
+        if i + dataLength > len return false
+        var valid = true
+        if maskOffset != 0 {
+            var j u64 = 0
+            while j < dataLength {
+                const wanted = cacheByte(&db, ci, dataOffset + j)
+                const maskByte = cacheByte(&db, ci, maskOffset + j)
+                const actual = mimeBytesAt(data, j + i)
+                if (wanted & maskByte) != (actual & maskByte) {
+                    valid = false
+                    break
+                }
+                j += 1
+            }
+        } else {
+            var j u64 = 0
+            while j < dataLength {
+                if cacheByte(&db, ci, dataOffset + j) != mimeBytesAt(data, i + j) {
+                    valid = false
+                    break
+                }
+                j += 1
+            }
+        }
+        if valid return true
+        i += 1
+    }
+    return false
+}
+
+fn cacheMagicMatchletCompare(&db MimeDbState, ci i32, offset u64, data bytes.Bytes, len u64) bool {
+    const nChildren = cacheU32(&db, ci, offset + 24)
+    const childOffset = cacheU32(&db, ci, offset + 28)
+    if cacheOutOfBounds(&db, ci, childOffset, nChildren, 32) return false
+    if cacheMagicMatchletCompareToData(&db, ci, offset, data, len) {
+        if nChildren == 0 return true
+        var i u64 = 0
+        while i < nChildren {
+            if cacheMagicMatchletCompare(&db, ci, childOffset + 32 * i, data, len) return true
+            i += 1
+        }
+    }
+    return false
+}
+
+fn cacheMagicCompareToData(&db MimeDbState, ci i32, offset u64, data bytes.Bytes, len u64) cacheMagicMatch {
+    var none = cacheMagicMatch { mime = "" has = false prio = 0 }
+    const priority = cacheU32(&db, ci, offset)
+    const mimetypeOffset = cacheU32(&db, ci, offset + 4)
+    const nMatchlets = cacheU32(&db, ci, offset + 8)
+    const matchletOffset = cacheU32(&db, ci, offset + 12)
+    if cacheOutOfBounds(&db, ci, matchletOffset, nMatchlets, 32) return none
+    var i u64 = 0
+    while i < nMatchlets {
+        if cacheMagicMatchletCompare(&db, ci, matchletOffset + i * 32, data, len) {
+            const convertedPriority = i32.From(priority) else { 0 }
+            return cacheMagicMatch { mime = cacheGetCString(&db, ci, mimetypeOffset) has = true prio = convertedPriority }
+        }
+        i += 1
+    }
+    return none
+}
+
+fn cacheMagicLookupData(&db MimeDbState, ci i32, data bytes.Bytes, len u64) cacheMagicMatch {
+    var none = cacheMagicMatch { mime = "" has = false prio = 0 }
+    const listOffset = cacheU32(&db, ci, 24)
+    if cacheOutOfBounds(&db, ci, listOffset, 1, 12) return none
+    const nEntries = cacheU32(&db, ci, listOffset)
+    const offset = cacheU32(&db, ci, listOffset + 8)
+    if cacheOutOfBounds(&db, ci, offset, nEntries, 16) return none
+    var j u64 = 0
+    while j < nEntries {
+        const found = cacheMagicCompareToData(&db, ci, offset + 16 * j, data, len)
+        if found.has return found
+        j += 1
+    }
+    return none
+}
+
+/// cache_get_mime_type_for_data.
+fn CacheGetMimeTypeForData(&db MimeDbState, data bytes.Bytes, len u64, candidates collections.Vec<String>, hasCandidates bool) cacheMagicMatch {
+    var priority i32 = 0
+    var mime = ""
+    var hasMime = false
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        const found = cacheMagicLookupData(&db, ci, data, len)
+        if found.prio > priority {
+            priority = found.prio
+            mime = text.Copy(found.mime)
+            hasMime = found.has
+        }
+        ci += 1
+    }
+    if priority > 0 && hasMime {
+        if hasCandidates {
+            var index = 0
+            while index < candidates.Len() {
+                var candidate = ""
+                candidates.Visit(index, fn(item String) void capture(&candidate) { candidate = text.Copy(item) })
+                if CacheMimeTypeSubclass(&db, candidate, mime) {
+                    return cacheMagicMatch { mime = candidate has = true prio = priority }
+                }
+                index += 1
+            }
+        }
+        if !hasCandidates {
+            return cacheMagicMatch { mime = mime has = true prio = priority }
+        }
+    }
+    if hasCandidates && candidates.Len() > 0 {
+        var first = ""
+        candidates.Visit(0, fn(item String) void capture(&first) { first = text.Copy(item) })
+        return cacheMagicMatch { mime = first has = true prio = priority }
+    }
+    return cacheMagicMatch { mime = "" has = false prio = priority }
+}
+
+fn cacheUnalias(&db MimeDbState, mime String) String {
+    match cacheAliasLookup(&db, mime) {
+        Some(value): { return value }
+        None: { return text.Copy(mime) }
+    }
+}
+
+fn cacheEndsWith(value String, suffix String) bool {
+    return text.EndsWith(value, suffix)
+}
+
+fn cacheMediaTypeEqual(left String, right String) bool {
+    const size = text.ByteLen(left)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(left, index) else { break }
+        if byte == 47 {
+            const prefixSlice = text.Slice(left, 0, index + 1) else { return false }
+            const prefix = text.Copy(prefixSlice)
+            return text.StartsWith(right, prefix)
+        }
+        index += 1
+    }
+    return false
+}
+
+fn cacheParentsForCache(&db MimeDbState, ci i32, umime String) collections.Vec<String> {
+    var parents = collections.NewVec<String>()
+    const info = cacheInfoAt(&db, ci)
+    const listOffset = cacheU32(&db, ci, 8)
+    if cacheOutOfBounds(&db, ci, listOffset, 1, 4) return parents
+    const nEntries = cacheU32(&db, ci, listOffset)
+    const entriesBase = listOffset + 4
+    if cacheOutOfBounds(&db, ci, entriesBase, nEntries, 8) return parents
+    var min i64 = 0
+    const maxWide = i64.From(nEntries) else { 0 }
+    var max i64 = maxWide - 1
+    while max >= min {
+        const mid = (min + max) / 2
+        const midWide = u64.From(mid) else { 0 }
+        const entryBase = entriesBase + 8 * midWide
+        const keyOffset = cacheU32(&db, ci, entryBase)
+        const cmp = cacheCmp(&db, ci, keyOffset, umime)
+        if cmp < 0 {
+            min = mid + 1
+        }
+        if cmp > 0 {
+            max = mid - 1
+        }
+        if cmp == 0 {
+            const parentsOffset = cacheU32(&db, ci, entryBase + 4)
+            const nParents = cacheU32(&db, ci, parentsOffset)
+            var j u64 = 0
+            while j < nParents {
+                const parentOffset = cacheU32(&db, ci, parentsOffset + 4 + 4 * j)
+                parents.Push(cacheGetCString(&db, ci, parentOffset))
+                j += 1
+            }
+            return parents
+        }
+    }
+    return parents
+}
+
+fn cacheSeenHas(&seen collections.Vec<String>, value String) bool {
+    var found = false
+    seen.Each(fn(index i32, item String) void capture(&found, value) {
+        discard index
+        if found return
+        if text.Equal(item, value) {
+            found = true
+        }
+    })
+    return found
+}
+
+fn cacheSubclassSeen(&db MimeDbState, mime String, base String, &seen collections.Vec<String>) bool {
+    const umime = cacheUnalias(&db, mime)
+    const ubase = cacheUnalias(&db, base)
+    if text.Equal(umime, ubase) return true
+    if cacheEndsWith(ubase, "/*") && cacheMediaTypeEqual(umime, ubase) return true
+    if text.Equal(ubase, "text/plain") && text.StartsWith(umime, "text/") return true
+    if text.Equal(ubase, "application/octet-stream") && !text.StartsWith(umime, "inode/") return true
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        const parents = cacheParentsForCache(&db, ci, umime)
+        var j = 0
+        while j < parents.Len() {
+            var parent = ""
+            parents.Visit(j, fn(item String) void capture(&parent) { parent = text.Copy(item) })
+            if !cacheSeenHas(&seen, parent) {
+                var nextSeen = collections.NewVec<String>()
+                seen.Each(fn(index i32, item String) void capture(&nextSeen) {
+                    discard index
+                    nextSeen.Push(text.Copy(item))
+                })
+                nextSeen.Push(text.Copy(parent))
+                if cacheSubclassSeen(&db, parent, ubase, &nextSeen) return true
+            }
+            j += 1
+        }
+        ci += 1
+    }
+    return false
+}
+
+/// _xdg_mime_cache_mime_type_subclass.
+fn CacheMimeTypeSubclass(&db MimeDbState, mime String, base String) bool {
+    var seen = collections.NewVec<String>()
+    return cacheSubclassSeen(&db, mime, base, &seen)
+}
+
+/// _xdg_mime_cache_list_mime_parents.
+fn CacheListMimeParents(&db MimeDbState, mime String) collections.Vec<String> {
+    var parents = collections.NewVec<String>()
+    const lookup = cacheUnalias(&db, mime)
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        const listOffset = cacheU32(&db, ci, 8)
+        if !cacheOutOfBounds(&db, ci, listOffset, 1, 4) {
+            const nEntries = cacheU32(&db, ci, listOffset)
+            const entriesBase = listOffset + 4
+            if !cacheOutOfBounds(&db, ci, entriesBase, nEntries, 8) {
+                var j u64 = 0
+                var searching = true
+                while j < nEntries && searching {
+                    const entryBase = entriesBase + 8 * j
+                    const mimeOffset = cacheU32(&db, ci, entryBase)
+                    if cacheCmp(&db, ci, mimeOffset, lookup) == 0 {
+                        const parentsOffset = cacheU32(&db, ci, entryBase + 4)
+                        const nParents = cacheU32(&db, ci, parentsOffset)
+                        var k u64 = 0
+                        while k < nParents && parents.Len() < 127 {
+                            const parentOffset = cacheU32(&db, ci, parentsOffset + 4 + 4 * k)
+                            const parent = cacheGetCString(&db, ci, parentOffset)
+                            if !cacheSeenHas(&parents, parent) {
+                                parents.Push(text.Copy(parent))
+                            }
+                            k += 1
+                        }
+                        searching = false
+                    }
+                    j += 1
+                }
+            }
+        }
+        ci += 1
+    }
+    return parents
+}
+
+fn cacheLookupIcon(&db MimeDbState, mime String, header u64) Option<String> {
+    var ci = 0
+    const caches = db.caches.Len()
+    while ci < caches {
+        if !cacheOutOfBounds(&db, ci, header, 1, 4) {
+            const listOffset = cacheU32(&db, ci, header)
+            if !cacheOutOfBounds(&db, ci, listOffset, 1, 4) {
+                const nEntries = cacheU32(&db, ci, listOffset)
+                const entriesBase = listOffset + 4
+                if !cacheOutOfBounds(&db, ci, entriesBase, nEntries, 8) {
+                    var min i64 = 0
+                    const maxWide = i64.From(nEntries) else { 0 }
+                    var max i64 = maxWide - 1
+                    while max >= min {
+                        const mid = (min + max) / 2
+                        const midWide = u64.From(mid) else { 0 }
+                        const entryBase = entriesBase + 8 * midWide
+                        const keyOffset = cacheU32(&db, ci, entryBase)
+                        const cmp = cacheCmp(&db, ci, keyOffset, mime)
+                        if cmp < 0 {
+                            min = mid + 1
+                        }
+                        if cmp > 0 {
+                            max = mid - 1
+                        }
+                        if cmp == 0 {
+                            const valueOffset = cacheU32(&db, ci, entryBase + 4)
+                            return .Some(cacheGetCString(&db, ci, valueOffset))
+                        }
+                    }
+                }
+            }
+        }
+        ci += 1
+    }
+    return .None
+}
+
+/// _xdg_mime_cache_get_icon.
+fn CacheGetIcon(&db MimeDbState, mime String) Option<String> {
+    return cacheLookupIcon(&db, mime, 32)
+}
+
+/// _xdg_mime_cache_get_generic_icon.
+fn CacheGetGenericIcon(&db MimeDbState, mime String) Option<String> {
+    return cacheLookupIcon(&db, mime, 36)
+}

@@ -1,5 +1,7 @@
 package sit
 
+import sit.gio as gio
+
 /// GtkDragIcon: the root shown on the drag surface of a drag.
 struct DragIcon implements Widget {
     id WidgetId
@@ -91,6 +93,17 @@ fn DragIconCreateWidgetForValue(value ContentValue) Option<WidgetRef> {
         colorSwatchSetCanDrop(swatch, false)
         colorSwatchSetRgba(swatch, value.GetRgba())
         return .Some(WidgetRef { id = swatch thread = currentUiThread() })
+    }
+    if value.Holds(ContentTypeFile()) {
+        const path = value.GetFile()
+        const primary = gio.FileQueryIconName(path) else { return .None }
+        const image = NewImageFromIconName(primary)
+        const imageId = image.id
+        ui.Edit(fn(&state UiState) void capture(imageId) {
+            const slot = liveSlot(&state, imageId) else { return }
+            addWidgetClass(&state, slot, "large-icons")
+        })
+        return .Some(WidgetRef { id = imageId thread = currentUiThread() })
     }
     .None
 }

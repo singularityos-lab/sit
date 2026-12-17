@@ -1,0 +1,610 @@
+package sit.gio
+
+import linux
+import std.bytes
+import std.text
+import sinty.collections
+
+struct mimeCacheInfo {
+    start i32
+    size i32
+    minor i32
+}
+
+struct mimeAliasEntry {
+    alias String
+    mime String
+}
+
+struct mimeParentNode {
+    name String
+    next i32
+}
+
+struct mimeParentGroup {
+    mime String
+    head i32
+    count i32
+}
+
+struct mimeIconEntry {
+    mime String
+    icon String
+}
+
+/// The process's MIME database: text databases and loaded caches.
+struct MimeDbState {
+    initialized bool
+    useCache bool
+    cacheData collections.Vec<u8>
+    caches collections.Vec<mimeCacheInfo>
+    globs MimeGlobHash
+    magic MimeMagic
+    aliases collections.Vec<mimeAliasEntry>
+    parentGroups collections.Vec<mimeParentGroup>
+    parentNodes collections.Vec<mimeParentNode>
+    icons collections.Vec<mimeIconEntry>
+    genericIcons collections.Vec<mimeIconEntry>
+    userDirsLoaded bool
+    userDirs collections.Vec<String>
+}
+
+@threadlocal
+var mimeDb MimeDbState = MimeDbState {
+    initialized = false
+    useCache = false
+    cacheData = collections.NewVec<u8>()
+    caches = collections.NewVec<mimeCacheInfo>()
+    globs = NewMimeGlobHash()
+    magic = NewMimeMagic()
+    aliases = collections.NewVec<mimeAliasEntry>()
+    parentGroups = collections.NewVec<mimeParentGroup>()
+    parentNodes = collections.NewVec<mimeParentNode>()
+    icons = collections.NewVec<mimeIconEntry>()
+    genericIcons = collections.NewVec<mimeIconEntry>()
+    userDirsLoaded = false
+    userDirs = collections.NewVec<String>()
+}
+
+/// A sniffed type and its magic priority.
+struct mimeSniff {
+    mime String
+    prio i32
+}
+
+fn mimeBuildDataDirs() collections.Vec<String> {
+    var dirs = collections.NewVec<String>()
+    var homeHandled = false
+    match mimeEnv("XDG_DATA_HOME") {
+        Some(value): {
+            dirs.Push(value + "/mime/")
+            homeHandled = true
+        }
+        None: {}
+    }
+    if !homeHandled {
+        match mimeEnv("HOME") {
+            Some(home): { dirs.Push(home + "/.local/share/mime/") }
+            None: {}
+        }
+    }
+    const dataDirs = match mimeEnv("XDG_DATA_DIRS") {
+        Some(value): value
+        None: "/usr/local/share/:/usr/share/"
+    }
+    const size = text.ByteLen(dataDirs)
+    var start u64 = 0
+    var index u64 = 0
+    while index <= size {
+        var atEnd = index == size
+        if !atEnd {
+            const byte = text.ByteAt(dataDirs, index) else { 0 }
+            atEnd = byte == 58
+        }
+        if atEnd {
+            if index > start {
+                const slice = text.Slice(dataDirs, start, index) else { break }
+                dirs.Push(text.Copy(slice) + "/mime/")
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    return dirs
+}
+
+fn mimeFileExists(path String) bool {
+    match linux.Status(path) {
+        Ok(info): {
+            discard info
+            return true
+        }
+        Err(error): {
+            discard error
+            return false
+        }
+    }
+}
+
+fn mimeInitFromDirectory(&state MimeDbState, directory String) void {
+    const cachePath = directory + "/mime.cache"
+    if mimeFileExists(cachePath) {
+        const loaded = mimeReadBytes(cachePath, 268435456)
+        match loaded {
+            Some(data): {
+                const size = mimeBytesLen(data)
+                if size >= 40 {
+                    const major = (mimeBytesAt(data, 0) << 8) | mimeBytesAt(data, 1)
+                    const minor = (mimeBytesAt(data, 2) << 8) | mimeBytesAt(data, 3)
+                    if major == 1 && minor >= 1 && minor <= 2 {
+                        const start = state.cacheData.Len()
+                        var index u64 = 0
+                        while index < size {
+                            const byte = mimeBytesAt(data, index)
+                            const converted = u8.From(byte) else { 0 }
+                            state.cacheData.Push(converted)
+                            index += 1
+                        }
+                        const sizeI32 = i32.From(size) else { 0 }
+                        const minorI32 = i32.From(minor) else { 0 }
+                        state.caches.Push(mimeCacheInfo { start = start size = sizeI32 minor = minorI32 })
+                        return
+                    }
+                }
+            }
+            None: {}
+        }
+    }
+    const globs2Path = directory + "/globs2"
+    if mimeFileExists(globs2Path) {
+        MimeGlobReadFromFile(&state.globs, globs2Path, true)
+    } else {
+        const globsPath = directory + "/globs"
+        if mimeFileExists(globsPath) {
+            MimeGlobReadFromFile(&state.globs, globsPath, false)
+        }
+    }
+    const magicPath = directory + "/magic"
+    if mimeFileExists(magicPath) {
+        MimeMagicReadFromFile(&state.magic, magicPath)
+    }
+    mimeAliasReadFromFile(&state, directory + "/aliases")
+    mimeParentReadFromFile(&state, directory + "/subclasses")
+    mimeIconReadFromFile(&state, directory + "/icons", false)
+    mimeIconReadFromFile(&state, directory + "/generic-icons", true)
+}
+
+fn mimeEnsureInit(&state MimeDbState) void {
+    if state.initialized return
+    state.initialized = true
+    const dirs = mimeBuildDataDirs()
+    var index = 0
+    const count = dirs.Len()
+    while index < count {
+        var directory = ""
+        dirs.Visit(index, fn(item String) void capture(&directory) { directory = text.Copy(item) })
+        mimeInitFromDirectory(&state, directory)
+        index += 1
+    }
+    state.useCache = state.caches.Len() > 0
+}
+
+fn mimeReadLines(path String) collections.Vec<String> {
+    var lines = collections.NewVec<String>()
+    const loaded = mimeReadBytes(path, 67108864) else { return lines }
+    const data = loaded
+    const size = mimeBytesLen(data)
+    var offset u64 = 0
+    while offset < size {
+        var take u64 = 254
+        if offset + take > size {
+            take = size - offset
+        }
+        var index u64 = 0
+        var stop = take
+        while index < take {
+            const byte = mimeBytesAt(data, offset + index)
+            if byte == 10 {
+                stop = index + 1
+                break
+            }
+            index += 1
+        }
+        const chunk = mimeBytesSliceText(data, offset, stop)
+        lines.Push(text.Copy(chunk))
+        offset += stop
+    }
+    return lines
+}
+
+fn mimeSplitKeyLine(line String, separator u64) Option<[2]String> {
+    const size = text.ByteLen(line)
+    if size == 0 return .None
+    const firstByte = text.ByteAt(line, 0) else { 0 }
+    if firstByte == 35 return .None
+    const sep = globFindByte(line, separator)
+    if sep < 0 return .None
+    const cut = u64.From(sep) else { return .None }
+    const remainder = size - (cut + 1)
+    if remainder == 0 return .None
+    const keySlice = text.Slice(line, 0, cut) else { return .None }
+    const valueSlice = text.Slice(line, cut + 1, size - 1) else { return .None }
+    return .Some([text.Copy(keySlice), text.Copy(valueSlice)])
+}
+
+fn mimeAliasReadFromFile(&state MimeDbState, path String) void {
+    const lines = mimeReadLines(path)
+    var index = 0
+    const count = lines.Len()
+    while index < count {
+        var line = ""
+        lines.Visit(index, fn(item String) void capture(&line) { line = text.Copy(item) })
+        index += 1
+        match mimeSplitKeyLine(line, 32) {
+            Some(parts): {
+                state.aliases.Push(mimeAliasEntry { alias = text.Copy(parts[0]) mime = text.Copy(parts[1]) })
+            }
+            None: {}
+        }
+    }
+    if state.aliases.Len() > 1 {
+        state.aliases.Sort(fn(first mimeAliasEntry, second mimeAliasEntry) i32 {
+            return text.Compare(first.alias, second.alias)
+        })
+    }
+}
+
+fn mimeParentGroupFind(&state MimeDbState, mime String) i32 {
+    var index = 0
+    const count = state.parentGroups.Len()
+    while index < count {
+        var current = ""
+        state.parentGroups.Visit(index, fn(item mimeParentGroup) void capture(&current) { current = text.Copy(item.mime) })
+        if text.Equal(current, mime) return index
+        index += 1
+    }
+    return -1
+}
+
+fn mimeParentReadFromFile(&state MimeDbState, path String) void {
+    const lines = mimeReadLines(path)
+    var index = 0
+    const count = lines.Len()
+    while index < count {
+        var line = ""
+        lines.Visit(index, fn(item String) void capture(&line) { line = text.Copy(item) })
+        index += 1
+        match mimeSplitKeyLine(line, 32) {
+            Some(parts): {
+                var groupIndex = mimeParentGroupFind(&state, parts[0])
+                if groupIndex < 0 {
+                    groupIndex = state.parentGroups.Len()
+                    state.parentGroups.Push(mimeParentGroup { mime = text.Copy(parts[0]) head = -1 count = 0 })
+                }
+                var head i32 = -1
+                var total i32 = 0
+                state.parentGroups.Visit(groupIndex, fn(item mimeParentGroup) void capture(&head, &total) {
+                    head = item.head
+                    total = item.count
+                })
+                const nodeIndex = state.parentNodes.Len()
+                state.parentNodes.Push(mimeParentNode { name = text.Copy(parts[1]) next = -1 })
+                if head < 0 {
+                    head = nodeIndex
+                } else {
+                    var current = head
+                    var steps = 0
+                    while steps < total - 1 {
+                        var nextIndex i32 = -1
+                        state.parentNodes.Visit(current, fn(item mimeParentNode) void capture(&nextIndex) {
+                            nextIndex = item.next
+                        })
+                        current = nextIndex
+                        steps += 1
+                    }
+                    state.parentNodes.Edit(current, fn(&item mimeParentNode) void capture(nodeIndex) {
+                        item.next = nodeIndex
+                    })
+                }
+                total += 1
+                state.parentGroups.Edit(groupIndex, fn(&item mimeParentGroup) void capture(head, total) {
+                    item.head = head
+                    item.count = total
+                })
+            }
+            None: {}
+        }
+    }
+    if state.parentGroups.Len() > 1 {
+        state.parentGroups.Sort(fn(first mimeParentGroup, second mimeParentGroup) i32 {
+            return text.Compare(first.mime, second.mime)
+        })
+    }
+}
+
+fn mimeIconReadFromFile(&state MimeDbState, path String, generic bool) void {
+    const lines = mimeReadLines(path)
+    var index = 0
+    const count = lines.Len()
+    while index < count {
+        var line = ""
+        lines.Visit(index, fn(item String) void capture(&line) { line = text.Copy(item) })
+        index += 1
+        match mimeSplitKeyLine(line, 58) {
+            Some(parts): {
+                if generic {
+                    state.genericIcons.Push(mimeIconEntry { mime = text.Copy(parts[0]) icon = text.Copy(parts[1]) })
+                } else {
+                    state.icons.Push(mimeIconEntry { mime = text.Copy(parts[0]) icon = text.Copy(parts[1]) })
+                }
+            }
+            None: {}
+        }
+    }
+    if generic {
+        if state.genericIcons.Len() > 1 {
+            state.genericIcons.Sort(fn(first mimeIconEntry, second mimeIconEntry) i32 {
+                return text.Compare(first.mime, second.mime)
+            })
+        }
+    } else {
+        if state.icons.Len() > 1 {
+            state.icons.Sort(fn(first mimeIconEntry, second mimeIconEntry) i32 {
+                return text.Compare(first.mime, second.mime)
+            })
+        }
+    }
+}
+
+fn mimeAliasLookup(&state MimeDbState, alias String) Option<String> {
+    var min i64 = 0
+    const maxWide = i64.From(state.aliases.Len())
+    var max i64 = maxWide - 1
+    while max >= min {
+        const mid = (min + max) / 2
+        const midI32 = i32.From(mid) else { break }
+        var entry = mimeAliasEntry { alias = "" mime = "" }
+        state.aliases.Visit(midI32, fn(item mimeAliasEntry) void capture(&entry) {
+            entry = mimeAliasEntry { alias = text.Copy(item.alias) mime = text.Copy(item.mime) }
+        })
+        const cmp = text.Compare(entry.alias, alias)
+        if cmp < 0 {
+            min = mid + 1
+            continue
+        }
+        if cmp > 0 {
+            max = mid - 1
+            continue
+        }
+        return .Some(text.Copy(entry.mime))
+    }
+    return .None
+}
+
+fn mimeIconLookup(&state MimeDbState, mime String, generic bool) Option<String> {
+    var min i64 = 0
+    var count i32 = 0
+    if generic {
+        count = state.genericIcons.Len()
+    } else {
+        count = state.icons.Len()
+    }
+    const maxWide = i64.From(count)
+    var max i64 = maxWide - 1
+    while max >= min {
+        const mid = (min + max) / 2
+        const midI32 = i32.From(mid) else { break }
+        var entry = mimeIconEntry { mime = "" icon = "" }
+        if generic {
+            state.genericIcons.Visit(midI32, fn(item mimeIconEntry) void capture(&entry) {
+                entry = mimeIconEntry { mime = text.Copy(item.mime) icon = text.Copy(item.icon) }
+            })
+        } else {
+            state.icons.Visit(midI32, fn(item mimeIconEntry) void capture(&entry) {
+                entry = mimeIconEntry { mime = text.Copy(item.mime) icon = text.Copy(item.icon) }
+            })
+        }
+        const cmp = text.Compare(entry.mime, mime)
+        if cmp < 0 {
+            min = mid + 1
+            continue
+        }
+        if cmp > 0 {
+            max = mid - 1
+            continue
+        }
+        return .Some(text.Copy(entry.icon))
+    }
+    return .None
+}
+
+fn mimeTextParents(&state MimeDbState, umime String) collections.Vec<String> {
+    var parents = collections.NewVec<String>()
+    var min i64 = 0
+    const maxWide = i64.From(state.parentGroups.Len())
+    var max i64 = maxWide - 1
+    var searching = true
+    while max >= min && searching {
+        const mid = (min + max) / 2
+        const midI32 = i32.From(mid) else {
+            searching = false
+            continue
+        }
+        var group = mimeParentGroup { mime = "" head = -1 count = 0 }
+        state.parentGroups.Visit(midI32, fn(item mimeParentGroup) void capture(&group) {
+            group = mimeParentGroup { mime = text.Copy(item.mime) head = item.head count = item.count }
+        })
+        const cmp = text.Compare(group.mime, umime)
+        if cmp < 0 {
+            min = mid + 1
+            continue
+        }
+        if cmp > 0 {
+            max = mid - 1
+            continue
+        }
+        var current = group.head
+        var steps = 0
+        while current >= 0 && steps < group.count {
+            var name = ""
+            var nextIndex i32 = -1
+            state.parentNodes.Visit(current, fn(item mimeParentNode) void capture(&name, &nextIndex) {
+                name = text.Copy(item.name)
+                nextIndex = item.next
+            })
+            parents.Push(text.Copy(name))
+            current = nextIndex
+            steps += 1
+        }
+        searching = false
+    }
+    return parents
+}
+
+fn mimeTextUnalias(&state MimeDbState, mime String) String {
+    match mimeAliasLookup(&state, mime) {
+        Some(value): { return value }
+        None: { return text.Copy(mime) }
+    }
+}
+
+fn mimeSeenHas(&seen collections.Vec<String>, value String) bool {
+    var found = false
+    seen.Each(fn(index i32, item String) void capture(&found, value) {
+        discard index
+        if found return
+        if text.Equal(item, value) {
+            found = true
+        }
+    })
+    return found
+}
+
+fn mimeMediaTypeEqual(left String, right String) bool {
+    const size = text.ByteLen(left)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(left, index) else { break }
+        if byte == 47 {
+            const prefixSlice = text.Slice(left, 0, index + 1) else { return false }
+            const prefix = text.Copy(prefixSlice)
+            return text.StartsWith(right, prefix)
+        }
+        index += 1
+    }
+    return false
+}
+
+fn mimeTextSubclassSeen(&state MimeDbState, mime String, base String, &seen collections.Vec<String>) bool {
+    const umime = mimeTextUnalias(&state, mime)
+    const ubase = mimeTextUnalias(&state, base)
+    if text.Equal(umime, ubase) return true
+    if text.EndsWith(ubase, "/*") && mimeMediaTypeEqual(umime, ubase) return true
+    if text.Equal(ubase, "text/plain") && text.StartsWith(umime, "text/") return true
+    if text.Equal(ubase, "application/octet-stream") && !text.StartsWith(umime, "inode/") return true
+    const parents = mimeTextParents(&state, umime)
+    var index = 0
+    while index < parents.Len() {
+        var parent = ""
+        parents.Visit(index, fn(item String) void capture(&parent) { parent = text.Copy(item) })
+        if !mimeSeenHas(&seen, parent) {
+            var nextSeen = collections.NewVec<String>()
+            seen.Each(fn(i i32, item String) void capture(&nextSeen) {
+                discard i
+                nextSeen.Push(text.Copy(item))
+            })
+            nextSeen.Push(text.Copy(parent))
+            if mimeTextSubclassSeen(&state, parent, ubase, &nextSeen) return true
+        }
+        index += 1
+    }
+    return false
+}
+
+fn mimeTextSubclass(&state MimeDbState, mime String, base String) bool {
+    var seen = collections.NewVec<String>()
+    return mimeTextSubclassSeen(&state, mime, base, &seen)
+}
+
+fn mimeTextListParents(&state MimeDbState, mime String) collections.Vec<String> {
+    const lookup = mimeTextUnalias(&state, mime)
+    return mimeTextParents(&state, lookup)
+}
+
+fn mimeBinaryOrTextFallback(data bytes.Bytes, len u64) String {
+    var index u64 = 0
+    while index < 128 && index < len {
+        const byte = mimeBytesAt(data, index)
+        if byte < 32 && byte != 9 && byte != 10 && byte != 13 {
+            return "application/octet-stream"
+        }
+        index += 1
+    }
+    return "text/plain"
+}
+
+fn mimeSniffForData(&state MimeDbState, data bytes.Bytes, len u64) mimeSniff {
+    if len == 0 return mimeSniff { mime = "application/x-zerosize" prio = 100 }
+    if state.useCache {
+        var none = collections.NewVec<String>()
+        const picked = CacheGetMimeTypeForData(&state, data, len, none, false)
+        if picked.has {
+            return mimeSniff { mime = text.Copy(picked.mime) prio = picked.prio }
+        }
+        return mimeSniff { mime = mimeBinaryOrTextFallback(data, len) prio = picked.prio }
+    }
+    const found = MagicLookupFull(&state.magic, data, len)
+    if found.found {
+        return mimeSniff { mime = text.Copy(found.mime) prio = found.prio }
+    }
+    return mimeSniff { mime = mimeBinaryOrTextFallback(data, len) prio = 0 }
+}
+
+fn mimeNamesFromFileName(&state MimeDbState, fileName String, limit i32) collections.Vec<String> {
+    if state.useCache {
+        return CacheGlobLookupFileNames(&state, fileName, limit)
+    }
+    return MimeGlobLookupNames(&state.globs, fileName, limit)
+}
+
+fn mimeSubclassIn(&state MimeDbState, mime String, base String) bool {
+    if state.useCache {
+        return CacheMimeTypeSubclass(&state, mime, base)
+    }
+    return mimeTextSubclass(&state, mime, base)
+}
+
+fn mimeUnaliasIn(&state MimeDbState, mime String) String {
+    if state.useCache {
+        return cacheUnalias(&state, mime)
+    }
+    return mimeTextUnalias(&state, mime)
+}
+
+fn mimeIconIn(&state MimeDbState, mime String) Option<String> {
+    if state.useCache {
+        return CacheGetIcon(&state, mime)
+    }
+    return mimeIconLookup(&state, mime, false)
+}
+
+fn mimeGenericIconIn(&state MimeDbState, mime String) Option<String> {
+    if state.useCache {
+        return CacheGetGenericIcon(&state, mime)
+    }
+    return mimeIconLookup(&state, mime, true)
+}
+
+fn mimeMaxExtentsIn(&state MimeDbState) i32 {
+    if state.useCache {
+        return cacheMaxBufferExtents(&state)
+    }
+    return state.magic.maxExtent
+}
+
+fn mimeListParentsIn(&state MimeDbState, mime String) collections.Vec<String> {
+    if state.useCache {
+        return CacheListMimeParents(&state, mime)
+    }
+    return mimeTextListParents(&state, mime)
+}

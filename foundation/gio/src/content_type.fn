@@ -1,0 +1,669 @@
+package sit.gio
+
+import linux
+import std.bytes
+import std.text
+import sinty.collections
+
+/// The result of g_content_type_guess: the type and whether it is a guess.
+struct ContentTypeGuessResult {
+    Mime String
+    Uncertain bool
+}
+
+/// The content-type side of g_file_query_info.
+struct FileContentInfo {
+    Content String
+    FastContent String
+    Icon Icon
+    Symbolic Icon
+}
+
+fn contentTypeGuessIn(&state MimeDbState, hasName bool, name String, hasData bool, data bytes.Bytes, dataSize u64) ContentTypeGuessResult {
+    var uncertain = false
+    var nameMimetypes = collections.NewVec<String>()
+    if hasName {
+        const size = text.ByteLen(name)
+        var trailingSlash = false
+        if size > 0 {
+            const lastByte = text.ByteAt(name, size - 1) else { 0 }
+            trailingSlash = lastByte == 47
+        }
+        if trailingSlash {
+            nameMimetypes.Push("inode/directory")
+            uncertain = true
+        } else {
+            const basename = mimePathBasename(name)
+            nameMimetypes = mimeNamesFromFileName(&state, basename, 10)
+        }
+    }
+    if nameMimetypes.Len() == 1 {
+        var single = ""
+        nameMimetypes.Visit(0, fn(item String) void capture(&single) { single = text.Copy(item) })
+        return ContentTypeGuessResult { Mime = single Uncertain = uncertain }
+    }
+    var sniffed = "application/octet-stream"
+    var sniffedPrio i32 = 0
+    if hasData {
+        const sniff = mimeSniffForData(&state, data, dataSize)
+        sniffed = text.Copy(sniff.mime)
+        sniffedPrio = sniff.prio
+        if text.Equal(sniffed, "application/octet-stream") && contentTypeLooksLikeText(data, dataSize) {
+            sniffed = "text/plain"
+        }
+        if hasName && text.Equal(sniffed, "application/x-desktop") {
+            sniffed = "text/plain"
+        }
+    }
+    if nameMimetypes.Len() == 0 {
+        if text.Equal(sniffed, "application/octet-stream") {
+            uncertain = true
+        }
+        return ContentTypeGuessResult { Mime = sniffed Uncertain = uncertain }
+    }
+    var chosen = ""
+    var hasChosen = false
+    if !text.Equal(sniffed, "application/octet-stream") {
+        if sniffedPrio >= 80 {
+            chosen = sniffed
+            hasChosen = true
+        } else {
+            var index = 0
+            while index < nameMimetypes.Len() && !hasChosen {
+                var candidate = ""
+                nameMimetypes.Visit(index, fn(item String) void capture(&candidate) { candidate = text.Copy(item) })
+                if mimeSubclassIn(&state, candidate, sniffed) {
+                    chosen = candidate
+                    hasChosen = true
+                }
+                index += 1
+            }
+        }
+    }
+    if !hasChosen {
+        nameMimetypes.Visit(0, fn(item String) void capture(&chosen) { chosen = text.Copy(item) })
+        uncertain = true
+    }
+    return ContentTypeGuessResult { Mime = chosen Uncertain = uncertain }
+}
+
+fn contentTypeLooksLikeText(data bytes.Bytes, size u64) bool {
+    var index u64 = 0
+    while index < size {
+        const byte = mimeBytesAt(data, index)
+        const control = byte < 32 || byte == 127
+        var space = byte == 32 || byte == 9 || byte == 10 || byte == 12 || byte == 13
+        if control && !space && byte != 8 {
+            return false
+        }
+        index += 1
+    }
+    return true
+}
+
+fn contentTypeGenericIconNameIn(&state MimeDbState, mime String) String {
+    match mimeGenericIconIn(&state, mime) {
+        Some(value): { return value }
+        None: {}
+    }
+    const size = text.ByteLen(mime)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(mime, index) else { break }
+        if byte == 47 {
+            const prefixSlice = text.Slice(mime, 0, index) else { break }
+            return text.Copy(prefixSlice) + "-x-generic"
+        }
+        index += 1
+    }
+    return text.Copy(mime) + "-x-generic"
+}
+
+fn contentTypeIconIn(&state MimeDbState, mime String, symbolic bool) Icon {
+    var base = collections.NewVec<String>()
+    match mimeIconIn(&state, mime) {
+        Some(value): { base.Push(text.Copy(value)) }
+        None: {}
+    }
+    var mimetypeIcon = ""
+    const size = text.ByteLen(mime)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(mime, index) else { break }
+        if byte == 47 {
+            mimetypeIcon = mimetypeIcon + "-"
+        } else {
+            const slice = text.Slice(mime, index, index + 1) else { break }
+            mimetypeIcon = mimetypeIcon + text.Copy(slice)
+        }
+        index += 1
+    }
+    base.Push(text.Copy(mimetypeIcon))
+    base.Push(contentTypeGenericIconNameIn(&state, mime))
+    var names = collections.NewVec<String>()
+    if symbolic {
+        base.Each(fn(i i32, item String) void capture(&names) {
+            discard i
+            names.Push(text.Copy(item) + "-symbolic")
+        })
+        base.Each(fn(i i32, item String) void capture(&names) {
+            discard i
+            names.Push(text.Copy(item))
+        })
+    } else {
+        base.Each(fn(i i32, item String) void capture(&names) {
+            discard i
+            names.Push(text.Copy(item))
+        })
+    }
+    return Icon.Themed(NewThemedIconFromNames(names))
+}
+
+/// g_content_type_guess.
+fn ContentTypeGuess(filename Option<String>, data Option<bytes.Bytes>, dataSize u64) ContentTypeGuessResult {
+    match filename {
+        Some(name): {
+            const nameCopy = text.Copy(name)
+            match data {
+                Some(payload): {
+                    return mimeDb.Edit(fn(&state MimeDbState) ContentTypeGuessResult capture(nameCopy, payload, dataSize) {
+                        mimeEnsureInit(&state)
+                        return contentTypeGuessIn(&state, true, nameCopy, true, payload, dataSize)
+                    })
+                }
+                None: {
+                    return mimeDb.Edit(fn(&state MimeDbState) ContentTypeGuessResult capture(nameCopy, dataSize) {
+                        mimeEnsureInit(&state)
+                        const empty = bytes.FromText("")
+                        return contentTypeGuessIn(&state, true, nameCopy, false, empty, dataSize)
+                    })
+                }
+            }
+        }
+        None: {
+            match data {
+                Some(payload): {
+                    return mimeDb.Edit(fn(&state MimeDbState) ContentTypeGuessResult capture(payload, dataSize) {
+                        mimeEnsureInit(&state)
+                        return contentTypeGuessIn(&state, false, "", true, payload, dataSize)
+                    })
+                }
+                None: {
+                    return mimeDb.Edit(fn(&state MimeDbState) ContentTypeGuessResult capture(dataSize) {
+                        mimeEnsureInit(&state)
+                        const empty = bytes.FromText("")
+                        return contentTypeGuessIn(&state, false, "", false, empty, dataSize)
+                    })
+                }
+            }
+        }
+    }
+}
+
+/// g_content_type_is_a.
+fn ContentTypeIsA(mime String, supertype String) bool {
+    return mimeDb.Edit(fn(&state MimeDbState) bool capture(mime, supertype) {
+        mimeEnsureInit(&state)
+        return mimeSubclassIn(&state, mime, supertype)
+    })
+}
+
+/// g_content_type_equals.
+fn ContentTypeEquals(first String, second String) bool {
+    return mimeDb.Edit(fn(&state MimeDbState) bool capture(first, second) {
+        mimeEnsureInit(&state)
+        const left = mimeUnaliasIn(&state, first)
+        const right = mimeUnaliasIn(&state, second)
+        return text.Equal(left, right)
+    })
+}
+
+/// g_content_type_is_unknown.
+fn ContentTypeIsUnknown(mime String) bool {
+    return text.Equal(mime, "application/octet-stream")
+}
+
+/// g_content_type_get_mime_type.
+fn ContentTypeGetMimeType(mime String) String {
+    return text.Copy(mime)
+}
+
+/// g_content_type_from_mime_type.
+fn ContentTypeFromMimeType(mime String) String {
+    return mimeDb.Edit(fn(&state MimeDbState) String capture(mime) {
+        mimeEnsureInit(&state)
+        return mimeUnaliasIn(&state, mime)
+    })
+}
+
+/// g_content_type_can_be_executable.
+fn ContentTypeCanBeExecutable(mime String) bool {
+    return ContentTypeIsA(mime, "application/x-executable") || ContentTypeIsA(mime, "text/plain")
+}
+
+/// g_content_type_get_generic_icon_name.
+fn ContentTypeGetGenericIconName(mime String) String {
+    return mimeDb.Edit(fn(&state MimeDbState) String capture(mime) {
+        mimeEnsureInit(&state)
+        return contentTypeGenericIconNameIn(&state, mime)
+    })
+}
+
+/// g_content_type_get_icon.
+fn ContentTypeGetIcon(mime String) Icon {
+    return mimeDb.Edit(fn(&state MimeDbState) Icon capture(mime) {
+        mimeEnsureInit(&state)
+        return contentTypeIconIn(&state, mime, false)
+    })
+}
+
+/// g_content_type_get_symbolic_icon.
+fn ContentTypeGetSymbolicIcon(mime String) Icon {
+    return mimeDb.Edit(fn(&state MimeDbState) Icon capture(mime) {
+        mimeEnsureInit(&state)
+        return contentTypeIconIn(&state, mime, true)
+    })
+}
+
+/// xdg_mime_list_mime_parents.
+fn ContentTypeListParents(mime String) collections.Vec<String> {
+    return mimeDb.Edit(fn(&state MimeDbState) collections.Vec<String> capture(mime) {
+        mimeEnsureInit(&state)
+        return mimeListParentsIn(&state, mime)
+    })
+}
+
+fn mimeGetHomeDir() String {
+    match mimeEnv("HOME") {
+        Some(value): { return value }
+        None: {}
+    }
+    return "/"
+}
+
+fn mimeUserDirIndex(name String) i32 {
+    if text.Equal(name, "XDG_DESKTOP_DIR") return 0
+    if text.Equal(name, "XDG_DOCUMENTS_DIR") return 1
+    if text.Equal(name, "XDG_DOWNLOAD_DIR") return 2
+    if text.Equal(name, "XDG_MUSIC_DIR") return 3
+    if text.Equal(name, "XDG_PICTURES_DIR") return 4
+    if text.Equal(name, "XDG_PUBLICSHARE_DIR") return 5
+    if text.Equal(name, "XDG_TEMPLATES_DIR") return 6
+    if text.Equal(name, "XDG_VIDEOS_DIR") return 7
+    return -1
+}
+
+fn mimeUserDirSet(&state MimeDbState, index i32, value String) void {
+    if index < 0 || index >= state.userDirs.Len() return
+    state.userDirs.Edit(index, fn(&slot String) void capture(value) { slot = text.Copy(value) })
+}
+
+fn mimeEnsureUserDirs(&state MimeDbState) void {
+    if state.userDirsLoaded return
+    state.userDirsLoaded = true
+    var index = 0
+    while index < 8 {
+        state.userDirs.Push("")
+        index += 1
+    }
+    var configDir = ""
+    var haveConfig = false
+    match mimeEnv("XDG_CONFIG_HOME") {
+        Some(value): {
+            if text.ByteLen(value) > 0 {
+                configDir = value
+                haveConfig = true
+            }
+        }
+        None: {}
+    }
+    const homeDir = mimeGetHomeDir()
+    if !haveConfig {
+        configDir = mimeBuildFilename(homeDir, ".config")
+    }
+    const configFile = mimeBuildFilename(configDir, "user-dirs.dirs")
+    const loaded = mimeReadBytes(configFile, 67108864)
+    match loaded {
+        Some(data): {
+            const size = mimeBytesLen(data)
+            var lineStart u64 = 0
+            var position u64 = 0
+            while position <= size {
+                var atEnd = position == size
+                if !atEnd {
+                    const byte = mimeBytesAt(data, position)
+                    atEnd = byte == 10
+                }
+                if atEnd {
+                    const line = mimeBytesSliceText(data, lineStart, position - lineStart)
+                    mimeParseUserDirLine(&state, line, homeDir)
+                    lineStart = position + 1
+                }
+                position += 1
+            }
+        }
+        None: {}
+    }
+    var desktop = ""
+    if state.userDirs.Len() > 0 {
+        state.userDirs.Visit(0, fn(item String) void capture(&desktop) { desktop = text.Copy(item) })
+    }
+    if text.ByteLen(desktop) == 0 {
+        const fallback = mimeBuildFilename(homeDir, "Desktop")
+        mimeUserDirSet(&state, 0, fallback)
+    }
+}
+
+fn mimeParseUserDirLine(&state MimeDbState, line String, homeDir String) void {
+    const size = text.ByteLen(line)
+    var index u64 = 0
+    while index < size {
+        const byte = text.ByteAt(line, index) else { break }
+        if byte != 32 && byte != 9 break
+        index += 1
+    }
+    const restSlice = text.Slice(line, index, size) else { return }
+    const rest = text.Copy(restSlice)
+    const restSize = text.ByteLen(rest)
+    var dirIndex i32 = -1
+    var offset u64 = 0
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_DESKTOP_DIR") {
+        dirIndex = 0
+        offset = text.ByteLen("XDG_DESKTOP_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_DOCUMENTS_DIR") {
+        dirIndex = 1
+        offset = text.ByteLen("XDG_DOCUMENTS_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_DOWNLOAD_DIR") {
+        dirIndex = 2
+        offset = text.ByteLen("XDG_DOWNLOAD_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_MUSIC_DIR") {
+        dirIndex = 3
+        offset = text.ByteLen("XDG_MUSIC_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_PICTURES_DIR") {
+        dirIndex = 4
+        offset = text.ByteLen("XDG_PICTURES_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_PUBLICSHARE_DIR") {
+        dirIndex = 5
+        offset = text.ByteLen("XDG_PUBLICSHARE_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_TEMPLATES_DIR") {
+        dirIndex = 6
+        offset = text.ByteLen("XDG_TEMPLATES_DIR")
+    }
+    if dirIndex < 0 && text.StartsWith(rest, "XDG_VIDEOS_DIR") {
+        dirIndex = 7
+        offset = text.ByteLen("XDG_VIDEOS_DIR")
+    }
+    if dirIndex < 0 return
+    var pos = offset
+    while pos < restSize {
+        const byte = text.ByteAt(rest, pos) else { break }
+        if byte != 32 && byte != 9 break
+        pos += 1
+    }
+    if pos >= restSize return
+    const equalsByte = text.ByteAt(rest, pos) else { return }
+    if equalsByte != 61 return
+    pos += 1
+    while pos < restSize {
+        const byte = text.ByteAt(rest, pos) else { break }
+        if byte != 32 && byte != 9 break
+        pos += 1
+    }
+    if pos >= restSize return
+    const quoteByte = text.ByteAt(rest, pos) else { return }
+    if quoteByte != 34 return
+    pos += 1
+    var isRelative = false
+    const headSlice = text.Slice(rest, pos, restSize) else { return }
+    const head = text.Copy(headSlice)
+    if text.StartsWith(head, "$HOME") {
+        pos += 5
+        isRelative = true
+    } else {
+        if pos >= restSize return
+        const slashByte = text.ByteAt(rest, pos) else { return }
+        if slashByte != 47 return
+    }
+    const tailSlice = text.Slice(rest, pos, restSize) else { return }
+    const tail = text.Copy(tailSlice)
+    var quoteIndex i64 = -1
+    const tailSize = text.ByteLen(tail)
+    var ti u64 = 0
+    while ti < tailSize {
+        const byte = text.ByteAt(tail, ti) else { break }
+        if byte == 34 {
+            const mapped = i64.From(ti) else { -1 }
+            quoteIndex = mapped
+        }
+        ti += 1
+    }
+    if quoteIndex < 0 return
+    const cut = u64.From(quoteIndex) else { return }
+    const valueSlice = text.Slice(tail, 0, cut) else { return }
+    var value = text.Copy(valueSlice)
+    const valueSize = text.ByteLen(value)
+    if valueSize > 0 {
+        const lastByte = text.ByteAt(value, valueSize - 1) else { 0 }
+        if lastByte == 47 {
+            const strippedSlice = text.Slice(value, 0, valueSize - 1) else { return }
+            value = text.Copy(strippedSlice)
+        }
+    }
+    if isRelative {
+        mimeUserDirSet(&state, dirIndex, mimeBuildFilename(homeDir, value))
+    } else {
+        mimeUserDirSet(&state, dirIndex, value)
+    }
+}
+
+fn mimeUserDir(&state MimeDbState, index i32) String {
+    mimeEnsureUserDirs(&state)
+    var value = ""
+    if index >= 0 && index < state.userDirs.Len() {
+        state.userDirs.Visit(index, fn(item String) void capture(&value) { value = text.Copy(item) })
+    }
+    return value
+}
+
+fn mimeIconNameForPath(&state MimeDbState, path String, symbolic bool) Option<String> {
+    const home = mimeGetHomeDir()
+    if text.Equal(path, home) {
+        if symbolic return .Some("user-home-symbolic")
+        return .Some("user-home")
+    }
+    const desktop = mimeUserDir(&state, 0)
+    if text.ByteLen(desktop) > 0 && text.Equal(path, desktop) {
+        if symbolic return .Some("user-desktop-symbolic")
+        return .Some("user-desktop")
+    }
+    const documents = mimeUserDir(&state, 1)
+    if text.ByteLen(documents) > 0 && text.Equal(path, documents) {
+        if symbolic return .Some("folder-documents-symbolic")
+        return .Some("folder-documents")
+    }
+    const download = mimeUserDir(&state, 2)
+    if text.ByteLen(download) > 0 && text.Equal(path, download) {
+        if symbolic return .Some("folder-download-symbolic")
+        return .Some("folder-download")
+    }
+    const music = mimeUserDir(&state, 3)
+    if text.ByteLen(music) > 0 && text.Equal(path, music) {
+        if symbolic return .Some("folder-music-symbolic")
+        return .Some("folder-music")
+    }
+    const pictures = mimeUserDir(&state, 4)
+    if text.ByteLen(pictures) > 0 && text.Equal(path, pictures) {
+        if symbolic return .Some("folder-pictures-symbolic")
+        return .Some("folder-pictures")
+    }
+    const publicShare = mimeUserDir(&state, 5)
+    if text.ByteLen(publicShare) > 0 && text.Equal(path, publicShare) {
+        if symbolic return .Some("folder-publicshare-symbolic")
+        return .Some("folder-publicshare")
+    }
+    const templates = mimeUserDir(&state, 6)
+    if text.ByteLen(templates) > 0 && text.Equal(path, templates) {
+        if symbolic return .Some("folder-templates-symbolic")
+        return .Some("folder-templates")
+    }
+    const videos = mimeUserDir(&state, 7)
+    if text.ByteLen(videos) > 0 && text.Equal(path, videos) {
+        if symbolic return .Some("folder-videos-symbolic")
+        return .Some("folder-videos")
+    }
+    return .None
+}
+
+fn mimeFileIconIn(&state MimeDbState, path String, content String, symbolic bool) Icon {
+    match mimeIconNameForPath(&state, path, symbolic) {
+        Some(name): {
+            var withFallbacks = true
+            const home = mimeGetHomeDir()
+            if text.Equal(path, home) {
+                withFallbacks = false
+            } else {
+                const desktop = mimeUserDir(&state, 0)
+                if text.ByteLen(desktop) > 0 && text.Equal(path, desktop) {
+                    withFallbacks = false
+                }
+            }
+            if withFallbacks {
+                return Icon.Themed(NewThemedIconWithDefaultFallbacks(name))
+            }
+            return Icon.Themed(NewThemedIcon(name))
+        }
+        None: {}
+    }
+    if symbolic return contentTypeIconIn(&state, content, true)
+    return contentTypeIconIn(&state, content, false)
+}
+
+fn mimeFileContentTypeIn(&state MimeDbState, basename String, path String, statbuf linux.FileStatus, statOk bool, isSymlink bool, symlinkBroken bool, fast bool) String {
+    if isSymlink && symlinkBroken {
+        return mimeUnaliasIn(&state, "inode/symlink")
+    }
+    if statOk {
+        const kind = statbuf.Mode & 61440
+        if kind == 16384 return mimeUnaliasIn(&state, "inode/directory")
+        if kind == 8192 return mimeUnaliasIn(&state, "inode/chardevice")
+        if kind == 24576 return mimeUnaliasIn(&state, "inode/blockdevice")
+        if kind == 4096 return mimeUnaliasIn(&state, "inode/fifo")
+        if kind == 32768 && statbuf.Size == 0 {
+            return mimeUnaliasIn(&state, "application/x-zerosize")
+        }
+        if kind == 49152 return mimeUnaliasIn(&state, "inode/socket")
+    }
+    const initial = contentTypeGuessIn(&state, true, basename, false, bytes.FromText(""), 0)
+    var content = text.Copy(initial.Mime)
+    if !fast && initial.Uncertain && text.ByteLen(path) > 0 {
+        var sniffLength = mimeMaxExtentsIn(&state)
+        if sniffLength == 0 || sniffLength > 16384 {
+            sniffLength = 16384
+        }
+        const sniffWide = u64.From(sniffLength) else { 0 }
+        match linux.OpenToRead(path) {
+            Ok(descriptor): {
+                const result = linux.ReadSome(descriptor, sniffWide)
+                linux.CloseDescriptor(descriptor)
+                match result {
+                    Ok(data): {
+                        const length = mimeBytesLen(data)
+                        const guessed = contentTypeGuessIn(&state, true, basename, true, data, length)
+                        content = text.Copy(guessed.Mime)
+                    }
+                    Err(error): {
+                        discard error
+                    }
+                }
+            }
+            Err(error): {
+                discard error
+            }
+        }
+    }
+    return content
+}
+
+fn mimeQueryFileIn(&state MimeDbState, path String) Option<FileContentInfo> {
+    const listed = linux.LinkStatus(path)
+    var statbuf = match listed {
+        Ok(value): value
+        Err(error): {
+            discard error
+            return .None
+        }
+    }
+    const isSymlink = statbuf.IsSymbolicLink()
+    var statOk = true
+    var symlinkBroken = false
+    if isSymlink {
+        match linux.Status(path) {
+            Ok(target): {
+                statbuf = target
+                statOk = true
+            }
+            Err(error): {
+                discard error
+                symlinkBroken = true
+            }
+        }
+    }
+    const basename = mimePathBasename(path)
+    const content = mimeFileContentTypeIn(&state, basename, path, statbuf, statOk, isSymlink, symlinkBroken, false)
+    const fastContent = mimeFileContentTypeIn(&state, basename, path, statbuf, statOk, isSymlink, symlinkBroken, true)
+    const icon = mimeFileIconIn(&state, path, content, false)
+    const symbolic = mimeFileIconIn(&state, path, content, true)
+    return .Some(FileContentInfo {
+        Content = content
+        FastContent = fastContent
+        Icon = icon
+        Symbolic = symbolic
+    })
+}
+
+/// The standard::content-type, standard::icon and standard::symbolic-icon attributes of a file.
+fn FileQueryContentInfo(path String) Option<FileContentInfo> {
+    const canonical = mimeCanonicalize(path)
+    return mimeDb.Edit(fn(&state MimeDbState) Option<FileContentInfo> capture(canonical) {
+        mimeEnsureInit(&state)
+        return mimeQueryFileIn(&state, canonical)
+    })
+}
+
+/// g_content_type_guess with present data.
+fn ContentTypeGuessData(filename Option<String>, data bytes.Bytes, dataSize u64) ContentTypeGuessResult {
+    match filename {
+        Some(name): {
+            const nameCopy = text.Copy(name)
+            return mimeDb.Edit(fn(&state MimeDbState) ContentTypeGuessResult capture(nameCopy, data, dataSize) {
+                mimeEnsureInit(&state)
+                return contentTypeGuessIn(&state, true, nameCopy, true, data, dataSize)
+            })
+        }
+        None: {
+            return mimeDb.Edit(fn(&state MimeDbState) ContentTypeGuessResult capture(data, dataSize) {
+                mimeEnsureInit(&state)
+                return contentTypeGuessIn(&state, false, "", true, data, dataSize)
+            })
+        }
+    }
+}
+
+/// The first expanded name of the standard::icon of a file.
+fn FileQueryIconName(path String) Option<String> {
+    var info = match FileQueryContentInfo(path) {
+        Some(value): value
+        None: { return .None }
+    }
+    var names = IconNames(&info.Icon)
+    if names.Len() < 1 return .None
+    var primary = ""
+    names.Visit(0, fn(item String) void capture(&primary) { primary = text.Copy(item) })
+    return .Some(primary)
+}
