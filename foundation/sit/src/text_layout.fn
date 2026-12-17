@@ -277,18 +277,10 @@ fn layoutAttributedText(&state UiState, slot u32, &content ParsedMarkup, width i
             if limit > end { limit = end }
             while limit < end && (utf8Byte(content.Text, limit) & 192) == 128 { limit += 1 }
             if limit <= pos break
+            const first = display.clusters.len()
             shapeLayoutRange(&state, &result, &display, &iter, firstFont, id, appearance.attrs, pos - start, limit - start)
+            if display.wrapped { layoutBreaks(&state, &display, &iter, start, first) }
             pos = limit
-        }
-        var clusterIndex u64 = 1
-        while clusterIndex < display.clusters.len() {
-            var left = tvClusterAt(&display.clusters, clusterIndex - 1)
-            const right = tvClusterAt(&display.clusters, clusterIndex)
-            if left.space && !right.space && !left.breakAfter {
-                left.breakAfter = true
-                setArenaValue<tvCluster>(&display.clusters, clusterIndex - 1, left)
-            }
-            clusterIndex += 1
         }
         var gap = display.clusters.len()
         if !wrap && ellipsize != 0 && width >= 0 {
@@ -327,7 +319,6 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
             layout.baseline = line.baseline
             layout.lineHeight = line.height
         }
-        if facts.width > layout.width { layout.width = facts.width }
         layout.height += line.height
         const fragmentStart = layout.fragments.len()
         var rtl = display.rtl
@@ -358,13 +349,28 @@ fn appendParagraph(&layout textLayout, &display tvDisplay, firstFont u64, shift 
                 advance += next.advance
                 pos += 1
             }
+            const tail = tvClusterAt(&display.clusters, pos - 1)
+            const hyphen = pos == facts.last && pos < display.clusters.len() && tail.hyphen != 0
+            var offset = spacingLeft(style.letterSpacing)
+            if cluster.start == facts.start {
+                advance -= offset
+                line.width -= offset
+                offset = 0
+            }
+            if pos == facts.last {
+                const right = style.letterSpacing - spacingLeft(style.letterSpacing)
+                advance -= right
+                line.width -= right
+            }
             discard layout.fragments.add(layoutRun {
+                hyphen = hyphen offset = offset
                 rtl = rtl
                 start = shift + cluster.start end = shift + last line = layout.lines.len()
                 x = cluster.x width = advance style = style font = firstFont + u64.From(cluster.style)
                 dots = dots tab = cluster.tab missing = cluster.missing
             })
         }
+        if line.width > layout.width { layout.width = line.width }
         orderLineFragments(&layout, fragmentStart, display.rtl)
         discard layout.lines.add(line)
     }

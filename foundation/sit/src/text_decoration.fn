@@ -67,7 +67,7 @@ fn drawLabelDecorations(&state UiState, &nodes arena<GpuNode>, clip NodeClip, &l
         const ink = bounds.ink
         const base = line.baseline - style.rise
         if style.strikethrough {
-            const piece = if part.dots { utf8Encode(8230) } else { layoutPiece(value, u64.From(part.start), u64.From(part.end), font) }
+            const piece = layoutFragmentText(value, part, font)
             var face = takeFace(&state, style.face)
             const glyphs = face.Shape(piece)
             state.faces.restore(style.face, $face)

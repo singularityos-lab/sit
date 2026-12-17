@@ -90,6 +90,8 @@ struct tvStyle {
 
 /// A grapheme cluster of the layout text with its advance and, once lines are broken, its x on its line.
 struct tvCluster {
+    noBreak bool
+    hyphen i64
     missing u32
     start u32
     end u32
@@ -858,7 +860,7 @@ fn shapeTextPiece(&state UiState, &display tvDisplay, style tvStyle, styleIndex 
         const lead = text.ByteAt(value, u64.From(cluster.start)) else { 0 }
         const tab = lead == 9
         discard display.clusters.add(tvCluster {
-            missing = 0
+            noBreak = false hyphen = 0 missing = 0
             start = cluster.start + base
             end = cluster.end + base
             advance = if tab { 0 } else { cluster.advance + style.letterSpacing }
@@ -885,7 +887,7 @@ fn tvShapeAnchor(&state UiState, &record textBufferRecord, slot u32, &display tv
         display.hasChildren = true
     }
     discard display.clusters.add(tvCluster {
-        missing = 0
+        noBreak = false hyphen = 0 missing = 0
         start = tvU32OfWide(first)
         end = tvU32OfWide(last)
         advance = tvUnits(size[0])
@@ -1031,15 +1033,20 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
     if limit < 0 return count
     var used i64 = 0
     var lastBreak = start
+    var lastChar = start
+    var overflow = false
     var index = start
     while index < count {
         var cluster = tvClusterAt(&display.clusters, index)
         if cluster.tab {
             cluster.advance = tvTabAdvance(&display, para, used)
         }
-        if !cluster.space && used + cluster.advance > limit && index > start {
+        if (overflow || (!cluster.space && used + cluster.advance > limit)) && index > start {
             match para.wrapMode {
-                Char: { return index }
+                Char: {
+                    if lastChar > start return lastChar
+                    overflow = true
+                }
                 Word: {
                     if lastBreak > start return lastBreak
                     var next = index
@@ -1050,12 +1057,14 @@ fn tvWrapEnd(&display tvDisplay, para tvAttrs, start u64, limit i64) u64 {
                 }
                 _: {
                     if lastBreak > start return lastBreak
-                    return index
+                    if lastChar > start return lastChar
+                    overflow = true
                 }
             }
         }
         used += cluster.advance
         index += 1
+        if !cluster.noBreak && (cluster.hyphen == 0 || lastChar == start || used + cluster.hyphen <= limit) { lastChar = index }
         if cluster.breakAfter {
             lastBreak = index
         }
@@ -1079,6 +1088,10 @@ fn tvLineFrom(&display tvDisplay, para tvAttrs, from u64, to u64, wrappedHere bo
         var cluster = tvClusterAt(&display.clusters, index)
         if cluster.tab {
             cluster.advance = tvTabAdvance(&display, para, x)
+        }
+        if wrappedHere && index + 1 == to {
+            const hyphen = cluster.hyphen
+            cluster.advance += hyphen
         }
         if index >= trailing {
             cluster.advance = 0

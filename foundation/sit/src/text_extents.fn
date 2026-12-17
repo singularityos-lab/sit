@@ -86,9 +86,9 @@ fn fragmentExtents(&state UiState, value String, part layoutRun, font layoutFont
     }
     var ink = textBounds { x = x y = baseline width = 0 height = 0 }
     if !part.tab && part.missing != 9251 {
-        const piece = if part.dots { utf8Encode(8230) } else { layoutPiece(value, u64.From(part.start), u64.From(part.end), font) }
+        const piece = layoutFragmentText(value, part, font)
         var glyphs = face.Shape(piece)
-        var pen = x + spacingLeft(part.style.letterSpacing)
+        var pen = x + part.offset
         var index u64 = 0
         while index < glyphs.len() {
             const glyph = visitArena<shapedGlyph, shapedGlyph>(&glyphs, index, fn(item shapedGlyph) shapedGlyph { item })
@@ -108,7 +108,7 @@ fn fragmentExtents(&state UiState, value String, part layoutRun, font layoutFont
 }
 
 fn spacingLeft(spacing i64) i64 {
-    if spacing % 1024 == 0 return ((spacing / 2 + 512) / 1024) * 1024
+    if spacing % 1024 == 0 return pangoPixelsFloor(spacing / 2 + 512) * 1024
     spacing / 2
 }
 

@@ -20,6 +20,8 @@ struct layoutFont {
 }
 
 struct layoutRun {
+    hyphen bool
+    offset i64
     rtl bool
     missing u32
     start u32
@@ -309,7 +311,7 @@ fn shapeLayoutRange(&state UiState, &layout textLayout, &display tvDisplay, &ite
             if pos > first { shapeLayoutPiece(&state, &layout, &display, firstFont, style, current, first, pos) }
             const box = missingGlyphBox(&state, selectedStyle, font, missing)
             discard display.clusters.add(tvCluster {
-                missing = missing start = tvU32OfWide(pos) end = tvU32OfWide(pos + step)
+                noBreak = false hyphen = 0 missing = missing start = tvU32OfWide(pos) end = tvU32OfWide(pos + step)
                 advance = box.width x = 0 style = selected space = code == 32 breakAfter = false
                 tab = false shape = tvShapeNone() shapeHeight = 0 anchor = 0
             })
@@ -482,6 +484,7 @@ fn orderLineFragments(&layout textLayout, first u64, rtl bool) void {
                         previous.style = part.style
                         previous.font = part.font
                     }
+                    previous.hyphen = part.hyphen
                     previous.end = part.end
                     previous.width += part.width
                     setArenaValue<layoutRun>(&layout.runs, tail, previous)
@@ -492,5 +495,68 @@ fn orderLineFragments(&layout textLayout, first u64, rtl bool) void {
         }
         discard layout.runs.add(part)
         index += 1
+    }
+}
+
+fn layoutFragmentText(value String, part layoutRun, font layoutFont) String {
+    if part.dots return utf8Encode(8230)
+    const piece = layoutPiece(value, u64.From(part.start), u64.From(part.end), font)
+    if part.hyphen return piece + utf8Encode(8208)
+    text.Copy(piece)
+}
+
+/// Han, Hangul, Hiragana and Katakana use inter-character breaks.
+fn layoutIdeograph(code u32) bool {
+    if code < 4352 return false
+    const script = unicharScript(code)
+    script == 1214344809 || script == 1214344807 || script == 1214870113 || script == 1264676449
+}
+
+fn layoutBreaks(&state UiState, &display tvDisplay, &iter AttrIterator, start u64, first u64) void {
+    var protectedEnd u64 = 0
+    var wordEnd u64 = 0
+    var insertHyphens = true
+    var index u64 = 0
+    while index < iter.active.Count() {
+        const item = iter.active.At(index)
+        index += 1
+        const end = u64.From(item.End)
+        match copyTextAttr(item.Value) {
+            AllowBreaks(enabled): { protectedEnd = if enabled { 0 } else { end } }
+            InsertHyphens(enabled): { insertHyphens = enabled }
+            Word(enabled): { wordEnd = if enabled { end } else { 0 } }
+            _: {}
+        }
+    }
+    var hyphenFace = state.faces.len()
+    var hyphenWidth i64 = 0
+    index = first
+    while index < display.clusters.len() {
+        var cluster = tvClusterAt(&display.clusters, index)
+        index += 1
+        const end = u64.From(cluster.end)
+        if end == text.ByteLen(display.layoutText) break
+        const current = utf8DecodeAt(display.layoutText, u64.From(cluster.start))
+        const next = utf8DecodeAt(display.layoutText, end)
+        const ideograph = layoutIdeograph(current)
+        const inside = end + start < protectedEnd
+        cluster.noBreak = inside
+        const separator = current == 45 || current == 8208 || current == 8203 || current == 173
+        const wordBreak = cluster.space && !unicharIsSpace(next)
+        const boundary = end + start == wordEnd || wordBreak || ideograph || layoutIdeograph(next)
+        cluster.breakAfter = separator || (!inside && end + start >= wordEnd && boundary)
+        if separator { cluster.noBreak = false }
+        if current == 173 || (insertHyphens && !inside && !boundary && unicharIsAlpha(current) && unicharIsAlpha(next)) {
+            const style = tvStyleAt(&display.styles, u64.From(cluster.style))
+            if hyphenFace != style.face {
+                hyphenFace = style.face
+                var face = takeFace(&state, style.face)
+                var shaped = textClusters(&face, utf8Encode(8208))
+                hyphenWidth = fullWidth(&shaped)
+                state.faces.restore(style.face, $face)
+            }
+            cluster.hyphen = hyphenWidth
+        }
+        setArenaValue<tvCluster>(&display.clusters, index - 1, cluster)
     }
 }
