@@ -723,6 +723,20 @@ struct EventControllerKey implements EventController {
         connectModifiers(self.id.Slot, signalKeyModifiers(), $handler)
     }
 
+    /// gtk_event_controller_key_forward: send the current key event to this widget's controllers.
+    fn Forward(self, widget Widget) bool {
+        const event = controllerCurrentEvent(self.id.Slot) else { return false }
+        if !eventIs(event, .KeyPress) && !eventIs(event, .KeyRelease) return false
+        const id = widget.Id()
+        realizeChildForEvent(id)
+        const slot = ui.Edit(fn(&state UiState) Option<u32> capture(id) {
+            liveSlot(&state, id)
+        }) else { return false }
+        if runControllers(slot, event, slot, 0, 0, .Capture) return true
+        if runControllers(slot, event, slot, 0, 0, .Target) return true
+        runControllers(slot, event, slot, 0, 0, .Bubble)
+    }
+
     /// gtk_event_controller_key_get_group: the layout of the key event being handled.
     fn GetGroup(self) u32 {
         const id = self.id

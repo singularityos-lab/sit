@@ -143,6 +143,31 @@ fn flushMapChanges() void {
     }
 }
 
+/// Realize a forwarded event's target along the path below an already realized native.
+fn realizeChildForEvent(id WidgetId) void {
+    const parent = ui.Edit(fn(&state UiState) Option<WidgetId> capture(id) {
+        const slot = liveSlot(&state, id) else { return .None }
+        if widgetIsRealizedIn(&state, slot) return .None
+        const owner = widgetLink(&state, slot, 0)
+        if owner == noWidget() return .None
+        .Some(widgetIdOf(&state, owner))
+    }) else { return }
+    realizeChildForEvent(parent)
+    const changed = ui.Edit(fn(&state UiState) bool capture(id, parent) {
+        const slot = liveSlot(&state, id) else { return false }
+        const owner = liveSlot(&state, parent) else { return false }
+        if widgetLink(&state, slot, 0) != owner || !widgetIsRealizedIn(&state, owner) return false
+        if widgetIsRealizedIn(&state, slot) return false
+        var node = takeWidget(&state, slot)
+        node.realized = true
+        node.realizeSignaled = true
+        restoreWidget(&state, slot, $node)
+        widgetRealizeAccessible(&state, slot)
+        true
+    })
+    if changed { emitEvent(id, eventRealize()) }
+}
+
 /// gtk_widget_unrealize: unmap the subtree and release any native surface it owns.
 fn widgetUnrealize(id WidgetId) void {
     const changed = ui.Edit(fn(&state UiState) bool capture(id) {
