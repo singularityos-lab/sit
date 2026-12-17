@@ -291,7 +291,7 @@ fn popoverMenuClearCaptureMnemonics(&state UiState, slot u32) void {
         const controller = visitArena<u32, u32>(&controllers, index, fn(item u32) u32 { item })
         index += 1
         const record = takeController(&state, controller) else { continue }
-        const named = text.Equal(record.name, "gtk-shortcut-manager-capture")
+        const named = text.Equal(record.name, "sit-shortcut-manager-capture")
         restoreController(&state, controller, $record)
         if !named continue
         const shortcut = shortcutRecordOf(&state, controller) else { continue }

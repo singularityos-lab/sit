@@ -50,6 +50,7 @@ struct textBufferRecord {
     lastCommitHandler u32
     inCommitNotify bool
     stamp u32
+    refs u32
 }
 
 /// GtkTextMark.
@@ -834,8 +835,26 @@ fn createTextBufferIn(&state UiState, table u32, tableGeneration u32) TextBuffer
     var historyValue = takeTextHistory(&state, history)
     historySetMaxUndoLevels(&historyValue, textDefaultMaxUndo())
     restoreTextHistory(&state, history, $historyValue)
-    const added = state.texts.buffers.add(textBufferRecord {
-        generation = 1
+    var generation u32 = 1
+    var reused = false
+    var reuse u64 = 0
+    while reuse < state.texts.buffers.len() {
+        const candidate = state.texts.buffers.take(reuse) else {
+            reuse += 1
+            continue
+        }
+        const dead = !candidate.live
+        const previous = candidate.generation
+        state.texts.buffers.restore(reuse, $candidate)
+        if dead {
+            generation = previous + 1
+            reused = true
+            break
+        }
+        reuse += 1
+    }
+    const fresh = textBufferRecord {
+        generation = generation
         live = true
         lines = lines
         chars = 0
@@ -858,7 +877,16 @@ fn createTextBufferIn(&state UiState, table u32, tableGeneration u32) TextBuffer
         lastCommitHandler = 0
         inCommitNotify = false
         stamp = 0
-    })
+        refs = 1
+    }
+    var added = reuse
+    if reused {
+        const old = state.texts.buffers.take(reuse) else { panic("text buffer slot is empty") }
+        discard old
+        state.texts.buffers.restore(reuse, $fresh)
+    } else {
+        added = state.texts.buffers.add($fresh)
+    }
     const index = u32.From(added) else { panic("text buffer table is full") }
     const insert = createMarkRecord(&state, "insert", false)
     const bound = createMarkRecord(&state, "selection_bound", false)
@@ -871,17 +899,33 @@ fn createTextBufferIn(&state UiState, table u32, tableGeneration u32) TextBuffer
     discard record.marks.add(insert)
     discard record.marks.add(bound)
     restoreTextBuffer(&state, index, $record)
-    attachMark(&state, insert, index, 1)
-    attachMark(&state, bound, index, 1)
+    attachMark(&state, insert, index, generation)
+    attachMark(&state, bound, index, generation)
     if table != 0 || tableGeneration != 0 {
         tagTableAddBuffer(&state, table, index)
     }
-    TextBuffer { index = index generation = 1 thread = currentUiThread() }
+    TextBuffer { index = index generation = generation thread = currentUiThread() }
 }
 
 fn createMarkRecord(&state UiState, name String, leftGravity bool) u32 {
-    const added = state.texts.marks.add(textMarkRecord {
-        generation = 1
+    var generation u32 = 1
+    var reuse u64 = 0
+    while reuse < state.texts.marks.len() {
+        const candidate = state.texts.marks.take(reuse) else {
+            reuse += 1
+            continue
+        }
+        const dead = !candidate.live
+        const previous = candidate.generation
+        state.texts.marks.restore(reuse, $candidate)
+        if dead {
+            generation = previous + 1
+            break
+        }
+        reuse += 1
+    }
+    const fresh = textMarkRecord {
+        generation = generation
         live = true
         name = text.Copy(name)
         buffer = 0
@@ -890,7 +934,15 @@ fn createMarkRecord(&state UiState, name String, leftGravity bool) u32 {
         offset = 0
         leftGravity = leftGravity
         visible = false
-    })
+    }
+    var added = reuse
+    if reuse < state.texts.marks.len() {
+        const old = state.texts.marks.take(reuse) else { panic("text mark slot is empty") }
+        discard old
+        state.texts.marks.restore(reuse, $fresh)
+    } else {
+        added = state.texts.marks.add($fresh)
+    }
     const mark = u32.From(added) else { panic("text mark table is full") }
     mark
 }
@@ -1674,7 +1726,7 @@ fn bufferCutOrCopy(buffer TextBuffer, clipboard Clipboard, deleteAfter bool, int
 /// gtk_text_buffer_paste_clipboard with the text read at once; ::paste-done follows.
 fn bufferPasteClipboard(buffer TextBuffer, clipboard Clipboard, overrideOffset i32, defaultEditable bool) void {
     if overrideOffset >= 0 {
-        discard bufferSetMark(buffer, 0, "gtk_paste_point_override", overrideOffset, false, false)
+        discard bufferSetMark(buffer, 0, "sit_paste_point_override", overrideOffset, false, false)
     }
     const pastePoint = bufferPastePoint(buffer, false)
     const selection = bufferSelectionOffsets(buffer)
@@ -1686,7 +1738,7 @@ fn bufferPasteClipboard(buffer TextBuffer, clipboard Clipboard, overrideOffset i
 
 /// get_paste_point.
 fn bufferPastePoint(buffer TextBuffer, clearAfterward bool) i32 {
-    match bufferMarkByName(buffer, "gtk_paste_point_override") {
+    match bufferMarkByName(buffer, "sit_paste_point_override") {
         Some(mark): {
             const offset = bufferMarkOffset(buffer, mark)
             if clearAfterward {
@@ -1702,7 +1754,7 @@ fn bufferPastePoint(buffer TextBuffer, clearAfterward bool) i32 {
 /// paste_from_buffer with the clipboard text: the selection is replaced when it held the paste point.
 fn bufferPasteText(buffer TextBuffer, content String, replaceSelection bool, defaultEditable bool, clipboard Clipboard) void {
     if text.ByteLen(content) == 0 {
-        match bufferMarkByName(buffer, "gtk_paste_point_override") {
+        match bufferMarkByName(buffer, "sit_paste_point_override") {
             Some(mark): { bufferDeleteMark(buffer, mark) }
             None: {}
         }
@@ -1738,27 +1790,60 @@ fn bufferSetText(buffer TextBuffer, value String) void {
 /// gtk_text_buffer_get_text: invisible text and object replacement characters drop out unless included.
 fn bufferRangeText(buffer TextBuffer, first i32, last i32, includeHidden bool) String {
     bufferWith<String>(buffer, "", fn(&state UiState, &record textBufferRecord) String capture(first, last, includeHidden) {
-        const from = largerInt(0, smallerInt(smallerInt(first, last), record.chars))
-        const to = largerInt(0, smallerInt(largerInt(first, last), record.chars))
-        const slice = recordSlice(&record, from, to)
-        if includeHidden return slice
-        var builder = ""
-        var offset = from
-        var index u64 = 0
-        var runStart u64 = 0
-        while index < text.ByteLen(slice) {
-            const length = utf8SequenceLength(utf8Byte(slice, index))
-            const codepoint = utf8DecodeAt(slice, index)
-            const hidden = codepoint == 65532 || recordInvisibleAt(&state, &record, offset)
-            if hidden {
-                builder = builder + byteSlice(slice, runStart, index)
-                runStart = index + length
-            }
-            index += length
-            offset += 1
-        }
-        builder + byteSlice(slice, runStart, text.ByteLen(slice))
+        recordRangeText(&state, &record, first, last, includeHidden)
     })
+}
+
+/// gtk_text_iter_get_slice without its hidden characters when includeHidden is false, as
+/// gtk_text_iter_get_visible_text gives them.
+fn recordRangeText(&state UiState, &record textBufferRecord, first i32, last i32, includeHidden bool) String {
+    const from = largerInt(0, smallerInt(smallerInt(first, last), record.chars))
+    const to = largerInt(0, smallerInt(largerInt(first, last), record.chars))
+    const slice = recordSlice(&record, from, to)
+    if includeHidden return slice
+    var builder = ""
+    var offset = from
+    var index u64 = 0
+    var runStart u64 = 0
+    while index < text.ByteLen(slice) {
+        const length = utf8SequenceLength(utf8Byte(slice, index))
+        const codepoint = utf8DecodeAt(slice, index)
+        const hidden = codepoint == 65532 || recordInvisibleAt(&state, &record, offset)
+        if hidden {
+            builder = builder + byteSlice(slice, runStart, index)
+            runStart = index + length
+        }
+        index += length
+        offset += 1
+    }
+    builder + byteSlice(slice, runStart, text.ByteLen(slice))
+}
+
+/// gtk_text_buffer_serialize_text_plain: the visible text of the selection, empty without one.
+fn bufferSelectionVisibleTextIn(&state UiState, handle u64) String {
+    const index = u32.From(handle & 4294967295) else { return "" }
+    const generation = u32.From(handle >> 32) else { return "" }
+    if !textBufferLive(&state, index, generation) return ""
+    var record = takeTextBuffer(&state, index)
+    const selection = selectionOffsetsIn(&state, &record)
+    var result = ""
+    if selection[2] != 0 {
+        result = recordRangeText(&state, &record, selection[0], selection[1], false)
+    }
+    restoreTextBuffer(&state, index, $record)
+    result
+}
+
+/// The content value handle of a buffer.
+fn textBufferValueHandle(buffer TextBuffer) u64 {
+    u64.From(buffer.index) | (u64.From(buffer.generation) << 32)
+}
+
+/// The buffer of a content value handle.
+fn textBufferOfHandle(handle u64) TextBuffer {
+    const index = u32.From(handle & 4294967295) else { 0 }
+    const generation = u32.From(handle >> 32) else { 0 }
+    TextBuffer { index = index generation = generation thread = currentUiThread() }
 }
 
 /// Whether the character at offset is hidden by an invisible tag.
@@ -1885,6 +1970,19 @@ struct TextBuffer {
 
     fn eventId(self) WidgetId {
         textBufferEventId(self.index, self.generation)
+    }
+
+    /// g_object_ref: the buffer stays until every holder let it go.
+    fn Ref(self) TextBuffer {
+        const buffer = self.handle()
+        ui.Edit(fn(&state UiState) void capture(buffer) { bufferRefIn(&state, buffer) })
+        buffer
+    }
+
+    /// g_object_unref: the last reference finalizes the buffer.
+    fn Unref(self) void {
+        const buffer = self.handle()
+        ui.Edit(fn(&state UiState) void capture(buffer) { bufferUnrefIn(&state, buffer) })
     }
 
     fn AddSelectionClipboard(self, clipboard Clipboard) void {
@@ -3657,4 +3755,115 @@ fn TextIterChildAnchor(iter TextIter) Option<TextChildAnchor> {
     })
     if found < 0 return .None
     .Some(TextChildAnchor { buffer = iter.buffer generation = iter.generation index = tvWideOfLong(found) thread = currentUiThread() })
+}
+
+/// The finalize of a buffer: its marks die with it, its history is freed and its tag table forgets
+/// it; the slot is taken again by the next buffer under a new generation.
+fn finalizeTextBufferIn(&state UiState, buffer TextBuffer) void {
+    if !textBufferLive(&state, buffer.index, buffer.generation) return
+    var record = takeTextBuffer(&state, buffer.index)
+    var index u64 = 0
+    while index < record.marks.len() {
+        const mark = u32Of(&record.marks, index)
+        index += 1
+        var markRecord = takeTextMark(&state, mark)
+        markRecord.live = false
+        markRecord.attached = false
+        restoreTextMark(&state, mark, $markRecord)
+    }
+    releaseTextHistory(&state, record.history)
+    const table = record.table
+    const tableGeneration = record.tableGeneration
+    record.live = false
+    record.lines = newArena<String>()
+    record.spans = newArena<tagSpan>()
+    record.marks = newArena<u32>()
+    record.anchors = newArena<textAnchorSlot>()
+    record.views = newArena<WidgetId>()
+    record.commits = newArena<textCommitFunc>()
+    restoreTextBuffer(&state, buffer.index, $record)
+    if table == 0 && tableGeneration == 0 return
+    if u64.From(table) >= state.texts.tables.len() return
+    var tableRecord = takeTagTable(&state, table)
+    var kept = newArena<u32>()
+    var position u64 = 0
+    while position < tableRecord.buffers.len() {
+        const member = u32Of(&tableRecord.buffers, position)
+        position += 1
+        if member != buffer.index {
+            discard kept.add(member)
+        }
+    }
+    tableRecord.buffers = kept
+    restoreTagTable(&state, table, $tableRecord)
+}
+
+/// gtk_text_buffer_insert_range into an empty buffer of the same tag table: the characters of
+/// [start, end) with their tags, paintables and child anchors, the anchors without their widgets.
+fn bufferCopyRangeIn(&state UiState, target TextBuffer, source TextBuffer, start i32, end i32) void {
+    if !textBufferLive(&state, source.index, source.generation) return
+    if !textBufferLive(&state, target.index, target.generation) return
+    var from = takeTextBuffer(&state, source.index)
+    const first = largerInt(0, smallerInt(smallerInt(start, end), from.chars))
+    const last = largerInt(0, smallerInt(largerInt(start, end), from.chars))
+    const slice = recordSlice(&from, first, last)
+    var spans = newArena<tagSpan>()
+    var index u64 = 0
+    while index < from.spans.len() {
+        const span = spanAt(&from.spans, index)
+        index += 1
+        if span.end <= first || span.start >= last continue
+        discard spans.add(tagSpan { tag = span.tag start = largerInt(span.start, first) - first end = smallerInt(span.end, last) - first })
+    }
+    var anchors = newArena<textAnchorSlot>()
+    index = 0
+    while index < from.anchors.len() {
+        const facts = visitArena<textAnchorSlot, [4]u32>(&from.anchors, index, fn(item textAnchorSlot) [4]u32 {
+            const offset = u32.From(item.offset) else { 0 }
+            [offset, if item.deleted { 1 } else { 0 }, item.paintable.Slot, item.paintable.Generation]
+        })
+        index += 1
+        const offset = i32.From(facts[0]) else { 0 }
+        if facts[1] == 1 || offset < first || offset >= last continue
+        discard anchors.add(textAnchorSlot { offset = offset - first widgets = newArena<WidgetId>() paintable = PaintableId { Slot = facts[2] Generation = facts[3] } deleted = false })
+    }
+    restoreTextBuffer(&state, source.index, $from)
+    var to = takeTextBuffer(&state, target.index)
+    const added = recordInsertLines(&to, 0, slice)
+    recordShiftForInsert(&to, &state, 0, added)
+    index = 0
+    while index < spans.len() {
+        discard to.spans.add(spanAt(&spans, index))
+        index += 1
+    }
+    to.anchors = anchors
+    restoreTextBuffer(&state, target.index, $to)
+}
+
+/// g_object_ref of a buffer.
+fn bufferRefIn(&state UiState, buffer TextBuffer) void {
+    if !textBufferLive(&state, buffer.index, buffer.generation) return
+    var record = takeTextBuffer(&state, buffer.index)
+    record.refs += 1
+    restoreTextBuffer(&state, buffer.index, $record)
+}
+
+/// g_object_unref of a buffer: gtk_text_buffer_finalize with the last reference.
+fn bufferUnrefIn(&state UiState, buffer TextBuffer) void {
+    if !textBufferLive(&state, buffer.index, buffer.generation) return
+    var record = takeTextBuffer(&state, buffer.index)
+    if record.refs > 0 {
+        record.refs -= 1
+    }
+    const last = record.refs == 0
+    restoreTextBuffer(&state, buffer.index, $record)
+    if last {
+        finalizeTextBufferIn(&state, buffer)
+    }
+}
+
+/// The GtkTextBuffer a content value holds, when it holds one.
+fn contentValueBuffer(value ContentValue) Option<TextBuffer> {
+    if !text.Equal(value.Type, ContentTypeTextBuffer()) return .None
+    .Some(textBufferOfHandle(value.Handle))
 }

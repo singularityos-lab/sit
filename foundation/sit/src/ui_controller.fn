@@ -153,6 +153,9 @@ struct controllerRecord {
     keyState u32
     keyFocus bool
     pressedKeys own arena<u32>
+    imSet bool
+    imWidget WidgetId
+    imClient u8
 }
 
 /// ScrollHistoryElem of GtkEventControllerScroll.
@@ -231,6 +234,9 @@ fn newControllerRecord(kind controllerKind, generation u32, group u32) controlle
         keyState = 0
         keyFocus = false
         pressedKeys = newArena<u32>()
+        imSet = false
+        imWidget = noWidgetId()
+        imClient = 0
     }
 }
 

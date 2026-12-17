@@ -635,41 +635,36 @@ fn tvPaint(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene
     if height <= 0 return
     const tv = tvOf(&state, slot)
     if !tv.hasBuffer || !textBufferLive(&state, tv.buffer.index, tv.buffer.generation) return
-    const textColor = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
-    const caretColor = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.caretColor })
-    var selectionStyle = cssNodeStyleIn(&state, slot, tv.selectionCss)
-    var textStyle = cssNodeStyleIn(&state, slot, tv.textCss)
-    const colors = tvPaintColors {
-        text = textColor
-        selection = selectionStyle.backgroundColor
-        selectionText = selectionStyle.color
-        drawSelectionText = selectionStyle.color.Alpha > 0.0
-        caret = caretColor
-        cursorText = textStyle.backgroundColor
-    }
+    const colors = tvPaintColorsOf(&state, slot, tv)
     var record = takeTextBuffer(&state, tv.buffer.index)
     const selection = selectionOffsetsIn(&state, &record)
     const focused = focusHasFocus(&state, slot)
-    var cursors = newArena<GpuNode>()
     var layoutRecord = takeViewRecord(&state, tv.record)
+    tvPaintLayout(&state, &record, &layoutRecord.layout, &nodes, &scene, clip, colors, selection, focused, tv.cursorAlpha, originX, originY, top, height)
+    restoreViewRecord(&state, tv.record, $layoutRecord)
+    restoreTextBuffer(&state, tv.buffer.index, $record)
+}
+
+/// gtk_text_layout_snapshot of layout over the buffer record: the paragraphs that meet
+/// [top, top + height), with the selection range when it has one, then the cursors on top.
+fn tvPaintLayout(&state UiState, &record textBufferRecord, &layout textViewLayout, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip, colors tvPaintColors, selection [3]i32, focused bool, cursorAlpha f64, originX f64, originY f64, top i32, height i32) void {
+    var cursors = newArena<GpuNode>()
     var index u64 = 0
-    while index < layoutRecord.layout.displays.len() {
-        const taken = layoutRecord.layout.displays.take(index) else { break }
+    while index < layout.displays.len() {
+        const taken = layout.displays.take(index) else { break }
         var display = taken
         const visible = display.top + display.height > top && display.top < top + height
         if visible && display.height > 0 {
             const range = tvSelectionIndexes(&display, selection)
             const y = originY + realOf(display.top)
             if display.chars > 0 || range[0] != -1 || range[1] != -1 || display.hasBlockCursor {
-                tvRenderPara(&state, &record, &nodes, &scene, clip, &display, range, colors, originX, y, focused, tv.cursorAlpha)
+                tvRenderPara(&state, &record, &nodes, &scene, clip, &display, range, colors, originX, y, focused, cursorAlpha)
             }
-            tvDrawCursors(&state, &cursors, &display, clip, originX, y, colors.caret, tv.cursorAlpha)
+            tvDrawCursors(&state, &cursors, &display, clip, originX, y, colors.caret, cursorAlpha)
         }
-        layoutRecord.layout.displays.restore(index, $display)
+        layout.displays.restore(index, $display)
         index += 1
     }
-    restoreViewRecord(&state, tv.record, $layoutRecord)
-    restoreTextBuffer(&state, tv.buffer.index, $record)
     var position u64 = 0
     while position < cursors.len() {
         const node = cursors.take(position) else { break }
@@ -871,7 +866,7 @@ fn tvDrawLine(&state UiState, &record textBufferRecord, &nodes arena<GpuNode>, &
 
 /// The underline, overline and strikethrough rectangles the pango renderer draws under a run.
 fn tvDrawDecorations(&nodes arena<GpuNode>, clip NodeClip, style tvStyle, x f64, baseY f64, advance f64, ink Rgba) void {
-    const thickness = reals.Larger(1.0, reals.Of(style.underlineThickness) / 1024.0)
+    const thickness = reals.Of(style.underlineThickness) / 1024.0
     if style.underline != tvUnderlineNone() {
         var color = ink
         if style.underlineColorSet {
@@ -901,7 +896,7 @@ fn tvDrawDecorations(&nodes arena<GpuNode>, clip NodeClip, style tvStyle, x f64,
         if style.strikethroughColorSet {
             color = style.strikethroughColor
         }
-        const strikeThickness = reals.Larger(1.0, reals.Of(style.strikethroughThickness) / 1024.0)
+        const strikeThickness = reals.Of(style.strikethroughThickness) / 1024.0
         tvAddColor(&nodes, clip, color, x, baseY - reals.Of(style.strikethroughPosition) / 1024.0, advance, strikeThickness)
     }
 }
@@ -924,14 +919,16 @@ fn tvDrawCursors(&state UiState, &cursors arena<GpuNode>, &display tvDisplay, cl
         const cursor = tvCursorAt(&display.cursors, index)
         index += 1
         const pos = tvCursorPos(&display, cursor.pos)
-        const height = reals.Of(pos[3]) / 1024.0
+        const left = pangoPixelsFloor(pos[0])
+        const top = pangoPixelsFloor(pos[1])
+        const height = reals.Of(pangoPixelsFloor(pos[1] + pos[3] + 1023) - top)
         const stem = clampedInt(height * aspect + 1.0)
         var shift = stem / 2
         if display.rtl {
             shift = stem - stem / 2
         }
-        const x = originX + realOf(display.xOffset) + reals.Of(pos[0]) / 1024.0 - realOf(shift)
-        const y = originY + realOf(display.topMargin) + reals.Of(pos[1]) / 1024.0
+        const x = originX + realOf(display.xOffset) + reals.Of(left) - realOf(shift)
+        const y = originY + realOf(display.topMargin) + reals.Of(top)
         var color = caret
         if cursor.insert || cursor.bound {
             color = Rgba { Red = caret.Red Green = caret.Green Blue = caret.Blue Alpha = caret.Alpha * cursorAlpha }
@@ -970,5 +967,21 @@ fn textKindsStateFlagsChanged(&state UiState, slot u32, flags u32) void {
         SpinButton: spinStateFlagsChanged(&state, slot, flags)
         TextView: textViewStateFlagsChanged(&state, slot, flags)
         _: {}
+    }
+}
+
+/// The colors a layout of the view draws with, from its own, selection and text nodes.
+fn tvPaintColorsOf(&state UiState, slot u32, tv textViewState) tvPaintColors {
+    const textColor = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
+    const caretColor = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.caretColor })
+    var selectionStyle = cssNodeStyleIn(&state, slot, tv.selectionCss)
+    var textStyle = cssNodeStyleIn(&state, slot, tv.textCss)
+    tvPaintColors {
+        text = textColor
+        selection = selectionStyle.backgroundColor
+        selectionText = selectionStyle.color
+        drawSelectionText = selectionStyle.color.Alpha > 0.0
+        caret = caretColor
+        cursorText = textStyle.backgroundColor
     }
 }

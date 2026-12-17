@@ -1,0 +1,297 @@
+package sit
+
+/// What runs when the surface transform of a widget changes: the listener a child keeps on its
+/// parent, or the popover that follows its parent.
+enum surfaceTransformTarget {
+    Parent
+    Popover
+}
+
+/// GtkSurfaceTransformChangedCallbackInfo.
+struct surfaceTransformCallback {
+    id u32
+    target surfaceTransformTarget
+    widget WidgetId
+}
+
+/// GtkWidgetSurfaceTransformData.
+struct surfaceTransformData {
+    widget WidgetId
+    valid bool
+    matrix [16]f64
+    callbacks own arena<surfaceTransformCallback>
+    trackedParent WidgetId
+    parentCallback u32
+}
+
+fn surfaceTransformIndex(&state UiState, slot u32) u64 {
+    const id = widgetIdOf(&state, slot)
+    var index u64 = 0
+    while index < state.surfaceTransforms.len() {
+        const found = state.surfaceTransforms.take(index) else {
+            index += 1
+            continue
+        }
+        const matches = found.widget.Slot == id.Slot && found.widget.Generation == id.Generation
+        state.surfaceTransforms.restore(index, $found)
+        if matches return index
+        index += 1
+    }
+    state.surfaceTransforms.len()
+}
+
+fn takeSurfaceTransform(&state UiState, index u64) surfaceTransformData {
+    match state.surfaceTransforms.take(index) {
+        None: panic("surface transform data is lent")
+        Some(found): found
+    }
+}
+
+/// ensure_surface_transform_data.
+fn ensureSurfaceTransformData(&state UiState, slot u32) u64 {
+    const index = surfaceTransformIndex(&state, slot)
+    if index < state.surfaceTransforms.len() return index
+    state.surfaceTransforms.add(surfaceTransformData {
+        widget = widgetIdOf(&state, slot)
+        valid = false
+        matrix = transformIdentity()
+        callbacks = newArena<surfaceTransformCallback>()
+        trackedParent = noWidgetId()
+        parentCallback = 0
+    })
+}
+
+/// The transform from the content box of slot to its native: its position, then the CSS and
+/// parent transforms of slot and of every ancestor up to the native, innermost first.
+fn widgetSurfaceMatrix(&state UiState, slot u32) [16]f64 {
+    const self = takeWidget(&state, slot)
+    var matrix = translationMatrix(realOf(self.x), realOf(self.y))
+    restoreWidget(&state, slot, $self)
+    var current = slot
+    while current != noWidget() {
+        const node = takeWidget(&state, current)
+        if node.projected {
+            matrix = transformMultiply(matrix, transformAround(node.projection, realOf(node.projectionOrigin[0]), realOf(node.projectionOrigin[1])))
+        }
+        const native = kindIsNative(node.kind)
+        restoreWidget(&state, current, $node)
+        if native break
+        current = widgetLink(&state, current, 0)
+    }
+    matrix
+}
+
+/// sync_widget_surface_transform: the cached transform is computed again and the callbacks run
+/// when it became valid, invalid or different.
+fn syncWidgetSurfaceTransform(&state UiState, slot u32) void {
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return
+    var data = takeSurfaceTransform(&state, index)
+    const wasValid = data.valid
+    const previous = data.matrix
+    if rootWindowOf(&state, slot) == noWidget() && !kindIsNative(widgetKindOf(&state, slot)) {
+        data.valid = false
+    } else {
+        data.matrix = widgetSurfaceMatrix(&state, slot)
+        data.valid = true
+    }
+    const changed = wasValid != data.valid || (wasValid && data.valid && !sameMatrix(previous, data.matrix))
+    state.surfaceTransforms.restore(index, $data)
+    if changed {
+        notifySurfaceTransformChanged(&state, slot)
+    }
+}
+
+fn sameMatrix(a [16]f64, b [16]f64) bool {
+    var index usize = 0
+    while index < 16 {
+        if a[index] != b[index] return false
+        index += 1
+    }
+    true
+}
+
+/// notify_surface_transform_changed: every callback of slot, the most recently added first.
+fn notifySurfaceTransformChanged(&state UiState, slot u32) void {
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return
+    var pending = newArena<surfaceTransformCallback>()
+    var data = takeSurfaceTransform(&state, index)
+    var position = data.callbacks.len()
+    while position > 0 {
+        position -= 1
+        const callback = visitArena<surfaceTransformCallback, surfaceTransformCallback>(&data.callbacks, position, fn(item surfaceTransformCallback) surfaceTransformCallback { item })
+        discard pending.add(callback)
+    }
+    state.surfaceTransforms.restore(index, $data)
+    var next u64 = 0
+    while next < pending.len() {
+        const callback = visitArena<surfaceTransformCallback, surfaceTransformCallback>(&pending, next, fn(item surfaceTransformCallback) surfaceTransformCallback { item })
+        next += 1
+        if !surfaceTransformCallbackRegistered(&state, slot, callback.id) continue
+        const target = liveSlot(&state, callback.widget) else { continue }
+        match callback.target {
+            Parent: syncWidgetSurfaceTransform(&state, target)
+            Popover: popoverSurfaceTransformChanged(&state, target)
+        }
+    }
+}
+
+fn surfaceTransformCallbackRegistered(&state UiState, slot u32, id u32) bool {
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return false
+    var data = takeSurfaceTransform(&state, index)
+    var found = false
+    var position u64 = 0
+    while position < data.callbacks.len() {
+        const candidate = visitArena<surfaceTransformCallback, u32>(&data.callbacks, position, fn(item surfaceTransformCallback) u32 { item.id })
+        position += 1
+        if candidate == id {
+            found = true
+            break
+        }
+    }
+    state.surfaceTransforms.restore(index, $data)
+    found
+}
+
+/// gtk_widget_add_surface_transform_changed_callback.
+fn addSurfaceTransformChangedCallback(&state UiState, slot u32, target surfaceTransformTarget, widget WidgetId) u32 {
+    var index = ensureSurfaceTransformData(&state, slot)
+    var data = takeSurfaceTransform(&state, index)
+    const untracked = data.parentCallback == 0
+    const empty = data.callbacks.len() == 0
+    state.surfaceTransforms.restore(index, $data)
+    if widgetLink(&state, slot, 0) != noWidget() && untracked {
+        addParentSurfaceTransformListener(&state, slot)
+    }
+    if empty {
+        syncWidgetSurfaceTransform(&state, slot)
+    }
+    state.surfaceTransformSequence += 1
+    const id = state.surfaceTransformSequence
+    index = surfaceTransformIndex(&state, slot)
+    data = takeSurfaceTransform(&state, index)
+    discard data.callbacks.add(surfaceTransformCallback { id = id target = target widget = widget })
+    state.surfaceTransforms.restore(index, $data)
+    id
+}
+
+/// gtk_widget_remove_surface_transform_changed_callback: the data goes with the last callback.
+fn removeSurfaceTransformChangedCallback(&state UiState, slot u32, id u32) void {
+    if id == 0 return
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return
+    var data = takeSurfaceTransform(&state, index)
+    var kept = newArena<surfaceTransformCallback>()
+    var position u64 = 0
+    while position < data.callbacks.len() {
+        const callback = visitArena<surfaceTransformCallback, surfaceTransformCallback>(&data.callbacks, position, fn(item surfaceTransformCallback) surfaceTransformCallback { item })
+        position += 1
+        if callback.id != id {
+            discard kept.add(callback)
+        }
+    }
+    data.callbacks = kept
+    const empty = data.callbacks.len() == 0
+    const tracked = data.trackedParent.Slot != noWidget()
+    state.surfaceTransforms.restore(index, $data)
+    if !empty return
+    if tracked {
+        removeParentSurfaceTransformListener(&state, slot)
+    }
+    dropSurfaceTransformData(&state, slot)
+}
+
+fn dropSurfaceTransformData(&state UiState, slot u32) void {
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return
+    var kept = newArena<surfaceTransformData>()
+    var position u64 = 0
+    while position < state.surfaceTransforms.len() {
+        const data = state.surfaceTransforms.take(position) else {
+            position += 1
+            continue
+        }
+        if position != index {
+            discard kept.add($data)
+        }
+        position += 1
+    }
+    state.surfaceTransforms = kept
+}
+
+/// add_parent_surface_transform_changed_listener.
+fn addParentSurfaceTransformListener(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    const child = widgetIdOf(&state, slot)
+    const id = addSurfaceTransformChangedCallback(&state, parent, .Parent, child)
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return
+    var data = takeSurfaceTransform(&state, index)
+    data.parentCallback = id
+    data.trackedParent = widgetIdOf(&state, parent)
+    state.surfaceTransforms.restore(index, $data)
+}
+
+/// remove_parent_surface_transform_changed_listener.
+fn removeParentSurfaceTransformListener(&state UiState, slot u32) void {
+    const index = surfaceTransformIndex(&state, slot)
+    if index >= state.surfaceTransforms.len() return
+    var data = takeSurfaceTransform(&state, index)
+    const parent = data.trackedParent
+    const id = data.parentCallback
+    data.parentCallback = 0
+    data.trackedParent = noWidgetId()
+    state.surfaceTransforms.restore(index, $data)
+    const parentSlot = liveSlot(&state, parent) else { return }
+    removeSurfaceTransformChangedCallback(&state, parentSlot, id)
+}
+
+/// gtk_widget_root of a subtree: every widget with surface transform data listens to its parent.
+fn surfaceTransformsRooted(&state UiState, slot u32) void {
+    if state.surfaceTransforms.len() == 0 return
+    if rootWindowOf(&state, slot) == noWidget() return
+    const index = surfaceTransformIndex(&state, slot)
+    if index < state.surfaceTransforms.len() {
+        const data = takeSurfaceTransform(&state, index)
+        const tracked = data.trackedParent.Slot != noWidget()
+        state.surfaceTransforms.restore(index, $data)
+        if !tracked {
+            addParentSurfaceTransformListener(&state, slot)
+        }
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        surfaceTransformsRooted(&state, child)
+        child = next
+    }
+}
+
+/// gtk_widget_unroot of a subtree: the parent listeners go.
+fn surfaceTransformsUnrooted(&state UiState, slot u32) void {
+    if state.surfaceTransforms.len() == 0 return
+    const index = surfaceTransformIndex(&state, slot)
+    if index < state.surfaceTransforms.len() {
+        const data = takeSurfaceTransform(&state, index)
+        const tracked = data.trackedParent.Slot != noWidget()
+        state.surfaceTransforms.restore(index, $data)
+        if tracked {
+            removeParentSurfaceTransformListener(&state, slot)
+        }
+    }
+    var child = widgetLink(&state, slot, 3)
+    while child != noWidget() {
+        const next = widgetLink(&state, child, 2)
+        surfaceTransformsUnrooted(&state, child)
+        child = next
+    }
+}
+
+/// destroy_surface_transform_data in gtk_widget_finalize.
+fn surfaceTransformsDestroyed(&state UiState, slot u32) void {
+    if state.surfaceTransforms.len() == 0 return
+    dropSurfaceTransformData(&state, slot)
+}

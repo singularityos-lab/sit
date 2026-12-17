@@ -11,6 +11,12 @@ fn pangoUnits(value f64) i64 {
     reals.Whole(reals.Rounded(value * 1024.0))
 }
 
+/// PANGO_PIXELS_FLOOR.
+fn pangoPixelsFloor(units i64) i64 {
+    if units < 0 return 0 - (1023 - units) / 1024
+    units / 1024
+}
+
 /// PANGO_PIXELS_CEIL.
 fn pangoPixelsCeil(units i64) i32 {
     const pixels = (units + 1023) / 1024
@@ -155,6 +161,74 @@ fn lineFrom(&clusters arena<textCluster>, from u64, to u64, value String) textLi
 
 /// Lays out value at width (pango units, -1 for unlimited) with the given wrap and ellipsize modes.
 fn layoutText(&face textFace, value String, width i64, wrap bool, wrapMode u8, ellipsize u8) textLayout {
+    const total = text.ByteLen(value)
+    var start u64 = 0
+    var end = paragraphEnd(value, 0)
+    if end >= total return layoutParagraph(&face, value, width, wrap, wrapMode, ellipsize)
+    var lines = newArena<textLine>()
+    var widest i64 = 0
+    var height i64 = 0
+    var baseline i64 = 0
+    var lineHeight i64 = 0
+    var first = true
+    while true {
+        var part = layoutParagraph(&face, byteSlice(value, start, end), width, wrap, wrapMode, ellipsize)
+        if first {
+            baseline = part.baseline
+            lineHeight = part.lineHeight
+            first = false
+        }
+        if part.width > widest {
+            widest = part.width
+        }
+        height += part.height
+        const shift = u32.From(start) else { 0 }
+        var index u64 = 0
+        while index < part.lines.len() {
+            var line = visitArena<textLine, textLine>(&part.lines, index, fn(item textLine) textLine { item })
+            line.start += shift
+            line.end += shift
+            line.gapStart += shift
+            line.gapEnd += shift
+            discard lines.add(line)
+            index += 1
+        }
+        if end >= total break
+        start = end + paragraphDelimiterLength(value, end)
+        end = paragraphEnd(value, start)
+    }
+    textLayout { lines = lines width = widest height = height baseline = baseline lineHeight = lineHeight }
+}
+
+/// The byte where the paragraph starting at from ends: before \n, \r, \r\n or U+2029, or at the end.
+fn paragraphEnd(value String, from u64) u64 {
+    const total = text.ByteLen(value)
+    var index = from
+    while index < total {
+        if paragraphDelimiterLength(value, index) > 0 return index
+        index += 1
+    }
+    total
+}
+
+/// The length of the paragraph delimiter at index, zero when there is none.
+fn paragraphDelimiterLength(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    if byte == 10 return 1
+    if byte == 13 {
+        const next = text.ByteAt(value, index + 1) else { return 1 }
+        if next == 10 return 2
+        return 1
+    }
+    if byte != 226 return 0
+    const second = text.ByteAt(value, index + 1) else { return 0 }
+    const third = text.ByteAt(value, index + 2) else { return 0 }
+    if second == 128 && third == 169 return 3
+    0
+}
+
+/// pango_layout_check_lines for one paragraph, which holds no paragraph delimiter.
+fn layoutParagraph(&face textFace, value String, width i64, wrap bool, wrapMode u8, ellipsize u8) textLayout {
     const metrics = face.Metrics()
     const ascent = pangoUnits(metrics.ascent)
     const lineHeight = ascent + pangoUnits(metrics.descent)

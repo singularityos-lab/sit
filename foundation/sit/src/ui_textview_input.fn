@@ -709,19 +709,6 @@ fn tvCommitText(id WidgetId, chars String) void {
     tvScrollMarkOnscreen(id, bufferInsertMark(buffer))
 }
 
-fn tvImIsWayland() bool {
-    ui.Edit(fn(&state UiState) bool { state.texts.im.module == imModuleWayland() })
-}
-
-/// gtk_im_context_wayland_filter_keypress in front of the view: a printable key commits through ::commit.
-fn tvWaylandFilterKeypress(id WidgetId, keyval u32, modifiers u32) bool {
-    if !tvImIsWayland() return false
-    const chars = imWaylandFilterKeypress(keyval, modifiers) else { return false }
-    textViewImCommit(id, chars)
-    imAfterCommit(id)
-    true
-}
-
 /// gtk_text_view_commit_handler.
 fn textViewImCommit(id WidgetId, chars String) void {
     tvCommitText(id, chars)
@@ -1054,25 +1041,11 @@ fn tvToggleOverwrite(id WidgetId) void {
     tvSetOverwrite(id, !current)
 }
 
-/// gtk_text_view_key_controller_key_pressed with the simple input method in front of it.
+/// gtk_text_view_key_controller_key_pressed: the keys the input method context let through.
 fn tvKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
     const tv = tvValue(id) else { return false }
     if !tv.hasBuffer return false
-    if tv.editable && tvWaylandFilterKeypress(id, keyval, modifiers) return true
-    const wayland = tvImIsWayland()
-    if wayland {
-        tvWithVoid(id, fn(&state UiState, slot u32) void { tvFlushImSpotLocation(&state, slot) })
-    }
-    const unichar = keyvalToUnicode(keyval)
-    if !wayland && (modifiers & textNoInputModifiers()) == 0 && unichar != 0 && !unicharIsControl(unichar) {
-        tvCommitText(id, utf8Encode(unichar))
-        tvWithVoid(id, fn(&state UiState, slot u32) void {
-            var updated = tvOf(&state, slot)
-            updated.needImReset = true
-            storeTextView(&state, slot, updated)
-        })
-        return true
-    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void { tvFlushImSpotLocation(&state, slot) })
     var handled = false
     const isReturn = keyval == keyvalReturn() || keyval == keyvalIsoEnter() || keyval == keyvalKpEnter()
     const isTab = keyval == keyvalTab() || keyval == keyvalKpTab() || keyval == keyvalIsoLeftTab()
@@ -1360,16 +1333,27 @@ fn tvDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
     const buffer = tvBufferIfAny(id) else { return }
     const point = tvDragPoint(id, drag) else { return }
     tvUnobscureMouseCursor(id)
-    const data = tvWith<[4]u32>(id, [0, 0, 0, 0], fn(&state UiState, slot u32) [4]u32 {
-        const tv = tvOf(&state, slot)
-        [if tv.dragData { 1 } else { 0 }, u32.From(tv.dragGranularity), tv.dragOrigStart, tv.dragOrigEnd]
-    })
+    var touchscreen = false
+    match currentGestureEvent(drag) {
+        None: {}
+        Some(event): {
+            touchscreen = match event.source {
+                Touchscreen: true
+                _: false
+            }
+        }
+    }
+    var data = tvSelectionDragData(id)
     if data[0] == 0 {
         const beyond = ui.Edit(fn(&state UiState) bool capture(point) { textDragThreshold(&state, point[2] - point[0], point[3] - point[1]) })
-        if beyond {
+        if !beyond return
+        if !touchscreen {
+            tvStartSelectionDnd(id)
             discard gestureSetState(drag, .Denied)
+            return
         }
-        return
+        tvStartSelectionDrag(id, tvIterAtWidgetPoint(id, point[2], point[3]), tvGranularityWords(), true)
+        data = tvSelectionDragData(id)
     }
     const origStart = bufferMarkOffset(buffer, data[2])
     const origEnd = bufferMarkOffset(buffer, data[3])
@@ -1634,4 +1618,13 @@ fn unicharIsStrongRtl(codepoint u32) bool {
     if codepoint >= 67584 && codepoint <= 69631 return true
     if codepoint >= 124928 && codepoint <= 126719 return true
     false
+}
+
+/// The SelectionData of the drag gesture: whether it is attached, its granularity and the marks of
+/// the original selection.
+fn tvSelectionDragData(id WidgetId) [4]u32 {
+    tvWith<[4]u32>(id, [0, 0, 0, 0], fn(&state UiState, slot u32) [4]u32 {
+        const tv = tvOf(&state, slot)
+        [if tv.dragData { 1 } else { 0 }, u32.From(tv.dragGranularity), tv.dragOrigStart, tv.dragOrigEnd]
+    })
 }

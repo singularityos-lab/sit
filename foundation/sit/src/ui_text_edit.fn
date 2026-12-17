@@ -609,35 +609,7 @@ fn textBackspaceDeletesCharacter(cluster String) bool {
 
 /// g_utf8_normalize (G_NORMALIZE_NFD) of a cluster made of a base and its combining marks.
 fn textDecomposeCluster(cluster String) String {
-    var builder = text.NewBuilder()
-    const count = utf8Length(cluster)
-    var index i32 = 0
-    while index < count {
-        const codepoint = utf8CharAt(cluster, index)
-        const decomposed = latinDecomposition(codepoint)
-        if decomposed[0] != 0 {
-            discard builder.WriteCodePoint(u64.From(decomposed[0]))
-            discard builder.WriteCodePoint(u64.From(decomposed[1]))
-        } else {
-            discard builder.WriteCodePoint(u64.From(codepoint))
-        }
-        index += 1
-    }
-    const tail492695 = builder.Finish() else { text.Copy(cluster) }
-    tail492695
-}
-
-/// The canonical decomposition of the precomposed Latin-1 letters into base and combining mark.
-fn latinDecomposition(codepoint u32) [2]u32 {
-    if codepoint < 192 || codepoint > 255 return [0, 0]
-    const bases = "AAAAAA_CEEEEIIII_NOOOOO__UUUUY__aaaaaa_ceeeeiiii_nooooo__uuuuy_y"
-    const marks [64]u32 = [768, 769, 770, 771, 776, 778, 0, 807, 768, 769, 770, 776, 768, 769, 770, 776, 0, 771, 768, 769, 770, 771, 776, 0, 0, 768, 769, 770, 776, 769, 0, 0, 768, 769, 770, 771, 776, 778, 0, 807, 768, 769, 770, 776, 768, 769, 770, 776, 0, 771, 768, 769, 770, 771, 776, 0, 0, 768, 769, 770, 776, 769, 0, 776]
-    const offset = u64.From(codepoint - 192)
-    const base = text.ByteAt(bases, offset) else { 95 }
-    const mark = marks[usize.From(offset)]
-    if base == 95 || mark == 0 return [0, 0]
-    const baseCode = u32.From(base) else { 0 }
-    [baseCode, mark]
+    utf8NormalizeNfd(cluster)
 }
 
 /// gtk_text_copy_clipboard.
@@ -1053,9 +1025,9 @@ fn textSelectWord(&state UiState, slot u32) void {
 
 /// gtk_text_drag_gesture_update.
 fn textDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
-    var deny = false
+    var begin = false
     var claim = false
-    textWithVoid(id, fn(&state UiState, slot u32) void capture(drag, offsetX, offsetY, &deny, &claim) {
+    textWithVoid(id, fn(&state UiState, slot u32) void capture(drag, offsetX, offsetY, &begin, &claim) {
         const start = dragStartPoint(&state, drag) else { return }
         var value = textOf(&state, slot)
         const x = clampedInt(start[0] + offsetX) + value.scrollOffset
@@ -1068,9 +1040,7 @@ fn textDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
         if value.selectLines return
         if value.inDrag {
             if textDisplayMode(value) == 0 && textDragThreshold(&state, offsetX, offsetY) {
-                value.inDrag = false
-                storeTextState(&state, slot, value)
-                deny = true
+                begin = true
             }
             return
         }
@@ -1121,7 +1091,8 @@ fn textDragUpdate(id WidgetId, drag u32, offsetX f64, offsetY f64) void {
     if claim {
         discard gestureSetState(drag, .Claimed)
     }
-    if deny {
+    if begin {
+        textStartDrag(id)
         discard gestureSetState(drag, .Denied)
     }
 }
@@ -1170,32 +1141,11 @@ fn keyvalToUnicode(keyval u32) u32 {
     codepoint
 }
 
-/// The key controller with its input method: gtk_im_context_simple_filter_keypress commits printable
-/// characters, else gtk_text_key_controller_key_pressed runs.
+/// gtk_text_key_controller_key_pressed: the keys the input method context let through.
 fn textKeyPressed(id WidgetId, keyval u32, modifiers u32) bool {
+    discard modifiers
     const editable = textIsEditable(id)
     const unichar = keyvalToUnicode(keyval)
-    const wayland = ui.Edit(fn(&state UiState) bool { state.texts.im.module == imModuleWayland() })
-    if editable && wayland {
-        match imWaylandFilterKeypress(keyval, modifiers) {
-            None: {}
-            Some(chars): {
-                textImCommit(id, chars)
-                imAfterCommit(id)
-                return true
-            }
-        }
-    }
-    if editable && !wayland && (modifiers & textNoInputModifiers()) == 0 && unichar != 0 && !unicharIsControl(unichar) {
-        textEnterText(id, utf8Encode(unichar))
-        textWithVoid(id, fn(&state UiState, slot u32) void {
-            textObscureMouseCursor(&state, slot)
-            var value = textOf(&state, slot)
-            value.needImReset = true
-            storeTextState(&state, slot, value)
-        })
-        return true
-    }
     var bell = false
     textWithVoid(id, fn(&state UiState, slot u32) void capture(keyval, unichar, editable, &bell) {
         textResetBlinkTime(&state, slot)
@@ -1590,6 +1540,7 @@ fn createTextWidget(owner WidgetId) WidgetId {
         textUpdateHistory(&state, slot)
         textSetTextCursor(&state, slot)
     })
+    textAddDropTarget(id)
     const drag = NewGestureDrag()
     const dragSlot = drag.id.Slot
     textConfigureGesture(dragSlot, .Bubble)
@@ -1628,6 +1579,18 @@ fn createTextWidget(owner WidgetId) WidgetId {
     discard connectKey(keySlot, signalKeyPressed(), fn(keyval u32, keycode u32, modifiers u32) bool capture(id) {
         discard keycode
         textKeyPressed(id, keyval, modifiers)
+    })
+    discard connectVoid(keySlot, signalImUpdate(), fn() void capture(id) {
+        textWithVoid(id, fn(&state UiState, slot u32) void {
+            var value = textOf(&state, slot)
+            value.needImReset = true
+            storeTextState(&state, slot, value)
+        })
+    })
+    ui.Edit(fn(&state UiState) void capture(id, keySlot) {
+        const slot = liveSlot(&state, id) else { return }
+        const editable = textOf(&state, slot).editable
+        keySetImContext(&state, keySlot, id, imClientText(), editable)
     })
     addWidgetController(id, key)
     const focus = createController(.Focus)
@@ -1740,10 +1703,11 @@ fn textSetEditable(&state UiState, slot u32, isEditable bool) void {
     }
     value.editable = isEditable
     storeTextState(&state, slot, value)
+    const widget = widgetIdOf(&state, slot)
     if isEditable && focusHasFocus(&state, slot) {
-        const widget = widgetIdOf(&state, slot)
         imFocusIn(&state, widget, imClientText())
     }
+    keySetImContext(&state, value.key, widget, imClientText(), isEditable)
     textUpdateHistory(&state, slot)
 }
 

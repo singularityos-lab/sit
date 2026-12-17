@@ -295,6 +295,35 @@ struct KeymapKey {
     Level u32
 }
 
+/// gdk_wayland_keymap_get_entries_for_keycode: the first keysym of each layout and level of keycode.
+fn xkbKeyvalsForKeycode(keymap u64, keycode u32) own arena<u32> {
+    var found = newArena<u32>()
+    if keymap == 0 return found
+    // SAFETY: keymap is the live keymap of the seat; syms points into keymap-owned memory read
+    // within the call that returned it.
+    unsafe {
+        const map = xkbPointer(keymap)
+        const layouts = xkbKeymapNumLayoutsForKeyNative(map, keycode)
+        var layout u32 = 0
+        while layout < layouts {
+            const levels = xkbKeymapNumLevelsForKeyNative(map, keycode, layout)
+            var level u32 = 0
+            while level < levels {
+                var syms = null<*const u32>()
+                const count = xkbKeymapKeyGetSymsByLevelNative(map, keycode, layout, level, addressOf(syms))
+                if count > 0 {
+                    discard found.add(*syms)
+                } else {
+                    discard found.add(0)
+                }
+                level += 1
+            }
+            layout += 1
+        }
+    }
+    found
+}
+
 /// Every keycode, layout and level of the keymap that produces keyval.
 fn xkbEntriesForKeyval(keymap u64, keyval u32) own arena<KeymapKey> {
     var found = newArena<KeymapKey>()

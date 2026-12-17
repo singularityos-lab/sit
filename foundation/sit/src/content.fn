@@ -16,12 +16,17 @@ fn ContentTypeFile() String {
 
 /// The g_type_name of GDK_TYPE_FILE_LIST.
 fn ContentTypeFileList() String {
-    "GdkFileList"
+    "SitFileList"
 }
 
 /// The g_type_name of GDK_TYPE_RGBA.
+/// The g_type_name of GTK_TYPE_TEXT_BUFFER.
+fn ContentTypeTextBuffer() String {
+    "SitTextBuffer"
+}
+
 fn ContentTypeRgba() String {
-    "GdkRGBA"
+    "SitRGBA"
 }
 
 /// A GValue of content: the name of its type and the field that type keeps. Files are kept as the
@@ -361,6 +366,8 @@ fn contentSerializers() own arena<contentConverter> {
     discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain;charset=utf-8" })
     discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain" })
     discard table.add(contentConverter { gtype = ContentTypeRgba() mime = "application/x-color" })
+    discard table.add(contentConverter { gtype = ContentTypeTextBuffer() mime = "text/plain;charset=utf-8" })
+    discard table.add(contentConverter { gtype = ContentTypeTextBuffer() mime = "text/plain" })
     table
 }
 
@@ -372,6 +379,8 @@ fn contentDeserializers() own arena<contentConverter> {
     discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain;charset=utf-8" })
     discard table.add(contentConverter { gtype = ContentTypeString() mime = "text/plain" })
     discard table.add(contentConverter { gtype = ContentTypeRgba() mime = "application/x-color" })
+    discard table.add(contentConverter { gtype = ContentTypeTextBuffer() mime = "text/plain;charset=utf-8" })
+    discard table.add(contentConverter { gtype = ContentTypeTextBuffer() mime = "text/plain" })
     table
 }
 
@@ -464,10 +473,13 @@ fn hasDeserializer(mime String, gtype String) bool {
 
 /// gdk_content_serialize_async for the registered serializers, run to its end: None when no
 /// serializer converts the value to mime.
-fn contentSerialize(value ContentValue, mime String) Option<own bytes.Bytes> {
+fn contentSerialize(&state UiState, value ContentValue, mime String) Option<own bytes.Bytes> {
     if !hasSerializer(value.Type, mime) return .None
     if value.Type == ContentTypeString() {
         return .Some(selectionEncode(value.Text, mime != "text/plain"))
+    }
+    if value.Type == ContentTypeTextBuffer() {
+        return .Some(selectionEncode(bufferSelectionVisibleTextIn(&state, value.Handle), mime != "text/plain"))
     }
     if value.Type == ContentTypeRgba() return .Some(colorSerialized(value.Color))
     var uris = contentEntries(value.Uris)
@@ -529,6 +541,13 @@ fn contentDeserialize(data bytes.Bytes, mime String, typeName String) Option<Con
     if !hasDeserializer(mime, typeName) return .None
     if typeName == ContentTypeString() {
         return .Some(ContentValueOfString(selectionDecode(data, mime != "text/plain")))
+    }
+    if typeName == ContentTypeTextBuffer() {
+        const decoded = selectionDecode(data, mime != "text/plain")
+        const buffer = NewTextBuffer(.None)
+        bufferEmitInsert(buffer, bufferCharCount(buffer), textBeforeNul(decoded))
+        bufferSelectRange(buffer, 0, bufferCharCount(buffer))
+        return .Some(ContentValueOfObject(ContentTypeTextBuffer(), textBufferValueHandle(buffer)))
     }
     if typeName == ContentTypeRgba() {
         const size = data.Len() else { 0 }
@@ -605,4 +624,16 @@ fn trimUriLine(line String) String {
 
 fn uriSpace(code u64) bool {
     code == 32 || code == 9 || code == 10 || code == 11 || code == 12 || code == 13
+}
+
+/// The bytes before the first NUL, as gtk_text_buffer_insert takes a text holding one.
+fn textBeforeNul(value String) String {
+    const total = text.ByteLen(value)
+    var index u64 = 0
+    while index < total {
+        const byte = text.ByteAt(value, index) else { break }
+        if byte == 0 return byteSlice(value, 0, index)
+        index += 1
+    }
+    text.Copy(value)
 }

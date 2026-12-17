@@ -38,6 +38,7 @@ struct dragRecord {
     cursor String
     sourceController u32
     sourceGeneration u32
+    ownerText WidgetId
     holders u32
 }
 
@@ -127,6 +128,7 @@ fn copyDrag(record dragRecord) dragRecord {
         cursor = text.Copy(record.cursor)
         sourceController = record.sourceController
         sourceGeneration = record.sourceGeneration
+        ownerText = record.ownerText
         holders = record.holders
     }
 }
@@ -179,6 +181,7 @@ fn gdkDragBegin(&state UiState, origin u32, content u64, actions u32) u64 {
         cursor = ""
         sourceController = noController()
         sourceGeneration = 0
+        ownerText = noWidgetId()
         holders = 2
     })
     state.dnd.seatDrag = id
@@ -361,6 +364,7 @@ fn dragCancelWithError(id u64) void {
     if listener != noController() {
         dragSourceCancelCallback(listener, drag, DragCancelError())
     }
+    dragOwnerCancelled(dragOwnerText(drag))
     ui.Edit(fn(&state UiState) void capture(drag) {
         dragClearCursor(&state, drag)
         dragDropDone(&state, drag, false)
@@ -391,6 +395,7 @@ fn dragSourceDndFinished(source u64) void {
     if listener != noController() {
         dragSourceDragEnd(listener, drag, true)
     }
+    dragOwnerFinished(dragOwnerText(drag), drag)
     ui.Edit(fn(&state UiState) void capture(drag) {
         dragDropDone(&state, drag, true)
         unholdDrag(&state, drag)
@@ -448,4 +453,36 @@ fn dragStarted(id u64, source u64, surface u64) void {
         found.surface = surface
         storeDrag(&state, found)
     })
+}
+
+/// The text widget whose own drag this is, while it lives.
+fn dragOwnerText(drag u64) WidgetId {
+    ui.Edit(fn(&state UiState) WidgetId capture(drag) {
+        const found = dragOf(&state, drag) else { return noWidgetId() }
+        const slot = liveSlot(&state, found.ownerText) else { return noWidgetId() }
+        discard slot
+        found.ownerText
+    })
+}
+
+/// dnd_finished_cb of the GtkText or GtkTextView that started the drag.
+fn dragOwnerFinished(owner WidgetId, drag u64) void {
+    if owner.Slot == noWidget() return
+    const isTextView = ui.Edit(fn(&state UiState) bool capture(owner) { tvSlotIn(&state, owner) != noWidget() })
+    if isTextView {
+        tvDndFinished(owner, drag)
+        return
+    }
+    textDndFinished(owner, drag)
+}
+
+/// dnd_cancel_cb of the GtkText or GtkTextView that started the drag.
+fn dragOwnerCancelled(owner WidgetId) void {
+    if owner.Slot == noWidget() return
+    const isTextView = ui.Edit(fn(&state UiState) bool capture(owner) { tvSlotIn(&state, owner) != noWidget() })
+    if isTextView {
+        tvDndForget(owner)
+        return
+    }
+    textDndForget(owner)
 }

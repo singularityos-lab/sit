@@ -24,7 +24,7 @@ struct noMediaFile implements MediaStreamImplementation {
 
     /// gtk_no_media_file_open.
     fn Open(&self, stream MediaStream) void {
-        stream.Error(MediaIoErrorDomain(), MediaIoErrorNotSupported(), "GTK could not find a media module. Check your installation.")
+        stream.Error(MediaIoErrorDomain(), MediaIoErrorNotSupported(), "SIT could not find a media module. Check your installation.")
     }
 }
 
@@ -111,9 +111,9 @@ fn chooseMediaExtension() u64 {
         lines
     })
     var chosen = noIndex()
-    const requested = mediaEnvironment("GTK_MEDIA")
+    const requested = mediaEnvironment("SIT_MEDIA")
     if requested == "help" {
-        discard io.WriteStdoutText("Supported arguments for GTK_MEDIA environment variable:\n" + listing)
+        discard io.WriteStdoutText("Supported arguments for SIT_MEDIA environment variable:\n" + listing)
     }
     if requested != "" && requested != "help" {
         chosen = ui.Edit(fn(&state UiState) u64 capture(requested) {
@@ -126,7 +126,7 @@ fn chooseMediaExtension() u64 {
             noIndex()
         })
         if chosen == noIndex() {
-            mediaWarning("Media extension \"" + requested + "\" from GTK_MEDIA environment variable not found.")
+            sitWarning("Media extension \"" + requested + "\" from SIT_MEDIA environment variable not found.")
         }
     }
     if chosen == noIndex() {

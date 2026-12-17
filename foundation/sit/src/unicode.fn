@@ -1,0 +1,415 @@
+package sit
+
+import std.bytes
+import std.text
+
+extern c fn hbUnicodeFuncsDefaultNative() *void as hb_unicode_funcs_get_default
+extern c fn hbUnicodeGeneralCategoryNative(funcs *void, codepoint u32) u32 as hb_unicode_general_category
+extern c fn hbUnicodeComposeNative(funcs *void, a u32, b u32, ab *u32) i32 as hb_unicode_compose
+extern c fn hbUnicodeDecomposeNative(funcs *void, ab u32, a *u32, b *u32) i32 as hb_unicode_decompose
+extern c fn hbUnicodeCombiningClassNative(funcs *void, codepoint u32) u32 as hb_unicode_combining_class
+extern c fn hbUnicodeScriptNative(funcs *void, codepoint u32) u32 as hb_unicode_script
+
+/// HB_SCRIPT_GREEK, the tag Grek.
+fn unicodeScriptGreek() u32 {
+    1198678635
+}
+
+/// g_unichar_isalpha: an uppercase, lowercase, titlecase, modifier or other letter.
+fn unicharIsAlpha(codepoint u32) bool {
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    category >= 5 && category <= 9
+}
+
+/// g_unichar_get_script as the ISO 15924 tag.
+fn unicharScript(codepoint u32) u32 {
+    var script u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        script = hbUnicodeScriptNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    script
+}
+
+/// g_unichar_combining_class.
+fn unicharCombiningClass(codepoint u32) u32 {
+    var combining u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        combining = hbUnicodeCombiningClassNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    combining
+}
+
+/// g_unichar_compose: the primary composite of a and b, or zero.
+fn unicharCompose(a u32, b u32) u32 {
+    var composed u32 = 0
+    var found i32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object; composed is a live local.
+    unsafe {
+        found = hbUnicodeComposeNative(hbUnicodeFuncsDefaultNative(), a, b, addressOf(composed))
+    }
+    if found == 0 return 0
+    composed
+}
+
+/// The full canonical decomposition of codepoint, appended to into.
+fn unicharDecomposeInto(&into arena<u32>, codepoint u32) void {
+    var first u32 = 0
+    var second u32 = 0
+    var found i32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object; first and second are live locals.
+    unsafe {
+        found = hbUnicodeDecomposeNative(hbUnicodeFuncsDefaultNative(), codepoint, addressOf(first), addressOf(second))
+    }
+    if found == 0 {
+        discard into.add(codepoint)
+        return
+    }
+    unicharDecomposeInto(&into, first)
+    if second != 0 {
+        unicharDecomposeInto(&into, second)
+    }
+}
+
+fn setCodepointAt(&values arena<u32>, index u64, codepoint u32) void {
+    discard values.take(index)
+    values.restore(index, $codepoint)
+}
+
+/// The canonical decomposition of value with its combining marks in canonical order.
+fn utf8CanonicalDecomposition(value String) own arena<u32> {
+    var decomposed = newArena<u32>()
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const lead = utf8Byte(value, index)
+        unicharDecomposeInto(&decomposed, utf8DecodeAt(value, index))
+        index += utf8SequenceLength(lead)
+    }
+    unicodeCanonicalOrder(&decomposed)
+    decomposed
+}
+
+/// The canonical ordering algorithm: combining marks sorted by class, stable, between starters.
+fn unicodeCanonicalOrder(&decomposed arena<u32>) void {
+    var position u64 = 1
+    while position < decomposed.len() {
+        const current = codepointAt(&decomposed, position)
+        const currentClass = unicharCombiningClass(current)
+        var back = position
+        while back > 0 && currentClass != 0 {
+            const before = codepointAt(&decomposed, back - 1)
+            const beforeClass = unicharCombiningClass(before)
+            if beforeClass <= currentClass break
+            setCodepointAt(&decomposed, back, before)
+            back -= 1
+        }
+        setCodepointAt(&decomposed, back, current)
+        position += 1
+    }
+}
+
+fn encodeCodepoints(&values arena<u32>) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < values.len() {
+        discard builder.WriteCodePoint(u64.From(codepointAt(&values, index)))
+        index += 1
+    }
+    const encoded = builder.Finish() else { "" }
+    encoded
+}
+
+/// g_utf8_normalize with G_NORMALIZE_NFD.
+fn utf8NormalizeNfd(value String) String {
+    var decomposed = utf8CanonicalDecomposition(value)
+    encodeCodepoints(&decomposed)
+}
+
+/// g_utf8_normalize with G_NORMALIZE_NFC: canonical decomposition, canonical ordering of the
+/// combining marks, then canonical composition.
+fn utf8NormalizeNfc(value String) String {
+    var decomposed = utf8CanonicalDecomposition(value)
+    unicodeCanonicalComposition(&decomposed)
+}
+
+/// The canonical composition algorithm over a decomposed, canonically ordered sequence.
+fn unicodeCanonicalComposition(&decomposed arena<u32>) String {
+    var composed = newArena<u32>()
+    if decomposed.len() == 0 return ""
+    var starter = codepointAt(&decomposed, 0)
+    var starterAt u64 = 0
+    var lastClass = unicharCombiningClass(starter)
+    if lastClass != 0 {
+        lastClass = 256
+    }
+    discard composed.add(starter)
+    var position u64 = 1
+    while position < decomposed.len() {
+        const current = codepointAt(&decomposed, position)
+        position += 1
+        const currentClass = unicharCombiningClass(current)
+        if lastClass < currentClass || lastClass == 0 {
+            const pair = unicharCompose(starter, current)
+            if pair != 0 {
+                starter = pair
+                setCodepointAt(&composed, starterAt, pair)
+                continue
+            }
+        }
+        if currentClass == 0 {
+            starterAt = composed.len()
+            starter = current
+        }
+        lastClass = currentClass
+        discard composed.add(current)
+    }
+    encodeCodepoints(&composed)
+}
+
+/// g_unichar_isgraph over the HarfBuzz general category: not control, format, unassigned, surrogate or space separator.
+fn unicharIsGraph(codepoint u32) bool {
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    category != 0 && category != 1 && category != 2 && category != 4 && category != 29
+}
+
+/// gdk_unicode_to_keyval.
+fn unicodeToKeyval(codepoint u32) u32 {
+    var keyval u32 = 0
+    // SAFETY: xkb_utf32_to_keysym is a pure lookup on the codepoint.
+    unsafe {
+        keyval = xkbUtf32ToKeysymNative(codepoint)
+    }
+    keyval
+}
+
+/// The general category of codepoint as the HarfBuzz enumeration.
+fn unicharCategory(codepoint u32) u32 {
+    var category u32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
+    unsafe {
+        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
+    }
+    category
+}
+
+/// g_unichar_isalnum: a letter or a decimal, letter or other number.
+fn unicharIsAlnum(codepoint u32) bool {
+    const category = unicharCategory(codepoint)
+    (category >= 5 && category <= 9) || (category >= 13 && category <= 15)
+}
+
+/// g_unichar_ismark: a spacing, enclosing or non-spacing mark.
+fn unicharIsMark(codepoint u32) bool {
+    const category = unicharCategory(codepoint)
+    category >= 10 && category <= 12
+}
+
+/// The case folding and compatibility decomposition tables of unicode_data.fn, decoded once.
+struct unicodeTables {
+    loaded bool
+    words own arena<u32>
+    casefoldCodes own arena<u32>
+    casefoldOffsets own arena<u32>
+    compatibilityCodes own arena<u32>
+    compatibilityOffsets own arena<u32>
+}
+
+fn newUnicodeTables() own unicodeTables {
+    own unicodeTables {
+        loaded = false
+        words = newArena<u32>()
+        casefoldCodes = newArena<u32>()
+        casefoldOffsets = newArena<u32>()
+        compatibilityCodes = newArena<u32>()
+        compatibilityOffsets = newArena<u32>()
+    }
+}
+
+fn unicodeWord(data bytes.Bytes, at u64) u32 {
+    const b0 = data.At(at) else { 0 }
+    const b1 = data.At(at + 1) else { 0 }
+    const b2 = data.At(at + 2) else { 0 }
+    const b3 = data.At(at + 3) else { 0 }
+    composeU32(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24))
+}
+
+/// Decodes one table into the word store and its code point index.
+fn unicodeLoadTable(&tables unicodeTables, encoded String, count u64, casefold bool) void {
+    const data = bytes.DecodeBase64(encoded) else error {
+        discard error
+        return
+    }
+    const size = data.Len() else { 0 }
+    var at u64 = 0
+    var entry u64 = 0
+    while entry < count && at + 8 <= size {
+        const code = unicodeWord(data, at)
+        const length = unicodeWord(data, at + 4)
+        const offset = composeU32(tables.words.len())
+        discard tables.words.add(length)
+        var index u64 = 0
+        while index < u64.From(length) {
+            discard tables.words.add(unicodeWord(data, at + 8 + index * 4))
+            index += 1
+        }
+        if casefold {
+            discard tables.casefoldCodes.add(code)
+            discard tables.casefoldOffsets.add(offset)
+        } else {
+            discard tables.compatibilityCodes.add(code)
+            discard tables.compatibilityOffsets.add(offset)
+        }
+        at += 8 + u64.From(length) * 4
+        entry += 1
+    }
+}
+
+fn unicodeEnsureTables(&tables unicodeTables) void {
+    if tables.loaded return
+    tables.loaded = true
+    unicodeLoadTable(&tables, unicodeCasefoldBase64(), unicodeCasefoldCount(), true)
+    unicodeLoadTable(&tables, unicodeCompatibilityBase64(), unicodeCompatibilityCount(), false)
+}
+
+/// The word store offset of the mapping of codepoint in an ordered index, or none.
+fn unicodeFind(&tables unicodeTables, casefold bool, codepoint u32) Option<u64> {
+    var low u64 = 0
+    var high = tables.compatibilityCodes.len()
+    if casefold {
+        high = tables.casefoldCodes.len()
+    }
+    while low < high {
+        const middle = (low + high) / 2
+        var code = codepointAt(&tables.compatibilityCodes, middle)
+        if casefold {
+            code = codepointAt(&tables.casefoldCodes, middle)
+        }
+        if code == codepoint {
+            if casefold return .Some(u64.From(codepointAt(&tables.casefoldOffsets, middle)))
+            return .Some(u64.From(codepointAt(&tables.compatibilityOffsets, middle)))
+        }
+        if code < codepoint {
+            low = middle + 1
+            continue
+        }
+        high = middle
+    }
+    .None
+}
+
+/// The full compatibility decomposition of codepoint, appended to into.
+fn unicharCompatibilityDecomposeInto(&tables unicodeTables, &into arena<u32>, codepoint u32) void {
+    const found = unicodeFind(&tables, false, codepoint)
+    match found {
+        None: {}
+        Some(offset): {
+            const length = u64.From(codepointAt(&tables.words, offset))
+            var index u64 = 0
+            while index < length {
+                const part = codepointAt(&tables.words, offset + 1 + index)
+                unicharCompatibilityDecomposeInto(&tables, &into, part)
+                index += 1
+            }
+            return
+        }
+    }
+    var first u32 = 0
+    var second u32 = 0
+    var decomposed i32 = 0
+    // SAFETY: the default Unicode functions are a static HarfBuzz object; first and second are live locals.
+    unsafe {
+        decomposed = hbUnicodeDecomposeNative(hbUnicodeFuncsDefaultNative(), codepoint, addressOf(first), addressOf(second))
+    }
+    if decomposed == 0 {
+        discard into.add(codepoint)
+        return
+    }
+    unicharCompatibilityDecomposeInto(&tables, &into, first)
+    if second != 0 {
+        unicharCompatibilityDecomposeInto(&tables, &into, second)
+    }
+}
+
+/// g_utf8_normalize with G_NORMALIZE_NFKC: compatibility decomposition, canonical ordering, then
+/// canonical composition.
+fn utf8NormalizeNfkc(&tables unicodeTables, value String) String {
+    unicodeEnsureTables(&tables)
+    var decomposed = newArena<u32>()
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const lead = utf8Byte(value, index)
+        unicharCompatibilityDecomposeInto(&tables, &decomposed, utf8DecodeAt(value, index))
+        index += utf8SequenceLength(lead)
+    }
+    unicodeCanonicalOrder(&decomposed)
+    unicodeCanonicalComposition(&decomposed)
+}
+
+/// g_utf8_casefold: every code point replaced by its full case folding.
+fn utf8Casefold(&tables unicodeTables, value String) String {
+    unicodeEnsureTables(&tables)
+    var folded = newArena<u32>()
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const lead = utf8Byte(value, index)
+        const codepoint = utf8DecodeAt(value, index)
+        index += utf8SequenceLength(lead)
+        const found = unicodeFind(&tables, true, codepoint)
+        match found {
+            None: { discard folded.add(codepoint) }
+            Some(offset): {
+                const length = u64.From(codepointAt(&tables.words, offset))
+                var part u64 = 0
+                while part < length {
+                    discard folded.add(codepointAt(&tables.words, offset + 1 + part))
+                    part += 1
+                }
+            }
+        }
+    }
+    encodeCodepoints(&folded)
+}
+
+/// split_words of g_str_tokenize_and_fold: runs of letters, numbers and marks, each normalized to
+/// NFKC and case folded.
+fn strTokenizeAndFold(&tables unicodeTables, value String) own arena<String> {
+    var words = newArena<String>()
+    var index u64 = 0
+    var start u64 = 0
+    var inWord = false
+    const size = text.ByteLen(value)
+    while index < size {
+        const lead = utf8Byte(value, index)
+        const codepoint = utf8DecodeAt(value, index)
+        const wordChar = unicharIsAlnum(codepoint) || unicharIsMark(codepoint)
+        if !inWord && wordChar {
+            inWord = true
+            start = index
+        }
+        if inWord && !wordChar {
+            inWord = false
+            const word = text.Slice(value, start, index) else { "" }
+            const normal = utf8NormalizeNfkc(&tables, word)
+            discard words.add(utf8Casefold(&tables, normal))
+        }
+        index += utf8SequenceLength(lead)
+    }
+    if inWord {
+        const word = text.Slice(value, start, size) else { "" }
+        const normal = utf8NormalizeNfkc(&tables, word)
+        discard words.add(utf8Casefold(&tables, normal))
+    }
+    words
+}

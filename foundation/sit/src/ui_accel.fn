@@ -2,8 +2,6 @@ package sit
 
 import std.text
 
-extern c fn hbUnicodeFuncsDefaultNative() *void as hb_unicode_funcs_get_default
-extern c fn hbUnicodeGeneralCategoryNative(funcs *void, codepoint u32) u32 as hb_unicode_general_category
 
 /// One entry of the GDK key name tables.
 struct keynameEntry {
@@ -461,16 +459,6 @@ fn acceleratorNameIn(&state UiState, acceleratorKey u32, acceleratorMods u32) St
 /// gtk_accelerator_name.
 fn AcceleratorName(acceleratorKey u32, acceleratorMods u32) String {
     ui.Edit(fn(&state UiState) String capture(acceleratorKey, acceleratorMods) { acceleratorNameIn(&state, acceleratorKey, acceleratorMods) })
-}
-
-/// g_unichar_isgraph over the HarfBuzz general category: not control, format, unassigned, surrogate or space separator.
-fn unicharIsGraph(codepoint u32) bool {
-    var category u32 = 0
-    // SAFETY: the default Unicode functions are a static HarfBuzz object and the lookup is pure.
-    unsafe {
-        category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
-    }
-    category != 0 && category != 1 && category != 2 && category != 4 && category != 29
 }
 
 /// g_unichar_toupper through the xkbcommon simple case mapping.

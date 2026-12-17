@@ -55,6 +55,23 @@ fn dispatchKeyInput(event InputEvent) bool {
 fn keyHandleEvent(id u32, event InputEvent) bool {
     const press = eventIs(event, .KeyPress)
     if !press && !eventIs(event, .KeyRelease) return false
+    const im = ui.Edit(fn(&state UiState) Option<imClientRef> capture(id) {
+        const record = takeController(&state, id) else { return .None }
+        const found = record.imSet
+        const reference = imClientRef { widget = record.imWidget client = record.imClient }
+        restoreController(&state, id, $record)
+        if !found return .None
+        .Some(reference)
+    })
+    match im {
+        None: {}
+        Some(reference): {
+            if imFilterKeypress(reference.widget, reference.client, event) {
+                emitVoid(id, signalImUpdate())
+                return true
+            }
+        }
+    }
     const mods = event.modifiers
     const changed = ui.Edit(fn(&state UiState) bool capture(id, mods) {
         const record = takeController(&state, id) else { return false }
@@ -173,4 +190,24 @@ fn windowKeyChanged(window WidgetId, keyval u32, modifiers u32, press bool) void
         const slot = liveSlot(&state, window) else { return }
         windowVisibleFocusKey(&state, slot, keyval, modifiers, press)
     })
+}
+
+/// The input method context of a key controller: the client widget it belongs to.
+struct imClientRef {
+    widget WidgetId
+    client u8
+}
+
+/// gtk_event_controller_key_set_im_context: the context of widget, or none; the previous context
+/// resets.
+fn keySetImContext(&state UiState, id u32, widget WidgetId, client u8, enabled bool) void {
+    const record = takeController(&state, id) else { return }
+    var updated = record
+    if updated.imSet {
+        imReset(&state, updated.imWidget)
+    }
+    updated.imSet = enabled
+    updated.imWidget = widget
+    updated.imClient = client
+    restoreController(&state, id, $updated)
 }

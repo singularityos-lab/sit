@@ -1517,14 +1517,16 @@ fn allocateWidget(&state UiState, slot u32, originX i32, originY i32, x i32, y i
             stored.projectionOrigin = [borderX, borderY]
         }
     }
+    restoreWidget(&state, slot, $stored)
+    if shiftX != 0 || shiftY != 0 {
+        translateChildren(&state, slot, shiftX, shiftY)
+    }
+    syncWidgetSurfaceTransform(&state, slot)
     if !allocNeeded && !sizeChanged && !baselineChanged {
-        restoreWidget(&state, slot, $stored)
-        if shiftX != 0 || shiftY != 0 {
-            translateChildren(&state, slot, shiftX, shiftY)
-        }
         ensureAllocateOnChildren(&state, slot)
         return
     }
+    stored = takeWidget(&state, slot)
     stored.width = aw
     stored.height = ah
     stored.baseline = ab

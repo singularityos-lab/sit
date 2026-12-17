@@ -94,6 +94,7 @@ struct textState {
     changeCount u32
     realChanged bool
     inDrag bool
+    dndDrag u64
     inClick bool
     inActivate bool
     dragStartX i32
@@ -157,6 +158,7 @@ fn newTextState() textState {
         changeCount = 0
         realChanged = false
         inDrag = false
+        dndDrag = 0
         inClick = false
         inActivate = false
         dragStartX = 0
@@ -367,7 +369,7 @@ fn textRunOf(&state UiState, slot u32) textRun {
     const underlineThickness = tvFontMetric(&face, 1970168947) else { 1024 }
     const underlinePosition = tvFontMetric(&face, 1970168943) else { -1024 }
     state.faces.restore(faceIndex, $face)
-    const underline = tvQuantizeLine(underlineThickness, underlinePosition)
+    const underline = fontLineGeometry(&state, underlineThickness, underlinePosition)
     textRun {
         display = text.Copy(display)
         clusters = clusters
@@ -994,8 +996,7 @@ fn textDrawRun(&state UiState, slot u32, &nodes arena<GpuNode>, &run textRun, x 
     if preeditEnd > preeditStart {
         const left = reals.Of(textRunIndexX(&run, preeditStart)) / 1024.0
         const right = reals.Of(textRunIndexX(&run, preeditEnd)) / 1024.0
-        const thickness = reals.Larger(1.0, reals.Of(underlineThickness) / 1024.0)
-        tvAddColor(&nodes, clip, color, x + left, baseline - reals.Of(underlinePosition) / 1024.0, right - left, thickness)
+        tvAddColor(&nodes, clip, color, x + left, baseline - reals.Of(underlinePosition) / 1024.0, right - left, reals.Of(underlineThickness) / 1024.0)
     }
 }
 
@@ -1015,11 +1016,14 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
     const geometry = widgetGeometry(&state, slot)
     const color = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
     var value = textOf(&state, slot)
+    var run = textRunOf(&state, slot)
+    const position = textLayoutPosition(&state, slot, &run)
+    if value.dndPosition != -1 {
+        textDrawCursor(&state, slot, &nodes, &scene, &run, value.dndPosition, position, geometry, inner)
+    }
     if value.placeholder != noWidget() {
         snapshotWidget(&state, value.placeholder, &nodes, &scene, inner)
     }
-    var run = textRunOf(&state, slot)
-    const position = textLayoutPosition(&state, slot, &run)
     const originX = realOf(geometry[0])
     const originY = realOf(geometry[1])
     const mode = textDisplayMode(value)
@@ -1045,7 +1049,7 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
     }
     if mode != 2 && focusHasFocus(&state, slot) && value.selectionBound == value.currentPos {
         var cursor = newArena<GpuNode>()
-        textDrawCursor(&state, slot, &cursor, &scene, &run, position, geometry, inner)
+        textDrawCursor(&state, slot, &cursor, &scene, &run, value.currentPos + value.preeditCursor, position, geometry, inner)
         if value.cursorAlpha >= 1.0 {
             var index u64 = 0
             while index < cursor.len() {
@@ -1061,9 +1065,8 @@ fn textSnapshot(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshot
 }
 
 /// gtk_text_draw_cursor: a caret stem, or the block cursor in overwrite mode.
-fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, &run textRun, position [2]i32, geometry [5]i32, clip NodeClip) void {
+fn textDrawCursor(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, &run textRun, offset i32, position [2]i32, geometry [5]i32, clip NodeClip) void {
     const value = textOf(&state, slot)
-    const offset = value.currentPos + value.preeditCursor
     const originX = realOf(geometry[0] + position[0])
     const originY = realOf(geometry[1] + position[1])
     const length = utf8Length(run.display)

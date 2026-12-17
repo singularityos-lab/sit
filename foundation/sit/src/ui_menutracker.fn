@@ -86,7 +86,7 @@ fn reservedTrackerItem() trackerItemRecord {
     }
 }
 
-/// The "GtkMenuTrackerItem" data of a widget built from a tracker item.
+/// The "SitMenuTrackerItem" data of a widget built from a tracker item.
 struct itemOwner {
     widget WidgetId
     item u32
@@ -818,13 +818,13 @@ fn trackerItemLive(&state UiState, item u32) bool {
     visitArena<trackerItemRecord, bool>(&state.objects.trackerItems, u64.From(item), fn(record trackerItemRecord) bool { record.live })
 }
 
-/// g_object_set_data_full (widget, "GtkMenuTrackerItem", g_object_ref (item), g_object_unref).
+/// g_object_set_data_full (widget, "SitMenuTrackerItem", g_object_ref (item), g_object_unref).
 fn setWidgetTrackerItem(&state UiState, widget u32, item u32) void {
     trackerItemRef(&state, item)
     discard state.objects.itemOwners.add(itemOwner { widget = widgetIdOf(&state, widget) item = item })
 }
 
-/// g_object_get_data (widget, "GtkMenuTrackerItem").
+/// g_object_get_data (widget, "SitMenuTrackerItem").
 fn widgetTrackerItem(&state UiState, widget u32) u32 {
     const id = widgetIdOf(&state, widget)
     var index u64 = 0

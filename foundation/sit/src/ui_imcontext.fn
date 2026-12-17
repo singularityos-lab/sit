@@ -61,6 +61,12 @@ struct imContextRecord {
     usePreedit bool
     hints u32
     purpose InputPurpose
+    composeBuffer [32]u32
+    tentativeMatch String
+    tentativeMatchLen i32
+    inHexSequence bool
+    inComposeSequence bool
+    modifiersDropped bool
 }
 
 /// GtkIMContextWaylandGlobal with the module the multicontext resolves, and the contexts by widget.
@@ -73,6 +79,9 @@ struct imGlobal {
     serial u32
     doneSerial u32
     contexts own arena<imContextRecord>
+    compose own composeTables
+    signals own arena<imSignal>
+    warnedModule bool
 }
 
 fn newImGlobal() own imGlobal {
@@ -85,6 +94,9 @@ fn newImGlobal() own imGlobal {
         serial = 0
         doneSerial = 0
         contexts = newArena<imContextRecord>()
+        compose = newComposeTables()
+        signals = newArena<imSignal>()
+        warnedModule = false
     }
 }
 
@@ -107,20 +119,24 @@ fn imLookupModule(list String, textInput bool) Option<u8> {
             if textInput return .Some(imModuleWayland())
             continue
         }
-        if name == "simple" || name == "gtk-im-context-simple" return .Some(imModuleSimple())
-        if name == "none" || name == "gtk-im-context-none" return .Some(imModuleNone())
+        if name == "simple" || name == "sit-im-context-simple" return .Some(imModuleSimple())
+        if name == "none" || name == "sit-im-context-none" return .Some(imModuleNone())
     }
     .None
 }
 
-/// _gtk_im_module_get_default_context_id: GTK_IM_MODULE, then the im-module setting, then the
+/// _gtk_im_module_get_default_context_id: SIT_IM_MODULE, then the im-module setting, then the
 /// modules by priority, where wayland needs zwp_text_input_manager_v3.
 fn imDefaultModule(&state UiState, textInput bool) u8 {
-    const variable = environmentValue("GTK_IM_MODULE")
+    const variable = environmentValue("SIT_IM_MODULE")
     if text.ByteLen(variable) > 0 {
         match imLookupModule(variable, textInput) {
             None: {}
             Some(found): { return found }
+        }
+        if !state.texts.im.warnedModule {
+            state.texts.im.warnedModule = true
+            sitWarning("No IM module matching SIT_IM_MODULE=" + variable + " found")
         }
     }
     const setting = propertyText(&state, "sit-im-module")
@@ -177,6 +193,12 @@ fn imContextOf(&state UiState, widget WidgetId, client u8) u64 {
         usePreedit = true
         hints = 0
         purpose = .FreeForm
+        composeBuffer = emptyComposeBuffer()
+        tentativeMatch = ""
+        tentativeMatchLen = 0
+        inHexSequence = false
+        inComposeSequence = false
+        modifiersDropped = false
     })
 }
 
@@ -452,9 +474,14 @@ fn imFocusIn(&state UiState, widget WidgetId, client u8) void {
     }
 }
 
-/// gtk_im_context_focus_out: true when a preedit was showing and must clear on the client.
+/// gtk_im_context_focus_out: true when a preedit was showing and must clear on the client; the
+/// simple context resets, its signals queued for the client.
 fn imFocusOut(&state UiState, widget WidgetId) bool {
     const index = imContextIndex(&state, widget) else { return false }
+    if state.texts.im.module == imModuleSimple() {
+        imSimpleResetIndex(&state, index)
+        return false
+    }
     if !imWaylandActive(&state, widget) return false
     var cleared = false
     if state.texts.im.focused {
@@ -468,6 +495,10 @@ fn imFocusOut(&state UiState, widget WidgetId) bool {
 /// gtk_im_context_reset of the wayland context.
 fn imReset(&state UiState, widget WidgetId) void {
     const index = imContextIndex(&state, widget) else { return }
+    if state.texts.im.module == imModuleSimple() {
+        imSimpleResetIndex(&state, index)
+        return
+    }
     imNotifyChange(&state, index, textChangeCauseOther())
 }
 
@@ -506,7 +537,17 @@ struct imPreeditString {
 fn imPreeditOf(&state UiState, widget WidgetId) imPreeditString {
     const index = imContextIndex(&state, widget) else { return imPreeditString { value = "" cursor = 0 begin = 0 end = 0 } }
     const taken = imTakeContext(&state, index) else { return imPreeditString { value = "" cursor = 0 begin = 0 end = 0 } }
-    const record = taken
+    var record = taken
+    if state.texts.im.module == imModuleSimple() {
+        const shown = imSimplePreedit(&state, &record)
+        imRestoreContext(&state, index, $record)
+        const cursor = utf8Length(shown)
+        return imPreeditString { value = shown cursor = cursor begin = -1 end = -1 }
+    }
+    if state.texts.im.module == imModuleNone() {
+        imRestoreContext(&state, index, $record)
+        return imPreeditString { value = "" cursor = 0 begin = -1 end = -1 }
+    }
     var value = ""
     if record.current.present {
         value = text.Copy(record.current.text)
@@ -753,4 +794,43 @@ fn imRemoveClient(&state UiState, widget WidgetId) void {
         state.texts.im.contexts.restore(index, $moved)
     }
     state.texts.im.contexts.truncate(last)
+}
+
+fn imSimpleResetIndex(&state UiState, index u64) void {
+    const taken = imTakeContext(&state, index) else { return }
+    var record = taken
+    imSimpleReset(&state, &record)
+    imRestoreContext(&state, index, $record)
+}
+
+/// gtk_im_multicontext_filter_keypress on the context of a client widget: the delegate the module
+/// names filters the key, its signals reach the client before this returns.
+fn imFilterKeypress(widget WidgetId, client u8, event InputEvent) bool {
+    const key = imKeyOf(event)
+    const handled = ui.Edit(fn(&state UiState) bool capture(widget, client, key) {
+        const module = state.texts.im.module
+        if module == imModuleNone() return false
+        const index = imContextOf(&state, widget, client)
+        const taken = imTakeContext(&state, index) else { return false }
+        var record = taken
+        var filtered = false
+        if module == imModuleWayland() {
+            if key.press {
+                match imWaylandFilterKeypress(key.keyval, key.state) {
+                    None: {}
+                    Some(chars): {
+                        imQueue(&state, &record, imSignalCommit(), chars)
+                        imQueue(&state, &record, imSignalAfterCommit(), "")
+                        filtered = true
+                    }
+                }
+            }
+        } else {
+            filtered = imSimpleFilterKeypress(&state, &record, key)
+        }
+        imRestoreContext(&state, index, $record)
+        filtered
+    })
+    imFlushSignals()
+    handled
 }

@@ -42,9 +42,22 @@ fn copyContentValue(value ContentValue) ContentValue {
 }
 
 fn addProvider(&state UiState, $parts own arena<contentPart>) u64 {
+    var owned = parts
+    var index u64 = 0
+    while index < owned.len() {
+        const held = visitArena<contentPart, Option<TextBuffer>>(&owned, index, fn(item contentPart) Option<TextBuffer> {
+            if item.isBytes return .None
+            contentValueBuffer(item.value)
+        })
+        index += 1
+        match held {
+            None: {}
+            Some(buffer): bufferRefIn(&state, buffer)
+        }
+    }
     state.dnd.providerSequence += 1
     const id = state.dnd.providerSequence
-    discard state.dnd.providers.add(contentRecord { id = id refs = 0 parts = parts })
+    discard state.dnd.providers.add(contentRecord { id = id refs = 0 parts = owned })
     id
 }
 
@@ -68,7 +81,19 @@ fn releaseProvider(&state UiState, id u64) void {
         state.dnd.providers.restore(index, $moved)
     }
     state.dnd.providers.truncate(last)
-    discard taken
+    var released = taken
+    var position u64 = 0
+    while position < released.parts.len() {
+        const held = visitArena<contentPart, Option<TextBuffer>>(&released.parts, position, fn(item contentPart) Option<TextBuffer> {
+            if item.isBytes return .None
+            contentValueBuffer(item.value)
+        })
+        position += 1
+        match held {
+            None: {}
+            Some(buffer): bufferUnrefIn(&state, buffer)
+        }
+    }
 }
 
 /// g_object_ref of a provider by a drag or a drag source.
@@ -244,7 +269,7 @@ fn providerSerialize(&state UiState, id u64, mime String) Option<own bytes.Bytes
     const mimeFormats = formatsUnionSerializeGtypes(ContentFormatsForMimeTypes([text.Copy(mime)]))
     const gtype = formatsMatchGtype(formats, mimeFormats) else { return .None }
     const value = providerValue(&state, id, gtype) else { return .None }
-    contentSerialize(value, mime)
+    contentSerialize(&state, value, mime)
 }
 
 /// The drag and drop objects of the display: content providers, drops and drags.

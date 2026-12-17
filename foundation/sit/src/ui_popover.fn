@@ -131,6 +131,7 @@ struct popoverState {
     xOffset i32
     yOffset i32
     mnemonicsTimeout u32
+    surfaceTransformChanged u32
     shown bool
     layout popupLayout
     hasLayout bool
@@ -458,11 +459,53 @@ fn popoverPresentPopup(&state UiState, slot u32) bool {
     true
 }
 
-/// gtk_popover_present.
+/// gtk_popover_present: a popover that keeps its allocation only finishes it, one that needs one
+/// is presented again.
 fn popoverPresentIn(&state UiState, slot u32) void {
     if !isPopoverSlot(&state, slot) return
+    const node = takeWidget(&state, slot)
+    const allocNeeded = node.allocNeeded
+    restoreWidget(&state, slot, $node)
+    if !allocNeeded {
+        ensureAllocate(&state, slot)
+        return
+    }
     if !widgetVisibleIn(&state, slot) return
     discard popoverPresentPopup(&state, slot)
+}
+
+/// surface_transform_changed_cb: a mapped popover follows its parent.
+fn popoverSurfaceTransformChanged(&state UiState, slot u32) void {
+    if !isPopoverSlot(&state, slot) return
+    const popover = popoverOf(&state, slot)
+    if !popover.surface.mapped return
+    discard popoverPresentPopup(&state, slot)
+}
+
+/// The surface transform callback gtk_popover_map adds on the parent.
+fn popoverTrackParent(&state UiState, slot u32) void {
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    var popover = popoverOf(&state, slot)
+    if popover.surfaceTransformChanged != 0 return
+    storePopover(&state, slot, popover)
+    const self = widgetIdOf(&state, slot)
+    const id = addSurfaceTransformChangedCallback(&state, parent, .Popover, self)
+    popover = popoverOf(&state, slot)
+    popover.surfaceTransformChanged = id
+    storePopover(&state, slot, popover)
+}
+
+/// gtk_popover_unmap removes the callback from the parent.
+fn popoverUntrackParent(&state UiState, slot u32) void {
+    var popover = popoverOf(&state, slot)
+    const id = popover.surfaceTransformChanged
+    if id == 0 return
+    popover.surfaceTransformChanged = 0
+    storePopover(&state, slot, popover)
+    const parent = widgetLink(&state, slot, 0)
+    if parent == noWidget() return
+    removeSurfaceTransformChangedCallback(&state, parent, id)
 }
 
 /// is_acceptable_size.
@@ -1205,6 +1248,7 @@ fn popoverInitIn(&state UiState, slot u32) void {
         xOffset = 0
         yOffset = 0
         mnemonicsTimeout = 0
+        surfaceTransformChanged = 0
         shown = false
         layout = noPopupLayout()
         hasLayout = false
@@ -1282,6 +1326,7 @@ fn popoverShow(id WidgetId) void {
         popover.surface.autohide = popover.autohide
         storePopover(&state, slot, popover)
         discard popoverPresentPopup(&state, slot)
+        popoverTrackParent(&state, slot)
     })
     widgetDo(id, fn(&state UiState, slot u32) void { popoverMenuAfterShow(&state, slot) })
 }
@@ -1309,6 +1354,7 @@ fn popoverHide(id WidgetId) void {
 
 /// gtk_popover_unmap: the surface goes away.
 fn popoverUnmapIn(&state UiState, slot u32) void {
+    popoverUntrackParent(&state, slot)
     var popover = popoverOf(&state, slot)
     popover.surface.wanted = false
     popover.surface.mapped = false

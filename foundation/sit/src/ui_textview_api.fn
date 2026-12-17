@@ -400,10 +400,11 @@ fn tvSetEditable(id WidgetId, setting bool) void {
         tv = tvOf(&state, slot)
         tv.editable = setting
         storeTextView(&state, slot, tv)
+        const widget = widgetIdOf(&state, slot)
         if setting && focusHasFocus(&state, slot) {
-            const widget = widgetIdOf(&state, slot)
             imFocusIn(&state, widget, imClientTextView())
         }
+        keySetImContext(&state, tv.key, widget, imClientTextView(), setting)
         tvDefaultStyleChanged(&state, slot)
         true
     })
@@ -821,18 +822,9 @@ struct TextView implements Widget, IsTextView {
         Rectangle { X = rect[0] Y = rect[1] Width = rect[2] Height = rect[3] }
     }
 
-    /// gtk_text_view_im_context_filter_keypress: the simple input method commits the character of a plain key press.
+    /// gtk_text_view_im_context_filter_keypress.
     fn ImContextFilterKeypress(self, event InputEvent) bool {
-        match event.kind {
-            KeyPress: {}
-            _: { return false }
-        }
-        if tvWaylandFilterKeypress(self.id, event.keyval, event.modifiers) return true
-        if tvImIsWayland() return false
-        const unichar = keyvalToUnicode(event.keyval)
-        if (event.modifiers & textNoInputModifiers()) != 0 || unichar == 0 || unicharIsControl(unichar) return false
-        tvCommitText(self.id, utf8Encode(unichar))
-        true
+        imFilterKeypress(self.id, imClientTextView(), event)
     }
 
     /// gtk_text_view_move_mark_onscreen.

@@ -173,7 +173,7 @@ fn newMediaRecord(paintable PaintableId, isFile bool, typeName String) mediaReco
 contract MediaStreamImplementation {
     /// GtkMediaFileClass.open.
     fn Open(&self, stream MediaStream) void {
-        mediaCritical("Media file of type '" + stream.TypeName() + "' does not implement GtkMediaFile::open")
+        sitCritical("Media file of type '" + stream.TypeName() + "' does not implement SitMediaFile::open")
     }
 
     /// GtkMediaFileClass.close.
@@ -183,13 +183,13 @@ contract MediaStreamImplementation {
 
     /// GtkMediaStreamClass.play.
     fn Play(&self, stream MediaStream) bool {
-        mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::play")
+        sitCritical("Media stream of type '" + stream.TypeName() + "' does not implement SitMediaStream::play")
         false
     }
 
     /// GtkMediaStreamClass.pause.
     fn Pause(&self, stream MediaStream) void {
-        mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::pause")
+        sitCritical("Media stream of type '" + stream.TypeName() + "' does not implement SitMediaStream::pause")
     }
 
     /// GtkMediaStreamClass.seek.
@@ -248,16 +248,8 @@ struct mediaDeferred {
     call mediaDeferredCall
 }
 
-fn mediaCritical(message String) void {
-    discard io.WriteStderrText("Gtk-CRITICAL **: " + message + "\n")
-}
-
-fn mediaWarning(message String) void {
-    discard io.WriteStderrText("Gtk-WARNING **: " + message + "\n")
-}
-
 fn mediaAssertion(function String, expression String) void {
-    mediaCritical(function + ": assertion '" + expression + "' failed")
+    sitCritical(function + ": assertion '" + expression + "' failed")
 }
 
 fn mediaIndexOf(&state UiState, id PaintableId) u64 {
@@ -586,7 +578,7 @@ fn mediaCallPlay(id PaintableId) bool {
     const stream = streamOf(id)
     var cell = match mediaTakeBackend(id) {
         None: {
-            mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::play")
+            sitCritical("Media stream of type '" + stream.TypeName() + "' does not implement SitMediaStream::play")
             return false
         }
         Some(found): found
@@ -604,7 +596,7 @@ fn mediaCallPause(id PaintableId) void {
     const stream = streamOf(id)
     var cell = match mediaTakeBackend(id) {
         None: {
-            mediaCritical("Media stream of type '" + stream.TypeName() + "' does not implement GtkMediaStream::pause")
+            sitCritical("Media stream of type '" + stream.TypeName() + "' does not implement SitMediaStream::pause")
             return
         }
         Some(found): found
@@ -684,7 +676,7 @@ fn mediaCallOpen(id PaintableId) void {
     const stream = streamOf(id)
     var cell = match mediaTakeBackend(id) {
         None: {
-            mediaCritical("Media file of type '" + stream.TypeName() + "' does not implement GtkMediaFile::open")
+            sitCritical("Media file of type '" + stream.TypeName() + "' does not implement SitMediaFile::open")
             return
         }
         Some(found): found
@@ -854,7 +846,7 @@ contract IsMediaStream {
     /// gtk_media_stream_seek.
     fn Seek(self, timestamp i64) void {
         if timestamp < 0 {
-            mediaAssertion("gtk_media_stream_seek", "timestamp >= 0")
+            mediaAssertion("sit_media_stream_seek", "timestamp >= 0")
             return
         }
         const id = self.MediaStreamId()
@@ -967,7 +959,7 @@ contract IsMediaStream {
         const id = self.MediaStreamId()
         const record = mediaRead(id) else { return }
         if record.prepared {
-            mediaAssertion("gtk_media_stream_stream_prepared", "!gtk_media_stream_is_prepared (self)")
+            mediaAssertion("sit_media_stream_stream_prepared", "!sit_media_stream_is_prepared (self)")
             return
         }
         ui.Edit(fn(&state UiState) void capture(id, hasAudio, hasVideo, seekable, duration) {
@@ -1010,7 +1002,7 @@ contract IsMediaStream {
         const id = self.MediaStreamId()
         const record = mediaRead(id) else { return }
         if !record.prepared {
-            mediaAssertion("gtk_media_stream_stream_unprepared", "gtk_media_stream_is_prepared (self)")
+            mediaAssertion("sit_media_stream_stream_unprepared", "sit_media_stream_is_prepared (self)")
             return
         }
         mediaEditFreeze(id)
@@ -1099,7 +1091,7 @@ contract IsMediaStream {
     /// gtk_media_stream_error.
     fn Error(self, domain String, code i32, message String) void {
         if domain == "" {
-            mediaAssertion("gtk_media_stream_error", "domain != 0")
+            mediaAssertion("sit_media_stream_error", "domain != 0")
             return
         }
         self.Gerror(MediaError { Domain = text.Copy(domain) Code = code Message = text.Copy(message) })
@@ -1110,7 +1102,7 @@ contract IsMediaStream {
         const id = self.MediaStreamId()
         const record = mediaRead(id) else { return }
         if !record.prepared {
-            mediaAssertion("gtk_media_stream_update", "gtk_media_stream_is_prepared (self)")
+            mediaAssertion("sit_media_stream_update", "sit_media_stream_is_prepared (self)")
             return
         }
         ui.Edit(fn(&state UiState) void capture(id, timestamp) {
@@ -1138,11 +1130,11 @@ contract IsMediaStream {
         const id = self.MediaStreamId()
         const record = mediaRead(id) else { return }
         if !record.prepared {
-            mediaAssertion("gtk_media_stream_stream_ended", "gtk_media_stream_is_prepared (self)")
+            mediaAssertion("sit_media_stream_stream_ended", "sit_media_stream_is_prepared (self)")
             return
         }
         if record.ended {
-            mediaAssertion("gtk_media_stream_stream_ended", "!gtk_media_stream_get_ended (self)")
+            mediaAssertion("sit_media_stream_stream_ended", "!sit_media_stream_get_ended (self)")
             return
         }
         mediaEditFreeze(id)
@@ -1167,7 +1159,7 @@ contract IsMediaStream {
         const id = self.MediaStreamId()
         const record = mediaRead(id) else { return }
         if !record.seeking {
-            mediaAssertion("gtk_media_stream_seek_success", "gtk_media_stream_is_seeking (self)")
+            mediaAssertion("sit_media_stream_seek_success", "sit_media_stream_is_seeking (self)")
             return
         }
         ui.Edit(fn(&state UiState) void capture(id) {
@@ -1192,7 +1184,7 @@ contract IsMediaStream {
         const id = self.MediaStreamId()
         const record = mediaRead(id) else { return }
         if !record.seeking {
-            mediaAssertion("gtk_media_stream_seek_failed", "gtk_media_stream_is_seeking (self)")
+            mediaAssertion("sit_media_stream_seek_failed", "sit_media_stream_is_seeking (self)")
             return
         }
         ui.Edit(fn(&state UiState) void capture(id) {
@@ -1207,7 +1199,7 @@ contract IsMediaStream {
 
     /// G_OBJECT_TYPE_NAME of the stream.
     fn TypeName(self) String {
-        const record = mediaRead(self.MediaStreamId()) else { return "GtkMediaStream" }
+        const record = mediaRead(self.MediaStreamId()) else { return "SitMediaStream" }
         text.Copy(record.typeName)
     }
 

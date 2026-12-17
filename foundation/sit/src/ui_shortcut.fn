@@ -660,13 +660,13 @@ fn attachShortcutManager(widget WidgetId) void {
         bubbleRecord.manager = manager
         bubbleRecord.phase = .Bubble
         discard addShortcutControllerRecord(&state, $bubbleRecord)
-        setControllerName(&state, bubble.Slot, "gtk-shortcut-manager-bubble")
+        setControllerName(&state, bubble.Slot, "sit-shortcut-manager-bubble")
         attachController(&state, slot, bubble.Slot)
         var captureRecord = newShortcutControllerRecord(capturing.Slot, shortcutSourceManager())
         captureRecord.manager = manager
         captureRecord.phase = .Capture
         discard addShortcutControllerRecord(&state, $captureRecord)
-        setControllerName(&state, capturing.Slot, "gtk-shortcut-manager-capture")
+        setControllerName(&state, capturing.Slot, "sit-shortcut-manager-capture")
         setControllerPhase(&state, capturing.Slot, .Capture)
         attachController(&state, slot, capturing.Slot)
     })
@@ -1324,7 +1324,7 @@ fn newApplicationShortcutController(&state UiState, controller u32) void {
     record.scope = .Global
     discard addShortcutControllerRecord(&state, $record)
     state.objects.scopedShortcutControllers += 1
-    setControllerName(&state, controller, "gtk-application-shortcuts")
+    setControllerName(&state, controller, "sit-application-shortcuts")
     setControllerPhase(&state, controller, .Capture)
 }
 

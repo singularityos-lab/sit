@@ -1,0 +1,1375 @@
+package sit
+
+import std.bytes
+import std.fs
+import std.io
+import std.process
+import std.text
+
+/// The longest sequence a Compose file may hold.
+fn composeMaxLen() u64 { 20 }
+
+/// The stride of one parsed sequence: the keys and a terminating zero.
+fn composeStride() u64 { 21 }
+
+fn composeU32(value u64) u32 {
+    const narrowed = u32.From(value & 4294967295) else { 0 }
+    narrowed
+}
+
+fn composeU32Int(value i32) u32 {
+    const narrowed = u32.From(value) else { 0 }
+    narrowed
+}
+
+fn composeI32(value u64) i32 {
+    const narrowed = i32.From(value) else { 2147483647 }
+    narrowed
+}
+
+fn composeU8(value u64) u8 {
+    const narrowed = u8.From(value & 255) else { 0 }
+    narrowed
+}
+
+fn composeU64(value i32) u64 {
+    const widened = u64.From(value) else { 0 }
+    widened
+}
+
+fn composeI64(value u64) i64 {
+    const widened = i64.From(value) else { 0 }
+    widened
+}
+
+fn composeCacheMagic() String { "SitComposeTable" }
+
+fn composeCacheVersion() u32 { 4 }
+
+/// One compose table: its words in the shared word store, from offset, and its NUL separated values.
+struct composeTable {
+    offset u64
+    maxSeqLen i32
+    indexSize i32
+    dataSize i32
+    chars String
+    charCount i32
+    sequences i32
+    id u32
+}
+
+/// The tables the simple input method searches, the most recently added first.
+struct composeTables {
+    loaded bool
+    words own arena<u32>
+    tables own arena<composeTable>
+    pending composeTable
+    builtin composeTable
+    builtinLoaded bool
+}
+
+fn newComposeTables() own composeTables {
+    own composeTables {
+        loaded = false
+        words = newArena<u32>()
+        tables = newArena<composeTable>()
+        pending = emptyComposeTable()
+        builtin = emptyComposeTable()
+        builtinLoaded = false
+    }
+}
+
+fn composeWordAt(&words arena<u32>, index u64) u32 {
+    codepointAt(&words, index)
+}
+
+fn composeTableAt(&tables composeTables, index u64) composeTable {
+    visitArena<composeTable, composeTable>(&tables.tables, index, fn(table composeTable) composeTable { composeTableCopy(table) })
+}
+
+fn composeTableCopy(table composeTable) composeTable {
+    composeTable {
+        offset = table.offset
+        maxSeqLen = table.maxSeqLen
+        indexSize = table.indexSize
+        dataSize = table.dataSize
+        chars = text.Copy(table.chars)
+        charCount = table.charCount
+        sequences = table.sequences
+        id = table.id
+    }
+}
+
+/// g_str_hash: djb2 over the signed bytes of value.
+fn composeStrHash(value String) u32 {
+    var hash u64 = 5381
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const byte = utf8Byte(value, index)
+        var signed = byte
+        if byte >= 128 {
+            signed = signed | 4294967040
+        }
+        hash = ((hash << 5) + hash + signed) & 4294967295
+        index += 1
+    }
+    composeU32(hash)
+}
+
+/// data_hash: djb2 over the high then low byte of each 16-bit word.
+fn composeDataHash(&words arena<u32>, offset u64, length u64) u32 {
+    var hash u64 = 5381
+    var index u64 = 0
+    while index < length {
+        const word = u64.From(composeWordAt(&words, offset + index) & 65535)
+        hash = ((hash << 5) + hash + ((word >> 8) & 255)) & 4294967295
+        hash = ((hash << 5) + hash + (word & 255)) & 4294967295
+        index += 1
+    }
+    composeU32(hash)
+}
+
+/// The parsed sequences of a Compose file, in the order they were read; a later sequence equal to
+/// an earlier one replaces it.
+struct composeParser {
+    keys own arena<u32>
+    values own arena<String>
+    files own arena<String>
+    composeFile String
+    hasComposeFile bool
+    foundInclude bool
+}
+
+fn newComposeParser() own composeParser {
+    own composeParser {
+        keys = newArena<u32>()
+        values = newArena<String>()
+        files = newArena<String>()
+        composeFile = ""
+        hasComposeFile = false
+        foundInclude = false
+    }
+}
+
+fn composeAddSequence(&parser composeParser, sequence [21]u32, value String) void {
+    var index usize = 0
+    while index < 21 {
+        discard parser.keys.add(sequence[index])
+        index += 1
+    }
+    discard parser.values.add(text.Copy(value))
+}
+
+fn composeAsciiSpace(byte u64) bool {
+    byte == 32 || (byte >= 9 && byte <= 13)
+}
+
+/// g_strstrip.
+fn composeStrip(value String) String {
+    var start u64 = 0
+    var end = text.ByteLen(value)
+    while start < end && composeAsciiSpace(utf8Byte(value, start)) {
+        start += 1
+    }
+    while end > start && composeAsciiSpace(utf8Byte(value, end - 1)) {
+        end -= 1
+    }
+    byteSlice(value, start, end)
+}
+
+fn composeHexValue(byte u64) u64 {
+    if byte >= 48 && byte <= 57 return byte - 48
+    if byte >= 97 && byte <= 102 return byte - 87
+    if byte >= 65 && byte <= 70 return byte - 55
+    16
+}
+
+/// g_ascii_strtoll from start in base, the value and the byte after the digits.
+fn composeStrtoll(value String, start u64, base u64) [2]u64 {
+    var index = start
+    var result u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const digit = composeHexValue(utf8Byte(value, index))
+        if digit >= base break
+        result = smallerU64(result * base + digit, 1099511627775)
+        index += 1
+    }
+    [result, index]
+}
+
+/// is_codepoint: U followed by at least one hex digit and nothing else.
+fn composeIsCodepoint(value String) bool {
+    const size = text.ByteLen(value)
+    if size < 2 || utf8Byte(value, 0) != 85 return false
+    var index u64 = 1
+    while index < size {
+        if composeHexValue(utf8Byte(value, index)) >= 16 return false
+        index += 1
+    }
+    true
+}
+
+/// parse_compose_value: a quoted string with \" \\ octal and hex escapes.
+fn composeParseValue(value String, line String) Option<String> {
+    if utf8Byte(value, 0) != 34 {
+        sitWarning("Only strings supported after ':': " + value + ": " + line)
+        return .None
+    }
+    var builder = text.NewBuilder()
+    var index u64 = 1
+    const size = text.ByteLen(value)
+    while index < size {
+        const byte = utf8Byte(value, index)
+        if byte == 34 {
+            const finished = builder.Finish() else { "" }
+            return .Some(finished)
+        }
+        if index + 1 >= size {
+            sitWarning("Missing closing '\"': " + value + ": " + line)
+            return .None
+        }
+        if byte != 92 {
+            const codepoint = utf8DecodeAt(value, index)
+            discard builder.WriteCodePoint(u64.From(codepoint))
+            index += utf8SequenceLength(byte)
+            continue
+        }
+        const next = utf8Byte(value, index + 1)
+        if next == 34 || next == 92 {
+            discard builder.WriteCodePoint(next)
+            index += 2
+            continue
+        }
+        var base u64 = 0
+        var from = index + 1
+        if next >= 48 && next < 56 {
+            base = 8
+        }
+        if next == 120 || next == 88 {
+            base = 16
+            from = index + 2
+        }
+        if base == 0 {
+            sitWarning("Invalid escape sequence: " + value + ": " + line)
+            return .None
+        }
+        const parsed = composeStrtoll(value, from, base)
+        if parsed[0] == 0 {
+            sitWarning("Invalid escape sequence: " + value + ": " + line)
+            return .None
+        }
+        discard builder.WriteCodePoint(parsed[0] & 4294967295)
+        index = parsed[1]
+    }
+    .None
+}
+
+/// parse_compose_sequence: the keysyms or U codepoints between angle brackets, zero terminated.
+fn composeParseSequence(&state UiState, value String, line String) Option<[21]u32> {
+    var sequence [21]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    const size = text.ByteLen(value)
+    var opens u64 = 0
+    var scan u64 = 0
+    while scan < size {
+        if utf8Byte(value, scan) == 60 {
+            opens += 1
+        }
+        scan += 1
+    }
+    if opens < 1 {
+        sitWarning("key sequence format is <a> <b>...: " + line)
+        return .None
+    }
+    var count usize = 0
+    var index u64 = 0
+    while index < size && utf8Byte(value, index) != 60 {
+        index += 1
+    }
+    while index < size {
+        const start = index + 1
+        var next = start
+        while next < size && utf8Byte(value, next) != 60 {
+            next += 1
+        }
+        index = next
+        if next == start continue
+        var end = start
+        while end < next && utf8Byte(value, end) != 62 {
+            end += 1
+        }
+        if end >= next || end <= start {
+            const tail = byteSlice(value, start, size)
+            if !composeHasCloseBracket(tail) || end == start {
+                sitWarning("key sequence format is <a> <b>...: " + line)
+                return .None
+            }
+        }
+        const word = byteSlice(value, start, next)
+        const close = composeFindByte(word, 62)
+        if close == 0 || close >= text.ByteLen(word) {
+            sitWarning("key sequence format is <a> <b>...: " + line)
+            return .None
+        }
+        const name = byteSlice(word, 0, close)
+        if count + 1 >= 21 {
+            count += 1
+            break
+        }
+        if composeIsCodepoint(name) {
+            const codepoint = composeStrtoll(name, 1, 16)[0]
+            if codepoint > 65535 {
+                sitWarning("Can't handle > 16bit Unicode codepoints")
+                return .None
+            }
+            const character = composeU32(codepoint)
+            const keyval = unicodeToKeyval(character)
+            if keyval > 65535 && keyvalToUnicode(keyval & 65535) != 0 {
+                sitWarning("Can't handle Unicode codepoint " + hexDigits(character, false))
+                return .None
+            }
+            sequence[count] = character
+            count += 1
+            continue
+        }
+        const keyval = keyvalFromNameIn(&state, name)
+        if keyval == keyvalVoidSymbol() {
+            sitWarning("Could not get code point of keysym " + name)
+            return .None
+        }
+        if keyval > 65535 {
+            sitWarning("Can't handle >16bit keyvals")
+            return .None
+        }
+        sequence[count] = keyval
+        count += 1
+    }
+    if count == 0 || count > 20 {
+        sitWarning("Suspicious compose sequence length (" + decimalUnsigned(u64.From(count)) + "). Are you sure this is right?: " + line)
+        return .None
+    }
+    .Some(sequence)
+}
+
+fn composeFindByte(value String, wanted u64) u64 {
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        if utf8Byte(value, index) == wanted return index
+        index += 1
+    }
+    size
+}
+
+fn composeHasCloseBracket(value String) bool {
+    composeFindByte(value, 62) < text.ByteLen(value)
+}
+
+/// gtk_compose_table_get_x11_compose_file_dir.
+fn composeX11Directory() String {
+    "/usr/share/X11/locale"
+}
+
+/// handle_substitutions: %H the home, %L the Compose of $LANG, %S the X11 locale directory.
+fn composeSubstitutions(value String) String {
+    var result = ""
+    const locale = environmentValue("LANG")
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const byte = utf8Byte(value, index)
+        if byte != 37 {
+            result = result + byteSlice(value, index, index + 1)
+            index += 1
+            continue
+        }
+        const next = utf8Byte(value, index + 1)
+        if next == 72 {
+            result = result + homeDirectory()
+            index += 1
+        }
+        if next == 76 {
+            result = result + joinPath(joinPath(composeX11Directory(), locale), "Compose")
+            index += 1
+        }
+        if next == 83 {
+            result = result + composeX11Directory()
+            index += 1
+        }
+        index += 1
+    }
+    result
+}
+
+/// parser_add_default_sequences: every sequence of the builtin table.
+fn composeAddDefaultSequences(&state UiState, &parser composeParser) void {
+    const builtin = composeEnsureBuiltin(&state)
+    composeTableForeach(&state.texts.im.compose, builtin, &parser)
+}
+
+/// parser_handle_include.
+fn composeHandleInclude(&state UiState, &parser composeParser, line String) void {
+    parser.foundInclude = true
+    var index u64 = 8
+    const size = text.ByteLen(line)
+    while index < size && composeAsciiSpace(utf8Byte(line, index)) {
+        index += 1
+    }
+    if utf8Byte(line, index) != 34 {
+        sitWarning("Could not parse include: " + line)
+        return
+    }
+    index += 1
+    const start = index
+    while index < size && utf8Byte(line, index) != 34 {
+        index += 1
+    }
+    if utf8Byte(line, index) != 34 {
+        sitWarning("Could not parse include: " + line)
+        return
+    }
+    const end = index
+    index += 1
+    while index < size && composeAsciiSpace(utf8Byte(line, index)) {
+        index += 1
+    }
+    if index < size && utf8Byte(line, index) != 35 {
+        sitWarning("Could not parse include: " + line)
+        return
+    }
+    const target = byteSlice(line, start, end)
+    if target == "%L" {
+        composeAddDefaultSequences(&state, &parser)
+        return
+    }
+    composeParseFile(&state, &parser, composeSubstitutions(target))
+}
+
+/// parser_parse_line.
+fn composeParseLine(&state UiState, &parser composeParser, line String) void {
+    if text.ByteLen(line) == 0 || utf8Byte(line, 0) == 35 return
+    if text.StartsWith(line, "include ") {
+        composeHandleInclude(&state, &parser, line)
+        return
+    }
+    const colon = composeFindByte(line, 58)
+    if colon >= text.ByteLen(line) {
+        sitWarning("No delimiter ':': " + line)
+        return
+    }
+    const sequence = composeParseSequence(&state, composeStrip(byteSlice(line, 0, colon)), line) else { return }
+    const value = composeParseValue(composeStrip(byteSlice(line, colon + 1, text.ByteLen(line))), line) else { return }
+    composeAddSequence(&parser, sequence, value)
+}
+
+/// parser_read_file: the file split at newlines, each line parsed.
+fn composeReadFile(&state UiState, &parser composeParser, path String) void {
+    const contents = match fs.ReadTextSync(path, 16777216) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            sitWarning("Failed to open file " + path)
+            return
+        }
+    }
+    var start u64 = 0
+    const size = text.ByteLen(contents)
+    var index u64 = 0
+    while index <= size {
+        if index == size || utf8Byte(contents, index) == 10 {
+            composeParseLine(&state, &parser, byteSlice(contents, start, index))
+            start = index + 1
+        }
+        index += 1
+    }
+}
+
+/// canonicalize_filename: a relative path resolved against the directory of parent, with . and ..
+/// folded as GFile does.
+fn composeCanonicalize(parent String, hasParent bool, path String) String {
+    var joined = text.Copy(path)
+    if !text.StartsWith(path, "/") && hasParent {
+        joined = joinPath(composeParentDirectory(parent), path)
+    }
+    if !text.StartsWith(joined, "/") {
+        const working = process.WorkingDirectory() else { "/" }
+        joined = joinPath(working, joined)
+    }
+    var parts = newArena<String>()
+    var start u64 = 1
+    const size = text.ByteLen(joined)
+    var index u64 = 1
+    while index <= size {
+        if index == size || utf8Byte(joined, index) == 47 {
+            const part = byteSlice(joined, start, index)
+            start = index + 1
+            if part == "" || part == "." {
+                index += 1
+                continue
+            }
+            if part == ".." {
+                if parts.len() > 0 {
+                    parts.truncate(parts.len() - 1)
+                }
+                index += 1
+                continue
+            }
+            discard parts.add($part)
+        }
+        index += 1
+    }
+    var result = ""
+    var position u64 = 0
+    while position < parts.len() {
+        result = result + "/" + lookAt(&parts, position)
+        position += 1
+    }
+    if result == "" return "/"
+    result
+}
+
+fn composeParentDirectory(path String) String {
+    var end = text.ByteLen(path)
+    while end > 1 && utf8Byte(path, end - 1) == 47 {
+        end -= 1
+    }
+    while end > 0 && utf8Byte(path, end - 1) != 47 {
+        end -= 1
+    }
+    while end > 1 && utf8Byte(path, end - 1) == 47 {
+        end -= 1
+    }
+    if end == 0 return "."
+    byteSlice(path, 0, end)
+}
+
+/// parser_parse_file: an include cycle is refused.
+fn composeParseFile(&state UiState, &parser composeParser, composeFile String) void {
+    if !parser.hasComposeFile {
+        parser.composeFile = text.Copy(composeFile)
+        parser.hasComposeFile = true
+    }
+    const path = composeCanonicalize(parser.composeFile, true, composeFile)
+    var index u64 = 0
+    while index < parser.files.len() {
+        if lookAt(&parser.files, index) == path {
+            sitWarning("include cycle detected: " + composeFile)
+            return
+        }
+        index += 1
+    }
+    discard parser.files.add(text.Copy(path))
+    composeReadFile(&state, &parser, path)
+    var kept = newArena<String>()
+    index = 0
+    var removed = false
+    while index < parser.files.len() {
+        const file = lookAt(&parser.files, index)
+        index += 1
+        if !removed && file == path {
+            removed = true
+            continue
+        }
+        discard kept.add($file)
+    }
+    parser.files = kept
+}
+
+fn composeKeyAt(&parser composeParser, entry u64, position u64) u32 {
+    composeWordAt(&parser.keys, entry * composeStride() + position)
+}
+
+fn composeEntryLength(&parser composeParser, entry u64) u64 {
+    var length u64 = 0
+    while length < composeStride() && composeKeyAt(&parser, entry, length) != 0 {
+        length += 1
+    }
+    length
+}
+
+/// sequence_compare: the first key, then the length, then the remaining keys.
+fn composeEntryCompare(&parser composeParser, first u64, second u64) i64 {
+    const firstCode = i64.From(composeKeyAt(&parser, first, 0))
+    const secondCode = i64.From(composeKeyAt(&parser, second, 0))
+    if firstCode != secondCode return firstCode - secondCode
+    const firstLength = composeEntryLength(&parser, first)
+    const secondLength = composeEntryLength(&parser, second)
+    if firstLength != secondLength return composeI64(firstLength) - composeI64(secondLength)
+    var index u64 = 1
+    while index < firstLength {
+        const a = i64.From(composeKeyAt(&parser, first, index))
+        const b = i64.From(composeKeyAt(&parser, second, index))
+        if a != b return a - b
+        index += 1
+    }
+    0
+}
+
+fn composeOrderAt(&order arena<u64>, index u64) u64 {
+    visitArena<u64, u64>(&order, index, fn(value u64) u64 { value })
+}
+
+/// The entries sorted by sequence_compare, equal sequences in the order they were read.
+fn composeSortedEntries(&parser composeParser) own arena<u64> {
+    const count = parser.values.len()
+    var order = newArena<u64>()
+    var index u64 = 0
+    while index < count {
+        discard order.add(index)
+        index += 1
+    }
+    var width u64 = 1
+    while width < count {
+        var merged = newArena<u64>()
+        var left u64 = 0
+        while left < count {
+            const middle = smallerU64(left + width, count)
+            const right = smallerU64(left + width * 2, count)
+            var a = left
+            var b = middle
+            while a < middle || b < right {
+                if b >= right {
+                    discard merged.add(composeOrderAt(&order, a))
+                    a += 1
+                    continue
+                }
+                if a >= middle {
+                    discard merged.add(composeOrderAt(&order, b))
+                    b += 1
+                    continue
+                }
+                const first = composeOrderAt(&order, a)
+                const second = composeOrderAt(&order, b)
+                if composeEntryCompare(&parser, second, first) < 0 {
+                    discard merged.add(second)
+                    b += 1
+                    continue
+                }
+                discard merged.add(first)
+                a += 1
+            }
+            left = right
+        }
+        order = merged
+        width = width * 2
+    }
+    order
+}
+
+/// The surviving sequences, each the last of its equal run, as g_hash_table_replace leaves them;
+/// parser_remove_duplicates drops empty values, keys past 16 bits and what check_algorithmically
+/// already produces.
+fn composeSurvivors(&state UiState, &parser composeParser) own arena<u64> {
+    var sorted = composeSortedEntries(&parser)
+    var kept = newArena<u64>()
+    var index u64 = 0
+    while index < sorted.len() {
+        const entry = composeOrderAt(&sorted, index)
+        index += 1
+        if index < sorted.len() && composeEntryCompare(&parser, entry, composeOrderAt(&sorted, index)) == 0 continue
+        const value = lookAt(&parser.values, entry)
+        if text.ByteLen(value) == 0 continue
+        var buffer [32]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var count i32 = 0
+        var wide = false
+        var position usize = 0
+        while position < 21 {
+            const key = composeKeyAt(&parser, entry, u64.From(position))
+            if key == 0 break
+            if key > 65535 {
+                wide = true
+                break
+            }
+            buffer[position] = key
+            count += 1
+            position += 1
+        }
+        if wide continue
+        const algorithmic = composeCheckAlgorithmically(buffer, count)
+        if algorithmic.handled && algorithmic.output == value continue
+        discard kept.add(entry)
+    }
+    kept
+}
+
+/// parser_get_compose_table: the compact table of the parsed sequences, or nothing when empty or
+/// too large.
+fn composeParserTable(&state UiState, &parser composeParser) bool {
+    var survivors = composeSurvivors(&state, &parser)
+    if survivors.len() == 0 return false
+    var maxLength u64 = 0
+    var size u64 = 0
+    var firsts u64 = 0
+    var previousFirst u32 = 0
+    var index u64 = 0
+    while index < survivors.len() {
+        const entry = composeOrderAt(&survivors, index)
+        const length = composeEntryLength(&parser, entry)
+        size += length
+        if length > maxLength {
+            maxLength = length
+        }
+        const first = composeKeyAt(&parser, entry, 0)
+        if index == 0 || first != previousFirst {
+            firsts += 1
+            previousFirst = first
+        }
+        index += 1
+    }
+    const stride = maxLength + 2
+    var data = newArena<u32>()
+    var fill u64 = 0
+    while fill < firsts * stride + size {
+        discard data.add(0)
+        fill += 1
+    }
+    var chars = ""
+    var currentFirst u32 = 0
+    var firstPosition u64 = 0
+    var restPosition = firsts * stride
+    var sequences i32 = 0
+    index = 0
+    while index < survivors.len() {
+        const entry = composeOrderAt(&survivors, index)
+        index += 1
+        const value = lookAt(&parser.values, entry)
+        const length = composeEntryLength(&parser, entry)
+        var encoded u32 = 0
+        const single = utf8DecodeAt(value, 0)
+        if utf8Length(value) == 1 && single < 32768 {
+            encoded = single
+        } else {
+            if text.ByteLen(chars) > 0 {
+                chars = chars + utf8Encode(0)
+            }
+            if text.ByteLen(chars) >= 32768 {
+                sitWarning("Sit can't handle compose tables this large (" + parser.composeFile + ")")
+                return false
+            }
+            encoded = composeU32(text.ByteLen(chars)) | 32768
+            chars = chars + value
+        }
+        const first = composeKeyAt(&parser, entry, 0)
+        if first != currentFirst {
+            if currentFirst != 0 {
+                firstPosition += stride
+            }
+            currentFirst = first
+            setCodepointAt(&data, firstPosition, first & 65535)
+            var column u64 = 1
+            while column < stride {
+                setCodepointAt(&data, firstPosition + column, composeU32(restPosition))
+                column += 1
+            }
+        }
+        var key u64 = 1
+        while key < length {
+            setCodepointAt(&data, restPosition + key - 1, composeKeyAt(&parser, entry, key) & 65535)
+            key += 1
+        }
+        setCodepointAt(&data, restPosition + length - 1, encoded)
+        sequences += 1
+        restPosition += length
+        if restPosition >= 32768 {
+            sitWarning("Sit can't handle compose tables this large (" + parser.composeFile + ")")
+            return false
+        }
+        var column = length + 1
+        while column < stride {
+            setCodepointAt(&data, firstPosition + column, composeU32(restPosition))
+            column += 1
+        }
+    }
+    if text.ByteLen(chars) > 0 {
+        chars = chars + utf8Encode(0)
+    }
+    const offset = state.texts.im.compose.words.len()
+    var copy u64 = 0
+    while copy < data.len() {
+        discard state.texts.im.compose.words.add(composeWordAt(&data, copy))
+        copy += 1
+    }
+    state.texts.im.compose.pending = composeTable {
+        offset = offset
+        maxSeqLen = composeI32(maxLength)
+        indexSize = composeI32(firsts)
+        dataSize = composeI32(data.len())
+        charCount = composeI32(text.ByteLen(chars))
+        chars = chars
+        sequences = sequences
+        id = composeStrHash(parser.composeFile)
+    }
+    true
+}
+
+/// gtk_compose_table_parse: the table of a Compose file and whether it had an include.
+fn composeTableParse(&state UiState, composeFile String) [2]bool {
+    var parser = newComposeParser()
+    composeParseFile(&state, &parser, composeFile)
+    const made = composeParserTable(&state, &parser)
+    [made, parser.foundInclude]
+}
+
+/// The path of the cache of the table with hash, in $XDG_CACHE_HOME/sit-1/compose.
+fn composeCachePath(hash u32) Option<String> {
+    var cache = environmentValue("XDG_CACHE_HOME")
+    if cache == "" || !text.StartsWith(cache, "/") {
+        cache = joinPath(homeDirectory(), ".cache")
+    }
+    const directory = joinPath(cache, "sit-1/compose")
+    match fs.CreateDirectory(directory) {
+        Ok: {}
+        Err(error): {
+            discard error
+            sitWarning("Failed to mkdir " + directory)
+            return .None
+        }
+    }
+    var digits = hexDigits(hash, false)
+    while text.ByteLen(digits) < 8 {
+        digits = "0" + digits
+    }
+    .Some(joinPath(directory, digits + ".cache"))
+}
+
+fn composeModified(path String) Option<u64> {
+    match fs.Modified(path) {
+        Ok(seconds): .Some(seconds)
+        Err(error): {
+            discard error
+            .None
+        }
+    }
+}
+
+fn composeBigEndian(&data bytes.Bytes, at u64) u32 {
+    const high = data.At(at) else { 0 }
+    const low = data.At(at + 1) else { 0 }
+    composeU32((high << 8) | low)
+}
+
+/// gtk_compose_table_load_cache: the cached table when it is newer than the file; whether the cache
+/// was written by an older version.
+fn composeLoadCache(&state UiState, composeFile String) [2]bool {
+    const hash = composeStrHash(composeFile)
+    const path = composeCachePath(hash) else { return [false, false] }
+    if !fileExists(path) return [false, false]
+    const cacheTime = composeModified(path) else { return [false, false] }
+    const fileTime = composeModified(composeFile) else { return [false, false] }
+    if fileTime > cacheTime return [false, false]
+    var contents = match fs.ReadBytesSync(path, 16777216) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            sitWarning("Failed to get cache content " + path)
+            return [false, false]
+        }
+    }
+    const magic = composeCacheMagic()
+    const magicLength = text.ByteLen(magic)
+    const contentLength = contents.Len() else { 0 }
+    if contentLength < magicLength + 10 {
+        sitWarning("Broken cache content " + path + " at head")
+        return [false, false]
+    }
+    var index u64 = 0
+    while index < magicLength {
+        const byte = contents.At(index) else { 0 }
+        if composeAsciiLower(byte) != composeAsciiLower(utf8Byte(magic, index)) {
+            sitWarning("The file is not a SitComposeTable cache file " + path)
+            return [false, false]
+        }
+        index += 1
+    }
+    var at = magicLength
+    const version = composeBigEndian(&contents, at)
+    at += 2
+    if version != composeCacheVersion() {
+        return [false, version < composeCacheVersion()]
+    }
+    const maxSeqLen = composeBigEndian(&contents, at)
+    const indexSize = composeBigEndian(&contents, at + 2)
+    const dataSize = composeBigEndian(&contents, at + 4)
+    const charCount = composeBigEndian(&contents, at + 6)
+    at += 8
+    if maxSeqLen == 0 || dataSize == 0 {
+        sitWarning("cache size is not correct " + decimalUnsigned(u64.From(maxSeqLen)) + " " + decimalUnsigned(u64.From(dataSize)))
+        return [false, false]
+    }
+    if contentLength < at + u64.From(dataSize) * 2 + u64.From(charCount) return [false, false]
+    const offset = state.texts.im.compose.words.len()
+    var word u64 = 0
+    while word < u64.From(dataSize) {
+        discard state.texts.im.compose.words.add(composeBigEndian(&contents, at))
+        at += 2
+        word += 1
+    }
+    var chars = ""
+    if charCount > 0 {
+        const slice = contents.Slice(at, at + u64.From(charCount)) else { return [false, false] }
+        const decoded = bytesText(slice) else { return [false, false] }
+        chars = decoded
+    }
+    state.texts.im.compose.pending = composeTable {
+        offset = offset
+        maxSeqLen = composeI32(u64.From(maxSeqLen))
+        indexSize = composeI32(u64.From(indexSize))
+        dataSize = composeI32(u64.From(dataSize))
+        chars = chars
+        charCount = composeI32(u64.From(charCount))
+        sequences = 0
+        id = hash
+    }
+    [true, false]
+}
+
+fn composeAsciiLower(byte u64) u64 {
+    if byte >= 65 && byte <= 90 return byte + 32
+    byte
+}
+
+/// gtk_compose_table_serialize and gtk_compose_table_save_cache.
+fn composeSaveCache(&state UiState, table composeTable) void {
+    const path = composeCachePath(table.id) else { return }
+    const magic = composeCacheMagic()
+    const total = text.ByteLen(magic) + 2 * (5 + composeU64(table.dataSize)) + composeU64(table.charCount)
+    const created = bytes.NewBuilder(total) else error {
+        discard error
+        sitWarning("Failed to serialize compose table " + path)
+        return
+    }
+    var builder = created
+    var serialized = newArena<u32>()
+    var index u64 = 0
+    while index < text.ByteLen(magic) {
+        discard serialized.add(composeU32(utf8Byte(magic, index)))
+        index += 1
+    }
+    const header [5]u32 = [composeCacheVersion(), composeU32Int(table.maxSeqLen), composeU32Int(table.indexSize), composeU32Int(table.dataSize), composeU32Int(table.charCount)]
+    var field usize = 0
+    while field < 5 {
+        discard serialized.add((header[field] >> 8) & 255)
+        discard serialized.add(header[field] & 255)
+        field += 1
+    }
+    index = 0
+    while index < composeU64(table.dataSize) {
+        const word = composeWordAt(&state.texts.im.compose.words, table.offset + index)
+        discard serialized.add((word >> 8) & 255)
+        discard serialized.add(word & 255)
+        index += 1
+    }
+    index = 0
+    while index < composeU64(table.charCount) {
+        discard serialized.add(composeU32(utf8Byte(table.chars, index)))
+        index += 1
+    }
+    index = 0
+    while index < serialized.len() {
+        builder.WriteByte(u64.From(composeWordAt(&serialized, index))) else error {
+            discard error
+            sitWarning("Failed to serialize compose table " + path)
+            return
+        }
+        index += 1
+    }
+    const contents = builder.Finish() else error {
+        discard error
+        sitWarning("Failed to serialize compose table " + path)
+        return
+    }
+    const root = match fs.OpenRoot(composeParentDirectory(path)) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            sitWarning("Failed to save compose table " + path)
+            return
+        }
+    }
+    match root.WriteFile(composeBaseName(path), contents, 420) {
+        Ok: {}
+        Err(error): {
+            discard error
+            sitWarning("Failed to save compose table " + path)
+        }
+    }
+}
+
+fn composeBaseName(path String) String {
+    var start = text.ByteLen(path)
+    while start > 0 && utf8Byte(path, start - 1) != 47 {
+        start -= 1
+    }
+    byteSlice(path, start, text.ByteLen(path))
+}
+
+/// rewrite_compose_file: the line include "%L" put in front of a Compose file, the old contents kept
+/// after it.
+fn composeRewriteFile(composeFile String) bool {
+    const path = composeCanonicalize("", false, composeFile)
+    const content = match fs.ReadTextSync(path, 16777216) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            return false
+        }
+    }
+    const prefix = "# Sit has rewritten this file to add the line:\n\ninclude \"%L\"\n\n# This is necessary to add your own Compose sequences\n# in addition to the builtin sequences of Sit. If this\n# is not what you want, just remove that line.\n#\n# A backup of the previous file contents has been made.\n\n\n"
+    match fs.CopyFile(path, path + "~") {
+        Ok: {}
+        Err(error): {
+            discard error
+            return false
+        }
+    }
+    match fs.WriteTextAtomic(path, prefix + content, 16777216 + text.ByteLen(prefix)) {
+        Ok: true
+        Err(error): {
+            discard error
+            false
+        }
+    }
+}
+
+/// gtk_compose_table_new_with_file: the cache when it is current, else the parsed file; a small file
+/// without include next to an old cache gets include "%L" so the builtin sequences stay.
+fn composeTableNewWithFile(&state UiState, composeFile String) bool {
+    const cached = composeLoadCache(&state, composeFile)
+    if cached[0] return true
+    const foundOldCache = cached[1]
+    var parsed = composeTableParse(&state, composeFile)
+    if foundOldCache && !parsed[1] && parsed[0] && state.texts.im.compose.pending.sequences < 100 {
+        if composeRewriteFile(composeFile) {
+            sitWarning("\nSince Sit 1, Compose files replace the builtin\ncompose sequences. To keep them and add your own\nsequences on top, the line:\n\n  include \"%L\"\n\nhas been added to the Compose file\n" + composeFile + ".\n")
+            parsed = composeTableParse(&state, composeFile)
+        } else {
+            sitWarning("\nSince Sit 1, Compose files replace the builtin\ncompose sequences. To keep them and add your own\nsequences on top, you need to add the line:\n\n  include \"%L\"\n\nto the Compose file\n" + composeFile + ".\n")
+        }
+    }
+    if parsed[0] {
+        const pending = composeTableCopy(state.texts.im.compose.pending)
+        composeSaveCache(&state, pending)
+    }
+    parsed[0]
+}
+
+/// The builtin table, decoded into the word store the first time.
+fn composeEnsureBuiltin(&state UiState) composeTable {
+    if state.texts.im.compose.builtinLoaded return composeTableCopy(state.texts.im.compose.builtin)
+    const offset = state.texts.im.compose.words.len()
+    match bytes.DecodeBase64(composeBuiltinSequencesBase64()) {
+        Ok(data): {
+            var index u64 = 0
+            const total = data.Len() else { 0 }
+            while index + 1 < total {
+                const low = data.At(index) else { 0 }
+                const high = data.At(index + 1) else { 0 }
+                discard state.texts.im.compose.words.add(composeU32(low | (high << 8)))
+                index += 2
+            }
+        }
+        Err(error): { discard error }
+    }
+    var chars = ""
+    match bytes.DecodeBase64(composeBuiltinCharsBase64()) {
+        Ok(data): {
+            const decoded = bytesText(data) else { "" }
+            chars = decoded
+        }
+        Err(error): { discard error }
+    }
+    state.texts.im.compose.builtin = composeTable {
+        offset = offset
+        maxSeqLen = composeBuiltinMaxSeqLen()
+        indexSize = composeBuiltinIndexSize()
+        dataSize = composeBuiltinDataSize()
+        chars = chars
+        charCount = composeBuiltinCharCount()
+        sequences = 0
+        id = 0
+    }
+    state.texts.im.compose.builtinLoaded = true
+    composeTableCopy(state.texts.im.compose.builtin)
+}
+
+fn composeHasTable(&state UiState, id u32) bool {
+    var index u64 = 0
+    while index < state.texts.im.compose.tables.len() {
+        if composeTableAt(&state.texts.im.compose, index).id == id return true
+        index += 1
+    }
+    false
+}
+
+/// add_compose_table_from_file: a table per file, made once.
+fn composeAddTableFromFile(&state UiState, composeFile String) bool {
+    const hash = composeStrHash(composeFile)
+    if composeHasTable(&state, hash) return false
+    if !composeTableNewWithFile(&state, composeFile) return false
+    var added = composeTableCopy(state.texts.im.compose.pending)
+    discard state.texts.im.compose.tables.add($added)
+    true
+}
+
+/// add_compose_table_from_data: the table of gtk_im_context_simple_add_table, made once per data hash.
+fn composeAddTableFromData(&state UiState, &data arena<u32>, maxSeqLen i32, sequences i32) void {
+    const stride = composeU64(maxSeqLen + 2)
+    const count = composeU64(sequences)
+    const hash = composeDataHash(&data, 0, stride * count)
+    if composeHasTable(&state, hash) return
+    var parser = newComposeParser()
+    var row u64 = 0
+    while row < count {
+        var sequence [21]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var key u64 = 0
+        while key < stride - 2 && key < composeMaxLen() {
+            sequence[usize.From(key)] = composeWordAt(&data, row * stride + key)
+            key += 1
+        }
+        const high = composeWordAt(&data, row * stride + stride - 2)
+        const low = composeWordAt(&data, row * stride + stride - 1)
+        composeAddSequence(&parser, sequence, utf8Encode((high << 16) | low))
+        row += 1
+    }
+    if !composeParserTable(&state, &parser) return
+    var table = composeTableCopy(state.texts.im.compose.pending)
+    table.id = composeStrHash("")
+    discard state.texts.im.compose.tables.add($table)
+}
+
+/// gtk_compose_table_foreach into a parser: every sequence of table with its value.
+fn composeTableForeach(&tables composeTables, table composeTable, &parser composeParser) void {
+    const stride = composeU64(table.maxSeqLen + 2)
+    var row u64 = 0
+    while row < composeU64(table.indexSize) {
+        const base = table.offset + row * stride
+        var length u64 = 1
+        while length <= composeU64(table.maxSeqLen) {
+            const from = u64.From(composeWordAt(&tables.words, base + length))
+            const to = u64.From(composeWordAt(&tables.words, base + length + 1))
+            var at = from
+            while at < to {
+                var sequence [21]u32 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                sequence[0] = composeWordAt(&tables.words, base)
+                var key u64 = 1
+                while key < length {
+                    sequence[usize.From(key)] = composeWordAt(&tables.words, table.offset + at + key - 1)
+                    key += 1
+                }
+                const encoded = composeWordAt(&tables.words, table.offset + at + length - 1)
+                composeAddSequence(&parser, sequence, composeValueOf(table, encoded))
+                at += length
+            }
+            length += 1
+        }
+        row += 1
+    }
+}
+
+/// The value an encoded word stands for: a character below 0x8000, else an offset into the values.
+fn composeValueOf(table composeTable, encoded u32) String {
+    if (encoded & 32768) == 0 return utf8Encode(encoded)
+    const start = u64.From(encoded & 32767)
+    var end = start
+    const size = text.ByteLen(table.chars)
+    while end < size && utf8Byte(table.chars, end) != 0 {
+        end += 1
+    }
+    byteSlice(table.chars, start, end)
+}
+
+/// gtk_compose_key_flag: keyvals without a name, or named by their number, carry 0x1000000.
+fn composeKeyFlag(&state UiState, key u32) u32 {
+    const name = keyvalNameIn(&state, key) else { return 16777216 }
+    if text.StartsWith(name, "0x") return 16777216
+    0
+}
+
+fn composeCompareKey(&state UiState, key u32, word u32) i64 {
+    const flag = composeKeyFlag(&state, word)
+    if key == word + flag return 0
+    i64.From(key & 65535) - i64.From(word)
+}
+
+/// compare_seq against the row at offset: the first unequal key decides.
+fn composeCompareSeq(&state UiState, keys [32]u32, from u64, row u64) i64 {
+    var index u64 = 0
+    while keys[usize.From(from + index)] != 0 {
+        const word = composeWordAt(&state.texts.im.compose.words, row + index)
+        const order = composeCompareKey(&state, keys[usize.From(from + index)], word)
+        if order != 0 return order
+        index += 1
+    }
+    0
+}
+
+/// The result of gtk_compose_table_check.
+struct composeCheck {
+    matched bool
+    finish bool
+    matches bool
+    output String
+}
+
+/// gtk_compose_table_check.
+fn composeTableCheck(&state UiState, table composeTable, keys [32]u32, count i32) composeCheck {
+    if count > table.maxSeqLen return composeCheck { matched = false finish = false matches = false output = "" }
+    const stride = composeU64(table.maxSeqLen + 2)
+    var low u64 = 0
+    var high = composeU64(table.indexSize)
+    var found = false
+    var row u64 = 0
+    while low < high {
+        const middle = (low + high) / 2
+        const word = composeWordAt(&state.texts.im.compose.words, table.offset + middle * stride)
+        const order = composeCompareKey(&state, keys[0], word)
+        if order < 0 {
+            high = middle
+            continue
+        }
+        if order > 0 {
+            low = middle + 1
+            continue
+        }
+        found = true
+        row = table.offset + middle * stride
+        break
+    }
+    if !found return composeCheck { matched = false finish = false matches = false output = "" }
+    if count == 1 {
+        const first = composeWordAt(&state.texts.im.compose.words, row + 1)
+        const second = composeWordAt(&state.texts.im.compose.words, row + 2)
+        if second > first {
+            const value = composeWordAt(&state.texts.im.compose.words, table.offset + u64.From(first))
+            return composeCheck { matched = true finish = false matches = true output = composeValueOf(table, value) }
+        }
+        return composeCheck { matched = true finish = false matches = false output = "" }
+    }
+    var output = ""
+    var matched = false
+    var index = composeU64(count - 1)
+    while index < composeU64(table.maxSeqLen) {
+        const length = index + 1
+        const from = u64.From(composeWordAt(&state.texts.im.compose.words, row + length))
+        const to = u64.From(composeWordAt(&state.texts.im.compose.words, row + length + 1))
+        index += 1
+        if to <= from continue
+        var lowSeq u64 = 0
+        var highSeq = (to - from) / length
+        var hit = false
+        var at u64 = 0
+        while lowSeq < highSeq {
+            const middle = (lowSeq + highSeq) / 2
+            const candidate = table.offset + from + middle * length
+            const order = composeCompareSeq(&state, keys, 1, candidate)
+            if order < 0 {
+                highSeq = middle
+                continue
+            }
+            if order > 0 {
+                lowSeq = middle + 1
+                continue
+            }
+            hit = true
+            at = candidate
+            break
+        }
+        if !hit continue
+        if length == composeU64(count) {
+            const value = composeWordAt(&state.texts.im.compose.words, at + length - 1)
+            output = output + composeValueOf(table, value)
+            matched = true
+            continue
+        }
+        return composeCheck { matched = true finish = false matches = matched output = text.Copy(output) }
+    }
+    if matched return composeCheck { matched = true finish = true matches = true output = output }
+    composeCheck { matched = false finish = false matches = false output = output }
+}
+
+/// gtk_compose_table_get_prefix: how many leading keys some sequence of table shares.
+fn composeTablePrefix(&state UiState, table composeTable, keys [32]u32, count i32) i32 {
+    const stride = composeU64(table.maxSeqLen + 2)
+    var prefix i32 = 0
+    var row u64 = 0
+    while row < composeU64(table.indexSize) {
+        const base = table.offset + row * stride
+        row += 1
+        if composeWordAt(&state.texts.im.compose.words, base) != keys[0] continue
+        prefix = 1
+        var length u64 = 1
+        while length < composeU64(table.maxSeqLen + 1) {
+            const from = u64.From(composeWordAt(&state.texts.im.compose.words, base + length))
+            const to = u64.From(composeWordAt(&state.texts.im.compose.words, base + length + 1))
+            var at = from
+            while at < to {
+                var shared u64 = 0
+                const limit = smallerU64(length, composeU64(count))
+                while shared + 1 < limit {
+                    if keys[usize.From(shared + 1)] != composeWordAt(&state.texts.im.compose.words, table.offset + at + shared) break
+                    shared += 1
+                }
+                const reach = composeI32(shared + 1)
+                if reach > prefix {
+                    prefix = reach
+                }
+                at += length
+            }
+            length += 1
+        }
+        break
+    }
+    prefix
+}
+
+/// GDK_KEY_dead_grave through GDK_KEY_dead_hamza.
+fn composeIsDeadKey(keyval u32) bool {
+    keyval >= 65104 && keyval <= 65165
+}
+
+/// The combining marks of check_algorithmically by dead key, dead_tilde aside.
+fn composeDeadKeyMarks() [47][2]u32 {
+    [[65104, 768], [65105, 769], [65106, 770], [65108, 772], [65109, 774], [65110, 775], [65111, 776], [65112, 778], [65121, 777], [65113, 779], [65114, 780], [65115, 807], [65116, 808], [65117, 837], [65118, 12441], [65119, 12442], [65120, 803], [65122, 795], [65123, 821], [65124, 787], [65125, 788], [65126, 783], [65127, 805], [65128, 817], [65129, 813], [65130, 816], [65131, 814], [65132, 804], [65133, 815], [65134, 806], [65168, 818], [65169, 781], [65170, 809], [65171, 824], [65152, 867], [65153, 867], [65154, 868], [65155, 868], [65156, 869], [65157, 869], [65158, 870], [65159, 870], [65160, 871], [65161, 871], [65162, 7658], [65163, 7658], [65165, 1620]]
+}
+
+/// The combining mark of a dead key, for check_algorithmically: dead_tilde is the perispomeni over
+/// Greek, any other key its own character.
+fn composeDeadKeyMark(keyval u32, base u32) u32 {
+    if keyval == 65107 {
+        if unicharScript(base) == unicodeScriptGreek() return 834
+        return 771
+    }
+    const marks = composeDeadKeyMarks()
+    var index u64 = 0
+    while index < 47 {
+        if marks[usize.From(index)][0] == keyval return marks[usize.From(index)][1]
+        index += 1
+    }
+    keyvalToUnicode(keyval)
+}
+
+/// The result of gtk_check_algorithmically.
+struct composeAlgorithmic {
+    handled bool
+    output String
+}
+
+/// gtk_check_algorithmically: dead keys then one letter combine into its NFC form.
+fn composeCheckAlgorithmically(keys [32]u32, count i32) composeAlgorithmic {
+    const total = composeU64(count)
+    var index u64 = 0
+    while index < total && composeIsDeadKey(keys[usize.From(index)]) {
+        index += 1
+    }
+    if index == total return composeAlgorithmic { handled = true output = "" }
+    if index == 0 || index != total - 1 return composeAlgorithmic { handled = false output = "" }
+    const base = keyvalToUnicode(keys[usize.From(index)])
+    if !unicharIsAlpha(base) return composeAlgorithmic { handled = false output = "" }
+    var input = utf8Encode(base)
+    while index > 0 {
+        index -= 1
+        input = input + utf8Encode(composeDeadKeyMark(keys[usize.From(index)], base))
+    }
+    composeAlgorithmic { handled = true output = utf8NormalizeNfc(input) }
+}

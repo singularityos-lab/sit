@@ -1,0 +1,685 @@
+package sit
+
+import std.text
+
+/// A signal of an input method context, run on its client once the state is released.
+struct imSignal {
+    widget WidgetId
+    client u8
+    kind u8
+    value String
+}
+
+fn imSignalCommit() u8 { 1 }
+
+fn imSignalPreeditStart() u8 { 2 }
+
+fn imSignalPreeditChanged() u8 { 3 }
+
+fn imSignalPreeditEnd() u8 { 4 }
+
+fn imSignalBell() u8 { 5 }
+
+fn imSignalAfterCommit() u8 { 6 }
+
+/// The key event an input method filters.
+struct imKey {
+    press bool
+    keyval u32
+    keycode u32
+    state u32
+    keymap u64
+}
+
+fn imKeyOf(event InputEvent) imKey {
+    imKey {
+        press = eventIs(event, .KeyPress)
+        keyval = event.keyval
+        keycode = event.keycode
+        state = event.modifiers
+        keymap = event.key.Keymap
+    }
+}
+
+fn emptyComposeBuffer() [32]u32 {
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
+fn emptyComposeTable() composeTable {
+    composeTable { offset = 0 maxSeqLen = 0 indexSize = 0 dataSize = 0 chars = "" charCount = 0 sequences = 0 id = 0 }
+}
+
+fn imQueue(&state UiState, &record imContextRecord, kind u8, value String) void {
+    discard state.texts.im.signals.add(imSignal { widget = record.widget client = record.client kind = kind value = text.Copy(value) })
+}
+
+/// Runs the queued signals on their clients, in order, with the state released.
+fn imFlushSignals() void {
+    var signals = ui.Edit(fn(&state UiState) own arena<imSignal> {
+        var taken = replace state.texts.im.signals with newArena<imSignal>()
+        taken
+    })
+    var index u64 = 0
+    while index < signals.len() {
+        const signal = visitArena<imSignal, imSignal>(&signals, index, fn(item imSignal) imSignal { imSignal { widget = item.widget client = item.client kind = item.kind value = text.Copy(item.value) } })
+        index += 1
+        if signal.kind == imSignalCommit() {
+            imClientCommit(signal.widget, signal.client, signal.value)
+            continue
+        }
+        if signal.kind == imSignalAfterCommit() {
+            imAfterCommit(signal.widget)
+            continue
+        }
+        if signal.kind == imSignalPreeditStart() {
+            imClientPreeditStart(signal.widget, signal.client)
+            continue
+        }
+        if signal.kind == imSignalPreeditChanged() {
+            imClientPreeditChanged(signal.widget, signal.client)
+            continue
+        }
+        if signal.kind == imSignalBell() {
+            widgetErrorBell(signal.widget)
+        }
+    }
+    const more = ui.Edit(fn(&state UiState) bool { state.texts.im.signals.len() > 0 })
+    if more {
+        imFlushSignals()
+    }
+}
+
+/// gtk_im_context_simple_init_compose_table: the first Compose file of $XDG_CONFIG_HOME/sit-1,
+/// ~/.XCompose and the X11 Compose of the locale when it has its own, else the builtin table.
+fn imSimpleEnsureTables(&state UiState) void {
+    if state.texts.im.compose.loaded return
+    state.texts.im.compose.loaded = true
+    var config = environmentValue("XDG_CONFIG_HOME")
+    if config == "" || !text.StartsWith(config, "/") {
+        config = joinPath(homeDirectory(), ".config")
+    }
+    const userFile = joinPath(config, "sit-1/Compose")
+    if fileExists(userFile) && composeAddTableFromFile(&state, userFile) return
+    const home = environmentValue("HOME")
+    if home == "" return
+    const xcompose = joinPath(home, ".XCompose")
+    if fileExists(xcompose) && composeAddTableFromFile(&state, xcompose) return
+    var locale = environmentValue("LC_CTYPE")
+    if locale == "" {
+        locale = environmentValue("LANG")
+    }
+    if locale == "" {
+        locale = "C"
+    }
+    var variants = localeVariants(locale)
+    var path = ""
+    var index u64 = 0
+    while index < variants.len() {
+        const lang = lookAt(&variants, index)
+        index += 1
+        if text.StartsWith(lang, "en_US") break
+        if utf8Byte(lang, 0) == 67 break
+        const systems [3]String = ["el_gr", "fi_fi", "pt_br"]
+        var system u64 = 0
+        while system < 3 {
+            if asciiPrefixFold(lang, systems[usize.From(system)]) {
+                path = joinPath(joinPath(composeX11Directory(), lang), "Compose")
+                break
+            }
+            system += 1
+        }
+        if path == "" continue
+        if fileExists(path) break
+        path = ""
+    }
+    if path != "" && composeAddTableFromFile(&state, path) return
+    var builtin = composeEnsureBuiltin(&state)
+    discard state.texts.im.compose.tables.add($builtin)
+}
+
+fn asciiPrefixFold(value String, prefix String) bool {
+    const size = text.ByteLen(prefix)
+    if text.ByteLen(value) < size return false
+    var index u64 = 0
+    while index < size {
+        if composeAsciiLower(utf8Byte(value, index)) != composeAsciiLower(utf8Byte(prefix, index)) return false
+        index += 1
+    }
+    true
+}
+
+/// g_get_locale_variants: language, territory, codeset and modifier in every combination, most
+/// specific first.
+fn localeVariants(locale String) own arena<String> {
+    const size = text.ByteLen(locale)
+    var at = composeFindByte(locale, 64)
+    var modifier = ""
+    var rest = text.Copy(locale)
+    if at < size {
+        modifier = byteSlice(locale, at, size)
+        rest = byteSlice(locale, 0, at)
+    }
+    var codeset = ""
+    at = composeFindByte(rest, 46)
+    if at < text.ByteLen(rest) {
+        codeset = byteSlice(rest, at, text.ByteLen(rest))
+        rest = byteSlice(rest, 0, at)
+    }
+    var territory = ""
+    at = composeFindByte(rest, 95)
+    if at < text.ByteLen(rest) {
+        territory = byteSlice(rest, at, text.ByteLen(rest))
+        rest = byteSlice(rest, 0, at)
+    }
+    var mask u32 = 0
+    if codeset != "" {
+        mask = mask | 1
+    }
+    if territory != "" {
+        mask = mask | 2
+    }
+    if modifier != "" {
+        mask = mask | 4
+    }
+    var variants = newArena<String>()
+    var combination = mask + 1
+    while combination > 0 {
+        combination -= 1
+        if (combination & (mask ^ 7)) != 0 continue
+        var name = text.Copy(rest)
+        if (combination & 2) != 0 {
+            name = name + territory
+        }
+        if (combination & 1) != 0 {
+            name = name + codeset
+        }
+        if (combination & 4) != 0 {
+            name = name + modifier
+        }
+        discard variants.add($name)
+    }
+    variants
+}
+
+/// gtk_im_context_simple_add_compose_file.
+fn ImContextSimpleAddComposeFile(composeFile String) void {
+    ui.Edit(fn(&state UiState) void capture(composeFile) {
+        imSimpleEnsureTables(&state)
+        discard composeAddTableFromFile(&state, composeFile)
+    })
+}
+
+/// gtk_im_context_simple_add_table: rows of maxSeqLen keysyms then the high and low words of the
+/// character.
+fn ImContextSimpleAddTable(&rows arena<u16>, maxSeqLen i32, sequences i32) void {
+    var data = newArena<u32>()
+    var index u64 = 0
+    while index < rows.len() {
+        const row = visitArena<u16, u16>(&rows, index, fn(value u16) u16 { value })
+        discard data.add(u32.From(row))
+        index += 1
+    }
+    ui.Edit(fn(&state UiState) void capture(&data, maxSeqLen, sequences) {
+        imSimpleEnsureTables(&state)
+        composeAddTableFromData(&state, &data, maxSeqLen, sequences)
+    })
+}
+
+/// The keyvals the simple input method lets through untouched.
+fn imComposeIgnored(keyval u32) bool {
+    const ignored [22]u32 = [0, 65144, 65145, 65505, 65506, 65507, 65508, 65509, 65510, 65511, 65512, 65513, 65514, 65515, 65516, 65517, 65518, 65406, 65027, 65028, 65041, 65042]
+    var index u64 = 0
+    while index < 22 {
+        if ignored[usize.From(index)] == keyval return true
+        index += 1
+    }
+    false
+}
+
+fn imComposeLength(&record imContextRecord) i32 {
+    var count u64 = 0
+    while count < 31 && record.composeBuffer[usize.From(count)] != 0 {
+        count += 1
+    }
+    composeI32(count)
+}
+
+/// gtk_im_context_simple_commit_string: a showing sequence ends first.
+fn imSimpleCommitString(&state UiState, &record imContextRecord, value String) void {
+    if record.inHexSequence || record.tentativeMatchLen > 0 || record.composeBuffer[0] != 0 {
+        record.tentativeMatch = ""
+        record.tentativeMatchLen = 0
+        record.inHexSequence = false
+        record.inComposeSequence = false
+        record.composeBuffer[0] = 0
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        imQueue(&state, &record, imSignalPreeditEnd(), "")
+    }
+    imQueue(&state, &record, imSignalCommit(), value)
+}
+
+/// g_unichar_isxdigit: ASCII and fullwidth hex digits.
+fn unicharIsXDigit(codepoint u32) bool {
+    if codepoint >= 48 && codepoint <= 57 return true
+    if codepoint >= 65 && codepoint <= 70 return true
+    if codepoint >= 97 && codepoint <= 102 return true
+    if codepoint >= 65296 && codepoint <= 65305 return true
+    if codepoint >= 65313 && codepoint <= 65318 return true
+    codepoint >= 65345 && codepoint <= 65350
+}
+
+/// check_hex: the typed digits as a codepoint, the tentative match when it is a valid character.
+fn imSimpleCheckHex(&record imContextRecord, count i32) bool {
+    record.tentativeMatch = ""
+    record.tentativeMatchLen = 0
+    var digits = ""
+    var index u64 = 0
+    const total = composeU64(count)
+    while index < total {
+        const codepoint = keyvalToUnicode(record.composeBuffer[usize.From(index)])
+        if codepoint == 0 || !unicharIsXDigit(codepoint) return false
+        digits = digits + utf8Encode(codepoint)
+        index += 1
+    }
+    var value u64 = 0
+    var position u64 = 0
+    const size = text.ByteLen(digits)
+    while position < size {
+        const digit = composeHexValue(utf8Byte(digits, position))
+        if digit >= 16 break
+        value = smallerU64(value * 16 + digit, 18446744073709551615 / 32)
+        position += 1
+    }
+    if position < size return false
+    if value < 1114112 && (value < 55296 || value > 57343) {
+        record.tentativeMatch = utf8Encode(composeU32(value))
+        record.tentativeMatchLen = count
+    }
+    true
+}
+
+/// The spacing character of each dead key for append_dead_key, with whether a no-break space
+/// carries a combining mark.
+fn imDeadKeySpacing() [48][3]u32 {
+    [[65104, 96, 0], [65105, 180, 0], [65106, 94, 0], [65107, 126, 0], [65108, 175, 0], [65109, 728, 0], [65110, 775, 1], [65111, 168, 0], [65112, 730, 0], [65121, 704, 0], [65113, 733, 0], [65114, 711, 0], [65115, 184, 0], [65116, 731, 0], [65117, 890, 0], [65118, 12441, 1], [65119, 12442, 1], [65120, 803, 1], [65122, 795, 1], [65123, 821, 1], [65124, 700, 0], [65125, 701, 1], [65126, 783, 1], [65127, 755, 0], [65128, 717, 0], [65129, 813, 1], [65130, 816, 1], [65131, 814, 1], [65132, 804, 1], [65133, 815, 1], [65134, 806, 1], [65168, 95, 0], [65169, 712, 0], [65170, 716, 0], [65171, 824, 1], [65152, 867, 1], [65153, 867, 1], [65154, 868, 1], [65155, 868, 1], [65156, 869, 1], [65157, 869, 1], [65158, 870, 1], [65159, 870, 1], [65160, 871, 1], [65161, 871, 1], [65162, 7658, 1], [65163, 7658, 1], [65165, 1569, 0]]
+}
+
+/// append_dead_key: the spacing form of a dead key, or a no-break space and its combining mark.
+fn imAppendDeadKey(value String, keyval u32) String {
+    const spacing = imDeadKeySpacing()
+    var index u64 = 0
+    while index < 48 {
+        if spacing[usize.From(index)][0] == keyval {
+            if spacing[usize.From(index)][2] != 0 return value + utf8Encode(160) + utf8Encode(spacing[usize.From(index)][1])
+            return value + utf8Encode(spacing[usize.From(index)][1])
+        }
+        index += 1
+    }
+    value + utf8Encode(keyvalToUnicode(keyval))
+}
+
+/// handle_invalid_composition: ::invalid-composition has no handler here, so the window beeps.
+fn imSimpleInvalidComposition(&state UiState, &record imContextRecord) void {
+    imQueue(&state, &record, imSignalBell(), "")
+}
+
+/// no_sequence_matches: a pending match commits and the keys after it are typed again; lone dead
+/// keys type their spacing form; else the key commits its character.
+fn imSimpleNoSequenceMatches(&state UiState, &record imContextRecord, count i32, key imKey) bool {
+    record.inComposeSequence = false
+    if record.tentativeMatchLen > 0 {
+        const length = composeU64(record.tentativeMatchLen)
+        const buffer = record.composeBuffer
+        const pending = text.Copy(record.tentativeMatch)
+        imSimpleCommitString(&state, &record, pending)
+        var index u64 = 0
+        const total = composeU64(count)
+        while index + length + 1 < total {
+            const keyval = buffer[usize.From(length + index)]
+            discard imSimpleFilterKeypress(&state, &record, imKey { press = true keyval = keyval keycode = keyval state = key.state keymap = key.keymap })
+            index += 1
+        }
+        return imSimpleFilterKeypress(&state, &record, key)
+    }
+    const total = composeU64(count)
+    var dead u64 = 0
+    while dead < total && composeIsDeadKey(record.composeBuffer[usize.From(dead)]) {
+        dead += 1
+    }
+    if count > 1 && dead + 1 >= total {
+        if dead + 1 == total {
+            var spaced = ""
+            var position u64 = 0
+            while position < dead {
+                spaced = imAppendDeadKey(spaced, record.composeBuffer[usize.From(position)])
+                position += 1
+            }
+            const character = keyvalToUnicode(record.composeBuffer[usize.From(dead)])
+            if character != 0 && character != 32 && !unicharIsControl(character) {
+                spaced = spaced + utf8Encode(character)
+            }
+            imSimpleCommitString(&state, &record, spaced)
+            return true
+        }
+        const first = imAppendDeadKey("", record.composeBuffer[0])
+        imSimpleCommitString(&state, &record, first)
+        var shift u64 = 1
+        while shift < total {
+            record.composeBuffer[usize.From(shift - 1)] = record.composeBuffer[usize.From(shift)]
+            shift += 1
+        }
+        record.composeBuffer[usize.From(total - 1)] = 0
+        record.inComposeSequence = true
+        imQueue(&state, &record, imSignalPreeditStart(), "")
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        return true
+    }
+    record.composeBuffer[0] = 0
+    if count > 1 {
+        imSimpleInvalidComposition(&state, &record)
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        imQueue(&state, &record, imSignalPreeditEnd(), "")
+        return true
+    }
+    const character = keyvalToUnicode(key.keyval)
+    if character != 0 && !unicharIsControl(character) {
+        imSimpleCommitString(&state, &record, utf8Encode(character))
+        return true
+    }
+    false
+}
+
+/// canonical_hex_keyval: the key's own hex digit, else a hex digit the same key types at another
+/// level.
+fn imCanonicalHexKeyval(key imKey) u32 {
+    if unicharIsXDigit(keyvalToUnicode(key.keyval)) return key.keyval
+    var keyvals = xkbKeyvalsForKeycode(key.keymap, key.keycode)
+    var index u64 = 0
+    while index < keyvals.len() {
+        const keyval = codepointAt(&keyvals, index)
+        if unicharIsXDigit(keyvalToUnicode(keyval)) return keyval
+        index += 1
+    }
+    0
+}
+
+/// gtk_im_context_simple_filter_keypress.
+fn imSimpleFilterKeypress(&state UiState, &record imContextRecord, key imKey) bool {
+    imSimpleEnsureTables(&state)
+    var count = imComposeLength(&record)
+    const keyval = key.keyval
+    if !key.press {
+        const releasesHex = keyval == 65507 || keyval == 65508 || keyval == 65505 || keyval == 65506
+        if record.inHexSequence && releasesHex {
+            if text.ByteLen(record.tentativeMatch) > 0 {
+                const pending = text.Copy(record.tentativeMatch)
+                imSimpleCommitString(&state, &record, pending)
+                return true
+            }
+            if count == 0 {
+                record.modifiersDropped = true
+                return true
+            }
+            imSimpleInvalidComposition(&state, &record)
+            record.tentativeMatch = ""
+            record.inHexSequence = false
+            record.composeBuffer[0] = 0
+            imQueue(&state, &record, imSignalPreeditChanged(), "")
+            imQueue(&state, &record, imSignalPreeditEnd(), "")
+            return true
+        }
+        return record.inHexSequence || record.inComposeSequence
+    }
+    if imComposeIgnored(keyval) return record.inHexSequence || record.inComposeSequence
+    const hexMask = ModifierTypeControlMask() | ModifierTypeShiftMask()
+    var haveHexMods = (key.state & hexMask) == hexMask
+    if record.inHexSequence && record.modifiersDropped {
+        haveHexMods = true
+    }
+    const isHexStart = keyval == 85
+    const isHexEnd = keyval == 32 || keyval == 65408 || keyval == 65293 || keyval == 65076 || keyval == 65421
+    const isBackspace = keyval == 65288
+    const isEscape = keyval == 65307
+    const hexKeyval = imCanonicalHexKeyval(key)
+    const plainKey = !haveHexMods || (count > 0 && !record.inHexSequence) || (count == 0 && !record.inHexSequence && !isHexStart) || (record.inHexSequence && hexKeyval == 0 && !isHexStart && !isHexEnd && !isEscape && !isBackspace)
+    if plainKey {
+        if record.inHexSequence && record.modifiersDropped && (keyval == 65293 || keyval == 65076 || keyval == 65421) return false
+        if (key.state & (ModifierTypeAltMask() | ModifierTypeControlMask())) != 0 return record.inHexSequence || record.inComposeSequence
+    }
+    if record.inHexSequence && haveHexMods && isBackspace {
+        if count > 0 {
+            count -= 1
+            record.composeBuffer[usize.From(composeU64(count))] = 0
+            discard imSimpleCheckHex(&record, count)
+        } else {
+            record.inHexSequence = false
+        }
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        if !record.inHexSequence {
+            imQueue(&state, &record, imSignalPreeditEnd(), "")
+        }
+        return true
+    }
+    if !record.inHexSequence && count > 0 && isBackspace {
+        count -= 1
+        record.composeBuffer[usize.From(composeU64(count))] = 0
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        if count == 0 {
+            imQueue(&state, &record, imSignalPreeditEnd(), "")
+        }
+        return true
+    }
+    if record.inHexSequence && haveHexMods && isHexStart {
+        if text.ByteLen(record.tentativeMatch) > 0 {
+            const pending = text.Copy(record.tentativeMatch)
+            imSimpleCommitString(&state, &record, pending)
+        } else {
+            if count > 0 {
+                imSimpleInvalidComposition(&state, &record)
+            }
+            record.tentativeMatch = ""
+            record.inHexSequence = false
+            record.composeBuffer[0] = 0
+        }
+    }
+    if !record.inHexSequence && haveHexMods && isHexStart {
+        record.composeBuffer[0] = 0
+        record.inHexSequence = true
+        record.modifiersDropped = false
+        record.tentativeMatch = ""
+        imQueue(&state, &record, imSignalPreeditStart(), "")
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        return true
+    }
+    if isEscape {
+        if record.inHexSequence || record.inComposeSequence {
+            imSimpleReset(&state, &record)
+            return true
+        }
+        return false
+    }
+    if record.inHexSequence {
+        if hexKeyval != 0 && count < 6 {
+            record.composeBuffer[usize.From(composeU64(count))] = hexKeyval
+            count += 1
+        } else {
+            if !isHexEnd {
+                imSimpleInvalidComposition(&state, &record)
+                return true
+            }
+        }
+    } else {
+        if count < 31 {
+            record.composeBuffer[usize.From(composeU64(count))] = keyval
+            count += 1
+        }
+    }
+    record.composeBuffer[usize.From(composeU64(count))] = 0
+    if record.inHexSequence {
+        if !haveHexMods return imSimpleNoSequenceMatches(&state, &record, count, key)
+        if count > 0 && isHexEnd {
+            if text.ByteLen(record.tentativeMatch) > 0 {
+                const pending = text.Copy(record.tentativeMatch)
+                imSimpleCommitString(&state, &record, pending)
+                return true
+            }
+            imSimpleInvalidComposition(&state, &record)
+            record.tentativeMatch = ""
+            record.inHexSequence = false
+            record.composeBuffer[0] = 0
+        } else {
+            if !imSimpleCheckHex(&record, count) {
+                imSimpleInvalidComposition(&state, &record)
+            }
+        }
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        if !record.inHexSequence {
+            imQueue(&state, &record, imSignalPreeditEnd(), "")
+        }
+        return true
+    }
+    var prefix i32 = 0
+    var table = state.texts.im.compose.tables.len()
+    while table > 0 {
+        table -= 1
+        const current = composeTableAt(&state.texts.im.compose, table)
+        const checked = composeTableCheck(&state, current, record.composeBuffer, count)
+        if checked.matched {
+            if !record.inComposeSequence {
+                record.inComposeSequence = true
+                imQueue(&state, &record, imSignalPreeditStart(), "")
+            }
+            if checked.finish {
+                if checked.matches {
+                    imSimpleCommitString(&state, &record, checked.output)
+                }
+            } else {
+                if checked.matches {
+                    record.tentativeMatch = text.Copy(checked.output)
+                    record.tentativeMatchLen = count
+                }
+                imQueue(&state, &record, imSignalPreeditChanged(), "")
+            }
+            return true
+        }
+        const tablePrefix = composeTablePrefix(&state, current, record.composeBuffer, count)
+        if tablePrefix > prefix {
+            prefix = tablePrefix
+        }
+    }
+    const algorithmic = composeCheckAlgorithmically(record.composeBuffer, count)
+    if algorithmic.handled {
+        if !record.inComposeSequence {
+            record.inComposeSequence = true
+            imQueue(&state, &record, imSignalPreeditStart(), "")
+        }
+        if text.ByteLen(algorithmic.output) > 0 {
+            imSimpleCommitString(&state, &record, algorithmic.output)
+        } else {
+            imQueue(&state, &record, imSignalPreeditChanged(), "")
+        }
+        return true
+    }
+    if prefix > 0 {
+        imSimpleInvalidComposition(&state, &record)
+        var clear = composeU64(prefix)
+        while clear < composeU64(count) {
+            record.composeBuffer[usize.From(clear)] = 0
+            clear += 1
+        }
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        return true
+    }
+    imSimpleNoSequenceMatches(&state, &record, count, key)
+}
+
+/// gtk_im_context_simple_reset, also its focus_out.
+fn imSimpleReset(&state UiState, &record imContextRecord) void {
+    record.composeBuffer[0] = 0
+    if text.ByteLen(record.tentativeMatch) > 0 || record.inHexSequence || record.inComposeSequence {
+        record.inHexSequence = false
+        record.inComposeSequence = false
+        record.tentativeMatch = ""
+        record.tentativeMatchLen = 0
+        imQueue(&state, &record, imSignalPreeditChanged(), "")
+        imQueue(&state, &record, imSignalPreeditEnd(), "")
+    }
+}
+
+/// check_compose_sequence: whether some table finishes the two keys with a match.
+fn imCheckComposeSequence(&state UiState, first u32, second u32) Option<String> {
+    var keys = emptyComposeBuffer()
+    keys[0] = first
+    keys[1] = second
+    var table u64 = state.texts.im.compose.tables.len()
+    var output = ""
+    while table > 0 {
+        table -= 1
+        const candidate = composeTableAt(&state.texts.im.compose, table)
+        const checked = composeTableCheck(&state, candidate, keys, 2)
+        output = output + checked.output
+        if checked.matched && checked.finish && checked.matches return .Some(output)
+    }
+    .None
+}
+
+/// gtk_im_context_simple_get_preedit_string: u and the digits of a hex sequence, the tentative
+/// match, or each key of the compose sequence as it would show alone.
+fn imSimplePreedit(&state UiState, &record imContextRecord) String {
+    var value = ""
+    if record.inHexSequence {
+        value = "u"
+        var index u64 = 0
+        while index < 31 && record.composeBuffer[usize.From(index)] != 0 {
+            value = value + utf8Encode(keyvalToUnicode(record.composeBuffer[usize.From(index)]))
+            index += 1
+        }
+        return value
+    }
+    if !record.inComposeSequence return value
+    if record.tentativeMatchLen > 0 && record.composeBuffer[0] != 0 return text.Copy(record.tentativeMatch)
+    var index u64 = 0
+    while index < 31 && record.composeBuffer[usize.From(index)] != 0 {
+        const keyval = record.composeBuffer[usize.From(index)]
+        const dotted = imCheckComposeSequence(&state, keyval, 16786892)
+        const spaced = imCheckComposeSequence(&state, keyval, 32)
+        var shown = false
+        match dotted {
+            None: {}
+            Some(found): {
+                value = value + found
+                shown = true
+            }
+        }
+        if !shown {
+            match spaced {
+                None: {}
+                Some(found): {
+                    value = value + found
+                    shown = true
+                }
+            }
+        }
+        index += 1
+        if shown continue
+        if keyval == 65312 {
+            if record.composeBuffer[1] == 0 || index > 1 || record.composeBuffer[usize.From(index)] == 65312 {
+                value = value + utf8Encode(183)
+            }
+            continue
+        }
+        if keyval >= 16842192 && keyval <= 16842201 {
+            value = value + utf8Encode(183)
+            continue
+        }
+        if composeIsDeadKey(keyval) {
+            value = imAppendDeadKey(value, keyval)
+            continue
+        }
+        const character = keyvalToUnicode(keyval)
+        if character != 0 {
+            value = value + utf8Encode(character)
+        }
+    }
+    value
+}

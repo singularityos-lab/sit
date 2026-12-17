@@ -1,0 +1,318 @@
+package sit
+
+import std.bytes
+
+fn dragIconMaxHeight() i32 {
+    250
+}
+
+/// gtk_text_util_create_rich_drag_icon: [start, end) of buffer copied with its tags into a buffer
+/// of the same tag table, laid out by word or character at the width of the view's text, in the
+/// view's font, colors and direction, and drawn without cursor or selection into at most 250 by
+/// 250 pixels.
+fn tvRichDragIcon(&state UiState, slot u32, buffer TextBuffer, start i32, end i32) PaintableId {
+    const table = textBufferTableIn(&state, buffer.index)
+    const copy = createTextBufferIn(&state, table[0], table[1])
+    bufferCopyRangeIn(&state, copy, buffer, start, end)
+    const tv = tvOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    const screenWidth = geometry[2] - tv.borders[0] - tv.borders[1]
+    const params = tvLayoutParams {
+        screenWidth = screenWidth
+        previousWidth = screenWidth
+        wrapMode = .WordChar
+        justification = .Left
+        pixelsAbove = 0
+        pixelsBelow = 0
+        pixelsInside = 0
+        leftMargin = 0
+        rightMargin = 0
+        indent = 0
+        tabWidth = 0
+        rtl = widgetIsRtl(&state, slot)
+        cursorVisible = false
+        overwrite = false
+    }
+    var layout = tvLayoutBuild(&state, slot, copy, params, noTvPreedit())
+    var widest = 0
+    var index u64 = 0
+    while index < layout.displays.len() {
+        const facts = tvDisplayFacts(&layout, index)
+        index += 1
+        if facts[0] >= dragIconMaxHeight() break
+        widest = largerInt(widest, facts[2])
+    }
+    const limit = i32.From(dragIconMaxWidth()) else { 250 }
+    const width = smallerInt(widest, limit)
+    const height = smallerInt(layout.height, dragIconMaxHeight())
+    if width <= 0 || height <= 0 {
+        bufferUnrefIn(&state, copy)
+        return createEmptyPaintable(&state, largerInt(width, 0), largerInt(height, 0), false)
+    }
+    const colors = tvPaintColorsOf(&state, slot, tv)
+    var nodes = newArena<GpuNode>()
+    var scene = newSnapshotScene(width, height, 1.0)
+    const clip = intersectClipRect(.Unclipped, gpuReal(0.0), gpuReal(0.0), gpuReal(realOf(width)), gpuReal(realOf(height)))
+    var record = takeTextBuffer(&state, copy.index)
+    tvPaintLayout(&state, &record, &layout, &nodes, &scene, clip, colors, [0, 0, 0], false, 1.0, 0.0, 0.0, 0, height)
+    restoreTextBuffer(&state, copy.index, $record)
+    bufferUnrefIn(&state, copy)
+    const image = capturedImageOf(&state, $nodes, $scene)
+    const captured = storeCapture(&state, $image)
+    const id = createPaintable(&state, paintableKindNodes(), false)
+    const found = paintableRecordOf(&state, id) else { return id }
+    var paintable = found
+    paintable.captured = captured
+    paintable.bounds = [0.0, 0.0, realOf(width), realOf(height)]
+    storePaintable(&state, id.Slot, paintable)
+    id
+}
+
+/// gtk_text_view_start_selection_dnd: the selection content of the buffer is dragged, copied or
+/// also moved when the view is editable, with the selection as its icon at its corner and marks
+/// keeping the dragged range.
+fn tvStartSelectionDnd(id WidgetId) void {
+    const buffer = tvBufferIfAny(id) else { return }
+    const editable = tvEditable(id)
+    const selection = bufferSelectionOffsets(buffer)
+    const started = ui.Edit(fn(&state UiState) textDragStart capture(id, buffer, editable, selection) {
+        const slot = tvSlotIn(&state, id)
+        if slot == noWidget() return noTextDragStart()
+        const native = nativeOf(&state, slot)
+        if native == noWidget() return noTextDragStart()
+        var actions = DragActionCopy()
+        if editable {
+            actions = DragActionCopy() | DragActionMove()
+        }
+        var parts = newArena<contentPart>()
+        discard parts.add(contentPart { isBytes = false mime = "" data = bytes.FromText("") value = ContentValueOfObject(ContentTypeTextBuffer(), textBufferValueHandle(buffer)) })
+        const content = addProvider(&state, $parts)
+        const drag = gdkDragBegin(&state, native, content, actions)
+        const existing = dragOf(&state, drag) else { return noTextDragStart() }
+        var record = existing
+        record.ownerText = id
+        storeDrag(&state, record)
+        unholdDrag(&state, drag)
+        var paintable = noPaintableId()
+        if selection[2] != 0 {
+            paintable = tvRichDragIcon(&state, slot, buffer, selection[0], selection[1])
+        }
+        textDragStart { drag = drag paintable = paintable hotX = 0 hotY = 0 }
+    })
+    if started.drag == 0 return
+    var beginMark u32 = 0
+    var endMark u32 = 0
+    if selection[2] != 0 {
+        DragIconSetFromPaintable(Drag { Id = started.drag thread = currentUiThread() }, Paintable { id = started.paintable thread = currentUiThread() }, 0, 0)
+        beginMark = bufferSetMark(buffer, 0, "", selection[0], true, false)
+        endMark = bufferSetMark(buffer, 0, "", selection[1], true, false)
+    }
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(started, beginMark, endMark) {
+        var tv = tvOf(&state, slot)
+        if beginMark != 0 {
+            tv.dndBeginMark = beginMark
+            tv.dndEndMark = endMark
+        }
+        tv.dndDrag = started.drag
+        storeTextView(&state, slot, tv)
+    })
+}
+
+/// dnd_finished_cb of GtkTextView: a moved range leaves the buffer, the range marks go.
+fn tvDndFinished(id WidgetId, drag u64) void {
+    const moved = ui.Edit(fn(&state UiState) bool capture(drag) {
+        const found = dragOf(&state, drag) else { return false }
+        found.selectedAction == DragActionMove()
+    })
+    const buffer = tvBufferIfAny(id) else {
+        tvDndForget(id)
+        return
+    }
+    const marks = tvWith<[2]u32>(id, [0, 0], fn(&state UiState, slot u32) [2]u32 {
+        const tv = tvOf(&state, slot)
+        [tv.dndBeginMark, tv.dndEndMark]
+    })
+    if marks[0] != 0 && moved {
+        bufferEmitDelete(buffer, bufferMarkOffset(buffer, marks[0]), bufferMarkOffset(buffer, marks[1]))
+    }
+    tvDndForget(id)
+}
+
+/// dnd_cancel_cb of GtkTextView, and the end of dnd_finished_cb.
+fn tvDndForget(id WidgetId) void {
+    const marks = tvWith<[2]u32>(id, [0, 0], fn(&state UiState, slot u32) [2]u32 {
+        var tv = tvOf(&state, slot)
+        const found = [tv.dndBeginMark, tv.dndEndMark]
+        tv.dndBeginMark = 0
+        tv.dndEndMark = 0
+        tv.dndDrag = 0
+        storeTextView(&state, slot, tv)
+        found
+    })
+    if marks[0] == 0 return
+    const buffer = tvBufferIfAny(id) else { return }
+    bufferDeleteMark(buffer, marks[0])
+    bufferDeleteMark(buffer, marks[1])
+}
+
+/// The drop target and the drop motion controller of a GtkTextView.
+fn tvAddDropControllers(id WidgetId) void {
+    const target = NewDropTarget(ContentTypeString(), DragActionCopy() | DragActionMove())
+    discard target.OnEnter(fn(x f64, y f64) u32 capture(id) { tvDragMotion(id, x, y) })
+    discard target.OnMotion(fn(x f64, y f64) u32 capture(id) { tvDragMotion(id, x, y) })
+    discard target.OnLeave(fn() void capture(id) { tvDragLeave(id) })
+    discard target.OnDrop(fn(value ContentValue, x f64, y f64) bool capture(id) { tvDragDrop(id, value, x, y) })
+    addWidgetController(id, target.id)
+    const motion = NewDropControllerMotion()
+    discard motion.OnEnter(fn(x f64, y f64) void capture(id) { tvDropScrollMotion(id, x, y) })
+    discard motion.OnMotion(fn(x f64, y f64) void capture(id) { tvDropScrollMotion(id, x, y) })
+    discard motion.OnLeave(fn() void capture(id) { tvDropScrollLeave(id) })
+    addWidgetController(id, motion.id)
+}
+
+fn tvDndMarkHandle(id WidgetId) Option<TextMark> {
+    const mark = tvWith<[2]u32>(id, [0, 0], fn(&state UiState, slot u32) [2]u32 {
+        const tv = tvOf(&state, slot)
+        if !tv.hasBuffer return [0, 0]
+        [tv.dndMark, markGeneration(&state, tv.dndMark)]
+    })
+    if mark[1] == 0 return .None
+    .Some(TextMark { index = mark[0] generation = mark[1] thread = currentUiThread() })
+}
+
+/// gtk_text_view_drag_leave.
+fn tvDragLeave(id WidgetId) void {
+    const mark = tvDndMarkHandle(id) else { return }
+    mark.SetVisible(false)
+}
+
+/// gtk_text_view_drag_motion: outside the selection, where the buffer takes text, the drop mark
+/// shows as a cursor and the drop moves a drag of this view or copies any other.
+fn tvDragMotion(id WidgetId, x f64, y f64) u32 {
+    const buffer = tvBufferIfAny(id) else { return 0 }
+    const editable = tvEditable(id)
+    const place = tvWith<i32>(id, 0, fn(&state UiState, slot u32) i32 capture(x, y) {
+        tvEnsureValid(&state, slot)
+        const tv = tvOf(&state, slot)
+        const point = tvWindowToBufferIn(&state, slot, .Widget, clampedInt(x), clampedInt(y))
+        const chars = tvCharCountIn(&state, tv)
+        tvWithLayout<i32>(&state, slot, fn(&layout textViewLayout) i32 capture(chars, point) { tvIterAtPixel(&layout, chars, point[0], point[1])[0] })
+    })
+    const selection = bufferSelectionOffsets(buffer)
+    var accept = false
+    if !(selection[2] != 0 && place >= selection[0] && place <= selection[1]) {
+        accept = bufferIterCanInsert(buffer, place, editable)
+    }
+    const mark = tvDndMarkHandle(id) else { return 0 }
+    if !accept {
+        mark.SetVisible(false)
+        return 0
+    }
+    const facts = tvWith<[2]bool>(id, [false, false], fn(&state UiState, slot u32) [2]bool {
+        const tv = tvOf(&state, slot)
+        [tvCursorVisible(&state, tv), tv.dndDrag != 0]
+    })
+    mark.SetVisible(facts[0])
+    if facts[1] return DragActionMove()
+    DragActionCopy()
+}
+
+/// gtk_text_view_drag_drop: the string goes in at the drop mark when the buffer takes text there,
+/// and the cursor lands after it.
+fn tvDragDrop(id WidgetId, value ContentValue, x f64, y f64) bool {
+    discard x
+    discard y
+    const buffer = tvBufferIfAny(id) else { return false }
+    const editable = tvEditable(id)
+    const mark = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).dndMark })
+    const dropPoint = bufferMarkOffset(buffer, mark)
+    if !bufferIterCanInsert(buffer, dropPoint, editable) return false
+    bufferBeginUserAction(buffer)
+    if !bufferInsertInteractive(buffer, dropPoint, value.GetString(), editable) {
+        widgetErrorBell(id)
+    }
+    TextBufferPlaceCursor(buffer, iterIn(buffer, bufferMarkOffset(buffer, mark)))
+    bufferEndUserAction(buffer)
+    true
+}
+
+/// gtk_text_view_drop_scroll_motion: inside the text window the pointer is kept for the scroll
+/// timeout, outside it the timeout stops.
+fn tvDropScrollMotion(id WidgetId, x f64, y f64) void {
+    const stale = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 capture(x, y) {
+        var tv = tvOf(&state, slot)
+        const rect = tv.textRect
+        if x < realOf(rect[0]) || y < realOf(rect[1]) || x > realOf(rect[0] + rect[2]) || y > realOf(rect[1] + rect[3]) {
+            tv.dndX = -1
+            tv.dndY = -1
+            const timer = tv.scrollTimeout
+            tv.scrollTimeout = 0
+            storeTextView(&state, slot, tv)
+            return timer
+        }
+        tv.dndX = clampedInt(x - realOf(rect[0]))
+        tv.dndY = clampedInt(y - realOf(rect[1]))
+        storeTextView(&state, slot, tv)
+        0
+    })
+    if stale != 0 {
+        removeTimeout(stale)
+        return
+    }
+    const running = tvWith<u32>(id, 1, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).scrollTimeout })
+    if running != 0 return
+    const source = addTimeout(100, fn() bool capture(id) { tvDropMotionScrollTimeout(id) })
+    tvWithVoid(id, fn(&state UiState, slot u32) void capture(source) {
+        var tv = tvOf(&state, slot)
+        tv.scrollTimeout = source
+        storeTextView(&state, slot, tv)
+    })
+}
+
+/// gtk_text_view_drop_scroll_leave.
+fn tvDropScrollLeave(id WidgetId) void {
+    const timer = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 {
+        var tv = tvOf(&state, slot)
+        tv.dndX = -1
+        tv.dndY = -1
+        const found = tv.scrollTimeout
+        tv.scrollTimeout = 0
+        storeTextView(&state, slot, tv)
+        found
+    })
+    if timer != 0 {
+        removeTimeout(timer)
+    }
+}
+
+/// check_scroll: the pointer near an edge the adjustment can still move past.
+fn tvCheckScroll(offset f64, adjustment Adjustment) bool {
+    if offset > 0.8 && adjustment.GetValue() + adjustment.GetPageSize() < adjustment.GetUpper() return true
+    offset < 0.2 && adjustment.GetValue() > adjustment.GetLower()
+}
+
+/// gtk_text_view_drop_motion_scroll_timeout: the drop mark follows the pointer, and the view
+/// scrolls toward an edge the pointer is close to.
+fn tvDropMotionScrollTimeout(id WidgetId) bool {
+    const buffer = tvBufferIfAny(id) else { return true }
+    const facts = tvWith<[5]f64>(id, [0.0, 0.0, 0.0, 1.0, 1.0], fn(&state UiState, slot u32) [5]f64 {
+        tvEnsureValid(&state, slot)
+        const tv = tvOf(&state, slot)
+        const chars = tvCharCountIn(&state, tv)
+        const x = tv.dndX + clampedInt(tv.xoffset)
+        const y = tv.dndY + clampedInt(tv.yoffset)
+        const place = tvWithLayout<i32>(&state, slot, fn(&layout textViewLayout) i32 capture(chars, x, y) { tvIterAtPixel(&layout, chars, x, y)[0] })
+        [realOf(place), realOf(tv.dndX), realOf(tv.dndY), realOf(tvScreenWidth(tv)), realOf(tvScreenHeight(tv))]
+    })
+    const mark = tvWith<u32>(id, 0, fn(&state UiState, slot u32) u32 { tvOf(&state, slot).dndMark })
+    bufferMoveMarkTo(buffer, mark, clampedInt(facts[0]))
+    var pointerX = facts[1] / facts[3]
+    var pointerY = facts[2] / facts[4]
+    const adjustments = tvWith<[2]Adjustment>(id, [noAdjustment(), noAdjustment()], fn(&state UiState, slot u32) [2]Adjustment { tvOf(&state, slot).adjustments })
+    if tvCheckScroll(pointerX, adjustments[0]) || tvCheckScroll(pointerY, adjustments[1]) {
+        pointerX = gclamp(pointerX, 0.2, 0.8)
+        pointerY = gclamp(pointerY, 0.2, 0.8)
+        tvScrollToMark(id, mark, 0.0, true, pointerX, pointerY)
+    }
+    true
+}

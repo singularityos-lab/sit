@@ -352,7 +352,7 @@ fn menuSectionCustomSlot(&state UiState, slot u32, name String) u32 {
     const box = menuSectionOf(&state, slot)
     const widget = createGizmoIn(&state, "widget", gizmoRoleMenuSlot())
     if menuCustomSlotFind(&state, box.slotsTable, name) != noWidget() {
-        mediaWarning("Duplicate custom ID: " + name)
+        sitWarning("Duplicate custom ID: " + name)
         return widget
     }
     discard state.objects.menuCustomSlots.add(menuCustomSlot { table = box.slotsTable name = text.Copy(name) widget = widgetIdOf(&state, widget) })

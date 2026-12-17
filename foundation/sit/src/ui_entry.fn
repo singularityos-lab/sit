@@ -35,6 +35,8 @@ struct entryState {
     icons [2]u32
     nonactivatable [2]bool
     inDrag [2]bool
+    dragContent [2]u64
+    dragActions [2]u32
     storage [2]u8
     paintables [2]PaintableId
     progress u32
@@ -57,6 +59,8 @@ fn newEntryState() entryState {
         icons = [noWidget(), noWidget()]
         nonactivatable = [false, false]
         inDrag = [false, false]
+        dragContent = [0, 0]
+        dragActions = [0, 0]
         storage = [0, 0]
         paintables = [noPaintableId(), noPaintableId()]
         progress = noWidget()
@@ -313,20 +317,40 @@ fn entryIconReleased(id WidgetId, index usize) void {
 
 /// icon_drag_update_cb: past the threshold an icon with a drag source is in a drag.
 fn entryIconDragUpdate(id WidgetId, index usize, offsetX f64, offsetY f64) void {
-    entryDo(id, fn(&state UiState, slot u32) void capture(index, offsetX, offsetY) {
+    const started = entryWith<[2]u64>(id, [0, 0], fn(&state UiState, slot u32) [2]u64 capture(index, offsetX, offsetY) {
         var value = entryOf(&state, slot)
-        if !value.inDrag[index] && entryIconHasDragSource(&state, slot, index) && textDragThreshold(&state, offsetX, offsetY) {
-            value.inDrag[index] = true
-            storeEntryState(&state, slot, value)
-        }
+        const content = value.dragContent[index]
+        if content == 0 || !textDragThreshold(&state, offsetX, offsetY) return [0, 0]
+        value.inDrag[index] = true
+        storeEntryState(&state, slot, value)
+        const native = nativeOf(&state, slot)
+        if native == noWidget() return [0, 0]
+        const drag = gdkDragBegin(&state, native, content, value.dragActions[index])
+        const icon = value.icons[index]
+        [drag, u64.From(icon)]
     })
+    const drag = started[0]
+    if drag == 0 return
+    const iconSlot = u32.From(started[1]) else { noWidget() }
+    const icon = ui.Edit(fn(&state UiState) WidgetId capture(iconSlot) { slotIdOrNone(&state, iconSlot) })
+    const paintable = NewWidgetPaintable(WidgetRef { id = icon thread = currentUiThread() })
+    DragIconSetFromPaintable(Drag { Id = drag thread = currentUiThread() }, Paintable { id = paintable.PaintableId() thread = currentUiThread() }, -2, -2)
+    ui.Edit(fn(&state UiState) void capture(drag) { unholdDrag(&state, drag) })
 }
 
-fn entryIconHasDragSource(&state UiState, slot u32, index usize) bool {
-    discard state
-    discard slot
-    discard index
-    false
+/// The content providers of the icons go with the entry, as gtk_entry_dispose clears them.
+fn entryReleaseDragSources(&state UiState, slot u32) void {
+    var value = entryOf(&state, slot)
+    var index usize = 0
+    while index < 2 {
+        const content = value.dragContent[index]
+        value.dragContent[index] = 0
+        if content != 0 {
+            providerUnref(&state, content)
+        }
+        index += 1
+    }
+    storeEntryState(&state, slot, value)
 }
 
 fn entryIconStorage(code u8) ImageType {
@@ -620,6 +644,25 @@ struct Entry implements Widget, Editable {
     fn SetBuffer(self, buffer EntryBuffer) void {
         textSetBuffer(entryTextId(self.id), buffer)
         flushStateChanges()
+    }
+
+    /// gtk_entry_set_icon_drag_source: dragging the icon offers provider with actions.
+    fn SetIconDragSource(self, iconPos EntryIconPosition, provider ContentProvider, actions u32) void {
+        const index = iconIndex(iconPos)
+        entryEnsureIcon(self.id, index)
+        entryDo(self.id, fn(&state UiState, slot u32) void capture(index, provider, actions) {
+            var value = entryOf(&state, slot)
+            const old = value.dragContent[index]
+            if old != provider.Id {
+                providerRef(&state, provider.Id)
+                value.dragContent[index] = provider.Id
+            }
+            value.dragActions[index] = actions
+            storeEntryState(&state, slot, value)
+            if old != 0 && old != provider.Id {
+                providerUnref(&state, old)
+            }
+        })
     }
 
     /// gtk_entry_get_current_icon_drag_source.

@@ -64,6 +64,8 @@ struct UiState {
     paint own paintState
     texts own textStore
     dnd own dndStore
+    surfaceTransforms own arena<surfaceTransformData>
+    surfaceTransformSequence u32
 }
 
 fn newUiState() UiState {
@@ -143,6 +145,8 @@ fn newUiState() UiState {
         texts = newTextStore()
         paint = newPaintState()
         dnd = newDndStore()
+        surfaceTransforms = newArena<surfaceTransformData>()
+        surfaceTransformSequence = 0
     }
 }
 
@@ -341,6 +345,10 @@ fn detachWidget(&state UiState, slot u32) void {
     if widgetVisibleIn(&state, slot) && widgetVisibleIn(&state, parent) {
         queueResize(&state, parent)
     }
+    if isPopoverSlot(&state, slot) {
+        popoverUntrackParent(&state, slot)
+    }
+    surfaceTransformsUnrooted(&state, slot)
     unlinkWidget(&state, slot)
     var node = takeWidget(&state, slot)
     node.width = 0
@@ -419,6 +427,7 @@ fn insertWidgetAfter(&state UiState, slot u32, parent u32, previous u32) void {
     shortcutsWidgetParented(&state, slot)
     menuWidgetsParented(&state, slot)
     listWidgetParentChanged(&state, slot)
+    surfaceTransformsRooted(&state, slot)
 }
 
 fn appendWidget(&state UiState, parent u32, slot u32) void {
@@ -443,6 +452,8 @@ fn destroyWidget(&state UiState, slot u32) void {
     releaseActionData(&state, slot)
     releaseMenuData(&state, slot)
     colorWidgetDispose(&state, slot)
+    entryReleaseDragSources(&state, slot)
+    surfaceTransformsDestroyed(&state, slot)
     releaseExtra(&state, slot)
     if isToggleButtonSlot(&state, slot) || isCheckButtonSlot(&state, slot) {
         toggleButtonLeaveGroup(&state, slot)

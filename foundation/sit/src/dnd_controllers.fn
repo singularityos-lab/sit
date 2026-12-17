@@ -196,6 +196,12 @@ fn dropTargetEndDrop(&state UiState, id u32) void {
         record.dropping = false
     }
     record.drop = 0
+    if record.hasValue {
+        match contentValueBuffer(record.value) {
+            None: {}
+            Some(buffer): bufferUnrefIn(&state, buffer)
+        }
+    }
     record.hasValue = false
     record.value = emptyContentValue("")
     record.loadToken = 0
@@ -232,6 +238,10 @@ fn dropTargetLoadLocal(&state UiState, id u32, typeName String) bool {
     if drop.drag == 0 return false
     const content = dragContentOf(&state, drop.drag) else { return false }
     const value = providerValue(&state, content, typeName) else { return false }
+    match contentValueBuffer(value) {
+        None: {}
+        Some(buffer): bufferRefIn(&state, buffer)
+    }
     record.hasValue = true
     record.value = value
     storeDndController(&state, record)
@@ -268,7 +278,18 @@ fn dropTargetLoad(id u32) bool {
 fn dropTargetLoadDone(id u32, token u64, result Option<ContentValue>) void {
     const dropping = ui.Edit(fn(&state UiState) Option<bool> capture(id, token, result) {
         var record = dndControllerOf(&state, id)
-        if record.loadToken != token || token == 0 return .None
+        if record.loadToken != token || token == 0 {
+            match result {
+                None: {}
+                Some(stale): {
+                    match contentValueBuffer(stale) {
+                        None: {}
+                        Some(buffer): bufferUnrefIn(&state, buffer)
+                    }
+                }
+            }
+            return .None
+        }
         record.loadToken = 0
         match result {
             None: {
@@ -331,10 +352,15 @@ fn dropTargetPreferredDefault(&state UiState, id u32) u32 {
 
 /// The preferred action of ::enter or ::motion goes to the drop, and the widget shows whether the
 /// drop is active.
-fn dropTargetApplyPreferred(id u32, given u32) void {
+fn dropTargetApplyPreferred(id u32, given u32, signal String) void {
     var preferred = given
     if !dragActionIsUnique(preferred) {
-        print("sit: Handler for GtkDropTarget did not return a unique preferred action")
+        const owner = ui.Edit(fn(&state UiState) String capture(id) {
+            const widget = controllerWidget(&state, id)
+            const kind = widgetKindOf(&state, widget)
+            widgetTypeName(kind) + " 0x" + hexDigits(widget, false)
+        })
+        sitCritical("Handler for SitDropTarget::" + signal + " on " + owner + " did not return a unique preferred action")
         preferred = makeActionUnique(preferred)
     }
     ui.Edit(fn(&state UiState) void capture(id, preferred) {
@@ -361,7 +387,7 @@ fn dropTargetHandleEvent(id u32, event InputEvent, x f64, y f64) bool {
         })
         const answer = emitPointAction(id, signalDndMotion(), x, y)
         const preferred = answer else { ui.Edit(fn(&state UiState) u32 capture(id) { dropTargetPreferredDefault(&state, id) }) }
-        dropTargetApplyPreferred(id, preferred)
+        dropTargetApplyPreferred(id, preferred, "motion")
         return false
     }
     if eventIs(event, .DropStart) {
@@ -413,7 +439,7 @@ fn dropTargetHandleCrossing(id u32, crossing CrossingData, x f64, y f64) void {
             const answered = entered else { ui.Edit(fn(&state UiState) u32 capture(id) { dropTargetPreferredDefault(&state, id) }) }
             preferred = answered
         }
-        dropTargetApplyPreferred(id, preferred)
+        dropTargetApplyPreferred(id, preferred, "enter")
         return
     }
     if crossing.NewDescendent != noWidget() || crossing.NewTarget == widget return

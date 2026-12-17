@@ -96,6 +96,11 @@ struct textViewState {
     virtualCursorY i32
     firstParaMark u32
     dndMark u32
+    dndDrag u64
+    dndBeginMark u32
+    dndEndMark u32
+    dndX i32
+    dndY i32
     firstParaPixels i32
     blinkStartTime i64
     blinkTick u32
@@ -188,6 +193,11 @@ fn newTextViewState() textViewState {
         virtualCursorY = -1
         firstParaMark = 0
         dndMark = 0
+        dndDrag = 0
+        dndBeginMark = 0
+        dndEndMark = 0
+        dndX = -1
+        dndY = -1
         firstParaPixels = 0
         blinkStartTime = 0
         blinkTick = 0
@@ -701,6 +711,7 @@ fn tvBuffer(id WidgetId) TextBuffer {
     if tv.hasBuffer return tv.buffer
     const buffer = NewTextBuffer(.None)
     tvSetBuffer(id, .Some(buffer))
+    buffer.Unref()
     buffer
 }
 
@@ -730,6 +741,7 @@ fn createTextView() WidgetId {
         attachExtra(&state, slot, $data)
         invalidateStyle(&state, slot)
     })
+    tvAddDropControllers(id)
     const click = createController(.Click)
     const clickSlot = click.Slot
     ui.Edit(fn(&state UiState) void capture(clickSlot) {
@@ -764,6 +776,14 @@ fn createTextView() WidgetId {
         discard keycode
         tvKeyPressed(id, keyval, modifiers)
     })
+    discard connectVoid(keySlot, signalImUpdate(), fn() void capture(id) {
+        tvWithVoid(id, fn(&state UiState, slot u32) void {
+            var tv = tvOf(&state, slot)
+            tv.needImReset = true
+            storeTextView(&state, slot, tv)
+        })
+    })
+    ui.Edit(fn(&state UiState) void capture(id, keySlot) { keySetImContext(&state, keySlot, id, imClientTextView(), true) })
     addWidgetController(id, key)
     const focus = createController(.Focus)
     discard connectVoid(focus.Slot, signalFocusEnter(), fn() void capture(id) { tvFocusIn(id) })
@@ -892,13 +912,14 @@ fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
     match buffer {
         None: {}
         Some(next): {
-            const dnd = bufferSetMark(next, 0, "gtk_drag_target", 0, false, false)
+            const dnd = bufferSetMark(next, 0, "sit_drag_target", 0, false, false)
             const firstPara = bufferSetMark(next, 0, "", 0, true, false)
             const pasteDone = subscribe(textBufferEventId(next.index, next.generation), eventTextBufferPasteDone(), fn() void capture(id) { tvPasteDone(id) })
             ui.Edit(fn(&state UiState) void capture(id, next, dnd, firstPara, pasteDone) {
                 const slot = tvSlotIn(&state, id)
                 if slot == noWidget() return
                 var updated = tvOf(&state, slot)
+                bufferRefIn(&state, next)
                 updated.buffer = next
                 updated.hasBuffer = true
                 updated.dndMark = dnd
@@ -917,6 +938,9 @@ fn tvSetBuffer(id WidgetId, buffer Option<TextBuffer>) void {
         markDrawPending(&state)
         textViewInvalidate(&state, slot)
     })
+    if tv.hasBuffer {
+        tv.buffer.Unref()
+    }
     flushStateChanges()
 }
 

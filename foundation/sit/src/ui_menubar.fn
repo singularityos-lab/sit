@@ -18,7 +18,7 @@ struct menuBarState {
     activeItem WidgetId
 }
 
-/// One entry of the "gtk-menu-bar-list" a window keeps: a menu bar or a primary menu button.
+/// One entry of the "sit-menu-bar-list" a window keeps: a menu bar or a primary menu button.
 struct menuRootEntry {
     window WidgetId
     widget WidgetId
@@ -243,7 +243,7 @@ fn menuBarTrackerRemove(&state UiState, bar u32, position i32) void {
 /// tracker_insert: the popover of the item is a nested popover menu made once the borrow is released.
 fn menuBarTrackerInsert(&state UiState, bar u32, item u32, position i32) void {
     if !trackerItemHasLink(&state, item, "submenu") {
-        mediaWarning("Don't know how to handle this item")
+        sitWarning("Don't know how to handle this item")
         return
     }
     const widget = createMenuBarItemIn(&state)
@@ -368,7 +368,7 @@ fn menuBarSelectFirstIn(&state UiState, bar u32) void {
     menuBarSetActiveItemIn(&state, bar, lookup488193, true)
 }
 
-/// Whether a widget takes part in the "gtk-menu-bar-list" of its window.
+/// Whether a widget takes part in the "sit-menu-bar-list" of its window.
 fn menuRootListed(&state UiState, slot u32) bool {
     match widgetKindOf(&state, slot) {
         PopoverMenuBar: true

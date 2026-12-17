@@ -401,7 +401,7 @@ fn dropDownBindItem(id WidgetId, listItem ListItem) void {
     } else {
         match found {
             Text(string): { label.SetLabel(string) }
-            _: { LogLine("Either GtkDropDown:factory or GtkDropDown:expression must be set") }
+            _: { LogLine("Either SitDropDown:factory or SitDropDown:expression must be set") }
         }
     }
     const handler = subscribe(id, eventDropDownSelected(), fn() void capture(id, listItem) { dropDownItemSelectedChanged(id, listItem) })

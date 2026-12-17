@@ -468,6 +468,13 @@ fn tvFamilyOf(&state UiState, attrs tvAttrs, family String) String {
 }
 
 /// pango_quantize_line_geometry: whole-pixel thickness, the line centred on a pixel row.
+/// The underline or strikethrough of a font as pango gives it: pango_quantize_line_geometry only
+/// for hinted metrics, which GTK turns on with gtk-font-rendering manual and gtk-hint-font-metrics.
+fn fontLineGeometry(&state UiState, thickness i64, position i64) [2]i64 {
+    if propertyNumber(&state, "sit-font-rendering") == 1 && propertyNumber(&state, "sit-hint-font-metrics") != 0 return tvQuantizeLine(thickness, position)
+    [thickness, position]
+}
+
 fn tvQuantizeLine(thickness i64, position i64) [2]i64 {
     var pixels = (thickness + 512) / 1024
     if pixels == 0 {
@@ -515,8 +522,8 @@ fn tvStyleOf(&state UiState, slot u32, attrs tvAttrs, family String) tvStyle {
     const underlinePosition = tvFontMetric(&face, 1970168943) else { -1024 }
     const strikeThickness = tvFontMetric(&face, 1937011315) else { 1024 }
     const strikePosition = tvFontMetric(&face, 1937011311) else { ascent / 2 }
-    const underline = tvQuantizeLine(underlineThickness, underlinePosition)
-    const strike = tvQuantizeLine(strikeThickness, strikePosition)
+    const underline = fontLineGeometry(&state, underlineThickness, underlinePosition)
+    const strike = fontLineGeometry(&state, strikeThickness, strikePosition)
     var spaces = textClusters(&face, " ")
     var sample = textClusters(&face, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
     var digits = textClusters(&face, "0123456789")

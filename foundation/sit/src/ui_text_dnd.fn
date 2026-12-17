@@ -1,0 +1,260 @@
+package sit
+
+import reals
+import std.bytes
+import std.collections
+import std.text
+
+fn dragIconMaxWidth() i64 {
+    250
+}
+
+fn dragIconMaxLines() u64 {
+    7
+}
+
+/// The text of the given lines of a layout of value, each without its paragraph delimiter.
+fn appendLayoutLines(value String, &layout textLayout, from u64, count u64) String {
+    var joined = ""
+    var index = from
+    while index < from + count && index < layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+        joined = joined + byteSlice(value, u64.From(line.start), u64.From(line.end))
+        index += 1
+    }
+    joined
+}
+
+/// gtk_text_util_create_drag_icon: the text in the font and color of widget, wrapped by word or
+/// character at most 250 pixels wide; seven lines or more keep the first and last three around an
+/// ellipsis line. The paintable covers the ink of the glyphs.
+fn textUtilCreateDragIcon(&state UiState, slot u32, value String) PaintableId {
+    const color = withStyle<Rgba>(&state, slot, fn(&style cssStyle) Rgba { style.color })
+    const natural = withFace<i64>(&state, slot, fn(&face textFace) i64 capture(value) { layoutText(&face, value, -1, false, wrapWordChar(), 0).width })
+    var width = dragIconMaxWidth() * pangoScale()
+    if natural < width {
+        width = natural
+    }
+    var shown = text.Copy(value)
+    var layout = withFace<textLayout>(&state, slot, fn(&face textFace) textLayout capture(shown, width) { layoutText(&face, shown, width, true, wrapWordChar(), 0) })
+    const count = layout.lines.len()
+    if count >= dragIconMaxLines() {
+        const half = dragIconMaxLines() / 2
+        const limited = appendLayoutLines(shown, &layout, 0, half) + "\n…\n" + appendLayoutLines(shown, &layout, count - half, half)
+        shown = limited
+        layout = withFace<textLayout>(&state, slot, fn(&face textFace) textLayout capture(shown, width) { layoutText(&face, shown, width, true, wrapWordChar(), 0) })
+    }
+    const rtl = textBaseDirectionRtl(shown)
+    var nodes = newArena<GpuNode>()
+    const sceneWidth = wholeInt(reals.Ceil(reals.Of(largerWide64(layout.width, width)) / 1024.0)) + 1
+    const sceneHeight = wholeInt(reals.Ceil(reals.Of(layout.height) / 1024.0)) + 1
+    var scene = newSnapshotScene(sceneWidth, sceneHeight, 1.0)
+    const faceIndex = faceIndexFor(&state, slot)
+    var face = takeFace(&state, faceIndex)
+    var ink [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var inked = false
+    var index u64 = 0
+    while index < layout.lines.len() {
+        const line = visitArena<textLine, textLine>(&layout.lines, index, fn(item textLine) textLine { item })
+        const lineIndex = i64.From(index) else { 0 }
+        index += 1
+        var offset i64 = 0
+        if rtl {
+            offset = width - line.width
+        }
+        const piece = lineText(shown, line)
+        const x = reals.Of(offset) / 1024.0
+        const baseline = reals.Of(lineIndex * layout.lineHeight + layout.baseline) / 1024.0
+        labelRunNodes(&nodes, &state, &face, faceIndex, faceIndex, piece, x, baseline, color, .Unclipped, identityRaster())
+        match TextRunInk(&face, piece, x, baseline) {
+            None: {}
+            Some(box): {
+                ink = if inked { [smallerWide(ink[0], box[0]), smallerWide(ink[1], box[1]), largerWide(ink[2], box[2]), largerWide(ink[3], box[3])] } else { box }
+                inked = true
+            }
+        }
+    }
+    state.faces.restore(faceIndex, $face)
+    if !inked return createEmptyPaintable(&state, 0, 0, false)
+    const image = capturedImageOf(&state, $nodes, $scene)
+    const captured = storeCapture(&state, $image)
+    const id = createPaintable(&state, paintableKindNodes(), false)
+    const found = paintableRecordOf(&state, id) else { return id }
+    var record = found
+    record.captured = captured
+    record.bounds = [ink[0], ink[1], ink[2] - ink[0], ink[3] - ink[1]]
+    storePaintable(&state, id.Slot, record)
+    id
+}
+
+/// A text drag begun inside the UI borrow, for the icon set after it.
+struct textDragStart {
+    drag u64
+    paintable PaintableId
+    hotX i32
+    hotY i32
+}
+
+fn noTextDragStart() textDragStart {
+    textDragStart { drag = 0 paintable = noPaintableId() hotX = 0 hotY = 0 }
+}
+
+/// The drag gesture of a GtkText passing the threshold on its selection: gdk_drag_begin with the
+/// selected text, copy or also move when editable, and the text as its icon at the press point.
+fn textStartDrag(id WidgetId) void {
+    const started = ui.Edit(fn(&state UiState) textDragStart capture(id) {
+        const slot = liveSlot(&state, id) else { return noTextDragStart() }
+        var value = textOf(&state, slot)
+        value.inDrag = false
+        storeTextState(&state, slot, value)
+        const selected = textSelectedTextIn(&state, slot)
+        const first = textSelectionPixelStart(&state, slot)
+        var actions = DragActionCopy()
+        if value.editable {
+            actions = DragActionCopy() | DragActionMove()
+        }
+        const native = nativeOf(&state, slot)
+        if native == noWidget() return noTextDragStart()
+        var parts = newArena<contentPart>()
+        discard parts.add(contentPart { isBytes = false mime = "" data = bytes.FromText("") value = ContentValueOfString(selected) })
+        const content = addProvider(&state, $parts)
+        const drag = gdkDragBegin(&state, native, content, actions)
+        const existing = dragOf(&state, drag) else { return noTextDragStart() }
+        var record = existing
+        record.ownerText = id
+        storeDrag(&state, record)
+        unholdDrag(&state, drag)
+        const paintable = textUtilCreateDragIcon(&state, slot, selected)
+        var dragging = textOf(&state, slot)
+        dragging.dndDrag = drag
+        storeTextState(&state, slot, dragging)
+        textDragStart { drag = drag paintable = paintable hotX = value.dragStartX - first hotY = value.dragStartY }
+    })
+    if started.drag == 0 return
+    DragIconSetFromPaintable(Drag { Id = started.drag thread = currentUiThread() }, Paintable { id = started.paintable thread = currentUiThread() }, started.hotX, started.hotY)
+}
+
+/// The layout x of the start of the selection, as gtk_text_get_pixel_ranges gives its first range.
+fn textSelectionPixelStart(&state UiState, slot u32) i32 {
+    const value = textOf(&state, slot)
+    var run = textRunOf(&state, slot)
+    const startIndex = utf8ByteIndex(run.display, smallerInt(value.selectionBound, value.currentPos))
+    const left = textRunIndexX(&run, startIndex)
+    const first = i32.From(left / 1024) else { 0 }
+    first
+}
+
+/// dnd_finished_cb: a moved selection leaves the text.
+fn textDndFinished(id WidgetId, drag u64) void {
+    const moved = ui.Edit(fn(&state UiState) bool capture(id, drag) {
+        const found = dragOf(&state, drag) else { return false }
+        found.selectedAction == DragActionMove()
+    })
+    if moved {
+        textDeleteSelection(id)
+    }
+    textDndForget(id)
+}
+
+/// dnd_cancel_cb, and the end of dnd_finished_cb.
+fn textDndForget(id WidgetId) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        value.dndDrag = 0
+        storeTextState(&state, slot, value)
+    })
+}
+
+/// The GtkDropTarget of a GtkText: strings, copied or moved.
+fn textAddDropTarget(id WidgetId) void {
+    const target = NewDropTarget(ContentTypeString(), DragActionCopy() | DragActionMove())
+    discard target.OnAccept(fn(drop Drop) bool capture(id, target) { textDragAccept(id, target, drop) })
+    discard target.OnEnter(fn(x f64, y f64) u32 capture(id, target) { textDragMotion(id, target, x, y) })
+    discard target.OnMotion(fn(x f64, y f64) u32 capture(id, target) { textDragMotion(id, target, x, y) })
+    discard target.OnLeave(fn() void capture(id) { textDragLeave(id) })
+    discard target.OnDrop(fn(value ContentValue, x f64, y f64) bool capture(id) { textDragDrop(id, value, x, y) })
+    addWidgetController(id, target.id)
+}
+
+fn textEditable(id WidgetId) bool {
+    textWith<bool>(id, false, fn(&state UiState, slot u32) bool { textOf(&state, slot).editable })
+}
+
+/// gtk_text_drag_accept.
+fn textDragAccept(id WidgetId, target DropTarget, drop Drop) bool {
+    if !textEditable(id) return false
+    if (drop.GetActions() & target.GetActions()) == DragActionNone() return false
+    const formats = target.GetFormats() else { return false }
+    formatsMatch(formats, drop.GetFormats())
+}
+
+/// gtk_text_drag_motion: the drop cursor follows the pointer outside the selection; a drag from
+/// this text moves, any other copies.
+fn textDragMotion(id WidgetId, target DropTarget, x f64, y f64) u32 {
+    if !textEditable(id) {
+        target.Reject()
+        return 0
+    }
+    textWith<u32>(id, 0, fn(&state UiState, slot u32) u32 capture(x) {
+        var value = textOf(&state, slot)
+        const old = value.dndPosition
+        const position = textFindPosition(&state, slot, clampedInt(x + realOf(value.scrollOffset)))
+        if value.selectionBound == value.currentPos || position < value.selectionBound || position > value.currentPos {
+            value.dndPosition = position
+        } else {
+            value.dndPosition = -1
+        }
+        const changed = value.dndPosition != old
+        const dragging = value.dndDrag != 0
+        storeTextState(&state, slot, value)
+        if changed {
+            markDrawPending(&state)
+        }
+        if dragging return DragActionMove()
+        DragActionCopy()
+    })
+}
+
+/// gtk_text_drag_leave.
+fn textDragLeave(id WidgetId) void {
+    textWithVoid(id, fn(&state UiState, slot u32) void {
+        var value = textOf(&state, slot)
+        value.dndPosition = -1
+        storeTextState(&state, slot, value)
+        markDrawPending(&state)
+    })
+}
+
+/// gtk_text_drag_drop: the string goes in at the drop point, or replaces the selection it lands in.
+fn textDragDrop(id WidgetId, value ContentValue, x f64, y f64) bool {
+    discard y
+    if !textEditable(id) return false
+    const facts = textWith<[4]i32>(id, [0, 0, 0, 0], fn(&state UiState, slot u32) [4]i32 capture(x) {
+        const current = textOf(&state, slot)
+        const position = textFindPosition(&state, slot, clampedInt(x + realOf(current.scrollOffset)))
+        var truncate = 0
+        if current.truncateMultiline {
+            truncate = 1
+        }
+        [position, current.selectionBound, current.currentPos, truncate]
+    })
+    const dropped = value.GetString()
+    var length i64 = -1
+    if facts[3] == 1 {
+        length = textTruncateMultiline(dropped)
+    }
+    const position = facts[0]
+    if facts[1] == facts[2] || position < facts[1] || position > facts[2] {
+        discard textInsertText(id, dropped, length, position)
+        return true
+    }
+    textBeginChange(id)
+    textDeleteSelection(id)
+    const bounds = textWith<i32>(id, 0, fn(&state UiState, slot u32) i32 {
+        const current = textOf(&state, slot)
+        smallerInt(current.selectionBound, current.currentPos)
+    })
+    discard textInsertText(id, dropped, length, bounds)
+    textEndChange(id)
+    true
+}

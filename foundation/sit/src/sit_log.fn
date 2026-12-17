@@ -1,0 +1,13 @@
+package sit
+
+import std.io
+
+/// g_warning in the Sit log domain.
+fn sitWarning(message String) void {
+    discard io.WriteStderrText("Sit-WARNING **: " + message + "\n")
+}
+
+/// g_critical in the Sit log domain.
+fn sitCritical(message String) void {
+    discard io.WriteStderrText("Sit-CRITICAL **: " + message + "\n")
+}

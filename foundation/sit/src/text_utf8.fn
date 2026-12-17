@@ -119,12 +119,12 @@ fn utf8Prefix(value String, count i32) String {
     byteSlice(value, 0, utf8ByteIndex(value, count))
 }
 
-/// g_unichar_isspace.
+/// g_unichar_isspace: tab, newline, carriage return, form feed and the space, line and paragraph
+/// separators.
 fn unicharIsSpace(codepoint u32) bool {
-    if codepoint == 32 || (codepoint >= 9 && codepoint <= 13) return true
-    if codepoint == 133 || codepoint == 160 || codepoint == 5760 return true
-    if codepoint >= 8192 && codepoint <= 8202 return true
-    codepoint == 8232 || codepoint == 8233 || codepoint == 8239 || codepoint == 8287 || codepoint == 12288
+    if codepoint == 9 || codepoint == 10 || codepoint == 13 || codepoint == 12 return true
+    const category = unicharCategory(codepoint)
+    category >= 27 && category <= 29
 }
 
 /// g_unichar_ispunct over the ASCII and general punctuation blocks.
@@ -265,21 +265,3 @@ fn isInsideWordAt(value String, position i32) bool {
     attrAt(&attrs.starts, start)
 }
 
-/// A nonspacing or enclosing combining mark, which never starts a cursor position.
-fn unicharIsMark(codepoint u32) bool {
-    if codepoint >= 768 && codepoint <= 879 return true
-    if codepoint >= 1155 && codepoint <= 1161 return true
-    if codepoint >= 1425 && codepoint <= 1469 return true
-    if codepoint >= 1552 && codepoint <= 1562 return true
-    if codepoint >= 1611 && codepoint <= 1631 return true
-    if codepoint >= 2304 && codepoint <= 2307 return true
-    if codepoint >= 2362 && codepoint <= 2383 return true
-    if codepoint >= 6832 && codepoint <= 6911 return true
-    if codepoint >= 7616 && codepoint <= 7679 return true
-    if codepoint >= 8400 && codepoint <= 8447 return true
-    if codepoint >= 65024 && codepoint <= 65039 return true
-    if codepoint >= 65056 && codepoint <= 65071 return true
-    if codepoint == 8205 return true
-    if codepoint >= 127995 && codepoint <= 127999 return true
-    codepoint >= 917760 && codepoint <= 917999
-}
