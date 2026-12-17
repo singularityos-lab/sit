@@ -76,24 +76,6 @@ fn copyTweaks(list collections.Vec<mimeTweaks>) collections.Vec<mimeTweaks> {
     out
 }
 
-/// Lowercases ASCII letters as g_ascii_strdown does.
-fn asciiDown(value String) String {
-    var builder = text.NewBuilder()
-    const length = text.ByteLen(value)
-    var index u64 = 0
-    while index < length {
-        const original = text.ByteAt(value, index) else { 0 }
-        var byte = original
-        if byte >= 65 && byte <= 90 {
-            byte = byte + 32
-        }
-        discard builder.WriteCodePoint(byte)
-        index += 1
-    }
-    const result = builder.Finish() else { return "" }
-    result
-}
-
 fn isAsciiAlnum(byte u64) bool {
     if byte >= 48 && byte <= 57 return true
     if byte >= 65 && byte <= 90 return true
@@ -142,7 +124,7 @@ fn lowercaseCurrentDesktops() collections.Vec<String> {
     while index < entries.Len() {
         const entry = vecTextAt(entries, index)
         index += 1
-        result.Push(asciiDown(entry))
+        result.Push(AsciiStrdown(entry))
     }
     result
 }
@@ -569,7 +551,7 @@ fn defaultForTypeInDirs(dirs collections.Vec<desktopDir>, contentType String, mu
 /// g_app_info_get_default_for_uri_scheme.
 fn AppInfoGetDefaultForUriScheme(uriScheme String) Option<AppInfo> {
     if text.ByteLen(uriScheme) == 0 return .None
-    const lowered = asciiDown(uriScheme)
+    const lowered = AsciiStrdown(uriScheme)
     const contentType = "x-scheme-handler/" + lowered
     return AppInfoGetDefaultForType(contentType, false)
 }

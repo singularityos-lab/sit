@@ -92,6 +92,33 @@ fn HomeDirectory() String {
     return "/"
 }
 
+struct tmpDirCache {
+    known bool
+    value String
+}
+
+@threadlocal
+var tmpDirShared tmpDirCache = tmpDirCache { known = false value = "" }
+
+fn tmpDirLookup() String {
+    const testing = mimeEnv("G_TEST_TMPDIR") else { "" }
+    if testing != "" return text.Copy(testing)
+    const configured = mimeEnv("TMPDIR") else { "" }
+    if configured != "" return text.Copy(configured)
+    "/tmp"
+}
+
+/// g_get_tmp_dir: G_TEST_TMPDIR, then TMPDIR, then P_tmpdir; read once and kept for the life of the process.
+fn GetTmpDir() String {
+    tmpDirShared.Edit(fn(&cache tmpDirCache) String {
+        if cache.known return text.Copy(cache.value)
+        const resolved = tmpDirLookup()
+        cache.value = text.Copy(resolved)
+        cache.known = true
+        resolved
+    })
+}
+
 /// g_get_user_data_dir: XDG_DATA_HOME when set and non-empty, else $HOME/.local/share.
 fn XdgUserDataDir() String {
     match mimeEnv("XDG_DATA_HOME") {
@@ -472,7 +499,7 @@ fn UriFileScheme(uri String) String {
     }
     if index >= length return ""
     const head = text.Slice(uri, 0, index) else { return "" }
-    return asciiDown(text.Copy(head))
+    return AsciiStrdown(text.Copy(head))
 }
 
 /// g_file_get_path of g_file_new_for_uri.

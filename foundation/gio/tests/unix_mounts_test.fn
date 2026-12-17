@@ -1,0 +1,108 @@
+package sit.gio
+
+test "system mounts follow the gunixmounts lists" {
+    expect(UnixIsSystemFsType("tmpfs"))
+    expect(!UnixIsSystemFsType("ext4"))
+    expect(!UnixIsSystemFsType(""))
+    expect(UnixIsSystemDevicePath("/dev/loop"))
+    expect(!UnixIsSystemDevicePath("/dev/loop0"))
+    expect(UnixIsMountPathSystemInternal("/"))
+    expect(UnixIsMountPathSystemInternal("/run"))
+    expect(UnixIsMountPathSystemInternal("/sys/fs/cgroup"))
+    expect(UnixIsMountPathSystemInternal("/home/user/.gvfs"))
+    expect(!UnixIsMountPathSystemInternal("/run/media/user/disk"))
+    expect(UnixGuessSystemInternal("/mnt/data", "ext4", "/dev/sda1", .Some("/sub")))
+    expect(!UnixGuessSystemInternal("/mnt/data", "ext4", "/dev/sda1", .Some("/")))
+}
+
+test "the root file system reports its size" {
+    const info = QueryFilesystemInfo("/") else { return }
+    expect(info.HasSize)
+    expect(info.Size >= info.Used)
+    expect(info.Size >= info.Free)
+    expect(QueryFilesystemInfo("/does/not/exist").IsNone())
+}
+
+test "bus names follow g_dbus_is_name" {
+    expect(DbusIsName("org.example.App"))
+    expect(DbusIsName(":1.42"))
+    expect(DbusIsName("org.my-app.x"))
+    expect(!DbusIsName("org"))
+    expect(!DbusIsName(".org.x"))
+    expect(!DbusIsName("org.1x"))
+    expect(!DbusIsName("org.x."))
+    expect(!DbusIsName("1org.x"))
+    expect(!DbusIsName(""))
+}
+
+test "the temporary directory is read once" {
+    const first = GetTmpDir()
+    expect(first != "")
+    expect(GetTmpDir() == first)
+}
+
+fn uriPathOf(uri String) String {
+    match FilenameFromUri(uri) {
+        Some(found): {
+            const FilenameFromUriResult { Filename Hostname } = found
+            discard Hostname
+            return Filename
+        }
+        None: { return "<none>" }
+    }
+}
+
+fn uriHostOf(uri String) String {
+    match FilenameFromUri(uri) {
+        Some(found): {
+            const FilenameFromUriResult { Filename Hostname } = found
+            discard Filename
+            match Hostname {
+                Some(host): { return host }
+                None: { return "<local>" }
+            }
+        }
+        None: { return "<none>" }
+    }
+}
+
+test "file URIs follow g_filename_from_uri" {
+    expect(uriPathOf("file:///home/user/a%20b.txt") == "/home/user/a b.txt")
+    expect(uriPathOf("FILE:///tmp/x?query#frag") == "/tmp/x")
+    expect(uriPathOf("file:/etc/hosts") == "/etc/hosts")
+    expect(uriHostOf("file:///tmp") == "<local>")
+    expect(uriHostOf("file://localhost/tmp") == "localhost")
+    expect(uriPathOf("file://server.example/srv/x") == "/srv/x")
+    expect(uriHostOf("file://server.example/srv/x") == "server.example")
+    expect(uriPathOf("file://bad_host/x") == "<none>")
+    expect(uriPathOf("file://host") == "<none>")
+    expect(uriPathOf("file:///a%2Fb") == "<none>")
+    expect(uriPathOf("file:///a%00b") == "<none>")
+    expect(uriPathOf("file:///a%4") == "<none>")
+    expect(uriPathOf("http://x/y") == "<none>")
+    expect(uriPathOf("file:///caf%C3%A9") == "/café")
+}
+
+test "spaces and UUIDs follow GLib" {
+    expect(UnicharIsspace(32))
+    expect(UnicharIsspace(9))
+    expect(UnicharIsspace(12))
+    expect(!UnicharIsspace(11))
+    expect(UnicharIsspace(8232))
+    expect(UnicharIsspace(12288))
+    expect(!UnicharIsspace(65))
+    expect(UuidStringIsValid("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"))
+    expect(UuidStringIsValid("F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6"))
+    expect(!UuidStringIsValid("f81d4fae7dec-11d0-a765-00a0c91e6bf6"))
+    expect(!UuidStringIsValid("f81d4fae-7dec-11d0-a765-00a0c91e6bfg"))
+    expect(!UuidStringIsValid(""))
+}
+
+test "code points decode as g_utf8_get_char" {
+    const value = "aé€😀"
+    expect(Utf8GetChar(value, 0) == 97)
+    expect(Utf8GetChar(value, 1) == 233)
+    expect(Utf8GetChar(value, 3) == 8364)
+    expect(Utf8GetChar(value, 6) == 128512)
+    expect(Utf8GetChar(value, 10) == 0)
+}

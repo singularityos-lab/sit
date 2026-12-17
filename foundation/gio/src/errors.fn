@@ -18,6 +18,8 @@ enum ErrorDomain {
     Convert
     /// G_REGEX_ERROR.
     Regex
+    /// G_FILE_ERROR.
+    File
 }
 
 /// A GError: its domain, code and message.
@@ -40,6 +42,7 @@ fn ErrorDomainName(domain ErrorDomain) String {
         KeyFile: "g-key-file-error-quark"
         Convert: "g-convert-error-quark"
         Regex: "g-regex-error-quark"
+        File: "g-file-error-quark"
     }
 }
 

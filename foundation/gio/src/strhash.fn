@@ -1,0 +1,21 @@
+package sit.gio
+
+import std.text
+
+/// g_str_hash: djb2 over the bytes of value, each added as a signed char.
+fn StrHash(value String) u32 {
+    var hash u64 = 5381
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const byte = text.ByteAt(value, index) else { break }
+        var signed = byte
+        if byte >= 128 {
+            signed = signed | 4294967040
+        }
+        hash = ((hash << 5) + hash + signed) & 4294967295
+        index += 1
+    }
+    const converted = u32.From(hash) else { return 0 }
+    converted
+}

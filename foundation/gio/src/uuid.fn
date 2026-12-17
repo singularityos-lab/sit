@@ -1,0 +1,25 @@
+package sit.gio
+
+import std.text
+
+fn uuidHexDigit(value String, index u64) bool {
+    const code = text.ByteAt(value, index) else { return false }
+    (code >= 48 && code <= 57) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102)
+}
+
+/// g_uuid_string_is_valid: the 36-character form, such as f81d4fae-7dec-11d0-a765-00a0c91e6bf6.
+fn UuidStringIsValid(value String) bool {
+    if text.ByteLen(value) != 36 return false
+    var index u64 = 0
+    while index < 36 {
+        if index == 8 || index == 13 || index == 18 || index == 23 {
+            const dash = text.ByteAt(value, index) else { return false }
+            if dash != 45 return false
+            index += 1
+            continue
+        }
+        if !uuidHexDigit(value, index) return false
+        index += 1
+    }
+    true
+}

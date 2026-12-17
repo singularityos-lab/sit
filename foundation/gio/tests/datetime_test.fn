@@ -1,0 +1,102 @@
+package sit.gio
+
+import std.text
+
+test "a UTC time reads back its calendar fields" {
+    const moment = NewDateTimeFromUnixUtc(1782907200) else { return }
+    const ymd = moment.GetYmd()
+    expect(ymd.Year == 2026 && ymd.Month == 7 && ymd.Day == 1)
+    expect(moment.GetHour() == 12 && moment.GetMinute() == 0 && moment.GetSecond() == 0)
+    expect(moment.GetDayOfWeek() == 3)
+    expect(moment.GetDayOfYear() == 182)
+    expect(moment.GetWeekOfYear() == 27)
+    expect(moment.GetWeekNumberingYear() == 2026)
+    expect(moment.ToUnix() == 1782907200)
+}
+
+test "the end of 2026 falls in ISO week 53" {
+    const moment = NewDateTimeFromUnixUtc(1798675200) else { return }
+    expect(moment.GetWeekOfYear() == 53)
+    expect(moment.GetDayOfWeek() == 4)
+}
+
+test "Rome is two hours ahead in summer" {
+    const utc = NewDateTimeFromUnixUtc(1782907200) else { return }
+    const rome = utc.ToTimezone(NewTimeZone(.Some("Europe/Rome"))) else { return }
+    expect(rome.GetHour() == 14)
+    expect(rome.GetTimezoneAbbreviation() == "CEST")
+    expect(rome.IsDaylightSavings())
+    expect(rome.GetUtcOffset() == 7200000000)
+    expect(dtShown(rome.Format("%z")) == "+0200")
+    expect(dtShown(rome.Format("%:z")) == "+02:00")
+    expect(dtShown(rome.Format("%::z")) == "+02:00:00")
+    expect(dtShown(rome.FormatIso8601()) == "2026-07-01T14:00:00+02")
+    expect(rome.Equal(utc))
+}
+
+test "a local time skipped by the spring change moves forward" {
+    const moment = NewDateTime(NewTimeZone(.Some("Europe/Rome")), 2026, 3, 29, 2, 30, 0.0) else { return }
+    expect(moment.GetHour() == 3 && moment.GetMinute() == 0)
+    expect(moment.ToUnix() == 1774746000)
+}
+
+test "adding a month clamps to the last day" {
+    const start = NewDateTimeUtc(2026, 1, 31, 10, 0, 0.0) else { return }
+    expect(start.ToUnix() == 1769853600)
+    const next = start.AddMonths(1) else { return }
+    expect(next.GetMonth() == 2 && next.GetDayOfMonth() == 28)
+    const later = start.AddFull(0, 1, 1, 2, 0, 0.0) else { return }
+    expect(later.GetMonth() == 3 && later.GetDayOfMonth() == 1 && later.GetHour() == 12)
+}
+
+test "the C locale names and numeric conversions" {
+    const moment = NewDateTimeFromUnixUtc(1782907200) else { return }
+    expect(dtShown(moment.Format("%a %A %b %B %p %P")) == "Wed Wednesday Jul July PM pm")
+    expect(dtShown(moment.Format("%Y-%m-%d %H:%M:%S %j %u %w %V %G %g %C %y")) == "2026-07-01 12:00:00 182 3 3 27 2026 26 20 26")
+    expect(dtShown(moment.Format("%-d|%_m|%F|%R|%T|%s|%%")) == "1| 7|2026-07-01|12:00|12:00:00|1782907200|%")
+    expect(dtShown(moment.Format("%^a %#Z")) == "WED utc")
+    expect(moment.Format("%Q").IsNone())
+}
+
+test "microseconds show in %f and in ISO 8601" {
+    const moment = NewDateTimeFromUnixUtcUsec(1782907200123456) else { return }
+    expect(moment.GetMicrosecond() == 123456)
+    expect(dtShown(moment.Format("%f")) == "123456")
+    expect(dtShown(moment.FormatIso8601()) == "2026-07-01T12:00:00.123456Z")
+}
+
+test "the clocks move forward" {
+    const real = GetRealTime()
+    expect(real > 1700000000000000)
+    const before = GetMonotonicTime()
+    Usleep(2000)
+    expect(GetMonotonicTime() - before >= 2000)
+}
+
+fn dtShown(result Option<String>) String {
+    match result {
+        Some(shown): {
+            return text.Copy(shown)
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+test "ISO 8601 parses with its own zone or the default" {
+    const withOffset = NewDateTimeFromIso8601("2026-07-01T14:00:00+02:00", .None) else { return }
+    expect(withOffset.ToUnix() == 1782907200)
+    const withZ = NewDateTimeFromIso8601("2026-07-01T12:00:00Z", .None) else { return }
+    expect(withZ.ToUnix() == 1782907200)
+    expect(NewDateTimeFromIso8601("2026-07-01T12:00:00", .None).IsNone())
+    const defaulted = NewDateTimeFromIso8601("2026-07-01T12:00:00", .Some(NewTimeZoneUtc())) else { return }
+    expect(defaulted.ToUnix() == 1782907200)
+    const week = NewDateTimeFromIso8601("2026-W27-3T12:00:00Z", .None) else { return }
+    expect(week.ToUnix() == 1782907200)
+    const ordinal = NewDateTimeFromIso8601("2026-182T12:00:00Z", .None) else { return }
+    expect(ordinal.ToUnix() == 1782907200)
+    const fraction = NewDateTimeFromIso8601("2026-07-01T12:00:00.5Z", .None) else { return }
+    expect(fraction.GetMicrosecond() == 500000)
+    expect(NewDateTimeFromIso8601("2026-07-01T12:00:00+25:00", .None).IsNone())
+}

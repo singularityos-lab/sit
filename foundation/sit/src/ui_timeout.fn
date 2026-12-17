@@ -75,6 +75,7 @@ fn RemoveSource(id u32) bool {
     const removed = events.Edit(fn(&table eventTable) bool capture(id) { cancelSource(&table, id) })
     if removed {
         stopFdWatch(id)
+        stopUnixSignal(id)
     }
     removed
 }

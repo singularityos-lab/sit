@@ -1347,6 +1347,11 @@ fn loopSessionRunning() bool {
     loopHost.Edit(fn(&host loopHostState) bool { host.present && !host.ended })
 }
 
+/// g_main_context_is_owner on the default context: whether the calling thread runs the UI loop.
+fn MainContextIsOwner() bool {
+    loopSessionRunning()
+}
+
 task startLoopSession($identifier String, $sessionBus Option<own dbus.Connection>, $hosted Option<loopSession>) Option<loopSession> {
     match hosted {
         None: {

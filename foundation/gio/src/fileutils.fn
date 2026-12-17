@@ -1,0 +1,317 @@
+package sit.gio
+
+import linux
+import std.bytes
+import std.env
+import std.fs
+import std.text
+import texts
+
+extern c fn fileAccessNative(path *const u8, mode i32) i32 as access
+extern c fn fileUidNative() u32 as getuid
+extern c fn fileErrnoNative() *i32 as __errno_location
+extern c fn fileMkdirNative(path *const u8, mode u32) i32 as mkdir
+extern c fn fileUnlinkNative(path *const u8) i32 as unlink
+extern c fn fileRenameNative(from *const u8, to *const u8) i32 as rename
+
+/// G_FILE_TEST_IS_REGULAR.
+fn FileTestIsRegular() u32 { 1 }
+/// G_FILE_TEST_IS_SYMLINK.
+fn FileTestIsSymlink() u32 { 2 }
+/// G_FILE_TEST_IS_DIR.
+fn FileTestIsDir() u32 { 4 }
+/// G_FILE_TEST_IS_EXECUTABLE.
+fn FileTestIsExecutable() u32 { 8 }
+/// G_FILE_TEST_EXISTS.
+fn FileTestExists() u32 { 16 }
+
+/// G_FILE_SET_CONTENTS_CONSISTENT.
+fn FileSetContentsFlagsConsistent() u32 { 1 }
+/// G_FILE_SET_CONTENTS_DURABLE.
+fn FileSetContentsFlagsDurable() u32 { 2 }
+/// G_FILE_SET_CONTENTS_ONLY_EXISTING.
+fn FileSetContentsFlagsOnlyExisting() u32 { 4 }
+
+fn fileAccess(path String, mode i32) bool {
+    const native = texts.NewCText(path)
+    var granted = false
+    // SAFETY: the path text lives across the call.
+    unsafe { granted = fileAccessNative(native.Pointer(), mode) == 0 }
+    granted
+}
+
+fn fileErrno() i32 {
+    var code i32 = 0
+    // SAFETY: errno is the calling thread's own slot.
+    unsafe { code = *fileErrnoNative() }
+    code
+}
+
+fn fileMode(path String) Option<u32> {
+    const descriptor = linux.OpenToInspect(path) else { return .None }
+    const facts = linux.DescriptorStatus(descriptor)
+    linux.CloseDescriptor(descriptor)
+    const found = facts else { return .None }
+    .Some(found.Mode)
+}
+
+/// g_file_test: whether any of the tests holds for the file, following symbolic links except for
+/// G_FILE_TEST_IS_SYMLINK; root needs an executable bit as well as access.
+fn FileTest(filename String, testValue u32) bool {
+    var tests = testValue
+    if (tests & FileTestExists()) != 0 && fileAccess(filename, 0) return true
+    if (tests & FileTestIsExecutable()) != 0 && fileAccess(filename, 1) {
+        var root = false
+        // SAFETY: getuid has no preconditions.
+        unsafe { root = fileUidNative() == 0 }
+        if !root return true
+    } else {
+        tests = tests & (31 - FileTestIsExecutable())
+    }
+    if (tests & FileTestIsSymlink()) != 0 {
+        match fs.Kind(filename) {
+            Ok(kind): {
+                match kind {
+                    SymbolicLink: { return true }
+                    _: {}
+                }
+            }
+            Err(_): {}
+        }
+    }
+    if (tests & (FileTestIsRegular() | FileTestIsDir() | FileTestIsExecutable())) == 0 return false
+    const mode = fileMode(filename) else { return false }
+    const kind = mode & 61440
+    if (tests & FileTestIsRegular()) != 0 && kind == 32768 return true
+    if (tests & FileTestIsDir()) != 0 && kind == 16384 return true
+    (tests & FileTestIsExecutable()) != 0 && (mode & 73) != 0
+}
+
+/// g_mkdir_with_parents: 0 once the directory and its parents exist, -1 with errno set otherwise.
+fn MkdirWithParents(pathname String, mode i32) i32 {
+    const length = text.ByteLen(pathname)
+    if length == 0 return -1
+    const permissions = u32.From(mode) else { return -1 }
+    var end u64 = 0
+    if fileByteAt(pathname, 0) == 47 {
+        while end < length && fileByteAt(pathname, end) == 47 { end += 1 }
+    }
+    while end <= length {
+        while end < length && fileByteAt(pathname, end) != 47 { end += 1 }
+        const prefix = text.Slice(pathname, 0, end) else { return -1 }
+        if !FileTest(prefix, FileTestExists()) {
+            const native = texts.NewCText(prefix)
+            var made = false
+            // SAFETY: the path text lives across the call.
+            unsafe { made = fileMkdirNative(native.Pointer(), permissions) == 0 }
+            if !made && fileErrno() != 17 return -1
+        }
+        if !FileTest(prefix, FileTestIsDir()) return -1
+        if end == length return 0
+        while end < length && fileByteAt(pathname, end) == 47 { end += 1 }
+        if end == length return 0
+    }
+    0
+}
+
+fn fileError(code i32, message String) GioError {
+    GioError { Domain = .File Code = code Message = text.Copy(message) }
+}
+
+/// g_file_set_contents_full: with CONSISTENT the bytes go to a temporary file beside the target,
+/// synced when DURABLE or when replacing an existing file, then renamed over it.
+fn FileSetContents(path String, data bytes.Bytes, flags u32, mode i32) Result<void, GioError> {
+    const permissions = u32.From(mode) else { return .Err(fileError(24, "Invalid file mode")) }
+    if (flags & (FileSetContentsFlagsConsistent() | FileSetContentsFlagsDurable())) == 0 {
+        const descriptor = linux.OpenFile(path, 577, permissions) else error {
+            return .Err(fileError(24, "Failed to open file “" + path + "”: " + linux.Describe(error)))
+        }
+        const written = linux.WriteAll(descriptor, data)
+        linux.CloseDescriptor(descriptor)
+        written else error { return .Err(fileError(24, "Failed to write file “" + path + "”: " + linux.Describe(error))) }
+        return .Ok
+    }
+    const existed = FileTest(path, FileTestExists())
+    if (flags & FileSetContentsFlagsOnlyExisting()) != 0 && !existed {
+        return .Err(fileError(4, "Failed to write file “" + path + "”: it does not exist"))
+    }
+    const suffix = UuidStringRandom()
+    const tag = text.Slice(suffix, 0, 6) else { "tmp" }
+    const temporary = path + "." + tag
+    const descriptor = linux.OpenFile(temporary, 193, permissions) else error {
+        return .Err(fileError(24, "Failed to create file “" + temporary + "”: " + linux.Describe(error)))
+    }
+    const written = linux.WriteAll(descriptor, data)
+    var syncProblem Option<String> = .None
+    if (flags & FileSetContentsFlagsDurable()) != 0 || existed {
+        match linux.SyncData(descriptor) {
+            Ok: {}
+            Err(problem): { syncProblem = .Some(linux.Describe(problem)) }
+        }
+    }
+    linux.CloseDescriptor(descriptor)
+    written else error {
+        discard Unlink(temporary)
+        return .Err(fileError(24, "Failed to write file “" + temporary + "”: " + linux.Describe(error)))
+    }
+    match syncProblem {
+        Some(problem): {
+            discard Unlink(temporary)
+            return .Err(fileError(24, "Failed to write file “" + temporary + "”: fsync() failed: " + problem))
+        }
+        None: {}
+    }
+    if Rename(temporary, path) != 0 {
+        discard Unlink(temporary)
+        return .Err(fileError(24, "Failed to rename file “" + temporary + "” to “" + path + "”"))
+    }
+    .Ok
+}
+
+/// g_unlink.
+fn Unlink(filename String) i32 {
+    const native = texts.NewCText(filename)
+    var result i32 = 0
+    // SAFETY: the path text lives across the call.
+    unsafe { result = fileUnlinkNative(native.Pointer()) }
+    result
+}
+
+/// g_rename.
+fn Rename(oldfilename String, newfilename String) i32 {
+    const from = texts.NewCText(oldfilename)
+    const to = texts.NewCText(newfilename)
+    var result i32 = 0
+    // SAFETY: both path texts live across the call.
+    unsafe { result = fileRenameNative(from.Pointer(), to.Pointer()) }
+    result
+}
+
+/// g_file_read_link.
+fn FileReadLink(filename String) Result<String, GioError> {
+    match fs.ReadLink(filename) {
+        Ok(target): .Ok(target)
+        Err(_): .Err(fileError(24, "Failed to read the symbolic link “" + filename + "”"))
+    }
+}
+
+/// g_getenv: the value, or the empty text when unset.
+fn Getenv(variable String) String {
+    match env.Get(variable) {
+        Ok(found): {
+            const value = found else { return "" }
+            value
+        }
+        Err(_): ""
+    }
+}
+
+/// g_setenv: false when the variable exists and overwrite is false is still success, as in GLib.
+fn Setenv(variable String, valueValue String, overwrite bool) bool {
+    if !overwrite {
+        match env.Get(variable) {
+            Ok(found): { if found.IsSome() return true }
+            Err(_): {}
+        }
+    }
+    match env.Set(variable, valueValue) {
+        Ok: true
+        Err(_): false
+    }
+}
+
+/// g_get_host_name.
+fn GetHostName() String {
+    const name = linux.HostName()
+    if text.ByteLen(name) == 0 return "localhost"
+    name
+}
+
+/// g_uuid_string_random: a version 4 UUID from the system random source.
+fn UuidStringRandom() String {
+    const digits = "0123456789abcdef"
+    const random = bytes.Random(16) else { return "00000000-0000-4000-8000-000000000000" }
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < 16 {
+        const raw = random.At(index) else { 0 }
+        var value = raw
+        if index == 6 { value = (value & 15) | 64 }
+        if index == 8 { value = (value & 63) | 128 }
+        if index == 4 || index == 6 || index == 8 || index == 10 { discard builder.Write("-") }
+        const high = text.Slice(digits, value >> 4, (value >> 4) + 1) else { "0" }
+        const low = text.Slice(digits, value & 15, (value & 15) + 1) else { "0" }
+        discard builder.Write(high)
+        discard builder.Write(low)
+        index += 1
+    }
+    const uuid = builder.Finish() else { return "00000000-0000-4000-8000-000000000000" }
+    uuid
+}
+
+extern c fn userByIdNative(uid u32) *void as getpwuid
+extern c fn userByNameNative(name *const u8) *void as getpwnam
+
+fn passwdName(entry *void) Option<String> {
+    if isNull(entry) return .None
+    var name = ""
+    // SAFETY: entry is a live struct passwd until the next lookup; pw_name is its first member.
+    unsafe {
+        const field = *pointerCast<*const *const u8>(entry)
+        if isNull(field) return .None
+        name = texts.TextFromPointer(field)
+    }
+    .Some(name)
+}
+
+fn passwdUid(entry *void) u32 {
+    var uid u32 = 0
+    // SAFETY: entry is a live struct passwd; pw_uid follows the two string pointers.
+    unsafe {
+        const base = pointerCast<*const u8>(entry)
+        uid = *pointerCast<*const u32>(base + 16)
+    }
+    uid
+}
+
+/// g_get_user_name: the passwd entry of LOGNAME when it belongs to the real user, else the entry
+/// of the real user id, else "somebody".
+fn GetUserName() String {
+    var uid u32 = 0
+    // SAFETY: getuid has no preconditions.
+    unsafe { uid = fileUidNative() }
+    const logname = Getenv("LOGNAME")
+    if text.ByteLen(logname) > 0 {
+        const native = texts.NewCText(logname)
+        var entry = userByIdNativeNull()
+        // SAFETY: the name text lives across the lookup.
+        unsafe { entry = userByNameNative(native.Pointer()) }
+        if !isNull(entry) && passwdUid(entry) == uid {
+            match passwdName(entry) {
+                Some(found): { return found }
+                None: {}
+            }
+        }
+    }
+    var entry = userByIdNativeNull()
+    // SAFETY: getpwuid returns a static entry or null.
+    unsafe { entry = userByIdNative(uid) }
+    const name = passwdName(entry) else { return "somebody" }
+    name
+}
+
+fn userByIdNativeNull() *void {
+    // SAFETY: a null entry is the not-found value of the passwd lookups.
+    unsafe { return null<*void>() }
+}
+
+/// g_find_program_in_path: the absolute path of an executable found through PATH, or the empty text.
+fn FindProgramInPath(program String) String {
+    const found = FindProgramForPath(program, .None, .None) else { return "" }
+    found
+}
+
+fn fileByteAt(value String, index u64) u64 {
+    const found = text.ByteAt(value, index) else { return 0 }
+    found
+}

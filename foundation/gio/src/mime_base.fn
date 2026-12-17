@@ -401,18 +401,7 @@ fn mimeAtoi(value String) i32 {
 
 /// g_str_hash over a Foundation String (bytes, signed char addition).
 fn mimeStrHash(value String) u32 {
-    var hash u32 = 5381
-    const size = text.ByteLen(value)
-    var index u64 = 0
-    while index < size {
-        const byte = text.ByteAt(value, index) else { break }
-        const signed = mimeSignedByte(byte)
-        const sum = (((u64.From(hash) << 5) & 4294967295) + u64.From(hash) + u64.From(signed)) & 4294967295
-        const converted = u32.From(sum) else { 0 }
-        hash = converted
-        index += 1
-    }
-    return hash
+    StrHash(value)
 }
 
 /// g_bytes_hash over raw bytes.
@@ -819,79 +808,10 @@ fn mimeFilenameToUri(path String) String {
     return "file://" + escaped
 }
 
-fn mimeUnescapePath(value String) Option<String> {
-    var builder = text.NewBuilder()
-    const size = text.ByteLen(value)
-    var index u64 = 0
-    while index < size {
-        const byte = text.ByteAt(value, index) else { break }
-        if byte == 37 {
-            const decoded = mimeUriHex(value, index + 1)
-            if decoded < 0 return .None
-            const code = u64.From(decoded) else { return .None }
-            if code == 0 return .None
-            if code == 47 return .None
-            discard builder.WriteCodePoint(code)
-            index += 3
-            continue
-        }
-        discard builder.WriteCodePoint(byte)
-        index += 1
-    }
-    const result = builder.Finish() else { return .None }
-    return .Some(result)
-}
-
 /// g_filename_from_uri or None.
 fn mimeFilenameFromUri(uri String) Option<String> {
-    if text.ByteLen(uri) < 6 return .None
-    const headSlice = text.Slice(uri, 0, 5) else { return .None }
-    const head = text.Copy(headSlice)
-    if !mimeAsciiCaseEqual(head, "file:") return .None
-    const slashSlice = text.Slice(uri, 5, 6) else { return .None }
-    const slash = text.Copy(slashSlice)
-    if slash != "/" return .None
-    const size = text.ByteLen(uri)
-    var end = size
-    var query u64 = 6
-    while query < size {
-        const byte = text.ByteAt(uri, query) else { break }
-        if byte == 63 || byte == 35 {
-            end = query
-            break
-        }
-        query += 1
-    }
-    const restSlice = text.Slice(uri, 5, end) else { return .None }
-    const rest = text.Copy(restSlice)
-    const restSize = text.ByteLen(rest)
-    if restSize >= 3 {
-        const tripleSlice = text.Slice(rest, 0, 3) else { return .None }
-        const triple = text.Copy(tripleSlice)
-        if triple == "///" {
-            const sliced = text.Slice(uri, 7, end) else { return .None }
-            return mimeUnescapePath(text.Copy(sliced))
-        }
-    }
-    if restSize >= 2 {
-        const pairSlice = text.Slice(rest, 0, 2) else { return .None }
-        const pair = text.Copy(pairSlice)
-        if pair == "//" {
-            var hostEnd u64 = 2
-            while hostEnd < restSize {
-                const byte = text.ByteAt(rest, hostEnd) else { break }
-                if byte == 47 break
-                hostEnd += 1
-            }
-            if hostEnd >= restSize return .None
-            const hostSlice = text.Slice(rest, 2, hostEnd) else { return .None }
-            const host = text.Copy(hostSlice)
-            if host != "" && host != "localhost" return .None
-            const sliced = text.Slice(rest, hostEnd, restSize) else { return .None }
-            return mimeUnescapePath(text.Copy(sliced))
-        }
-    }
-    return mimeUnescapePath(rest)
+    const found = FilenameFromUri(uri) else { return .None }
+    .Some(text.Copy(found.Filename))
 }
 
 /// g_build_filename of two elements on Unix.

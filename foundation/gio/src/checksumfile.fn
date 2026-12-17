@@ -1,0 +1,24 @@
+package sit.gio
+
+import linux
+
+/// The digest of a file's contents as lower-case hexadecimal, read in blocks so a large file is
+/// never held whole.
+fn ChecksumFile(kind ChecksumType, path String) Result<String, String> {
+    const descriptor = linux.OpenToRead(path) else { return .Err("Cannot open " + path) }
+    var checksum = NewChecksum(kind)
+    while true {
+        const block = linux.ReadSome(descriptor, 65536) else {
+            linux.CloseDescriptor(descriptor)
+            return .Err("Cannot read " + path)
+        }
+        const size = block.Len() else {
+            linux.CloseDescriptor(descriptor)
+            return .Err("Cannot read " + path)
+        }
+        if size == 0 break
+        checksum.Update(block)
+    }
+    linux.CloseDescriptor(descriptor)
+    .Ok(checksum.GetString())
+}

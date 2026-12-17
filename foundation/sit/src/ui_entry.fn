@@ -576,36 +576,7 @@ fn entryIconImage(id WidgetId, index usize) Option<Image> {
 
 /// g_markup_escape_text.
 fn markupEscape(value String) String {
-    var builder = text.NewBuilder()
-    var index u64 = 0
-    const total = text.ByteLen(value)
-    while index < total {
-        const byte = text.ByteAt(value, index) else { break }
-        index += 1
-        if byte == 38 {
-            discard builder.Write("&amp;")
-            continue
-        }
-        if byte == 60 {
-            discard builder.Write("&lt;")
-            continue
-        }
-        if byte == 62 {
-            discard builder.Write("&gt;")
-            continue
-        }
-        if byte == 39 {
-            discard builder.Write("&#39;")
-            continue
-        }
-        if byte == 34 {
-            discard builder.Write("&quot;")
-            continue
-        }
-        discard builder.Write(byteSlice(value, index - 1, index))
-    }
-    const finished = builder.Finish() else { text.Copy(value) }
-    finished
+    gio.MarkupEscapeText(value)
 }
 
 /// GtkEntry: a single line text entry with optional icons and progress.

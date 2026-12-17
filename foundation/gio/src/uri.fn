@@ -1,6 +1,7 @@
 package sit.gio
 
 import std.bytes
+import std.format
 import std.text
 
 extern c fn uriInetPtonNative(family i32, source *const u8, destination *u8) i32 as inet_pton
@@ -423,7 +424,7 @@ fn UriPeekScheme(uri String) Option<String> {
     }
     if index >= length || pathByteAt(uri, index) != 58 return .None
     const raw = uriSubstring(uri, 0, index)
-    .Some(asciiDown(raw))
+    .Some(AsciiStrdown(raw))
 }
 
 /// GUri as g_uri_parse with G_URI_FLAGS_NONE fills it: the scheme in lowercase, every other component decoded, the
@@ -511,7 +512,7 @@ fn ParseUri(uri String) Result<UriParts, GioError> {
     if !bounds.hasScheme {
         return .Err(uriError(UriErrorFailed(), "URI is not absolute, and no base URI was provided"))
     }
-    const scheme = asciiDown(uriSubstring(uri, 0, bounds.schemeEnd))
+    const scheme = AsciiStrdown(uriSubstring(uri, 0, bounds.schemeEnd))
     var userinfo Option<String> = .None
     if bounds.hasUser {
         const decodedUser = uriDecodeComponent(uri, bounds.userStart, bounds.userEnd, UriErrorBadUser()) else error { return .Err(error) }
@@ -534,4 +535,277 @@ fn ParseUri(uri String) Result<UriParts, GioError> {
         fragment = .Some(decodedFragment)
     }
     .Ok(UriParts { Scheme = scheme Userinfo = userinfo Host = host Port = bounds.port Path = path Query = query Fragment = fragment })
+}
+
+fn uriUnreservedByte(value u64) bool {
+    if value >= 65 && value <= 90 return true
+    if value >= 97 && value <= 122 return true
+    if value >= 48 && value <= 57 return true
+    value == 45 || value == 46 || value == 95 || value == 126
+}
+
+/// g_uri_escape_string: percent-encodes every byte outside the unreserved set and
+/// reservedCharsAllowed, leaving UTF-8 sequences alone when allowUtf8 is set.
+fn UriEscapeString(unescaped String, reservedCharsAllowed String, allowUtf8 bool) String {
+    const digits = "0123456789ABCDEF"
+    var builder = text.NewBuilder()
+    const length = text.ByteLen(unescaped)
+    var index u64 = 0
+    var start u64 = 0
+    while index < length {
+        const value = text.ByteAt(unescaped, index) else { 0 }
+        var keep = uriUnreservedByte(value) || (allowUtf8 && value >= 128)
+        if !keep && value < 128 {
+            const single = text.Slice(unescaped, index, index + 1) else { "" }
+            keep = text.Contains(reservedCharsAllowed, single)
+        }
+        if !keep {
+            const run = text.Slice(unescaped, start, index) else { "" }
+            discard builder.Write(run)
+            const high = text.Slice(digits, value >> 4, (value >> 4) + 1) else { "0" }
+            const low = text.Slice(digits, value & 15, (value & 15) + 1) else { "0" }
+            discard builder.Write("%")
+            discard builder.Write(high)
+            discard builder.Write(low)
+            start = index + 1
+        }
+        index += 1
+    }
+    const rest = text.Slice(unescaped, start, length) else { "" }
+    discard builder.Write(rest)
+    const escaped = builder.Finish() else { return "" }
+    escaped
+}
+
+/// uri_normalize: checks the %-escapes of a component and decodes only those of unreserved
+/// characters, leaving every other escape as written, as G_URI_FLAGS_ENCODED parsing does.
+fn uriNormalizeComponent(value String, start u64, end u64, code i32) Result<String, GioError> {
+    var builder = text.NewBuilder()
+    var index = start
+    var run = start
+    while index < end {
+        if pathByteAt(value, index) != 37 {
+            index += 1
+            continue
+        }
+        if index + 2 >= end {
+            return .Err(uriError(code, "Invalid %-encoding in URI"))
+        }
+        const high = pathAsciiHexValue(pathByteAt(value, index + 1))
+        const low = pathAsciiHexValue(pathByteAt(value, index + 2))
+        if high < 0 || low < 0 {
+            return .Err(uriError(code, "Invalid %-encoding in URI"))
+        }
+        const decoded = u64.From(high * 16 + low) else { return .Err(uriError(code, "Invalid %-encoding in URI")) }
+        if !uriUnreservedByte(decoded) {
+            index += 3
+            continue
+        }
+        discard builder.Write(uriSubstring(value, run, index))
+        discard builder.WriteCodePoint(decoded)
+        index += 3
+        run = index
+    }
+    discard builder.Write(uriSubstring(value, run, end))
+    const finished = builder.Finish() else { return .Err(uriError(code, "Invalid %-encoding in URI")) }
+    .Ok(finished)
+}
+
+/// g_uri_parse with G_URI_FLAGS_ENCODED: the components keep their %-escapes, except those of
+/// unreserved characters; the host is decoded as with G_URI_FLAGS_NONE.
+fn ParseUriEncoded(uri String) Result<UriParts, GioError> {
+    const parts = uriSplitEncoded(uri) else error { return .Err(error) }
+    const scheme = copyOptionText(parts.scheme) else {
+        return .Err(uriError(UriErrorFailed(), "URI is not absolute, and no base URI was provided"))
+    }
+    .Ok(UriParts {
+        Scheme = scheme Userinfo = copyOptionText(parts.userinfo) Host = copyOptionText(parts.host) Port = parts.port
+        Path = text.Copy(parts.path) Query = copyOptionText(parts.query) Fragment = copyOptionText(parts.fragment)
+    })
+}
+
+struct uriEncodedParts {
+    scheme Option<String>
+    userinfo Option<String>
+    host Option<String>
+    port i32
+    path String
+    query Option<String>
+    fragment Option<String>
+}
+
+/// g_uri_split_internal with G_URI_FLAGS_ENCODED, for an absolute URI or a relative reference.
+fn uriSplitEncoded(uri String) Result<uriEncodedParts, GioError> {
+    const bounds = uriSplitBounds(uri) else error { return .Err(error) }
+    var scheme Option<String> = .None
+    if bounds.hasScheme {
+        scheme = .Some(AsciiStrdown(uriSubstring(uri, 0, bounds.schemeEnd)))
+    }
+    var userinfo Option<String> = .None
+    if bounds.hasUser {
+        const normalizedUser = uriNormalizeComponent(uri, bounds.userStart, bounds.userEnd, UriErrorBadUser()) else error { return .Err(error) }
+        userinfo = .Some(normalizedUser)
+    }
+    var host Option<String> = .None
+    if bounds.hasAuthority {
+        const decodedHost = uriHostValue(uri, bounds.hostStart, bounds.hostEnd) else error { return .Err(error) }
+        host = .Some(decodedHost)
+    }
+    const path = uriNormalizeComponent(uri, bounds.pathStart, bounds.pathEnd, UriErrorBadPath()) else error { return .Err(error) }
+    var query Option<String> = .None
+    if bounds.hasQuery {
+        const normalizedQuery = uriNormalizeComponent(uri, bounds.queryStart, bounds.queryEnd, UriErrorBadQuery()) else error { return .Err(error) }
+        query = .Some(normalizedQuery)
+    }
+    var fragment Option<String> = .None
+    if bounds.hasFragment {
+        const normalizedFragment = uriNormalizeComponent(uri, bounds.fragmentStart, text.ByteLen(uri), UriErrorBadFragment()) else error { return .Err(error) }
+        fragment = .Some(normalizedFragment)
+    }
+    .Ok(uriEncodedParts { scheme = scheme userinfo = userinfo host = host port = bounds.port path = path query = query fragment = fragment })
+}
+
+fn uriLastSlash(value String) Option<u64> {
+    var index = text.ByteLen(value)
+    while index > 0 {
+        index -= 1
+        if pathByteAt(value, index) == 47 return .Some(index)
+    }
+    .None
+}
+
+/// remove_dot_segments of RFC 3986 section 5.2.4.
+fn uriRemoveDotSegments(path String) String {
+    var input = text.Copy(path)
+    var output = ""
+    while text.ByteLen(input) > 0 {
+        if text.StartsWith(input, "../") {
+            input = uriSubstring(input, 3, text.ByteLen(input))
+            continue
+        }
+        if text.StartsWith(input, "./") {
+            input = uriSubstring(input, 2, text.ByteLen(input))
+            continue
+        }
+        if text.StartsWith(input, "/./") {
+            input = uriSubstring(input, 2, text.ByteLen(input))
+            continue
+        }
+        if input == "/." {
+            input = "/"
+            continue
+        }
+        if text.StartsWith(input, "/../") || input == "/.." {
+            if input == "/.." {
+                input = "/"
+            } else {
+                input = uriSubstring(input, 3, text.ByteLen(input))
+            }
+            match uriLastSlash(output) {
+                Some(slash): { output = uriSubstring(output, 0, slash) }
+                None: { output = "" }
+            }
+            continue
+        }
+        if input == "." || input == ".." {
+            input = ""
+            continue
+        }
+        var next u64 = 0
+        if pathByteAt(input, 0) == 47 {
+            next = 1
+        }
+        const size = text.ByteLen(input)
+        while next < size && pathByteAt(input, next) != 47 {
+            next += 1
+        }
+        output = output + uriSubstring(input, 0, next)
+        input = uriSubstring(input, next, size)
+    }
+    output
+}
+
+fn uriMergePaths(base uriEncodedParts, path String) String {
+    if base.host.IsSome() && base.path == "" return "/" + path
+    match uriLastSlash(base.path) {
+        Some(slash): uriSubstring(base.path, 0, slash + 1) + path
+        None: text.Copy(path)
+    }
+}
+
+/// g_uri_join_internal with G_URI_FLAGS_ENCODED: the components are written as they are.
+fn uriJoinEncoded(parts uriEncodedParts) String {
+    var joined = ""
+    match copyOptionText(parts.scheme) {
+        Some(scheme): { joined = scheme + ":" }
+        None: {}
+    }
+    match copyOptionText(parts.host) {
+        Some(host): {
+            joined = joined + "//"
+            match copyOptionText(parts.userinfo) {
+                Some(user): { joined = joined + user + "@" }
+                None: {}
+            }
+            if text.Contains(host, ":") {
+                joined = joined + "[" + host + "]"
+            } else {
+                joined = joined + host
+            }
+            if parts.port != -1 {
+                joined = joined + ":" + format.I32(parts.port)
+            }
+        }
+        None: {}
+    }
+    joined = joined + parts.path
+    match copyOptionText(parts.query) {
+        Some(query): { joined = joined + "?" + query }
+        None: {}
+    }
+    match copyOptionText(parts.fragment) {
+        Some(fragment): { joined = joined + "#" + fragment }
+        None: {}
+    }
+    joined
+}
+
+/// g_uri_resolve_relative with G_URI_FLAGS_ENCODED: uriRef resolved against baseUri as RFC 3986
+/// section 5.2.2 describes, its escapes kept.
+fn UriResolveRelativeEncoded(baseUri String, uriRef String) Result<String, GioError> {
+    const reference = uriSplitEncoded(uriRef) else error { return .Err(error) }
+    if reference.scheme.IsSome() {
+        const cleaned = uriRemoveDotSegments(reference.path)
+        var absolute = reference
+        absolute.path = cleaned
+        return .Ok(uriJoinEncoded(absolute))
+    }
+    const base = uriSplitEncoded(baseUri) else error { return .Err(error) }
+    if base.scheme.IsNone() {
+        return .Err(uriError(UriErrorFailed(), "URI is not absolute, and no base URI was provided"))
+    }
+    var target = uriEncodedParts {
+        scheme = copyOptionText(base.scheme) userinfo = copyOptionText(base.userinfo) host = copyOptionText(base.host)
+        port = base.port path = "" query = copyOptionText(reference.query) fragment = copyOptionText(reference.fragment)
+    }
+    if reference.host.IsSome() {
+        target.userinfo = copyOptionText(reference.userinfo)
+        target.host = copyOptionText(reference.host)
+        target.port = reference.port
+        target.path = uriRemoveDotSegments(reference.path)
+        return .Ok(uriJoinEncoded(target))
+    }
+    if reference.path == "" {
+        target.path = text.Copy(base.path)
+        if reference.query.IsNone() {
+            target.query = copyOptionText(base.query)
+        }
+        return .Ok(uriJoinEncoded(target))
+    }
+    if text.StartsWith(reference.path, "/") {
+        target.path = uriRemoveDotSegments(reference.path)
+        return .Ok(uriJoinEncoded(target))
+    }
+    target.path = uriRemoveDotSegments(uriMergePaths(base, reference.path))
+    .Ok(uriJoinEncoded(target))
 }

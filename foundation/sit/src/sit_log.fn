@@ -59,3 +59,12 @@ fn debugDomainEnabled(domain String) bool {
     }
     false
 }
+
+/// g_message in a caller's log domain.
+fn Message(domain String, message String) void {
+    if text.ByteLen(domain) == 0 {
+        discard io.WriteStderrText("Message: " + message + "\n")
+        return
+    }
+    discard io.WriteStderrText(domain + "-Message: " + message + "\n")
+}

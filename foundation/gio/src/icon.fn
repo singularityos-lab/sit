@@ -60,6 +60,20 @@ enum Icon {
     Bytes(own bytes.Bytes)
 }
 
+/// g_object_ref on a GIcon: another handle to the same icon.
+fn IconCopy(icon Icon) Option<Icon> {
+    match icon {
+        Themed(themed): .Some(.Themed(ThemedIcon {
+            requested = nameListCopy(themed.requested) names = nameListCopy(themed.names) fallbacks = themed.fallbacks
+        }))
+        File(path): .Some(.File(text.Copy(path)))
+        Bytes(data): {
+            const copied = data.Copy() else { return .None }
+            .Some(.Bytes(copied))
+        }
+    }
+}
+
 fn nameListHas(names collections.Vec<String>, value String) bool {
     var found = false
     names.Each(fn(index i32, item String) void capture(&found, value) {

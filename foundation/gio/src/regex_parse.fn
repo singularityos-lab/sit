@@ -1735,7 +1735,12 @@ fn regexCompileError(p regexProgram) GioError {
 }
 
 fn compileRegexProgram(pattern String) Result<regexProgram, GioError> {
+    compileRegexProgramWith(pattern, 0)
+}
+
+fn compileRegexProgramWith(pattern String, options i32) Result<regexProgram, GioError> {
     var program = regexNewProgram(pattern)
+    program.flags = options
     const root = regexParseAlternation(&program)
     if program.failed {
         return .Err(regexCompileError(program))

@@ -803,7 +803,8 @@ fn recentStartBookmark(&p recentParser, attrs collections.Vec<recentAttr>) bool 
     const addedValue = recentAttrValue(attrs, "added")
     match addedValue {
         Some(value): {
-            const parsed = gio.UnixFromIso8601(value) else { return false }
+            const parsedDate = gio.NewDateTimeFromIso8601(value, .None) else { return false }
+            const parsed = parsedDate.ToUnix()
             discard parsed
         }
         None: {}
@@ -811,7 +812,8 @@ fn recentStartBookmark(&p recentParser, attrs collections.Vec<recentAttr>) bool 
     const modifiedValue = recentAttrValue(attrs, "modified")
     match modifiedValue {
         Some(value): {
-            const parsed = gio.UnixFromIso8601(value) else { return false }
+            const parsedDate = gio.NewDateTimeFromIso8601(value, .None) else { return false }
+            const parsed = parsedDate.ToUnix()
             modified = parsed
         }
         None: {}
@@ -819,7 +821,8 @@ fn recentStartBookmark(&p recentParser, attrs collections.Vec<recentAttr>) bool 
     const visitedValue = recentAttrValue(attrs, "visited")
     match visitedValue {
         Some(value): {
-            const parsed = gio.UnixFromIso8601(value) else { return false }
+            const parsedDate = gio.NewDateTimeFromIso8601(value, .None) else { return false }
+            const parsed = parsedDate.ToUnix()
             discard parsed
         }
         None: {}
@@ -854,7 +857,8 @@ fn recentStartApplication(&p recentParser, attrs collections.Vec<recentAttr>) bo
     const modifiedValue = recentAttrValue(attrs, "modified")
     match modifiedValue {
         Some(value): {
-            const parsed = gio.UnixFromIso8601(value) else { return false }
+            const parsedDate = gio.NewDateTimeFromIso8601(value, .None) else { return false }
+            const parsed = parsedDate.ToUnix()
             modified = parsed
         }
         None: {

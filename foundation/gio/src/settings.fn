@@ -68,6 +68,13 @@ fn SchemaHasKey(id String, key String) bool {
     schema.HasKey(key)
 }
 
+/// The GVariant type string of a key of an installed schema, or an empty string when the schema or the key is missing.
+fn SchemaKeyType(id String, key String) String {
+    const schema = SettingsSchemaLookup(id) else { return "" }
+    const entry = schema.GetKey(key) else { return "" }
+    entry.GetValueType()
+}
+
 /// The key name and path of one object's key, with the schema key when the schema has it.
 struct keyLookup {
     found bool

@@ -1,0 +1,72 @@
+package sit.gio
+
+import std.text
+
+fn markupByteAt(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { return 0 }
+    return byte
+}
+
+fn markupHex(value u64) String {
+    const digits = "0123456789abcdef"
+    const high = value >> 4
+    const low = value & 15
+    const lowDigit = text.Slice(digits, low, low + 1) else { return "0" }
+    if high == 0 return lowDigit
+    const highDigit = text.Slice(digits, high, high + 1) else { return lowDigit }
+    highDigit + lowDigit
+}
+
+fn markupControl(codepoint u64) bool {
+    if codepoint >= 1 && codepoint <= 8 return true
+    if codepoint == 11 || codepoint == 12 return true
+    if codepoint >= 14 && codepoint <= 31 return true
+    if codepoint >= 127 && codepoint <= 132 return true
+    codepoint >= 134 && codepoint <= 159
+}
+
+fn markupReplacement(value String, index u64, total u64, &consumed u64) String {
+    const byte = markupByteAt(value, index)
+    consumed = 1
+    if byte == 38 return "&amp;"
+    if byte == 60 return "&lt;"
+    if byte == 62 return "&gt;"
+    if byte == 39 return "&#39;"
+    if byte == 34 return "&quot;"
+    if byte < 128 && markupControl(byte) return "&#x" + markupHex(byte) + ";"
+    if byte != 194 || index + 1 >= total return ""
+    const next = markupByteAt(value, index + 1)
+    if !markupControl(next) return ""
+    consumed = 2
+    "&#x" + markupHex(next) + ";"
+}
+
+/// g_markup_escape_text: escapes the five XML specials and writes the C0 and C1 control
+/// characters GMarkup cannot carry literally as character references.
+fn MarkupEscapeText(value String) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    var start u64 = 0
+    const total = text.ByteLen(value)
+    while index < total {
+        var consumed u64 = 1
+        const replacement = markupReplacement(value, index, total, &consumed)
+        if replacement == "" {
+            index += 1
+            continue
+        }
+        if index > start {
+            const run = text.Slice(value, start, index) else { return text.Copy(value) }
+            discard builder.Write(run)
+        }
+        discard builder.Write(replacement)
+        index += consumed
+        start = index
+    }
+    if total > start {
+        const run = text.Slice(value, start, total) else { return text.Copy(value) }
+        discard builder.Write(run)
+    }
+    const finished = builder.Finish() else { return text.Copy(value) }
+    finished
+}

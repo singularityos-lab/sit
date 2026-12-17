@@ -1,0 +1,54 @@
+package sit.gio
+
+import std.text
+
+fn dbusNameByte(value String, index u64) u64 {
+    const code = text.ByteAt(value, index) else { return 0 }
+    u64.From(code)
+}
+
+fn dbusBusNameCharacter(code u64, allowHyphen bool) bool {
+    if code >= 48 && code <= 57 return true
+    if code >= 65 && code <= 90 return true
+    if code >= 97 && code <= 122 return true
+    if code == 95 return true
+    allowHyphen && code == 45
+}
+
+fn dbusInitialBusNameCharacter(code u64, allowInitialDigit bool, allowHyphen bool) bool {
+    if allowInitialDigit return dbusBusNameCharacter(code, allowHyphen)
+    if code >= 65 && code <= 90 return true
+    if code >= 97 && code <= 122 return true
+    if code == 95 return true
+    allowHyphen && code == 45
+}
+
+fn dbusValidName(value String, start u64, end u64, allowInitialDigit bool, allowHyphen bool) bool {
+    if start == end return false
+    var index = start
+    var hasDot = false
+    while index != end {
+        const code = dbusNameByte(value, index)
+        if code == 46 {
+            index += 1
+            if !dbusInitialBusNameCharacter(dbusNameByte(value, index), allowInitialDigit, allowHyphen) return false
+            hasDot = true
+            index += 1
+            continue
+        }
+        if !dbusBusNameCharacter(code, allowHyphen) return false
+        index += 1
+    }
+    hasDot
+}
+
+/// g_dbus_is_name: a unique name such as :1.42 or a well-known name such as org.example.App, at most 255 bytes.
+fn DbusIsName(value String) bool {
+    const length = text.ByteLen(value)
+    if length == 0 || length > 255 return false
+    const first = dbusNameByte(value, 0)
+    if first == 58 return dbusValidName(value, 1, length, true, true)
+    if first == 46 return false
+    if !dbusInitialBusNameCharacter(first, false, true) return false
+    dbusValidName(value, 1, length, false, true)
+}

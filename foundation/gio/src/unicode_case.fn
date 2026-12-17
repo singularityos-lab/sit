@@ -68,6 +68,11 @@ fn unicharLowerSimple(&tables unicodeTables, codepoint u32) u32 {
     uniPointAt(&tables.words, found + 1)
 }
 
+/// g_unichar_tolower.
+fn UnicharTolower(codepoint u32) u32 {
+    unicodeShared.Edit(fn(&tables unicodeTables) u32 capture(codepoint) { unicharLowerSimple(&tables, codepoint) })
+}
+
 /// g_utf8_strdown: uppercase and titlecase letters to their full lowercase, with the final sigma and the Turkic and
 /// Lithuanian rules of the current locale.
 fn Utf8Strdown(value String) String {
@@ -246,6 +251,14 @@ fn Utf8NormalizeNfkc(value String) String {
     unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) {
         unicodeEnsureTables(&tables)
         utf8NormalizeNfkc(&tables, value)
+    })
+}
+
+/// g_utf8_normalize with G_NORMALIZE_ALL.
+fn Utf8NormalizeNfkd(value String) String {
+    unicodeShared.Edit(fn(&tables unicodeTables) String capture(value) {
+        unicodeEnsureTables(&tables)
+        utf8NormalizeNfkd(&tables, value)
     })
 }
 

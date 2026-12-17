@@ -1,0 +1,36 @@
+package sit.gio
+
+import std.text
+
+fn asciiMapCase(value String, first u64, last u64, delta u64, raise bool) String {
+    const length = text.ByteLen(value)
+    var builder = text.NewBuilder()
+    var run u64 = 0
+    var index u64 = 0
+    while index < length {
+        const byte = text.ByteAt(value, index) else { 0 }
+        if byte >= first && byte <= last {
+            const kept = text.Slice(value, run, index) else { return "" }
+            discard builder.Write(kept)
+            var mapped = byte - delta
+            if raise { mapped = byte + delta }
+            discard builder.WriteCodePoint(mapped)
+            run = index + 1
+        }
+        index += 1
+    }
+    const rest = text.Slice(value, run, length) else { return "" }
+    discard builder.Write(rest)
+    const result = builder.Finish() else { return "" }
+    result
+}
+
+/// g_ascii_strdown: ASCII letters lowered, every other byte kept.
+fn AsciiStrdown(value String) String {
+    asciiMapCase(value, 65, 90, 32, true)
+}
+
+/// g_ascii_strup: ASCII letters raised, every other byte kept.
+fn AsciiStrup(value String) String {
+    asciiMapCase(value, 97, 122, 32, false)
+}

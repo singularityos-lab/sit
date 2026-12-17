@@ -1,0 +1,69 @@
+package sit.gio
+
+import keyfile
+import sinty.collections
+import std.text
+import texts
+
+/// G_APP_INFO_CREATE_NEEDS_TERMINAL.
+fn AppInfoCreateNeedsTerminal() u32 { 1 }
+
+/// G_APP_INFO_CREATE_SUPPORTS_URIS.
+fn AppInfoCreateSupportsUris() u32 { 2 }
+
+/// G_APP_INFO_CREATE_SUPPORTS_STARTUP_NOTIFICATION.
+fn AppInfoCreateSupportsStartupNotification() u32 { 4 }
+
+fn commandlineName(commandline String) String {
+    const size = text.ByteLen(commandline)
+    var end u64 = 0
+    while end < size {
+        const byte = text.ByteAt(commandline, end) else { 0 }
+        if byte == 32 break
+        end += 1
+    }
+    const first = text.Slice(commandline, 0, end) else { return "custom" }
+    PathBasename(first)
+}
+
+/// g_app_info_create_from_commandline: an app info that runs a command line, with %u or %f appended.
+fn AppInfoCreateFromCommandline(commandline String, applicationName Option<String>, flags u32) Result<AppInfo, GioError> {
+    var execLine = commandline + " %f"
+    if (flags & AppInfoCreateSupportsUris()) != 0 {
+        execLine = commandline + " %u"
+    }
+    var name = ""
+    match applicationName {
+        Some(given): { name = text.Copy(given) }
+        None: { name = commandlineName(commandline) }
+    }
+    const pattern = texts.Cut(glibGettext("Custom definition for %s"), "%s")
+    const comment = pattern.Before + name + pattern.After
+    .Ok(AppInfo {
+        filename = .None
+        desktopId = .None
+        appId = .None
+        keyfile = keyfile.New()
+        name = .Some(name)
+        genericName = .None
+        fullname = .None
+        comment = .Some(comment)
+        iconName = .None
+        keywords = .None
+        onlyShowIn = .None
+        notShowIn = .None
+        tryExec = .None
+        exec = .Some(text.Copy(execLine))
+        binary = .Some(binaryFromExec(execLine))
+        path = .None
+        categories = .None
+        startupWmClass = .None
+        mimeTypes = .None
+        actions = collections.NewVec<String>()
+        nodisplay = true
+        hidden = false
+        terminal = (flags & AppInfoCreateNeedsTerminal()) != 0
+        startupNotify = (flags & AppInfoCreateSupportsStartupNotification()) != 0
+        noFuse = false
+    })
+}

@@ -1,0 +1,276 @@
+package sit
+
+extern c fn unixSignalActionNative(signum i32, wanted *void, previous *void) i32 as sigaction
+
+extern c fn unixSignalWriteNative(fd i32, data *u8, size usize) isize as write
+
+extern c fn unixSignalErrnoNative() *i32 as __errno_location
+
+export c var unixSignalWakeFd i32 as sit_unix_signal_wake_fd = -1
+
+extern c fn unixSignalHandler(signum i32) void as sit_unix_signal_handler {
+    const narrowed = u8.From(signum) else { 0 }
+    var number u8 = narrowed
+    // SAFETY: only async-signal-safe work: errno is kept around one write of one byte to a non-blocking pipe.
+    unsafe {
+        const location = unixSignalErrnoNative()
+        const saved = *location
+        discard unixSignalWriteNative(unixSignalWakeFd, addressOf(number), 1)
+        *location = saved
+    }
+}
+
+fn unixSignalHandlerPointer() extern c fn(i32) void {
+    unixSignalHandler
+}
+
+struct unixSignalSource {
+    id u32
+    signum i32
+    callback Option<fn() bool>
+}
+
+struct unixSignalTable {
+    readFd i32
+    watch u32
+    sources own arena<unixSignalSource>
+}
+
+@threadlocal
+var unixSignals unixSignalTable = unixSignalTable { readFd = -1 watch = 0 sources = newArena<unixSignalSource>() }
+
+fn unixSignalAllowed(signum i32) bool {
+    signum == 1 || signum == 2 || signum == 15 || signum == 10 || signum == 12 || signum == 28 || signum == 18
+}
+
+fn unixSignalInstall(signum i32, handled bool) void {
+    const disposition = nativeZeroed(152)
+    // SAFETY: action holds a zeroed struct sigaction: the handler at 0, an empty mask and the flags at 136.
+    unsafe {
+        const base = pointerAddress(disposition)
+        if handled {
+            *pointerFromAddress<*usize>(base) = pointerAddress(unixSignalHandlerPointer())
+            *pointerFromAddress<*i32>(base + 136) = 268435457
+        }
+        discard unixSignalActionNative(signum, pointerCast<*void>(disposition), pointerFromAddress<*void>(0))
+    }
+    // SAFETY: the storage came from nativeZeroed above and is released once.
+    unsafe {
+        nativeRelease(pointerCast<*void>(disposition))
+    }
+}
+
+fn unixSignalCount(&table unixSignalTable, signum i32) u32 {
+    var count u32 = 0
+    var index u64 = 0
+    while index < table.sources.len() {
+        const found = table.sources.take(index) else {
+            index += 1
+            continue
+        }
+        if found.signum == signum {
+            count += 1
+        }
+        table.sources.restore(index, $found)
+        index += 1
+    }
+    count
+}
+
+fn unixSignalEnsurePipe() bool {
+    const ready = unixSignals.Edit(fn(&table unixSignalTable) bool { table.readFd >= 0 })
+    if ready return true
+    const fds = nativeZeroed(8)
+    var result i32 = -1
+    var readFd i32 = -1
+    // SAFETY: fds holds two ints for pipe2; the write end is published for the signal handler.
+    unsafe {
+        result = selectionPipeNative(pointerCast<*i32>(fds), 526336)
+        const base = pointerAddress(fds)
+        readFd = *pointerFromAddress<*i32>(base)
+        if result == 0 {
+            unixSignalWakeFd = *pointerFromAddress<*i32>(base + 4)
+        }
+    }
+    // SAFETY: the storage came from nativeZeroed above and is released once.
+    unsafe {
+        nativeRelease(pointerCast<*void>(fds))
+    }
+    if result != 0 return false
+    const watch = AddFd(PriorityDefault(), readFd, 1, fn(condition u32) bool capture(readFd) {
+        discard condition
+        unixSignalDispatch(readFd)
+        true
+    })
+    unixSignals.Edit(fn(&table unixSignalTable) void capture(readFd, watch) {
+        table.readFd = readFd
+        table.watch = watch
+    })
+    true
+}
+
+fn unixSignalDrain(readFd i32) u64 {
+    var seen u64 = 0
+    const buffer = nativeZeroed(64)
+    while true {
+        var count isize = 0
+        // SAFETY: buffer holds 64 bytes and the read end is non-blocking.
+        unsafe {
+            count = fdSourceReadNative(readFd, pointerCast<*u8>(buffer), 64)
+        }
+        if count <= 0 break
+        var index isize = 0
+        while index < count {
+            var signum u8 = 0
+            // SAFETY: index is below the count of bytes read into buffer.
+            unsafe {
+                const at = usize.From(index) else { 0 }
+                signum = *pointerFromAddress<*u8>(pointerAddress(buffer) + at)
+            }
+            if signum < 64 {
+                seen = seen | (u64.From(1) << u64.From(signum))
+            }
+            index += 1
+        }
+    }
+    // SAFETY: the storage came from nativeZeroed above and is released once.
+    unsafe {
+        nativeRelease(pointerCast<*void>(buffer))
+    }
+    seen
+}
+
+fn unixSignalNextId(signum i32, after u32) u32 {
+    unixSignals.Edit(fn(&table unixSignalTable) u32 capture(signum, after) {
+        var next u32 = 0
+        var index u64 = 0
+        while index < table.sources.len() {
+            const found = table.sources.take(index) else {
+                index += 1
+                continue
+            }
+            if found.signum == signum && found.id > after && (next == 0 || found.id < next) {
+                next = found.id
+            }
+            table.sources.restore(index, $found)
+            index += 1
+        }
+        next
+    })
+}
+
+fn unixSignalTakeCallback(id u32) Option<fn() bool> {
+    unixSignals.Edit(fn(&table unixSignalTable) Option<fn() bool> capture(id) {
+        var taken Option<fn() bool> = .None
+        var index u64 = 0
+        while index < table.sources.len() {
+            const found = table.sources.take(index) else {
+                index += 1
+                continue
+            }
+            var source = found
+            if source.id == id {
+                taken = replace source.callback with .None
+            }
+            table.sources.restore(index, $source)
+            index += 1
+        }
+        taken
+    })
+}
+
+fn unixSignalRestoreCallback(id u32, $callback fn() bool) void {
+    var pending Option<fn() bool> = .Some(callback)
+    unixSignals.Edit(fn(&table unixSignalTable) void capture(id, &pending) {
+        var index u64 = 0
+        while index < table.sources.len() {
+            const found = table.sources.take(index) else {
+                index += 1
+                continue
+            }
+            var source = found
+            if source.id == id {
+                source.callback = replace pending with .None
+            }
+            table.sources.restore(index, $source)
+            index += 1
+        }
+    })
+}
+
+fn unixSignalDispatch(readFd i32) void {
+    const seen = unixSignalDrain(readFd)
+    var signum i32 = 1
+    while signum < 64 {
+        const bit = u64.From(signum) else { 0 }
+        if ((seen >> bit) & 1) == 1 {
+            var id = unixSignalNextId(signum, 0)
+            while id != 0 {
+                var held = unixSignalTakeCallback(id)
+                const taken = replace held with .None
+                match taken {
+                    Some(callback): {
+                        if callback() {
+                            unixSignalRestoreCallback(id, $callback)
+                        } else {
+                            discard RemoveSource(id)
+                        }
+                    }
+                    None: {}
+                }
+                id = unixSignalNextId(signum, id)
+            }
+        }
+        signum += 1
+    }
+}
+
+/// g_unix_signal_add_full: callback runs on the UI loop after signum is delivered (SIGHUP, SIGINT, SIGTERM,
+/// SIGUSR1, SIGUSR2, SIGWINCH or SIGCONT), until it returns false or the source is removed; deliveries between
+/// two dispatches coalesce. Zero for any other signal.
+fn UnixSignalAdd(priority i32, signum i32, $callback fn() bool) u32 {
+    if !unixSignalAllowed(signum) return 0
+    if !unixSignalEnsurePipe() return 0
+    const id = storeWatchSource(priority)
+    var pending Option<fn() bool> = .Some(callback)
+    const first = unixSignals.Edit(fn(&table unixSignalTable) bool capture(id, signum, &pending) {
+        const earlier = unixSignalCount(&table, signum)
+        const handler = replace pending with .None
+        discard table.sources.add(unixSignalSource { id = id signum = signum callback = handler })
+        earlier == 0
+    })
+    if first {
+        unixSignalInstall(signum, true)
+    }
+    id
+}
+
+/// The removal half of g_source_remove for a Unix signal source: when it was the last one for its signal, the
+/// default disposition comes back.
+fn stopUnixSignal(id u32) void {
+    var signum i32 = 0
+    const last = unixSignals.Edit(fn(&table unixSignalTable) bool capture(id, &signum) {
+        var kept = newArena<unixSignalSource>()
+        var position u64 = 0
+        var removed = false
+        while position < table.sources.len() {
+            const found = table.sources.take(position) else {
+                position += 1
+                continue
+            }
+            if found.id == id {
+                signum = found.signum
+                removed = true
+            } else {
+                discard kept.add($found)
+            }
+            position += 1
+        }
+        table.sources = kept
+        if !removed return false
+        unixSignalCount(&table, signum) == 0
+    })
+    if last {
+        unixSignalInstall(signum, false)
+    }
+}

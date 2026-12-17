@@ -1,0 +1,103 @@
+package sit.gio
+
+import std.text
+import texts
+
+extern c fn mountsStatfsNative(path *const u8, buffer *u8) i32 as statfs
+
+fn mountsIsIn(value String, set [String]) bool {
+    for entry in set {
+        if entry == value return true
+    }
+    false
+}
+
+/// g_unix_is_mount_path_system_internal: FHS top-level directories, the kernel trees and gvfs mounts.
+fn UnixIsMountPathSystemInternal(mountPath String) bool {
+    const ignored = [
+        "/", "/bin", "/boot", "/compat/linux/proc", "/compat/linux/sys", "/dev", "/etc", "/home", "/lib",
+        "/lib64", "/libexec", "/live/cow", "/live/image", "/media", "/mnt", "/opt", "/rescue", "/root",
+        "/sbin", "/srv", "/tmp", "/usr", "/usr/X11R6", "/usr/local", "/usr/obj", "/usr/ports", "/usr/src",
+        "/usr/xobj", "/var", "/var/crash", "/var/local", "/var", "/var/log", "/var/log/audit", "/var/mail",
+        "/var/run", "/run", "/var/tmp", "/proc", "/sbin", "/net", "/sys"
+    ]
+    if mountsIsIn(mountPath, ignored) return true
+    if text.StartsWith(mountPath, "/dev/") || text.StartsWith(mountPath, "/proc/") || text.StartsWith(mountPath, "/sys/") return true
+    text.EndsWith(mountPath, "/.gvfs")
+}
+
+/// g_unix_is_system_fs_type: virtual and kernel file system types; false for an empty type.
+fn UnixIsSystemFsType(fsType String) bool {
+    if fsType == "" return false
+    const ignored = [
+        "adfs", "afs", "auto", "autofs", "autofs4", "cgroup", "configfs", "cxfs", "debugfs", "devfs", "devpts",
+        "devtmpfs", "ecryptfs", "fdescfs", "fusectl", "gfs", "gfs2", "gpfs", "hugetlbfs", "kernfs", "linprocfs",
+        "linsysfs", "lustre", "lustre_lite", "mfs", "mqueue", "ncpfs", "nfsd", "nullfs", "ocfs2", "overlay",
+        "proc", "procfs", "pstore", "ptyfs", "rootfs", "rpc_pipefs", "securityfs", "selinuxfs", "sysfs", "tmpfs",
+        "usbfs"
+    ]
+    mountsIsIn(fsType, ignored)
+}
+
+/// g_unix_is_system_device_path: pseudo devices; false for an empty path.
+fn UnixIsSystemDevicePath(devicePath String) bool {
+    if devicePath == "" return false
+    mountsIsIn(devicePath, ["none", "sunrpc", "devpts", "nfsd", "/dev/loop", "/dev/vn"])
+}
+
+/// guess_system_internal: a mount GIO hides from the user; root is the mount's root path inside its file
+/// system, None when unknown.
+fn UnixGuessSystemInternal(mountPoint String, fsType String, device String, root Option<String>) bool {
+    if UnixIsSystemFsType(fsType) return true
+    if UnixIsSystemDevicePath(device) return true
+    if UnixIsMountPathSystemInternal(mountPoint) return true
+    match root {
+        Some(path): {
+            return path != "/"
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+/// The filesystem::size, filesystem::free and filesystem::used attributes of a local file.
+struct FilesystemInfo {
+    Size u64
+    Free u64
+    Used u64
+    HasSize bool
+}
+
+/// g_file_query_filesystem_info on a local path, from statfs as GIO reads it on Linux: no size for NCP
+/// and FUSE file systems that report no free blocks. None when statfs fails.
+fn QueryFilesystemInfo(path String) Option<FilesystemInfo> {
+    const name = texts.NewCText(path)
+    const buffer = uniZeroed(120)
+    var result i32 = -1
+    var fsType u64 = 0
+    var blockSize u64 = 0
+    var blocks u64 = 0
+    var blocksFree u64 = 0
+    var blocksAvailable u64 = 0
+    // SAFETY: name is NUL terminated and buffer holds the 120 bytes of a struct statfs.
+    unsafe {
+        result = mountsStatfsNative(name.Pointer(), pointerCast<*u8>(buffer))
+        const base = u64.From(pointerAddress(buffer))
+        fsType = *pointerFromAddress<*u64>(usize.From(base))
+        blockSize = *pointerFromAddress<*u64>(usize.From(base + 8))
+        blocks = *pointerFromAddress<*u64>(usize.From(base + 16))
+        blocksFree = *pointerFromAddress<*u64>(usize.From(base + 24))
+        blocksAvailable = *pointerFromAddress<*u64>(usize.From(base + 32))
+    }
+    uniRelease(buffer)
+    if result == -1 return .None
+    const noSize = blocksAvailable == 0 && blocksFree == 0 && (fsType == 22092 || fsType == 1702057286)
+    if noSize return .Some(FilesystemInfo { Size = 0 Free = 0 Used = 0 HasSize = false })
+    .Some(FilesystemInfo {
+        Size = blockSize * blocks
+        Free = blockSize * blocksAvailable
+        Used = blockSize * (blocks - blocksFree)
+        HasSize = true
+    })
+}

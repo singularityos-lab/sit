@@ -1,0 +1,258 @@
+package sit.gio
+
+import sinty.collections
+import std.bytes
+
+extern c fn randGetppidNative() i32 as getppid
+
+fn randStateSize() i32 { 624 }
+fn randShift() i32 { 397 }
+fn randWordMask() u64 { 0xFFFFFFFF }
+
+fn randWordAt(words collections.Vec<u64>, at i32) u64 {
+    var value u64 = 0
+    words.Visit(at, fn(word u64) void capture(&value) { value = word })
+    value
+}
+
+fn randSeedAt(seeds collections.Vec<u32>, at i32) u64 {
+    var value u64 = 0
+    seeds.Visit(at, fn(seed u32) void capture(&value) { value = u64.From(seed) })
+    value
+}
+
+/// GRand: the Mersenne Twister MT19937 generator of GLib.
+struct Rand {
+    mt collections.Vec<u64>
+    index i32
+
+    fn word(self, at i32) u64 {
+        randWordAt(self.mt, at)
+    }
+
+    fn twist(&self) void {
+        const size = randStateSize()
+        const shift = randShift()
+        var kk = 0
+        while kk < size {
+            const next = (kk + 1) % size
+            const y = (self.word(kk) & 0x80000000) | (self.word(next) & 0x7FFFFFFF)
+            var value = self.word((kk + shift) % size) ^ (y >> 1)
+            if (y & 1) == 1 { value = value ^ 0x9908B0DF }
+            self.mt.Put(kk, value)
+            kk += 1
+        }
+        self.index = 0
+    }
+
+    /// g_rand_set_seed.
+    fn SetSeed(&self, seed u32) void {
+        self.mt.Clear()
+        self.mt.Push(u64.From(seed))
+        var i = 1
+        while i < randStateSize() {
+            const previous = randWordAt(self.mt, i - 1)
+            const counter = u64.From(i) else { 0 }
+            self.mt.Push((1812433253 * (previous ^ (previous >> 30)) + counter) & randWordMask())
+            i += 1
+        }
+        self.index = randStateSize()
+    }
+
+    /// g_rand_set_seed_array.
+    fn SetSeedArray(&self, seeds collections.Vec<u32>) void {
+        self.SetSeed(19650218)
+        const size = randStateSize()
+        const length = seeds.Len()
+        if length == 0 return
+        var i = 1
+        var j = 0
+        var k = size
+        if length > size { k = length }
+        while k > 0 {
+            const previous = self.word(i - 1)
+            const key = randSeedAt(seeds, j)
+            const position = u64.From(j) else { 0 }
+            self.mt.Put(i, ((self.word(i) ^ ((previous ^ (previous >> 30)) * 1664525)) + key + position) & randWordMask())
+            i += 1
+            j += 1
+            if i >= size {
+                self.mt.Put(0, self.word(size - 1))
+                i = 1
+            }
+            if j >= length { j = 0 }
+            k -= 1
+        }
+        k = size - 1
+        while k > 0 {
+            const previous = self.word(i - 1)
+            const counter = u64.From(i) else { 0 }
+            const mixed = (self.word(i) ^ ((previous ^ (previous >> 30)) * 1566083941)) & randWordMask()
+            self.mt.Put(i, (mixed + randWordMask() + 1 - counter) & randWordMask())
+            i += 1
+            if i >= size {
+                self.mt.Put(0, self.word(size - 1))
+                i = 1
+            }
+            k -= 1
+        }
+        self.mt.Put(0, 0x80000000)
+        self.index = size
+    }
+
+    /// g_rand_int: 32 random bits.
+    fn Int(&self) u32 {
+        if self.index >= randStateSize() { self.twist() }
+        var y = self.word(self.index)
+        self.index += 1
+        y = y ^ (y >> 11)
+        y = y ^ ((y << 7) & 0x9D2C5680)
+        y = y ^ ((y << 15) & 0xEFC60000)
+        y = y ^ (y >> 18)
+        const value = u32.From(y & randWordMask()) else { 0 }
+        value
+    }
+
+    /// g_rand_int_range: uniform in [begin, end).
+    fn IntRange(&self, begin i32, end i32) i32 {
+        if end <= begin return begin
+        const span = i64.From(end) - i64.From(begin)
+        const dist = u64.From(span) else { return begin }
+        var maxvalue u64 = dist - 1
+        if dist <= 0x80000000 {
+            const half u64 = 0x80000000
+            var leftover = (half % dist) * 2
+            if leftover >= dist { leftover -= dist }
+            maxvalue = randWordMask() - leftover
+        }
+        var random = u64.From(self.Int())
+        while random > maxvalue { random = u64.From(self.Int()) }
+        const offset = i64.From(random % dist) else { return begin }
+        const result = i32.From(i64.From(begin) + offset) else { return begin }
+        result
+    }
+
+    /// g_rand_double: uniform in [0, 1).
+    fn Double(&self) f64 {
+        const transform = 2.3283064365386962890625e-10
+        while true {
+            var value = f64.From(self.Int()) * transform
+            value = (value + f64.From(self.Int())) * transform
+            if value < 1.0 return value
+        }
+        0.0
+    }
+
+    /// g_rand_double_range: uniform in [begin, end).
+    fn DoubleRange(&self, begin f64, end f64) f64 {
+        const r = self.Double()
+        r * end - (r - 1.0) * begin
+    }
+}
+
+/// g_rand_new_with_seed.
+fn NewRandWithSeed(seed u32) Rand {
+    var rand = Rand { mt = collections.NewVec<u64>() index = 0 }
+    rand.SetSeed(seed)
+    rand
+}
+
+/// g_rand_new_with_seed_array.
+fn NewRandWithSeedArray(seeds collections.Vec<u32>) Rand {
+    var rand = Rand { mt = collections.NewVec<u64>() index = 0 }
+    rand.SetSeedArray(seeds)
+    rand
+}
+
+fn randDeviceSeeds() collections.Vec<u32> {
+    var seeds = collections.NewVec<u32>()
+    match bytes.Random(16) {
+        Ok(data): {
+            var word = 0
+            while word < 4 {
+                var value u64 = 0
+                var part u64 = 0
+                while part < 4 {
+                    const at = u64.From(word * 4) else { 0 }
+                    const byte = data.At(at + part) else { 0 }
+                    value = value | (byte << (part * 8))
+                    part += 1
+                }
+                const narrowed = u32.From(value) else { 0 }
+                seeds.Push(narrowed)
+                word += 1
+            }
+            return seeds
+        }
+        Err(_): {}
+    }
+    const now = GetRealTime()
+    const seconds = u32.From((now / 1000000) & 0xFFFFFFFF) else { 0 }
+    const micros = u32.From(now % 1000000) else { 0 }
+    var pid i32 = 0
+    var parent i32 = 0
+    // SAFETY: getpid and getppid have no preconditions.
+    unsafe {
+        pid = gioGetpidNative()
+        parent = randGetppidNative()
+    }
+    seeds.Push(seconds)
+    seeds.Push(micros)
+    const pidSeed = u32.From(pid) else { 0 }
+    const parentSeed = u32.From(parent) else { 0 }
+    seeds.Push(pidSeed)
+    seeds.Push(parentSeed)
+    seeds
+}
+
+/// g_rand_new: seeded from the system random source, as GLib reads /dev/urandom.
+fn NewRand() Rand {
+    NewRandWithSeedArray(randDeviceSeeds())
+}
+
+struct globalRand {
+    started bool
+    rand Rand
+}
+
+/// The generator behind the g_random functions; each thread has its own.
+@threadlocal
+var randomGlobal globalRand = globalRand { started = false rand = Rand { mt = collections.NewVec<u64>() index = 0 } }
+
+fn withGlobalRand<R>(use fn(&Rand) R) R {
+    randomGlobal.Edit(fn(&state globalRand) R capture(use) {
+        if !state.started {
+            state.rand = NewRand()
+            state.started = true
+        }
+        use(&state.rand)
+    })
+}
+
+/// g_random_set_seed.
+fn RandomSetSeed(seed u32) void {
+    randomGlobal.Edit(fn(&state globalRand) void capture(seed) {
+        state.rand = NewRandWithSeed(seed)
+        state.started = true
+    })
+}
+
+/// g_random_int.
+fn RandomInt() u32 {
+    withGlobalRand<u32>(fn(&rand Rand) u32 { rand.Int() })
+}
+
+/// g_random_int_range.
+fn RandomIntRange(begin i32, end i32) i32 {
+    withGlobalRand<i32>(fn(&rand Rand) i32 capture(begin, end) { rand.IntRange(begin, end) })
+}
+
+/// g_random_double.
+fn RandomDouble() f64 {
+    withGlobalRand<f64>(fn(&rand Rand) f64 { rand.Double() })
+}
+
+/// g_random_double_range.
+fn RandomDoubleRange(begin f64, end f64) f64 {
+    withGlobalRand<f64>(fn(&rand Rand) f64 capture(begin, end) { rand.DoubleRange(begin, end) })
+}

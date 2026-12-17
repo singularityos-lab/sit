@@ -154,6 +154,33 @@ fn CompileRegex(pattern String) Result<Regex, GioError> {
     .Ok(Regex { program = program pattern = text.Copy(pattern) })
 }
 
+/// G_REGEX_CASELESS.
+fn RegexCompileFlagsCaseless() u32 { 1 }
+/// G_REGEX_MULTILINE.
+fn RegexCompileFlagsMultiline() u32 { 2 }
+/// G_REGEX_DOTALL.
+fn RegexCompileFlagsDotall() u32 { 4 }
+/// G_REGEX_EXTENDED.
+fn RegexCompileFlagsExtended() u32 { 8 }
+/// G_REGEX_OPTIMIZE: accepted and without effect, as in GLib since 2.74.
+fn RegexCompileFlagsOptimize() u32 { 8192 }
+/// G_REGEX_MATCH_DEFAULT.
+fn RegexMatchFlagsDefault() u32 { 0 }
+
+/// g_regex_new with the compile options GLib maps onto inline options; other options are
+/// rejected as GLib rejects unknown bits.
+fn NewRegex(pattern String, compileOptions u32, matchOptions u32) Result<Regex, GioError> {
+    const known = RegexCompileFlagsCaseless() | RegexCompileFlagsMultiline() | RegexCompileFlagsDotall() | RegexCompileFlagsExtended() | RegexCompileFlagsOptimize()
+    if (compileOptions & (4294967295 - known)) != 0 || matchOptions != 0 {
+        return .Err(GioError { Domain = .Regex Code = 4 Message = "Invalid regex options" })
+    }
+    const inline = i32.From(compileOptions & 15) else { 0 }
+    const program = compileRegexProgramWith(pattern, inline) else error {
+        return .Err(error)
+    }
+    .Ok(Regex { program = program pattern = text.Copy(pattern) })
+}
+
 fn NewRegexSubject(value String) RegexSubject {
     RegexSubject { value = text.Copy(value) }
 }

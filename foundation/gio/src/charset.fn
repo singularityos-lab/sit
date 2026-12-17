@@ -1,0 +1,239 @@
+package sit.gio
+
+import std.bytes
+import std.env
+import std.text
+import texts
+
+extern c fn charsetLanginfoNative(item i32) *const u8 as nl_langinfo
+extern c fn charsetIconvOpenNative(target *const u8, source *const u8) *void as iconv_open
+extern c fn charsetIconvNative(handle *void, input *u8, inputLeft *u8, output *u8, outputLeft *u8) usize as iconv
+extern c fn charsetIconvCloseNative(handle *void) i32 as iconv_close
+extern c fn charsetDgettextNative(domain *const u8, message *const u8) *const u8 as dgettext
+extern c fn charsetBindDomainNative(domain *const u8, directory *const u8) *const u8 as bindtextdomain
+extern c fn charsetBindCodesetNative(domain *const u8, codeset *const u8) *const u8 as bind_textdomain_codeset
+
+/// The charset a locale category uses and whether it is UTF-8.
+struct charsetInfo {
+    isUtf8 bool
+    name String
+}
+
+/// g_utf8_get_charset_internal: CHARSET overrides the locale, an empty codeset is ASCII.
+fn charsetResolve(raw String) charsetInfo {
+    const found = env.Get("CHARSET") else { return charsetFromRaw(raw) }
+    const forced = found else { return charsetFromRaw(raw) }
+    if forced == "" return charsetFromRaw(raw)
+    charsetInfo { isUtf8 = text.Contains(forced, "UTF-8") name = text.Copy(forced) }
+}
+
+fn charsetFromRaw(raw String) charsetInfo {
+    var name = text.Copy(raw)
+    if name == "" {
+        name = "ASCII"
+    }
+    charsetInfo { isUtf8 = text.Contains(name, "UTF-8") name = name }
+}
+
+fn charsetLanginfoText(item i32) String {
+    // SAFETY: nl_langinfo returns a NUL-terminated string owned by the C library.
+    unsafe {
+        return texts.TextFromPointer(charsetLanginfoNative(item))
+    }
+}
+
+/// _g_get_time_charset: the codeset of LC_TIME.
+fn timeCharset() charsetInfo {
+    charsetResolve(charsetLanginfoText(131182))
+}
+
+/// _g_get_ctype_charset: the codeset of LC_CTYPE.
+fn ctypeCharset() charsetInfo {
+    charsetResolve(charsetLanginfoText(14))
+}
+
+/// The bytes of nl_langinfo (item), without the terminator.
+fn charsetLanginfoBytes(item i32) own bytes.Bytes {
+    // SAFETY: nl_langinfo returns a NUL-terminated string owned by the C library.
+    unsafe {
+        const pointer = charsetLanginfoNative(item)
+        if isNull(pointer) return bytes.FromText("")
+        var length u64 = 0
+        while *(pointer + usize.From(length)) != 0 {
+            length += 1
+        }
+        const copied = bytes.CopyFromRaw(pointer, length) else { return bytes.FromText("") }
+        return copied
+    }
+}
+
+/// _g_time_locale_to_utf8 and _g_ctype_locale_to_utf8: locale bytes as UTF-8; None when they are not valid
+/// in the charset or the result holds a NUL.
+fn charsetLocaleToUtf8(data bytes.Bytes, charset charsetInfo) Option<String> {
+    if charset.isUtf8 {
+        const decoded = data.Text() else { return .None }
+        return .Some(text.Copy(decoded))
+    }
+    charsetConvertToUtf8(data, charset.name)
+}
+
+struct charsetPass {
+    grow bool
+    ok bool
+    value String
+
+    fn Value(self) Option<String> {
+        if !self.ok return .None
+        .Some(text.Copy(self.value))
+    }
+}
+
+/// convert_checked with CONVERT_CHECK_NO_NULS_IN_OUTPUT: iconv from source to UTF-8.
+fn charsetConvertToUtf8(data bytes.Bytes, source String) Option<String> {
+    const size = data.Len() else { return .None }
+    var capacity = size * 4 + 16
+    while capacity < 1073741824 {
+        const pass = charsetIconvPass(data, size, source, capacity)
+        if !pass.grow return pass.Value()
+        capacity = capacity * 2
+    }
+    .None
+}
+
+fn charsetIconvPass(data bytes.Bytes, size u64, source String, capacity u64) charsetPass {
+    const failed = charsetPass { grow = false ok = false value = "" }
+    const inputSize = usize.From(size + 1)
+    const outputSize = usize.From(capacity)
+    const target = texts.NewCText("UTF-8")
+    const from = texts.NewCText(source)
+    const input = uniZeroed(inputSize)
+    const output = uniZeroed(outputSize)
+    const slots = uniZeroed(32)
+    var opened = false
+    var status usize = 0
+    var flushed usize = 0
+    var errno i32 = 0
+    var left u64 = 0
+    var copiedInput = true
+    // SAFETY: input holds size + 1 bytes, output capacity bytes and slots the four words iconv reads and
+    // updates: the input pointer, the input bytes left, the output pointer and the output bytes left.
+    unsafe {
+        match data.CopyToRaw(pointerCast<*u8>(input), size + 1) {
+            Ok: {}
+            Err(_): {
+                copiedInput = false
+            }
+        }
+        const handle = charsetIconvOpenNative(target.Pointer(), from.Pointer())
+        opened = u64.From(pointerAddress(handle)) != 18446744073709551615
+        if opened && copiedInput {
+            const base = u64.From(pointerAddress(slots))
+            *pointerFromAddress<*u64>(usize.From(base)) = u64.From(pointerAddress(input))
+            *pointerFromAddress<*u64>(usize.From(base + 8)) = size
+            *pointerFromAddress<*u64>(usize.From(base + 16)) = u64.From(pointerAddress(output))
+            *pointerFromAddress<*u64>(usize.From(base + 24)) = capacity
+            status = charsetIconvNative(handle, pointerFromAddress<*u8>(usize.From(base)), pointerFromAddress<*u8>(usize.From(base + 8)), pointerFromAddress<*u8>(usize.From(base + 16)), pointerFromAddress<*u8>(usize.From(base + 24)))
+            if status == 18446744073709551615 {
+                errno = CurrentErrno()
+            }
+            if status != 18446744073709551615 {
+                flushed = charsetIconvNative(handle, pointerFromAddress<*u8>(0), pointerFromAddress<*u8>(0), pointerFromAddress<*u8>(usize.From(base + 16)), pointerFromAddress<*u8>(usize.From(base + 24)))
+                if flushed == 18446744073709551615 {
+                    errno = CurrentErrno()
+                }
+            }
+            left = *pointerFromAddress<*u64>(usize.From(base + 24))
+        }
+        if opened {
+            discard charsetIconvCloseNative(handle)
+        }
+    }
+    var result = failed
+    if errno == 7 {
+        result = charsetPass { grow = true ok = false value = "" }
+    }
+    if opened && copiedInput && errno == 0 {
+        match charsetOutputText(output, capacity - left) {
+            Some(converted): {
+                result = charsetPass { grow = false ok = true value = text.Copy(converted) }
+            }
+            None: {}
+        }
+    }
+    uniRelease(input)
+    uniRelease(output)
+    uniRelease(slots)
+    result
+}
+
+fn charsetOutputText(output *void, written u64) Option<String> {
+    // SAFETY: iconv wrote written bytes at the start of output.
+    unsafe {
+        const copied = bytes.CopyFromRaw(pointerCast<*const u8>(output), written) else { return .None }
+        var index u64 = 0
+        while index < written {
+            const byte = copied.At(index) else { return .None }
+            if byte == 0 return .None
+            index += 1
+        }
+        const decoded = copied.Text() else { return .None }
+        return .Some(text.Copy(decoded))
+    }
+}
+
+@threadlocal
+var charsetGlibDomainBound bool = false
+
+/// The glib20 text domain, bound once to the system locale directory with UTF-8 output as GLib does.
+fn glibDomain() texts.CText {
+    const bound = charsetGlibDomainBound.Edit(fn(&done bool) bool {
+        var was = false
+        if done {
+            was = true
+        }
+        done = true
+        was
+    })
+    const domain = texts.NewCText("glib20")
+    if !bound {
+        const directory = texts.NewCText("/usr/share/locale")
+        const codeset = texts.NewCText("UTF-8")
+        // SAFETY: the domain, directory and codeset are NUL-terminated and outlive the calls.
+        unsafe {
+            discard charsetBindDomainNative(domain.Pointer(), directory.Pointer())
+            discard charsetBindCodesetNative(domain.Pointer(), codeset.Pointer())
+        }
+    }
+    domain
+}
+
+fn glibDgettext(keyed String) String {
+    const domain = glibDomain()
+    const key = texts.NewCText(keyed)
+    // SAFETY: dgettext returns the key itself or a NUL-terminated string owned by the catalog.
+    unsafe {
+        return texts.TextFromPointer(charsetDgettextNative(domain.Pointer(), key.Pointer()))
+    }
+}
+
+/// _() in GLib: the message translated in the glib20 domain.
+fn glibGettext(message String) String {
+    glibDgettext(message)
+}
+
+/// g_dpgettext2 in the glib20 domain.
+fn glibPgettext(context String, message String) String {
+    const keyed = context + charsetContextSeparator() + message
+    const translated = glibDgettext(keyed)
+    if translated == keyed return text.Copy(message)
+    translated
+}
+
+fn charsetContextSeparator() String {
+    const made = bytes.NewBuilder(1) else { return "" }
+    var builder = made
+    builder.WriteByte(4) else { return "" }
+    const finished = builder.Finish() else { return "" }
+    const value = finished.Text() else { return "" }
+    text.Copy(value)
+}

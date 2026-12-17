@@ -126,6 +126,15 @@ fn encodeCodepoints(&values collections.Vec<u32>) String {
     encoded
 }
 
+/// g_unichar_to_utf8: the UTF-8 text of one code point, empty when it is not a scalar value.
+fn UnicharToUtf8(codepoint u32) String {
+    var builder = text.NewBuilder()
+    const written = builder.WriteCodePoint(u64.From(codepoint)) else { return "" }
+    if !written return ""
+    const encoded = builder.Finish() else { return "" }
+    encoded
+}
+
 /// g_utf8_normalize with G_NORMALIZE_NFD.
 fn Utf8NormalizeNfd(value String) String {
     var decomposed = utf8CanonicalDecomposition(value)
@@ -191,6 +200,21 @@ fn UnicharCategory(codepoint u32) u32 {
         category = hbUnicodeGeneralCategoryNative(hbUnicodeFuncsDefaultNative(), codepoint)
     }
     category
+}
+
+/// g_unichar_isupper: an uppercase letter.
+fn UnicharIsupper(codepoint u32) bool {
+    UnicharCategory(codepoint) == 9
+}
+
+/// g_unichar_islower: a lowercase letter.
+fn UnicharIslower(codepoint u32) bool {
+    UnicharCategory(codepoint) == 5
+}
+
+/// g_unichar_istitle: a titlecase letter.
+fn UnicharIstitle(codepoint u32) bool {
+    UnicharCategory(codepoint) == 8
 }
 
 /// g_unichar_isalnum: a letter or a decimal, letter or other number.
@@ -398,6 +422,21 @@ fn utf8NormalizeNfkc(&tables unicodeTables, value String) String {
     unicodeCanonicalComposition(&decomposed)
 }
 
+/// g_utf8_normalize with G_NORMALIZE_NFKD: compatibility decomposition, then canonical ordering.
+fn utf8NormalizeNfkd(&tables unicodeTables, value String) String {
+    unicodeEnsureTables(&tables)
+    var decomposed = collections.NewVec<u32>()
+    var index u64 = 0
+    const size = text.ByteLen(value)
+    while index < size {
+        const lead = uniByte(value, index)
+        unicharCompatibilityDecomposeInto(&tables, &decomposed, uniDecodeAt(value, index))
+        index += uniSequenceLength(lead)
+    }
+    unicodeCanonicalOrder(&decomposed)
+    encodeCodepoints(&decomposed)
+}
+
 /// g_utf8_casefold: every code point replaced by its full case folding.
 fn utf8Casefold(&tables unicodeTables, value String) String {
     unicodeEnsureTables(&tables)
@@ -454,4 +493,29 @@ fn strTokenizeAndFold(&tables unicodeTables, value String) collections.Vec<Strin
         words.Push(utf8Casefold(&tables, normal))
     }
     words
+}
+
+/// g_unichar_isspace: tab, newline, carriage return and form feed, and the space, line and paragraph separators.
+fn UnicharIsspace(codepoint u32) bool {
+    if codepoint == 9 || codepoint == 10 || codepoint == 13 || codepoint == 12 return true
+    const category = UnicharCategory(codepoint)
+    category == 27 || category == 28 || category == 29
+}
+
+fn utf8ByteOf(value String, offset u64) u32 {
+    const code = text.ByteAt(value, offset) else { return 0 }
+    const narrowed = u32.From(code) else { return 0 }
+    narrowed
+}
+
+/// g_utf8_get_char: the code point that starts at byte offset of a valid UTF-8 text, zero past its end.
+fn Utf8GetChar(value String, offset u64) u32 {
+    const lead = utf8ByteOf(value, offset)
+    if lead < 128 return lead
+    if lead < 224 return ((lead & 31) << 6) | (utf8ByteOf(value, offset + 1) & 63)
+    if lead < 240 {
+        return ((lead & 15) << 12) | ((utf8ByteOf(value, offset + 1) & 63) << 6) | (utf8ByteOf(value, offset + 2) & 63)
+    }
+    ((lead & 7) << 18) | ((utf8ByteOf(value, offset + 1) & 63) << 12) | ((utf8ByteOf(value, offset + 2) & 63) << 6) |
+        (utf8ByteOf(value, offset + 3) & 63)
 }

@@ -1,0 +1,36 @@
+package sit.gio
+
+import std.text
+
+/// g_get_user_cache_dir: XDG_CACHE_HOME when set and non-empty, else $HOME/.cache.
+fn XdgUserCacheDir() String {
+    match mimeEnv("XDG_CACHE_HOME") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return text.Copy(value)
+        }
+        None: {}
+    }
+    BuildFilename(HomeDirectory(), ".cache")
+}
+
+/// g_get_user_runtime_dir: XDG_RUNTIME_DIR when set and non-empty, else the user cache directory.
+fn XdgUserRuntimeDir() String {
+    match mimeEnv("XDG_RUNTIME_DIR") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return text.Copy(value)
+        }
+        None: {}
+    }
+    XdgUserCacheDir()
+}
+
+/// g_get_user_state_dir: XDG_STATE_HOME when set and non-empty, else $HOME/.local/state.
+fn XdgUserStateDir() String {
+    match mimeEnv("XDG_STATE_HOME") {
+        Some(value): {
+            if text.ByteLen(value) > 0 return text.Copy(value)
+        }
+        None: {}
+    }
+    BuildFilename(BuildFilename(HomeDirectory(), ".local"), "state")
+}

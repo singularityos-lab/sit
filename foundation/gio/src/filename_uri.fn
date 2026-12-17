@@ -1,0 +1,139 @@
+package sit.gio
+
+import std.bytes
+import std.text
+
+/// The path and the host that g_filename_from_uri returns.
+struct FilenameFromUriResult {
+    Filename String
+    Hostname Option<String>
+}
+
+fn uriByte(value String, index u64) u64 {
+    const code = text.ByteAt(value, index) else { return 0 }
+    u64.From(code)
+}
+
+fn uriHexValue(code u64) u64 {
+    if code >= 48 && code <= 57 return code - 48
+    if code >= 65 && code <= 70 return code - 55
+    if code >= 97 && code <= 102 return code - 87
+    16
+}
+
+fn uriCasePrefix(value String, start u64, prefix String) bool {
+    const size = text.ByteLen(prefix)
+    if text.ByteLen(value) < start + size return false
+    var index u64 = 0
+    while index < size {
+        var have = uriByte(value, start + index)
+        var want = uriByte(prefix, index)
+        if have >= 65 && have <= 90 { have += 32 }
+        if want >= 65 && want <= 90 { want += 32 }
+        if have != want return false
+        index += 1
+    }
+    true
+}
+
+fn uriUnescape(value String, start u64, end u64, illegal String, asciiMustNotBeEscaped bool) Option<String> {
+    const made = bytes.NewBuilder(end - start + 1) else { return .None }
+    var builder = made
+    var index = start
+    while index < end {
+        var code = uriByte(value, index)
+        if code == 37 {
+            if index + 3 > end return .None
+            const high = uriHexValue(uriByte(value, index + 1))
+            const low = uriHexValue(uriByte(value, index + 2))
+            if high > 15 || low > 15 return .None
+            code = (high << 4) | low
+            if code == 0 return .None
+            if asciiMustNotBeEscaped && code <= 127 return .None
+            var position u64 = 0
+            while position < text.ByteLen(illegal) {
+                if uriByte(illegal, position) == code return .None
+                position += 1
+            }
+            index += 2
+        }
+        builder.WriteByte(code) else { return .None }
+        index += 1
+    }
+    const finished = builder.Finish() else { return .None }
+    const decodedText = finished.Text() else { return .None }
+    .Some(text.Copy(decodedText))
+}
+
+fn uriAsciiAlnum(code u64) bool {
+    (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+fn uriAsciiAlpha(code u64) bool {
+    (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+fn uriHostnameValid(hostname String) bool {
+    const size = text.ByteLen(hostname)
+    if size == 0 return true
+    var index u64 = 0
+    while true {
+        var code = uriByte(hostname, index)
+        index += 1
+        if !uriAsciiAlnum(code) return false
+        const first = code
+        var last = code
+        code = uriByte(hostname, index)
+        index += 1
+        while uriAsciiAlnum(code) || code == 45 {
+            last = code
+            code = uriByte(hostname, index)
+            index += 1
+        }
+        if last == 45 return false
+        if code == 0 || (code == 46 && index >= size) return uriAsciiAlpha(first)
+        if code != 46 return false
+    }
+    false
+}
+
+/// g_filename_from_uri on Unix: the local path of a file URI with its query and fragment dropped, and the host
+/// when the URI names one. None when the URI is not an absolute file URI, its host is invalid, it escapes a
+/// slash or a NUL, or the path is not UTF-8.
+fn FilenameFromUri(uri String) Option<FilenameFromUriResult> {
+    if !uriCasePrefix(uri, 0, "file:/") return .None
+    var end = text.ByteLen(uri)
+    var index u64 = 5
+    while index < end {
+        if uriByte(uri, index) == 63 {
+            end = index
+            break
+        }
+        index += 1
+    }
+    index = 5
+    while index < end {
+        if uriByte(uri, index) == 35 {
+            end = index
+            break
+        }
+        index += 1
+    }
+    if uriCasePrefix(uri, 5, "///") && end >= 8 {
+        const local = uriUnescape(uri, 7, end, "/", false) else { return .None }
+        return .Some(FilenameFromUriResult { Filename = local Hostname = .None })
+    }
+    if !uriCasePrefix(uri, 5, "//") || end < 7 {
+        const bare = uriUnescape(uri, 5, end, "/", false) else { return .None }
+        return .Some(FilenameFromUriResult { Filename = bare Hostname = .None })
+    }
+    var slash u64 = 7
+    while slash < end && uriByte(uri, slash) != 47 {
+        slash += 1
+    }
+    if slash >= end return .None
+    const host = uriUnescape(uri, 7, slash, "", true) else { return .None }
+    if !uriHostnameValid(host) return .None
+    const remote = uriUnescape(uri, slash, end, "/", false) else { return .None }
+    .Some(FilenameFromUriResult { Filename = remote Hostname = .Some(host) })
+}

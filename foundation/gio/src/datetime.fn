@@ -1,0 +1,1339 @@
+package sit.gio
+
+import reals
+import sinty.collections
+import std.bytes
+import std.format
+import std.text
+
+extern c fn datetimeClockNative(clock i32, spec *u8) i32 as clock_gettime
+extern c fn datetimeNanosleepNative(request *u8, remaining *u8) i32 as nanosleep
+
+fn dtUsecPerSecond() i64 { 1000000 }
+
+fn dtUsecPerMinute() i64 { 60000000 }
+
+fn dtUsecPerHour() i64 { 3600000000 }
+
+fn dtUsecPerDay() i64 { 86400000000 }
+
+fn dtSecPerDay() i64 { 86400 }
+
+fn dtUnixEpochStart() i64 { 719163 }
+
+fn dtMaxInt64() i64 { 9223372036854775807 }
+
+fn dtMinInt64() i64 { -9223372036854775807 - 1 }
+
+fn dtLeap(year i64) bool {
+    year % 4 == 0 && !(year % 100 == 0 && year % 400 != 0)
+}
+
+/// days_in_months[leap][month].
+fn dtDaysInMonth(leap bool, month i64) i64 {
+    if month == 2 && leap return 29
+    if month == 2 return 28
+    if month == 4 || month == 6 || month == 9 || month == 11 return 30
+    31
+}
+
+/// days_in_year[0][month]: the days before the first of month + 1 in a common year.
+fn dtDaysBefore(month i64) i64 {
+    var total i64 = 0
+    var index i64 = 1
+    while index <= month {
+        total += dtDaysInMonth(false, index)
+        index += 1
+    }
+    total
+}
+
+/// ymd_to_days: day 1 is 0001-01-01 of the proleptic Gregorian calendar.
+fn dtYmdToDays(year i64, month i64, day i64) i64 {
+    var days = (year - 1) * 365 + (year - 1) / 4 - (year - 1) / 100 + (year - 1) / 400
+    days += dtDaysBefore(month - 1)
+    var dayOfMonth = day
+    if dtLeap(year) && month > 2 {
+        dayOfMonth += 1
+    }
+    days + dayOfMonth
+}
+
+fn dtInstantToUnix(instant i64) i64 {
+    instant / dtUsecPerSecond() - dtUnixEpochStart() * dtSecPerDay()
+}
+
+fn dtInstantToUnixUsecs(instant i64) i64 {
+    instant - dtUnixEpochStart() * dtSecPerDay() * dtUsecPerSecond()
+}
+
+/// The year, month and day of a DateTime.
+struct DateTimeYmd {
+    Year i32
+    Month i32
+    Day i32
+}
+
+/// g_date_time_get_week_number.
+struct dtWeekNumber {
+    week i32
+    dayOfWeek i32
+    dayOfYear i32
+}
+
+/// GDateTime: a day counted from 0001-01-01 and the microseconds into it, local to an interval of a zone.
+struct DateTime implements collections.Cloner<DateTime> {
+    tz TimeZone
+    interval i32
+    usec i64
+    days i64
+
+    fn Clone(self) DateTime {
+        DateTime { tz = self.tz.Clone() interval = self.interval usec = self.usec days = self.days }
+    }
+
+    fn toInstant(self) i64 {
+        const offset = i64.From(self.tz.GetOffset(self.interval)) * dtUsecPerSecond()
+        self.days * dtUsecPerDay() + self.usec - offset
+    }
+
+    /// g_date_time_deal_with_date_change: moves a time that a daylight change skipped, keeping the daylight
+    /// flag of the old interval.
+    fn dealWithDateChange(&self) bool {
+        if self.days < 1 || self.days > 3652059 return false
+        var kind = TimeType.Standard
+        if self.tz.IsDst(self.interval) {
+            kind = .Daylight
+        }
+        var fullTime = self.days * dtUsecPerDay() + self.usec
+        const usec = fullTime % dtUsecPerSecond()
+        fullTime = fullTime / dtUsecPerSecond()
+        fullTime -= dtUnixEpochStart() * dtSecPerDay()
+        const adjusted = self.tz.AdjustTime(kind, fullTime)
+        self.interval = adjusted.Interval
+        fullTime = adjusted.Time + dtUnixEpochStart() * dtSecPerDay()
+        fullTime = fullTime * dtUsecPerSecond() + usec
+        self.days = fullTime / dtUsecPerDay()
+        self.usec = fullTime % dtUsecPerDay()
+        true
+    }
+
+    fn replaceDays(self, days i64) Option<DateTime> {
+        var replaced = DateTime { tz = self.tz.Clone() interval = self.interval usec = self.usec days = days }
+        if !replaced.dealWithDateChange() return .None
+        .Some(replaced)
+    }
+
+    /// g_date_time_add.
+    fn Add(self, timespan i64) Option<DateTime> {
+        dtFromInstant(self.tz.Clone(), timespan + self.toInstant())
+    }
+
+    /// g_date_time_add_years.
+    fn AddYears(self, years i32) Option<DateTime> {
+        if years < -10000 || years > 10000 return .None
+        const ymd = self.GetYmd()
+        const year = i64.From(ymd.Year + years)
+        var day = i64.From(ymd.Day)
+        if ymd.Month == 2 && day == 29 && !dtLeap(year) {
+            day = 28
+        }
+        self.replaceDays(dtYmdToDays(year, i64.From(ymd.Month), day))
+    }
+
+    /// g_date_time_add_months.
+    fn AddMonths(self, months i32) Option<DateTime> {
+        const ymd = self.GetYmd()
+        if months < -120000 || months > 120000 return .None
+        const moved = dtMoveMonths(i64.From(ymd.Year), i64.From(ymd.Month), i64.From(months))
+        var day = i64.From(ymd.Day)
+        const limit = dtDaysInMonth(dtLeap(moved.year), moved.month)
+        if day > limit {
+            day = limit
+        }
+        self.replaceDays(dtYmdToDays(moved.year, moved.month, day))
+    }
+
+    /// g_date_time_add_weeks.
+    fn AddWeeks(self, weeks i32) Option<DateTime> {
+        self.AddDays(weeks * 7)
+    }
+
+    /// g_date_time_add_days.
+    fn AddDays(self, days i32) Option<DateTime> {
+        if days < -3660000 || days > 3660000 return .None
+        self.replaceDays(self.days + i64.From(days))
+    }
+
+    /// g_date_time_add_hours.
+    fn AddHours(self, hours i32) Option<DateTime> {
+        self.Add(i64.From(hours) * dtUsecPerHour())
+    }
+
+    /// g_date_time_add_minutes.
+    fn AddMinutes(self, minutes i32) Option<DateTime> {
+        self.Add(i64.From(minutes) * dtUsecPerMinute())
+    }
+
+    /// g_date_time_add_seconds.
+    fn AddSeconds(self, seconds f64) Option<DateTime> {
+        self.Add(reals.Whole(seconds * 1000000.0))
+    }
+
+    /// g_date_time_add_full: years, months and days on the calendar, then hours, minutes and seconds on the
+    /// clock.
+    fn AddFull(self, years i32, months i32, days i32, hours i32, minutes i32, seconds f64) Option<DateTime> {
+        const ymd = self.GetYmd()
+        const allMonths = i64.From(months) + i64.From(years) * 12
+        if allMonths < -120000 || allMonths > 120000 return .None
+        if days < -3660000 || days > 3660000 return .None
+        const moved = dtMoveMonths(i64.From(ymd.Year), i64.From(ymd.Month), allMonths)
+        var day = i64.From(ymd.Day)
+        const limit = dtDaysInMonth(dtLeap(moved.year), moved.month)
+        if day > limit {
+            day = limit
+        }
+        var fullTime = self.usec / dtUsecPerSecond() + dtSecPerDay() * (dtYmdToDays(moved.year, moved.month, day) + i64.From(days) - dtUnixEpochStart())
+        var kind = TimeType.Standard
+        if self.tz.IsDst(self.interval) {
+            kind = .Daylight
+        }
+        const adjusted = self.tz.AdjustTime(kind, fullTime)
+        fullTime = adjusted.Time - i64.From(self.tz.GetOffset(adjusted.Interval))
+        fullTime += dtUnixEpochStart() * dtSecPerDay()
+        fullTime = fullTime * dtUsecPerSecond() + self.usec % dtUsecPerSecond()
+        fullTime += i64.From(hours) * dtUsecPerHour() + i64.From(minutes) * dtUsecPerMinute() + reals.Whole(seconds * 1000000.0)
+        const interval = self.tz.FindInterval(.Universal, dtInstantToUnix(fullTime))
+        fullTime += dtUsecPerSecond() * i64.From(self.tz.GetOffset(interval))
+        .Some(DateTime { tz = self.tz.Clone() interval = interval days = fullTime / dtUsecPerDay() usec = fullTime % dtUsecPerDay() })
+    }
+
+    /// g_date_time_compare: -1, 0 or 1.
+    fn Compare(self, other DateTime) i32 {
+        const difference = self.Difference(other)
+        if difference < 0 return -1
+        if difference > 0 return 1
+        0
+    }
+
+    /// g_date_time_difference: microseconds from begin to self.
+    fn Difference(self, begin DateTime) i64 {
+        self.toInstant() - begin.toInstant()
+    }
+
+    /// g_date_time_hash.
+    fn Hash(self) u32 {
+        const instant = u64.From(self.toInstant()) else { return 0 }
+        const low = u32.From(instant & 4294967295) else { return 0 }
+        low
+    }
+
+    /// g_date_time_equal.
+    fn Equal(self, other DateTime) bool {
+        self.Difference(other) == 0
+    }
+
+    /// g_date_time_get_ymd.
+    fn GetYmd(self) DateTimeYmd {
+        var remaining = self.days - 1
+        var year = (remaining / 146097) * 400 + 1
+        remaining = remaining % 146097
+        const y100 = remaining / 36524
+        remaining = remaining % 36524
+        year += y100 * 100
+        const y4 = remaining / 1461
+        remaining = remaining % 1461
+        year += y4 * 4
+        const y1 = remaining / 365
+        year += y1
+        remaining = remaining % 365
+        if y1 == 4 || y100 == 4 {
+            const previous = i32.From(year - 1) else { 0 }
+            return DateTimeYmd { Year = previous Month = 12 Day = 31 }
+        }
+        const leap = y1 == 3 && (y4 != 24 || y100 == 3)
+        var month = (remaining + 50) / 32
+        var preceding = dtDaysBefore(month - 1)
+        if month > 2 && leap {
+            preceding += 1
+        }
+        if preceding > remaining {
+            month -= 1
+            preceding -= dtDaysInMonth(leap, month)
+        }
+        remaining -= preceding
+        const outYear = i32.From(year) else { 0 }
+        const outMonth = i32.From(month) else { 0 }
+        const outDay = i32.From(remaining + 1) else { 0 }
+        DateTimeYmd { Year = outYear Month = outMonth Day = outDay }
+    }
+
+    /// g_date_time_get_year.
+    fn GetYear(self) i32 {
+        self.GetYmd().Year
+    }
+
+    /// g_date_time_get_month.
+    fn GetMonth(self) i32 {
+        self.GetYmd().Month
+    }
+
+    /// g_date_time_get_day_of_month.
+    fn GetDayOfMonth(self) i32 {
+        self.GetYmd().Day
+    }
+
+    fn weekNumber(self) dtWeekNumber {
+        const ymd = self.GetYmd()
+        const year = ymd.Year
+        const month = ymd.Month
+        const day = ymd.Day
+        var a = year
+        var e i32 = 0
+        var f i32 = 0
+        var b i32 = 0
+        var c i32 = 0
+        var s i32 = 0
+        if month <= 2 {
+            a = self.GetYear() - 1
+            b = a / 4 - a / 100 + a / 400
+            c = (a - 1) / 4 - (a - 1) / 100 + (a - 1) / 400
+            s = b - c
+            e = 0
+            f = day - 1 + 31 * (month - 1)
+        }
+        if month > 2 {
+            a = year
+            b = a / 4 - a / 100 + a / 400
+            c = (a - 1) / 4 - (a - 1) / 100 + (a - 1) / 400
+            s = b - c
+            e = s + 1
+            f = day + (153 * (month - 3) + 2) / 5 + 58 + s
+        }
+        const g = (a + b) % 7
+        const d = (f + g - e) % 7
+        const n = f + 3 - d
+        var week = n / 7 + 1
+        if n < 0 {
+            week = 53 - (g - s) / 5
+        }
+        if n >= 0 && n > 364 + s {
+            week = 1
+        }
+        dtWeekNumber { week = week dayOfWeek = d + 1 dayOfYear = f + 1 }
+    }
+
+    /// g_date_time_get_week_numbering_year.
+    fn GetWeekNumberingYear(self) i32 {
+        const ymd = self.GetYmd()
+        const weekday = self.GetDayOfWeek()
+        if ymd.Month == 1 && ymd.Day - weekday <= -4 return ymd.Year - 1
+        if ymd.Month == 12 && ymd.Day - weekday >= 28 return ymd.Year + 1
+        ymd.Year
+    }
+
+    /// g_date_time_get_week_of_year.
+    fn GetWeekOfYear(self) i32 {
+        self.weekNumber().week
+    }
+
+    /// g_date_time_get_day_of_week: Monday 1 to Sunday 7.
+    fn GetDayOfWeek(self) i32 {
+        const weekday = i32.From((self.days - 1) % 7 + 1) else { 1 }
+        weekday
+    }
+
+    /// g_date_time_get_day_of_year.
+    fn GetDayOfYear(self) i32 {
+        self.weekNumber().dayOfYear
+    }
+
+    /// g_date_time_get_hour.
+    fn GetHour(self) i32 {
+        const hour = i32.From(self.usec / dtUsecPerHour()) else { 0 }
+        hour
+    }
+
+    /// g_date_time_get_minute.
+    fn GetMinute(self) i32 {
+        const minute = i32.From((self.usec % dtUsecPerHour()) / dtUsecPerMinute()) else { 0 }
+        minute
+    }
+
+    /// g_date_time_get_second.
+    fn GetSecond(self) i32 {
+        const second = i32.From((self.usec % dtUsecPerMinute()) / dtUsecPerSecond()) else { 0 }
+        second
+    }
+
+    /// g_date_time_get_microsecond.
+    fn GetMicrosecond(self) i32 {
+        const micro = i32.From(self.usec % dtUsecPerSecond()) else { 0 }
+        micro
+    }
+
+    /// g_date_time_get_seconds.
+    fn GetSeconds(self) f64 {
+        reals.Of(self.usec % dtUsecPerMinute()) / 1000000.0
+    }
+
+    /// g_date_time_to_unix.
+    fn ToUnix(self) i64 {
+        dtInstantToUnix(self.toInstant())
+    }
+
+    /// g_date_time_to_unix_usec.
+    fn ToUnixUsec(self) i64 {
+        dtInstantToUnixUsecs(self.toInstant())
+    }
+
+    /// g_date_time_get_utc_offset: microseconds east of UTC.
+    fn GetUtcOffset(self) i64 {
+        i64.From(self.tz.GetOffset(self.interval)) * dtUsecPerSecond()
+    }
+
+    /// g_date_time_get_timezone.
+    fn GetTimezone(self) TimeZone {
+        self.tz.Clone()
+    }
+
+    /// g_date_time_get_timezone_abbreviation.
+    fn GetTimezoneAbbreviation(self) String {
+        self.tz.GetAbbreviation(self.interval)
+    }
+
+    /// g_date_time_is_daylight_savings.
+    fn IsDaylightSavings(self) bool {
+        self.tz.IsDst(self.interval)
+    }
+
+    /// g_date_time_to_timezone.
+    fn ToTimezone(self, tz TimeZone) Option<DateTime> {
+        dtFromInstant(tz, self.toInstant())
+    }
+
+    /// g_date_time_to_local.
+    fn ToLocal(self) Option<DateTime> {
+        self.ToTimezone(NewTimeZoneLocal())
+    }
+
+    /// g_date_time_to_utc.
+    fn ToUtc(self) Option<DateTime> {
+        self.ToTimezone(NewTimeZoneUtc())
+    }
+
+    /// g_date_time_format: strftime-like conversions with GLib's extensions, names from the LC_TIME locale;
+    /// None when the format is invalid or the locale data cannot be converted to UTF-8.
+    fn Format(self, pattern String) Option<String> {
+        const charset = timeCharset()
+        const compatible = charset.isUtf8 || charset.name == "ASCII" || charset.name == "ANSI_X3.4-1968"
+        var out = ""
+        if !dtFormatUtf8(self, pattern, &out, compatible) return .None
+        .Some(out)
+    }
+
+    /// g_date_time_format_iso8601.
+    fn FormatIso8601(self) Option<String> {
+        var pattern = "%C%y-%m-%dT%H:%M:%S"
+        if self.usec % dtUsecPerSecond() != 0 {
+            pattern = "%C%y-%m-%dT%H:%M:%S.%f"
+        }
+        const main = self.Format(pattern) else { return .None }
+        if self.GetUtcOffset() == 0 return .Some(main + "Z")
+        const zone = self.Format("%:::z") else { return .None }
+        .Some(main + zone)
+    }
+}
+
+struct dtYearMonth {
+    year i64
+    month i64
+}
+
+fn dtMoveMonths(year i64, month i64, months i64) dtYearMonth {
+    var movedYear = year + months / 12
+    var movedMonth = month + months % 12
+    if movedMonth < 1 {
+        movedMonth += 12
+        movedYear -= 1
+    }
+    if movedMonth > 12 {
+        movedMonth -= 12
+        movedYear += 1
+    }
+    dtYearMonth { year = movedYear month = movedMonth }
+}
+
+/// g_date_time_from_instant.
+fn dtFromInstant(tz TimeZone, instant i64) Option<DateTime> {
+    if instant < 0 || instant > 1000000000000000000 return .None
+    const interval = tz.FindInterval(.Universal, dtInstantToUnix(instant))
+    const local = instant + i64.From(tz.GetOffset(interval)) * dtUsecPerSecond()
+    const days = local / dtUsecPerDay()
+    if days < 1 || days > 3652059 return .None
+    .Some(DateTime { tz = tz.Clone() interval = interval days = days usec = local % dtUsecPerDay() })
+}
+
+/// g_date_time_new_from_unix: microseconds since the epoch.
+fn dtFromUnix(tz TimeZone, usecs i64) Option<DateTime> {
+    if usecs > dtInstantToUnixUsecs(dtMaxInt64()) return .None
+    dtFromInstant(tz, usecs + dtUnixEpochStart() * dtSecPerDay() * dtUsecPerSecond())
+}
+
+/// g_date_time_new_now.
+fn NewDateTimeNow(tz TimeZone) Option<DateTime> {
+    dtFromUnix(tz, GetRealTime())
+}
+
+/// g_date_time_new_now_local.
+fn NewDateTimeNowLocal() Option<DateTime> {
+    NewDateTimeNow(NewTimeZoneLocal())
+}
+
+/// g_date_time_new_now_utc.
+fn NewDateTimeNowUtc() Option<DateTime> {
+    NewDateTimeNow(NewTimeZoneUtc())
+}
+
+/// g_date_time_new_from_unix_local.
+fn NewDateTimeFromUnixLocal(seconds i64) Option<DateTime> {
+    if seconds > dtMaxInt64() / dtUsecPerSecond() || seconds < dtMinInt64() / dtUsecPerSecond() return .None
+    dtFromUnix(NewTimeZoneLocal(), seconds * dtUsecPerSecond())
+}
+
+/// g_date_time_new_from_unix_local_usec.
+fn NewDateTimeFromUnixLocalUsec(usecs i64) Option<DateTime> {
+    dtFromUnix(NewTimeZoneLocal(), usecs)
+}
+
+/// g_date_time_new_from_unix_utc.
+fn NewDateTimeFromUnixUtc(seconds i64) Option<DateTime> {
+    if seconds > dtMaxInt64() / dtUsecPerSecond() || seconds < dtMinInt64() / dtUsecPerSecond() return .None
+    dtFromUnix(NewTimeZoneUtc(), seconds * dtUsecPerSecond())
+}
+
+/// g_date_time_new_from_unix_utc_usec.
+fn NewDateTimeFromUnixUtcUsec(usecs i64) Option<DateTime> {
+    dtFromUnix(NewTimeZoneUtc(), usecs)
+}
+
+/// g_date_time_new: a local time in tz; a time a daylight change skipped moves forward. None outside
+/// 0001-01-01 to 9999-12-31 or for an invalid field.
+fn NewDateTime(tz TimeZone, year i32, month i32, day i32, hour i32, minute i32, seconds f64) Option<DateTime> {
+    if year < 1 || year > 9999 || month < 1 || month > 12 return .None
+    const wideYear = i64.From(year)
+    const wideMonth = i64.From(month)
+    if day < 1 || i64.From(day) > dtDaysInMonth(dtLeap(wideYear), wideMonth) return .None
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 return .None
+    if seconds != seconds || seconds < 0.0 || seconds >= 60.0 return .None
+    const days = dtYmdToDays(wideYear, wideMonth, i64.From(day))
+    var fullTime = dtSecPerDay() * (days - dtUnixEpochStart()) + 3600 * i64.From(hour) + 60 * i64.From(minute) + reals.Whole(seconds)
+    const adjusted = tz.AdjustTime(.Standard, fullTime)
+    var usec = reals.Whole(seconds * 1000000.0)
+    const usecd = reals.Of(usec + 1) * 0.000001
+    if usecd <= seconds {
+        usec += 1
+    }
+    fullTime = adjusted.Time + dtUnixEpochStart() * dtSecPerDay()
+    const dayUsec = (fullTime % dtSecPerDay()) * dtUsecPerSecond() + usec % dtUsecPerSecond()
+    .Some(DateTime { tz = tz.Clone() interval = adjusted.Interval days = fullTime / dtSecPerDay() usec = dayUsec })
+}
+
+/// g_date_time_new_local.
+fn NewDateTimeLocal(year i32, month i32, day i32, hour i32, minute i32, seconds f64) Option<DateTime> {
+    NewDateTime(NewTimeZoneLocal(), year, month, day, hour, minute, seconds)
+}
+
+/// g_date_time_new_utc.
+fn NewDateTimeUtc(year i32, month i32, day i32, hour i32, minute i32, seconds f64) Option<DateTime> {
+    NewDateTime(NewTimeZoneUtc(), year, month, day, hour, minute, seconds)
+}
+
+/// g_date_time_new_ordinal.
+fn dtNewOrdinal(tz TimeZone, year i32, ordinalDay i32, hour i32, minute i32, seconds f64) Option<DateTime> {
+    var limit i32 = 365
+    if dtLeap(i64.From(year)) {
+        limit = 366
+    }
+    if ordinalDay < 1 || ordinalDay > limit return .None
+    const start = NewDateTime(tz, year, 1, 1, hour, minute, seconds) else { return .None }
+    var shifted = start
+    shifted.days += i64.From(ordinalDay - 1)
+    .Some(shifted)
+}
+
+/// g_date_time_new_week.
+fn dtNewWeek(tz TimeZone, year i32, week i32, weekDay i32, hour i32, minute i32, seconds f64) Option<DateTime> {
+    const wide = i64.From(year)
+    const p = (wide * 365 + wide / 4 - wide / 100 + wide / 400) % 7
+    var maxWeek i32 = 52
+    if p == 4 {
+        maxWeek = 53
+    }
+    if week < 1 || week > maxWeek || weekDay < 1 || weekDay > 7 return .None
+    const jan4 = NewDateTime(tz.Clone(), year, 1, 4, 0, 0, 0.0) else { return .None }
+    const jan4WeekDay = jan4.weekNumber().dayOfWeek
+    var ordinalDay = week * 7 + weekDay - (jan4WeekDay + 3)
+    var actualYear = year
+    if ordinalDay < 0 {
+        actualYear -= 1
+        ordinalDay += dtYearLength(actualYear)
+        return dtNewOrdinal(tz, actualYear, ordinalDay, hour, minute, seconds)
+    }
+    if ordinalDay > dtYearLength(actualYear) {
+        ordinalDay -= dtYearLength(actualYear)
+        actualYear += 1
+    }
+    dtNewOrdinal(tz, actualYear, ordinalDay, hour, minute, seconds)
+}
+
+fn dtYearLength(year i32) i32 {
+    if dtLeap(i64.From(year)) return 366
+    365
+}
+
+/// g_get_real_time: microseconds since the epoch on the wall clock.
+fn GetRealTime() i64 {
+    dtClock(0)
+}
+
+/// g_get_monotonic_time: microseconds on CLOCK_MONOTONIC.
+fn GetMonotonicTime() i64 {
+    dtClock(1)
+}
+
+fn dtClock(clock i32) i64 {
+    const spec = uniZeroed(16)
+    var seconds i64 = 0
+    var nanoseconds i64 = 0
+    // SAFETY: spec holds the sixteen bytes of a struct timespec.
+    unsafe {
+        discard datetimeClockNative(clock, pointerCast<*u8>(spec))
+        const base = u64.From(pointerAddress(spec))
+        seconds = *pointerFromAddress<*i64>(usize.From(base))
+        nanoseconds = *pointerFromAddress<*i64>(usize.From(base + 8))
+    }
+    uniRelease(spec)
+    seconds * 1000000 + nanoseconds / 1000
+}
+
+/// g_usleep: sleeps again for the time left after a signal.
+fn Usleep(microseconds u64) void {
+    const request = uniZeroed(16)
+    const remaining = uniZeroed(16)
+    // SAFETY: request and remaining each hold the sixteen bytes of a struct timespec.
+    unsafe {
+        const requestBase = u64.From(pointerAddress(request))
+        const remainingBase = u64.From(pointerAddress(remaining))
+        *pointerFromAddress<*u64>(usize.From(requestBase)) = microseconds / 1000000
+        *pointerFromAddress<*u64>(usize.From(requestBase + 8)) = 1000 * (microseconds % 1000000)
+        while datetimeNanosleepNative(pointerCast<*u8>(request), pointerCast<*u8>(remaining)) == -1 && CurrentErrno() == 4 {
+            *pointerFromAddress<*u64>(usize.From(requestBase)) = *pointerFromAddress<*u64>(usize.From(remainingBase))
+            *pointerFromAddress<*u64>(usize.From(requestBase + 8)) = *pointerFromAddress<*u64>(usize.From(remainingBase + 8))
+        }
+    }
+    uniRelease(request)
+    uniRelease(remaining)
+}
+
+fn dtByte(value String, index u64) u64 {
+    const byte = text.ByteAt(value, index) else { 0 }
+    byte
+}
+
+fn dtTwo(value i32) String {
+    if value < 10 && value >= 0 return "0" + format.I32(value)
+    format.I32(value)
+}
+
+fn dtFigureSpace() String {
+    const made = bytes.NewBuilder(3) else { return " " }
+    var builder = made
+    builder.WriteByte(226) else { return " " }
+    builder.WriteByte(128) else { return " " }
+    builder.WriteByte(135) else { return " " }
+    const finished = builder.Finish() else { return " " }
+    const value = finished.Text() else { return " " }
+    text.Copy(value)
+}
+
+/// The modifiers read before a conversion character.
+struct dtModifiers {
+    colons u32
+    altDigits bool
+    altEra bool
+    padSet bool
+    pad String
+    modCase bool
+    mod String
+}
+
+/// g_date_time_format_utf8.
+fn dtFormatUtf8(datetime DateTime, pattern String, &out String, localeIsUtf8 bool) bool {
+    const size = text.ByteLen(pattern)
+    var index u64 = 0
+    while index < size {
+        var run = index
+        while run < size && dtByte(pattern, run) != 37 {
+            run += 1
+        }
+        if run > index {
+            const literal = text.Slice(pattern, index, run) else { return false }
+            out = text.Copy(out) + text.Copy(literal)
+        }
+        index = run
+        if index >= size break
+        index += 1
+        if index >= size break
+        var mods = dtModifiers { colons = 0 altDigits = false altEra = false padSet = false pad = "" modCase = false mod = "" }
+        var reading = true
+        while reading {
+            const c = dtByte(pattern, index)
+            index += 1
+            reading = false
+            if c == 79 {
+                mods.altDigits = true
+                reading = true
+            }
+            if c == 69 {
+                mods.altEra = true
+                reading = true
+            }
+            if c == 45 {
+                mods.padSet = true
+                mods.pad = ""
+                reading = true
+            }
+            if c == 95 {
+                mods.padSet = true
+                mods.pad = " "
+                reading = true
+            }
+            if c == 48 {
+                mods.padSet = true
+                mods.pad = "0"
+                reading = true
+            }
+            if c == 58 {
+                if index < size {
+                    const following = dtByte(pattern, index)
+                    if following != 122 && following != 58 return false
+                }
+                mods.colons += 1
+                reading = true
+            }
+            if c == 94 {
+                mods.modCase = true
+                mods.mod = "^"
+                reading = true
+            }
+            if c == 35 {
+                mods.modCase = true
+                mods.mod = "#"
+                reading = true
+            }
+            if !reading {
+                if !dtFormatConversion(datetime, c, mods, &out, localeIsUtf8) return false
+            }
+        }
+    }
+    true
+}
+
+fn dtPadOr(mods dtModifiers, fallback String) Option<String> {
+    if mods.padSet return .Some(text.Copy(mods.pad))
+    .Some(text.Copy(fallback))
+}
+
+fn dtPadOrNone(mods dtModifiers) Option<String> {
+    if mods.padSet return .Some(text.Copy(mods.pad))
+    .None
+}
+
+/// One conversion character of g_date_time_format_utf8.
+fn dtFormatConversion(datetime DateTime, c u64, mods dtModifiers, &out String, localeIsUtf8 bool) bool {
+    if c == 97 return dtAppendLocaleName(131072 + datetime.GetDayOfWeek() % 7, mods.modCase, &out, localeIsUtf8)
+    if c == 65 return dtAppendLocaleName(131079 + datetime.GetDayOfWeek() % 7, mods.modCase, &out, localeIsUtf8)
+    if c == 98 || c == 104 {
+        if mods.altDigits return dtAppendLocaleName(131207 + datetime.GetMonth() - 1, mods.modCase, &out, localeIsUtf8)
+        return dtAppendLocaleName(131086 + datetime.GetMonth() - 1, mods.modCase, &out, localeIsUtf8)
+    }
+    if c == 66 {
+        if mods.altDigits return dtAppendLocaleName(131183 + datetime.GetMonth() - 1, mods.modCase, &out, localeIsUtf8)
+        return dtAppendLocaleName(131098 + datetime.GetMonth() - 1, mods.modCase, &out, localeIsUtf8)
+    }
+    if c == 99 return dtFormatPreferred(datetime, mods.altEra, 131120, 131112, &out, localeIsUtf8)
+    if c == 120 return dtFormatPreferred(datetime, mods.altEra, 131118, 131113, &out, localeIsUtf8)
+    if c == 88 return dtFormatPreferred(datetime, mods.altEra, 131121, 131114, &out, localeIsUtf8)
+    if c == 67 {
+        if mods.altEra {
+            match dtLookupEra(datetime, localeIsUtf8) {
+                Some(era): {
+                    out = text.Copy(out) + era.name
+                    return true
+                }
+                None: {}
+            }
+        }
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetYear() / 100))
+        return true
+    }
+    if c == 100 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetDayOfMonth()))
+        return true
+    }
+    if c == 101 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, dtFigureSpace()), 2, i64.From(datetime.GetDayOfMonth()))
+        return true
+    }
+    if c == 102 {
+        var micro = format.I64(datetime.usec % dtUsecPerSecond())
+        while text.ByteLen(micro) < 6 {
+            micro = "0" + micro
+        }
+        out = text.Copy(out) + micro
+        return true
+    }
+    if c == 70 {
+        const ymd = datetime.GetYmd()
+        out = text.Copy(out) + format.I32(ymd.Year) + "-" + dtTwo(ymd.Month) + "-" + dtTwo(ymd.Day)
+        return true
+    }
+    if c == 103 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetWeekNumberingYear() % 100))
+        return true
+    }
+    if c == 71 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOrNone(mods), 0, i64.From(datetime.GetWeekNumberingYear()))
+        return true
+    }
+    if c == 72 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetHour()))
+        return true
+    }
+    if c == 73 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From((datetime.GetHour() + 11) % 12 + 1))
+        return true
+    }
+    if c == 106 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 3, i64.From(datetime.GetDayOfYear()))
+        return true
+    }
+    if c == 107 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, dtFigureSpace()), 2, i64.From(datetime.GetHour()))
+        return true
+    }
+    if c == 108 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, dtFigureSpace()), 2, i64.From((datetime.GetHour() + 11) % 12 + 1))
+        return true
+    }
+    if c == 109 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetMonth()))
+        return true
+    }
+    if c == 77 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetMinute()))
+        return true
+    }
+    if c == 110 {
+        out = text.Copy(out) + "\n"
+        return true
+    }
+    if c == 112 return dtFormatAmpm(datetime, &out, localeIsUtf8, !(mods.modCase && mods.mod == "#"))
+    if c == 80 return dtFormatAmpm(datetime, &out, localeIsUtf8, mods.modCase && mods.mod == "^")
+    if c == 114 {
+        const subformat = dtLanginfoRaw(131115)
+        const length = subformat.Len() else { return false }
+        if length == 0 return false
+        return dtFormatLocale(datetime, subformat, &out, localeIsUtf8)
+    }
+    if c == 82 {
+        out = text.Copy(out) + dtTwo(datetime.GetHour()) + ":" + dtTwo(datetime.GetMinute())
+        return true
+    }
+    if c == 115 {
+        out = text.Copy(out) + format.I64(datetime.ToUnix())
+        return true
+    }
+    if c == 83 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetSecond()))
+        return true
+    }
+    if c == 116 {
+        out = text.Copy(out) + "\t"
+        return true
+    }
+    if c == 84 {
+        out = text.Copy(out) + dtTwo(datetime.GetHour()) + ":" + dtTwo(datetime.GetMinute()) + ":" + dtTwo(datetime.GetSecond())
+        return true
+    }
+    if c == 117 {
+        dtFormatNumber(&out, mods.altDigits, .None, 0, i64.From(datetime.GetDayOfWeek()))
+        return true
+    }
+    if c == 86 {
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetWeekOfYear()))
+        return true
+    }
+    if c == 119 {
+        dtFormatNumber(&out, mods.altDigits, .None, 0, i64.From(datetime.GetDayOfWeek() % 7))
+        return true
+    }
+    if c == 121 {
+        if mods.altEra {
+            match dtLookupEra(datetime, localeIsUtf8) {
+                Some(era): {
+                    var delta = i64.From(datetime.GetYear()) - era.start.year
+                    if (datetime.GetYear() < 0) != (era.start.year < 0) {
+                        delta -= 1
+                    }
+                    dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, era.offset + delta * era.direction)
+                    return true
+                }
+                None: {}
+            }
+        }
+        dtFormatNumber(&out, mods.altDigits, dtPadOr(mods, "0"), 2, i64.From(datetime.GetYear() % 100))
+        return true
+    }
+    if c == 89 {
+        if mods.altEra {
+            match dtLookupEra(datetime, localeIsUtf8) {
+                Some(era): {
+                    return dtFormatUtf8(datetime, era.format, &out, localeIsUtf8)
+                }
+                None: {}
+            }
+        }
+        dtFormatNumber(&out, mods.altDigits, .None, 0, i64.From(datetime.GetYear()))
+        return true
+    }
+    if c == 122 return dtFormatZ(&out, datetime.GetUtcOffset() / dtUsecPerSecond(), mods.colons)
+    if c == 90 {
+        var zone = datetime.GetTimezoneAbbreviation()
+        if mods.modCase && mods.mod == "#" {
+            zone = Utf8Strdown(zone)
+        }
+        out = text.Copy(out) + zone
+        return true
+    }
+    if c == 37 {
+        out = text.Copy(out) + "%"
+        return true
+    }
+    false
+}
+
+/// format_number: number in ASCII or the locale's alternative digits, padded to width.
+fn dtFormatNumber(&out String, useAltDigits bool, pad Option<String>, width i32, number i64) void {
+    const value = ((number % 4294967296) + 4294967296) % 4294967296
+    var digits = collections.NewVec<String>()
+    var ascii = true
+    if useAltDigits {
+        digits = dtAltDigits()
+        ascii = digits.Len() != 10
+    }
+    var parts = collections.NewVec<String>()
+    var rest = value
+    var first = true
+    while first || rest != 0 {
+        first = false
+        const digit = rest % 10
+        rest = rest / 10
+        if ascii {
+            parts.Push(format.I64(digit))
+        }
+        if !ascii {
+            const index = i32.From(digit) else { 0 }
+            parts.Push(collections.TextAt(digits, index))
+        }
+    }
+    match pad {
+        Some(filler): {
+            var zero = "0"
+            if !ascii {
+                zero = collections.TextAt(digits, 0)
+            }
+            while parts.Len() < width {
+                if filler == "0" {
+                    parts.Push(text.Copy(zero))
+                }
+                if filler != "0" {
+                    parts.Push(text.Copy(filler))
+                }
+            }
+        }
+        None: {}
+    }
+    var index = parts.Len() - 1
+    while index >= 0 {
+        out = text.Copy(out) + collections.TextAt(parts, index)
+        index -= 1
+    }
+}
+
+/// initialize_alt_digits: the ten _NL_CTYPE_OUTDIGITn_MB digits as UTF-8; empty when the locale has none.
+fn dtAltDigits() collections.Vec<String> {
+    var digits = collections.NewVec<String>()
+    const charset = ctypeCharset()
+    var index i32 = 0
+    while index != 10 {
+        const raw = charsetLanginfoBytes(41 + index)
+        const length = raw.Len() else { return collections.NewVec<String>() }
+        if length == 0 return collections.NewVec<String>()
+        const digit = charsetLocaleToUtf8(raw, charset) else { return collections.NewVec<String>() }
+        digits.Push($digit)
+        index += 1
+    }
+    digits
+}
+
+fn dtLanginfoRaw(item i32) own bytes.Bytes {
+    charsetLanginfoBytes(item)
+}
+
+/// string_append for a locale name; an empty name or one that does not convert fails the format.
+fn dtAppendLocaleName(item i32, upper bool, &out String, localeIsUtf8 bool) bool {
+    const raw = dtLanginfoRaw(item)
+    const length = raw.Len() else { return false }
+    if length == 0 return false
+    const name = dtLocaleText(raw, localeIsUtf8) else { return false }
+    if upper {
+        out = text.Copy(out) + Utf8Strup(name)
+        return true
+    }
+    out = text.Copy(out) + name
+    true
+}
+
+fn dtLocaleText(raw bytes.Bytes, localeIsUtf8 bool) Option<String> {
+    if localeIsUtf8 {
+        const decoded = raw.Text() else { return .None }
+        return .Some(text.Copy(decoded))
+    }
+    charsetLocaleToUtf8(raw, timeCharset())
+}
+
+/// %c, %x and %X: the locale's preferred format, its era form under E with the plain one as fallback.
+fn dtFormatPreferred(datetime DateTime, altEra bool, eraItem i32, plainItem i32, &out String, localeIsUtf8 bool) bool {
+    var subformat = dtLanginfoRaw(plainItem)
+    if altEra {
+        const eraFormat = dtLanginfoRaw(eraItem)
+        const eraLength = eraFormat.Len() else { return false }
+        if eraLength != 0 {
+            subformat = eraFormat
+        }
+    }
+    const length = subformat.Len() else { return false }
+    if length == 0 return false
+    dtFormatLocale(datetime, subformat, &out, localeIsUtf8)
+}
+
+/// g_date_time_format_locale: a locale-encoded subformat.
+fn dtFormatLocale(datetime DateTime, subformat bytes.Bytes, &out String, localeIsUtf8 bool) bool {
+    const converted = dtLocaleText(subformat, localeIsUtf8) else { return false }
+    dtFormatUtf8(datetime, converted, &out, localeIsUtf8)
+}
+
+/// format_ampm: the locale's AM/PM, or GLib's translated fallback, upper or lower cased.
+fn dtFormatAmpm(datetime DateTime, &out String, localeIsUtf8 bool, uppercase bool) bool {
+    var item i32 = 131111
+    var fallback = "PM"
+    if datetime.GetHour() < 12 {
+        item = 131110
+        fallback = "AM"
+    }
+    var raw = dtLanginfoRaw(item)
+    const length = raw.Len() else { return false }
+    if length == 0 {
+        raw = bytes.FromText(glibPgettext("GDateTime", fallback))
+    }
+    var ampm = ""
+    if localeIsUtf8 {
+        const decoded = raw.Text() else { return false }
+        ampm = text.Copy(decoded)
+    }
+    if !localeIsUtf8 {
+        const converted = charsetLocaleToUtf8(raw, timeCharset()) else { return false }
+        ampm = converted
+    }
+    if uppercase {
+        out = text.Copy(out) + Utf8Strup(ampm)
+        return true
+    }
+    out = text.Copy(out) + Utf8Strdown(ampm)
+    true
+}
+
+/// format_z: the offset as +hhmm, +hh:mm, +hh:mm:ss or the shortest of those for one to three colons.
+fn dtFormatZ(&out String, offsetSeconds i64, colons u32) bool {
+    var sign = "+"
+    var offset = offsetSeconds
+    if offset < 0 {
+        sign = "-"
+        offset = 0 - offset
+    }
+    const hours = i32.From(offset / 3600) else { return false }
+    const minutes = i32.From(offset / 60 % 60) else { return false }
+    const seconds = i32.From(offset % 60) else { return false }
+    if colons == 0 {
+        out = text.Copy(out) + sign + dtTwo(hours) + dtTwo(minutes)
+        return true
+    }
+    if colons == 1 {
+        out = text.Copy(out) + sign + dtTwo(hours) + ":" + dtTwo(minutes)
+        return true
+    }
+    if colons == 2 {
+        out = text.Copy(out) + sign + dtTwo(hours) + ":" + dtTwo(minutes) + ":" + dtTwo(seconds)
+        return true
+    }
+    if colons == 3 {
+        out = text.Copy(out) + sign + dtTwo(hours)
+        if minutes != 0 || seconds != 0 {
+            out = text.Copy(out) + ":" + dtTwo(minutes)
+            if seconds != 0 {
+                out = text.Copy(out) + ":" + dtTwo(seconds)
+            }
+        }
+        return true
+    }
+    false
+}
+
+/// GEraDate: a set date or one of the two infinities.
+struct dtEraDate {
+    kind i32
+    year i64
+    month i64
+    day i64
+}
+
+/// GEraDescriptionSegment.
+struct dtEra implements collections.Cloner<dtEra> {
+    offset i64
+    start dtEraDate
+    end dtEraDate
+    direction i64
+    name String
+    format String
+
+    fn Clone(self) dtEra {
+        dtEra {
+            offset = self.offset
+            start = self.start
+            end = self.end
+            direction = self.direction
+            name = text.Copy(self.name)
+            format = text.Copy(self.format)
+        }
+    }
+}
+
+/// _g_era_date_compare.
+fn dtEraCompare(first dtEraDate, second dtEraDate) i64 {
+    if first.kind == 0 && second.kind == 0 {
+        if first.year != second.year return first.year - second.year
+        if first.month != second.month return first.month - second.month
+        return first.day - second.day
+    }
+    if first.kind == second.kind return 0
+    if first.kind == 2 || second.kind == 1 return -1
+    1
+}
+
+/// date_time_lookup_era: the ERA segment of the LC_TIME locale that holds the date.
+fn dtLookupEra(datetime DateTime, localeIsUtf8 bool) Option<dtEra> {
+    const description = dtEraDescription(localeIsUtf8) else { return .None }
+    const segments = dtEraParse(description) else { return .None }
+    const ymd = datetime.GetYmd()
+    const date = dtEraDate { kind = 0 year = i64.From(ymd.Year) month = i64.From(ymd.Month) day = i64.From(ymd.Day) }
+    var index i32 = 0
+    while index < segments.Len() {
+        const segment = collections.At(segments, index)
+        const forward = dtEraCompare(segment.start, date) <= 0 && dtEraCompare(date, segment.end) <= 0
+        const backward = dtEraCompare(segment.end, date) <= 0 && dtEraCompare(date, segment.start) <= 0
+        if forward || backward return .Some(segment)
+        index += 1
+    }
+    .None
+}
+
+/// The ERA description with its glibc NUL separators read as semicolons, in UTF-8.
+fn dtEraDescription(localeIsUtf8 bool) Option<String> {
+    var collected = collections.NewVec<i32>()
+    // SAFETY: nl_langinfo (ERA) points at _NL_TIME_ERA_NUM_ENTRIES NUL-terminated segments laid out one after
+    // the other; nl_langinfo (_NL_TIME_ERA_NUM_ENTRIES) returns the count itself in the pointer.
+    unsafe {
+        const start = charsetLanginfoNative(131116)
+        if isNull(start) return .None
+        const count = u64.From(pointerAddress(charsetLanginfoNative(131122)))
+        var segment u64 = 0
+        var offset u64 = 0
+        while segment < count {
+            var byte = u64.From(*(start + usize.From(offset)))
+            while byte != 0 {
+                const code = i32.From(byte) else { return .None }
+                collected.Push(code)
+                offset += 1
+                byte = u64.From(*(start + usize.From(offset)))
+            }
+            offset += 1
+            segment += 1
+            if segment < count {
+                collected.Push(59)
+            }
+        }
+    }
+    if collected.Len() == 0 return .None
+    const limit = u64.From(collected.Len()) else { 0 }
+    const made = bytes.NewBuilder(limit) else { return .None }
+    var builder = made
+    var index i32 = 0
+    while index < collected.Len() {
+        const code = u64.From(collections.IntAt(collected, index)) else { return .None }
+        builder.WriteByte(code) else { return .None }
+        index += 1
+    }
+    const raw = builder.Finish() else { return .None }
+    dtLocaleText(raw, localeIsUtf8)
+}
+
+/// g_ascii_strtoull in base 10 from start: the value and the index after the digits; the start itself
+/// when no digit follows.
+struct dtNumber {
+    value u64
+    end u64
+}
+
+fn dtStrtoull(value String, start u64) dtNumber {
+    var index = start
+    const size = text.ByteLen(value)
+    while index < size && (dtByte(value, index) == 32 || (dtByte(value, index) >= 9 && dtByte(value, index) <= 13)) {
+        index += 1
+    }
+    var negative = false
+    if index < size && (dtByte(value, index) == 43 || dtByte(value, index) == 45) {
+        negative = dtByte(value, index) == 45
+        index += 1
+    }
+    const digitsStart = index
+    var result u64 = 0
+    var overflow = false
+    while index < size && dtByte(value, index) >= 48 && dtByte(value, index) <= 57 {
+        const digit = dtByte(value, index) - 48
+        if result > (18446744073709551615 - digit) / 10 {
+            overflow = true
+        }
+        if !overflow {
+            result = result * 10 + digit
+        }
+        index += 1
+    }
+    if index == digitsStart return dtNumber { value = 0 end = start }
+    if overflow return dtNumber { value = 18446744073709551615 end = index }
+    if negative && result != 0 return dtNumber { value = (result ^ 18446744073709551615) + 1 end = index }
+    dtNumber { value = result end = index }
+}
+
+fn dtFind(value String, start u64, byte u64) Option<u64> {
+    var index = start
+    const size = text.ByteLen(value)
+    while index < size {
+        if dtByte(value, index) == byte return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// parse_era_date: [+-]year/month/day ending exactly at end.
+fn dtParseEraDate(value String, start u64, end u64) Option<dtEraDate> {
+    var index = start
+    var multiplier i64 = 1
+    if dtByte(value, index) == 45 {
+        multiplier = -1
+    }
+    if dtByte(value, index) == 45 || dtByte(value, index) == 43 {
+        index += 1
+    }
+    const year = dtStrtoull(value, index)
+    if year.end == end || dtByte(value, year.end) != 47 || year.value > 2147483647 return .None
+    const month = dtStrtoull(value, year.end + 1)
+    if month.end == end || dtByte(value, month.end) != 47 || month.value < 1 || month.value > 12 return .None
+    const day = dtStrtoull(value, month.end + 1)
+    if day.end != end || day.value < 1 || day.value > 31 return .None
+    const wideYear = i64.From(year.value) else { return .None }
+    const wideMonth = i64.From(month.value) else { return .None }
+    const wideDay = i64.From(day.value) else { return .None }
+    .Some(dtEraDate { kind = 0 year = multiplier * wideYear month = wideMonth day = wideDay })
+}
+
+/// _g_era_description_parse: direction:offset:start:end:name:format segments separated by semicolons.
+fn dtEraParse(description String) Option<collections.Vec<dtEra>> {
+    var segments = collections.NewVec<dtEra>()
+    const size = text.ByteLen(description)
+    var p u64 = 0
+    while p < size {
+        const direction = dtByte(description, p)
+        p += 1
+        if direction != 43 && direction != 45 return .None
+        if dtByte(description, p) != 58 return .None
+        p += 1
+        const offsetColon = dtFind(description, p, 58) else { return .None }
+        const offset = dtStrtoull(description, p)
+        if offset.end != offsetColon return .None
+        p = offsetColon + 1
+        const startColon = dtFind(description, p, 58) else { return .None }
+        const startDate = dtParseEraDate(description, p, startColon) else { return .None }
+        p = startColon + 1
+        const endColon = dtFind(description, p, 58) else { return .None }
+        var endDate = dtEraDate { kind = 0 year = 0 month = 0 day = 0 }
+        const endsMinus = dtByte(description, p) == 45 && dtByte(description, p + 1) == 42
+        const endsPlus = dtByte(description, p) == 43 && dtByte(description, p + 1) == 42
+        if endsMinus {
+            endDate.kind = 2
+        }
+        if endsPlus {
+            endDate.kind = 1
+        }
+        if !endsMinus && !endsPlus {
+            const parsed = dtParseEraDate(description, p, endColon) else { return .None }
+            endDate = parsed
+        }
+        p = endColon + 1
+        const nameColon = dtFind(description, p, 58) else { return .None }
+        if nameColon == p return .None
+        const name = text.Slice(description, p, nameColon) else { return .None }
+        p = nameColon + 1
+        var formatEnd = size
+        match dtFind(description, p, 59) {
+            Some(found): {
+                formatEnd = found
+            }
+            None: {}
+        }
+        if formatEnd == p return .None
+        const eraFormat = text.Slice(description, p, formatEnd) else { return .None }
+        p = formatEnd
+        if p < size {
+            p += 1
+        }
+        var sense i64 = -1
+        if dtEraCompare(startDate, endDate) <= 0 {
+            sense = 1
+        }
+        if direction == 45 {
+            sense = 0 - sense
+        }
+        const offsetValue = i64.From(offset.value) else { return .None }
+        segments.Push(dtEra {
+            offset = offsetValue
+            start = startDate
+            end = endDate
+            direction = sense
+            name = text.Copy(name)
+            format = text.Copy(eraFormat)
+        })
+    }
+    .Some(segments)
+}
