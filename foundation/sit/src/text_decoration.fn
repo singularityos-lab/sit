@@ -44,7 +44,79 @@ fn labelStrokeColor(style tvStyle, color Rgba, specified bool) Rgba {
     ink
 }
 
+fn dotSample(&tile nativeGrid, width i32, row i32, column i32, fraction f64) f64 {
+    const stride = tile.width
+    const a = gridI32(&tile, cellIndex(stride, column, row))
+    const b = gridI32(&tile, cellIndex(stride, (column + 1) % width, row))
+    realOf(a) + realOf(b - a) * fraction
+}
+
+/// GskPangoRenderer repeats a rounded dot at one and a half diameters.
+fn labelErrorLine(&atlas GlyphAtlas, &nodes arena<GpuNode>, clip NodeClip, color Rgba, x f64, y f64, width f64, thickness f64) void {
+    const diameter = 1.3 * thickness
+    const period = 1.5 * diameter
+    const left = reals.Floor(x)
+    const top = reals.Floor(y)
+    const w = shadowCeil(x + width - left)
+    const h = shadowCeil(y + diameter - top)
+    if diameter <= 0.0 || w <= 0 || h <= 0 || w > atlas.Size() || h > atlas.Size() return
+    const tw = shadowCeil(period)
+    const th = shadowCeil(diameter)
+    const rx = realOf(tw) / 3.0
+    const ry = realOf(th) / 2.0
+    const shape = shadowShape {
+        x = 0.0 y = 0.0 width = rx * 2.0 height = ry * 2.0
+        widths = [rx, rx, rx, rx] heights = [ry, ry, ry, ry]
+    }
+    var tile = shadowCoverage(shape, shape, false, 0.0, 0.0, tw, th)
+    var cells = newNativeGrid(w, h)
+    var row i32 = 0
+    while row < h {
+        const py = top + realOf(row)
+        const v = (py + 0.5 - y) * realOf(th) / diameter - 0.5
+        const first = (shadowFloor(v) % th + th) % th
+        const fy = v - reals.Floor(v)
+        const coverage = edgeCoverage(py, y, y + diameter)
+        var column i32 = 0
+        while column < w {
+            const px = left + realOf(column)
+            const u = (px + 0.5 - x) * realOf(tw) / period - 0.5
+            const start = (shadowFloor(u) % tw + tw) % tw
+            const fx = u - reals.Floor(u)
+            const a = dotSample(&tile, tw, first, start, fx)
+            const b = dotSample(&tile, tw, (first + 1) % th, start, fx)
+            const level = (a + (b - a) * fy) * coverage * edgeCoverage(px, x, x + width)
+            setGridI32(&cells, cellIndex(w, column, row), wholeOf(reals.Rounded(level)))
+            column += 1
+        }
+        row += 1
+    }
+    const key = shadowCellsKey(&cells, w, h)
+    const slot = atlas.StoreMask(key, &cells, w, h) else { return }
+    const uv = atlasUv(&atlas, slot)
+    discard nodes.add(GlyphNode(gpuReal(left), gpuReal(top), gpuReal(realOf(w)), gpuReal(realOf(h)), uv, color, clip))
+}
+
+fn flushLabelUnderline(&atlas GlyphAtlas, &nodes arena<GpuNode>, clip NodeClip, &stroke labelStroke, kind u8, x f64, y f64) void {
+    if stroke.count == 0 return
+    const px = x + reals.Of(stroke.left) / 1024.0
+    const py = y + reals.Of(stroke.top) / 1024.0
+    const length = reals.Of(stroke.right - stroke.left) / 1024.0
+    const thickness = reals.Of(stroke.height) / 1024.0
+    stroke.count = 0
+    if kind == tvUnderlineError() || kind == 7 {
+        labelErrorLine(&atlas, &nodes, clip, stroke.color, px, py, length, thickness)
+        return
+    }
+    labelRectangle(&nodes, clip, stroke.color, px, py, length, thickness)
+    if kind == tvUnderlineDouble() || kind == 6 {
+        labelRectangle(&nodes, clip, stroke.color, px, py + 2.0 * thickness, length, thickness)
+    }
+}
+
 fn drawLabelDecorations(&state UiState, &nodes arena<GpuNode>, clip NodeClip, &layout textLayout, value String, x f64, y f64) void {
+    var under = emptyLabelStroke()
+    var kind u8 = 0
     var strike = emptyLabelStroke()
     var over = emptyLabelStroke()
     var index u64 = 0
@@ -52,6 +124,10 @@ fn drawLabelDecorations(&state UiState, &nodes arena<GpuNode>, clip NodeClip, &l
         const part = layoutRunAt(&layout.fragments, index)
         index += 1
         const style = part.style
+        const color = labelStrokeColor(style, style.underlineColor, style.underlineColorSet)
+        if under.count != 0 && (kind != style.underline || part.line != under.line || !sameRgba(under.color, color)) {
+            flushLabelUnderline(&state.atlas, &nodes, clip, &under, kind, x, y)
+        }
         const strikeColor = labelStrokeColor(style, style.strikethroughColor, style.strikethroughColorSet)
         const overColor = labelStrokeColor(style, style.overlineColor, style.overlineColorSet)
         if strike.count != 0 && (!style.strikethrough || part.line != strike.line || !sameRgba(strike.color, strikeColor)) {
@@ -95,20 +171,29 @@ fn drawLabelDecorations(&state UiState, &nodes arena<GpuNode>, clip NodeClip, &l
             over.right = ink.x + ink.width
         }
         if style.underline == 0 continue
-        const color = labelStrokeColor(style, style.underlineColor, style.underlineColorSet)
         const left = if ink.x < bounds.logical.x { ink.x } else { bounds.logical.x }
         const width = if ink.width > part.width { ink.width } else { part.width }
         var top = base - style.underlinePosition
         if style.underline == tvUnderlineLow() { top = ink.y + ink.height + style.underlineThickness }
-        const px = x + reals.Of(left) / 1024.0
-        const py = y + reals.Of(top) / 1024.0
-        const length = reals.Of(width) / 1024.0
-        const thickness = reals.Of(style.underlineThickness) / 1024.0
-        labelRectangle(&nodes, clip, color, px, py, length, thickness)
-        if style.underline == tvUnderlineDouble() || style.underline == 6 {
-            labelRectangle(&nodes, clip, color, px, py + 2.0 * thickness, length, thickness)
+        var height = style.underlineThickness
+        if under.count != 0 && kind >= 5 {
+            if under.top > top { top = under.top }
+            if under.height > height { height = under.height }
+            under.top = top
+            under.height = height
         }
+        if under.count != 0 && (under.top != top || under.height != height) {
+            flushLabelUnderline(&state.atlas, &nodes, clip, &under, kind, x, y)
+        }
+        if under.count == 0 {
+            kind = style.underline
+            under = labelStroke {
+                line = part.line left = left right = 0 top = top height = height count = 1 color = color
+            }
+        }
+        under.right = left + width
     }
+    flushLabelUnderline(&state.atlas, &nodes, clip, &under, kind, x, y)
     flushLabelStroke(&nodes, clip, &over, x, y)
     flushLabelStroke(&nodes, clip, &strike, x, y)
 }
