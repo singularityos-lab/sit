@@ -1,0 +1,127 @@
+package sit.gio
+
+import sinty.collections
+
+fn regexMemoU64FromI32(value i32) u64 {
+    match u64.From(i64.From(value)) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexMemoU64FromU32(value u32) u64 {
+    u64.From(value)
+}
+
+struct regexClassMemo {
+    Id u64
+    Start i32
+    Length i32
+    Flags i32
+    Codepoint u32
+    Hit bool
+}
+
+struct regexLookMemo {
+    Id u64
+    SubPc i32
+    Position u64
+    Matched bool
+}
+
+struct regexMemoState {
+    serial u64
+    classSlots collections.Vec<regexClassMemo>
+    lookSlots collections.Vec<regexLookMemo>
+}
+
+@threadlocal
+var regexMemo regexMemoState = regexMemoState {
+    serial = 0
+    classSlots = collections.NewVec<regexClassMemo>()
+    lookSlots = collections.NewVec<regexLookMemo>()
+}
+
+fn regexMemoEnsure(&state regexMemoState) void {
+    if state.classSlots.Len() > 0 return
+    var index = 0
+    while index < 512 {
+        state.classSlots.Push(regexClassMemo { Id = 0 Start = -1 Length = -1 Flags = 0 Codepoint = 0 Hit = false })
+        state.lookSlots.Push(regexLookMemo { Id = 0 SubPc = -1 Position = 0 Matched = false })
+        index += 1
+    }
+}
+
+fn regexNextProgramIdentity() u64 {
+    regexMemo.Edit(fn(&state regexMemoState) u64 {
+        regexMemoEnsure(&state)
+        state.serial = state.serial + 1
+        state.serial
+    })
+}
+
+fn regexClassSlot(id u64, start i32, length i32, flags i32, codepoint u32) i32 {
+    const hash = id * 131 + regexMemoU64FromU32(codepoint) * 17 + regexMemoU64FromI32(start) * 31 + regexMemoU64FromI32(length) * 7 + regexMemoU64FromI32(flags)
+    match i32.From(hash % 512) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexClassMemoGet(id u64, start i32, length i32, flags i32, codepoint u32) Option<bool> {
+    regexMemo.Edit(fn(&state regexMemoState) Option<bool> capture(id, start, length, flags, codepoint) {
+        regexMemoEnsure(&state)
+        const index = regexClassSlot(id, start, length, flags, codepoint)
+        var found = false
+        var hit = false
+        state.classSlots.Visit(index, fn(item regexClassMemo) void capture(&found, &hit, id, start, length, flags, codepoint) {
+            if item.Id == id && item.Start == start && item.Length == length && item.Flags == flags && item.Codepoint == codepoint {
+                found = true
+                hit = item.Hit
+            }
+        })
+        if found return .Some(hit)
+        .None
+    })
+}
+
+fn regexClassMemoPut(id u64, start i32, length i32, flags i32, codepoint u32, result bool) void {
+    regexMemo.Edit(fn(&state regexMemoState) void capture(id, start, length, flags, codepoint, result) {
+        regexMemoEnsure(&state)
+        const index = regexClassSlot(id, start, length, flags, codepoint)
+        state.classSlots.Put(index, regexClassMemo { Id = id Start = start Length = length Flags = flags Codepoint = codepoint Hit = result })
+    })
+}
+
+fn regexLookSlot(id u64, subPc i32, position u64) i32 {
+    const hash = id * 131 + regexMemoU64FromI32(subPc) * 17 + position * 31
+    match i32.From(hash % 512) {
+        Ok(found): found
+        Err(_): 0
+    }
+}
+
+fn regexLookMemoGet(id u64, subPc i32, position u64) Option<bool> {
+    regexMemo.Edit(fn(&state regexMemoState) Option<bool> capture(id, subPc, position) {
+        regexMemoEnsure(&state)
+        const index = regexLookSlot(id, subPc, position)
+        var found = false
+        var matched = false
+        state.lookSlots.Visit(index, fn(item regexLookMemo) void capture(&found, &matched, id, subPc, position) {
+            if item.Id == id && item.SubPc == subPc && item.Position == position {
+                found = true
+                matched = item.Matched
+            }
+        })
+        if found return .Some(matched)
+        .None
+    })
+}
+
+fn regexLookMemoPut(id u64, subPc i32, position u64, matched bool) void {
+    regexMemo.Edit(fn(&state regexMemoState) void capture(id, subPc, position, matched) {
+        regexMemoEnsure(&state)
+        const index = regexLookSlot(id, subPc, position)
+        state.lookSlots.Put(index, regexLookMemo { Id = id SubPc = subPc Position = position Matched = matched })
+    })
+}

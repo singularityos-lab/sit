@@ -198,6 +198,19 @@ fn regexCompileNode(&p regexProgram, nodeIndex i32) void {
     regexFail(&p, 4, "unknown error")
 }
 
+fn regexLookBranchMemoSafe(p regexProgram, start i32) bool {
+    var pc = start
+    while pc < p.instructions.Len() {
+        const inst = regexInstAt(p.instructions, pc)
+        if inst.Op == .RiSubEnd return true
+        if inst.Op == .RiBackref || inst.Op == .RiSave || inst.Op == .RiCall || inst.Op == .RiLook || inst.Op == .RiKeep {
+            return false
+        }
+        pc += 1
+    }
+    false
+}
+
 fn regexCompileLook(&p regexProgram, pc i32) void {
     const inst = regexInstAt(p.instructions, pc)
     const node = regexNodeAt(p.nodes, inst.C)
@@ -242,6 +255,7 @@ fn regexCompileLook(&p regexProgram, pc i32) void {
         discard regexEmit(&p, .RiSubEnd, 0, 0, 0, false, 0)
         p.lookStarts.Push(start)
         p.lookLengths.Push(length)
+        p.lookMemo.Push(regexLookBranchMemoSafe(p, start))
         count += 1
         index += 1
     }

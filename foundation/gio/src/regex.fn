@@ -84,6 +84,7 @@ struct regexInst {
 }
 
 struct regexProgram {
+    identity u64
     pattern String
     pos u64
     size u64
@@ -104,6 +105,7 @@ struct regexProgram {
     groupCompiled collections.Vec<i32>
     lookStarts collections.Vec<i32>
     lookLengths collections.Vec<i32>
+    lookMemo collections.Vec<bool>
     flags i32
     pendingLooks collections.Vec<i32>
 }
@@ -345,6 +347,7 @@ fn regexBackChars(value String, pos u64, count i32) Option<u64> {
 
 fn regexNewProgram(pattern String) regexProgram {
     regexProgram {
+        identity = regexNextProgramIdentity()
         pattern = text.Copy(pattern)
         pos = 0
         size = text.ByteLen(pattern)
@@ -365,6 +368,7 @@ fn regexNewProgram(pattern String) regexProgram {
         groupCompiled = collections.NewVec<i32>()
         lookStarts = collections.NewVec<i32>()
         lookLengths = collections.NewVec<i32>()
+        lookMemo = collections.NewVec<bool>()
         flags = 0
         pendingLooks = collections.NewVec<i32>()
     }

@@ -30,6 +30,15 @@ fn regexClassRangeMatches(entry regexRange, codepoint u32, caseless bool) bool {
 }
 
 fn regexClassMatches(p regexProgram, start i32, length i32, negated bool, flags i32, codepoint u32) bool {
+    var combinedFlags = flags * 2
+    if negated {
+        combinedFlags = combinedFlags + 1
+    }
+    const cached = regexClassMemoGet(p.identity, start, length, combinedFlags, codepoint)
+    match cached {
+        Some(value): { return value }
+        None: {}
+    }
     var hit = false
     var index = 0
     const caseless = (flags & 1) != 0
@@ -41,8 +50,12 @@ fn regexClassMatches(p regexProgram, start i32, length i32, negated bool, flags 
         }
         index += 1
     }
-    if negated return !hit
-    hit
+    var result = hit
+    if negated {
+        result = !hit
+    }
+    regexClassMemoPut(p.identity, start, length, combinedFlags, codepoint, result)
+    result
 }
 
 fn regexWordBefore(value String, pos u64) bool {
@@ -404,19 +417,38 @@ fn regexRun(
                             None: {}
                         }
                         if hasBack && subPc >= 0 {
-                            regexCopyInto(&tempSlots, slots)
-                            regexResetMarks(&tempMarks)
-                            const result = regexRun(p, value, subPc, back, matchStart, &tempSlots, &tempMarks, depth + 1)
-                            var matchedEnd = false
-                            match result {
-                                Some(found): {
-                                    if found == pos {
-                                        matchedEnd = true
-                                    }
-                                }
-                                None: {}
+                            var memoReady = false
+                            if table >= 0 && table < p.lookMemo.Len() {
+                                p.lookMemo.Visit(table, fn(item bool) void capture(&memoReady) { memoReady = item })
                             }
-                            if matchedEnd {
+                            var branchMatched = false
+                            var usedMemo = false
+                            if memoReady {
+                                const memo = regexLookMemoGet(p.identity, subPc, back)
+                                match memo {
+                                    Some(value): { branchMatched = value usedMemo = true }
+                                    None: {}
+                                }
+                            }
+                            if !usedMemo {
+                                regexCopyInto(&tempSlots, slots)
+                                regexResetMarks(&tempMarks)
+                                const result = regexRun(p, value, subPc, back, matchStart, &tempSlots, &tempMarks, depth + 1)
+                                var matchedEnd = false
+                                match result {
+                                    Some(found): {
+                                        if found == pos {
+                                            matchedEnd = true
+                                        }
+                                    }
+                                    None: {}
+                                }
+                                branchMatched = matchedEnd
+                                if memoReady {
+                                    regexLookMemoPut(p.identity, subPc, back, branchMatched)
+                                }
+                            }
+                            if branchMatched {
                                 matched = true
                                 break
                             }
